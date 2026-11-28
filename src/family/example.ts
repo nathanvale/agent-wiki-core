@@ -1,5 +1,5 @@
 import { command, commonCauses, station } from "agent-cli-kernel";
-import type { Family, FamilyExample, Variant } from "../family-table/rules.ts";
+import type { Family, FamilyExample } from "../family-table/rules.ts";
 import {
   noInput,
   preconditionUnmet,
@@ -7,7 +7,12 @@ import {
   report,
   succeeded,
 } from "../shared/wiki-command.ts";
-import { exampleFingerprint, loadCoreExamples } from "./examples.ts";
+import {
+  copiedExampleEntry,
+  exampleFingerprint,
+  loadCoreExamples,
+  selectVariants,
+} from "./examples.ts";
 
 const stationWords = {
   retryDelayPolicy: { kind: "none" },
@@ -50,44 +55,6 @@ const familyExampleInput = {
   ],
 } as const;
 
-type VariantSelection =
-  | { readonly ok: true; readonly variants: readonly Variant[] | undefined }
-  | { readonly ok: false; readonly message: string };
-
-function selectVariants(
-  example: Family,
-  requested: readonly string[] | undefined,
-): VariantSelection {
-  if (requested === undefined || requested.length === 0) {
-    return { ok: true, variants: example.variants };
-  }
-  if (example.variants === undefined) {
-    const unknown = [...new Set(requested)];
-    const label = unknown.length === 1 ? "variant" : "variants";
-    return {
-      ok: false,
-      message: `Example "${example.family}" declares no variants (unknown ${label} "${unknown.join('", "')}").`,
-    };
-  }
-  const availableNames = example.variants.map((variant) => variant.name);
-  const availableSet = new Set(availableNames);
-  const unknown = [
-    ...new Set(requested.filter((name) => !availableSet.has(name))),
-  ];
-  if (unknown.length > 0) {
-    const label = unknown.length === 1 ? "variant" : "variants";
-    return {
-      ok: false,
-      message: `Unknown ${label} "${unknown.join('", "')}" for example "${example.family}". Valid variants: ${availableNames.join(", ")}.`,
-    };
-  }
-  const chosenSet = new Set(requested);
-  return {
-    ok: true,
-    variants: example.variants.filter((variant) => chosenSet.has(variant.name)),
-  };
-}
-
 function exampleMessage(
   familyName: string,
   variantNames: readonly string[] | undefined,
@@ -97,22 +64,6 @@ function exampleMessage(
   }
   const label = variantNames.length === 1 ? "variant" : "variants";
   return `Example "${familyName}" with ${label} ${variantNames.join(", ")}.`;
-}
-
-function copiedExampleEntry(
-  example: Family,
-  variants: readonly Variant[] | undefined,
-): Family {
-  return {
-    family: example.family,
-    folder: example.folder,
-    familyFields: example.familyFields,
-    headings: example.headings,
-    ...(variants === undefined ? {} : { variants }),
-    ...(example.noteNames === undefined
-      ? {}
-      : { noteNames: example.noteNames }),
-  };
 }
 
 export function familyExampleFor<const Cli extends string>(cli: Cli) {
