@@ -14,7 +14,7 @@ A consumer wiki's `family-table.json` controls policy rules through table settin
 | `summaryRequired` | `true`, `false` | `true` | `summary-missing` | Set `false` |
 | `summaryMaxLength` | integer `>= 1`, or `null` | `200` | `summary-too-long` | Set `null` to remove the length limit |
 | `createdRequired` | `true`, `false` | `true` | `created-missing` | Set `false` (still required on both notes of a `replaced_by` pair) |
-| `noteNames` | `"title"`, `"dated-title"`, `"any"` | `"title"` | `name-mismatch` | Set `"any"` to skip title-slug matching; set `"dated-title"` to accept `<slug>.md` and `<created>-<slug>.md` |
+| `noteNames` | `"title"`, `"dated-title"`, `"any"` | `"title"` | `name-mismatch` | Set `"any"` to skip title-based note-name matching; set `"dated-title"` to accept `<title-name>.md` and `<created>-<title-name>.md` |
 | `uniqueNoteNames` | `true`, `false` | `true` | `shared-note-name` | Set `false` (still required for any `replaced_by` target) |
 
 `noteNames` may also be set on an individual entry in `families`; a family's `noteNames` value wins over the table-level `noteNames` setting for notes in that family.
