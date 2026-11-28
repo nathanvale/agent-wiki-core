@@ -150,7 +150,7 @@ Given a generic `project` family in `family-table.json`:
 ```json
 {
   "baseTag": "example-wiki",
-  "discoveryTags": ["operations", "research"],
+  "discoveryTags": ["operations", "planning"],
   "tagLimit": 2,
   "families": [
     {
