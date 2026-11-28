@@ -42,26 +42,7 @@ Any record family in `family-table.json` may declare `variants`, giving that fam
 - **Heading placement (`afterVariants`)**: On a family heading, set `"afterVariants": true` to render that heading after the variant's headings; family headings without `afterVariants` render before them. Use `afterVariants` only on a family that declares `variants`.
 - **Variant check**: On a family that declares `variants`, every record must carry the `variant` header field (after `tags` in rendered family templates). The variant check reports `variant-missing` when `variant` is absent and `variant-not-installed` when `variant` is not declared for that family in `family-table.json`. On a family without `variants`, `variant` is neither required nor refused.
 - **Shipped example variants**: Run `family example research` to print the shipped research example with its four example research variants (`engineering`, `holiday`, `product`, and `personal`). Pass `--variant <name>` to include a subset.
-- **Copy-and-own**: Paste the printed entry into `family-table.json` and edit it freely—add or drop optional headings, declare a wiki's own variants on any family, or rename and replace copied variants. Each consumer wiki owns its copy and may rename or replace any part of it.
-
-## Research notes
-
-- A research note is a snapshot that answers one question as of its created date.
-- When the answer changes, file a later research note that replaces it and set `replaced_by` on the earlier note.
-- Edit a research note after filing only for typos, broken links, or `replaced_by`.
-- The shipped research example declares `Question`, `Answer`, `Findings`, and `Evidence` as required headings and `Open questions` as optional, with optional variant headings (`Options compared`, `Method`, `Follow-up`, `Deadlines`, `Getting there`, `Requirements`, `Options`, `Who it affects`). These headings are shipped as an example, not a core rule.
-
-### Worked example: holiday shape
-
-The holiday shape is a worked example, not a rule:
-
-- File the trip itself as a project record.
-- File dated research notes (`variant: holiday`) that link to the trip project record.
-- File bookable places as organizations and towns as places.
-
-## Promoting old notes
-
-- Promote old notes one at a time through the unfiled folder and the filing plan, which proposes a variant where the target family declares variants.
+- **Copy-and-own**: Paste the printed entry into `family-table.json` to add or drop optional headings or declare a wiki's own variants on any family; each consumer wiki owns its copy and may rename or replace any part of it.
 
 ### Variant worked example
 
@@ -142,6 +123,25 @@ Workbench checklist and spare blades.
 
 Publish the checklist in the shared folder.
 ```
+
+## Research notes
+
+- A research note is a snapshot that answers one question as of its created date.
+- When the answer changes, file a later research note that replaces it and set `replaced_by` on the earlier note.
+- Edit a research note after filing only for typos, broken links, or `replaced_by`.
+- The shipped research example declares `Question`, `Answer`, `Findings`, and `Evidence` as required headings and `Open questions` as optional, with optional variant headings (`Options compared`, `Method`, `Follow-up`, `Deadlines`, `Getting there`, `Requirements`, `Options`, `Who it affects`). These headings are shipped as an example, not a core rule.
+
+### Worked example: holiday shape
+
+The holiday shape is a worked example, not a rule:
+
+- File the trip itself as a project record.
+- File dated research notes (`variant: holiday`) that link to the trip project record.
+- File bookable places as organizations and towns as places.
+
+## Promoting old notes
+
+- Promote old notes one at a time through the unfiled folder and the filing plan, which proposes a variant where the target family declares variants.
 
 ## Worked example
 
