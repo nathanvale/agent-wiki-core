@@ -21,16 +21,16 @@ A consumer wiki's `family-table.json` controls policy rules through table settin
 
 ## Hard rules
 
-Hard rules are always on in every consumer wiki and have no table setting. Each protects a command that breaks without it:
+Hard rules are always on in every consumer wiki and have no table setting. This table is copied from `docs/contributing.md` so the shipped wiki skill carries the hard rules for consumer wikis and their agents.
 
-| Hard rule | Command it protects |
+| Hard rule | Command that breaks without it |
 | --- | --- |
-| Notes live under `wiki/` and family templates under `templates/` | Every shared command (`note check`, `family check`, `family drift`, `family render`) finds notes and family templates by these folders |
-| No symbolic link, pipe, or device inside `wiki/` or `templates/` | `note check` and `note-name apply` would act outside the wiki root, and a reader would hang |
-| Family, reserved, and family-free folders are flat: no note sits below their top (`note-in-subfolder`) | `note-name plan` and `note-name apply` compute every note's path as its family folder plus its note name |
-| A note with `family` sits in its family folder, never directly under `wiki/` (`outside-family-folder`) | `note-name plan` moves any note with `family` into its family folder |
-| A note's `family` agrees with its folder's | `family check` picks required headings from the family, and `note-name plan` picks the folder |
+| Notes live under `wiki/` and family templates under `templates/` | Every shared command (`note check`, `family check`, `family drift`, `family render`) locates notes and family templates by these folders; a wiki root may also hold code |
+| No symbolic link, pipe, or device inside `wiki/` or `templates/` | `note check` and `note-name apply` would act outside the wiki root, and a reader would hang on a pipe or device |
+| Family, reserved, and family-free folders are flat: no note sits in a folder below their top (`note-in-subfolder`) | `note-name plan` and `note-name apply` compute every note's path as its family folder plus its note name, so they would move any nested note out |
+| A note with a `family` header field sits in its family folder, never directly under `wiki/` (`outside-family-folder`) | `note-name plan` moves any note with `family` into its family folder, so allowing it directly under `wiki/` would make plan and check disagree |
+| A note's `family` header field agrees with its family folder | `family check` cannot pick the family's required headings, and `note-name plan` cannot pick the target folder |
 | A `replaced_by` target has a unique file name | `note-name apply` rewrites `replaced_by` values by file name |
-| `replaced_by` names an existing filed note that is not earlier, with `created` on both notes | `family check` (`replaced-by-unresolved`) orders the pair by `created` |
-| The pinned core, lockfile, pointers, and kernel agree (consumer guard) | Consumer guard ensures checks run the wiki core named by the consumer's core pin |
-| Markdown that the pinned linter can parse | `note check` (the link check and section reader) requires parseable Markdown |
+| `replaced_by` names an existing filed note that is not earlier, with `created` on both notes | `family check` (`replaced-by-unresolved`) cannot order the pair otherwise |
+| The pinned core, lockfile, pointers, and kernel agree (consumer guard) | Consumer checks (`installFindings` / consumer guard) would run a different wiki core from the one the consumer's core pin names |
+| Markdown that the pinned linter can parse | `note check` (the link check and section reader) cannot read unparseable Markdown |

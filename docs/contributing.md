@@ -23,7 +23,9 @@ failing notes now pass, is a minor change.
 Every rule the wiki core enforces in every wiki is a hard rule: a consumer wiki
 cannot turn it off because one of the core's commands breaks without it. Any
 other rule belongs behind a table setting in `family-table.json`. Before
-relaxing a hard rule, verify the command listed beside it.
+relaxing a hard rule, verify the command listed beside it. This table is the
+source of truth; `skills/wiki/references/table-settings.md` carries a matching
+copy because the wiki skill ships to consumer wikis without this guide.
 
 | Hard rule | Command that breaks without it |
 | --- | --- |
