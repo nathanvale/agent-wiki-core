@@ -11,7 +11,7 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 ## Obsidian setup
 
 - Copy the four settings files from `examples/obsidian/` into `.obsidian/` and commit them: `app.json`, `core-plugins.json`, `templates.json`, and `types.json`.
-- Ignore Obsidian's local workspace files in `.gitignore`: `workspace.json`, `workspaces.json`, `workspace-mobile.json`, `graph.json`, and `bookmarks.json`.
+- Ignore Obsidian's local workspace and appearance files in `.gitignore`: `workspace.json`, `workspaces.json`, `workspace-mobile.json`, `graph.json`, `bookmarks.json`, and `appearance.json`.
 - Open the wiki root as the vault.
 - Exclude code folders from Obsidian through `userIgnoreFilters` in `app.json` (`node_modules/`, `src/`, `tests/`, `scripts/`, `config/`, `coverage/`, `dist/`).
 

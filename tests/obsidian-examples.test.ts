@@ -59,7 +59,25 @@ const expectedCorePluginsOracle = {
   "daily-notes": false,
   sync: false,
   publish: false,
+  graph: true,
+  canvas: true,
+  footnotes: false,
+  "note-composer": true,
+  "slash-command": false,
+  "editor-status": true,
+  "zk-prefixer": false,
+  "random-note": false,
+  "word-count": true,
+  slides: false,
+  "audio-recorder": false,
+  workspaces: false,
+  webviewer: false,
 };
+
+const expectedObsidianNoTrailingNewlineFilesOracle: readonly string[] = [
+  "app.json",
+  "core-plugins.json",
+];
 
 const expectedTemplatesSettingsOracle = {
   folder: "templates",
@@ -242,6 +260,24 @@ describe("shipped Obsidian settings", () => {
     );
   });
 
+  test("app.json and core-plugins.json match Obsidian's written bytes and end without a trailing newline", () => {
+    const rawApp = readFileSync(join(obsidianDir, "app.json"), "utf8");
+    const rawCorePlugins = readFileSync(
+      join(obsidianDir, "core-plugins.json"),
+      "utf8",
+    );
+
+    expect(rawApp).toBe(JSON.stringify(expectedAppSettingsOracle, null, 2));
+    expect(rawCorePlugins).toBe(
+      JSON.stringify(expectedCorePluginsOracle, null, 2),
+    );
+    for (const fileName of expectedObsidianNoTrailingNewlineFilesOracle) {
+      const raw = readFileSync(join(obsidianDir, fileName), "utf8");
+      expect(raw.endsWith("\n")).toBe(false);
+      expect(raw.endsWith("}")).toBe(true);
+    }
+  });
+
   test("types.json names exactly baseFields plus status and updated with Obsidian types", () => {
     const parsed = readObsidianJson("types.json");
     expect(Object.keys(parsed)).toEqual(["types"]);
@@ -326,6 +362,17 @@ describe("shipped saved views", () => {
     expect<readonly string[]>(
       viewNamesOf(researchView, "research.base"),
     ).toEqual(expectedResearchViewNamesOracle);
+    const researchViews = researchView["views"];
+    expect(Array.isArray(researchViews)).toBe(true);
+    if (Array.isArray(researchViews)) {
+      const recordedThisWeek = researchViews
+        .map((entry) => asRecord(entry))
+        .find((entry) => entry?.["name"] === "Recorded this week");
+      expect(recordedThisWeek?.["groupBy"]).toEqual({
+        property: "variant",
+        direction: "ASC",
+      });
+    }
 
     const aboutThisView = parseSavedView("research-about-this.base");
     expect<readonly string[]>(

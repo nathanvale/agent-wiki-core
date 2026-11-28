@@ -30,6 +30,7 @@ export const expectedObsidianIgnoredFilesOracle: readonly string[] = [
   "workspace-mobile.json",
   "graph.json",
   "bookmarks.json",
+  "appearance.json",
 ];
 
 export const expectedSavedViewFilesOracle: readonly string[] = [
