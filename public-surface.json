@@ -1354,7 +1354,6 @@
       "WikiCoreOptions": "type",
       "WikiRuleFinding": "type",
       "noInput": "value",
-      "noWikiRoot": "value",
       "preconditionUnmet": "value",
       "programPath": "value",
       "refused": "value",
@@ -1367,7 +1366,8 @@
       "wikiInput": "value",
       "wikiOption": "value",
       "wikiReadCommand": "value",
-      "wikiStations": "value"
+      "wikiStations": "value",
+      "withWikiRoot": "value"
     },
     "./consumer-guard": {
       "InstallFinding": "type",
@@ -1384,6 +1384,8 @@
       "Heading": "type",
       "NoteRules": "type",
       "Rename": "type",
+      "Variant": "type",
+      "VariantHeading": "type",
       "WikiRuleFinding": "type",
       "checkNote": "value",
       "readFamilyTable": "value"
@@ -1441,7 +1443,8 @@
     "replaced_by": "string",
     "summary": "string",
     "tags": "list",
-    "title": "string"
+    "title": "string",
+    "variant": "string"
   },
   "environmentVariables": [
     "WIKI_NOTES_CHECK_BUDGET_MS",

@@ -8,11 +8,22 @@ import {
 import { rawSectionsOf } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 
-export type Check = "base-fields" | "heading-rule" | "note-name" | "wiki-rule";
+export type Check =
+  | "base-fields"
+  | "heading-rule"
+  | "note-name"
+  | "variant"
+  | "wiki-rule";
 
 type HeadingRuleFinding = {
   readonly path: string;
   readonly kind: "required-section-empty";
+  readonly detail: string;
+};
+
+type VariantFinding = {
+  readonly path: string;
+  readonly kind: "variant-missing" | "variant-not-installed";
   readonly detail: string;
 };
 
@@ -73,6 +84,30 @@ function headingRuleFindings(
   return findings;
 }
 
+function variantFindings(note: Note, family: Family | null): VariantFinding[] {
+  if (family === null || family.variants === undefined) return [];
+  if (note.variant === null) {
+    return [
+      {
+        path: note.path,
+        kind: "variant-missing",
+        detail: `Missing variant header field for family "${family.family}".`,
+      },
+    ];
+  }
+  const declared = family.variants.some((entry) => entry.name === note.variant);
+  if (!declared) {
+    return [
+      {
+        path: note.path,
+        kind: "variant-not-installed",
+        detail: `Variant "${note.variant}" is not declared for family "${family.family}" in family-table.json.`,
+      },
+    ];
+  }
+  return [];
+}
+
 function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
   return findings.map((finding) => ({
     ...finding,
@@ -100,6 +135,10 @@ export function checkNote(
     ...noteNameFindings(note, table).map((finding) => ({
       ...finding,
       check: "note-name" as const,
+    })),
+    ...variantFindings(note, placement.effectiveFamily).map((finding) => ({
+      ...finding,
+      check: "variant" as const,
     })),
   ];
 
