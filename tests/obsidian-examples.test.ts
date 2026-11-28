@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { baseFields } from "../src/shared/rules.ts";
 import { expectedObsidianFilesOracle } from "./support/example-oracles.ts";
+import { collectFilesRecursively, compareCodeUnits } from "./support/files.ts";
 import { parseJsonRecord, readStringArray } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
 
@@ -81,35 +82,8 @@ const expectedAboutThisViewNamesOracle: readonly string[] = [
   "Research about this note",
 ];
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function sortedNamesIn(folder: string): string[] {
   return readdirSync(folder).sort(compareCodeUnits);
-}
-
-function collectFilesRecursively(
-  baseFolder: string,
-  relativePrefix: string,
-  results: string[],
-): void {
-  const folder =
-    relativePrefix === "" ? baseFolder : join(baseFolder, relativePrefix);
-  const entries = readdirSync(folder, { withFileTypes: true }).sort(
-    (left, right) => compareCodeUnits(left.name, right.name),
-  );
-  for (const entry of entries) {
-    const child =
-      relativePrefix === "" ? entry.name : `${relativePrefix}/${entry.name}`;
-    if (entry.isDirectory()) {
-      collectFilesRecursively(baseFolder, child, results);
-    } else if (entry.isFile()) {
-      results.push(child);
-    }
-  }
 }
 
 function readObsidianJson(fileName: string): Record<string, unknown> {
@@ -286,8 +260,7 @@ describe("shipped Obsidian settings", () => {
   });
 
   test("no file under examples/ names removed header fields", () => {
-    const files: string[] = [];
-    collectFilesRecursively(examplesDir, "", files);
+    const files = collectFilesRecursively(examplesDir);
     expect(files).toContain("families.json");
     for (const fileName of expectedObsidianFilesOracle) {
       expect(files).toContain(`obsidian/${fileName}`);
