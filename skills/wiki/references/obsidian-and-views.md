@@ -32,8 +32,8 @@ Use the wiki core's terms in commands, code, and docs; map Obsidian's UI labels 
 
 ## Family templates in Obsidian
 
-- Run `family render --wiki <root>` to generate one family template per variant under `templates/` from `family-table.json`.
-- `templates.json` points Obsidian's Templates core plugin at `templates`, so every rendered family template appears in Obsidian's template picker.
+- `family render --wiki <root>` is read-only: it prints each rendered family template (one per variant) in `data.familyTemplates` from `family-table.json`. The wiki writes them into `templates/`, and `family drift --wiki <root>` reports any difference.
+- `templates.json` points Obsidian's Templates core plugin at `templates`, so Obsidian's template picker shows each family template once written.
 
 ## Saved views
 

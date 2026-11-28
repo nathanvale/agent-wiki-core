@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyTableFrom } from "../src/family-table/rules.ts";
 import { tableSettingKeys } from "../src/family-table/settings/rules.ts";
+import {
+  expectedObsidianFilesOracle,
+  expectedResearchVariantsOracle,
+} from "./support/example-oracles.ts";
 
 const root = join(import.meta.dir, "..");
 const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
@@ -321,7 +325,7 @@ test("notes-and-families covers guide checklist items G1, G2, G3, G4, G10, G11 a
   expect(reference).toMatch(/typos.*broken links.*replaced_by/i);
 
   expect(reference).toContain("family example");
-  for (const variant of ["engineering", "holiday", "product", "personal"]) {
+  for (const variant of expectedResearchVariantsOracle) {
     expect(reference).toContain(variant);
   }
   expect(reference).toMatch(/owns its copy.*rename or replace/i);
@@ -362,10 +366,7 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/"base".*unqualified.*avoided/i);
 
   for (const file of [
-    "app.json",
-    "core-plugins.json",
-    "templates.json",
-    "types.json",
+    ...expectedObsidianFilesOracle,
     "workspace.json",
     "workspaces.json",
     "workspace-mobile.json",
@@ -396,6 +397,11 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
 
   expect(reference).toMatch(/template picker/i);
   expect(reference).toContain("family render");
+  expect(reference).toContain("family drift");
+  expect(reference).toMatch(/family render.*prints/i);
+  expect(reference).not.toMatch(
+    /family render(?:(?!\.\s|\n).)*\b(?:generates?|writes?)\b/i,
+  );
 
   expect(reference).toContain("examples/saved-views/");
   expect(reference).toMatch(/`base` code block/i);
