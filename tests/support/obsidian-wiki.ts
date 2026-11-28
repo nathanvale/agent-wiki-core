@@ -103,17 +103,10 @@ function collectObsidianWikiFiles(): {
   return { table, notes, extraFiles };
 }
 
-export function buildObsidianWiki(folder: string): string {
-  const { table, notes, extraFiles } = collectObsidianWikiFiles();
-  return familyWikiFixture({
-    folder,
-    table,
-    notes,
-    extraFiles,
-  });
-}
-
-function buildObsidianWikiRepository(folder: string): string {
+function writeObsidianWiki(folder: string): {
+  readonly built: string;
+  readonly trackedPaths: readonly string[];
+} {
   const { table, notes, extraFiles } = collectObsidianWikiFiles();
   const built = familyWikiFixture({
     folder,
@@ -126,7 +119,15 @@ function buildObsidianWikiRepository(folder: string): string {
     ...Object.keys(notes),
     ...Object.keys(extraFiles),
   ].sort(compareCodeUnits);
+  return { built, trackedPaths };
+}
 
+export function buildObsidianWiki(folder: string): string {
+  return writeObsidianWiki(folder).built;
+}
+
+function buildObsidianWikiRepository(folder: string): string {
+  const { built, trackedPaths } = writeObsidianWiki(folder);
   git(built, "init", "--quiet", "--initial-branch=main");
   git(built, "add", "--", ...trackedPaths);
   git(built, "commit", "--quiet", "-m", "Initialize obsidian fixture wiki");

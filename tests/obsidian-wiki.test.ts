@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  expectedObsidianFilesOracle,
+  expectedSavedViewFilesOracle,
+} from "./support/example-oracles.ts";
 import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
 import { git } from "./support/git-fixture.ts";
 import { runNoteCheck } from "./support/note-check.ts";
@@ -9,18 +13,6 @@ import { testFolder } from "./support/test-folder.ts";
 import { root } from "./support/wiki.ts";
 
 const processTimeoutMilliseconds = 10_000;
-
-const expectedObsidianFilesOracle: readonly string[] = [
-  "app.json",
-  "core-plugins.json",
-  "templates.json",
-  "types.json",
-];
-
-const expectedSavedViewFilesOracle: readonly string[] = [
-  "research.base",
-  "research-about-this.base",
-];
 
 const expectedNotePathsOracle: readonly string[] = [
   "wiki/projects/sample-project.md",
