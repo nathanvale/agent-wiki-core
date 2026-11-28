@@ -1,9 +1,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson, readObject, readString } from "./json.ts";
-import { readResultFields, root, spawnCliJson, wikiFixture } from "./wiki.ts";
+import {
+  readResultFields,
+  root,
+  spawnCliJson,
+  wikiFixture,
+  writeWikiFiles,
+} from "./wiki.ts";
 
 export type FamilyWikiFixtureOptions = {
+  readonly folder?: string;
   readonly table?: unknown;
   readonly rawTable?: string;
   readonly notes?: Readonly<Record<string, string>>;
@@ -33,7 +40,12 @@ export function familyWikiFixture(options: FamilyWikiFixtureOptions): string {
       files[path] = text;
     }
   }
-  const folder = wikiFixture(files);
+  const folder =
+    options.folder === undefined ? wikiFixture(files) : options.folder;
+  if (options.folder !== undefined) {
+    mkdirSync(folder, { recursive: true });
+    writeWikiFiles(folder, files);
+  }
   mkdirSync(join(folder, "wiki"), { recursive: true });
   return folder;
 }

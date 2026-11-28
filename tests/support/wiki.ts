@@ -32,12 +32,19 @@ export function readResultFields(
   };
 }
 
-export function wikiFixture(files: Record<string, string>): string {
-  const folder = testFolder("wiki-cli-test-");
+export function writeWikiFiles(
+  folder: string,
+  files: Readonly<Record<string, string>>,
+): void {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
+}
+
+export function wikiFixture(files: Record<string, string>): string {
+  const folder = testFolder("wiki-cli-test-");
+  writeWikiFiles(folder, files);
   return folder;
 }
 
