@@ -2,19 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { baseFields } from "../src/shared/rules.ts";
+import { expectedObsidianFilesOracle } from "./support/example-oracles.ts";
 import { parseJsonRecord, readStringArray } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
 
 const examplesDir = join(root, "examples");
 const obsidianDir = join(examplesDir, "obsidian");
 const savedViewsDir = join(examplesDir, "saved-views");
-
-const expectedObsidianFilesOracle: readonly string[] = [
-  "app.json",
-  "core-plugins.json",
-  "templates.json",
-  "types.json",
-];
 
 const expectedSavedViewFilesOracle: readonly string[] = [
   "research-about-this.base",

@@ -58,6 +58,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Public surface      | `public-surface.json`           |                                                       |
 | Shipped content     | `tests/shipped-content.test.ts` |                                                       |
 | Example             | `examples/`                     | route `family example`, `data.entry`                  |
+| Saved view          | `examples/saved-views/`         | files `*.base`                                        |
 
 A row whose folder does not exist yet fixes the name for the work that
 creates it. When a change needs a name for something no term covers, add the

@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyTableFrom } from "../src/family-table/rules.ts";
 import { tableSettingKeys } from "../src/family-table/settings/rules.ts";
+import {
+  expectedObsidianFilesOracle,
+  expectedResearchVariantsOracle,
+} from "./support/example-oracles.ts";
 
 const root = join(import.meta.dir, "..");
 const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
@@ -19,6 +23,13 @@ const tableSettingsPath = join(
   "wiki",
   "references",
   "table-settings.md",
+);
+const obsidianAndViewsPath = join(
+  root,
+  "skills",
+  "wiki",
+  "references",
+  "obsidian-and-views.md",
 );
 const contributingPath = join(root, "docs", "contributing.md");
 const shippedPointerPath = join(root, "skills", "wiki", "pointer", "SKILL.md");
@@ -135,7 +146,7 @@ function referencedFiles(body: string): string[] {
   return [...found];
 }
 
-test("the full wiki skill has three numbered steps, routes to notes-and-families and table-settings, and names only note check and family list --wiki", () => {
+test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings and obsidian-and-views, and names only note check and family list --wiki", () => {
   const fullSkill = readSkill(fullSkillPath);
   const steps = numberedSteps(fullSkill.body);
 
@@ -153,6 +164,7 @@ test("the full wiki skill has three numbered steps, routes to notes-and-families
   expect(referencedFiles(fullSkill.body)).toEqual([
     "references/notes-and-families.md",
     "references/table-settings.md",
+    "references/obsidian-and-views.md",
   ]);
 });
 
@@ -304,4 +316,99 @@ test("the shipped pointer matches the full wiki skill front matter and points in
   expect(shippedPointer.raw).not.toMatch(/^Pinned commit:/m);
   expect(shippedPointer.raw).not.toMatch(/\b[0-9a-f]{40}\b/);
   expect(shippedPointer.body).toContain(installedFullSkillPath);
+});
+
+test("notes-and-families covers guide checklist items G1, G2, G3, G4, G10, G11 and G13", () => {
+  const reference = readFileSync(notesAndFamiliesPath, "utf8");
+
+  expect(reference).toMatch(/snapshot.*one question.*created/i);
+  expect(reference).toMatch(/typos.*broken links.*replaced_by/i);
+
+  expect(reference).toContain("family example");
+  for (const variant of expectedResearchVariantsOracle) {
+    expect(reference).toContain(variant);
+  }
+  expect(reference).toMatch(/owns its copy.*rename or replace/i);
+
+  for (const heading of [
+    "Question",
+    "Answer",
+    "Findings",
+    "Evidence",
+    "Open questions",
+  ]) {
+    expect(reference).toContain(heading);
+  }
+  expect(reference).toMatch(/example, not a core rule/i);
+
+  expect(reference).toMatch(/no research tags/i);
+  expect(reference).toMatch(/reviewed family-table change/i);
+
+  expect(reference).toMatch(/directly in its family folder/i);
+  expect(reference).toMatch(/no subfolders/i);
+  expect(reference).toMatch(/links.*`variant`.*saved views/i);
+
+  expect(reference).toMatch(/holiday.*worked example, not a rule/i);
+  expect(reference).toMatch(/project record/i);
+  expect(reference).toMatch(/bookable places as organizations/i);
+  expect(reference).toMatch(/towns as places/i);
+
+  expect(reference).toMatch(/one at a time.*unfiled folder.*filing plan/i);
+  expect(reference).toMatch(/proposes a variant/i);
+});
+
+test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G14 and G17", () => {
+  const reference = readFileSync(obsidianAndViewsPath, "utf8");
+
+  expect(reference).toMatch(/vault.*wiki root/i);
+  expect(reference).toMatch(/properties.*header fields/i);
+  expect(reference).toMatch(/Bases.*saved views/i);
+  expect(reference).toMatch(/"base".*unqualified.*avoided/i);
+
+  for (const file of [
+    ...expectedObsidianFilesOracle,
+    "workspace.json",
+    "workspaces.json",
+    "workspace-mobile.json",
+    "graph.json",
+    "bookmarks.json",
+  ]) {
+    expect(reference).toContain(file);
+  }
+  expect(reference).toMatch(/wiki root.*vault/i);
+  expect(reference).toContain("userIgnoreFilters");
+
+  expect(reference).toMatch(/Properties editor/i);
+  expect(reference).toMatch(/block lists/i);
+  expect(reference).toMatch(/unquoted `YYYY-MM-DD`/i);
+  expect(reference).toMatch(
+    /links inside header fields are not checked.*body/i,
+  );
+
+  expect(reference).toMatch(/relative Markdown links/i);
+  expect(reference).toMatch(/wikilinks off/i);
+  expect(reference).toMatch(/tool limit/i);
+  expect(reference).toMatch(/gives up safe renames/i);
+
+  expect(reference).toContain("note-name plan");
+  expect(reference).toContain("note-name apply");
+  expect(reference).toMatch(/drag-to-move.*relative links stale/i);
+  expect(reference).toMatch(/run `note check` after any move in Obsidian/i);
+
+  expect(reference).toMatch(/template picker/i);
+  expect(reference).toContain("family render");
+  expect(reference).toContain("family drift");
+  expect(reference).toMatch(/family render.*prints/i);
+  expect(reference).not.toMatch(
+    /family render(?:(?!\.\s|\n).)*\b(?:generates?|writes?)\b/i,
+  );
+
+  expect(reference).toContain("examples/saved-views/");
+  expect(reference).toMatch(/`base` code block/i);
+
+  expect(reference).toMatch(/1,000 notes/i);
+  expect(reference).toContain("By month");
+  expect(reference).toMatch(/About this note/i);
+  expect(reference).toMatch(/`ls`.*`rg`/i);
+  expect(reference).toMatch(/GitHub.*first 1,000 files/i);
 });
