@@ -1,0 +1,54 @@
+{
+  "tagLimit": null,
+  "summaryRequired": true,
+  "summaryMaxLength": 300,
+  "createdRequired": true,
+  "familyHeader": "from-folder",
+  "unfiledFolder": null,
+  "familyFreeFolders": [],
+  "reservedFamilies": {},
+  "undeclaredFolders": "finding",
+  "noteNames": "title",
+  "families": [
+    {
+      "family": "meeting",
+      "folder": "wiki/meetings/",
+      "noteNames": "dated-title",
+      "headings": [
+        {
+          "name": "Attendees",
+          "optional": false
+        },
+        {
+          "name": "Notes",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "project",
+      "folder": "wiki/projects/",
+      "headings": []
+    },
+    {
+      "family": "recipe",
+      "folder": "wiki/recipes/",
+      "headings": [
+        {
+          "name": "Ingredients",
+          "optional": false
+        },
+        {
+          "name": "Method",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "decision",
+      "folder": "wiki/decisions/",
+      "noteNames": "dated-title",
+      "headings": []
+    }
+  ]
+}
