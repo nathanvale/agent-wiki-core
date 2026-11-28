@@ -1,29 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { familyTableFrom } from "../src/family-table/rules.ts";
 import type { Family } from "../src/family-table/rules.ts";
+import { expectedResearchVariantsOracle } from "./support/example-oracles.ts";
+import { readCoreExamples } from "./support/examples.ts";
 import {
   familyWikiFixture,
   renderTemplatesFor,
   runConsumerCli,
   runCoreCli,
 } from "./support/family-wiki.ts";
-import { parseJson, readObject } from "./support/json.ts";
-import { root, wikiFixture } from "./support/wiki.ts";
+import { readObject } from "./support/json.ts";
+import { wikiFixture } from "./support/wiki.ts";
 
 const cliTimeoutMilliseconds = 10_000;
 const fixtureExamplesEnvKey = "FIXTURE_WIKI_EXAMPLES_PATH";
-
-function readCoreExamples(): readonly Family[] {
-  const raw = readFileSync(join(root, "examples/families.json"), "utf8");
-  const parsed = parseJson(raw, "examples/families.json");
-  const loaded = familyTableFrom(parsed);
-  if (!loaded.ok) {
-    throw new Error(`Invalid examples/families.json: ${loaded.detail}`);
-  }
-  return loaded.table.families;
-}
 
 function writeFixtureExamplesFile(families: readonly Family[]): string {
   const folder = wikiFixture({
@@ -266,5 +256,147 @@ describe("family drift reports changed core examples", () => {
       "DOMAIN_PRECONDITION_UNMET",
     );
     expect(unreadableRun.envelope.message).toContain("missing-examples.json");
+  });
+
+  test("agrees with family example on which variants count for all variants, a subset, and a removed variant", () => {
+    const baseExamples = readCoreExamples();
+    const unchangedPath = writeFixtureExamplesFile(baseExamples);
+
+    const allEntry = printedExampleEntry(["research"]);
+    const allExample = readObject(
+      allEntry["example"],
+      "data.entry.example",
+      (record) => record,
+    );
+    expect(allExample["variants"]).toEqual(expectedResearchVariantsOracle);
+
+    const allWithoutVariantsList = {
+      ...allEntry,
+      example: {
+        name: "research",
+        fingerprint: allExample["fingerprint"],
+      },
+    };
+    const allWiki = buildInstalledWiki([allWithoutVariantsList]);
+    const allUnchanged = runConsumerCli(
+      ["family", "drift", "--wiki", allWiki],
+      cliTimeoutMilliseconds,
+      { [fixtureExamplesEnvKey]: unchangedPath },
+    );
+    expect(allUnchanged.exitCode).toBe(0);
+    expect(allUnchanged.envelope.result.data).toEqual({ findings: [] });
+
+    const productChangedPath = writeFixtureExamplesFile(
+      withVariantHeadingAdded(baseExamples, "research", "product", {
+        name: "Pricing",
+        hint: "Current prices and renewal terms.",
+      }),
+    );
+    const allAfterProductChange = runConsumerCli(
+      ["family", "drift", "--wiki", allWiki],
+      cliTimeoutMilliseconds,
+      { [fixtureExamplesEnvKey]: productChangedPath },
+    );
+    expect(allAfterProductChange.exitCode).toBe(0);
+    expect(allAfterProductChange.envelope.result.data).toEqual({
+      findings: [],
+      examplesChanged: ["research"],
+    });
+
+    const subsetEntry = printedExampleEntry([
+      "research",
+      "--variant",
+      "personal",
+      "--variant",
+      "holiday",
+    ]);
+    const subsetExample = readObject(
+      subsetEntry["example"],
+      "data.entry.example",
+      (record) => record,
+    );
+    expect(subsetExample["variants"]).toEqual(["holiday", "personal"]);
+
+    const reversedSubsetEntry = {
+      ...subsetEntry,
+      example: {
+        name: "research",
+        variants: ["personal", "holiday"],
+        fingerprint: subsetExample["fingerprint"],
+      },
+    };
+    const subsetWiki = buildInstalledWiki([reversedSubsetEntry]);
+    const subsetUnchanged = runConsumerCli(
+      ["family", "drift", "--wiki", subsetWiki],
+      cliTimeoutMilliseconds,
+      { [fixtureExamplesEnvKey]: unchangedPath },
+    );
+    expect(subsetUnchanged.exitCode).toBe(0);
+    expect(subsetUnchanged.envelope.result.data).toEqual({ findings: [] });
+
+    const engineeringChangedPath = writeFixtureExamplesFile(
+      withVariantHeadingAdded(baseExamples, "research", "engineering", {
+        name: "Benchmarks",
+        hint: "Measured numbers before and after.",
+      }),
+    );
+    const subsetAfterUncopiedChange = runConsumerCli(
+      ["family", "drift", "--wiki", subsetWiki],
+      cliTimeoutMilliseconds,
+      { [fixtureExamplesEnvKey]: engineeringChangedPath },
+    );
+    expect(subsetAfterUncopiedChange.exitCode).toBe(0);
+    expect(subsetAfterUncopiedChange.envelope.result.data).toEqual({
+      findings: [],
+    });
+
+    const personalChangedPath = writeFixtureExamplesFile(
+      withVariantHeadingAdded(baseExamples, "research", "personal", {
+        name: "Constraints",
+        hint: "Limits that narrow the choice.",
+      }),
+    );
+    const subsetAfterCopiedChange = runConsumerCli(
+      ["family", "drift", "--wiki", subsetWiki],
+      cliTimeoutMilliseconds,
+      { [fixtureExamplesEnvKey]: personalChangedPath },
+    );
+    expect(subsetAfterCopiedChange.exitCode).toBe(0);
+    expect(subsetAfterCopiedChange.envelope.result.data).toEqual({
+      findings: [],
+      examplesChanged: ["research"],
+    });
+
+    const removedVariantExample = runCoreCli(
+      ["family", "example", "research", "--variant", "retired"],
+      cliTimeoutMilliseconds,
+    );
+    expect(removedVariantExample.exitCode).toBe(3);
+    expect(removedVariantExample.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+
+    const removedVariantEntry = {
+      ...subsetEntry,
+      example: {
+        name: "research",
+        variants: ["holiday", "retired"],
+        fingerprint: subsetExample["fingerprint"],
+      },
+    };
+    const removedVariantWiki = buildInstalledWiki([removedVariantEntry]);
+    const removedVariantDrift = runConsumerCli(
+      ["family", "drift", "--wiki", removedVariantWiki],
+      cliTimeoutMilliseconds,
+      { [fixtureExamplesEnvKey]: unchangedPath },
+    );
+    expect(removedVariantDrift.exitCode).toBe(0);
+    expect(removedVariantDrift.envelope.result.causeCode).toBe(
+      "SUCCESS_UNCHANGED",
+    );
+    expect(removedVariantDrift.envelope.result.data).toEqual({
+      findings: [],
+      examplesChanged: ["research"],
+    });
   });
 });

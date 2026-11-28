@@ -57,28 +57,53 @@ export function exampleFingerprint(entry: Family): string {
   return `sha256:${sha256Bytes(Buffer.from(canonicalJson, "utf8"))}`;
 }
 
+type VariantSelection =
+  | { readonly ok: true; readonly variants: readonly Variant[] | undefined }
+  | { readonly ok: false; readonly message: string };
+
+export function selectVariants(
+  example: Family,
+  requested: readonly string[] | undefined,
+): VariantSelection {
+  if (requested === undefined || requested.length === 0) {
+    return { ok: true, variants: example.variants };
+  }
+  if (example.variants === undefined) {
+    const unknown = [...new Set(requested)];
+    const label = unknown.length === 1 ? "variant" : "variants";
+    return {
+      ok: false,
+      message: `Example "${example.family}" declares no variants (unknown ${label} "${unknown.join('", "')}").`,
+    };
+  }
+  const availableNames = example.variants.map((variant) => variant.name);
+  const availableSet = new Set(availableNames);
+  const unknown = [
+    ...new Set(requested.filter((name) => !availableSet.has(name))),
+  ];
+  if (unknown.length > 0) {
+    const label = unknown.length === 1 ? "variant" : "variants";
+    return {
+      ok: false,
+      message: `Unknown ${label} "${unknown.join('", "')}" for example "${example.family}". Valid variants: ${availableNames.join(", ")}.`,
+    };
+  }
+  const chosenSet = new Set(requested);
+  return {
+    ok: true,
+    variants: example.variants.filter((variant) => chosenSet.has(variant.name)),
+  };
+}
+
 function isInstalledExampleChanged(
   recorded: FamilyExample,
   coreByName: ReadonlyMap<string, Family>,
 ): boolean {
   const coreExample = coreByName.get(recorded.name);
   if (coreExample === undefined) return true;
-  if (recorded.variants === undefined) {
-    const copied = copiedExampleEntry(coreExample, coreExample.variants);
-    return exampleFingerprint(copied) !== recorded.fingerprint;
-  }
-  if (coreExample.variants === undefined) return true;
-  const availableNames = new Set(
-    coreExample.variants.map((variant) => variant.name),
-  );
-  if (recorded.variants.some((name) => !availableNames.has(name))) {
-    return true;
-  }
-  const recordedSet = new Set(recorded.variants);
-  const selectedVariants = coreExample.variants.filter((variant) =>
-    recordedSet.has(variant.name),
-  );
-  const copied = copiedExampleEntry(coreExample, selectedVariants);
+  const selected = selectVariants(coreExample, recorded.variants);
+  if (!selected.ok) return true;
+  const copied = copiedExampleEntry(coreExample, selected.variants);
   return exampleFingerprint(copied) !== recorded.fingerprint;
 }
 

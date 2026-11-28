@@ -1,5 +1,5 @@
 import { command, commonCauses, station } from "agent-cli-kernel";
-import type { Family, FamilyExample, Variant } from "../family-table/rules.ts";
+import type { Family, FamilyExample } from "../family-table/rules.ts";
 import {
   noInput,
   preconditionUnmet,
@@ -11,6 +11,7 @@ import {
   copiedExampleEntry,
   exampleFingerprint,
   loadCoreExamples,
+  selectVariants,
 } from "./examples.ts";
 
 const stationWords = {
@@ -53,44 +54,6 @@ const familyExampleInput = {
     },
   ],
 } as const;
-
-type VariantSelection =
-  | { readonly ok: true; readonly variants: readonly Variant[] | undefined }
-  | { readonly ok: false; readonly message: string };
-
-function selectVariants(
-  example: Family,
-  requested: readonly string[] | undefined,
-): VariantSelection {
-  if (requested === undefined || requested.length === 0) {
-    return { ok: true, variants: example.variants };
-  }
-  if (example.variants === undefined) {
-    const unknown = [...new Set(requested)];
-    const label = unknown.length === 1 ? "variant" : "variants";
-    return {
-      ok: false,
-      message: `Example "${example.family}" declares no variants (unknown ${label} "${unknown.join('", "')}").`,
-    };
-  }
-  const availableNames = example.variants.map((variant) => variant.name);
-  const availableSet = new Set(availableNames);
-  const unknown = [
-    ...new Set(requested.filter((name) => !availableSet.has(name))),
-  ];
-  if (unknown.length > 0) {
-    const label = unknown.length === 1 ? "variant" : "variants";
-    return {
-      ok: false,
-      message: `Unknown ${label} "${unknown.join('", "')}" for example "${example.family}". Valid variants: ${availableNames.join(", ")}.`,
-    };
-  }
-  const chosenSet = new Set(requested);
-  return {
-    ok: true,
-    variants: example.variants.filter((variant) => chosenSet.has(variant.name)),
-  };
-}
 
 function exampleMessage(
   familyName: string,
