@@ -45,8 +45,9 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Shipped pointer     | `skills/wiki/pointer/`          |                                                       |
 | Maintainer skill    | `.agents/skills/`               | never under `skills/`                                 |
 | Note contract       | `src/note-contract/`                                                | `BaseField`, `baseFieldFindings`, kind `created-missing`             |
-| Note name           | `src/note-name/`                                                    | routes `note-name plan`, `note-name apply`                           |
+| Note name           | `src/note-name/`                                                    | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
 | Family table        | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable`                      |
+| Table setting       | `src/family-table/settings/`                                        | `TableSettings`, `tableSettingKeys`, `checkTableSettings`            |
 | Record family       | `src/family/`                                                       | routes `family check`, `family drift`, `family list`, `family render` |
 | Record check        | inside `src/family/`                                                | `checkNote`, `Finding`                                               |
 | Variant             | inside `src/family/`                                                | `variants`, `afterVariants`, kinds `variant-missing`, `variant-not-installed` |

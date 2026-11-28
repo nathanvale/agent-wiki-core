@@ -168,7 +168,8 @@ wiki root. The wiki core reads it; each consumer writes its own.
 _Avoid_: schema (the note contract is the schema), registry
 
 **Family folder**:
-The one folder inside the wiki folder that holds a family's records.
+The one folder inside the wiki folder that holds a family's records. It is
+flat: no note sits in a folder below it.
 
 **Defined family**:
 A record family that the family table gives a family template and a heading
@@ -224,6 +225,17 @@ A rule about records that one consumer wiki adds to the wiki core's own. The
 core runs it beside its own rules and reports its findings the same way.
 _Avoid_: custom rule, plugin rule, override
 
+**Table setting**:
+A key in the family table that turns one policy rule on or off, or sets its
+value, for the whole wiki or one family. A key left out takes the core's
+default.
+_Avoid_: option, flag, config
+
+**Hard rule**:
+A rule the wiki core enforces in every wiki because one of its commands breaks
+without it. The contribution guide names that command.
+_Avoid_: core policy, invariant
+
 ### The note contract
 
 **Note contract**:
@@ -237,9 +249,9 @@ _Avoid_: schema (unqualified), spec, front matter rules
 A header field of the note contract that the wiki core reads on every note,
 whatever its family. `family`, `summary`, `created` and `tags` are required;
 `title`, `aliases`, `record_id` and `replaced_by` are understood when
-present. Every family template carries the required ones and `title`. The
-created date is one. `variant` is one, required where the note's family
-declares variants.
+present. Table settings say which of them a filed note must carry. Every
+family template carries the required ones and `title`. The created date is
+one. `variant` is one, required where the note's family declares variants.
 _Avoid_: required field (a family field can be required too), core field
 
 **Family field**:
@@ -265,8 +277,8 @@ _Avoid_: ingest, migrate; copy (for an import: a file copied by hand skips the
 contract)
 
 **Note name**:
-The file name every filed note carries, made from its title. No note name
-carries a date.
+The file name every filed note carries, made from its title, or, where the
+family table allows dated names, from its created date and its title.
 _Avoid_: slug, filename (one word, for the rule)
 
 **Name change**:
@@ -359,9 +371,9 @@ _Avoid_: broken link (the target can exist on this machine), external link
 **Record check**:
 Every rule about one record on its own: its folder, family, tags, headings,
 title, summary, links and body. It is made of independent checks, each named
-on its findings: base fields, heading rule, variant and wiki rules. A record's
-findings are every check's findings together; no check removes another's
-requirement.
+on its findings: base fields, heading rule, variant, note name and wiki rules.
+A record's findings are every check's findings together; no check removes
+another's requirement.
 
 **Drift**:
 A finding that an installed family template differs from the family table's
