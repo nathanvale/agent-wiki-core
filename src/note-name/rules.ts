@@ -1,8 +1,8 @@
 import { familyFolderFor, placementOf } from "../family-table/rules.ts";
 import type { FamilyTable } from "../family-table/rules.ts";
 import {
+  decodeEntities,
   headerPattern,
-  inertMarkup,
   unixLineEndings,
 } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
@@ -21,8 +21,13 @@ export type NoteNameFinding = {
 };
 
 const datedPrefixPattern = /^\d{4}-\d{2}-\d{2}-/;
-const inertHtmlPattern =
-  /<!--[\s\S]*?-->|<pre\b[^>]*>[\s\S]*?<\/pre>|<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>/gi;
+const inertHtmlPatterns: readonly string[] = [
+  "<!--[\\s\\S]*?(?:-->|$)",
+  "<\\?[\\s\\S]*?(?:\\?>|$)",
+  "<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|$)",
+  "<![\\s\\S]*?(?:>|$)",
+];
+const inertHtmlPattern = new RegExp(inertHtmlPatterns.join("|"), "g");
 const levelOneHeadingPattern = /<h1(?:\s[^>]*)?>([\s\S]*?)<\/h1>/i;
 
 function fileNameOf(path: string): string {
@@ -46,8 +51,10 @@ export function firstHeading(text: string): string | null {
   const html = Bun.markdown.html(body).replace(inertHtmlPattern, "");
   const matched = levelOneHeadingPattern.exec(html);
   if (matched === null) return null;
-  const cleaned = inertMarkup(matched[1] ?? "");
-  return cleaned === "" ? null : cleaned;
+  const heading = decodeEntities(
+    (matched[1] ?? "").replace(/<[^>]+>/g, ""),
+  ).trim();
+  return heading === "" ? null : heading;
 }
 
 export function noteTitle(note: Pick<Note, "title" | "text">): string | null {

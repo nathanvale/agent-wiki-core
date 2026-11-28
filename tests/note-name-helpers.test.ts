@@ -78,6 +78,21 @@ describe("agent-wiki-core/note-name helpers", () => {
     expect(firstHeading(markdown)).toBe("Real");
   });
 
+  test("firstHeading strips closed and unclosed HTML comments containing h1 tags", () => {
+    expect(firstHeading("<!--\n<h1>Hidden</h1>\n")).toBeNull();
+    expect(firstHeading("<!--\n<h1>Hidden</h1>\n-->\n\n# Real")).toBe("Real");
+  });
+
+  test("firstHeading strips XML processing instructions before the first heading", () => {
+    expect(firstHeading("<?pi\n<h1>Hidden</h1>\n?>\n\n# Real")).toBe("Real");
+  });
+
+  test("firstHeading decodes entities without re-parsing rendered heading text as Markdown", () => {
+    const heading = firstHeading("# A&#42;B&#42;C");
+    expect(heading).toBe("A*B*C");
+    expect(noteNameFromTitle(heading ?? "")).toBe("a-b-c");
+  });
+
   test("expectedNotePath works before a note exists and preserves dated or undated form under dated-title", () => {
     const loaded = readFamilyTable(familyWikiFixture({ table: noteNameTable }));
     expect(loaded.ok).toBe(true);
