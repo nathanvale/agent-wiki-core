@@ -56,6 +56,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Header fields       | inside `src/shared/`            | `headerFields` on a note                              |
 | Public surface      | `public-surface.json`           |                                                       |
 | Shipped content     | `tests/shipped-content.test.ts` |                                                       |
+| Example             | `examples/`                     | route `family example`, `data.entry`                  |
 
 A row whose folder does not exist yet fixes the name for the work that
 creates it. When a change needs a name for something no term covers, add the

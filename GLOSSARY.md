@@ -103,6 +103,16 @@ README, AGENTS.md, glossaries, docs and examples. The leak check refuses
 personal content in it.
 _Avoid_: public files, distribution
 
+**Example**:
+A family, variant, settings file or saved view the wiki core ships for a wiki
+to copy. The wiki owns its copy.
+_Avoid_: default, preset, built-in
+
+**Installed example**:
+A family table entry copied from what `family example` prints, with a record
+of the example's name, its chosen variants and their fingerprint.
+_Avoid_: installed family (that is a family whose template is in the wiki)
+
 ### A wiki and what it holds
 
 **Wiki**:
@@ -149,8 +159,13 @@ that the core's example families carry, not a base field.
 _Avoid_: stage, state (for a record)
 
 **Fingerprint**:
-The SHA-256 of a note's or a source's content.
+The SHA-256 of a note's, a source's or an installed example's content.
 _Avoid_: checksum, digest; hash (unqualified)
+
+**Research note**:
+A record of the research family that answers one question as of its created
+date. A later research note replaces it; it is never brought up to date.
+_Avoid_: research page, living note
 
 ### Families
 
