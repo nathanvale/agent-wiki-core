@@ -91,8 +91,12 @@ function runCli(
   cliPath: string,
   args: readonly string[],
   timeoutMilliseconds = 10_000,
+  workingDirectory?: string,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
-  const run = spawnCliJson(cliPath, args, { timeoutMilliseconds });
+  const run = spawnCliJson(cliPath, args, {
+    timeoutMilliseconds,
+    ...(workingDirectory === undefined ? {} : { workingDirectory }),
+  });
   return {
     exitCode: run.exitCode,
     envelope: readCliEnvelope(run.stdout),
@@ -102,8 +106,14 @@ function runCli(
 export function runCoreCli(
   args: readonly string[],
   timeoutMilliseconds = 10_000,
+  workingDirectory?: string,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
-  return runCli(join(root, "src/cli.ts"), args, timeoutMilliseconds);
+  return runCli(
+    join(root, "src/cli.ts"),
+    args,
+    timeoutMilliseconds,
+    workingDirectory,
+  );
 }
 
 export function runConsumerCli(
@@ -115,6 +125,41 @@ export function runConsumerCli(
     args,
     timeoutMilliseconds,
   );
+}
+
+export function renderTemplatesFor(
+  table: Record<string, unknown>,
+  timeoutMilliseconds = 10_000,
+): Record<string, string> {
+  const renderWiki = familyWikiFixture({ table });
+  const renderRun = runCoreCli(
+    ["family", "render", "--wiki", renderWiki],
+    timeoutMilliseconds,
+  );
+  if (
+    renderRun.exitCode !== 0 ||
+    renderRun.envelope.result.commandIdentity !==
+      "agent-wiki-core.family.render" ||
+    renderRun.envelope.result.causeCode !== "SUCCESS_UNCHANGED" ||
+    renderRun.envelope.result.data === null
+  ) {
+    throw new Error(
+      `family render failed (exit=${String(renderRun.exitCode)}): ${renderRun.envelope.message}`,
+    );
+  }
+  const rawTemplates = readObject(
+    renderRun.envelope.result.data["familyTemplates"],
+    "familyTemplates",
+    (record) => record,
+  );
+  const templates: Record<string, string> = {};
+  for (const [templatePath, content] of Object.entries(rawTemplates)) {
+    templates[templatePath] = readString(
+      content,
+      `familyTemplates[${templatePath}]`,
+    );
+  }
+  return templates;
 }
 
 export function readFamilyCheckRun(run: {
