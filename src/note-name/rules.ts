@@ -1,11 +1,6 @@
+import { familyFolderFor, placementOf } from "../family-table/rules.ts";
+import type { FamilyTable } from "../family-table/rules.ts";
 import {
-  definedFamily,
-  familyFolderFor,
-  placementOf,
-} from "../family-table/rules.ts";
-import type { Family, FamilyTable } from "../family-table/rules.ts";
-import {
-  folderOf,
   headerPattern,
   inertMarkup,
   nextFence,
@@ -76,19 +71,25 @@ export function noteNameFromTitle(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function effectiveFamilyForPath(
+function targetFolderFor(
   familyName: string | null,
   currentPath: string | null,
   table: FamilyTable,
-): Family | null {
-  if (familyName !== null) {
-    return definedFamily(familyName, table);
+): string | null {
+  const currentPlacement =
+    currentPath === null
+      ? null
+      : placementOf({ path: currentPath, family: familyName }, table);
+  if (
+    currentPlacement !== null &&
+    (currentPlacement.kind === "family-free" ||
+      currentPlacement.kind === "unfiled")
+  ) {
+    return currentPlacement.folder;
   }
-  if (currentPath !== null) {
-    return placementOf({ path: currentPath, family: null }, table)
-      .effectiveFamily;
-  }
-  return null;
+  const familyFolder =
+    familyName === null ? null : familyFolderFor(familyName, table);
+  return familyFolder ?? currentPlacement?.folder ?? null;
 }
 
 function acceptedFileNames(
@@ -135,12 +136,14 @@ export function expectedNotePath(
   table: FamilyTable,
 ): string | null {
   const currentPath = input.currentPath ?? null;
-  const folder =
-    (input.family !== null ? familyFolderFor(input.family, table) : null) ??
-    (currentPath !== null ? folderOf(currentPath) : null);
+  const folder = targetFolderFor(input.family, currentPath, table);
   if (folder === null) return null;
-  const family = effectiveFamilyForPath(input.family, currentPath, table);
-  const noteNames = family?.noteNames ?? table.noteNames;
+  const plannedPlacement = placementOf(
+    { path: `${folder}note.md`, family: input.family },
+    table,
+  );
+  const noteNames =
+    plannedPlacement.effectiveFamily?.noteNames ?? table.noteNames;
   const fileName = expectedFileNameFor(
     noteNames,
     input.title,

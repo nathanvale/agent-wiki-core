@@ -120,6 +120,7 @@ describe("agent-wiki-core/note-name helpers", () => {
       readonly sectionName?: string;
       readonly sectionBody?: string | null;
       readonly expectedPath: string;
+      readonly expectedFindings?: readonly string[];
     }[] = [
       {
         label: "dated-title keeps single date when title starts with created",
@@ -218,6 +219,60 @@ describe("agent-wiki-core/note-name helpers", () => {
         sectionBody: null,
         expectedPath: "wiki/archive/2026-01-05-dated-memo.md",
       },
+      {
+        label: "archived record with family stays in family-free folder",
+        input: {
+          family: "project",
+          title: "Old Project",
+          currentPath: "wiki/archive/old-project.md",
+          created: "2026-01-05",
+        },
+        expectedPath: "wiki/archive/old-project.md",
+      },
+      {
+        label:
+          "archived record in subfolder flattens inside family-free folder",
+        input: {
+          family: "project",
+          title: "Old Project",
+          currentPath: "wiki/archive/2024/old-project.md",
+          created: "2026-01-05",
+        },
+        expectedPath: "wiki/archive/old-project.md",
+      },
+      {
+        label:
+          "undeclared family in a family folder uses the folder family noteNames",
+        tableOverrides: {
+          noteNames: "dated-title",
+          families: noteNameTable.families.map((entry) =>
+            entry.family === "project"
+              ? { ...entry, noteNames: "title" }
+              : entry,
+          ),
+        },
+        input: {
+          family: "unknown",
+          title: "Alpha Plan",
+          currentPath: "wiki/projects/2026-01-05-old.md",
+          created: "2026-01-05",
+        },
+        expectedPath: "wiki/projects/alpha-plan.md",
+        expectedFindings: [
+          "wiki/projects/alpha-plan.md|base-fields|family-not-defined",
+        ],
+      },
+      {
+        label: "dated-title with created null plans undated name",
+        tableOverrides: { createdRequired: false },
+        input: {
+          family: "meeting",
+          title: "Weekly Sync",
+          created: null,
+        },
+        sectionName: "Notes",
+        expectedPath: "wiki/meetings/weekly-sync.md",
+      },
     ];
 
     for (const row of cases) {
@@ -233,7 +288,7 @@ describe("agent-wiki-core/note-name helpers", () => {
       const note = makeNote({
         family: row.input.family,
         heading: row.input.title,
-        created: row.input.created ?? "2026-01-05",
+        created: row.input.created ?? null,
         ...(row.sectionName === undefined
           ? {}
           : { sectionName: row.sectionName }),
@@ -241,10 +296,9 @@ describe("agent-wiki-core/note-name helpers", () => {
           ? {}
           : { sectionBody: row.sectionBody }),
       });
-      const noteNameFindings = checkSummary(table, { [planned]: note }).filter(
-        (entry) => entry.includes("|note-name|"),
+      expect(checkSummary(table, { [planned]: note }), row.label).toEqual(
+        row.expectedFindings ?? [],
       );
-      expect(noteNameFindings, row.label).toEqual([]);
     }
   });
 });

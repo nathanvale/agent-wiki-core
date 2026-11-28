@@ -47,7 +47,7 @@ type NotePlacement<F extends PlacementFamily> =
       readonly effectiveFamily: F | null;
     };
 
-export function definedFamily<F extends PlacementFamily>(
+function definedFamily<F extends PlacementFamily>(
   familyName: string | null,
   table: PlacementTable<F>,
 ): F | null {
