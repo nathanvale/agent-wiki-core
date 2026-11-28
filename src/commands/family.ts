@@ -8,6 +8,7 @@ export type {
 } from "../family/rules.ts";
 export type {
   Family,
+  FamilyExample,
   FamilyField,
   FamilyTable,
   Heading,

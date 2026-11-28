@@ -1,4 +1,6 @@
 import type { baseFields } from "../shared/rules.ts";
+import { checkFamilyExample } from "./example/rules.ts";
+import type { FamilyExample } from "./example/rules.ts";
 import {
   checkNoteNames,
   checkTableSettings,
@@ -17,7 +19,7 @@ import {
 import type { Variant, VariantHeading } from "./variants/rules.ts";
 
 export { familyFolderFor, placementOf } from "./placement/rules.ts";
-export type { Variant, VariantHeading };
+export type { FamilyExample, Variant, VariantHeading };
 
 export type FamilyField = {
   readonly name: string;
@@ -44,6 +46,7 @@ export type Family = {
   readonly headings: readonly Heading[];
   readonly variants?: readonly Variant[];
   readonly noteNames?: NoteNamesSetting;
+  readonly example?: FamilyExample;
 };
 
 export type FamilyTable = TableSettings & {
@@ -78,6 +81,7 @@ const familyKeys = new Set([
   "headings",
   "variants",
   "noteNames",
+  "example",
 ]);
 const familyFieldKeys = new Set(["name", "value"]);
 const headingKeys = new Set(["name", "hint", "optional", "afterVariants"]);
@@ -353,6 +357,12 @@ function checkFamily(value: unknown, prefix: string): Check<Family> {
     variants.value,
   );
   if (variantRuleFailure !== null) return fail(variantRuleFailure);
+  const example = checkFamilyExample(
+    record["example"],
+    `${prefix}.example`,
+    variantHelpers,
+  );
+  if (!example.ok) return example;
   const rawNoteNames = record["noteNames"];
   const base: Family = {
     family: family.value,
@@ -360,6 +370,7 @@ function checkFamily(value: unknown, prefix: string): Check<Family> {
     familyFields: familyFields.value,
     headings: headings.value,
     ...(variants.value === undefined ? {} : { variants: variants.value }),
+    ...(example.value === undefined ? {} : { example: example.value }),
   };
   if (rawNoteNames === undefined) return ok(base);
   const noteNames = checkNoteNames(rawNoteNames, `${prefix}.noteNames`);

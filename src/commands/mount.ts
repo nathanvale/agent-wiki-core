@@ -1,5 +1,6 @@
 import { familyCheckFor } from "../family/check.ts";
 import { familyDriftFor } from "../family/drift.ts";
+import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
 import { familyRenderFor } from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
@@ -16,6 +17,7 @@ export function wikiCoreFor<const Cli extends string>(
     noteCheckFor(cli, options),
     familyCheckFor(cli, options),
     familyDriftFor(cli),
+    familyExampleFor(cli),
     familyListFor(cli),
     familyRenderFor(cli),
   ] as const;

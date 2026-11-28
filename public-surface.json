@@ -8,6 +8,7 @@
       "agent-wiki-core.dispatch",
       "agent-wiki-core.family.check",
       "agent-wiki-core.family.drift",
+      "agent-wiki-core.family.example",
       "agent-wiki-core.family.list",
       "agent-wiki-core.family.render",
       "agent-wiki-core.full-discovery",
@@ -494,6 +495,144 @@
               },
               {
                 "commandIdentity": "agent-wiki-core.family.drift",
+                "causeCode": "INTERNAL_RESULT_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "inspect"
+              }
+            ]
+          },
+          {
+            "command": {
+              "commandIdentity": "agent-wiki-core.family.example",
+              "route": ["family", "example"],
+              "summary": "Print a shipped example family entry with its fingerprint, ready to paste into family-table.json.",
+              "effectClass": "inspect"
+            },
+            "semantics": "possible-outcomes",
+            "ifNoResult": null,
+            "input": {
+              "arguments": [
+                {
+                  "name": "name",
+                  "summary": "Name of the shipped example family.",
+                  "required": true,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "choices": null,
+                    "pattern": null
+                  }
+                }
+              ],
+              "options": [
+                {
+                  "name": "--variant",
+                  "aliases": [],
+                  "summary": "Include only the named variant; repeat to choose several. Defaults to every variant.",
+                  "required": false,
+                  "repeatable": true,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "choices": null,
+                    "pattern": null
+                  }
+                }
+              ],
+              "constraints": [],
+              "deadlineSupported": false,
+              "additionalArguments": false,
+              "additionalOptions": false
+            },
+            "stations": [
+              {
+                "commandIdentity": "agent-wiki-core.family.example",
+                "causeCode": "SUCCESS_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "success",
+                "transactionState": "unchanged",
+                "failureClass": null,
+                "exitCode": 0,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.family.example",
+                "causeCode": "DOMAIN_PRECONDITION_UNMET",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.family.example",
+                "causeCode": "USAGE_INVALID_INVOCATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "usage",
+                "exitCode": 2,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.family.example",
+                "causeCode": "SCHEMA_INVALID_INPUT",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "schema",
+                "exitCode": 4,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.family.example",
+                "causeCode": "INTERNAL_PREPARATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "agent-wiki-core.family.example",
                 "causeCode": "INTERNAL_RESULT_UNCHANGED",
                 "retryDelayPolicy": {
                   "kind": "none"
@@ -1378,6 +1517,7 @@
       "Check": "type",
       "CheckNoteOptions": "type",
       "Family": "type",
+      "FamilyExample": "type",
       "FamilyField": "type",
       "FamilyTable": "type",
       "Finding": "type",
