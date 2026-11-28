@@ -1530,6 +1530,12 @@
       "checkNote": "value",
       "readFamilyTable": "value"
     },
+    "./note-name": {
+      "expectedNotePath": "value",
+      "firstHeading": "value",
+      "noteNameFromTitle": "value",
+      "noteTitle": "value"
+    },
     "./notes": {
       "MarkdownFile": "type",
       "MarkdownSection": "type",
