@@ -1,0 +1,18 @@
+{
+  "useMarkdownLinks": true,
+  "newLinkFormat": "relative",
+  "alwaysUpdateLinks": true,
+  "attachmentFolderPath": "./attachments",
+  "newFileLocation": "folder",
+  "newFileFolderPath": "wiki/inbox",
+  "userIgnoreFilters": [
+    "node_modules/",
+    "src/",
+    "tests/",
+    "scripts/",
+    "config/",
+    "coverage/",
+    "dist/"
+  ],
+  "propertiesInDocument": "visible"
+}
