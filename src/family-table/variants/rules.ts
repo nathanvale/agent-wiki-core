@@ -94,15 +94,12 @@ export function checkAfterVariants(
   return { ok: true, value };
 }
 
-export function checkVariants(
-  value: unknown,
+export function checkUniqueNonEmptyList<T>(
+  checked: Check<readonly T[]>,
   prefix: string,
-  helpers: VariantCheckHelpers,
-): Check<readonly Variant[] | undefined> {
-  if (value === undefined) return { ok: true, value: undefined };
-  const checked = helpers.checkList(value, prefix, (item, itemKey) =>
-    checkVariant(item, itemKey, helpers),
-  );
+  nameOf: (item: T) => string,
+  duplicateKey: (index: number) => string,
+): Check<readonly T[]> {
   if (!checked.ok) return checked;
   if (checked.value.length === 0) {
     return {
@@ -112,17 +109,34 @@ export function checkVariants(
   }
   const seen = new Set<string>();
   for (let index = 0; index < checked.value.length; index += 1) {
-    const variant = checked.value[index];
-    if (variant === undefined) continue;
-    if (seen.has(variant.name)) {
+    const item = checked.value[index];
+    if (item === undefined) continue;
+    const name = nameOf(item);
+    if (seen.has(name)) {
       return {
         ok: false,
-        detail: `Key "${prefix}[${String(index)}].name" duplicates variant "${variant.name}".`,
+        detail: `Key "${duplicateKey(index)}" duplicates variant "${name}".`,
       };
     }
-    seen.add(variant.name);
+    seen.add(name);
   }
   return checked;
+}
+
+export function checkVariants(
+  value: unknown,
+  prefix: string,
+  helpers: VariantCheckHelpers,
+): Check<readonly Variant[] | undefined> {
+  if (value === undefined) return { ok: true, value: undefined };
+  return checkUniqueNonEmptyList(
+    helpers.checkList(value, prefix, (item, itemKey) =>
+      checkVariant(item, itemKey, helpers),
+    ),
+    prefix,
+    (variant) => variant.name,
+    (index) => `${prefix}[${String(index)}].name`,
+  );
 }
 
 export function checkFamilyVariantRules(
