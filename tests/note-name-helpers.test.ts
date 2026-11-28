@@ -46,9 +46,51 @@ describe("agent-wiki-core/note-name helpers", () => {
       ),
     ).toBe("Header Title");
     expect(noteNameFromTitle("Ada & Charles's Engine")).toBe(
-      "ada-charless-engine",
+      "ada-charles-s-engine",
     );
     expect(noteNameFromTitle("Café — 2026 Plan!")).toBe("cafe-2026-plan");
+  });
+
+  test("noteNameFromTitle turns straight and curly apostrophes into hyphens", () => {
+    expect(noteNameFromTitle("Anne-Marie O'Connor")).toBe(
+      "anne-marie-o-connor",
+    );
+    expect(noteNameFromTitle("Anne-Marie O\u2019Connor")).toBe(
+      "anne-marie-o-connor",
+    );
+  });
+
+  test("firstHeading skips a multi-line HTML comment before the first heading", () => {
+    const markdown = [
+      "---",
+      "family: project",
+      "---",
+      "",
+      "<!--",
+      "# Hidden",
+      "-->",
+      "",
+      "# Real",
+      "",
+      "## Purpose",
+    ].join("\n");
+
+    expect(firstHeading(markdown)).toBe("Real");
+  });
+
+  test("firstHeading strips closed and unclosed HTML comments containing h1 tags", () => {
+    expect(firstHeading("<!--\n<h1>Hidden</h1>\n")).toBeNull();
+    expect(firstHeading("<!--\n<h1>Hidden</h1>\n-->\n\n# Real")).toBe("Real");
+  });
+
+  test("firstHeading strips XML processing instructions before the first heading", () => {
+    expect(firstHeading("<?pi\n<h1>Hidden</h1>\n?>\n\n# Real")).toBe("Real");
+  });
+
+  test("firstHeading decodes entities without re-parsing rendered heading text as Markdown", () => {
+    const heading = firstHeading("# A&#42;B&#42;C");
+    expect(heading).toBe("A*B*C");
+    expect(noteNameFromTitle(heading ?? "")).toBe("a-b-c");
   });
 
   test("expectedNotePath works before a note exists and preserves dated or undated form under dated-title", () => {

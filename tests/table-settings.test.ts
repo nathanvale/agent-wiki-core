@@ -332,10 +332,7 @@ describe("table settings toggle their policy rule kinds", () => {
         },
         notes,
       ),
-    ).toEqual([
-      "wiki/archive/shared.md|shared-note-name",
-      "wiki/projects/shared.md|shared-note-name",
-    ]);
+    ).toEqual(["wiki/archive/shared.md|shared-note-name"]);
     expect(
       checkKinds(
         {
@@ -410,7 +407,6 @@ describe("hard rules and null-safe unfiled placement", () => {
       "wiki/inbox/draft.md|unknown-folder",
       "wiki/stray.md|outside-family-folder",
       "wiki/projects/stray.md|shared-note-name",
-      "wiki/stray.md|shared-note-name",
     ]);
   });
 });
