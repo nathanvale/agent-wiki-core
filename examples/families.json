@@ -1,0 +1,375 @@
+{
+  "families": [
+    {
+      "family": "me",
+      "folder": "wiki/me/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        },
+        {
+          "name": "aliases",
+          "value": "[]"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Context",
+          "hint": "Say who the wiki's owner is, in one or two sentences.",
+          "optional": false
+        },
+        {
+          "name": "Facts",
+          "hint": "One supported fact per line, each linked to its evidence. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Open questions",
+          "hint": "Details that are unverified, in conflict or of unclear origin. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the original evidence for the retained facts.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "organization",
+      "folder": "wiki/organizations/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        },
+        {
+          "name": "aliases",
+          "value": "[]"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Context",
+          "hint": "Say what this organization is to the wiki's owner and why the record exists, in one or two sentences.",
+          "optional": false
+        },
+        {
+          "name": "Facts",
+          "hint": "One supported fact per line, each linked to its evidence. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Open questions",
+          "hint": "Details that are unverified, in conflict or of unclear origin. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the original evidence for the retained facts.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "person",
+      "folder": "wiki/people/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        },
+        {
+          "name": "aliases",
+          "value": "[]"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Context",
+          "hint": "Say who this person is to the wiki's owner and why the record exists, in one or two sentences.",
+          "optional": false
+        },
+        {
+          "name": "Facts",
+          "hint": "One supported fact per line, each linked to its evidence. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Current relationship context",
+          "hint": "Key context for working with or relating to this person, each line with a date and a link to its source. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Open questions",
+          "hint": "Details that are unverified, in conflict or of unclear origin. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the original evidence for the retained facts.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "pet",
+      "folder": "wiki/pets/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        },
+        {
+          "name": "aliases",
+          "value": "[]"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Context",
+          "hint": "Say whose pet this is and why the record exists, in one or two sentences.",
+          "optional": false
+        },
+        {
+          "name": "Care",
+          "hint": "Feeding, routines, carers and sitters, each linked to its evidence. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Health",
+          "hint": "Vet, insurance and health facts, each linked to its evidence. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Open questions",
+          "hint": "Details that are unverified, in conflict or of unclear origin. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the original evidence for the retained facts.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "place",
+      "folder": "wiki/places/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        },
+        {
+          "name": "aliases",
+          "value": "[]"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Context",
+          "hint": "Say what this place is and why the record exists, in one or two sentences.",
+          "optional": false
+        },
+        {
+          "name": "Visits",
+          "hint": "Past and planned visits, each linked to its project. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Open questions",
+          "hint": "Details that are unverified, in conflict or of unclear origin. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the original evidence for the retained facts.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "product",
+      "folder": "wiki/products/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        }
+      ],
+      "headings": [
+        {
+          "name": "Item",
+          "hint": "Identify the item in one sentence.",
+          "optional": false
+        },
+        {
+          "name": "Purchase",
+          "hint": "Include purchase or warranty facts with evidence when useful. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Current state",
+          "hint": "State the last supported condition or setup. Omit this section if empty.",
+          "optional": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the original evidence for the retained facts.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "project",
+      "folder": "wiki/projects/",
+      "familyFields": [
+        {
+          "name": "status",
+          "value": "seed"
+        },
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        }
+      ],
+      "headings": [
+        {
+          "name": "Purpose",
+          "hint": "State why this project matters and what done looks like.",
+          "optional": false
+        },
+        {
+          "name": "Plan",
+          "hint": "Keep planned and confirmed details apart.",
+          "optional": false
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the source for each retained detail.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "reference",
+      "folder": "wiki/reference/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        }
+      ],
+      "headings": []
+    },
+    {
+      "family": "system",
+      "folder": "wiki/systems/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        }
+      ],
+      "headings": []
+    },
+    {
+      "family": "research",
+      "folder": "wiki/research/",
+      "familyFields": [],
+      "headings": [
+        {
+          "name": "Question",
+          "hint": "Say what was asked and why, in one or two sentences. Link the subject note in the first line.",
+          "optional": false
+        },
+        {
+          "name": "Answer",
+          "hint": "Give the verdict; the summary is its short form.",
+          "optional": false
+        },
+        {
+          "name": "Findings",
+          "hint": "One claim per bullet, each with its source link.",
+          "optional": false
+        },
+        {
+          "name": "Open questions",
+          "hint": "What is unverified or undecided. Omit this section if empty.",
+          "optional": true,
+          "afterVariants": true
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the sources and saved outputs.",
+          "optional": false,
+          "afterVariants": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "engineering",
+          "headings": [
+            {
+              "name": "Options compared",
+              "hint": "A table: option, version, licence, fit, verdict. Omit this section if empty."
+            },
+            {
+              "name": "Method",
+              "hint": "Commands, versions and environment, so the result can be rerun. Omit this section if empty."
+            },
+            {
+              "name": "Follow-up",
+              "hint": "Decisions and tracker keys that came out of this. Omit this section if empty."
+            }
+          ]
+        },
+        {
+          "name": "holiday",
+          "headings": [
+            {
+              "name": "Options compared",
+              "hint": "A table: option, price, dates, cancellation terms, checked on. Omit this section if empty."
+            },
+            {
+              "name": "Deadlines",
+              "hint": "Book by, cancel by and pay by dates. Omit this section if empty."
+            },
+            {
+              "name": "Getting there",
+              "hint": "Routes and travel times. Omit this section if empty."
+            }
+          ]
+        },
+        {
+          "name": "product",
+          "headings": [
+            {
+              "name": "Requirements",
+              "hint": "Must have, nice to have and budget. Omit this section if empty."
+            },
+            {
+              "name": "Options compared",
+              "hint": "A table: model, price, seller, checked on, warranty. Omit this section if empty."
+            }
+          ]
+        },
+        {
+          "name": "personal",
+          "headings": [
+            {
+              "name": "Options",
+              "hint": "The choices considered. Omit this section if empty."
+            },
+            {
+              "name": "Who it affects",
+              "hint": "Links to people notes, never contact details. Omit this section if empty."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
