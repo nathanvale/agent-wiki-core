@@ -1,19 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
 import {
   familyWikiFixture,
   readFamilyCheckRun,
+  renderTemplatesFor,
   runConsumerCli,
   runCoreCli,
 } from "./support/family-wiki.ts";
-import { parseJson, readObject, readString } from "./support/json.ts";
-import {
-  fingerprint,
-  readResultFields,
-  root,
-  spawnCliJson,
-  wikiFixture,
-} from "./support/wiki.ts";
+import { readObject } from "./support/json.ts";
+import { fingerprint, wikiFixture } from "./support/wiki.ts";
 
 const cliTimeoutMilliseconds = 10_000;
 
@@ -105,60 +99,6 @@ const expectedHolidayEntryOracle = {
   },
 };
 
-function runCoreFromWorkingDirectory(
-  args: readonly string[],
-  workingDirectory: string,
-) {
-  const run = spawnCliJson(join(root, "src/cli.ts"), args, {
-    workingDirectory,
-    timeoutMilliseconds: cliTimeoutMilliseconds,
-  });
-  const envelope = readObject(
-    parseJson(run.stdout, "envelope"),
-    "envelope",
-    (record) => ({
-      message: readString(record["message"], "envelope.message"),
-      result: readObject(
-        record["result"],
-        "envelope.result",
-        (resultRecord, path) => ({
-          commandIdentity: readString(
-            resultRecord["commandIdentity"],
-            `${path}.commandIdentity`,
-          ),
-          ...readResultFields(resultRecord, path),
-        }),
-      ),
-    }),
-  );
-  return { exitCode: run.exitCode, envelope };
-}
-
-function renderTemplatesFor(
-  table: Record<string, unknown>,
-): Record<string, string> {
-  const renderWiki = familyWikiFixture({ table });
-  const renderRun = runCoreCli(
-    ["family", "render", "--wiki", renderWiki],
-    cliTimeoutMilliseconds,
-  );
-  expect(renderRun.exitCode).toBe(0);
-  const data = renderRun.envelope.result.data ?? {};
-  const rawTemplates = readObject(
-    data["familyTemplates"],
-    "familyTemplates",
-    (record) => record,
-  );
-  const templates: Record<string, string> = {};
-  for (const [templatePath, content] of Object.entries(rawTemplates)) {
-    templates[templatePath] = readString(
-      content,
-      `familyTemplates[${templatePath}]`,
-    );
-  }
-  return templates;
-}
-
 const validHolidayNote = `---
 family: research
 title: "Autumn Coastal Trip"
@@ -198,8 +138,9 @@ describe("family example", () => {
     });
     const before = fingerprint(workingDirectory);
 
-    const run = runCoreFromWorkingDirectory(
+    const run = runCoreCli(
       ["family", "example", "research", "--variant", "holiday"],
+      cliTimeoutMilliseconds,
       workingDirectory,
     );
 

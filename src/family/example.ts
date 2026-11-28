@@ -62,10 +62,11 @@ function selectVariants(
     return { ok: true, variants: example.variants };
   }
   if (example.variants === undefined) {
-    const unknown = [...new Set(requested)].join('", "');
+    const unknown = [...new Set(requested)];
+    const label = unknown.length === 1 ? "variant" : "variants";
     return {
       ok: false,
-      message: `Example "${example.family}" declares no variants (unknown variant "${unknown}").`,
+      message: `Example "${example.family}" declares no variants (unknown ${label} "${unknown.join('", "')}").`,
     };
   }
   const availableNames = example.variants.map((variant) => variant.name);

@@ -7,9 +7,10 @@ import { headerPattern } from "../src/shared/rules.ts";
 import {
   familyWikiFixture,
   readFamilyCheckRun,
+  renderTemplatesFor,
   runCoreCli,
 } from "./support/family-wiki.ts";
-import { parseJson, readObject, readString } from "./support/json.ts";
+import { parseJson } from "./support/json.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import { root } from "./support/wiki.ts";
 
@@ -122,36 +123,6 @@ function buildFixtureTable(example: Family): Record<string, unknown> {
     familyFreeFolders: ["wiki/inbox/"],
     families: [example],
   };
-}
-
-function renderTemplatesFor(
-  table: Record<string, unknown>,
-): Record<string, string> {
-  const renderWiki = familyWikiFixture({ table });
-  const renderRun = runCoreCli(
-    ["family", "render", "--wiki", renderWiki],
-    cliTimeoutMilliseconds,
-  );
-  expect(renderRun.exitCode).toBe(0);
-  expect(renderRun.envelope.result.commandIdentity).toBe(
-    "agent-wiki-core.family.render",
-  );
-  expect(renderRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-  expect(renderRun.envelope.result.data).not.toBeNull();
-  const data = renderRun.envelope.result.data ?? {};
-  const rawTemplates = readObject(
-    data["familyTemplates"],
-    "familyTemplates",
-    (record) => record,
-  );
-  const templates: Record<string, string> = {};
-  for (const [templatePath, content] of Object.entries(rawTemplates)) {
-    templates[templatePath] = readString(
-      content,
-      `familyTemplates[${templatePath}]`,
-    );
-  }
-  return templates;
 }
 
 describe("shipped example families", () => {

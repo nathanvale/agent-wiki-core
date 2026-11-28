@@ -94,7 +94,7 @@ export function checkAfterVariants(
   return { ok: true, value };
 }
 
-export function checkUniqueNonEmptyList<T>(
+export function checkUniqueNonEmptyVariantList<T>(
   checked: Check<readonly T[]>,
   prefix: string,
   nameOf: (item: T) => string,
@@ -129,7 +129,7 @@ export function checkVariants(
   helpers: VariantCheckHelpers,
 ): Check<readonly Variant[] | undefined> {
   if (value === undefined) return { ok: true, value: undefined };
-  return checkUniqueNonEmptyList(
+  return checkUniqueNonEmptyVariantList(
     helpers.checkList(value, prefix, (item, itemKey) =>
       checkVariant(item, itemKey, helpers),
     ),

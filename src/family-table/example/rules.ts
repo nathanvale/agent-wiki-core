@@ -1,5 +1,5 @@
 import type { Check } from "../settings/rules.ts";
-import { checkUniqueNonEmptyList } from "../variants/rules.ts";
+import { checkUniqueNonEmptyVariantList } from "../variants/rules.ts";
 import type { VariantCheckHelpers } from "../variants/rules.ts";
 
 export type FamilyExample = {
@@ -17,7 +17,7 @@ function checkExampleVariants(
   helpers: VariantCheckHelpers,
 ): Check<readonly string[] | undefined> {
   if (value === undefined) return { ok: true, value: undefined };
-  return checkUniqueNonEmptyList(
+  return checkUniqueNonEmptyVariantList(
     helpers.checkList(value, prefix, helpers.nonBlankString),
     prefix,
     (variantName) => variantName,
