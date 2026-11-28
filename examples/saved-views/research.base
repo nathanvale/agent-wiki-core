@@ -23,7 +23,7 @@ views:
       and:
         - date(note.created) >= today() - "7d"
     groupBy:
-      property: note.variant
+      property: variant
       direction: ASC
     order:
       - formula.Note
