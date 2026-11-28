@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { runNoteCheck } from "./support/note-check.ts";
 import { root, testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
-const runsFromSixFolders = testTimeoutForCommands(6);
+const sixCallerFoldersTimeout = testTimeoutForCommands(6);
 const twoNoteCheckRunsTimeout = testTimeoutForCommands(2);
 
 const cleanNote = "# Clean\n\nNothing to fix here.\n";
@@ -74,7 +74,7 @@ test(
       expect(envelope.message).toContain("[note] wiki/people/broken.md:3");
     }
   },
-  runsFromSixFolders,
+  sixCallerFoldersTimeout,
 );
 
 test(
@@ -94,7 +94,7 @@ test(
       expect(envelope.message).not.toContain("[note]");
     }
   },
-  runsFromSixFolders,
+  sixCallerFoldersTimeout,
 );
 
 test(
@@ -118,7 +118,7 @@ test(
       ]);
     }
   },
-  runsFromSixFolders,
+  sixCallerFoldersTimeout,
 );
 
 test("skips a broken note in <wiki root>/wiki/inbox/ and leaves it out of filesChecked", () => {

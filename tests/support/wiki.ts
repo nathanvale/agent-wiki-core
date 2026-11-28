@@ -7,12 +7,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import {
+  commandTimeoutMilliseconds,
+  testTimeoutBufferMilliseconds,
+} from "../../scripts/test-run.ts";
 import { readNullableRecord, readNullableString, readString } from "./json.ts";
 import { testFolder } from "./test-folder.ts";
 
+export { commandTimeoutMilliseconds };
 export const root = join(import.meta.dir, "../..");
-export const commandTimeoutMilliseconds = 10_000;
-const testTimeoutBufferMilliseconds = 5_000;
 
 export function testTimeoutForCommands(
   commandCount: number,
