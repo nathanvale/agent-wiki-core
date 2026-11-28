@@ -412,3 +412,35 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
   expect(reference).toMatch(/`ls`.*`rg`/i);
   expect(reference).toMatch(/GitHub.*first 1,000 files/i);
 });
+
+test("worked examples in notes-and-families declare and use no research tag", () => {
+  const reference = readFileSync(notesAndFamiliesPath, "utf8");
+  const jsonBlocks = [...reference.matchAll(/```json\n([\s\S]*?)\n```/g)].map(
+    (match) => match[1] ?? "",
+  );
+  const discoveryTagLists: (readonly string[])[] = [];
+  for (const block of jsonBlocks) {
+    const parsed = familyTableFrom(JSON.parse(block));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    if (parsed.table.discoveryTags !== null) {
+      discoveryTagLists.push(parsed.table.discoveryTags);
+    }
+  }
+  expect(discoveryTagLists.length).toBe(2);
+  for (const tags of discoveryTagLists) {
+    expect(tags).not.toContain("research");
+  }
+
+  const markdownTagLines = [
+    ...reference.matchAll(/```markdown\n([\s\S]*?)\n```/g),
+  ]
+    .map((match) => match[1] ?? "")
+    .flatMap((block) =>
+      block.split("\n").filter((line) => line.startsWith("tags:")),
+    );
+  expect(markdownTagLines.length).toBe(2);
+  for (const line of markdownTagLines) {
+    expect(line).not.toMatch(/\bresearch\b/i);
+  }
+});
