@@ -1,0 +1,15 @@
+{
+  "types": {
+    "aliases": "aliases",
+    "tags": "tags",
+    "created": "date",
+    "updated": "date",
+    "family": "text",
+    "title": "text",
+    "summary": "text",
+    "status": "text",
+    "record_id": "text",
+    "replaced_by": "text",
+    "variant": "text"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "file-explorer": true,
+  "global-search": true,
+  "switcher": true,
+  "backlink": true,
+  "outgoing-link": true,
+  "tag-pane": true,
+  "properties": true,
+  "page-preview": true,
+  "templates": true,
+  "bases": true,
+  "outline": true,
+  "command-palette": true,
+  "bookmarks": true,
+  "file-recovery": true,
+  "daily-notes": false,
+  "sync": false,
+  "publish": false
+}

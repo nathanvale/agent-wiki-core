@@ -1,0 +1,30 @@
+filters:
+  and:
+    - file.inFolder("wiki/research")
+    - file.ext == "md"
+    - file.hasLink(this.file)
+formulas:
+  Note: file.asLink(if(note.title, note.title, file.basename))
+properties:
+  formula.Note:
+    displayName: Research
+  note.summary:
+    displayName: Answer
+  note.created:
+    displayName: True on
+  note.variant:
+    displayName: Variant
+  note.replaced_by:
+    displayName: Replaced by
+views:
+  - type: table
+    name: Research about this note
+    order:
+      - formula.Note
+      - summary
+      - created
+      - variant
+      - replaced_by
+    sort:
+      - property: created
+        direction: DESC
