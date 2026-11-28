@@ -8,6 +8,11 @@ import type {
   Rename,
 } from "agent-wiki-core/family";
 import { familyWikiFixture, runCoreCli } from "./support/family-wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
+
+const twoSequentialCliRunsTimeout = testTimeoutForCommands(2);
+const fiveSequentialCliRunsTimeout = testTimeoutForCommands(5);
+const sevenSequentialCliRunsTimeout = testTimeoutForCommands(7);
 
 const minimalTable = {
   families: [
@@ -117,17 +122,27 @@ describe("family list --wiki", () => {
     );
   });
 
-  test("refuses with exit 3 and DOMAIN_PRECONDITION_UNMET when a family field is named tags or another always-rendered field", () => {
-    for (const forbidden of ["family", "title", "summary", "created", "tags"]) {
-      expectRefusedFamily(
-        {
-          ...minimalTable.families[0],
-          familyFields: [{ name: forbidden, value: "x" }],
-        },
-        forbidden,
-      );
-    }
-  });
+  test(
+    "refuses with exit 3 and DOMAIN_PRECONDITION_UNMET when a family field is named tags or another always-rendered field",
+    () => {
+      for (const forbidden of [
+        "family",
+        "title",
+        "summary",
+        "created",
+        "tags",
+      ]) {
+        expectRefusedFamily(
+          {
+            ...minimalTable.families[0],
+            familyFields: [{ name: forbidden, value: "x" }],
+          },
+          forbidden,
+        );
+      }
+    },
+    fiveSequentialCliRunsTimeout,
+  );
 
   test("refuses when a family field name does not match ^[a-z][a-z0-9_]*$", () => {
     expectRefusedFamily(
@@ -246,30 +261,38 @@ describe("family list --wiki", () => {
     });
   });
 
-  test("refuses noteNames: dated, tagLimit: -1, rootNotes, and subfolders with exit 3 naming the key", () => {
-    const family = minimalTable.families[0];
-    expectRefusedTable({ ...minimalTable, noteNames: "dated" }, "noteNames");
-    expectRefusedFamily({ ...family, noteNames: "dated" }, "noteNames");
-    expectRefusedTable({ ...minimalTable, tagLimit: -1 }, "tagLimit");
-    expectRefusedTable({ ...minimalTable, rootNotes: "allow" }, "rootNotes");
-    expectRefusedFamily({ ...family, rootNotes: "allow" }, "rootNotes");
-    expectRefusedTable({ ...minimalTable, subfolders: true }, "subfolders");
-    expectRefusedFamily({ ...family, subfolders: true }, "subfolders");
-  });
+  test(
+    "refuses noteNames: dated, tagLimit: -1, rootNotes, and subfolders with exit 3 naming the key",
+    () => {
+      const family = minimalTable.families[0];
+      expectRefusedTable({ ...minimalTable, noteNames: "dated" }, "noteNames");
+      expectRefusedFamily({ ...family, noteNames: "dated" }, "noteNames");
+      expectRefusedTable({ ...minimalTable, tagLimit: -1 }, "tagLimit");
+      expectRefusedTable({ ...minimalTable, rootNotes: "allow" }, "rootNotes");
+      expectRefusedFamily({ ...family, rootNotes: "allow" }, "rootNotes");
+      expectRefusedTable({ ...minimalTable, subfolders: true }, "subfolders");
+      expectRefusedFamily({ ...family, subfolders: true }, "subfolders");
+    },
+    sevenSequentialCliRunsTimeout,
+  );
 
-  test("refuses bad values on every table setting naming the key", () => {
-    const badSettings: readonly [string, unknown][] = [
-      ["familyHeader", "auto"],
-      ["undeclaredFolders", "ignore"],
-      ["summaryRequired", "yes"],
-      ["createdRequired", 1],
-      ["uniqueNoteNames", "no"],
-    ];
+  test(
+    "refuses bad values on every table setting naming the key",
+    () => {
+      const badSettings: readonly [string, unknown][] = [
+        ["familyHeader", "auto"],
+        ["undeclaredFolders", "ignore"],
+        ["summaryRequired", "yes"],
+        ["createdRequired", 1],
+        ["uniqueNoteNames", "no"],
+      ];
 
-    for (const [key, value] of badSettings) {
-      expectRefusedTable({ ...minimalTable, [key]: value }, key);
-    }
-  });
+      for (const [key, value] of badSettings) {
+        expectRefusedTable({ ...minimalTable, [key]: value }, key);
+      }
+    },
+    fiveSequentialCliRunsTimeout,
+  );
 
   test("agent-wiki-core/family exports readFamilyTable and the table types", () => {
     const wiki = familyWikiFixture({ table: fullTable });
@@ -419,23 +442,27 @@ describe("family list --wiki", () => {
     );
   });
 
-  test("refuses optional: false and optional: true on a variant heading as an unknown key", () => {
-    for (const optionalValue of [false, true]) {
-      expectRefusedFamily(
-        {
-          ...studyFamily,
-          variants: [
-            {
-              name: "holiday",
-              headings: [{ name: "Deadlines", optional: optionalValue }],
-            },
-          ],
-        },
-        "Unknown key",
-        "optional",
-      );
-    }
-  });
+  test(
+    "refuses optional: false and optional: true on a variant heading as an unknown key",
+    () => {
+      for (const optionalValue of [false, true]) {
+        expectRefusedFamily(
+          {
+            ...studyFamily,
+            variants: [
+              {
+                name: "holiday",
+                headings: [{ name: "Deadlines", optional: optionalValue }],
+              },
+            ],
+          },
+          "Unknown key",
+          "optional",
+        );
+      }
+    },
+    twoSequentialCliRunsTimeout,
+  );
 
   test("refuses afterVariants on a family without variants", () => {
     const run = expectRefusedFamily(

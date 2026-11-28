@@ -8,6 +8,7 @@ import {
   readString,
 } from "./json.ts";
 import {
+  commandTimeoutMilliseconds,
   readResultFields,
   root,
   spawnCoreCliJson,
@@ -90,7 +91,7 @@ export function runNoteCheck(
   args: readonly string[],
   extraEnv: Readonly<Record<string, string>> = {},
   workingDirectory: string = root,
-  spawnTimeoutMilliseconds = 4_000,
+  spawnTimeoutMilliseconds = commandTimeoutMilliseconds,
 ): { readonly exitCode: number; readonly envelope: NoteCheckEnvelope } {
   const run = spawnCoreCliJson(["note", "check", ...args], {
     extraEnv,

@@ -9,10 +9,11 @@ import {
   rumdlCheckRuns,
   runNoteCheck,
 } from "./support/note-check.ts";
-import { wikiFixture } from "./support/wiki.ts";
+import { testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
 const generatedNotes = 10_000;
 const largeWikiMilliseconds = 120_000;
+const largeWikiTestTimeout = testTimeoutForCommands(1, largeWikiMilliseconds);
 
 test("splits the owned files into rumdl runs that each fit the argument budget, in order, with no file lost or repeated", () => {
   const longPath = "d".repeat(30);
@@ -58,7 +59,7 @@ test(
     expect(pathsGivenToRumdl(logPath, folder)).toHaveLength(10_001);
     expect(rumdlCheckRuns(logPath)).toBeGreaterThan(1);
   },
-  largeWikiMilliseconds,
+  largeWikiTestTimeout,
 );
 
 test("refuses when rumdl output across several runs passes the output limit, even though no single run does", () => {

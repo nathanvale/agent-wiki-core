@@ -24,6 +24,7 @@ export const teardownMark = ".test-run-teardown";
 export const testRunProcessMark = ".test-run-process";
 
 const bareTempMilliseconds = 10_000;
+const defaultTestTimeoutMilliseconds = 15_000;
 const signalGraceMilliseconds = 2_000;
 const runFolderPrefix = "test-run-";
 const startingFolderPattern = new RegExp(`^${runFolderPrefix}([1-9]\\d*)-`);
@@ -247,12 +248,21 @@ export type TestRunResult = {
   readonly signalCode: NodeJS.Signals | null;
 };
 
+function hasTimeoutOption(args: readonly string[]): boolean {
+  return args.some(
+    (arg) => arg === "--timeout" || arg.startsWith("--timeout="),
+  );
+}
+
 function startBunTest(
   args: readonly string[],
   options: TestRunOptions,
   runFolder: string,
 ) {
-  return Bun.spawn([process.execPath, "test", ...args], {
+  const timeoutArgs = hasTimeoutOption(args)
+    ? []
+    : ["--timeout", String(defaultTestTimeoutMilliseconds)];
+  return Bun.spawn([process.execPath, "test", ...timeoutArgs, ...args], {
     cwd: options.cwd,
     env: {
       ...options.env,

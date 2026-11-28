@@ -13,9 +13,11 @@ import {
   runCoreCli,
 } from "./support/family-wiki.ts";
 import { runNoteCheck } from "./support/note-check.ts";
-import { root } from "./support/wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
-const cliTimeoutMilliseconds = 10_000;
+const allExamplesFourChecksEachTimeout = testTimeoutForCommands(
+  expectedExampleFamiliesOracle.length * 4,
+);
 
 const baseHeaderFieldsOracle: readonly string[] = [
   "family",
@@ -112,88 +114,86 @@ describe("shipped example families", () => {
     expect(otherFamiliesWithVariants).toEqual([]);
   });
 
-  test("renders base-field headers with no type and passes family check, family drift and note check for every family and variant", () => {
-    const examples = readCoreExamples();
-    expect(examples.length).toBe(expectedExampleFamiliesOracle.length);
+  test(
+    "renders base-field headers with no type and passes family check, family drift and note check for every family and variant",
+    () => {
+      const examples = readCoreExamples();
+      expect(examples.length).toBe(expectedExampleFamiliesOracle.length);
 
-    for (const example of examples) {
-      const table = buildFixtureTable(example);
-      const renderedTemplates = renderTemplatesFor(table);
+      for (const example of examples) {
+        const table = buildFixtureTable(example);
+        const renderedTemplates = renderTemplatesFor(table);
 
-      const expectedTemplatePaths =
-        example.variants === undefined
-          ? [`templates/${example.family}.md`]
-          : example.variants.map(
-              (variant) => `templates/${example.family}-${variant.name}.md`,
-            );
-      expect(Object.keys(renderedTemplates)).toEqual(expectedTemplatePaths);
+        const expectedTemplatePaths =
+          example.variants === undefined
+            ? [`templates/${example.family}.md`]
+            : example.variants.map(
+                (variant) => `templates/${example.family}-${variant.name}.md`,
+              );
+        expect(Object.keys(renderedTemplates)).toEqual(expectedTemplatePaths);
 
-      const expectedHeaderFields = [
-        ...baseHeaderFieldsOracle,
-        ...(example.variants === undefined ? [] : ["variant"]),
-        ...example.familyFields.map((field) => field.name),
-      ];
-      for (const templateText of Object.values(renderedTemplates)) {
-        const fields = headerFieldNamesOf(templateText);
-        expect(fields).toEqual(expectedHeaderFields);
-        expect(fields).not.toContain("type");
-      }
-
-      const notes: Record<string, string> = {};
-      if (example.variants === undefined) {
-        notes[`${example.folder}sample-${example.family}.md`] =
-          buildValidNote(example);
-      } else {
-        for (const variant of example.variants) {
-          notes[
-            `${example.folder}sample-${example.family}-${variant.name}.md`
-          ] = buildValidNote(example, variant);
+        const expectedHeaderFields = [
+          ...baseHeaderFieldsOracle,
+          ...(example.variants === undefined ? [] : ["variant"]),
+          ...example.familyFields.map((field) => field.name),
+        ];
+        for (const templateText of Object.values(renderedTemplates)) {
+          const fields = headerFieldNamesOf(templateText);
+          expect(fields).toEqual(expectedHeaderFields);
+          expect(fields).not.toContain("type");
         }
+
+        const notes: Record<string, string> = {};
+        if (example.variants === undefined) {
+          notes[`${example.folder}sample-${example.family}.md`] =
+            buildValidNote(example);
+        } else {
+          for (const variant of example.variants) {
+            notes[
+              `${example.folder}sample-${example.family}-${variant.name}.md`
+            ] = buildValidNote(example, variant);
+          }
+        }
+
+        const wiki = familyWikiFixture({
+          table,
+          templates: renderedTemplates,
+          notes,
+        });
+
+        const familyCheck = readFamilyCheckRun(
+          runCoreCli(["family", "check", "--wiki", wiki]),
+        );
+        expect(familyCheck.exitCode).toBe(0);
+        expect(familyCheck.commandIdentity).toBe(
+          "agent-wiki-core.family.check",
+        );
+        expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
+        expect(familyCheck.notes).toBe(Object.keys(notes).length);
+        expect(familyCheck.findings).toEqual([]);
+
+        const familyDrift = runCoreCli(["family", "drift", "--wiki", wiki]);
+        expect(familyDrift.exitCode).toBe(0);
+        expect(familyDrift.envelope.result.commandIdentity).toBe(
+          "agent-wiki-core.family.drift",
+        );
+        expect(familyDrift.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+        expect(familyDrift.envelope.result.data).toEqual({ findings: [] });
+
+        const noteCheck = runNoteCheck(["--wiki", wiki]);
+        expect(noteCheck.exitCode).toBe(0);
+        expect(noteCheck.envelope.result.commandIdentity).toBe(
+          "agent-wiki-core.note.check",
+        );
+        expect(noteCheck.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+        expect(noteCheck.envelope.result.data).toMatchObject({
+          filesChecked:
+            Object.keys(renderedTemplates).length + Object.keys(notes).length,
+          findingCount: 0,
+          findings: [],
+        });
       }
-
-      const wiki = familyWikiFixture({
-        table,
-        templates: renderedTemplates,
-        notes,
-      });
-
-      const familyCheck = readFamilyCheckRun(
-        runCoreCli(["family", "check", "--wiki", wiki], cliTimeoutMilliseconds),
-      );
-      expect(familyCheck.exitCode).toBe(0);
-      expect(familyCheck.commandIdentity).toBe("agent-wiki-core.family.check");
-      expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(familyCheck.notes).toBe(Object.keys(notes).length);
-      expect(familyCheck.findings).toEqual([]);
-
-      const familyDrift = runCoreCli(
-        ["family", "drift", "--wiki", wiki],
-        cliTimeoutMilliseconds,
-      );
-      expect(familyDrift.exitCode).toBe(0);
-      expect(familyDrift.envelope.result.commandIdentity).toBe(
-        "agent-wiki-core.family.drift",
-      );
-      expect(familyDrift.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(familyDrift.envelope.result.data).toEqual({ findings: [] });
-
-      const noteCheck = runNoteCheck(
-        ["--wiki", wiki],
-        {},
-        root,
-        cliTimeoutMilliseconds,
-      );
-      expect(noteCheck.exitCode).toBe(0);
-      expect(noteCheck.envelope.result.commandIdentity).toBe(
-        "agent-wiki-core.note.check",
-      );
-      expect(noteCheck.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(noteCheck.envelope.result.data).toMatchObject({
-        filesChecked:
-          Object.keys(renderedTemplates).length + Object.keys(notes).length,
-        findingCount: 0,
-        findings: [],
-      });
-    }
-  });
+    },
+    allExamplesFourChecksEachTimeout,
+  );
 });

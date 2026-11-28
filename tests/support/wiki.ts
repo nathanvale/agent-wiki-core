@@ -11,6 +11,17 @@ import { readNullableRecord, readNullableString, readString } from "./json.ts";
 import { testFolder } from "./test-folder.ts";
 
 export const root = join(import.meta.dir, "../..");
+export const commandTimeoutMilliseconds = 10_000;
+const testTimeoutBufferMilliseconds = 5_000;
+
+export function testTimeoutForCommands(
+  commandCount: number,
+  commandLimitMilliseconds = commandTimeoutMilliseconds,
+): number {
+  return (
+    commandCount * commandLimitMilliseconds + testTimeoutBufferMilliseconds
+  );
+}
 
 export function readResultFields(
   record: Record<string, unknown>,
@@ -53,7 +64,10 @@ export function spawnCliJson(
   options: SpawnCliOptions = {},
 ): { readonly exitCode: number; readonly stdout: string } {
   const stateHome = wikiFixture({});
-  const run = Bun.spawnSync(["bun", cliPath, ...args, "--json"], {
+  const timeoutMilliseconds =
+    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
+  const command = ["bun", cliPath, ...args, "--json"];
+  const run = Bun.spawnSync(command, {
     cwd: options.workingDirectory ?? root,
     env: {
       ...process.env,
@@ -62,9 +76,14 @@ export function spawnCliJson(
     },
     stdout: "pipe",
     stderr: "pipe",
-    timeout: options.timeoutMilliseconds ?? 10_000,
+    timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
   });
+  if (run.exitedDueToTimeout) {
+    throw new Error(
+      `Command timed out after ${String(timeoutMilliseconds)} ms: ${command.join(" ")}`,
+    );
+  }
   const stdout = run.stdout.toString();
   if (stdout.trim() === "") {
     throw new Error(
@@ -83,7 +102,7 @@ export function spawnCoreCliJson(
 
 export function makeNamedPipe(
   pipePath: string,
-  timeoutMilliseconds = 10_000,
+  timeoutMilliseconds = commandTimeoutMilliseconds,
 ): void {
   const created = Bun.spawnSync(["mkfifo", pipePath], {
     stdout: "pipe",
@@ -91,6 +110,11 @@ export function makeNamedPipe(
     timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
   });
+  if (created.exitedDueToTimeout) {
+    throw new Error(
+      `mkfifo timed out after ${String(timeoutMilliseconds)} ms for ${pipePath}`,
+    );
+  }
   if (created.exitCode !== 0) {
     throw new Error(
       `mkfifo failed for ${pipePath}: ${created.stderr.toString()}`,

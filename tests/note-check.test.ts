@@ -15,11 +15,15 @@ import {
   runNoteCheck,
 } from "./support/note-check.ts";
 import {
+  commandTimeoutMilliseconds,
   fingerprint,
   personTemplate,
   root,
+  testTimeoutForCommands,
   wikiFixture,
 } from "./support/wiki.ts";
+
+const twoCommandNoteCheckTimeout = testTimeoutForCommands(2);
 
 const cleanSourceNote = `---
 type: entity
@@ -308,8 +312,10 @@ Filed from [old note](../../../old-vault/people/filed.md).
   });
 });
 
-test("ignores unfiled notes under wiki/inbox/ while catching the same planted problem once filed elsewhere", () => {
-  const brokenNote = `---
+test(
+  "ignores unfiled notes under wiki/inbox/ while catching the same planted problem once filed elsewhere",
+  () => {
+    const brokenNote = `---
 title: "Copied Draft"
 ---
 
@@ -318,33 +324,35 @@ title: "Copied Draft"
 - dash
 * star
 `;
-  const inboxFolder = wikiFixture({
-    "wiki/people/ada-lovelace.md": cleanTargetNote,
-    "wiki/inbox/copied-draft.md": brokenNote,
-  });
-  const inboxRun = runNoteCheck(["--wiki", inboxFolder]);
-  expect(inboxRun.exitCode).toBe(0);
-  expect(inboxRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-  expect(inboxRun.envelope.result.data).toMatchObject({
-    filesChecked: 1,
-    findingCount: 0,
-    findings: [],
-  });
+    const inboxFolder = wikiFixture({
+      "wiki/people/ada-lovelace.md": cleanTargetNote,
+      "wiki/inbox/copied-draft.md": brokenNote,
+    });
+    const inboxRun = runNoteCheck(["--wiki", inboxFolder]);
+    expect(inboxRun.exitCode).toBe(0);
+    expect(inboxRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(inboxRun.envelope.result.data).toMatchObject({
+      filesChecked: 1,
+      findingCount: 0,
+      findings: [],
+    });
 
-  const filedFolder = wikiFixture({
-    "wiki/people/ada-lovelace.md": cleanTargetNote,
-    "wiki/people/copied-draft.md": brokenNote,
-  });
-  const filedRun = runNoteCheck(["--wiki", filedFolder]);
-  expect(filedRun.exitCode).toBe(3);
-  expect(filedRun.envelope.result.causeCode).toBe(
-    "DOMAIN_NOTES_LIST_AND_TABLE_FORMAT",
-  );
-  expect(filedRun.envelope.message).toContain(
-    "[note] wiki/people/copied-draft.md:8",
-  );
-  expect(filedRun.envelope.message).toContain("MD004");
-});
+    const filedFolder = wikiFixture({
+      "wiki/people/ada-lovelace.md": cleanTargetNote,
+      "wiki/people/copied-draft.md": brokenNote,
+    });
+    const filedRun = runNoteCheck(["--wiki", filedFolder]);
+    expect(filedRun.exitCode).toBe(3);
+    expect(filedRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LIST_AND_TABLE_FORMAT",
+    );
+    expect(filedRun.envelope.message).toContain(
+      "[note] wiki/people/copied-draft.md:8",
+    );
+    expect(filedRun.envelope.message).toContain("MD004");
+  },
+  twoCommandNoteCheckTimeout,
+);
 
 test("refuses through real rumdl when settings enable an unknown rule", () => {
   const folder = wikiFixture({
@@ -361,81 +369,104 @@ test("refuses through real rumdl when settings enable an unknown rule", () => {
   expect(envelope.message).toMatch(/Repair:.*MD999/);
 });
 
-test("every rule enabled in the effective rumdl configuration is known to rumdl and has a repair mapping in src/note/rules.ts", () => {
-  const rumdl = join(root, "node_modules/.bin/rumdl");
-  const configRun = Bun.spawnSync(
-    [
-      rumdl,
-      "config",
-      "--config",
-      join(root, ".rumdl.toml"),
-      "--output",
-      "json",
-    ],
-    { cwd: root, env: process.env, stdout: "pipe", stderr: "pipe" },
-  );
-  expect(configRun.exitCode).toBe(0);
-  expect(configRun.stderr.toString().trim()).toBe("");
-  const effectiveConfig = parseJsonRecord(
-    configRun.stdout.toString(),
-    "rumdl.config",
-  );
-  const globalConfig = readOptionalRecord(
-    effectiveConfig["global"],
-    "rumdl.config.global",
-  );
-  const enable =
-    globalConfig?.["enable"] === undefined
-      ? []
-      : readStringArray(globalConfig["enable"], "rumdl.config.global.enable");
-  const extendEnable =
-    globalConfig?.["extend-enable"] === undefined
-      ? []
-      : readStringArray(
-          globalConfig["extend-enable"],
-          "rumdl.config.global.extend-enable",
-        );
-  const enabledRules = [...new Set([...enable, ...extendEnable])];
-  expect(enabledRules.length).toBeGreaterThan(0);
+test(
+  "every rule enabled in the effective rumdl configuration is known to rumdl and has a repair mapping in src/note/rules.ts",
+  () => {
+    const rumdl = join(root, "node_modules/.bin/rumdl");
+    const configRun = Bun.spawnSync(
+      [
+        rumdl,
+        "config",
+        "--config",
+        join(root, ".rumdl.toml"),
+        "--output",
+        "json",
+      ],
+      {
+        cwd: root,
+        env: process.env,
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: commandTimeoutMilliseconds,
+        killSignal: "SIGKILL",
+      },
+    );
+    if (configRun.exitedDueToTimeout) {
+      throw new Error(
+        `rumdl config timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+      );
+    }
+    expect(configRun.exitCode).toBe(0);
+    expect(configRun.stderr.toString().trim()).toBe("");
+    const effectiveConfig = parseJsonRecord(
+      configRun.stdout.toString(),
+      "rumdl.config",
+    );
+    const globalConfig = readOptionalRecord(
+      effectiveConfig["global"],
+      "rumdl.config.global",
+    );
+    const enable =
+      globalConfig?.["enable"] === undefined
+        ? []
+        : readStringArray(globalConfig["enable"], "rumdl.config.global.enable");
+    const extendEnable =
+      globalConfig?.["extend-enable"] === undefined
+        ? []
+        : readStringArray(
+            globalConfig["extend-enable"],
+            "rumdl.config.global.extend-enable",
+          );
+    const enabledRules = [...new Set([...enable, ...extendEnable])];
+    expect(enabledRules.length).toBeGreaterThan(0);
 
-  const rulesRun = Bun.spawnSync([rumdl, "rule", "--output-format", "json"], {
-    cwd: root,
-    env: process.env,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect(rulesRun.exitCode).toBe(0);
-  expect(rulesRun.stderr.toString().trim()).toBe("");
-  const knownRules = new Set(
-    readRecordArray(
-      parseJson(rulesRun.stdout.toString(), "rumdl.rules"),
-      "rumdl.rules",
-      (entry, path) => readString(entry["code"], `${path}.code`),
-    ),
-  );
-  const unknownEnabled = enabledRules.filter((code) => !knownRules.has(code));
-  expect(unknownEnabled).toEqual([]);
+    const rulesRun = Bun.spawnSync([rumdl, "rule", "--output-format", "json"], {
+      cwd: root,
+      env: process.env,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    });
+    if (rulesRun.exitedDueToTimeout) {
+      throw new Error(
+        `rumdl rule timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+      );
+    }
+    expect(rulesRun.exitCode).toBe(0);
+    expect(rulesRun.stderr.toString().trim()).toBe("");
+    const knownRules = new Set(
+      readRecordArray(
+        parseJson(rulesRun.stdout.toString(), "rumdl.rules"),
+        "rumdl.rules",
+        (entry, path) => readString(entry["code"], `${path}.code`),
+      ),
+    );
+    const unknownEnabled = enabledRules.filter((code) => !knownRules.has(code));
+    expect(unknownEnabled).toEqual([]);
 
-  const grouped = groupFindings(
-    enabledRules.map((rule) => ({
-      file: "wiki/people/ada-lovelace.md",
-      line: 1,
-      column: 1,
-      rule,
-      message: "probe",
-      severity: "warning",
-      fixable: false,
-    })),
-    root,
-  );
-  const unmapped = grouped
-    .flatMap((group) => group.findings)
-    .filter(
-      (item) =>
-        !item.mapped ||
-        item.group === "DOMAIN_NOTES_UNMAPPED_RULE" ||
-        item.repair.trim() === "",
-    )
-    .map((item) => item.rule);
-  expect(unmapped).toEqual([]);
-});
+    const grouped = groupFindings(
+      enabledRules.map((rule) => ({
+        file: "wiki/people/ada-lovelace.md",
+        line: 1,
+        column: 1,
+        rule,
+        message: "probe",
+        severity: "warning",
+        fixable: false,
+      })),
+      root,
+    );
+    const unmapped = grouped
+      .flatMap((group) => group.findings)
+      .filter(
+        (item) =>
+          !item.mapped ||
+          item.group === "DOMAIN_NOTES_UNMAPPED_RULE" ||
+          item.repair.trim() === "",
+      )
+      .map((item) => item.rule);
+    expect(unmapped).toEqual([]);
+  },
+  twoCommandNoteCheckTimeout,
+);
