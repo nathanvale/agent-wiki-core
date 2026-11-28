@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { expectedObsidianIgnoredFilesOracle } from "./example-oracles.ts";
 import { familyWikiFixture, runCoreCli } from "./family-wiki.ts";
 import { collectFilesRecursively, compareCodeUnits } from "./files.ts";
 import { git } from "./git-fixture.ts";
@@ -12,11 +13,7 @@ const examplesObsidianDir = join(root, "examples/obsidian");
 const examplesSavedViewsDir = join(root, "examples/saved-views");
 
 const obsidianGitignore = [
-  ".obsidian/workspace.json",
-  ".obsidian/workspaces.json",
-  ".obsidian/workspace-mobile.json",
-  ".obsidian/graph.json",
-  ".obsidian/bookmarks.json",
+  ...expectedObsidianIgnoredFilesOracle.map((file) => `.obsidian/${file}`),
   "",
 ].join("\n");
 

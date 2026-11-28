@@ -5,6 +5,7 @@ import { familyTableFrom } from "../src/family-table/rules.ts";
 import { tableSettingKeys } from "../src/family-table/settings/rules.ts";
 import {
   expectedObsidianFilesOracle,
+  expectedObsidianIgnoredFilesOracle,
   expectedResearchVariantsOracle,
 } from "./support/example-oracles.ts";
 
@@ -367,11 +368,7 @@ test("obsidian-and-views covers guide checklist items G5, G6, G7, G8, G9, G12, G
 
   for (const file of [
     ...expectedObsidianFilesOracle,
-    "workspace.json",
-    "workspaces.json",
-    "workspace-mobile.json",
-    "graph.json",
-    "bookmarks.json",
+    ...expectedObsidianIgnoredFilesOracle,
   ]) {
     expect(reference).toContain(file);
   }

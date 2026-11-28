@@ -24,6 +24,14 @@ export const expectedObsidianFilesOracle: readonly string[] = [
   "types.json",
 ];
 
+export const expectedObsidianIgnoredFilesOracle: readonly string[] = [
+  "workspace.json",
+  "workspaces.json",
+  "workspace-mobile.json",
+  "graph.json",
+  "bookmarks.json",
+];
+
 export const expectedSavedViewFilesOracle: readonly string[] = [
   "research-about-this.base",
   "research.base",

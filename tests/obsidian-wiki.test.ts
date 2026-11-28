@@ -17,8 +17,10 @@ import {
 } from "./support/wiki.ts";
 
 const buildAndCheckWikiTimeout = testTimeoutForCommands(4);
-const scriptBuildTimeoutMilliseconds =
-  2 * commandTimeoutMilliseconds + 3 * gitTimeoutMilliseconds;
+const scriptBuildTimeoutMilliseconds = testTimeoutForCommands(
+  1,
+  2 * commandTimeoutMilliseconds + 3 * gitTimeoutMilliseconds,
+);
 const scriptAndCheckWikiTimeout = testTimeoutForCommands(
   1,
   scriptBuildTimeoutMilliseconds +
