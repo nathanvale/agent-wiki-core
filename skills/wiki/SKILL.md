@@ -14,3 +14,4 @@ Work in a consumer wiki through its command-line tool so every note meets the no
 ## References
 
 - **Creating, editing, or checking a record, or looking up a wiki's families with `family list --wiki`**: read [notes and families](references/notes-and-families.md) for base fields, required headings, family table ownership, tag limit, and a worked example.
+- **Configuring a wiki's family table, turning a policy rule on or off, or checking which rules are hard**: read [table settings](references/table-settings.md) for every setting key, its default, how to turn it off, and every hard rule.
