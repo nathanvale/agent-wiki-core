@@ -1,20 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { familyTableFrom } from "../src/family-table/rules.ts";
 import type { Family, Variant } from "../src/family-table/rules.ts";
 import { headerPattern } from "../src/shared/rules.ts";
 import {
   expectedExampleFamiliesOracle,
   expectedResearchVariantsOracle,
 } from "./support/example-oracles.ts";
+import { readCoreExamples } from "./support/examples.ts";
 import {
   familyWikiFixture,
   readFamilyCheckRun,
   renderTemplatesFor,
   runCoreCli,
 } from "./support/family-wiki.ts";
-import { parseJson } from "./support/json.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import { root } from "./support/wiki.ts";
 
@@ -27,19 +24,6 @@ const baseHeaderFieldsOracle: readonly string[] = [
   "created",
   "tags",
 ];
-
-function loadExampleFamilies(): readonly Family[] {
-  const filePath = join(root, "examples/families.json");
-  const parsed = parseJson(
-    readFileSync(filePath, "utf8"),
-    "examples/families.json",
-  );
-  const loaded = familyTableFrom(parsed);
-  if (!loaded.ok) {
-    throw new Error(`Invalid examples/families.json: ${loaded.detail}`);
-  }
-  return loaded.table.families;
-}
 
 function headerFieldNamesOf(templateText: string): readonly string[] {
   const match = headerPattern.exec(templateText);
@@ -111,7 +95,7 @@ function buildFixtureTable(example: Family): Record<string, unknown> {
 
 describe("shipped example families", () => {
   test("ships the ten reviewed families and the research family's four variants", () => {
-    const examples = loadExampleFamilies();
+    const examples = readCoreExamples();
     expect<readonly string[]>(examples.map((entry) => entry.family)).toEqual(
       expectedExampleFamiliesOracle,
     );
@@ -129,7 +113,7 @@ describe("shipped example families", () => {
   });
 
   test("renders base-field headers with no type and passes family check, family drift and note check for every family and variant", () => {
-    const examples = loadExampleFamilies();
+    const examples = readCoreExamples();
     expect(examples.length).toBe(expectedExampleFamiliesOracle.length);
 
     for (const example of examples) {

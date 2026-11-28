@@ -1,11 +1,33 @@
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
+import { changedExampleNames, loadCoreExamples } from "./examples.ts";
 import { templateDriftFindings } from "./rules.ts";
 import {
   loadRenderedFamilyTemplates,
   readInstalledFamilyTemplates,
 } from "./templates.ts";
 
-export function familyDriftFor<const Cli extends string>(cli: Cli) {
+export type FamilyDriftOptions = {
+  readonly examplesPath?: string;
+};
+
+function driftMessageFor(
+  findingCount: number,
+  examplesChanged: readonly string[],
+): string {
+  const noun = findingCount === 1 ? "finding" : "findings";
+  const base =
+    findingCount === 0
+      ? "No template drift found."
+      : `${String(findingCount)} template drift ${noun}.`;
+  if (examplesChanged.length === 0) return base;
+  const label = examplesChanged.length === 1 ? "Example" : "Examples";
+  return `${base} ${label} ${examplesChanged.join(", ")} changed in the core.`;
+}
+
+export function familyDriftFor<const Cli extends string>(
+  cli: Cli,
+  options?: FamilyDriftOptions,
+) {
   const identity: `${Cli}.family.drift` = `${cli}.family.drift`;
   return wikiReadCommand(
     {
@@ -25,14 +47,26 @@ export function familyDriftFor<const Cli extends string>(cli: Cli) {
         rendered.familyTemplates,
         installed,
       );
-      const count = findings.length;
-      const noun = count === 1 ? "finding" : "findings";
+      const hasInstalledExample = rendered.table.families.some(
+        (family) => family.example !== undefined,
+      );
+      let examplesChanged: readonly string[] = [];
+      if (hasInstalledExample) {
+        const loadedExamples = loadCoreExamples(options?.examplesPath);
+        if (!loadedExamples.ok) {
+          return { kind: "refused", message: loadedExamples.message };
+        }
+        examplesChanged = changedExampleNames(
+          rendered.table.families,
+          loadedExamples.families,
+        );
+      }
       return {
-        message:
-          count === 0
-            ? "No template drift found."
-            : `${String(count)} template drift ${noun}.`,
-        data: { findings },
+        message: driftMessageFor(findings.length, examplesChanged),
+        data: {
+          findings,
+          ...(examplesChanged.length === 0 ? {} : { examplesChanged }),
+        },
       };
     },
   );
