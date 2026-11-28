@@ -16,6 +16,7 @@ const variantTable = {
   summaryMaxLength: 80,
   unfiledFolder: "wiki/inbox/",
   familyFreeFolders: ["wiki/inbox/", "wiki/archive/"],
+  noteNames: "any",
   families: [
     {
       family: "study",
