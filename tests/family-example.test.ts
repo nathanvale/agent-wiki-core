@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  expectedExampleFamiliesOracle,
+  expectedResearchVariantsOracle,
+} from "./support/example-oracles.ts";
+import {
   familyWikiFixture,
   readFamilyCheckRun,
   renderTemplatesFor,
@@ -19,26 +23,6 @@ const expectedAllResearchFingerprintOracle =
 
 const expectedProjectFingerprintOracle =
   "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491";
-
-const expectedValidExamplesOracle: readonly string[] = [
-  "me",
-  "organization",
-  "person",
-  "pet",
-  "place",
-  "product",
-  "project",
-  "reference",
-  "system",
-  "research",
-];
-
-const expectedResearchVariantsOracle: readonly string[] = [
-  "engineering",
-  "holiday",
-  "product",
-  "personal",
-];
 
 const expectedHolidayEntryOracle = {
   family: "research",
@@ -340,7 +324,7 @@ describe("family example", () => {
       "DOMAIN_PRECONDITION_UNMET",
     );
     expect(unknownExample.envelope.message).toContain("not-a-family");
-    for (const validName of expectedValidExamplesOracle) {
+    for (const validName of expectedExampleFamiliesOracle) {
       expect(unknownExample.envelope.message).toContain(validName);
     }
 

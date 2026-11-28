@@ -5,6 +5,10 @@ import { familyTableFrom } from "../src/family-table/rules.ts";
 import type { Family, Variant } from "../src/family-table/rules.ts";
 import { headerPattern } from "../src/shared/rules.ts";
 import {
+  expectedExampleFamiliesOracle,
+  expectedResearchVariantsOracle,
+} from "./support/example-oracles.ts";
+import {
   familyWikiFixture,
   readFamilyCheckRun,
   renderTemplatesFor,
@@ -15,26 +19,6 @@ import { runNoteCheck } from "./support/note-check.ts";
 import { root } from "./support/wiki.ts";
 
 const cliTimeoutMilliseconds = 10_000;
-
-const expectedExampleFamiliesOracle: readonly string[] = [
-  "me",
-  "organization",
-  "person",
-  "pet",
-  "place",
-  "product",
-  "project",
-  "reference",
-  "system",
-  "research",
-];
-
-const expectedResearchVariantsOracle: readonly string[] = [
-  "engineering",
-  "holiday",
-  "product",
-  "personal",
-];
 
 const baseHeaderFieldsOracle: readonly string[] = [
   "family",
