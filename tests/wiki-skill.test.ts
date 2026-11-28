@@ -32,17 +32,19 @@ const structuralTableKeys = new Set([
   "families",
 ]);
 
-const expectedTableSettingDefaults: Readonly<Record<string, string>> = {
-  familyHeader: '`"required"`',
-  undeclaredFolders: '`"finding"`',
-  baseTag: "`null`",
-  discoveryTags: "`null`",
-  tagLimit: "`2`",
-  summaryRequired: "`true`",
-  summaryMaxLength: "`200`",
-  createdRequired: "`true`",
-  noteNames: '`"title"`',
-  uniqueNoteNames: "`true`",
+const independentOracleTableSettingDefaults: Readonly<
+  Record<string, string | number | boolean | null>
+> = {
+  familyHeader: "required",
+  undeclaredFolders: "finding",
+  baseTag: null,
+  discoveryTags: null,
+  tagLimit: 2,
+  summaryRequired: true,
+  summaryMaxLength: 200,
+  createdRequired: true,
+  noteNames: "title",
+  uniqueNoteNames: true,
 };
 
 type MarkdownTable = {
@@ -178,7 +180,7 @@ test("the notes-and-families reference names Variant, afterVariants and variant-
 });
 
 test("the table-settings reference names every family-table setting key with its default in the Default column", () => {
-  const expectedKeys = Object.keys(expectedTableSettingDefaults);
+  const expectedKeys = Object.keys(independentOracleTableSettingDefaults);
   const parsed = familyTableFrom({ families: [] });
   expect(parsed.ok).toBe(true);
   if (!parsed.ok) return;
@@ -190,6 +192,12 @@ test("the table-settings reference names every family-table setting key with its
   for (const key of tableSettingKeys) {
     expect(expectedKeys).toContain(key);
   }
+  const tableValues = Object.fromEntries(
+    Object.entries(parsed.table).filter(
+      ([key]) => !structuralTableKeys.has(key),
+    ),
+  );
+  expect(tableValues).toEqual(independentOracleTableSettingDefaults);
 
   const reference = readFileSync(tableSettingsPath, "utf8");
   const table = markdownTableUnder(reference, "Table settings");
@@ -197,6 +205,7 @@ test("the table-settings reference names every family-table setting key with its
   const defaultColumn = table.headers.indexOf("Default");
   expect(keyColumn).toBe(0);
   expect(defaultColumn).toBeGreaterThan(keyColumn);
+  expect(table.rows.length).toBe(expectedKeys.length);
 
   const documentedDefaults = new Map<string, string>();
   for (const row of table.rows) {
@@ -209,9 +218,11 @@ test("the table-settings reference names every family-table setting key with its
     expectedKeys.toSorted(),
   );
   for (const [key, expectedDefault] of Object.entries(
-    expectedTableSettingDefaults,
+    independentOracleTableSettingDefaults,
   )) {
-    expect(documentedDefaults.get(key)).toBe(expectedDefault);
+    expect(documentedDefaults.get(key)).toBe(
+      `\`${JSON.stringify(expectedDefault)}\``,
+    );
   }
 });
 
