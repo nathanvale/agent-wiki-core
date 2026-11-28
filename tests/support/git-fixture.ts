@@ -1,6 +1,6 @@
 import { testFolder } from "./test-folder.ts";
 
-const gitMilliseconds = 4_000;
+export const gitTimeoutMilliseconds = 4_000;
 const repositoryLocation: readonly string[] = [
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -39,12 +39,12 @@ export function git(root: string, ...args: string[]): string {
     env: { ...inherited(), ...gitEnv },
     stdout: "pipe",
     stderr: "pipe",
-    timeout: gitMilliseconds,
+    timeout: gitTimeoutMilliseconds,
     killSignal: "SIGKILL",
   });
   if (result.exitedDueToTimeout)
     throw new Error(
-      `git ${args.join(" ")} did not exit within ${gitMilliseconds} ms.`,
+      `git ${args.join(" ")} did not exit within ${gitTimeoutMilliseconds} ms.`,
     );
   if (result.exitCode !== 0)
     throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);

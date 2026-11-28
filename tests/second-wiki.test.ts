@@ -10,7 +10,6 @@ import { readObject, readString } from "./support/json.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import { fingerprint, root } from "./support/wiki.ts";
 
-const cliTimeoutMilliseconds = 10_000;
 const secondWikiRoot = join(root, "tests/fixtures/second-wiki");
 
 const expectedNoteCount = 8;
@@ -41,10 +40,7 @@ describe("second-wiki fixture", () => {
   test("passes family check with zero findings and leaves the fixture untouched", () => {
     const before = fingerprint(secondWikiRoot);
     const run = readFamilyCheckRun(
-      runCoreCli(
-        ["family", "check", "--wiki", secondWikiRoot],
-        cliTimeoutMilliseconds,
-      ),
+      runCoreCli(["family", "check", "--wiki", secondWikiRoot]),
     );
 
     expect(run.exitCode).toBe(0);
@@ -57,12 +53,7 @@ describe("second-wiki fixture", () => {
 
   test("passes note check with zero Markdown findings across all eight notes", () => {
     const before = fingerprint(secondWikiRoot);
-    const { exitCode, envelope } = runNoteCheck(
-      ["--wiki", secondWikiRoot],
-      {},
-      root,
-      cliTimeoutMilliseconds,
-    );
+    const { exitCode, envelope } = runNoteCheck(["--wiki", secondWikiRoot]);
 
     expect(exitCode).toBe(0);
     expect(envelope.result.commandIdentity).toBe("agent-wiki-core.note.check");
@@ -76,10 +67,7 @@ describe("second-wiki fixture", () => {
   });
 
   test("renders all four unfamiliar families with tags: [] when baseTag is absent", () => {
-    const run = runCoreCli(
-      ["family", "render", "--wiki", secondWikiRoot],
-      cliTimeoutMilliseconds,
-    );
+    const run = runCoreCli(["family", "render", "--wiki", secondWikiRoot]);
 
     expect(run.exitCode).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
@@ -140,7 +128,7 @@ describe("second-wiki fixture", () => {
       notes: readWikiNotes(secondWikiRoot),
     });
     const run = readFamilyCheckRun(
-      runCoreCli(["family", "check", "--wiki", wiki], cliTimeoutMilliseconds),
+      runCoreCli(["family", "check", "--wiki", wiki]),
     );
 
     expect(run.exitCode).toBe(0);

@@ -1,11 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { familyWikiFixture, runCoreCli } from "./family-wiki.ts";
+import { collectFilesRecursively, compareCodeUnits } from "./files.ts";
 import { git } from "./git-fixture.ts";
 import { readObject } from "./json.ts";
 import { root } from "./wiki.ts";
 
-const cliTimeoutMilliseconds = 10_000;
 const aboutThisPlaceholder = "{{research-about-this}}";
 const fixtureWikiDir = join(root, "tests/fixtures/obsidian-wiki/wiki");
 const examplesObsidianDir = join(root, "examples/obsidian");
@@ -20,14 +20,8 @@ const obsidianGitignore = [
   "",
 ].join("\n");
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function readExampleEntry(name: string): Record<string, unknown> {
-  const run = runCoreCli(["family", "example", name], cliTimeoutMilliseconds);
+  const run = runCoreCli(["family", "example", name]);
   if (
     run.exitCode !== 0 ||
     run.envelope.result.commandIdentity !== "agent-wiki-core.family.example" ||
@@ -50,21 +44,11 @@ function readFolderFiles(
   targetPrefix: string,
 ): Record<string, string> {
   const files: Record<string, string> = {};
-  const entries = readdirSync(sourceDir, { withFileTypes: true }).sort(
-    (left, right) => compareCodeUnits(left.name, right.name),
-  );
-  for (const entry of entries) {
-    const sourcePath = join(sourceDir, entry.name);
-    const targetPath = `${targetPrefix}/${entry.name}`;
-    if (entry.isDirectory()) {
-      for (const [nestedPath, text] of Object.entries(
-        readFolderFiles(sourcePath, targetPath),
-      )) {
-        files[nestedPath] = text;
-      }
-    } else if (entry.isFile()) {
-      files[targetPath] = readFileSync(sourcePath, "utf8");
-    }
+  for (const relativePath of collectFilesRecursively(sourceDir)) {
+    files[`${targetPrefix}/${relativePath}`] = readFileSync(
+      join(sourceDir, relativePath),
+      "utf8",
+    );
   }
   return files;
 }

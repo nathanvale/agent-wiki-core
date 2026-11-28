@@ -3,13 +3,18 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { git, gitFixture } from "./support/git-fixture.ts";
+import { collectFilesRecursively, compareCodeUnits } from "./support/files.ts";
+import {
+  git,
+  gitFixture,
+  gitTimeoutMilliseconds,
+} from "./support/git-fixture.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const repoRoot = join(import.meta.dir, "..");
@@ -76,12 +81,6 @@ type ScanResult = {
 
 const allowedShippedContentMatches: readonly AllowEntry[] = [];
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -111,24 +110,6 @@ function commitAuthorWords(root: string): string[] {
   return authorWordsFromNames(git(root, "log", "--format=%an").split("\n"));
 }
 
-function collectFolderFiles(
-  root: string,
-  relativeFolder: string,
-  files: string[],
-): void {
-  const entries = readdirSync(join(root, relativeFolder), {
-    withFileTypes: true,
-  }).sort((left, right) => compareCodeUnits(left.name, right.name));
-  for (const entry of entries) {
-    const child = `${relativeFolder}/${entry.name}`;
-    if (entry.isDirectory()) {
-      collectFolderFiles(root, child, files);
-    } else if (entry.isFile()) {
-      files.push(child);
-    }
-  }
-}
-
 function collectShippedFiles(root: string): string[] {
   const files: string[] = [];
   for (const relativeEntry of shippedContentPaths) {
@@ -136,7 +117,7 @@ function collectShippedFiles(root: string): string[] {
     if (!existsSync(fullPath)) continue;
     const stats = lstatSync(fullPath);
     if (stats.isDirectory()) {
-      collectFolderFiles(root, relativeEntry, files);
+      files.push(...collectFilesRecursively(root, relativeEntry));
     } else if (stats.isFile()) {
       files.push(relativeEntry.split(sep).join("/"));
     }
@@ -358,56 +339,43 @@ test("allows reserved email domains and the word GitHub", () => {
   );
 });
 
-test("matches author name words case-sensitively and ignores short words and bots from git log", () => {
-  const root = gitFixture("shipped-authors-");
-  try {
-    writeFileSync(join(root, "GLOSSARY.md"), "Ada ada Al GitHub\n");
-    git(root, "add", "--", "GLOSSARY.md");
-    git(
-      root,
-      "commit",
-      "--quiet",
-      "--author=Al Ada <ada@example.invalid>",
-      "-m",
-      "one",
-    );
-    writeFileSync(join(root, "README.md"), "GitHub dependabot\n");
-    git(root, "add", "--", "README.md");
-    git(
-      root,
-      "commit",
-      "--quiet",
-      "--author=dependabot[bot] <bot@example.invalid>",
-      "-m",
-      "two",
-    );
-    writeFileSync(join(root, "AGENTS.md"), "GitHub\n");
-    git(root, "add", "--", "AGENTS.md");
-    git(
-      root,
-      "commit",
-      "--quiet",
-      "--author=GitHub <noreply@example.invalid>",
-      "-m",
-      "three",
-    );
+test(
+  "matches author name words case-sensitively and ignores short words and bots from git log",
+  () => {
+    const root = gitFixture("shipped-authors-");
+    const commits: readonly (readonly [string, string, string, string])[] = [
+      [
+        "GLOSSARY.md",
+        "Ada ada Al GitHub\n",
+        "Al Ada <ada@example.invalid>",
+        "one",
+      ],
+      [
+        "README.md",
+        "GitHub dependabot\n",
+        "dependabot[bot] <bot@example.invalid>",
+        "two",
+      ],
+      ["AGENTS.md", "GitHub\n", "GitHub <noreply@example.invalid>", "three"],
+    ];
+    try {
+      for (const [file, content, author, message] of commits) {
+        writeFileSync(join(root, file), content);
+        git(root, "add", "--", file);
+        git(root, "commit", "--quiet", `--author=${author}`, "-m", message);
+      }
 
-    const words = commitAuthorWords(root);
-    expect(words).toEqual(["Ada"]);
-
-    const result = scanShippedContent(root, words);
-    expect(result.findings).toEqual([
-      {
-        file: "GLOSSARY.md",
-        line: 1,
-        kind: "author-name",
-        match: "Ada",
-      },
-    ]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+      const words = commitAuthorWords(root);
+      expect(words).toEqual(["Ada"]);
+      expect(scanShippedContent(root, words).findings).toEqual([
+        { file: "GLOSSARY.md", line: 1, kind: "author-name", match: "Ada" },
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  testTimeoutForCommands(8, gitTimeoutMilliseconds),
+);
 
 test("scans examples/ when present and respects allow-list entries", () => {
   expect(shippedContentPaths).toContain("examples");

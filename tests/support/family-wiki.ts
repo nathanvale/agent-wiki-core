@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson, readObject, readString } from "./json.ts";
 import {
+  commandTimeoutMilliseconds,
   readResultFields,
   root,
   spawnCliJson,
@@ -102,7 +103,7 @@ export type FamilyCheckRun = {
 function runCli(
   cliPath: string,
   args: readonly string[],
-  timeoutMilliseconds = 10_000,
+  timeoutMilliseconds = commandTimeoutMilliseconds,
   workingDirectory?: string,
   extraEnv?: Readonly<Record<string, string>>,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
@@ -119,7 +120,7 @@ function runCli(
 
 export function runCoreCli(
   args: readonly string[],
-  timeoutMilliseconds = 10_000,
+  timeoutMilliseconds = commandTimeoutMilliseconds,
   workingDirectory?: string,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
   return runCli(
@@ -132,7 +133,7 @@ export function runCoreCli(
 
 export function runConsumerCli(
   args: readonly string[],
-  timeoutMilliseconds = 10_000,
+  timeoutMilliseconds = commandTimeoutMilliseconds,
   extraEnv?: Readonly<Record<string, string>>,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
   return runCli(
@@ -146,7 +147,7 @@ export function runConsumerCli(
 
 export function renderTemplatesFor(
   table: Record<string, unknown>,
-  timeoutMilliseconds = 10_000,
+  timeoutMilliseconds = commandTimeoutMilliseconds,
 ): Record<string, string> {
   const renderWiki = familyWikiFixture({ table });
   const renderRun = runCoreCli(

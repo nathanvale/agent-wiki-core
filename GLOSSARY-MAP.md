@@ -50,7 +50,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Table setting       | `src/family-table/settings/`                                        | `TableSettings`, `tableSettingKeys`, `checkTableSettings`            |
 | Record family       | `src/family/`                                                       | routes `family check`, `family drift`, `family list`, `family render` |
 | Record check        | inside `src/family/`                                                | `checkNote`, `Finding`                                               |
-| Variant             | inside `src/family/`                                                | `variants`, `afterVariants`, kinds `variant-missing`, `variant-not-installed` |
+| Variant             | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
 | Contacts capability | `src/contacts/`                 | capability name `contacts`                            |
 | Contact adapter     | `src/contacts/adapters/`        | one file per adapter prefix; type `ContactAdapter`    |
 | Resolution          | inside `src/contacts/`          | type `Resolution`: `found`, `missing`, `unavailable`  |
@@ -58,6 +58,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Public surface      | `public-surface.json`           |                                                       |
 | Shipped content     | `tests/shipped-content.test.ts` |                                                       |
 | Example             | `examples/`                     | route `family example`, `data.entry`                  |
+| Saved view          | `examples/saved-views/`         | files `*.base`                                        |
 
 A row whose folder does not exist yet fixes the name for the work that
 creates it. When a change needs a name for something no term covers, add the

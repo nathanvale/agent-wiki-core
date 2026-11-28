@@ -2,10 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture, runConsumerCli } from "./support/family-wiki.ts";
-import { makeNamedPipe, wikiFixture } from "./support/wiki.ts";
+import {
+  makeNamedPipe,
+  testTimeoutForCommands,
+  wikiFixture,
+} from "./support/wiki.ts";
 
-const hostileTimeoutMilliseconds = 10_000;
-const testTimeoutMilliseconds = 15_000;
+const twoSequentialCommandsTimeout = testTimeoutForCommands(2);
+const threeSequentialCommandsTimeout = testTimeoutForCommands(3);
+const fourSequentialCommandsTimeout = testTimeoutForCommands(4);
+const fiveSequentialCommandsTimeout = testTimeoutForCommands(5);
 const maxCopyBackingBytes = 64 * 1024;
 const repairText =
   "remove or replace the named entry, then run the command again";
@@ -30,7 +36,7 @@ function expectHostileRefusal(
   expectedPath: string,
   expectedReason?: string,
 ): void {
-  const run = runConsumerCli(args, hostileTimeoutMilliseconds);
+  const run = runConsumerCli(args);
   expect(run.exitCode).toBe(3);
   expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(run.envelope.message).toContain(expectedPath);
@@ -71,7 +77,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         ".raw/a.manifest.json",
       );
     },
-    testTimeoutMilliseconds,
+    fourSequentialCommandsTimeout,
   );
 
   test(
@@ -103,7 +109,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         ".claude-obsidian.json",
       );
     },
-    testTimeoutMilliseconds,
+    fourSequentialCommandsTimeout,
   );
 
   test(
@@ -129,7 +135,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "not-utf8",
       );
     },
-    testTimeoutMilliseconds,
+    twoSequentialCommandsTimeout,
   );
 
   test(
@@ -180,7 +186,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "wiki/linked/secret.md",
       );
     },
-    testTimeoutMilliseconds,
+    threeSequentialCommandsTimeout,
   );
 
   test(
@@ -217,7 +223,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "wiki/linked/secret.bin",
       );
     },
-    testTimeoutMilliseconds,
+    twoSequentialCommandsTimeout,
   );
 
   test(
@@ -281,7 +287,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "parent-step",
       );
     },
-    testTimeoutMilliseconds,
+    fourSequentialCommandsTimeout,
   );
 
   test(
@@ -336,7 +342,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "not-utf8",
       );
     },
-    testTimeoutMilliseconds,
+    fiveSequentialCommandsTimeout,
   );
 
   test(
@@ -379,48 +385,45 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "wiki/x.md",
       );
     },
-    testTimeoutMilliseconds,
+    fourSequentialCommandsTimeout,
   );
 
-  test(
-    "readBytesInWiki returns a copied Buffer whose backing ArrayBuffer is under 64 KiB for a 5-byte file",
-    () => {
-      const folder = familyWikiFixture({
-        extraFiles: { "wiki/small.bin": "12345" },
-      });
+  test("readBytesInWiki returns a copied Buffer whose backing ArrayBuffer is under 64 KiB for a 5-byte file", () => {
+    const folder = familyWikiFixture({
+      extraFiles: { "wiki/small.bin": "12345" },
+    });
 
-      const run = runConsumerCli(
-        [
-          "reader",
-          "bytes-in-wiki",
-          "--wiki",
-          folder,
-          "--path",
-          "wiki/small.bin",
-        ],
-        hostileTimeoutMilliseconds,
-      );
-      expect(run.exitCode).toBe(0);
-      expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-      expect(run.envelope.result.data).not.toBeNull();
-      expect(run.envelope.result.data?.["byteLength"]).toBe(5);
-      const backingBytes = run.envelope.result.data?.["bufferByteLength"];
-      expect(typeof backingBytes).toBe("number");
-      if (typeof backingBytes === "number") {
-        expect(backingBytes).toBeLessThan(maxCopyBackingBytes);
-      }
-    },
-    testTimeoutMilliseconds,
-  );
+    const run = runConsumerCli([
+      "reader",
+      "bytes-in-wiki",
+      "--wiki",
+      folder,
+      "--path",
+      "wiki/small.bin",
+    ]);
+    expect(run.exitCode).toBe(0);
+    expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(run.envelope.result.data).not.toBeNull();
+    expect(run.envelope.result.data?.["byteLength"]).toBe(5);
+    const backingBytes = run.envelope.result.data?.["bufferByteLength"];
+    expect(typeof backingBytes).toBe("number");
+    if (typeof backingBytes === "number") {
+      expect(backingBytes).toBeLessThan(maxCopyBackingBytes);
+    }
+  });
 
   test(
     "withWikiRoot refuses a missing or linked wiki/ folder and rethrows non-WikiReadRefusal errors",
     () => {
       const missingRoot = wikiFixture({});
-      const missingRun = runConsumerCli(
-        ["plain", "read", "--wiki", missingRoot, "--reader", "rename-inputs"],
-        hostileTimeoutMilliseconds,
-      );
+      const missingRun = runConsumerCli([
+        "plain",
+        "read",
+        "--wiki",
+        missingRoot,
+        "--reader",
+        "rename-inputs",
+      ]);
       expect(missingRun.exitCode).toBe(3);
       expect(missingRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
@@ -430,18 +433,15 @@ describe("consumer CLI readers refuse hostile entries", () => {
       const outside = wikiFixture({ "real-wiki/people/ada.md": validNote });
       const linkedRoot = wikiFixture({});
       symlinkSync(join(outside, "real-wiki"), join(linkedRoot, "wiki"));
-      const linkedRun = runConsumerCli(
-        [
-          "plain",
-          "read",
-          "--wiki",
-          linkedRoot,
-          "--reader",
-          "rename-inputs",
-          "--async",
-        ],
-        hostileTimeoutMilliseconds,
-      );
+      const linkedRun = runConsumerCli([
+        "plain",
+        "read",
+        "--wiki",
+        linkedRoot,
+        "--reader",
+        "rename-inputs",
+        "--async",
+      ]);
       expect(linkedRun.exitCode).toBe(3);
       expect(linkedRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
@@ -452,43 +452,37 @@ describe("consumer CLI readers refuse hostile entries", () => {
       const validFolder = familyWikiFixture({
         notes: { "wiki/people/ada.md": validNote },
       });
-      const rethrownSync = runConsumerCli(
-        [
-          "plain",
-          "read",
-          "--wiki",
-          validFolder,
-          "--reader",
-          "bytes-in-wiki",
-          "--path",
-          "wiki/does-not-exist.bin",
-        ],
-        hostileTimeoutMilliseconds,
-      );
+      const rethrownSync = runConsumerCli([
+        "plain",
+        "read",
+        "--wiki",
+        validFolder,
+        "--reader",
+        "bytes-in-wiki",
+        "--path",
+        "wiki/does-not-exist.bin",
+      ]);
       expect(rethrownSync.exitCode).toBe(1);
       expect(rethrownSync.envelope.result.causeCode).toBe(
         "INTERNAL_RESULT_UNCHANGED",
       );
 
-      const rethrownAsync = runConsumerCli(
-        [
-          "plain",
-          "read",
-          "--wiki",
-          validFolder,
-          "--reader",
-          "bytes-in-wiki",
-          "--path",
-          "wiki/does-not-exist.bin",
-          "--async",
-        ],
-        hostileTimeoutMilliseconds,
-      );
+      const rethrownAsync = runConsumerCli([
+        "plain",
+        "read",
+        "--wiki",
+        validFolder,
+        "--reader",
+        "bytes-in-wiki",
+        "--path",
+        "wiki/does-not-exist.bin",
+        "--async",
+      ]);
       expect(rethrownAsync.exitCode).toBe(1);
       expect(rethrownAsync.envelope.result.causeCode).toBe(
         "INTERNAL_RESULT_UNCHANGED",
       );
     },
-    testTimeoutMilliseconds,
+    fourSequentialCommandsTimeout,
   );
 });

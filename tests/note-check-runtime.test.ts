@@ -7,7 +7,14 @@ import {
   readDiagnosticsEvents,
   runNoteCheck,
 } from "./support/note-check.ts";
-import { root, wikiFixture } from "./support/wiki.ts";
+import {
+  commandTimeoutMilliseconds,
+  root,
+  testTimeoutForCommands,
+  wikiFixture,
+} from "./support/wiki.ts";
+
+const twoNoteCheckRunsTimeout = testTimeoutForCommands(2);
 
 test("refuses an unmapped rumdl rule with DOMAIN_NOTES_UNMAPPED_RULE, rumdl's own message, and a repair to add a mapping", () => {
   const folder = wikiFixture({
@@ -114,11 +121,13 @@ exit 1
   expect(envelope.result.repairAction).toContain(".rumdl.toml");
 });
 
-test("refuses exit 1 with empty JSON array or invalid JSON stdout as DOMAIN_NOTES_LINTER_FAILED", () => {
-  const folder = wikiFixture({
-    "wiki/people/ada-lovelace.md": cleanTargetNote,
-  });
-  const emptyArrayExit1 = makeFakeRumdl(`
+test(
+  "refuses exit 1 with empty JSON array or invalid JSON stdout as DOMAIN_NOTES_LINTER_FAILED",
+  () => {
+    const folder = wikiFixture({
+      "wiki/people/ada-lovelace.md": cleanTargetNote,
+    });
+    const emptyArrayExit1 = makeFakeRumdl(`
 if [ "$1" = "--version" ]; then
   echo "rumdl 0.3.5"
   exit 0
@@ -126,17 +135,17 @@ fi
 printf '[]\\n'
 exit 1
 `);
-  const emptyArrayRun = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: emptyArrayExit1,
-  });
-  expect(emptyArrayRun.exitCode).toBe(3);
-  expect(emptyArrayRun.envelope.result.causeCode).toBe(
-    "DOMAIN_NOTES_LINTER_FAILED",
-  );
-  expect(emptyArrayRun.envelope.message).toContain("Repair:");
-  expect(emptyArrayRun.envelope.result.repairAction).toContain(".rumdl.toml");
+    const emptyArrayRun = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: emptyArrayExit1,
+    });
+    expect(emptyArrayRun.exitCode).toBe(3);
+    expect(emptyArrayRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LINTER_FAILED",
+    );
+    expect(emptyArrayRun.envelope.message).toContain("Repair:");
+    expect(emptyArrayRun.envelope.result.repairAction).toContain(".rumdl.toml");
 
-  const invalidJsonExit1 = makeFakeRumdl(`
+    const invalidJsonExit1 = makeFakeRumdl(`
 if [ "$1" = "--version" ]; then
   echo "rumdl 0.3.5"
   exit 0
@@ -144,38 +153,46 @@ fi
 printf 'not-json\\n'
 exit 1
 `);
-  const invalidJsonRun = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: invalidJsonExit1,
-  });
-  expect(invalidJsonRun.exitCode).toBe(3);
-  expect(invalidJsonRun.envelope.result.causeCode).toBe(
-    "DOMAIN_NOTES_LINTER_FAILED",
-  );
-  expect(invalidJsonRun.envelope.message).toContain("Repair:");
-  expect(invalidJsonRun.envelope.result.repairAction).toContain(".rumdl.toml");
-});
+    const invalidJsonRun = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: invalidJsonExit1,
+    });
+    expect(invalidJsonRun.exitCode).toBe(3);
+    expect(invalidJsonRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LINTER_FAILED",
+    );
+    expect(invalidJsonRun.envelope.message).toContain("Repair:");
+    expect(invalidJsonRun.envelope.result.repairAction).toContain(
+      ".rumdl.toml",
+    );
+  },
+  twoNoteCheckRunsTimeout,
+);
 
-test("refuses exit 0 with empty stdout or non-empty findings as DOMAIN_NOTES_LINTER_FAILED", () => {
-  const folder = wikiFixture({
-    "wiki/people/ada-lovelace.md": cleanTargetNote,
-  });
-  const emptyExit0 = makeFakeRumdl(`
+test(
+  "refuses exit 0 with empty stdout or non-empty findings as DOMAIN_NOTES_LINTER_FAILED",
+  () => {
+    const folder = wikiFixture({
+      "wiki/people/ada-lovelace.md": cleanTargetNote,
+    });
+    const emptyExit0 = makeFakeRumdl(`
 if [ "$1" = "--version" ]; then
   echo "rumdl 0.3.5"
   exit 0
 fi
 exit 0
 `);
-  const emptyRun = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: emptyExit0,
-  });
-  expect(emptyRun.exitCode).toBe(3);
-  expect(emptyRun.envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
-  expect(emptyRun.envelope.message).toContain("Repair:");
-  expect(emptyRun.envelope.result.repairAction).toContain(".rumdl.toml");
+    const emptyRun = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: emptyExit0,
+    });
+    expect(emptyRun.exitCode).toBe(3);
+    expect(emptyRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LINTER_FAILED",
+    );
+    expect(emptyRun.envelope.message).toContain("Repair:");
+    expect(emptyRun.envelope.result.repairAction).toContain(".rumdl.toml");
 
-  const notePath = join(folder, "wiki/people/ada-lovelace.md");
-  const findingsExit0 = makeFakeRumdl(`
+    const notePath = join(folder, "wiki/people/ada-lovelace.md");
+    const findingsExit0 = makeFakeRumdl(`
 if [ "$1" = "--version" ]; then
   echo "rumdl 0.3.5"
   exit 0
@@ -183,16 +200,18 @@ fi
 printf '[{"file":%s,"line":1,"column":1,"rule":"MD009","message":"Trailing spaces","severity":"warning","fixable":true}]\\n' '${JSON.stringify(notePath)}'
 exit 0
 `);
-  const findingsRun = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: findingsExit0,
-  });
-  expect(findingsRun.exitCode).toBe(3);
-  expect(findingsRun.envelope.result.causeCode).toBe(
-    "DOMAIN_NOTES_LINTER_FAILED",
-  );
-  expect(findingsRun.envelope.message).toContain("Repair:");
-  expect(findingsRun.envelope.result.repairAction).toContain(".rumdl.toml");
-});
+    const findingsRun = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: findingsExit0,
+    });
+    expect(findingsRun.exitCode).toBe(3);
+    expect(findingsRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LINTER_FAILED",
+    );
+    expect(findingsRun.envelope.message).toContain("Repair:");
+    expect(findingsRun.envelope.result.repairAction).toContain(".rumdl.toml");
+  },
+  twoNoteCheckRunsTimeout,
+);
 
 test("refuses a path that is not a wiki root with DOMAIN_PRECONDITION_UNMET", () => {
   const notAWiki = wikiFixture({ "notes/readme.md": "# Not a wiki\n" });
@@ -225,8 +244,20 @@ test("effective rumdl configuration from .rumdl.toml inherits the pinned agent-g
       "--config",
       join(root, ".rumdl.toml"),
     ],
-    { cwd: root, env: process.env, stdout: "pipe", stderr: "pipe" },
+    {
+      cwd: root,
+      env: process.env,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
   );
+  if (effective.exitedDueToTimeout) {
+    throw new Error(
+      `rumdl config timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
   expect(effective.exitCode).toBe(0);
   const stdout = effective.stdout.toString();
   expect(stdout).toContain('flavor = "obsidian"');
@@ -375,56 +406,62 @@ exit 1
   expect(envelope.message).toContain("exceeding the 1 ms budget");
 });
 
-test("refuses a timed-out rumdl run as DOMAIN_NOTES_LINTER_FAILED even when it traps SIGTERM and exits 0 with [] under a raised budget", () => {
-  const folder = wikiFixture({
-    "wiki/people/ada-lovelace.md": cleanTargetNote,
-  });
-  const trappingZeroRumdl = makeFakeRumdl(`
+test(
+  "refuses a timed-out rumdl run as DOMAIN_NOTES_LINTER_FAILED even when it traps SIGTERM and exits 0 with [] under a raised budget",
+  () => {
+    const folder = wikiFixture({
+      "wiki/people/ada-lovelace.md": cleanTargetNote,
+    });
+    const trappingZeroRumdl = makeFakeRumdl(`
 if [ "$1" = "--version" ]; then
   echo "rumdl 0.3.5"
   exit 0
 fi
 exec bun -e 'process.on("SIGTERM", () => { process.stdout.write("[]\\n"); process.exit(0); }); setInterval(() => {}, 1000);'
 `);
-  const zeroRun = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: trappingZeroRumdl,
-    WIKI_NOTES_CHECK_BUDGET_MS: "60000",
-    WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
-  });
-  expect(zeroRun.exitCode).toBe(3);
-  expect(zeroRun.envelope.result.outcome).toBe("refused");
-  expect(zeroRun.envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
-  expect(zeroRun.envelope.message).toContain("timed out");
-  expect(zeroRun.envelope.message).toContain("Repair:");
-  expect(zeroRun.envelope.result.repairAction).toContain(".rumdl.toml");
+    const zeroRun = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: trappingZeroRumdl,
+      WIKI_NOTES_CHECK_BUDGET_MS: "60000",
+      WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
+    });
+    expect(zeroRun.exitCode).toBe(3);
+    expect(zeroRun.envelope.result.outcome).toBe("refused");
+    expect(zeroRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LINTER_FAILED",
+    );
+    expect(zeroRun.envelope.message).toContain("timed out");
+    expect(zeroRun.envelope.message).toContain("Repair:");
+    expect(zeroRun.envelope.result.repairAction).toContain(".rumdl.toml");
 
-  const zeroEvents = readDiagnosticsEvents(zeroRun.envelope);
-  const failed = zeroEvents.find(
-    (entry) => entry["event"] === "notes.check.failed",
-  );
-  expect(failed?.["facts"]).toMatchObject({ timedOut: true });
+    const zeroEvents = readDiagnosticsEvents(zeroRun.envelope);
+    const failed = zeroEvents.find(
+      (entry) => entry["event"] === "notes.check.failed",
+    );
+    expect(failed?.["facts"]).toMatchObject({ timedOut: true });
 
-  const notePath = join(folder, "wiki/people/ada-lovelace.md");
-  const trappingFindingsRumdl = makeFakeRumdl(`
+    const notePath = join(folder, "wiki/people/ada-lovelace.md");
+    const trappingFindingsRumdl = makeFakeRumdl(`
 if [ "$1" = "--version" ]; then
   echo "rumdl 0.3.5"
   exit 0
 fi
 exec bun -e 'process.on("SIGTERM", () => { process.stdout.write(JSON.stringify([{file:${JSON.stringify(notePath)},line:1,column:1,rule:"MD009",message:"Trailing spaces",severity:"warning",fixable:true}]) + "\\n"); process.exit(1); }); setInterval(() => {}, 1000);'
 `);
-  const findingsRun = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: trappingFindingsRumdl,
-    WIKI_NOTES_CHECK_BUDGET_MS: "60000",
-    WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
-  });
-  expect(findingsRun.exitCode).toBe(3);
-  expect(findingsRun.envelope.result.outcome).toBe("refused");
-  expect(findingsRun.envelope.result.causeCode).toBe(
-    "DOMAIN_NOTES_LINTER_FAILED",
-  );
-  expect(findingsRun.envelope.message).toContain("timed out");
-  expect(findingsRun.envelope.message).toContain("Repair:");
-});
+    const findingsRun = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: trappingFindingsRumdl,
+      WIKI_NOTES_CHECK_BUDGET_MS: "60000",
+      WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
+    });
+    expect(findingsRun.exitCode).toBe(3);
+    expect(findingsRun.envelope.result.outcome).toBe("refused");
+    expect(findingsRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_LINTER_FAILED",
+    );
+    expect(findingsRun.envelope.message).toContain("timed out");
+    expect(findingsRun.envelope.message).toContain("Repair:");
+  },
+  twoNoteCheckRunsTimeout,
+);
 
 test("refuses rumdl output over the output limit as DOMAIN_NOTES_LINTER_FAILED with a short message that says the output was cut", () => {
   const folder = wikiFixture({

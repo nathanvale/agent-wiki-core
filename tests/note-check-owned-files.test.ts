@@ -8,7 +8,17 @@ import {
   rumdlCheckRuns,
   runNoteCheck,
 } from "./support/note-check.ts";
-import { root, wikiFixture } from "./support/wiki.ts";
+import {
+  commandTimeoutMilliseconds,
+  root,
+  testTimeoutForCommands,
+  wikiFixture,
+} from "./support/wiki.ts";
+
+const fourIgnoreFilesGitAndCheckTimeout = testTimeoutForCommands(8);
+const gitCommitAndNoteCheckTimeout = testTimeoutForCommands(4);
+const gitInitAndNoteCheckTimeout = testTimeoutForCommands(2);
+const threeSymlinkPlacementsTimeout = testTimeoutForCommands(3);
 
 const cleanNote = "# Clean\n\nNothing to fix here.\n";
 const brokenNote = "# Broken\n\nSee [the record](./missing.md).\n";
@@ -27,8 +37,19 @@ function git(folder: string, ...args: string[]): void {
       "commit.gpgsign=false",
       ...args,
     ],
-    { env: process.env, stdout: "pipe", stderr: "pipe" },
+    {
+      env: process.env,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
   );
+  if (run.exitedDueToTimeout) {
+    throw new Error(
+      `git ${args.join(" ")} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
   if (run.exitCode !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
   }
@@ -59,65 +80,79 @@ const hidingFiles: readonly {
   },
 ];
 
-test("refuses a broken note that .gitignore, .ignore, .git/info/exclude or .markdownlintignore lists, instead of passing it unchecked", () => {
-  expect(hidingFiles).toHaveLength(4);
-  for (const hiding of hidingFiles) {
+test(
+  "refuses a broken note that .gitignore, .ignore, .git/info/exclude or .markdownlintignore lists, instead of passing it unchecked",
+  () => {
+    expect(hidingFiles).toHaveLength(4);
+    for (const hiding of hidingFiles) {
+      const folder = gitWiki({
+        "wiki/people/ok.md": cleanNote,
+        "wiki/people/hidden.md": brokenNote,
+      });
+      writeFileSync(join(folder, hiding.path), `${hiding.entry}\n`);
+      const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
+      expect({ hiding: hiding.name, exitCode }).toEqual({
+        hiding: hiding.name,
+        exitCode: 3,
+      });
+      expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
+      expect(envelope.message).toContain("[note] wiki/people/hidden.md:3");
+      expect(envelope.message).toContain("1 Markdown finding in 2 files");
+    }
+  },
+  fourIgnoreFilesGitAndCheckTimeout,
+);
+
+test(
+  "refuses a broken note committed under wiki/projects/coverage/ in a repository that carries this repository's .gitignore",
+  () => {
     const folder = gitWiki({
       "wiki/people/ok.md": cleanNote,
-      "wiki/people/hidden.md": brokenNote,
+      "wiki/projects/coverage/plan.md": brokenNote,
+      ".gitignore": readFileSync(join(root, ".gitignore"), "utf8"),
     });
-    writeFileSync(join(folder, hiding.path), `${hiding.entry}\n`);
+    git(folder, "add", "-f", ".gitignore", "wiki");
+    git(folder, "commit", "-q", "-m", "plant a note under coverage");
     const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-    expect({ hiding: hiding.name, exitCode }).toEqual({
-      hiding: hiding.name,
-      exitCode: 3,
-    });
+    expect(exitCode).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-    expect(envelope.message).toContain("[note] wiki/people/hidden.md:3");
-    expect(envelope.message).toContain("1 Markdown finding in 2 files");
-  }
-});
+    expect(envelope.message).toContain(
+      "[note] wiki/projects/coverage/plan.md:3",
+    );
+  },
+  gitCommitAndNoteCheckTimeout,
+);
 
-test("refuses a broken note committed under wiki/projects/coverage/ in a repository that carries this repository's .gitignore", () => {
-  const folder = gitWiki({
-    "wiki/people/ok.md": cleanNote,
-    "wiki/projects/coverage/plan.md": brokenNote,
-    ".gitignore": readFileSync(join(root, ".gitignore"), "utf8"),
-  });
-  git(folder, "add", "-f", ".gitignore", "wiki");
-  git(folder, "commit", "-q", "-m", "plant a note under coverage");
-  const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
-  expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-  expect(envelope.message).toContain("[note] wiki/projects/coverage/plan.md:3");
-});
-
-test("reports as filesChecked exactly the Markdown files it names to rumdl, leaving out the inbox and files that are not Markdown", () => {
-  const folder = gitWiki({
-    "wiki/people/ok.md": cleanNote,
-    "wiki/people/hidden.md": cleanNote,
-    "wiki/people/UPPER.MD": cleanNote,
-    "wiki/people/long.markdown": cleanNote,
-    "wiki/people/photo.png": "not a note",
-    "wiki/inbox/draft.md": brokenNote,
-    "templates/person.md": cleanNote,
-    ".gitignore": "wiki/people/hidden.md\n",
-  });
-  const logPath = join(wikiFixture({}), "rumdl-arguments.log");
-  const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
-    WIKI_RUMDL_PATH: recordingRumdl(logPath),
-  });
-  expect(exitCode).toBe(0);
-  const given = pathsGivenToRumdl(logPath, folder).toSorted();
-  expect(given).toEqual([
-    "templates/person.md",
-    "wiki/people/UPPER.MD",
-    "wiki/people/hidden.md",
-    "wiki/people/long.markdown",
-    "wiki/people/ok.md",
-  ]);
-  expect(envelope.result.data?.["filesChecked"]).toBe(5);
-});
+test(
+  "reports as filesChecked exactly the Markdown files it names to rumdl, leaving out the inbox and files that are not Markdown",
+  () => {
+    const folder = gitWiki({
+      "wiki/people/ok.md": cleanNote,
+      "wiki/people/hidden.md": cleanNote,
+      "wiki/people/UPPER.MD": cleanNote,
+      "wiki/people/long.markdown": cleanNote,
+      "wiki/people/photo.png": "not a note",
+      "wiki/inbox/draft.md": brokenNote,
+      "templates/person.md": cleanNote,
+      ".gitignore": "wiki/people/hidden.md\n",
+    });
+    const logPath = join(wikiFixture({}), "rumdl-arguments.log");
+    const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
+      WIKI_RUMDL_PATH: recordingRumdl(logPath),
+    });
+    expect(exitCode).toBe(0);
+    const given = pathsGivenToRumdl(logPath, folder).toSorted();
+    expect(given).toEqual([
+      "templates/person.md",
+      "wiki/people/UPPER.MD",
+      "wiki/people/hidden.md",
+      "wiki/people/long.markdown",
+      "wiki/people/ok.md",
+    ]);
+    expect(envelope.result.data?.["filesChecked"]).toBe(5);
+  },
+  gitInitAndNoteCheckTimeout,
+);
 
 test("passes with filesChecked 0 and never starts rumdl when the only Markdown file is an inbox draft", () => {
   const folder = wikiFixture({
@@ -195,21 +230,25 @@ const linkedPlacements: readonly {
   },
 ];
 
-test("refuses a symlinked note or folder anywhere under wiki/ or templates/ with DOMAIN_PRECONDITION_UNMET naming the linked path", () => {
-  expect(linkedPlacements).toHaveLength(3);
-  for (const placement of linkedPlacements) {
-    const folder = wikiFixture({ "wiki/people/ok.md": cleanNote });
-    placement.plant(folder);
-    const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-    expect({ linked: placement.linkedPath, exitCode }).toEqual({
-      linked: placement.linkedPath,
-      exitCode: 3,
-    });
-    expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(envelope.message).toContain(placement.linkedPath);
-    expect(envelope.message).toContain("Repair:");
-  }
-});
+test(
+  "refuses a symlinked note or folder anywhere under wiki/ or templates/ with DOMAIN_PRECONDITION_UNMET naming the linked path",
+  () => {
+    expect(linkedPlacements).toHaveLength(3);
+    for (const placement of linkedPlacements) {
+      const folder = wikiFixture({ "wiki/people/ok.md": cleanNote });
+      placement.plant(folder);
+      const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
+      expect({ linked: placement.linkedPath, exitCode }).toEqual({
+        linked: placement.linkedPath,
+        exitCode: 3,
+      });
+      expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(envelope.message).toContain(placement.linkedPath);
+      expect(envelope.message).toContain("Repair:");
+    }
+  },
+  threeSymlinkPlacementsTimeout,
+);
 
 test("treats a missing optional settings file as no exclusions while reporting read and parse errors with their reason", () => {
   const folder = wikiFixture({

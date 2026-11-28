@@ -23,7 +23,10 @@ export const testRunProcessVariable = "TEST_RUN_PID";
 export const teardownMark = ".test-run-teardown";
 export const testRunProcessMark = ".test-run-process";
 
-const bareTempMilliseconds = 10_000;
+export const commandTimeoutMilliseconds = 10_000;
+export const testTimeoutBufferMilliseconds = 5_000;
+const defaultTestTimeoutMilliseconds =
+  commandTimeoutMilliseconds + testTimeoutBufferMilliseconds;
 const signalGraceMilliseconds = 2_000;
 const runFolderPrefix = "test-run-";
 const startingFolderPattern = new RegExp(`^${runFolderPrefix}([1-9]\\d*)-`);
@@ -91,13 +94,13 @@ function bareTemp(bun: string = process.execPath): string {
       env: {},
       stdout: "pipe",
       stderr: "pipe",
-      timeout: bareTempMilliseconds,
+      timeout: commandTimeoutMilliseconds,
       killSignal: "SIGKILL",
     },
   );
   if (child.exitedDueToTimeout || child.exitCode !== 0) {
     const why = child.exitedDueToTimeout
-      ? `timed out after ${bareTempMilliseconds} ms`
+      ? `timed out after ${commandTimeoutMilliseconds} ms`
       : `exited ${String(child.exitCode)}: ${child.stderr.toString().trim() || "(no output)"}`;
     throw new Error(
       `Reading the bare system temp folder with ${bun} ${why}. Repair: check that Bun starts cleanly, then run the tests again.`,
@@ -247,12 +250,21 @@ export type TestRunResult = {
   readonly signalCode: NodeJS.Signals | null;
 };
 
+function hasTimeoutOption(args: readonly string[]): boolean {
+  return args.some(
+    (arg) => arg === "--timeout" || arg.startsWith("--timeout="),
+  );
+}
+
 function startBunTest(
   args: readonly string[],
   options: TestRunOptions,
   runFolder: string,
 ) {
-  return Bun.spawn([process.execPath, "test", ...args], {
+  const timeoutArgs = hasTimeoutOption(args)
+    ? []
+    : ["--timeout", String(defaultTestTimeoutMilliseconds)];
+  return Bun.spawn([process.execPath, "test", ...timeoutArgs, ...args], {
     cwd: options.cwd,
     env: {
       ...options.env,

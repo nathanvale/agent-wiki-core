@@ -13,6 +13,9 @@ import {
   makeNote,
   noteNameTable,
 } from "./support/note-name-fixture.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
+
+const thirteenNoteNameAgreementCasesTimeout = testTimeoutForCommands(13);
 
 describe("agent-wiki-core/note-name helpers", () => {
   test("firstHeading, noteTitle and noteNameFromTitle decode entities and strip inline markup", () => {
@@ -107,198 +110,202 @@ describe("agent-wiki-core/note-name helpers", () => {
     ).toBe("wiki/projects/nested-plan.md");
   });
 
-  test("expectedNotePath agrees with family check across plain and dated titles, noteNames values and folder kinds", () => {
-    const cases: readonly {
-      readonly label: string;
-      readonly tableOverrides?: Record<string, unknown>;
-      readonly input: {
-        readonly family: string | null;
-        readonly title: string;
-        readonly currentPath?: string | null;
-        readonly created?: string | null;
-      };
-      readonly sectionName?: string;
-      readonly sectionBody?: string | null;
-      readonly expectedPath: string;
-      readonly expectedFindings?: readonly string[];
-    }[] = [
-      {
-        label: "dated-title keeps single date when title starts with created",
-        input: {
-          family: "meeting",
-          title: "2026-01-05 Weekly Sync",
-          currentPath: "wiki/meetings/2026-01-05-weekly-sync.md",
-          created: "2026-01-05",
+  test(
+    "expectedNotePath agrees with family check across plain and dated titles, noteNames values and folder kinds",
+    () => {
+      const cases: readonly {
+        readonly label: string;
+        readonly tableOverrides?: Record<string, unknown>;
+        readonly input: {
+          readonly family: string | null;
+          readonly title: string;
+          readonly currentPath?: string | null;
+          readonly created?: string | null;
+        };
+        readonly sectionName?: string;
+        readonly sectionBody?: string | null;
+        readonly expectedPath: string;
+        readonly expectedFindings?: readonly string[];
+      }[] = [
+        {
+          label: "dated-title keeps single date when title starts with created",
+          input: {
+            family: "meeting",
+            title: "2026-01-05 Weekly Sync",
+            currentPath: "wiki/meetings/2026-01-05-weekly-sync.md",
+            created: "2026-01-05",
+          },
+          sectionName: "Notes",
+          expectedPath: "wiki/meetings/2026-01-05-weekly-sync.md",
         },
-        sectionName: "Notes",
-        expectedPath: "wiki/meetings/2026-01-05-weekly-sync.md",
-      },
-      {
-        label: "dated-title new note does not double-date a dated title",
-        input: {
-          family: "meeting",
-          title: "2026-01-05 Weekly Sync",
-          created: "2026-01-05",
+        {
+          label: "dated-title new note does not double-date a dated title",
+          input: {
+            family: "meeting",
+            title: "2026-01-05 Weekly Sync",
+            created: "2026-01-05",
+          },
+          sectionName: "Notes",
+          expectedPath: "wiki/meetings/2026-01-05-weekly-sync.md",
         },
-        sectionName: "Notes",
-        expectedPath: "wiki/meetings/2026-01-05-weekly-sync.md",
-      },
-      {
-        label: "moving into a reserved family uses the table noteNames",
-        input: {
-          family: "area",
-          title: "My Area",
-          currentPath: "wiki/meetings/2026-01-05-my-area.md",
-          created: "2026-01-05",
+        {
+          label: "moving into a reserved family uses the table noteNames",
+          input: {
+            family: "area",
+            title: "My Area",
+            currentPath: "wiki/meetings/2026-01-05-my-area.md",
+            created: "2026-01-05",
+          },
+          sectionBody: null,
+          expectedPath: "wiki/areas/my-area.md",
         },
-        sectionBody: null,
-        expectedPath: "wiki/areas/my-area.md",
-      },
-      {
-        label: "plain title in a family folder with title noteNames",
-        input: {
-          family: "project",
-          title: "Alpha Plan",
-          created: "2026-01-05",
+        {
+          label: "plain title in a family folder with title noteNames",
+          input: {
+            family: "project",
+            title: "Alpha Plan",
+            created: "2026-01-05",
+          },
+          expectedPath: "wiki/projects/alpha-plan.md",
         },
-        expectedPath: "wiki/projects/alpha-plan.md",
-      },
-      {
-        label: "dated-title keeps dated currentPath for plain title",
-        input: {
-          family: "meeting",
-          title: "Weekly Sync",
-          currentPath: "wiki/meetings/2026-01-05-weekly-sync.md",
-          created: "2026-01-05",
+        {
+          label: "dated-title keeps dated currentPath for plain title",
+          input: {
+            family: "meeting",
+            title: "Weekly Sync",
+            currentPath: "wiki/meetings/2026-01-05-weekly-sync.md",
+            created: "2026-01-05",
+          },
+          sectionName: "Notes",
+          expectedPath: "wiki/meetings/2026-01-05-weekly-sync.md",
         },
-        sectionName: "Notes",
-        expectedPath: "wiki/meetings/2026-01-05-weekly-sync.md",
-      },
-      {
-        label: "dated-title keeps undated currentPath for plain title",
-        input: {
-          family: "meeting",
-          title: "Weekly Sync",
-          currentPath: "wiki/meetings/weekly-sync.md",
-          created: "2026-01-05",
+        {
+          label: "dated-title keeps undated currentPath for plain title",
+          input: {
+            family: "meeting",
+            title: "Weekly Sync",
+            currentPath: "wiki/meetings/weekly-sync.md",
+            created: "2026-01-05",
+          },
+          sectionName: "Notes",
+          expectedPath: "wiki/meetings/weekly-sync.md",
         },
-        sectionName: "Notes",
-        expectedPath: "wiki/meetings/weekly-sync.md",
-      },
-      {
-        label: "any noteNames preserves current file name in a family folder",
-        tableOverrides: { noteNames: "any" },
-        input: {
-          family: "project",
-          title: "Alpha Plan",
-          currentPath: "wiki/projects/custom-name.md",
-          created: "2026-01-05",
+        {
+          label: "any noteNames preserves current file name in a family folder",
+          tableOverrides: { noteNames: "any" },
+          input: {
+            family: "project",
+            title: "Alpha Plan",
+            currentPath: "wiki/projects/custom-name.md",
+            created: "2026-01-05",
+          },
+          expectedPath: "wiki/projects/custom-name.md",
         },
-        expectedPath: "wiki/projects/custom-name.md",
-      },
-      {
-        label: "family-free folder flattens and uses title noteNames",
-        input: {
-          family: null,
-          title: "Old Memo",
-          currentPath: "wiki/archive/2024/old.md",
-          created: "2026-01-05",
+        {
+          label: "family-free folder flattens and uses title noteNames",
+          input: {
+            family: null,
+            title: "Old Memo",
+            currentPath: "wiki/archive/2024/old.md",
+            created: "2026-01-05",
+          },
+          sectionBody: null,
+          expectedPath: "wiki/archive/old-memo.md",
         },
-        sectionBody: null,
-        expectedPath: "wiki/archive/old-memo.md",
-      },
-      {
-        label: "family-free folder respects table dated-title",
-        tableOverrides: { noteNames: "dated-title" },
-        input: {
-          family: null,
-          title: "Dated Memo",
-          currentPath: "wiki/archive/2026-01-05-dated-memo.md",
-          created: "2026-01-05",
+        {
+          label: "family-free folder respects table dated-title",
+          tableOverrides: { noteNames: "dated-title" },
+          input: {
+            family: null,
+            title: "Dated Memo",
+            currentPath: "wiki/archive/2026-01-05-dated-memo.md",
+            created: "2026-01-05",
+          },
+          sectionBody: null,
+          expectedPath: "wiki/archive/2026-01-05-dated-memo.md",
         },
-        sectionBody: null,
-        expectedPath: "wiki/archive/2026-01-05-dated-memo.md",
-      },
-      {
-        label: "archived record with family stays in family-free folder",
-        input: {
-          family: "project",
-          title: "Old Project",
-          currentPath: "wiki/archive/old-project.md",
-          created: "2026-01-05",
+        {
+          label: "archived record with family stays in family-free folder",
+          input: {
+            family: "project",
+            title: "Old Project",
+            currentPath: "wiki/archive/old-project.md",
+            created: "2026-01-05",
+          },
+          expectedPath: "wiki/archive/old-project.md",
         },
-        expectedPath: "wiki/archive/old-project.md",
-      },
-      {
-        label:
-          "archived record in subfolder flattens inside family-free folder",
-        input: {
-          family: "project",
-          title: "Old Project",
-          currentPath: "wiki/archive/2024/old-project.md",
-          created: "2026-01-05",
+        {
+          label:
+            "archived record in subfolder flattens inside family-free folder",
+          input: {
+            family: "project",
+            title: "Old Project",
+            currentPath: "wiki/archive/2024/old-project.md",
+            created: "2026-01-05",
+          },
+          expectedPath: "wiki/archive/old-project.md",
         },
-        expectedPath: "wiki/archive/old-project.md",
-      },
-      {
-        label:
-          "undeclared family in a family folder uses the folder family noteNames",
-        tableOverrides: {
-          noteNames: "dated-title",
-          families: noteNameTable.families.map((entry) =>
-            entry.family === "project"
-              ? { ...entry, noteNames: "title" }
-              : entry,
-          ),
+        {
+          label:
+            "undeclared family in a family folder uses the folder family noteNames",
+          tableOverrides: {
+            noteNames: "dated-title",
+            families: noteNameTable.families.map((entry) =>
+              entry.family === "project"
+                ? { ...entry, noteNames: "title" }
+                : entry,
+            ),
+          },
+          input: {
+            family: "unknown",
+            title: "Alpha Plan",
+            currentPath: "wiki/projects/2026-01-05-old.md",
+            created: "2026-01-05",
+          },
+          expectedPath: "wiki/projects/alpha-plan.md",
+          expectedFindings: [
+            "wiki/projects/alpha-plan.md|base-fields|family-not-defined",
+          ],
         },
-        input: {
-          family: "unknown",
-          title: "Alpha Plan",
-          currentPath: "wiki/projects/2026-01-05-old.md",
-          created: "2026-01-05",
+        {
+          label: "dated-title with created null plans undated name",
+          tableOverrides: { createdRequired: false },
+          input: {
+            family: "meeting",
+            title: "Weekly Sync",
+            created: null,
+          },
+          sectionName: "Notes",
+          expectedPath: "wiki/meetings/weekly-sync.md",
         },
-        expectedPath: "wiki/projects/alpha-plan.md",
-        expectedFindings: [
-          "wiki/projects/alpha-plan.md|base-fields|family-not-defined",
-        ],
-      },
-      {
-        label: "dated-title with created null plans undated name",
-        tableOverrides: { createdRequired: false },
-        input: {
-          family: "meeting",
-          title: "Weekly Sync",
-          created: null,
-        },
-        sectionName: "Notes",
-        expectedPath: "wiki/meetings/weekly-sync.md",
-      },
-    ];
+      ];
 
-    for (const row of cases) {
-      const table = { ...noteNameTable, ...row.tableOverrides };
-      const loaded = readFamilyTable(familyWikiFixture({ table }));
-      expect(loaded.ok).toBe(true);
-      if (!loaded.ok) continue;
+      for (const row of cases) {
+        const table = { ...noteNameTable, ...row.tableOverrides };
+        const loaded = readFamilyTable(familyWikiFixture({ table }));
+        expect(loaded.ok).toBe(true);
+        if (!loaded.ok) continue;
 
-      const planned = expectedNotePath(row.input, loaded.table);
-      expect(planned, row.label).toBe(row.expectedPath);
-      if (planned === null) continue;
+        const planned = expectedNotePath(row.input, loaded.table);
+        expect(planned, row.label).toBe(row.expectedPath);
+        if (planned === null) continue;
 
-      const note = makeNote({
-        family: row.input.family,
-        heading: row.input.title,
-        created: row.input.created ?? null,
-        ...(row.sectionName === undefined
-          ? {}
-          : { sectionName: row.sectionName }),
-        ...(row.sectionBody === undefined
-          ? {}
-          : { sectionBody: row.sectionBody }),
-      });
-      expect(checkSummary(table, { [planned]: note }), row.label).toEqual(
-        row.expectedFindings ?? [],
-      );
-    }
-  });
+        const note = makeNote({
+          family: row.input.family,
+          heading: row.input.title,
+          created: row.input.created ?? null,
+          ...(row.sectionName === undefined
+            ? {}
+            : { sectionName: row.sectionName }),
+          ...(row.sectionBody === undefined
+            ? {}
+            : { sectionBody: row.sectionBody }),
+        });
+        expect(checkSummary(table, { [planned]: note }), row.label).toEqual(
+          row.expectedFindings ?? [],
+        );
+      }
+    },
+    thirteenNoteNameAgreementCasesTimeout,
+  );
 });

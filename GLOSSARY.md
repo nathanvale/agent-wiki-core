@@ -121,7 +121,7 @@ _Avoid_: vault, second brain, knowledge base
 
 **Wiki root**:
 The folder that holds one wiki. A shared command's `--wiki` option takes a
-wiki root.
+wiki root. Obsidian calls it a vault.
 _Avoid_: vault, repo, workspace
 
 **Wiki folder**:
@@ -136,7 +136,7 @@ _Avoid_: page, document, entry
 
 **Header fields**:
 The named values at the top of a note, between its opening and closing `---`
-lines, as written.
+lines, as written. Obsidian calls them properties.
 _Avoid_: metadata, properties, frontmatter (one word)
 
 **Record**:
@@ -166,6 +166,10 @@ _Avoid_: checksum, digest; hash (unqualified)
 A record of the research family that answers one question as of its created
 date. A later research note replaces it; it is never brought up to date.
 _Avoid_: research page, living note
+
+**Saved view**:
+An Obsidian Base file that lists notes matching a filter.
+_Avoid_: base (unqualified: the base tag is something else), query, dashboard
 
 ### Families
 

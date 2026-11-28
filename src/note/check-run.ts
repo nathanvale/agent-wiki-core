@@ -22,10 +22,13 @@ import {
   pinnedRumdlVersion,
 } from "./rules.ts";
 import type { RawRumdlFinding, SkippedExternalLink } from "./rules.ts";
-import { runRumdlCheck, verifyRumdlVersion } from "./rumdl-runs.ts";
+import {
+  defaultNotesTimeoutMilliseconds,
+  runRumdlCheck,
+  verifyRumdlVersion,
+} from "./rumdl-runs.ts";
 
 export const defaultNotesBudgetMilliseconds = 10_000;
-export const defaultNotesTimeoutMilliseconds = 30_000;
 
 export type NoteCheckOutcome =
   | {

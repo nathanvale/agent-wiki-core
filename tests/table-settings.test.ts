@@ -16,6 +16,11 @@ import {
   runCoreCli,
 } from "./support/family-wiki.ts";
 import type { ObservedFinding } from "./support/family-wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
+
+function multiRunTest(title: string, runs: number, body: () => void): void {
+  test(title, body, testTimeoutForCommands(runs));
+}
 
 const baseTable = {
   families: [
@@ -63,7 +68,7 @@ function checkKinds(
 ): readonly string[] {
   const wiki = familyWikiFixture({ table, notes });
   const run = readFamilyCheckRun(
-    runCoreCli(["family", "check", "--wiki", wiki], 10_000),
+    runCoreCli(["family", "check", "--wiki", wiki]),
   );
   expect(run.exitCode).toBe(0);
   expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
@@ -73,51 +78,58 @@ function checkKinds(
 }
 
 describe("table settings toggle their policy rule kinds", () => {
-  test("familyHeader toggles family-missing while keeping folder headings and family-mismatch", () => {
-    const notes = {
-      "wiki/projects/no-family.md": projectNote({
-        family: null,
-        heading: "No Family",
-      }),
-    };
+  multiRunTest(
+    "familyHeader toggles family-missing while keeping folder headings and family-mismatch",
+    4,
+    () => {
+      const notes = {
+        "wiki/projects/no-family.md": projectNote({
+          family: null,
+          heading: "No Family",
+        }),
+      };
 
-    expect(
-      checkKinds({ ...baseTable, familyHeader: "required" }, notes),
-    ).toEqual(["wiki/projects/no-family.md|family-missing"]);
-    expect(
-      checkKinds({ ...baseTable, familyHeader: "from-folder" }, notes),
-    ).toEqual([]);
+      expect(
+        checkKinds({ ...baseTable, familyHeader: "required" }, notes),
+      ).toEqual(["wiki/projects/no-family.md|family-missing"]);
+      expect(
+        checkKinds({ ...baseTable, familyHeader: "from-folder" }, notes),
+      ).toEqual([]);
 
-    const missingHeading = {
-      "wiki/projects/no-heading.md": projectNote({
-        family: null,
-        heading: "No Heading",
-        purpose: null,
-      }),
-    };
-    expect(
-      checkKinds({ ...baseTable, familyHeader: "from-folder" }, missingHeading),
-    ).toEqual(["wiki/projects/no-heading.md|required-section-empty"]);
+      const missingHeading = {
+        "wiki/projects/no-heading.md": projectNote({
+          family: null,
+          heading: "No Heading",
+          purpose: null,
+        }),
+      };
+      expect(
+        checkKinds(
+          { ...baseTable, familyHeader: "from-folder" },
+          missingHeading,
+        ),
+      ).toEqual(["wiki/projects/no-heading.md|required-section-empty"]);
 
-    const wrongFamily = {
-      "wiki/projects/wrong.md": projectNote({
-        family: "area",
-        heading: "Wrong",
-      }),
-    };
-    expect(
-      checkKinds(
-        {
-          ...baseTable,
-          reservedFamilies: { "wiki/areas/": "area" },
-          familyHeader: "from-folder",
-        },
-        wrongFamily,
-      ),
-    ).toEqual(["wiki/projects/wrong.md|family-mismatch"]);
-  });
+      const wrongFamily = {
+        "wiki/projects/wrong.md": projectNote({
+          family: "area",
+          heading: "Wrong",
+        }),
+      };
+      expect(
+        checkKinds(
+          {
+            ...baseTable,
+            reservedFamilies: { "wiki/areas/": "area" },
+            familyHeader: "from-folder",
+          },
+          wrongFamily,
+        ),
+      ).toEqual(["wiki/projects/wrong.md|family-mismatch"]);
+    },
+  );
 
-  test("undeclaredFolders toggles unknown-folder only", () => {
+  multiRunTest("undeclaredFolders toggles unknown-folder only", 2, () => {
     const notes = {
       "wiki/misc/loose.md": projectNote({ heading: "Loose" }),
     };
@@ -130,7 +142,7 @@ describe("table settings toggle their policy rule kinds", () => {
     ).toEqual([]);
   });
 
-  test("baseTag toggles base-tag-missing only", () => {
+  multiRunTest("baseTag toggles base-tag-missing only", 2, () => {
     const notes = {
       "wiki/projects/untagged.md": projectNote({
         heading: "Untagged",
@@ -144,7 +156,7 @@ describe("table settings toggle their policy rule kinds", () => {
     expect(checkKinds({ ...baseTable, baseTag: null }, notes)).toEqual([]);
   });
 
-  test("discoveryTags toggles unapproved-tag only", () => {
+  multiRunTest("discoveryTags toggles unapproved-tag only", 2, () => {
     const notes = {
       "wiki/projects/extra-tag.md": projectNote({
         heading: "Extra Tag",
@@ -160,7 +172,7 @@ describe("table settings toggle their policy rule kinds", () => {
     );
   });
 
-  test("tagLimit toggles too-many-tags only", () => {
+  multiRunTest("tagLimit toggles too-many-tags only", 2, () => {
     const notes = {
       "wiki/projects/many-tags.md": projectNote({
         heading: "Many Tags",
@@ -174,36 +186,40 @@ describe("table settings toggle their policy rule kinds", () => {
     expect(checkKinds({ ...baseTable, tagLimit: null }, notes)).toEqual([]);
   });
 
-  test("summaryRequired toggles summary-missing without disabling summary-too-long", () => {
-    const missingSummary = {
-      "wiki/projects/no-summary.md": projectNote({
-        heading: "No Summary",
-        summary: null,
-      }),
-    };
+  multiRunTest(
+    "summaryRequired toggles summary-missing without disabling summary-too-long",
+    3,
+    () => {
+      const missingSummary = {
+        "wiki/projects/no-summary.md": projectNote({
+          heading: "No Summary",
+          summary: null,
+        }),
+      };
 
-    expect(
-      checkKinds({ ...baseTable, summaryRequired: true }, missingSummary),
-    ).toEqual(["wiki/projects/no-summary.md|summary-missing"]);
-    expect(
-      checkKinds({ ...baseTable, summaryRequired: false }, missingSummary),
-    ).toEqual([]);
+      expect(
+        checkKinds({ ...baseTable, summaryRequired: true }, missingSummary),
+      ).toEqual(["wiki/projects/no-summary.md|summary-missing"]);
+      expect(
+        checkKinds({ ...baseTable, summaryRequired: false }, missingSummary),
+      ).toEqual([]);
 
-    const longSummary = {
-      "wiki/projects/long-summary.md": projectNote({
-        heading: "Long Summary",
-        summary: "a".repeat(25),
-      }),
-    };
-    expect(
-      checkKinds(
-        { ...baseTable, summaryRequired: false, summaryMaxLength: 20 },
-        longSummary,
-      ),
-    ).toEqual(["wiki/projects/long-summary.md|summary-too-long"]);
-  });
+      const longSummary = {
+        "wiki/projects/long-summary.md": projectNote({
+          heading: "Long Summary",
+          summary: "a".repeat(25),
+        }),
+      };
+      expect(
+        checkKinds(
+          { ...baseTable, summaryRequired: false, summaryMaxLength: 20 },
+          longSummary,
+        ),
+      ).toEqual(["wiki/projects/long-summary.md|summary-too-long"]);
+    },
+  );
 
-  test("summaryMaxLength toggles summary-too-long only", () => {
+  multiRunTest("summaryMaxLength toggles summary-too-long only", 2, () => {
     const notes = {
       "wiki/projects/long-summary.md": projectNote({
         heading: "Long Summary",
@@ -219,7 +235,7 @@ describe("table settings toggle their policy rule kinds", () => {
     );
   });
 
-  test("createdRequired toggles created-missing only", () => {
+  multiRunTest("createdRequired toggles created-missing only", 2, () => {
     const notes = {
       "wiki/projects/no-created.md": projectNote({
         heading: "No Created",
@@ -235,65 +251,69 @@ describe("table settings toggle their policy rule kinds", () => {
     );
   });
 
-  test("noteNames toggles name-mismatch and a family dated-title clears dated names for its own notes only", () => {
-    const mismatched = {
-      "wiki/projects/wrong-name.md": projectNote({ heading: "Right Name" }),
-    };
+  multiRunTest(
+    "noteNames toggles name-mismatch and a family dated-title clears dated names for its own notes only",
+    4,
+    () => {
+      const mismatched = {
+        "wiki/projects/wrong-name.md": projectNote({ heading: "Right Name" }),
+      };
 
-    expect(
-      checkKinds({ ...baseTable, noteNames: "title" }, mismatched),
-    ).toEqual(["wiki/projects/wrong-name.md|name-mismatch"]);
-    expect(checkKinds({ ...baseTable, noteNames: "any" }, mismatched)).toEqual(
-      [],
-    );
+      expect(
+        checkKinds({ ...baseTable, noteNames: "title" }, mismatched),
+      ).toEqual(["wiki/projects/wrong-name.md|name-mismatch"]);
+      expect(
+        checkKinds({ ...baseTable, noteNames: "any" }, mismatched),
+      ).toEqual([]);
 
-    const datedNotes = {
-      "wiki/meetings/2026-01-05-weekly-sync.md": projectNote({
-        family: "meeting",
-        heading: "Weekly Sync",
-        created: "2026-01-05",
-      }),
-      "wiki/projects/2026-01-05-launch-plan.md": projectNote({
-        family: "project",
-        heading: "Launch Plan",
-        created: "2026-01-05",
-      }),
-    };
-
-    const twoFamilyTable = {
-      families: [
-        ...baseTable.families,
-        {
+      const datedNotes = {
+        "wiki/meetings/2026-01-05-weekly-sync.md": projectNote({
           family: "meeting",
-          folder: "wiki/meetings/",
-          headings: [{ name: "Purpose", optional: false }],
-        },
-      ],
-    };
+          heading: "Weekly Sync",
+          created: "2026-01-05",
+        }),
+        "wiki/projects/2026-01-05-launch-plan.md": projectNote({
+          family: "project",
+          heading: "Launch Plan",
+          created: "2026-01-05",
+        }),
+      };
 
-    expect(checkKinds(twoFamilyTable, datedNotes)).toEqual([
-      "wiki/meetings/2026-01-05-weekly-sync.md|name-mismatch",
-      "wiki/projects/2026-01-05-launch-plan.md|name-mismatch",
-    ]);
+      const twoFamilyTable = {
+        families: [
+          ...baseTable.families,
+          {
+            family: "meeting",
+            folder: "wiki/meetings/",
+            headings: [{ name: "Purpose", optional: false }],
+          },
+        ],
+      };
 
-    const datedMeetingsTable = {
-      families: [
-        ...baseTable.families,
-        {
-          family: "meeting",
-          folder: "wiki/meetings/",
-          noteNames: "dated-title",
-          headings: [{ name: "Purpose", optional: false }],
-        },
-      ],
-    };
+      expect(checkKinds(twoFamilyTable, datedNotes)).toEqual([
+        "wiki/meetings/2026-01-05-weekly-sync.md|name-mismatch",
+        "wiki/projects/2026-01-05-launch-plan.md|name-mismatch",
+      ]);
 
-    expect(checkKinds(datedMeetingsTable, datedNotes)).toEqual([
-      "wiki/projects/2026-01-05-launch-plan.md|name-mismatch",
-    ]);
-  });
+      const datedMeetingsTable = {
+        families: [
+          ...baseTable.families,
+          {
+            family: "meeting",
+            folder: "wiki/meetings/",
+            noteNames: "dated-title",
+            headings: [{ name: "Purpose", optional: false }],
+          },
+        ],
+      };
 
-  test("uniqueNoteNames toggles shared-note-name only", () => {
+      expect(checkKinds(datedMeetingsTable, datedNotes)).toEqual([
+        "wiki/projects/2026-01-05-launch-plan.md|name-mismatch",
+      ]);
+    },
+  );
+
+  multiRunTest("uniqueNoteNames toggles shared-note-name only", 2, () => {
     const notes = {
       "wiki/projects/shared.md": projectNote({ heading: "Shared" }),
       "wiki/archive/shared.md": projectNote({
@@ -330,50 +350,54 @@ describe("table settings toggle their policy rule kinds", () => {
 });
 
 describe("hard rules and null-safe unfiled placement", () => {
-  test("a note with family directly under wiki/ gives outside-family-folder under every setting", () => {
-    const notes = {
-      "wiki/stray.md": projectNote({
-        heading: "Stray",
-        summary: null,
-        created: null,
-        tags: [],
-      }),
-    };
+  multiRunTest(
+    "a note with family directly under wiki/ gives outside-family-folder under every setting",
+    2,
+    () => {
+      const notes = {
+        "wiki/stray.md": projectNote({
+          heading: "Stray",
+          summary: null,
+          created: null,
+          tags: [],
+        }),
+      };
 
-    const relaxedTable = {
-      ...baseTable,
-      familyHeader: "from-folder",
-      undeclaredFolders: "family-free",
-      baseTag: null,
-      discoveryTags: null,
-      tagLimit: null,
-      summaryRequired: false,
-      summaryMaxLength: null,
-      createdRequired: false,
-      noteNames: "any",
-      uniqueNoteNames: false,
-      unfiledFolder: null,
-    };
+      const relaxedTable = {
+        ...baseTable,
+        familyHeader: "from-folder",
+        undeclaredFolders: "family-free",
+        baseTag: null,
+        discoveryTags: null,
+        tagLimit: null,
+        summaryRequired: false,
+        summaryMaxLength: null,
+        createdRequired: false,
+        noteNames: "any",
+        uniqueNoteNames: false,
+        unfiledFolder: null,
+      };
 
-    expect(checkKinds(relaxedTable, notes)).toEqual([
-      "wiki/stray.md|outside-family-folder",
-    ]);
+      expect(checkKinds(relaxedTable, notes)).toEqual([
+        "wiki/stray.md|outside-family-folder",
+      ]);
 
-    const strictTable = {
-      ...baseTable,
-      familyHeader: "required",
-      undeclaredFolders: "finding",
-      summaryRequired: true,
-      createdRequired: true,
-      unfiledFolder: "wiki/inbox/",
-    };
+      const strictTable = {
+        ...baseTable,
+        familyHeader: "required",
+        undeclaredFolders: "finding",
+        summaryRequired: true,
+        createdRequired: true,
+        unfiledFolder: "wiki/inbox/",
+      };
 
-    expect(checkKinds(strictTable, notes)).toEqual([
-      "wiki/stray.md|outside-family-folder",
-      "wiki/stray.md|created-missing",
-      "wiki/stray.md|summary-missing",
-    ]);
-  });
+      expect(checkKinds(strictTable, notes)).toEqual([
+        "wiki/stray.md|outside-family-folder",
+        "wiki/stray.md|created-missing",
+        "wiki/stray.md|summary-missing",
+      ]);
+    },
+  );
 
   test("unfiled placement is null-safe when unfiledFolder is null", () => {
     const notes = {
