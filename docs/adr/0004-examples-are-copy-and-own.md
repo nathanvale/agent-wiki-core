@@ -27,7 +27,7 @@ when a copied example changed.
   core policy back into the wiki. Under copy-and-own, `family drift` and
   `note check` stayed at 0 across all three versions, with only the
   informational fingerprint notice at v2.
-- **A core command that writes `family-table.json`.** Have the wiki core edit
+- **A shared command that writes `family-table.json`.** Have the wiki core edit
   the consumer wiki's family table directly instead of printing the entry.
   Rejected because a changing command would require a state add-on, a status
   change, a transaction and nine stations for a step a consumer wiki takes once
