@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { checkNote, readFamilyTable } from "agent-wiki-core/family";
 import type { Check } from "agent-wiki-core/family";
 import { parseNote } from "agent-wiki-core/notes";
-import { familyWikiFixture } from "./support/family-wiki.ts";
+import {
+  familyWikiFixture,
+  readFamilyCheckRun,
+  runCoreCli,
+} from "./support/family-wiki.ts";
 import {
   checkSummary,
   makeNote,
@@ -159,10 +163,7 @@ describe("note-name check (spec AC-02)", () => {
           { ...noteNameTable, uniqueNoteNames: true },
           plainDuplicate,
         ),
-      ).toEqual([
-        "wiki/archive/alpha.md|note-name|shared-note-name",
-        "wiki/projects/alpha.md|note-name|shared-note-name",
-      ]);
+      ).toEqual(["wiki/archive/alpha.md|note-name|shared-note-name"]);
 
       expect(
         checkSummary(
@@ -189,12 +190,42 @@ describe("note-name check (spec AC-02)", () => {
         ),
       ).toEqual([
         "wiki/archive/alpha.md|note-name|shared-note-name",
-        "wiki/projects/alpha.md|note-name|shared-note-name",
         "wiki/research/old-alpha.md|note-name|replaced-by-unresolved",
       ]);
     },
     threeCheckSummaryRunsTimeout,
   );
+
+  test("a two-note collision reports one shared-note-name finding on the first path in sort order naming every path in the group", () => {
+    const wiki = familyWikiFixture({
+      table: { ...noteNameTable, uniqueNoteNames: true },
+      notes: {
+        "wiki/projects/alpha.md": makeNote({
+          family: "project",
+          heading: "Alpha",
+        }),
+        "wiki/archive/alpha.md": makeNote({
+          family: null,
+          heading: "Alpha",
+          sectionBody: null,
+        }),
+      },
+    });
+    const run = readFamilyCheckRun(
+      runCoreCli(["family", "check", "--wiki", wiki]),
+    );
+    expect(run.exitCode).toBe(0);
+    expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(run.findings).toEqual([
+      {
+        path: "wiki/archive/alpha.md",
+        check: "note-name",
+        kind: "shared-note-name",
+        detail:
+          "shared note name alpha.md: wiki/archive/alpha.md, wiki/projects/alpha.md",
+      },
+    ]);
+  });
 
   test("replaced_by resolves against any filed note including a research note pointing at a later project note", () => {
     const resolvedNotes = {

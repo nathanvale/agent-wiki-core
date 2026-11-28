@@ -52,7 +52,7 @@ export function bodyOf(note: { readonly text: string }): string {
   return note.text.replace(headerPattern, "");
 }
 
-export function nextFence(fence: string | null, line: string): string | null {
+function nextFence(fence: string | null, line: string): string | null {
   const match = /^(```|~~~)/.exec(line);
   if (match === null) return fence;
   const marker = match[1] ?? "";
