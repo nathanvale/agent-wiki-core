@@ -92,10 +92,12 @@ function runCli(
   args: readonly string[],
   timeoutMilliseconds = 10_000,
   workingDirectory?: string,
+  extraEnv?: Readonly<Record<string, string>>,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
   const run = spawnCliJson(cliPath, args, {
     timeoutMilliseconds,
     ...(workingDirectory === undefined ? {} : { workingDirectory }),
+    ...(extraEnv === undefined ? {} : { extraEnv }),
   });
   return {
     exitCode: run.exitCode,
@@ -119,11 +121,14 @@ export function runCoreCli(
 export function runConsumerCli(
   args: readonly string[],
   timeoutMilliseconds = 10_000,
+  extraEnv?: Readonly<Record<string, string>>,
 ): { readonly exitCode: number; readonly envelope: CliEnvelope } {
   return runCli(
     join(root, "tests/fixtures/consumer-cli.ts"),
     args,
     timeoutMilliseconds,
+    undefined,
+    extraEnv,
   );
 }
 
