@@ -1,6 +1,6 @@
 export {
   expectedNotePath,
   firstHeading,
+  noteNameFromTitle,
   noteTitle,
-  slugFromTitle,
 } from "../note-name/rules.ts";

@@ -1393,8 +1393,8 @@
     "./note-name": {
       "expectedNotePath": "value",
       "firstHeading": "value",
-      "noteTitle": "value",
-      "slugFromTitle": "value"
+      "noteNameFromTitle": "value",
+      "noteTitle": "value"
     },
     "./notes": {
       "MarkdownFile": "type",

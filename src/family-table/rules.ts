@@ -16,7 +16,11 @@ import {
 } from "./variants/rules.ts";
 import type { Variant, VariantHeading } from "./variants/rules.ts";
 
-export { placementOf } from "./placement/rules.ts";
+export {
+  definedFamily,
+  familyFolderFor,
+  placementOf,
+} from "./placement/rules.ts";
 export type { Variant, VariantHeading };
 
 export type FamilyField = {

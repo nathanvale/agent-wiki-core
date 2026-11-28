@@ -1,4 +1,8 @@
-import { placementOf } from "../family-table/rules.ts";
+import {
+  definedFamily,
+  familyFolderFor,
+  placementOf,
+} from "../family-table/rules.ts";
 import type { Family, FamilyTable } from "../family-table/rules.ts";
 import {
   folderOf,
@@ -62,7 +66,7 @@ export function noteTitle(note: Pick<Note, "title" | "text">): string | null {
   return firstHeading(note.text);
 }
 
-export function slugFromTitle(title: string): string {
+export function noteNameFromTitle(title: string): string {
   return title
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -72,32 +76,32 @@ export function slugFromTitle(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function familyFolderFor(
-  familyName: string,
-  table: FamilyTable,
-): string | null {
-  const defined = table.families.find((entry) => entry.family === familyName);
-  if (defined !== undefined) return defined.folder;
-  for (const [folder, reserved] of Object.entries(table.reservedFamilies)) {
-    if (reserved === familyName) return folder;
-  }
-  return null;
-}
-
 function effectiveFamilyForPath(
   familyName: string | null,
   currentPath: string | null,
   table: FamilyTable,
 ): Family | null {
   if (familyName !== null) {
-    const defined = table.families.find((entry) => entry.family === familyName);
-    if (defined !== undefined) return defined;
+    return definedFamily(familyName, table);
   }
   if (currentPath !== null) {
-    return placementOf({ path: currentPath, family: familyName }, table)
+    return placementOf({ path: currentPath, family: null }, table)
       .effectiveFamily;
   }
   return null;
+}
+
+function acceptedFileNames(
+  noteNames: FamilyTable["noteNames"],
+  name: string,
+  created: string | null,
+): { readonly undated: string; readonly dated: string | null } {
+  const undated = `${name}.md`;
+  const dated =
+    noteNames === "dated-title" && created !== null
+      ? `${created}-${name}.md`
+      : null;
+  return { undated, dated };
 }
 
 function expectedFileNameFor(
@@ -110,17 +114,15 @@ function expectedFileNameFor(
     const current = fileNameOf(currentPath);
     if (current !== "") return current;
   }
-  const slug = slugFromTitle(title);
-  if (slug === "") return null;
-  if (noteNames !== "dated-title" || created === null) {
-    return `${slug}.md`;
-  }
-  if (currentPath === null) {
-    return `${created}-${slug}.md`;
-  }
-  return datedPrefixPattern.test(fileNameOf(currentPath))
-    ? `${created}-${slug}.md`
-    : `${slug}.md`;
+  const name = noteNameFromTitle(title);
+  if (name === "") return null;
+  const { undated, dated } = acceptedFileNames(noteNames, name, created);
+  if (dated === null || created === null) return undated;
+  const current = currentPath === null ? null : fileNameOf(currentPath);
+  if (current === undated) return undated;
+  if (name === created || name.startsWith(`${created}-`)) return undated;
+  if (current === null || datedPrefixPattern.test(current)) return dated;
+  return undated;
 }
 
 export function expectedNotePath(
@@ -155,22 +157,13 @@ function nameMismatchFinding(
   if (noteNames === "any") return null;
   const title = noteTitle(note);
   if (title === null) return null;
-  const slug = slugFromTitle(title);
-  if (slug === "") return null;
+  const name = noteNameFromTitle(title);
+  if (name === "") return null;
   const actual = fileNameOf(note.path);
-  const undated = `${slug}.md`;
-  if (actual === undated) return null;
-  if (
-    noteNames === "dated-title" &&
-    note.created !== null &&
-    actual === `${note.created}-${slug}.md`
-  ) {
-    return null;
-  }
+  const { undated, dated } = acceptedFileNames(noteNames, name, note.created);
+  if (actual === undated || (dated !== null && actual === dated)) return null;
   const expectedDetail =
-    noteNames === "dated-title" && note.created !== null
-      ? `"${undated}" or "${note.created}-${slug}.md"`
-      : `"${undated}"`;
+    dated !== null ? `"${undated}" or "${dated}"` : `"${undated}"`;
   return {
     path: note.path,
     kind: "name-mismatch",

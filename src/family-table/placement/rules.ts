@@ -47,12 +47,24 @@ type NotePlacement<F extends PlacementFamily> =
       readonly effectiveFamily: F | null;
     };
 
-function definedFamily<F extends PlacementFamily>(
+export function definedFamily<F extends PlacementFamily>(
   familyName: string | null,
   table: PlacementTable<F>,
 ): F | null {
   if (familyName === null) return null;
   return table.families.find((entry) => entry.family === familyName) ?? null;
+}
+
+export function familyFolderFor<F extends PlacementFamily>(
+  familyName: string,
+  table: PlacementTable<F>,
+): string | null {
+  const defined = definedFamily(familyName, table);
+  if (defined !== null) return defined.folder;
+  for (const [folder, reserved] of Object.entries(table.reservedFamilies)) {
+    if (reserved === familyName) return folder;
+  }
+  return null;
 }
 
 export function placementOf<F extends PlacementFamily>(

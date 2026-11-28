@@ -1,110 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { checkNote, readFamilyTable } from "agent-wiki-core/family";
 import type { Check } from "agent-wiki-core/family";
-import {
-  expectedNotePath,
-  firstHeading,
-  noteTitle,
-  slugFromTitle,
-} from "agent-wiki-core/note-name";
 import { parseNote } from "agent-wiki-core/notes";
+import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
-  familyWikiFixture,
-  readFamilyCheckRun,
-  runCoreCli,
-} from "./support/family-wiki.ts";
-import type { ObservedFinding } from "./support/family-wiki.ts";
-
-const noteNameTable = {
-  unfiledFolder: "wiki/inbox/",
-  familyFreeFolders: ["wiki/archive/"],
-  reservedFamilies: { "wiki/areas/": "area" },
-  families: [
-    {
-      family: "project",
-      folder: "wiki/projects/",
-      headings: [{ name: "Purpose", optional: false }],
-    },
-    {
-      family: "research",
-      folder: "wiki/research/",
-      headings: [{ name: "Findings", optional: false }],
-    },
-    {
-      family: "meeting",
-      folder: "wiki/meetings/",
-      noteNames: "dated-title",
-      headings: [{ name: "Notes", optional: false }],
-    },
-  ],
-};
-
-type NoteOptions = {
-  readonly family?: string | null;
-  readonly title?: string | null;
-  readonly heading?: string | null;
-  readonly summary?: string | null;
-  readonly created?: string | null;
-  readonly replacedBy?: string | null;
-  readonly tags?: readonly string[];
-  readonly sectionName?: string;
-  readonly sectionBody?: string | null;
-};
-
-const defaultNoteOptions: Required<NoteOptions> = {
-  family: "project",
-  title: null,
-  heading: "Sample Project",
-  summary: "Summary text.",
-  created: "2026-11-28",
-  replacedBy: null,
-  tags: [],
-  sectionName: "Purpose",
-  sectionBody: "Ship the first version.",
-};
-
-function makeNote(overrides: NoteOptions = {}): string {
-  const options = { ...defaultNoteOptions, ...overrides };
-  const headerEntries: readonly (readonly [string, string | null])[] = [
-    ["family", options.family],
-    ["title", options.title === null ? null : `"${options.title}"`],
-    ["summary", options.summary === null ? null : `"${options.summary}"`],
-    ["created", options.created],
-    [
-      "replaced_by",
-      options.replacedBy === null ? null : `"${options.replacedBy}"`,
-    ],
-    ["tags", `[${options.tags.join(", ")}]`],
-  ];
-  const lines = [
-    "---",
-    ...headerEntries.flatMap(([key, value]) =>
-      value === null ? [] : [`${key}: ${value}`],
-    ),
-    "---",
-  ];
-  if (options.heading !== null) lines.push("", `# ${options.heading}`);
-  if (options.sectionBody !== null) {
-    lines.push("", `## ${options.sectionName}`, "", options.sectionBody);
-  }
-  return `${lines.join("\n")}\n`;
-}
-
-function checkSummary(
-  table: Record<string, unknown>,
-  notes: Readonly<Record<string, string>>,
-): readonly string[] {
-  const wiki = familyWikiFixture({ table, notes });
-  const run = readFamilyCheckRun(
-    runCoreCli(["family", "check", "--wiki", wiki], 10_000),
-  );
-  expect(run.exitCode).toBe(0);
-  expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
-  return run.findings.map(
-    (finding: ObservedFinding) =>
-      `${finding.path}|${finding.check}|${finding.kind}`,
-  );
-}
+  checkSummary,
+  makeNote,
+  noteNameTable,
+} from "./support/note-name-fixture.ts";
 
 describe("note-name check (spec AC-02)", () => {
   test("name-mismatch checks file name against title header or first heading and respects noteNames", () => {
@@ -135,7 +38,7 @@ describe("note-name check (spec AC-02)", () => {
     );
   });
 
-  test("dated-title accepts both <slug>.md and <created>-<slug>.md, and rejects mismatched dates or missing created", () => {
+  test("dated-title accepts both <note-name>.md and <created>-<note-name>.md, and rejects mismatched dates or missing created", () => {
     const notes = {
       "wiki/meetings/2026-01-05-weekly-sync.md": makeNote({
         family: "meeting",
@@ -389,97 +292,5 @@ describe("note-name check (spec AC-02)", () => {
       "note-name|note-in-subfolder",
       "note-name|name-mismatch",
     ]);
-  });
-});
-
-describe("agent-wiki-core/note-name helpers", () => {
-  test("firstHeading, noteTitle and slugFromTitle decode entities and strip inline markup", () => {
-    const markdown = [
-      "---",
-      "family: project",
-      "---",
-      "",
-      "```md",
-      "# Ignored Code Heading",
-      "```",
-      "",
-      "# **Ada** &amp; [Charles](charles.md)&#39;s `Engine`",
-      "",
-      "## Purpose",
-    ].join("\n");
-
-    expect(firstHeading(markdown)).toBe("Ada & Charles's Engine");
-    expect(noteTitle(parseNote("wiki/projects/ada.md", markdown))).toBe(
-      "Ada & Charles's Engine",
-    );
-    expect(
-      noteTitle(
-        parseNote(
-          "wiki/projects/ada.md",
-          '---\ntitle: "Header Title"\n---\n\n# Body Heading\n',
-        ),
-      ),
-    ).toBe("Header Title");
-    expect(slugFromTitle("Ada & Charles's Engine")).toBe("ada-charless-engine");
-    expect(slugFromTitle("Café — 2026 Plan!")).toBe("cafe-2026-plan");
-  });
-
-  test("expectedNotePath works before a note exists and preserves dated or undated form under dated-title", () => {
-    const loaded = readFamilyTable(familyWikiFixture({ table: noteNameTable }));
-    expect(loaded.ok).toBe(true);
-    if (!loaded.ok) return;
-
-    expect(
-      expectedNotePath(
-        { family: "project", title: "Alpha Plan" },
-        loaded.table,
-      ),
-    ).toBe("wiki/projects/alpha-plan.md");
-
-    expect(
-      expectedNotePath(
-        {
-          family: "meeting",
-          title: "Weekly Sync",
-          created: "2026-01-05",
-        },
-        loaded.table,
-      ),
-    ).toBe("wiki/meetings/2026-01-05-weekly-sync.md");
-
-    expect(
-      expectedNotePath(
-        {
-          family: "meeting",
-          title: "Weekly Sync",
-          currentPath: "wiki/meetings/2026-01-05-weekly-sync.md",
-          created: "2026-01-05",
-        },
-        loaded.table,
-      ),
-    ).toBe("wiki/meetings/2026-01-05-weekly-sync.md");
-
-    expect(
-      expectedNotePath(
-        {
-          family: "meeting",
-          title: "Weekly Sync",
-          currentPath: "wiki/meetings/weekly-sync.md",
-          created: "2026-01-05",
-        },
-        loaded.table,
-      ),
-    ).toBe("wiki/meetings/weekly-sync.md");
-
-    expect(
-      expectedNotePath(
-        {
-          family: "project",
-          title: "Nested Plan",
-          currentPath: "wiki/projects/sub/nested-plan.md",
-        },
-        loaded.table,
-      ),
-    ).toBe("wiki/projects/nested-plan.md");
   });
 });
