@@ -17,10 +17,22 @@ export const expectedResearchVariantsOracle: readonly string[] = [
   "product",
   "personal",
 ];
-
 export const expectedObsidianFilesOracle: readonly string[] = [
   "app.json",
   "core-plugins.json",
   "templates.json",
   "types.json",
+];
+
+export const expectedObsidianIgnoredFilesOracle: readonly string[] = [
+  "workspace.json",
+  "workspaces.json",
+  "workspace-mobile.json",
+  "graph.json",
+  "bookmarks.json",
+];
+
+export const expectedSavedViewFilesOracle: readonly string[] = [
+  "research-about-this.base",
+  "research.base",
 ];

@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  expectedObsidianFilesOracle,
+  expectedSavedViewFilesOracle,
+} from "./support/example-oracles.ts";
+import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
+import { git, gitTimeoutMilliseconds } from "./support/git-fixture.ts";
+import { runNoteCheck } from "./support/note-check.ts";
+import { buildObsidianWiki } from "./support/obsidian-wiki.ts";
+import { testFolder } from "./support/test-folder.ts";
+import {
+  commandTimeoutMilliseconds,
+  root,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
+
+const buildAndCheckWikiTimeout = testTimeoutForCommands(4);
+const scriptBuildTimeoutMilliseconds = testTimeoutForCommands(
+  1,
+  2 * commandTimeoutMilliseconds + 3 * gitTimeoutMilliseconds,
+);
+const scriptAndCheckWikiTimeout = testTimeoutForCommands(
+  1,
+  scriptBuildTimeoutMilliseconds +
+    2 * gitTimeoutMilliseconds +
+    2 * commandTimeoutMilliseconds,
+);
+
+const expectedNotePathsOracle: readonly string[] = [
+  "wiki/projects/sample-project.md",
+  "wiki/research/r1.md",
+  "wiki/research/r2.md",
+  "wiki/research/r3.md",
+  "wiki/research/r4.md",
+];
+
+describe("obsidian fixture wiki", () => {
+  test(
+    "builds from examples and family example output and passes family check and note check with 0 findings",
+    () => {
+      const folder = testFolder("obsidian-wiki-build-");
+      const built = buildObsidianWiki(folder);
+
+      expect(built).toBe(folder);
+
+      for (const fileName of expectedObsidianFilesOracle) {
+        const builtPath = join(folder, ".obsidian", fileName);
+        const sourcePath = join(root, "examples/obsidian", fileName);
+        expect(existsSync(builtPath)).toBe(true);
+        expect(readFileSync(builtPath, "utf8")).toBe(
+          readFileSync(sourcePath, "utf8"),
+        );
+      }
+
+      for (const fileName of expectedSavedViewFilesOracle) {
+        const builtPath = join(folder, "saved-views", fileName);
+        const sourcePath = join(root, "examples/saved-views", fileName);
+        expect(existsSync(builtPath)).toBe(true);
+        expect(readFileSync(builtPath, "utf8")).toBe(
+          readFileSync(sourcePath, "utf8"),
+        );
+      }
+
+      for (const notePath of expectedNotePathsOracle) {
+        expect(existsSync(join(folder, notePath))).toBe(true);
+      }
+
+      const projectText = readFileSync(
+        join(folder, "wiki/projects/sample-project.md"),
+        "utf8",
+      );
+      const aboutThisView = readFileSync(
+        join(root, "examples/saved-views/research-about-this.base"),
+        "utf8",
+      ).trimEnd();
+      expect(projectText).toContain(`\`\`\`base\n${aboutThisView}\n\`\`\``);
+      expect(projectText).toContain("../research/r1.md");
+
+      const familyCheck = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", folder]),
+      );
+      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(familyCheck.notes).toBe(5);
+      expect(familyCheck.findings).toEqual([]);
+
+      const noteCheck = runNoteCheck(["--wiki", folder]);
+      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+      expect(noteCheck.envelope.result.data?.["findings"]).toEqual([]);
+    },
+    buildAndCheckWikiTimeout,
+  );
+
+  test(
+    "script form builds the wiki, initializes a git repository with one commit, and passes checks",
+    () => {
+      const folder = testFolder("obsidian-wiki-cli-");
+      const run = Bun.spawnSync(
+        ["bun", join(root, "tests/support/obsidian-wiki.ts"), folder],
+        {
+          cwd: root,
+          stdout: "pipe",
+          stderr: "pipe",
+          timeout: scriptBuildTimeoutMilliseconds,
+          killSignal: "SIGKILL",
+        },
+      );
+
+      expect(run.exitedDueToTimeout).toBe(false);
+      expect(run.exitCode).toBe(0);
+      expect(git(folder, "rev-list", "--count", "HEAD")).toBe("1");
+      expect(git(folder, "status", "--porcelain")).toBe("");
+
+      const familyCheck = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", folder]),
+      );
+      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.notes).toBe(5);
+      expect(familyCheck.findings).toEqual([]);
+
+      const noteCheck = runNoteCheck(["--wiki", folder]);
+      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.envelope.result.data?.["findings"]).toEqual([]);
+    },
+    scriptAndCheckWikiTimeout,
+  );
+});
