@@ -1,8 +1,6 @@
 import { canonicalRouteNames } from "../shared/rules.ts";
-import {
-  defaultNotesBudgetMilliseconds,
-  defaultNotesTimeoutMilliseconds,
-} from "./check-run.ts";
+import { defaultNotesBudgetMilliseconds } from "./check-run.ts";
+import { defaultNotesTimeoutMilliseconds } from "./rumdl-runs.ts";
 
 export type NotesEnvironment = Readonly<Record<string, string | undefined>>;
 

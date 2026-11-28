@@ -46,7 +46,9 @@ export type RumdlCheckResult =
   | { readonly ok: false; readonly outcome: LinterRefusal };
 
 const rumdlOutputLimitBytes = 8_000_000;
-const rumdlShutdownMilliseconds = 2_000;
+export const rumdlShutdownMilliseconds = 2_000;
+export const rumdlVersionTimeoutMilliseconds = 10_000;
+export const defaultNotesTimeoutMilliseconds = 30_000;
 const messageDetailCharacters = 1_000;
 const argumentBytesPerRun = 262_144;
 const argumentPointerBytes = 8;
@@ -101,7 +103,7 @@ export async function verifyRumdlVersion(
   const versionRun = await tools.programs.inspect({
     executable: tools.executable,
     args: ["--version"],
-    timeoutMilliseconds: 10_000,
+    timeoutMilliseconds: rumdlVersionTimeoutMilliseconds,
     outputLimitBytes: 65_536,
     shutdownMilliseconds: rumdlShutdownMilliseconds,
   });

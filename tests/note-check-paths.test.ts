@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { runNoteCheck } from "./support/note-check.ts";
-import { root, wikiFixture } from "./support/wiki.ts";
+import { root, testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
-const runsFromSixFolders = 60_000;
+const sixCallerFoldersTimeout = testTimeoutForCommands(6);
+const twoNoteCheckRunsTimeout = testTimeoutForCommands(2);
 
 const cleanNote = "# Clean\n\nNothing to fix here.\n";
 
@@ -73,7 +74,7 @@ test(
       expect(envelope.message).toContain("[note] wiki/people/broken.md:3");
     }
   },
-  runsFromSixFolders,
+  sixCallerFoldersTimeout,
 );
 
 test(
@@ -93,7 +94,7 @@ test(
       expect(envelope.message).not.toContain("[note]");
     }
   },
-  runsFromSixFolders,
+  sixCallerFoldersTimeout,
 );
 
 test(
@@ -117,7 +118,7 @@ test(
       ]);
     }
   },
-  runsFromSixFolders,
+  sixCallerFoldersTimeout,
 );
 
 test("skips a broken note in <wiki root>/wiki/inbox/ and leaves it out of filesChecked", () => {
@@ -161,30 +162,36 @@ test("refuses a broken template in a wiki/inbox/ folder under templates/", () =>
   expect(envelope.message).toContain("1 Markdown finding in 2 files");
 });
 
-test("checks a wiki root that sits under a folder path containing wiki/inbox/ like any other wiki root", () => {
-  const brokenParent = wikiFixture({
-    "wiki/inbox/my-wiki/wiki/people/broken.md": linkingNote("../missing.md"),
-  });
-  const brokenRun = runNoteCheck([
-    "--wiki",
-    join(brokenParent, "wiki/inbox/my-wiki"),
-  ]);
-  expect(brokenRun.exitCode).toBe(3);
-  expect(brokenRun.envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
-  expect(brokenRun.envelope.message).toContain(
-    "[note] wiki/people/broken.md:3",
-  );
+test(
+  "checks a wiki root that sits under a folder path containing wiki/inbox/ like any other wiki root",
+  () => {
+    const brokenParent = wikiFixture({
+      "wiki/inbox/my-wiki/wiki/people/broken.md": linkingNote("../missing.md"),
+    });
+    const brokenRun = runNoteCheck([
+      "--wiki",
+      join(brokenParent, "wiki/inbox/my-wiki"),
+    ]);
+    expect(brokenRun.exitCode).toBe(3);
+    expect(brokenRun.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTES_BROKEN_LINKS",
+    );
+    expect(brokenRun.envelope.message).toContain(
+      "[note] wiki/people/broken.md:3",
+    );
 
-  const cleanParent = wikiFixture({
-    "wiki/inbox/my-wiki/wiki/people/ok.md": cleanNote,
-  });
-  const cleanRun = runNoteCheck([
-    "--wiki",
-    join(cleanParent, "wiki/inbox/my-wiki"),
-  ]);
-  expect(cleanRun.exitCode).toBe(0);
-  expect(cleanRun.envelope.result.data).toMatchObject({ filesChecked: 1 });
-});
+    const cleanParent = wikiFixture({
+      "wiki/inbox/my-wiki/wiki/people/ok.md": cleanNote,
+    });
+    const cleanRun = runNoteCheck([
+      "--wiki",
+      join(cleanParent, "wiki/inbox/my-wiki"),
+    ]);
+    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.envelope.result.data).toMatchObject({ filesChecked: 1 });
+  },
+  twoNoteCheckRunsTimeout,
+);
 
 test("refuses a wiki root whose templates/ folder is a symlink, with DOMAIN_PRECONDITION_UNMET and a repair, instead of passing", () => {
   const folder = wikiFixture({ "wiki/ok.md": cleanNote });

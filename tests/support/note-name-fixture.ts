@@ -87,7 +87,7 @@ export function checkSummary(
 ): readonly string[] {
   const wiki = familyWikiFixture({ table, notes });
   const run = readFamilyCheckRun(
-    runCoreCli(["family", "check", "--wiki", wiki], 10_000),
+    runCoreCli(["family", "check", "--wiki", wiki]),
   );
   expect(run.exitCode).toBe(0);
   expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
