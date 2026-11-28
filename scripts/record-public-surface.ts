@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
+import { commandTimeoutMilliseconds } from "./test-run.ts";
 
 export type ExportSymbolKind = "type" | "value";
 
@@ -20,8 +21,6 @@ export type PublicSurface = {
   readonly environmentVariables: readonly string[];
   readonly skills: readonly string[];
 };
-
-const cliTimeoutMilliseconds = 10_000;
 
 export function compareCodepoints(left: string, right: string): number {
   if (left < right) return -1;
@@ -48,16 +47,25 @@ function stripRunIdentities(value: unknown): unknown {
 
 function runCliDiscovery(repoRoot: string): Record<string, unknown> {
   const cliPath = join(repoRoot, "src/cli.ts");
-  const run = Bun.spawnSync(
-    [process.execPath, "run", cliPath, "--discover-all", "--json"],
-    {
-      cwd: repoRoot,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: cliTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
+  const command = [
+    process.execPath,
+    "run",
+    cliPath,
+    "--discover-all",
+    "--json",
+  ];
+  const run = Bun.spawnSync(command, {
+    cwd: repoRoot,
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: commandTimeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
+  if (run.exitedDueToTimeout) {
+    throw new Error(
+      `CLI discovery (${command.join(" ")}) timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
   if (run.exitCode !== 0) {
     throw new Error(
       `CLI discovery exited ${String(run.exitCode)}: ${run.stderr.toString().trim()}`,
@@ -244,21 +252,24 @@ function writePublicSurface(repoRoot: string): void {
   const surface = buildPublicSurface(repoRoot);
   const outputPath = join(repoRoot, publicSurfaceFile);
   writeFileSync(outputPath, `${JSON.stringify(surface, null, 2)}\n`);
-  const formatRun = Bun.spawnSync(
-    [
-      join(repoRoot, "node_modules/.bin/biome"),
-      "format",
-      "--write",
-      outputPath,
-    ],
-    {
-      cwd: repoRoot,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: cliTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
+  const formatCommand = [
+    join(repoRoot, "node_modules/.bin/biome"),
+    "format",
+    "--write",
+    outputPath,
+  ];
+  const formatRun = Bun.spawnSync(formatCommand, {
+    cwd: repoRoot,
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: commandTimeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
+  if (formatRun.exitedDueToTimeout) {
+    throw new Error(
+      `biome format (${formatCommand.join(" ")}) timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
   if (formatRun.exitCode !== 0) {
     throw new Error(
       `biome format failed (${String(formatRun.exitCode)}): ${formatRun.stderr.toString().trim()}`,
