@@ -1,3 +1,4 @@
+import type { FamilyTable } from "../family-table/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import {
   readRootedTextRequired,
@@ -9,6 +10,7 @@ import type { InstalledFamilyTemplate } from "./rules.ts";
 export function loadRenderedFamilyTemplates(wikiRoot: string):
   | {
       readonly ok: true;
+      readonly table: FamilyTable;
       readonly familyTemplates: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly message: string } {
@@ -16,7 +18,11 @@ export function loadRenderedFamilyTemplates(wikiRoot: string):
   if (!loaded.ok) {
     return { ok: false, message: `${loaded.path}: ${loaded.detail}` };
   }
-  return { ok: true, familyTemplates: renderFamilyTemplates(loaded.table) };
+  return {
+    ok: true,
+    table: loaded.table,
+    familyTemplates: renderFamilyTemplates(loaded.table),
+  };
 }
 
 export function readInstalledFamilyTemplates(

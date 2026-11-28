@@ -35,6 +35,7 @@ import {
   readTextIfExists,
   readWikiMarkdownTexts,
 } from "agent-wiki-core/notes";
+import { familyDriftFor } from "../../src/family/drift.ts";
 
 const noteRuleMarker = "WIKI_RULE_MARKER";
 
@@ -303,13 +304,23 @@ const plainReadCommand = command({
 });
 
 const repoRoot = resolve(import.meta.dirname, "../..");
+const coreCommands = wikiCoreFor(cliName, {
+  repoRoot,
+  environment: process.env,
+  noteRules,
+  crossRecordRules,
+});
+const fixtureExamplesPath = process.env["FIXTURE_WIKI_EXAMPLES_PATH"];
+const mountedCoreCommands =
+  fixtureExamplesPath === undefined || fixtureExamplesPath === ""
+    ? coreCommands
+    : coreCommands.map((entry) =>
+        entry.commandIdentity === `${cliName}.family.drift`
+          ? familyDriftFor(cliName, { examplesPath: fixtureExamplesPath })
+          : entry,
+      );
 const commands = [
-  ...wikiCoreFor(cliName, {
-    repoRoot,
-    environment: process.env,
-    noteRules,
-    crossRecordRules,
-  }),
+  ...mountedCoreCommands,
   renameInputsCommand,
   textIfExistsCommand,
   bytesInWikiCommand,

@@ -7,7 +7,11 @@ import {
   report,
   succeeded,
 } from "../shared/wiki-command.ts";
-import { exampleFingerprint, loadCoreExamples } from "./examples.ts";
+import {
+  copiedExampleEntry,
+  exampleFingerprint,
+  loadCoreExamples,
+} from "./examples.ts";
 
 const stationWords = {
   retryDelayPolicy: { kind: "none" },
@@ -97,22 +101,6 @@ function exampleMessage(
   }
   const label = variantNames.length === 1 ? "variant" : "variants";
   return `Example "${familyName}" with ${label} ${variantNames.join(", ")}.`;
-}
-
-function copiedExampleEntry(
-  example: Family,
-  variants: readonly Variant[] | undefined,
-): Family {
-  return {
-    family: example.family,
-    folder: example.folder,
-    familyFields: example.familyFields,
-    headings: example.headings,
-    ...(variants === undefined ? {} : { variants }),
-    ...(example.noteNames === undefined
-      ? {}
-      : { noteNames: example.noteNames }),
-  };
 }
 
 export function familyExampleFor<const Cli extends string>(cli: Cli) {
