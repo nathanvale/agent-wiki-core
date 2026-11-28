@@ -3,12 +3,12 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { collectFilesRecursively, compareCodeUnits } from "./support/files.ts";
 import { git, gitFixture } from "./support/git-fixture.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -76,12 +76,6 @@ type ScanResult = {
 
 const allowedShippedContentMatches: readonly AllowEntry[] = [];
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -111,24 +105,6 @@ function commitAuthorWords(root: string): string[] {
   return authorWordsFromNames(git(root, "log", "--format=%an").split("\n"));
 }
 
-function collectFolderFiles(
-  root: string,
-  relativeFolder: string,
-  files: string[],
-): void {
-  const entries = readdirSync(join(root, relativeFolder), {
-    withFileTypes: true,
-  }).sort((left, right) => compareCodeUnits(left.name, right.name));
-  for (const entry of entries) {
-    const child = `${relativeFolder}/${entry.name}`;
-    if (entry.isDirectory()) {
-      collectFolderFiles(root, child, files);
-    } else if (entry.isFile()) {
-      files.push(child);
-    }
-  }
-}
-
 function collectShippedFiles(root: string): string[] {
   const files: string[] = [];
   for (const relativeEntry of shippedContentPaths) {
@@ -136,7 +112,7 @@ function collectShippedFiles(root: string): string[] {
     if (!existsSync(fullPath)) continue;
     const stats = lstatSync(fullPath);
     if (stats.isDirectory()) {
-      collectFolderFiles(root, relativeEntry, files);
+      files.push(...collectFilesRecursively(root, relativeEntry));
     } else if (stats.isFile()) {
       files.push(relativeEntry.split(sep).join("/"));
     }
