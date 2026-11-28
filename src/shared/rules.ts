@@ -52,7 +52,7 @@ export function bodyOf(note: { readonly text: string }): string {
   return note.text.replace(headerPattern, "");
 }
 
-export function nextFence(fence: string | null, line: string): string | null {
+function nextFence(fence: string | null, line: string): string | null {
   const match = /^(```|~~~)/.exec(line);
   if (match === null) return fence;
   const marker = match[1] ?? "";
@@ -84,7 +84,7 @@ function decodeCodePoint(raw: string, radix: 10 | 16): string | null {
   return String.fromCodePoint(codePoint);
 }
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text.replace(
     /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));/g,
     (
@@ -101,24 +101,6 @@ function decodeEntities(text: string): string {
       return match;
     },
   );
-}
-
-export function inertMarkup(text: string): string {
-  return decodeEntities(
-    text
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, "$1")
-      .replace(/\[\[([^\]]+)\]\]/g, "$1")
-      .replace(/`([^`]*)`/g, "$1")
-      .replace(/<[^>]+>/g, "")
-      .replace(/(\*\*|__|~~)(.*?)\1/g, "$2")
-      .replace(/\*([^*]+)\*/g, "$1")
-      .replace(/(^|[^\w])_([^_]+)_(?=$|[^\w])/g, "$1$2")
-      .replace(/\\([\\`*_{}[\]()#+\-.!~|])/g, "$1"),
-  )
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 export function splitMarkdownSections(

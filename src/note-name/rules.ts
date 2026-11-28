@@ -1,9 +1,8 @@
 import { familyFolderFor, placementOf } from "../family-table/rules.ts";
 import type { FamilyTable } from "../family-table/rules.ts";
 import {
+  decodeEntities,
   headerPattern,
-  inertMarkup,
-  nextFence,
   unixLineEndings,
 } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
@@ -22,7 +21,14 @@ export type NoteNameFinding = {
 };
 
 const datedPrefixPattern = /^\d{4}-\d{2}-\d{2}-/;
-const levelOneHeadingPattern = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
+const inertHtmlPatterns: readonly string[] = [
+  "<!--[\\s\\S]*?(?:-->|$)",
+  "<\\?[\\s\\S]*?(?:\\?>|$)",
+  "<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|$)",
+  "<![\\s\\S]*?(?:>|$)",
+];
+const inertHtmlPattern = new RegExp(inertHtmlPatterns.join("|"), "g");
+const levelOneHeadingPattern = /<h1(?:\s[^>]*)?>([\s\S]*?)<\/h1>/i;
 
 function fileNameOf(path: string): string {
   const slash = path.lastIndexOf("/");
@@ -42,16 +48,13 @@ export function firstHeading(text: string): string | null {
     headerPattern,
     "",
   );
-  let fence: string | null = null;
-  for (const line of body.split("\n")) {
-    fence = nextFence(fence, line);
-    if (fence !== null) continue;
-    const matched = levelOneHeadingPattern.exec(line);
-    if (matched === null) continue;
-    const cleaned = inertMarkup(matched[1] ?? "");
-    if (cleaned !== "") return cleaned;
-  }
-  return null;
+  const html = Bun.markdown.html(body).replace(inertHtmlPattern, "");
+  const matched = levelOneHeadingPattern.exec(html);
+  if (matched === null) return null;
+  const heading = decodeEntities(
+    (matched[1] ?? "").replace(/<[^>]+>/g, ""),
+  ).trim();
+  return heading === "" ? null : heading;
 }
 
 export function noteTitle(note: Pick<Note, "title" | "text">): string | null {
@@ -66,7 +69,6 @@ export function noteNameFromTitle(title: string): string {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/['\u2019]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
@@ -212,15 +214,14 @@ function sharedNoteNameFindings(
     const sorted = group.toSorted((left, right) =>
       compareText(left.path, right.path),
     );
+    const first = sorted[0];
+    if (first === undefined) continue;
     const paths = sorted.map((note) => note.path);
-    for (const note of sorted) {
-      const others = paths.filter((path) => path !== note.path).join(", ");
-      findings.push({
-        path: note.path,
-        kind: "shared-note-name",
-        detail: `Note file name "${fileNameOf(note.path)}" is shared with ${others}.`,
-      });
-    }
+    findings.push({
+      path: first.path,
+      kind: "shared-note-name",
+      detail: `shared note name ${fileNameOf(first.path)}: ${paths.join(", ")}`,
+    });
   }
   return findings;
 }
