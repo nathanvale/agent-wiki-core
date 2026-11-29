@@ -6,6 +6,7 @@ import {
   expectedObsidianFilesOracle,
   expectedSavedViewFilesOracle,
 } from "./support/example-oracles.ts";
+import { readCoreExamples } from "./support/examples.ts";
 import { collectFilesRecursively, compareCodeUnits } from "./support/files.ts";
 import { parseJsonRecord, readStringArray } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
@@ -92,6 +93,7 @@ const expectedResearchViewNamesOracle: readonly string[] = [
   "Product research older than a year",
   "Personal content",
   "By month",
+  "By variant",
 ];
 
 const expectedAboutThisViewNamesOracle: readonly string[] = [
@@ -387,5 +389,39 @@ describe("shipped saved views", () => {
       );
       expect(andFilters).toContain("file.hasLink(this.file)");
     }
+  });
+
+  test("By variant groups by variant, sorts by created descending, and matches the research example's variant order followed by null", () => {
+    const researchExample = readCoreExamples().find(
+      (entry) => entry.family === "research",
+    );
+    expect(researchExample?.variants).toBeDefined();
+    const expectedVariants = researchExample?.variants ?? [];
+    expect(expectedVariants.length).toBeGreaterThan(0);
+    const expectedGroupOrder: readonly (string | null)[] = [
+      ...expectedVariants.map((variant) => variant.name),
+      null,
+    ];
+
+    const researchView = parseSavedView("research.base");
+    const researchViews = researchView["views"];
+    expect(Array.isArray(researchViews)).toBe(true);
+    if (!Array.isArray(researchViews)) return;
+
+    const byVariant = researchViews
+      .map((entry) => asRecord(entry))
+      .find((entry) => entry?.["name"] === "By variant");
+    expect(byVariant).toBeDefined();
+    expect(byVariant?.["groupBy"]).toEqual({
+      property: "variant",
+      direction: "ASC",
+    });
+    expect(byVariant?.["sort"]).toEqual([
+      {
+        property: "created",
+        direction: "DESC",
+      },
+    ]);
+    expect(byVariant?.["groupOrder"]).toEqual(expectedGroupOrder);
   });
 });
