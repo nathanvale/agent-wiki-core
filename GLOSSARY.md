@@ -200,7 +200,7 @@ _Avoid_: research page, living note
 
 **Saved view**:
 An Obsidian Base file that lists notes matching a filter.
-_Avoid_: base (unqualified: the base tag is something else), query, dashboard
+_Avoid_: base (unqualified: the base tag is something else), query
 
 ### Families
 

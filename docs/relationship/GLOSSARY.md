@@ -35,6 +35,22 @@ reason, and the earlier version is kept.
 _Avoid_: season snapshot, snapshot (a kept original avoids it too), episode
 (a contact episode is a counted contact), review, entry, report
 
+**Draft chapter**:
+The current chapter shown in the note throughout its chapter window, rebuilt
+nightly, with its claims unapproved until its closing.
+_Avoid_: working chapter, live snapshot, preview
+
+**Moment title**:
+The sentence-case words after ` · ` in a chapter or volume title: the period's
+biggest moment, suggested nightly on a draft chapter and decided by the owner
+at closing.
+_Avoid_: headline, subtitle, summary (a base field)
+
+**Chapter key**:
+`yyyy-mm`, the first month of a chapter's window: the start of its title, its
+chapter reference and its block ID `^c-yyyy-mm`.
+_Avoid_: chapter ID, period key, slug
+
 **Chapter window**:
 The local days a chapter reads: its calendar month or quarter, by the
 record's chapter length. The day the chapter is closed never moves it.
@@ -76,6 +92,11 @@ scheduled items, nightly or on request; nobody writes it by hand. On a record
 that is not a person its heading reads for that family, such as "Before you
 go" on a trip.
 _Avoid_: prep notes, cheat sheet; summary (a base field)
+
+**Cue**:
+One labelled line of The story so far, declared by archetypes; every cue is an
+instruction that points forward.
+_Avoid_: brief item, prompt (an interview prompt is for the owner), tip
 
 **Next cue**:
 The brief's first line on every record: the next time the owner sees or
@@ -178,7 +199,16 @@ in the flow table)
 **Relational angle**:
 One of the ways of reading a chapter's evidence that the wiki skill's
 relationships page drafts with, such as rupture and repair. Say angle once the context is clear.
-_Avoid_: framework, model, perspective
+_Avoid_: framework, model, perspective; lens (a lens is an archetype's book source)
+
+**Lens**:
+An archetype's book source: a book, its author and an optional grounding line.
+_Avoid_: angle (a relational angle is a way of reading evidence), framework, prompt
+
+**Recalled ideas**:
+The three one-line ideas a drafter states from a lens before applying it, shown
+beside the draft chapter and kept in the chapter's block entry after closing.
+_Avoid_: book notes, lens summary, takeaways
 
 **Privacy level**:
 How strictly the notes an archetype describes are kept: normal, high or
@@ -353,3 +383,37 @@ _Avoid_: style rule, tone rule
 For each source, where its items may go: the item store, the chapter plan, a
 model's prompt and the note.
 _Avoid_: data map, privacy table, permissions
+
+### Person notes and the People dashboard
+
+**Person family fields**:
+The consumer's family fields that every person note shares, in one fixed order
+after the base fields and contact sources.
+_Avoid_: person metadata, person properties
+
+**Relationship field**:
+The person family field `relationship`: a generated list such as mum, partner
+or friend, kept for dashboard filtering and rewritten nightly from the contact
+store. Distinct from the `## Relationship` heading.
+_Avoid_: relation, role, relationship type
+
+**Next time**:
+The person family field `next_time`, formatted `"YYYY-MM-DD · <plan>"`: the
+next time the owner sees the person. Distinct from a Next cue (the brief's
+first line) and a Next-time note.
+_Avoid_: next meeting, next contact; next cue (the brief's first line)
+
+**Last on record**:
+The latest recorded contact with a person, written as a date in `last_on_record`
+so the wiki never claims the owner did not see someone.
+_Avoid_: last contact, last seen
+
+**Quiet on record**:
+A gap past the usual interval between recorded contacts, written in
+`quiet_on_record` as "nothing recorded for 41 days, usually 30".
+_Avoid_: gone quiet, overdue, out of touch
+
+**People dashboard**:
+The saved view across person notes with three views: Seeing soon, Chapters to
+close and Quiet on record.
+_Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
