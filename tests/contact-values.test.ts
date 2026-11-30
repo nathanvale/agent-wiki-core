@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { contactValues } from "agent-wiki-core/notes";
 import type { ContactValue } from "agent-wiki-core/notes";
+import { email, phone } from "./support/contact-values-rows.ts";
 import { contactValuesBoundaryTable } from "./support/contact-values-table.ts";
 
 type ContactCase = readonly [
@@ -8,9 +9,6 @@ type ContactCase = readonly [
   text: string,
   expected: readonly ContactValue[],
 ];
-
-const phone = (value: string): ContactValue => ({ kind: "phone", value });
-const email = (value: string): ContactValue => ({ kind: "email", value });
 
 const noteBodyShapeSpellingCases: readonly ContactCase[] = [
   ["+ international solid", "+61412345678", [phone("+61412345678")]],
@@ -153,12 +151,12 @@ const noteBodyPrefixCases: readonly ContactCase[] = [
   [
     "exempt adapter prefix followed by email",
     "directory:0412345678@example.com",
-    [phone("0412345678"), email("0412345678@example.com")],
+    [email("0412345678@example.com")],
   ],
   [
     "exempt adapter prefix followed by dotted email",
     "directory:0412345678.smith@example.com",
-    [phone("0412345678"), email("0412345678.smith@example.com")],
+    [email("0412345678.smith@example.com")],
   ],
   [
     "hyphenated prefix before exempt adapter prefix",

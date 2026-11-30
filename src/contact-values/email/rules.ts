@@ -1,6 +1,8 @@
 import { isAsciiDigit, isAsciiLetter } from "../ascii/rules.ts";
 
 export type EmailCandidate = {
+  readonly start: number;
+  readonly end: number;
   readonly value: string;
   readonly tld: string;
 };
@@ -132,6 +134,8 @@ export function scanEmailCandidates(text: string): EmailCandidate[] {
       continue;
     }
     candidates.push({
+      start: localStart,
+      end: domain.end,
       value: text.slice(localStart, domain.end),
       tld: domain.tld,
     });

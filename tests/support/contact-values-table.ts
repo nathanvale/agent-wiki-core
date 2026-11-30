@@ -1,39 +1,12 @@
 import type { ContactValue } from "agent-wiki-core/notes";
-
-export type ModeTableRow = {
-  readonly label: string;
-  readonly text: string;
-  readonly noteBody: readonly ContactValue[];
-  readonly noteBodyRule: string;
-  readonly strict: readonly ContactValue[];
-  readonly strictRule: string;
-};
-
-const phone = (value: string): ContactValue => ({ kind: "phone", value });
-const email = (value: string): ContactValue => ({ kind: "email", value });
-
-const row = (
-  label: string,
-  text: string,
-  noteBody: readonly ContactValue[],
-  noteBodyRule: string,
-  strict: readonly ContactValue[],
-  strictRule: string,
-): ModeTableRow => ({
-  label,
-  text,
-  noteBody,
-  noteBodyRule,
-  strict,
-  strictRule,
-});
-
-const both = (
-  label: string,
-  text: string,
-  expected: readonly ContactValue[],
-  rule = "found",
-): ModeTableRow => row(label, text, expected, rule, expected, rule);
+import {
+  both,
+  email,
+  falsePositiveRows,
+  phone,
+  row,
+} from "./contact-values-rows.ts";
+import type { ModeTableRow } from "./contact-values-rows.ts";
 
 const sampleEmail = "jane@example.com";
 
@@ -121,28 +94,63 @@ const neutralBoundaries: readonly (readonly [
   ["markdown link label", "[", "](https://example.com)"],
 ];
 
-function emailBoundaryRows(): ModeTableRow[] {
+const embeddedTokenEmails: readonly (readonly [
+  label: string,
+  address: string,
+])[] = [
+  ["email with UUID", "reply+550e8400-e29b-41d4-a716-446655440000@example.org"],
+  ["email with YMD hyphen date", "digest.2026-11-30@example.org"],
+  ["email with YMD dot date", "digest.2026.11.30@example.org"],
+  ["email with DMY hyphen date", "jo.30-11-2026@example.org"],
+  ["email with DMY dot date", "jo.30.11.2026@example.org"],
+  ["email with YMD hyphen date in domain", "jo@2026-11-30.example.org"],
+];
+
+const emailAffixBoundaries: readonly (readonly [
+  name: string,
+  before: string,
+  after: string,
+  expectedBefore: string,
+  expectedAfter: string,
+])[] = [
+  ["markdown mailto link", "[text](mailto:", ")", "", ""],
+  ["letter before", "x", "", "x", ""],
+  ["letter after", "", "x", "", "x"],
+  ["digit before", "1", "", "1", ""],
+  ["digit after", "", "1", "", ""],
+  ["underscore before", "_", "", "_", ""],
+  ["underscore after", "", "_1", "", ""],
+  ["hyphen before", "-", "", "-", ""],
+  ["hyphen after", "", "-1", "", ""],
+  ["plus before", "+", "", "+", ""],
+  ["plus after", "", "+", "", ""],
+];
+
+function emailBoundaryRowsFor(
+  labelPrefix: string,
+  address: string,
+): ModeTableRow[] {
   return [
     ...neutralBoundaries.map(([name, before, after]) =>
-      both(`email: ${name}`, `${before}${sampleEmail}${after}`, [
-        email(sampleEmail),
+      both(`${labelPrefix}: ${name}`, `${before}${address}${after}`, [
+        email(address),
       ]),
     ),
-    both("email: markdown mailto link", `[text](mailto:${sampleEmail})`, [
-      email(sampleEmail),
-    ]),
-    both("email: letter before", `x${sampleEmail}`, [email(`x${sampleEmail}`)]),
-    both("email: letter after", `${sampleEmail}x`, [email(`${sampleEmail}x`)]),
-    both("email: digit before", `1${sampleEmail}`, [email(`1${sampleEmail}`)]),
-    both("email: digit after", `${sampleEmail}1`, [email(sampleEmail)]),
-    both("email: underscore before", `_${sampleEmail}`, [
-      email(`_${sampleEmail}`),
-    ]),
-    both("email: underscore after", `${sampleEmail}_1`, [email(sampleEmail)]),
-    both("email: hyphen before", `-${sampleEmail}`, [email(`-${sampleEmail}`)]),
-    both("email: hyphen after", `${sampleEmail}-1`, [email(sampleEmail)]),
-    both("email: plus before", `+${sampleEmail}`, [email(`+${sampleEmail}`)]),
-    both("email: plus after", `${sampleEmail}+`, [email(sampleEmail)]),
+    ...emailAffixBoundaries.map(
+      ([name, before, after, expectedBefore, expectedAfter]) =>
+        both(`${labelPrefix}: ${name}`, `${before}${address}${after}`, [
+          email(`${expectedBefore}${address}${expectedAfter}`),
+        ]),
+    ),
+  ];
+}
+
+function emailBoundaryRows(): ModeTableRow[] {
+  return [
+    ...emailBoundaryRowsFor("email", sampleEmail),
+    ...embeddedTokenEmails.flatMap(([label, address]) =>
+      emailBoundaryRowsFor(label, address),
+    ),
   ];
 }
 
@@ -232,134 +240,6 @@ function phoneBoundaryRowsFor(shape: PhoneShapeSample): ModeTableRow[] {
   ];
 }
 
-const falsePositiveRows: readonly ModeTableRow[] = [
-  both("false positive: version 1.2.3", "1.2.3", [], "not found: < 8 digits"),
-  both(
-    "false positive: version v10.0.4",
-    "v10.0.4",
-    [],
-    "not found: letter and < 8 digits",
-  ),
-  row(
-    "false positive: file name photo@2x.png",
-    "photo@2x.png",
-    [],
-    "not found: note-body file-suffix exemption",
-    [email("photo@2x.png")],
-    "found: strict has no file-suffix exemption",
-  ),
-  row(
-    "false positive: file name logo@3x.svg",
-    "logo@3x.svg",
-    [],
-    "not found: note-body file-suffix exemption",
-    [email("logo@3x.svg")],
-    "found: strict has no file-suffix exemption",
-  ),
-  both(
-    "false positive: at-mention @sam",
-    "@sam",
-    [],
-    "not found: no local/domain",
-  ),
-  both("false positive: git user@host", "user@host", [], "not found: no dot"),
-  row(
-    "false positive: ISO date 2026-11-30",
-    "2026-11-30",
-    [],
-    "not found: note-body date blanking",
-    [],
-    "not found: strict ISO date blanking",
-  ),
-  row(
-    "false positive: YMD slash date 2026/11/30",
-    "2026/11/30",
-    [],
-    "not found: note-body date blanking",
-    [],
-    "not found: slash is not a separator",
-  ),
-  row(
-    "false positive: YMD dot date 2026.11.30",
-    "2026.11.30",
-    [],
-    "not found: note-body date blanking",
-    [phone("2026.11.30")],
-    "found: strict blanks ISO YYYY-MM-DD only",
-  ),
-  row(
-    "false positive: DMY slash date 30/11/2026",
-    "30/11/2026",
-    [],
-    "not found: note-body date blanking",
-    [],
-    "not found: slash is not a separator",
-  ),
-  row(
-    "false positive: DMY hyphen date 30-11-2026",
-    "30-11-2026",
-    [],
-    "not found: note-body date blanking",
-    [phone("30-11-2026")],
-    "found: strict blanks ISO YYYY-MM-DD only",
-  ),
-  row(
-    "false positive: DMY dot date 30.11.2026",
-    "30.11.2026",
-    [],
-    "not found: note-body date blanking",
-    [phone("30.11.2026")],
-    "found: strict blanks ISO YYYY-MM-DD only",
-  ),
-  row(
-    "false positive: DMY space date 30 11 2026",
-    "30 11 2026",
-    [],
-    "not found: note-body date blanking",
-    [phone("30 11 2026")],
-    "found: strict blanks ISO YYYY-MM-DD only",
-  ),
-  row(
-    "false positive: ISO date-time Z",
-    "2026-11-30T09:00:00Z",
-    [],
-    "not found: note-body date blanking",
-    [],
-    "not found: strict ISO date-time blanking",
-  ),
-  row(
-    "false positive: ISO date-time offset",
-    "2026-11-30T09:00:00.123+11:00",
-    [],
-    "not found: note-body date blanking",
-    [],
-    "not found: strict ISO date-time blanking",
-  ),
-  both("false positive: time 09:30:00", "09:30:00", [], "not found: colon"),
-  row(
-    "false positive: UUID",
-    "550e8400-e29b-41d4-a716-446655440000",
-    [],
-    "not found: touches hex letters",
-    [],
-    "not found: strict UUID blanking",
-  ),
-  both(
-    "false positive: 40-character hexadecimal hash",
-    "426e5dbdb09fada8950f3aaea3b5204f1da40907",
-    [],
-    "not found: touches hex letters",
-  ),
-  row(
-    "false positive: 19-digit number",
-    "1234567890123456789",
-    [],
-    "not found: exceeds 17-digit limit",
-    [],
-    "not found: exceeds 15-digit limit",
-  ),
-];
-
 const bracketAndPlusRows: readonly ModeTableRow[] = [
   both("brackets: (0412) (345) 678", "(0412) (345) 678", [
     phone("(0412) (345) 678"),
@@ -420,9 +300,104 @@ const bracketAndPlusRows: readonly ModeTableRow[] = [
   ]),
 ];
 
+const emailOrderAndBracketRunCases: readonly (readonly [
+  label: string,
+  text: string,
+  expected: readonly ContactValue[],
+])[] = [
+  [
+    "reproduced email with UUID after mail: and plus",
+    "mail:reply+550e8400-e29b-41d4-a716-446655440000@reply.example.org",
+    [email("reply+550e8400-e29b-41d4-a716-446655440000@reply.example.org")],
+  ],
+  [
+    "reproduced email with bare UUID after chat:",
+    "chat:550e8400-e29b-41d4-a716-446655440000@example.com",
+    [email("550e8400-e29b-41d4-a716-446655440000@example.com")],
+  ],
+  [
+    "reproduced email with ISO date in local part after dot",
+    "mail:digest.2026-11-30@example.com",
+    [email("digest.2026-11-30@example.com")],
+  ],
+  [
+    "reproduced email with ISO date in local part after hyphen",
+    "mail:release-2026-11-02@example.org",
+    [email("release-2026-11-02@example.org")],
+  ],
+  [
+    "reproduced email with ISO date in domain label",
+    "mail:jo@2026-11-02.example.org",
+    [email("jo@2026-11-02.example.org")],
+  ],
+  [
+    "reproduced email with DMY dot date in local part",
+    "jo.01.02.1990@example.org",
+    [email("jo.01.02.1990@example.org")],
+  ],
+  [
+    "reproduced multi-group brackets: (+61 2) 9876 5432",
+    "(+61 2) 9876 5432",
+    [phone("(+61 2) 9876 5432")],
+  ],
+  [
+    "reproduced multi-group brackets: (+61 412) 345 678",
+    "(+61 412) 345 678",
+    [phone("(+61 412) 345 678")],
+  ],
+  [
+    "reproduced multi-group brackets: (04 12) 345 678",
+    "(04 12) 345 678",
+    [phone("(04 12) 345 678")],
+  ],
+  [
+    "multi-group brackets: +(61 2) 9876 5432",
+    "+(61 2) 9876 5432",
+    [phone("+(61 2) 9876 5432")],
+  ],
+  [
+    "multi-group brackets: 0412 (345 678)",
+    "0412 (345 678)",
+    [phone("0412 (345 678)")],
+  ],
+  [
+    "multi-group brackets: outer parens around multi-group bracketed phone",
+    "((04 12) 345 678)",
+    [phone("(04 12) 345 678")],
+  ],
+  [
+    "multi-group brackets: inner bracket that never closes is still found as written",
+    "0412 (345 678",
+    [phone("0412 (345 678")],
+  ],
+  [
+    "multi-group brackets: a balanced stretch is preferred over a longer unbalanced one",
+    "0412 345 678 (02 9876 5432)",
+    [phone("0412 345 678"), phone("02 9876 5432")],
+  ],
+  [
+    "email inside a web address: found because emails are read before web addresses are blanked",
+    "https://example.com/share?to=jo@example.org",
+    [email("jo@example.org")],
+  ],
+  [
+    "phone inside an email: not reported a second time",
+    "jo.0412345678@example.com",
+    [email("jo.0412345678@example.com")],
+  ],
+  [
+    "phone only partly inside an email: still found",
+    "+61 412 345 678.jo@example.com",
+    [phone("+61 412 345 678"), email("678.jo@example.com")],
+  ],
+];
+
 export const contactValuesBoundaryTable: readonly ModeTableRow[] = [
   ...emailBoundaryRows(),
   ...phoneShapes.flatMap(phoneBoundaryRowsFor),
   ...falsePositiveRows,
   ...bracketAndPlusRows,
+  ...emailOrderAndBracketRunCases.map(([label, text, expected]) =>
+    both(label, text, expected),
+  ),
 ];

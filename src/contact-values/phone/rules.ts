@@ -4,6 +4,8 @@ export type PhoneScanMode = "note-body" | "strict";
 
 export type Span = { readonly start: number; readonly end: number };
 
+export type PhoneValue = { readonly value: string; readonly digitSpan: Span };
+
 type DigitGroup = {
   readonly start: number;
   readonly end: number;
@@ -134,14 +136,56 @@ function skipJoiner(text: string, start: number, mode: PhoneScanMode): number {
 function readNextGroupStart(
   text: string,
   from: number,
-  prevHasOpenBracket: boolean,
+  openBracketDepth: number,
   mode: PhoneScanMode,
-): number {
-  let cursor = prevHasOpenBracket && text[from] === ")" ? from + 1 : from;
+): { readonly nextStart: number; readonly nextOpenBracketDepth: number } {
+  let cursor = from;
+  let depth = openBracketDepth;
+  if (depth > 0 && text[cursor] === ")") {
+    cursor += 1;
+    depth -= 1;
+  }
   cursor = skipJoiner(text, cursor, mode);
-  if (text[cursor] === "(") cursor += 1;
-  if (cursor > from && isAsciiDigit(text[cursor] ?? "")) return cursor;
-  return -1;
+  if (text[cursor] === "(") {
+    cursor += 1;
+    depth += 1;
+  }
+  if (cursor > from && isAsciiDigit(text[cursor] ?? "")) {
+    return { nextStart: cursor, nextOpenBracketDepth: depth };
+  }
+  return { nextStart: -1, nextOpenBracketDepth: depth };
+}
+
+function readPhoneRun(
+  text: string,
+  firstGroup: DigitGroup,
+  mode: PhoneScanMode,
+): { readonly groups: DigitGroup[]; readonly nextIndex: number } {
+  const run: DigitGroup[] = [firstGroup];
+  let lastGroup = firstGroup;
+  let cursor = firstGroup.end;
+  let openBracketDepth = firstGroup.hasOpenBracket ? 1 : 0;
+  while (cursor < text.length) {
+    const step = readNextGroupStart(
+      text,
+      lastGroup.end,
+      openBracketDepth,
+      mode,
+    );
+    if (step.nextStart === -1) break;
+    const next = readDigitGroup(
+      text,
+      step.nextStart,
+      mode,
+      text.slice(lastGroup.end, step.nextStart),
+    );
+    cursor = next.nextIndex;
+    if (next.group === null) break;
+    run.push(next.group);
+    lastGroup = next.group;
+    openBracketDepth = step.nextOpenBracketDepth;
+  }
+  return { groups: run, nextIndex: cursor };
 }
 
 function scanPhoneRuns(text: string, mode: PhoneScanMode): DigitGroup[][] {
@@ -153,32 +197,58 @@ function scanPhoneRuns(text: string, mode: PhoneScanMode): DigitGroup[][] {
       continue;
     }
     const first = readDigitGroup(text, cursor, mode, null);
-    cursor = first.nextIndex;
-    if (first.group === null) continue;
-    const run: DigitGroup[] = [first.group];
-    let lastGroup = first.group;
-    while (cursor < text.length) {
-      const nextStart = readNextGroupStart(
-        text,
-        lastGroup.end,
-        lastGroup.hasOpenBracket,
-        mode,
-      );
-      if (nextStart === -1) break;
-      const next = readDigitGroup(
-        text,
-        nextStart,
-        mode,
-        text.slice(lastGroup.end, nextStart),
-      );
-      cursor = next.nextIndex;
-      if (next.group === null) break;
-      run.push(next.group);
-      lastGroup = next.group;
+    if (first.group === null) {
+      cursor = first.nextIndex;
+      continue;
     }
-    runs.push(run);
+    const run = readPhoneRun(text, first.group, mode);
+    runs.push(run.groups);
+    cursor = run.nextIndex;
   }
   return runs;
+}
+
+type BracketBalance = {
+  readonly unmatchedCloses: number;
+  readonly openInside: number;
+};
+
+function bracketBalance(
+  groups: readonly DigitGroup[],
+  first: number,
+  last: number,
+): BracketBalance {
+  let unmatchedCloses = 0;
+  let openInside = 0;
+  for (let index = first + 1; index <= last; index += 1) {
+    const sep = groups[index]?.separatorBefore ?? "";
+    if (sep.startsWith(")")) {
+      if (openInside > 0) {
+        openInside -= 1;
+      } else {
+        unmatchedCloses += 1;
+      }
+    }
+    if (sep.endsWith("(")) {
+      openInside += 1;
+    }
+  }
+  return { unmatchedCloses, openInside };
+}
+
+function hasBalancedBrackets(
+  groups: readonly DigitGroup[],
+  first: number,
+  last: number,
+): boolean {
+  const firstGroup = groups[first];
+  const lastGroup = groups[last];
+  if (firstGroup === undefined || lastGroup === undefined) return false;
+  const { unmatchedCloses, openInside } = bracketBalance(groups, first, last);
+  if (unmatchedCloses > 1 || openInside > 1) return false;
+  if (unmatchedCloses === 1 && !firstGroup.hasOpenBracket) return false;
+  if (openInside === 1 && !lastGroup.hasCloseBracket) return false;
+  return true;
 }
 
 function isBracketedGroup(group: DigitGroup): boolean {
@@ -194,17 +264,37 @@ function singleGroupSpanText(text: string, group: DigitGroup): string {
   return text.slice(group.plusIndex ?? group.start, group.end);
 }
 
-function multiGroupSpanStart(text: string, firstGroup: DigitGroup): number {
-  const bracketed = isBracketedGroup(firstGroup);
+function multiGroupSpanStart(
+  text: string,
+  firstGroup: DigitGroup,
+  includeOpen: boolean,
+): number {
   if (firstGroup.plusIndex !== null) {
-    if (text[firstGroup.plusIndex + 1] === "(" && !bracketed) {
-      return firstGroup.start;
-    }
-    return bracketed && text[firstGroup.plusIndex - 1] === "("
+    return includeOpen && text[firstGroup.plusIndex - 1] === "("
       ? firstGroup.plusIndex - 1
       : firstGroup.plusIndex;
   }
-  return bracketed ? firstGroup.start - 1 : firstGroup.start;
+  return includeOpen ? firstGroup.start - 1 : firstGroup.start;
+}
+
+function multiGroupSpanBounds(
+  text: string,
+  firstGroup: DigitGroup,
+  lastGroup: DigitGroup,
+  balance: BracketBalance,
+): Span {
+  const includeOpen =
+    balance.unmatchedCloses === 1 && firstGroup.hasOpenBracket;
+  const includeClose = balance.openInside === 1 && lastGroup.hasCloseBracket;
+  const end = includeClose ? lastGroup.end + 1 : lastGroup.end;
+  if (firstGroup.plusIndex !== null && text[firstGroup.plusIndex + 1] === "(") {
+    if (includeOpen) return { start: firstGroup.plusIndex, end };
+    if (!includeClose && lastGroup.hasCloseBracket) {
+      return { start: firstGroup.plusIndex, end: lastGroup.end + 1 };
+    }
+    return { start: firstGroup.start, end };
+  }
+  return { start: multiGroupSpanStart(text, firstGroup, includeOpen), end };
 }
 
 function phoneSpanText(
@@ -217,9 +307,9 @@ function phoneSpanText(
   const lastGroup = groups[last];
   if (firstGroup === undefined || lastGroup === undefined) return "";
   if (first === last) return singleGroupSpanText(text, firstGroup);
-  const start = multiGroupSpanStart(text, firstGroup);
-  const end = isBracketedGroup(lastGroup) ? lastGroup.end + 1 : lastGroup.end;
-  return text.slice(start, end);
+  const balance = bracketBalance(groups, first, last);
+  const bounds = multiGroupSpanBounds(text, firstGroup, lastGroup, balance);
+  return text.slice(bounds.start, bounds.end);
 }
 
 function northAmericanShape(groups: readonly DigitGroup[]): boolean {
@@ -249,15 +339,15 @@ function isNoteBodyPhoneNumber(
   );
 }
 
-function insideContactSource(
+export function liesWhollyInside(
   span: Span,
-  contactSources: readonly Span[],
+  sortedSpans: readonly Span[],
 ): boolean {
   let low = 0;
-  let high = contactSources.length - 1;
+  let high = sortedSpans.length - 1;
   while (low <= high) {
     const mid = (low + high) >>> 1;
-    const source = contactSources[mid];
+    const source = sortedSpans[mid];
     if (source === undefined) return false;
     if (span.start < source.start) {
       high = mid - 1;
@@ -275,7 +365,8 @@ function longestNoteBodyGroupIndex(
   first: number,
   contactSources: readonly Span[],
 ): number | null {
-  let found: number | null = null;
+  let balancedFound: number | null = null;
+  let unbalancedFound: number | null = null;
   let digitCount = 0;
   const plusPrefix = groups[first]?.plusIndex !== null;
   for (let last = first; last < groups.length; last += 1) {
@@ -287,27 +378,38 @@ function longestNoteBodyGroupIndex(
       end: candidate.at(-1)?.end ?? 0,
     };
     if (
-      !insideContactSource(span, contactSources) &&
-      isNoteBodyPhoneNumber(candidate, plusPrefix)
+      liesWhollyInside(span, contactSources) ||
+      !isNoteBodyPhoneNumber(candidate, plusPrefix)
     ) {
-      found = last;
+      continue;
+    }
+    if (hasBalancedBrackets(groups, first, last)) {
+      balancedFound = last;
+    } else {
+      unbalancedFound = last;
     }
   }
-  return found;
+  return balancedFound ?? unbalancedFound;
 }
 
 function longestStrictGroupIndex(
   groups: readonly DigitGroup[],
   first: number,
 ): number | null {
-  let found: number | null = null;
+  let balancedFound: number | null = null;
+  let unbalancedFound: number | null = null;
   let digitCount = 0;
   for (let last = first; last < groups.length; last += 1) {
     digitCount += groups[last]?.digits.length ?? 0;
     if (digitCount > longestStrictPhoneDigits) break;
-    if (digitCount >= shortestStrictPhoneDigits) found = last;
+    if (digitCount < shortestStrictPhoneDigits) continue;
+    if (hasBalancedBrackets(groups, first, last)) {
+      balancedFound = last;
+    } else {
+      unbalancedFound = last;
+    }
   }
-  return found;
+  return balancedFound ?? unbalancedFound;
 }
 
 export function scanPhoneValues(
@@ -315,9 +417,9 @@ export function scanPhoneValues(
   cleanedText: string,
   mode: PhoneScanMode,
   contactSources: readonly Span[],
-): string[] {
+): PhoneValue[] {
   const runs = scanPhoneRuns(cleanedText, mode);
-  const found: string[] = [];
+  const found: PhoneValue[] = [];
   for (const groups of runs) {
     let first = 0;
     while (first < groups.length) {
@@ -329,7 +431,13 @@ export function scanPhoneValues(
         first += 1;
         continue;
       }
-      found.push(phoneSpanText(originalText, groups, first, last));
+      found.push({
+        value: phoneSpanText(originalText, groups, first, last),
+        digitSpan: {
+          start: groups[first]?.start ?? 0,
+          end: groups[last]?.end ?? 0,
+        },
+      });
       first = last + 1;
     }
   }

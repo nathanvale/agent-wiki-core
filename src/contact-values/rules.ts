@@ -1,6 +1,7 @@
 import { nonEmailFileSuffixes, scanEmailCandidates } from "./email/rules.ts";
-import { scanPhoneValues } from "./phone/rules.ts";
-import type { Span } from "./phone/rules.ts";
+import type { EmailCandidate } from "./email/rules.ts";
+import { liesWhollyInside, scanPhoneValues } from "./phone/rules.ts";
+import type { PhoneValue, Span } from "./phone/rules.ts";
 
 export type ContactValueKind = "phone" | "email";
 
@@ -66,37 +67,42 @@ function contactSourceDigits(
   return spans;
 }
 
+function contactValuesFrom(
+  phoneValues: readonly PhoneValue[],
+  emailCandidates: readonly EmailCandidate[],
+): ContactValue[] {
+  const phones = phoneValues
+    .filter((phone) => !liesWhollyInside(phone.digitSpan, emailCandidates))
+    .map((phone): ContactValue => ({ kind: "phone", value: phone.value }));
+  const emails = emailCandidates.map(
+    (candidate): ContactValue => ({ kind: "email", value: candidate.value }),
+  );
+  return [...phones, ...emails];
+}
+
 function noteBodyValues(
   text: string,
   adapterPrefixes: readonly string[] | undefined,
 ): ContactValue[] {
+  const emailCandidates = scanEmailCandidates(text).filter(
+    (candidate) => !nonEmailFileSuffixes.has(candidate.tld.toLowerCase()),
+  );
   const contactSources = contactSourceDigits(text, adapterPrefixes);
   const cleaned = blanked(text, [webAddressPattern, ...noteBodyDatePatterns]);
-  const phones = scanPhoneValues(
+  const phoneValues = scanPhoneValues(
     text,
     cleaned,
     "note-body",
     contactSources,
-  ).map((value): ContactValue => ({ kind: "phone", value }));
-  const emails = scanEmailCandidates(cleaned)
-    .filter(
-      (candidate) => !nonEmailFileSuffixes.has(candidate.tld.toLowerCase()),
-    )
-    .map(
-      (candidate): ContactValue => ({ kind: "email", value: candidate.value }),
-    );
-  return [...phones, ...emails];
+  );
+  return contactValuesFrom(phoneValues, emailCandidates);
 }
 
 function strictValues(text: string): ContactValue[] {
+  const emailCandidates = scanEmailCandidates(text);
   const cleaned = blanked(text, [uuidPattern, isoDateTimePattern]);
-  const phones = scanPhoneValues(text, cleaned, "strict", []).map(
-    (value): ContactValue => ({ kind: "phone", value }),
-  );
-  const emails = scanEmailCandidates(cleaned).map(
-    (candidate): ContactValue => ({ kind: "email", value: candidate.value }),
-  );
-  return [...phones, ...emails];
+  const phoneValues = scanPhoneValues(text, cleaned, "strict", []);
+  return contactValuesFrom(phoneValues, emailCandidates);
 }
 
 export function contactValues(
