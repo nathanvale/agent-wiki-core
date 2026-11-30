@@ -98,6 +98,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Batch finding |  | type `BatchFinding` |
 | Ingestion declarations |  | type `IngestionDeclarations` |
 | Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes` |
+| Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |
 | Item subject |  | item fields `record` and `party`, kind `item-subject` |
 | Refers-to span |  | item field `refersTo` |
 | Push |  | route `ingestion-batch push` |

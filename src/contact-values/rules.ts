@@ -41,24 +41,24 @@ const isoDateTimePattern =
 
 const noteBodySeparator = String.raw`(?:[\p{Zs}\t.()\-]*\r?\n[\p{Zs}\t.()\-]*|[\p{Zs}\t.()\-]+)`;
 const noteBodyDigitRun = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_+])(\+?)\d+(?:${noteBodySeparator}\d+)*(?![\p{L}\p{N}_])`,
+  String.raw`(?<![\p{L}\p{N}_+])(?:(\+)\(?)?\d+(?:${noteBodySeparator}\d+)*(?![\p{L}\p{N}_])`,
   "gu",
 );
 
-const strictSeparator = String.raw`(?:[\p{Zs}\t.\-_()]|\)[\p{Zs}\t.\-_])`;
+const strictSeparator = String.raw`(?:\)[\p{Zs}\t.\-_]|[\p{Zs}\t.\-_]\(|[\p{Zs}\t.\-_()])`;
 const strictDigitRun = new RegExp(
-  String.raw`(?<![\p{L}\p{N}+])(\+?)\d+(?:${strictSeparator}\d+)*(?![\p{L}\p{N}])`,
+  String.raw`(?<![\p{L}\p{N}+])(?:(\+)\(?)?\d+(?:${strictSeparator}\d+)*(?![\p{L}\p{N}])`,
   "gu",
 );
 
 const emailBody =
   "[A-Za-z0-9_%+-]+(?:\\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.([A-Za-z]{2,})";
 const noteBodyEmailPattern = new RegExp(
-  `(?<![A-Za-z0-9._%+-])${emailBody}(?![A-Za-z0-9_-])`,
+  `(?<![A-Za-z0-9_%+-])${emailBody}(?![A-Za-z0-9_-])`,
   "g",
 );
 const strictEmailPattern = new RegExp(
-  `(?<![A-Za-z0-9._%+-])${emailBody}(?![A-Za-z0-9])`,
+  `(?<![A-Za-z0-9_%+-])${emailBody}(?![A-Za-z0-9])`,
   "g",
 );
 
@@ -263,7 +263,7 @@ function noteBodyValues(
       contactSources,
     )) {
       const withPlus =
-        plusPrefix && span.start === run.index + 1 ? run.index : span.start;
+        plusPrefix && span.start === groups[0]?.start ? run.index : span.start;
       found.push({
         kind: "phone",
         value: withBalancedOpeningBracket(text, withPlus, span.end),
@@ -309,7 +309,7 @@ function strictValues(text: string): ContactValue[] {
     const groups = groupsOf(run[0], run.index);
     for (const span of strictSpansInRun(groups)) {
       const start =
-        plusPrefix && span.start === run.index + 1 ? run.index : span.start;
+        plusPrefix && span.start === groups[0]?.start ? run.index : span.start;
       found.push({
         kind: "phone",
         value: withBalancedOpeningBracket(text, start, span.end),
