@@ -1537,6 +1537,9 @@
       "noteTitle": "value"
     },
     "./notes": {
+      "ContactValue": "type",
+      "ContactValueKind": "type",
+      "ContactValueOptions": "type",
       "MarkdownFile": "type",
       "MarkdownSection": "type",
       "Note": "type",
@@ -1549,6 +1552,7 @@
       "blockingParentPath": "value",
       "bodyOf": "value",
       "canonicalWikiRoot": "value",
+      "contactValues": "value",
       "entryExistsInWiki": "value",
       "folderOf": "value",
       "isFile": "value",
