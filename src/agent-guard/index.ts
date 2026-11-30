@@ -36,13 +36,14 @@ export {
   agentGuardRefusalMessage,
   agentGuardUnreadableRequestMessage,
   agentHarnessMarkers,
-  weeklyLogFolderName,
   wikiCommandMarker,
 };
 export type { EditDecision, EditRefusalReason };
 
 const notesFolderName = ownedFolders[0];
 const maxSymlinkHops = 40;
+const caseInsensitiveFilesystem =
+  process.platform === "darwin" || process.platform === "win32";
 
 type GuardedRoots = {
   readonly realRoot: string;
@@ -54,8 +55,15 @@ type ResolvedTarget =
   | { readonly kind: "resolved"; readonly path: string }
   | { readonly kind: "link" };
 
+function normalizeForComparison(pathText: string): string {
+  return caseInsensitiveFilesystem ? pathText.toLowerCase() : pathText;
+}
+
 function isInsideFolder(candidate: string, folder: string): boolean {
-  const rel = relative(folder, candidate);
+  const rel = relative(
+    normalizeForComparison(folder),
+    normalizeForComparison(candidate),
+  );
   return (
     rel !== "" &&
     rel !== ".." &&
@@ -75,7 +83,9 @@ function isInsideGuardedFolder(
     return true;
   }
   return (
-    candidate === roots.logFolder || isInsideFolder(candidate, roots.logFolder)
+    normalizeForComparison(candidate) ===
+      normalizeForComparison(roots.logFolder) ||
+    isInsideFolder(candidate, roots.logFolder)
   );
 }
 
@@ -132,12 +142,19 @@ function expandSymlink(
     return "stop";
   }
   const linkTarget = readlinkSync(linkPath);
-  const expanded = isAbsolute(linkTarget)
-    ? linkTarget
-    : join(state.current, linkTarget);
-  state.current = parse(expanded).root;
-  state.queue.unshift(...segmentsOf(expanded));
+  if (isAbsolute(linkTarget)) {
+    state.current = parse(linkTarget).root;
+  }
+  state.queue.unshift(...segmentsOf(linkTarget));
   return "continue";
+}
+
+function realPathOrSelf(pathText: string): string {
+  try {
+    return realpathSync.native(pathText);
+  } catch {
+    return pathText;
+  }
 }
 
 function resolveTarget(
@@ -161,8 +178,12 @@ function resolveTarget(
     const info = statIfPresent(() =>
       lstatSync(next, { throwIfNoEntry: false }),
     );
-    if (info === undefined || !info.isSymbolicLink()) {
+    if (info === undefined) {
       state.current = next;
+      continue;
+    }
+    if (!info.isSymbolicLink()) {
+      state.current = realPathOrSelf(next);
       continue;
     }
     const outcome = expandSymlink(state, next, roots);

@@ -282,6 +282,10 @@ describe("Claude Code PreToolUse hook example", () => {
             },
           }),
           JSON.stringify({ tool_name: "Write", tool_input: {} }),
+          JSON.stringify({
+            tool_name: "Write",
+            tool_input: { file_path: "wiki/people/ada\0.md" },
+          }),
         ];
 
         for (const payload of invalidPayloads) {
@@ -289,6 +293,8 @@ describe("Claude Code PreToolUse hook example", () => {
           expect(result.exitCode).toBe(2);
           expect(result.stdout).toBe("");
           expect(result.stderr.trim()).toBe(agentGuardUnreadableRequestMessage);
+          expect(result.stderr).toContain("Refused by agent guard");
+          expect(result.stderr).toContain("could not read the request");
         }
       });
     },

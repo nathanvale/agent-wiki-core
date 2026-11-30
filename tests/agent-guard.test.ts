@@ -54,11 +54,28 @@ describe("editDecision", () => {
         });
       }
 
+      if (process.platform === "darwin" || process.platform === "win32") {
+        expect(
+          editDecision(wikiRoot, join(wikiRoot, "Wiki/people/ada.md")),
+        ).toEqual({
+          kind: "refused",
+          reason: "note",
+          message: agentGuardRefusalMessage,
+        });
+        expect(
+          editDecision(wikiRoot, join(wikiRoot, "WEEKLY-LOG/2026.md")),
+        ).toEqual({
+          kind: "refused",
+          reason: "weekly-log",
+          message: agentGuardRefusalMessage,
+        });
+      }
+
       expect(fingerprint(wikiRoot)).toBe(before);
     });
   });
 
-  test("allows configuration, templates, non-markdown wiki files, sibling folders, drafts, and outside paths", () => {
+  test("allows configuration, family templates, non-markdown wiki files, sibling folders, drafts, and outside paths", () => {
     withTempFolder("agent-guard-allow-", (wikiRoot) => {
       createLocalWiki(wikiRoot);
       withTempFolder("agent-guard-draft-", (outsideDir) => {

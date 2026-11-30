@@ -1494,7 +1494,6 @@
       "agentGuardUnreadableRequestMessage": "value",
       "agentHarnessMarkers": "value",
       "editDecision": "value",
-      "weeklyLogFolderName": "value",
       "wikiCommandMarker": "value"
     },
     "./commands": {

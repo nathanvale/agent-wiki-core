@@ -62,15 +62,28 @@ async function main(): Promise<void> {
 
   const toolInput = asObject(payload?.["tool_input"]);
   const filePath = toolInput?.["file_path"];
-  if (typeof filePath !== "string" || filePath.trim() === "") {
+  if (
+    typeof filePath !== "string" ||
+    filePath.trim() === "" ||
+    filePath.includes("\0")
+  ) {
     failClosed(agentGuardUnreadableRequestMessage);
   }
 
   const wikiRoot = process.argv[2] ?? process.cwd();
-  const decision = editDecision(wikiRoot, filePath);
+  let decision;
+  try {
+    decision = editDecision(wikiRoot, filePath);
+  } catch {
+    failClosed(agentGuardUnreadableRequestMessage);
+  }
   if (decision.kind === "refused") {
     failClosed(decision.message);
   }
 }
 
-await main();
+try {
+  await main();
+} catch {
+  failClosed(agentGuardUnreadableRequestMessage);
+}
