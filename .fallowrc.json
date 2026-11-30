@@ -10,7 +10,12 @@
     "scripts/check-recorded-health-sizes.ts",
     "scripts/fallow-health-at-base-settings.ts"
   ],
-  "entry": ["tests/cli.test.ts", "tests/fixtures/consumer-cli.ts"],
+  "entry": [
+    "tests/cli.test.ts",
+    "tests/fixtures/consumer-cli.ts",
+    "examples/agent-guard/claude-pre-tool-use.ts",
+    "examples/agent-guard/pre-commit.ts"
+  ],
   "typeAware": {
     "enabled": true,
     "projects": ["tsconfig.json"],
@@ -119,7 +124,8 @@
         "tests/**",
         "config/**",
         "eslint.config.mjs",
-        "scripts/**"
+        "scripts/**",
+        "examples/**"
       ]
     }
   },

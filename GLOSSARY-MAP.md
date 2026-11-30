@@ -126,7 +126,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Block entry |  | type `BlockEntry` |
 | Summary mismatch |  | kind `summary-mismatch` |
 | Seal |  | check name `seal`; kinds `seal-broken`, `seal-missing` (and `seal-malformed` for a log row's cell) |
-| Agent guard |  | export entry `./agent-guard`, `editDecision` |
+| Agent guard | `src/agent-guard/`, `examples/agent-guard/` | export entry `./agent-guard`, `editDecision`, `agentGuardRefusalMessage`, `agentGuardUnreadableRequestMessage`, `agentGuardMissingWikiRootMessage`, `agentHarnessMarkers`, `wikiCommandMarker` |
 
 A row whose folder does not exist yet fixes the name for the work that
 creates it. When a change needs a name for something no term covers, add the

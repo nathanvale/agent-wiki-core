@@ -25,18 +25,36 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 };
 
-function inherited(): Record<string, string | undefined> {
-  return Object.fromEntries(
+export type GitFixtureEnvOptions = {
+  readonly omit?: readonly string[];
+  readonly omitGitPrefix?: boolean;
+  readonly overrides?: Readonly<Record<string, string>>;
+};
+
+export function gitFixtureEnv(
+  options: GitFixtureEnvOptions = {},
+): Record<string, string | undefined> {
+  const omit = options.omit ?? [];
+  const omitGitPrefix = options.omitGitPrefix ?? false;
+  const base = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !repositoryLocation.includes(name),
+      ([name]) =>
+        !repositoryLocation.includes(name) &&
+        !(omitGitPrefix && name.startsWith("GIT_")) &&
+        !omit.includes(name),
     ),
   );
+  return {
+    ...base,
+    ...gitEnv,
+    ...options.overrides,
+  };
 }
 
 export function git(root: string, ...args: string[]): string {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: { ...inherited(), ...gitEnv },
+    env: gitFixtureEnv(),
     stdout: "pipe",
     stderr: "pipe",
     timeout: gitTimeoutMilliseconds,
