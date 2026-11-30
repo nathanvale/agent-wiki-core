@@ -6,7 +6,7 @@ import { testFolder } from "./support/test-folder.ts";
 import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
 
 const evalScriptPath = join(root, "scripts/eval-person-note.ts");
-const shortHarnessTimeoutMilliseconds = 400;
+const shortHarnessTimeoutMilliseconds = 1_500;
 
 function isProcessAlive(pid: number): boolean {
   try {
@@ -134,23 +134,12 @@ describe("eval:person-note harness", () => {
 
   test("reaps a grandchild process group when WIKI_EVAL_MODEL_COMMAND times out", () => {
     const folder = testFolder("eval-person-note-timeout-");
+    const pidTempPath = join(folder, "grandchild.pid.tmp");
     const pidPath = join(folder, "grandchild.pid");
-    const scriptPath = join(folder, "hanging-model.sh");
-    writeFileSync(
-      scriptPath,
-      [
-        "#!/bin/sh",
-        "/bin/sleep 60 &",
-        `echo "$!" > ${JSON.stringify(pidPath)}`,
-        "wait",
-        "",
-      ].join("\n"),
-      "utf8",
-    );
-    chmodSync(scriptPath, 0o755);
+    const command = `/bin/sleep 60 & echo "$!" > ${JSON.stringify(pidTempPath)} && mv ${JSON.stringify(pidTempPath)} ${JSON.stringify(pidPath)} && wait`;
 
     const run = runEvalScript({
-      WIKI_EVAL_MODEL_COMMAND: `/bin/sh ${JSON.stringify(scriptPath)}`,
+      WIKI_EVAL_MODEL_COMMAND: command,
       WIKI_EVAL_MODEL_TIMEOUT_MS: String(shortHarnessTimeoutMilliseconds),
     });
 
