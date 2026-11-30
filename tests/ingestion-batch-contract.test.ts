@@ -24,11 +24,14 @@ import { compareCodeUnits } from "./support/files.ts";
 import { parserOnlyCases } from "./support/ingestion-cases.ts";
 import {
   chatBatch,
+  chatItem,
   exampleDeclarationsOracle,
+  fictionalPhone,
   fingerprintFindings,
   fixtureFingerprints,
   fixtureNames,
   ingestionExamplesFolder,
+  positionsAndKinds,
   readFixture,
   releasedSchemasFolder,
   schemaNarrowings,
@@ -107,6 +110,55 @@ describe("spec A check 2: valid fixtures and the inferred types", () => {
       ),
     ).toEqual(exampleDeclarationsOracle);
   });
+});
+
+describe("spec A one fault, one finding: a contact value hides no other finding", () => {
+  const unspacedPhone = fictionalPhone.replaceAll(" ", "");
+
+  const cases: readonly (readonly [string, unknown, readonly string[]])[] = [
+    [
+      "two items with that ID",
+      chatBatch([
+        chatItem(unspacedPhone, { locator: "chat:message-1" }),
+        chatItem(unspacedPhone, { locator: "chat:message-2" }),
+      ]),
+      [
+        "items.0.id contact-value",
+        "items.1.id contact-value",
+        "items.1.id duplicate-id",
+      ],
+    ],
+    [
+      "records holding it twice",
+      chatBatch([], { records: [unspacedPhone, unspacedPhone] }),
+      [
+        "records.0 contact-value",
+        "records.1 contact-value",
+        "records.1 duplicate-record",
+      ],
+    ],
+    [
+      "a mail locator in a chat batch",
+      chatBatch([chatItem("message-1", { locator: `mail:${unspacedPhone}` })]),
+      ["items.0.locator contact-value", "items.0.locator locator-prefix"],
+    ],
+    [
+      "an unlisted record",
+      chatBatch([chatItem("message-1", { record: unspacedPhone })]),
+      ["items.0.record contact-value", "items.0.record record-not-listed"],
+    ],
+  ];
+
+  test.each(cases)(
+    "%s gives the contact-value finding beside its other finding, with no value or unsafe ID",
+    (_title, batch, expected) => {
+      const checked = checkBatch(batch, exampleDeclarationsOracle);
+      expect(checked.ok ? [] : positionsAndKinds(checked.findings)).toEqual([
+        ...expected,
+      ]);
+      expect(JSON.stringify(checked).includes(unspacedPhone)).toBe(false);
+    },
+  );
 });
 
 describe("spec A check 4: the generated JSON Schema agrees with checkBatch", () => {

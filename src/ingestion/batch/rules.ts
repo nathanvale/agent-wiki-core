@@ -139,6 +139,10 @@ function holdsContactValue(value: unknown): boolean {
   );
 }
 
+function contactFinding(raw: unknown, path: Path): Found[] {
+  return holdsContactValue(raw) ? [{ path, kind: "contact-value" }] : [];
+}
+
 function instantMilliseconds(value: unknown): number | null {
   const instant = valid(value, instantSchema);
   return instant === null ? null : Date.parse(instant);
@@ -176,12 +180,14 @@ function recordFindings(records: readonly unknown[] | null): Found[] {
   const seen = new Set<string>();
   return (records ?? []).flatMap((raw, index): Found[] => {
     const path = ["records", index];
-    if (holdsContactValue(raw)) return [{ path, kind: "contact-value" }];
+    const contact = contactFinding(raw, path);
     const record = valid(raw, recordIdSchema);
-    if (record === null) return [];
+    if (record === null) return contact;
     const repeated = seen.has(record);
     seen.add(record);
-    return repeated ? [{ path, kind: "duplicate-record" }] : [];
+    return repeated
+      ? [...contact, { path, kind: "duplicate-record" }]
+      : contact;
   });
 }
 
@@ -189,9 +195,7 @@ function idFinding(
   item: Fields,
   facts: BatchFacts,
 ): KnownBatchFindingKind | null {
-  const raw = item.get("id");
-  if (holdsContactValue(raw)) return "contact-value";
-  const id = valid(raw, itemIdSchema);
+  const id = valid(item.get("id"), itemIdSchema);
   if (id === null) return null;
   const repeated = facts.seenIds.has(id);
   facts.seenIds.add(id);
@@ -202,9 +206,7 @@ function recordFinding(
   item: Fields,
   facts: BatchFacts,
 ): KnownBatchFindingKind | null {
-  const raw = item.get("record");
-  if (holdsContactValue(raw)) return "contact-value";
-  const record = valid(raw, recordIdSchema);
+  const record = valid(item.get("record"), recordIdSchema);
   if (record === null || facts.listedRecords === null) return null;
   return facts.listedRecords.has(record) ? null : "record-not-listed";
 }
@@ -213,9 +215,7 @@ function locatorFinding(
   item: Fields,
   facts: BatchFacts,
 ): KnownBatchFindingKind | null {
-  const raw = item.get("locator");
-  if (holdsContactValue(raw)) return "contact-value";
-  const locator = valid(raw, locatorSchema);
+  const locator = valid(item.get("locator"), locatorSchema);
   if (locator === null || facts.source === null) return null;
   return locator.startsWith(`${facts.source}:`) ? null : "locator-prefix";
 }
@@ -299,12 +299,20 @@ const itemRules: readonly (readonly [
   ["refersTo", refersToFinding],
 ];
 
+const contactCheckedItemFields = ["id", "record", "locator"] as const;
+
 function itemFindings(raw: unknown, index: number, facts: BatchFacts): Found[] {
   const item = fieldsOf(raw);
-  return itemRules.flatMap(([field, rule]): Found[] => {
-    const kind = rule(item, facts);
-    return kind === null ? [] : [{ path: ["items", index, field], kind }];
-  });
+  const contacts = contactCheckedItemFields.flatMap((field) =>
+    contactFinding(item.get(field), ["items", index, field]),
+  );
+  return [
+    ...contacts,
+    ...itemRules.flatMap(([field, rule]): Found[] => {
+      const kind = rule(item, facts);
+      return kind === null ? [] : [{ path: ["items", index, field], kind }];
+    }),
+  ];
 }
 
 function sourceFindings(source: string | null, facts: BatchFacts): Found[] {
