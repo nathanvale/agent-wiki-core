@@ -1,8 +1,13 @@
 import { expect } from "bun:test";
 import { rmSync } from "node:fs";
-import { agentGuardRefusalMessage } from "../../src/agent-guard/index.ts";
 import { testFolder } from "./test-folder.ts";
 import { writeWikiFiles } from "./wiki.ts";
+
+export const expectedAgentGuardRefusalMessageOracle =
+  "Refused by agent guard: this file is a wiki note or the weekly log and is written only through the wiki's command-line tool. Run the tool with --help and use the route for this change. If no route fits, stop and report the missing route. Do not write the file another way.";
+
+export const expectedAgentGuardUnreadableRequestMessageOracle =
+  "Refused by agent guard: the guard could not read the request. Check the hook input and retry.";
 
 export const fixtureNoteContent = [
   "---",
@@ -61,7 +66,7 @@ export function createLocalWiki(folder: string): void {
 }
 
 export function expectFixedRefusalMessage(text: string): void {
-  expect(text).toBe(agentGuardRefusalMessage);
+  expect(text).toBe(expectedAgentGuardRefusalMessageOracle);
   expect(text).toContain("wiki note");
   expect(text).toContain("weekly log");
   expect(text).toContain("--help");

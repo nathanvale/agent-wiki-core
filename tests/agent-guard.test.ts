@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  agentGuardRefusalMessage,
-  editDecision,
-} from "../src/agent-guard/index.ts";
+import { editDecision } from "../src/agent-guard/index.ts";
 import {
   createLocalWiki,
+  expectedAgentGuardRefusalMessageOracle,
   expectFixedRefusalMessage,
   fixtureFamilyTable,
   withTempFolder,
@@ -26,7 +24,7 @@ describe("editDecision", () => {
       expect(filed).toEqual({
         kind: "refused",
         reason: "note",
-        message: agentGuardRefusalMessage,
+        message: expectedAgentGuardRefusalMessageOracle,
       });
       expectFixedRefusalMessage(filed.kind === "refused" ? filed.message : "");
 
@@ -38,19 +36,19 @@ describe("editDecision", () => {
         expect(editDecision(wikiRoot, join(wikiRoot, notePath))).toEqual({
           kind: "refused",
           reason: "note",
-          message: agentGuardRefusalMessage,
+          message: expectedAgentGuardRefusalMessageOracle,
         });
       }
 
-      for (const logPath of [
+      for (const weeklyLogPath of [
         "weekly-log/2026.md",
         "weekly-log/2027-new.md",
         "weekly-log/notes.txt",
       ]) {
-        expect(editDecision(wikiRoot, join(wikiRoot, logPath))).toEqual({
+        expect(editDecision(wikiRoot, join(wikiRoot, weeklyLogPath))).toEqual({
           kind: "refused",
           reason: "weekly-log",
-          message: agentGuardRefusalMessage,
+          message: expectedAgentGuardRefusalMessageOracle,
         });
       }
 
@@ -60,14 +58,14 @@ describe("editDecision", () => {
         ).toEqual({
           kind: "refused",
           reason: "note",
-          message: agentGuardRefusalMessage,
+          message: expectedAgentGuardRefusalMessageOracle,
         });
         expect(
           editDecision(wikiRoot, join(wikiRoot, "WEEKLY-LOG/2026.md")),
         ).toEqual({
           kind: "refused",
           reason: "weekly-log",
-          message: agentGuardRefusalMessage,
+          message: expectedAgentGuardRefusalMessageOracle,
         });
       }
 
@@ -145,7 +143,7 @@ describe("editDecision", () => {
           expect(editDecision(wikiRoot, noteAlias)).toEqual({
             kind: "refused",
             reason: "note",
-            message: agentGuardRefusalMessage,
+            message: expectedAgentGuardRefusalMessageOracle,
           });
         }
 
@@ -158,7 +156,7 @@ describe("editDecision", () => {
           expect(editDecision(wikiRoot, guardedLink)).toEqual({
             kind: "refused",
             reason: "link",
-            message: agentGuardRefusalMessage,
+            message: expectedAgentGuardRefusalMessageOracle,
           });
         }
       });
@@ -178,7 +176,7 @@ describe("editDecision", () => {
       ).toEqual({
         kind: "refused",
         reason: "weekly-log",
-        message: agentGuardRefusalMessage,
+        message: expectedAgentGuardRefusalMessageOracle,
       });
       for (const allowed of [
         "family-table.json",
@@ -227,7 +225,7 @@ describe("editDecision", () => {
         ).toEqual({
           kind: "refused",
           reason: "note",
-          message: agentGuardRefusalMessage,
+          message: expectedAgentGuardRefusalMessageOracle,
         });
         expect(editDecision(localRoot, join(localRoot, "README.md"))).toEqual({
           kind: "allowed",
@@ -235,6 +233,100 @@ describe("editDecision", () => {
       } finally {
         chmodSync(tablePath, 0o644);
       }
+    });
+  });
+
+  test("refuses symlink loops, hop-limit paths, and path resolution errors", () => {
+    withTempFolder("agent-guard-resolution-errors-", (wikiRoot) => {
+      createLocalWiki(wikiRoot);
+      withTempFolder("agent-guard-loop-", (outsideDir) => {
+        symlinkSync(join(outsideDir, "loop-b"), join(outsideDir, "loop-a"));
+        symlinkSync(join(outsideDir, "loop-a"), join(outsideDir, "loop-b"));
+        symlinkSync(outsideDir, join(outsideDir, "hop"), "dir");
+
+        expect(editDecision(wikiRoot, join(outsideDir, "loop-a"))).toEqual({
+          kind: "refused",
+          reason: "link",
+          message: expectedAgentGuardRefusalMessageOracle,
+        });
+
+        expect(
+          editDecision(
+            wikiRoot,
+            join(outsideDir, `${"hop/".repeat(41)}outside.md`),
+          ),
+        ).toEqual({
+          kind: "refused",
+          reason: "link",
+          message: expectedAgentGuardRefusalMessageOracle,
+        });
+
+        if (process.platform === "darwin") {
+          expect(
+            editDecision(wikiRoot, `/${"var/../../".repeat(41)}tmp/outside.md`),
+          ).toEqual({
+            kind: "refused",
+            reason: "link",
+            message: expectedAgentGuardRefusalMessageOracle,
+          });
+        }
+
+        expect(
+          editDecision(wikiRoot, join(wikiRoot, `${"a".repeat(5000)}.md`)),
+        ).toEqual({
+          kind: "refused",
+          reason: "link",
+          message: expectedAgentGuardRefusalMessageOracle,
+        });
+
+        const lockedDir = join(outsideDir, "locked");
+        mkdirSync(lockedDir);
+        chmodSync(lockedDir, 0o000);
+        try {
+          if (process.getuid?.() !== 0) {
+            expect(editDecision(wikiRoot, join(lockedDir, "child.md"))).toEqual(
+              {
+                kind: "refused",
+                reason: "link",
+                message: expectedAgentGuardRefusalMessageOracle,
+              },
+            );
+          }
+        } finally {
+          chmodSync(lockedDir, 0o755);
+        }
+      });
+    });
+  });
+
+  test("treats backslashes as literal filename characters on macOS and Linux", () => {
+    if (process.platform === "win32") return;
+    withTempFolder("agent-guard-backslash-", (wikiRoot) => {
+      createLocalWiki(wikiRoot);
+      withTempFolder("agent-guard-backslash-outside-", (outsideDir) => {
+        symlinkSync(
+          join(wikiRoot, "wiki/people/ada.md"),
+          join(outsideDir, "a\\b.md"),
+        );
+
+        for (const notePath of [
+          "wiki/..\\escaped.md",
+          "wiki/people/a\\..\\..\\..\\escaped.md",
+          join(outsideDir, "a\\b.md"),
+        ]) {
+          expect(editDecision(wikiRoot, notePath)).toEqual({
+            kind: "refused",
+            reason: "note",
+            message: expectedAgentGuardRefusalMessageOracle,
+          });
+        }
+
+        expect(editDecision(wikiRoot, "weekly-log/..\\escaped.txt")).toEqual({
+          kind: "refused",
+          reason: "weekly-log",
+          message: expectedAgentGuardRefusalMessageOracle,
+        });
+      });
     });
   });
 });

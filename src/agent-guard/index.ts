@@ -44,11 +44,12 @@ const notesFolderName = ownedFolders[0];
 const maxSymlinkHops = 40;
 const caseInsensitiveFilesystem =
   process.platform === "darwin" || process.platform === "win32";
+const segmentSeparator = process.platform === "win32" ? /[\\/]+/ : /\/+/;
 
 type GuardedRoots = {
   readonly realRoot: string;
   readonly notesFolder: string | null;
-  readonly logFolder: string;
+  readonly weeklyLogFolder: string;
 };
 
 type ResolvedTarget =
@@ -84,8 +85,8 @@ function isInsideGuardedFolder(
   }
   return (
     normalizeForComparison(candidate) ===
-      normalizeForComparison(roots.logFolder) ||
-    isInsideFolder(candidate, roots.logFolder)
+      normalizeForComparison(roots.weeklyLogFolder) ||
+    isInsideFolder(candidate, roots.weeklyLogFolder)
   );
 }
 
@@ -106,11 +107,26 @@ function canOpenFamilyTable(wikiRoot: string): boolean {
   }
 }
 
+function lstatForWalk(
+  pathText: string,
+):
+  | { readonly kind: "missing" }
+  | { readonly kind: "error" }
+  | { readonly kind: "entry"; readonly isSymbolicLink: boolean } {
+  try {
+    const info = statIfPresent(() =>
+      lstatSync(pathText, { throwIfNoEntry: false }),
+    );
+    if (info === undefined) return { kind: "missing" };
+    return { kind: "entry", isSymbolicLink: info.isSymbolicLink() };
+  } catch {
+    return { kind: "error" };
+  }
+}
+
 function isRemoteWikiRoot(wikiRoot: string): boolean {
-  const wikiInfo = statIfPresent(() =>
-    lstatSync(join(wikiRoot, notesFolderName), { throwIfNoEntry: false }),
-  );
-  if (wikiInfo !== undefined) return false;
+  const entry = lstatForWalk(join(wikiRoot, notesFolderName));
+  if (entry.kind !== "missing") return false;
   return canOpenFamilyTable(wikiRoot);
 }
 
@@ -118,7 +134,7 @@ function segmentsOf(pathText: string): string[] {
   const rootPrefix = parse(pathText).root;
   const remainder = pathText.slice(rootPrefix.length);
   return remainder
-    .split(/[\\/]+/)
+    .split(segmentSeparator)
     .filter((segment) => segment !== "" && segment !== ".");
 }
 
@@ -132,16 +148,20 @@ function expandSymlink(
   state: WalkState,
   linkPath: string,
   roots: GuardedRoots,
-): "link" | "stop" | "continue" {
+): "link" | "continue" {
   if (isInsideGuardedFolder(linkPath, roots)) {
     return "link";
   }
   state.hops += 1;
   if (state.hops > maxSymlinkHops) {
-    state.current = linkPath;
-    return "stop";
+    return "link";
   }
-  const linkTarget = readlinkSync(linkPath);
+  let linkTarget: string;
+  try {
+    linkTarget = readlinkSync(linkPath);
+  } catch {
+    return "link";
+  }
   if (isAbsolute(linkTarget)) {
     state.current = parse(linkTarget).root;
   }
@@ -149,11 +169,11 @@ function expandSymlink(
   return "continue";
 }
 
-function realPathOrSelf(pathText: string): string {
+function resolveRealPath(pathText: string): string | null {
   try {
     return realpathSync.native(pathText);
   } catch {
-    return pathText;
+    return null;
   }
 }
 
@@ -175,20 +195,19 @@ function resolveTarget(
       continue;
     }
     const next = join(state.current, segment);
-    const info = statIfPresent(() =>
-      lstatSync(next, { throwIfNoEntry: false }),
-    );
-    if (info === undefined) {
+    const entry = lstatForWalk(next);
+    if (entry.kind === "error") return { kind: "link" };
+    if (entry.kind === "missing") {
       state.current = next;
       continue;
     }
-    if (!info.isSymbolicLink()) {
-      state.current = realPathOrSelf(next);
+    if (!entry.isSymbolicLink) {
+      state.current = next;
       continue;
     }
-    const outcome = expandSymlink(state, next, roots);
-    if (outcome === "link") return { kind: "link" };
-    if (outcome === "stop") return { kind: "resolved", path: state.current };
+    if (expandSymlink(state, next, roots) === "link") {
+      return { kind: "link" };
+    }
   }
 
   return { kind: "resolved", path: state.current };
@@ -211,11 +230,14 @@ export function editDecision(
     return refused("wiki-root", rootRefusal);
   }
 
-  const realRoot = realpathSync.native(resolve(wikiRoot));
+  const realRoot = resolveRealPath(resolve(wikiRoot));
+  if (realRoot === null) {
+    return refused("wiki-root", "Wiki root path could not be resolved.");
+  }
   const roots: GuardedRoots = {
     realRoot,
     notesFolder: remoteRoot ? null : join(realRoot, notesFolderName),
-    logFolder: join(realRoot, weeklyLogFolderName),
+    weeklyLogFolder: join(realRoot, weeklyLogFolderName),
   };
 
   const resolved = resolveTarget(targetPath, roots);
@@ -229,7 +251,7 @@ export function editDecision(
   ) {
     return refused("note");
   }
-  if (isInsideFolder(resolved.path, roots.logFolder)) {
+  if (isInsideFolder(resolved.path, roots.weeklyLogFolder)) {
     return refused("weekly-log");
   }
   return { kind: "allowed" };

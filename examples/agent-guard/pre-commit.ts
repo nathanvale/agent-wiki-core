@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   agentGuardRefusalMessage,
   agentHarnessMarkers,
@@ -25,6 +28,33 @@ function runGit(cwd: string, args: readonly string[]): string {
   return result.stdout.toString();
 }
 
+function hasCommittedWikiFolder(wikiRoot: string): boolean {
+  const result = Bun.spawnSync(["git", "cat-file", "-t", "HEAD:wiki"], {
+    cwd: wikiRoot,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return result.exitCode === 0 && result.stdout.toString().trim() === "tree";
+}
+
+function refusesUnderCommittedLayout(
+  wikiRoot: string,
+  stagedPaths: readonly string[],
+): boolean {
+  if (!hasCommittedWikiFolder(wikiRoot)) {
+    return false;
+  }
+  const headRoot = mkdtempSync(join(tmpdir(), "agent-guard-head-"));
+  try {
+    mkdirSync(join(headRoot, "wiki"));
+    return stagedPaths.some(
+      (stagedPath) => editDecision(headRoot, stagedPath).kind === "refused",
+    );
+  } finally {
+    rmSync(headRoot, { recursive: true, force: true });
+  }
+}
+
 function main(): void {
   if (isMarkerSet(wikiCommandMarker)) {
     return;
@@ -47,14 +77,15 @@ function main(): void {
     .filter((entry) => entry !== "");
 
   for (const stagedPath of staged) {
-    const decision = editDecision(wikiRoot, stagedPath);
-    if (
-      decision.kind === "refused" &&
-      (decision.reason === "note" || decision.reason === "weekly-log")
-    ) {
+    if (editDecision(wikiRoot, stagedPath).kind === "refused") {
       process.stderr.write(`${agentGuardRefusalMessage}\n`);
       process.exit(1);
     }
+  }
+
+  if (staged.length > 0 && refusesUnderCommittedLayout(wikiRoot, staged)) {
+    process.stderr.write(`${agentGuardRefusalMessage}\n`);
+    process.exit(1);
   }
 }
 
