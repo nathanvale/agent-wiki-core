@@ -9,6 +9,9 @@ export const expectedAgentGuardRefusalMessageOracle =
 export const expectedAgentGuardUnreadableRequestMessageOracle =
   "Refused by agent guard: the guard could not read the request. Check the hook input and retry.";
 
+export const expectedAgentGuardMissingWikiRootMessageOracle =
+  "Refused by agent guard: the hook was not given a wiki root. Pass the wiki root as the hook's first argument, as the example settings do.";
+
 export const fixtureNoteContent = [
   "---",
   "family: person",

@@ -79,7 +79,18 @@ type ScanResult = {
   readonly findings: readonly ShippedContentFinding[];
 };
 
-const allowedShippedContentMatches: readonly AllowEntry[] = [];
+const allowedShippedContentMatches: readonly AllowEntry[] = [
+  {
+    file: "examples/agent-guard/README.md",
+    match: "~/",
+    reason: "documents the hook expanding a bare leading ~/, not a home path",
+  },
+  {
+    file: "examples/agent-guard/claude-pre-tool-use.ts",
+    match: "~/",
+    reason: "the hook's own check for a bare leading ~/, not a home path",
+  },
+];
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

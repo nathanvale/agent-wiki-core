@@ -1,4 +1,7 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import {
+  agentGuardMissingWikiRootMessage,
   agentGuardUnreadableRequestMessage,
   editDecision,
 } from "agent-wiki-core/agent-guard";
@@ -15,6 +18,13 @@ function asObject(value: unknown): Record<string, unknown> | null {
     return null;
   }
   return Object.fromEntries(Object.entries(value));
+}
+
+function expandHomeFolder(filePath: string): string | null {
+  if (filePath === "~") return homedir();
+  if (filePath.startsWith("~/")) return join(homedir(), filePath.slice(2));
+  if (filePath.startsWith("~")) return null;
+  return filePath;
 }
 
 async function readBoundedStdin(limit: number): Promise<string | null> {
@@ -39,6 +49,11 @@ async function readBoundedStdin(limit: number): Promise<string | null> {
 }
 
 async function main(): Promise<void> {
+  const wikiRoot = process.argv[2];
+  if (wikiRoot === undefined || wikiRoot.trim() === "") {
+    failClosed(agentGuardMissingWikiRootMessage);
+  }
+
   const raw = await readBoundedStdin(maxRequestBytes);
   if (raw === null) {
     failClosed(agentGuardUnreadableRequestMessage);
@@ -69,11 +84,14 @@ async function main(): Promise<void> {
   ) {
     failClosed(agentGuardUnreadableRequestMessage);
   }
+  const targetPath = expandHomeFolder(filePath);
+  if (targetPath === null) {
+    failClosed(agentGuardUnreadableRequestMessage);
+  }
 
-  const wikiRoot = process.argv[2] ?? process.cwd();
   let decision;
   try {
-    decision = editDecision(wikiRoot, filePath);
+    decision = editDecision(wikiRoot, targetPath);
   } catch {
     failClosed(agentGuardUnreadableRequestMessage);
   }

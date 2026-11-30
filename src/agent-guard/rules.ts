@@ -6,11 +6,15 @@ export const agentGuardRefusalMessage =
 export const agentGuardUnreadableRequestMessage =
   "Refused by agent guard: the guard could not read the request. Check the hook input and retry.";
 
+export const agentGuardMissingWikiRootMessage =
+  "Refused by agent guard: the hook was not given a wiki root. Pass the wiki root as the hook's first argument, as the example settings do.";
+
 export const agentHarnessMarkers = [
   "CLAUDECODE",
   "CLAUDE_CODE_ENTRYPOINT",
   "ANTIGRAVITY_AGENT",
   "CODEX_SANDBOX",
+  "CODEX_THREAD_ID",
 ] as const;
 
 export const wikiCommandMarker = "WIKI_COMMAND_WRITE";

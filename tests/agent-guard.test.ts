@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { editDecision } from "../src/agent-guard/index.ts";
 import {
@@ -10,6 +16,15 @@ import {
   withTempFolder,
 } from "./support/agent-guard.ts";
 import { fingerprint, writeWikiFiles } from "./support/wiki.ts";
+
+function mountPointOf(folder: string): string {
+  const run = Bun.spawnSync(["df", "-P", folder], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const lastLine = run.stdout.toString().trim().split("\n").at(-1) ?? "";
+  return lastLine.split(/\s+/).slice(5).join(" ");
+}
 
 describe("editDecision", () => {
   test("refuses filed notes, unfiled notes, not-yet-existing notes, and weekly-log files without mutating disk", () => {
@@ -162,6 +177,90 @@ describe("editDecision", () => {
       });
     });
   });
+
+  test.skipIf(process.platform !== "darwin")(
+    "judges NFC and NFD spellings of the wiki root by their real path",
+    () => {
+      withTempFolder("agent-guard-unicode-", (parent) => {
+        const composedRoot = join(parent, "café");
+        const decomposedRoot = join(parent, "café");
+        createLocalWiki(composedRoot);
+        symlinkSync(
+          join(parent, "outside.md"),
+          join(composedRoot, "wiki/people/link-outside.md"),
+        );
+
+        for (const [wikiRoot, targetRoot] of [
+          [composedRoot, decomposedRoot],
+          [decomposedRoot, composedRoot],
+        ] as const) {
+          for (const notePath of [
+            "wiki/people/ada.md",
+            "wiki/people/brand-new.md",
+          ]) {
+            expect(editDecision(wikiRoot, join(targetRoot, notePath))).toEqual({
+              kind: "refused",
+              reason: "note",
+              message: expectedAgentGuardRefusalMessageOracle,
+            });
+          }
+          expect(
+            editDecision(wikiRoot, join(targetRoot, "weekly-log/2026.md")),
+          ).toEqual({
+            kind: "refused",
+            reason: "weekly-log",
+            message: expectedAgentGuardRefusalMessageOracle,
+          });
+          expect(
+            editDecision(
+              wikiRoot,
+              join(targetRoot, "wiki/people/link-outside.md"),
+            ),
+          ).toEqual({
+            kind: "refused",
+            reason: "link",
+            message: expectedAgentGuardRefusalMessageOracle,
+          });
+        }
+      });
+    },
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "judges the macOS data volume firmlink spelling of a note by its real path",
+    () => {
+      withTempFolder("agent-guard-firmlink-", (wikiRoot) => {
+        createLocalWiki(wikiRoot);
+        const dataVolumeMountPoint = mountPointOf(wikiRoot);
+        expect(dataVolumeMountPoint).not.toBe("/");
+        const firmlinkRoot = join(dataVolumeMountPoint, wikiRoot);
+        expect(existsSync(join(firmlinkRoot, "wiki/people/ada.md"))).toBe(true);
+
+        for (const notePath of [
+          "wiki/people/ada.md",
+          "wiki/people/brand-new.md",
+        ]) {
+          expect(editDecision(wikiRoot, join(firmlinkRoot, notePath))).toEqual({
+            kind: "refused",
+            reason: "note",
+            message: expectedAgentGuardRefusalMessageOracle,
+          });
+          expect(editDecision(firmlinkRoot, join(wikiRoot, notePath))).toEqual({
+            kind: "refused",
+            reason: "note",
+            message: expectedAgentGuardRefusalMessageOracle,
+          });
+        }
+        expect(
+          editDecision(wikiRoot, join(firmlinkRoot, "weekly-log/2026.md")),
+        ).toEqual({
+          kind: "refused",
+          reason: "weekly-log",
+          message: expectedAgentGuardRefusalMessageOracle,
+        });
+      });
+    },
+  );
 
   test("handles remote roots, invalid roots, symlinked wiki/, and unreadable family tables", () => {
     withTempFolder("agent-guard-remote-", (remoteRoot) => {

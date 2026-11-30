@@ -1490,6 +1490,7 @@
     "./agent-guard": {
       "EditDecision": "type",
       "EditRefusalReason": "type",
+      "agentGuardMissingWikiRootMessage": "value",
       "agentGuardRefusalMessage": "value",
       "agentGuardUnreadableRequestMessage": "value",
       "agentHarnessMarkers": "value",

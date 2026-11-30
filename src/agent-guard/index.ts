@@ -24,6 +24,7 @@ import {
   wikiRootRefusal,
 } from "../shared/wiki-walk.ts";
 import {
+  agentGuardMissingWikiRootMessage,
   agentGuardRefusalMessage,
   agentGuardUnreadableRequestMessage,
   agentHarnessMarkers,
@@ -33,6 +34,7 @@ import {
 import type { EditDecision, EditRefusalReason } from "./rules.ts";
 
 export {
+  agentGuardMissingWikiRootMessage,
   agentGuardRefusalMessage,
   agentGuardUnreadableRequestMessage,
   agentHarnessMarkers,
@@ -44,6 +46,7 @@ const notesFolderName = ownedFolders[0];
 const maxSymlinkHops = 40;
 const caseInsensitiveFilesystem =
   process.platform === "darwin" || process.platform === "win32";
+const normalizationInsensitiveFilesystem = process.platform === "darwin";
 const segmentSeparator = process.platform === "win32" ? /[\\/]+/ : /\/+/;
 
 type GuardedRoots = {
@@ -57,7 +60,10 @@ type ResolvedTarget =
   | { readonly kind: "link" };
 
 function normalizeForComparison(pathText: string): string {
-  return caseInsensitiveFilesystem ? pathText.toLowerCase() : pathText;
+  const composed = normalizationInsensitiveFilesystem
+    ? pathText.normalize("NFC")
+    : pathText;
+  return caseInsensitiveFilesystem ? composed.toLowerCase() : composed;
 }
 
 function isInsideFolder(candidate: string, folder: string): boolean {
@@ -177,6 +183,24 @@ function resolveRealPath(pathText: string): string | null {
   }
 }
 
+function stepInto(
+  state: WalkState,
+  next: string,
+  roots: GuardedRoots,
+): "link" | "continue" {
+  const entry = lstatForWalk(next);
+  if (entry.kind === "error") return "link";
+  if (entry.kind === "missing") {
+    state.current = next;
+    return "continue";
+  }
+  if (entry.isSymbolicLink) return expandSymlink(state, next, roots);
+  const realNext = resolveRealPath(next);
+  if (realNext === null) return "link";
+  state.current = realNext;
+  return "continue";
+}
+
 function resolveTarget(
   targetPath: string,
   roots: GuardedRoots,
@@ -194,18 +218,7 @@ function resolveTarget(
       state.current = dirname(state.current);
       continue;
     }
-    const next = join(state.current, segment);
-    const entry = lstatForWalk(next);
-    if (entry.kind === "error") return { kind: "link" };
-    if (entry.kind === "missing") {
-      state.current = next;
-      continue;
-    }
-    if (!entry.isSymbolicLink) {
-      state.current = next;
-      continue;
-    }
-    if (expandSymlink(state, next, roots) === "link") {
+    if (stepInto(state, join(state.current, segment), roots) === "link") {
       return { kind: "link" };
     }
   }

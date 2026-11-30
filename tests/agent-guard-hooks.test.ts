@@ -1,32 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  copyFileSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  agentHarnessMarkers,
-  wikiCommandMarker,
-} from "../src/agent-guard/index.ts";
-import {
   createLocalWiki,
+  expectedAgentGuardMissingWikiRootMessageOracle,
   expectedAgentGuardUnreadableRequestMessageOracle,
   expectFixedRefusalMessage,
   fixtureFamilyTable,
   fixtureNoteContent,
   withTempFolder,
 } from "./support/agent-guard.ts";
-import {
-  git,
-  gitFixture,
-  gitFixtureEnv,
-  gitTimeoutMilliseconds,
-} from "./support/git-fixture.ts";
 import {
   parseJsonRecord,
   readObject,
@@ -49,19 +32,8 @@ const claudeSettingsPath = join(
   root,
   "examples/agent-guard/claude-settings.json",
 );
-const preCommitShellHookPath = join(root, "examples/agent-guard/pre-commit");
-const preCommitHookPath = join(root, "examples/agent-guard/pre-commit.ts");
 
 const recordedClaudeCodeVersion = "2.1.x";
-
-const expectedHarnessMarkersOracle: readonly string[] = [
-  "CLAUDECODE",
-  "CLAUDE_CODE_ENTRYPOINT",
-  "ANTIGRAVITY_AGENT",
-  "CODEX_SANDBOX",
-];
-
-const expectedWikiCommandMarkerOracle = "WIKI_COMMAND_WRITE";
 
 function recordedPreToolUseRequest(
   toolName: string,
@@ -90,25 +62,29 @@ function minimalPreToolUseRequest(toolName: string, filePath: string): string {
   });
 }
 
-function runClaudeHook(
-  wikiRoot: string,
-  stdinPayload: string,
-): {
+type HookRun = {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
-} {
-  const run = Bun.spawnSync(
-    [process.execPath, "run", claudeHookPath, wikiRoot],
-    {
-      cwd: root,
-      stdin: new TextEncoder().encode(stdinPayload),
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
+};
+
+function runHookCommand(
+  command: readonly string[],
+  stdinPayload: string,
+  options: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
+): HookRun {
+  const run = Bun.spawnSync([...command], {
+    cwd: options.cwd ?? root,
+    env: options.env ?? process.env,
+    stdin: new TextEncoder().encode(stdinPayload),
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: commandTimeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
   if (run.exitedDueToTimeout) {
     throw new Error(
       `Claude PreToolUse hook timed out after ${String(commandTimeoutMilliseconds)} ms.`,
@@ -121,59 +97,78 @@ function runClaudeHook(
   };
 }
 
-function runGitCommit(
-  repoRoot: string,
-  message: string,
-  envOverrides: Readonly<Record<string, string>> = {},
-): {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-} {
-  const run = Bun.spawnSync(["git", "commit", "--quiet", "-m", message], {
-    cwd: repoRoot,
-    env: gitFixtureEnv({
-      omit: [...expectedHarnessMarkersOracle, expectedWikiCommandMarkerOracle],
-      omitGitPrefix: true,
-      overrides: envOverrides,
-    }),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: gitTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-  });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `git commit timed out after ${String(gitTimeoutMilliseconds)} ms.`,
-    );
-  }
-  return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
-  };
+function runClaudeHook(
+  wikiRoot: string,
+  stdinPayload: string,
+  env?: Readonly<Record<string, string | undefined>>,
+): HookRun {
+  return runHookCommand(
+    [process.execPath, "run", claudeHookPath, wikiRoot],
+    stdinPayload,
+    env === undefined ? {} : { env },
+  );
 }
 
-function installPreCommitHook(repoRoot: string): void {
-  const coreLinkTarget = join(repoRoot, "node_modules/agent-wiki-core");
-  mkdirSync(dirname(coreLinkTarget), { recursive: true });
-  symlinkSync(root, coreLinkTarget, "dir");
-
-  const installedHook = join(repoRoot, ".git/hooks/pre-commit");
-  copyFileSync(preCommitShellHookPath, installedHook);
-  copyFileSync(preCommitHookPath, join(repoRoot, ".git/hooks/pre-commit.ts"));
-  chmodSync(installedHook, 0o755);
+function shippedSettingsCommand(): string {
+  const settings = parseJsonRecord(
+    readFileSync(claudeSettingsPath, "utf8"),
+    "examples/agent-guard/claude-settings.json",
+  );
+  const hooks = readObject(
+    settings["hooks"],
+    "claude-settings.hooks",
+    (record) => record,
+  );
+  const commands = readRecordArray(
+    hooks["PreToolUse"],
+    "claude-settings.hooks.PreToolUse",
+    (entry, entryPath) => {
+      const [command, ...extraCommands] = readRecordArray(
+        entry["hooks"],
+        `${entryPath}.hooks`,
+        (hook, hookPath) => readString(hook["command"], `${hookPath}.command`),
+      );
+      if (command === undefined || extraCommands.length > 0) {
+        throw new Error(`${entryPath}.hooks must hold exactly one command.`);
+      }
+      return command;
+    },
+  );
+  expect(commands).toHaveLength(1);
+  return commands[0] ?? "";
 }
 
-function setupGuardedGitWiki(repoRoot: string): void {
-  createLocalWiki(repoRoot);
-  installPreCommitHook(repoRoot);
-
-  git(repoRoot, "add", "--", "README.md", "family-table.json");
-  const initialCommit = runGitCommit(repoRoot, "initial");
-  if (initialCommit.exitCode !== 0) {
-    throw new Error(`Initial commit failed: ${initialCommit.stderr}`);
+function installClaudeHook(
+  wikiRoot: string,
+  options: { readonly withPackage: boolean },
+): void {
+  const hookFolder = join(wikiRoot, ".claude/hooks");
+  mkdirSync(hookFolder, { recursive: true });
+  copyFileSync(claudeHookPath, join(hookFolder, "agent-guard.ts"));
+  const packageFolder = join(wikiRoot, "node_modules");
+  mkdirSync(packageFolder, { recursive: true });
+  if (options.withPackage) {
+    symlinkSync(root, join(packageFolder, "agent-wiki-core"), "dir");
   }
+}
+
+function runShippedSettingsCommand(
+  projectDir: string,
+  cwd: string,
+  stdinPayload: string,
+): HookRun {
+  return runHookCommand(
+    ["/bin/sh", "-c", shippedSettingsCommand()],
+    stdinPayload,
+    {
+      cwd,
+      env: {
+        ...process.env,
+        PATH: `${dirname(process.execPath)}:${process.env["PATH"] ?? ""}`,
+        CLAUDE_PROJECT_DIR: projectDir,
+      },
+    },
+  );
 }
 
 describe("Claude Code PreToolUse hook example", () => {
@@ -302,6 +297,133 @@ describe("Claude Code PreToolUse hook example", () => {
     testTimeoutForCommands(3),
   );
 
+  test(
+    "expands a leading ~/ to the home folder and refuses any other leading ~",
+    () => {
+      withTempFolder("agent-guard-claude-home-", (homeFolder) => {
+        const wikiRoot = join(homeFolder, "family-wiki");
+        createLocalWiki(wikiRoot);
+        const env = { ...process.env, HOME: homeFolder };
+
+        for (const tildePath of [
+          "~/family-wiki/wiki/people/ada.md",
+          "~/family-wiki/weekly-log/2026.md",
+        ]) {
+          const refused = runClaudeHook(
+            wikiRoot,
+            minimalPreToolUseRequest("Write", tildePath),
+            env,
+          );
+          expect(refused.exitCode).toBe(2);
+          expectFixedRefusalMessage(refused.stderr.trim());
+        }
+
+        const otherUser = runClaudeHook(
+          wikiRoot,
+          minimalPreToolUseRequest("Write", "~someone/wiki/people/ada.md"),
+          env,
+        );
+        expect(otherUser.exitCode).toBe(2);
+        expect(otherUser.stderr.trim()).toBe(
+          expectedAgentGuardUnreadableRequestMessageOracle,
+        );
+
+        const draft = runClaudeHook(
+          wikiRoot,
+          minimalPreToolUseRequest("Write", "~/family-wiki/drafts/chapter.md"),
+          env,
+        );
+        expect(draft.exitCode).toBe(0);
+        expect(draft.stderr).toBe("");
+      });
+    },
+    testTimeoutForCommands(4),
+  );
+
+  test(
+    "refuses every write when the hook is given no wiki root",
+    () => {
+      withTempFolder("agent-guard-claude-no-root-", (wikiRoot) => {
+        createLocalWiki(wikiRoot);
+        for (const wikiRootArguments of [[], [""]]) {
+          const result = runHookCommand(
+            [process.execPath, "run", claudeHookPath, ...wikiRootArguments],
+            minimalPreToolUseRequest(
+              "Write",
+              join(wikiRoot, "drafts/chapter.md"),
+            ),
+            { cwd: wikiRoot },
+          );
+          expect(result.exitCode).toBe(2);
+          expect(result.stderr.trim()).toBe(
+            expectedAgentGuardMissingWikiRootMessageOracle,
+          );
+        }
+      });
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test(
+    "the shipped settings command guards from a subfolder and a nested wiki-shaped folder, and blocks when the package is missing",
+    () => {
+      withTempFolder("agent-guard-claude-settings-", (wikiRoot) => {
+        createLocalWiki(wikiRoot);
+        installClaudeHook(wikiRoot, { withPackage: true });
+        const nestedWiki = join(wikiRoot, "drafts/nested");
+        writeWikiFiles(nestedWiki, {
+          "family-table.json": fixtureFamilyTable,
+          "wiki/people/other.md": "# Other\n",
+        });
+
+        for (const cwd of [
+          wikiRoot,
+          join(wikiRoot, "wiki/people"),
+          join(wikiRoot, "src"),
+          nestedWiki,
+        ]) {
+          const refused = runShippedSettingsCommand(
+            wikiRoot,
+            cwd,
+            minimalPreToolUseRequest(
+              "Edit",
+              join(wikiRoot, "wiki/people/ada.md"),
+            ),
+          );
+          expect(refused.exitCode).toBe(2);
+          expectFixedRefusalMessage(refused.stderr.trim());
+
+          const allowed = runShippedSettingsCommand(
+            wikiRoot,
+            cwd,
+            minimalPreToolUseRequest(
+              "Write",
+              join(wikiRoot, "drafts/chapter.md"),
+            ),
+          );
+          expect(allowed.exitCode).toBe(0);
+          expect(allowed.stderr).toBe("");
+        }
+      });
+
+      withTempFolder("agent-guard-claude-no-package-", (wikiRoot) => {
+        createLocalWiki(wikiRoot);
+        installClaudeHook(wikiRoot, { withPackage: false });
+        const result = runShippedSettingsCommand(
+          wikiRoot,
+          join(wikiRoot, "wiki"),
+          minimalPreToolUseRequest(
+            "Write",
+            join(wikiRoot, "drafts/chapter.md"),
+          ),
+        );
+        expect(result.exitCode).toBe(2);
+        expect(result.stderr).not.toBe("");
+      });
+    },
+    testTimeoutForCommands(9),
+  );
+
   test("example settings register the PreToolUse hook for Write and Edit only", () => {
     const settings = parseJsonRecord(
       readFileSync(claudeSettingsPath, "utf8"),
@@ -326,154 +448,4 @@ describe("Claude Code PreToolUse hook example", () => {
     expect(pattern.test("Read")).toBe(false);
     expect(pattern.test("Bash")).toBe(false);
   });
-});
-
-describe("Git pre-commit hook example", () => {
-  test("exports the expected harness markers and wiki command marker from one owner", () => {
-    expect<readonly string[]>([...agentHarnessMarkers]).toEqual([
-      ...expectedHarnessMarkersOracle,
-    ]);
-    expect(wikiCommandMarker).toBe(expectedWikiCommandMarkerOracle);
-  });
-
-  test(
-    "refuses staged notes and weekly-log changes when any harness marker is set, and passes with no marker, wiki command marker, or non-note changes",
-    () => {
-      const repoRoot = gitFixture("agent-guard-pre-commit-");
-      try {
-        setupGuardedGitWiki(repoRoot);
-
-        writeFileSync(
-          join(repoRoot, "wiki/people/ada.md"),
-          `${fixtureNoteContent}\nAdded line.\n`,
-        );
-        git(repoRoot, "add", "--", "wiki/people/ada.md");
-
-        for (const marker of agentHarnessMarkers) {
-          const refused = runGitCommit(repoRoot, "agent note edit", {
-            [marker]: "1",
-          });
-          expect(refused.exitCode).not.toBe(0);
-          expectFixedRefusalMessage(refused.stderr.trim());
-        }
-
-        const withCommandMarker = runGitCommit(repoRoot, "wiki command edit", {
-          [agentHarnessMarkers[0]]: "1",
-          [wikiCommandMarker]: "1",
-        });
-        expect(withCommandMarker.exitCode).toBe(0);
-
-        writeFileSync(
-          join(repoRoot, "weekly-log/2026.md"),
-          "# 2026\n\n- 2026-11-30 entry\n",
-        );
-        git(repoRoot, "add", "--", "weekly-log/2026.md");
-        const refusedLog = runGitCommit(repoRoot, "agent log edit", {
-          [agentHarnessMarkers[0]]: "1",
-        });
-        expect(refusedLog.exitCode).not.toBe(0);
-        expectFixedRefusalMessage(refusedLog.stderr.trim());
-
-        const ownerCommit = runGitCommit(repoRoot, "owner log edit");
-        expect(ownerCommit.exitCode).toBe(0);
-
-        writeFileSync(join(repoRoot, "README.md"), "# Updated wiki readme\n");
-        git(repoRoot, "add", "--", "README.md");
-        const nonNoteCommit = runGitCommit(repoRoot, "agent readme edit", {
-          [agentHarnessMarkers[0]]: "1",
-        });
-        expect(nonNoteCommit.exitCode).toBe(0);
-      } finally {
-        rmSync(repoRoot, { recursive: true, force: true });
-      }
-    },
-    testTimeoutForCommands(12, gitTimeoutMilliseconds),
-  );
-
-  test(
-    "refuses staged note deletions, renames, wiki removal, wiki symlink replacement, and guarded links",
-    () => {
-      const cases: readonly {
-        readonly name: string;
-        readonly prepare: (repoRoot: string, outsideDir: string) => void;
-      }[] = [
-        {
-          name: "rm last note",
-          prepare: (repoRoot) => {
-            git(repoRoot, "rm", "--", "wiki/people/ada.md");
-          },
-        },
-        {
-          name: "mv last note out of wiki",
-          prepare: (repoRoot) => {
-            mkdirSync(join(repoRoot, "drafts"), { recursive: true });
-            git(repoRoot, "mv", "wiki/people/ada.md", "drafts/ada.md");
-          },
-        },
-        {
-          name: "rm -r wiki keeping family-table.json",
-          prepare: (repoRoot) => {
-            git(repoRoot, "rm", "-r", "--", "wiki");
-          },
-        },
-        {
-          name: "rm -r wiki and family-table.json",
-          prepare: (repoRoot) => {
-            git(repoRoot, "rm", "-r", "--", "wiki", "family-table.json");
-          },
-        },
-        {
-          name: "replace wiki with symlink",
-          prepare: (repoRoot, outsideDir) => {
-            rmSync(join(repoRoot, "wiki"), { recursive: true, force: true });
-            symlinkSync(outsideDir, join(repoRoot, "wiki"), "dir");
-            git(repoRoot, "add", "-A", "--", "wiki");
-          },
-        },
-        {
-          name: "stage symlink inside wiki",
-          prepare: (repoRoot) => {
-            symlinkSync(
-              join(repoRoot, "README.md"),
-              join(repoRoot, "wiki/people/link.txt"),
-            );
-            git(repoRoot, "add", "--", "wiki/people/link.txt");
-          },
-        },
-      ];
-
-      withTempFolder("agent-guard-pre-commit-outside-", (outsideDir) => {
-        for (const testCase of cases) {
-          const repoRoot = gitFixture("agent-guard-pre-commit-edge-");
-          try {
-            writeWikiFiles(repoRoot, {
-              "family-table.json": fixtureFamilyTable,
-              "wiki/people/ada.md": fixtureNoteContent,
-              "README.md": "# Example wiki\n",
-            });
-            installPreCommitHook(repoRoot);
-            git(
-              repoRoot,
-              "add",
-              "--",
-              "family-table.json",
-              "wiki/people/ada.md",
-              "README.md",
-            );
-            expect(runGitCommit(repoRoot, "initial").exitCode).toBe(0);
-
-            testCase.prepare(repoRoot, outsideDir);
-            const result = runGitCommit(repoRoot, testCase.name, {
-              CLAUDECODE: "1",
-            });
-            expect(result.exitCode).not.toBe(0);
-            expectFixedRefusalMessage(result.stderr.trim());
-          } finally {
-            rmSync(repoRoot, { recursive: true, force: true });
-          }
-        }
-      });
-    },
-    testTimeoutForCommands(24, gitTimeoutMilliseconds),
-  );
 });

@@ -28,30 +28,15 @@ function runGit(cwd: string, args: readonly string[]): string {
   return result.stdout.toString();
 }
 
-function hasCommittedWikiFolder(wikiRoot: string): boolean {
-  const result = Bun.spawnSync(["git", "cat-file", "-t", "HEAD:wiki"], {
-    cwd: wikiRoot,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return result.exitCode === 0 && result.stdout.toString().trim() === "tree";
-}
-
-function refusesUnderCommittedLayout(
-  wikiRoot: string,
-  stagedPaths: readonly string[],
-): boolean {
-  if (!hasCommittedWikiFolder(wikiRoot)) {
-    return false;
-  }
-  const headRoot = mkdtempSync(join(tmpdir(), "agent-guard-head-"));
+function refusesUnderRecordedLayout(stagedPaths: readonly string[]): boolean {
+  const layoutRoot = mkdtempSync(join(tmpdir(), "agent-guard-layout-"));
   try {
-    mkdirSync(join(headRoot, "wiki"));
+    mkdirSync(join(layoutRoot, "wiki"));
     return stagedPaths.some(
-      (stagedPath) => editDecision(headRoot, stagedPath).kind === "refused",
+      (stagedPath) => editDecision(layoutRoot, stagedPath).kind === "refused",
     );
   } finally {
-    rmSync(headRoot, { recursive: true, force: true });
+    rmSync(layoutRoot, { recursive: true, force: true });
   }
 }
 
@@ -83,7 +68,7 @@ function main(): void {
     }
   }
 
-  if (staged.length > 0 && refusesUnderCommittedLayout(wikiRoot, staged)) {
+  if (staged.length > 0 && refusesUnderRecordedLayout(staged)) {
     process.stderr.write(`${agentGuardRefusalMessage}\n`);
     process.exit(1);
   }
