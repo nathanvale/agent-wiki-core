@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "source": "chat",
+  "window": {
+    "from": "2026-11-01T00:00:00+11:00",
+    "through": "2026-11-08T00:00:00+11:00"
+  },
+  "records": ["person_ada_example", "person_grace_example"],
+  "items": [
+    {
+      "id": "thread-7/message-0001",
+      "kind": "interaction",
+      "record": "person_ada_example",
+      "locator": "chat:thread-7/message-0001",
+      "occurred": "2026-11-02T09:00:00+11:00",
+      "channel": "direct"
+    },
+    {
+      "id": "thread-9/message-0044",
+      "kind": "interaction",
+      "record": "person_grace_example",
+      "locator": "chat:thread-9/message-0044",
+      "occurred": "2026-11-05T18:30:00.250+11:00",
+      "channel": "group"
+    }
+  ]
+}

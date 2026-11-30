@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
 import { commandTimeoutMilliseconds } from "./test-run.ts";
+import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export type ExportSymbolKind = "type" | "value";
 
@@ -249,32 +250,7 @@ export function buildPublicSurface(repoRoot: string): PublicSurface {
 export const publicSurfaceFile = "public-surface.json";
 
 function writePublicSurface(repoRoot: string): void {
-  const surface = buildPublicSurface(repoRoot);
-  const outputPath = join(repoRoot, publicSurfaceFile);
-  writeFileSync(outputPath, `${JSON.stringify(surface, null, 2)}\n`);
-  const formatCommand = [
-    join(repoRoot, "node_modules/.bin/biome"),
-    "format",
-    "--write",
-    outputPath,
-  ];
-  const formatRun = Bun.spawnSync(formatCommand, {
-    cwd: repoRoot,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-  });
-  if (formatRun.exitedDueToTimeout) {
-    throw new Error(
-      `biome format (${formatCommand.join(" ")}) timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
-  if (formatRun.exitCode !== 0) {
-    throw new Error(
-      `biome format failed (${String(formatRun.exitCode)}): ${formatRun.stderr.toString().trim()}`,
-    );
-  }
+  writeFormattedJson(repoRoot, publicSurfaceFile, buildPublicSurface(repoRoot));
 }
 
 if (import.meta.main) {

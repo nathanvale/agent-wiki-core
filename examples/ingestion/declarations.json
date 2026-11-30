@@ -1,0 +1,12 @@
+{
+  "sources": {
+    "chat": { "channels": ["direct", "group"] },
+    "mail": { "channels": ["inbox"] },
+    "reflection": { "channels": [] }
+  },
+  "kinds": {
+    "interaction": { "text": false },
+    "own-words": { "text": { "maxCharacters": 2000 } }
+  },
+  "families": ["person", "research"]
+}

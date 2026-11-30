@@ -96,15 +96,20 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Shipped content     | `tests/shipped-content.test.ts` |                                                       |
 | Example             | `examples/`                     | route `family example`, `data.entry`                  |
 | Saved view          | `examples/saved-views/`         | files `*.base`                                        |
-| Ingested item |  | type `IngestedItemV1` |
-| Ingestion batch |  | type `BatchV1`, `checkBatch` |
-| Batch contract, Contract version, Contract addition |  | `batchContract`, `{ version, addition }` |
-| Batch finding |  | type `BatchFinding` |
-| Ingestion declarations |  | type `IngestionDeclarations` |
-| Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes` |
+| Ingested item | `src/ingestion/batch/rules.ts` | type `IngestedItemV1` on `./ingestion`; batch field `items`, item field `id`; kinds `too-many-items`, `duplicate-id` |
+| Ingestion batch | `src/ingestion/batch/rules.ts`, `examples/ingestion/` | export entry `./ingestion`, type `BatchV1`, `checkBatch`, `batchV1Schema`; fixtures `examples/ingestion/valid/`, `examples/ingestion/invalid/` |
+| Batch contract, Contract version, Contract addition | `examples/ingestion/batch-v1.schema.json`, `tests/fixtures/ingestion/released-schemas/` | `batchContract`, `{ version, addition }`, `accepts` on a refusal; batch field `version`, kinds `version`, `unknown-key`, `shape` |
+| Batch finding | `src/ingestion/batch/rules.ts` | type `BatchFinding` with `position`, `kind` and `id` |
+| Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
+| Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
+| Source locator |  | item field `locator`, kind `locator-prefix` |
+| Event time |  | item field `occurred`, kinds `instant`, `outside-window` |
+| Covered window |  | batch field `window` with `from` and `through`, kind `window-order` |
+| Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
+| Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes`; batch finding kind `contact-value` |
 | Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |
 | Item subject |  | item fields `record` and `party`, kind `item-subject` |
-| Refers-to span |  | item field `refersTo` |
+| Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
 | Push |  | route `ingestion-batch push` |
 | Push plan |  | route `ingestion-batch plan` |
 | Erasure |  | modes `--erase`, `--resume-erase` on the push route; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |

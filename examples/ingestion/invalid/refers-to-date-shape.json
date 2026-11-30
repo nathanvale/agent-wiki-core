@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "source": "reflection",
+  "window": {
+    "from": "2026-11-07T00:00:00+11:00",
+    "through": "2026-11-08T00:00:00+11:00"
+  },
+  "records": ["person_ada_example"],
+  "items": [
+    {
+      "id": "reflection-b2",
+      "kind": "own-words",
+      "record": "person_ada_example",
+      "locator": "reflection:reflection-b2",
+      "occurred": "2026-11-07T20:15:00+11:00",
+      "text": "The picnic by the river.",
+      "refersTo": { "from": "2026-7-4", "through": "2026-07-11" }
+    }
+  ]
+}

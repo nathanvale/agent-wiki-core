@@ -1540,6 +1540,14 @@
       "checkNote": "value",
       "readFamilyTable": "value"
     },
+    "./ingestion": {
+      "BatchFinding": "type",
+      "BatchV1": "type",
+      "IngestedItemV1": "type",
+      "IngestionDeclarations": "type",
+      "batchContract": "value",
+      "checkBatch": "value"
+    },
     "./note-name": {
       "expectedNotePath": "value",
       "firstHeading": "value",
