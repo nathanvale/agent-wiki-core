@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "source": "Mail",
+  "window": {
+    "from": "2026-11-01T00:00:00Z",
+    "through": "2026-11-02T00:00:00Z"
+  },
+  "records": ["person_ada_example"],
+  "items": [
+    {
+      "id": "inbox/message-1",
+      "kind": "Own Words",
+      "record": "person_ada_example",
+      "locator": "mail:inbox message 1",
+      "occurred": "2026-11-01T09:00:00Z",
+      "channel": "in:box"
+    }
+  ]
+}

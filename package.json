@@ -8,6 +8,7 @@
     "./commands": "./src/commands/mount.ts",
     "./consumer-guard": "./src/consumer-guard/index.ts",
     "./family": "./src/commands/family.ts",
+    "./ingestion": "./src/commands/ingestion.ts",
     "./note-name": "./src/commands/note-name.ts",
     "./notes": "./src/commands/notes.ts"
   },
@@ -17,7 +18,7 @@
     "check": "bun run check:bundles && bun run lint && bun run format:check && bun run typecheck && bun run test && bun run --silent quality:fallow",
     "build:bundles": "bun scripts/build-bundles.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
-    "regenerate": "bun run build:bundles",
+    "regenerate": "bun run build:bundles && bun scripts/generate-batch-json-schema.ts",
     "surface:record": "bun scripts/record-public-surface.ts",
     "check:changesets": "bun run --bun changeset status --since origin/main && bun scripts/check-gated-paths.ts",
     "check:recorded-health-sizes": "bun scripts/check-recorded-health-sizes.ts",
@@ -32,7 +33,8 @@
   },
   "dependencies": {
     "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#64e0faa68197d701c36444dc10335408684e6514",
-    "rumdl": "0.3.5"
+    "rumdl": "0.3.5",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
@@ -46,7 +48,8 @@
     "@eslint/js": "10.0.1",
     "typescript-eslint": "8.73.0",
     "fallow-type-aware": "3.43.2",
-    "agent-gates": "github:nathanvale/agent-gates#bdf422887766d6b277ddf81c76074236c22ca8c4"
+    "agent-gates": "github:nathanvale/agent-gates#bdf422887766d6b277ddf81c76074236c22ca8c4",
+    "ajv": "8.20.0"
   },
   "overrides": {
     "@typescript/old@npm:typescript@^6": "npm:typescript@6.0.2"

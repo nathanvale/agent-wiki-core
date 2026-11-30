@@ -230,6 +230,15 @@ const typeKeyAllowedExampleFiles: ReadonlySet<string> = new Set([
   "agent-guard/claude-settings.json",
 ]);
 
+const typeKeyAllowedExampleFolder = "ingestion/";
+
+function allowsTypeKey(relativeFile: string): boolean {
+  return (
+    typeKeyAllowedExampleFiles.has(relativeFile) ||
+    relativeFile.startsWith(typeKeyAllowedExampleFolder)
+  );
+}
+
 function removedFieldFindingsFor(relativeFile: string, text: string): string[] {
   const findings: string[] = [];
   if (text.includes("research_type")) {
@@ -239,8 +248,7 @@ function removedFieldFindingsFor(relativeFile: string, text: string): string[] {
     findings.push(`${relativeFile}: contains contact_sources`);
   }
   if (
-    (!typeKeyAllowedExampleFiles.has(relativeFile) &&
-      text.includes('"type":')) ||
+    (!allowsTypeKey(relativeFile) && text.includes('"type":')) ||
     text.includes("note.type")
   ) {
     findings.push(`${relativeFile}: contains removed type field`);
@@ -299,6 +307,30 @@ describe("shipped Obsidian settings", () => {
       Object.keys(expected).sort(compareCodeUnits),
     );
     expect(rawTypes).toEqual(expected);
+  });
+
+  test("the ingestion examples folder skips only the type key rule", () => {
+    expect(
+      removedFieldFindingsFor(
+        "ingestion/batch-v1.schema.json",
+        '{ "type": "object", "note": "note.type", "x": "research_type" }',
+      ),
+    ).toEqual([
+      "ingestion/batch-v1.schema.json: contains research_type",
+      "ingestion/batch-v1.schema.json: contains removed type field",
+    ]);
+    expect(
+      removedFieldFindingsFor(
+        "ingestion/batch-v1.schema.json",
+        '{ "type": "object" }',
+      ),
+    ).toEqual([]);
+    expect(
+      removedFieldFindingsFor(
+        "saved-views/research.base.json",
+        '{ "type": "object" }',
+      ),
+    ).toEqual(["saved-views/research.base.json: contains removed type field"]);
   });
 
   test("no file under examples/ names removed header fields", () => {
