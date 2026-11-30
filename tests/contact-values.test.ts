@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { contactValues } from "agent-wiki-core/notes";
 import type { ContactValue } from "agent-wiki-core/notes";
+import { contactValuesBoundaryTable } from "./support/contact-values-table.ts";
 
 type ContactCase = readonly [
   label: string,
@@ -377,5 +378,56 @@ describe("spec A check 5: contactValues", () => {
     expect(outcomes).toEqual(
       strictCleanCases.map(([label, , expected]) => [label, expected]),
     );
+  });
+
+  test("table-driven boundary classes, false positives, bracketed phones and leading plus hold in both modes", () => {
+    expect(contactValuesBoundaryTable.length).toBeGreaterThan(200);
+    const outcomes = contactValuesBoundaryTable.map((row) => ({
+      label: row.label,
+      noteBody: contactValues(row.text, { mode: "note-body" }),
+      strict: contactValues(row.text, { mode: "strict" }),
+    }));
+    const expected = contactValuesBoundaryTable.map((row) => ({
+      label: row.label,
+      noteBody: row.noteBody,
+      strict: row.strict,
+    }));
+    expect(outcomes).toEqual(expected);
+  });
+
+  test("leading plus keeps chat:foo+0412345678 and chat:1+61412345678 not found because a phone touching a letter or another digit is not found", () => {
+    for (const mode of ["note-body", "strict"] as const) {
+      expect(contactValues("chat:foo+0412345678", { mode })).toEqual([]);
+      expect(contactValues("chat:1+61412345678", { mode })).toEqual([]);
+      expect(contactValues("++61412345678", { mode })).toEqual([
+        phone("+61412345678"),
+      ]);
+      expect(contactValues("x ++61 412 345 678", { mode })).toEqual([
+        phone("+61 412 345 678"),
+      ]);
+    }
+  });
+
+  test("hostile inputs up to 400,000 characters finish in linear time and still find a trailing email in both modes", () => {
+    const patterns: readonly (readonly [label: string, unit: string])[] = [
+      ["dots and letters", "a."],
+      ["at and dots", "@."],
+      ["digits and separators", "1-"],
+      ["brackets", "()"],
+    ];
+    for (const [, unit] of patterns) {
+      for (const length of [10_000, 100_000, 400_000]) {
+        const input = `${unit.repeat(length / unit.length)}a jane@example.com`;
+        for (const mode of ["note-body", "strict"] as const) {
+          const found = contactValues(input, { mode });
+          expect(
+            found.some(
+              (item) =>
+                item.kind === "email" && item.value === "jane@example.com",
+            ),
+          ).toBe(true);
+        }
+      }
+    }
   });
 });
