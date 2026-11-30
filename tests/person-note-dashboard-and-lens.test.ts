@@ -15,6 +15,7 @@ import {
   personNoteWikiRoot,
   readPersonNote,
   recalledIdeasInDraft,
+  sampleArchetypeNames,
 } from "./support/person-note.ts";
 
 const expectedLensWordingOracle =
@@ -151,11 +152,7 @@ describe("person-note lens table and People dashboard", () => {
       colleague: ["work"],
     });
     expect(Object.keys(archetypeTable.archetypes)).toEqual([
-      "friend",
-      "partner",
-      "parent",
-      "care",
-      "work",
+      ...sampleArchetypeNames,
     ]);
     let lensCount = 0;
     for (const entry of Object.values(archetypeTable.archetypes)) {
@@ -165,7 +162,7 @@ describe("person-note lens table and People dashboard", () => {
         expect(entry.lens.author.trim().length).toBeGreaterThan(0);
       }
     }
-    expect(lensCount).toBe(5);
+    expect(lensCount).toBe(sampleArchetypeNames.length);
 
     const partnerText = readPersonNote(personNoteFiles.partner);
     expect(recalledIdeasInDraft(partnerText)).toHaveLength(3);

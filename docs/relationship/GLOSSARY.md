@@ -387,8 +387,8 @@ _Avoid_: data map, privacy table, permissions
 ### Person notes and the People dashboard
 
 **Person family fields**:
-The consumer's family fields that every person note shares, in one fixed order
-after the base fields and contact sources.
+The consumer's family fields that every person note shares, wherever they fall
+in the note's fixed header field order.
 _Avoid_: person metadata, person properties
 
 **Relationship field**:

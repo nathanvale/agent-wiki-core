@@ -1,10 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { stopProcess } from "../scripts/test-run.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
 
 const evalScriptPath = join(root, "scripts/eval-person-note.ts");
+const shortHarnessTimeoutMilliseconds = 400;
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return Reflect.get(Object(error), "code") === "EPERM";
+  }
+}
 
 function runEvalScript(extraEnv: Readonly<Record<string, string | undefined>>) {
   const env: Record<string, string> = {};
@@ -119,5 +130,41 @@ describe("eval:person-note harness", () => {
     expect(run.exitedDueToTimeout).toBe(false);
     expect(run.exitCode).toBe(1);
     expect(run.stdout.toString()).toContain("Mean: 5.67/14");
+  });
+
+  test("reaps a grandchild process group when WIKI_EVAL_MODEL_COMMAND times out", () => {
+    const folder = testFolder("eval-person-note-timeout-");
+    const pidPath = join(folder, "grandchild.pid");
+    const scriptPath = join(folder, "hanging-model.sh");
+    writeFileSync(
+      scriptPath,
+      [
+        "#!/bin/sh",
+        "/bin/sleep 60 &",
+        `echo "$!" > ${JSON.stringify(pidPath)}`,
+        "wait",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    chmodSync(scriptPath, 0o755);
+
+    const run = runEvalScript({
+      WIKI_EVAL_MODEL_COMMAND: `/bin/sh ${JSON.stringify(scriptPath)}`,
+      WIKI_EVAL_MODEL_TIMEOUT_MS: String(shortHarnessTimeoutMilliseconds),
+    });
+
+    const grandchildPid = Number(readFileSync(pidPath, "utf8").trim());
+    expect(Number.isSafeInteger(grandchildPid)).toBe(true);
+    expect(grandchildPid).toBeGreaterThan(0);
+
+    try {
+      expect(run.exitedDueToTimeout).toBe(false);
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr.toString()).toContain("timed out");
+      expect(isProcessAlive(grandchildPid)).toBe(false);
+    } finally {
+      stopProcess(grandchildPid, false, "SIGKILL");
+    }
   });
 });

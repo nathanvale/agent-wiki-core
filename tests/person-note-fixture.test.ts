@@ -6,18 +6,25 @@ import { readString, readStringArray } from "./support/json.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import {
   composedArchetypesFor,
+  effectiveChapterLengthFor,
+  expectedApprovedChapterKeys,
+  expectedVolumeYears,
   extractH2Section,
   frontMatterKeyOrder,
   loadArchetypeTable,
   noteBody,
   parseCalloutBlocks,
   parseFrontMatterRecord,
+  parseStrictChapterTitle,
+  parseStrictDraftTitle,
   personNoteFiles,
   personNoteWikiRoot,
   readPersonNote,
+  sampleArchetypeNames,
+  shortMonthNames,
   turnOrderCuesFor,
 } from "./support/person-note.ts";
-import type { CalloutBlock } from "./support/person-note.ts";
+import type { CalloutBlock, ChapterLength } from "./support/person-note.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { fingerprint } from "./support/wiki.ts";
 
@@ -54,13 +61,7 @@ const expectedParentOrderOracle: readonly string[] = [
   ...expectedBaseOrderOracle.slice(10),
 ];
 
-const expectedArchetypeNamesOracle = new Set<string>([
-  "friend",
-  "partner",
-  "parent",
-  "care",
-  "work",
-]);
+const sampleArchetypeNameSet = new Set<string>(sampleArchetypeNames);
 
 const expectedMomentTitlesOracle = new Set<string>([
   "A quiet, steady quarter",
@@ -72,25 +73,39 @@ const expectedMomentTitlesOracle = new Set<string>([
   "Cooking through the November storm",
   "Keeping Friday nights quiet",
   "A quiet, steady month",
+  "Winter baking on Willow Street",
+  "Midwinter coastal walk",
+  "Clearing the study shelves",
+  "Hosting Sunday soup night",
+  "Easter weekend by the river",
+  "Late summer market mornings",
+  "Planning the autumn garden",
+  "Starting the year at the cove",
   "Settling into Willow Street",
+  "Moving in together on Willow Street",
+  "First summer along the river",
   "Finding an easy Thursday routine",
   "Setting up the veranda bench",
   "Starting weekly physiotherapy",
+  "Pruning the lemon tree",
+  "Winter roast at Cedar Cottage",
+  "Sorting old family albums",
+  "Autumn market morning",
+  "Easter lunch on the porch",
+  "Planting bulbs along the path",
+  "Quiet afternoons in the shade",
+  "Moving to monthly check-ins",
   "A steady year at Cedar Cottage",
+  "Regular Sunday lunches at Linden Hill",
 ]);
 
 const nextTimePattern = /^\d{4}-\d{2}-\d{2} · .+$/;
-const myNoteLinePattern =
-  /^- \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}: .+$/;
+const myNoteLinePattern = new RegExp(
+  `^- \\d{1,2} (?:${shortMonthNames.join("|")}) \\d{4}: .+$`,
+);
 const emailPattern = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 const phonePattern =
   /\b(?:\+\d{1,3}[\s-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s-]\d{3,4}[\s-]\d{3,4}\b/;
-const monthlyTitlePattern =
-  /^(\d{4}-\d{2}) (?:January|February|March|April|May|June|July|August|September|October|November|December) · (.+)$/;
-const quarterlyTitlePattern =
-  /^(\d{4}-(?:01|04|07|10)) Q[1-4] (?:Jan to Mar|Apr to Jun|Jul to Sep|Oct to Dec) · (.+)$/;
-const draftTitlePattern =
-  /^(\d{4}-\d{2}) (?:(?:January|February|March|April|May|June|July|August|September|October|November|December)|Q[1-4] (?:Jan to Mar|Apr to Jun|Jul to Sep|Oct to Dec)) · draft, closes \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/;
 const volumeTitlePattern = /^(\d{4}) · volume, \d+ chapters · (.+)$/;
 
 function copyFixtureWiki(prefix: string): string {
@@ -99,22 +114,29 @@ function copyFixtureWiki(prefix: string): string {
   return folder;
 }
 
-function assertDraftBlock(draft: CalloutBlock | undefined): void {
+function assertDraftBlock(
+  draft: CalloutBlock | undefined,
+  chapterLength: ChapterLength,
+): string {
   expect(draft?.kind).toBe("example");
   expect(draft?.foldable).toBe(true);
-  const draftMatch = draftTitlePattern.exec(draft?.title ?? "");
-  expect(draftMatch).not.toBeNull();
-  expect(draft?.blockId).toBe(`^c-${draftMatch?.[1] ?? ""}`);
+  const draftKey = parseStrictDraftTitle(draft?.title ?? "", chapterLength);
+  expect(draftKey).not.toBeNull();
+  expect(draft?.blockId).toBe(`^c-${draftKey ?? ""}`);
   expect(draft?.bodyLines[0]).toContain("so far");
   expect(draft?.bodyLines[0]).toContain("not yet approved");
   const suggestedMatch = /^Suggested moment: (.+)$/.exec(
     draft?.bodyLines[1] ?? "",
   );
   expect(expectedMomentTitlesOracle.has(suggestedMatch?.[1] ?? "")).toBe(true);
+  return draftKey ?? "";
 }
 
 function assertApprovedChaptersAndVolumes(
   remaining: readonly CalloutBlock[],
+  chapterLength: ChapterLength,
+  draftKey: string,
+  created: string,
 ): void {
   const chapters = remaining.filter((block) =>
     block.blockId?.startsWith("^c-"),
@@ -129,15 +151,17 @@ function assertApprovedChaptersAndVolumes(
   const chapterKeys = chapters.map((chapter) => {
     expect(chapter.kind).toBe("success");
     expect(chapter.foldable).toBe(true);
-    const matched =
-      quarterlyTitlePattern.exec(chapter.title) ??
-      monthlyTitlePattern.exec(chapter.title);
-    expect(matched).not.toBeNull();
-    expect(chapter.blockId).toBe(`^c-${matched?.[1] ?? ""}`);
-    expect(expectedMomentTitlesOracle.has(matched?.[2] ?? "")).toBe(true);
-    return matched?.[1] ?? "";
+    const parsed = parseStrictChapterTitle(chapter.title, chapterLength);
+    expect(parsed).not.toBeNull();
+    expect(chapter.blockId).toBe(`^c-${parsed?.key ?? ""}`);
+    expect(expectedMomentTitlesOracle.has(parsed?.momentTitle ?? "")).toBe(
+      true,
+    );
+    return parsed?.key ?? "";
   });
-  expect(chapterKeys).toEqual([...chapterKeys].sort().reverse());
+  expect(chapterKeys).toEqual(
+    expectedApprovedChapterKeys(draftKey, chapterLength),
+  );
 
   const volumeYears = volumes.map((volume) => {
     expect(volume.kind).toBe("success");
@@ -148,7 +172,7 @@ function assertApprovedChaptersAndVolumes(
     expect(expectedMomentTitlesOracle.has(matched?.[2] ?? "")).toBe(true);
     return matched?.[1] ?? "";
   });
-  expect(volumeYears).toEqual([...volumeYears].sort().reverse());
+  expect(volumeYears).toEqual(expectedVolumeYears(created, draftKey));
 }
 
 function assertBriefLinksResolve(blocks: readonly CalloutBlock[]): void {
@@ -240,7 +264,7 @@ describe("person-note fixture wiki", () => {
       const tags = readStringArray(frontMatter["tags"], `${relativePath}.tags`);
       expect(tags).toHaveLength(2);
       for (const tag of tags) {
-        expect(expectedArchetypeNamesOracle.has(tag)).toBe(false);
+        expect(sampleArchetypeNameSet.has(tag)).toBe(false);
       }
 
       const myNotes = extractH2Section(text, "My notes");
@@ -297,10 +321,66 @@ describe("person-note fixture wiki", () => {
         cursor += 1;
       }
 
-      assertDraftBlock(blocks[cursor]);
-      assertApprovedChaptersAndVolumes(blocks.slice(cursor + 1));
+      const chapterLength = effectiveChapterLengthFor(
+        frontMatter,
+        archetypes,
+        archetypeTable,
+      );
+      const created = readString(
+        frontMatter["created"],
+        `${relativePath}.created`,
+      );
+      const draftKey = assertDraftBlock(blocks[cursor], chapterLength);
+      assertApprovedChaptersAndVolumes(
+        blocks.slice(cursor + 1),
+        chapterLength,
+        draftKey,
+        created,
+      );
       assertBriefLinksResolve(blocks);
     }
+
+    expect(
+      parseStrictChapterTitle(
+        "2026-07 Q2 Jan to Mar · Rain on the ridge",
+        "quarterly",
+      ),
+    ).toBeNull();
+    expect(
+      parseStrictChapterTitle(
+        "2026-03 November · A quiet, steady month",
+        "monthly",
+      ),
+    ).toBeNull();
+    expect(
+      parseStrictDraftTitle(
+        "2026-10 Q4 Oct to Dec · draft, closes 1 Dec",
+        "quarterly",
+      ),
+    ).toBeNull();
+    expect(
+      parseStrictDraftTitle(
+        "2026-11 November · draft, closes 1 Jan",
+        "monthly",
+      ),
+    ).toBeNull();
+
+    const adaWithMissingChapter = readPersonNote(personNoteFiles.ada).replace(
+      /\n> \[!success\]- 2026-04[\s\S]*?\n\^c-2026-04\n/,
+      "\n",
+    );
+    expect(adaWithMissingChapter).not.toBe(readPersonNote(personNoteFiles.ada));
+    const brokenBlocks = parseCalloutBlocks(
+      extractH2Section(adaWithMissingChapter, "Relationship"),
+    );
+    expect(() =>
+      assertApprovedChaptersAndVolumes(
+        brokenBlocks.slice(4),
+        "quarterly",
+        "2026-10",
+        "2024-01-14",
+      ),
+    ).toThrow("2026-04");
   });
 
   test("check 6: The story so far cues follow Next first, Open loop last, archetype turn order", () => {

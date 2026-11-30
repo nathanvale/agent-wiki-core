@@ -14,8 +14,8 @@
       "cues": ["Ask about", "Watch for"],
       "sections": [],
       "lens": {
-        "book": "The Quiet Table",
-        "author": "Maren Lindholm"
+        "book": "Porchlight Notes on Old Friendships",
+        "author": "Bramwell Fenwick"
       }
     },
     "partner": {
@@ -24,8 +24,8 @@
       "cues": ["Protect", "Appreciate"],
       "sections": ["Rituals"],
       "lens": {
-        "book": "Two Lanterns",
-        "author": "Tomasz Zielinski",
+        "book": "Two Kettles on a Rainy Sill",
+        "author": "Soraia Veldman",
         "grounding": "ask what they would do again"
       }
     },
@@ -35,8 +35,8 @@
       "cues": ["Ask about", "Check in on"],
       "sections": [],
       "lens": {
-        "book": "Long Echoes",
-        "author": "Hana Takahashi"
+        "book": "Orchard Letters for Grown Children",
+        "author": "Orin Marwick"
       }
     },
     "care": {
@@ -45,8 +45,8 @@
       "cues": ["Care focus", "Follow up"],
       "sections": ["Care"],
       "lens": {
-        "book": "Steady Hands",
-        "author": "Darius Mensah",
+        "book": "Quiet Checklists for Gentle Care",
+        "author": "Tamsin Oakhurst",
         "grounding": "confirm every health detail before recording it"
       }
     },
@@ -56,8 +56,8 @@
       "cues": ["Align on", "Unblock"],
       "sections": [],
       "lens": {
-        "book": "Clear Benchmarks",
-        "author": "Priya Natarajan"
+        "book": "Lanterns Across the Drafting Table",
+        "author": "Kieran Aldermere"
       }
     }
   }

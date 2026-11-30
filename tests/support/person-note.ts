@@ -16,6 +16,46 @@ export const personNoteFiles = {
   parent: "wiki/people/clara-holloway.md",
 } as const;
 
+export const sampleArchetypeNames: readonly string[] = [
+  "friend",
+  "partner",
+  "parent",
+  "care",
+  "work",
+];
+
+export const shortMonthNames = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const fullMonthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+export type ChapterLength = "monthly" | "quarterly";
+
 export type CalloutBlock = {
   readonly kind: string;
   readonly foldable: boolean;
@@ -289,4 +329,107 @@ export function collectYamlStringsAndKeys(
       collectYamlStringsAndKeys(nested, bucket);
     }
   }
+}
+
+function parseChapterKey(
+  key: string,
+): { readonly year: number; readonly month: number } | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(key);
+  if (match === null) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return null;
+  return { year, month };
+}
+
+function expectedChapterLabel(
+  key: string,
+  chapterLength: ChapterLength,
+): string | null {
+  const parsed = parseChapterKey(key);
+  if (parsed === null) return null;
+  if (chapterLength === "monthly") {
+    return `${key} ${fullMonthNames[parsed.month - 1] ?? ""}`;
+  }
+  if ((parsed.month - 1) % 3 !== 0) return null;
+  const quarter = (parsed.month - 1) / 3 + 1;
+  const startShort = shortMonthNames[parsed.month - 1] ?? "";
+  const endShort = shortMonthNames[parsed.month + 1] ?? "";
+  return `${key} Q${String(quarter)} ${startShort} to ${endShort}`;
+}
+
+function expectedDraftTitle(
+  key: string,
+  chapterLength: ChapterLength,
+): string | null {
+  const parsed = parseChapterKey(key);
+  const label = expectedChapterLabel(key, chapterLength);
+  if (parsed === null || label === null) return null;
+  const nextMonth =
+    chapterLength === "monthly"
+      ? (parsed.month % 12) + 1
+      : ((parsed.month + 2) % 12) + 1;
+  return `${label} · draft, closes 1 ${shortMonthNames[nextMonth - 1] ?? ""}`;
+}
+
+export function parseStrictChapterTitle(
+  title: string,
+  chapterLength: ChapterLength,
+): { readonly key: string; readonly momentTitle: string } | null {
+  const match = /^(\d{4}-\d{2}) .+ · (.+)$/.exec(title);
+  if (match?.[1] === undefined || match[2] === undefined) return null;
+  const label = expectedChapterLabel(match[1], chapterLength);
+  if (label === null || title !== `${label} · ${match[2]}`) return null;
+  return { key: match[1], momentTitle: match[2] };
+}
+
+export function parseStrictDraftTitle(
+  title: string,
+  chapterLength: ChapterLength,
+): string | null {
+  const match = /^(\d{4}-\d{2}) /.exec(title);
+  if (match?.[1] === undefined) return null;
+  const expected = expectedDraftTitle(match[1], chapterLength);
+  if (expected === null || title !== expected) return null;
+  return match[1];
+}
+
+export function effectiveChapterLengthFor(
+  frontMatter: Record<string, unknown>,
+  archetypes: readonly string[],
+  archetypeTable: ArchetypeTable,
+): ChapterLength {
+  const override = frontMatter["chapter_length"];
+  if (override === "monthly" || override === "quarterly") return override;
+  const hasMonthly = archetypes.some(
+    (name) => archetypeTable.archetypes[name]?.chapterLength === "monthly",
+  );
+  return hasMonthly ? "monthly" : "quarterly";
+}
+
+export function expectedApprovedChapterKeys(
+  draftKey: string,
+  chapterLength: ChapterLength,
+): string[] {
+  const parsed = parseChapterKey(draftKey);
+  if (parsed === null) return [];
+  const step = chapterLength === "monthly" ? 1 : 3;
+  const keys: string[] = [];
+  for (let month = parsed.month - step; month >= 1; month -= step) {
+    keys.push(`${String(parsed.year)}-${String(month).padStart(2, "0")}`);
+  }
+  return keys;
+}
+
+export function expectedVolumeYears(
+  created: string,
+  draftKey: string,
+): string[] {
+  const createdYear = Number(created.slice(0, 4));
+  const draftYear = Number(draftKey.slice(0, 4));
+  const years: string[] = [];
+  for (let year = draftYear - 1; year >= createdYear; year -= 1) {
+    years.push(String(year));
+  }
+  return years;
 }

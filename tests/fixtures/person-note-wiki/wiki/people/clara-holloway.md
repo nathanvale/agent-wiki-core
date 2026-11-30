@@ -1,6 +1,6 @@
 ---
 family: person
-summary: "My mum; we switched to monthly check-ins this autumn to coordinate her physiotherapy and keep Sunday lunches relaxed."
+summary: "My mum; we use monthly check-ins this year to coordinate her physiotherapy and keep Sunday lunches relaxed."
 created: "2024-01-05"
 updated: "2026-11-30"
 status: active
@@ -69,10 +69,74 @@ last_on_record: "2026-11-27"
 > [!success]- 2026-09 September · Starting weekly physiotherapy
 > 1 to 30 Sep 2026 · 7 written exchanges, 3 phone calls, 1 reflection · approved by owner on 3 Oct 2026.
 >
-> - Observed: After she confirmed her weekly knee physiotherapy plan, I added the care archetype and switched to monthly chapters so nothing slips between visits.
+> - Observed: After she confirmed her weekly knee physiotherapy plan, I added the care archetype so nothing slips between visits.
 > - Owner's word: I want every care detail recorded only after she confirms it directly.
 
 ^c-2026-09
+
+> [!success]- 2026-08 August · Pruning the lemon tree
+> 1 to 31 Aug 2026 · 6 written exchanges, 3 phone calls, 2 in-person visits · approved by owner on 2 Sep 2026.
+>
+> - Observed: I spent a Saturday morning pruning the backyard lemon tree and we had toasted scones and Earl Grey afterwards.
+> - Owner's word: She loves showing me which cuttings took root over winter.
+
+^c-2026-08
+
+> [!success]- 2026-07 July · Winter roast at Cedar Cottage
+> 1 to 31 Jul 2026 · 5 written exchanges, 3 phone calls, 2 in-person visits · approved by owner on 3 Aug 2026.
+>
+> - Observed: My sister and I cooked a Sunday roast at Cedar Cottage and cleared the front gutter before the rain set in.
+> - Pattern: Sharing small house jobs with my sister keeps Sunday visits relaxed for Mum.
+
+^c-2026-07
+
+> [!success]- 2026-06 June · Sorting old family albums
+> 1 to 30 Jun 2026 · 6 written exchanges, 2 phone calls, 2 in-person visits · approved by owner on 2 Jul 2026.
+>
+> - Observed: We sat at the kitchen table labelling two albums of coastal holiday photos from the nineties.
+> - Owner's word: Hearing her tell the stories behind each photograph was the highlight of the month.
+
+^c-2026-06
+
+> [!success]- 2026-05 May · Autumn market morning
+> 1 to 31 May 2026 · 7 written exchanges, 3 phone calls, 2 in-person visits · approved by owner on 2 Jun 2026.
+>
+> - Observed: We drove to the Linden Hill autumn market for quince paste and stopped at the bakery on the way home.
+> - Pattern: Morning outings work better than late afternoon visits for her energy.
+
+^c-2026-05
+
+> [!success]- 2026-04 April · Easter lunch on the porch
+> 1 to 30 Apr 2026 · 8 written exchanges, 3 phone calls, 2 in-person visits · approved by owner on 3 May 2026.
+>
+> - Observed: The whole family gathered on the Cedar Cottage porch for Easter lunch and a walk down the lane.
+> - Owner's word: Having everyone bring one dish meant she could sit and enjoy the afternoon.
+
+^c-2026-04
+
+> [!success]- 2026-03 March · Planting bulbs along the path
+> 1 to 31 Mar 2026 · 6 written exchanges, 2 phone calls, 2 in-person visits · approved by owner on 2 Apr 2026.
+>
+> - Observed: We planted daffodil and jonquil bulbs along the front brick path and shared lunch under the veranda.
+> - Owner's word: Short garden projects give us an easy reason to spend a morning together.
+
+^c-2026-03
+
+> [!success]- 2026-02 February · Quiet afternoons in the shade
+> 1 to 28 Feb 2026 · 5 written exchanges, 3 phone calls, 1 in-person visit · approved by owner on 2 Mar 2026.
+>
+> - Observed: During the warm spell we kept visits short and cool inside with iced tea and crossword puzzles.
+> - Pattern: Checking in midweek by phone bridges quieter weeks between visits.
+
+^c-2026-02
+
+> [!success]- 2026-01 January · Moving to monthly check-ins
+> 1 to 31 Jan 2026 · 7 written exchanges, 3 phone calls, 2 in-person visits · approved by owner on 2 Feb 2026.
+>
+> - Observed: We switched to monthly chapters at the start of the year and mapped out regular Sunday lunches for the season.
+> - Owner's word: Keeping a monthly rhythm makes it easier to follow up on small promises.
+
+^c-2026-01
 
 > [!success]- 2025 · volume, 4 chapters · A steady year at Cedar Cottage
 > 1 Jan to 31 Dec 2025 · 4 approved chapters folded on 1 Jan 2026.
@@ -81,6 +145,14 @@ last_on_record: "2026-11-27"
 > - Pattern: Monthly in-person lunches worked better than long phone calls for staying close.
 
 ^v-2025
+
+> [!success]- 2024 · volume, 4 chapters · Regular Sunday lunches at Linden Hill
+> 5 Jan to 31 Dec 2024 · 4 approved chapters folded on 1 Jan 2025.
+>
+> - Observed: We settled into monthly Sunday lunches at Cedar Cottage and helped her set up the raised vegetable beds in autumn.
+> - Owner's word: Keeping visits unhurried with a pot of weak Earl Grey set the tone for the whole year.
+
+^v-2024
 
 ## My notes
 

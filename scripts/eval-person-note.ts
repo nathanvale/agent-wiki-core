@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { stopProcess } from "./test-run.ts";
 
 type EvalQuestion = {
   readonly number: number;
@@ -16,7 +17,21 @@ type GradedRun = {
 const totalQuestions = 14;
 const answererCount = 3;
 const minimumMeanScore = 7;
-const modelTimeoutMilliseconds = 120_000;
+const defaultModelTimeoutMilliseconds = 120_000;
+
+function readModelTimeoutMilliseconds(): number {
+  const raw = process.env["WIKI_EVAL_MODEL_TIMEOUT_MS"]?.trim();
+  if (raw === undefined || raw === "") {
+    return defaultModelTimeoutMilliseconds;
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(
+      `WIKI_EVAL_MODEL_TIMEOUT_MS must be a positive integer, got ${JSON.stringify(raw)}.`,
+    );
+  }
+  return parsed;
+}
 
 const adaQuestions: readonly EvalQuestion[] = [
   {
@@ -107,25 +122,61 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function invokeModel(command: string, prompt: string): string {
-  const run = Bun.spawnSync(["/bin/sh", "-c", command], {
+const terminationSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+async function invokeModel(
+  command: string,
+  prompt: string,
+  timeoutMilliseconds: number,
+): Promise<string> {
+  const child = Bun.spawn(["/bin/sh", "-c", command], {
     stdin: new TextEncoder().encode(prompt),
     stdout: "pipe",
     stderr: "pipe",
-    timeout: modelTimeoutMilliseconds,
-    killSignal: "SIGKILL",
+    detached: true,
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `WIKI_EVAL_MODEL_COMMAND timed out after ${String(modelTimeoutMilliseconds)} ms.`,
-    );
+  let timedOut = false;
+  const reapGroup = () => stopProcess(child.pid, true, "SIGKILL");
+  const handleSignal = (signal: NodeJS.Signals) => {
+    reapGroup();
+    process.off(signal, handleSignal);
+    process.kill(process.pid, signal);
+  };
+  const timer = setTimeout(() => {
+    timedOut = true;
+    reapGroup();
+  }, timeoutMilliseconds);
+
+  process.on("exit", reapGroup);
+  for (const signal of terminationSignals) {
+    process.on(signal, handleSignal);
   }
-  if (run.exitCode !== 0) {
-    throw new Error(
-      `WIKI_EVAL_MODEL_COMMAND exited ${String(run.exitCode)}: ${run.stderr.toString().trim()}`,
-    );
+
+  try {
+    const [exitCode, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    if (timedOut) {
+      throw new Error(
+        `WIKI_EVAL_MODEL_COMMAND timed out after ${String(timeoutMilliseconds)} ms.`,
+      );
+    }
+    if (exitCode !== 0) {
+      throw new Error(
+        `WIKI_EVAL_MODEL_COMMAND exited ${String(exitCode)}: ${stderr.trim()}`,
+      );
+    }
+    return stdout.trim();
+  } finally {
+    clearTimeout(timer);
+    process.off("exit", reapGroup);
+    for (const signal of terminationSignals) {
+      process.off(signal, handleSignal);
+    }
+    reapGroup();
   }
-  return run.stdout.toString().trim();
 }
 
 function buildAnswererPrompt(noteText: string): string {
@@ -226,7 +277,7 @@ function formatRunLine(graded: GradedRun): string {
   return `Run ${String(graded.run)}: ${String(graded.score)}/${String(totalQuestions)} | invented facts (${String(count)}): ${detail}`;
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const command = process.env["WIKI_EVAL_MODEL_COMMAND"]?.trim() ?? "";
   if (command === "") {
     process.stderr.write(
@@ -242,15 +293,19 @@ function main(): number {
   );
   const noteText = readFileSync(adaPath, "utf8");
 
+  const timeoutMilliseconds = readModelTimeoutMilliseconds();
   const answererPrompt = buildAnswererPrompt(noteText);
   const answers: string[] = [];
   for (let index = 0; index < answererCount; index += 1) {
-    answers.push(invokeModel(command, answererPrompt));
+    answers.push(
+      await invokeModel(command, answererPrompt, timeoutMilliseconds),
+    );
   }
 
-  const graderReply = invokeModel(
+  const graderReply = await invokeModel(
     command,
     buildGraderPrompt(noteText, answers),
+    timeoutMilliseconds,
   );
   const gradedRuns = parseGraderReply(graderReply);
 
@@ -273,4 +328,4 @@ function main(): number {
   return mean >= minimumMeanScore ? 0 : 1;
 }
 
-process.exitCode = main();
+process.exitCode = await main();
