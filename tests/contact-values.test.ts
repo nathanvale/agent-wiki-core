@@ -178,6 +178,11 @@ const strictLeakCases: readonly ContactCase[] = [
   ["phone number split by -", "thread-0412-345-678", [phone("0412-345-678")]],
   ["phone number after google:", "google:0412345678", [phone("0412345678")]],
   ["bare 10-digit number", "chat:5551234567", [phone("5551234567")]],
+  [
+    "composite locator with compact date and phone number",
+    "chat:20261130_0412345678",
+    [phone("20261130"), phone("0412345678")],
+  ],
 ];
 
 const strictCleanCases: readonly ContactCase[] = [

@@ -24,7 +24,6 @@ type DigitGroup = {
 type Span = { readonly start: number; readonly end: number };
 
 const digitGroup = /\d+/g;
-const nonDigit = /\D/g;
 
 const day = "(?:0?[1-9]|[12]\\d|3[01])";
 const month = "(?:0?[1-9]|1[0-2])";
@@ -280,23 +279,42 @@ function noteBodyValues(
   return found;
 }
 
+function strictSpansInRun(groups: readonly DigitGroup[]): Span[] {
+  const spans: Span[] = [];
+  let first = 0;
+  while (first < groups.length) {
+    let last: number | null = null;
+    let digitCount = 0;
+    for (let cursor = first; cursor < groups.length; cursor += 1) {
+      digitCount += groups[cursor]?.digits.length ?? 0;
+      if (digitCount > longestStrictPhoneDigits) break;
+      if (digitCount >= shortestStrictPhoneDigits) last = cursor;
+    }
+    if (last === null) {
+      first += 1;
+      continue;
+    }
+    const start = groups[first]?.start ?? 0;
+    spans.push({ start, end: groups[last]?.end ?? start });
+    first = last + 1;
+  }
+  return spans;
+}
+
 function strictValues(text: string): ContactValue[] {
   const cleaned = blanked(text, [uuidPattern, isoDateTimePattern]);
   const found: ContactValue[] = [];
   for (const run of cleaned.matchAll(strictDigitRun)) {
-    const digits = run[0].replace(nonDigit, "");
-    if (
-      digits.length < shortestStrictPhoneDigits ||
-      digits.length > longestStrictPhoneDigits
-    ) {
-      continue;
+    const plusPrefix = run[1] === "+";
+    const groups = groupsOf(run[0], run.index);
+    for (const span of strictSpansInRun(groups)) {
+      const start =
+        plusPrefix && span.start === run.index + 1 ? run.index : span.start;
+      found.push({
+        kind: "phone",
+        value: withBalancedOpeningBracket(text, start, span.end),
+      });
     }
-    const start = run.index;
-    const end = start + run[0].length;
-    found.push({
-      kind: "phone",
-      value: withBalancedOpeningBracket(text, start, end),
-    });
   }
   for (const match of cleaned.matchAll(strictEmailPattern)) {
     found.push({ kind: "email", value: match[0] });
