@@ -226,6 +226,10 @@ function viewNamesOf(
   return names;
 }
 
+const typeKeyAllowedExampleFiles: ReadonlySet<string> = new Set([
+  "agent-guard/claude-settings.json",
+]);
+
 function removedFieldFindingsFor(relativeFile: string, text: string): string[] {
   const findings: string[] = [];
   if (text.includes("research_type")) {
@@ -234,7 +238,11 @@ function removedFieldFindingsFor(relativeFile: string, text: string): string[] {
   if (text.includes("contact_sources")) {
     findings.push(`${relativeFile}: contains contact_sources`);
   }
-  if (text.includes('"type":') || text.includes("note.type")) {
+  if (
+    (!typeKeyAllowedExampleFiles.has(relativeFile) &&
+      text.includes('"type":')) ||
+    text.includes("note.type")
+  ) {
     findings.push(`${relativeFile}: contains removed type field`);
   }
   const isSavedView = relativeFile.endsWith(".base");

@@ -1487,6 +1487,16 @@
     }
   },
   "exports": {
+    "./agent-guard": {
+      "EditDecision": "type",
+      "EditRefusalReason": "type",
+      "agentGuardRefusalMessage": "value",
+      "agentGuardUnreadableRequestMessage": "value",
+      "agentHarnessMarkers": "value",
+      "editDecision": "value",
+      "weeklyLogFolderName": "value",
+      "wikiCommandMarker": "value"
+    },
     "./commands": {
       "CrossRecordRules": "type",
       "NoteRules": "type",

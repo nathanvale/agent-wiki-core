@@ -4,7 +4,7 @@ import type { FamilyTable } from "../family-table/rules.ts";
 import { errorReason } from "./rumdl-config.ts";
 import { readRootedTextOptional } from "./wiki-read.ts";
 
-const familyTableFileName = "family-table.json";
+export const familyTableFileName = "family-table.json";
 
 export function readFamilyTable(
   wikiRoot: string,

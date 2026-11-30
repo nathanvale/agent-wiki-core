@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-guard": "./src/agent-guard/index.ts",
     "./commands": "./src/commands/mount.ts",
     "./consumer-guard": "./src/consumer-guard/index.ts",
     "./family": "./src/commands/family.ts",

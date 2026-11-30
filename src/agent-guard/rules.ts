@@ -1,0 +1,26 @@
+export const weeklyLogFolderName = "weekly-log";
+
+export const agentGuardRefusalMessage =
+  "Refused by agent guard: this file is a wiki note or the weekly log and is written only through the wiki's command-line tool. Run the tool with --help and use the route for this change. If no route fits, stop and report the missing route. Do not write the file another way.";
+
+export const agentGuardUnreadableRequestMessage =
+  "Refused by agent guard: the guard could not read the request. Check the hook input and retry.";
+
+export const agentHarnessMarkers = [
+  "CLAUDECODE",
+  "CLAUDE_CODE_ENTRYPOINT",
+  "ANTIGRAVITY_AGENT",
+  "CODEX_SANDBOX",
+] as const;
+
+export const wikiCommandMarker = "WIKI_COMMAND_WRITE";
+
+export type EditRefusalReason = "note" | "weekly-log" | "link" | "wiki-root";
+
+export type EditDecision =
+  | { readonly kind: "allowed" }
+  | {
+      readonly kind: "refused";
+      readonly reason: EditRefusalReason;
+      readonly message: string;
+    };
