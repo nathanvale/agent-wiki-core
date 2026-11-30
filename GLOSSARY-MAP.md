@@ -57,6 +57,10 @@ These pairs are easy to cross:
 - **Claim tag** is the kernel's mark on a plan's claim. A **Memo mark** opens a chapter's claim.
 - The **Link guard** answers for a cross-note link and never returns text. A connector's original resolver returns an item's original to the owner; the wiki core never calls one.
 - A **Retraction** comes from a source and an **Erasure** from the owner. A chapter revision is neither: it replaces an approved chapter with a new approved version and keeps the earlier one.
+- **Next time** is the person family field `next_time` ("date · plan"). A **Next-time note** is a note left for the next meeting, and a **Next cue** is the brief's first line.
+- **Open loop** is an unresolved matter between the owner and the person, shown at the end of the brief. An **Open row** belongs to a weekly check-in.
+- The **Relationship** heading (`## Relationship`) is the command-written section of a record. The **Relationship field** (`relationship`) is the generated front matter list of how the person relates to the owner.
+- A **Lens** is an archetype's book source (book, author and optional grounding line). A **Relational angle** is a way of reading a chapter's evidence from the wiki skill's relationships page.
 
 A consumer wiki that takes a word from here points its own glossary map at
 this repository and stops defining the word itself.

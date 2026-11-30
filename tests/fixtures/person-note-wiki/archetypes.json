@@ -1,0 +1,64 @@
+{
+  "lensWording": "Use the lens of <BOOK> by <AUTHOR>. First state the book's three core ideas in one line each, then apply them.",
+  "relationshipDefaults": {
+    "mum": ["parent"],
+    "dad": ["parent"],
+    "partner": ["partner"],
+    "friend": ["friend"],
+    "colleague": ["work"]
+  },
+  "archetypes": {
+    "friend": {
+      "chapterLength": "quarterly",
+      "privacyLevel": "normal",
+      "cues": ["Ask about", "Watch for"],
+      "sections": [],
+      "lens": {
+        "book": "Porchlight Notes on Old Friendships",
+        "author": "Bramwell Fenwick"
+      }
+    },
+    "partner": {
+      "chapterLength": "monthly",
+      "privacyLevel": "normal",
+      "cues": ["Protect", "Appreciate"],
+      "sections": ["Rituals"],
+      "lens": {
+        "book": "Two Kettles on a Rainy Sill",
+        "author": "Soraia Veldman",
+        "grounding": "ask what they would do again"
+      }
+    },
+    "parent": {
+      "chapterLength": "quarterly",
+      "privacyLevel": "normal",
+      "cues": ["Ask about", "Check in on"],
+      "sections": [],
+      "lens": {
+        "book": "Orchard Letters for Grown Children",
+        "author": "Orin Marwick"
+      }
+    },
+    "care": {
+      "chapterLength": "quarterly",
+      "privacyLevel": "high",
+      "cues": ["Care focus", "Follow up"],
+      "sections": ["Care"],
+      "lens": {
+        "book": "Quiet Checklists for Gentle Care",
+        "author": "Tamsin Oakhurst",
+        "grounding": "confirm every health detail before recording it"
+      }
+    },
+    "work": {
+      "chapterLength": "quarterly",
+      "privacyLevel": "normal",
+      "cues": ["Align on", "Unblock"],
+      "sections": [],
+      "lens": {
+        "book": "Lanterns Across the Drafting Table",
+        "author": "Kieran Aldermere"
+      }
+    }
+  }
+}

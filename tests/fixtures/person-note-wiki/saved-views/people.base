@@ -1,0 +1,67 @@
+filters:
+  and:
+    - file.inFolder("wiki/people")
+    - note.family == "person"
+formulas:
+  Closes: date(note.chapter_closes).format("ddd D MMM")
+  LastOnRecord: date(note.last_on_record).format("ddd D MMM")
+properties:
+  file.name:
+    displayName: Person
+  note.relationship:
+    displayName: Relationship
+  note.next_time:
+    displayName: Next time
+  note.ask_about:
+    displayName: Ask about
+  note.open_loops:
+    displayName: Open loops
+  note.last_chapter:
+    displayName: Last chapter
+  formula.Closes:
+    displayName: Closes
+  formula.LastOnRecord:
+    displayName: Last on record
+  note.quiet_on_record:
+    displayName: Quiet on record
+views:
+  - type: table
+    name: Seeing soon
+    filters:
+      and:
+        - file.hasProperty("next_time")
+    order:
+      - file.name
+      - relationship
+      - next_time
+      - ask_about
+      - open_loops
+    sort:
+      - property: next_time
+        direction: ASC
+  - type: table
+    name: Chapters to close
+    filters:
+      and:
+        - file.hasProperty("chapter_closes")
+    order:
+      - file.name
+      - relationship
+      - last_chapter
+      - formula.Closes
+    sort:
+      - property: chapter_closes
+        direction: ASC
+  - type: table
+    name: Quiet on record
+    filters:
+      and:
+        - file.hasProperty("quiet_on_record")
+    order:
+      - file.name
+      - relationship
+      - formula.LastOnRecord
+      - quiet_on_record
+    sort:
+      - property: last_on_record
+        direction: ASC

@@ -1,0 +1,77 @@
+{
+  "baseTag": "wiki",
+  "discoveryTags": ["people"],
+  "tagLimit": 2,
+  "summaryRequired": true,
+  "summaryMaxLength": 200,
+  "createdRequired": true,
+  "unfiledFolder": null,
+  "familyFreeFolders": [],
+  "reservedFamilies": {},
+  "families": [
+    {
+      "family": "person",
+      "folder": "wiki/people/",
+      "familyFields": [
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        },
+        {
+          "name": "status",
+          "value": "active"
+        },
+        {
+          "name": "relationship",
+          "value": "[]"
+        },
+        {
+          "name": "archetypes",
+          "value": "[]"
+        },
+        {
+          "name": "chapter_length",
+          "value": "\"\""
+        },
+        {
+          "name": "next_time",
+          "value": "\"\""
+        },
+        {
+          "name": "ask_about",
+          "value": "[]"
+        },
+        {
+          "name": "open_loops",
+          "value": "[]"
+        },
+        {
+          "name": "last_chapter",
+          "value": "\"\""
+        },
+        {
+          "name": "chapter_closes",
+          "value": "\"\""
+        },
+        {
+          "name": "last_on_record",
+          "value": "\"\""
+        },
+        {
+          "name": "quiet_on_record",
+          "value": "\"\""
+        }
+      ],
+      "headings": [
+        {
+          "name": "Relationship",
+          "optional": false
+        },
+        {
+          "name": "My notes",
+          "optional": true
+        }
+      ]
+    }
+  ]
+}
