@@ -1,3 +1,9 @@
+export { contactValues } from "../contact-values/rules.ts";
+export type {
+  ContactValue,
+  ContactValueKind,
+  ContactValueOptions,
+} from "../contact-values/rules.ts";
 export {
   applyMovesOnDisk,
   applyTextUpdatesOnDisk,
