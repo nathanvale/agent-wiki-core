@@ -404,7 +404,7 @@ function samePlace(left: Found, right: Found): boolean {
   return left.path.join(".") === right.path.join(".");
 }
 
-function kept(found: readonly Found[], raw: unknown): Found[] {
+function oneFindingPerFault(found: readonly Found[], raw: unknown): Found[] {
   const items = listOf(fieldsOf(raw).get("items")) ?? [];
   const examineItems = items.length <= ingestionLimits.items;
   const refusedText = found.filter((each) => each.kind === "text-not-allowed");
@@ -453,7 +453,10 @@ export function checkBatch(
   assertIngestionDeclarations(declarations);
   const parsed = narrowedSchema(declarations, raw).safeParse(raw);
   if (parsed.success) return { ok: true, value: parsed.data };
-  const found = kept(parsed.error.issues.map(foundFrom), raw).toSorted(
+  const found = oneFindingPerFault(
+    parsed.error.issues.map(foundFrom),
+    raw,
+  ).toSorted(
     (left, right) =>
       comparePaths(left.path, right.path) || (left.kind < right.kind ? -1 : 1),
   );
