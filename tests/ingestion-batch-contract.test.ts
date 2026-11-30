@@ -30,6 +30,7 @@ import {
   fingerprintFindings,
   fixtureFingerprints,
   fixtureNames,
+  fixturesIn,
   ingestionExamplesFolder,
   positionsAndKinds,
   readFixture,
@@ -63,6 +64,24 @@ function passesCheckBatch(
   return checkBatch(raw, declarations).ok;
 }
 
+const validFixturesFolder = join(ingestionExamplesFolder, "valid");
+const recordedValidFixtures = parseJsonRecord(
+  readFileSync(validFixtureFingerprintsFile, "utf8"),
+  "valid-fixture-fingerprints.json",
+);
+
+function validFixtureFindings(folder: string): string[] {
+  return [
+    ...fingerprintFindings(recordedValidFixtures, fixtureFingerprints(folder)),
+    ...fixturesIn(folder).flatMap(([name, fixture]) => [
+      ...(passesCheckBatch(fixture) ? [] : [`${name}: refused by checkBatch`]),
+      ...(schemaAccepts(fixture)
+        ? []
+        : [`${name}: refused by the JSON Schema`]),
+    ]),
+  ];
+}
+
 function objectNodes(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.flatMap((item) => objectNodes(item));
   if (typeof value !== "object" || value === null) return [];
@@ -80,11 +99,6 @@ describe("spec A check 2: valid fixtures and the inferred types", () => {
   });
 
   test("every shipped valid fixture passes checkBatch with the example declarations", () => {
-    expect(fixtureNames("valid")).toEqual([
-      "chat-interactions.json",
-      "mail-empty-items.json",
-      "reflection-own-words.json",
-    ]);
     for (const name of fixtureNames("valid"))
       expect([name, passesCheckBatch(readFixture("valid", name))]).toEqual([
         name,
@@ -251,58 +265,76 @@ describe("spec A check 4: the generated JSON Schema agrees with checkBatch", () 
 });
 
 describe("spec A check 6: the recorded valid fixture list", () => {
-  const recorded = parseJsonRecord(
-    readFileSync(validFixtureFingerprintsFile, "utf8"),
-    "valid-fixture-fingerprints.json",
-  );
-  const validFolder = join(ingestionExamplesFolder, "valid");
+  test("every recorded valid fixture is present and unchanged, and every valid fixture passes both checks", () => {
+    expect(validFixtureFindings(validFixturesFolder)).toEqual([]);
+  });
 
-  function trialCopy(): string {
-    const copy = join(testFolder("ingestion-valid-fixtures-"), "valid");
-    cpSync(validFolder, copy, { recursive: true });
-    return copy;
+  function rewriteFixture(
+    folder: string,
+    name: string,
+    change: (fixture: Record<string, unknown>) => unknown,
+  ): void {
+    const fixture = parseJsonRecord(
+      readFileSync(join(folder, name), "utf8"),
+      name,
+    );
+    writeFileSync(join(folder, name), JSON.stringify(change(fixture)));
   }
 
-  test("every recorded valid fixture is present and unchanged", () => {
-    expect(Object.keys(recorded).sort(compareCodeUnits)).toEqual(
-      fixtureNames("valid"),
-    );
-    expect(
-      fingerprintFindings(recorded, fixtureFingerprints(validFolder)),
-    ).toEqual([]);
-  });
-
-  test("removing or changing a recorded fixture fails the recorded list", () => {
-    const copy = trialCopy();
-    rmSync(join(copy, "reflection-own-words.json"));
-    const changed = JSON.stringify({ ...chatBatch([]), source: "mail" });
-    writeFileSync(join(copy, "mail-empty-items.json"), changed);
-    expect(fingerprintFindings(recorded, fixtureFingerprints(copy))).toEqual([
-      "mail-empty-items.json: changed",
-      "reflection-own-words.json: removed",
-    ]);
-  });
-
-  test("re-ordering a fixture's keys and whitespace keeps its fingerprint, and a new fixture passes", () => {
-    const copy = trialCopy();
-    const fixture = parseJsonRecord(
-      readFileSync(join(copy, "chat-interactions.json"), "utf8"),
-      "chat-interactions.json",
-    );
-    const reordered = Object.fromEntries(Object.entries(fixture).reverse());
-    writeFileSync(
-      join(copy, "chat-interactions.json"),
-      JSON.stringify(reordered),
-    );
-    writeFileSync(
-      join(copy, "new-fixture.json"),
-      `${JSON.stringify(chatBatch([]))}\n`,
-    );
-    expect(readdirSync(copy).length).toBe(4);
-    expect(fingerprintFindings(recorded, fixtureFingerprints(copy))).toEqual(
+  const trials: readonly (readonly [
+    string,
+    (folder: string) => void,
+    readonly string[],
+  ])[] = [
+    [
+      "adding a new valid fixture passes",
+      (folder) => {
+        cpSync(
+          join(folder, "mail-empty-items.json"),
+          join(folder, "mail-empty-items-copy.json"),
+        );
+      },
       [],
-    );
-  });
+    ],
+    [
+      "removing a recorded fixture fails",
+      (folder) => {
+        rmSync(join(folder, "reflection-own-words.json"));
+      },
+      ["reflection-own-words.json: removed"],
+    ],
+    [
+      "changing a recorded fixture fails",
+      (folder) => {
+        rewriteFixture(folder, "chat-interactions.json", (fixture) => ({
+          ...fixture,
+          records: ["person_ada_example"],
+          items: [],
+        }));
+      },
+      ["chat-interactions.json: changed"],
+    ],
+    [
+      "re-ordering a recorded fixture's keys and whitespace passes",
+      (folder) => {
+        rewriteFixture(folder, "chat-interactions.json", (fixture) =>
+          Object.fromEntries(Object.entries(fixture).reverse()),
+        );
+      },
+      [],
+    ],
+  ];
+
+  test.each(trials)(
+    "in a scratch copy of the examples folder, %s",
+    (_title, change, expected) => {
+      const copy = join(testFolder("ingestion-examples-"), "ingestion");
+      cpSync(ingestionExamplesFolder, copy, { recursive: true });
+      const validCopy = join(copy, "valid");
+      change(validCopy);
+      expect(validFixtureFindings(validCopy)).toEqual([...expected]);
+    },
+  );
 });
 
 describe("spec A check 7: compatibility with released copies and invalid declarations", () => {

@@ -134,20 +134,21 @@ function canonicalJson(value: unknown): string {
   return `{${fields.map(([key, field]) => `${JSON.stringify(key)}:${canonicalJson(field)}`).join(",")}}`;
 }
 
+export function fixturesIn(folder: string): [string, unknown][] {
+  return readdirSync(folder)
+    .sort(compareCodeUnits)
+    .map((name) => [
+      name,
+      parseJson(readFileSync(join(folder, name), "utf8"), name),
+    ]);
+}
+
 export function fixtureFingerprints(folder: string): Record<string, string> {
   return Object.fromEntries(
-    readdirSync(folder)
-      .sort(compareCodeUnits)
-      .map((name) => [
-        name,
-        createHash("sha256")
-          .update(
-            canonicalJson(
-              parseJson(readFileSync(join(folder, name), "utf8"), name),
-            ),
-          )
-          .digest("hex"),
-      ]),
+    fixturesIn(folder).map(([name, fixture]) => [
+      name,
+      createHash("sha256").update(canonicalJson(fixture)).digest("hex"),
+    ]),
   );
 }
 
