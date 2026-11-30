@@ -105,13 +105,13 @@ function assertDashboardViews(
 }
 
 function assertDashboardTokenReferences(
-  parsedBase: Record<string, unknown>,
+  parsedSavedView: Record<string, unknown>,
   allowedNoteProperties: ReadonlySet<string>,
   allowedFormulaNames: ReadonlySet<string>,
   allowedFileProps: ReadonlySet<string>,
 ): void {
   const tokens: string[] = [];
-  collectYamlStringsAndKeys(parsedBase, tokens);
+  collectYamlStringsAndKeys(parsedSavedView, tokens);
   const rules: readonly (readonly [RegExp, ReadonlySet<string>])[] = [
     [/\bnote\.([A-Za-z_][A-Za-z0-9_]*)\b/g, allowedNoteProperties],
     [
@@ -121,13 +121,16 @@ function assertDashboardTokenReferences(
     [/\bfile\.([A-Za-z_][A-Za-z0-9_]*)\b/g, allowedFileProps],
     [/\bformula\.([A-Za-z_][A-Za-z0-9_]*)\b/g, allowedFormulaNames],
   ];
+  let checkedReferences = 0;
   for (const token of tokens) {
     for (const [pattern, allowedSet] of rules) {
       for (const match of token.matchAll(pattern)) {
+        checkedReferences += 1;
         expect(allowedSet.has(match[1] ?? "")).toBe(true);
       }
     }
   }
+  expect(checkedReferences).toBeGreaterThan(0);
 }
 
 describe("person-note lens table and People dashboard", () => {
@@ -140,12 +143,29 @@ describe("person-note lens table and People dashboard", () => {
 
     const archetypeTable = loadArchetypeTable();
     expect(archetypeTable.lensWording).toBe(expectedLensWordingOracle);
+    expect(archetypeTable.relationshipDefaults).toEqual({
+      mum: ["parent"],
+      dad: ["parent"],
+      partner: ["partner"],
+      friend: ["friend"],
+      colleague: ["work"],
+    });
+    expect(Object.keys(archetypeTable.archetypes)).toEqual([
+      "friend",
+      "partner",
+      "parent",
+      "care",
+      "work",
+    ]);
+    let lensCount = 0;
     for (const entry of Object.values(archetypeTable.archetypes)) {
       if (entry.lens !== undefined) {
+        lensCount += 1;
         expect(entry.lens.book.trim().length).toBeGreaterThan(0);
         expect(entry.lens.author.trim().length).toBeGreaterThan(0);
       }
     }
+    expect(lensCount).toBe(5);
 
     const partnerText = readPersonNote(personNoteFiles.partner);
     expect(recalledIdeasInDraft(partnerText)).toHaveLength(3);
@@ -167,17 +187,17 @@ describe("person-note lens table and People dashboard", () => {
 
   test("check 8: People dashboard filters on person and people folder, has three views and allowed properties only", () => {
     const allowedNoteProperties = allowedPersonPropertiesFromTable();
-    const rawBase = readFileSync(
+    const rawSavedView = readFileSync(
       join(personNoteWikiRoot, "saved-views/people.base"),
       "utf8",
     );
-    const parsedBase = readObject(
-      Bun.YAML.parse(rawBase),
+    const parsedSavedView = readObject(
+      Bun.YAML.parse(rawSavedView),
       "people.base",
       (record) => record,
     );
     const filters = readObject(
-      parsedBase["filters"],
+      parsedSavedView["filters"],
       "people.base.filters",
       (record) => record,
     );
@@ -189,7 +209,7 @@ describe("person-note lens table and People dashboard", () => {
     expect(andFilters).toContain('note.family == "person"');
 
     const formulas = readObject(
-      parsedBase["formulas"],
+      parsedSavedView["formulas"],
       "people.base.formulas",
       (record) => record,
     );
@@ -197,13 +217,13 @@ describe("person-note lens table and People dashboard", () => {
     const allowedFileProps = new Set(["name", "inFolder", "hasProperty"]);
 
     assertDashboardViews(
-      parsedBase["views"],
+      parsedSavedView["views"],
       allowedNoteProperties,
       allowedFormulaNames,
       allowedFileProps,
     );
     assertDashboardTokenReferences(
-      parsedBase,
+      parsedSavedView,
       allowedNoteProperties,
       allowedFormulaNames,
       allowedFileProps,

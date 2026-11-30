@@ -120,6 +120,8 @@ function assertApprovedChaptersAndVolumes(
     block.blockId?.startsWith("^c-"),
   );
   const volumes = remaining.filter((block) => block.blockId?.startsWith("^v-"));
+  expect(chapters.length).toBeGreaterThan(0);
+  expect(volumes.length).toBeGreaterThan(0);
   expect(chapters.length + volumes.length).toBe(remaining.length);
   expect(remaining.slice(0, chapters.length)).toEqual(chapters);
   expect(remaining.slice(chapters.length)).toEqual(volumes);
@@ -276,6 +278,10 @@ describe("person-note fixture wiki", () => {
       );
       const blocks = parseCalloutBlocks(extractH2Section(text, "Relationship"));
 
+      for (const index of [0, 1, 2]) {
+        expect(blocks[index]?.kind).toBe("info");
+        expect(blocks[index]?.foldable).toBe(false);
+      }
       expect(blocks[0]?.title).toMatch(
         /^The story so far · rebuilt nightly, last /,
       );
