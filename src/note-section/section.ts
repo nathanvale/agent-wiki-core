@@ -9,6 +9,7 @@ import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   matchLiveBlocksToEntries,
+  resolveSectionCommit,
   sealForPlainBlock,
 } from "../shared/section-seals.ts";
 import {
@@ -137,13 +138,16 @@ export async function readSection(
   }
   const storedEntries =
     storeOutcome.kind === "ok" ? storeOutcome.value.entries : [];
+  const matched = matchLiveBlocksToEntries(
+    noteOutcome.note.blocks,
+    storedEntries,
+  );
   return {
     kind: "read",
     section: {
       note: noteOutcome.note,
-      entries: matchLiveBlocksToEntries(noteOutcome.note.blocks, storedEntries)
-        .entriesByKey,
-      leftNote: [],
+      entries: matched.entriesByKey,
+      leftNote: matched.leftNote,
       pending: null,
     },
   };
@@ -298,6 +302,9 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt: new Date().toISOString(),
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
+    resolveLeftNoteKeys: (storedEntries) =>
+      resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
+        .leftNoteEntryKeys,
   });
   return publishOutcome;
 }

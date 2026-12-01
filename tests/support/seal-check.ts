@@ -66,6 +66,7 @@ export async function putFixtureBlock(
     readonly writtenOn?: string;
     readonly fields?: string;
     readonly section?: string;
+    readonly omit?: readonly string[];
   },
 ): Promise<void> {
   const argv = [
@@ -88,6 +89,9 @@ export async function putFixtureBlock(
   ];
   if (options.section !== undefined) {
     argv.push("--section", options.section);
+  }
+  for (const omitted of options.omit ?? []) {
+    argv.push("--omit", omitted);
   }
   const result = await cli.inProcess(argv);
   expect(result.kind).toBe("envelope");

@@ -3,8 +3,11 @@ import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockEntry,
   BlockKey,
+  NativeBlockHandle,
   ObservedBlock,
   PlainBlock,
+  SectionEditEntry,
+  SectionRead,
 } from "../note-surface/rules.ts";
 import type { StoredBlockEntry } from "./item-store/blocks.ts";
 
@@ -17,6 +20,7 @@ export type MatchedSectionEntries = {
   readonly matched: readonly MatchedBlockEntry[];
   readonly missing: readonly StoredBlockEntry[];
   readonly entriesByKey: ReadonlyMap<BlockKey, BlockEntry>;
+  readonly leftNote: SectionRead["leftNote"];
 };
 
 export function sealForPlainBlock(plain: PlainBlock): string {
@@ -35,9 +39,15 @@ function toBlockEntry(stored: StoredBlockEntry): BlockEntry {
   };
 }
 
-function inForceEntriesFrom(
+function compareBlockKey(left: BlockKey, right: BlockKey): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function latestEntriesByKey(
   storedEntries: readonly StoredBlockEntry[],
-): readonly StoredBlockEntry[] {
+): ReadonlyMap<BlockKey, StoredBlockEntry> {
   const latestByKey = new Map<BlockKey, StoredBlockEntry>();
   for (const entry of storedEntries) {
     const existing = latestByKey.get(entry.blockKey);
@@ -45,7 +55,25 @@ function inForceEntriesFrom(
       latestByKey.set(entry.blockKey, entry);
     }
   }
-  return [...latestByKey.values()].filter((entry) => entry.state === "in-note");
+  return latestByKey;
+}
+
+function leftNoteEntriesFrom(
+  latestByKey: ReadonlyMap<BlockKey, StoredBlockEntry>,
+): SectionRead["leftNote"] {
+  const leftNote: { readonly key: BlockKey; readonly entry: BlockEntry }[] = [];
+  for (const key of [...latestByKey.keys()].toSorted(compareBlockKey)) {
+    const entry = latestByKey.get(key);
+    if (
+      entry === undefined ||
+      entry.state !== "left-note" ||
+      entry.plainText === null
+    ) {
+      continue;
+    }
+    leftNote.push({ key, entry: toBlockEntry(entry) });
+  }
+  return leftNote;
 }
 
 function compareNewestEntry(
@@ -134,7 +162,10 @@ export function matchLiveBlocksToEntries(
   blocks: readonly ObservedBlock[],
   storedEntries: readonly StoredBlockEntry[],
 ): MatchedSectionEntries {
-  const inForce = inForceEntriesFrom(storedEntries);
+  const latestByKey = latestEntriesByKey(storedEntries);
+  const inForce = [...latestByKey.values()].filter(
+    (entry) => entry.state === "in-note",
+  );
   const lookup = indexInForceEntries(inForce);
   const claimed = new Set<StoredBlockEntry>();
   const matchedByBlock = new Map<ObservedBlock, StoredBlockEntry>();
@@ -154,5 +185,50 @@ export function matchLiveBlocksToEntries(
   }
   const missing = inForce.filter((entry) => !claimed.has(entry));
 
-  return { matched, missing, entriesByKey };
+  return {
+    matched,
+    missing,
+    entriesByKey,
+    leftNote: leftNoteEntriesFrom(latestByKey),
+  };
+}
+
+export type ResolvedSectionCommit = {
+  readonly keptEntryKeys: ReadonlySet<BlockKey>;
+  readonly leftNoteEntryKeys: readonly BlockKey[];
+};
+
+export function resolveSectionCommit(
+  baseBlocks: readonly ObservedBlock[],
+  edit: readonly SectionEditEntry[],
+  storedEntries: readonly StoredBlockEntry[],
+): ResolvedSectionCommit {
+  const keptHandles = new Set<NativeBlockHandle>();
+  const putKeys = new Set<BlockKey>();
+  for (const entry of edit) {
+    if (entry.kind === "keep") {
+      keptHandles.add(entry.block.handle);
+    } else {
+      putKeys.add(entry.block.key);
+    }
+  }
+  const matched = matchLiveBlocksToEntries(baseBlocks, storedEntries);
+  const keptEntryKeys = new Set<BlockKey>();
+  for (const pair of matched.matched) {
+    if (keptHandles.has(pair.block.handle)) {
+      keptEntryKeys.add(pair.entry.blockKey);
+    }
+  }
+  const leftNoteEntryKeys: BlockKey[] = [];
+  for (const pair of matched.matched) {
+    if (
+      keptHandles.has(pair.block.handle) ||
+      keptEntryKeys.has(pair.entry.blockKey) ||
+      putKeys.has(pair.entry.blockKey)
+    ) {
+      continue;
+    }
+    leftNoteEntryKeys.push(pair.entry.blockKey);
+  }
+  return { keptEntryKeys, leftNoteEntryKeys };
 }
