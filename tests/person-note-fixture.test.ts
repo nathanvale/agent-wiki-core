@@ -10,6 +10,7 @@ import {
 } from "./support/person-front-matter.ts";
 import {
   allPersonNoteFiles,
+  archetypeMapsOf,
   composedArchetypesFor,
   effectiveChapterLengthFor,
   expectedApprovedChapterKeys,
@@ -260,7 +261,10 @@ describe("person-note fixture wiki", () => {
     for (const relativePath of Object.values(personNoteFiles)) {
       const text = readPersonNote(relativePath);
       const frontMatter = parseFrontMatterRecord(text);
-      const archetypes = composedArchetypesFor(frontMatter, archetypeTable);
+      const archetypes = composedArchetypesFor(
+        frontMatter,
+        archetypeMapsOf(archetypeTable),
+      );
       const expectedSections = archetypes.flatMap(
         (name) => archetypeTable.archetypes[name]?.sections ?? [],
       );
@@ -368,7 +372,7 @@ describe("person-note fixture wiki", () => {
       expect(cues[cues.length - 1]).toBe("Open loop");
 
       const allowedTurnOrder = turnOrderCuesFor(
-        composedArchetypesFor(frontMatter, archetypeTable),
+        composedArchetypesFor(frontMatter, archetypeMapsOf(archetypeTable)),
         archetypeTable,
       );
       let lastIndex = -1;

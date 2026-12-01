@@ -400,4 +400,98 @@ describe("header contract class checks (PR 168 round 1)", () => {
     },
     testTimeoutForCommands(5),
   );
+
+  test(
+    "prototype keys in relationship_types or archetypes compose no archetype unless declared in archetypes.json",
+    () => {
+      const prototypeKeys = [
+        "constructor",
+        "toString",
+        "__proto__",
+        "hasOwnProperty",
+      ] as const;
+
+      for (const key of prototypeKeys) {
+        const wiki = copyFixtureWiki(`person-note-proto-rel-${key}-`);
+        const adaPath = join(wiki, personNoteFiles.ada);
+        writeFileSync(
+          adaPath,
+          replaceOnce(
+            readFileSync(adaPath, "utf8"),
+            "relationship_types: [friend]\n",
+            `relationship_types: [${key}]\n`,
+          ),
+          "utf8",
+        );
+        const run = readFamilyCheckRun(
+          runCoreCli(["family", "check", "--wiki", wiki]),
+        );
+        expect(run.exitCode, key).toBe(0);
+        const askAboutFinding = run.findings.find(
+          (finding) =>
+            finding.path === personNoteFiles.ada &&
+            finding.kind === "header-field-invalid" &&
+            finding.detail.includes("ask_about") &&
+            finding.detail.includes("undeclared"),
+        );
+        expect(askAboutFinding, key).toBeDefined();
+      }
+
+      const archetypeProtoWiki = copyFixtureWiki(
+        "person-note-proto-archetype-",
+      );
+      const archetypeAdaPath = join(archetypeProtoWiki, personNoteFiles.ada);
+      writeFileSync(
+        archetypeAdaPath,
+        replaceOnce(
+          readFileSync(archetypeAdaPath, "utf8"),
+          "relationship_types: [friend]\n",
+          "relationship_types: [friend]\narchetypes: [constructor]\n",
+        ),
+        "utf8",
+      );
+      const archetypeRun = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", archetypeProtoWiki]),
+      );
+      expect(archetypeRun.exitCode).toBe(0);
+      const archetypeAskAboutFinding = archetypeRun.findings.find(
+        (finding) =>
+          finding.path === personNoteFiles.ada &&
+          finding.kind === "header-field-invalid" &&
+          finding.detail.includes("ask_about") &&
+          finding.detail.includes("undeclared"),
+      );
+      expect(archetypeAskAboutFinding).toBeDefined();
+
+      const declaredProtoWiki = copyFixtureWiki(
+        "person-note-proto-declared-rel-",
+      );
+      const declaredAdaPath = join(declaredProtoWiki, personNoteFiles.ada);
+      writeFileSync(
+        declaredAdaPath,
+        replaceOnce(
+          readFileSync(declaredAdaPath, "utf8"),
+          "relationship_types: [friend]\n",
+          "relationship_types: [constructor]\n",
+        ),
+        "utf8",
+      );
+      const archetypesPath = join(declaredProtoWiki, "archetypes.json");
+      writeFileSync(
+        archetypesPath,
+        replaceOnce(
+          readFileSync(archetypesPath, "utf8"),
+          '    "friend": ["friend"],\n',
+          '    "friend": ["friend"],\n    "constructor": ["friend"],\n',
+        ),
+        "utf8",
+      );
+      const declaredRun = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", declaredProtoWiki]),
+      );
+      expect(declaredRun.exitCode).toBe(0);
+      expect(declaredRun.findings).toEqual([]);
+    },
+    testTimeoutForCommands(6),
+  );
 });

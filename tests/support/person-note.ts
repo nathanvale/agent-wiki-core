@@ -103,6 +103,16 @@ export type ArchetypeTable = {
   readonly archetypes: Readonly<Record<string, ArchetypeEntry>>;
 };
 
+export function archetypeMapsOf(table: ArchetypeTable): {
+  readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
+  readonly archetypes: ReadonlyMap<string, ArchetypeEntry>;
+} {
+  return {
+    relationshipDefaults: new Map(Object.entries(table.relationshipDefaults)),
+    archetypes: new Map(Object.entries(table.archetypes)),
+  };
+}
+
 export function readPersonNote(relativePath: string): string {
   return readFileSync(join(personNoteWikiRoot, relativePath), "utf8");
 }

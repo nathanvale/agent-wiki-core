@@ -1,6 +1,7 @@
 import { declaredExtrasFor } from "../../src/note-contract/archetypes/rules.ts";
 import { isRealIsoDay } from "../../src/shared/rules.ts";
 import {
+  archetypeMapsOf,
   extractH2Section,
   frontMatterKeyOrder,
   noteBody,
@@ -254,7 +255,9 @@ function checkQuotingAndEmptyValues(
 ): string[] {
   const issues: string[] = [];
   for (const key of keys) {
-    const value = frontMatter[key];
+    const value = Object.hasOwn(frontMatter, key)
+      ? frontMatter[key]
+      : undefined;
     if (value === null || value === undefined || value === "") {
       issues.push(`${key}: empty value is not allowed`);
       continue;
@@ -422,7 +425,10 @@ export function validatePersonNoteFrontMatter(
     }
   }
 
-  const allowedExtras = declaredExtrasFor(frontMatter, archetypeTable);
+  const allowedExtras = declaredExtrasFor(
+    frontMatter,
+    archetypeMapsOf(archetypeTable),
+  );
   issues.push(
     ...checkKeyOrderAndAllowedNames(keys, allowedExtras),
     ...checkQuotingAndEmptyValues(keys, frontMatter, rawLines),
