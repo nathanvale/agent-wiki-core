@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { blockEntriesIn, pendingPublicationsIn } from "./blocks.ts";
+import type { StoredBlockEntry, StoredPendingPublication } from "./blocks.ts";
 import { readingStore, storeFormatVersionOf } from "./database.ts";
 import type { StoreOutcome } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
@@ -52,6 +54,8 @@ export type ItemStoreContents = {
   }[];
   readonly readThrough: number;
   readonly items: readonly CurrentItemRevision[];
+  readonly blockEntries: readonly StoredBlockEntry[];
+  readonly pendingPublications: readonly StoredPendingPublication[];
 };
 
 type RevisionRow = {
@@ -202,6 +206,8 @@ export function readItemStore(
     const coverage = coverageClaimsIn(database);
     const recordMarks = recordMarksIn(database);
     const sequences = sequencesIn(database);
+    const blockEntries = blockEntriesIn(database);
+    const pendingPublications = pendingPublicationsIn(database);
     return {
       formatVersion,
       revisions,
@@ -213,6 +219,8 @@ export function readItemStore(
         .toSorted((left, right) => left.sequence - right.sequence),
       readThrough: revisions.at(-1)?.arrival ?? 0,
       items: currentItemRevisions(revisions, coverage, sequences),
+      blockEntries,
+      pendingPublications,
     };
   });
 }

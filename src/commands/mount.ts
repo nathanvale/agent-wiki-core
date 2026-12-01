@@ -12,11 +12,26 @@ import { stateReportFor } from "../ingestion/state-report.ts";
 import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
+import type {
+  NoteSurfaceFactory,
+  SectionAccess,
+  SectionHeading,
+} from "../note-surface/rules.ts";
+import { createSectionAccessFor } from "../note-section/access.ts";
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
     readonly ingestion?: IngestionOption;
+    readonly noteSurface?: NoteSurfaceFactory;
+    readonly commandOwnedSections?: readonly SectionHeading[];
   };
+
+export function sectionAccessFor(
+  options: WikiCoreOptions,
+  wikiRoot: string,
+): SectionAccess {
+  return createSectionAccessFor(options, wikiRoot);
+}
 
 function baseCommandsFor<const Cli extends string>(
   cli: Cli,

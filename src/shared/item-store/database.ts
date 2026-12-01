@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, statSync } from "node:fs";
 import type { ItemStoreSelection } from "./identity.ts";
 
-const currentStoreFormatVersion = 1;
+const currentStoreFormatVersion = 2;
 const fingerprintAlgorithmVersion = 1;
 const busyTimeoutMilliseconds = 2000;
 
@@ -21,11 +21,22 @@ const formatOneStatements: readonly string[] = [
   "CREATE INDEX IF NOT EXISTS receipts_by_fingerprint ON receipts (batch_fingerprint)",
 ];
 
+const formatTwoStatements: readonly string[] = [
+  "CREATE TABLE IF NOT EXISTS block_entries (record_id TEXT NOT NULL, section TEXT NOT NULL, block_key TEXT NOT NULL, version INTEGER NOT NULL, seal TEXT NOT NULL, fields TEXT NOT NULL, written_at TEXT NOT NULL, route TEXT NOT NULL, operation_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('in-note', 'left-note')), adapter_key TEXT, plain_text TEXT, PRIMARY KEY (record_id, section, block_key, version))",
+  "CREATE TABLE IF NOT EXISTS pending_publications (record_id TEXT NOT NULL, section TEXT NOT NULL, intent_key TEXT NOT NULL, command_identity TEXT NOT NULL, operation_id TEXT NOT NULL, base_blocks TEXT NOT NULL, target_blocks TEXT NOT NULL, step_state TEXT, PRIMARY KEY (record_id, section))",
+];
+
 export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   {
     version: 1,
     apply: (database) => {
       for (const statement of formatOneStatements) database.run(statement);
+    },
+  },
+  {
+    version: 2,
+    apply: (database) => {
+      for (const statement of formatTwoStatements) database.run(statement);
     },
   },
 ];
@@ -52,7 +63,7 @@ function storeFileIsMissing(selection: ItemStoreSelection): boolean {
   return statSync(selection.path, { throwIfNoEntry: false }) === undefined;
 }
 
-export function openForPush(selection: ItemStoreSelection): Database {
+function openForPush(selection: ItemStoreSelection): Database {
   mkdirSync(selection.folder, { recursive: true });
   const database = new Database(selection.path, {
     create: true,
@@ -92,7 +103,7 @@ function metaValue(database: Database, key: string): string | null {
   return row?.value ?? null;
 }
 
-function hasTable(database: Database, name: string): boolean {
+export function hasTable(database: Database, name: string): boolean {
   return (
     database
       .query<{ name: string }, [string]>(
@@ -156,7 +167,7 @@ function initializeNewStore(
   return version;
 }
 
-export function runStoreUpgrades(
+function runStoreUpgrades(
   database: Database,
   selection: ItemStoreSelection,
   steps: readonly StoreUpgradeStep[] = storeUpgradeSteps,
@@ -237,6 +248,31 @@ export function readingStore<T>(
     return { kind: "refused", message: storeRefusalMessage(error) };
   } finally {
     database?.close();
+  }
+}
+
+export function writingStore<T>(
+  selection: ItemStoreSelection,
+  write: (database: Database) => T,
+): T {
+  const database = openForPush(selection);
+  try {
+    const holder: {
+      outcome:
+        | { readonly ok: true; readonly value: T }
+        | { readonly ok: false };
+    } = { outcome: { ok: false } };
+    database
+      .transaction(() => {
+        runStoreUpgrades(database, selection);
+        holder.outcome = { ok: true, value: write(database) };
+      })
+      .immediate();
+    if (!holder.outcome.ok)
+      throw new Error("Item store write transaction produced no result.");
+    return holder.outcome.value;
+  } finally {
+    database.close();
   }
 }
 

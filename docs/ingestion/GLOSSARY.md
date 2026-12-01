@@ -193,6 +193,21 @@ the adapter's step state. A later read or write settles it against the note
 surface before moving on.
 _Avoid_: inflight write, write journal, lock row, pending edit
 
+**Command-owned section**:
+A section heading a consumer's own routes write through `publishSection`,
+listed in `commandOwnedSections`. The `surface` check reads command-owned
+sections and reports surface findings only in them; in any other section an
+ordinary callout is never a finding.
+_Avoid_: managed section, system section, owned heading
+
+**Block entry state**:
+Whether a block entry's block is still in the note (`in-note`) or has left
+it (`left-note`). An entry in force in state `in-note` whose block the section
+no longer holds is reported as `seal-missing`. A block an edit leaves out has
+its block entry removed, unless it holds text: then it is marked `left-note`
+and kept, and `readSection` lists it under `leftNote`.
+_Avoid_: block status, lifecycle state; status (a record's status is separate)
+
 ### Time and coverage
 
 **Event time**:
