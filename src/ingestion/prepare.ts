@@ -1,5 +1,8 @@
 import { basename, dirname, resolve } from "node:path";
-import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import type {
+  NoteSurfaceFactory,
+  SurfaceFault,
+} from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { readingStore } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
@@ -63,6 +66,15 @@ function readBatchFile(batchPath: string): Step<unknown> {
   }
 }
 
+function surfaceRefusal(fault: SurfaceFault): {
+  ok: false;
+  refusal: PreparedPush;
+} {
+  return refusal(
+    `Note surface refused (${fault.kind}). Repair: ${fault.repair}`,
+  );
+}
+
 async function resolveRecords(
   wikiRoot: string,
   batch: BatchV1,
@@ -75,18 +87,14 @@ async function resolveRecords(
   });
   const listed = await filedRecords(surface);
   if (!listed.ok) {
-    return refusal(
-      `Note surface refused (${listed.fault.kind}). Repair: ${listed.fault.repair}`,
-    );
+    return surfaceRefusal(listed.fault);
   }
   const findings: PushFinding[] = [];
   for (const [index, record] of batch.records.entries()) {
     const resolution = resolveFiledRecord(listed.filed, record);
     if (resolution.kind === "one") continue;
     if (resolution.kind === "refused") {
-      return refusal(
-        `Note surface refused (${resolution.fault.kind}). Repair: ${resolution.fault.repair}`,
-      );
+      return surfaceRefusal(resolution.fault);
     }
     findings.push({
       position: `records.${String(index)}`,

@@ -129,6 +129,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       "src/note",
       "src/note-section",
     ];
+    const scanned: string[] = [];
     const offending: string[] = [];
 
     for (const folder of commandFolders) {
@@ -139,6 +140,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
         const filePath = join(folderPath, relativeFile);
         const rel = relative(root, filePath).replaceAll("\\", "/");
         if (allowedFileCheckCommandModules.has(rel)) continue;
+        scanned.push(rel);
         const source = readFileSync(filePath, "utf8");
         if (wikiReadImportPattern.test(source)) {
           offending.push(rel);
@@ -146,6 +148,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       }
     }
 
+    expect(scanned).toContain("src/ingestion/prepare.ts");
     expect(offending).toEqual([]);
   });
 });
