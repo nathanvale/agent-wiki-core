@@ -1,5 +1,4 @@
 import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
-import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import {
   blockKeyFromPlainBlock,
   nativeBlockHandle,
@@ -7,10 +6,6 @@ import {
   privacyLevelExceeds,
   surfaceRevision,
 } from "../note-surface/rules.ts";
-import {
-  readArchetypeExtras,
-  readFamilyTable,
-} from "../shared/family-table.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
@@ -25,7 +20,10 @@ import type {
   SurfaceProfile,
   SurfaceRevision,
 } from "../note-surface/rules.ts";
-import { validateKeepHandle } from "../shared/note-surface.ts";
+import {
+  planSurfaceHeaderWrites,
+  validateKeepHandle,
+} from "../shared/note-surface.ts";
 import {
   cloneStoredBlock,
   sectionSeedsToBlocks,
@@ -88,55 +86,14 @@ export function planMemoryHeaderWrites(
 ):
   | { readonly ok: true; readonly headerFields: Record<string, unknown> }
   | { readonly ok: false; readonly fault: SurfaceFault } {
-  if (input.headerFields.length === 0) {
-    return {
-      ok: true,
-      headerFields: cloneHeaderFields(input.base.context.headerFields),
-    };
-  }
-  const loadedTable = wikiRoot === undefined ? null : readFamilyTable(wikiRoot);
-  if (loadedTable !== null && !loadedTable.ok) {
-    return {
-      ok: false,
-      fault: {
-        kind: "unavailable",
-        repair: `Fix ${loadedTable.path}: ${loadedTable.detail}`,
-      },
-    };
-  }
-  const loadedExtras =
-    wikiRoot === undefined ? null : readArchetypeExtras(wikiRoot);
-  if (loadedExtras !== null && !loadedExtras.ok) {
-    return {
-      ok: false,
-      fault: {
-        kind: "unavailable",
-        repair: `Fix ${loadedExtras.path}: ${loadedExtras.detail}`,
-      },
-    };
-  }
-  const headerPlan = planHeaderFieldWrites({
-    notePath: input.base.location.label,
+  return planSurfaceHeaderWrites({
+    wikiRoot,
     familyName: record.family,
-    baseHeaderFields: input.base.context.headerFields,
-    writes: input.headerFields,
-    commandIdentity: input.commandIdentity,
-    table: loadedTable === null ? null : loadedTable.table,
-    archetypeExtras: loadedExtras === null ? null : loadedExtras.table,
     ...(unsupportedHeaderKeys === undefined
       ? {}
       : { unsupportedKeys: unsupportedHeaderKeys }),
+    input,
   });
-  if (!headerPlan.ok) {
-    return {
-      ok: false,
-      fault: {
-        kind: "invalid-edit",
-        repair: headerPlan.refusal.repair,
-      },
-    };
-  }
-  return { ok: true, headerFields: headerPlan.headerFields };
 }
 
 export function createInitialRecords(

@@ -1,5 +1,6 @@
 import {
   asyncIterableFrom,
+  planSurfaceHeaderWrites,
   preflightPreparedPlan,
 } from "../shared/note-surface.ts";
 import {
@@ -12,6 +13,7 @@ import type {
   ObsidianSurfaceHooks,
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
+import { applyHeaderFieldEditsToNote } from "./obsidian-header.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   buildObsidianNoteRead,
@@ -204,15 +206,12 @@ export function createObsidianNoteSurface(
           },
         };
       }
-      if (input.headerFields.length > 0) {
-        return {
-          kind: "refused",
-          fault: {
-            kind: "unsupported-content",
-            repair:
-              "Omit headerFields: the Obsidian surface does not write header fields yet.",
-          },
-        };
+      const headerPlan = planSurfaceHeaderWrites({
+        wikiRoot: mount.wikiRoot,
+        input,
+      });
+      if (!headerPlan.ok) {
+        return { kind: "refused", fault: headerPlan.fault };
       }
       const planned = validateAndPlanEdit(
         input,
@@ -222,11 +221,17 @@ export function createObsidianNoteSurface(
       if (!planned.ok) {
         return { kind: "refused", fault: planned.fault };
       }
-      const nextText = applySectionEditsToNote(
+      const afterSectionText = applySectionEditsToNote(
         revisionInfo.layout,
         input.base.section,
         revisionInfo.existingBlocks,
         planned.planned,
+      );
+      const nextText = applyHeaderFieldEditsToNote(
+        afterSectionText,
+        revisionInfo.layout.eol,
+        input.base.context.headerFields,
+        headerPlan.headerFields,
       );
       const nextBytes = Buffer.from(nextText, "utf8");
       const changed = !nextBytes.equals(revisionInfo.fileBytes);

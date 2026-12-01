@@ -34,7 +34,7 @@ function detectLineEnding(rawText: string): "\r\n" | "\n" {
   return rawText.includes("\r\n") ? "\r\n" : "\n";
 }
 
-function splitRawLines(rawText: string): readonly RawLine[] {
+export function splitRawLines(rawText: string): readonly RawLine[] {
   const lines: RawLine[] = [];
   const linePattern = /([^\r\n]*)(\r\n|\n|\r|$)/g;
   let offset = 0;
@@ -48,7 +48,7 @@ function splitRawLines(rawText: string): readonly RawLine[] {
   return lines;
 }
 
-function joinRawLines(lines: readonly RawLine[]): string {
+export function joinRawLines(lines: readonly RawLine[]): string {
   return lines.map((line) => `${line.text}${line.eol}`).join("");
 }
 

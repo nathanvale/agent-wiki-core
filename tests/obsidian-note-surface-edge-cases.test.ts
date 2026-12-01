@@ -267,9 +267,12 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
   });
 });
 
-describe("P1: prepare refuses non-empty headerFields until header writing ships", () => {
-  test("non-empty headerFields are refused with a repair naming the Obsidian surface", async () => {
-    const initialNote = noteWithRawBody("## Fixture blocks");
+describe("headerFields writes through prepare and publish on obsidianNoteSurface", () => {
+  test("prepare accepts valid headerFields and publish writes only the named key while preserving the rest of the note", async () => {
+    const initialNote = noteWithRawBody("## Fixture blocks").replace(
+      "summary: Example person note.",
+      "summary: Ada is an example person note.",
+    );
     const wiki = ingestionWiki({
       notes: { [noteRelativePath]: initialNote },
     });
@@ -286,18 +289,33 @@ describe("P1: prepare refuses non-empty headerFields until header writing ships"
     const prepared = surface.prepare({
       base: base.note,
       edit: [],
-      headerFields: [{ name: "summary", value: "Updated summary." }],
+      headerFields: [{ name: "summary", value: "Ada: updated summary." }],
       privacy: "normal",
-      intentKey: "header-write-refused",
+      intentKey: "header-write-accepted",
       commandIdentity: "fixture-wiki.fixture-block.put",
     });
-    expect(prepared.kind).toBe("refused");
-    if (prepared.kind === "refused") {
-      expect(prepared.fault.kind).toBe("unsupported-content");
-      expect(prepared.fault.repair).toContain("Obsidian");
-      expect(prepared.fault.repair).toContain("header fields");
-    }
-    expect(readFileSync(noteFullPath, "utf8")).toBe(initialNote);
+    expect(prepared.kind).toBe("ok");
+    if (prepared.kind !== "ok") return;
+    expect(prepared.prepared.changed).toBe(true);
+
+    const published = await surface.publish(prepared.prepared, {
+      operationId: "op-header-write-accepted",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+      signal: new AbortController().signal,
+      resume: null,
+      checkpoint: () => Promise.resolve(),
+    });
+    expect(published.kind).toBe("written");
+    if (published.kind !== "written") return;
+    expect(published.after.context.headerFields["summary"]).toBe(
+      "Ada: updated summary.",
+    );
+    expect(readFileSync(noteFullPath, "utf8")).toBe(
+      initialNote.replace(
+        "summary: Ada is an example person note.",
+        'summary: "Ada: updated summary."',
+      ),
+    );
   });
 });
 

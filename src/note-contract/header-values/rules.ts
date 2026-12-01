@@ -21,7 +21,7 @@ export function cloneHeaderFields(
   return result;
 }
 
-function headerEntryValuesEqual(left: unknown, right: unknown): boolean {
+export function headerEntryValuesEqual(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
     return (
       left.length === right.length &&

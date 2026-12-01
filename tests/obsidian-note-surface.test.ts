@@ -19,15 +19,26 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
   return {
     create() {
       const noteRelativePath = "wiki/people/ada-example.md";
+      const noteText = noteWithSection(
+        "person_ada_example",
+        "Fixture blocks",
+        "### 2027-02 February\nKept native block.",
+      ).replace(
+        'summary: "Fictional person record."',
+        'summary: "Ada is a fictional person record."',
+      );
       const wiki = ingestionWiki({
         notes: {
-          [noteRelativePath]: noteWithSection(
-            "person_ada_example",
-            "Fixture blocks",
-            "### 2027-02 February\nKept native block.",
-          ),
+          [noteRelativePath]: noteText,
         },
       });
+      const tablePath = join(wiki, "family-table.json");
+      const rawTable = readFileSync(tablePath, "utf8");
+      const updatedTable = rawTable.replace(
+        '"familyFields": []',
+        '"familyFields": [{"name":"conformance_note","valueType":"text","required":false},{"name":"conformance_optional","valueType":"text","required":false},{"name":"conformance_resume","valueType":"text","required":false}]',
+      );
+      writeFileSync(tablePath, updatedTable);
       const noteFullPath = join(wiki, noteRelativePath);
       let armedFault: ObsidianWriteStage | null = null;
       const surface = createObsidianNoteSurface(
@@ -67,9 +78,6 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
             armedFault = matched;
           }
         },
-        headerFieldCheck: {
-          writes: [],
-        },
       };
     },
   };
@@ -108,13 +116,11 @@ describe("spec Z check 1: obsidianNoteSurface public surface, conformance kit, i
     });
   });
 
-  test("conformance kit reports only header-fields-read-back for obsidianNoteSurface over a temporary wiki while header writes are left to #148 and must return to zero findings there", async () => {
+  test("conformance kit reports zero findings for obsidianNoteSurface over a temporary wiki including header-fields-read-back", async () => {
     const findings = await noteSurfaceConformance(
       conformanceSubjectForObsidian(),
     );
-    expect(findings.map((finding) => finding.check)).toEqual([
-      "header-fields-read-back",
-    ]);
+    expect(findings).toEqual([]);
   });
 
   test("import scan finds no item-store or bun:sqlite import in the Obsidian adapter", () => {
