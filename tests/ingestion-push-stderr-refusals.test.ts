@@ -160,7 +160,9 @@ describe("P1-1: every refusal prints one line on stderr with cause and repair un
         {
           name: "missing family-table.json reached through push",
           expectedCause: "DOMAIN_PRECONDITION_UNMET",
-          expectedRepair: /Repair:.*family-table\.json/i,
+          expectedRepair:
+            /^fixture-wiki: [^:]*family-table\.json:.*Repair:.*family-table\.json/i,
+          forbidden: ["Note surface refused"],
           run: () => {
             const stateHome = newStateHome();
             const wiki = ingestionWiki();
@@ -176,7 +178,9 @@ describe("P1-1: every refusal prints one line on stderr with cause and repair un
         {
           name: "invalid family-table.json reached through push",
           expectedCause: "DOMAIN_PRECONDITION_UNMET",
-          expectedRepair: /Repair:.*family-table\.json/i,
+          expectedRepair:
+            /^fixture-wiki: [^:]*family-table\.json:.*Repair:.*family-table\.json/i,
+          forbidden: ["Note surface refused"],
           run: () => {
             const stateHome = newStateHome();
             const wiki = ingestionWiki();

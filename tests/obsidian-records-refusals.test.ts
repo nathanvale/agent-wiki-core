@@ -18,6 +18,7 @@ import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   ingestionWiki,
   newStateHome,
+  noteOfFamily,
   pushArguments,
 } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
@@ -26,26 +27,6 @@ import {
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
 import { root, wikiFixture } from "./support/wiki.ts";
-
-function projectNote(recordId: string, title: string): string {
-  return [
-    "---",
-    "family: project",
-    `title: "${title}"`,
-    'summary: "Example project."',
-    'created: "2026-01-01"',
-    "tags: [wiki]",
-    `record_id: ${recordId}`,
-    "---",
-    "",
-    `# ${title}`,
-    "",
-    "## Summary",
-    "",
-    "Example project.",
-    "",
-  ].join("\n");
-}
 
 describe("family check handles per-record surface refusals without aborting", () => {
   test("duplicate record_id in enabled and disabled families with commandOwnedSections and a stored block reports record-shared while keeping other findings", async () => {
@@ -66,11 +47,13 @@ describe("family check handles per-record surface refusals without aborting", ()
           "",
           "Dup Two",
         ),
-        "wiki/projects/dup-one.md": projectNote(
+        "wiki/projects/dup-one.md": noteOfFamily(
+          "project",
           "project_dup_disabled",
           "Project One",
         ),
-        "wiki/projects/dup-two.md": projectNote(
+        "wiki/projects/dup-two.md": noteOfFamily(
+          "project",
           "project_dup_disabled",
           "Project Two",
         ),
@@ -160,6 +143,48 @@ describe("family check handles per-record surface refusals without aborting", ()
     );
     expect(run.envelope.message).toContain(
       "Restore the note surface before retrying.",
+    );
+  });
+
+  test("a per-record non-ambiguous refusal still refuses family check with its repair", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada.md": noteWithSection(
+          "person_ada_example",
+          "Fixture blocks",
+          "",
+        ),
+      },
+    });
+    const surface = memoryNoteSurface({
+      records: [],
+      refusedRecords: [
+        {
+          recordId: "person_ada_example",
+          fault: {
+            kind: "unavailable",
+            repair: "Restore record storage before retrying.",
+          },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      commandOwnedSections: ["Fixture blocks"],
+      noteSurface: () => surface,
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.message).toContain(
+      "Note surface refused (unavailable).",
+    );
+    expect(run.envelope.message).toContain(
+      "Restore record storage before retrying.",
     );
   });
 });
@@ -314,6 +339,43 @@ describe("sectionAccessFor with ingestion off refuses a broken family table with
       chmodSync(unreadableTable, 0o644);
     }
   });
+
+  test("invalid or missing family-table.json returns a structured refusal to a custom noteSurface instead of mounting with empty families", async () => {
+    const invalidWiki = ingestionWiki();
+    writeFileSync(join(invalidWiki, "family-table.json"), "{invalid-json");
+
+    const missingWiki = ingestionWiki();
+    rmSync(join(missingWiki, "family-table.json"));
+
+    for (const wiki of [invalidWiki, missingWiki]) {
+      const memoryOptions: WikiCoreOptions = {
+        repoRoot: root,
+        environment: {},
+        noteSurface: () =>
+          memoryNoteSurface({
+            records: [
+              {
+                recordId: "person_ada_example",
+                family: "person",
+                title: "Ada Example",
+                sections: { "Fixture blocks": "" },
+              },
+            ],
+          }),
+      };
+      const access = sectionAccessFor(memoryOptions, wiki);
+      const read = await readSection(
+        access,
+        "person_ada_example",
+        "Fixture blocks",
+      );
+      expect(read.kind).toBe("refused");
+      if (read.kind === "refused") {
+        expect(read.fault.kind).toBe("unavailable");
+        expect(read.fault.repair).toContain("family-table.json");
+      }
+    }
+  });
 });
 
 describe("ingestion-batch push keeps base repair wording for unreadable notes", () => {
@@ -388,9 +450,10 @@ describe("ingestion-batch push keeps base repair wording for unreadable notes", 
         expect(run.kind).toBe("envelope");
         if (run.kind !== "envelope") continue;
         expect(run.exitCode).toBe(3);
+        expect(run.envelope.message).not.toContain("Note surface refused");
         expect(run.envelope.message).toContain(testCase.expectedPath);
-        expect(run.envelope.message).toContain(
-          "remove or replace the named entry",
+        expect(run.envelope.message).toMatch(
+          /Repair:.*remove or replace the named entry/,
         );
       }
     } finally {
