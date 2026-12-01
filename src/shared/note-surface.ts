@@ -13,6 +13,9 @@ import type {
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 
 export function surfaceRefusalMessage(fault: SurfaceFault): string {
+  if (fault.repair.includes("Repair:")) {
+    return fault.repair;
+  }
   return `Note surface refused (${fault.kind}). Repair: ${fault.repair}`;
 }
 
@@ -23,13 +26,14 @@ export function readErrorSurfaceFault(
   if (error instanceof WikiReadRefusal) {
     return {
       kind: "unavailable",
-      repair: `${error.path} cannot be read (${error.reason}); ${wikiReadRepairText}`,
+      repair: `${error.path} cannot be read (${error.reason}). Repair: ${wikiReadRepairText}`,
     };
   }
   const detail = error instanceof Error ? error.message : fallback;
+  const cause = detail.endsWith(".") ? detail : `${detail}.`;
   return {
     kind: "unavailable",
-    repair: `${detail} (${wikiReadRepairText})`,
+    repair: `${cause} Repair: ${wikiReadRepairText}`,
   };
 }
 

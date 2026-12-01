@@ -96,11 +96,18 @@ function familiesForMount(
       fault: readErrorSurfaceFault(error, "Could not read family-table.json."),
     };
   }
+  if (!loaded.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `${loaded.path}: ${loaded.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+      },
+    };
+  }
   return {
     ok: true,
-    families: loaded.ok
-      ? loaded.table.families.map((entry) => entry.family)
-      : [],
+    families: loaded.table.families.map((entry) => entry.family),
   };
 }
 

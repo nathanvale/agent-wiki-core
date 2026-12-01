@@ -361,13 +361,14 @@ describe("P2: readFileBytesOptional distinguishes ENOENT from other read errors"
       notes: { [noteRelativePath]: noteWithRawBody("## Fixture blocks") },
     });
     const noteFullPath = join(wiki, noteRelativePath);
-    const missingPath = join(wiki, "wiki/people/does-not-exist.md");
 
-    expect(readFileBytesOptional(missingPath)).toEqual({ kind: "missing" });
+    expect(
+      readFileBytesOptional(wiki, "wiki/people/does-not-exist.md"),
+    ).toEqual({ kind: "missing" });
 
     chmodSync(noteFullPath, 0o000);
     try {
-      const result = readFileBytesOptional(noteFullPath);
+      const result = readFileBytesOptional(wiki, noteRelativePath);
       expect(result.kind).toBe("error");
       if (result.kind === "error") {
         expect(result.detail.length).toBeGreaterThan(0);

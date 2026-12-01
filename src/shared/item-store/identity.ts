@@ -18,7 +18,11 @@ export type ItemStoreSelected =
 
 const identityRepair = `Repair: create ${itemStoreIdentityFile} beside family-table.json, holding exactly "version": 1 and "storeId" (a lower-case UUID version 4). Never overwrite an existing one: a kept ID means the same store.`;
 
-function unusable(reason: string): ItemStoreSelected {
+function unusable(reason: string): {
+  readonly ok: false;
+  readonly reason: string;
+  readonly message: string;
+} {
   return {
     ok: false,
     reason,
@@ -43,10 +47,11 @@ function storeIdFrom(text: string): string | null {
     : null;
 }
 
-export function selectItemStore(
-  wikiRoot: string,
-  storeFolder: string,
-): ItemStoreSelected {
+export type ItemStoreIdRead =
+  | { readonly ok: true; readonly storeId: string }
+  | { readonly ok: false; readonly reason: string; readonly message: string };
+
+export function readItemStoreId(wikiRoot: string): ItemStoreIdRead {
   const read = readBoundedUtf8File(
     wikiRoot,
     itemStoreIdentityFile,
@@ -55,12 +60,21 @@ export function selectItemStore(
   if (!read.ok) return unusable(read.reason);
   const storeId = storeIdFrom(read.text);
   if (storeId === null) return unusable("invalid");
+  return { ok: true, storeId };
+}
+
+export function selectItemStore(
+  wikiRoot: string,
+  storeFolder: string,
+): ItemStoreSelected {
+  const identity = readItemStoreId(wikiRoot);
+  if (!identity.ok) return identity;
   return {
     ok: true,
     selection: {
-      storeId,
+      storeId: identity.storeId,
       folder: storeFolder,
-      path: join(storeFolder, `${storeId}.sqlite`),
+      path: join(storeFolder, `${identity.storeId}.sqlite`),
     },
   };
 }

@@ -279,23 +279,20 @@ function findingForRefusedListEntry(
 ):
   | { readonly kind: "finding"; readonly finding: Finding }
   | { readonly kind: "refused"; readonly message: string } {
-  if (entry.recordId === null) {
+  if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
     return {
-      kind: "refused",
-      message: surfaceRefusalMessage(entry.fault),
+      kind: "finding",
+      finding: {
+        path: entry.recordId,
+        check: "surface",
+        kind: "record-shared",
+        detail: entry.fault.repair,
+      },
     };
   }
   return {
-    kind: "finding",
-    finding: {
-      path: entry.recordId,
-      check: "surface",
-      kind:
-        entry.fault.kind === "ambiguous-record"
-          ? "record-shared"
-          : entry.fault.kind,
-      detail: entry.fault.repair,
-    },
+    kind: "refused",
+    message: surfaceRefusalMessage(entry.fault),
   };
 }
 

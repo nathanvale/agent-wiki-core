@@ -3,11 +3,7 @@ import { placementOf } from "../family-table/rules.ts";
 import type { FamilyTable } from "../family-table/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
-import {
-  bodyOf,
-  parseNote,
-  splitMarkdownSections,
-} from "../shared/markdown-sections.ts";
+import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import {
   readErrorSurfaceFault,
   validateKeepHandle,
@@ -147,7 +143,7 @@ export function loadFiledRecords(
       ok: false,
       fault: {
         kind: "unavailable",
-        repair: `${loadedTable.path}: ${loadedTable.detail} Create or fix family-table.json at the wiki root and run the command again.`,
+        repair: `${loadedTable.path}: ${loadedTable.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
       },
     };
   }
@@ -359,11 +355,11 @@ export function buildObsidianNoteRead(
   relativePath: string,
   filePath: string,
   fileBytes: Buffer,
+  parsedNote: Note,
   revisionMap: WeakMap<SurfaceRevision, ObsidianRevisionInfo>,
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
 ): NoteRead {
   const fileText = fileBytes.toString("utf8");
-  const parsedNote = parseNote(relativePath, fileText);
   const layout = parseObsidianNoteLayout(fileText, section);
   const parsedBlocks = layout.matchingSections.flatMap((span) =>
     parseObsidianSectionBlocks(
