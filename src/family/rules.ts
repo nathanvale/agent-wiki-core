@@ -1,5 +1,17 @@
-import { alwaysRenderedFields, placementOf } from "../family-table/rules.ts";
-import type { Family, FamilyTable, Variant } from "../family-table/rules.ts";
+import { placementOf } from "../family-table/rules.ts";
+import type {
+  Family,
+  FamilyField,
+  FamilyTable,
+  Variant,
+} from "../family-table/rules.ts";
+import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
+import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import {
+  familyOmitsTitle,
+  headerContractFindings,
+  headerKeyOrderFor,
+} from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
 import {
   crossRecordNoteNameFindings,
@@ -115,16 +127,25 @@ function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
   }));
 }
 
-export function checkNote(
+function checkNoteWithExtras(
   note: Note,
   table: FamilyTable,
-  options?: CheckNoteOptions,
+  options: CheckNoteOptions | undefined,
+  declaredExtras: ReadonlyMap<string, FamilyField>,
 ): Finding[] {
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
 
   const findings: Finding[] = [
     ...baseFieldFindings(note, table).map((finding) => ({
+      ...finding,
+      check: "base-fields" as const,
+    })),
+    ...headerContractFindings(
+      note,
+      placement.effectiveFamily,
+      declaredExtras,
+    ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
     })),
@@ -153,12 +174,30 @@ export function checkNote(
   return findings;
 }
 
+export function checkNote(
+  note: Note,
+  table: FamilyTable,
+  options?: CheckNoteOptions,
+): Finding[] {
+  return checkNoteWithExtras(note, table, options, new Map());
+}
+
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
   options?: FamilyCheckOptions,
+  archetypeExtras: ArchetypeExtrasTable | null = null,
 ): Finding[] {
-  const perNote = records.flatMap((note) => checkNote(note, table, options));
+  const perNote = records.flatMap((note) =>
+    checkNoteWithExtras(
+      note,
+      table,
+      options,
+      archetypeExtras === null
+        ? new Map()
+        : declaredExtrasFor(note.headerFields, archetypeExtras),
+    ),
+  );
   const crossNoteName = crossRecordNoteNameFindings(records, table).map(
     (finding) => ({
       ...finding,
@@ -193,24 +232,29 @@ function renderFamilyTemplate(
   baseTag: string | null,
   variant?: Variant,
 ): string {
-  const baseFieldValues: Record<(typeof alwaysRenderedFields)[number], string> =
-    {
-      family: family.family,
-      title: '"{{title}}"',
-      summary: '""',
-      created: '"{{date}}"',
-      tags: `[${baseTag === null ? "" : baseTag}]`,
-    };
-  const baseHeaderLines = alwaysRenderedFields.flatMap((name) => {
-    const line = `${name}: ${baseFieldValues[name]}`;
-    return name === "tags" && variant !== undefined
-      ? [line, `variant: ${variant.name}`]
-      : [line];
-  });
+  const omitTitle = familyOmitsTitle(family);
+  const renderedValues = new Map<string, string>([
+    ["family", family.family],
+    ...(omitTitle ? [] : ([["title", '"{{title}}"']] as const)),
+    ["summary", '""'],
+    ["created", '"{{date}}"'],
+    ["tags", `[${baseTag === null ? "" : baseTag}]`],
+    ...(variant === undefined ? [] : ([["variant", variant.name]] as const)),
+    ...(family.recordIdRequired === true
+      ? ([["record_id", '""']] as const)
+      : []),
+  ]);
+  for (const field of family.familyFields) {
+    if (field.required !== false && field.value !== undefined) {
+      renderedValues.set(field.name, field.value);
+    }
+  }
   const headerLines = [
     "---",
-    ...baseHeaderLines,
-    ...family.familyFields.map((field) => `${field.name}: ${field.value}`),
+    ...headerKeyOrderFor(family).flatMap((key) => {
+      const value = renderedValues.get(key);
+      return value === undefined ? [] : [`${key}: ${value}`];
+    }),
     "---",
   ];
   const orderedHeadings =
@@ -230,7 +274,9 @@ function renderFamilyTemplate(
       ? `## ${heading.name}`
       : `## ${heading.name}\n\n<!-- ${heading.hint} -->`,
   );
-  const body = ["# {{title}}", ...sections].join("\n\n");
+  const body = (omitTitle ? sections : ["# {{title}}", ...sections]).join(
+    "\n\n",
+  );
   return `${headerLines.join("\n")}\n\n${body}\n`;
 }
 

@@ -1,16 +1,15 @@
 ---
 family: person
-summary: "My partner; we are leaning into quiet coastal weekends and keeping Friday dinners protected as work ramps up."
+summary: "Sam is my partner, with quiet coastal weekends and Friday dinners kept protected as work ramps up."
 created: "2023-06-10"
-updated: "2026-11-30"
-status: active
 tags: [wiki, people]
 record_id: person_sam_okafor
 aliases: [Sam]
 contact_sources: ["google:people/c1000002"]
-relationship: [partner]
+updated: "2026-11-02"
+status: active
+relationship_types: [partner]
 next_time: "2026-12-04 · Weekend away at Cedar Point"
-ask_about: ["Which coastal trail we want for Saturday morning"]
 open_loops: ["Confirm the ferry booking for the January break"]
 last_chapter: "2026-10"
 chapter_closes: "2026-12-01"
@@ -21,7 +20,7 @@ last_on_record: "2026-11-29"
 
 > [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am
 >
-> - **Next:** Head to Cedar Point for our weekend away on 4 December ([2026-11](#^c-2026-11)).
+> - **Next:** Weekend away at Cedar Point on Friday 4 December ([2026-11](#^c-2026-11)).
 > - **Protect:** Keep Friday dinner phone-free even during late-year deadlines ([2026-10](#^c-2026-10)).
 > - **Appreciate:** Mention how much I enjoyed cooking together after the Thursday storm ([2026-11](#^c-2026-11)).
 > - **Open loop:** Confirm the January ferry booking before prices climb ([2026-11](#^c-2026-11)).

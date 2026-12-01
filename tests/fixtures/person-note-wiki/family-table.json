@@ -12,60 +12,90 @@
     {
       "family": "person",
       "folder": "wiki/people/",
+      "recordIdRequired": true,
+      "contactBase": true,
       "familyFields": [
         {
           "name": "updated",
-          "value": "\"{{date}}\""
+          "valueType": "date",
+          "required": false,
+          "writer": "chapter apply"
         },
         {
           "name": "status",
+          "valueType": "text",
+          "required": true,
+          "values": ["active", "archived"],
+          "writer": "owner",
           "value": "active"
         },
         {
-          "name": "relationship",
-          "value": "[]"
+          "name": "relationship_types",
+          "valueType": "list",
+          "required": false,
+          "pattern": "^[a-z][a-z_-]*$",
+          "writer": "contacts"
         },
         {
           "name": "archetypes",
-          "value": "[]"
+          "valueType": "list",
+          "required": false,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "writer": "owner"
         },
         {
           "name": "chapter_length",
-          "value": "\"\""
+          "valueType": "text",
+          "required": false,
+          "values": ["monthly", "quarterly"],
+          "writer": "owner"
         },
         {
           "name": "next_time",
-          "value": "\"\""
-        },
-        {
-          "name": "ask_about",
-          "value": "[]"
+          "valueType": "text",
+          "required": false,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}( · ((?! · ).)+)?$",
+          "leadingDate": true,
+          "writer": "nightly"
         },
         {
           "name": "open_loops",
-          "value": "[]"
+          "valueType": "list",
+          "required": false,
+          "maxLength": 120,
+          "writer": "nightly"
         },
         {
           "name": "last_chapter",
-          "value": "\"\""
+          "valueType": "text",
+          "required": false,
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+          "writer": "chapter apply"
         },
         {
           "name": "chapter_closes",
-          "value": "\"\""
+          "valueType": "date",
+          "required": false,
+          "writer": "nightly"
         },
         {
           "name": "last_on_record",
-          "value": "\"\""
+          "valueType": "date",
+          "required": false,
+          "writer": "nightly"
         },
         {
           "name": "quiet_on_record",
-          "value": "\"\""
+          "valueType": "text",
+          "required": false,
+          "pattern": "^nothing recorded for \\d+ days, usually \\d+$",
+          "writer": "nightly"
         }
       ],
       "headings": [
         {
           "name": "Relationship",
-          "optional": false
+          "optional": true
         },
         {
           "name": "My notes",

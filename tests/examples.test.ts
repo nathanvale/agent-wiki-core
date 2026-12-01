@@ -54,6 +54,7 @@ function buildValidNote(example: Family, variant?: Variant): string {
     headerLines.push(`variant: ${variant.name}`);
   }
   for (const field of example.familyFields) {
+    if (field.required === false || field.value === undefined) continue;
     const value = field.value.replaceAll("{{date}}", "2026-11-28");
     headerLines.push(`${field.name}: ${value}`);
   }

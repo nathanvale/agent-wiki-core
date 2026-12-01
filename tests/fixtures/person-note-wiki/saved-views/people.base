@@ -8,7 +8,7 @@ formulas:
 properties:
   file.name:
     displayName: Person
-  note.relationship:
+  note.relationship_types:
     displayName: Relationship
   note.next_time:
     displayName: Next time
@@ -32,7 +32,7 @@ views:
         - file.hasProperty("next_time")
     order:
       - file.name
-      - relationship
+      - relationship_types
       - next_time
       - ask_about
       - open_loops
@@ -46,7 +46,7 @@ views:
         - file.hasProperty("chapter_closes")
     order:
       - file.name
-      - relationship
+      - relationship_types
       - last_chapter
       - formula.Closes
     sort:
@@ -59,7 +59,7 @@ views:
         - file.hasProperty("quiet_on_record")
     order:
       - file.name
-      - relationship
+      - relationship_types
       - formula.LastOnRecord
       - quiet_on_record
     sort:
