@@ -101,7 +101,8 @@ describe("family check handles per-record surface refusals without aborting", ()
 
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const sharedFindings = findings.filter(
-      (finding) => finding.check === "surface" && finding.kind === "record-shared",
+      (finding) =>
+        finding.check === "surface" && finding.kind === "record-shared",
     );
     expect(sharedFindings.map((finding) => finding.path)).toEqual([
       "person_dup_enabled",
@@ -154,7 +155,9 @@ describe("family check handles per-record surface refusals without aborting", ()
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     expect(run.exitCode).toBe(3);
-    expect(run.envelope.message).toContain("Note surface refused (unavailable).");
+    expect(run.envelope.message).toContain(
+      "Note surface refused (unavailable).",
+    );
     expect(run.envelope.message).toContain(
       "Restore the note surface before retrying.",
     );
@@ -318,9 +321,12 @@ describe("ingestion-batch push keeps base repair wording for unreadable notes", 
     const outside = wikiFixture({
       "outside.md": noteWithSection("person_link", "Notes", ""),
     });
-    const batch = chatBatch([chatItem("m-1", { record: "person_ada_example" })], {
-      records: ["person_ada_example"],
-    });
+    const batch = chatBatch(
+      [chatItem("m-1", { record: "person_ada_example" })],
+      {
+        records: ["person_ada_example"],
+      },
+    );
 
     const symlinkWiki = ingestionWiki({
       notes: {

@@ -15,11 +15,13 @@ import type {
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   buildObsidianNoteRead,
-  listEntriesForMount,
+  listFiledRecordEntries,
+  loadFiledRecords,
   resolveFiledRecordTarget,
   validateAndPlanEdit,
 } from "./obsidian-records.ts";
 import type {
+  FiledWikiRecords,
   ObsidianHandleBinding,
   ObsidianRevisionInfo,
 } from "./obsidian-records.ts";
@@ -72,6 +74,18 @@ export function createObsidianNoteSurface(
   const revisionMap = new WeakMap<SurfaceRevision, ObsidianRevisionInfo>();
   const handleMap = new WeakMap<NativeBlockHandle, ObsidianHandleBinding>();
   const preparedMap = new WeakMap<PreparedPublication, PreparedPlan>();
+  let cachedRecords: Extract<FiledWikiRecords, { readonly ok: true }> | null =
+    null;
+
+  function refreshLoadedRecords(): FiledWikiRecords {
+    const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);
+    cachedRecords = loaded.ok ? loaded : null;
+    return loaded;
+  }
+
+  function currentLoadedRecords(): FiledWikiRecords {
+    return cachedRecords ?? refreshLoadedRecords();
+  }
 
   function checkPreparedPlanTarget(
     plan: PreparedPlan,
@@ -80,9 +94,9 @@ export function createObsidianNoteSurface(
     | { readonly ok: false; readonly fault: SurfaceFault } {
     const resolved = resolveFiledRecordTarget(
       mount,
+      refreshLoadedRecords(),
       plan.recordId,
       plan.section,
-      hooks?.onWikiWalk,
     );
     if (!resolved.ok) {
       return resolved;
@@ -103,6 +117,7 @@ export function createObsidianNoteSurface(
     recordId: RecordId,
     section: SectionHeading,
     options?: ReadOptions,
+    refreshed = false,
   ): ReadOutcome {
     if (options?.signal?.aborted === true) {
       return {
@@ -113,17 +128,20 @@ export function createObsidianNoteSurface(
         },
       };
     }
-    const resolved = resolveFiledRecordTarget(
-      mount,
-      recordId,
-      section,
-      hooks?.onWikiWalk,
-    );
+    const usedCache = !refreshed && cachedRecords !== null;
+    const loaded = refreshed ? refreshLoadedRecords() : currentLoadedRecords();
+    const resolved = resolveFiledRecordTarget(mount, loaded, recordId, section);
     if (!resolved.ok) {
+      if (usedCache && resolved.fault.kind === "missing-record") {
+        return readNoteFromDisk(recordId, section, options, true);
+      }
       return { kind: "refused", fault: resolved.fault };
     }
     const fileBytes = readFileBytesOptional(resolved.filePath);
     if (fileBytes.kind === "missing") {
+      if (usedCache) {
+        return readNoteFromDisk(recordId, section, options, true);
+      }
       return {
         kind: "refused",
         fault: {
@@ -173,7 +191,7 @@ export function createObsidianNoteSurface(
           },
         ]);
       }
-      return asyncIterableFrom(listEntriesForMount(mount, hooks?.onWikiWalk));
+      return asyncIterableFrom(listFiledRecordEntries(refreshLoadedRecords()));
     },
 
     read(

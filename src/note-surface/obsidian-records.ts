@@ -8,7 +8,10 @@ import {
   parseNote,
   splitMarkdownSections,
 } from "../shared/markdown-sections.ts";
-import { validateKeepHandle } from "../shared/note-surface.ts";
+import {
+  readErrorSurfaceFault,
+  validateKeepHandle,
+} from "../shared/note-surface.ts";
 import type { Note } from "../shared/rules.ts";
 import {
   extractThirdLevelHeading,
@@ -59,7 +62,7 @@ export type ObsidianHandleBinding = {
   readonly block: ParsedObsidianBlock;
 };
 
-type LoadedWikiRecords =
+export type FiledWikiRecords =
   | {
       readonly ok: true;
       readonly familyByPath: ReadonlyMap<string, string>;
@@ -126,21 +129,17 @@ function filedNotesForMount(
   };
 }
 
-function loadFiledRecords(
+export function loadFiledRecords(
   mount: SurfaceMount,
   onWikiWalk?: () => void,
-): LoadedWikiRecords {
+): FiledWikiRecords {
   let loadedTable: ReturnType<typeof readFamilyTable>;
   try {
     loadedTable = readFamilyTable(mount.wikiRoot);
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Could not read family-table.json.";
     return {
       ok: false,
-      fault: { kind: "unavailable", repair: message },
+      fault: readErrorSurfaceFault(error, "Could not read family-table.json."),
     };
   }
   if (!loadedTable.ok) {
@@ -157,11 +156,9 @@ function loadFiledRecords(
     onWikiWalk?.();
     records = readRecords(mount.wikiRoot);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not read wiki notes.";
     return {
       ok: false,
-      fault: { kind: "unavailable", repair: message },
+      fault: readErrorSurfaceFault(error, "Could not read wiki notes."),
     };
   }
   const familyByPath = new Map<string, string>();
@@ -189,11 +186,10 @@ function ambiguousRecordFault(recordId: RecordId): SurfaceFault {
 
 export function resolveFiledRecordTarget(
   mount: SurfaceMount,
+  loaded: FiledWikiRecords,
   recordId: RecordId,
   section: SectionHeading,
-  onWikiWalk?: () => void,
 ): ResolvedFiledRecordTarget {
-  const loaded = loadFiledRecords(mount, onWikiWalk);
   if (!loaded.ok) {
     return { ok: false, fault: loaded.fault };
   }
@@ -222,11 +218,9 @@ export function resolveFiledRecordTarget(
   };
 }
 
-export function listEntriesForMount(
-  mount: SurfaceMount,
-  onWikiWalk?: () => void,
+export function listFiledRecordEntries(
+  loaded: FiledWikiRecords,
 ): readonly RecordListEntry[] {
-  const loaded = loadFiledRecords(mount, onWikiWalk);
   if (!loaded.ok) {
     return [{ kind: "refused", recordId: null, fault: loaded.fault }];
   }

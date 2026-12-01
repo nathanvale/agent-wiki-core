@@ -4,6 +4,7 @@ import type {
   NoteSurfaceFactory,
   ObservedBlock,
   RecordId,
+  RecordListEntry,
   SectionHeading,
 } from "../note-surface/rules.ts";
 import {
@@ -14,6 +15,7 @@ import type {
   AllSectionStoreState,
   StoredBlockEntry,
 } from "../shared/item-store/blocks.ts";
+import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   matchLiveBlocksToEntries,
   sealForPlainBlock,
@@ -247,7 +249,7 @@ async function checkRecordSections(
     if (readOutcome.kind === "refused") {
       return {
         kind: "refused",
-        message: `${readOutcome.fault.kind}: ${readOutcome.fault.repair}`,
+        message: surfaceRefusalMessage(readOutcome.fault),
       };
     }
     const storedEntries =
@@ -270,6 +272,31 @@ async function checkRecordSections(
     }
   }
   return { kind: "ok", findings };
+}
+
+function findingForRefusedListEntry(
+  entry: Extract<RecordListEntry, { readonly kind: "refused" }>,
+):
+  | { readonly kind: "finding"; readonly finding: Finding }
+  | { readonly kind: "refused"; readonly message: string } {
+  if (entry.recordId === null) {
+    return {
+      kind: "refused",
+      message: surfaceRefusalMessage(entry.fault),
+    };
+  }
+  return {
+    kind: "finding",
+    finding: {
+      path: entry.recordId,
+      check: "surface",
+      kind:
+        entry.fault.kind === "ambiguous-record"
+          ? "record-shared"
+          : entry.fault.kind,
+      detail: entry.fault.repair,
+    },
+  };
 }
 
 export async function surfaceCheckFindings(
@@ -300,10 +327,12 @@ export async function surfaceCheckFindings(
 
   for await (const entry of surface.list()) {
     if (entry.kind === "refused") {
-      return {
-        kind: "refused",
-        message: `${entry.fault.kind}: ${entry.fault.repair}`,
-      };
+      const outcome = findingForRefusedListEntry(entry);
+      if (outcome.kind === "refused") {
+        return outcome;
+      }
+      findings.push(outcome.finding);
+      continue;
     }
     const sections = sectionsForRecord(
       entry.recordId,

@@ -10,6 +10,9 @@ export type WikiReadRefusalReason =
   | "not-a-regular-file"
   | "not-utf8";
 
+export const wikiReadRepairText =
+  "remove or replace the named entry, then run the command again.";
+
 export class WikiReadRefusal extends Error {
   readonly path: string;
   readonly reason: WikiReadRefusalReason;

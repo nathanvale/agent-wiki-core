@@ -7,6 +7,7 @@ import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { readingStore } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
+import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   filedRecords,
   resolveFiledRecord,
@@ -70,9 +71,7 @@ function surfaceRefusal(fault: SurfaceFault): {
   ok: false;
   refusal: PreparedPush;
 } {
-  return refusal(
-    `Note surface refused (${fault.kind}). Repair: ${fault.repair}`,
-  );
+  return refusal(surfaceRefusalMessage(fault));
 }
 
 async function resolveRecords(

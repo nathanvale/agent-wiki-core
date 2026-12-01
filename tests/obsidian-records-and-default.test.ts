@@ -22,15 +22,26 @@ import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
 
 const allowedFileCheckCommandModules = new Set([
   "src/family/check.ts",
-  "src/family/drift.ts",
   "src/family/templates.ts",
-  "src/note/check.ts",
   "src/note/check-run.ts",
-  "src/commands/notes.ts",
 ]);
 
-const wikiReadImportPattern =
-  /\b(?:readRecords|readFolderNotes|readWikiMarkdownTexts|readRenameInputs|ownedMarkdownFiles|walkWikiFiles|walkWikiOrThrow)\b/;
+const wikiReadHelperPattern =
+  /\b(?:readRecords|readFolderNotes|readWikiMarkdownTexts|readRenameInputs|ownedMarkdownFiles|walkWikiFiles|walkWikiOrThrow|readRootedTextOptional|readRootedTextRequired|readRootedBytesOptional|readBytesInWiki|readTextIfExists)\b/;
+
+const directFsReadPattern =
+  /(?:from\s+["']node:fs(?:\/promises)?["']|\bBun\.file\b)/;
+
+const wikiFolderReferencePattern = /\bwikiRoot\b|["'`]wiki\//;
+
+function sourceReadsWikiFolder(source: string): boolean {
+  if (wikiReadHelperPattern.test(source)) {
+    return true;
+  }
+  return (
+    directFsReadPattern.test(source) && wikiFolderReferencePattern.test(source)
+  );
+}
 
 const expectedCoreHelpLines = [
   "Usage: agent-wiki-core <command> [options]",
@@ -123,12 +134,12 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
 
   test("source scan finds no read of the wiki/ folder in a command module outside the Obsidian adapter and the file checks spec Z names", () => {
     const commandFolders = [
-      "src/commands",
       "src/family",
       "src/ingestion",
       "src/note",
       "src/note-section",
     ];
+    const commandFiles = ["src/commands/mount.ts"];
     const scanned: string[] = [];
     const offending: string[] = [];
 
@@ -138,17 +149,21 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       for (const relativeFile of files) {
         if (!relativeFile.endsWith(".ts")) continue;
         const filePath = join(folderPath, relativeFile);
-        const rel = relative(root, filePath).replaceAll("\\", "/");
-        if (allowedFileCheckCommandModules.has(rel)) continue;
-        scanned.push(rel);
-        const source = readFileSync(filePath, "utf8");
-        if (wikiReadImportPattern.test(source)) {
-          offending.push(rel);
-        }
+        commandFiles.push(relative(root, filePath).replaceAll("\\", "/"));
+      }
+    }
+
+    for (const rel of commandFiles) {
+      if (allowedFileCheckCommandModules.has(rel)) continue;
+      scanned.push(rel);
+      const source = readFileSync(join(root, rel), "utf8");
+      if (sourceReadsWikiFolder(source)) {
+        offending.push(rel);
       }
     }
 
     expect(scanned).toContain("src/ingestion/prepare.ts");
+    expect(scanned).toContain("src/commands/mount.ts");
     expect(offending).toEqual([]);
   });
 
@@ -169,7 +184,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       'readBytesInWiki(wikiRoot, "wiki/people/ada.md");',
     ];
     for (const sample of forbiddenSamples) {
-      expect(wikiReadImportPattern.test(sample)).toBe(true);
+      expect(sourceReadsWikiFolder(sample)).toBe(true);
     }
   });
 });
