@@ -10,6 +10,7 @@
     "./family": "./src/commands/family.ts",
     "./ingestion": "./src/commands/ingestion.ts",
     "./note-name": "./src/commands/note-name.ts",
+    "./note-surface-kit": "./src/note-surface-kit/index.ts",
     "./notes": "./src/commands/notes.ts"
   },
   "packageManager": "bun@1.4.4",
