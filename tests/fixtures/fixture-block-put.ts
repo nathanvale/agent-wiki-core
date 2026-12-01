@@ -3,7 +3,6 @@ import {
   noInput,
   preconditionUnmet,
   stateReportIdentity,
-  stringOption,
   wikiCoreCauses,
   wikiOption,
   withWikiRoot,
@@ -23,6 +22,18 @@ import type {
   SurfaceFault,
 } from "agent-wiki-core/notes";
 import type { FixtureStateHandle } from "./consumer.ts";
+import {
+  recordOption,
+  sectionOption,
+  keyOption,
+  plainOption,
+  writtenOnOption,
+  fieldsOption,
+  omitOption,
+  headerFieldsOption,
+  appearanceOption,
+  privacyOption,
+} from "./fixture-block-put-options.ts";
 
 const causes = { ...commonCauses, ...wikiCoreCauses } as const;
 
@@ -37,75 +48,6 @@ const nothingChanged = {
   remaining: [],
   uncertain: [],
   inventoryComplete: true,
-} as const;
-
-const recordOption = stringOption("--record", "Record ID to write to.", true);
-const sectionOption = stringOption(
-  "--section",
-  "Section heading to write to.",
-  false,
-);
-const keyOption = stringOption("--key", "Block key to write.", true);
-const plainOption = stringOption("--plain", "Plain form of the block.", true);
-const writtenOnOption = stringOption(
-  "--written-on",
-  "Date or timestamp for command or generated appearance.",
-  false,
-);
-const fieldsOption = stringOption(
-  "--fields",
-  "Single-line provenance fields for the block entry.",
-  false,
-);
-const omitOption = {
-  name: "--omit",
-  aliases: [],
-  summary:
-    "Block key to leave out of the section edit; repeat to omit several.",
-  required: false,
-  repeatable: true,
-  value: {
-    kind: "string",
-    minLength: 1,
-    maxLength: 256,
-    choices: null,
-    pattern: null,
-  },
-} as const;
-const headerFieldsOption = stringOption(
-  "--header-fields",
-  "JSON array of header field writes.",
-  false,
-);
-
-const appearanceOption = {
-  name: "--appearance",
-  aliases: [],
-  summary: "Block appearance kind.",
-  required: false,
-  repeatable: false,
-  value: {
-    kind: "string",
-    minLength: 1,
-    maxLength: 32,
-    choices: ["command", "approved", "draft", "generated"],
-    pattern: null,
-  },
-} as const;
-
-const privacyOption = {
-  name: "--privacy",
-  aliases: [],
-  summary: "Privacy level of the target note.",
-  required: false,
-  repeatable: false,
-  value: {
-    kind: "string",
-    minLength: 1,
-    maxLength: 32,
-    choices: ["normal", "high", "strictest"],
-    pattern: null,
-  },
 } as const;
 
 function buildAppearance(
