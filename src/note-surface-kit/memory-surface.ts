@@ -26,8 +26,11 @@ import type {
   SurfaceRevision,
 } from "../note-surface/rules.ts";
 import {
-  applyHeaderValue,
   asyncIterableFrom,
+  preflightPreparedPlan,
+} from "../shared/note-surface.ts";
+import {
+  applyHeaderValue,
   cloneStoredBlock,
   computeEditChanged,
   defaultMemorySurfaceProfile,
@@ -237,48 +240,19 @@ export function memoryNoteSurface(
       prepared: PreparedPublication,
       signal?: AbortSignal,
     ): Promise<PreflightOutcome> {
-      if (signal?.aborted === true) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "unavailable",
-            repair: "Retry preflight without an aborted signal.",
-          },
-        });
-      }
-      const plan = preparedMap.get(prepared);
-      if (plan === undefined) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "invalid-edit",
-            repair: "Prepare the publication on this surface before preflight.",
-          },
-        });
-      }
-      const record = records.get(plan.recordId);
-      if (record === undefined) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "missing-record",
+      return preflightPreparedPlan(prepared, preparedMap, signal, (plan) => {
+        const record = records.get(plan.recordId);
+        if (record === undefined) {
+          return {
+            kind: "missing",
             repair: `Record "${plan.recordId}" is no longer present.`,
-          },
-        });
-      }
-      if (
-        record.revisionNumber !== plan.baseRevisionNumber ||
-        !headerFieldsEqual(record.headerFields, plan.baseHeaderFields)
-      ) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "conflict",
-            repair: `Re-read "${plan.section}" on "${plan.recordId}" and prepare the edit again.`,
-          },
-        });
-      }
-      return Promise.resolve({ kind: "ok" });
+          };
+        }
+        return record.revisionNumber === plan.baseRevisionNumber &&
+          headerFieldsEqual(record.headerFields, plan.baseHeaderFields)
+          ? { kind: "ok" }
+          : { kind: "conflict" };
+      });
     },
 
     async publish(

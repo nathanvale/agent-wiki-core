@@ -4,6 +4,7 @@ export type {
   ContactValueKind,
   ContactValueOptions,
 } from "../contact-values/rules.ts";
+export { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 export {
   nativeBlockHandle,
   preparedPublication,

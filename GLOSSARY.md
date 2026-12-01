@@ -351,6 +351,10 @@ A heading and the lines under it that a command wrote, with a block entry
 that holds its seal. A block with no block entry is hand-kept.
 _Avoid_: locked section, protected block, managed block
 
+**Callout**:
+An Obsidian callout block (`> [!type] ...`) that a command-owned block renders
+as on the Obsidian note surface and unwraps back to plain form on read.
+
 **Block key**:
 What names a block within its section: its heading text before its first
 ` · `, or the whole heading text when it has none, so a chapter keeps its key

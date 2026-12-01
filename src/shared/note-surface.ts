@@ -1,0 +1,144 @@
+import type {
+  BlockKey,
+  NativeBlockHandle,
+  NoteRead,
+  PreflightOutcome,
+  PreparedPublication,
+  RecordId,
+  SectionEditEntry,
+  SectionHeading,
+  SurfaceFault,
+  SurfaceRevision,
+} from "../note-surface/rules.ts";
+
+type HandleBindingRevision = {
+  readonly revision: SurfaceRevision;
+};
+
+type PreparedPlanTarget = {
+  readonly recordId: RecordId;
+  readonly section: SectionHeading;
+};
+
+type PreflightPlanState =
+  | { readonly kind: "ok" }
+  | { readonly kind: "missing"; readonly repair: string }
+  | { readonly kind: "unavailable"; readonly repair: string }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault }
+  | { readonly kind: "conflict" };
+
+export function asyncIterableFrom<Item>(
+  items: readonly Item[],
+): AsyncIterable<Item> {
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<Item> {
+      let index = 0;
+      return {
+        next(): Promise<IteratorResult<Item>> {
+          if (index >= items.length) {
+            return Promise.resolve({ done: true, value: undefined });
+          }
+          const value = items[index];
+          index += 1;
+          if (value === undefined) {
+            return Promise.resolve({ done: true, value: undefined });
+          }
+          return Promise.resolve({ done: false, value });
+        },
+      };
+    },
+  };
+}
+
+export function validateKeepHandle<Binding extends HandleBindingRevision>(
+  entry: Extract<SectionEditEntry, { readonly kind: "keep" }>,
+  base: Pick<NoteRead, "revision" | "section">,
+  handleMap: WeakMap<NativeBlockHandle, Binding>,
+  keyOf: (binding: Binding) => BlockKey,
+):
+  | { readonly ok: true; readonly binding: Binding; readonly key: BlockKey }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
+  const binding = handleMap.get(entry.block.handle);
+  if (binding === undefined || binding.revision !== base.revision) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: `Keep entries must use handles from the base NoteRead for "${base.section}".`,
+      },
+    };
+  }
+  const bindingKey = keyOf(binding);
+  if (entry.block.key !== bindingKey) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: `Keep entry key "${entry.block.key}" does not match its base block key "${bindingKey}" in "${base.section}".`,
+      },
+    };
+  }
+  return { ok: true, binding, key: bindingKey };
+}
+
+export function preflightPreparedPlan<Plan extends PreparedPlanTarget>(
+  prepared: PreparedPublication,
+  preparedMap: WeakMap<PreparedPublication, Plan>,
+  signal: AbortSignal | undefined,
+  checkPlan: (plan: Plan) => PreflightPlanState,
+): Promise<PreflightOutcome> {
+  if (signal?.aborted === true) {
+    return Promise.resolve({
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
+        repair: "Retry preflight without an aborted signal.",
+      },
+    });
+  }
+  const plan = preparedMap.get(prepared);
+  if (plan === undefined) {
+    return Promise.resolve({
+      kind: "refused",
+      fault: {
+        kind: "invalid-edit",
+        repair: "Prepare the publication on this surface before preflight.",
+      },
+    });
+  }
+  const state = checkPlan(plan);
+  if (state.kind === "missing") {
+    return Promise.resolve({
+      kind: "refused",
+      fault: {
+        kind: "missing-record",
+        repair: state.repair,
+      },
+    });
+  }
+  if (state.kind === "unavailable") {
+    return Promise.resolve({
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
+        repair: state.repair,
+      },
+    });
+  }
+  if (state.kind === "refused") {
+    return Promise.resolve({
+      kind: "refused",
+      fault: state.fault,
+    });
+  }
+  if (state.kind === "conflict") {
+    return Promise.resolve({
+      kind: "refused",
+      fault: {
+        kind: "conflict",
+        repair: `Re-read "${plan.section}" on "${plan.recordId}" and prepare the edit again.`,
+      },
+    });
+  }
+  return Promise.resolve({ kind: "ok" });
+}
