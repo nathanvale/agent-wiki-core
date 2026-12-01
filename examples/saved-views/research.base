@@ -97,3 +97,21 @@ views:
     sort:
       - property: created
         direction: DESC
+  - type: table
+    name: By variant
+    groupBy:
+      property: variant
+      direction: ASC
+    groupOrder:
+      - engineering
+      - holiday
+      - product
+      - personal
+      - null
+    order:
+      - formula.Note
+      - summary
+      - created
+    sort:
+      - property: created
+        direction: DESC
