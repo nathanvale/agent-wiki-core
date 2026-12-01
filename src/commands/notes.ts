@@ -11,6 +11,7 @@ export {
 } from "../note-surface/rules.ts";
 export type {
   BlockAppearance,
+  BlockEntry,
   BlockKey,
   BlockReplacement,
   EverydayPrivacyLevel,
@@ -23,6 +24,7 @@ export type {
   NoteSurface,
   ObservedAppearance,
   ObservedBlock,
+  PendingPublication,
   PlainBlock,
   PreflightOutcome,
   PrepareInput,
@@ -38,6 +40,8 @@ export type {
   RecordListEntry,
   SectionEditEntry,
   SectionHeading,
+  SectionRead,
+  SectionWrite,
   SurfaceFault,
   SurfaceFinding,
   SurfaceMount,

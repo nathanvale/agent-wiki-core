@@ -48,10 +48,10 @@ function isAtomicAlreadyWritten(
 function parseStepResume(
   resume: string | null,
   intentKey: string,
-): { readonly completedBlocks: number; readonly headerDone: boolean } {
+): { readonly completedBlocks: number } {
   const parsed = parseJsonObject(resume);
   if (parsed === null || parsed["intentKey"] !== intentKey) {
-    return { completedBlocks: 0, headerDone: false };
+    return { completedBlocks: 0 };
   }
   const rawCompleted = parsed["completedBlocks"];
   const completedBlocks =
@@ -60,8 +60,7 @@ function parseStepResume(
     rawCompleted >= 0
       ? rawCompleted
       : 0;
-  const headerDone = parsed["headerDone"] === true;
-  return { completedBlocks, headerDone };
+  return { completedBlocks };
 }
 
 export type PublishCallbacks = {
@@ -124,7 +123,6 @@ export async function publishRecoverableSteps(
 ): Promise<PublishOutcome> {
   const resumeState = parseStepResume(run.resume, plan.intentKey);
   let completedBlocks = resumeState.completedBlocks;
-  const headerDone = resumeState.headerDone;
   const targetBlocks = callbacks.buildTargetBlocks(
     record,
     plan.section,
@@ -132,7 +130,7 @@ export async function publishRecoverableSteps(
   );
   const storedSection = getOrCreateSection(record, plan.section);
 
-  if (fault === "before-write" && completedBlocks === 0 && !headerDone) {
+  if (fault === "before-write" && completedBlocks === 0) {
     return {
       kind: "unconfirmed",
       repair: "Retry publish to start the step-by-step section write.",
@@ -155,7 +153,6 @@ export async function publishRecoverableSteps(
       JSON.stringify({
         intentKey: plan.intentKey,
         completedBlocks,
-        headerDone,
       }),
     );
     if (fault === `after-block-${String(index)}`) {
@@ -173,27 +170,13 @@ export async function publishRecoverableSteps(
       JSON.stringify({
         intentKey: plan.intentKey,
         completedBlocks: 0,
-        headerDone,
       }),
     );
   }
 
-  if (plan.headerFields.length > 0 && !headerDone) {
+  if (plan.headerFields.length > 0) {
     applyHeaderFields(record.headerFields, plan.headerFields);
     record.revisionNumber += 1;
-    await run.checkpoint(
-      JSON.stringify({
-        intentKey: plan.intentKey,
-        completedBlocks: targetBlocks.length,
-        headerDone: true,
-      }),
-    );
-    if (fault === "after-header") {
-      return {
-        kind: "unconfirmed",
-        repair: "Retry publish with saved step state after header fields.",
-      };
-    }
   }
 
   if (fault === "after-write") {

@@ -149,6 +149,44 @@ describe("spec X check 2: in-memory surface, conformance kit and import boundary
     expect(stepFindings).toEqual([]);
   });
 
+  test("recoverable-steps in-memory surface has no unlisted after-header fault branch", async () => {
+    const surface = memoryNoteSurface(
+      baseMemorySurfaceSeed({ profile: { publication: "recoverable-steps" } }),
+    );
+    expect(surface.faultPoints()).not.toContain("after-header");
+    const base = await surface.read("rec-jordan", "Relationship");
+    expect(base.kind).toBe("read");
+    if (base.kind !== "read") return;
+    const prepared = surface.prepare({
+      base: base.note,
+      edit: [
+        {
+          kind: "put",
+          block: {
+            key: "2027-03 March",
+            plain: "### 2027-03 March\nHeader write test.",
+            appearance: { kind: "draft" },
+          },
+        },
+      ],
+      headerFields: [{ name: "status", value: "updated" }],
+      privacy: "normal",
+      intentKey: "no-after-header-fault",
+      commandIdentity: "test.write",
+    });
+    expect(prepared.kind).toBe("ok");
+    if (prepared.kind !== "ok") return;
+    surface.failNextPublishAt("after-header");
+    const outcome = await surface.publish(prepared.prepared, {
+      operationId: "op-no-after-header",
+      commandIdentity: "test.write",
+      signal: new AbortController().signal,
+      resume: null,
+      checkpoint: () => Promise.resolve(),
+    });
+    expect(outcome.kind).toBe("written");
+  });
+
   test("import scan finds no import of the item-store module in the surface or the kit", () => {
     const folders = [
       join(root, "src/note-surface"),

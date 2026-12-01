@@ -8,6 +8,7 @@ import {
 } from "agent-wiki-core/notes";
 import type {
   BlockAppearance,
+  BlockEntry,
   BlockKey,
   BlockReplacement,
   EverydayPrivacyLevel,
@@ -20,6 +21,7 @@ import type {
   NoteSurface,
   ObservedAppearance,
   ObservedBlock,
+  PendingPublication,
   PlainBlock,
   PreflightOutcome,
   PrepareInput,
@@ -35,6 +37,8 @@ import type {
   RecordListEntry,
   SectionEditEntry,
   SectionHeading,
+  SectionRead,
+  SectionWrite,
   SurfaceFault,
   SurfaceFinding,
   SurfaceMount,
@@ -47,6 +51,7 @@ import { root } from "./support/wiki.ts";
 
 const expectedNotesInterfaceTypes: readonly string[] = [
   "BlockAppearance",
+  "BlockEntry",
   "BlockKey",
   "BlockReplacement",
   "EverydayPrivacyLevel",
@@ -59,6 +64,7 @@ const expectedNotesInterfaceTypes: readonly string[] = [
   "NoteSurface",
   "ObservedAppearance",
   "ObservedBlock",
+  "PendingPublication",
   "PlainBlock",
   "PreflightOutcome",
   "PrepareInput",
@@ -74,6 +80,8 @@ const expectedNotesInterfaceTypes: readonly string[] = [
   "RecordListEntry",
   "SectionEditEntry",
   "SectionHeading",
+  "SectionRead",
+  "SectionWrite",
   "SurfaceFault",
   "SurfaceFinding",
   "SurfaceMount",
@@ -182,6 +190,10 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
       preflightOutcome: PreflightOutcome;
       publishRun: PublishRun;
       publishOutcome: PublishOutcome;
+      blockEntry: BlockEntry;
+      pendingPublication: PendingPublication;
+      sectionRead: SectionRead;
+      sectionWrite: SectionWrite;
       surface: NoteSurface | null;
     } = {
       recordId: "rec-01",
@@ -280,6 +292,54 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
       publishOutcome: {
         kind: "unconfirmed",
         repair: "Retry publish.",
+      },
+      blockEntry: {
+        seal: "v1:sha256:00",
+        fields: "counted=1",
+        writtenAt: "2027-03-10T00:00:00Z",
+        route: "fixture-block put",
+        version: 1,
+      },
+      pendingPublication: {
+        intentKey: "intent-01",
+        commandIdentity: "test.write",
+        state: "part-written",
+        repair: "Re-run test.write.",
+      },
+      sectionRead: {
+        note: {
+          recordId: "rec-01",
+          section: "Relationship",
+          revision: firstRevision,
+          location: { label: "people/Jordan.md", href: null },
+          context: { title: "Jordan", headerFields: {}, headings: [] },
+          blocks: [],
+          findings: [],
+        },
+        entries: new Map(),
+        leftNote: [],
+        pending: null,
+      },
+      sectionWrite: {
+        base: {
+          note: {
+            recordId: "rec-01",
+            section: "Relationship",
+            revision: firstRevision,
+            location: { label: "people/Jordan.md", href: null },
+            context: { title: "Jordan", headerFields: {}, headings: [] },
+            blocks: [],
+            findings: [],
+          },
+          entries: new Map(),
+          leftNote: [],
+          pending: null,
+        },
+        edit: [],
+        headerFields: [],
+        fields: {},
+        privacy: "normal",
+        commandIdentity: "test.write",
       },
       surface: null,
     };

@@ -207,6 +207,13 @@ export async function checkKeepPreservesNative(
   const nativeBefore =
     fixture.nativeBytesOf?.(fixture.recordId, fixture.section, kept.key) ??
     null;
+  if (kept.adapterKey === null && nativeBefore === null) {
+    return {
+      check: "keep-preserves-native",
+      detail:
+        "Kept block exposed neither an adapterKey nor nativeBytesOf, so native preservation could not be verified.",
+    };
+  }
   const prepared = fixture.surface.prepare({
     base,
     edit: [
@@ -255,13 +262,13 @@ export async function checkKeepPreservesNative(
       detail: "Kept block key or plain form changed after publish.",
     };
   }
-  if (kept.adapterKey !== null && keptAfter.adapterKey !== kept.adapterKey) {
+  if (keptAfter.adapterKey !== kept.adapterKey) {
     return {
       check: "keep-preserves-native",
       detail: "Kept block adapterKey changed after publish.",
     };
   }
-  if (fixture.nativeBytesOf !== undefined) {
+  if (nativeBefore !== null && fixture.nativeBytesOf !== undefined) {
     const nativeAfter = fixture.nativeBytesOf(
       fixture.recordId,
       fixture.section,

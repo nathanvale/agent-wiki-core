@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { noteSurfaceConformance } from "agent-wiki-core/note-surface-kit";
-import type {
-  MemoryNoteSurface,
-  NoteSurfaceConformanceCheck,
-} from "agent-wiki-core/note-surface-kit";
+import type { NoteSurfaceConformanceCheck } from "agent-wiki-core/note-surface-kit";
 import { preparedPublication } from "agent-wiki-core/notes";
 import type {
-  NoteSurface,
   PrepareInput,
   PrepareOutcome,
   PreparedPublication,
@@ -18,33 +14,10 @@ import type {
   RecordListEntry,
   SectionHeading,
 } from "agent-wiki-core/notes";
-import { conformanceSubjectFor } from "./support/note-surface.ts";
-
-function forwardSurface(
-  surface: MemoryNoteSurface,
-  overrides: Partial<NoteSurface>,
-): NoteSurface {
-  return {
-    get profile() {
-      return surface.profile;
-    },
-    list: overrides.list ?? ((options?: ReadOptions) => surface.list(options)),
-    read:
-      overrides.read ??
-      ((recordId: RecordId, section: SectionHeading, options?: ReadOptions) =>
-        surface.read(recordId, section, options)),
-    prepare:
-      overrides.prepare ?? ((input: PrepareInput) => surface.prepare(input)),
-    preflight:
-      overrides.preflight ??
-      ((prepared: PreparedPublication, signal?: AbortSignal) =>
-        surface.preflight(prepared, signal)),
-    publish:
-      overrides.publish ??
-      ((prepared: PreparedPublication, run: PublishRun) =>
-        surface.publish(prepared, run)),
-  };
-}
+import {
+  conformanceSubjectFor,
+  forwardSurface,
+} from "./support/note-surface.ts";
 
 describe("spec X check 2: broken copies produce one finding per kit check", () => {
   test("broken copy produces one finding for publish-read-back", async () => {

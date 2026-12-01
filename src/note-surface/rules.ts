@@ -211,6 +211,40 @@ export interface NoteSurface {
   ): Promise<PublishOutcome>;
 }
 
+export type BlockEntry = {
+  readonly seal: string;
+  readonly fields: string;
+  readonly writtenAt: string;
+  readonly route: string;
+  readonly version: number;
+};
+
+export type PendingPublication = {
+  readonly intentKey: string;
+  readonly commandIdentity: string;
+  readonly state: "never-started" | "landed" | "part-written";
+  readonly repair: string;
+};
+
+export type SectionRead = {
+  readonly note: NoteRead;
+  readonly entries: ReadonlyMap<BlockKey, BlockEntry>;
+  readonly leftNote: readonly {
+    readonly key: BlockKey;
+    readonly entry: BlockEntry;
+  }[];
+  readonly pending: PendingPublication | null;
+};
+
+export type SectionWrite = {
+  readonly base: SectionRead;
+  readonly edit: readonly SectionEditEntry[];
+  readonly headerFields: readonly HeaderFieldWrite[];
+  readonly fields: Readonly<Record<BlockKey, string>>;
+  readonly privacy: PrivacyLevel;
+  readonly commandIdentity: string;
+};
+
 const blockKeySeparator = " \u00b7 ";
 const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const anyHeadingPattern = /^#{1,6}[ \t]+/;

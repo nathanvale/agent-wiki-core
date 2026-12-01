@@ -1,4 +1,4 @@
-import type { NoteRead, RecordId } from "../note-surface/rules.ts";
+import type { RecordId } from "../note-surface/rules.ts";
 import {
   blockSummariesEqual,
   checkKeepPreservesNative,
@@ -10,50 +10,10 @@ import {
 } from "./conformance-core.ts";
 import type {
   BlockSummary,
-  NoteSurfaceConformanceCheck,
   NoteSurfaceConformanceFinding,
-  NoteSurfaceConformanceFixture,
   NoteSurfaceConformanceSubject,
 } from "./conformance-core.ts";
-
-async function openFaultFixture(
-  subject: NoteSurfaceConformanceSubject,
-  check: NoteSurfaceConformanceCheck,
-  faultPoint: string,
-): Promise<
-  | {
-      readonly ok: true;
-      readonly fixture: NoteSurfaceConformanceFixture;
-      readonly base: NoteRead;
-      readonly armFaultPoint: (faultPoint: string) => void;
-    }
-  | {
-      readonly ok: false;
-      readonly finding: NoteSurfaceConformanceFinding;
-    }
-> {
-  const fixture = await subject.create();
-  const base = await readOrNull(
-    fixture.surface,
-    fixture.recordId,
-    fixture.section,
-  );
-  if (base === null || fixture.armFaultPoint === undefined) {
-    return {
-      ok: false,
-      finding: {
-        check,
-        detail: `Could not initialize fixture for fault point "${faultPoint}".`,
-      },
-    };
-  }
-  return {
-    ok: true,
-    fixture,
-    base,
-    armFaultPoint: fixture.armFaultPoint,
-  };
-}
+import { checkProfileClaims, openFaultFixture } from "./conformance-profile.ts";
 
 async function checkPreflightConflict(
   subject: NoteSurfaceConformanceSubject,
@@ -203,7 +163,13 @@ async function checkPublishResumeAfterFault(
 ): Promise<NoteSurfaceConformanceFinding | null> {
   const probe = await subject.create();
   const faultPoints = probe.faultPoints ?? [];
-  if (faultPoints.length === 0) return null;
+  if (faultPoints.length === 0) {
+    return {
+      check: "publish-resume-after-fault",
+      detail:
+        "Subject listed no faultPoints, so publish resume after fault could not be exercised.",
+    };
+  }
   if (probe.armFaultPoint === undefined) {
     return {
       check: "publish-resume-after-fault",
@@ -237,6 +203,13 @@ async function checkListRecordsUnique(
   subject: NoteSurfaceConformanceSubject,
 ): Promise<NoteSurfaceConformanceFinding | null> {
   const fixture = await subject.create();
+  if (fixture.expectedRecords.length === 0) {
+    return {
+      check: "list-records-unique",
+      detail:
+        "Fixture expectedRecords is empty, so list-records-unique could not be exercised.",
+    };
+  }
   const seen = new Map<RecordId, string>();
   for await (const entry of fixture.surface.list()) {
     if (entry.kind !== "record") continue;
@@ -254,12 +227,22 @@ async function checkListRecordsUnique(
     }
     seen.set(entry.recordId, entry.family);
   }
+  const expectedIds = new Set<RecordId>();
   for (const expected of fixture.expectedRecords) {
+    expectedIds.add(expected.recordId);
     const actualFamily = seen.get(expected.recordId);
     if (actualFamily !== expected.family) {
       return {
         check: "list-records-unique",
         detail: `Expected record "${expected.recordId}" with family "${expected.family}", got "${actualFamily ?? "missing"}".`,
+      };
+    }
+  }
+  for (const listedId of seen.keys()) {
+    if (!expectedIds.has(listedId)) {
+      return {
+        check: "list-records-unique",
+        detail: `Unexpected extra record "${listedId}" was listed.`,
       };
     }
   }
@@ -297,118 +280,14 @@ async function checkAdapterKeyStable(
     const secondBlock = second.blocks[index];
     if (
       firstBlock !== undefined &&
-      firstBlock.adapterKey !== null &&
-      firstBlock.adapterKey !== secondBlock?.adapterKey
+      secondBlock !== undefined &&
+      firstBlock.adapterKey !== secondBlock.adapterKey
     ) {
       return {
         check: "adapter-key-stable",
         detail: `Block "${firstBlock.key}" changed adapterKey between two reads.`,
       };
     }
-  }
-  return null;
-}
-
-async function checkAtomicFaultPoint(
-  subject: NoteSurfaceConformanceSubject,
-  faultPoint: string,
-  target: readonly BlockSummary[],
-): Promise<NoteSurfaceConformanceFinding | null> {
-  const opened = await openFaultFixture(subject, "profile-claims", faultPoint);
-  if (!opened.ok) return opened.finding;
-  const { fixture, base, armFaultPoint } = opened;
-  const baseSummary = summarizeBlocks(base.blocks);
-  const prepared = fixture.surface.prepare({
-    base,
-    edit: [
-      {
-        kind: "put",
-        block: {
-          key: "2027-10 October",
-          plain: "### 2027-10 October\nAtomic block one.",
-          appearance: { kind: "command", writtenOn: "2027-10-01" },
-        },
-      },
-      {
-        kind: "put",
-        block: {
-          key: "2027-11 November",
-          plain: "### 2027-11 November\nAtomic block two.",
-          appearance: { kind: "command", writtenOn: "2027-11-01" },
-        },
-      },
-    ],
-    headerFields: [],
-    privacy: "normal",
-    intentKey: `conformance-atomic-${faultPoint}`,
-    commandIdentity: "conformance.write",
-  });
-  if (prepared.kind !== "ok") {
-    return {
-      check: "profile-claims",
-      detail: `prepare refused atomic check edit at "${faultPoint}".`,
-    };
-  }
-  armFaultPoint(faultPoint);
-  await fixture.surface.publish(prepared.prepared, {
-    operationId: `op-atomic-${faultPoint}`,
-    commandIdentity: "conformance.write",
-    signal: new AbortController().signal,
-    resume: null,
-    checkpoint: () => Promise.resolve(),
-  });
-  const observed = await readOrNull(
-    fixture.surface,
-    fixture.recordId,
-    fixture.section,
-  );
-  if (observed === null) {
-    return {
-      check: "profile-claims",
-      detail: `Read failed after interrupted atomic publish at "${faultPoint}".`,
-    };
-  }
-  const observedSummary = summarizeBlocks(observed.blocks);
-  const matchesBase = blockSummariesEqual(observedSummary, baseSummary);
-  const matchesTarget = blockSummariesEqual(observedSummary, target);
-  if (!matchesBase && !matchesTarget) {
-    return {
-      check: "profile-claims",
-      detail: `atomic-file surface showed a partial mixture at fault point "${faultPoint}".`,
-    };
-  }
-  return null;
-}
-
-async function checkProfileClaims(
-  subject: NoteSurfaceConformanceSubject,
-): Promise<NoteSurfaceConformanceFinding | null> {
-  const probe = await subject.create();
-  const profile = probe.surface.profile;
-  if (profile.surface.trim() === "") {
-    return {
-      check: "profile-claims",
-      detail: "Surface profile name must be non-empty.",
-    };
-  }
-  if (profile.publication !== "atomic-file") return null;
-  const faultPoints = probe.faultPoints ?? [];
-  if (faultPoints.length === 0 || probe.armFaultPoint === undefined) {
-    return null;
-  }
-  const target: readonly BlockSummary[] = [
-    {
-      key: "2027-10 October",
-      plain: "### 2027-10 October\nAtomic block one.",
-    },
-    {
-      key: "2027-11 November",
-      plain: "### 2027-11 November\nAtomic block two.",
-    },
-  ];
-  for (const faultPoint of faultPoints) {
-    const finding = await checkAtomicFaultPoint(subject, faultPoint, target);
-    if (finding !== null) return finding;
   }
   return null;
 }

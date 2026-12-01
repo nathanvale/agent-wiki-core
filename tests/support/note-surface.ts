@@ -5,7 +5,41 @@ import type {
   NoteSurfaceConformanceFixture,
   NoteSurfaceConformanceSubject,
 } from "agent-wiki-core/note-surface-kit";
-import type { NoteSurface } from "agent-wiki-core/notes";
+import type {
+  NoteSurface,
+  PrepareInput,
+  PreparedPublication,
+  PublishRun,
+  ReadOptions,
+  RecordId,
+  SectionHeading,
+} from "agent-wiki-core/notes";
+
+export function forwardSurface(
+  surface: MemoryNoteSurface,
+  overrides: Partial<NoteSurface>,
+): NoteSurface {
+  return {
+    get profile() {
+      return surface.profile;
+    },
+    list: overrides.list ?? ((options?: ReadOptions) => surface.list(options)),
+    read:
+      overrides.read ??
+      ((recordId: RecordId, section: SectionHeading, options?: ReadOptions) =>
+        surface.read(recordId, section, options)),
+    prepare:
+      overrides.prepare ?? ((input: PrepareInput) => surface.prepare(input)),
+    preflight:
+      overrides.preflight ??
+      ((prepared: PreparedPublication, signal?: AbortSignal) =>
+        surface.preflight(prepared, signal)),
+    publish:
+      overrides.publish ??
+      ((prepared: PreparedPublication, run: PublishRun) =>
+        surface.publish(prepared, run)),
+  };
+}
 
 export function baseMemorySurfaceSeed(
   overrides: Partial<MemoryNoteSurfaceSeed> = {},
@@ -93,14 +127,21 @@ function fixtureFrom(
 export function conformanceSubjectFor(
   seedOverrides: Partial<MemoryNoteSurfaceSeed> = {},
   wrapSurface?: (surface: MemoryNoteSurface) => NoteSurface,
+  wrapFixture?: (
+    fixture: NoteSurfaceConformanceFixture,
+    surface: MemoryNoteSurface,
+  ) => NoteSurfaceConformanceFixture,
 ): NoteSurfaceConformanceSubject {
   return {
     create() {
       const surface = memoryNoteSurface(baseMemorySurfaceSeed(seedOverrides));
-      return fixtureFrom(
+      const baseFixture = fixtureFrom(
         surface,
         wrapSurface === undefined ? surface : wrapSurface(surface),
       );
+      return wrapFixture === undefined
+        ? baseFixture
+        : wrapFixture(baseFixture, surface);
     },
   };
 }
