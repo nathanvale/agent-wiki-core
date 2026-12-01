@@ -1,11 +1,7 @@
-import {
-  applyOrderedHeaderWrites,
-  headerFieldsEqual,
-} from "../note-contract/header-values/rules.ts";
+import { headerFieldsEqual } from "../note-contract/header-values/rules.ts";
 import type {
   HeaderFieldWrite,
   NoteRead,
-  NoteSurface,
   SectionEditEntry,
 } from "../note-surface/rules.ts";
 import { readOrNull } from "./conformance-core.ts";
@@ -19,46 +15,64 @@ function keepAllBlocks(base: NoteRead): readonly SectionEditEntry[] {
   return base.blocks.map((block) => ({ kind: "keep", block }));
 }
 
-function applyExpectedWrites(
+function copyIndependentValue(value: unknown): unknown {
+  return Array.isArray(value) ? value.slice() : value;
+}
+
+export function expectedHeaderAfterWrites(
   baseHeaderFields: Readonly<Record<string, unknown>>,
   writes: readonly HeaderFieldWrite[],
   expectedOrder?: readonly string[],
 ): Record<string, unknown> {
-  const updated = applyOrderedHeaderWrites(baseHeaderFields, writes, null);
-  if (expectedOrder === undefined) return updated;
-  const result: Record<string, unknown> = {};
-  for (const key of expectedOrder) {
-    if (!Object.hasOwn(updated, key)) continue;
-    Object.defineProperty(result, key, {
-      value: updated[key],
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
+  const orderedMap = new Map<string, unknown>(
+    Object.entries(baseHeaderFields).map(([key, value]) => [
+      key,
+      copyIndependentValue(value),
+    ]),
+  );
+  for (const write of writes) {
+    if (write.value === null) {
+      orderedMap.delete(write.name);
+    } else {
+      orderedMap.set(write.name, copyIndependentValue(write.value));
+    }
   }
-  return result;
+  if (expectedOrder === undefined) {
+    return Object.fromEntries(orderedMap);
+  }
+  const reordered = new Map<string, unknown>();
+  for (const key of expectedOrder) {
+    if (orderedMap.has(key)) {
+      reordered.set(key, orderedMap.get(key));
+    }
+  }
+  return Object.fromEntries(reordered);
 }
 
+type HeaderStepSpec = {
+  readonly fixture: NoteSurfaceConformanceFixture;
+  readonly base: NoteRead;
+  readonly writes: readonly HeaderFieldWrite[];
+  readonly intentKey: string;
+  readonly operationId: string;
+  readonly commandIdentity: string;
+  readonly expectedOrder?: readonly string[];
+};
+
 async function publishHeaderStep(
-  surface: NoteSurface,
-  fixture: NoteSurfaceConformanceFixture,
-  base: NoteRead,
-  writes: readonly HeaderFieldWrite[],
-  intentKey: string,
-  operationId: string,
-  commandIdentity: string,
-  expectedOrder?: readonly string[],
+  step: HeaderStepSpec,
 ): Promise<
   | { readonly ok: true; readonly after: NoteRead }
   | { readonly ok: false; readonly finding: NoteSurfaceConformanceFinding }
 > {
+  const { surface } = step.fixture;
   const prepared = surface.prepare({
-    base,
-    edit: keepAllBlocks(base),
-    headerFields: writes,
+    base: step.base,
+    edit: keepAllBlocks(step.base),
+    headerFields: step.writes,
     privacy: "normal",
-    intentKey,
-    commandIdentity,
+    intentKey: step.intentKey,
+    commandIdentity: step.commandIdentity,
   });
   if (prepared.kind !== "ok") {
     return {
@@ -80,8 +94,8 @@ async function publishHeaderStep(
     };
   }
   const published = await surface.publish(prepared.prepared, {
-    operationId,
-    commandIdentity,
+    operationId: step.operationId,
+    commandIdentity: step.commandIdentity,
     signal: new AbortController().signal,
     resume: null,
     checkpoint: () => Promise.resolve(),
@@ -95,10 +109,10 @@ async function publishHeaderStep(
       },
     };
   }
-  const expected = applyExpectedWrites(
-    base.context.headerFields,
-    writes,
-    expectedOrder,
+  const expected = expectedHeaderAfterWrites(
+    step.base.context.headerFields,
+    step.writes,
+    step.expectedOrder,
   );
   if (!headerFieldsEqual(published.after.context.headerFields, expected)) {
     return {
@@ -110,7 +124,11 @@ async function publishHeaderStep(
       },
     };
   }
-  const reread = await readOrNull(surface, fixture.recordId, fixture.section);
+  const reread = await readOrNull(
+    surface,
+    step.fixture.recordId,
+    step.fixture.section,
+  );
   if (
     reread === null ||
     !headerFieldsEqual(reread.context.headerFields, expected)
@@ -143,44 +161,44 @@ export async function checkHeaderFieldsReadBack(
     };
   }
   if (fixture.headerFieldCheck !== undefined) {
-    const step = await publishHeaderStep(
-      fixture.surface,
+    const step = await publishHeaderStep({
       fixture,
       base,
-      fixture.headerFieldCheck.writes,
-      "conformance-header-custom",
-      "op-header-custom",
-      fixture.headerFieldCheck.commandIdentity ?? "conformance.write",
-      fixture.headerFieldCheck.expectedOrder,
-    );
+      writes: fixture.headerFieldCheck.writes,
+      intentKey: "conformance-header-custom",
+      operationId: "op-header-custom",
+      commandIdentity:
+        fixture.headerFieldCheck.commandIdentity ?? "conformance.write",
+      ...(fixture.headerFieldCheck.expectedOrder === undefined
+        ? {}
+        : { expectedOrder: fixture.headerFieldCheck.expectedOrder }),
+    });
     return step.ok ? null : step.finding;
   }
 
-  const firstStep = await publishHeaderStep(
-    fixture.surface,
+  const firstStep = await publishHeaderStep({
     fixture,
     base,
-    [
+    writes: [
       { name: "conformance_note", value: "first" },
       { name: "conformance_optional", value: "remove-me" },
     ],
-    "conformance-header-add",
-    "op-header-add",
-    "conformance.write",
-  );
+    intentKey: "conformance-header-add",
+    operationId: "op-header-add",
+    commandIdentity: "conformance.write",
+  });
   if (!firstStep.ok) return firstStep.finding;
 
-  const secondStep = await publishHeaderStep(
-    fixture.surface,
+  const secondStep = await publishHeaderStep({
     fixture,
-    firstStep.after,
-    [
+    base: firstStep.after,
+    writes: [
       { name: "conformance_note", value: "updated" },
       { name: "conformance_optional", value: null },
     ],
-    "conformance-header-update",
-    "op-header-update",
-    "conformance.write",
-  );
+    intentKey: "conformance-header-update",
+    operationId: "op-header-update",
+    commandIdentity: "conformance.write",
+  });
   return secondStep.ok ? null : secondStep.finding;
 }

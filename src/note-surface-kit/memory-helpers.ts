@@ -1,4 +1,4 @@
-import { headerFieldsEqual } from "../note-contract/header-write/rules.ts";
+import { headerFieldsEqual } from "../note-contract/header-values/rules.ts";
 import {
   normalizePlainBlock,
   parseSectionMarkdownBlocks,

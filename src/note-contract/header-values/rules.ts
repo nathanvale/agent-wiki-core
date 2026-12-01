@@ -1,6 +1,6 @@
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
 
-export function cloneHeaderValue(value: unknown): unknown {
+function cloneHeaderValue(value: unknown): unknown {
   return Array.isArray(value)
     ? Array.from(value, (item: unknown) => item)
     : value;

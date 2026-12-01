@@ -11,12 +11,7 @@ import type { ArchetypeExtrasTable } from "../archetypes/rules.ts";
 import {
   applyOrderedHeaderWrites,
   cloneHeaderFields,
-  cloneHeaderValue,
   isHoldableHeaderValue,
-} from "../header-values/rules.ts";
-export {
-  cloneHeaderFields,
-  headerFieldsEqual,
 } from "../header-values/rules.ts";
 import {
   checkDescriptorValue,
@@ -139,6 +134,9 @@ function fullDescriptorMapFor(
       ...(name === "summary" && table.summaryMaxLength !== null
         ? { maxLength: table.summaryMaxLength }
         : {}),
+      ...(name === "variant" && family?.variants !== undefined
+        ? { values: family.variants.map((variant) => variant.name) }
+        : {}),
     });
   }
   if (family !== null) {
@@ -147,26 +145,6 @@ function fullDescriptorMapFor(
     }
   }
   return descriptors;
-}
-
-function previewHeaderFields(
-  baseHeaderFields: Readonly<Record<string, unknown>>,
-  writes: readonly HeaderFieldWrite[],
-): Record<string, unknown> {
-  const preview = cloneHeaderFields(baseHeaderFields);
-  for (const write of writes) {
-    if (write.value === null) {
-      delete preview[write.name];
-    } else {
-      Object.defineProperty(preview, write.name, {
-        value: cloneHeaderValue(write.value),
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
-    }
-  }
-  return preview;
 }
 
 function checkBaseSpecificWrite(
@@ -390,7 +368,11 @@ export function planHeaderFieldWrites(
   const fixedIndex = new Map<string, number>(
     fixedKeys.map((key, index) => [key, index]),
   );
-  const preview = previewHeaderFields(input.baseHeaderFields, input.writes);
+  const preview = applyOrderedHeaderWrites(
+    input.baseHeaderFields,
+    input.writes,
+    null,
+  );
   const declaredExtras =
     input.archetypeExtras === null
       ? new Map<string, FamilyField>()

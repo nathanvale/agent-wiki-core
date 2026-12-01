@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
 import {
   firstStoreId,
   newStateHome,
@@ -187,11 +186,16 @@ describe("spec X check 3: header field writes through the surface", () => {
     expect(editedAda).not.toBe(adaText);
     writeFileSync(adaPath, editedAda);
 
-    const checkRun = readFamilyCheckRun(
-      runCoreCli(["family", "check", "--wiki", wiki]),
-    );
+    const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(checkRun.kind).toBe("envelope");
+    if (checkRun.kind !== "envelope") return;
     expect(checkRun.exitCode).toBe(0);
-    expect(checkRun.findings).toEqual([]);
+    const checkData = readObject(
+      checkRun.envelope.result.data,
+      "family check data",
+      (record) => record,
+    );
+    expect(checkData["findings"]).toEqual([]);
   });
 
   test("each of spec X's six named bad header writes is refused as invalid-edit with a repair naming the key and rule and changes nothing", async () => {

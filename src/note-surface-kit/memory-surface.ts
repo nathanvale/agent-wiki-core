@@ -1,8 +1,8 @@
 import {
   cloneHeaderFields,
   headerFieldsEqual,
-  planHeaderFieldWrites,
-} from "../note-contract/header-write/rules.ts";
+} from "../note-contract/header-values/rules.ts";
+import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import {
   blockKeyFromPlainBlock,
   normalizePlainBlock,

@@ -1,4 +1,4 @@
-import { cloneHeaderFields } from "../note-contract/header-write/rules.ts";
+import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
 import type {
   NoteRead,
   PublishOutcome,
