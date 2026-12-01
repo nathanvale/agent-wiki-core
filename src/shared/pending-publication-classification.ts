@@ -34,10 +34,12 @@ type SideTally = {
   readonly hasMissingApproved: boolean;
 };
 
-function indexLiveBlocks(blocks: readonly ObservedBlock[]): {
+type LiveBlockIndex = {
   readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
   readonly duplicates: ReadonlySet<BlockKey>;
-} {
+};
+
+function indexLiveBlocks(blocks: readonly ObservedBlock[]): LiveBlockIndex {
   const byKey = new Map<BlockKey, PendingBlockState>();
   const duplicates = new Set<BlockKey>();
   for (const block of blocks) {
@@ -102,10 +104,7 @@ type BlockEvaluation = {
 
 function evaluateBlockKey(
   key: BlockKey,
-  live: {
-    readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
-    readonly duplicates: ReadonlySet<BlockKey>;
-  },
+  live: LiveBlockIndex,
   baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
   targetByKey: ReadonlyMap<BlockKey, PendingTargetBlock>,
 ): BlockEvaluation {
@@ -130,10 +129,7 @@ function evaluateBlockKey(
 }
 
 function tallyBlockSides(
-  live: {
-    readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
-    readonly duplicates: ReadonlySet<BlockKey>;
-  },
+  live: LiveBlockIndex,
   baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
   targetByKey: ReadonlyMap<BlockKey, PendingTargetBlock>,
 ): SideTally {

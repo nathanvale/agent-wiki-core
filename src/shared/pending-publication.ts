@@ -116,7 +116,7 @@ type EffectiveEntryContext = {
   readonly pending: StoredPendingPublication;
   readonly putByKey: ReadonlyMap<BlockKey, PendingPutBlock>;
   readonly leftNoteKeys: ReadonlySet<BlockKey>;
-  readonly liveAdapterByKey: ReadonlyMap<BlockKey, string | null>;
+  readonly putAdapterKeys: ReadonlyMap<BlockKey, string | null>;
   readonly writtenAt: string;
   readonly classification: PendingClassification;
 };
@@ -153,7 +153,7 @@ function effectiveEntryForKey(
       context.pending,
       putEntry,
       existing,
-      context.liveAdapterByKey.get(key) ?? null,
+      context.putAdapterKeys.get(key) ?? null,
       context.writtenAt,
     );
     return { entry: next, claimedAdapterKey: next.adapterKey };
@@ -240,7 +240,7 @@ function buildEffectiveEntries(
     pending,
     putByKey,
     leftNoteKeys: new Set(resolvePendingLeftNoteKeys(storedEntries)),
-    liveAdapterByKey: putAdapterKeys,
+    putAdapterKeys,
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     classification,
   };

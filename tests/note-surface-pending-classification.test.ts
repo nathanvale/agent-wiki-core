@@ -81,7 +81,11 @@ const classificationSequences: readonly ClassificationSequenceRow[] = [
   {
     name: "row 1b-delete: approved B v1 to v2 and leave out A stopped after first step then person deletes B",
     async run(harness, today) {
-      const blockBv2 = await seedAndStopV1ToV2(harness, today, "op-r1bd");
+      const { blockBv2, blockC } = await seedAndStopV1ToV2(
+        harness,
+        today,
+        "op-r1bd",
+      );
       harness.surface.deleteBlock(
         pendingTestRecordId,
         pendingTestSection,
@@ -109,9 +113,9 @@ const classificationSequences: readonly ClassificationSequenceRow[] = [
       const resumed = await harness.write({
         commandIdentity: "fixture-wiki.chapter.revise",
         operationId: "op-r1bd-revise-2",
-        puts: [blockBv2],
+        puts: [blockBv2, blockC],
         removeKeys: ["2027-02 February"],
-        fields: { "2027-03 March": "counted=2" },
+        fields: { "2027-03 March": "counted=2", "2027-04 April": "counted=1" },
       });
       expect(
         resumed.kind === "committed" && resumed.outcome.kind === "written",
@@ -123,7 +127,11 @@ const classificationSequences: readonly ClassificationSequenceRow[] = [
   {
     name: "row 1b-retitle: approved B v1 to v2 and leave out A stopped after first step then person retitles B",
     async run(harness, today) {
-      const blockBv2 = await seedAndStopV1ToV2(harness, today, "op-r1br");
+      const { blockBv2, blockC } = await seedAndStopV1ToV2(
+        harness,
+        today,
+        "op-r1br",
+      );
       harness.surface.editBlock(
         pendingTestRecordId,
         pendingTestSection,
@@ -153,9 +161,9 @@ const classificationSequences: readonly ClassificationSequenceRow[] = [
       const same = await harness.write({
         commandIdentity: "fixture-wiki.chapter.revise",
         operationId: "op-r1br-same",
-        puts: [blockBv2],
+        puts: [blockBv2, blockC],
         removeKeys: ["2027-02 February"],
-        fields: { "2027-03 March": "counted=2" },
+        fields: { "2027-03 March": "counted=2", "2027-04 April": "counted=1" },
       });
       expect(
         same.kind === "refused" && same.fault.kind === "pending-publication",

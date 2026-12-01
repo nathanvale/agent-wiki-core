@@ -48,10 +48,14 @@ export async function seedAndStopV1ToV2(
   harness: PendingClassificationHarness,
   today: string,
   opPrefix: string,
-): Promise<BlockReplacement> {
+): Promise<{
+  readonly blockBv2: BlockReplacement;
+  readonly blockC: BlockReplacement;
+}> {
   const blockA = commandBlock("2027-02 February", "Command block A.", today);
   const blockBv1 = approvedBlock("2027-03 March", "Approved B version 1.");
   const blockBv2 = approvedBlock("2027-03 March", "Approved B version 2.");
+  const blockC = commandBlock("2027-04 April", "Command block C.", today);
   const seed = await harness.write({
     commandIdentity: "fixture-wiki.chapter.approve",
     operationId: `${opPrefix}-seed`,
@@ -68,16 +72,16 @@ export async function seedAndStopV1ToV2(
   const stopped = await harness.write({
     commandIdentity: "fixture-wiki.chapter.revise",
     operationId: `${opPrefix}-revise-1`,
-    puts: [blockBv2],
+    puts: [blockBv2, blockC],
     removeKeys: ["2027-02 February"],
-    fields: { "2027-03 March": "counted=2" },
+    fields: { "2027-03 March": "counted=2", "2027-04 April": "counted=1" },
   });
   expect(
     stopped.kind === "committed" && stopped.outcome.kind === "unconfirmed",
   ).toBe(true);
   await harness.recordSurfaceApproved();
   await harness.assertInvariants();
-  return blockBv2;
+  return { blockBv2, blockC };
 }
 
 export type PendingClassificationHarness = {
@@ -222,7 +226,8 @@ export function createPendingClassificationHarness(
     ledger,
     recordSurfaceApproved,
     assertInvariants,
-    write: (options) => runSectionWrite(cli, wiki, options),
+    write: (options) =>
+      runSectionWrite(cli, wiki, { ...options, putOrder: "after-keeps" }),
     replacePendingRowJson,
   };
 }
