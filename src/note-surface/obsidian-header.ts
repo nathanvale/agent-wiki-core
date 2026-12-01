@@ -207,6 +207,30 @@ function prependFrontMatter(
   return `${headerLines}${eol}${eol}${rawText}`;
 }
 
+function emitHeaderSpan(
+  output: RawLine[],
+  rawLines: readonly RawLine[],
+  span: HeaderKeySpan,
+  diff: HeaderFieldDiff,
+  targetHeaderFields: Readonly<Record<string, unknown>>,
+  insertions: PlannedHeaderInsertions,
+  eol: string,
+): void {
+  if (diff.removedKeys.has(span.key)) return;
+  if (diff.updatedKeys.has(span.key)) {
+    output.push({
+      text: formatHeaderFieldLine(span.key, targetHeaderFields[span.key]),
+      eol,
+    });
+  } else {
+    output.push(...rawLines.slice(span.startLine, span.endLine));
+  }
+  const trailing = insertions.insertAfterSpanStart.get(span.startLine);
+  if (trailing !== undefined) {
+    output.push(...trailing);
+  }
+}
+
 export function applyHeaderFieldEditsToNote(
   rawText: string,
   eol: "\r\n" | "\n",
@@ -233,14 +257,11 @@ export function applyHeaderFieldEditsToNote(
   const spanByStart = new Map<number, HeaderKeySpan>(
     spans.map((span) => [span.startLine, span]),
   );
-  const firstSurviving = spans.find((span) => !diff.removedKeys.has(span.key));
-  const firstSurvivingStart = firstSurviving?.startLine ?? closingLine;
+  const firstSurvivingStart =
+    spans.find((span) => !diff.removedKeys.has(span.key))?.startLine ??
+    closingLine;
 
-  const output: RawLine[] = [];
-  const opening = rawLines[0];
-  if (opening !== undefined) {
-    output.push(opening);
-  }
+  const output: RawLine[] = rawLines[0] === undefined ? [] : [rawLines[0]];
   let index = 1;
   let emittedLeading = insertions.insertBeforeFirstKey.length === 0;
 
@@ -251,32 +272,24 @@ export function applyHeaderFieldEditsToNote(
     }
     const span = spanByStart.get(index);
     if (span !== undefined) {
-      if (!diff.removedKeys.has(span.key)) {
-        if (diff.updatedKeys.has(span.key)) {
-          output.push({
-            text: formatHeaderFieldLine(span.key, targetHeaderFields[span.key]),
-            eol,
-          });
-        } else {
-          output.push(...rawLines.slice(span.startLine, span.endLine));
-        }
-        output.push(
-          ...(insertions.insertAfterSpanStart.get(span.startLine) ?? []),
-        );
-      }
+      emitHeaderSpan(
+        output,
+        rawLines,
+        span,
+        diff,
+        targetHeaderFields,
+        insertions,
+        eol,
+      );
       index = span.endLine;
       continue;
     }
     const line = rawLines[index];
-    if (line !== undefined) {
-      output.push(line);
-    }
+    if (line !== undefined) output.push(line);
     index += 1;
   }
 
-  if (!emittedLeading) {
-    output.push(...insertions.insertBeforeFirstKey);
-  }
+  if (!emittedLeading) output.push(...insertions.insertBeforeFirstKey);
   output.push(...rawLines.slice(closingLine));
   return joinRawLines(output);
 }
