@@ -16,9 +16,9 @@ const shortMonths = [
 ] as const;
 
 const monthAlternation = shortMonths.join("|");
-const isoDatePrefixPattern = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/;
+const isoDateOnlyPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isoDateTimePattern =
-  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
 const displayDatePattern = new RegExp(
   `^(\\d{1,2}) (${monthAlternation}) (\\d{4})$`,
 );
@@ -42,6 +42,17 @@ const isoDateTimeWithOffsetPattern =
 const isoDateTimeInlinePattern = /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})\b/;
 const isoDateInlinePattern = /\b(\d{4}-\d{2}-\d{2})\b/;
 
+type ParsedDateParts = {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+};
+
+type ParsedDateTimeParts = ParsedDateParts & {
+  readonly hour24: number;
+  readonly minute: number;
+};
+
 function shortMonthName(monthNumber: number): string | null {
   if (monthNumber < 1 || monthNumber > 12) return null;
   return shortMonths[monthNumber - 1] ?? null;
@@ -56,49 +67,25 @@ function padTwo(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function formatUtcMinuteDisplay(isoUtc: string): string | null {
-  const month = shortMonthName(Number.parseInt(isoUtc.slice(5, 7), 10));
-  const day = Number.parseInt(isoUtc.slice(8, 10), 10);
-  const hour24 = Number.parseInt(isoUtc.slice(11, 13), 10);
-  const minute = isoUtc.slice(14, 16);
-  if (
-    month === null ||
-    Number.isNaN(day) ||
-    Number.isNaN(hour24) ||
-    minute.length !== 2
-  ) {
-    return null;
-  }
-  const period = hour24 >= 12 ? "pm" : "am";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${String(day)} ${month} ${String(hour12)}:${minute} ${period}`;
+function isValidCalendarDate(
+  year: number,
+  month: number,
+  day: number,
+): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
 }
 
-export function formatWrittenDate(raw: string): string | null {
-  const trimmed = raw.trim();
-  const displayMatch = displayDatePattern.exec(trimmed);
-  if (displayMatch !== null) {
-    const day = Number.parseInt(displayMatch[1] ?? "", 10);
-    const month = displayMatch[2];
-    const year = displayMatch[3];
-    if (day < 1 || day > 31 || month === undefined || year === undefined) {
-      return null;
-    }
-    return `${String(day)} ${month} ${year}`;
-  }
-  const matched = isoDatePrefixPattern.exec(trimmed);
-  if (matched === null) return null;
-  const year = matched[1];
-  const month = shortMonthName(Number.parseInt(matched[2] ?? "", 10));
-  const day = Number.parseInt(matched[3] ?? "", 10);
-  if (year === undefined || month === null || day < 1 || day > 31) {
-    return null;
-  }
-  return `${String(day)} ${month} ${year}`;
-}
-
-function isValidDay(day: number): boolean {
-  return day >= 1 && day <= 31;
+function isValidOffset(offset: string | undefined): boolean {
+  if (offset === undefined || offset === "Z") return true;
+  const hours = Number.parseInt(offset.slice(1, 3), 10);
+  const minutes = Number.parseInt(offset.slice(4, 6), 10);
+  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
 }
 
 function isValidHour12(hour12: number): boolean {
@@ -109,55 +96,107 @@ function isValidMinute(minute: number): boolean {
   return minute >= 0 && minute <= 59;
 }
 
+function parseCalendarDateGroups(
+  matched: RegExpExecArray,
+): ParsedDateParts | null {
+  const year = Number.parseInt(matched[1] ?? "", 10);
+  const month = Number.parseInt(matched[2] ?? "", 10);
+  const day = Number.parseInt(matched[3] ?? "", 10);
+  if (!isValidCalendarDate(year, month, day)) return null;
+  return { year, month, day };
+}
+
+function parseIsoDateOnlyParts(trimmed: string): ParsedDateParts | null {
+  const matched = isoDateOnlyPattern.exec(trimmed);
+  if (matched === null) return null;
+  return parseCalendarDateGroups(matched);
+}
+
+function parseIsoDateTimeParts(trimmed: string): ParsedDateTimeParts | null {
+  const matched = isoDateTimePattern.exec(trimmed);
+  if (matched === null) return null;
+  const dateParts = parseCalendarDateGroups(matched);
+  if (dateParts === null) return null;
+  const hour24 = Number.parseInt(matched[4] ?? "", 10);
+  const minute = Number.parseInt(matched[5] ?? "", 10);
+  const second = matched[6] === undefined ? 0 : Number.parseInt(matched[6], 10);
+  if (
+    hour24 < 0 ||
+    hour24 > 23 ||
+    !isValidMinute(minute) ||
+    second < 0 ||
+    second > 59 ||
+    !isValidOffset(matched[7])
+  ) {
+    return null;
+  }
+  return { ...dateParts, hour24, minute };
+}
+
 function formatHourMinute12(hour24: number, minute: number): string {
   const period = hour24 >= 12 ? "pm" : "am";
   const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
   return `${String(hour12)}:${padTwo(minute)} ${period}`;
 }
 
+export function formatWrittenDate(raw: string): string | null {
+  const trimmed = raw.trim();
+  const displayMatch = displayDatePattern.exec(trimmed);
+  if (displayMatch !== null) {
+    const day = Number.parseInt(displayMatch[1] ?? "", 10);
+    const monthName = displayMatch[2];
+    const yearText = displayMatch[3];
+    const monthNumber =
+      monthName === undefined ? null : monthNumberFromShortName(monthName);
+    const year =
+      yearText === undefined ? Number.NaN : Number.parseInt(yearText, 10);
+    if (
+      monthName === undefined ||
+      monthNumber === null ||
+      yearText === undefined ||
+      !isValidCalendarDate(year, monthNumber, day)
+    ) {
+      return null;
+    }
+    return `${String(day)} ${monthName} ${yearText}`;
+  }
+  const isoParts =
+    parseIsoDateOnlyParts(trimmed) ?? parseIsoDateTimeParts(trimmed);
+  if (isoParts === null) return null;
+  const monthName = shortMonthName(isoParts.month);
+  if (monthName === null) return null;
+  return `${String(isoParts.day)} ${monthName} ${String(isoParts.year)}`;
+}
+
 function parseDisplayRebuiltTime(trimmed: string): string | null {
   const displayMatch = displayTimePattern.exec(trimmed);
   if (displayMatch === null) return null;
   const day = Number.parseInt(displayMatch[1] ?? "", 10);
-  const month = displayMatch[2];
+  const monthName = displayMatch[2];
+  const monthNumber =
+    monthName === undefined ? null : monthNumberFromShortName(monthName);
   const hour12 = Number.parseInt(displayMatch[3] ?? "", 10);
   const minute = Number.parseInt(displayMatch[4] ?? "", 10);
   const period = displayMatch[5];
   if (
-    !isValidDay(day) ||
+    monthName === undefined ||
+    monthNumber === null ||
+    !isValidCalendarDate(2024, monthNumber, day) ||
     !isValidHour12(hour12) ||
     !isValidMinute(minute) ||
-    month === undefined ||
     period === undefined
   ) {
     return null;
   }
-  return `${String(day)} ${month} ${String(hour12)}:${padTwo(minute)} ${period}`;
+  return `${String(day)} ${monthName} ${String(hour12)}:${padTwo(minute)} ${period}`;
 }
 
 function parseIsoRebuiltTime(trimmed: string): string | null {
-  const matched = isoDateTimePattern.exec(trimmed);
-  if (matched === null) return null;
-  if (matched[6] !== undefined) {
-    const parsed = Date.parse(trimmed);
-    return Number.isNaN(parsed)
-      ? null
-      : formatUtcMinuteDisplay(new Date(parsed).toISOString());
-  }
-  const month = shortMonthName(Number.parseInt(matched[2] ?? "", 10));
-  const day = Number.parseInt(matched[3] ?? "", 10);
-  const hour24 = Number.parseInt(matched[4] ?? "", 10);
-  const minute = Number.parseInt(matched[5] ?? "", 10);
-  if (
-    month === null ||
-    !isValidDay(day) ||
-    hour24 < 0 ||
-    hour24 > 23 ||
-    !isValidMinute(minute)
-  ) {
-    return null;
-  }
-  return `${String(day)} ${month} ${formatHourMinute12(hour24, minute)}`;
+  const parts = parseIsoDateTimeParts(trimmed);
+  if (parts === null) return null;
+  const monthName = shortMonthName(parts.month);
+  if (monthName === null) return null;
+  return `${String(parts.day)} ${monthName} ${formatHourMinute12(parts.hour24, parts.minute)}`;
 }
 
 export function formatRebuiltTime(raw: string): string | null {
@@ -192,11 +231,23 @@ export function writtenTimeParts(writtenAt: string): {
   readonly day: string;
   readonly minute: string;
 } {
-  const parsed = Date.parse(writtenAt);
-  const iso = Number.isNaN(parsed) ? writtenAt : new Date(parsed).toISOString();
+  const trimmed = writtenAt.trim();
+  const dateTime = parseIsoDateTimeParts(trimmed);
+  if (dateTime !== null) {
+    const day = `${String(dateTime.year)}-${padTwo(dateTime.month)}-${padTwo(dateTime.day)}`;
+    return {
+      day,
+      minute: `${day}T${padTwo(dateTime.hour24)}:${padTwo(dateTime.minute)}`,
+    };
+  }
+  const dateOnly = parseIsoDateOnlyParts(trimmed);
+  if (dateOnly !== null) {
+    const day = `${String(dateOnly.year)}-${padTwo(dateOnly.month)}-${padTwo(dateOnly.day)}`;
+    return { day, minute: day };
+  }
   return {
-    day: iso.slice(0, 10),
-    minute: iso.slice(0, 16),
+    day: trimmed.slice(0, 10),
+    minute: trimmed.slice(0, 16),
   };
 }
 
@@ -205,9 +256,17 @@ function parseCommandDisplayDay(titleNote: string): string | null {
   if (matched === null) return null;
   const day = Number.parseInt(matched[1] ?? "", 10);
   const month = monthNumberFromShortName(matched[2] ?? "");
-  const year = matched[3];
-  if (month === null || day < 1 || day > 31 || year === undefined) return null;
-  return `${year}-${padTwo(month)}-${padTwo(day)}`;
+  const yearText = matched[3];
+  const year =
+    yearText === undefined ? Number.NaN : Number.parseInt(yearText, 10);
+  if (
+    month === null ||
+    yearText === undefined ||
+    !isValidCalendarDate(year, month, day)
+  ) {
+    return null;
+  }
+  return `${yearText}-${padTwo(month)}-${padTwo(day)}`;
 }
 
 function parseGeneratedDisplayMonthMinute(titleNote: string): string | null {
@@ -220,12 +279,9 @@ function parseGeneratedDisplayMonthMinute(titleNote: string): string | null {
   const period = matched[5];
   if (
     month === null ||
-    day < 1 ||
-    day > 31 ||
-    hour12 < 1 ||
-    hour12 > 12 ||
-    minute < 0 ||
-    minute > 59 ||
+    !isValidCalendarDate(2024, month, day) ||
+    !isValidHour12(hour12) ||
+    !isValidMinute(minute) ||
     period === undefined
   ) {
     return null;
@@ -247,10 +303,12 @@ function isoTitleNoteMatches(
   expected: { readonly day: string; readonly minute: string },
 ): boolean {
   const withOffset = isoDateTimeWithOffsetPattern.exec(titleNote);
-  if (withOffset !== null) {
-    const parsed = Date.parse(withOffset[0]);
-    if (Number.isNaN(parsed)) return false;
-    return new Date(parsed).toISOString().slice(0, 16) === expected.minute;
+  if (
+    withOffset !== null &&
+    withOffset[1] !== undefined &&
+    withOffset[2] !== undefined
+  ) {
+    return `${withOffset[1]}T${withOffset[2]}` === expected.minute;
   }
   const dateTime = isoDateTimeInlinePattern.exec(titleNote);
   if (

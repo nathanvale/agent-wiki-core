@@ -1,4 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
@@ -6,12 +13,20 @@ import { fixtureWiki } from "./fixtures/consumer.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import {
-  currentUtcDay,
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
+const fixedWrittenDay = "2026-11-30";
+
+beforeEach(() => {
+  setSystemTime(new Date("2026-11-30T10:00:00Z"));
+});
+
+afterEach(() => {
+  setSystemTime();
+});
 
 function setupObsidianWiki(sectionBody: string) {
   const stateHome = newStateHome();
@@ -42,7 +57,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
       key: "Standing facts",
       plain: "### Standing facts\n- Lives in Brampton Bay",
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedWrittenDay,
       fields: "counted=1",
     });
     await putFixtureBlock(cli, wiki, {
@@ -91,7 +106,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
       key: "Standing facts",
       plain: "### Standing facts\n- Prefers oat flat white",
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedWrittenDay,
       fields: "counted=1",
     });
     await putFixtureBlock(cli, wiki, {
@@ -150,7 +165,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
       key: "Standing facts",
       plain: "### Standing facts\n- Lives in Brampton Bay",
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedWrittenDay,
       fields: "counted=1",
     });
     await putFixtureBlock(cli, wiki, {
@@ -189,7 +204,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
       key: "Standing facts",
       plain: "### Standing facts\nFirst line.\n   \nSecond line.",
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedWrittenDay,
       fields: "counted=1",
     });
 

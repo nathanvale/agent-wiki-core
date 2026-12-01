@@ -1,5 +1,10 @@
 import { nextFence } from "../shared/rules.ts";
 import {
+  findObsidianCommentFindings,
+  formatBlockFindingDetail,
+  stripQuotePrefix,
+} from "./obsidian-comments.ts";
+import {
   formatRebuiltTime,
   formatWrittenDate,
   unwrapObsidianCalloutTitle,
@@ -22,7 +27,7 @@ const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const anyHeadingPattern = /^#{1,6}[ \t]+/;
 const calloutStartPattern =
   /^>[ \t]*\[!([A-Za-z0-9_-]+)\]([-+]?)(?:[ \t]+(.*?))?[ \t]*$/;
-const innerCalloutMarkerPattern = /^\[![A-Za-z0-9_-]+\]/;
+const innerCalloutMarkerPattern = /^(?:>[ \t]*)*\[![A-Za-z0-9_-]+\]/;
 const chapterKeyPattern = /^(\d{4}-\d{2})(?:$|\s)/;
 const volumeKeyPattern = /^(\d{4})$/;
 const blockIdLinePattern = /^\^[A-Za-z0-9-]+$/;
@@ -133,15 +138,6 @@ export function renderCalloutBlock(
   return rendered.join("\n");
 }
 
-function stripQuotePrefix(line: string): string {
-  if (line.startsWith("> ")) return line.slice(2);
-  if (line.startsWith(">")) {
-    const rest = line.slice(1);
-    return rest.trim() === "" ? "" : rest;
-  }
-  return line;
-}
-
 function inspectCalloutBodyFault(
   bodyLines: readonly string[],
   headingText: string,
@@ -168,7 +164,7 @@ function inspectCalloutBodyFault(
   return null;
 }
 
-function isHalfWrappedContinuation(line: string): boolean {
+function isTrailingContinuationLine(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed === "") return false;
   if (anyHeadingPattern.test(line)) return false;
@@ -178,16 +174,27 @@ function isHalfWrappedContinuation(line: string): boolean {
   return true;
 }
 
-function scanHalfWrappedTrailingEnd(
+function inspectTrailingContinuation(
   lines: readonly string[],
-  calloutEnd: number,
+  afterIndex: number,
   endLimit: number,
-): number {
-  let cursor = calloutEnd;
-  while (cursor < endLimit && isHalfWrappedContinuation(lines[cursor] ?? "")) {
-    cursor += 1;
+): string | null {
+  if (afterIndex >= endLimit) return null;
+  const immediate = lines[afterIndex] ?? "";
+  if (isTrailingContinuationLine(immediate)) {
+    return "Callout is half-wrapped: unquoted text continues immediately after the callout.";
   }
-  return cursor;
+  let lookahead = afterIndex;
+  while (lookahead < endLimit && (lines[lookahead] ?? "").trim() === "") {
+    lookahead += 1;
+  }
+  if (lookahead >= endLimit) return null;
+  const nextLine = lines[lookahead] ?? "";
+  if (!isTrailingContinuationLine(nextLine)) return null;
+  if (nextLine.startsWith(">")) {
+    return "Callout is half-wrapped: quoted lines continue after a blank line without a '>' separator.";
+  }
+  return "Callout is half-wrapped: unquoted text continues after a blank line.";
 }
 
 function inspectAdapterBlockId(
@@ -205,9 +212,24 @@ function inspectAdapterBlockId(
   while (lookahead < endLimit && (lines[lookahead] ?? "").trim() === "") {
     lookahead += 1;
   }
+  const blankCount = lookahead - calloutEnd;
   const candidate = lookahead < endLimit ? (lines[lookahead] ?? "").trim() : "";
   if (candidate === expectedBlockId) {
-    return { blockEnd: lookahead + 1, finding: null };
+    if (blankCount === 1) {
+      return { blockEnd: lookahead + 1, finding: null };
+    }
+    return {
+      blockEnd: lookahead + 1,
+      finding: {
+        block: key,
+        kind: "presentation",
+        line: lookahead + 1,
+        detail: formatBlockFindingDetail(
+          key,
+          `Block ID line "${expectedBlockId}" must be preceded by exactly one blank line (found ${String(blankCount)}).`,
+        ),
+      },
+    };
   }
   if (blockIdLinePattern.test(candidate)) {
     return {
@@ -216,7 +238,10 @@ function inspectAdapterBlockId(
         block: key,
         kind: "presentation",
         line: lookahead + 1,
-        detail: `Block "${key}" has block ID "${candidate}" instead of "${expectedBlockId}".`,
+        detail: formatBlockFindingDetail(
+          key,
+          `Has block ID "${candidate}" instead of "${expectedBlockId}".`,
+        ),
       },
     };
   }
@@ -226,8 +251,72 @@ function inspectAdapterBlockId(
       block: key,
       kind: "presentation",
       line: startIndex + 1,
-      detail: `Block "${key}" is missing its block ID line "${expectedBlockId}".`,
+      detail: formatBlockFindingDetail(
+        key,
+        `Missing its block ID line "${expectedBlockId}".`,
+      ),
     },
+  };
+}
+
+function malformedCalloutMatch(
+  lines: readonly string[],
+  startIndex: number,
+  blockEnd: number,
+  key: BlockKey,
+  blockLabel: BlockKey | null,
+  detail: string,
+  findings: SurfaceFinding[],
+): CustomSectionBlockMatch<ParsedCalloutMatch> {
+  findings.push({
+    block: blockLabel,
+    kind: "presentation",
+    line: startIndex + 1,
+    detail: formatBlockFindingDetail(blockLabel, detail),
+  });
+  return {
+    block: {
+      block: {
+        key,
+        plain: null,
+        appearance: { kind: "malformed", detail },
+        nativeBytes: lines.slice(startIndex, blockEnd).join("\n"),
+        line: startIndex + 1,
+        startLine: startIndex,
+        endLine: blockEnd,
+      },
+      findings,
+    },
+    nextIndex: blockEnd,
+  };
+}
+
+function scanQuotedCalloutEnd(
+  lines: readonly string[],
+  startIndex: number,
+  endLimit: number,
+): number {
+  let cursor = startIndex + 1;
+  while (cursor < endLimit && (lines[cursor] ?? "").startsWith(">")) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function disallowedTypeFinding(
+  calloutType: string,
+  blockLabel: BlockKey | null,
+  startIndex: number,
+): SurfaceFinding | null {
+  if (allowedObsidianCalloutTypes.has(calloutType)) return null;
+  return {
+    block: blockLabel,
+    kind: "presentation",
+    line: startIndex + 1,
+    detail: formatBlockFindingDetail(
+      blockLabel,
+      `Callout type "${calloutType}" is not allowed in this section; only success, example and info callouts are written by commands.`,
+    ),
   };
 }
 
@@ -240,12 +329,7 @@ function parseCalloutAt(
   const calloutType = (match[1] ?? "").toLowerCase();
   const folded = match[2] === "-";
   const rawTitle = (match[3] ?? "").trim();
-
-  let cursor = startIndex + 1;
-  while (cursor < endLimit && (lines[cursor] ?? "").startsWith(">")) {
-    cursor += 1;
-  }
-  const calloutEnd = cursor;
+  const calloutEnd = scanQuotedCalloutEnd(lines, startIndex, endLimit);
 
   const { headingText, titleNote } = unwrapObsidianCalloutTitle(
     calloutType,
@@ -263,49 +347,24 @@ function parseCalloutAt(
   );
   const key = headingText === "" ? "" : blockKeyFromPlainBlock(plainCandidate);
   const blockLabel = key === "" ? null : key;
-  const findings: SurfaceFinding[] = [];
+  const typeFinding = disallowedTypeFinding(
+    calloutType,
+    blockLabel,
+    startIndex,
+  );
+  const findings: SurfaceFinding[] = typeFinding === null ? [] : [typeFinding];
 
-  if (!allowedObsidianCalloutTypes.has(calloutType)) {
-    findings.push({
-      block: blockLabel,
-      kind: "presentation",
-      line: startIndex + 1,
-      detail: `Callout type "${calloutType}" is not allowed in this section; only success, example and info callouts are written by commands.`,
-    });
-  }
-
-  const trailingEnd = scanHalfWrappedTrailingEnd(lines, calloutEnd, endLimit);
-  const malformedDetail =
-    trailingEnd > calloutEnd
-      ? "Callout is half-wrapped: unquoted text continues immediately after the callout."
-      : inspectCalloutBodyFault(bodyLines, headingText);
-
-  if (malformedDetail !== null) {
-    const blockEnd = trailingEnd;
-    findings.push({
-      block: blockLabel,
-      kind: "presentation",
-      line: startIndex + 1,
-      detail:
-        blockLabel === null
-          ? malformedDetail
-          : `Block "${blockLabel}": ${malformedDetail}`,
-    });
-    return {
-      block: {
-        block: {
-          key,
-          plain: null,
-          appearance: { kind: "malformed", detail: malformedDetail },
-          nativeBytes: lines.slice(startIndex, blockEnd).join("\n"),
-          line: startIndex + 1,
-          startLine: startIndex,
-          endLine: blockEnd,
-        },
-        findings,
-      },
-      nextIndex: blockEnd,
-    };
+  const bodyFault = inspectCalloutBodyFault(bodyLines, headingText);
+  if (bodyFault !== null) {
+    return malformedCalloutMatch(
+      lines,
+      startIndex,
+      calloutEnd,
+      key,
+      blockLabel,
+      bodyFault,
+      findings,
+    );
   }
 
   const idCheck = inspectAdapterBlockId(
@@ -315,6 +374,26 @@ function parseCalloutAt(
     key,
     startIndex,
   );
+  const trailingFault = inspectTrailingContinuation(
+    lines,
+    idCheck.blockEnd,
+    endLimit,
+  );
+  if (trailingFault !== null) {
+    if (idCheck.finding !== null && idCheck.blockEnd > calloutEnd) {
+      findings.push(idCheck.finding);
+    }
+    return malformedCalloutMatch(
+      lines,
+      startIndex,
+      idCheck.blockEnd,
+      key,
+      blockLabel,
+      trailingFault,
+      findings,
+    );
+  }
+
   if (idCheck.finding !== null) {
     findings.push(idCheck.finding);
   }
@@ -352,86 +431,6 @@ function matchCalloutAt(
   return parseCalloutAt(lines, index, endLine, calloutMatch);
 }
 
-function countCommentDelimiters(text: string): number {
-  let count = 0;
-  let cursor = 0;
-  while (cursor < text.length) {
-    const found = text.indexOf("%%", cursor);
-    if (found === -1) break;
-    count += 1;
-    cursor = found + 2;
-  }
-  return count;
-}
-
-function findContainingBlockKey(
-  blocks: readonly ParsedObsidianBlock[],
-  lineIndex: number,
-): BlockKey | null {
-  for (const block of blocks) {
-    if (lineIndex >= block.startLine && lineIndex < block.endLine) {
-      return block.key === "" ? null : block.key;
-    }
-  }
-  return null;
-}
-
-type CommentFenceState = {
-  outer: string | null;
-  inner: string | null;
-};
-
-function advanceCommentFenceState(
-  state: CommentFenceState,
-  line: string,
-): boolean {
-  const updatedOuter = nextFence(state.outer, line);
-  const inOuter = state.outer !== null || updatedOuter !== null;
-  state.outer = updatedOuter;
-  if (inOuter) {
-    state.inner = null;
-    return true;
-  }
-  if (!line.startsWith(">")) {
-    state.inner = null;
-    return false;
-  }
-  const updatedInner = nextFence(state.inner, stripQuotePrefix(line));
-  const inInner = state.inner !== null || updatedInner !== null;
-  state.inner = updatedInner;
-  return inInner;
-}
-
-function findCommentFindings(
-  lines: readonly string[],
-  startLine: number,
-  endLine: number,
-  blocks: readonly ParsedObsidianBlock[],
-): readonly SurfaceFinding[] {
-  const findings: SurfaceFinding[] = [];
-  const fenceState: CommentFenceState = { outer: null, inner: null };
-  let inComment = false;
-
-  for (let index = startLine; index < endLine; index += 1) {
-    const line = lines[index] ?? "";
-    if (advanceCommentFenceState(fenceState, line)) continue;
-    const delimiterCount = countCommentDelimiters(line);
-    if (delimiterCount === 0) continue;
-    if (!inComment) {
-      findings.push({
-        block: findContainingBlockKey(blocks, index),
-        kind: "presentation",
-        line: index + 1,
-        detail: `Obsidian comment ("%%") is not allowed in this section.`,
-      });
-    }
-    if (delimiterCount % 2 === 1) {
-      inComment = !inComment;
-    }
-  }
-  return findings;
-}
-
 export function parseObsidianSectionBlocks(
   lines: readonly string[],
   startLine: number,
@@ -463,6 +462,8 @@ export function parseObsidianSectionBlocks(
     });
   }
 
-  findings.push(...findCommentFindings(lines, startLine, endLine, blocks));
+  findings.push(
+    ...findObsidianCommentFindings(lines, startLine, endLine, blocks),
+  );
   return { blocks, findings };
 }

@@ -1,50 +1,36 @@
-import { describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
-import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import {
-  ingestionWiki,
-  newStateHome,
-  storeSelectionIn,
-} from "./support/ingestion-wiki.ts";
+import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
   noteWithRawBody,
   noteWithSection,
 } from "./support/obsidian-note-surface.ts";
 import {
-  currentUtcDay,
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
+const fixedWrittenDay = "2026-11-30";
+const fixedWrittenTimestamp = "2026-11-30T02:15:00Z";
 
-function independentDisplayTime(isoTimestamp: string): string {
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const date = new Date(isoTimestamp);
-  const day = date.getUTCDate();
-  const month = months[date.getUTCMonth()] ?? "";
-  const hour24 = date.getUTCHours();
-  const minute = String(date.getUTCMinutes()).padStart(2, "0");
-  const period = hour24 >= 12 ? "pm" : "am";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${String(day)} ${month} ${String(hour12)}:${minute} ${period}`;
-}
+beforeEach(() => {
+  setSystemTime(new Date(fixedWrittenTimestamp));
+});
+
+afterEach(() => {
+  setSystemTime();
+});
 
 describe("spec Z check 4: presentation findings on real Obsidian note files and untouched personal callouts", () => {
   test("reports presentation for each of the four adapter faults and reads a half-wrapped callout as plain: null while checking sibling blocks", async () => {
@@ -99,7 +85,7 @@ describe("spec Z check 4: presentation findings on real Obsidian note files and 
       key: "Standing facts",
       plain: "### Standing facts\n- Lives in Brampton Bay",
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedWrittenDay,
       fields: "counted=1",
     });
 
@@ -315,31 +301,20 @@ describe("spec Z check 4: presentation findings on real Obsidian note files and 
       key: "Standing facts",
       plain: "### Standing facts\n- Prefers oat flat white",
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedWrittenDay,
       fields: "counted=1",
     });
     await putFixtureBlock(cli, wiki, {
       key: "The story so far",
       plain: "### The story so far\n- Coffee on Sunday",
       appearance: "generated",
-      writtenOn: new Date().toISOString(),
+      writtenOn: fixedWrittenTimestamp,
       fields: "counted=1",
     });
 
-    const stored = readItemStore(storeSelectionIn(stateHome));
-    expect(stored.kind).toBe("ok");
-    if (stored.kind !== "ok") return;
-    const generatedEntry = stored.value.blockEntries.find(
-      (entry) => entry.blockKey === "The story so far",
-    );
-    expect(generatedEntry).toBeDefined();
-    if (generatedEntry === undefined) return;
-
-    const alignedText = readFileSync(noteFullPath, "utf8").replace(
-      /rebuilt nightly, last \d{1,2} [A-Z][a-z]{2} \d{1,2}:\d{2} (?:am|pm)/,
-      `rebuilt nightly, last ${independentDisplayTime(generatedEntry.writtenAt)}`,
-    );
-    writeFileSync(noteFullPath, alignedText, "utf8");
+    const alignedText = readFileSync(noteFullPath, "utf8");
+    expect(alignedText).toContain("written 30 Nov 2026");
+    expect(alignedText).toContain("rebuilt nightly, last 30 Nov 2:15 am");
 
     const cleanRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(cleanRun.kind).toBe("envelope");
