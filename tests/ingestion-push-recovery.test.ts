@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
+import { join } from "node:path";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -7,6 +15,7 @@ import {
   newStateHome,
   parseProcessEnvelope,
   pushArguments,
+  runCrashFixtureProcess,
   runFixtureInProcess,
   runFixtureProcess,
   runFixtureProcessAsync,
@@ -15,6 +24,7 @@ import {
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
+import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec B checks 4 and 7: concurrent races, read-only store recovery, state report and unresolvable state", () => {
@@ -187,5 +197,88 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       });
     },
     testTimeoutForCommands(2),
+  );
+
+  test(
+    "crashed first push after pages reach the store file and before commit heals on the very next push without refusal",
+    () => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
+      const batch = chatBatch([chatItem("after-spill-crash")]);
+      const args = pushArguments(wiki, batch);
+      const storePath = storePathIn(stateHome, firstStoreId);
+
+      const crashed = runCrashFixtureProcess(
+        stateHome,
+        args,
+        "pages-written-before-commit",
+      );
+      expect(crashed.killed).toBe(true);
+      expect(statSync(storePath).size).toBeGreaterThan(0);
+      expect(existsSync(`${storePath}-journal`)).toBe(true);
+
+      const healed = runFixtureProcess(stateHome, args);
+      expect(healed.exitCode).toBe(0);
+      expect(healed.stdout).toContain(
+        "Stored the batch: 1 added, 0 revised, 0 unchanged.",
+      );
+      expect(healed.stdout).toContain("Closed earlier unfinished push");
+      expect(existsSync(`${storePath}-journal`)).toBe(false);
+
+      const contents = storedIn(stateHome);
+      expect(contents.items.map((item) => item.id)).toEqual([
+        "after-spill-crash",
+      ]);
+      expect(contents.receipts).toHaveLength(1);
+    },
+    testTimeoutForCommands(3),
+  );
+
+  test(
+    "state home inside the wiki root or via a symlink into it refuses both ingestion-batch push and state report without writing inside the wiki",
+    () => {
+      const wiki = ingestionWiki();
+      const beforeEntries = readdirSync(wiki).toSorted();
+      const directStateHome = join(wiki, ".state");
+      const linkParent = testFolder("state-link-");
+      const linkedSubfolderStateHome = join(linkParent, "state-into-wiki");
+      const linkedWikiRootStateHome = join(linkParent, "wiki-root-link");
+      symlinkSync(directStateHome, linkedSubfolderStateHome);
+      symlinkSync(wiki, linkedWikiRootStateHome);
+
+      const batchArgs = pushArguments(wiki, chatBatch([chatItem("no-leak")]));
+
+      for (const stateHome of [
+        directStateHome,
+        linkedSubfolderStateHome,
+        linkedWikiRootStateHome,
+      ]) {
+        const pushRun = runFixtureProcess(stateHome, batchArgs);
+        expect(pushRun.exitCode).toBe(3);
+        const pushLines = pushRun.stderr
+          .trim()
+          .split("\n")
+          .filter((line) => line.length > 0);
+        expect(pushLines).toHaveLength(1);
+        expect(pushLines[0]).toContain("[DOMAIN_PRECONDITION_UNMET]");
+        expect(pushLines[0]).toContain("wiki");
+        expect(pushLines[0]).toContain("Repair:");
+
+        const reportRun = runFixtureProcess(stateHome, ["state", "report"]);
+        expect(reportRun.exitCode).toBe(3);
+        const reportLines = reportRun.stderr
+          .trim()
+          .split("\n")
+          .filter((line) => line.length > 0);
+        expect(reportLines).toHaveLength(1);
+        expect(reportLines[0]).toContain("[DOMAIN_PRECONDITION_UNMET]");
+        expect(reportLines[0]).toContain("wiki");
+        expect(reportLines[0]).toContain("Repair:");
+
+        expect(existsSync(directStateHome)).toBe(false);
+        expect(readdirSync(wiki).toSorted()).toEqual(beforeEntries);
+      }
+    },
+    testTimeoutForCommands(5),
   );
 });

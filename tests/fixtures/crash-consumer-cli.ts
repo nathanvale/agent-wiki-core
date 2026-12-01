@@ -1,9 +1,55 @@
+import { Database } from "bun:sqlite";
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 import { fixtureWiki } from "./consumer.ts";
 
 const crashAt = process.env["FIXTURE_CRASH_AT"];
 
 function dieIf(point: string): void {
   if (crashAt === point) process.kill(process.pid, "SIGKILL");
+}
+
+function spillPagesAndKill(storePath: string): never {
+  mkdirSync(dirname(storePath), { recursive: true });
+  const database = new Database(storePath, { create: true, readwrite: true });
+  database.run("PRAGMA journal_mode = DELETE");
+  database.run("PRAGMA cache_size = 10");
+  database.run("PRAGMA cache_spill = 10");
+  database.run("BEGIN IMMEDIATE");
+  database.run(
+    "CREATE TABLE spill (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)",
+  );
+  const insert = database.query("INSERT INTO spill (payload) VALUES (?)");
+  const payload = "x".repeat(4000);
+  for (let index = 0; index < 600; index += 1) {
+    insert.run(payload);
+  }
+  const size = statSync(storePath, { throwIfNoEntry: false })?.size ?? 0;
+  if (size === 0 || !existsSync(`${storePath}-journal`)) {
+    throw new Error(
+      `Expected non-empty store and hot journal before commit, got size=${String(size)}.`,
+    );
+  }
+  process.kill(process.pid, "SIGKILL");
+  throw new Error("unreachable");
+}
+
+function ownField(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
+}
+
+function itemStorePath(entry: unknown): string | null {
+  if (ownField(entry, "resource") !== "item-store") return null;
+  const path = ownField(entry, "path");
+  return typeof path === "string" ? path : null;
+}
+
+function storePathFromDeclaration(declaration: unknown): string | null {
+  const resources = ownField(ownField(declaration, "scope"), "resources");
+  if (!Array.isArray(resources)) return null;
+  const entries: readonly unknown[] = resources;
+  return entries.map(itemStorePath).find((path) => path !== null) ?? null;
 }
 
 await fixtureWiki({
@@ -14,6 +60,7 @@ await fixtureWiki({
     report: state.report,
     history: state.history,
     transaction: async (context, declaration, work) => {
+      const storePath = storePathFromDeclaration(declaration);
       const outcome = await state.transaction(
         context,
         declaration,
@@ -25,6 +72,12 @@ await fixtureWiki({
                 const result = await transaction.record(
                   effect,
                   async (recorded) => {
+                    if (
+                      crashAt === "pages-written-before-commit" &&
+                      storePath !== null
+                    ) {
+                      spillPagesAndKill(storePath);
+                    }
                     const written = await operation(recorded);
                     dieIf("saved-not-confirmed");
                     return written;

@@ -192,11 +192,13 @@ export function ingestionBatchPushFor<const Cli extends string>(
       }
       const push = prepared.value;
       if (push.kind === "refused") {
-        context.diagnostics.record(
-          "ingestion.batch.refused",
-          { reason: "precondition" },
-          "info",
-        );
+        if (push.stateFolderUnresolved !== true) {
+          context.diagnostics.record(
+            "ingestion.batch.refused",
+            { reason: "precondition" },
+            "info",
+          );
+        }
         return context.result(preconditionUnmet(identity), {
           message: ensureRefusalLine(
             push.message,

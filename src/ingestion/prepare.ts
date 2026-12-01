@@ -29,7 +29,11 @@ export type PreparedPush =
       readonly batch: BatchV1;
       readonly selection: ItemStoreSelection;
     }
-  | { readonly kind: "refused"; readonly message: string }
+  | {
+      readonly kind: "refused";
+      readonly message: string;
+      readonly stateFolderUnresolved?: true;
+    }
   | {
       readonly kind: "batch-refused";
       readonly findings: readonly PushFinding[];
@@ -90,13 +94,10 @@ function resolveRecords(
 }
 
 function selectStore(
-  cli: string,
   wikiRoot: string,
-  environment: Readonly<Record<string, string | undefined>>,
+  itemStoreFolder: string,
 ): Step<ItemStoreSelection> {
-  const folders = wikiStateFolders(cli, environment);
-  if (!folders.resolved) return refusal(folders.message);
-  const selected = selectItemStore(wikiRoot, folders.itemStore);
+  const selected = selectItemStore(wikiRoot, itemStoreFolder);
   if (!selected.ok) return refusal(selected.message);
   const verified = readingStore(selected.selection, () => null);
   return verified.kind === "refused"
@@ -113,6 +114,17 @@ export type PrepareRequest = {
 };
 
 export function preparePush(request: PrepareRequest): PreparedPush {
+  const folders = wikiStateFolders(
+    request.cli,
+    request.environment,
+    request.wikiRoot,
+  );
+  if (!folders.resolved)
+    return {
+      kind: "refused",
+      message: folders.message,
+      stateFolderUnresolved: true,
+    };
   const raw = readBatchFile(request.batchPath);
   if (!raw.ok) return raw.refusal;
   const checked = checkBatch(raw.value, request.ingestion);
@@ -123,7 +135,7 @@ export function preparePush(request: PrepareRequest): PreparedPush {
     request.ingestion,
   );
   if (!resolved.ok) return resolved.refusal;
-  const store = selectStore(request.cli, request.wikiRoot, request.environment);
+  const store = selectStore(request.wikiRoot, folders.itemStore);
   if (!store.ok) return store.refusal;
   return { kind: "ready", batch: checked.value, selection: store.value };
 }

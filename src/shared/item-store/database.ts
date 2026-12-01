@@ -48,9 +48,8 @@ export type StoreOutcome<T> =
   | { readonly kind: "missing" }
   | { readonly kind: "refused"; readonly message: string };
 
-function storeIsMissing(selection: ItemStoreSelection): boolean {
-  const size = statSync(selection.path, { throwIfNoEntry: false })?.size;
-  return size === undefined || size === 0;
+function storeFileIsMissing(selection: ItemStoreSelection): boolean {
+  return statSync(selection.path, { throwIfNoEntry: false }) === undefined;
 }
 
 export function openForPush(selection: ItemStoreSelection): Database {
@@ -221,12 +220,17 @@ export function readingStore<T>(
 ): StoreOutcome<T> {
   let database: Database | null = null;
   try {
-    if (storeIsMissing(selection)) return { kind: "missing" };
+    if (storeFileIsMissing(selection)) return { kind: "missing" };
     database = openForRead(selection);
     const formatVersion = storeFormatVersionOf(database);
+    if (formatVersion < 0)
+      throw new ItemStoreProblem("invalid store format version");
     assertFormatNotNewer(formatVersion, currentStoreFormatVersion);
-    if (formatVersion < 1)
-      throw new ItemStoreProblem("the database holds no store identity");
+    if (formatVersion === 0) {
+      if (hasAnyTable(database))
+        throw new ItemStoreProblem("the database holds no store identity");
+      return { kind: "missing" };
+    }
     assertIdentity(database, selection);
     return { kind: "ok", value: read(database) };
   } catch (error) {
@@ -242,7 +246,7 @@ export function upgradeItemStore(
 ): StoreOutcome<{ readonly formatVersion: number }> {
   let database: Database | null = null;
   try {
-    if (storeIsMissing(selection)) return { kind: "missing" };
+    if (storeFileIsMissing(selection)) return { kind: "missing" };
     const opened = openForPush(selection);
     database = opened;
     let formatVersion = 0;
