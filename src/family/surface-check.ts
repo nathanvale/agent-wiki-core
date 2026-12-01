@@ -1,4 +1,5 @@
 import type { FamilyTable } from "../family-table/rules.ts";
+import { routeFromCommandIdentity } from "../note-surface/rules.ts";
 import type {
   NoteRead,
   NoteSurfaceFactory,
@@ -16,7 +17,6 @@ import type {
   StoredBlockEntry,
   StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
-import { routeFromCommandIdentity } from "../shared/pending-publication-codec.ts";
 import { settleSectionRead } from "../shared/pending-publication.ts";
 import { sealForPlainBlock } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";

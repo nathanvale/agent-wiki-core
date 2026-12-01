@@ -9,16 +9,16 @@ import type {
 } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
-import {
-  provenanceFieldsFor,
-  routeFromCommandIdentity,
-} from "../shared/pending-publication-codec.ts";
+import { provenanceFieldsFor } from "../shared/pending-publication-codec.ts";
 import { settleSectionRead } from "../shared/pending-publication.ts";
 import {
   resolveSectionCommit,
   sealForPlainBlock,
 } from "../shared/section-seals.ts";
-import { normalizePlainBlock } from "../note-surface/rules.ts";
+import {
+  normalizePlainBlock,
+  routeFromCommandIdentity,
+} from "../note-surface/rules.ts";
 import type {
   BlockKey,
   HeaderFieldWrite,

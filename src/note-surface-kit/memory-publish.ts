@@ -2,6 +2,7 @@ import {
   cloneHeaderFields,
   headerFieldsEqual,
 } from "../note-contract/header-values/rules.ts";
+import { routeFromCommandIdentity } from "../note-surface/rules.ts";
 import type {
   BlockKey,
   NoteRead,
@@ -27,13 +28,8 @@ export type PublishPointHook = {
   readonly action: () => void;
 };
 
-function commandRouteLabel(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
-}
-
 function unconfirmedChangedRepair(commandIdentity: string): string {
-  const route = commandRouteLabel(commandIdentity);
+  const route = routeFromCommandIdentity(commandIdentity);
   return `Note changed before write; run \`${route}\` again to settle or retry.`;
 }
 

@@ -393,6 +393,11 @@ const privacyRank: Readonly<Record<PrivacyLevel, number>> = {
   strictest: 2,
 };
 
+export function routeFromCommandIdentity(commandIdentity: string): string {
+  const parts = commandIdentity.split(".");
+  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
+}
+
 export function privacyLevelExceeds(
   level: PrivacyLevel,
   highest: EverydayPrivacyLevel,

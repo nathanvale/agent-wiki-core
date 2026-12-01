@@ -1,3 +1,4 @@
+import { routeFromCommandIdentity } from "../note-surface/rules.ts";
 import type {
   BlockEntry,
   BlockKey,
@@ -12,16 +13,14 @@ import type {
   StoredBlockEntry,
   StoredPendingPublication,
 } from "./item-store/blocks.ts";
+import { classifyPendingState } from "./pending-publication-classification.ts";
+import type { PendingClassification } from "./pending-publication-classification.ts";
 import {
-  headerMatchesTarget,
   liveAdapterKeysFrom,
   parseBaseBlocks,
   parseTargetPayload,
-  pendingBlockStateOf,
-  pendingBlockStatesEqual,
   pendingRepairFor,
   reconstructPendingCommitInputs,
-  routeFromCommandIdentity,
 } from "./pending-publication-codec.ts";
 import type {
   PendingBlockState,
@@ -33,8 +32,6 @@ import {
   resolveSectionCommit,
 } from "./section-seals.ts";
 import type { MatchedBlockEntry } from "./section-seals.ts";
-
-type BlockSide = "both" | "base" | "target" | "hand";
 
 export type SettledSectionRead = {
   readonly matched: readonly MatchedBlockEntry[];
@@ -52,173 +49,6 @@ export type SettledSectionRead = {
     | ((storedEntries: readonly StoredBlockEntry[]) => readonly BlockKey[])
     | null;
 };
-
-type Classification = {
-  readonly state: PendingPublication["state"];
-  readonly sideByKey: ReadonlyMap<BlockKey, BlockSide>;
-  readonly hasHandEdit: boolean;
-};
-
-function indexLiveBlocks(blocks: readonly ObservedBlock[]): {
-  readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
-  readonly duplicates: ReadonlySet<BlockKey>;
-} {
-  const byKey = new Map<BlockKey, PendingBlockState>();
-  const duplicates = new Set<BlockKey>();
-  for (const block of blocks) {
-    if (byKey.has(block.key)) {
-      duplicates.add(block.key);
-    } else {
-      byKey.set(block.key, pendingBlockStateOf(block));
-    }
-  }
-  return { byKey, duplicates };
-}
-
-function targetBlockStateOf(
-  entry: PendingTargetBlock | undefined,
-): PendingBlockState | null {
-  if (entry === undefined) return null;
-  return {
-    key: entry.key,
-    seal: entry.seal,
-    titleNote: entry.titleNote,
-    approved:
-      entry.kind === "put"
-        ? entry.appearance.kind === "approved"
-        : entry.approved,
-    adapterKey: entry.kind === "keep" ? entry.adapterKey : null,
-  };
-}
-
-function sideForBlock(
-  isDuplicate: boolean,
-  liveState: PendingBlockState | null,
-  baseState: PendingBlockState | null,
-  targetState: PendingBlockState | null,
-): BlockSide {
-  if (isDuplicate) return "hand";
-  const matchesBase = pendingBlockStatesEqual(liveState, baseState);
-  const matchesTarget = pendingBlockStatesEqual(liveState, targetState);
-  if (matchesBase && matchesTarget) return "both";
-  if (matchesBase) return "base";
-  if (matchesTarget) return "target";
-  return "hand";
-}
-
-type SideTally = {
-  readonly sideByKey: ReadonlyMap<BlockKey, BlockSide>;
-  readonly hasBaseOnly: boolean;
-  readonly hasTargetOnly: boolean;
-  readonly hasHandEdit: boolean;
-  readonly hasChangedHandEdit: boolean;
-};
-
-function tallyBlockSides(
-  live: {
-    readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
-    readonly duplicates: ReadonlySet<BlockKey>;
-  },
-  baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
-  targetByKey: ReadonlyMap<BlockKey, PendingTargetBlock>,
-): SideTally {
-  const allKeys = new Set<BlockKey>([
-    ...live.byKey.keys(),
-    ...baseByKey.keys(),
-    ...targetByKey.keys(),
-  ]);
-  const sideByKey = new Map<BlockKey, BlockSide>();
-  let hasBaseOnly = false;
-  let hasTargetOnly = false;
-  let hasHandEdit = false;
-  let hasChangedHandEdit = false;
-
-  for (const key of allKeys) {
-    const baseState = baseByKey.get(key) ?? null;
-    const targetState = targetBlockStateOf(targetByKey.get(key));
-    const side = sideForBlock(
-      live.duplicates.has(key),
-      live.byKey.get(key) ?? null,
-      baseState,
-      targetState,
-    );
-    sideByKey.set(key, side);
-    if (side === "base") hasBaseOnly = true;
-    if (side === "target") hasTargetOnly = true;
-    if (side === "hand") {
-      hasHandEdit = true;
-      if (!pendingBlockStatesEqual(baseState, targetState)) {
-        hasChangedHandEdit = true;
-      }
-    }
-  }
-  return {
-    sideByKey,
-    hasBaseOnly,
-    hasTargetOnly,
-    hasHandEdit,
-    hasChangedHandEdit,
-  };
-}
-
-function classifyPendingState(
-  note: NoteRead,
-  baseBlocks: readonly PendingBlockState[],
-  targetPayload: PendingTargetPayload,
-  publicationProfile: SurfaceProfile["publication"],
-): Classification {
-  const live = indexLiveBlocks(note.blocks);
-  const baseByKey = new Map<BlockKey, PendingBlockState>(
-    baseBlocks.map((block) => [block.key, block]),
-  );
-  const targetByKey = new Map<BlockKey, PendingTargetBlock>(
-    targetPayload.blocks.map((block) => [block.key, block]),
-  );
-  const tally = tallyBlockSides(live, baseByKey, targetByKey);
-  const missingNewApproved = targetPayload.blocks.some(
-    (entry) =>
-      entry.kind === "put" &&
-      entry.appearance.kind === "approved" &&
-      !live.byKey.has(entry.key) &&
-      !(baseByKey.get(entry.key)?.approved ?? false),
-  );
-
-  if (
-    (tally.hasChangedHandEdit && !tally.hasBaseOnly && !tally.hasTargetOnly) ||
-    missingNewApproved
-  ) {
-    return {
-      state: "part-written",
-      sideByKey: tally.sideByKey,
-      hasHandEdit: tally.hasHandEdit,
-    };
-  }
-  if (!tally.hasTargetOnly) {
-    return {
-      state: "never-started",
-      sideByKey: tally.sideByKey,
-      hasHandEdit: tally.hasHandEdit,
-    };
-  }
-  if (!tally.hasBaseOnly) {
-    const headerOk =
-      publicationProfile !== "recoverable-steps" ||
-      headerMatchesTarget(
-        note.context.headerFields,
-        targetPayload.headerFields,
-      );
-    return {
-      state: headerOk ? "landed" : "part-written",
-      sideByKey: tally.sideByKey,
-      hasHandEdit: tally.hasHandEdit,
-    };
-  }
-  return {
-    state: "part-written",
-    sideByKey: tally.sideByKey,
-    hasHandEdit: tally.hasHandEdit,
-  };
-}
 
 function latestByBlockKey(
   storedEntries: readonly StoredBlockEntry[],
@@ -288,7 +118,7 @@ type EffectiveEntryContext = {
   readonly leftNoteKeys: ReadonlySet<BlockKey>;
   readonly liveAdapterByKey: ReadonlyMap<BlockKey, string | null>;
   readonly writtenAt: string;
-  readonly classification: Classification;
+  readonly classification: PendingClassification;
 };
 
 function putEntriesByKey(
@@ -338,12 +168,65 @@ function effectiveEntryForKey(
   return { entry: existing ?? null, claimedAdapterKey: null };
 }
 
+function pickResolvedAdapterKey(
+  candidates: readonly (string | null)[],
+  claimed: ReadonlySet<string>,
+): string | null {
+  for (const candidate of candidates) {
+    if (candidate !== null && !claimed.has(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function resolvePutAdapterKeys(
+  noteBlocks: readonly ObservedBlock[],
+  storedEntries: readonly StoredBlockEntry[],
+  baseBlocks: readonly PendingBlockState[],
+  targetBlocks: readonly PendingTargetBlock[],
+): ReadonlyMap<BlockKey, string | null> {
+  const matched = matchLiveBlocksToEntries(noteBlocks, storedEntries);
+  const matchedByEntryKey = new Map<BlockKey, string | null>(
+    matched.matched.map((pair) => [pair.entry.blockKey, pair.block.adapterKey]),
+  );
+  const liveAdapterByKey = liveAdapterKeysFrom(noteBlocks);
+  const liveAdapterKeys = new Set<string>();
+  for (const block of noteBlocks) {
+    if (block.adapterKey !== null) {
+      liveAdapterKeys.add(block.adapterKey);
+    }
+  }
+  const baseAdapterByKey = new Map<BlockKey, string | null>(
+    baseBlocks.map((block) => [block.key, block.adapterKey]),
+  );
+  const resolved = new Map<BlockKey, string | null>();
+  const claimed = new Set<string>();
+  for (const entry of targetBlocks) {
+    if (entry.kind !== "put") continue;
+    const fromBase = baseAdapterByKey.get(entry.key) ?? null;
+    const liveBase =
+      fromBase !== null && liveAdapterKeys.has(fromBase) ? fromBase : null;
+    const chosen = pickResolvedAdapterKey(
+      [
+        matchedByEntryKey.get(entry.key) ?? null,
+        liveAdapterByKey.get(entry.key) ?? null,
+        liveBase,
+      ],
+      claimed,
+    );
+    if (chosen !== null) claimed.add(chosen);
+    resolved.set(entry.key, chosen);
+  }
+  return resolved;
+}
+
 function buildEffectiveEntries(
-  note: NoteRead,
   storedEntries: readonly StoredBlockEntry[],
   pending: StoredPendingPublication,
   targetPayload: PendingTargetPayload,
-  classification: Classification,
+  classification: PendingClassification,
+  putAdapterKeys: ReadonlyMap<BlockKey, string | null>,
   resolvePendingLeftNoteKeys: (
     entries: readonly StoredBlockEntry[],
   ) => readonly BlockKey[],
@@ -357,7 +240,7 @@ function buildEffectiveEntries(
     pending,
     putByKey,
     leftNoteKeys: new Set(resolvePendingLeftNoteKeys(storedEntries)),
-    liveAdapterByKey: liveAdapterKeysFrom(note.blocks),
+    liveAdapterByKey: putAdapterKeys,
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     classification,
   };
@@ -378,14 +261,13 @@ function buildEffectiveEntries(
 }
 
 function buildLandedCommitInput(
-  note: NoteRead,
   pending: StoredPendingPublication,
   targetPayload: PendingTargetPayload,
+  putAdapterKeys: ReadonlyMap<BlockKey, string | null>,
   resolveLeftNoteKeys: (
     storedEntries: readonly StoredBlockEntry[],
   ) => readonly BlockKey[],
 ): CommitBlockEntriesInput {
-  const liveAdapterByKey = liveAdapterKeysFrom(note.blocks);
   const puts: BlockEntryWrite[] = [];
   for (const entry of targetPayload.blocks) {
     if (entry.kind !== "put") continue;
@@ -393,7 +275,7 @@ function buildLandedCommitInput(
       blockKey: entry.key,
       seal: entry.seal,
       fields: entry.fields,
-      adapterKey: liveAdapterByKey.get(entry.key) ?? null,
+      adapterKey: putAdapterKeys.get(entry.key) ?? null,
       plainText: entry.plainText,
     });
   }
@@ -434,6 +316,7 @@ export function settleSectionRead(
     note,
     baseBlocks,
     targetPayload,
+    pending.stepState,
     publicationProfile,
   );
   const commitInputs = reconstructPendingCommitInputs(
@@ -445,12 +328,18 @@ export function settleSectionRead(
   ): readonly BlockKey[] =>
     resolveSectionCommit(commitInputs.baseBlocks, commitInputs.edit, entries)
       .leftNoteEntryKeys;
+  const putAdapterKeys = resolvePutAdapterKeys(
+    note.blocks,
+    storedEntries,
+    baseBlocks,
+    targetPayload.blocks,
+  );
   const effectiveEntries = buildEffectiveEntries(
-    note,
     storedEntries,
     pending,
     targetPayload,
     classification,
+    putAdapterKeys,
     resolvePendingLeftNoteKeys,
   );
   const matched = matchLiveBlocksToEntries(note.blocks, effectiveEntries);
@@ -473,9 +362,9 @@ export function settleSectionRead(
     landedCommitInput:
       classification.state === "landed"
         ? buildLandedCommitInput(
-            note,
             pending,
             targetPayload,
+            putAdapterKeys,
             resolvePendingLeftNoteKeys,
           )
         : null,

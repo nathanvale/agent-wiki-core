@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { BlockReplacement } from "agent-wiki-core/notes";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { storeSelectionIn } from "./support/ingestion-wiki.ts";
 import {
@@ -8,6 +7,7 @@ import {
   createPendingClassificationHarness,
   pendingTestRecordId,
   pendingTestSection,
+  seedAndStopV1ToV2,
   stepFaultFor,
 } from "./support/pending-classification-harness.ts";
 import type {
@@ -23,42 +23,6 @@ type ClassificationSequenceRow = {
     today: string,
   ) => Promise<void>;
 };
-
-async function seedAndStopV1ToV2(
-  harness: PendingClassificationHarness,
-  today: string,
-  opPrefix: string,
-): Promise<BlockReplacement> {
-  const blockA = commandBlock("2027-02 February", "Command block A.", today);
-  const blockBv1 = approvedBlock("2027-03 March", "Approved B version 1.");
-  const blockBv2 = approvedBlock("2027-03 March", "Approved B version 2.");
-  const seed = await harness.write({
-    commandIdentity: "fixture-wiki.chapter.approve",
-    operationId: `${opPrefix}-seed`,
-    puts: [blockA, blockBv1],
-    fields: { "2027-02 February": "counted=1", "2027-03 March": "counted=1" },
-  });
-  expect(seed.kind === "committed" && seed.outcome.kind === "written").toBe(
-    true,
-  );
-  await harness.recordSurfaceApproved();
-  await harness.assertInvariants();
-
-  harness.surface.failNextPublishAt(stepFaultFor(harness.publication));
-  const stopped = await harness.write({
-    commandIdentity: "fixture-wiki.chapter.revise",
-    operationId: `${opPrefix}-revise-1`,
-    puts: [blockBv2],
-    removeKeys: ["2027-02 February"],
-    fields: { "2027-03 March": "counted=2" },
-  });
-  expect(
-    stopped.kind === "committed" && stopped.outcome.kind === "unconfirmed",
-  ).toBe(true);
-  await harness.recordSurfaceApproved();
-  await harness.assertInvariants();
-  return blockBv2;
-}
 
 const classificationSequences: readonly ClassificationSequenceRow[] = [
   {
@@ -326,12 +290,16 @@ const classificationSequences: readonly ClassificationSequenceRow[] = [
     name: "row 3b: pre-PR 69788c8 row leaving out approved block never settles live block to left-note",
     async run(harness, today) {
       const blockA = approvedBlock("2027-02 February", "Approved A to fold.");
+      const blockC = commandBlock("2027-04 April", "Kept block C.", today);
       const blockB = commandBlock("2027-03 March", "Command block B.", today);
       const seed = await harness.write({
         commandIdentity: "fixture-wiki.chapter.approve",
         operationId: "op-r3b-seed",
-        puts: [blockA],
-        fields: { "2027-02 February": "counted=1" },
+        puts: [blockA, blockC],
+        fields: {
+          "2027-02 February": "counted=1",
+          "2027-04 April": "counted=1",
+        },
       });
       expect(seed.kind === "committed" && seed.outcome.kind === "written").toBe(
         true,
@@ -348,10 +316,11 @@ const classificationSequences: readonly ClassificationSequenceRow[] = [
       });
 
       const sealA = independentSha256Seal(blockA.plain);
+      const sealC = independentSha256Seal(blockC.plain);
       const sealB = independentSha256Seal(blockB.plain);
       harness.replacePendingRowJson(
-        `[{"key":"2027-02 February","seal":"${sealA}","titleNote":null}]`,
-        `[{"kind":"put","key":"2027-03 March","seal":"${sealB}","titleNote":"${today}","fields":"counted=1","appearance":{"kind":"command","writtenOn":"${today}"},"plainText":null}]`,
+        `[{"key":"2027-02 February","seal":"${sealA}","titleNote":null},{"key":"2027-04 April","seal":"${sealC}","titleNote":"${today}"}]`,
+        `[{"kind":"keep","key":"2027-04 April","seal":"${sealC}","titleNote":"${today}"},{"kind":"put","key":"2027-03 March","seal":"${sealB}","titleNote":"${today}","fields":"counted=1","appearance":{"kind":"command","writtenOn":"${today}"},"plainText":null}]`,
       );
 
       const midFindings = await harness.assertInvariants();

@@ -1,6 +1,7 @@
 import {
   nativeBlockHandle,
   normalizePlainBlock,
+  routeFromCommandIdentity,
   titleNoteForAppearance,
 } from "../note-surface/rules.ts";
 import type {
@@ -18,7 +19,7 @@ export type PendingBlockState = {
   readonly key: BlockKey;
   readonly seal: string | null;
   readonly titleNote: string | null;
-  readonly approved: boolean;
+  readonly approved: boolean | null;
   readonly adapterKey: string | null;
 };
 
@@ -28,7 +29,7 @@ export type PendingTargetBlock =
       readonly key: BlockKey;
       readonly seal: string | null;
       readonly titleNote: string | null;
-      readonly approved: boolean;
+      readonly approved: boolean | null;
       readonly adapterKey: string | null;
       readonly baseIndex: number | null;
     }
@@ -71,11 +72,6 @@ export function liveAdapterKeysFrom(
   return adapterByKey;
 }
 
-export function routeFromCommandIdentity(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
-}
-
 export function provenanceFieldsFor(
   fields: Readonly<Record<BlockKey, string>>,
   key: BlockKey,
@@ -102,11 +98,15 @@ export function pendingBlockStatesEqual(
 ): boolean {
   if (left === null && right === null) return true;
   if (left === null || right === null) return false;
+  const approvedMatches =
+    left.approved === null ||
+    right.approved === null ||
+    left.approved === right.approved;
   return (
     left.key === right.key &&
     left.seal === right.seal &&
     left.titleNote === right.titleNote &&
-    left.approved === right.approved
+    approvedMatches
   );
 }
 
@@ -162,6 +162,10 @@ function asObjectMap(value: unknown): Map<string, unknown> | null {
   return new Map<string, unknown>(Object.entries(value));
 }
 
+function parseApproved(raw: unknown): boolean | null {
+  return typeof raw === "boolean" ? raw : null;
+}
+
 function parseAdapterKey(raw: unknown): string | null {
   return typeof raw === "string" ? raw : null;
 }
@@ -185,7 +189,7 @@ function parsePendingBlockState(raw: unknown): PendingBlockState | null {
     key,
     seal,
     titleNote,
-    approved: map.get("approved") === true,
+    approved: parseApproved(map.get("approved")),
     adapterKey: parseAdapterKey(map.get("adapterKey")),
   };
 }
@@ -224,7 +228,7 @@ function parseTargetBlock(raw: unknown): PendingTargetBlock | null {
       key,
       seal: typeof seal === "string" ? seal : null,
       titleNote: parsedTitleNote,
-      approved: map.get("approved") === true,
+      approved: parseApproved(map.get("approved")),
       adapterKey: parseAdapterKey(map.get("adapterKey")),
       baseIndex: parseBaseIndex(map.get("baseIndex")),
     };

@@ -44,6 +44,42 @@ export function stepFaultFor(publication: PublicationProfile): string {
   return publication === "recoverable-steps" ? "after-block-0" : "after-write";
 }
 
+export async function seedAndStopV1ToV2(
+  harness: PendingClassificationHarness,
+  today: string,
+  opPrefix: string,
+): Promise<BlockReplacement> {
+  const blockA = commandBlock("2027-02 February", "Command block A.", today);
+  const blockBv1 = approvedBlock("2027-03 March", "Approved B version 1.");
+  const blockBv2 = approvedBlock("2027-03 March", "Approved B version 2.");
+  const seed = await harness.write({
+    commandIdentity: "fixture-wiki.chapter.approve",
+    operationId: `${opPrefix}-seed`,
+    puts: [blockA, blockBv1],
+    fields: { "2027-02 February": "counted=1", "2027-03 March": "counted=1" },
+  });
+  expect(seed.kind === "committed" && seed.outcome.kind === "written").toBe(
+    true,
+  );
+  await harness.recordSurfaceApproved();
+  await harness.assertInvariants();
+
+  harness.surface.failNextPublishAt(stepFaultFor(harness.publication));
+  const stopped = await harness.write({
+    commandIdentity: "fixture-wiki.chapter.revise",
+    operationId: `${opPrefix}-revise-1`,
+    puts: [blockBv2],
+    removeKeys: ["2027-02 February"],
+    fields: { "2027-03 March": "counted=2" },
+  });
+  expect(
+    stopped.kind === "committed" && stopped.outcome.kind === "unconfirmed",
+  ).toBe(true);
+  await harness.recordSurfaceApproved();
+  await harness.assertInvariants();
+  return blockBv2;
+}
+
 export type PendingClassificationHarness = {
   readonly publication: PublicationProfile;
   readonly stateHome: string;
