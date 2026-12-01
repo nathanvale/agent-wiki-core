@@ -76,70 +76,70 @@ const earlierPersonExampleOracle = {
 };
 
 const fictionalPeopleOracle: readonly {
-  readonly slug: string;
+  readonly noteName: string;
   readonly name: string;
   readonly summary: string;
   readonly context: string;
   readonly relationshipContext?: string;
 }[] = [
   {
-    slug: "ada-mercer",
+    noteName: "ada-mercer",
     name: "Ada Mercer",
     summary: "Ada coordinates community garden plots.",
     context: "Neighbour who runs the shared tool shed.",
     relationshipContext: "2026-10-12: Prefers morning walks for catch-ups.",
   },
   {
-    slug: "sam-okafor",
+    noteName: "sam-okafor",
     name: "Sam Okafor",
     summary: "Sam leads the regional cycling club.",
     context: "Friend from the Saturday coastal rides.",
   },
   {
-    slug: "clara-holloway",
+    noteName: "clara-holloway",
     name: "Clara Holloway",
     summary: "Clara teaches evening pottery classes.",
     context: "Instructor at the local arts centre.",
     relationshipContext: "2026-09-20: Shares kiln schedule each month.",
   },
   {
-    slug: "devon-patel",
+    noteName: "devon-patel",
     name: "Devon Patel",
     summary: "Devon maintains the local library archive.",
     context: "Volunteer archivist for regional history.",
   },
   {
-    slug: "nadia-brooks",
+    noteName: "nadia-brooks",
     name: "Nadia Brooks",
     summary: "Nadia organises the quarterly book swap.",
     context: "Fellow reader from the neighbourhood book group.",
   },
   {
-    slug: "tariq-hassan",
+    noteName: "tariq-hassan",
     name: "Tariq Hassan",
     summary: "Tariq coaches junior rowing crews.",
     context: "Former colleague who moved to the river club.",
   },
   {
-    slug: "mina-chen",
+    noteName: "mina-chen",
     name: "Mina Chen",
     summary: "Mina designs wooden furniture pieces.",
     context: "Craftsperson from the weekend makers market.",
   },
   {
-    slug: "owen-gallagher",
+    noteName: "owen-gallagher",
     name: "Owen Gallagher",
     summary: "Owen repairs vintage film cameras.",
     context: "Technician recommended by the camera club.",
   },
   {
-    slug: "priya-nair",
+    noteName: "priya-nair",
     name: "Priya Nair",
     summary: "Priya hosts Sunday chess afternoons.",
     context: "Friend from the park chess tables.",
   },
   {
-    slug: "lucas-meyer",
+    noteName: "lucas-meyer",
     name: "Lucas Meyer",
     summary: "Lucas brews small-batch cider.",
     context: "Orchard grower from the valley cooperative.",
@@ -265,7 +265,7 @@ describe("spec C check 1: person example Relationship and My notes headings", ()
       expect(templates["templates/person.md"]).toContain("## My notes");
       const notes: Record<string, string> = {};
       for (const person of fictionalPeopleOracle) {
-        notes[`wiki/people/${person.slug}.md`] =
+        notes[`wiki/people/${person.noteName}.md`] =
           buildExistingPersonNote(person);
       }
       const wiki = familyWikiFixture({ table, templates, notes });
