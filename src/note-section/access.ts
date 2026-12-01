@@ -1,7 +1,6 @@
 import { readFamilyTable } from "../shared/family-table.ts";
-import { selectItemStore } from "../shared/item-store/identity.ts";
+import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
-import { wikiStateFolders } from "../shared/state-folders.ts";
 import { createBrandedSectionAccess } from "../note-surface/rules.ts";
 import type {
   NoteSurfaceFactory,
@@ -130,26 +129,17 @@ export function resolveSectionStore(
       },
     };
   }
-  const folders = wikiStateFolders(
+  const outcome = resolveOptionalItemStore(
     context.store.cli,
     context.store.environment,
     context.wikiRoot,
+    requirePresent,
   );
-  if (!folders.resolved) {
+  if (outcome.kind === "refused") {
     return {
       kind: "refused",
-      fault: { kind: "unavailable", repair: folders.message },
+      fault: { kind: "unavailable", repair: outcome.message },
     };
   }
-  const selected = selectItemStore(context.wikiRoot, folders.itemStore);
-  if (!selected.ok) {
-    if (!requirePresent && selected.reason === "missing") {
-      return { kind: "none" };
-    }
-    return {
-      kind: "refused",
-      fault: { kind: "unavailable", repair: selected.message },
-    };
-  }
-  return { kind: "store", selection: selected.selection };
+  return outcome;
 }

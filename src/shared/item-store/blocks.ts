@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { wikiStateFolders } from "../state-folders.ts";
 import { hasTable, readingStore, writingStore } from "./database.ts";
 import type { StoreOutcome } from "./database.ts";
+import { selectItemStore } from "./identity.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 
 export type StoredBlockEntryState = "in-note" | "left-note";
@@ -35,6 +37,36 @@ export type SectionStoreState = {
   readonly entries: readonly StoredBlockEntry[];
   readonly pending: StoredPendingPublication | null;
 };
+
+export type AllSectionStoreState = {
+  readonly entries: readonly StoredBlockEntry[];
+  readonly pendingPublications: readonly StoredPendingPublication[];
+};
+
+export type OptionalItemStoreOutcome =
+  | { readonly kind: "store"; readonly selection: ItemStoreSelection }
+  | { readonly kind: "none" }
+  | { readonly kind: "refused"; readonly message: string };
+
+export function resolveOptionalItemStore(
+  cli: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  wikiRoot: string,
+  requirePresent: boolean,
+): OptionalItemStoreOutcome {
+  const folders = wikiStateFolders(cli, environment, wikiRoot);
+  if (!folders.resolved) {
+    return { kind: "refused", message: folders.message };
+  }
+  const selected = selectItemStore(wikiRoot, folders.itemStore);
+  if (!selected.ok) {
+    if (!requirePresent && selected.reason === "missing") {
+      return { kind: "none" };
+    }
+    return { kind: "refused", message: selected.message };
+  }
+  return { kind: "store", selection: selected.selection };
+}
 
 export type BlockEntryWrite = {
   readonly blockKey: string;
@@ -133,6 +165,15 @@ export function pendingPublicationsIn(
     )
     .all()
     .map(pendingFromRow);
+}
+
+export function readAllSectionStoreState(
+  selection: ItemStoreSelection,
+): StoreOutcome<AllSectionStoreState> {
+  return readingStore(selection, (database) => ({
+    entries: blockEntriesIn(database),
+    pendingPublications: pendingPublicationsIn(database),
+  }));
 }
 
 export function readSectionStoreState(
@@ -234,10 +275,30 @@ export function commitBlockEntries(
     const deleteTextless = database.query(
       "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
     );
+    const deleteReplacedAdapterKeyTextless = database.query(
+      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NULL",
+    );
+    const detachReplacedAdapterKeyWithText = database.query(
+      "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NOT NULL",
+    );
     const insertEntry = database.query(
       "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
     );
     for (const put of input.puts) {
+      if (put.adapterKey !== null) {
+        deleteReplacedAdapterKeyTextless.run(
+          input.recordId,
+          input.section,
+          put.adapterKey,
+          put.blockKey,
+        );
+        detachReplacedAdapterKeyWithText.run(
+          input.recordId,
+          input.section,
+          put.adapterKey,
+          put.blockKey,
+        );
+      }
       const latest = latestEntryForBlock(
         database,
         input.recordId,

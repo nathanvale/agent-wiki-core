@@ -201,7 +201,7 @@ type CommandSpec<Identity extends string> = {
   readonly summary: string;
 };
 
-type WikiReadAnswer =
+export type WikiReadAnswer =
   | { readonly kind?: "ok"; readonly message: string; readonly data: unknown }
   | { readonly kind: "refused"; readonly message: string };
 
@@ -211,7 +211,10 @@ export function wikiReadCommand<
 >(
   spec: CommandSpec<Identity>,
   input: I,
-  answer: (wikiRoot: string, parsed: ParsedInput<I>) => WikiReadAnswer,
+  answer: (
+    wikiRoot: string,
+    parsed: ParsedInput<I>,
+  ) => WikiReadAnswer | Promise<WikiReadAnswer>,
 ) {
   return command({
     identity: spec.identity,
@@ -220,7 +223,7 @@ export function wikiReadCommand<
     input,
     capabilities: {},
     stations: wikiStations(spec.identity),
-    run: (parsed, context) => {
+    run: async (parsed, context) => {
       const rawWiki: unknown = Object.hasOwn(parsed, "--wiki")
         ? Reflect.get(parsed, "--wiki")
         : undefined;
@@ -229,7 +232,7 @@ export function wikiReadCommand<
           preconditionUnmet(spec.identity),
           missingWikiRootOption,
         );
-      const outcome = withWikiRoot(rawWiki, (wikiRoot) =>
+      const outcome = await withWikiRoot(rawWiki, async (wikiRoot) =>
         answer(wikiRoot, parsed),
       );
       if (!outcome.ok)
