@@ -79,7 +79,18 @@ type ScanResult = {
   readonly findings: readonly ShippedContentFinding[];
 };
 
-const allowedShippedContentMatches: readonly AllowEntry[] = [];
+const allowedShippedContentMatches: readonly AllowEntry[] = [
+  {
+    file: "examples/agent-guard/README.md",
+    match: "~/",
+    reason: "documents the hook expanding a bare leading ~/, not a home path",
+  },
+  {
+    file: "examples/agent-guard/claude-pre-tool-use.ts",
+    match: "~/",
+    reason: "the hook's own check for a bare leading ~/, not a home path",
+  },
+];
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -245,6 +256,9 @@ test("shipped content in this repository contains no personal email, home path o
   expect(result.files).toContain("GLOSSARY-MAP.md");
   expect(result.files).toContain("README.md");
   expect(result.files).toContain("AGENTS.md");
+  expect(result.files).toContain("examples/families.json");
+  expect(result.files).toContain("examples/relationship/label-words.json");
+  expect(result.files).toContain("examples/relationship/tone-words.json");
   expect(result.files.some((file) => file.startsWith("skills/"))).toBe(true);
   expect(result.files.some((file) => file.startsWith("docs/"))).toBe(true);
   expect(result.findings.map(formatFinding)).toEqual([]);

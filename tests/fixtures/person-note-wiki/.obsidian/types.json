@@ -1,0 +1,23 @@
+{
+  "types": {
+    "aliases": "aliases",
+    "tags": "tags",
+    "created": "date",
+    "updated": "date",
+    "family": "text",
+    "summary": "text",
+    "status": "text",
+    "record_id": "text",
+    "contact_sources": "multitext",
+    "relationship_types": "multitext",
+    "archetypes": "multitext",
+    "chapter_length": "text",
+    "next_time": "text",
+    "ask_about": "multitext",
+    "open_loops": "multitext",
+    "last_chapter": "text",
+    "chapter_closes": "date",
+    "last_on_record": "date",
+    "quiet_on_record": "text"
+  }
+}

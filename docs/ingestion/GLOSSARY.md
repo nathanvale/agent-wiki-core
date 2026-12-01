@@ -1,0 +1,341 @@
+# Ingestion
+
+How outside evidence about records reaches a wiki: connectors push batches, and
+the core checks each one and keeps every item in a private item store outside
+the wiki. Words that `GLOSSARY.md` owns (record, record ID, filed, finding,
+fingerprint, contact rule, item store, store ID) keep their meaning here.
+
+## Language
+
+### Sources and connectors
+
+**Ingestion capability**:
+The capability that lets connectors push dated evidence about records of
+enabled families into a wiki's item store.
+_Avoid_: importer, ingest add-on; import (an import makes a note)
+
+**Connector**:
+A program outside the wiki core that reads one source and pushes batches. It
+gives every item a stable source locator and can open the original a locator
+points to. The core ships connector examples to copy and never runs a
+connector.
+_Avoid_: tool (the command-line tool is the consumer's), wrapper, tap,
+exporter, producer; adapter (contact adapters are the core's)
+
+**Source**:
+One place evidence is read from, such as a message app or a mailbox, as a
+consumer declares it under its source name. Item IDs and coverage claims
+belong to one source, so two connectors never share one.
+_Avoid_: feed, stream, provider, origin; source (unqualified, where a contact
+source is meant)
+
+**Channel**:
+A declared kind of exchange within a source, such as direct or group messages.
+A channel name means the same in every source that declares it.
+_Avoid_: thread, conversation, folder
+
+**Item kind**:
+A consumer-declared kind of ingested item, with whether its items may carry
+text and how much.
+_Avoid_: type, category; kind (unqualified: a finding has a kind); log kind (a
+weekly log row's)
+
+**Enabled family**:
+A record family whose records may receive ingested items, because the
+consumer's ingestion declarations name it.
+_Avoid_: ingestion family, allowed family; installed family (a family whose
+template is in the wiki)
+
+**Ingestion declarations**:
+A consumer's one statement of its sources and their channels, its item kinds
+and its enabled families.
+_Avoid_: config, catalog, settings, options
+
+### The batch contract
+
+**Batch contract**:
+The one definition of a valid ingestion batch, named by its contract version
+and contract addition. It is closed: a batch with a field the contract does
+not name is refused, never partly read.
+_Avoid_: schema (the note contract is the schema), protocol, format, spec
+
+**Contract version**:
+The batch contract's major number, which every batch states. A core refuses a
+batch of a contract version it does not read.
+_Avoid_: schema version; version (unqualified: an item store has a store
+format version)
+
+**Contract addition**:
+The count of optional fields that have joined the batch contract within one
+contract version. A field joins only together with the storage that keeps it.
+_Avoid_: minor version, extension, extra field; revision (an item's)
+
+### Batches and items
+
+**Ingested item**:
+One dated piece of evidence about one item subject, pushed from outside. It
+never becomes a note. Say item once the context is clear.
+_Avoid_: message, event, entry, row; record (a record is a note); import; log
+row (the owner's weekly log has rows)
+
+**Item subject**:
+What an ingested item is about: a record ID, when the connector knows whose
+item it is, or a party key, which only a read resolves to a record. An item
+names one, never both.
+_Avoid_: target, about, owner; subject (unqualified)
+
+**Ingestion batch**:
+The evidence a connector pushes in one call: one source's items, retractions
+and covered window for a list of item subjects, accepted or refused as a
+whole. Say batch once the context is clear.
+_Avoid_: payload, export, upload, message
+
+**Source locator**:
+`<source name>:<reference>`, pointing to where an item's original can be found
+at its source. It is built from the source's own lasting identity for that
+record, never from a row number, a position or a path, and it never copies the
+original.
+_Avoid_: link, URL, pointer; contact source (that points at contact details)
+
+**Refers-to span**:
+The local dates an item is about, when they differ from its event time, such
+as a reflection written in spring about a winter holiday. A reader places the
+item by its span and says it was remembered later.
+_Avoid_: about date, period; window (unqualified); event time (when it was
+said)
+
+**Batch finding**:
+A finding about one position in a batch. It names its kind and never a value
+from the batch.
+_Avoid_: validation error, issue
+
+**Push**:
+One run of the shared command that hands a batch to the item store. A push
+stores the whole batch or nothing.
+_Avoid_: ingest, import, upload, sync, load
+
+**Push plan**:
+What a push of one batch would add, revise and flag against the item store as
+it stands, reported without storing anything. It reserves nothing for a later
+push.
+_Avoid_: dry run, preview, trial push; batch check (that needs no wiki)
+
+### The item store
+
+**Store format version**:
+The version of the item store's own layout, separate from the batch's contract
+version.
+_Avoid_: schema version (the note contract is the schema); version
+(unqualified); migration level
+
+**Store upgrade**:
+Moving an item store from an older store format version to a newer one,
+keeping every item.
+_Avoid_: migration, schema change; upgrade (unqualified: a core pin move is
+not an upgrade)
+
+**Store epoch**:
+The number an item store raises at each erasure. Every batch states the store
+epoch it was made under, and a batch from any other epoch is refused, so
+evidence made before an erasure cannot return.
+_Avoid_: generation, erasure count; version (a store has a store format
+version); epoch (unqualified)
+
+**Epoch floor**:
+The highest store epoch an item store has reached, kept apart from the store
+itself. A store whose epoch is below its floor is a copy restored from before
+an erasure, and is refused.
+_Avoid_: high-water mark, watermark, minimum epoch
+
+**Store summary**:
+What one wiki's item store holds, told without item text or locators: its
+store ID, its store format version, its counts and its coverage.
+_Avoid_: status (a record's status and tool status are other words), store
+status, stats; report (the state report lists journal cases)
+
+**Push receipt**:
+The item store's one record that a push took effect. It is written in the same
+transaction as the push's items, so no receipt exists for a push whose items
+were never written. An erasure clears its batch fingerprint and counts and keeps
+the receipt.
+_Avoid_: witness (the kernel's word for a commit or review thread), commit
+marker, load record; journal entry (the kernel's journal is separate);
+receipt (unqualified)
+
+**Item revision**:
+One stored version of an item. A push that brings an item with changed content
+adds an item revision and never replaces one.
+_Avoid_: revision (unqualified: a chapter revision is the relationship
+context's); version (a batch has a contract version), edit, update, copy
+
+**Current item revision**:
+The item revision that readers use: its latest arrival.
+_Avoid_: current item, latest item, head
+
+**Eligible item**:
+An item that has a current item revision and no retraction. Only eligible items
+count as evidence.
+_Avoid_: live item, active item, valid item; current item
+
+**Arrival number**:
+The number the item store gives each added or revised item. It rises with
+every arrival, across the whole store.
+_Avoid_: sequence, offset, cursor, revision number
+
+**Read-through**:
+The highest arrival number in the item store when a read was made.
+_Avoid_: high-water mark, watermark, checkpoint, cursor
+
+**Pending publication**:
+The item store's one row for an in-flight write to a record's section: its
+intent key, command identity, operation ID, base and target block lists and
+the adapter's step state. A later read or write settles it against the note
+surface before moving on.
+_Avoid_: inflight write, write journal, lock row, pending edit
+
+**Command-owned section**:
+A section heading a consumer's own routes write through `publishSection`,
+listed in `commandOwnedSections`. The `surface` check reads command-owned
+sections and reports surface findings only in them; in any other section an
+ordinary callout is never a finding.
+_Avoid_: managed section, system section, owned heading
+
+**Block entry state**:
+Whether a block entry's block is still in the note (`in-note`) or has left
+it (`left-note`). An entry in force in state `in-note` whose block the section
+no longer holds is reported as `seal-missing`. A block an edit leaves out has
+its block entry removed, unless it holds text: then it is marked `left-note`
+and kept, and `readSection` lists it under `leftNote`.
+_Avoid_: block status, lifecycle state; status (a record's status is separate)
+
+### Time and coverage
+
+**Event time**:
+When the thing an item records happened, as an instant with its offset.
+_Avoid_: timestamp, date, occurred-at; created date (a note's)
+
+**Arrival time**:
+When the item store received a revision.
+_Avoid_: processing time, ingested-at, received date
+
+**Covered window**:
+The span from a batch's start instant up to, but not including, its end
+instant, which its source claims to have read completely for every item
+subject the batch lists.
+_Avoid_: window (unqualified: a chapter window is something else), range,
+period, sync window
+
+**Coverage claim**:
+One covered window for one source and one item subject, as the item store
+keeps it. Claims are kept as pushed and combined only when read.
+_Avoid_: coverage row, completeness, watermark; claim (unqualified: a
+relationship claim cites evidence)
+
+**Covered-to**:
+For one source and item subject, the end of the latest span its coverage
+claims cover. It says nothing about the spans before it, so it is read with
+its coverage gaps.
+_Avoid_: watermark, low watermark, checkpoint, bookmark; resume point (each
+connector keeps its own)
+
+**Coverage gap**:
+A span inside a stated range that no coverage claim covers, for one source and
+item subject. Not read is not the same as nothing happened.
+_Avoid_: hole, missing data; gap (unqualified)
+
+**Late item**:
+An added item whose event time lies inside a span that an earlier push already
+claimed to cover for its source and item subject. A revision is never late,
+and an item in a coverage gap is not late.
+_Avoid_: out-of-order item, stale item; backfill (a backfill pushes old
+history, whose items may or may not be late)
+
+### Records the evidence is about
+
+**Record resolution**:
+Finding the one filed record of an enabled family that an item subject names,
+at the moment of reading: a record ID directly, a party key through the people
+list link true at the item's event time. It writes nothing.
+_Avoid_: lookup, attach, identity matching; match (a match is a search hit);
+resolution (unqualified: a contact adapter gives a resolution)
+
+**Unfiled record ID**:
+A record ID that a batch names before any filed record carries it, with the
+family its record will belong to. Its items wait in the item store and reach
+the record once it is filed.
+_Avoid_: pending record, placeholder; unfiled (unqualified: the unfiled folder
+holds notes)
+
+**Record mark**:
+What the item store remembers about one record ID: whether any push has named
+it as filed. No push takes the mark back.
+_Avoid_: filed flag, attachment state
+
+**Orphaned item**:
+An item whose record ID was pushed as filed and now resolves to no filed
+record of an enabled family.
+_Avoid_: stranded evidence, detached item, unattached item; dangling (a
+dangling locator is in a note)
+
+**Orphan check**:
+The read-only check, run beside the record checks, that reports each record ID
+with orphaned items, with a count and nothing private.
+_Avoid_: integrity check, referential check
+
+### Handles and parties
+
+**Handle**:
+How a source names one party to an exchange, such as a phone number, an email
+address or a user name. A handle stays with its connector; batches and the
+item store carry its party key instead.
+_Avoid_: sender, address, user; contact source (a pointer in a record);
+contact ID
+
+**Party key**:
+A keyed hash of one handle that stands for its party in batches and the item
+store. Every spelling of one handle gives one party key, and without the
+owner's secret it reveals nothing about the handle.
+_Avoid_: handle hash, sender ID, party ID, contact ID; fingerprint (a
+fingerprint has no key)
+
+**People list**:
+A consumer's private list of dated links, each tying one party key to one
+record ID for the dates it was true. A party key links to at most one record
+at a time, and fixing a wrong match changes only this list.
+_Avoid_: crosswalk, party crosswalk, handle map, identity map, address book,
+contact list
+
+### Removing evidence
+
+**Retraction**:
+A source's statement, in a batch, that an item it pushed earlier no longer
+exists at the source. It is kept as a final mark on the item, so the item's
+history remains and the item is never eligible again.
+_Avoid_: deletion, tombstone, removal, unsend; erasure (that is the owner's)
+
+**Erasure**:
+The owner's permanent removal of every trace of one record ID from one
+machine's item store, which raises the store epoch. It keeps no mark of whom
+it erased, never edits a note, and is the one exception to keeping
+everything.
+_Avoid_: forget, purge, shred; delete (unqualified); retraction (that comes
+from a source)
+
+**Dangling locator**:
+A source locator in a block entry's evidence list whose item the item store
+no longer holds as eligible for that record, after a retraction or a people
+list change. An erasure leaves none for the erased record: its block entries
+go with its items.
+_Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
+
+### Conformance kits
+
+**Conformance kit**:
+The test-only checks that prove an implementation of a seam meets its contract,
+kept off the runtime export entry. Kinds: note surface kit.
+_Avoid_: test suite, harness, contract test, TCK
+
+**Note surface kit**:
+A kind of conformance kit for note surfaces: the in-memory surface for tests
+and the checks every note surface adapter must pass.
+_Avoid_: surface harness, adapter test kit, memory adapter

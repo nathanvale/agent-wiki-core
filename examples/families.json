@@ -7,10 +7,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -43,10 +39,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -79,10 +71,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -102,6 +90,11 @@
           "optional": true
         },
         {
+          "name": "Relationship",
+          "hint": "Describe what happens between you, never the person. Omit this section if empty.",
+          "optional": true
+        },
+        {
           "name": "Open questions",
           "hint": "Details that are unverified, in conflict or of unclear origin. Omit this section if empty.",
           "optional": true
@@ -110,6 +103,11 @@
           "name": "Evidence",
           "hint": "Link the original evidence for the retained facts.",
           "optional": false
+        },
+        {
+          "name": "My notes",
+          "hint": "One dated list for your own notes, each line as - <d Mon yyyy>: <text>. Omit this section if empty.",
+          "optional": true
         }
       ]
     },
@@ -120,10 +118,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -161,10 +155,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [

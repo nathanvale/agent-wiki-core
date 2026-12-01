@@ -125,7 +125,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.{mts,cts,tsx,jsx}"],
+    files: ["**/*.{mts,cts,tsx,jsx}", "examples/**/*.ts"],
     languageOptions: { parser: tseslint.parser },
   },
   {

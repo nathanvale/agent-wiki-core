@@ -1,0 +1,383 @@
+import { alwaysRenderedFields } from "../../family-table/rules.ts";
+import type { Family, FamilyField } from "../../family-table/rules.ts";
+import { isRealIsoDay } from "../../shared/rules.ts";
+import type { Note } from "../../shared/rules.ts";
+
+export type HeaderFieldFinding = {
+  readonly path: string;
+  readonly kind: "header-field-invalid";
+  readonly detail: string;
+};
+
+export function familyOmitsTitle(family: Family): boolean {
+  return family.family === "person" && family.recordIdRequired === true;
+}
+
+export function headerKeyOrderFor(family: Family | null): readonly string[] {
+  const omitTitle = family !== null && familyOmitsTitle(family);
+  const leadingBase = omitTitle
+    ? alwaysRenderedFields.filter((name) => name !== "title")
+    : alwaysRenderedFields;
+  return [
+    ...leadingBase,
+    ...(family?.variants === undefined ? [] : ["variant"]),
+    "record_id",
+    "aliases",
+    ...(omitTitle ? [] : ["replaced_by"]),
+    ...(family?.contactBase === true ? ["contact_sources"] : []),
+    ...(family === null ? [] : family.familyFields.map((field) => field.name)),
+  ];
+}
+
+export function singleLineText(value: unknown): string | null {
+  return typeof value === "string" &&
+    value.trim() !== "" &&
+    !value.includes("\n") &&
+    !value.includes("\r")
+    ? value
+    : null;
+}
+
+export function uniqueStringList(value: unknown): readonly string[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const text = singleLineText(item);
+    if (text === null || seen.has(text)) return null;
+    seen.add(text);
+    result.push(text);
+  }
+  return result;
+}
+
+function hasHeaderContract(family: Family): boolean {
+  return (
+    family.recordIdRequired === true ||
+    family.contactBase === true ||
+    family.familyFields.some(
+      (field) =>
+        field.valueType !== undefined ||
+        field.required !== undefined ||
+        field.values !== undefined ||
+        field.pattern !== undefined ||
+        field.maxLength !== undefined ||
+        field.leadingDate !== undefined ||
+        field.writer !== undefined,
+    )
+  );
+}
+
+function finding(
+  path: string,
+  key: string,
+  rule: string,
+  reason: string,
+): HeaderFieldFinding {
+  return {
+    path,
+    kind: "header-field-invalid",
+    detail: `Header field "${key}" breaks rule ${rule}: ${reason}`,
+  };
+}
+
+function checkTextConstraints(
+  path: string,
+  field: FamilyField,
+  value: string,
+): HeaderFieldFinding[] {
+  const findings: HeaderFieldFinding[] = [];
+  if (field.values !== undefined && !field.values.includes(value)) {
+    findings.push(
+      finding(
+        path,
+        field.name,
+        "values",
+        `expected one of ${field.values.join(", ")}.`,
+      ),
+    );
+  }
+  if (field.pattern !== undefined && !new RegExp(field.pattern).test(value)) {
+    findings.push(
+      finding(path, field.name, "pattern", "value does not match pattern."),
+    );
+  }
+  if (field.maxLength !== undefined && value.length > field.maxLength) {
+    findings.push(
+      finding(
+        path,
+        field.name,
+        "maxLength",
+        `length exceeds ${String(field.maxLength)}.`,
+      ),
+    );
+  }
+  if (
+    field.leadingDate === true &&
+    (value.length < 10 || !isRealIsoDay(value.slice(0, 10)))
+  ) {
+    findings.push(
+      finding(
+        path,
+        field.name,
+        "leadingDate",
+        "first ten characters must be a real ISO date.",
+      ),
+    );
+  }
+  return findings;
+}
+
+function checkListConstraints(
+  path: string,
+  field: FamilyField,
+  items: readonly string[],
+): HeaderFieldFinding[] {
+  const findings: HeaderFieldFinding[] = [];
+  if (
+    field.values !== undefined &&
+    items.some((item) => !field.values?.includes(item))
+  ) {
+    findings.push(
+      finding(
+        path,
+        field.name,
+        "values",
+        `every item must be one of ${field.values.join(", ")}.`,
+      ),
+    );
+  }
+  if (field.pattern !== undefined) {
+    const regex = new RegExp(field.pattern);
+    if (items.some((item) => !regex.test(item))) {
+      findings.push(
+        finding(path, field.name, "pattern", "an item does not match pattern."),
+      );
+    }
+  }
+  if (
+    field.maxLength !== undefined &&
+    items.some((item) => item.length > (field.maxLength ?? 0))
+  ) {
+    findings.push(
+      finding(
+        path,
+        field.name,
+        "maxLength",
+        `an item exceeds ${String(field.maxLength)} characters.`,
+      ),
+    );
+  }
+  return findings;
+}
+
+export function checkDescriptorValue(
+  path: string,
+  field: FamilyField,
+  value: unknown,
+): HeaderFieldFinding[] {
+  if (field.valueType === "date") {
+    if (typeof value !== "string" || !isRealIsoDay(value)) {
+      return [
+        finding(path, field.name, "valueType", "expected real ISO date."),
+      ];
+    }
+    return [];
+  }
+  if (field.valueType === "list") {
+    const items = uniqueStringList(value);
+    if (items === null) {
+      return [
+        finding(
+          path,
+          field.name,
+          "valueType",
+          "expected non-empty list of unique single-line strings.",
+        ),
+      ];
+    }
+    return checkListConstraints(path, field, items);
+  }
+  if (field.valueType === "text") {
+    const text = singleLineText(value);
+    if (text === null) {
+      return [
+        finding(
+          path,
+          field.name,
+          "valueType",
+          "expected non-empty single-line text.",
+        ),
+      ];
+    }
+    return checkTextConstraints(path, field, text);
+  }
+  return [];
+}
+
+function checkRequiredFields(note: Note, family: Family): HeaderFieldFinding[] {
+  const findings: HeaderFieldFinding[] = [];
+  if (family.recordIdRequired === true) {
+    const raw = note.headerFields["record_id"];
+    if (
+      !Object.hasOwn(note.headerFields, "record_id") ||
+      singleLineText(raw) === null
+    ) {
+      findings.push(
+        finding(note.path, "record_id", "required", "missing required key."),
+      );
+    }
+  }
+  for (const field of family.familyFields) {
+    if (field.required !== true) continue;
+    const raw = note.headerFields[field.name];
+    if (
+      !Object.hasOwn(note.headerFields, field.name) ||
+      raw === null ||
+      raw === undefined
+    ) {
+      findings.push(
+        finding(note.path, field.name, "required", "missing required key."),
+      );
+    }
+  }
+  return findings;
+}
+
+function checkOrderAndNames(
+  note: Note,
+  family: Family,
+  declaredExtras: ReadonlyMap<string, FamilyField>,
+): HeaderFieldFinding[] {
+  const fixedKeys = headerKeyOrderFor(family);
+  const fixedIndex = new Map<string, number>(
+    fixedKeys.map((key, index) => [key, index]),
+  );
+  const findings: HeaderFieldFinding[] = [];
+  let maxFixed = -1;
+  let lastExtra: string | null = null;
+
+  for (const key of Object.keys(note.headerFields)) {
+    const position = fixedIndex.get(key);
+    if (position !== undefined) {
+      if (lastExtra !== null || position < maxFixed) {
+        findings.push(
+          finding(
+            note.path,
+            key,
+            "order",
+            "key appears out of declared order.",
+          ),
+        );
+      }
+      maxFixed = Math.max(maxFixed, position);
+      continue;
+    }
+    if (!declaredExtras.has(key)) {
+      findings.push(
+        finding(
+          note.path,
+          key,
+          "undeclared",
+          `key is not declared for family "${family.family}".`,
+        ),
+      );
+      continue;
+    }
+    if (lastExtra !== null && key < lastExtra) {
+      findings.push(
+        finding(
+          note.path,
+          key,
+          "order",
+          "extra key must follow code-point order.",
+        ),
+      );
+    }
+    lastExtra = key;
+  }
+  return findings;
+}
+
+function firstWordOfPath(path: string): string {
+  const slash = path.lastIndexOf("/");
+  const fileName = slash === -1 ? path : path.slice(slash + 1);
+  const stem = fileName.replace(/\.md$/, "");
+  return (stem.split(/[-_\s]+/)[0] ?? "").toLowerCase();
+}
+
+export function checkPersonSummaryFirstWord(
+  note: {
+    readonly path: string;
+    readonly headerFields: Readonly<Record<string, unknown>>;
+  },
+  family: Family,
+): HeaderFieldFinding[] {
+  if (family.family !== "person") return [];
+  const rawSummary = singleLineText(note.headerFields["summary"]);
+  if (rawSummary === null) return [];
+  const firstWord = (
+    /^[^\s.,;:!?'"()]+/.exec(rawSummary)?.[0] ?? ""
+  ).toLowerCase();
+  const expected = firstWordOfPath(note.path);
+  if (expected !== "" && firstWord !== expected) {
+    return [
+      finding(
+        note.path,
+        "summary",
+        "summary-first-word",
+        "must start with the first word of the note name.",
+      ),
+    ];
+  }
+  return [];
+}
+
+export function descriptorMapFor(
+  family: Family,
+  declaredExtras: ReadonlyMap<string, FamilyField>,
+): Map<string, FamilyField> {
+  const descriptors = new Map<string, FamilyField>();
+  descriptors.set("aliases", { name: "aliases", valueType: "list" });
+  if (family.contactBase === true) {
+    descriptors.set("contact_sources", {
+      name: "contact_sources",
+      valueType: "list",
+    });
+  }
+  for (const field of family.familyFields) {
+    descriptors.set(field.name, field);
+  }
+  for (const [name, field] of declaredExtras) {
+    if (!descriptors.has(name)) {
+      descriptors.set(name, field);
+    }
+  }
+  return descriptors;
+}
+
+export function headerContractFindings(
+  note: Note,
+  family: Family | null,
+  declaredExtras: ReadonlyMap<string, FamilyField> = new Map(),
+): HeaderFieldFinding[] {
+  if (family === null || !hasHeaderContract(family)) return [];
+  const findings: HeaderFieldFinding[] = [
+    ...checkRequiredFields(note, family),
+    ...checkOrderAndNames(note, family, declaredExtras),
+    ...checkPersonSummaryFirstWord(note, family),
+  ];
+  const descriptors = descriptorMapFor(family, declaredExtras);
+  for (const [key, value] of Object.entries(note.headerFields)) {
+    const descriptor = descriptors.get(key);
+    if (descriptor === undefined) continue;
+    if (
+      descriptor.required === true &&
+      (value === null || value === undefined)
+    ) {
+      continue;
+    }
+    findings.push(...checkDescriptorValue(note.path, descriptor, value));
+  }
+  return findings;
+}

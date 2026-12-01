@@ -53,7 +53,8 @@ _Avoid_: install (a pointer skill is installed), register, wire
 **Capability**:
 A named part of the wiki core that a consumer wiki switches on. A consumer
 that leaves it off gets none of its fields, rules or commands.
-_Avoid_: feature, module, plugin; add-on (the kernel owns Add-on)
+_Avoid_: feature, module, plugin; add-on (the kernel owns Add-on);
+capabilities (a kernel command's list of the add-ons it uses)
 
 **Wiki skill**:
 The guide skill the wiki core ships for agents working in a consumer wiki. It
@@ -89,6 +90,13 @@ A second copy of the kernel installed under the wiki core, because the core
 and the consumer wiki name different kernel commits. It is an install
 finding.
 _Avoid_: duplicate kernel, kernel conflict
+
+**Agent guard**:
+The check an agent harness runs before an agent's file tool writes. It refuses
+a direct write to a note or to the weekly log and names the route to use.
+_Avoid_: hook (the harness's word), write lock; guard (unqualified: the
+consumer guard checks an install, the link guard answers for a cross-note
+link)
 
 **Public surface**:
 What the wiki core promises a consumer wiki to keep stable: its commands as
@@ -129,9 +137,29 @@ The `wiki/` folder inside a wiki root. It holds the family folders and the
 family-free folders.
 _Avoid_: vault; wiki (for the folder: a wiki is the whole)
 
+**Unfiled folder**:
+The one folder inside the wiki folder where notes wait before they are filed. A
+note there need not meet the note contract. A wiki may have none.
+_Avoid_: waiting area, inbox, staging folder
+
+**Item store**:
+The private store, outside the wiki root and never committed, that holds one
+wiki's ingested items, coverage claims, push receipts and block entries. It
+keeps locators to sources and none of their text; the only text it holds is
+the owner's own. No ingested item is overwritten, and only an erasure removes
+one; a block entry is replaced when its block is written again.
+_Avoid_: database, cache, landing zone; inbox (the unfiled folder's usual
+name); store (unqualified: the kernel has a rooted store)
+
+**Store ID**:
+The identity a wiki gives its item store. A moved or cloned wiki that keeps it
+uses the same item store; an independent wiki has its own.
+_Avoid_: wiki ID, database name; root path (a path is not an identity)
+
 **Note**:
-One Markdown file inside the wiki folder. A family template, a design doc and
-an instruction file such as `AGENTS.md` are not notes.
+One Markdown file inside the wiki folder, or its counterpart on a note surface
+that is not files. A family template, a design doc and an instruction file
+such as `AGENTS.md` are not notes.
 _Avoid_: page, document, entry
 
 **Header fields**:
@@ -142,11 +170,12 @@ _Avoid_: metadata, properties, frontmatter (one word)
 **Record**:
 A note that owns one thing, such as one person or one project, and belongs to
 a record family.
-_Avoid_: entity, entry, item
+_Avoid_: entity, entry; item (an ingested item is evidence about a record)
 
 **Record ID**:
 The stable identity of a record. It does not change when the record's title,
-path or spelling does.
+path or spelling does. Evidence may name a record ID before its record is
+filed and after it is gone.
 _Avoid_: slug, key
 
 **Alias**:
@@ -159,8 +188,10 @@ that the core's example families carry, not a base field.
 _Avoid_: stage, state (for a record)
 
 **Fingerprint**:
-The SHA-256 of a note's, a source's or an installed example's content.
-_Avoid_: checksum, digest; hash (unqualified)
+The SHA-256 of a note's, an installed example's, an ingested item's or a
+batch's content, or of a chapter plan's evidence.
+_Avoid_: checksum, digest; hash (unqualified); fingerprint for a sealed
+block's hash (that is its seal)
 
 **Research note**:
 A record of the research family that answers one question as of its created
@@ -169,7 +200,7 @@ _Avoid_: research page, living note
 
 **Saved view**:
 An Obsidian Base file that lists notes matching a filter.
-_Avoid_: base (unqualified: the base tag is something else), query, dashboard
+_Avoid_: base (unqualified: the base tag is something else), query
 
 ### Families
 
@@ -285,15 +316,74 @@ ISO date.
 _Avoid_: creation time, date added, timestamp
 
 **Filed**:
-Said of a note that sits in a family folder or a family-free folder other
-than a waiting area, and so must meet the note contract.
+Said of a note that sits in a family folder or a family-free folder, not the
+unfiled folder, and so must meet the note contract.
 _Avoid_: published, live, committed
 
 **Import**:
 Bringing one outside document into a wiki as a note through the command-line
 tool, which gives it the header fields the note contract asks for.
-_Avoid_: ingest, migrate; copy (for an import: a file copied by hand skips the
-contract)
+_Avoid_: migrate; ingest (an ingested item never becomes a note); copy (for an
+import: a file copied by hand skips the contract)
+
+**Note surface**:
+The place a wiki's notes live, behind one interface: Markdown files in a
+repository, or a notes app reached through its own interface. Commands, rules
+and checks read and write a note only through it, as blocks in plain form.
+_Avoid_: backend, dialect, storage (locked storage is another thing); vault
+(what Obsidian calls a wiki root)
+
+**Surface profile**:
+What a note surface says it can and cannot promise: whether a write lands all
+at once, whether an approved block opens folded, the highest privacy level it
+may hold, and whether it has a history to restore from.
+_Avoid_: capabilities, feature flags
+
+**Strictest note**:
+A note at the strictest privacy level. It lives only in locked storage, never
+on an everyday wiki's note surface, and an everyday wiki reaches it only
+through a cross-note link.
+_Avoid_: strictest entry, private entry; entry (unqualified: a block entry is
+the item store's row)
+
+**Sealed block**:
+A heading and the lines under it that a command wrote, with a block entry
+that holds its seal. A block with no block entry is hand-kept.
+_Avoid_: locked section, protected block, managed block
+
+**Block key**:
+What names a block within its section: its heading text before its first
+` · `, or the whole heading text when it has none, so a chapter keeps its key
+from draft to approved and when its moment title is revised. A note surface
+may keep its notes app's own identifier beside it, to find the block again.
+_Avoid_: block ID (a notes app's), anchor
+
+**Block entry**:
+The item store's row for one sealed block: its block key, its seal, its
+provenance fields, when it was written and by which route. An approved
+chapter's also keeps its text, and every earlier version of it.
+_Avoid_: block record (a record is a note), master copy, custody, sidecar,
+hidden line; receipt (a push receipt is the item store's)
+
+**Provenance fields**:
+What a block entry says about how its block was written. A chapter's
+say what the chapter was read from, each claim's evidence list and who
+approved it, and its summary line must agree with them. No note carries them.
+_Avoid_: metadata, YAML box, footer
+
+**Provenance line**:
+The last line of a block in a draft file, by which a drafter hands the block's
+provenance fields to the command that writes it. The command stores the fields
+and writes the block without the line; no note carries one.
+_Avoid_: machine receipt, receipt (a push receipt is the item store's), hidden
+line, footer
+
+**Seal**:
+The SHA-256 of a sealed block's plain form, kept in its block entry. A block
+whose text no longer matches its seal was changed outside a command.
+_Avoid_: fingerprint (that is the hash of whole content: a note's, an item's
+or a batch's), signature (no key signs it), checksum, stamp, lock; drift (an
+installed family template's)
 
 **Note name**:
 The file name every filed note carries, made from its title, or, where the
@@ -323,22 +413,29 @@ _Avoid_: contacts add-on, contact sync, address book
 
 **Contact base**:
 The header fields that every record of someone a wiki's owner can contact
-shares: its aliases and its contact sources.
+shares: its contact sources. Aliases stay a base field.
 
 **Contact source**:
 A pointer, in a record's header fields, to where a contact's details are
 kept. It reads `<prefix>:<identifier>`. A record stores the pointer, never a
 copy of a phone number or an email address.
-_Avoid_: contact ID, handle, contact link
+_Avoid_: contact ID, contact link; handle (a handle is how a source names a
+party)
 
 **Contact rule**:
-The rule that no phone number and no email address appears in a note's body.
+The rule that no contact value appears in a note's body, or in the record IDs,
+item IDs and source locators of an ingestion batch.
 _Avoid_: privacy rule, PII check
+
+**Contact value**:
+A phone number or an email address, wherever it appears.
+_Avoid_: contact detail, personal data, PII
 
 **Contact adapter**:
 The part of the contacts capability that resolves contact sources for one
 contact store. Each adapter has one adapter prefix.
-_Avoid_: provider, connector, integration, backend
+_Avoid_: provider, integration, backend; connector (a connector pushes
+evidence, and the core never runs one)
 
 **Adapter prefix**:
 The word before the colon in a contact source. It names the contact adapter
@@ -358,8 +455,9 @@ _Avoid_: contact sync, contact import
 ### What a check reports
 
 **Finding**:
-One thing a check reports about one path, with a kind and a detail. A
-finding of a record check also names the check that reported it.
+One thing a check reports about one path, with a kind and a detail, or about
+one position in a batch, with a kind only. A finding of `family check` also
+names the check that reported it.
 _Avoid_: issue, problem, violation, error
 
 **Note check**:
@@ -390,9 +488,10 @@ _Avoid_: broken link (the target can exist on this machine), external link
 **Record check**:
 Every rule about one record on its own: its folder, family, tags, headings,
 title, summary, links and body. It is made of independent checks, each named
-on its findings: base fields, heading rule, variant, note name and wiki rules.
-A record's findings are every check's findings together; no check removes
-another's requirement.
+on its findings: base fields, heading rule, variant, note name, relationship,
+seal, surface and wiki rules. A record's findings are every check's findings
+together; no check removes another's requirement. The orphan check runs beside
+them and is not a record check.
 
 **Drift**:
 A finding that an installed family template differs from the family table's

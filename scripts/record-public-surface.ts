@@ -1,9 +1,11 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
+import { stateFolderEnvironmentVariables } from "../src/shared/state-folders.ts";
 import { commandTimeoutMilliseconds } from "./test-run.ts";
+import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export type ExportSymbolKind = "type" | "value";
 
@@ -14,6 +16,7 @@ export type PackageExportEntry = {
 
 export type PublicSurface = {
   readonly discovery: Record<string, unknown>;
+  readonly fixtureDiscovery: Record<string, unknown>;
   readonly exports: Readonly<
     Record<string, Readonly<Record<string, ExportSymbolKind>>>
   >;
@@ -45,8 +48,12 @@ function stripRunIdentities(value: unknown): unknown {
   return cleaned;
 }
 
-function runCliDiscovery(repoRoot: string): Record<string, unknown> {
-  const cliPath = join(repoRoot, "src/cli.ts");
+function runCliDiscovery(
+  repoRoot: string,
+  cliFile = "src/cli.ts",
+  extraEnvironment: Readonly<Record<string, string>> = {},
+): Record<string, unknown> {
+  const cliPath = join(repoRoot, cliFile);
   const command = [
     process.execPath,
     "run",
@@ -56,6 +63,7 @@ function runCliDiscovery(repoRoot: string): Record<string, unknown> {
   ];
   const run = Bun.spawnSync(command, {
     cwd: repoRoot,
+    env: { ...process.env, ...extraEnvironment },
     stdout: "pipe",
     stderr: "pipe",
     timeout: commandTimeoutMilliseconds,
@@ -209,10 +217,53 @@ function readHeaderFields(): Readonly<Record<string, string>> {
   return sorted;
 }
 
+const coreMountedFixtureIdentities = new Set([
+  "fixture-wiki.family.check",
+  "fixture-wiki.family.drift",
+  "fixture-wiki.family.example",
+  "fixture-wiki.family.list",
+  "fixture-wiki.family.render",
+  "fixture-wiki.ingestion-batch.push",
+  "fixture-wiki.note.check",
+  "fixture-wiki.state.report",
+]);
+
+function filterDiscoveryToCoreMounted(
+  discovery: Record<string, unknown>,
+): Record<string, unknown> {
+  const availablePaths = Array.isArray(discovery["availablePaths"])
+    ? discovery["availablePaths"].filter(
+        (entry): boolean =>
+          typeof entry === "string" && coreMountedFixtureIdentities.has(entry),
+      )
+    : [];
+  const result = isRecord(discovery["result"]) ? discovery["result"] : {};
+  const data = isRecord(result["data"]) ? result["data"] : {};
+  const commands = Array.isArray(data["commands"])
+    ? data["commands"].filter((entry): boolean => {
+        if (!isRecord(entry) || !isRecord(entry["command"])) return false;
+        const id = entry["command"]["commandIdentity"];
+        return typeof id === "string" && coreMountedFixtureIdentities.has(id);
+      })
+    : [];
+  return {
+    ...discovery,
+    availablePaths,
+    result: {
+      ...result,
+      data: {
+        ...data,
+        commands,
+      },
+    },
+  };
+}
+
 function readEnvironmentVariables(): readonly string[] {
-  return Object.values(noteCheckEnvironmentVariables).toSorted(
-    compareCodepoints,
-  );
+  return [
+    ...Object.values(noteCheckEnvironmentVariables),
+    ...stateFolderEnvironmentVariables,
+  ].toSorted(compareCodepoints);
 }
 
 function walkSkillFiles(
@@ -239,6 +290,11 @@ export function buildPublicSurface(repoRoot: string): PublicSurface {
   const { entries } = readPackageExports(repoRoot);
   return {
     discovery: runCliDiscovery(repoRoot),
+    fixtureDiscovery: filterDiscoveryToCoreMounted(
+      runCliDiscovery(repoRoot, "tests/fixtures/consumer-cli.ts", {
+        FIXTURE_WIKI_INGESTION: "on",
+      }),
+    ),
     exports: collectExportedSymbols(repoRoot, entries),
     headerFields: readHeaderFields(),
     environmentVariables: readEnvironmentVariables(),
@@ -249,32 +305,7 @@ export function buildPublicSurface(repoRoot: string): PublicSurface {
 export const publicSurfaceFile = "public-surface.json";
 
 function writePublicSurface(repoRoot: string): void {
-  const surface = buildPublicSurface(repoRoot);
-  const outputPath = join(repoRoot, publicSurfaceFile);
-  writeFileSync(outputPath, `${JSON.stringify(surface, null, 2)}\n`);
-  const formatCommand = [
-    join(repoRoot, "node_modules/.bin/biome"),
-    "format",
-    "--write",
-    outputPath,
-  ];
-  const formatRun = Bun.spawnSync(formatCommand, {
-    cwd: repoRoot,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-  });
-  if (formatRun.exitedDueToTimeout) {
-    throw new Error(
-      `biome format (${formatCommand.join(" ")}) timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
-  if (formatRun.exitCode !== 0) {
-    throw new Error(
-      `biome format failed (${String(formatRun.exitCode)}): ${formatRun.stderr.toString().trim()}`,
-    );
-  }
+  writeFormattedJson(repoRoot, publicSurfaceFile, buildPublicSurface(repoRoot));
 }
 
 if (import.meta.main) {

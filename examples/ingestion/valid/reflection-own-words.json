@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "source": "reflection",
+  "window": {
+    "from": "2026-11-07T00:00:00+11:00",
+    "through": "2026-11-08T00:00:00+11:00"
+  },
+  "records": ["person_ada_example"],
+  "items": [
+    {
+      "id": "reflection-a7",
+      "kind": "own-words",
+      "record": "person_ada_example",
+      "locator": "reflection:reflection-a7",
+      "occurred": "2026-11-07T20:15:00+11:00",
+      "text": "We walked the long way home and talked about the garden plan from the winter trip.",
+      "refersTo": { "from": "2026-07-04", "through": "2026-07-11" }
+    }
+  ]
+}
