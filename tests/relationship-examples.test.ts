@@ -141,7 +141,7 @@ const fictionalPeopleOracle: readonly {
   {
     slug: "lucas-meyer",
     name: "Lucas Meyer",
-    summary: "Lucas brews seasonal cider batches.",
+    summary: "Lucas brews small-batch cider.",
     context: "Orchard grower from the valley cooperative.",
   },
 ];
