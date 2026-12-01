@@ -8,13 +8,24 @@ export type HeaderFieldFinding = {
   readonly detail: string;
 };
 
-const coreBaseOrder: readonly string[] = [
+const personBaseOrder: readonly string[] = [
   "family",
   "summary",
   "created",
   "tags",
   "record_id",
   "aliases",
+];
+
+const defaultBaseOrder: readonly string[] = [
+  "family",
+  "title",
+  "summary",
+  "created",
+  "tags",
+  "record_id",
+  "aliases",
+  "replaced_by",
 ];
 
 function singleLineText(value: unknown): string | null {
@@ -237,8 +248,10 @@ function checkOrderAndNames(
   family: Family,
   declaredExtras: ReadonlyMap<string, FamilyField>,
 ): HeaderFieldFinding[] {
+  const baseOrder =
+    family.family === "person" ? personBaseOrder : defaultBaseOrder;
   const fixedKeys = [
-    ...coreBaseOrder,
+    ...baseOrder,
     ...(family.variants === undefined ? [] : ["variant"]),
     ...(family.contactBase === true ? ["contact_sources"] : []),
     ...family.familyFields.map((field) => field.name),
@@ -361,6 +374,12 @@ export function headerContractFindings(
   for (const [key, value] of Object.entries(note.headerFields)) {
     const descriptor = descriptors.get(key);
     if (descriptor === undefined) continue;
+    if (
+      descriptor.required === true &&
+      (value === null || value === undefined)
+    ) {
+      continue;
+    }
     findings.push(...checkDescriptorValue(note.path, descriptor, value));
   }
   return findings;

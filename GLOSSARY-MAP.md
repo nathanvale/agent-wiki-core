@@ -81,7 +81,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Wiki skill          | `skills/wiki/`                  | skill name `wiki`                                     |
 | Shipped pointer     | `skills/wiki/pointer/`          |                                                       |
 | Maintainer skill    | `.agents/skills/`               | never under `skills/`                                 |
-| Note contract       | `src/note-contract/`                                                | `BaseField`, `baseFieldFindings`, kind `created-missing`             |
+| Note contract       | `src/note-contract/`, `src/note-contract/header/rules.ts`           | `BaseField`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
 | Note name           | `src/note-name/`                                                    | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
 | Family table        | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable`                      |
 | Table setting       | `src/family-table/settings/`                                        | `TableSettings`, `tableSettingKeys`, `checkTableSettings`            |

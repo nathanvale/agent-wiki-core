@@ -66,7 +66,7 @@ function checkValueType(
   return fail(`Key "${key}" must be "text", "list", or "date".`);
 }
 
-function checkOptionalBoolean(
+export function checkOptionalBoolean(
   value: unknown,
   key: string,
 ): Check<boolean | undefined> {
@@ -244,6 +244,16 @@ function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
     ...(required.value === undefined ? {} : { required: required.value }),
     ...constraints.value,
   });
+}
+
+export function parseExtraFieldDescriptor(value: unknown): FamilyField | null {
+  const record = toRecord(value);
+  if (record === null) return null;
+  const cleaned = Object.fromEntries(
+    Object.entries(record).filter(([key]) => familyFieldKeys.has(key)),
+  );
+  const checked = checkFamilyField(cleaned, "extra");
+  return checked.ok ? checked.value : null;
 }
 
 export function checkFamilyFields(

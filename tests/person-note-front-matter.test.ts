@@ -368,6 +368,55 @@ describe("person-note front matter contract (Ticket 1b)", () => {
         null,
         null,
       ],
+      [
+        "record_id: person_ada_mercer\n",
+        "",
+        "missing-record-id",
+        "record_id",
+        "required",
+      ],
+      [
+        "status: active\n",
+        'status: active\nbirthday: "1990-12-18"\n',
+        "undeclared-key",
+        "birthday",
+        "undeclared",
+      ],
+      [
+        'summary: "Ada has been a close friend since 2024, steady through her move to Brampton Bay, though quieter this quarter."',
+        'summary: "Mercer has been a close friend since 2024."',
+        "summary-first-word",
+        "summary",
+        "summary-first-word",
+      ],
+      [
+        'open_loops: ["Return her blue rain jacket from our September hike"]',
+        "open_loops: []",
+        "empty-list",
+        "open_loops",
+        "valueType",
+      ],
+      [
+        'open_loops: ["Return her blue rain jacket from our September hike"]',
+        `open_loops: ["${"a".repeat(121)}"]`,
+        "max-length",
+        "open_loops",
+        "maxLength",
+      ],
+      [
+        'updated: "2026-10-04"',
+        'updated: "2026-02-30"',
+        "bad-date",
+        "updated",
+        "valueType",
+      ],
+      [
+        'updated: "2026-10-04"\nstatus: active',
+        'status: active\nupdated: "2026-10-04"',
+        "out-of-order",
+        "updated",
+        "order",
+      ],
     ];
 
     for (const [fromLine, toLine, label, expectedKey, expectedRule] of cases) {

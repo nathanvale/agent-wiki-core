@@ -3,8 +3,10 @@ import type { FamilyExample } from "./example/rules.ts";
 import {
   alwaysRenderedFields,
   checkFamilyFields,
+  checkOptionalBoolean,
   fail,
   ok,
+  parseExtraFieldDescriptor,
   toRecord,
 } from "./fields/rules.ts";
 import type { FamilyField } from "./fields/rules.ts";
@@ -25,7 +27,7 @@ import {
 } from "./variants/rules.ts";
 import type { Variant, VariantHeading } from "./variants/rules.ts";
 
-export { alwaysRenderedFields };
+export { alwaysRenderedFields, parseExtraFieldDescriptor };
 export { familyFolderFor, placementOf } from "./placement/rules.ts";
 export type { FamilyExample, FamilyField, Variant, VariantHeading };
 
@@ -230,16 +232,6 @@ function checkRenames(value: unknown): Check<readonly Rename[]> {
   return checkList(value, "renames", checkRename);
 }
 
-function checkOptionalFlag(
-  value: unknown,
-  key: string,
-): Check<boolean | undefined> {
-  if (value === undefined) return ok(undefined);
-  if (typeof value !== "boolean")
-    return fail(`Key "${key}" must be a boolean.`);
-  return ok(value);
-}
-
 function checkHeading(value: unknown, prefix: string): Check<Heading> {
   const record = toRecord(value);
   if (record === null) return fail(`Key "${prefix}" must be an object.`);
@@ -285,12 +277,12 @@ function checkFamilyFlags(
   record: Record<string, unknown>,
   prefix: string,
 ): Check<Pick<Family, "recordIdRequired" | "contactBase">> {
-  const recordIdRequired = checkOptionalFlag(
+  const recordIdRequired = checkOptionalBoolean(
     record["recordIdRequired"],
     `${prefix}.recordIdRequired`,
   );
   if (!recordIdRequired.ok) return recordIdRequired;
-  const contactBase = checkOptionalFlag(
+  const contactBase = checkOptionalBoolean(
     record["contactBase"],
     `${prefix}.contactBase`,
   );
