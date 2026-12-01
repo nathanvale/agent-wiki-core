@@ -76,7 +76,7 @@ export type BlockEntryWrite = {
   readonly plainText: string | null;
 };
 
-export type LeftOutBlock = {
+export type LeftNoteBlock = {
   readonly blockKey: string;
   readonly adapterKey: string | null;
 };
@@ -88,7 +88,8 @@ export type CommitBlockEntriesInput = {
   readonly route: string;
   readonly writtenAt: string;
   readonly puts: readonly BlockEntryWrite[];
-  readonly leftOut: readonly LeftOutBlock[];
+  readonly keptKeys: readonly string[];
+  readonly leftNote: readonly LeftNoteBlock[];
 };
 
 type BlockEntryRow = {
@@ -275,25 +276,31 @@ function sameEntryContent(
 
 type BlockKeyRow = { readonly block_key: string };
 
+function clearEarlierAdapterKeys(
+  database: Database,
+  recordId: string,
+  section: string,
+  blockKey: string,
+  beforeVersion: number,
+): void {
+  database
+    .query(
+      "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND version < ? AND adapter_key IS NOT NULL",
+    )
+    .run(recordId, section, blockKey, beforeVersion);
+}
+
 function blockKeysWithAdapterKey(
   database: Database,
   recordId: string,
   section: string,
   adapterKey: string,
-  excludedKey?: string,
 ): readonly string[] {
-  const rows =
-    excludedKey === undefined
-      ? database
-          .query<BlockKeyRow, [string, string, string]>(
-            "SELECT DISTINCT block_key FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ?",
-          )
-          .all(recordId, section, adapterKey)
-      : database
-          .query<BlockKeyRow, [string, string, string, string]>(
-            "SELECT DISTINCT block_key FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ?",
-          )
-          .all(recordId, section, adapterKey, excludedKey);
+  const rows = database
+    .query<BlockKeyRow, [string, string, string]>(
+      "SELECT current.block_key FROM block_entries AS current WHERE current.record_id = ? AND current.section = ? AND current.state = 'in-note' AND current.adapter_key = ? AND current.version = (SELECT MAX(latest.version) FROM block_entries AS latest WHERE latest.record_id = current.record_id AND latest.section = current.section AND latest.block_key = current.block_key)",
+    )
+    .all(recordId, section, adapterKey);
   return rows.map((row) => row.block_key);
 }
 
@@ -315,16 +322,16 @@ function leaveNoteForBlock(
     .run(recordId, section, blockKey);
 }
 
-function commitLeftOutBlocks(
+function commitLeftNoteBlocks(
   database: Database,
   recordId: string,
   section: string,
-  leftOut: readonly LeftOutBlock[],
-  putKeys: ReadonlySet<string>,
+  leftNote: readonly LeftNoteBlock[],
+  preservedKeys: ReadonlySet<string>,
 ): void {
   const targetKeys = new Set<string>();
-  for (const block of leftOut) {
-    if (!putKeys.has(block.blockKey)) {
+  for (const block of leftNote) {
+    if (!preservedKeys.has(block.blockKey)) {
       targetKeys.add(block.blockKey);
     }
     if (block.adapterKey !== null) {
@@ -334,7 +341,7 @@ function commitLeftOutBlocks(
         section,
         block.adapterKey,
       )) {
-        if (!putKeys.has(key)) {
+        if (!preservedKeys.has(key)) {
           targetKeys.add(key);
         }
       }
@@ -349,6 +356,7 @@ function commitPutEntry(
   database: Database,
   input: CommitBlockEntriesInput,
   put: BlockEntryWrite,
+  preservedKeys: ReadonlySet<string>,
 ): void {
   if (put.adapterKey !== null) {
     for (const displacedKey of blockKeysWithAdapterKey(
@@ -356,9 +364,15 @@ function commitPutEntry(
       input.recordId,
       input.section,
       put.adapterKey,
-      put.blockKey,
     )) {
-      leaveNoteForBlock(database, input.recordId, input.section, displacedKey);
+      if (!preservedKeys.has(displacedKey)) {
+        leaveNoteForBlock(
+          database,
+          input.recordId,
+          input.section,
+          displacedKey,
+        );
+      }
     }
   }
   const latest = latestEntryForBlock(
@@ -369,6 +383,13 @@ function commitPutEntry(
   );
   if (latest !== null && sameEntryContent(latest, put)) {
     if (latest.adapter_key !== put.adapterKey) {
+      clearEarlierAdapterKeys(
+        database,
+        input.recordId,
+        input.section,
+        put.blockKey,
+        latest.version,
+      );
       database
         .query(
           "UPDATE block_entries SET adapter_key = ? WHERE record_id = ? AND section = ? AND block_key = ? AND version = ?",
@@ -390,6 +411,13 @@ function commitPutEntry(
         "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
       )
       .run(input.recordId, input.section, put.blockKey);
+    clearEarlierAdapterKeys(
+      database,
+      input.recordId,
+      input.section,
+      put.blockKey,
+      nextVersion,
+    );
   }
   database
     .query(
@@ -415,16 +443,19 @@ export function commitBlockEntries(
   input: CommitBlockEntriesInput,
 ): void {
   writingStore(selection, (database) => {
-    const putKeys = new Set(input.puts.map((put) => put.blockKey));
-    commitLeftOutBlocks(
+    const preservedKeys = new Set<string>(input.keptKeys);
+    for (const put of input.puts) {
+      preservedKeys.add(put.blockKey);
+    }
+    commitLeftNoteBlocks(
       database,
       input.recordId,
       input.section,
-      input.leftOut,
-      putKeys,
+      input.leftNote,
+      preservedKeys,
     );
     for (const put of input.puts) {
-      commitPutEntry(database, input, put);
+      commitPutEntry(database, input, put, preservedKeys);
     }
     database
       .query(

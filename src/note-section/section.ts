@@ -6,7 +6,7 @@ import {
 } from "../shared/item-store/blocks.ts";
 import type {
   BlockEntryWrite,
-  LeftOutBlock,
+  LeftNoteBlock,
 } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
@@ -252,7 +252,17 @@ function buildEntryWrites(
   return puts;
 }
 
-function buildLeftOutBlocks(write: SectionWrite): readonly LeftOutBlock[] {
+function keptKeysFor(write: SectionWrite): readonly BlockKey[] {
+  const keptKeys: BlockKey[] = [];
+  for (const entry of write.edit) {
+    if (entry.kind === "keep") {
+      keptKeys.push(entry.block.key);
+    }
+  }
+  return keptKeys;
+}
+
+function buildLeftNoteBlocks(write: SectionWrite): readonly LeftNoteBlock[] {
   const keptHandles = new Set<NativeBlockHandle>();
   const keptKeys = new Set<BlockKey>();
   const putKeys = new Set<BlockKey>();
@@ -264,7 +274,7 @@ function buildLeftOutBlocks(write: SectionWrite): readonly LeftOutBlock[] {
       putKeys.add(entry.block.key);
     }
   }
-  const leftOut: LeftOutBlock[] = [];
+  const leftNote: LeftNoteBlock[] = [];
   for (const block of write.base.note.blocks) {
     if (
       keptHandles.has(block.handle) ||
@@ -273,9 +283,9 @@ function buildLeftOutBlocks(write: SectionWrite): readonly LeftOutBlock[] {
     ) {
       continue;
     }
-    leftOut.push({ blockKey: block.key, adapterKey: block.adapterKey });
+    leftNote.push({ blockKey: block.key, adapterKey: block.adapterKey });
   }
-  return leftOut;
+  return leftNote;
 }
 
 async function runSectionCommit(
@@ -331,7 +341,8 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt: new Date().toISOString(),
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
-    leftOut: buildLeftOutBlocks(write),
+    keptKeys: keptKeysFor(write),
+    leftNote: buildLeftNoteBlocks(write),
   });
   return publishOutcome;
 }

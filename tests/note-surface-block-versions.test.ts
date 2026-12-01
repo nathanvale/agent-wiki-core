@@ -212,7 +212,16 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     expect(restoredEntry?.version).toBe(1);
     expect(restoredEntry?.writtenAt).toBe(initialEntry?.writtenAt);
     expect(restoredEntry?.operationId).toBe(initialEntry?.operationId);
-    expect(restoredEntry?.adapterKey).not.toBe(initialEntry?.adapterKey);
+    const afterSurface = await surface.read(
+      "person_ada_example",
+      "Fixture blocks",
+    );
+    expect(afterSurface.kind).toBe("read");
+    if (afterSurface.kind !== "read") return;
+    const recreatedAdapterKey = afterSurface.note.blocks[0]?.adapterKey;
+    expect(recreatedAdapterKey).not.toBeNull();
+    expect(recreatedAdapterKey).not.toBe(initialEntry?.adapterKey);
+    expect(restoredEntry?.adapterKey).toBe(recreatedAdapterKey ?? null);
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
       key: "2027-03 March Renamed",
@@ -386,10 +395,10 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     const displacedEntries = store.value.blockEntries.filter(
       (entry) => entry.blockKey === "2027-03 March",
     );
-    expect(displacedEntries.length).toBeGreaterThanOrEqual(1);
-    const latestDisplaced = displacedEntries.at(-1);
-    expect(latestDisplaced).toMatchObject({
+    expect(displacedEntries).toHaveLength(1);
+    expect(displacedEntries[0]).toMatchObject({
       blockKey: "2027-03 March",
+      version: 1,
       state: "left-note",
       adapterKey: null,
       plainText: approvedPlain,
