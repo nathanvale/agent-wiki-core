@@ -48,6 +48,9 @@ export type SettledSectionRead = {
   readonly pending: PendingPublication | null;
   readonly hasHandEditInPending: boolean;
   readonly landedCommitInput: CommitBlockEntriesInput | null;
+  readonly resolvePendingLeftNoteKeys:
+    | ((storedEntries: readonly StoredBlockEntry[]) => readonly BlockKey[])
+    | null;
 };
 
 type Classification = {
@@ -339,29 +342,21 @@ function buildEffectiveEntries(
   note: NoteRead,
   storedEntries: readonly StoredBlockEntry[],
   pending: StoredPendingPublication,
-  baseBlocks: readonly PendingBlockState[],
   targetPayload: PendingTargetPayload,
   classification: Classification,
+  resolvePendingLeftNoteKeys: (
+    entries: readonly StoredBlockEntry[],
+  ) => readonly BlockKey[],
 ): readonly StoredBlockEntry[] {
   if (classification.state === "never-started") {
     return storedEntries;
   }
   const latest = latestByBlockKey(storedEntries);
   const putByKey = putEntriesByKey(targetPayload.blocks);
-  const commitInputs = reconstructPendingCommitInputs(
-    baseBlocks,
-    targetPayload.blocks,
-  );
   const context: EffectiveEntryContext = {
     pending,
     putByKey,
-    leftNoteKeys: new Set(
-      resolveSectionCommit(
-        commitInputs.baseBlocks,
-        commitInputs.edit,
-        storedEntries,
-      ).leftNoteEntryKeys,
-    ),
+    leftNoteKeys: new Set(resolvePendingLeftNoteKeys(storedEntries)),
     liveAdapterByKey: liveAdapterKeysFrom(note.blocks),
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     classification,
@@ -385,8 +380,10 @@ function buildEffectiveEntries(
 function buildLandedCommitInput(
   note: NoteRead,
   pending: StoredPendingPublication,
-  baseBlocks: readonly PendingBlockState[],
   targetPayload: PendingTargetPayload,
+  resolveLeftNoteKeys: (
+    storedEntries: readonly StoredBlockEntry[],
+  ) => readonly BlockKey[],
 ): CommitBlockEntriesInput {
   const liveAdapterByKey = liveAdapterKeysFrom(note.blocks);
   const puts: BlockEntryWrite[] = [];
@@ -400,10 +397,6 @@ function buildLandedCommitInput(
       plainText: entry.plainText,
     });
   }
-  const commitInputs = reconstructPendingCommitInputs(
-    baseBlocks,
-    targetPayload.blocks,
-  );
   return {
     recordId: pending.recordId,
     section: pending.section,
@@ -411,12 +404,7 @@ function buildLandedCommitInput(
     route: routeFromCommandIdentity(pending.commandIdentity),
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     puts,
-    resolveLeftNoteKeys: (storedEntries) =>
-      resolveSectionCommit(
-        commitInputs.baseBlocks,
-        commitInputs.edit,
-        storedEntries,
-      ).leftNoteEntryKeys,
+    resolveLeftNoteKeys,
   };
 }
 
@@ -437,6 +425,7 @@ export function settleSectionRead(
       pending: null,
       hasHandEditInPending: false,
       landedCommitInput: null,
+      resolvePendingLeftNoteKeys: null,
     };
   }
   const baseBlocks = parseBaseBlocks(pending.baseBlocksJson);
@@ -447,13 +436,22 @@ export function settleSectionRead(
     targetPayload,
     publicationProfile,
   );
+  const commitInputs = reconstructPendingCommitInputs(
+    baseBlocks,
+    targetPayload.blocks,
+  );
+  const resolvePendingLeftNoteKeys = (
+    entries: readonly StoredBlockEntry[],
+  ): readonly BlockKey[] =>
+    resolveSectionCommit(commitInputs.baseBlocks, commitInputs.edit, entries)
+      .leftNoteEntryKeys;
   const effectiveEntries = buildEffectiveEntries(
     note,
     storedEntries,
     pending,
-    baseBlocks,
     targetPayload,
     classification,
+    resolvePendingLeftNoteKeys,
   );
   const matched = matchLiveBlocksToEntries(note.blocks, effectiveEntries);
   return {
@@ -474,7 +472,13 @@ export function settleSectionRead(
     hasHandEditInPending: classification.hasHandEdit,
     landedCommitInput:
       classification.state === "landed"
-        ? buildLandedCommitInput(note, pending, baseBlocks, targetPayload)
+        ? buildLandedCommitInput(
+            note,
+            pending,
+            targetPayload,
+            resolvePendingLeftNoteKeys,
+          )
         : null,
+    resolvePendingLeftNoteKeys,
   };
 }

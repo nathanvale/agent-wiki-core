@@ -310,9 +310,15 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt,
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
-    resolveLeftNoteKeys: (storedEntries) =>
-      resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
-        .leftNoteEntryKeys,
+    resolveLeftNoteKeys:
+      pendingPlan.kind === "resume" && pendingPlan.resolveLeftNoteKeys !== null
+        ? pendingPlan.resolveLeftNoteKeys
+        : (storedEntries) =>
+            resolveSectionCommit(
+              write.base.note.blocks,
+              write.edit,
+              storedEntries,
+            ).leftNoteEntryKeys,
   });
   if (publishOutcome.kind === "unchanged" && entriesChanged) {
     return { kind: "written", after: publishOutcome.after };

@@ -14,6 +14,7 @@ import {
 } from "../shared/pending-publication-codec.ts";
 import { settleSectionRead } from "../shared/pending-publication.ts";
 import type {
+  BlockKey,
   SectionAccess,
   SectionWrite,
   SurfaceFault,
@@ -27,7 +28,13 @@ export type PendingCommitPlan =
       readonly landedCommitInput: CommitBlockEntriesInput;
       readonly sameIntentKey: boolean;
     }
-  | { readonly kind: "resume"; readonly stepState: string | null };
+  | {
+      readonly kind: "resume";
+      readonly stepState: string | null;
+      readonly resolveLeftNoteKeys:
+        | ((storedEntries: readonly StoredBlockEntry[]) => readonly BlockKey[])
+        | null;
+    };
 
 export function planPendingSettlement(
   access: SectionAccess,
@@ -89,7 +96,11 @@ export function planPendingSettlement(
     }
     return {
       ok: true,
-      plan: { kind: "resume", stepState: storedPending.stepState },
+      plan: {
+        kind: "resume",
+        stepState: storedPending.stepState,
+        resolveLeftNoteKeys: settled.resolvePendingLeftNoteKeys,
+      },
       effectiveEntries: settled.effectiveEntries,
     };
   }
