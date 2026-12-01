@@ -11,8 +11,8 @@ Each term below is the word to use, with what it means and the words to avoid.
 ## Language
 
 An `_Avoid_` line lists words not to use for its term. The ban is for that
-term only: `schema` is avoided for a family table and is still the right word
-for the note contract. A note in parentheses narrows the ban further: it covers the words before
+term only: `base` is avoided for a saved view and is still the right word in
+base tag. A note in parentheses narrows the ban further: it covers the words before
 it, back to the previous note or semicolon. A word with no note after it is
 never used to name its term, in prose or in a file, folder or symbol name.
 

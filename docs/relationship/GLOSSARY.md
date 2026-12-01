@@ -32,7 +32,7 @@ a summary line and claims, with its provenance fields kept in its block entry.
 An approved chapter is never edited: it changes only through a chapter revision,
 a new approved version made on purpose with a reason, and the earlier version is
 kept. Code may say snapshot and entry.
-_Avoid_: season snapshot, episode (a contact episode is a counted contact),
+_Avoid_: season snapshot; episode (a contact episode is a counted contact),
 review, report
 
 **Draft chapter**:
