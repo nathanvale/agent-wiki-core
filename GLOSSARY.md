@@ -11,8 +11,8 @@ Each term below is the word to use, with what it means and the words to avoid.
 ## Language
 
 An `_Avoid_` line lists words not to use for its term. The ban is for that
-term only: `tag` is avoided for a core pin and is still the right word in base
-tag. A note in parentheses narrows the ban further: it covers the words before
+term only: `base` is avoided for a saved view and is still the right word in
+base tag. A note in parentheses narrows the ban further: it covers the words before
 it, back to the previous note or semicolon. A word with no note after it is
 never used to name its term, in prose or in a file, folder or symbol name.
 
@@ -32,14 +32,14 @@ for any repository it made)
 
 **Core pin**:
 The one full commit of the wiki core that a consumer wiki names. Everything a
-consumer gets from the core comes from that commit.
-_Avoid_: version, release, tag; Pin (unqualified: the kernel owns Pin)
+consumer gets from the core comes from that commit. Code may say version and
+tag.
+_Avoid_: release; Pin (unqualified: the kernel owns Pin)
 
 **Core pin move**:
 Changing a consumer wiki's core pin to another commit, with whatever the
-consumer guard then asks for.
-_Avoid_: upgrade, update, bump; Pin move (unqualified: the template owns Pin
-move)
+consumer guard then asks for. Code may say update.
+_Avoid_: upgrade, bump; Pin move (unqualified: the template owns Pin move)
 
 **Shared command**:
 A command the wiki core ships for consumer wikis to mount.
@@ -112,9 +112,9 @@ personal content in it.
 _Avoid_: public files, distribution
 
 **Example**:
-A family, variant, settings file or saved view the wiki core ships for a wiki
-to copy. The wiki owns its copy.
-_Avoid_: default, preset, built-in
+A family, variant, settings file or saved view the wiki core ships for a wiki to
+copy. The wiki owns its copy. Code may say default.
+_Avoid_: preset, built-in
 
 **Installed example**:
 A family table entry copied from what `family example` prints, with a record
@@ -158,9 +158,9 @@ _Avoid_: wiki ID, database name; root path (a path is not an identity)
 
 **Note**:
 One Markdown file inside the wiki folder, or its counterpart on a note surface
-that is not files. A family template, a design doc and an instruction file
-such as `AGENTS.md` are not notes.
-_Avoid_: page, document, entry
+that is not files. A family template, a design doc and an instruction file such
+as `AGENTS.md` are not notes. Code may say entry.
+_Avoid_: page, document
 
 **Header fields**:
 The named values at the top of a note, between its opening and closing `---`
@@ -168,15 +168,15 @@ lines, as written. Obsidian calls them properties.
 _Avoid_: metadata, properties, frontmatter (one word)
 
 **Record**:
-A note that owns one thing, such as one person or one project, and belongs to
-a record family.
-_Avoid_: entity, entry; item (an ingested item is evidence about a record)
+A note that owns one thing, such as one person or one project, and belongs to a
+record family. Code may say entry.
+_Avoid_: entity; item (an ingested item is evidence about a record)
 
 **Record ID**:
 The stable identity of a record. It does not change when the record's title,
-path or spelling does. Evidence may name a record ID before its record is
-filed and after it is gone.
-_Avoid_: slug, key
+path or spelling does. Evidence may name a record ID before its record is filed
+and after it is gone. Code may say key.
+_Avoid_: slug
 
 **Alias**:
 Another name a reader might use to look for a record.
@@ -205,10 +205,10 @@ _Avoid_: base (unqualified: the base tag is something else), query
 ### Families
 
 **Record family**:
-The grouping of records by what they own, such as people, projects or
-products. A family decides the record's folder, its family templates and its
-headings. Say family once the context is clear.
-_Avoid_: type, category, taxonomy; kind (for a family: a finding has a kind)
+The grouping of records by what they own, such as people, projects or products.
+A family decides the record's folder, its family templates and its headings. Say
+family once the context is clear. Code may say type and kind.
+_Avoid_: category, taxonomy
 
 **Family table**:
 A consumer wiki's one table that defines every record family, the reserved
@@ -243,8 +243,8 @@ repositories)
 
 **Variant**:
 One of several family templates that a record family declares; a note's
-`variant` header field names the one it follows.
-_Avoid_: type, kind, subfamily, research type
+`variant` header field names the one it follows. Code may say type and kind.
+_Avoid_: subfamily, research type
 
 **Heading rule**:
 The record of which headings a family's records carry, in what order, and
@@ -257,9 +257,9 @@ _Avoid_: heading template, outline
 The tag every record carries.
 
 **Discovery tag**:
-A tag that says where a reader might look. One discovery tag can cross
-families.
-_Avoid_: label, category
+A tag that says where a reader might look. One discovery tag can cross families.
+Code may say label.
+_Avoid_: category
 
 **Tag limit**:
 The most tags one note may carry, the base tag included, as the family table
@@ -272,14 +272,15 @@ _Avoid_: migration
 
 **Wiki rule**:
 A rule about records that one consumer wiki adds to the wiki core's own. The
-core runs it beside its own rules and reports its findings the same way.
-_Avoid_: custom rule, plugin rule, override
+core runs it beside its own rules and reports its findings the same way. Code
+may say override.
+_Avoid_: custom rule, plugin rule
 
 **Table setting**:
 A key in the family table that turns one policy rule on or off, or sets its
 value, for the whole wiki or one family. A key left out takes the core's
-default.
-_Avoid_: option, flag, config
+default. Code may say option and config.
+_Avoid_: flag
 
 **Hard rule**:
 A rule the wiki core enforces in every wiki because one of its commands breaks
@@ -289,11 +290,11 @@ _Avoid_: core policy, invariant
 ### The note contract
 
 **Note contract**:
-The one statement of which header fields a filed note carries: the base
-fields, plus, for a record, the family fields of its record family. A filed
-note with no family carries the base fields only. Family templates, check
-rules and the wiki skill's field text all come from it.
-_Avoid_: schema (unqualified), spec, front matter rules
+The one statement of which header fields a filed note carries: the base fields,
+plus, for a record, the family fields of its record family. A filed note with no
+family carries the base fields only. Family templates, check rules and the wiki
+skill's field text all come from it. Code may say spec.
+_Avoid_: schema (unqualified), front matter rules
 
 **Base field**:
 A header field of the note contract that the wiki core reads on every note,
@@ -400,9 +401,9 @@ every relative link the move needs rewritten.
 _Avoid_: rename (unqualified: an accepted rename is a family's)
 
 **Kept original**:
-A verified copy of a file that a name change will alter, held until the
-change completes.
-_Avoid_: backup, snapshot
+A verified copy of a file that a name change will alter, held until the change
+completes. Code may say snapshot.
+_Avoid_: backup
 
 **Collision**:
 A planned change or name change that would move a file onto a path that
@@ -459,10 +460,10 @@ _Avoid_: contact sync, contact import
 ### What a check reports
 
 **Finding**:
-One thing a check reports about one path, with a kind and a detail, or about
-one position in a batch, with a kind only. A finding of `family check` also
-names the check that reported it.
-_Avoid_: issue, problem, violation, error
+One thing a check reports about one path, with a kind and a detail, or about one
+position in a batch, with a kind only. A finding of `family check` also names
+the check that reported it. Code may say problem and error.
+_Avoid_: issue, violation
 
 **Note check**:
 The check that runs the pinned Markdown linter over a wiki root's notes and
