@@ -1,3 +1,4 @@
+import { headerFieldsEqual } from "../note-contract/header-values/rules.ts";
 import {
   normalizePlainBlock,
   parseSectionMarkdownBlocks,
@@ -53,6 +54,8 @@ export type MemoryRefusedRecordSeed = {
 export type MemoryNoteSurfaceSeed = {
   readonly profile?: Partial<SurfaceProfile>;
   readonly adapterKeys?: boolean;
+  readonly wikiRoot?: string;
+  readonly unsupportedHeaderFields?: readonly string[];
   readonly records?: readonly MemoryRecordSeed[];
   readonly refusedRecords?: readonly MemoryRefusedRecordSeed[];
 };
@@ -119,7 +122,7 @@ export type StoredRecord = {
   readonly family: string;
   readonly location: NoteLocation;
   readonly title: string | null;
-  readonly headerFields: Record<string, unknown>;
+  headerFields: Record<string, unknown>;
   readonly sections: Map<SectionHeading, StoredSection>;
   revisionNumber: number;
 };
@@ -138,9 +141,34 @@ export type PreparedPlan = {
   readonly baseRevisionNumber: number;
   readonly edit: readonly SectionEditEntry[];
   readonly headerFields: readonly HeaderFieldWrite[];
+  readonly baseHeaderFields: Readonly<Record<string, unknown>>;
+  readonly targetHeaderFields: Readonly<Record<string, unknown>>;
   readonly changed: boolean;
   readonly baseBlocks: readonly StoredBlock[];
 };
+
+export const memoryFaultPoints = {
+  beforeWrite: "before-write",
+  afterBlock: (index: number) => `after-block-${String(index)}`,
+  afterHeader: "after-header",
+  afterWrite: "after-write",
+} as const;
+
+export function faultPointsFor(
+  publication: SurfaceProfile["publication"],
+  blockCount: number,
+): readonly string[] {
+  if (publication === "atomic-file") {
+    return [memoryFaultPoints.beforeWrite, memoryFaultPoints.afterWrite];
+  }
+  const points: string[] = [memoryFaultPoints.beforeWrite];
+  for (let index = 0; index < blockCount; index += 1) {
+    points.push(memoryFaultPoints.afterBlock(index));
+  }
+  points.push(memoryFaultPoints.afterHeader);
+  points.push(memoryFaultPoints.afterWrite);
+  return points;
+}
 
 export const defaultMemorySurfaceProfile: SurfaceProfile = Object.freeze({
   surface: "memory",
@@ -190,13 +218,6 @@ export function toObservedAppearance(
   }
 }
 
-function headerValuesEqual(left: unknown, right: HeaderValue): boolean {
-  if (right === null) return left === undefined;
-  if (typeof right === "string") return left === right;
-  if (!Array.isArray(left) || left.length !== right.length) return false;
-  return right.every((value, index) => left[index] === value);
-}
-
 export function applyHeaderValue(
   target: Record<string, unknown>,
   name: string,
@@ -208,15 +229,6 @@ export function applyHeaderValue(
     target[name] = value;
   } else {
     target[name] = [...value];
-  }
-}
-
-export function applyHeaderFields(
-  target: Record<string, unknown>,
-  writes: readonly HeaderFieldWrite[],
-): void {
-  for (const write of writes) {
-    applyHeaderValue(target, write.name, write.value);
   }
 }
 
@@ -256,7 +268,10 @@ function editEntryChanged(
   );
 }
 
-export function computeEditChanged(input: PrepareInput): boolean {
+export function computeEditChanged(
+  input: PrepareInput,
+  targetHeaderFields: Readonly<Record<string, unknown>>,
+): boolean {
   if (input.edit.length !== input.base.blocks.length) return true;
   for (let index = 0; index < input.edit.length; index += 1) {
     const entry = input.edit[index];
@@ -264,12 +279,9 @@ export function computeEditChanged(input: PrepareInput): boolean {
     if (entry === undefined || baseBlock === undefined) return true;
     if (editEntryChanged(entry, baseBlock)) return true;
   }
-  return input.headerFields.some(
-    (write) =>
-      !headerValuesEqual(
-        input.base.context.headerFields[write.name],
-        write.value,
-      ),
+  return !headerFieldsEqual(
+    input.base.context.headerFields,
+    targetHeaderFields,
   );
 }
 

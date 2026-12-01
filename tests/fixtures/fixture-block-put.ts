@@ -13,6 +13,8 @@ import type { WikiCoreOptions } from "agent-wiki-core/commands";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type {
   BlockAppearance,
+  HeaderFieldWrite,
+  HeaderValue,
   ObservedBlock,
   PrivacyLevel,
   PublishOutcome,
@@ -53,6 +55,11 @@ const writtenOnOption = stringOption(
 const fieldsOption = stringOption(
   "--fields",
   "Single-line provenance fields for the block entry.",
+  false,
+);
+const headerFieldsOption = stringOption(
+  "--header-fields",
+  "JSON array of header field writes.",
   false,
 );
 
@@ -142,6 +149,50 @@ function nonRanCauseCode(
   return "DOMAIN_INGESTION_UNAVAILABLE";
 }
 
+function parseHeaderFieldWrites(
+  raw: string | undefined,
+):
+  | { readonly ok: true; readonly writes: readonly HeaderFieldWrite[] }
+  | { readonly ok: false; readonly message: string } {
+  if (raw === undefined) return { ok: true, writes: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, message: "Invalid JSON for --header-fields." };
+  }
+  if (!Array.isArray(parsed)) {
+    return { ok: false, message: "--header-fields must be a JSON array." };
+  }
+  const writes: HeaderFieldWrite[] = [];
+  for (const rawItem of parsed) {
+    const item: unknown = rawItem;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return {
+        ok: false,
+        message: "Each entry in --header-fields must be an object.",
+      };
+    }
+    const record = new Map<string, unknown>(Object.entries(item));
+    const name = record.get("name");
+    if (typeof name !== "string") {
+      return {
+        ok: false,
+        message: "Each entry in --header-fields must have a string name.",
+      };
+    }
+    const entry: { name: string; value: HeaderValue } = { name, value: null };
+    Object.defineProperty(entry, "value", {
+      value: record.get("value"),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+    writes.push(entry);
+  }
+  return { ok: true, writes };
+}
+
 async function prepareBlockPut(
   coreOptions: WikiCoreOptions,
   wikiRoot: string,
@@ -153,6 +204,7 @@ async function prepareBlockPut(
     readonly plain: string;
     readonly appearance: BlockAppearance;
     readonly fields: string | undefined;
+    readonly headerFields: readonly HeaderFieldWrite[];
     readonly privacy: PrivacyLevel;
   },
 ) {
@@ -181,7 +233,7 @@ async function prepareBlockPut(
   return publishSection(access, {
     base: readOutcome.section,
     edit,
-    headerFields: [],
+    headerFields: request.headerFields,
     fields,
     privacy: request.privacy,
     commandIdentity: request.identity,
@@ -219,6 +271,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
         appearanceOption,
         writtenOnOption,
         fieldsOption,
+        headerFieldsOption,
         privacyOption,
       ],
     },
@@ -305,6 +358,16 @@ export function fixtureBlockPutFor<const Cli extends string>(
         parsed["--written-on"] ?? "2027-03-01",
       );
       const fields = parsed["--fields"];
+      const parsedHeaderFields = parseHeaderFieldWrites(
+        parsed["--header-fields"],
+      );
+      if (!parsedHeaderFields.ok) {
+        return context.result(preconditionUnmet(identity), {
+          message: parsedHeaderFields.message,
+          data: null,
+          effects: nothingChanged,
+        });
+      }
       const privacy = parsePrivacyLevel(parsed["--privacy"]);
 
       const prepared = await prepareBlockPut(coreOptions, wikiRoot, {
@@ -315,6 +378,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
         plain,
         appearance,
         fields,
+        headerFields: parsedHeaderFields.writes,
         privacy,
       });
       if (prepared.kind === "refused") {

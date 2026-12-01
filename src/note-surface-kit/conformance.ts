@@ -1,3 +1,4 @@
+import { headerFieldsEqual } from "../note-contract/header-values/rules.ts";
 import type { RecordId } from "../note-surface/rules.ts";
 import {
   blockSummariesEqual,
@@ -11,6 +12,10 @@ import type {
   NoteSurfaceConformanceFinding,
   NoteSurfaceConformanceSubject,
 } from "./conformance-core.ts";
+import {
+  checkHeaderFieldsReadBack,
+  expectedHeaderAfterWrites,
+} from "./conformance-header.ts";
 import {
   checkPrepareInvalidEdit,
   checkPreparePrivacyRefused,
@@ -78,6 +83,16 @@ async function checkSingleFaultPointResume(
   );
   if (!opened.ok) return opened.finding;
   const { fixture, base, armFaultPoint } = opened;
+  const resumeHeaderWrites = fixture.headerFieldCheck?.writes ?? [
+    { name: "conformance_resume", value: "resumed" },
+  ];
+  const resumeCommandIdentity =
+    fixture.headerFieldCheck?.commandIdentity ?? "conformance.write";
+  const expectedHeaders = expectedHeaderAfterWrites(
+    base.context.headerFields,
+    resumeHeaderWrites,
+    fixture.headerFieldCheck?.expectedOrder,
+  );
   const prepared = fixture.surface.prepare({
     base,
     edit: [
@@ -98,10 +113,10 @@ async function checkSingleFaultPointResume(
         },
       },
     ],
-    headerFields: [],
+    headerFields: resumeHeaderWrites,
     privacy: "normal",
     intentKey: `conformance-resume-${faultPoint}`,
-    commandIdentity: "conformance.write",
+    commandIdentity: resumeCommandIdentity,
   });
   if (prepared.kind !== "ok") {
     return {
@@ -113,7 +128,7 @@ async function checkSingleFaultPointResume(
   armFaultPoint(faultPoint);
   const first = await fixture.surface.publish(prepared.prepared, {
     operationId: `op-fault-${faultPoint}-1`,
-    commandIdentity: "conformance.write",
+    commandIdentity: resumeCommandIdentity,
     signal: new AbortController().signal,
     resume: null,
     checkpoint: (stepState) => {
@@ -129,7 +144,7 @@ async function checkSingleFaultPointResume(
   }
   const resumed = await fixture.surface.publish(prepared.prepared, {
     operationId: `op-fault-${faultPoint}-2`,
-    commandIdentity: "conformance.write",
+    commandIdentity: resumeCommandIdentity,
     signal: new AbortController().signal,
     resume: savedStepState,
     checkpoint: (stepState) => {
@@ -150,7 +165,8 @@ async function checkSingleFaultPointResume(
   );
   if (
     reread === null ||
-    !blockSummariesEqual(summarizeBlocks(reread.blocks), target)
+    !blockSummariesEqual(summarizeBlocks(reread.blocks), target) ||
+    !headerFieldsEqual(reread.context.headerFields, expectedHeaders)
   ) {
     return {
       check: "publish-resume-after-fault",
@@ -301,6 +317,7 @@ export async function noteSurfaceConformance(
     subject: NoteSurfaceConformanceSubject,
   ) => Promise<NoteSurfaceConformanceFinding | null>)[] = [
     checkPublishReadBack,
+    checkHeaderFieldsReadBack,
     checkKeepPreservesNative,
     checkPreparePrivacyRefused,
     checkPrepareInvalidEdit,

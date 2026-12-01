@@ -1,4 +1,8 @@
 import {
+  cloneHeaderFields,
+  headerFieldsEqual,
+} from "../note-contract/header-values/rules.ts";
+import {
   blockKeyFromPlainBlock,
   normalizePlainBlock,
   preparedPublication,
@@ -30,6 +34,7 @@ import {
   cloneStoredBlock,
   computeEditChanged,
   defaultMemorySurfaceProfile,
+  faultPointsFor,
   getOrCreateSection,
 } from "./memory-helpers.ts";
 import type {
@@ -41,14 +46,15 @@ import type {
   MemoryRefusedRecordSeed,
   PreparedPlan,
   StoredRecord,
-  StoredSection,
 } from "./memory-helpers.ts";
 import { publishAtomic, publishRecoverableSteps } from "./memory-publish.ts";
 import {
   buildNoteRead,
   buildTargetBlocks,
+  createInitialRecords,
   createStoredBlock,
   createStoredSection,
+  planMemoryHeaderWrites,
   validatePrepareInput,
 } from "./memory-read.ts";
 import type { MemoryStoreContext, RevisionInfo } from "./memory-read.ts";
@@ -65,9 +71,12 @@ export function memoryNoteSurface(
   const refusedRecords: readonly MemoryRefusedRecordSeed[] = [
     ...(seed.refusedRecords ?? []),
   ];
-  const records = new Map<RecordId, StoredRecord>();
   const readCounts = new Map<string, number>();
   const preparedMap = new WeakMap<PreparedPublication, PreparedPlan>();
+  const unsupportedHeaderKeys =
+    seed.unsupportedHeaderFields === undefined
+      ? undefined
+      : new Set(seed.unsupportedHeaderFields);
 
   const storeContext: MemoryStoreContext = {
     assignAdapterKeys: seed.adapterKeys === true,
@@ -80,34 +89,7 @@ export function memoryNoteSurface(
     handleMap: new WeakMap<NativeBlockHandle, HandleBinding>(),
   };
 
-  for (const recordSeed of seed.records ?? []) {
-    const sections = new Map<SectionHeading, StoredSection>();
-    const seededFindings = recordSeed.sectionFindings ?? {};
-    for (const [heading, sectionSeed] of Object.entries(
-      recordSeed.sections ?? {},
-    )) {
-      sections.set(
-        heading,
-        createStoredSection(
-          storeContext,
-          sectionSeed,
-          seededFindings[heading] ?? [],
-        ),
-      );
-    }
-    records.set(recordSeed.recordId, {
-      recordId: recordSeed.recordId,
-      family: recordSeed.family,
-      location: recordSeed.location ?? {
-        label: `${recordSeed.family}/${recordSeed.recordId}.md`,
-        href: null,
-      },
-      title: recordSeed.title ?? null,
-      headerFields: { ...(recordSeed.headerFields ?? {}) },
-      sections,
-      revisionNumber: 1,
-    });
-  }
+  const records = createInitialRecords(storeContext, seed.records);
 
   function requireRecord(recordId: RecordId): StoredRecord {
     const record = records.get(recordId);
@@ -209,7 +191,26 @@ export function memoryNoteSurface(
       if (!validated.ok) {
         return { kind: "refused", fault: validated.fault };
       }
-      const changed = computeEditChanged(input);
+      const record = records.get(input.base.recordId);
+      if (record === undefined) {
+        return {
+          kind: "refused",
+          fault: {
+            kind: "missing-record",
+            repair: `Record "${input.base.recordId}" is no longer present.`,
+          },
+        };
+      }
+      const headerPlan = planMemoryHeaderWrites(
+        seed.wikiRoot,
+        unsupportedHeaderKeys,
+        record,
+        input,
+      );
+      if (!headerPlan.ok) {
+        return { kind: "refused", fault: headerPlan.fault };
+      }
+      const changed = computeEditChanged(input, headerPlan.headerFields);
       const prepared = preparedPublication({
         recordId: input.base.recordId,
         section: input.base.section,
@@ -217,9 +218,8 @@ export function memoryNoteSurface(
         changed,
       });
       const currentBlocks =
-        records
-          .get(input.base.recordId)
-          ?.sections.get(input.base.section)
+        record.sections
+          .get(input.base.section)
           ?.blocks.map((block) => cloneStoredBlock(block)) ?? [];
       preparedMap.set(prepared, {
         recordId: input.base.recordId,
@@ -228,6 +228,8 @@ export function memoryNoteSurface(
         baseRevisionNumber: validated.revisionInfo.revisionNumber,
         edit: [...input.edit],
         headerFields: [...input.headerFields],
+        baseHeaderFields: cloneHeaderFields(input.base.context.headerFields),
+        targetHeaderFields: headerPlan.headerFields,
         changed,
         baseBlocks: currentBlocks,
       });
@@ -246,7 +248,8 @@ export function memoryNoteSurface(
             repair: `Record "${plan.recordId}" is no longer present.`,
           };
         }
-        return record.revisionNumber === plan.baseRevisionNumber
+        return record.revisionNumber === plan.baseRevisionNumber &&
+          headerFieldsEqual(record.headerFields, plan.baseHeaderFields)
           ? { kind: "ok" }
           : { kind: "conflict" };
       });
@@ -401,15 +404,7 @@ export function memoryNoteSurface(
     },
 
     faultPoints(blockCount = 2): readonly string[] {
-      if (currentProfile.publication === "atomic-file") {
-        return ["before-write", "after-write"];
-      }
-      const points: string[] = ["before-write"];
-      for (let index = 0; index < blockCount; index += 1) {
-        points.push(`after-block-${String(index)}`);
-      }
-      points.push("after-write");
-      return points;
+      return faultPointsFor(currentProfile.publication, blockCount);
     },
 
     failNextPublishAt(faultPoint: string | null): void {

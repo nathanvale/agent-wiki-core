@@ -1,5 +1,6 @@
 import type {
   BlockKey,
+  HeaderFieldWrite,
   NoteRead,
   NoteSurface,
   ObservedBlock,
@@ -11,6 +12,7 @@ import type {
 
 export type NoteSurfaceConformanceCheck =
   | "publish-read-back"
+  | "header-fields-read-back"
   | "keep-preserves-native"
   | "prepare-privacy-refused"
   | "prepare-invalid-edit"
@@ -46,6 +48,11 @@ export type NoteSurfaceConformanceFixture = {
   ) => string | null;
   readonly faultPoints?: readonly string[];
   readonly armFaultPoint?: (faultPoint: string) => void;
+  readonly headerFieldCheck?: {
+    readonly writes: readonly HeaderFieldWrite[];
+    readonly expectedOrder?: readonly string[];
+    readonly commandIdentity?: string;
+  };
 };
 
 export type NoteSurfaceConformanceSubject = {
