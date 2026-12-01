@@ -2954,6 +2954,7 @@
       "isWikiRoot": "value",
       "nativeBlockHandle": "value",
       "normalized": "value",
+      "obsidianNoteSurface": "value",
       "parseHeader": "value",
       "parseNote": "value",
       "pathExistsInWiki": "value",
