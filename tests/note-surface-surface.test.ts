@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { sectionAccessFor, wikiCoreFor } from "agent-wiki-core/commands";
+import type { WikiCoreOptions } from "agent-wiki-core/commands";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import {
+  intentKeyFor,
   nativeBlockHandle,
   preparedPublication,
+  publishSection,
+  readSection,
   surfaceRevision,
 } from "agent-wiki-core/notes";
 import type {
@@ -35,6 +41,7 @@ import type {
   ReadOutcome,
   RecordId,
   RecordListEntry,
+  SectionAccess,
   SectionEditEntry,
   SectionHeading,
   SectionRead,
@@ -78,6 +85,7 @@ const expectedNotesInterfaceTypes: readonly string[] = [
   "ReadOutcome",
   "RecordId",
   "RecordListEntry",
+  "SectionAccess",
   "SectionEditEntry",
   "SectionHeading",
   "SectionRead",
@@ -90,8 +98,11 @@ const expectedNotesInterfaceTypes: readonly string[] = [
 ];
 
 const expectedNotesIssuers: readonly string[] = [
+  "intentKeyFor",
   "nativeBlockHandle",
   "preparedPublication",
+  "publishSection",
+  "readSection",
   "surfaceRevision",
 ];
 
@@ -125,6 +136,55 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
     );
     expect(kitExports["memoryNoteSurface"]).toBe("value");
     expect(kitExports["noteSurfaceConformance"]).toBe("value");
+
+    const commandsExports = readObject(
+      exportsMap["./commands"],
+      `${publicSurfaceFile}.exports[./commands]`,
+      (record) => record,
+    );
+    expect(commandsExports["sectionAccessFor"]).toBe("value");
+  });
+
+  test("WikiCoreOptions accepts noteSurface and commandOwnedSections, wikiCoreFor keeps its return type, and sectionAccessFor makes SectionAccess with no assertion", () => {
+    const surface = memoryNoteSurface();
+    const mountedOptions: WikiCoreOptions = {
+      repoRoot: root,
+      environment: {},
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    };
+    const access: SectionAccess = sectionAccessFor(
+      mountedOptions,
+      join(root, "tests/fixtures/second-wiki"),
+    );
+    expect(access.surface).toBe(surface);
+    expect(access.commandOwnedSections).toEqual(["Fixture blocks"]);
+    expect(typeof readSection).toBe("function");
+    expect(typeof publishSection).toBe("function");
+    expect(typeof intentKeyFor).toBe("function");
+
+    const baseCommands = wikiCoreFor("type-check-wiki", {
+      repoRoot: root,
+      environment: {},
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+    const baseCommandIdentities: readonly [
+      "type-check-wiki.note.check",
+      "type-check-wiki.family.check",
+      "type-check-wiki.family.drift",
+      "type-check-wiki.family.example",
+      "type-check-wiki.family.list",
+      "type-check-wiki.family.render",
+    ] = [
+      baseCommands[0].commandIdentity,
+      baseCommands[1].commandIdentity,
+      baseCommands[2].commandIdentity,
+      baseCommands[3].commandIdentity,
+      baseCommands[4].commandIdentity,
+      baseCommands[5].commandIdentity,
+    ];
+    expect(baseCommandIdentities).toHaveLength(6);
   });
 
   test("a caller outside the core module makes each branded value through its issuer with no type assertion", () => {

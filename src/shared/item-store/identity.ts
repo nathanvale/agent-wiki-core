@@ -14,13 +14,14 @@ export type ItemStoreSelection = {
 
 export type ItemStoreSelected =
   | { readonly ok: true; readonly selection: ItemStoreSelection }
-  | { readonly ok: false; readonly message: string };
+  | { readonly ok: false; readonly reason: string; readonly message: string };
 
 const identityRepair = `Repair: create ${itemStoreIdentityFile} beside family-table.json, holding exactly "version": 1 and "storeId" (a lower-case UUID version 4). Never overwrite an existing one: a kept ID means the same store.`;
 
 function unusable(reason: string): ItemStoreSelected {
   return {
     ok: false,
+    reason,
     message: `${itemStoreIdentityFile} cannot be used (${reason}). ${identityRepair}`,
   };
 }

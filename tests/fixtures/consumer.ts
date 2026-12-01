@@ -14,6 +14,7 @@ import {
   noInput,
   preconditionUnmet,
   report,
+  sectionAccessFor,
   stateReportIdentity,
   stringOption,
   succeeded,
@@ -30,8 +31,10 @@ import {
 import type {
   CrossRecordRules,
   NoteRules,
+  WikiCoreOptions,
   WikiRuleFinding,
 } from "agent-wiki-core/commands";
+import type { NoteSurfaceFactory, SectionHeading } from "agent-wiki-core/notes";
 import {
   readBytesInWiki,
   readFolderNotes,
@@ -41,6 +44,7 @@ import {
 } from "agent-wiki-core/notes";
 import { familyDriftFor } from "../../src/family/drift.ts";
 import { exampleDeclarationsOracle } from "../support/ingestion.ts";
+import { fixtureBlockPutFor } from "./fixture-block-put.ts";
 
 const noteRuleMarker = "WIKI_RULE_MARKER";
 
@@ -335,7 +339,11 @@ export type FixtureSettings = {
   readonly environment: FixtureEnvironment;
   readonly ingestion?: boolean;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
+  readonly noteSurface?: NoteSurfaceFactory;
+  readonly commandOwnedSections?: readonly SectionHeading[];
 };
+
+const defaultFixtureSection: SectionHeading = "Fixture blocks";
 
 type FixtureContract = Parameters<typeof runProcess>[0] & {
   readonly boundary: {
@@ -346,6 +354,7 @@ type FixtureContract = Parameters<typeof runProcess>[0] & {
 function runnersFor(
   contract: FixtureContract,
   environment: FixtureEnvironment,
+  coreOptions: WikiCoreOptions,
   emergencyRecord?: StateAddon["emergencyRecord"],
 ) {
   usePathParser(contract.boundary.path);
@@ -361,16 +370,26 @@ function runnersFor(
       runProcess(contract, setup(argv))(argv),
     inProcess: (argv: readonly string[]) =>
       runInProcess(contract, setup(argv))(argv),
+    sectionAccessFor: (wikiRoot: string) =>
+      sectionAccessFor(coreOptions, wikiRoot),
   };
 }
 
-function plainFixture(environment: FixtureEnvironment) {
-  const coreCommands = wikiCoreFor(cliName, {
+function plainFixture(settings: FixtureSettings) {
+  const environment = settings.environment;
+  const coreOptions = {
     repoRoot,
     environment,
     noteRules,
     crossRecordRules,
-  });
+    ...(settings.noteSurface === undefined
+      ? {}
+      : { noteSurface: settings.noteSurface }),
+    ...(settings.commandOwnedSections === undefined
+      ? {}
+      : { commandOwnedSections: settings.commandOwnedSections }),
+  };
+  const coreCommands = wikiCoreFor(cliName, coreOptions);
   const fixtureExamplesPath = environment["FIXTURE_WIKI_EXAMPLES_PATH"];
   const mountedCoreCommands =
     fixtureExamplesPath === undefined || fixtureExamplesPath === ""
@@ -386,7 +405,7 @@ function plainFixture(environment: FixtureEnvironment) {
     causes,
     installedAddons: ["programs", "diagnostics"],
   });
-  return runnersFor(contract, environment);
+  return runnersFor(contract, environment, coreOptions);
 }
 
 function ingestionFixture(settings: FixtureSettings) {
@@ -396,28 +415,43 @@ function ingestionFixture(settings: FixtureSettings) {
     root: folders.state,
     report: stateReportIdentity(cliName),
   });
-  const coreCommands = wikiCoreFor(cliName, {
+  const stateHandle = settings.stateHandle?.(state) ?? state;
+  const commandOwnedSections = settings.commandOwnedSections ?? [
+    defaultFixtureSection,
+  ];
+  const coreOptions = {
     repoRoot,
     environment,
     noteRules,
     crossRecordRules,
     ingestion: {
       ...exampleDeclarationsOracle,
-      state: settings.stateHandle?.(state) ?? state,
+      state: stateHandle,
     },
-  });
+    ...(settings.noteSurface === undefined
+      ? {}
+      : { noteSurface: settings.noteSurface }),
+    commandOwnedSections,
+  };
+  const coreCommands = wikiCoreFor(cliName, coreOptions);
+  const blockPutCommand = fixtureBlockPutFor(
+    cliName,
+    coreOptions,
+    stateHandle,
+    commandOwnedSections[0] ?? defaultFixtureSection,
+  );
   const contract = contractFor({
     cli: cliName,
-    commands: [...coreCommands, ...readerCommands],
+    commands: [...coreCommands, ...readerCommands, blockPutCommand],
     causes,
     state: state.descriptor,
     installedAddons: ["programs", "diagnostics", "state"],
   });
-  return runnersFor(contract, environment, state.emergencyRecord);
+  return runnersFor(contract, environment, coreOptions, state.emergencyRecord);
 }
 
 export function fixtureWiki(settings: FixtureSettings) {
   return settings.ingestion === true
     ? ingestionFixture(settings)
-    : plainFixture(settings.environment);
+    : plainFixture(settings);
 }

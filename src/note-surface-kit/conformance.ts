@@ -2,8 +2,6 @@ import type { RecordId } from "../note-surface/rules.ts";
 import {
   blockSummariesEqual,
   checkKeepPreservesNative,
-  checkPrepareInvalidEdit,
-  checkPreparePrivacyRefused,
   checkPublishReadBack,
   readOrNull,
   summarizeBlocks,
@@ -13,6 +11,10 @@ import type {
   NoteSurfaceConformanceFinding,
   NoteSurfaceConformanceSubject,
 } from "./conformance-core.ts";
+import {
+  checkPrepareInvalidEdit,
+  checkPreparePrivacyRefused,
+} from "./conformance-prepare.ts";
 import { checkProfileClaims, openFaultFixture } from "./conformance-profile.ts";
 
 async function checkPreflightConflict(

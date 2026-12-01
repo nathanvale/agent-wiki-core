@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { batchContract } from "../../ingestion/batch/rules.ts";
 import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
-import { openForPush, readingStore, runStoreUpgrades } from "./database.ts";
+import { readingStore, writingStore } from "./database.ts";
 import type { StoreOutcome } from "./database.ts";
 import {
   batchFingerprint,
@@ -211,30 +211,18 @@ export function writeBatchToItemStore(
   operationId: string,
   arrivedAt: string,
 ): PushWriteOutcome {
-  const database = openForPush(selection);
-  try {
-    let outcome: PushWriteOutcome | null = null;
-    database
-      .transaction(() => {
-        runStoreUpgrades(database, selection);
-        const push: Push = { database, batch, operationId, arrivedAt };
-        const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
-        for (const item of batch.items) storeItem(push, item, counts);
-        const coverageAdded = storeCoverage(push);
-        storeRecordMarks(push);
-        const readThrough = storeReceipt(push, counts);
-        outcome = {
-          reply: buildReplyInTransaction(database, batch, counts, readThrough),
-          coverageAdded,
-        };
-      })
-      .immediate();
-    if (outcome === null)
-      throw new Error("Push transaction produced no reply.");
-    return outcome;
-  } finally {
-    database.close();
-  }
+  return writingStore(selection, (database) => {
+    const push: Push = { database, batch, operationId, arrivedAt };
+    const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
+    for (const item of batch.items) storeItem(push, item, counts);
+    const coverageAdded = storeCoverage(push);
+    storeRecordMarks(push);
+    const readThrough = storeReceipt(push, counts);
+    return {
+      reply: buildReplyInTransaction(database, batch, counts, readThrough),
+      coverageAdded,
+    };
+  });
 }
 
 function receiptFrom(row: ReceiptRow): PushReceipt {

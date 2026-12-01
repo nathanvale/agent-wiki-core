@@ -1,6 +1,7 @@
 const revisionBrand: unique symbol = Symbol("SurfaceRevision");
 const nativeBlockBrand: unique symbol = Symbol("NativeBlockHandle");
 const preparedBrand: unique symbol = Symbol("PreparedPublication");
+const accessBrand: unique symbol = Symbol("SectionAccess");
 
 export type RecordId = string;
 export type SectionHeading = string;
@@ -244,6 +245,59 @@ export type SectionWrite = {
   readonly privacy: PrivacyLevel;
   readonly commandIdentity: string;
 };
+
+export type SectionAccess = {
+  readonly surface: NoteSurface;
+  readonly commandOwnedSections: readonly SectionHeading[];
+  readonly [accessBrand]: true;
+};
+
+export type NoteSurfaceFactory = (mount: SurfaceMount) => NoteSurface;
+
+export type SectionReadOutcome =
+  | { readonly kind: "read"; readonly section: SectionRead }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
+export type SectionPublishRunInput = {
+  readonly operationId: string;
+  readonly signal?: AbortSignal;
+};
+
+export type PreparedSectionPublication = {
+  readonly intentKey: string;
+  readonly prepared: PreparedPublication;
+  readonly preflight: (signal?: AbortSignal) => Promise<PreflightOutcome>;
+  readonly commit: (run: SectionPublishRunInput) => Promise<PublishOutcome>;
+};
+
+export type PublishSectionOutcome =
+  | { readonly kind: "ready"; readonly publication: PreparedSectionPublication }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
+export function createBrandedSectionAccess(
+  surface: NoteSurface,
+  commandOwnedSections: readonly SectionHeading[],
+): SectionAccess {
+  return Object.freeze<SectionAccess>({
+    surface,
+    commandOwnedSections: Object.freeze([...commandOwnedSections]),
+    [accessBrand]: true,
+  });
+}
+
+export function titleNoteForAppearance(
+  appearance: BlockAppearance,
+): string | null {
+  switch (appearance.kind) {
+    case "approved":
+    case "draft":
+      return null;
+    case "generated":
+      return appearance.rebuiltAt;
+    case "command":
+      return appearance.writtenOn;
+  }
+}
 
 const blockKeySeparator = " \u00b7 ";
 const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;

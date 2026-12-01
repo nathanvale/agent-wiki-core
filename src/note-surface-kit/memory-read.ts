@@ -240,17 +240,7 @@ export function validatePrepareInput(
   }
   const seenKeys = new Set<BlockKey>();
   for (const entry of input.edit) {
-    const key = entry.block.key;
-    if (seenKeys.has(key)) {
-      return {
-        ok: false,
-        fault: {
-          kind: "invalid-edit",
-          repair: `Remove duplicate block key "${key}" from the edit for "${input.base.section}".`,
-        },
-      };
-    }
-    seenKeys.add(key);
+    let key = entry.block.key;
     if (entry.kind === "keep") {
       const binding = context.handleMap.get(entry.block.handle);
       if (binding === undefined || binding.revision !== input.base.revision) {
@@ -262,7 +252,27 @@ export function validatePrepareInput(
           },
         };
       }
+      if (entry.block.key !== binding.stored.key) {
+        return {
+          ok: false,
+          fault: {
+            kind: "invalid-edit",
+            repair: `Keep entry key "${entry.block.key}" does not match its base block key "${binding.stored.key}" in "${input.base.section}".`,
+          },
+        };
+      }
+      key = binding.stored.key;
     }
+    if (seenKeys.has(key)) {
+      return {
+        ok: false,
+        fault: {
+          kind: "invalid-edit",
+          repair: `Remove duplicate block key "${key}" from the edit for "${input.base.section}".`,
+        },
+      };
+    }
+    seenKeys.add(key);
   }
   return { ok: true, revisionInfo };
 }
