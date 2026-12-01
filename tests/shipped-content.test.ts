@@ -256,6 +256,9 @@ test("shipped content in this repository contains no personal email, home path o
   expect(result.files).toContain("GLOSSARY-MAP.md");
   expect(result.files).toContain("README.md");
   expect(result.files).toContain("AGENTS.md");
+  expect(result.files).toContain("examples/families.json");
+  expect(result.files).toContain("examples/relationship/label-words.json");
+  expect(result.files).toContain("examples/relationship/tone-words.json");
   expect(result.files.some((file) => file.startsWith("skills/"))).toBe(true);
   expect(result.files.some((file) => file.startsWith("docs/"))).toBe(true);
   expect(result.findings.map(formatFinding)).toEqual([]);
