@@ -1,0 +1,402 @@
+import { headerPattern, markdownSectionSpans } from "../shared/rules.ts";
+import type { MarkdownSectionSpan } from "../shared/rules.ts";
+
+export type RawLine = {
+  readonly text: string;
+  readonly eol: string;
+};
+
+export type ParsedObsidianNoteLayout = {
+  readonly rawText: string;
+  readonly eol: "\r\n" | "\n";
+  readonly rawLines: readonly RawLine[];
+  readonly plainLines: readonly string[];
+  readonly matchingSections: readonly MarkdownSectionSpan[];
+};
+
+export type BlockSpan = {
+  readonly startLine: number;
+  readonly endLine: number;
+};
+
+export type PlannedBlockEntry =
+  | {
+      readonly kind: "keep";
+      readonly existing: BlockSpan;
+    }
+  | {
+      readonly kind: "put";
+      readonly renderedLines: readonly string[];
+      readonly existing: BlockSpan | null;
+    };
+
+function detectLineEnding(rawText: string): "\r\n" | "\n" {
+  return rawText.includes("\r\n") ? "\r\n" : "\n";
+}
+
+function splitRawLines(rawText: string): readonly RawLine[] {
+  const lines: RawLine[] = [];
+  const linePattern = /([^\r\n]*)(\r\n|\n|\r|$)/g;
+  let offset = 0;
+  while (offset < rawText.length) {
+    linePattern.lastIndex = offset;
+    const match = linePattern.exec(rawText);
+    if (match === null || match[0].length === 0) break;
+    lines.push({ text: match[1] ?? "", eol: match[2] ?? "" });
+    offset += match[0].length;
+  }
+  return lines;
+}
+
+function joinRawLines(lines: readonly RawLine[]): string {
+  return lines.map((line) => `${line.text}${line.eol}`).join("");
+}
+
+function toRawLines(
+  lines: readonly string[],
+  eol: string,
+  lastEol: string = eol,
+): readonly RawLine[] {
+  return lines.map((text, index) => ({
+    text,
+    eol: index === lines.length - 1 ? lastEol : eol,
+  }));
+}
+
+function bodyStartLineIndex(plainLines: readonly string[]): number {
+  const normalized = plainLines.join("\n").replace(/^\uFEFF/, "");
+  const matched = headerPattern.exec(normalized);
+  if (matched === null) return 0;
+  const headerLines = matched[0].split("\n");
+  return matched[0].endsWith("\n")
+    ? headerLines.length - 1
+    : headerLines.length;
+}
+
+export function parseObsidianNoteLayout(
+  rawText: string,
+  sectionHeading: string,
+): ParsedObsidianNoteLayout {
+  const eol = detectLineEnding(rawText);
+  const rawLines = splitRawLines(rawText);
+  const plainLines = rawLines.map((line) => line.text);
+  const startLine = bodyStartLineIndex(plainLines);
+  const allSpans = markdownSectionSpans(plainLines, startLine, 2);
+  const matchingSections = allSpans.filter(
+    (span) => span.name === sectionHeading,
+  );
+  return { rawText, eol, rawLines, plainLines, matchingSections };
+}
+
+function isUnchangedPlan(
+  existingBlocks: readonly BlockSpan[],
+  planned: readonly PlannedBlockEntry[],
+): boolean {
+  if (planned.length !== existingBlocks.length) return false;
+  for (let index = 0; index < planned.length; index += 1) {
+    const entry = planned[index];
+    const existing = existingBlocks[index];
+    if (entry === undefined || existing === undefined) return false;
+    if (entry.kind !== "keep" || entry.existing !== existing) return false;
+  }
+  return true;
+}
+
+function areAnchorsInOrder(planned: readonly PlannedBlockEntry[]): boolean {
+  let previousStart = -1;
+  for (const entry of planned) {
+    if (entry.existing === null) continue;
+    if (entry.existing.startLine <= previousStart) return false;
+    previousStart = entry.existing.startLine;
+  }
+  return true;
+}
+
+function ensureTrailingEol(output: RawLine[], eol: string): void {
+  const last = output[output.length - 1];
+  if (last !== undefined && last.eol === "") {
+    output[output.length - 1] = { text: last.text, eol };
+  }
+}
+
+function insertUnanchoredAtSectionEnd(
+  output: RawLine[],
+  hasFollowingSection: boolean,
+  blocks: readonly (readonly RawLine[])[],
+  eol: string,
+): void {
+  while (
+    output.length > 0 &&
+    (output[output.length - 1]?.text.trim() ?? "") === ""
+  ) {
+    output.pop();
+  }
+  ensureTrailingEol(output, eol);
+  for (const block of blocks) {
+    output.push({ text: "", eol }, ...block);
+  }
+  if (hasFollowingSection) {
+    output.push({ text: "", eol });
+  }
+}
+
+function rawLinesForEntry(
+  entry: PlannedBlockEntry,
+  rawLines: readonly RawLine[],
+  eol: string,
+): readonly RawLine[] {
+  if (entry.kind === "keep") {
+    return rawLines.slice(entry.existing.startLine, entry.existing.endLine);
+  }
+  const lastEol =
+    entry.existing !== null
+      ? (rawLines[entry.existing.endLine - 1]?.eol ?? eol)
+      : eol;
+  return toRawLines(entry.renderedLines, eol, lastEol);
+}
+
+function skipRemovedBlock(
+  output: readonly RawLine[],
+  rawLines: readonly RawLine[],
+  existing: BlockSpan,
+): number {
+  let nextIndex = existing.endLine;
+  const prevBlank = (output[output.length - 1]?.text.trim() ?? "") === "";
+  const nextBlank = (rawLines[nextIndex]?.text.trim() ?? "") === "";
+  if (prevBlank && nextBlank && nextIndex < rawLines.length) {
+    nextIndex += 1;
+  }
+  return nextIndex;
+}
+
+function appendToBlockMap(
+  map: Map<number, (readonly RawLine[])[]>,
+  key: number,
+  block: readonly RawLine[],
+): void {
+  const existing = map.get(key);
+  if (existing === undefined) {
+    map.set(key, [block]);
+  } else {
+    existing.push(block);
+  }
+}
+
+type PartitionedPlan = {
+  readonly replacementByStart: ReadonlyMap<number, readonly RawLine[]>;
+  readonly insertBeforeByStart: ReadonlyMap<
+    number,
+    readonly (readonly RawLine[])[]
+  >;
+  readonly insertAfterByStart: ReadonlyMap<
+    number,
+    readonly (readonly RawLine[])[]
+  >;
+  readonly unanchoredPuts: readonly (readonly RawLine[])[];
+};
+
+function partitionInOrderPlan(
+  planned: readonly PlannedBlockEntry[],
+  rawLines: readonly RawLine[],
+  eol: string,
+): PartitionedPlan {
+  const replacementByStart = new Map<number, readonly RawLine[]>();
+  const insertBeforeByStart = new Map<number, (readonly RawLine[])[]>();
+  const insertAfterByStart = new Map<number, (readonly RawLine[])[]>();
+  const pendingBeforeFirst: (readonly RawLine[])[] = [];
+  let lastAnchorStart: number | null = null;
+  let firstAnchorStart: number | null = null;
+
+  for (const entry of planned) {
+    if (entry.existing === null) {
+      if (entry.kind !== "put") continue;
+      const blockLines = toRawLines(entry.renderedLines, eol);
+      if (lastAnchorStart === null) {
+        pendingBeforeFirst.push(blockLines);
+      } else {
+        appendToBlockMap(insertAfterByStart, lastAnchorStart, blockLines);
+      }
+      continue;
+    }
+    const start = entry.existing.startLine;
+    if (firstAnchorStart === null && pendingBeforeFirst.length > 0) {
+      insertBeforeByStart.set(start, [...pendingBeforeFirst]);
+      pendingBeforeFirst.length = 0;
+    }
+    firstAnchorStart ??= start;
+    replacementByStart.set(start, rawLinesForEntry(entry, rawLines, eol));
+    lastAnchorStart = start;
+  }
+
+  return {
+    replacementByStart,
+    insertBeforeByStart,
+    insertAfterByStart,
+    unanchoredPuts: pendingBeforeFirst,
+  };
+}
+
+function appendNewSection(
+  layout: ParsedObsidianNoteLayout,
+  sectionHeading: string,
+  planned: readonly PlannedBlockEntry[],
+): string {
+  const trimmed = layout.rawText.replace(/[\r\n]+$/, "");
+  const renderedBlocks = planned
+    .map((entry) =>
+      entry.kind === "put" ? entry.renderedLines.join(layout.eol) : "",
+    )
+    .filter((block) => block.length > 0)
+    .join(`${layout.eol}${layout.eol}`);
+  if (renderedBlocks === "") {
+    return `${trimmed}${layout.eol}${layout.eol}## ${sectionHeading}${layout.eol}`;
+  }
+  return `${trimmed}${layout.eol}${layout.eol}## ${sectionHeading}${layout.eol}${layout.eol}${renderedBlocks}${layout.eol}`;
+}
+
+function emitReplacedBlock(
+  output: RawLine[],
+  rawLines: readonly RawLine[],
+  existing: BlockSpan,
+  replacement: readonly RawLine[],
+  beforeBlocks: readonly (readonly RawLine[])[],
+  afterBlocks: readonly (readonly RawLine[])[],
+  eol: string,
+): void {
+  for (const block of beforeBlocks) {
+    output.push(...block, { text: "", eol });
+  }
+  output.push(...replacement);
+  if (afterBlocks.length > 0) {
+    ensureTrailingEol(output, eol);
+    for (const block of afterBlocks) {
+      output.push({ text: "", eol }, ...block);
+    }
+    const nextLine = rawLines[existing.endLine];
+    if (nextLine !== undefined && nextLine.text.trim() !== "") {
+      output.push({ text: "", eol });
+    }
+  }
+}
+
+function advanceBlockInOrder(
+  output: RawLine[],
+  rawLines: readonly RawLine[],
+  existing: BlockSpan,
+  plan: PartitionedPlan,
+  eol: string,
+): number {
+  const replacement = plan.replacementByStart.get(existing.startLine);
+  if (replacement === undefined) {
+    return skipRemovedBlock(output, rawLines, existing);
+  }
+  emitReplacedBlock(
+    output,
+    rawLines,
+    existing,
+    replacement,
+    plan.insertBeforeByStart.get(existing.startLine) ?? [],
+    plan.insertAfterByStart.get(existing.startLine) ?? [],
+    eol,
+  );
+  return existing.endLine;
+}
+
+function applyInOrderPlan(
+  layout: ParsedObsidianNoteLayout,
+  existingBlocks: readonly BlockSpan[],
+  planned: readonly PlannedBlockEntry[],
+): string {
+  const { rawLines, eol, matchingSections } = layout;
+  const firstSection = matchingSections[0];
+  if (firstSection === undefined) return layout.rawText;
+
+  const existingByStart = new Map<number, BlockSpan>(
+    existingBlocks.map((block) => [block.startLine, block]),
+  );
+  const plan = partitionInOrderPlan(planned, rawLines, eol);
+  const output: RawLine[] = [];
+  let index = 0;
+  let insertedUnanchored = plan.unanchoredPuts.length === 0;
+
+  while (index < rawLines.length) {
+    if (!insertedUnanchored && index === firstSection.bodyEndLine) {
+      insertUnanchoredAtSectionEnd(output, true, plan.unanchoredPuts, eol);
+      insertedUnanchored = true;
+    }
+    const existing = existingByStart.get(index);
+    if (existing !== undefined) {
+      index = advanceBlockInOrder(output, rawLines, existing, plan, eol);
+      continue;
+    }
+    const line = rawLines[index];
+    if (line !== undefined) output.push(line);
+    index += 1;
+  }
+
+  if (!insertedUnanchored) {
+    insertUnanchoredAtSectionEnd(output, false, plan.unanchoredPuts, eol);
+  }
+  return joinRawLines(output);
+}
+
+function applyReorderedPlan(
+  layout: ParsedObsidianNoteLayout,
+  existingBlocks: readonly BlockSpan[],
+  planned: readonly PlannedBlockEntry[],
+): string {
+  const orderedBlocks = planned.map((entry) => {
+    const lines = rawLinesForEntry(entry, layout.rawLines, layout.eol);
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.eol === "") {
+      return [...lines.slice(0, -1), { text: last.text, eol: layout.eol }];
+    }
+    return lines;
+  });
+  const firstSection = layout.matchingSections[0];
+  if (firstSection === undefined) return layout.rawText;
+
+  const existingByStart = new Map<number, BlockSpan>(
+    existingBlocks.map((block) => [block.startLine, block]),
+  );
+  const output: RawLine[] = [];
+  let index = 0;
+  let inserted = false;
+
+  while (index < layout.rawLines.length) {
+    if (!inserted && index === firstSection.bodyEndLine) {
+      insertUnanchoredAtSectionEnd(output, true, orderedBlocks, layout.eol);
+      inserted = true;
+    }
+    const existing = existingByStart.get(index);
+    if (existing !== undefined) {
+      index = skipRemovedBlock(output, layout.rawLines, existing);
+      continue;
+    }
+    const line = layout.rawLines[index];
+    if (line !== undefined) output.push(line);
+    index += 1;
+  }
+  if (!inserted) {
+    insertUnanchoredAtSectionEnd(output, false, orderedBlocks, layout.eol);
+  }
+  return joinRawLines(output);
+}
+
+export function applySectionEditsToNote(
+  layout: ParsedObsidianNoteLayout,
+  sectionHeading: string,
+  existingBlocks: readonly BlockSpan[],
+  planned: readonly PlannedBlockEntry[],
+): string {
+  if (isUnchangedPlan(existingBlocks, planned)) {
+    return layout.rawText;
+  }
+  if (layout.matchingSections.length === 0) {
+    return appendNewSection(layout, sectionHeading, planned);
+  }
+  if (areAnchorsInOrder(planned)) {
+    return applyInOrderPlan(layout, existingBlocks, planned);
+  }
+  return applyReorderedPlan(layout, existingBlocks, planned);
+}

@@ -1,3 +1,4 @@
+import { nextFence } from "../shared/rules.ts";
 import { blockKeyFromPlainBlock, normalizePlainBlock } from "./rules.ts";
 import type {
   BlockAppearance,
@@ -44,6 +45,8 @@ export type ParsedObsidianBlock = {
   readonly appearance: ObservedAppearance;
   readonly nativeBytes: string;
   readonly line: number;
+  readonly startLine: number;
+  readonly endLine: number;
 };
 
 function shortMonthName(monthNumber: number): string | null {
@@ -177,6 +180,7 @@ function stripQuotePrefix(line: string): string {
 function parseCalloutAt(
   lines: readonly string[],
   startIndex: number,
+  endLimit: number,
   match: RegExpExecArray,
 ): { readonly block: ParsedObsidianBlock; readonly nextIndex: number } {
   const calloutType = (match[1] ?? "").toLowerCase();
@@ -184,20 +188,17 @@ function parseCalloutAt(
   const rawTitle = (match[3] ?? "").trim();
 
   let cursor = startIndex + 1;
-  while (cursor < lines.length && (lines[cursor] ?? "").startsWith(">")) {
+  while (cursor < endLimit && (lines[cursor] ?? "").startsWith(">")) {
     cursor += 1;
   }
   const calloutEnd = cursor;
 
   let blockEnd = calloutEnd;
   let lookahead = calloutEnd;
-  while (lookahead < lines.length && (lines[lookahead] ?? "").trim() === "") {
+  while (lookahead < endLimit && (lines[lookahead] ?? "").trim() === "") {
     lookahead += 1;
   }
-  if (
-    lookahead < lines.length &&
-    blockIdLinePattern.test(lines[lookahead] ?? "")
-  ) {
+  if (lookahead < endLimit && blockIdLinePattern.test(lines[lookahead] ?? "")) {
     blockEnd = lookahead + 1;
   }
 
@@ -226,6 +227,8 @@ function parseCalloutAt(
       },
       nativeBytes,
       line: startIndex + 1,
+      startLine: startIndex,
+      endLine: blockEnd,
     },
     nextIndex: blockEnd,
   };
@@ -234,13 +237,19 @@ function parseCalloutAt(
 function parsePlainBlockAt(
   lines: readonly string[],
   startIndex: number,
+  endLimit: number,
 ): { readonly block: ParsedObsidianBlock; readonly nextIndex: number } {
   let cursor = startIndex + 1;
-  while (cursor < lines.length) {
+  let fence: string | null = null;
+  while (cursor < endLimit) {
     const candidate = lines[cursor] ?? "";
+    const updatedFence = nextFence(fence, candidate);
+    const inFence = fence !== null || updatedFence !== null;
+    fence = updatedFence;
     if (
-      thirdLevelHeadingPattern.test(candidate) ||
-      calloutStartPattern.test(candidate)
+      !inFence &&
+      (thirdLevelHeadingPattern.test(candidate) ||
+        calloutStartPattern.test(candidate))
     ) {
       break;
     }
@@ -259,33 +268,40 @@ function parsePlainBlockAt(
       appearance: { kind: "plain" },
       nativeBytes,
       line: startIndex + 1,
+      startLine: startIndex,
+      endLine: end,
     },
     nextIndex: cursor,
   };
 }
 
 export function parseObsidianSectionBlocks(
-  sectionText: string,
+  lines: readonly string[],
+  startLine: number,
+  endLine: number,
 ): readonly ParsedObsidianBlock[] {
-  const lines = sectionText.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ParsedObsidianBlock[] = [];
-  let index = 0;
+  let index = startLine;
+  let fence: string | null = null;
 
-  while (index < lines.length) {
+  while (index < endLine) {
     const line = lines[index] ?? "";
-    if (line.trim() === "") {
+    const updatedFence = nextFence(fence, line);
+    const inFence = fence !== null || updatedFence !== null;
+    fence = updatedFence;
+    if (inFence || line.trim() === "") {
       index += 1;
       continue;
     }
     const calloutMatch = calloutStartPattern.exec(line);
     if (calloutMatch !== null) {
-      const parsed = parseCalloutAt(lines, index, calloutMatch);
+      const parsed = parseCalloutAt(lines, index, endLine, calloutMatch);
       blocks.push(parsed.block);
       index = parsed.nextIndex;
       continue;
     }
     if (thirdLevelHeadingPattern.test(line)) {
-      const parsed = parsePlainBlockAt(lines, index);
+      const parsed = parsePlainBlockAt(lines, index, endLine);
       blocks.push(parsed.block);
       index = parsed.nextIndex;
       continue;

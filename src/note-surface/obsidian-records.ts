@@ -14,7 +14,12 @@ import {
   parseObsidianSectionBlocks,
   renderCalloutBlock,
 } from "./obsidian-callout.ts";
-import { extractSectionBodyText } from "./obsidian-file.ts";
+import type { ParsedObsidianBlock } from "./obsidian-callout.ts";
+import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
+import type {
+  ParsedObsidianNoteLayout,
+  PlannedBlockEntry,
+} from "./obsidian-section-edit.ts";
 import {
   blockKeyFromPlainBlock,
   nativeBlockHandle,
@@ -43,13 +48,14 @@ export type ObsidianRevisionInfo = {
   readonly filePath: string;
   readonly relativePath: string;
   readonly fileBytes: Buffer;
-  readonly fileText: string;
+  readonly layout: ParsedObsidianNoteLayout;
+  readonly existingBlocks: readonly ParsedObsidianBlock[];
 };
 
 export type ObsidianHandleBinding = {
   readonly revision: SurfaceRevision;
   readonly key: BlockKey;
-  readonly nativeBytes: string;
+  readonly block: ParsedObsidianBlock;
 };
 
 export type LoadedWikiRecords =
@@ -151,8 +157,13 @@ function validateEditEntry(
   entry: SectionEditEntry,
   input: PrepareInput,
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
+  existingByKey: ReadonlyMap<BlockKey, ParsedObsidianBlock>,
 ):
-  | { readonly ok: true; readonly key: BlockKey; readonly rendered: string }
+  | {
+      readonly ok: true;
+      readonly key: BlockKey;
+      readonly planned: PlannedBlockEntry;
+    }
   | { readonly ok: false; readonly fault: SurfaceFault } {
   if (entry.kind === "keep") {
     const validated = validateKeepHandle(
@@ -165,7 +176,7 @@ function validateEditEntry(
     return {
       ok: true,
       key: validated.key,
-      rendered: validated.binding.nativeBytes,
+      planned: { kind: "keep", existing: validated.binding.block },
     };
   }
 
@@ -190,28 +201,40 @@ function validateEditEntry(
       },
     };
   }
+  const rendered = renderCalloutBlock(
+    entry.block.key,
+    normalizedPlain,
+    entry.block.appearance,
+  );
   return {
     ok: true,
     key: entry.block.key,
-    rendered: renderCalloutBlock(
-      entry.block.key,
-      normalizedPlain,
-      entry.block.appearance,
-    ),
+    planned: {
+      kind: "put",
+      renderedLines: rendered.split("\n"),
+      existing: existingByKey.get(entry.block.key) ?? null,
+    },
   };
 }
 
-export function validateAndRenderEdit(
+export function validateAndPlanEdit(
   input: PrepareInput,
+  existingBlocks: readonly ParsedObsidianBlock[],
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
 ):
-  | { readonly ok: true; readonly renderedSection: string }
+  | { readonly ok: true; readonly planned: readonly PlannedBlockEntry[] }
   | { readonly ok: false; readonly fault: SurfaceFault } {
+  const existingByKey = new Map<BlockKey, ParsedObsidianBlock>();
+  for (const block of existingBlocks) {
+    if (!existingByKey.has(block.key)) {
+      existingByKey.set(block.key, block);
+    }
+  }
   const seenKeys = new Set<BlockKey>();
-  const renderedBlocks: string[] = [];
+  const planned: PlannedBlockEntry[] = [];
 
   for (const entry of input.edit) {
-    const validated = validateEditEntry(entry, input, handleMap);
+    const validated = validateEditEntry(entry, input, handleMap, existingByKey);
     if (!validated.ok) return validated;
     if (seenKeys.has(validated.key)) {
       return {
@@ -223,9 +246,9 @@ export function validateAndRenderEdit(
       };
     }
     seenKeys.add(validated.key);
-    renderedBlocks.push(validated.rendered);
+    planned.push(validated.planned);
   }
-  return { ok: true, renderedSection: renderedBlocks.join("\n\n") };
+  return { ok: true, planned };
 }
 
 export function buildObsidianNoteRead(
@@ -239,6 +262,14 @@ export function buildObsidianNoteRead(
 ): NoteRead {
   const fileText = fileBytes.toString("utf8");
   const parsedNote = parseNote(relativePath, fileText);
+  const layout = parseObsidianNoteLayout(fileText, section);
+  const parsedBlocks = layout.matchingSections.flatMap((span) =>
+    parseObsidianSectionBlocks(
+      layout.plainLines,
+      span.bodyStartLine,
+      span.bodyEndLine,
+    ),
+  );
   const revision = surfaceRevision();
   revisionMap.set(revision, {
     recordId,
@@ -246,12 +277,9 @@ export function buildObsidianNoteRead(
     filePath,
     relativePath,
     fileBytes,
-    fileText,
+    layout,
+    existingBlocks: parsedBlocks,
   });
-
-  const sectionBody = extractSectionBodyText(fileText, section);
-  const parsedBlocks =
-    sectionBody === null ? [] : parseObsidianSectionBlocks(sectionBody);
 
   const seenKeys = new Set<BlockKey>();
   const blocks: ObservedBlock[] = [];
@@ -262,7 +290,7 @@ export function buildObsidianNoteRead(
     handleMap.set(handle, {
       revision,
       key: parsed.key,
-      nativeBytes: parsed.nativeBytes,
+      block: parsed,
     });
     if (seenKeys.has(parsed.key)) {
       findings.push({

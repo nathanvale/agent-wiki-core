@@ -61,7 +61,7 @@ export function bodyOf(note: { readonly text: string }): string {
   return note.text.replace(headerPattern, "");
 }
 
-function nextFence(fence: string | null, line: string): string | null {
+export function nextFence(fence: string | null, line: string): string | null {
   const match = /^(```|~~~)/.exec(line);
   if (match === null) return fence;
   const marker = match[1] ?? "";
@@ -112,37 +112,69 @@ export function decodeEntities(text: string): string {
   );
 }
 
+export type MarkdownSectionSpan = {
+  readonly name: string;
+  readonly key: string;
+  readonly headingLine: number;
+  readonly bodyStartLine: number;
+  readonly bodyEndLine: number;
+};
+
+export function markdownSectionSpans(
+  lines: readonly string[],
+  startLine: number,
+  level: 2 | 3,
+): readonly MarkdownSectionSpan[] {
+  const prefix = level === 2 ? /^## (.+?)[ \t]*$/ : /^### (.+?)[ \t]*$/;
+  const spans: MarkdownSectionSpan[] = [];
+  let fence: string | null = null;
+  let currentName: string | null = null;
+  let currentHeadingLine = 0;
+
+  for (let index = startLine; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    fence = nextFence(fence, line);
+    const heading = fence === null ? prefix.exec(line)?.[1]?.trim() : undefined;
+    if (heading !== undefined) {
+      if (currentName !== null) {
+        spans.push({
+          name: currentName,
+          key: currentName.toLowerCase(),
+          headingLine: currentHeadingLine,
+          bodyStartLine: currentHeadingLine + 1,
+          bodyEndLine: index,
+        });
+      }
+      currentName = heading;
+      currentHeadingLine = index;
+    }
+  }
+  if (currentName !== null) {
+    spans.push({
+      name: currentName,
+      key: currentName.toLowerCase(),
+      headingLine: currentHeadingLine,
+      bodyStartLine: currentHeadingLine + 1,
+      bodyEndLine: lines.length,
+    });
+  }
+  return spans;
+}
+
 export function splitMarkdownSections(
   body: string,
   level: 2 | 3,
 ): { readonly preamble: string; readonly sections: MarkdownSection[] } {
-  const prefix = level === 2 ? /^## (.+?)[ \t]*$/ : /^### (.+?)[ \t]*$/;
-  const sections: MarkdownSection[] = [];
-  const preambleLines: string[] = [];
-  let fence: string | null = null;
-  let current: string | null = null;
-  let buffer: string[] = [];
-  const flush = () => {
-    if (current === null) return;
-    sections.push({
-      name: current,
-      key: current.toLowerCase(),
-      body: buffer.join("\n").trim(),
-    });
-  };
-  for (const line of body.split("\n")) {
-    fence = nextFence(fence, line);
-    const heading = fence === null ? prefix.exec(line)?.[1]?.trim() : undefined;
-    if (heading !== undefined) {
-      flush();
-      current = heading;
-      buffer = [];
-    } else {
-      (current === null ? preambleLines : buffer).push(line);
-    }
-  }
-  flush();
-  return { preamble: preambleLines.join("\n").trim(), sections };
+  const lines = body.split("\n");
+  const spans = markdownSectionSpans(lines, 0, level);
+  const firstHeadingLine = spans[0]?.headingLine ?? lines.length;
+  const preamble = lines.slice(0, firstHeadingLine).join("\n").trim();
+  const sections: MarkdownSection[] = spans.map((span) => ({
+    name: span.name,
+    key: span.key,
+    body: lines.slice(span.bodyStartLine, span.bodyEndLine).join("\n").trim(),
+  }));
+  return { preamble, sections };
 }
 
 export function rawSectionsOf(note: {

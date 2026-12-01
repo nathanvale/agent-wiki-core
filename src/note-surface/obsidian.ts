@@ -7,19 +7,19 @@ import {
   obsidianWriteFaultPoints,
   readFileBytesOptional,
   removeLeftoverTempFile,
-  replaceSectionInNote,
   writeNoteFileAtomic,
 } from "./obsidian-file.ts";
 import type {
   ObsidianSurfaceHooks,
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
+import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   ambiguousRecordFault,
   buildObsidianNoteRead,
   listEntriesForMount,
   loadFiledRecords,
-  validateAndRenderEdit,
+  validateAndPlanEdit,
 } from "./obsidian-records.ts";
 import type {
   ObsidianHandleBinding,
@@ -190,14 +190,19 @@ export function createObsidianNoteSurface(
           },
         };
       }
-      const rendered = validateAndRenderEdit(input, handleMap);
-      if (!rendered.ok) {
-        return { kind: "refused", fault: rendered.fault };
+      const planned = validateAndPlanEdit(
+        input,
+        revisionInfo.existingBlocks,
+        handleMap,
+      );
+      if (!planned.ok) {
+        return { kind: "refused", fault: planned.fault };
       }
-      const nextText = replaceSectionInNote(
-        revisionInfo.fileText,
+      const nextText = applySectionEditsToNote(
+        revisionInfo.layout,
         input.base.section,
-        rendered.renderedSection,
+        revisionInfo.existingBlocks,
+        planned.planned,
       );
       const nextBytes = Buffer.from(nextText, "utf8");
       const changed = !nextBytes.equals(revisionInfo.fileBytes);
@@ -254,7 +259,10 @@ export function createObsidianNoteSurface(
         };
       }
       if (!plan.changed) {
-        removeLeftoverTempFile(plan.filePath);
+        const cleaned = removeLeftoverTempFile(plan.filePath);
+        if (cleaned.kind === "unconfirmed") {
+          return cleaned;
+        }
         const reread = readNoteFromDisk(plan.recordId, plan.section);
         if (reread.kind === "refused") {
           return { kind: "unconfirmed", repair: reread.fault.repair };
