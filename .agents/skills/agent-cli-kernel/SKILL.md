@@ -22,4 +22,4 @@ one `package.json` pins, or when the installed kernel does not hold the full
 skill.
 
 Full skill: `node_modules/agent-cli-kernel/skills/agent-cli-kernel/SKILL.md`
-Pinned commit: `64e0faa68197d701c36444dc10335408684e6514`
+Pinned commit: `efcd61187982f96af9abf128fb84ff2f9f66eb3e`
