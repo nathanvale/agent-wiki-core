@@ -4,7 +4,6 @@ import type {
   RecordId,
   SectionHeading,
 } from "agent-wiki-core/notes";
-import { normalizePlainBlock } from "../../src/note-surface/rules.ts";
 import type { ItemStoreSelection } from "../../src/shared/item-store/identity.ts";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
 
@@ -14,6 +13,29 @@ export type ApprovedTextRecord = {
   readonly blockKey: BlockKey;
   readonly plainText: string;
 };
+
+export type ExpectedLedgerOracle = {
+  readonly count: number;
+  readonly keys?: readonly BlockKey[];
+};
+
+function normalizeOraclePlainBlock(plain: string): string {
+  const lines = plain
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\r", "\n")
+    .split("\n");
+  if (lines.length === 0) return "";
+  const heading = lines[0] ?? "";
+  let bodyStart = 1;
+  while (bodyStart < lines.length && (lines[bodyStart] ?? "").trim() === "") {
+    bodyStart += 1;
+  }
+  let bodyEnd = lines.length;
+  while (bodyEnd > bodyStart && (lines[bodyEnd - 1] ?? "").trim() === "") {
+    bodyEnd -= 1;
+  }
+  return [heading, ...lines.slice(bodyStart, bodyEnd)].join("\n");
+}
 
 function toObjectMaps(
   items: readonly unknown[],
@@ -76,15 +98,43 @@ export type ApprovedTextLedger = {
   ) => void;
   readonly recordApproved: (entry: ApprovedTextRecord) => void;
   readonly entries: () => readonly ApprovedTextRecord[];
-  readonly assertAllKeptInStore: (selection: ItemStoreSelection) => void;
+  readonly assertAllKeptInStore: (
+    selection: ItemStoreSelection,
+    expected?: ExpectedLedgerOracle,
+  ) => void;
 };
+
+function assertExpectedOracle(
+  recorded: readonly ApprovedTextRecord[],
+  expected: ExpectedLedgerOracle | undefined,
+): void {
+  if (expected === undefined) return;
+  if (recorded.length !== expected.count) {
+    throw new Error(
+      `Approved text ledger expected ${String(expected.count)} entries, found ${String(recorded.length)}.`,
+    );
+  }
+  if (expected.keys === undefined) return;
+  const actualKeys = [
+    ...new Set(recorded.map((entry) => entry.blockKey)),
+  ].toSorted();
+  const expectedKeys = [...new Set(expected.keys)].toSorted();
+  if (
+    actualKeys.length !== expectedKeys.length ||
+    actualKeys.some((key, index) => key !== expectedKeys[index])
+  ) {
+    throw new Error(
+      `Approved text ledger keys [${actualKeys.join(", ")}] did not match expected [${expectedKeys.join(", ")}].`,
+    );
+  }
+}
 
 export function createApprovedTextLedger(): ApprovedTextLedger {
   const recorded: ApprovedTextRecord[] = [];
   const seen = new Set<string>();
 
   function recordApproved(entry: ApprovedTextRecord): void {
-    const normalized = normalizePlainBlock(entry.plainText);
+    const normalized = normalizeOraclePlainBlock(entry.plainText);
     const dedupeKey = `${entry.recordId}\0${entry.section}\0${entry.blockKey}\0${normalized}`;
     if (seen.has(dedupeKey)) return;
     seen.add(dedupeKey);
@@ -120,7 +170,8 @@ export function createApprovedTextLedger(): ApprovedTextLedger {
       return [...recorded];
     },
 
-    assertAllKeptInStore(selection) {
+    assertAllKeptInStore(selection, expected) {
+      assertExpectedOracle(recorded, expected);
       const outcome = readItemStore(selection);
       if (outcome.kind !== "ok") {
         throw new Error(
