@@ -1,6 +1,8 @@
+import { parseNote } from "../shared/markdown-sections.ts";
 import {
   asyncIterableFrom,
   preflightPreparedPlan,
+  readErrorSurfaceFault,
 } from "../shared/note-surface.ts";
 import {
   obsidianWriteFaultPoints,
@@ -15,17 +17,20 @@ import type {
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   buildObsidianNoteRead,
-  listEntriesForMount,
+  listFiledRecordEntries,
+  loadFiledRecords,
   resolveFiledRecordTarget,
   validateAndPlanEdit,
 } from "./obsidian-records.ts";
 import type {
+  FiledWikiRecords,
   ObsidianHandleBinding,
   ObsidianRevisionInfo,
 } from "./obsidian-records.ts";
 import { preparedPublication, privacyLevelExceeds } from "./rules.ts";
 import type {
   NativeBlockHandle,
+  NoteRead,
   NoteSurface,
   PreflightOutcome,
   PrepareInput,
@@ -59,10 +64,15 @@ const obsidianSurfaceProfile: SurfaceProfile = Object.freeze({
 type PreparedPlan = {
   readonly recordId: RecordId;
   readonly section: SectionHeading;
+  readonly relativePath: string;
   readonly filePath: string;
   readonly baseBytes: Buffer;
   readonly nextBytes: Buffer;
   readonly changed: boolean;
+};
+
+type ActiveListScope = {
+  records: FiledWikiRecords;
 };
 
 export function createObsidianNoteSurface(
@@ -72,6 +82,15 @@ export function createObsidianNoteSurface(
   const revisionMap = new WeakMap<SurfaceRevision, ObsidianRevisionInfo>();
   const handleMap = new WeakMap<NativeBlockHandle, ObsidianHandleBinding>();
   const preparedMap = new WeakMap<PreparedPublication, PreparedPlan>();
+  let activeListScope: ActiveListScope | null = null;
+
+  function loadFreshRecords(): FiledWikiRecords {
+    const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);
+    if (activeListScope !== null) {
+      activeListScope.records = loaded;
+    }
+    return loaded;
+  }
 
   function checkPreparedPlanTarget(
     plan: PreparedPlan,
@@ -80,6 +99,7 @@ export function createObsidianNoteSurface(
     | { readonly ok: false; readonly fault: SurfaceFault } {
     const resolved = resolveFiledRecordTarget(
       mount,
+      loadFreshRecords(),
       plan.recordId,
       plan.section,
     );
@@ -98,10 +118,59 @@ export function createObsidianNoteSurface(
     return { ok: true };
   }
 
+  function readVerifiedNoteFile(
+    recordId: RecordId,
+    section: SectionHeading,
+    relativePath: string,
+    filePath: string,
+  ):
+    | { readonly kind: "read"; readonly note: NoteRead }
+    | { readonly kind: "stale" }
+    | { readonly kind: "refused"; readonly fault: SurfaceFault } {
+    const fileBytes = readFileBytesOptional(mount.wikiRoot, relativePath);
+    if (fileBytes.kind === "missing") {
+      return { kind: "stale" };
+    }
+    if (fileBytes.kind === "error") {
+      const fault =
+        fileBytes.refusal !== undefined
+          ? readErrorSurfaceFault(
+              fileBytes.refusal,
+              `Could not read "${relativePath}".`,
+            )
+          : {
+              kind: "unavailable" as const,
+              repair: `Ensure "${relativePath}" is readable on disk (${fileBytes.detail}).`,
+            };
+      return { kind: "refused", fault };
+    }
+    const parsedNote = parseNote(
+      relativePath,
+      fileBytes.bytes.toString("utf8"),
+    );
+    if (parsedNote.recordId !== recordId) {
+      return { kind: "stale" };
+    }
+    return {
+      kind: "read",
+      note: buildObsidianNoteRead(
+        recordId,
+        section,
+        relativePath,
+        filePath,
+        fileBytes.bytes,
+        parsedNote,
+        revisionMap,
+        handleMap,
+      ),
+    };
+  }
+
   function readNoteFromDisk(
     recordId: RecordId,
     section: SectionHeading,
     options?: ReadOptions,
+    refreshed = false,
   ): ReadOutcome {
     if (options?.signal?.aborted === true) {
       return {
@@ -112,40 +181,35 @@ export function createObsidianNoteSurface(
         },
       };
     }
-    const resolved = resolveFiledRecordTarget(mount, recordId, section);
+    const usedListing = !refreshed && activeListScope !== null;
+    const loaded =
+      usedListing && activeListScope !== null
+        ? activeListScope.records
+        : loadFreshRecords();
+    const resolved = resolveFiledRecordTarget(mount, loaded, recordId, section);
     if (!resolved.ok) {
-      return { kind: "refused", fault: resolved.fault };
+      return usedListing
+        ? readNoteFromDisk(recordId, section, options, true)
+        : { kind: "refused", fault: resolved.fault };
     }
-    const fileBytes = readFileBytesOptional(resolved.filePath);
-    if (fileBytes.kind === "missing") {
-      return {
-        kind: "refused",
-        fault: {
-          kind: "missing-record",
-          repair: `File a record with record_id "${recordId}" before reading "${section}".`,
-        },
-      };
+    const verified = readVerifiedNoteFile(
+      recordId,
+      section,
+      resolved.relativePath,
+      resolved.filePath,
+    );
+    if (verified.kind !== "stale") {
+      return verified;
     }
-    if (fileBytes.kind === "error") {
-      return {
-        kind: "refused",
-        fault: {
-          kind: "unavailable",
-          repair: `Ensure "${resolved.relativePath}" is readable on disk (${fileBytes.detail}).`,
-        },
-      };
+    if (!refreshed) {
+      return readNoteFromDisk(recordId, section, options, true);
     }
     return {
-      kind: "read",
-      note: buildObsidianNoteRead(
-        recordId,
-        section,
-        resolved.relativePath,
-        resolved.filePath,
-        fileBytes.bytes,
-        revisionMap,
-        handleMap,
-      ),
+      kind: "refused",
+      fault: {
+        kind: "missing-record",
+        repair: `File a record with record_id "${recordId}" before reading "${section}".`,
+      },
     };
   }
 
@@ -167,7 +231,52 @@ export function createObsidianNoteSurface(
           },
         ]);
       }
-      return asyncIterableFrom(listEntriesForMount(mount));
+      return {
+        [Symbol.asyncIterator](): AsyncIterator<RecordListEntry> {
+          let scope: ActiveListScope | null = null;
+          let entries: readonly RecordListEntry[] | null = null;
+          let index = 0;
+
+          const release = (): void => {
+            if (scope !== null && activeListScope === scope) {
+              activeListScope = null;
+            }
+            scope = null;
+          };
+
+          return {
+            next(): Promise<IteratorResult<RecordListEntry>> {
+              if (entries === null) {
+                const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);
+                scope = { records: loaded };
+                activeListScope = scope;
+                entries = listFiledRecordEntries(loaded);
+              }
+              if (index >= entries.length) {
+                release();
+                return Promise.resolve({ done: true, value: undefined });
+              }
+              const value = entries[index];
+              index += 1;
+              if (value === undefined) {
+                release();
+                return Promise.resolve({ done: true, value: undefined });
+              }
+              return Promise.resolve({ done: false, value });
+            },
+            return(): Promise<IteratorResult<RecordListEntry>> {
+              release();
+              return Promise.resolve({ done: true, value: undefined });
+            },
+            throw(error?: unknown): Promise<IteratorResult<RecordListEntry>> {
+              release();
+              return Promise.reject(
+                error instanceof Error ? error : new Error(String(error)),
+              );
+            },
+          };
+        },
+      };
     },
 
     read(
@@ -239,6 +348,7 @@ export function createObsidianNoteSurface(
       preparedMap.set(prepared, {
         recordId: input.base.recordId,
         section: input.base.section,
+        relativePath: revisionInfo.relativePath,
         filePath: revisionInfo.filePath,
         baseBytes: revisionInfo.fileBytes,
         nextBytes,
@@ -259,7 +369,10 @@ export function createObsidianNoteSurface(
             fault: targetCheck.fault,
           };
         }
-        const currentBytes = readFileBytesOptional(plan.filePath);
+        const currentBytes = readFileBytesOptional(
+          mount.wikiRoot,
+          plan.relativePath,
+        );
         if (currentBytes.kind === "missing") {
           return {
             kind: "missing",
@@ -312,7 +425,8 @@ export function createObsidianNoteSurface(
       }
 
       const writeOutcome = await writeNoteFileAtomic(
-        plan.filePath,
+        mount.wikiRoot,
+        plan.relativePath,
         plan.baseBytes,
         plan.nextBytes,
         hooks,

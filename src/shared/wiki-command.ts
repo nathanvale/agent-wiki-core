@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
 import type { InputSchema, JsonValue, ParsedInput } from "agent-cli-kernel";
-import { WikiReadRefusal } from "./wiki-read.ts";
+import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 import { wikiRootRefusal } from "./wiki-walk.ts";
 
 const unchanged = {
@@ -64,7 +64,7 @@ const missingWikiRootOption = refused(
 
 function wikiReadRefusalBody(error: WikiReadRefusal) {
   return refused(
-    `${error.path} cannot be read (${error.reason}). Repair: remove or replace the named entry, then run the command again.`,
+    `${error.path} cannot be read (${error.reason}). Repair: ${wikiReadRepairText}`,
   );
 }
 

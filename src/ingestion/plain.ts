@@ -79,16 +79,6 @@ export function pushUnconfirmedRefusalMessage(): string {
   );
 }
 
-export function familyTableRefusalMessage(
-  path: string,
-  detail: string,
-): string {
-  return refusalLine(
-    `${path}: ${detail}`,
-    "create or fix family-table.json at the wiki root and run the command again.",
-  );
-}
-
 export function stateReportRefusalMessage(reason: string): string {
   const cause =
     reason === "corrupt"

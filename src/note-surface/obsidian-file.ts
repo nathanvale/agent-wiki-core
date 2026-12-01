@@ -1,12 +1,15 @@
 import {
   chmodSync,
-  readFileSync,
+  lstatSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import {
+  WikiReadRefusal,
+  readRootedBytesOptional,
+} from "../shared/wiki-read.ts";
 
 export const obsidianWriteFaultPoints = [
   "before-temp-file",
@@ -19,6 +22,7 @@ export type ObsidianWriteStage = (typeof obsidianWriteFaultPoints)[number];
 export type ObsidianSurfaceHooks = {
   readonly shouldFailAt?: (stage: ObsidianWriteStage) => boolean;
   readonly beforeRename?: () => void | Promise<void>;
+  readonly onWikiWalk?: () => void;
 };
 
 const tempFileSuffix = ".obsidian-surface.tmp";
@@ -67,22 +71,25 @@ export function removeLeftoverTempFile(filePath: string): TempCleanupResult {
 export type ReadFileBytesResult =
   | { readonly kind: "ok"; readonly bytes: Buffer }
   | { readonly kind: "missing" }
-  | { readonly kind: "error"; readonly detail: string };
+  | {
+      readonly kind: "error";
+      readonly detail: string;
+      readonly refusal?: WikiReadRefusal;
+    };
 
-function errorCodeOf(error: unknown): string | null {
-  if (typeof error !== "object" || error === null) return null;
-  const code: unknown = Object.hasOwn(error, "code")
-    ? Reflect.get(error, "code")
-    : undefined;
-  return typeof code === "string" ? code : null;
-}
-
-export function readFileBytesOptional(filePath: string): ReadFileBytesResult {
+export function readFileBytesOptional(
+  wikiRoot: string,
+  relativePath: string,
+): ReadFileBytesResult {
   try {
-    return { kind: "ok", bytes: readFileSync(filePath) };
-  } catch (error) {
-    if (errorCodeOf(error) === "ENOENT") {
+    const bytes = readRootedBytesOptional(wikiRoot, relativePath);
+    if (bytes === null) {
       return { kind: "missing" };
+    }
+    return { kind: "ok", bytes };
+  } catch (error) {
+    if (error instanceof WikiReadRefusal) {
+      return { kind: "error", detail: error.message, refusal: error };
     }
     const detail =
       error instanceof Error ? error.message : "Could not read note file.";
@@ -91,11 +98,13 @@ export function readFileBytesOptional(filePath: string): ReadFileBytesResult {
 }
 
 export async function writeNoteFileAtomic(
-  filePath: string,
+  wikiRoot: string,
+  relativePath: string,
   baseBytes: Buffer,
   nextBytes: Buffer,
   hooks?: ObsidianSurfaceHooks,
 ): Promise<AtomicWriteResult> {
+  const filePath = join(wikiRoot, relativePath);
   const cleaned = removeLeftoverTempFile(filePath);
   if (cleaned.kind === "unconfirmed") {
     return cleaned;
@@ -108,7 +117,7 @@ export async function writeNoteFileAtomic(
     };
   }
 
-  const currentBeforeTemp = readFileBytesOptional(filePath);
+  const currentBeforeTemp = readFileBytesOptional(wikiRoot, relativePath);
   if (
     currentBeforeTemp.kind === "ok" &&
     currentBeforeTemp.bytes.equals(nextBytes)
@@ -134,7 +143,7 @@ export async function writeNoteFileAtomic(
     await hooks.beforeRename();
   }
 
-  const currentBeforeRename = readFileBytesOptional(filePath);
+  const currentBeforeRename = readFileBytesOptional(wikiRoot, relativePath);
   if (
     currentBeforeRename.kind !== "ok" ||
     !currentBeforeRename.bytes.equals(baseBytes)
@@ -150,7 +159,16 @@ export async function writeNoteFileAtomic(
   }
 
   try {
-    const targetMode = statSync(filePath).mode & 0o777;
+    const info = lstatSync(filePath);
+    if (!info.isFile()) {
+      tryRemoveTempFile(tempPath);
+      return {
+        kind: "unconfirmed",
+        repair:
+          "The note path is no longer a regular file; replace it with a regular file and retry publish.",
+      };
+    }
+    const targetMode = info.mode & 0o777;
     chmodSync(tempPath, targetMode);
     renameSync(tempPath, filePath);
   } catch (error) {

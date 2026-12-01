@@ -1,10 +1,13 @@
 import { basename, dirname, resolve } from "node:path";
+import type {
+  NoteSurfaceFactory,
+  SurfaceFault,
+} from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
-import { readFamilyTable } from "../shared/family-table.ts";
 import { readingStore } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
-import { readRecords } from "../shared/markdown-files.ts";
+import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   filedRecords,
   resolveFiledRecord,
@@ -13,7 +16,6 @@ import { wikiStateFolders } from "../shared/state-folders.ts";
 import { checkBatch } from "./batch/rules.ts";
 import type { BatchV1 } from "./batch/rules.ts";
 import type { IngestionOption } from "./option.ts";
-import { familyTableRefusalMessage } from "./plain.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
 
@@ -65,29 +67,39 @@ function readBatchFile(batchPath: string): Step<unknown> {
   }
 }
 
-function resolveRecords(
+function surfaceRefusal(fault: SurfaceFault): {
+  ok: false;
+  refusal: PreparedPush;
+} {
+  return refusal(surfaceRefusalMessage(fault));
+}
+
+async function resolveRecords(
   wikiRoot: string,
   batch: BatchV1,
   ingestion: IngestionOption,
-): Step<null> {
-  const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok)
-    return refusal(familyTableRefusalMessage(loaded.path, loaded.detail));
-  const filed = filedRecords(
-    readRecords(wikiRoot),
-    loaded.table,
-    ingestion.families,
-  );
-  const findings = batch.records.flatMap((record, index) => {
-    const resolution = resolveFiledRecord(filed, record);
-    if (resolution.kind === "one") return [];
-    return [
-      {
-        position: `records.${String(index)}`,
-        kind: resolution.kind === "none" ? "record-not-filed" : "record-shared",
-      },
-    ];
+  noteSurface: NoteSurfaceFactory,
+): Promise<Step<null>> {
+  const surface = noteSurface({
+    wikiRoot,
+    families: ingestion.families,
   });
+  const listed = await filedRecords(surface);
+  if (!listed.ok) {
+    return surfaceRefusal(listed.fault);
+  }
+  const findings: PushFinding[] = [];
+  for (const [index, record] of batch.records.entries()) {
+    const resolution = resolveFiledRecord(listed.filed, record);
+    if (resolution.kind === "one") continue;
+    if (resolution.kind === "refused") {
+      return surfaceRefusal(resolution.fault);
+    }
+    findings.push({
+      position: `records.${String(index)}`,
+      kind: resolution.kind === "none" ? "record-not-filed" : "record-shared",
+    });
+  }
   return findings.length === 0
     ? { ok: true, value: null }
     : { ok: false, refusal: { kind: "batch-refused", findings } };
@@ -111,9 +123,12 @@ export type PrepareRequest = {
   readonly batchPath: string;
   readonly ingestion: IngestionOption;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly noteSurface: NoteSurfaceFactory;
 };
 
-export function preparePush(request: PrepareRequest): PreparedPush {
+export async function preparePush(
+  request: PrepareRequest,
+): Promise<PreparedPush> {
   const folders = wikiStateFolders(
     request.cli,
     request.environment,
@@ -129,10 +144,11 @@ export function preparePush(request: PrepareRequest): PreparedPush {
   if (!raw.ok) return raw.refusal;
   const checked = checkBatch(raw.value, request.ingestion);
   if (!checked.ok) return { kind: "batch-refused", findings: checked.findings };
-  const resolved = resolveRecords(
+  const resolved = await resolveRecords(
     request.wikiRoot,
     checked.value,
     request.ingestion,
+    request.noteSurface,
   );
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(request.wikiRoot, folders.itemStore);

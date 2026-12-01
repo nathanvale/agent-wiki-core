@@ -10,6 +10,32 @@ import type {
   SurfaceFault,
   SurfaceRevision,
 } from "../note-surface/rules.ts";
+import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
+
+export function surfaceRefusalMessage(fault: SurfaceFault): string {
+  if (fault.repair.includes("Repair:")) {
+    return fault.repair;
+  }
+  return `Note surface refused (${fault.kind}). Repair: ${fault.repair}`;
+}
+
+export function readErrorSurfaceFault(
+  error: unknown,
+  fallback: string,
+): SurfaceFault {
+  if (error instanceof WikiReadRefusal) {
+    return {
+      kind: "unavailable",
+      repair: `${error.path} cannot be read (${error.reason}). Repair: ${wikiReadRepairText}`,
+    };
+  }
+  const detail = error instanceof Error ? error.message : fallback;
+  const cause = detail.endsWith(".") ? detail : `${detail}.`;
+  return {
+    kind: "unavailable",
+    repair: `${cause} Repair: ${wikiReadRepairText}`,
+  };
+}
 
 type HandleBindingRevision = {
   readonly revision: SurfaceRevision;

@@ -1,4 +1,5 @@
 import { changing, commonCauses, station } from "agent-cli-kernel";
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import {
   readPushReceipt,
   writeBatchToItemStore,
@@ -52,6 +53,7 @@ const writeEffect = "item-store.write";
 export type IngestionBatchPushOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion: IngestionOption;
+  readonly noteSurface: NoteSurfaceFactory;
 };
 
 export function ingestionBatchPushFor<const Cli extends string>(
@@ -167,13 +169,14 @@ export function ingestionBatchPushFor<const Cli extends string>(
     ],
     plain: pushPlainLines,
     run: async (parsed, context) => {
-      const prepared = withWikiRoot(parsed["--wiki"], (wikiRoot) =>
+      const prepared = await withWikiRoot(parsed["--wiki"], async (wikiRoot) =>
         preparePush({
           cli,
           wikiRoot,
           batchPath: parsed["--batch"],
           ingestion: options.ingestion,
           environment: options.environment,
+          noteSurface: options.noteSurface,
         }),
       );
       if (!prepared.ok) {

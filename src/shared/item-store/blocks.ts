@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { wikiStateFolders } from "../state-folders.ts";
 import { hasTable, readingStore, writingStore } from "./database.ts";
 import type { StoreOutcome } from "./database.ts";
-import { selectItemStore } from "./identity.ts";
+import { readItemStoreId, selectItemStore } from "./identity.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 
 export type StoredBlockEntryState = "in-note" | "left-note";
@@ -54,15 +54,20 @@ export function resolveOptionalItemStore(
   wikiRoot: string,
   requirePresent: boolean,
 ): OptionalItemStoreOutcome {
+  if (!requirePresent) {
+    const identity = readItemStoreId(wikiRoot);
+    if (!identity.ok) {
+      return identity.reason === "missing"
+        ? { kind: "none" }
+        : { kind: "refused", message: identity.message };
+    }
+  }
   const folders = wikiStateFolders(cli, environment, wikiRoot);
   if (!folders.resolved) {
     return { kind: "refused", message: folders.message };
   }
   const selected = selectItemStore(wikiRoot, folders.itemStore);
   if (!selected.ok) {
-    if (!requirePresent && selected.reason === "missing") {
-      return { kind: "none" };
-    }
     return { kind: "refused", message: selected.message };
   }
   return { kind: "store", selection: selected.selection };

@@ -110,6 +110,9 @@ export async function readSection(
       },
     };
   }
+  if (context.mountFault !== null) {
+    return { kind: "refused", fault: context.mountFault };
+  }
   const resolved = resolveSectionStore(context, false);
   if (resolved.kind === "refused") {
     return resolved;
@@ -327,6 +330,9 @@ export function publishSection(
           "Create SectionAccess through sectionAccessFor before publishing.",
       },
     };
+  }
+  if (context.mountFault !== null) {
+    return { kind: "refused", fault: context.mountFault };
   }
   const resolved = resolveSectionStore(context, true);
   if (resolved.kind === "refused") {

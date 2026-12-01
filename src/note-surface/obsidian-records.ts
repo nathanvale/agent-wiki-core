@@ -1,14 +1,13 @@
 import { join } from "node:path";
 import { placementOf } from "../family-table/rules.ts";
+import type { FamilyTable } from "../family-table/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
+import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import {
-  bodyOf,
-  parseNote,
-  splitMarkdownSections,
-} from "../shared/markdown-sections.ts";
-import { filedRecords } from "../shared/record-resolution.ts";
-import { validateKeepHandle } from "../shared/note-surface.ts";
+  readErrorSurfaceFault,
+  validateKeepHandle,
+} from "../shared/note-surface.ts";
 import type { Note } from "../shared/rules.ts";
 import {
   extractThirdLevelHeading,
@@ -59,7 +58,7 @@ export type ObsidianHandleBinding = {
   readonly block: ParsedObsidianBlock;
 };
 
-type LoadedWikiRecords =
+export type FiledWikiRecords =
   | {
       readonly ok: true;
       readonly familyByPath: ReadonlyMap<string, string>;
@@ -82,35 +81,80 @@ function compareCodeUnits(left: string, right: string): number {
   return 0;
 }
 
-function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
+function sitsDirectlyIn(notePath: string, folder: string): boolean {
+  return (
+    notePath.startsWith(folder) && !notePath.slice(folder.length).includes("/")
+  );
+}
+
+function groupedByRecordId(notes: readonly Note[]): Map<string, Note[]> {
+  const byId = new Map<string, Note[]>();
+  for (const note of notes) {
+    if (note.recordId === null) continue;
+    byId.set(note.recordId, [...(byId.get(note.recordId) ?? []), note]);
+  }
+  return byId;
+}
+
+function filedNotesForMount(
+  records: readonly Note[],
+  table: FamilyTable,
+  enabledFamilies: readonly string[],
+): {
+  readonly enabled: ReadonlyMap<string, readonly Note[]>;
+  readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+} {
+  const filed = records.flatMap((note) => {
+    const placement = placementOf(note, table);
+    if (
+      (placement.kind !== "family-folder" &&
+        placement.kind !== "family-free") ||
+      placement.effectiveFamily === null ||
+      !sitsDirectlyIn(note.path, placement.folder)
+    )
+      return [];
+    return [{ note, family: placement.effectiveFamily.family }];
+  });
+  return {
+    enabled: groupedByRecordId(
+      filed
+        .filter((entry) => enabledFamilies.includes(entry.family))
+        .map((entry) => entry.note),
+    ),
+    anyFamily: groupedByRecordId(filed.map((entry) => entry.note)),
+  };
+}
+
+export function loadFiledRecords(
+  mount: SurfaceMount,
+  onWikiWalk?: () => void,
+): FiledWikiRecords {
   let loadedTable: ReturnType<typeof readFamilyTable>;
   try {
     loadedTable = readFamilyTable(mount.wikiRoot);
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Could not read family-table.json.";
     return {
       ok: false,
-      fault: { kind: "unavailable", repair: message },
+      fault: readErrorSurfaceFault(error, "Could not read family-table.json."),
     };
   }
   if (!loadedTable.ok) {
     return {
       ok: false,
-      fault: { kind: "unavailable", repair: loadedTable.detail },
+      fault: {
+        kind: "unavailable",
+        repair: `${loadedTable.path}: ${loadedTable.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+      },
     };
   }
   let records: readonly Note[];
   try {
+    onWikiWalk?.();
     records = readRecords(mount.wikiRoot);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not read wiki notes.";
     return {
       ok: false,
-      fault: { kind: "unavailable", repair: message },
+      fault: readErrorSurfaceFault(error, "Could not read wiki notes."),
     };
   }
   const familyByPath = new Map<string, string>();
@@ -120,7 +164,7 @@ function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
       familyByPath.set(note.path, placement.effectiveFamily.family);
     }
   }
-  const filed = filedRecords(records, loadedTable.table, mount.families);
+  const filed = filedNotesForMount(records, loadedTable.table, mount.families);
   return {
     ok: true,
     familyByPath,
@@ -138,10 +182,10 @@ function ambiguousRecordFault(recordId: RecordId): SurfaceFault {
 
 export function resolveFiledRecordTarget(
   mount: SurfaceMount,
+  loaded: FiledWikiRecords,
   recordId: RecordId,
   section: SectionHeading,
 ): ResolvedFiledRecordTarget {
-  const loaded = loadFiledRecords(mount);
   if (!loaded.ok) {
     return { ok: false, fault: loaded.fault };
   }
@@ -170,10 +214,9 @@ export function resolveFiledRecordTarget(
   };
 }
 
-export function listEntriesForMount(
-  mount: SurfaceMount,
+export function listFiledRecordEntries(
+  loaded: FiledWikiRecords,
 ): readonly RecordListEntry[] {
-  const loaded = loadFiledRecords(mount);
   if (!loaded.ok) {
     return [{ kind: "refused", recordId: null, fault: loaded.fault }];
   }
@@ -312,11 +355,11 @@ export function buildObsidianNoteRead(
   relativePath: string,
   filePath: string,
   fileBytes: Buffer,
+  parsedNote: Note,
   revisionMap: WeakMap<SurfaceRevision, ObsidianRevisionInfo>,
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
 ): NoteRead {
   const fileText = fileBytes.toString("utf8");
-  const parsedNote = parseNote(relativePath, fileText);
   const layout = parseObsidianNoteLayout(fileText, section);
   const parsedBlocks = layout.matchingSections.flatMap((span) =>
     parseObsidianSectionBlocks(

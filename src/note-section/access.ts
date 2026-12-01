@@ -1,12 +1,18 @@
 import { readFamilyTable } from "../shared/family-table.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
+import {
+  asyncIterableFrom,
+  readErrorSurfaceFault,
+} from "../shared/note-surface.ts";
 import { createBrandedSectionAccess } from "../note-surface/rules.ts";
 import type {
+  NoteSurface,
   NoteSurfaceFactory,
   SectionAccess,
   SectionHeading,
   SurfaceFault,
+  SurfaceProfile,
 } from "../note-surface/rules.ts";
 
 const stateReportSuffix = ".state.report";
@@ -38,6 +44,7 @@ export type SectionStoreConfig = {
 export type SectionAccessContext = {
   readonly wikiRoot: string;
   readonly store: SectionStoreConfig | null;
+  readonly mountFault: SurfaceFault | null;
 };
 
 export type ResolvedSectionStore =
@@ -69,15 +76,65 @@ function cliNameFromIngestion(
   return cli;
 }
 
+type MountFamiliesResult =
+  | { readonly ok: true; readonly families: readonly string[] }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
 function familiesForMount(
   wikiRoot: string,
   options: SectionAccessOptions,
-): readonly string[] {
-  const loaded = readFamilyTable(wikiRoot);
-  if (loaded.ok) {
-    return loaded.table.families.map((entry) => entry.family);
+): MountFamiliesResult {
+  if (options.ingestion !== undefined) {
+    return { ok: true, families: options.ingestion.families };
   }
-  return options.ingestion?.families ?? [];
+  let loaded: ReturnType<typeof readFamilyTable>;
+  try {
+    loaded = readFamilyTable(wikiRoot);
+  } catch (error) {
+    return {
+      ok: false,
+      fault: readErrorSurfaceFault(error, "Could not read family-table.json."),
+    };
+  }
+  if (!loaded.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `${loaded.path}: ${loaded.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+      },
+    };
+  }
+  return {
+    ok: true,
+    families: loaded.table.families.map((entry) => entry.family),
+  };
+}
+
+function refusingSurfaceFor(
+  profile: SurfaceProfile,
+  fault: SurfaceFault,
+): NoteSurface {
+  return {
+    get profile(): SurfaceProfile {
+      return profile;
+    },
+    list() {
+      return asyncIterableFrom([{ kind: "refused", recordId: null, fault }]);
+    },
+    read() {
+      return Promise.resolve({ kind: "refused", fault });
+    },
+    prepare() {
+      return { kind: "refused", fault };
+    },
+    preflight() {
+      return Promise.resolve({ kind: "refused", fault });
+    },
+    publish() {
+      return Promise.resolve({ kind: "unconfirmed", repair: fault.repair });
+    },
+  };
 }
 
 export function createSectionAccessFor(
@@ -89,10 +146,14 @@ export function createSectionAccessFor(
       "WikiCoreOptions.noteSurface is required to create section access.",
     );
   }
-  const surface = options.noteSurface({
+  const mountedFamilies = familiesForMount(wikiRoot, options);
+  const baseSurface = options.noteSurface({
     wikiRoot,
-    families: familiesForMount(wikiRoot, options),
+    families: mountedFamilies.ok ? mountedFamilies.families : [],
   });
+  const surface = mountedFamilies.ok
+    ? baseSurface
+    : refusingSurfaceFor(baseSurface.profile, mountedFamilies.fault);
   const access = createBrandedSectionAccess(
     surface,
     options.commandOwnedSections ?? [],
@@ -104,7 +165,11 @@ export function createSectionAccessFor(
           cli: cliNameFromIngestion(options.ingestion),
           environment: options.environment,
         };
-  accessContextMap.set(access, { wikiRoot, store });
+  accessContextMap.set(access, {
+    wikiRoot,
+    store,
+    mountFault: mountedFamilies.ok ? null : mountedFamilies.fault,
+  });
   return access;
 }
 

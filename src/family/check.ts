@@ -40,12 +40,7 @@ async function answerFamilyCheck(
     options,
     archetypeExtras.table,
   );
-  const surfaceOutcome = await surfaceCheckFindings(
-    cli,
-    wikiRoot,
-    loaded.table,
-    options,
-  );
+  const surfaceOutcome = await surfaceCheckFindings(cli, wikiRoot, options);
   if (surfaceOutcome.kind === "refused") {
     return {
       kind: "refused",
