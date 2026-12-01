@@ -1,3 +1,5 @@
+import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
+import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import {
   blockKeyFromPlainBlock,
   nativeBlockHandle,
@@ -5,6 +7,10 @@ import {
   privacyLevelExceeds,
   surfaceRevision,
 } from "../note-surface/rules.ts";
+import {
+  readArchetypeExtras,
+  readFamilyTable,
+} from "../shared/family-table.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
@@ -27,6 +33,7 @@ import {
 import type {
   HandleBinding,
   MemoryBlockSeed,
+  MemoryNoteSurfaceSeed,
   MemorySectionSeed,
   StoredBlock,
   StoredRecord,
@@ -70,6 +77,101 @@ export function createStoredBlock(
     nativeBytes: blockSeed.nativeBytes ?? normalizedPlain ?? "",
     line: blockSeed.line ?? null,
   };
+}
+
+export function planMemoryHeaderWrites(
+  wikiRoot: string | undefined,
+  unsupportedHeaderKeys: ReadonlySet<string> | undefined,
+  record: StoredRecord,
+  input: PrepareInput,
+):
+  | { readonly ok: true; readonly headerFields: Record<string, unknown> }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
+  if (input.headerFields.length === 0) {
+    return {
+      ok: true,
+      headerFields: cloneHeaderFields(input.base.context.headerFields),
+    };
+  }
+  const loadedTable = wikiRoot === undefined ? null : readFamilyTable(wikiRoot);
+  if (loadedTable !== null && !loadedTable.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `Fix ${loadedTable.path}: ${loadedTable.detail}`,
+      },
+    };
+  }
+  const loadedExtras =
+    wikiRoot === undefined ? null : readArchetypeExtras(wikiRoot);
+  if (loadedExtras !== null && !loadedExtras.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `Fix ${loadedExtras.path}: ${loadedExtras.detail}`,
+      },
+    };
+  }
+  const headerPlan = planHeaderFieldWrites({
+    notePath: input.base.location.label,
+    familyName: record.family,
+    baseHeaderFields: input.base.context.headerFields,
+    writes: input.headerFields,
+    commandIdentity: input.commandIdentity,
+    table: loadedTable === null ? null : loadedTable.table,
+    archetypeExtras: loadedExtras === null ? null : loadedExtras.table,
+    ...(unsupportedHeaderKeys === undefined
+      ? {}
+      : { unsupportedKeys: unsupportedHeaderKeys }),
+  });
+  if (!headerPlan.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: headerPlan.refusal.repair,
+      },
+    };
+  }
+  return { ok: true, headerFields: headerPlan.headerFields };
+}
+
+export function createInitialRecords(
+  storeContext: MemoryStoreContext,
+  seeds: MemoryNoteSurfaceSeed["records"],
+): Map<RecordId, StoredRecord> {
+  const records = new Map<RecordId, StoredRecord>();
+  for (const recordSeed of seeds ?? []) {
+    const sections = new Map<SectionHeading, StoredSection>();
+    const seededFindings = recordSeed.sectionFindings ?? {};
+    for (const [heading, sectionSeed] of Object.entries(
+      recordSeed.sections ?? {},
+    )) {
+      sections.set(
+        heading,
+        createStoredSection(
+          storeContext,
+          sectionSeed,
+          seededFindings[heading] ?? [],
+        ),
+      );
+    }
+    records.set(recordSeed.recordId, {
+      recordId: recordSeed.recordId,
+      family: recordSeed.family,
+      location: recordSeed.location ?? {
+        label: `${recordSeed.family}/${recordSeed.recordId}.md`,
+        href: null,
+      },
+      title: recordSeed.title ?? null,
+      headerFields: cloneHeaderFields(recordSeed.headerFields ?? {}),
+      sections,
+      revisionNumber: 1,
+    });
+  }
+  return records;
 }
 
 export function createStoredSection(
@@ -150,7 +252,7 @@ export function buildNoteRead(
     location: record.location,
     context: {
       title: record.title,
-      headerFields: { ...record.headerFields },
+      headerFields: cloneHeaderFields(record.headerFields),
       headings,
     },
     blocks,

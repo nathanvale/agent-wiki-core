@@ -292,4 +292,40 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
       "profile-claims" satisfies NoteSurfaceConformanceCheck,
     ]);
   });
+
+  test("broken copy produces one finding for header-fields-read-back", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectFor({}, (surface) =>
+        forwardSurface(surface, {
+          async publish(
+            prepared: PreparedPublication,
+            run: PublishRun,
+          ): Promise<PublishOutcome> {
+            const outcome = await surface.publish(prepared, run);
+            if (
+              outcome.kind === "written" &&
+              prepared.intentKey.startsWith("conformance-header-")
+            ) {
+              surface.editHeaderField(
+                prepared.recordId,
+                "conformance_note",
+                "corrupted-header-value",
+              );
+              const reread = await surface.read(
+                prepared.recordId,
+                prepared.section,
+              );
+              if (reread.kind === "read") {
+                return { kind: "written", after: reread.note };
+              }
+            }
+            return outcome;
+          },
+        }),
+      ),
+    );
+    expect(findings.map((finding) => finding.check)).toEqual([
+      "header-fields-read-back" satisfies NoteSurfaceConformanceCheck,
+    ]);
+  });
 });
