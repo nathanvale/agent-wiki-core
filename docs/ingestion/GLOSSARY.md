@@ -35,10 +35,9 @@ A channel name means the same in every source that declares it.
 _Avoid_: thread, conversation, folder
 
 **Item kind**:
-A consumer-declared kind of ingested item, with whether its items may carry
-text and how much.
-_Avoid_: type, category; kind (unqualified: a finding has a kind); log kind (a
-weekly log row's)
+A consumer-declared kind of ingested item, with whether its items may carry text
+and how much. Code may say type and kind.
+_Avoid_: category; log kind (a weekly log row's)
 
 **Enabled family**:
 A record family whose records may receive ingested items, because the
@@ -47,23 +46,22 @@ _Avoid_: ingestion family, allowed family; installed family (a family whose
 template is in the wiki)
 
 **Ingestion declarations**:
-A consumer's one statement of its sources and their channels, its item kinds
-and its enabled families.
-_Avoid_: config, catalog, settings, options
+A consumer's one statement of its sources and their channels, its item kinds and
+its enabled families. Code may say config and options.
+_Avoid_: catalog, settings
 
 ### The batch contract
 
 **Batch contract**:
-The one definition of a valid ingestion batch, named by its contract version
-and contract addition. It is closed: a batch with a field the contract does
-not name is refused, never partly read.
-_Avoid_: schema (the note contract is the schema), protocol, format, spec
+The one definition of a valid ingestion batch, named by its contract version and
+contract addition. It is closed: a batch with a field the contract does not name
+is refused, never partly read. Code may say spec.
+_Avoid_: schema (the note contract is the schema), protocol, format
 
 **Contract version**:
 The batch contract's major number, which every batch states. A core refuses a
-batch of a contract version it does not read.
-_Avoid_: schema version; version (unqualified: an item store has a store
-format version)
+batch of a contract version it does not read. Code may say version.
+_Avoid_: schema version
 
 **Contract addition**:
 The count of optional fields that have joined the batch contract within one
@@ -74,9 +72,9 @@ _Avoid_: minor version, extension, extra field; revision (an item's)
 
 **Ingested item**:
 One dated piece of evidence about one item subject, pushed from outside. It
-never becomes a note. Say item once the context is clear.
-_Avoid_: message, event, entry, row; record (a record is a note); import; log
-row (the owner's weekly log has rows)
+never becomes a note. Say item once the context is clear. Code may say entry.
+_Avoid_: message, event, row; record (a record is a note); import; log row (the
+owner's weekly log has rows)
 
 **Item subject**:
 What an ingested item is about: a record ID, when the connector knows whose
@@ -124,9 +122,8 @@ _Avoid_: dry run, preview, trial push; batch check (that needs no wiki)
 
 **Store format version**:
 The version of the item store's own layout, separate from the batch's contract
-version.
-_Avoid_: schema version (the note contract is the schema); version
-(unqualified); migration level
+version. Code may say version.
+_Avoid_: schema version (the note contract is the schema); migration level
 
 **Store upgrade**:
 Moving an item store from an older store format version to a newer one,
@@ -137,9 +134,8 @@ not an upgrade)
 **Store epoch**:
 The number an item store raises at each erasure. Every batch states the store
 epoch it was made under, and a batch from any other epoch is refused, so
-evidence made before an erasure cannot return.
-_Avoid_: generation, erasure count; version (a store has a store format
-version); epoch (unqualified)
+evidence made before an erasure cannot return. Code may say version.
+_Avoid_: generation, erasure count; epoch (unqualified)
 
 **Epoch floor**:
 The highest store epoch an item store has reached, kept apart from the store
@@ -164,9 +160,9 @@ receipt (unqualified)
 
 **Item revision**:
 One stored version of an item. A push that brings an item with changed content
-adds an item revision and never replaces one.
+adds an item revision and never replaces one. Code may say version and update.
 _Avoid_: revision (unqualified: a chapter revision is the relationship
-context's); version (a batch has a contract version), edit, update, copy
+context's); edit, copy
 
 **Current item revision**:
 The item revision that readers use: its latest arrival.

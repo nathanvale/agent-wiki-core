@@ -27,13 +27,13 @@ _Avoid_: profile, dossier, relationship notes
 
 **Chapter**:
 A dated entry in the relationship section that reads one chapter window of
-evidence: one period of the relationship, a calendar month or
-quarter. It holds a summary line and claims, with its provenance fields kept
-in its block entry. An approved chapter is never edited: it changes only
-through a chapter revision, a new approved version made on purpose with a
-reason, and the earlier version is kept.
-_Avoid_: season snapshot, snapshot (a kept original avoids it too), episode
-(a contact episode is a counted contact), review, entry, report
+evidence: one period of the relationship, a calendar month or quarter. It holds
+a summary line and claims, with its provenance fields kept in its block entry.
+An approved chapter is never edited: it changes only through a chapter revision,
+a new approved version made on purpose with a reason, and the earlier version is
+kept. Code may say snapshot and entry.
+_Avoid_: season snapshot, episode (a contact episode is a counted contact),
+review, report
 
 **Draft chapter**:
 The current chapter shown in the note throughout its chapter window, rebuilt
@@ -134,11 +134,10 @@ _Avoid_: statement; finding (a check reports findings); coverage claim (the
 item store's)
 
 **Memo mark**:
-The word a claim opens with to say what it is: Observed, citing source
-locators; Inferred, citing what it rests on; Owner's word, citing a
-reflection; or Pattern.
-_Avoid_: claim label, label (a label word is refused), confidence, tag; claim
-tag (the kernel's mark on a plan)
+The word a claim opens with to say what it is: Observed, citing source locators;
+Inferred, citing what it rests on; Owner's word, citing a reflection; or
+Pattern. Code may say label and tag.
+_Avoid_: claim label, confidence; claim tag (the kernel's mark on a plan)
 
 **Evidence list**:
 The source locators, chapter references, log references and cross-note links
@@ -216,9 +215,8 @@ _Avoid_: book notes, lens summary, takeaways
 **Privacy level**:
 How strictly the notes an archetype describes are kept: normal, high or
 strictest, or the level of the record's other archetypes. Anything drawn from a
-note keeps at least its level until the owner releases it.
-_Avoid_: label (a label word is refused), security label, confidentiality,
-sensitivity
+note keeps at least its level until the owner releases it. Code may say label.
+_Avoid_: security label, confidentiality, sensitivity
 
 ### Facts and the weekly log
 
@@ -249,15 +247,14 @@ _Avoid_: journal (the kernel's), diary, activity log, timeline; log
 
 **Log row**:
 One event in the weekly log, with its week, its log kind, the one record it
-concerns and the privacy level it was written under.
-_Avoid_: entry, event, item (an ingested item is pushed evidence)
+concerns and the privacy level it was written under. Code may say entry.
+_Avoid_: event, item (an ingested item is pushed evidence)
 
 **Log kind**:
 A declared kind of log row, such as plan or repair. Every record shares the
 relationship capability's kinds, an archetype adds its own, and one log kind
-means the same under every archetype.
-_Avoid_: event type, category; kind (unqualified); item kind (an ingested
-item's)
+means the same under every archetype. Code may say kind.
+_Avoid_: event type, category; item kind (an ingested item's)
 
 **Fact-retention check**:
 The check of a draft that every name, date and number in it, or in a
