@@ -83,6 +83,26 @@ export const canonicalSequenceShapes: readonly SequenceShape[] = [
     headerFields: [],
   },
   {
+    id: "s1-command-to-draft",
+    base: [
+      { key: "2027-02 February", appearance: "command", body: "Command v1." },
+    ],
+    puts: [{ key: "2027-02 February", appearance: "draft", body: "Draft v2." }],
+    removeKeys: [],
+    putOrder: "in-place",
+    headerFields: [],
+  },
+  {
+    id: "s1-new-approved-with-keep",
+    base: [{ key: "2027-02 February", appearance: "command", body: "Keep A." }],
+    puts: [
+      { key: "2027-03 March", appearance: "approved", body: "New approved B." },
+    ],
+    removeKeys: [],
+    putOrder: "after-keeps",
+    headerFields: [],
+  },
+  {
     id: "s2-draft-approve-with-sibling-inplace",
     base: [
       { key: "2027-02 February", appearance: "draft", body: "Draft K." },

@@ -6,6 +6,7 @@ import {
   createPendingClassificationHarness,
   pendingTestRecordId,
   pendingTestSection,
+  publicationProfiles,
 } from "./pending-classification-harness.ts";
 import type {
   PendingClassificationHarness,
@@ -49,9 +50,10 @@ function faultsForShape(
   if (publication === "atomic-file") {
     return ["none", "before-write", "after-write"];
   }
-  const faults = ["none", "before-write", "after-block-0"];
-  if (targetLengthOf(shape) >= 2) {
-    faults.push("after-block-1");
+  const faults = ["none", "before-write"];
+  const targetCount = targetLengthOf(shape);
+  for (let index = 0; index < targetCount; index += 1) {
+    faults.push(`after-block-${String(index)}`);
   }
   if (shape.headerFields.length > 0) {
     faults.push("after-header");
@@ -64,11 +66,11 @@ function representativeKeysForShape(shape: SequenceShape): readonly string[] {
   const keys: string[] = [];
   const putKeys = new Set(shape.puts.map((put) => put.key));
   const removed = new Set(shape.removeKeys);
-  const firstPut = shape.puts[0]?.key;
-  if (firstPut !== undefined) keys.push(firstPut);
-  const firstRemoved = shape.removeKeys[0];
-  if (firstRemoved !== undefined && !keys.includes(firstRemoved)) {
-    keys.push(firstRemoved);
+  for (const put of shape.puts) {
+    if (!keys.includes(put.key)) keys.push(put.key);
+  }
+  for (const removedKey of shape.removeKeys) {
+    if (!keys.includes(removedKey)) keys.push(removedKey);
   }
   const firstKept = shape.base.find(
     (block) => !removed.has(block.key) && !putKeys.has(block.key),
@@ -133,12 +135,8 @@ function casesForShape(
 }
 
 export function generateBoundedSequenceCases(): readonly GeneratedSequenceCase[] {
-  const profiles: readonly PublicationProfile[] = [
-    "atomic-file",
-    "recoverable-steps",
-  ];
   const cases: GeneratedSequenceCase[] = [];
-  for (const publication of profiles) {
+  for (const publication of publicationProfiles) {
     for (const shape of canonicalSequenceShapes) {
       cases.push(...casesForShape(publication, shape));
     }

@@ -62,6 +62,7 @@ export function intentKeyFor(
   fields: Readonly<Record<BlockKey, string>>,
   headerFields: readonly HeaderFieldWrite[],
 ): string {
+  const keeps: BlockKey[] = [];
   const puts: {
     readonly key: BlockKey;
     readonly plain: string;
@@ -71,13 +72,17 @@ export function intentKeyFor(
     >["block"]["appearance"];
   }[] = [];
   for (const entry of edit) {
-    if (entry.kind !== "put") continue;
+    if (entry.kind === "keep") {
+      keeps.push(entry.block.key);
+      continue;
+    }
     puts.push({
       key: entry.block.key,
       plain: normalizePlainBlock(entry.block.plain),
       appearance: entry.block.appearance,
     });
   }
+  const sortedKeeps = keeps.toSorted(compareCodeUnits);
   const sortedPuts = puts.toSorted((left, right) =>
     compareCodeUnits(left.key, right.key),
   );
@@ -88,6 +93,7 @@ export function intentKeyFor(
     commandIdentity,
     recordId,
     section,
+    keeps: sortedKeeps,
     puts: sortedPuts,
     fields: sortedFields,
     headerFields: effectiveHeaderWrites(headerFields),

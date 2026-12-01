@@ -23,6 +23,11 @@ import { runSectionWrite } from "./section-write.ts";
 
 export type PublicationProfile = SurfaceProfile["publication"];
 
+export const publicationProfiles: readonly PublicationProfile[] = [
+  "atomic-file",
+  "recoverable-steps",
+];
+
 export const pendingTestRecordId = "person_ada_example";
 export const pendingTestSection = "Fixture blocks";
 

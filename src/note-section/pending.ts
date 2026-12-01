@@ -11,10 +11,15 @@ import type {
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   baseBlocksJsonFor,
+  effectiveHeaderWrites,
+  parseTargetPayload,
   pendingRepairFor,
+  provenanceFieldsFor,
   targetBlocksJsonFor,
 } from "../shared/pending-publication-codec.ts";
 import { settleSectionRead } from "../shared/pending-publication.ts";
+import { sealForPlainBlock } from "../shared/section-seals.ts";
+import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockKey,
   SectionAccess,
@@ -84,9 +89,54 @@ export function preflightPendingRow(
   return null;
 }
 
+function matchesWriteWithAbsentKeeps(
+  storedPending: StoredPendingPublication,
+  write: SectionWrite,
+): boolean {
+  if (storedPending.commandIdentity !== write.commandIdentity) return false;
+  const payload = parseTargetPayload(storedPending.targetBlocksJson);
+  const pendingPuts = payload.blocks.filter((block) => block.kind === "put");
+  const writePuts = write.edit.filter((entry) => entry.kind === "put");
+  if (pendingPuts.length !== writePuts.length) return false;
+  const writePutByKey = new Map(
+    writePuts.map((entry) => [entry.block.key, entry.block]),
+  );
+  for (const put of pendingPuts) {
+    const candidate = writePutByKey.get(put.key);
+    if (candidate === undefined) return false;
+    const normalized = normalizePlainBlock(candidate.plain);
+    if (
+      sealForPlainBlock(normalized) !== put.seal ||
+      provenanceFieldsFor(write.fields, put.key) !== put.fields ||
+      candidate.appearance.kind !== put.appearance.kind
+    ) {
+      return false;
+    }
+  }
+  const pendingHeaders = effectiveHeaderWrites(payload.headerFields);
+  const writeHeaders = effectiveHeaderWrites(write.headerFields);
+  if (JSON.stringify(pendingHeaders) !== JSON.stringify(writeHeaders)) {
+    return false;
+  }
+  const liveKeys = new Set(write.base.note.blocks.map((block) => block.key));
+  const writeKeepKeys = new Set(
+    write.edit
+      .filter((entry) => entry.kind === "keep")
+      .map((entry) => entry.block.key),
+  );
+  for (const block of payload.blocks) {
+    if (block.kind !== "keep") continue;
+    if (!writeKeepKeys.has(block.key) && liveKeys.has(block.key)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function planSettledPending(
   settled: ReturnType<typeof settleSectionRead>,
   storedPending: StoredPendingPublication,
+  write: SectionWrite,
   intentKey: string,
 ):
   | {
@@ -102,7 +152,9 @@ function planSettledPending(
       effectiveEntries: settled.effectiveEntries,
     };
   }
-  const sameIntentKey = settled.pending.intentKey === intentKey;
+  const sameIntentKey =
+    settled.pending.intentKey === intentKey ||
+    matchesWriteWithAbsentKeeps(storedPending, write);
   if (settled.pending.state === "part-written") {
     if (!sameIntentKey || settled.hasHandEditInPending) {
       return {
@@ -201,7 +253,7 @@ export function planPendingSettlement(
     storedPending,
     access.surface.profile.publication,
   );
-  return planSettledPending(settled, storedPending, intentKey);
+  return planSettledPending(settled, storedPending, write, intentKey);
 }
 
 function runSettleAndRecord(

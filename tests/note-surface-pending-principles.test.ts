@@ -9,14 +9,9 @@ import {
   draftBlock,
   pendingTestRecordId,
   pendingTestSection,
+  publicationProfiles,
 } from "./support/pending-classification-harness.ts";
-import type { PublicationProfile } from "./support/pending-classification-harness.ts";
 import { currentUtcDay } from "./support/seal-check.ts";
-
-const profiles: readonly PublicationProfile[] = [
-  "atomic-file",
-  "recoverable-steps",
-];
 
 function expectCommittedKind(
   result: Awaited<
@@ -30,7 +25,7 @@ function expectCommittedKind(
 }
 
 describe("spec X pending classification principles (round 3 reproduced cases)", () => {
-  for (const publication of profiles) {
+  for (const publication of publicationProfiles) {
     test(`[${publication}] P1: 69788c8 row for verbatim draft-to-approved landed is not dropped as never-started`, async () => {
       const today = currentUtcDay();
       const harness = createPendingClassificationHarness(publication);
