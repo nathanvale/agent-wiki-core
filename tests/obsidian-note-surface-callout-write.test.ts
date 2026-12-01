@@ -8,13 +8,16 @@ import {
 } from "bun:test";
 import { readFileSync } from "node:fs";
 import { readSection } from "agent-wiki-core/notes";
-import { normalizePlainBlock } from "../src/note-surface/rules.ts";
 import { setupObsidianFixtureWiki } from "./support/obsidian-note-surface.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 const fixedInstantUtc = "2026-11-30T15:15:00Z";
 
-type BodySample = { readonly name: string; readonly body: string };
+type BodySample = {
+  readonly name: string;
+  readonly body: string;
+  readonly expectOutcome: "written" | "refused";
+};
 type AppearanceSample = {
   readonly name: string;
   readonly key: string;
@@ -31,29 +34,50 @@ type PersonLayoutCase = {
 };
 
 const bodyCorpus: readonly BodySample[] = [
-  { name: "plain-lines", body: "First line.\nSecond line." },
-  { name: "sub-heading", body: "Before sub.\n#### Sub heading\nAfter sub." },
-  { name: "callout-opener-line", body: "[!note] Looks like a callout opener" },
+  {
+    name: "plain-lines",
+    body: "First line.\nSecond line.",
+    expectOutcome: "written",
+  },
+  {
+    name: "sub-heading",
+    body: "Before sub.\n#### Sub heading\nAfter sub.",
+    expectOutcome: "refused",
+  },
+  {
+    name: "callout-opener-line",
+    body: "[!note] Looks like a callout opener",
+    expectOutcome: "refused",
+  },
   {
     name: "inline-code-comment",
     body: "Use `%%` inside inline code and `` `%%` `` too.",
+    expectOutcome: "written",
   },
   {
     name: "fenced-code-closed",
     body: "Before fence.\n```markdown\n> [!note] Inside fence\n#### Heading in fence\n%% comment in fence %%\n```\nAfter fence.",
+    expectOutcome: "written",
   },
   {
     name: "fenced-code-unclosed",
     body: "Before fence.\n```markdown\nunclosed code block",
+    expectOutcome: "refused",
   },
-  { name: "block-quote", body: "> Plain quoted line\n> Second quoted line" },
+  {
+    name: "block-quote",
+    body: "> Plain quoted line\n> Second quoted line",
+    expectOutcome: "written",
+  },
   {
     name: "blank-lines",
     body: "First paragraph.\n\nSecond paragraph.\n\n- List item",
+    expectOutcome: "written",
   },
   {
     name: "trailing-spaces",
     body: "Line with trailing spaces   \n   \nFinal line  ",
+    expectOutcome: "written",
   },
 ];
 
@@ -244,12 +268,14 @@ afterEach(() => {
 async function runCorpusCase(
   appearanceSample: AppearanceSample,
   bodySample: BodySample,
-): Promise<string | null> {
+): Promise<{
+  readonly outcome: "written" | "refused";
+  readonly failure: string | null;
+}> {
   const label = `${appearanceSample.name}/${bodySample.name}`;
   const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki("");
   const beforeBytes = readFileSync(noteFullPath, "utf8");
-  const plain = `${appearanceSample.heading}\n${bodySample.body}`;
-  const expectedPlain = normalizePlainBlock(plain);
+  const expectedPlain = `${appearanceSample.heading}\n${bodySample.body}`;
 
   const putRun = await cli.inProcess([
     "fixture-block",
@@ -261,7 +287,7 @@ async function runCorpusCase(
     "--key",
     appearanceSample.key,
     "--plain",
-    plain,
+    expectedPlain,
     "--appearance",
     appearanceSample.appearance,
     ...(appearanceSample.writtenOn === undefined
@@ -270,13 +296,23 @@ async function runCorpusCase(
     "--fields",
     "counted=1",
   ]);
-  if (putRun.kind !== "envelope") return `${label}: no envelope`;
+  if (putRun.kind !== "envelope") {
+    return { outcome: "refused", failure: `${label}: no envelope` };
+  }
   if (putRun.exitCode !== 0) {
     const message = putRun.envelope.message;
     const unchanged = readFileSync(noteFullPath, "utf8") === beforeBytes;
-    return message.includes(appearanceSample.key) && unchanged
-      ? null
-      : `${label}: bad refusal (${message})`;
+    const okRefusal =
+      bodySample.expectOutcome === "refused" &&
+      message.includes(appearanceSample.key) &&
+      unchanged;
+    return {
+      outcome: "refused",
+      failure: okRefusal ? null : `${label}: unexpected refusal (${message})`,
+    };
+  }
+  if (bodySample.expectOutcome === "refused") {
+    return { outcome: "written", failure: `${label}: expected refusal` };
   }
 
   const readOutcome = await readSection(
@@ -284,7 +320,9 @@ async function runCorpusCase(
     "person_ada_example",
     "Fixture blocks",
   );
-  if (readOutcome.kind !== "read") return `${label}: readSection refused`;
+  if (readOutcome.kind !== "read") {
+    return { outcome: "written", failure: `${label}: readSection refused` };
+  }
   const readBlock = readOutcome.section.note.blocks.find(
     (block) => block.key === appearanceSample.key,
   );
@@ -292,20 +330,24 @@ async function runCorpusCase(
     (finding) => finding.kind === "presentation",
   );
   const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
-  if (checkRun.kind !== "envelope") return `${label}: check no envelope`;
+  if (checkRun.kind !== "envelope") {
+    return { outcome: "written", failure: `${label}: check no envelope` };
+  }
   const badFindings = readFamilyCheckFindings(
     checkRun.envelope.result.data,
   ).filter(
     (item) => item.kind === "presentation" || item.kind === "seal-broken",
   );
-  if (
+  const okWrite =
     readBlock?.plain === expectedPlain &&
     readPres.length === 0 &&
-    badFindings.length === 0
-  ) {
-    return null;
-  }
-  return `${label}: plainMatch=${String(readBlock?.plain === expectedPlain)} readPres=${String(readPres.length)} checkBad=${String(badFindings.length)}`;
+    badFindings.length === 0;
+  return {
+    outcome: "written",
+    failure: okWrite
+      ? null
+      : `${label}: plainMatch=${String(readBlock?.plain === expectedPlain)} readPres=${String(readPres.length)} checkBad=${String(badFindings.length)}`,
+  };
 }
 
 async function runPersonLayoutCase(
@@ -377,17 +419,20 @@ async function runPersonLayoutCase(
 describe("Obsidian callout grammar and write round-trip", () => {
   test("generated command block corpus either refuses up front naming the block or round-trips cleanly with zero presentation and seal findings", async () => {
     const failedCases: string[] = [];
-    let caseCount = 0;
+    let writtenCount = 0;
+    let refusedCount = 0;
 
     for (const appearanceSample of appearanceCorpus) {
       for (const bodySample of bodyCorpus) {
-        caseCount += 1;
-        const failure = await runCorpusCase(appearanceSample, bodySample);
-        if (failure !== null) failedCases.push(failure);
+        const result = await runCorpusCase(appearanceSample, bodySample);
+        if (result.outcome === "written") writtenCount += 1;
+        else refusedCount += 1;
+        if (result.failure !== null) failedCases.push(result.failure);
       }
     }
 
-    expect(caseCount).toBe(99);
+    expect(writtenCount).toBe(66);
+    expect(refusedCount).toBe(33);
     expect(failedCases).toEqual([]);
   });
 

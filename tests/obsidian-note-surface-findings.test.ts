@@ -7,13 +7,13 @@ import {
   test,
 } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
   noteWithRawBody,
   noteWithSection,
+  setupObsidianFixtureWiki,
 } from "./support/obsidian-note-surface.ts";
 import {
   putFixtureBlock,
@@ -34,7 +34,6 @@ afterEach(() => {
 
 describe("spec Z check 4: presentation findings on real Obsidian note files and untouched personal callouts", () => {
   test("reports presentation for each of the four adapter faults and reads a half-wrapped callout as plain: null while checking sibling blocks", async () => {
-    const stateHome = newStateHome();
     const sectionBody = [
       "> [!warning] Watch out",
       ">",
@@ -64,22 +63,7 @@ describe("spec Z check 4: presentation findings on real Obsidian note files and 
       "^v-2025",
     ].join("\n");
 
-    const wiki = ingestionWiki({
-      notes: {
-        [noteRelativePath]: noteWithSection(
-          "person_ada_example",
-          "Fixture blocks",
-          sectionBody,
-        ),
-      },
-    });
-    const noteFullPath = join(wiki, noteRelativePath);
-    const cli = fixtureWiki({
-      environment: { XDG_STATE_HOME: stateHome },
-      ingestion: true,
-      noteSurface: obsidianNoteSurface,
-      commandOwnedSections: ["Fixture blocks"],
-    });
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki(sectionBody);
 
     await putFixtureBlock(cli, wiki, {
       key: "Standing facts",
@@ -279,23 +263,7 @@ describe("spec Z check 4: presentation findings on real Obsidian note files and 
   });
 
   test("reports presentation through family check when an Obsidian info callout display title note differs from its block entry writtenAt or is removed", async () => {
-    const stateHome = newStateHome();
-    const wiki = ingestionWiki({
-      notes: {
-        [noteRelativePath]: noteWithSection(
-          "person_ada_example",
-          "Fixture blocks",
-          "",
-        ),
-      },
-    });
-    const noteFullPath = join(wiki, noteRelativePath);
-    const cli = fixtureWiki({
-      environment: { XDG_STATE_HOME: stateHome },
-      ingestion: true,
-      noteSurface: obsidianNoteSurface,
-      commandOwnedSections: ["Fixture blocks"],
-    });
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki("");
 
     await putFixtureBlock(cli, wiki, {
       key: "Standing facts",
