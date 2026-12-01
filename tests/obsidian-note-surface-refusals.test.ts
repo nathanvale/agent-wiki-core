@@ -378,7 +378,8 @@ describe("P1: broken wiki note between prepare and publish returns unconfirmed w
             kind: "put",
             block: {
               key: "Standing facts",
-              plain: "### Standing facts\n- Must not write when wiki is broken.",
+              plain:
+                "### Standing facts\n- Must not write when wiki is broken.",
               appearance: { kind: "command", writtenOn: "2026-12-01" },
             },
           },
