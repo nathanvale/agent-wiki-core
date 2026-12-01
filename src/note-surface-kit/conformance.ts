@@ -11,6 +11,7 @@ import type {
   NoteSurfaceConformanceFinding,
   NoteSurfaceConformanceSubject,
 } from "./conformance-core.ts";
+import { checkHeaderFieldsReadBack } from "./conformance-header.ts";
 import {
   checkPrepareInvalidEdit,
   checkPreparePrivacyRefused,
@@ -78,6 +79,9 @@ async function checkSingleFaultPointResume(
   );
   if (!opened.ok) return opened.finding;
   const { fixture, base, armFaultPoint } = opened;
+  const resumeHeaderWrites = fixture.headerFieldCheck?.writes ?? [
+    { name: "conformance_resume", value: "resumed" },
+  ];
   const prepared = fixture.surface.prepare({
     base,
     edit: [
@@ -98,10 +102,11 @@ async function checkSingleFaultPointResume(
         },
       },
     ],
-    headerFields: [],
+    headerFields: resumeHeaderWrites,
     privacy: "normal",
     intentKey: `conformance-resume-${faultPoint}`,
-    commandIdentity: "conformance.write",
+    commandIdentity:
+      fixture.headerFieldCheck?.commandIdentity ?? "conformance.write",
   });
   if (prepared.kind !== "ok") {
     return {
@@ -301,6 +306,7 @@ export async function noteSurfaceConformance(
     subject: NoteSurfaceConformanceSubject,
   ) => Promise<NoteSurfaceConformanceFinding | null>)[] = [
     checkPublishReadBack,
+    checkHeaderFieldsReadBack,
     checkKeepPreservesNative,
     checkPreparePrivacyRefused,
     checkPrepareInvalidEdit,

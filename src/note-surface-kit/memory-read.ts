@@ -1,3 +1,4 @@
+import { cloneHeaderFields } from "../note-contract/header-write/rules.ts";
 import {
   blockKeyFromPlainBlock,
   nativeBlockHandle,
@@ -5,6 +6,10 @@ import {
   privacyLevelExceeds,
   surfaceRevision,
 } from "../note-surface/rules.ts";
+import {
+  readArchetypeExtras,
+  readFamilyTable,
+} from "../shared/family-table.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
@@ -27,6 +32,7 @@ import {
 import type {
   HandleBinding,
   MemoryBlockSeed,
+  MemoryNoteSurfaceSeed,
   MemorySectionSeed,
   StoredBlock,
   StoredRecord,
@@ -70,6 +76,57 @@ export function createStoredBlock(
     nativeBytes: blockSeed.nativeBytes ?? normalizedPlain ?? "",
     line: blockSeed.line ?? null,
   };
+}
+
+export function loadHeaderContract(seed: MemoryNoteSurfaceSeed) {
+  const loadedTable =
+    seed.wikiRoot === undefined ? null : readFamilyTable(seed.wikiRoot);
+  const loadedExtras =
+    seed.wikiRoot === undefined ? null : readArchetypeExtras(seed.wikiRoot);
+  return {
+    familyTable: loadedTable?.ok === true ? loadedTable.table : null,
+    archetypeExtras: loadedExtras?.ok === true ? loadedExtras.table : null,
+    unsupportedHeaderKeys:
+      seed.unsupportedHeaderFields === undefined
+        ? undefined
+        : new Set(seed.unsupportedHeaderFields),
+  };
+}
+
+export function createInitialRecords(
+  storeContext: MemoryStoreContext,
+  seeds: MemoryNoteSurfaceSeed["records"],
+): Map<RecordId, StoredRecord> {
+  const records = new Map<RecordId, StoredRecord>();
+  for (const recordSeed of seeds ?? []) {
+    const sections = new Map<SectionHeading, StoredSection>();
+    const seededFindings = recordSeed.sectionFindings ?? {};
+    for (const [heading, sectionSeed] of Object.entries(
+      recordSeed.sections ?? {},
+    )) {
+      sections.set(
+        heading,
+        createStoredSection(
+          storeContext,
+          sectionSeed,
+          seededFindings[heading] ?? [],
+        ),
+      );
+    }
+    records.set(recordSeed.recordId, {
+      recordId: recordSeed.recordId,
+      family: recordSeed.family,
+      location: recordSeed.location ?? {
+        label: `${recordSeed.family}/${recordSeed.recordId}.md`,
+        href: null,
+      },
+      title: recordSeed.title ?? null,
+      headerFields: cloneHeaderFields(recordSeed.headerFields ?? {}),
+      sections,
+      revisionNumber: 1,
+    });
+  }
+  return records;
 }
 
 export function createStoredSection(
@@ -150,7 +207,7 @@ export function buildNoteRead(
     location: record.location,
     context: {
       title: record.title,
-      headerFields: { ...record.headerFields },
+      headerFields: cloneHeaderFields(record.headerFields),
       headings,
     },
     blocks,

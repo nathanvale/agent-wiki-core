@@ -29,7 +29,7 @@ export function headerKeyOrderFor(family: Family): readonly string[] {
   ];
 }
 
-function singleLineText(value: unknown): string | null {
+export function singleLineText(value: unknown): string | null {
   return typeof value === "string" &&
     value.trim() !== "" &&
     !value.includes("\n") &&
@@ -38,7 +38,7 @@ function singleLineText(value: unknown): string | null {
     : null;
 }
 
-function uniqueStringList(value: unknown): readonly string[] | null {
+export function uniqueStringList(value: unknown): readonly string[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const seen = new Set<string>();
   const result: string[] = [];
@@ -171,7 +171,7 @@ function checkListConstraints(
   return findings;
 }
 
-function checkDescriptorValue(
+export function checkDescriptorValue(
   path: string,
   field: FamilyField,
   value: unknown,
@@ -306,8 +306,11 @@ function firstWordOfPath(path: string): string {
   return (stem.split(/[-_\s]+/)[0] ?? "").toLowerCase();
 }
 
-function checkPersonSummaryFirstWord(
-  note: Note,
+export function checkPersonSummaryFirstWord(
+  note: {
+    readonly path: string;
+    readonly headerFields: Readonly<Record<string, unknown>>;
+  },
   family: Family,
 ): HeaderFieldFinding[] {
   if (family.family !== "person") return [];
@@ -330,7 +333,7 @@ function checkPersonSummaryFirstWord(
   return [];
 }
 
-function descriptorMapFor(
+export function descriptorMapFor(
   family: Family,
   declaredExtras: ReadonlyMap<string, FamilyField>,
 ): Map<string, FamilyField> {

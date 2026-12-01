@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
+import {
+  readArchetypeExtras,
+  readFamilyTable,
+} from "../shared/family-table.ts";
 import {
   checkpointPendingPublication,
   commitBlockEntries,
@@ -400,6 +405,29 @@ export function publishSection(
           "Enable ingestion on WikiCoreOptions before writing sealed section blocks.",
       },
     };
+  }
+  if (write.headerFields.length > 0) {
+    const loadedTable = readFamilyTable(context.wikiRoot);
+    if (loadedTable.ok) {
+      const loadedExtras = readArchetypeExtras(context.wikiRoot);
+      const headerPlan = planHeaderFieldWrites({
+        notePath: write.base.note.location.label,
+        baseHeaderFields: write.base.note.context.headerFields,
+        writes: write.headerFields,
+        commandIdentity: write.commandIdentity,
+        table: loadedTable.table,
+        archetypeExtras: loadedExtras.ok ? loadedExtras.table : null,
+      });
+      if (!headerPlan.ok) {
+        return {
+          kind: "refused",
+          fault: {
+            kind: "invalid-edit",
+            repair: headerPlan.refusal.repair,
+          },
+        };
+      }
+    }
   }
   const intentKey = intentKeyFor(
     write.commandIdentity,

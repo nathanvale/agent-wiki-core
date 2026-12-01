@@ -1,3 +1,4 @@
+import { cloneHeaderFields } from "../note-contract/header-write/rules.ts";
 import type {
   NoteRead,
   PublishOutcome,
@@ -6,9 +7,9 @@ import type {
   SectionHeading,
 } from "../note-surface/rules.ts";
 import {
-  applyHeaderFields,
   cloneStoredBlock,
   getOrCreateSection,
+  memoryFaultPoints,
 } from "./memory-helpers.ts";
 import type {
   PreparedPlan,
@@ -48,10 +49,10 @@ function isAtomicAlreadyWritten(
 function parseStepResume(
   resume: string | null,
   intentKey: string,
-): { readonly completedBlocks: number } {
+): { readonly completedBlocks: number; readonly headerWritten: boolean } {
   const parsed = parseJsonObject(resume);
   if (parsed === null || parsed["intentKey"] !== intentKey) {
-    return { completedBlocks: 0 };
+    return { completedBlocks: 0, headerWritten: false };
   }
   const rawCompleted = parsed["completedBlocks"];
   const completedBlocks =
@@ -60,7 +61,8 @@ function parseStepResume(
     rawCompleted >= 0
       ? rawCompleted
       : 0;
-  return { completedBlocks };
+  const headerWritten = parsed["headerWritten"] === true;
+  return { completedBlocks, headerWritten };
 }
 
 export type PublishCallbacks = {
@@ -83,7 +85,7 @@ export async function publishAtomic(
   callbacks: PublishCallbacks,
 ): Promise<PublishOutcome> {
   if (!isAtomicAlreadyWritten(run.resume, plan.intentKey)) {
-    if (fault === "before-write") {
+    if (fault === memoryFaultPoints.beforeWrite) {
       return {
         kind: "unconfirmed",
         repair: "Retry publish to apply the atomic section write.",
@@ -96,12 +98,12 @@ export async function publishAtomic(
     );
     const storedSection = getOrCreateSection(record, plan.section);
     storedSection.blocks = targetBlocks;
-    applyHeaderFields(record.headerFields, plan.headerFields);
+    record.headerFields = cloneHeaderFields(plan.targetHeaderFields);
     record.revisionNumber += 1;
     await run.checkpoint(
       JSON.stringify({ intentKey: plan.intentKey, stage: "written" }),
     );
-    if (fault === "after-write") {
+    if (fault === memoryFaultPoints.afterWrite) {
       return {
         kind: "unconfirmed",
         repair: "Retry publish to confirm the atomic section write.",
@@ -123,6 +125,7 @@ export async function publishRecoverableSteps(
 ): Promise<PublishOutcome> {
   const resumeState = parseStepResume(run.resume, plan.intentKey);
   let completedBlocks = resumeState.completedBlocks;
+  let headerWritten = resumeState.headerWritten;
   const targetBlocks = callbacks.buildTargetBlocks(
     record,
     plan.section,
@@ -130,7 +133,11 @@ export async function publishRecoverableSteps(
   );
   const storedSection = getOrCreateSection(record, plan.section);
 
-  if (fault === "before-write" && completedBlocks === 0) {
+  if (
+    fault === memoryFaultPoints.beforeWrite &&
+    completedBlocks === 0 &&
+    !headerWritten
+  ) {
     return {
       kind: "unconfirmed",
       repair: "Retry publish to start the step-by-step section write.",
@@ -153,9 +160,10 @@ export async function publishRecoverableSteps(
       JSON.stringify({
         intentKey: plan.intentKey,
         completedBlocks,
+        headerWritten,
       }),
     );
-    if (fault === `after-block-${String(index)}`) {
+    if (fault === memoryFaultPoints.afterBlock(index)) {
       return {
         kind: "unconfirmed",
         repair: `Retry publish with saved step state after block ${String(index)}.`,
@@ -163,23 +171,38 @@ export async function publishRecoverableSteps(
     }
   }
 
-  if (targetBlocks.length === 0 && completedBlocks === 0) {
+  if (targetBlocks.length === 0 && completedBlocks === 0 && !headerWritten) {
     storedSection.blocks = [];
     record.revisionNumber += 1;
     await run.checkpoint(
       JSON.stringify({
         intentKey: plan.intentKey,
         completedBlocks: 0,
+        headerWritten,
       }),
     );
   }
 
-  if (plan.headerFields.length > 0) {
-    applyHeaderFields(record.headerFields, plan.headerFields);
+  if (plan.headerFields.length > 0 && !headerWritten) {
+    record.headerFields = cloneHeaderFields(plan.targetHeaderFields);
     record.revisionNumber += 1;
+    headerWritten = true;
+    await run.checkpoint(
+      JSON.stringify({
+        intentKey: plan.intentKey,
+        completedBlocks,
+        headerWritten,
+      }),
+    );
+    if (fault === memoryFaultPoints.afterHeader) {
+      return {
+        kind: "unconfirmed",
+        repair: "Retry publish with saved step state after header write.",
+      };
+    }
   }
 
-  if (fault === "after-write") {
+  if (fault === memoryFaultPoints.afterWrite) {
     return {
       kind: "unconfirmed",
       repair: "Retry publish to confirm the completed section write.",
