@@ -1,6 +1,16 @@
 {
   "hits": [
     {
+      "path": "docs/adr/0011-strictest-notes-live-outside-the-wiki.md",
+      "word": "live",
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
+    },
+    {
+      "path": "examples/obsidian/core-plugins.json",
+      "word": "plugin",
+      "reason": "Obsidian's own file name for its core plugin settings; Obsidian reads it by this name, so it cannot be renamed"
+    },
+    {
       "path": "src/family-table/fields/rules.ts",
       "word": "extra",
       "declaration": "checkExtraFieldDescriptors",
@@ -104,9 +114,8 @@
     },
     {
       "path": "src/shared/item-store/database.ts",
-      "word": "upgrade",
-      "declaration": "StoreUpgradeStep",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
+      "word": "database",
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
     },
     {
       "path": "src/shared/item-store/database.ts",
@@ -124,6 +133,12 @@
       "path": "src/shared/item-store/database.ts",
       "word": "database",
       "declaration": "storeFormatVersionOf.database",
+      "reason": "in the public surface before the template upgrade to 4f7d059"
+    },
+    {
+      "path": "src/shared/item-store/database.ts",
+      "word": "upgrade",
+      "declaration": "StoreUpgradeStep",
       "reason": "in the public surface before the template upgrade to 4f7d059"
     },
     {
@@ -155,6 +170,16 @@
       "word": "live",
       "declaration": "matchLiveBlocksToEntries",
       "reason": "in the public surface before the template upgrade to 4f7d059"
+    },
+    {
+      "path": "tests/ingestion-push-upgrades-and-probes.test.ts",
+      "word": "upgrade",
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
+    },
+    {
+      "path": "tests/note-surface-upgrade-and-compat.test.ts",
+      "word": "upgrade",
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
     }
   ]
 }
