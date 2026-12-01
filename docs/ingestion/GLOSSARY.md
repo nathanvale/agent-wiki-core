@@ -154,9 +154,10 @@ _Avoid_: status (a record's status and tool status are other words), store
 status, stats; report (the state report lists journal cases)
 
 **Push receipt**:
-The item store's one record that a push took effect. It exists exactly when
-the push's items do. An erasure clears its batch fingerprint and counts and
-keeps the receipt.
+The item store's one record that a push took effect. It is written in the same
+transaction as the push's items, so no receipt exists for a push whose items
+were never written. An erasure clears its batch fingerprint and counts and keeps
+the receipt.
 _Avoid_: witness (the kernel's word for a commit or review thread), commit
 marker, load record; journal entry (the kernel's journal is separate);
 receipt (unqualified)

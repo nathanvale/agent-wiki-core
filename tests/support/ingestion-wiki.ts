@@ -1,0 +1,248 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readItemStore } from "../../src/shared/item-store/read.ts";
+import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
+import { fixtureWiki } from "../fixtures/consumer.ts";
+import type { FixtureStateHandle } from "../fixtures/consumer.ts";
+import { familyWikiFixture } from "./family-wiki.ts";
+import { parseJsonRecord } from "./json.ts";
+import { testFolder } from "./test-folder.ts";
+import { commandTimeoutMilliseconds, root } from "./wiki.ts";
+
+export const firstStoreId = "11111111-1111-4111-8111-111111111111";
+export const secondStoreId = "22222222-2222-4222-8222-222222222222";
+
+const defaultTable = {
+  baseTag: "example-wiki",
+  discoveryTags: ["general"],
+  tagLimit: 2,
+  summaryMaxLength: 200,
+  unfiledFolder: "wiki/inbox/",
+  familyFreeFolders: ["wiki/notes/"],
+  families: [
+    {
+      family: "person",
+      folder: "wiki/people/",
+      familyFields: [],
+      headings: [{ name: "Overview", optional: false }],
+    },
+    {
+      family: "research",
+      folder: "wiki/research/",
+      familyFields: [],
+      headings: [{ name: "Overview", optional: false }],
+    },
+    {
+      family: "project",
+      folder: "wiki/projects/",
+      familyFields: [],
+      headings: [{ name: "Overview", optional: false }],
+    },
+  ],
+};
+
+export function personNote(recordId: string, title = "Ada Example"): string {
+  return [
+    "---",
+    "family: person",
+    `title: "${title}"`,
+    'summary: "Fictional person record."',
+    'created: "2026-11-01"',
+    "tags: [example-wiki]",
+    `record_id: "${recordId}"`,
+    "---",
+    "",
+    `# ${title}`,
+    "",
+    "## Overview",
+    "",
+    "Fictional overview.",
+    "",
+  ].join("\n");
+}
+
+export function noteOfFamily(
+  family: string,
+  recordId: string,
+  title = "Sample Record",
+): string {
+  return [
+    "---",
+    `family: ${family}`,
+    `title: "${title}"`,
+    'summary: "Fictional record."',
+    'created: "2026-11-01"',
+    "tags: [example-wiki]",
+    `record_id: "${recordId}"`,
+    "---",
+    "",
+    `# ${title}`,
+    "",
+    "## Overview",
+    "",
+    "Fictional overview.",
+    "",
+  ].join("\n");
+}
+
+export function ingestionWiki(
+  options: {
+    readonly storeId?: string | null;
+    readonly notes?: Readonly<Record<string, string>>;
+    readonly rawIdentity?: string;
+  } = {},
+): string {
+  const wiki = familyWikiFixture({
+    table: defaultTable,
+    templates: {},
+    notes: options.notes ?? {
+      "wiki/people/ada-example.md": personNote("person_ada_example"),
+    },
+  });
+  const identityPath = join(wiki, "item-store-id.json");
+  if (options.rawIdentity !== undefined) {
+    writeFileSync(identityPath, options.rawIdentity);
+  } else if (options.storeId !== null) {
+    writeFileSync(
+      identityPath,
+      JSON.stringify({ version: 1, storeId: options.storeId ?? firstStoreId }),
+    );
+  }
+  return wiki;
+}
+
+export function newStateHome(): string {
+  const folder = testFolder("ingestion-state-");
+  mkdirSync(folder, { recursive: true });
+  return folder;
+}
+
+export function writeBatchFile(batch: unknown, name = "batch.json"): string {
+  const folder = testFolder("ingestion-batch-");
+  const filePath = join(folder, name);
+  writeFileSync(
+    filePath,
+    typeof batch === "string" ? batch : JSON.stringify(batch),
+  );
+  return filePath;
+}
+
+export function pushArguments(wiki: string, batch: unknown): readonly string[] {
+  return [
+    "ingestion-batch",
+    "push",
+    "--wiki",
+    wiki,
+    "--batch",
+    typeof batch === "string" ? batch : writeBatchFile(batch),
+  ];
+}
+
+export function storeFolderIn(stateHome: string): string {
+  return join(stateHome, "fixture-wiki", "item-store");
+}
+
+export function storePathIn(stateHome: string, storeId = firstStoreId): string {
+  return join(storeFolderIn(stateHome), `${storeId}.sqlite`);
+}
+
+export function storeSelectionIn(stateHome: string, storeId = firstStoreId) {
+  return {
+    storeId,
+    folder: storeFolderIn(stateHome),
+    path: storePathIn(stateHome, storeId),
+  } as const;
+}
+
+export function storedIn(
+  stateHome: string,
+  storeId = firstStoreId,
+): ItemStoreContents {
+  const read = readItemStore(storeSelectionIn(stateHome, storeId));
+  if (read.kind !== "ok")
+    throw new Error(`Expected readable item store, got ${read.kind}.`);
+  return read.value;
+}
+
+export function runFixtureInProcess(
+  stateHome: string | null,
+  argv: readonly string[],
+  options: {
+    readonly ingestion?: boolean;
+    readonly stateHandle?: (
+      state: Parameters<
+        NonNullable<Parameters<typeof fixtureWiki>[0]["stateHandle"]>
+      >[0],
+    ) => FixtureStateHandle;
+  } = {},
+) {
+  const environment = stateHome === null ? {} : { XDG_STATE_HOME: stateHome };
+  return fixtureWiki({
+    environment,
+    ingestion: options.ingestion ?? true,
+    ...(options.stateHandle === undefined
+      ? {}
+      : { stateHandle: options.stateHandle }),
+  }).inProcess(argv);
+}
+
+export type ProcessRun = {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+export function runFixtureProcess(
+  stateHome: string | null,
+  argv: readonly string[],
+  options: {
+    readonly ingestion?: boolean;
+    readonly extraEnv?: Readonly<Record<string, string>>;
+  } = {},
+): ProcessRun {
+  const baseEnv: Record<string, string | undefined> = { ...process.env };
+  if (stateHome === null) {
+    delete baseEnv["XDG_STATE_HOME"];
+    delete baseEnv["HOME"];
+  } else {
+    baseEnv["XDG_STATE_HOME"] = stateHome;
+  }
+  const run = Bun.spawnSync(
+    [
+      process.execPath,
+      "run",
+      join(root, "tests/fixtures/consumer-cli.ts"),
+      ...argv,
+    ],
+    {
+      cwd: root,
+      env: {
+        ...baseEnv,
+        FIXTURE_WIKI_INGESTION: options.ingestion === false ? "off" : "on",
+        ...options.extraEnv,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
+  );
+  if (run.exitedDueToTimeout)
+    throw new Error(`Fixture CLI timed out: ${argv.join(" ")}`);
+  return {
+    exitCode: run.exitCode,
+    stdout: run.stdout.toString(),
+    stderr: run.stderr.toString(),
+  };
+}
+
+export function parseProcessEnvelope(run: ProcessRun): Record<string, unknown> {
+  return parseJsonRecord(run.stdout, "fixture CLI stdout");
+}
+
+export function storeExists(
+  stateHome: string,
+  storeId = firstStoreId,
+): boolean {
+  return existsSync(storePathIn(stateHome, storeId));
+}
