@@ -10,6 +10,11 @@ import type { WikiReadAnswer } from "../shared/wiki-command.ts";
 import { readRootedTextOptional } from "../shared/wiki-read.ts";
 import { checkRecords } from "./rules.ts";
 import type { FamilyCheckOptions } from "./rules.ts";
+import { surfaceCheckFindings } from "./surface-check.ts";
+import type { SurfaceCheckOptions } from "./surface-check.ts";
+
+export type FamilyCheckCommandOptions = FamilyCheckOptions &
+  SurfaceCheckOptions;
 
 const archetypeTableFileName = "archetypes.json";
 
@@ -38,31 +43,45 @@ function readArchetypeExtras(
   return { ok: true, table: checked.value };
 }
 
-function answerFamilyCheck(
+async function answerFamilyCheck(
+  cli: string,
   wikiRoot: string,
-  options: FamilyCheckOptions,
+  options: FamilyCheckCommandOptions,
 ): Promise<WikiReadAnswer> {
   const loaded = readFamilyTable(wikiRoot);
   if (!loaded.ok) {
-    return Promise.resolve({
+    return {
       kind: "refused",
       message: `${loaded.path}: ${loaded.detail}`,
-    });
+    };
   }
   const archetypeExtras = readArchetypeExtras(wikiRoot);
   if (!archetypeExtras.ok) {
-    return Promise.resolve({
+    return {
       kind: "refused",
       message: `${archetypeExtras.path}: ${archetypeExtras.detail}`,
-    });
+    };
   }
   const records = readRecords(wikiRoot);
-  const findings = checkRecords(
+  const recordFindings = checkRecords(
     records,
     loaded.table,
     options,
     archetypeExtras.table,
   );
+  const surfaceOutcome = await surfaceCheckFindings(
+    cli,
+    wikiRoot,
+    loaded.table,
+    options,
+  );
+  if (surfaceOutcome.kind === "refused") {
+    return {
+      kind: "refused",
+      message: surfaceOutcome.message,
+    };
+  }
+  const findings = [...recordFindings, ...surfaceOutcome.findings];
   const noteNameNotApplicable = noteNameNotApplicableCount(
     records,
     loaded.table,
@@ -73,19 +92,19 @@ function answerFamilyCheck(
     noteNameNotApplicable === 0
       ? ""
       : ` (note-name not applicable: ${String(noteNameNotApplicable)})`;
-  return Promise.resolve({
+  return {
     message: `Checked ${String(records.length)} ${noteNoun} with ${String(findings.length)} ${findingNoun}${notApplicableSuffix}.`,
     data: {
       notes: records.length,
       findings,
       noteNameNotApplicable,
     },
-  });
+  };
 }
 
 export function familyCheckFor<const Cli extends string>(
   cli: Cli,
-  options: FamilyCheckOptions = {},
+  options: FamilyCheckCommandOptions = {},
 ) {
   const identity: `${Cli}.family.check` = `${cli}.family.check`;
   return wikiReadCommand(
@@ -96,6 +115,6 @@ export function familyCheckFor<const Cli extends string>(
         "Check every record in the wiki against the note contract and its family's heading rule.",
     },
     wikiInput,
-    (wikiRoot) => answerFamilyCheck(wikiRoot, options),
+    (wikiRoot) => answerFamilyCheck(cli, wikiRoot, options),
   );
 }

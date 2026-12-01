@@ -1,0 +1,158 @@
+import { createHash } from "node:crypto";
+import { normalizePlainBlock } from "../note-surface/rules.ts";
+import type {
+  BlockEntry,
+  BlockKey,
+  ObservedBlock,
+  PlainBlock,
+} from "../note-surface/rules.ts";
+import type { StoredBlockEntry } from "./item-store/blocks.ts";
+
+export type MatchedBlockEntry = {
+  readonly block: ObservedBlock;
+  readonly entry: StoredBlockEntry;
+};
+
+export type MatchedSectionEntries = {
+  readonly matched: readonly MatchedBlockEntry[];
+  readonly missing: readonly StoredBlockEntry[];
+  readonly entriesByKey: ReadonlyMap<BlockKey, BlockEntry>;
+};
+
+export function sealForPlainBlock(plain: PlainBlock): string {
+  const normalized = normalizePlainBlock(plain);
+  const digest = createHash("sha256").update(normalized, "utf8").digest("hex");
+  return `v1:sha256:${digest}`;
+}
+
+function toBlockEntry(stored: StoredBlockEntry): BlockEntry {
+  return {
+    seal: stored.seal,
+    fields: stored.fields,
+    writtenAt: stored.writtenAt,
+    route: stored.route,
+    version: stored.version,
+  };
+}
+
+function inForceEntriesFrom(
+  storedEntries: readonly StoredBlockEntry[],
+): readonly StoredBlockEntry[] {
+  const latestByKey = new Map<BlockKey, StoredBlockEntry>();
+  for (const entry of storedEntries) {
+    const existing = latestByKey.get(entry.blockKey);
+    if (existing === undefined || entry.version > existing.version) {
+      latestByKey.set(entry.blockKey, entry);
+    }
+  }
+  return [...latestByKey.values()].filter((entry) => entry.state === "in-note");
+}
+
+function compareNewestEntry(
+  left: StoredBlockEntry,
+  right: StoredBlockEntry,
+): number {
+  if (left.writtenAt !== right.writtenAt) {
+    return left.writtenAt > right.writtenAt ? -1 : 1;
+  }
+  if (left.version !== right.version) {
+    return right.version - left.version;
+  }
+  return left.blockKey < right.blockKey
+    ? -1
+    : left.blockKey > right.blockKey
+      ? 1
+      : 0;
+}
+
+function pickAdapterMatch(
+  candidates: readonly StoredBlockEntry[],
+  blockKey: BlockKey,
+  claimed: ReadonlySet<StoredBlockEntry>,
+): StoredBlockEntry | undefined {
+  const available = candidates.filter((entry) => !claimed.has(entry));
+  if (available.length === 0) return undefined;
+  const exact = available.find((entry) => entry.blockKey === blockKey);
+  if (exact !== undefined) return exact;
+  return available.toSorted(compareNewestEntry)[0];
+}
+
+type EntryLookup = {
+  readonly byAdapterKey: ReadonlyMap<string, readonly StoredBlockEntry[]>;
+  readonly byBlockKey: ReadonlyMap<BlockKey, StoredBlockEntry>;
+};
+
+function indexInForceEntries(
+  inForce: readonly StoredBlockEntry[],
+): EntryLookup {
+  const byAdapterKey = new Map<string, StoredBlockEntry[]>();
+  const byBlockKey = new Map<BlockKey, StoredBlockEntry>();
+  for (const stored of inForce) {
+    byBlockKey.set(stored.blockKey, stored);
+    if (stored.adapterKey !== null) {
+      const list = byAdapterKey.get(stored.adapterKey) ?? [];
+      list.push(stored);
+      byAdapterKey.set(stored.adapterKey, list);
+    }
+  }
+  return { byAdapterKey, byBlockKey };
+}
+
+function matchBlocksByAdapterKey(
+  blocks: readonly ObservedBlock[],
+  byAdapterKey: ReadonlyMap<string, readonly StoredBlockEntry[]>,
+  claimed: Set<StoredBlockEntry>,
+  matchedByBlock: Map<ObservedBlock, StoredBlockEntry>,
+): void {
+  for (const block of blocks) {
+    if (block.adapterKey === null) continue;
+    const candidates = byAdapterKey.get(block.adapterKey);
+    if (candidates === undefined) continue;
+    const matched = pickAdapterMatch(candidates, block.key, claimed);
+    if (matched === undefined) continue;
+    claimed.add(matched);
+    matchedByBlock.set(block, matched);
+  }
+}
+
+function matchBlocksByBlockKey(
+  blocks: readonly ObservedBlock[],
+  byBlockKey: ReadonlyMap<BlockKey, StoredBlockEntry>,
+  claimed: Set<StoredBlockEntry>,
+  matchedByBlock: Map<ObservedBlock, StoredBlockEntry>,
+): void {
+  for (const block of blocks) {
+    if (matchedByBlock.has(block)) continue;
+    const matched = byBlockKey.get(block.key);
+    if (matched === undefined || claimed.has(matched)) continue;
+    claimed.add(matched);
+    matchedByBlock.set(block, matched);
+  }
+}
+
+export function matchLiveBlocksToEntries(
+  blocks: readonly ObservedBlock[],
+  storedEntries: readonly StoredBlockEntry[],
+): MatchedSectionEntries {
+  const inForce = inForceEntriesFrom(storedEntries);
+  const lookup = indexInForceEntries(inForce);
+  const claimed = new Set<StoredBlockEntry>();
+  const matchedByBlock = new Map<ObservedBlock, StoredBlockEntry>();
+
+  matchBlocksByAdapterKey(blocks, lookup.byAdapterKey, claimed, matchedByBlock);
+  matchBlocksByBlockKey(blocks, lookup.byBlockKey, claimed, matchedByBlock);
+
+  const matched: MatchedBlockEntry[] = [];
+  const entriesByKey = new Map<BlockKey, BlockEntry>();
+  for (const block of blocks) {
+    const entry = matchedByBlock.get(block);
+    if (entry === undefined) continue;
+    matched.push({ block, entry });
+    if (!entriesByKey.has(block.key)) {
+      entriesByKey.set(block.key, toBlockEntry(entry));
+    }
+  }
+  const missing = inForce.filter((entry) => !claimed.has(entry));
+
+  return { matched, missing, entriesByKey };
+}

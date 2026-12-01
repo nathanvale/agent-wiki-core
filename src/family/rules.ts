@@ -24,6 +24,8 @@ export type Check =
   | "base-fields"
   | "heading-rule"
   | "note-name"
+  | "seal"
+  | "surface"
   | "variant"
   | "wiki-rule";
 

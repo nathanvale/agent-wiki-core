@@ -1,26 +1,24 @@
-import { createHash } from "node:crypto";
 import {
   checkpointPendingPublication,
   commitBlockEntries,
   readSectionStoreState,
   recordPendingPublication,
 } from "../shared/item-store/blocks.ts";
-import type {
-  BlockEntryWrite,
-  StoredBlockEntry,
-} from "../shared/item-store/blocks.ts";
+import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
+import {
+  matchLiveBlocksToEntries,
+  sealForPlainBlock,
+} from "../shared/section-seals.ts";
 import {
   normalizePlainBlock,
   titleNoteForAppearance,
 } from "../note-surface/rules.ts";
 import type {
-  BlockEntry,
   BlockKey,
   HeaderFieldWrite,
   ObservedBlock,
-  PlainBlock,
   PublishOutcome,
   PublishSectionOutcome,
   ReadOptions,
@@ -36,12 +34,6 @@ import type {
 import { resolveSectionStore, sectionContextOf } from "./access.ts";
 
 const maxSingleLineBytes = 65_536;
-
-function sealForPlainBlock(plain: PlainBlock): string {
-  const normalized = normalizePlainBlock(plain);
-  const digest = createHash("sha256").update(normalized, "utf8").digest("hex");
-  return `v1:sha256:${digest}`;
-}
 
 function routeFromCommandIdentity(commandIdentity: string): string {
   const parts = commandIdentity.split(".");
@@ -97,65 +89,6 @@ export function intentKeyFor(
   return `v1:sha256:${digest}`;
 }
 
-function toBlockEntry(stored: StoredBlockEntry): BlockEntry {
-  return {
-    seal: stored.seal,
-    fields: stored.fields,
-    writtenAt: stored.writtenAt,
-    route: stored.route,
-    version: stored.version,
-  };
-}
-
-function inForceEntriesFrom(
-  storedEntries: readonly StoredBlockEntry[],
-): readonly StoredBlockEntry[] {
-  const latestByKey = new Map<BlockKey, StoredBlockEntry>();
-  for (const entry of storedEntries) {
-    const existing = latestByKey.get(entry.blockKey);
-    if (existing === undefined || entry.version > existing.version) {
-      latestByKey.set(entry.blockKey, entry);
-    }
-  }
-  return [...latestByKey.values()].filter((entry) => entry.state === "in-note");
-}
-
-function joinLiveEntries(
-  blocks: readonly ObservedBlock[],
-  storedEntries: readonly StoredBlockEntry[],
-): ReadonlyMap<BlockKey, BlockEntry> {
-  const inForce = inForceEntriesFrom(storedEntries);
-  const byAdapterKey = new Map<string, StoredBlockEntry>();
-  const byBlockKey = new Map<BlockKey, StoredBlockEntry>();
-  for (const stored of inForce) {
-    byBlockKey.set(stored.blockKey, stored);
-    if (stored.adapterKey !== null) {
-      byAdapterKey.set(stored.adapterKey, stored);
-    }
-  }
-  const claimed = new Set<StoredBlockEntry>();
-  const matchedBlocks = new Set<ObservedBlock>();
-  const joined = new Map<BlockKey, BlockEntry>();
-  for (const block of blocks) {
-    if (block.adapterKey === null) continue;
-    const matched = byAdapterKey.get(block.adapterKey);
-    if (matched !== undefined && !claimed.has(matched)) {
-      claimed.add(matched);
-      matchedBlocks.add(block);
-      joined.set(block.key, toBlockEntry(matched));
-    }
-  }
-  for (const block of blocks) {
-    if (matchedBlocks.has(block)) continue;
-    const matched = byBlockKey.get(block.key);
-    if (matched !== undefined && !claimed.has(matched)) {
-      claimed.add(matched);
-      joined.set(block.key, toBlockEntry(matched));
-    }
-  }
-  return joined;
-}
-
 export async function readSection(
   access: SectionAccess,
   recordId: RecordId,
@@ -208,7 +141,8 @@ export async function readSection(
     kind: "read",
     section: {
       note: noteOutcome.note,
-      entries: joinLiveEntries(noteOutcome.note.blocks, storedEntries),
+      entries: matchLiveBlocksToEntries(noteOutcome.note.blocks, storedEntries)
+        .entriesByKey,
       leftNote: [],
       pending: null,
     },
