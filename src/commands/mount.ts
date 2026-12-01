@@ -4,12 +4,21 @@ import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
 import { familyRenderFor } from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
+import { ingestionCauses } from "../ingestion/causes.ts";
+import { assertIngestionOption } from "../ingestion/option.ts";
+import type { IngestionOption } from "../ingestion/option.ts";
+import { ingestionBatchPushFor } from "../ingestion/push.ts";
+import { stateReportFor } from "../ingestion/state-report.ts";
+import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
 
-export type WikiCoreOptions = NoteCheckOptions & FamilyCheckOptions;
+export type WikiCoreOptions = NoteCheckOptions &
+  FamilyCheckOptions & {
+    readonly ingestion?: IngestionOption;
+  };
 
-export function wikiCoreFor<const Cli extends string>(
+function baseCommandsFor<const Cli extends string>(
   cli: Cli,
   options: WikiCoreOptions,
 ) {
@@ -23,14 +32,59 @@ export function wikiCoreFor<const Cli extends string>(
   ] as const;
 }
 
+function ingestionCommandsFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions,
+  ingestion: IngestionOption,
+) {
+  assertIngestionOption(cli, ingestion);
+  return [
+    ingestionBatchPushFor(cli, {
+      environment: options.environment,
+      ingestion,
+    }),
+    stateReportFor(cli, ingestion, options.environment),
+  ] as const;
+}
+
+type BaseCommands<Cli extends string> = ReturnType<typeof baseCommandsFor<Cli>>;
+type IngestionCommands<Cli extends string> = ReturnType<
+  typeof ingestionCommandsFor<Cli>
+>;
+
+export function wikiCoreFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions & { readonly ingestion: IngestionOption },
+): readonly [...BaseCommands<Cli>, ...IngestionCommands<Cli>];
+export function wikiCoreFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions & { readonly ingestion?: undefined },
+): BaseCommands<Cli>;
+export function wikiCoreFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions,
+) {
+  const base = baseCommandsFor(cli, options);
+  if (options.ingestion === undefined) return base;
+  return [
+    ...base,
+    ...ingestionCommandsFor(cli, options, options.ingestion),
+  ] as const;
+}
+
 export type {
   CrossRecordRules,
   NoteRules,
   WikiRuleFinding,
 } from "../family/rules.ts";
+export type { IngestionOption } from "../ingestion/option.ts";
 
-export { notesCauses as wikiCoreCauses } from "../note/causes.ts";
+export const wikiCoreCauses = { ...notesCauses, ...ingestionCauses } as const;
 export { programPath, usePathParser } from "../shared/program-path.ts";
+export {
+  stateReportIdentity,
+  wikiStateFolders,
+} from "../shared/state-folders.ts";
 export {
   noInput,
   preconditionUnmet,

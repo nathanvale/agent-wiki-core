@@ -13,6 +13,8 @@
   "entry": [
     "tests/cli.test.ts",
     "tests/fixtures/consumer-cli.ts",
+    "tests/fixtures/crash-consumer-cli.ts",
+    "tests/fixtures/item-store-writer-cli.ts",
     "examples/agent-guard/claude-pre-tool-use.ts",
     "examples/agent-guard/pre-commit.ts"
   ],

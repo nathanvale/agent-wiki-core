@@ -11,6 +11,11 @@ here is fictional.
 - `declarations.json` is an example set of ingestion declarations: the
   sources, their channels, the item kinds and the enabled families that the
   fixtures use.
+- `item-store-id.json` is an example store identity file. Place your own copy
+  beside `family-table.json` with a freshly generated lower-case UUID version 4
+  in `storeId`. Never overwrite an existing `item-store-id.json`: keeping the
+  same ID lets a moved or re-cloned wiki find its item store again, while a new
+  ID starts a separate store.
 - `valid/` holds batches that pass the JSON Schema and `checkBatch` under the
   example declarations.
 - `invalid/` holds batches that both refuse for a structural reason.
@@ -38,3 +43,61 @@ reads, so a connector can tell an older core from a wrong batch.
 Write an opaque number of 8 to 15 digits, such as a row number or a Unix time,
 with a leading letter (`r1700000000`). A bare run of that many digits in an
 item ID, a locator or a record ID is read as a phone number and refused.
+
+## Enabling ingestion in a consumer CLI
+
+Enable the ingestion capability by passing `ingestion` to `wikiCoreFor` and
+selecting `"state"` in `installedAddons`:
+
+```ts
+import { commonCauses, contractFor } from "agent-cli-kernel";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import {
+  stateReportIdentity,
+  wikiCoreCauses,
+  wikiCoreFor,
+  wikiStateFolders,
+} from "agent-wiki-core/commands";
+import declarations from "./declarations.json";
+
+const cli = "example-wiki";
+const folders = wikiStateFolders(cli, process.env);
+const state = stateAddon({
+  root: folders.state,
+  report: stateReportIdentity(cli),
+});
+
+const contract = contractFor({
+  cli,
+  commands: [
+    ...wikiCoreFor(cli, {
+      repoRoot,
+      environment: process.env,
+      ingestion: { ...declarations, state },
+    }),
+  ],
+  causes: { ...commonCauses, ...wikiCoreCauses },
+  state: state.descriptor,
+  installedAddons: ["programs", "diagnostics", "state"],
+});
+```
+
+Store upgrades run automatically inside the first push after a core pin move.
+An upgrade is one-way: an older core pin refuses a store with a newer store
+format version.
+
+## Connector rules
+
+Follow these rules in every connector that pushes batches:
+
+- Fix `window.through` when reading starts, before querying the source.
+- Take the resume point from the store's latest push reply (`coveredTo`), never
+  from the connector's own record of what it sent.
+- Start each push a few days before `coveredTo` and rely on the item store to
+  drop unchanged repeats.
+- Keep a batch until its own push exits 0; re-send it after a crash or an
+  unknown outcome, and discard it once the push exits 0.
+- Never drop an unsent batch because a later reply's `coveredTo` is past its
+  `through`.
+- Refill from the source any coverage gap a reply lists; this is also how a
+  push lost to power failure comes back.
