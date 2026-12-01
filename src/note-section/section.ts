@@ -4,14 +4,12 @@ import {
   readSectionStoreState,
   recordPendingPublication,
 } from "../shared/item-store/blocks.ts";
-import type {
-  BlockEntryWrite,
-  LeftNoteBlock,
-} from "../shared/item-store/blocks.ts";
+import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   matchLiveBlocksToEntries,
+  resolveSectionCommit,
   sealForPlainBlock,
 } from "../shared/section-seals.ts";
 import {
@@ -21,7 +19,6 @@ import {
 import type {
   BlockKey,
   HeaderFieldWrite,
-  NativeBlockHandle,
   ObservedBlock,
   PublishOutcome,
   PublishSectionOutcome,
@@ -252,42 +249,6 @@ function buildEntryWrites(
   return puts;
 }
 
-function keptKeysFor(write: SectionWrite): readonly BlockKey[] {
-  const keptKeys: BlockKey[] = [];
-  for (const entry of write.edit) {
-    if (entry.kind === "keep") {
-      keptKeys.push(entry.block.key);
-    }
-  }
-  return keptKeys;
-}
-
-function buildLeftNoteBlocks(write: SectionWrite): readonly LeftNoteBlock[] {
-  const keptHandles = new Set<NativeBlockHandle>();
-  const keptKeys = new Set<BlockKey>();
-  const putKeys = new Set<BlockKey>();
-  for (const entry of write.edit) {
-    if (entry.kind === "keep") {
-      keptHandles.add(entry.block.handle);
-      keptKeys.add(entry.block.key);
-    } else {
-      putKeys.add(entry.block.key);
-    }
-  }
-  const leftNote: LeftNoteBlock[] = [];
-  for (const block of write.base.note.blocks) {
-    if (
-      keptHandles.has(block.handle) ||
-      keptKeys.has(block.key) ||
-      putKeys.has(block.key)
-    ) {
-      continue;
-    }
-    leftNote.push({ blockKey: block.key, adapterKey: block.adapterKey });
-  }
-  return leftNote;
-}
-
 async function runSectionCommit(
   access: SectionAccess,
   selection: ItemStoreSelection,
@@ -341,8 +302,9 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt: new Date().toISOString(),
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
-    keptKeys: keptKeysFor(write),
-    leftNote: buildLeftNoteBlocks(write),
+    resolveLeftNoteKeys: (storedEntries) =>
+      resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
+        .leftNoteEntryKeys,
   });
   return publishOutcome;
 }

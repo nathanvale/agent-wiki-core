@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readSection } from "agent-wiki-core/notes";
+import type { MemoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -9,189 +10,444 @@ import {
 } from "./support/ingestion-wiki.ts";
 import {
   currentUtcDay,
-  independentSha256Seal,
   putFixtureBlock,
   readFamilyCheckFindings,
   surfaceForSinglePerson,
 } from "./support/seal-check.ts";
 
-describe("spec X check 6: adapter key exclusivity across block versions", () => {
-  test.each([
-    {
-      label: "step 3 command, step 4 put retitled key",
-      step3Appearance: "command" as const,
-      step4Action: "put" as const,
-    },
-    {
-      label: "step 3 approved, step 4 put retitled key",
-      step3Appearance: "approved" as const,
-      step4Action: "put" as const,
-    },
-    {
-      label: "step 3 command, step 4 leave out retitled key",
-      step3Appearance: "command" as const,
-      step4Action: "omit" as const,
-    },
-    {
-      label: "step 3 approved, step 4 leave out retitled key",
-      step3Appearance: "approved" as const,
-      step4Action: "omit" as const,
-    },
-  ])(
-    "stale adapter key on an earlier approved version never displaces a live block ($label)",
-    async ({ step3Appearance, step4Action }) => {
-      const stateHome = newStateHome();
-      const wiki = ingestionWiki();
-      const surface = surfaceForSinglePerson(true);
-      const cli = fixtureWiki({
-        environment: { XDG_STATE_HOME: stateHome },
-        ingestion: true,
-        noteSurface: () => surface,
-        commandOwnedSections: ["Fixture blocks"],
-      });
-      const today = currentUtcDay();
+type Appearance = "command" | "approved";
 
-      const approvedV1 =
-        "### 2027-03 March · Original chapter\nApproved text from version one.";
-      await putFixtureBlock(cli, wiki, {
-        key: "2027-03 March",
-        plain: approvedV1,
-        appearance: "approved",
-        fields: "counted=1",
-      });
+type PathStep =
+  | {
+      readonly kind: "put";
+      readonly key: string;
+      readonly plain: string;
+      readonly appearance: Appearance;
+      readonly fields: string;
+      readonly omit?: readonly string[];
+    }
+  | {
+      readonly kind: "retitle";
+      readonly fromKey: string;
+      readonly toKey: string;
+      readonly plain: string;
+    }
+  | {
+      readonly kind: "swap";
+      readonly firstKey: string;
+      readonly secondKey: string;
+      readonly firstNewPlain: string;
+      readonly secondNewPlain: string;
+    }
+  | { readonly kind: "add-hand"; readonly key: string; readonly plain: string }
+  | { readonly kind: "delete"; readonly key: string };
 
-      surface.editBlock(
-        "person_ada_example",
-        "Fixture blocks",
-        "2027-03 March",
-        {
-          key: "2027-04 April",
-          plain: "### 2027-04 April\nRetitled by hand.",
-        },
-      );
+type InvariantScenario = {
+  readonly label: string;
+  readonly steps: readonly PathStep[];
+  readonly finalFindingKinds: readonly string[];
+  readonly finalLeftNoteKeys: readonly string[];
+};
 
-      const marchV2Plain =
-        step3Appearance === "approved"
-          ? "### 2027-03 March · Second chapter\nApproved text from version two."
-          : "### 2027-03 March\nCommand block version two.";
-      await putFixtureBlock(cli, wiki, {
-        key: "2027-03 March",
-        plain: marchV2Plain,
-        appearance: step3Appearance,
-        ...(step3Appearance === "command" ? { writtenOn: today } : {}),
-        fields: "counted=2",
-      });
+const recordId = "person_ada_example";
+const sectionHeading = "Fixture blocks";
+const march = "2027-03 March";
+const april = "2027-04 April";
+const may = "2027-05 May";
 
-      if (step4Action === "put") {
-        await putFixtureBlock(cli, wiki, {
-          key: "2027-04 April",
-          plain: "### 2027-04 April\nUpdated April block.",
-          appearance: "command",
-          writtenOn: today,
-          fields: "counted=3",
-        });
-      } else {
-        await putFixtureBlock(cli, wiki, {
-          key: "2027-05 May",
-          plain: "### 2027-05 May\nNew May block.",
-          appearance: "command",
-          writtenOn: today,
-          fields: "counted=3",
-          omit: ["2027-04 April"],
-        });
+const putStep = (
+  key: string,
+  plain: string,
+  appearance: Appearance,
+  fields: string,
+  omit?: readonly string[],
+): PathStep => ({
+  kind: "put",
+  key,
+  plain,
+  appearance,
+  fields,
+  ...(omit === undefined ? {} : { omit }),
+});
+
+const retitleStep = (
+  fromKey: string,
+  toKey: string,
+  plain: string,
+): PathStep => ({ kind: "retitle", fromKey, toKey, plain });
+
+function path1Scenario(appearance: Appearance): InvariantScenario {
+  return {
+    label: `path 1 (${appearance}): retitle plus hand block then omit hand block keeps retitled entry`,
+    steps: [
+      putStep(march, `### ${march}\nOriginal March.`, appearance, "counted=1"),
+      retitleStep(march, april, `### ${april}\nOriginal March.`),
+      { kind: "add-hand", key: march, plain: `### ${march}\nHand March.` },
+      putStep(may, `### ${may}\nNew May.`, "command", "counted=2", [march]),
+    ],
+    finalFindingKinds: ["seal-broken"],
+    finalLeftNoteKeys: [],
+  };
+}
+
+function path2Scenario(appearance: Appearance): InvariantScenario {
+  return {
+    label: `path 2 (${appearance}): swap headings, put April, delete March, omit April`,
+    steps: [
+      putStep(march, `### ${march}\nOriginal March.`, appearance, "counted=1"),
+      putStep(april, `### ${april}\nOriginal April.`, appearance, "counted=2"),
+      {
+        kind: "swap",
+        firstKey: march,
+        secondKey: april,
+        firstNewPlain: `### ${april}\nOriginal March.`,
+        secondNewPlain: `### ${march}\nOriginal April.`,
+      },
+      putStep(april, `### ${april}\nUpdated April.`, appearance, "counted=3"),
+      { kind: "delete", key: march },
+      putStep(may, `### ${may}\nNew May.`, "command", "counted=4", [april]),
+    ],
+    finalFindingKinds: [],
+    finalLeftNoteKeys: appearance === "approved" ? [march, april] : [],
+  };
+}
+
+function path3Scenario(appearance: Appearance): InvariantScenario {
+  return {
+    label: `path 3 (${appearance}): retitle April to duplicate key March then put March`,
+    steps: [
+      putStep(march, `### ${march}\nOriginal March.`, "command", "counted=1"),
+      putStep(april, `### ${april}\nOriginal April.`, appearance, "counted=2"),
+      retitleStep(april, march, `### ${march}\nRetitled April.`),
+      putStep(march, `### ${march}\nUpdated March.`, "command", "counted=3"),
+    ],
+    finalFindingKinds: [],
+    finalLeftNoteKeys: appearance === "approved" ? [april] : [],
+  };
+}
+
+function round1Scenario(
+  step3Appearance: Appearance,
+  step4Action: "put" | "omit",
+): InvariantScenario {
+  const step3Plain =
+    step3Appearance === "approved"
+      ? `### ${march} · Second chapter\nApproved text v2.`
+      : `### ${march}\nCommand block v2.`;
+  const step4 =
+    step4Action === "put"
+      ? putStep(april, `### ${april}\nUpdated April.`, "command", "counted=3")
+      : putStep(may, `### ${may}\nNew May.`, "command", "counted=3", [april]);
+  return {
+    label: `round 1 (${step3Appearance}, ${step4Action}): stale adapter key on v1 never displaces v2`,
+    steps: [
+      putStep(
+        march,
+        `### ${march} · Original chapter\nApproved text v1.`,
+        "approved",
+        "counted=1",
+      ),
+      retitleStep(march, april, `### ${april}\nRetitled by hand.`),
+      putStep(march, step3Plain, step3Appearance, "counted=2"),
+      step4,
+    ],
+    finalFindingKinds: [],
+    finalLeftNoteKeys: [],
+  };
+}
+
+const pr173Scenario: InvariantScenario = {
+  label: "PR 173: delete approved, recreate command, retitle and put new key",
+  steps: [
+    putStep(
+      march,
+      `### ${march} · Original chapter\nApproved text preserved.`,
+      "approved",
+      "counted=1",
+    ),
+    { kind: "delete", key: march },
+    putStep(march, `### ${march}\nRecreated command.`, "command", "counted=2"),
+    retitleStep(march, april, `### ${april}\nRecreated command.`),
+    putStep(april, `### ${april}\nUpdated April.`, "command", "counted=3"),
+  ],
+  finalFindingKinds: [],
+  finalLeftNoteKeys: [march],
+};
+
+const scenarios: readonly InvariantScenario[] = [
+  path1Scenario("command"),
+  path1Scenario("approved"),
+  path2Scenario("command"),
+  path2Scenario("approved"),
+  path3Scenario("command"),
+  path3Scenario("approved"),
+  round1Scenario("command", "put"),
+  round1Scenario("approved", "put"),
+  round1Scenario("command", "omit"),
+  round1Scenario("approved", "omit"),
+  pr173Scenario,
+];
+
+function pendingApprovedTextsFrom(
+  pendingPublications: readonly { readonly targetBlocksJson: string }[],
+): readonly string[] {
+  const texts: string[] = [];
+  for (const row of pendingPublications) {
+    const parsed: unknown = JSON.parse(row.targetBlocksJson);
+    if (!Array.isArray(parsed)) continue;
+    for (const item of parsed) {
+      if (typeof item !== "object" || item === null) continue;
+      const plainText: unknown = Reflect.get(item, "plainText");
+      if (typeof plainText === "string") {
+        texts.push(plainText);
       }
+    }
+  }
+  return texts;
+}
 
-      const store = readItemStore(storeSelectionIn(stateHome));
-      expect(store.kind).toBe("ok");
-      if (store.kind !== "ok") return;
-
-      const assignedAdapterKeys = store.value.blockEntries
-        .map((entry) => entry.adapterKey)
-        .filter((key) => key !== null);
-      expect(new Set(assignedAdapterKeys).size).toBe(
-        assignedAdapterKeys.length,
-      );
-
-      const surfaceRead = await surface.read(
-        "person_ada_example",
-        "Fixture blocks",
-      );
-      expect(surfaceRead.kind).toBe("read");
-      if (surfaceRead.kind !== "read") return;
-      const liveMarchBlock = surfaceRead.note.blocks.find(
-        (block) => block.key === "2027-03 March",
-      );
-      expect(liveMarchBlock?.adapterKey).not.toBeNull();
-
-      const marchEntries = store.value.blockEntries.filter(
-        (entry) => entry.blockKey === "2027-03 March",
-      );
-      expect(marchEntries).toHaveLength(2);
-      expect(marchEntries[0]).toMatchObject({
-        blockKey: "2027-03 March",
-        version: 1,
-        adapterKey: null,
-        plainText: approvedV1,
-      });
-      expect(marchEntries[1]).toMatchObject({
-        blockKey: "2027-03 March",
-        version: 2,
-        seal: independentSha256Seal(marchV2Plain),
-        state: "in-note",
-        adapterKey: liveMarchBlock?.adapterKey ?? null,
-        plainText: step3Appearance === "approved" ? marchV2Plain : null,
-      });
-
-      const read = await readSection(
-        cli.sectionAccessFor(wiki),
-        "person_ada_example",
-        "Fixture blocks",
-      );
-      expect(read.kind).toBe("read");
-      if (read.kind !== "read") return;
-      expect(read.section.entries.get("2027-03 March")).toMatchObject({
-        seal: independentSha256Seal(marchV2Plain),
-        fields: "counted=2",
-        version: 2,
-      });
-      expect(read.section.leftNote).toEqual([]);
-
-      const cleanCheck = await cli.inProcess([
-        "family",
-        "check",
-        "--wiki",
-        wiki,
-      ]);
-      expect(cleanCheck.kind).toBe("envelope");
-      if (cleanCheck.kind !== "envelope") return;
-      expect(cleanCheck.exitCode).toBe(0);
-      expect(readFamilyCheckFindings(cleanCheck.envelope.result.data)).toEqual(
-        [],
-      );
-
-      surface.editBlock(
-        "person_ada_example",
-        "Fixture blocks",
-        "2027-03 March",
-        {
-          plain: `${marchV2Plain}\nTampered by hand.`,
-        },
-      );
-      const tamperedCheck = await cli.inProcess([
-        "family",
-        "check",
-        "--wiki",
-        wiki,
-      ]);
-      expect(tamperedCheck.kind).toBe("envelope");
-      if (tamperedCheck.kind !== "envelope") return;
-      expect(tamperedCheck.exitCode).toBe(0);
-      const findings = readFamilyCheckFindings(
-        tamperedCheck.envelope.result.data,
-      );
-      expect(findings).toHaveLength(1);
-      expect(findings[0]?.check).toBe("seal");
-      expect(findings[0]?.kind).toBe("seal-broken");
-    },
+async function syncActiveAdapterKeysAfterPut(
+  surface: MemoryNoteSurface,
+  key: string,
+  activeAdapterKeyByEntryKey: Map<string, string>,
+): Promise<void> {
+  const readAfter = await surface.read(recordId, sectionHeading);
+  expect(readAfter.kind).toBe("read");
+  if (readAfter.kind !== "read") return;
+  const putBlock = readAfter.note.blocks.find((block) => block.key === key);
+  expect(putBlock?.adapterKey).not.toBeNull();
+  if (putBlock?.adapterKey !== null && putBlock?.adapterKey !== undefined) {
+    for (const [entryKey, adapterKey] of [
+      ...activeAdapterKeyByEntryKey.entries(),
+    ]) {
+      if (adapterKey === putBlock.adapterKey && entryKey !== key) {
+        activeAdapterKeyByEntryKey.delete(entryKey);
+      }
+    }
+    activeAdapterKeyByEntryKey.set(key, putBlock.adapterKey);
+  }
+  const liveAdapterKeys = new Set(
+    readAfter.note.blocks.flatMap((block) =>
+      block.adapterKey === null ? [] : [block.adapterKey],
+    ),
   );
+  for (const [entryKey, adapterKey] of [
+    ...activeAdapterKeyByEntryKey.entries(),
+  ]) {
+    if (!liveAdapterKeys.has(adapterKey)) {
+      activeAdapterKeyByEntryKey.delete(entryKey);
+    }
+  }
+}
+
+async function applyStep(
+  step: PathStep,
+  surface: MemoryNoteSurface,
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  today: string,
+  activeAdapterKeyByEntryKey: Map<string, string>,
+  seenApprovedTexts: Set<string>,
+): Promise<void> {
+  if (step.kind === "put") {
+    await putFixtureBlock(cli, wiki, {
+      key: step.key,
+      plain: step.plain,
+      appearance: step.appearance,
+      ...(step.appearance === "command" ? { writtenOn: today } : {}),
+      fields: step.fields,
+      ...(step.omit === undefined ? {} : { omit: step.omit }),
+    });
+    if (step.appearance === "approved") {
+      seenApprovedTexts.add(step.plain);
+    }
+    await syncActiveAdapterKeysAfterPut(
+      surface,
+      step.key,
+      activeAdapterKeyByEntryKey,
+    );
+    return;
+  }
+  if (step.kind === "retitle") {
+    surface.editBlock(recordId, sectionHeading, step.fromKey, {
+      key: step.toKey,
+      plain: step.plain,
+    });
+    return;
+  }
+  if (step.kind === "swap") {
+    const tempKey = "__swap_temp__";
+    surface.editBlock(recordId, sectionHeading, step.firstKey, {
+      key: tempKey,
+      plain: step.firstNewPlain,
+    });
+    surface.editBlock(recordId, sectionHeading, step.secondKey, {
+      key: step.firstKey,
+      plain: step.secondNewPlain,
+    });
+    surface.editBlock(recordId, sectionHeading, tempKey, {
+      key: step.secondKey,
+      plain: step.firstNewPlain,
+    });
+    return;
+  }
+  if (step.kind === "add-hand") {
+    surface.addBlock(recordId, sectionHeading, {
+      key: step.key,
+      plain: step.plain,
+    });
+    return;
+  }
+  surface.deleteBlock(recordId, sectionHeading, step.key);
+}
+
+async function assertStoreInvariants(
+  surface: MemoryNoteSurface,
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  stateHome: string,
+  activeAdapterKeyByEntryKey: ReadonlyMap<string, string>,
+  seenApprovedTexts: ReadonlySet<string>,
+): Promise<void> {
+  const store = readItemStore(storeSelectionIn(stateHome));
+  expect(store.kind).toBe("ok");
+  if (store.kind !== "ok") return;
+
+  const assignedAdapterKeys = store.value.blockEntries.flatMap((entry) =>
+    entry.adapterKey === null ? [] : [entry.adapterKey],
+  );
+  expect(new Set(assignedAdapterKeys).size).toBe(assignedAdapterKeys.length);
+
+  const storedTexts = new Set([
+    ...store.value.blockEntries.flatMap((entry) =>
+      entry.plainText === null ? [] : [entry.plainText],
+    ),
+    ...pendingApprovedTextsFrom(store.value.pendingPublications),
+  ]);
+  for (const approvedText of seenApprovedTexts) {
+    expect(storedTexts.has(approvedText)).toBe(true);
+  }
+
+  const sectionRead = await readSection(
+    cli.sectionAccessFor(wiki),
+    recordId,
+    sectionHeading,
+  );
+  expect(sectionRead.kind).toBe("read");
+  if (sectionRead.kind !== "read") return;
+
+  const liveByAdapterKey = new Map(
+    sectionRead.section.note.blocks
+      .filter((block) => block.adapterKey !== null)
+      .map((block) => [block.adapterKey, block] as const),
+  );
+  const liveCommandEntryKeys = new Set<string>();
+  for (const [entryKey, adapterKey] of activeAdapterKeyByEntryKey.entries()) {
+    const liveBlock = liveByAdapterKey.get(adapterKey);
+    if (liveBlock === undefined) continue;
+    liveCommandEntryKeys.add(entryKey);
+    expect(sectionRead.section.entries.get(liveBlock.key)).toBeDefined();
+    const latestRow = store.value.blockEntries
+      .filter((entry) => entry.blockKey === entryKey)
+      .toSorted((left, right) => right.version - left.version)[0];
+    expect(latestRow?.state).toBe("in-note");
+    expect(latestRow?.adapterKey).toBe(adapterKey);
+  }
+
+  for (const left of sectionRead.section.leftNote) {
+    expect(liveCommandEntryKeys.has(left.key)).toBe(false);
+  }
+
+  const seenLiveKeys = new Set<string>();
+  const liveCommandAdapterKeys = new Set(activeAdapterKeyByEntryKey.values());
+  for (const block of sectionRead.section.note.blocks) {
+    const isFirstWithKey = !seenLiveKeys.has(block.key);
+    seenLiveKeys.add(block.key);
+    if (
+      !isFirstWithKey ||
+      block.plain === null ||
+      block.adapterKey === null ||
+      !liveCommandAdapterKeys.has(block.adapterKey)
+    ) {
+      continue;
+    }
+    const originalPlain = block.plain;
+    surface.editBlock(recordId, sectionHeading, block.key, {
+      key: block.key,
+      plain: `${originalPlain}!`,
+    });
+    const probeCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    surface.editBlock(recordId, sectionHeading, block.key, {
+      key: block.key,
+      plain: originalPlain,
+    });
+    expect(probeCheck.kind).toBe("envelope");
+    if (probeCheck.kind !== "envelope") return;
+    const probeFindings = readFamilyCheckFindings(
+      probeCheck.envelope.result.data,
+    );
+    expect(
+      probeFindings.some(
+        (finding) => finding.check === "seal" && finding.kind === "seal-broken",
+      ),
+    ).toBe(true);
+  }
+}
+
+describe("spec X check 6: handle-resolved commit invariants", () => {
+  test.each(scenarios)("$label", async (scenario) => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const surface = surfaceForSinglePerson(true);
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: [sectionHeading],
+    });
+    const today = currentUtcDay();
+    const activeAdapterKeyByEntryKey = new Map<string, string>();
+    const seenApprovedTexts = new Set<string>();
+
+    for (const step of scenario.steps) {
+      await applyStep(
+        step,
+        surface,
+        cli,
+        wiki,
+        today,
+        activeAdapterKeyByEntryKey,
+        seenApprovedTexts,
+      );
+      await assertStoreInvariants(
+        surface,
+        cli,
+        wiki,
+        stateHome,
+        activeAdapterKeyByEntryKey,
+        seenApprovedTexts,
+      );
+    }
+
+    const finalRead = await readSection(
+      cli.sectionAccessFor(wiki),
+      recordId,
+      sectionHeading,
+    );
+    expect(finalRead.kind).toBe("read");
+    if (finalRead.kind !== "read") return;
+    expect(finalRead.section.leftNote.map((entry) => entry.key)).toEqual([
+      ...scenario.finalLeftNoteKeys,
+    ]);
+
+    const finalCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(finalCheck.kind).toBe("envelope");
+    if (finalCheck.kind !== "envelope") return;
+    expect(finalCheck.exitCode).toBe(0);
+    expect(
+      readFamilyCheckFindings(finalCheck.envelope.result.data).map(
+        (finding) => finding.kind,
+      ),
+    ).toEqual([...scenario.finalFindingKinds]);
+  });
 });

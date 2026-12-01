@@ -3,8 +3,10 @@ import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockEntry,
   BlockKey,
+  NativeBlockHandle,
   ObservedBlock,
   PlainBlock,
+  SectionEditEntry,
   SectionRead,
 } from "../note-surface/rules.ts";
 import type { StoredBlockEntry } from "./item-store/blocks.ts";
@@ -189,4 +191,44 @@ export function matchLiveBlocksToEntries(
     entriesByKey,
     leftNote: leftNoteEntriesFrom(latestByKey),
   };
+}
+
+export type ResolvedSectionCommit = {
+  readonly keptEntryKeys: ReadonlySet<BlockKey>;
+  readonly leftNoteEntryKeys: readonly BlockKey[];
+};
+
+export function resolveSectionCommit(
+  baseBlocks: readonly ObservedBlock[],
+  edit: readonly SectionEditEntry[],
+  storedEntries: readonly StoredBlockEntry[],
+): ResolvedSectionCommit {
+  const keptHandles = new Set<NativeBlockHandle>();
+  const putKeys = new Set<BlockKey>();
+  for (const entry of edit) {
+    if (entry.kind === "keep") {
+      keptHandles.add(entry.block.handle);
+    } else {
+      putKeys.add(entry.block.key);
+    }
+  }
+  const matched = matchLiveBlocksToEntries(baseBlocks, storedEntries);
+  const keptEntryKeys = new Set<BlockKey>();
+  for (const pair of matched.matched) {
+    if (keptHandles.has(pair.block.handle)) {
+      keptEntryKeys.add(pair.entry.blockKey);
+    }
+  }
+  const leftNoteEntryKeys: BlockKey[] = [];
+  for (const pair of matched.matched) {
+    if (
+      keptHandles.has(pair.block.handle) ||
+      keptEntryKeys.has(pair.entry.blockKey) ||
+      putKeys.has(pair.entry.blockKey)
+    ) {
+      continue;
+    }
+    leftNoteEntryKeys.push(pair.entry.blockKey);
+  }
+  return { keptEntryKeys, leftNoteEntryKeys };
 }

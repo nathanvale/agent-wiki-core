@@ -76,11 +76,6 @@ export type BlockEntryWrite = {
   readonly plainText: string | null;
 };
 
-export type LeftNoteBlock = {
-  readonly blockKey: string;
-  readonly adapterKey: string | null;
-};
-
 export type CommitBlockEntriesInput = {
   readonly recordId: string;
   readonly section: string;
@@ -88,8 +83,9 @@ export type CommitBlockEntriesInput = {
   readonly route: string;
   readonly writtenAt: string;
   readonly puts: readonly BlockEntryWrite[];
-  readonly keptKeys: readonly string[];
-  readonly leftNote: readonly LeftNoteBlock[];
+  readonly resolveLeftNoteKeys: (
+    storedEntries: readonly StoredBlockEntry[],
+  ) => readonly string[];
 };
 
 type BlockEntryRow = {
@@ -183,20 +179,27 @@ export function readAllSectionStoreState(
   }));
 }
 
+function sectionBlockEntriesIn(
+  database: Database,
+  recordId: string,
+  section: string,
+): StoredBlockEntry[] {
+  if (!hasTable(database, "block_entries")) return [];
+  return database
+    .query<BlockEntryRow, [string, string]>(
+      "SELECT * FROM block_entries WHERE record_id = ? AND section = ? ORDER BY block_key, version",
+    )
+    .all(recordId, section)
+    .map(blockEntryFromRow);
+}
+
 export function readSectionStoreState(
   selection: ItemStoreSelection,
   recordId: string,
   section: string,
 ): StoreOutcome<SectionStoreState> {
   return readingStore(selection, (database) => {
-    const entries = hasTable(database, "block_entries")
-      ? database
-          .query<BlockEntryRow, [string, string]>(
-            "SELECT * FROM block_entries WHERE record_id = ? AND section = ? ORDER BY block_key, version",
-          )
-          .all(recordId, section)
-          .map(blockEntryFromRow)
-      : [];
+    const entries = sectionBlockEntriesIn(database, recordId, section);
     const pendingRow = hasTable(database, "pending_publications")
       ? database
           .query<PendingPublicationRow, [string, string]>(
@@ -274,8 +277,6 @@ function sameEntryContent(
   );
 }
 
-type BlockKeyRow = { readonly block_key: string };
-
 function clearEarlierAdapterKeys(
   database: Database,
   recordId: string,
@@ -290,18 +291,19 @@ function clearEarlierAdapterKeys(
     .run(recordId, section, blockKey, beforeVersion);
 }
 
-function blockKeysWithAdapterKey(
+function clearAdapterKeyFromOtherRows(
   database: Database,
   recordId: string,
   section: string,
   adapterKey: string,
-): readonly string[] {
-  const rows = database
-    .query<BlockKeyRow, [string, string, string]>(
-      "SELECT current.block_key FROM block_entries AS current WHERE current.record_id = ? AND current.section = ? AND current.state = 'in-note' AND current.adapter_key = ? AND current.version = (SELECT MAX(latest.version) FROM block_entries AS latest WHERE latest.record_id = current.record_id AND latest.section = current.section AND latest.block_key = current.block_key)",
+  blockKey: string,
+  version: number,
+): void {
+  database
+    .query(
+      "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND NOT (block_key = ? AND version = ?)",
     )
-    .all(recordId, section, adapterKey);
-  return rows.map((row) => row.block_key);
+    .run(recordId, section, adapterKey, blockKey, version);
 }
 
 function leaveNoteForBlock(
@@ -322,59 +324,11 @@ function leaveNoteForBlock(
     .run(recordId, section, blockKey);
 }
 
-function commitLeftNoteBlocks(
-  database: Database,
-  recordId: string,
-  section: string,
-  leftNote: readonly LeftNoteBlock[],
-  preservedKeys: ReadonlySet<string>,
-): void {
-  const targetKeys = new Set<string>();
-  for (const block of leftNote) {
-    if (!preservedKeys.has(block.blockKey)) {
-      targetKeys.add(block.blockKey);
-    }
-    if (block.adapterKey !== null) {
-      for (const key of blockKeysWithAdapterKey(
-        database,
-        recordId,
-        section,
-        block.adapterKey,
-      )) {
-        if (!preservedKeys.has(key)) {
-          targetKeys.add(key);
-        }
-      }
-    }
-  }
-  for (const blockKey of targetKeys) {
-    leaveNoteForBlock(database, recordId, section, blockKey);
-  }
-}
-
 function commitPutEntry(
   database: Database,
   input: CommitBlockEntriesInput,
   put: BlockEntryWrite,
-  preservedKeys: ReadonlySet<string>,
 ): void {
-  if (put.adapterKey !== null) {
-    for (const displacedKey of blockKeysWithAdapterKey(
-      database,
-      input.recordId,
-      input.section,
-      put.adapterKey,
-    )) {
-      if (!preservedKeys.has(displacedKey)) {
-        leaveNoteForBlock(
-          database,
-          input.recordId,
-          input.section,
-          displacedKey,
-        );
-      }
-    }
-  }
   const latest = latestEntryForBlock(
     database,
     input.recordId,
@@ -382,6 +336,16 @@ function commitPutEntry(
     put.blockKey,
   );
   if (latest !== null && sameEntryContent(latest, put)) {
+    if (put.adapterKey !== null) {
+      clearAdapterKeyFromOtherRows(
+        database,
+        input.recordId,
+        input.section,
+        put.adapterKey,
+        put.blockKey,
+        latest.version,
+      );
+    }
     if (latest.adapter_key !== put.adapterKey) {
       clearEarlierAdapterKeys(
         database,
@@ -405,6 +369,16 @@ function commitPutEntry(
     return;
   }
   const nextVersion = latest === null ? 1 : latest.version + 1;
+  if (put.adapterKey !== null) {
+    clearAdapterKeyFromOtherRows(
+      database,
+      input.recordId,
+      input.section,
+      put.adapterKey,
+      put.blockKey,
+      nextVersion,
+    );
+  }
   if (latest !== null) {
     database
       .query(
@@ -443,19 +417,16 @@ export function commitBlockEntries(
   input: CommitBlockEntriesInput,
 ): void {
   writingStore(selection, (database) => {
-    const preservedKeys = new Set<string>(input.keptKeys);
-    for (const put of input.puts) {
-      preservedKeys.add(put.blockKey);
-    }
-    commitLeftNoteBlocks(
+    const storedEntries = sectionBlockEntriesIn(
       database,
       input.recordId,
       input.section,
-      input.leftNote,
-      preservedKeys,
     );
+    for (const blockKey of input.resolveLeftNoteKeys(storedEntries)) {
+      leaveNoteForBlock(database, input.recordId, input.section, blockKey);
+    }
     for (const put of input.puts) {
-      commitPutEntry(database, input, put, preservedKeys);
+      commitPutEntry(database, input, put);
     }
     database
       .query(
