@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
@@ -368,6 +374,60 @@ describe("P2: readFileBytesOptional distinguishes ENOENT from other read errors"
       }
     } finally {
       chmodSync(noteFullPath, 0o644);
+    }
+  });
+
+  test("preflight refuses an unreadable note as unavailable and a deleted note as missing-record", async () => {
+    const wiki = ingestionWiki({
+      notes: { [noteRelativePath]: noteWithRawBody("## Fixture blocks") },
+    });
+    const noteFullPath = join(wiki, noteRelativePath);
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+
+    const base = await surface.read("person_ada_example", "Fixture blocks");
+    expect(base.kind).toBe("read");
+    if (base.kind !== "read") return;
+
+    const prepared = surface.prepare({
+      base: base.note,
+      edit: [
+        {
+          kind: "put",
+          block: {
+            key: "Standing facts",
+            plain: "### Standing facts\n- Preflight check.",
+            appearance: { kind: "command", writtenOn: "2026-12-01" },
+          },
+        },
+      ],
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "preflight-read-error",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+    });
+    expect(prepared.kind).toBe("ok");
+    if (prepared.kind !== "ok") return;
+
+    chmodSync(noteFullPath, 0o000);
+    try {
+      const unreadablePreflight = await surface.preflight(prepared.prepared);
+      expect(unreadablePreflight.kind).toBe("refused");
+      if (unreadablePreflight.kind === "refused") {
+        expect(unreadablePreflight.fault.kind).toBe("unavailable");
+        expect(unreadablePreflight.fault.repair.length).toBeGreaterThan(0);
+      }
+    } finally {
+      chmodSync(noteFullPath, 0o644);
+    }
+
+    rmSync(noteFullPath);
+    const missingPreflight = await surface.preflight(prepared.prepared);
+    expect(missingPreflight.kind).toBe("refused");
+    if (missingPreflight.kind === "refused") {
+      expect(missingPreflight.fault.kind).toBe("missing-record");
     }
   });
 });
