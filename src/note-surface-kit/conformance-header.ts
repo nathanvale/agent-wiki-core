@@ -193,7 +193,7 @@ export async function checkHeaderFieldsReadBack(
     fixture,
     base: firstStep.after,
     writes: [
-      { name: "conformance_note", value: "updated" },
+      { name: "conformance_note", value: "second" },
       { name: "conformance_optional", value: null },
     ],
     intentKey: "conformance-header-update",
