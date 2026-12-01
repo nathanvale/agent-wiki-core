@@ -154,10 +154,7 @@ describe("spec X check 6: adapter key exclusivity across block versions", () => 
         fields: "counted=2",
         version: 2,
       });
-      const liveKeys = new Set(read.section.note.blocks.map((b) => b.key));
-      expect(
-        read.section.leftNote.filter((item) => liveKeys.has(item.key)),
-      ).toEqual([]);
+      expect(read.section.leftNote).toEqual([]);
 
       const cleanCheck = await cli.inProcess([
         "family",
