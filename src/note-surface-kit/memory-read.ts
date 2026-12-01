@@ -107,7 +107,7 @@ export function buildNoteRead(
       revision,
       recordId: record.recordId,
       section: sectionHeading,
-      stored,
+      stored: cloneStoredBlock(stored),
     });
     if (seenKeys.has(stored.key)) {
       findings.push({

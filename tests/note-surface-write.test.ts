@@ -271,4 +271,142 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
       version: 1,
     });
   });
+
+  test("readSection does not join one block entry to both a renamed block and a new hand-kept block with the old key", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const surface = memoryNoteSurface({
+      adapterKeys: true,
+      records: [
+        {
+          recordId: "person_ada_example",
+          family: "person",
+          title: "Ada Example",
+          sections: { "Fixture blocks": [] },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+    const originalPlain = "### 2027-03 March\nWritten by command.";
+    const put = await cli.inProcess([
+      "fixture-block",
+      "put",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada_example",
+      "--key",
+      "2027-03 March",
+      "--plain",
+      originalPlain,
+      "--fields",
+      "counted=1",
+    ]);
+    expect(put.kind === "envelope" && put.exitCode === 0).toBe(true);
+
+    surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
+      key: "2027-03 March Renamed",
+      plain: "### 2027-03 March Renamed\nWritten by command.",
+    });
+    surface.addBlock("person_ada_example", "Fixture blocks", {
+      key: "2027-03 March",
+      plain: "### 2027-03 March\nHand-kept replacement block.",
+    });
+
+    const read = await readSection(
+      cli.sectionAccessFor(wiki),
+      "person_ada_example",
+      "Fixture blocks",
+    );
+    expect(read.kind).toBe("read");
+    if (read.kind !== "read") return;
+    expect(read.section.entries.size).toBe(1);
+    expect(read.section.entries.get("2027-03 March Renamed")).toMatchObject({
+      seal: independentSha256Seal(originalPlain),
+      fields: "counted=1",
+      route: "fixture-block put",
+      version: 1,
+    });
+    expect(read.section.entries.get("2027-03 March")).toBeUndefined();
+  });
+
+  test("fixture-block put writes blocks keyed constructor, toString, __proto__ and hasOwnProperty without reaching Object.prototype", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const surface = memoryNoteSurface({
+      adapterKeys: true,
+      records: [
+        {
+          recordId: "person_ada_example",
+          family: "person",
+          title: "Ada Example",
+          sections: { "Fixture blocks": [] },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const prototypeKeys = [
+      "constructor",
+      "toString",
+      "__proto__",
+      "hasOwnProperty",
+    ] as const;
+
+    for (const key of prototypeKeys) {
+      const plain = `### ${key}\nBody for ${key}.`;
+      const result = await cli.inProcess([
+        "fixture-block",
+        "put",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada_example",
+        "--key",
+        key,
+        "--plain",
+        plain,
+      ]);
+      expect(result.kind).toBe("envelope");
+      if (result.kind !== "envelope") return;
+      expect(result.exitCode).toBe(0);
+      const data = readObject(
+        result.envelope.result.data,
+        `fixture-block put data for ${key}`,
+        (record) => record,
+      );
+      expect(data["outcome"]).toBe("written");
+    }
+
+    const stored = readItemStore(storeSelectionIn(stateHome));
+    expect(stored.kind).toBe("ok");
+    if (stored.kind !== "ok") return;
+    for (const key of prototypeKeys) {
+      const plain = `### ${key}\nBody for ${key}.`;
+      const entry = stored.value.blockEntries.find(
+        (candidate) => candidate.blockKey === key,
+      );
+      expect(entry).toMatchObject({
+        recordId: "person_ada_example",
+        section: "Fixture blocks",
+        blockKey: key,
+        version: 1,
+        seal: independentSha256Seal(plain),
+        fields: "",
+        route: "fixture-block put",
+        state: "in-note",
+        plainText: null,
+      });
+    }
+  });
 });

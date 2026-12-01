@@ -125,23 +125,32 @@ function joinLiveEntries(
   storedEntries: readonly StoredBlockEntry[],
 ): ReadonlyMap<BlockKey, BlockEntry> {
   const inForce = inForceEntriesFrom(storedEntries);
-  const byAdapterKey = new Map<string, BlockEntry>();
-  const byBlockKey = new Map<BlockKey, BlockEntry>();
+  const byAdapterKey = new Map<string, StoredBlockEntry>();
+  const byBlockKey = new Map<BlockKey, StoredBlockEntry>();
   for (const stored of inForce) {
-    const entry = toBlockEntry(stored);
-    byBlockKey.set(stored.blockKey, entry);
+    byBlockKey.set(stored.blockKey, stored);
     if (stored.adapterKey !== null) {
-      byAdapterKey.set(stored.adapterKey, entry);
+      byAdapterKey.set(stored.adapterKey, stored);
     }
   }
+  const claimed = new Set<StoredBlockEntry>();
+  const matchedBlocks = new Set<ObservedBlock>();
   const joined = new Map<BlockKey, BlockEntry>();
   for (const block of blocks) {
-    const matched =
-      block.adapterKey !== null && byAdapterKey.has(block.adapterKey)
-        ? byAdapterKey.get(block.adapterKey)
-        : byBlockKey.get(block.key);
-    if (matched !== undefined) {
-      joined.set(block.key, matched);
+    if (block.adapterKey === null) continue;
+    const matched = byAdapterKey.get(block.adapterKey);
+    if (matched !== undefined && !claimed.has(matched)) {
+      claimed.add(matched);
+      matchedBlocks.add(block);
+      joined.set(block.key, toBlockEntry(matched));
+    }
+  }
+  for (const block of blocks) {
+    if (matchedBlocks.has(block)) continue;
+    const matched = byBlockKey.get(block.key);
+    if (matched !== undefined && !claimed.has(matched)) {
+      claimed.add(matched);
+      joined.set(block.key, toBlockEntry(matched));
     }
   }
   return joined;
@@ -237,6 +246,13 @@ function baseBlocksJsonFor(blocks: readonly ObservedBlock[]): string {
   );
 }
 
+function provenanceFieldsFor(
+  fields: Readonly<Record<BlockKey, string>>,
+  key: BlockKey,
+): string {
+  return Object.hasOwn(fields, key) ? (fields[key] ?? "") : "";
+}
+
 function targetBlocksJsonFor(write: SectionWrite): string {
   return JSON.stringify(
     write.edit.map((entry) => {
@@ -260,7 +276,7 @@ function targetBlocksJsonFor(write: SectionWrite): string {
         key: entry.block.key,
         seal: sealForPlainBlock(normalizedPlain),
         titleNote: titleNoteForAppearance(entry.block.appearance),
-        fields: write.fields[entry.block.key] ?? "",
+        fields: provenanceFieldsFor(write.fields, entry.block.key),
         appearance: entry.block.appearance,
         plainText:
           entry.block.appearance.kind === "approved" ? normalizedPlain : null,
@@ -286,7 +302,7 @@ function buildEntryWrites(
     puts.push({
       blockKey: entry.block.key,
       seal: sealForPlainBlock(normalizedPlain),
-      fields: write.fields[entry.block.key] ?? "",
+      fields: provenanceFieldsFor(write.fields, entry.block.key),
       adapterKey: adapterKeyByBlockKey.get(entry.block.key) ?? null,
       plainText:
         entry.block.appearance.kind === "approved" ? normalizedPlain : null,

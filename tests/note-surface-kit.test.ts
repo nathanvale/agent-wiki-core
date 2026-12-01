@@ -137,6 +137,37 @@ describe("spec X check 2: in-memory surface, conformance kit and import boundary
     );
   });
 
+  test("in-memory surface copies handles on read so a hand rename before prepare reaches preflight conflict instead of invalid-edit", async () => {
+    const surface = memoryNoteSurface(baseMemorySurfaceSeed());
+    const before = await surface.read("rec-jordan", "Relationship");
+    expect(before.kind).toBe("read");
+    if (before.kind !== "read") return;
+    const kept = before.note.blocks[0];
+    expect(kept).toBeDefined();
+    if (kept === undefined) return;
+
+    surface.editBlock("rec-jordan", "Relationship", kept.key, {
+      key: `${kept.key} Renamed`,
+      plain: `### ${kept.key} Renamed\nRenamed by hand after read.`,
+    });
+
+    const prepared = surface.prepare({
+      base: before.note,
+      edit: [{ kind: "keep", block: kept }],
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "stale-keep-after-rename",
+      commandIdentity: "test.write",
+    });
+    expect(prepared.kind).toBe("ok");
+    if (prepared.kind !== "ok") return;
+
+    const preflight = await surface.preflight(prepared.prepared);
+    expect(preflight.kind).toBe("refused");
+    if (preflight.kind !== "refused") return;
+    expect(preflight.fault.kind).toBe("conflict");
+  });
+
   test("conformance kit reports zero findings for the in-memory surface under atomic-file and recoverable-steps profiles", async () => {
     const atomicFindings = await noteSurfaceConformance(
       conformanceSubjectFor({ profile: { publication: "atomic-file" } }),

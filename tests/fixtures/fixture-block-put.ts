@@ -152,7 +152,7 @@ async function prepareBlockPut(
     readonly key: string;
     readonly plain: string;
     readonly appearance: BlockAppearance;
-    readonly fields: string;
+    readonly fields: string | undefined;
     readonly privacy: PrivacyLevel;
   },
 ) {
@@ -169,11 +169,20 @@ async function prepareBlockPut(
     request.plain,
     request.appearance,
   );
+  const fields: Record<string, string> = {};
+  if (request.fields !== undefined) {
+    Object.defineProperty(fields, request.key, {
+      value: request.fields,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
   return publishSection(access, {
     base: readOutcome.section,
     edit,
     headerFields: [],
-    fields: { [request.key]: request.fields },
+    fields,
     privacy: request.privacy,
     commandIdentity: request.identity,
   });
@@ -295,7 +304,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
         parsed["--appearance"],
         parsed["--written-on"] ?? "2027-03-01",
       );
-      const fields = parsed["--fields"] ?? "";
+      const fields = parsed["--fields"];
       const privacy = parsePrivacyLevel(parsed["--privacy"]);
 
       const prepared = await prepareBlockPut(coreOptions, wikiRoot, {

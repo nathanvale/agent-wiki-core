@@ -140,6 +140,8 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Pending publication | `src/note-surface/rules.ts`, `src/shared/item-store/blocks.ts` | type `PendingPublication`, `StoredPendingPublication`, table `pending_publications` |
 | Conformance kit, Note surface kit | `src/note-surface-kit/` | export entry `./note-surface-kit`, `memoryNoteSurface`, `noteSurfaceConformance`, types `MemoryNoteSurface`, `MemoryNoteSurfaceSeed`, `MemoryRecordSeed`, `MemoryRefusedRecordSeed`, `MemorySectionSeed`, `MemoryBlockSeed`, `MemoryBlockEdit`, `NoteSurfaceConformanceSubject`, `NoteSurfaceConformanceFixture`, `NoteSurfaceConformanceFinding`, `NoteSurfaceConformanceCheck`, `ConformanceExpectedRecord` |
 | Block entry | `src/note-surface/rules.ts`, `src/shared/item-store/blocks.ts` | types `BlockEntry`, `StoredBlockEntry`, table `block_entries` |
+| Block entry state | `src/shared/item-store/blocks.ts` | type `StoredBlockEntryState`: `in-note`, `left-note`; column `state` on `block_entries`; field `leftNote` on `SectionRead` |
+| Command-owned section | `src/note-surface/rules.ts`, `src/note-section/access.ts` | option `commandOwnedSections` on `WikiCoreOptions` and `SectionAccess` |
 | Summary mismatch |  | kind `summary-mismatch` |
 | Seal |  | check name `seal`; kinds `seal-broken`, `seal-missing` (and `seal-malformed` for a log row's cell) |
 | Agent guard | `src/agent-guard/`, `examples/agent-guard/` | export entry `./agent-guard`, `editDecision`, `agentGuardRefusalMessage`, `agentGuardUnreadableRequestMessage`, `agentGuardMissingWikiRootMessage`, `agentHarnessMarkers`, `wikiCommandMarker` |
