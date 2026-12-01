@@ -1,1 +1,19 @@
-{ "words": [] }
+{
+  "words": [
+    {
+      "word": "join",
+      "reason": "Plain verb for concatenating raw text lines back into a note; no glossary term names this operation and no term uses the word.",
+      "approved": "PR #181: names table in the PR body (taxonomy-design R1, R3: everyday word, no glossary homograph)"
+    },
+    {
+      "word": "parseable",
+      "reason": "Plain adjective for front matter YAML can read; describes a property of text, not a domain concept, and no glossary term uses it.",
+      "approved": "PR #181: names table in the PR body (taxonomy-design R1, R3: everyday word, no glossary homograph)"
+    },
+    {
+      "word": "produced",
+      "reason": "Plain past participle for the front matter a header write would produce, checked before the write; no glossary term uses it.",
+      "approved": "PR #181: names table in the PR body (taxonomy-design R1, R3: everyday word, no glossary homograph)"
+    }
+  ]
+}
