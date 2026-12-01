@@ -189,6 +189,7 @@ export function planSurfaceHeaderWrites(
   }
   const headerPlan = planHeaderFieldWrites({
     notePath: input.base.location.label,
+    recordId: input.base.recordId,
     ...(familyName === undefined ? {} : { familyName }),
     baseHeaderFields: input.base.context.headerFields,
     writes: input.headerFields,

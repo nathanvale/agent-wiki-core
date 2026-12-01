@@ -12,6 +12,7 @@ import type { ArchetypeExtrasTable } from "../archetypes/rules.ts";
 import {
   applyOrderedHeaderWrites,
   cloneHeaderFields,
+  headerEntryValuesEqual,
   isHoldableHeaderValue,
 } from "../header-values/rules.ts";
 import {
@@ -41,6 +42,7 @@ export type HeaderFieldWritePlan =
 
 export type HeaderFieldWriteInput = {
   readonly notePath: string;
+  readonly recordId?: string;
   readonly familyName?: string;
   readonly baseHeaderFields: Readonly<Record<string, unknown>>;
   readonly writes: readonly HeaderFieldWrite[];
@@ -362,6 +364,31 @@ function planUncontractedWrites(
   };
 }
 
+function checkRecordIdWrites(
+  baseHeaderFields: Readonly<Record<string, unknown>>,
+  recordId: string | undefined,
+  writes: readonly HeaderFieldWrite[],
+): HeaderFieldWritePlan | null {
+  const currentRecordId = Object.hasOwn(baseHeaderFields, "record_id")
+    ? baseHeaderFields["record_id"]
+    : recordId;
+  for (const write of writes) {
+    if (write.name !== "record_id") continue;
+    const unchanged =
+      currentRecordId !== undefined &&
+      write.value !== null &&
+      headerEntryValuesEqual(currentRecordId, write.value);
+    if (!unchanged) {
+      return refusalFor(
+        "record_id",
+        "record_id",
+        "record_id is stable and cannot be written or removed.",
+      );
+    }
+  }
+  return null;
+}
+
 export function planHeaderFieldWrites(
   input: HeaderFieldWriteInput,
 ): HeaderFieldWritePlan {
@@ -371,6 +398,12 @@ export function planHeaderFieldWrites(
       headerFields: cloneHeaderFields(input.baseHeaderFields),
     };
   }
+  const recordIdRefusal = checkRecordIdWrites(
+    input.baseHeaderFields,
+    input.recordId,
+    input.writes,
+  );
+  if (recordIdRefusal !== null) return recordIdRefusal;
   if (input.table === null) {
     return planUncontractedWrites(input);
   }

@@ -91,6 +91,14 @@ export function isHoldableHeaderValue(value: unknown): boolean {
   return false;
 }
 
+const indexKeyPattern = /^(?:0|[1-9][0-9]*)$/;
+
+export function isIndexKey(key: string): boolean {
+  if (!indexKeyPattern.test(key)) return false;
+  const numeric = Number(key);
+  return Number.isInteger(numeric) && numeric >= 0 && numeric < 0xffffffff;
+}
+
 function compareContractKeyOrder(
   left: string,
   right: string,
@@ -133,6 +141,7 @@ export function applyOrderedHeaderWrites(
     }
     const insertAt = entries.findIndex(
       ([existingKey]) =>
+        !isIndexKey(existingKey) &&
         compareContractKeyOrder(existingKey, write.name, fixedIndex) > 0,
     );
     if (insertAt === -1) {

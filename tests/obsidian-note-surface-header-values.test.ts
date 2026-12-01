@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { HeaderFieldWrite } from "agent-wiki-core/notes";
+import { verifyProducedFrontMatter } from "../src/note-surface/obsidian-header.ts";
 import {
   fixtureCommandIdentity,
   personHeaderWiki,
@@ -382,5 +383,88 @@ describe("spec Z check 10: multi-line header values, shared record_id rule, and 
         '2026: "moved house"',
       ]),
     );
+  });
+
+  test("produced front matter guard refuses byte differences outside written keys including orphan or dropped comments", () => {
+    const original = noteWithFrontMatterLines([
+      "family: person",
+      "# Keep this comment",
+      "summary: |",
+      "  Ada is a friend from climbing.",
+      "  #family climbing",
+      "created: '2026-01-10'",
+    ]);
+    const baseFields = {
+      family: "person",
+      summary: "Ada is a friend from climbing.\n#family climbing\n",
+      created: "2026-01-10",
+    };
+    const plannedFields = {
+      family: "person",
+      summary: "Ada: steady climbing friend.",
+      created: "2026-01-10",
+    };
+    const writtenKeys = new Set(["summary"]);
+
+    const cleanProduced = noteWithFrontMatterLines([
+      "family: person",
+      "# Keep this comment",
+      'summary: "Ada: steady climbing friend."',
+      "created: '2026-01-10'",
+    ]);
+    expect(
+      verifyProducedFrontMatter(
+        original,
+        cleanProduced,
+        baseFields,
+        plannedFields,
+        writtenKeys,
+      ),
+    ).toBeNull();
+
+    const orphanCommentProduced = noteWithFrontMatterLines([
+      "family: person",
+      "# Keep this comment",
+      'summary: "Ada: steady climbing friend."',
+      "  #family climbing",
+      "created: '2026-01-10'",
+    ]);
+    const orphanFault = verifyProducedFrontMatter(
+      original,
+      orphanCommentProduced,
+      baseFields,
+      plannedFields,
+      writtenKeys,
+    );
+    expect(orphanFault?.kind).toBe("invalid-edit");
+
+    const droppedCommentProduced = noteWithFrontMatterLines([
+      "family: person",
+      'summary: "Ada: steady climbing friend."',
+      "created: '2026-01-10'",
+    ]);
+    const droppedFault = verifyProducedFrontMatter(
+      original,
+      droppedCommentProduced,
+      baseFields,
+      plannedFields,
+      writtenKeys,
+    );
+    expect(droppedFault?.kind).toBe("invalid-edit");
+
+    const alteredUntouchedQuoteProduced = noteWithFrontMatterLines([
+      "family: person",
+      "# Keep this comment",
+      'summary: "Ada: steady climbing friend."',
+      'created: "2026-01-10"',
+    ]);
+    const quoteFault = verifyProducedFrontMatter(
+      original,
+      alteredUntouchedQuoteProduced,
+      baseFields,
+      plannedFields,
+      writtenKeys,
+    );
+    expect(quoteFault?.kind).toBe("invalid-edit");
   });
 });

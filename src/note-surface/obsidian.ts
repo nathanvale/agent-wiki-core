@@ -211,16 +211,6 @@ export function createObsidianNoteSurface(
         };
       }
       if (input.headerFields.length > 0) {
-        if (input.headerFields.some((write) => write.name === "record_id")) {
-          return {
-            kind: "refused",
-            fault: {
-              kind: "invalid-edit",
-              repair:
-                'Header field "record_id" is stable and cannot be written or removed.',
-            },
-          };
-        }
         const baseFrontMatterFault = checkBaseFrontMatterParseable(
           revisionInfo.layout.rawText,
         );
@@ -260,6 +250,7 @@ export function createObsidianNoteSurface(
           input.headerFields.map((write) => write.name),
         );
         const verifyFault = verifyProducedFrontMatter(
+          afterSectionText,
           nextText,
           input.base.context.headerFields,
           headerPlan.headerFields,
