@@ -76,6 +76,11 @@ export type BlockEntryWrite = {
   readonly plainText: string | null;
 };
 
+export type LeftOutBlock = {
+  readonly blockKey: string;
+  readonly adapterKey: string | null;
+};
+
 export type CommitBlockEntriesInput = {
   readonly recordId: string;
   readonly section: string;
@@ -83,6 +88,7 @@ export type CommitBlockEntriesInput = {
   readonly route: string;
   readonly writtenAt: string;
   readonly puts: readonly BlockEntryWrite[];
+  readonly leftOut: readonly LeftOutBlock[];
 };
 
 type BlockEntryRow = {
@@ -267,64 +273,158 @@ function sameEntryContent(
   );
 }
 
+type BlockKeyRow = { readonly block_key: string };
+
+function blockKeysWithAdapterKey(
+  database: Database,
+  recordId: string,
+  section: string,
+  adapterKey: string,
+  excludedKey?: string,
+): readonly string[] {
+  const rows =
+    excludedKey === undefined
+      ? database
+          .query<BlockKeyRow, [string, string, string]>(
+            "SELECT DISTINCT block_key FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ?",
+          )
+          .all(recordId, section, adapterKey)
+      : database
+          .query<BlockKeyRow, [string, string, string, string]>(
+            "SELECT DISTINCT block_key FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ?",
+          )
+          .all(recordId, section, adapterKey, excludedKey);
+  return rows.map((row) => row.block_key);
+}
+
+function leaveNoteForBlock(
+  database: Database,
+  recordId: string,
+  section: string,
+  blockKey: string,
+): void {
+  database
+    .query(
+      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+    )
+    .run(recordId, section, blockKey);
+  database
+    .query(
+      "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NOT NULL",
+    )
+    .run(recordId, section, blockKey);
+}
+
+function commitLeftOutBlocks(
+  database: Database,
+  recordId: string,
+  section: string,
+  leftOut: readonly LeftOutBlock[],
+  putKeys: ReadonlySet<string>,
+): void {
+  const targetKeys = new Set<string>();
+  for (const block of leftOut) {
+    if (!putKeys.has(block.blockKey)) {
+      targetKeys.add(block.blockKey);
+    }
+    if (block.adapterKey !== null) {
+      for (const key of blockKeysWithAdapterKey(
+        database,
+        recordId,
+        section,
+        block.adapterKey,
+      )) {
+        if (!putKeys.has(key)) {
+          targetKeys.add(key);
+        }
+      }
+    }
+  }
+  for (const blockKey of targetKeys) {
+    leaveNoteForBlock(database, recordId, section, blockKey);
+  }
+}
+
+function commitPutEntry(
+  database: Database,
+  input: CommitBlockEntriesInput,
+  put: BlockEntryWrite,
+): void {
+  if (put.adapterKey !== null) {
+    for (const displacedKey of blockKeysWithAdapterKey(
+      database,
+      input.recordId,
+      input.section,
+      put.adapterKey,
+      put.blockKey,
+    )) {
+      leaveNoteForBlock(database, input.recordId, input.section, displacedKey);
+    }
+  }
+  const latest = latestEntryForBlock(
+    database,
+    input.recordId,
+    input.section,
+    put.blockKey,
+  );
+  if (latest !== null && sameEntryContent(latest, put)) {
+    if (latest.adapter_key !== put.adapterKey) {
+      database
+        .query(
+          "UPDATE block_entries SET adapter_key = ? WHERE record_id = ? AND section = ? AND block_key = ? AND version = ?",
+        )
+        .run(
+          put.adapterKey,
+          input.recordId,
+          input.section,
+          put.blockKey,
+          latest.version,
+        );
+    }
+    return;
+  }
+  const nextVersion = latest === null ? 1 : latest.version + 1;
+  if (latest !== null) {
+    database
+      .query(
+        "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+      )
+      .run(input.recordId, input.section, put.blockKey);
+  }
+  database
+    .query(
+      "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
+    )
+    .run(
+      input.recordId,
+      input.section,
+      put.blockKey,
+      nextVersion,
+      put.seal,
+      put.fields,
+      input.writtenAt,
+      input.route,
+      input.operationId,
+      put.adapterKey,
+      put.plainText,
+    );
+}
+
 export function commitBlockEntries(
   selection: ItemStoreSelection,
   input: CommitBlockEntriesInput,
 ): void {
   writingStore(selection, (database) => {
-    const deleteTextless = database.query(
-      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
-    );
-    const deleteReplacedAdapterKeyTextless = database.query(
-      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NULL",
-    );
-    const detachReplacedAdapterKeyWithText = database.query(
-      "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NOT NULL",
-    );
-    const insertEntry = database.query(
-      "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
+    const putKeys = new Set(input.puts.map((put) => put.blockKey));
+    commitLeftOutBlocks(
+      database,
+      input.recordId,
+      input.section,
+      input.leftOut,
+      putKeys,
     );
     for (const put of input.puts) {
-      if (put.adapterKey !== null) {
-        deleteReplacedAdapterKeyTextless.run(
-          input.recordId,
-          input.section,
-          put.adapterKey,
-          put.blockKey,
-        );
-        detachReplacedAdapterKeyWithText.run(
-          input.recordId,
-          input.section,
-          put.adapterKey,
-          put.blockKey,
-        );
-      }
-      const latest = latestEntryForBlock(
-        database,
-        input.recordId,
-        input.section,
-        put.blockKey,
-      );
-      if (latest !== null && sameEntryContent(latest, put)) {
-        continue;
-      }
-      const nextVersion = latest === null ? 1 : latest.version + 1;
-      if (latest !== null) {
-        deleteTextless.run(input.recordId, input.section, put.blockKey);
-      }
-      insertEntry.run(
-        input.recordId,
-        input.section,
-        put.blockKey,
-        nextVersion,
-        put.seal,
-        put.fields,
-        input.writtenAt,
-        input.route,
-        input.operationId,
-        put.adapterKey,
-        put.plainText,
-      );
+      commitPutEntry(database, input, put);
     }
     database
       .query(

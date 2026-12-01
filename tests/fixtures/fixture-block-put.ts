@@ -55,6 +55,21 @@ const fieldsOption = stringOption(
   "Single-line provenance fields for the block entry.",
   false,
 );
+const omitOption = {
+  name: "--omit",
+  aliases: [],
+  summary:
+    "Block key to leave out of the section edit; repeat to omit several.",
+  required: false,
+  repeatable: true,
+  value: {
+    kind: "string",
+    minLength: 1,
+    maxLength: 256,
+    choices: null,
+    pattern: null,
+  },
+} as const;
 
 const appearanceOption = {
   name: "--appearance",
@@ -112,6 +127,7 @@ function buildSectionEdit(
   key: string,
   plain: string,
   appearance: BlockAppearance,
+  omitKeys: ReadonlySet<string>,
 ): readonly SectionEditEntry[] {
   const edit: SectionEditEntry[] = [];
   let replaced = false;
@@ -121,7 +137,7 @@ function buildSectionEdit(
         edit.push({ kind: "put", block: { key, plain, appearance } });
         replaced = true;
       }
-    } else {
+    } else if (!omitKeys.has(block.key)) {
       edit.push({ kind: "keep", block });
     }
   }
@@ -154,6 +170,7 @@ async function prepareBlockPut(
     readonly appearance: BlockAppearance;
     readonly fields: string | undefined;
     readonly privacy: PrivacyLevel;
+    readonly omitKeys: ReadonlySet<string>;
   },
 ) {
   const access = sectionAccessFor(coreOptions, wikiRoot);
@@ -168,6 +185,7 @@ async function prepareBlockPut(
     request.key,
     request.plain,
     request.appearance,
+    request.omitKeys,
   );
   const fields: Record<string, string> = {};
   if (request.fields !== undefined) {
@@ -220,6 +238,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
         writtenOnOption,
         fieldsOption,
         privacyOption,
+        omitOption,
       ],
     },
     capabilities: { diagnostics: true },
@@ -306,6 +325,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
       );
       const fields = parsed["--fields"];
       const privacy = parsePrivacyLevel(parsed["--privacy"]);
+      const omitKeys = new Set<string>(parsed["--omit"] ?? []);
 
       const prepared = await prepareBlockPut(coreOptions, wikiRoot, {
         identity,
@@ -316,6 +336,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
         appearance,
         fields,
         privacy,
+        omitKeys,
       });
       if (prepared.kind === "refused") {
         return context.result(preconditionUnmet(identity), {

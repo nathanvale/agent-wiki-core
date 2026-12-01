@@ -4,7 +4,10 @@ import {
   readSectionStoreState,
   recordPendingPublication,
 } from "../shared/item-store/blocks.ts";
-import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
+import type {
+  BlockEntryWrite,
+  LeftOutBlock,
+} from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
@@ -18,6 +21,7 @@ import {
 import type {
   BlockKey,
   HeaderFieldWrite,
+  NativeBlockHandle,
   ObservedBlock,
   PublishOutcome,
   PublishSectionOutcome,
@@ -137,13 +141,16 @@ export async function readSection(
   }
   const storedEntries =
     storeOutcome.kind === "ok" ? storeOutcome.value.entries : [];
+  const matched = matchLiveBlocksToEntries(
+    noteOutcome.note.blocks,
+    storedEntries,
+  );
   return {
     kind: "read",
     section: {
       note: noteOutcome.note,
-      entries: matchLiveBlocksToEntries(noteOutcome.note.blocks, storedEntries)
-        .entriesByKey,
-      leftNote: [],
+      entries: matched.entriesByKey,
+      leftNote: matched.leftNote,
       pending: null,
     },
   };
@@ -245,6 +252,32 @@ function buildEntryWrites(
   return puts;
 }
 
+function buildLeftOutBlocks(write: SectionWrite): readonly LeftOutBlock[] {
+  const keptHandles = new Set<NativeBlockHandle>();
+  const keptKeys = new Set<BlockKey>();
+  const putKeys = new Set<BlockKey>();
+  for (const entry of write.edit) {
+    if (entry.kind === "keep") {
+      keptHandles.add(entry.block.handle);
+      keptKeys.add(entry.block.key);
+    } else {
+      putKeys.add(entry.block.key);
+    }
+  }
+  const leftOut: LeftOutBlock[] = [];
+  for (const block of write.base.note.blocks) {
+    if (
+      keptHandles.has(block.handle) ||
+      keptKeys.has(block.key) ||
+      putKeys.has(block.key)
+    ) {
+      continue;
+    }
+    leftOut.push({ blockKey: block.key, adapterKey: block.adapterKey });
+  }
+  return leftOut;
+}
+
 async function runSectionCommit(
   access: SectionAccess,
   selection: ItemStoreSelection,
@@ -298,6 +331,7 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt: new Date().toISOString(),
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
+    leftOut: buildLeftOutBlocks(write),
   });
   return publishOutcome;
 }
