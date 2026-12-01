@@ -91,8 +91,11 @@ function sealFindingsForSection(
 ): Finding[] {
   const findings: Finding[] = [];
   for (const pair of matched) {
-    if (pair.block.plain === null) continue;
-    if (sealForPlainBlock(pair.block.plain) === pair.entry.seal) continue;
+    if (
+      pair.block.plain !== null &&
+      sealForPlainBlock(pair.block.plain) === pair.entry.seal
+    )
+      continue;
     const heading = headingFromBlock(pair.block);
     const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
     findings.push({

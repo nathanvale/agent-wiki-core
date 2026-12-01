@@ -291,4 +291,61 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     expect(findings.filter((item) => item.check === "surface")).toEqual([]);
     expect(findings.filter((item) => item.check === "seal")).toEqual([]);
   });
+
+  test("reports presentation when a generated block carries a date-only title note on the day its entry was written", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const surface = memoryNoteSurface({
+      adapterKeys: true,
+      records: [
+        {
+          recordId: "person_ada_example",
+          family: "person",
+          location: { label: "wiki/people/ada.md", href: null },
+          title: "Ada Example",
+          sections: {
+            "Fixture blocks": [],
+          },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const today = currentUtcDay();
+    await putFixtureBlock(cli, wiki, {
+      key: "2027-07 July",
+      plain: "### 2027-07 July\nGenerated block body.",
+      appearance: "generated",
+      writtenOn: `${today}T00:00`,
+    });
+
+    surface.editBlock("person_ada_example", "Fixture blocks", "2027-07 July", {
+      appearance: {
+        kind: "callout",
+        callout: "generated",
+        titleNote: today,
+        folded: false,
+        hasClosingLine: false,
+      },
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+
+    const findings = readFamilyCheckFindings(run.envelope.result.data);
+    const surfaceFindings = findings.filter((item) => item.check === "surface");
+    expect(surfaceFindings).toHaveLength(1);
+    expect(surfaceFindings[0]?.kind).toBe("presentation");
+    expect(surfaceFindings[0]?.detail).toContain("2027-07 July");
+    expect(surfaceFindings[0]?.detail).toContain(today);
+    expect(surfaceFindings[0]?.detail).toContain("fixture-block put");
+    expect(findings.filter((item) => item.check === "seal")).toEqual([]);
+  });
 });

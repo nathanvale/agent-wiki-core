@@ -297,4 +297,88 @@ describe("spec X check 4: seal check findings", () => {
       [],
     );
   });
+
+  test("reports seal-broken when a sealed block reads plain: null in both command-owned and non-command-owned sections, keeping the surface finding in the command-owned section", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const surface = memoryNoteSurface({
+      adapterKeys: true,
+      records: [
+        {
+          recordId: "person_ada_example",
+          family: "person",
+          location: { label: "wiki/people/ada.md", href: null },
+          title: "Ada Example",
+          sections: {
+            "Fixture blocks": [],
+            "Extra section": [],
+          },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const today = currentUtcDay();
+    await putFixtureBlock(cli, wiki, {
+      section: "Fixture blocks",
+      key: "2027-03 March",
+      plain: "### 2027-03 March\nCommand-owned sealed body.",
+      writtenOn: today,
+    });
+    await putFixtureBlock(cli, wiki, {
+      section: "Extra section",
+      key: "2027-06 June",
+      plain: "### 2027-06 June\nNon-command-owned sealed body.",
+      writtenOn: today,
+    });
+
+    surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
+      plain: null,
+    });
+    surface.editBlock("person_ada_example", "Extra section", "2027-06 June", {
+      plain: null,
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+
+    const findings = readFamilyCheckFindings(run.envelope.result.data);
+    const sealFindings = findings.filter((item) => item.check === "seal");
+    const surfaceFindings = findings.filter((item) => item.check === "surface");
+
+    expect(sealFindings).toHaveLength(2);
+    expect(
+      sealFindings.some(
+        (item) =>
+          item.kind === "seal-broken" &&
+          item.path === "wiki/people/ada.md" &&
+          item.detail.includes("2027-03 March") &&
+          item.detail.includes("Fixture blocks") &&
+          item.detail.includes(today) &&
+          item.detail.includes("fixture-block put"),
+      ),
+    ).toBe(true);
+    expect(
+      sealFindings.some(
+        (item) =>
+          item.kind === "seal-broken" &&
+          item.path === "wiki/people/ada.md" &&
+          item.detail.includes("2027-06 June") &&
+          item.detail.includes("Extra section") &&
+          item.detail.includes(today) &&
+          item.detail.includes("fixture-block put"),
+      ),
+    ).toBe(true);
+
+    expect(surfaceFindings).toHaveLength(1);
+    expect(surfaceFindings[0]?.kind).toBe("unsupported-content");
+    expect(surfaceFindings[0]?.detail).toContain("2027-03 March");
+  });
 });
