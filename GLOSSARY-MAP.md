@@ -110,15 +110,21 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |
 | Item subject |  | item fields `record` and `party`, kind `item-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
-| Push |  | route `ingestion-batch push` |
+| Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
 | Push plan |  | route `ingestion-batch plan` |
+| Push receipt | `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
 | Erasure |  | modes `--erase`, `--resume-erase` on the push route; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |
 | Retraction |  | batch field `retractions`, kind `retraction-subject` |
 | Store epoch |  | batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
 | Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
-| Item store |  | effect `item-store.write` |
-| Store ID | `item-store-id.json` |  |
+| Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
+| Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
+| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `storeUpgradeSteps`, `runStoreUpgrades`, `upgradeItemStore`, type `StoreUpgradeStep` |
 | Store summary |  | route `item-store summary` |
+| Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
+| Coverage claim, Covered-to, Coverage gap | `src/shared/item-store/read.ts` | type `StoredCoverageClaim`, `coveredSpans`, `coverageGapsBetween`, reply fields `coveredTo`, `coverageGaps` |
+| Record resolution | `src/shared/record-resolution.ts` | `filedRecords`, `resolveFiledRecord`, types `FiledRecords`, `RecordResolution`, kinds `record-not-filed`, `record-shared` |
+| Record mark | `src/shared/item-store/database.ts` | table `record_marks` |
 | Read-through |  | `readThrough` |
 | Party key |  | `partyKey` on `./ingestion`, batch field `parties` |
 | People list | `people-list.json` | kind `people-list-record-missing` |

@@ -1,0 +1,258 @@
+import type { Database } from "bun:sqlite";
+import { readingStore, storeFormatVersionOf } from "./database.ts";
+import type { StoreOutcome } from "./database.ts";
+import type { ItemStoreSelection } from "./identity.ts";
+
+export type StoredItemRevision = {
+  readonly arrival: number;
+  readonly source: string;
+  readonly id: string;
+  readonly fingerprint: string;
+  readonly kind: string;
+  readonly record: string;
+  readonly locator: string;
+  readonly occurred: string;
+  readonly occurredMilliseconds: number;
+  readonly channel: string | null;
+  readonly text: string | null;
+  readonly refersTo: { readonly from: string; readonly through: string } | null;
+  readonly arrivedAt: string;
+  readonly operationId: string;
+};
+
+export type StoredCoverageClaim = {
+  readonly operationId: string;
+  readonly source: string;
+  readonly record: string;
+  readonly from: string;
+  readonly through: string;
+  readonly fromMilliseconds: number;
+  readonly throughMilliseconds: number;
+};
+
+export type CurrentItemRevision = StoredItemRevision & {
+  readonly late: boolean;
+  readonly revisionCount: number;
+};
+
+export type CoverageSpan = {
+  readonly fromMilliseconds: number;
+  readonly throughMilliseconds: number;
+};
+
+export type ItemStoreContents = {
+  readonly formatVersion: number;
+  readonly revisions: readonly StoredItemRevision[];
+  readonly coverage: readonly StoredCoverageClaim[];
+  readonly recordMarks: Readonly<Record<string, string>>;
+  readonly receiptCount: number;
+  readonly receipts: readonly {
+    readonly operationId: string;
+    readonly sequence: number;
+  }[];
+  readonly readThrough: number;
+  readonly items: readonly CurrentItemRevision[];
+};
+
+type RevisionRow = {
+  readonly arrival: number;
+  readonly source: string;
+  readonly id: string;
+  readonly fingerprint: string;
+  readonly kind: string;
+  readonly record: string;
+  readonly locator: string;
+  readonly occurred: string;
+  readonly occurred_ms: number;
+  readonly channel: string | null;
+  readonly text: string | null;
+  readonly refers_to_from: string | null;
+  readonly refers_to_through: string | null;
+  readonly arrived_at: string;
+  readonly operation_id: string;
+};
+
+type CoverageRow = {
+  readonly operation_id: string;
+  readonly source: string;
+  readonly record: string;
+  readonly from_instant: string;
+  readonly through_instant: string;
+  readonly from_ms: number;
+  readonly through_ms: number;
+};
+
+function revisionsIn(database: Database): StoredItemRevision[] {
+  return database
+    .query<RevisionRow, []>("SELECT * FROM revisions ORDER BY arrival")
+    .all()
+    .map((row) => ({
+      arrival: row.arrival,
+      source: row.source,
+      id: row.id,
+      fingerprint: row.fingerprint,
+      kind: row.kind,
+      record: row.record,
+      locator: row.locator,
+      occurred: row.occurred,
+      occurredMilliseconds: row.occurred_ms,
+      channel: row.channel,
+      text: row.text,
+      refersTo:
+        row.refers_to_from !== null && row.refers_to_through !== null
+          ? { from: row.refers_to_from, through: row.refers_to_through }
+          : null,
+      arrivedAt: row.arrived_at,
+      operationId: row.operation_id,
+    }));
+}
+
+export function coverageClaimsIn(database: Database): StoredCoverageClaim[] {
+  return database
+    .query<CoverageRow, []>("SELECT * FROM coverage ORDER BY claim")
+    .all()
+    .map((row) => ({
+      operationId: row.operation_id,
+      source: row.source,
+      record: row.record,
+      from: row.from_instant,
+      through: row.through_instant,
+      fromMilliseconds: row.from_ms,
+      throughMilliseconds: row.through_ms,
+    }));
+}
+
+function recordMarksIn(database: Database): Record<string, string> {
+  return Object.fromEntries(
+    database
+      .query<{ record: string; mark: string }, []>(
+        "SELECT record, mark FROM record_marks ORDER BY record",
+      )
+      .all()
+      .map((row) => [row.record, row.mark]),
+  );
+}
+
+function sequencesIn(database: Database): Map<string, number> {
+  return new Map(
+    database
+      .query<{ operation_id: string; sequence: number }, []>(
+        "SELECT operation_id, sequence FROM receipts",
+      )
+      .all()
+      .map((row) => [row.operation_id, row.sequence]),
+  );
+}
+
+function covers(
+  claim: StoredCoverageClaim,
+  first: StoredItemRevision,
+): boolean {
+  return (
+    claim.source === first.source &&
+    claim.record === first.record &&
+    claim.fromMilliseconds <= first.occurredMilliseconds &&
+    first.occurredMilliseconds < claim.throughMilliseconds
+  );
+}
+
+function arrivedLate(
+  first: StoredItemRevision,
+  coverage: readonly StoredCoverageClaim[],
+  sequences: ReadonlyMap<string, number>,
+): boolean {
+  const pushed = sequences.get(first.operationId);
+  if (pushed === undefined) return false;
+  return coverage.some((claim) => {
+    const claimed = sequences.get(claim.operationId);
+    return claimed !== undefined && claimed < pushed && covers(claim, first);
+  });
+}
+
+function currentItemRevisions(
+  revisions: readonly StoredItemRevision[],
+  coverage: readonly StoredCoverageClaim[],
+  sequences: ReadonlyMap<string, number>,
+): CurrentItemRevision[] {
+  const byItem = new Map<string, StoredItemRevision[]>();
+  for (const revision of revisions) {
+    const key = JSON.stringify([revision.source, revision.id]);
+    byItem.set(key, [...(byItem.get(key) ?? []), revision]);
+  }
+  return [...byItem.values()].flatMap((history) => {
+    const first = history[0];
+    const current = history.at(-1);
+    if (first === undefined || current === undefined) return [];
+    return [
+      {
+        ...current,
+        late: arrivedLate(first, coverage, sequences),
+        revisionCount: history.length,
+      },
+    ];
+  });
+}
+
+export function readItemStore(
+  selection: ItemStoreSelection,
+): StoreOutcome<ItemStoreContents> {
+  return readingStore(selection, (database) => {
+    const formatVersion = storeFormatVersionOf(database);
+    const revisions = revisionsIn(database);
+    const coverage = coverageClaimsIn(database);
+    const recordMarks = recordMarksIn(database);
+    const sequences = sequencesIn(database);
+    return {
+      formatVersion,
+      revisions,
+      coverage,
+      recordMarks,
+      receiptCount: sequences.size,
+      receipts: [...sequences]
+        .map(([operationId, sequence]) => ({ operationId, sequence }))
+        .toSorted((left, right) => left.sequence - right.sequence),
+      readThrough: revisions.at(-1)?.arrival ?? 0,
+      items: currentItemRevisions(revisions, coverage, sequences),
+    };
+  });
+}
+
+export function coveredSpans(
+  coverage: readonly StoredCoverageClaim[],
+  source: string,
+  record: string,
+): CoverageSpan[] {
+  const claims = coverage
+    .filter((claim) => claim.source === source && claim.record === record)
+    .toSorted((left, right) => left.fromMilliseconds - right.fromMilliseconds);
+  const spans: CoverageSpan[] = [];
+  for (const claim of claims) {
+    const last = spans.at(-1);
+    if (
+      last !== undefined &&
+      claim.fromMilliseconds <= last.throughMilliseconds
+    )
+      spans[spans.length - 1] = {
+        fromMilliseconds: last.fromMilliseconds,
+        throughMilliseconds: Math.max(
+          last.throughMilliseconds,
+          claim.throughMilliseconds,
+        ),
+      };
+    else
+      spans.push({
+        fromMilliseconds: claim.fromMilliseconds,
+        throughMilliseconds: claim.throughMilliseconds,
+      });
+  }
+  return spans;
+}
+
+export function coverageGapsBetween(
+  spans: readonly CoverageSpan[],
+): CoverageSpan[] {
+  return spans.slice(1).map((span, index) => ({
+    fromMilliseconds: spans[index]?.throughMilliseconds ?? 0,
+    throughMilliseconds: span.fromMilliseconds,
+  }));
+}
