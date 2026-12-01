@@ -163,7 +163,13 @@ function buildReplyInTransaction(
     added: counts.added,
     revised: counts.revised,
     unchanged: counts.unchanged,
-    window: { from: batch.window.from, through: batch.window.through },
+    window: {
+      from: batch.window.from,
+      through: formatInstantInOffset(
+        instantMilliseconds(batch.window.through),
+        referenceInstant,
+      ),
+    },
     readThrough,
     accepts: batchContract,
     records: batch.records.map((record) => {

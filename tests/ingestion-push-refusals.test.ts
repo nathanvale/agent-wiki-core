@@ -114,6 +114,22 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       expect(storeExists(stateHome)).toBe(false);
     }
 
+    const emptyRecordRes = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([chatItem("m-empty", { record: "" })], { records: [""] }),
+      ),
+    );
+    expect(emptyRecordRes.kind).toBe("envelope");
+    if (emptyRecordRes.kind === "envelope") {
+      expect(emptyRecordRes.exitCode).toBe(3);
+      expect(emptyRecordRes.envelope.result.causeCode).toBe(
+        "DOMAIN_INGESTION_BATCH_REFUSED",
+      );
+    }
+    expect(storeExists(stateHome)).toBe(false);
+
     const freeBatch = chatBatch(
       [chatItem("m-free", { record: "person_in_family_free" })],
       { records: ["person_in_family_free"] },

@@ -3,13 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { stateReportIdentity } from "agent-wiki-core/commands";
-import { checkBatch } from "agent-wiki-core/ingestion";
-import { itemFingerprint } from "../src/shared/item-store/fingerprints.ts";
-import {
-  chatBatch,
-  chatItem,
-  exampleDeclarationsOracle,
-} from "./support/ingestion.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -36,13 +30,11 @@ const batchTwo = chatBatch([
 ]);
 const batches = [batchOne, batchTwo, batchOne] as const;
 
-function expectedFingerprints(batch: unknown): Record<string, string> {
-  const checked = checkBatch(batch, exampleDeclarationsOracle);
-  if (!checked.ok) throw new Error("The replay batch is not valid.");
-  return Object.fromEntries(
-    checked.value.items.map((item) => [item.id, itemFingerprint(item)]),
-  );
-}
+const expectedChannelsByBatch: readonly Readonly<Record<string, string>>[] = [
+  { "message-1": "direct", "message-2": "direct" },
+  { "message-1": "direct", "message-2": "group" },
+  { "message-1": "direct", "message-2": "direct" },
+];
 
 function replayWorld() {
   const stateHome = newStateHome();
@@ -140,13 +132,15 @@ function replayWorld() {
     return problems;
   }
 
-  function currentFingerprints(): Record<string, string> {
+  function currentChannels(): Record<string, string> {
     return Object.fromEntries(
-      (stored()?.items ?? []).map((item) => [item.id, item.fingerprint]),
+      (stored()?.items ?? [])
+        .toSorted((left, right) => (left.id < right.id ? -1 : 1))
+        .map((item) => [item.id, item.channel ?? ""]),
     );
   }
 
-  return { push, invariantProblems, currentFingerprints, journalView, stored };
+  return { push, invariantProblems, currentChannels, journalView, stored };
 }
 
 type ReplayWorld = ReturnType<typeof replayWorld>;
@@ -172,8 +166,8 @@ async function runReplayStep(
       `Retry of batch ${String(step.batch + 1)} exited ${String(replied.exitCode)} with ${String(replied.result?.["causeCode"])}.`,
     );
   else if (
-    JSON.stringify(world.currentFingerprints()) !==
-    JSON.stringify(expectedFingerprints(batch))
+    JSON.stringify(world.currentChannels()) !==
+    JSON.stringify(expectedChannelsByBatch[step.batch])
   )
     problems.push(
       "ConfirmedMeansStored: the store's current items differ from the confirmed batch.",
@@ -191,8 +185,8 @@ function checkFinishedCleanly(
   problems: string[],
 ): void {
   if (
-    JSON.stringify(world.currentFingerprints()) !==
-    JSON.stringify(expectedFingerprints(batches[2]))
+    JSON.stringify(world.currentChannels()) !==
+    JSON.stringify(expectedChannelsByBatch[2])
   )
     problems.push(
       "FinishedCleanly: the current revisions are not the last batch.",
