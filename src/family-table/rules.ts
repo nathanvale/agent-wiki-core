@@ -1,6 +1,13 @@
-import type { baseFields } from "../shared/rules.ts";
 import { checkFamilyExample } from "./example/rules.ts";
 import type { FamilyExample } from "./example/rules.ts";
+import {
+  alwaysRenderedFields,
+  checkFamilyFields,
+  fail,
+  ok,
+  toRecord,
+} from "./fields/rules.ts";
+import type { FamilyField } from "./fields/rules.ts";
 import {
   checkNoteNames,
   checkTableSettings,
@@ -18,13 +25,9 @@ import {
 } from "./variants/rules.ts";
 import type { Variant, VariantHeading } from "./variants/rules.ts";
 
+export { alwaysRenderedFields };
 export { familyFolderFor, placementOf } from "./placement/rules.ts";
-export type { FamilyExample, Variant, VariantHeading };
-
-export type FamilyField = {
-  readonly name: string;
-  readonly value: string;
-};
+export type { FamilyExample, FamilyField, Variant, VariantHeading };
 
 export type Heading = {
   readonly name: string;
@@ -42,6 +45,8 @@ export type Rename = {
 export type Family = {
   readonly family: string;
   readonly folder: string;
+  readonly recordIdRequired?: boolean;
+  readonly contactBase?: boolean;
   readonly familyFields: readonly FamilyField[];
   readonly headings: readonly Heading[];
   readonly variants?: readonly Variant[];
@@ -77,47 +82,20 @@ const tableKeys = new Set([
 const familyKeys = new Set([
   "family",
   "folder",
+  "recordIdRequired",
+  "contactBase",
   "familyFields",
   "headings",
   "variants",
   "noteNames",
   "example",
 ]);
-const familyFieldKeys = new Set(["name", "value"]);
 const headingKeys = new Set(["name", "hint", "optional", "afterVariants"]);
 const renameKeys = new Set(["kind", "from", "to"]);
-
-export const alwaysRenderedFields = [
-  "family",
-  "title",
-  "summary",
-  "created",
-  "tags",
-] as const satisfies readonly (keyof typeof baseFields)[];
-
-const alwaysRenderedFieldSet: ReadonlySet<string> = new Set(
-  alwaysRenderedFields,
-);
-
-const familyFieldNamePattern = /^[a-z][a-z0-9_]*$/;
 
 const defaultTagLimit = 2;
 const defaultSummaryMaxLength = 200;
 const defaultUnfiledFolder = "wiki/inbox/";
-
-function ok<T>(value: T): Check<T> {
-  return { ok: true, value };
-}
-
-function fail<T>(detail: string): Check<T> {
-  return { ok: false, detail };
-}
-
-function toRecord(value: unknown): Record<string, unknown> | null {
-  const isMap =
-    typeof value === "object" && value !== null && !Array.isArray(value);
-  return isMap ? Object.fromEntries(Object.entries(value)) : null;
-}
 
 function checkAllowedKeys(
   record: Record<string, unknown>,
@@ -252,39 +230,14 @@ function checkRenames(value: unknown): Check<readonly Rename[]> {
   return checkList(value, "renames", checkRename);
 }
 
-function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
-  const record = toRecord(value);
-  if (record === null) return fail(`Key "${prefix}" must be an object.`);
-  const unknown = checkAllowedKeys(record, familyFieldKeys, prefix);
-  if (unknown !== null) return fail(unknown);
-  const rawName = record["name"];
-  if (typeof rawName !== "string" || !familyFieldNamePattern.test(rawName)) {
-    return fail(
-      `Key "${prefix}.name" (${String(rawName)}) must match ^[a-z][a-z0-9_]*$.`,
-    );
-  }
-  if (alwaysRenderedFieldSet.has(rawName)) {
-    return fail(
-      `Key "${prefix}.name" cannot be "${rawName}", which is an always-rendered base field.`,
-    );
-  }
-  const rawValue = record["value"];
-  if (
-    typeof rawValue !== "string" ||
-    rawValue.includes("\n") ||
-    rawValue.includes("\r")
-  ) {
-    return fail(`Key "${prefix}.value" must be a single-line YAML string.`);
-  }
-  return ok({ name: rawName, value: rawValue });
-}
-
-function checkFamilyFields(
+function checkOptionalFlag(
   value: unknown,
-  prefix: string,
-): Check<readonly FamilyField[]> {
-  if (value === undefined) return ok([]);
-  return checkList(value, prefix, checkFamilyField);
+  key: string,
+): Check<boolean | undefined> {
+  if (value === undefined) return ok(undefined);
+  if (typeof value !== "boolean")
+    return fail(`Key "${key}" must be a boolean.`);
+  return ok(value);
 }
 
 function checkHeading(value: unknown, prefix: string): Check<Heading> {
@@ -328,6 +281,30 @@ const variantHelpers = {
   checkList,
 };
 
+function checkFamilyFlags(
+  record: Record<string, unknown>,
+  prefix: string,
+): Check<Pick<Family, "recordIdRequired" | "contactBase">> {
+  const recordIdRequired = checkOptionalFlag(
+    record["recordIdRequired"],
+    `${prefix}.recordIdRequired`,
+  );
+  if (!recordIdRequired.ok) return recordIdRequired;
+  const contactBase = checkOptionalFlag(
+    record["contactBase"],
+    `${prefix}.contactBase`,
+  );
+  if (!contactBase.ok) return contactBase;
+  return ok({
+    ...(recordIdRequired.value === undefined
+      ? {}
+      : { recordIdRequired: recordIdRequired.value }),
+    ...(contactBase.value === undefined
+      ? {}
+      : { contactBase: contactBase.value }),
+  });
+}
+
 function checkFamily(value: unknown, prefix: string): Check<Family> {
   const record = toRecord(value);
   if (record === null) return fail(`Key "${prefix}" must be an object.`);
@@ -337,6 +314,8 @@ function checkFamily(value: unknown, prefix: string): Check<Family> {
   if (!family.ok) return family;
   const folder = nonBlankString(record["folder"], `${prefix}.folder`);
   if (!folder.ok) return folder;
+  const flags = checkFamilyFlags(record, prefix);
+  if (!flags.ok) return flags;
   const familyFields = checkFamilyFields(
     record["familyFields"],
     `${prefix}.familyFields`,
@@ -367,6 +346,7 @@ function checkFamily(value: unknown, prefix: string): Check<Family> {
   const base: Family = {
     family: family.value,
     folder: folder.value,
+    ...flags.value,
     familyFields: familyFields.value,
     headings: headings.value,
     ...(variants.value === undefined ? {} : { variants: variants.value }),

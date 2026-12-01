@@ -5,6 +5,11 @@ import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
 import { readString, readStringArray } from "./support/json.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import {
+  requiredPersonKeys,
+  validatePersonNoteFrontMatter,
+} from "./support/person-front-matter.ts";
+import {
+  allPersonNoteFiles,
   composedArchetypesFor,
   effectiveChapterLengthFor,
   expectedApprovedChapterKeys,
@@ -12,7 +17,7 @@ import {
   extractH2Section,
   frontMatterKeyOrder,
   loadArchetypeTable,
-  noteBody,
+  newPersonNoteFile,
   parseCalloutBlocks,
   parseFrontMatterRecord,
   parseStrictChapterTitle,
@@ -28,38 +33,7 @@ import type { CalloutBlock, ChapterLength } from "./support/person-note.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { fingerprint } from "./support/wiki.ts";
 
-const expectedNoteCountOracle = 3;
-
-const expectedBaseOrderOracle: readonly string[] = [
-  "family",
-  "summary",
-  "created",
-  "updated",
-  "status",
-  "tags",
-  "record_id",
-  "aliases",
-  "contact_sources",
-  "relationship",
-  "next_time",
-  "ask_about",
-  "open_loops",
-  "last_chapter",
-  "chapter_closes",
-  "last_on_record",
-];
-
-const expectedAdaOrderOracle: readonly string[] = [
-  ...expectedBaseOrderOracle,
-  "quiet_on_record",
-];
-
-const expectedParentOrderOracle: readonly string[] = [
-  ...expectedBaseOrderOracle.slice(0, 10),
-  "archetypes",
-  "chapter_length",
-  ...expectedBaseOrderOracle.slice(10),
-];
+const expectedNoteCountOracle = 4;
 
 const sampleArchetypeNameSet = new Set<string>(sampleArchetypeNames);
 
@@ -99,13 +73,9 @@ const expectedMomentTitlesOracle = new Set<string>([
   "Regular Sunday lunches at Linden Hill",
 ]);
 
-const nextTimePattern = /^\d{4}-\d{2}-\d{2} · .+$/;
 const myNoteLinePattern = new RegExp(
   `^- \\d{1,2} (?:${shortMonthNames.join("|")}) \\d{4}: .+$`,
 );
-const emailPattern = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
-const phonePattern =
-  /\b(?:\+\d{1,3}[\s-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s-]\d{3,4}[\s-]\d{3,4}\b/;
 const volumeTitlePattern = /^(\d{4}) · volume, \d+ chapters · (.+)$/;
 
 function copyFixtureWiki(prefix: string): string {
@@ -208,7 +178,7 @@ function assertListOrTableFault(
   expect(run.envelope.result.causeCode).toBe(
     "DOMAIN_NOTES_LIST_AND_TABLE_FORMAT",
   );
-  expect(run.envelope.message).toContain("1 Markdown finding in 3 files");
+  expect(run.envelope.message).toContain("1 Markdown finding in 4 files");
   expect(run.envelope.message).toContain(
     "[DOMAIN_NOTES_LIST_AND_TABLE_FORMAT] list, table and quote layout (1):",
   );
@@ -240,26 +210,16 @@ describe("person-note fixture wiki", () => {
     expect(fingerprint(personNoteWikiRoot)).toBe(beforeNote);
   });
 
-  test("check 3: front matter order, overrides, no contact values or H1, tags and My notes", () => {
-    const expectedByNote: readonly (readonly [string, readonly string[]])[] = [
-      [personNoteFiles.ada, expectedAdaOrderOracle],
-      [personNoteFiles.partner, expectedBaseOrderOracle],
-      [personNoteFiles.parent, expectedParentOrderOracle],
-    ];
+  test("check 3: accepted 19-key order, types, quoting, third-person summaries, updated/last_chapter parity, Bea six keys, tags and My notes", () => {
+    const archetypeTable = loadArchetypeTable();
 
-    for (const [relativePath, expectedKeys] of expectedByNote) {
+    for (const relativePath of allPersonNoteFiles) {
       const text = readPersonNote(relativePath);
       const frontMatter = parseFrontMatterRecord(text);
 
-      expect(frontMatterKeyOrder(text)).toEqual([...expectedKeys]);
-      expect(Object.hasOwn(frontMatter, "type")).toBe(false);
-      expect(Object.hasOwn(frontMatter, "birthday")).toBe(false);
-      expect(noteBody(text)).not.toMatch(/^# /m);
       expect(
-        readString(frontMatter["next_time"], `${relativePath}.next_time`),
-      ).toMatch(nextTimePattern);
-      expect(text).not.toMatch(emailPattern);
-      expect(text).not.toMatch(phonePattern);
+        validatePersonNoteFrontMatter(relativePath, text, archetypeTable),
+      ).toEqual([]);
 
       const tags = readStringArray(frontMatter["tags"], `${relativePath}.tags`);
       expect(tags).toHaveLength(2);
@@ -273,6 +233,10 @@ describe("person-note fixture wiki", () => {
         expect(line).toMatch(myNoteLinePattern);
       }
     }
+
+    const beaText = readPersonNote(newPersonNoteFile);
+    expect(frontMatterKeyOrder(beaText)).toEqual([...requiredPersonKeys]);
+    expect(extractH2Section(beaText, "Relationship")).toBe("");
   });
 
   test("check 4: removing the empty quote line above a list or table triggers MD032 or MD058", () => {

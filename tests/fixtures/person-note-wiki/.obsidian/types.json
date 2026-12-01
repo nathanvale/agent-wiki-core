@@ -9,7 +9,7 @@
     "status": "text",
     "record_id": "text",
     "contact_sources": "multitext",
-    "relationship": "multitext",
+    "relationship_types": "multitext",
     "archetypes": "multitext",
     "chapter_length": "text",
     "next_time": "text",

@@ -16,6 +16,15 @@ export const personNoteFiles = {
   parent: "wiki/people/clara-holloway.md",
 } as const;
 
+export const newPersonNoteFile = "wiki/people/bea.md";
+
+export const allPersonNoteFiles: readonly string[] = [
+  personNoteFiles.ada,
+  personNoteFiles.partner,
+  personNoteFiles.parent,
+  newPersonNoteFile,
+];
+
 export const sampleArchetypeNames: readonly string[] = [
   "friend",
   "partner",
@@ -64,11 +73,21 @@ export type CalloutBlock = {
   readonly blockId: string | null;
 };
 
+type ArchetypeExtra = {
+  readonly name: string;
+  readonly means: string;
+  readonly valueType: string;
+  readonly required: boolean;
+  readonly writer: string;
+  readonly maxLength?: number;
+};
+
 type ArchetypeEntry = {
   readonly chapterLength: string;
   readonly privacyLevel: string;
   readonly cues: readonly string[];
   readonly sections: readonly string[];
+  readonly extras?: readonly ArchetypeExtra[];
   readonly lens?: {
     readonly book: string;
     readonly author: string;
@@ -76,7 +95,7 @@ type ArchetypeEntry = {
   };
 };
 
-type ArchetypeTable = {
+export type ArchetypeTable = {
   readonly lensWording: string;
   readonly relationshipDefaults: Readonly<Record<string, readonly string[]>>;
   readonly archetypes: Readonly<Record<string, ArchetypeEntry>>;
@@ -204,6 +223,26 @@ export function recalledIdeasInDraft(noteText: string): readonly string[] {
     .filter((idea) => idea !== "");
 }
 
+function readArchetypeExtras(
+  raw: unknown,
+  prefix: string,
+): readonly ArchetypeExtra[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) throw new Error(`Expected array at ${prefix}.`);
+  return raw.map((item, index) =>
+    readObject(item, `${prefix}[${String(index)}]`, (record, path) => ({
+      name: readString(record["name"], `${path}.name`),
+      means: readString(record["means"], `${path}.means`),
+      valueType: readString(record["valueType"], `${path}.valueType`),
+      required: Boolean(record["required"]),
+      writer: readString(record["writer"], `${path}.writer`),
+      ...(typeof record["maxLength"] === "number"
+        ? { maxLength: record["maxLength"] }
+        : {}),
+    })),
+  );
+}
+
 export function loadArchetypeTable(): ArchetypeTable {
   const raw = readFileSync(join(personNoteWikiRoot, "archetypes.json"), "utf8");
   const parsed = parseJsonRecord(raw, "archetypes.json");
@@ -248,6 +287,10 @@ export function loadArchetypeTable(): ArchetypeTable {
                 ? { grounding: lensRecord["grounding"] }
                 : {}),
             }));
+      const extras = readArchetypeExtras(
+        record["extras"],
+        `archetypes.${name}.extras`,
+      );
       return {
         chapterLength: readString(
           record["chapterLength"],
@@ -262,6 +305,7 @@ export function loadArchetypeTable(): ArchetypeTable {
           record["sections"],
           `archetypes.${name}.sections`,
         ),
+        ...(extras === undefined ? {} : { extras }),
         ...(lens === undefined ? {} : { lens }),
       };
     });
@@ -277,8 +321,8 @@ export function composedArchetypesFor(
   if (Array.isArray(explicit) && explicit.length > 0) {
     return readStringArray(explicit, "archetypes");
   }
-  const relationships = Array.isArray(frontMatter["relationship"])
-    ? readStringArray(frontMatter["relationship"], "relationship")
+  const relationships = Array.isArray(frontMatter["relationship_types"])
+    ? readStringArray(frontMatter["relationship_types"], "relationship_types")
     : [];
   const resolved: string[] = [];
   for (const rel of relationships) {

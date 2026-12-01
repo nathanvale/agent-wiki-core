@@ -98,6 +98,7 @@ export type FamilyCheckRun = {
   readonly message: string;
   readonly notes: number;
   readonly findings: readonly ObservedFinding[];
+  readonly noteNameNotApplicable: number;
 };
 
 function runCli(
@@ -201,6 +202,10 @@ export function readFamilyCheckRun(run: {
       detail: String(record["detail"]),
     };
   });
+  const noteNameNotApplicable =
+    data !== null && typeof data["noteNameNotApplicable"] === "number"
+      ? data["noteNameNotApplicable"]
+      : -1;
   return {
     exitCode: run.exitCode,
     commandIdentity: run.envelope.result.commandIdentity,
@@ -208,5 +213,6 @@ export function readFamilyCheckRun(run: {
     message: run.envelope.message,
     notes,
     findings,
+    noteNameNotApplicable,
   };
 }

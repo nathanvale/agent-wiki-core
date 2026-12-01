@@ -13,6 +13,16 @@
       "privacyLevel": "normal",
       "cues": ["Ask about", "Watch for"],
       "sections": [],
+      "extras": [
+        {
+          "name": "ask_about",
+          "means": "Open Ask about rows I want to raise",
+          "valueType": "list",
+          "required": false,
+          "writer": "nightly",
+          "maxLength": 120
+        }
+      ],
       "lens": {
         "book": "Porchlight Notes on Old Friendships",
         "author": "Bramwell Fenwick"
@@ -34,6 +44,16 @@
       "privacyLevel": "normal",
       "cues": ["Ask about", "Check in on"],
       "sections": [],
+      "extras": [
+        {
+          "name": "ask_about",
+          "means": "Open Ask about rows I want to raise",
+          "valueType": "list",
+          "required": false,
+          "writer": "nightly",
+          "maxLength": 120
+        }
+      ],
       "lens": {
         "book": "Orchard Letters for Grown Children",
         "author": "Orin Marwick"

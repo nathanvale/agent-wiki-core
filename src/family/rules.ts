@@ -1,5 +1,11 @@
 import { alwaysRenderedFields, placementOf } from "../family-table/rules.ts";
-import type { Family, FamilyTable, Variant } from "../family-table/rules.ts";
+import type {
+  Family,
+  FamilyField,
+  FamilyTable,
+  Variant,
+} from "../family-table/rules.ts";
+import { headerContractFindings } from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
 import {
   crossRecordNoteNameFindings,
@@ -115,16 +121,25 @@ function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
   }));
 }
 
-export function checkNote(
+function checkNoteWithExtras(
   note: Note,
   table: FamilyTable,
-  options?: CheckNoteOptions,
+  options: CheckNoteOptions | undefined,
+  declaredExtras: ReadonlyMap<string, FamilyField>,
 ): Finding[] {
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
 
   const findings: Finding[] = [
     ...baseFieldFindings(note, table).map((finding) => ({
+      ...finding,
+      check: "base-fields" as const,
+    })),
+    ...headerContractFindings(
+      note,
+      placement.effectiveFamily,
+      declaredExtras,
+    ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
     })),
@@ -153,12 +168,23 @@ export function checkNote(
   return findings;
 }
 
+export function checkNote(
+  note: Note,
+  table: FamilyTable,
+  options?: CheckNoteOptions,
+): Finding[] {
+  return checkNoteWithExtras(note, table, options, new Map());
+}
+
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
   options?: FamilyCheckOptions,
+  declaredExtras: ReadonlyMap<string, FamilyField> = new Map(),
 ): Finding[] {
-  const perNote = records.flatMap((note) => checkNote(note, table, options));
+  const perNote = records.flatMap((note) =>
+    checkNoteWithExtras(note, table, options, declaredExtras),
+  );
   const crossNoteName = crossRecordNoteNameFindings(records, table).map(
     (finding) => ({
       ...finding,
@@ -193,6 +219,8 @@ function renderFamilyTemplate(
   baseTag: string | null,
   variant?: Variant,
 ): string {
+  const omitTitle =
+    family.family === "person" && family.recordIdRequired === true;
   const baseFieldValues: Record<(typeof alwaysRenderedFields)[number], string> =
     {
       family: family.family,
@@ -202,15 +230,22 @@ function renderFamilyTemplate(
       tags: `[${baseTag === null ? "" : baseTag}]`,
     };
   const baseHeaderLines = alwaysRenderedFields.flatMap((name) => {
+    if (omitTitle && name === "title") return [];
     const line = `${name}: ${baseFieldValues[name]}`;
-    return name === "tags" && variant !== undefined
-      ? [line, `variant: ${variant.name}`]
-      : [line];
+    if (name !== "tags") return [line];
+    return [
+      line,
+      ...(variant === undefined ? [] : [`variant: ${variant.name}`]),
+      ...(family.recordIdRequired === true ? ['record_id: ""'] : []),
+    ];
   });
+  const renderedFamilyFields = family.familyFields
+    .filter((field) => field.required !== false && field.value !== undefined)
+    .map((field) => `${field.name}: ${field.value ?? ""}`);
   const headerLines = [
     "---",
     ...baseHeaderLines,
-    ...family.familyFields.map((field) => `${field.name}: ${field.value}`),
+    ...renderedFamilyFields,
     "---",
   ];
   const orderedHeadings =
@@ -230,7 +265,9 @@ function renderFamilyTemplate(
       ? `## ${heading.name}`
       : `## ${heading.name}\n\n<!-- ${heading.hint} -->`,
   );
-  const body = ["# {{title}}", ...sections].join("\n\n");
+  const body = (omitTitle ? sections : ["# {{title}}", ...sections]).join(
+    "\n\n",
+  );
   return `${headerLines.join("\n")}\n\n${body}\n`;
 }
 

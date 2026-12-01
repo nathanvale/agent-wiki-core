@@ -413,7 +413,7 @@ _Avoid_: contacts add-on, contact sync, address book
 
 **Contact base**:
 The header fields that every record of someone a wiki's owner can contact
-shares: its aliases and its contact sources.
+shares: its contact sources. Aliases stay a base field.
 
 **Contact source**:
 A pointer, in a record's header fields, to where a contact's details are

@@ -1,28 +1,28 @@
 ---
 family: person
-summary: "Close friend since 2024; we stayed steady through her move to Brampton Bay, though we have been quieter this quarter."
+summary: "Ada has been a close friend since 2024, steady through her move to Brampton Bay, though quieter this quarter."
 created: "2024-01-14"
-updated: "2026-11-30"
-status: active
 tags: [wiki, people]
 record_id: person_ada_mercer
 aliases: [Ada]
 contact_sources: ["google:people/c1000001"]
-relationship: [friend]
+updated: "2026-10-04"
+status: active
+relationship_types: [friend]
 next_time: "2026-12-06 · Sunday coffee at Linden Hill"
-ask_about: ["How the studio lease renewal went", "Whether Piper settled into the new yard"]
 open_loops: ["Return her blue rain jacket from our September hike"]
 last_chapter: "2026-07"
 chapter_closes: "2027-01-01"
 last_on_record: "2026-10-20"
 quiet_on_record: "nothing recorded for 41 days, usually 30"
+ask_about: ["How the studio lease renewal went", "Whether Piper settled into the new yard"]
 ---
 
 ## Relationship
 
 > [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am
 >
-> - **Next:** Meet for Sunday coffee at Linden Hill on 6 December ([2026-10](#^c-2026-10)).
+> - **Next:** Sunday coffee at Linden Hill on Sunday 6 December ([2026-10](#^c-2026-10)).
 > - **Ask about:** How her ceramic studio lease renewal went and whether Piper has settled into the new yard ([2026-07](#^c-2026-07)).
 > - **Watch for:** Our gap has stretched past our usual monthly rhythm since October ([2026-10](#^c-2026-10)).
 > - **Open loop:** Return her blue rain jacket that I borrowed on the Kestrel Ridge hike ([2026-07](#^c-2026-07)).

@@ -1,29 +1,29 @@
 ---
 family: person
-summary: "My mum; we use monthly check-ins this year to coordinate her physiotherapy and keep Sunday lunches relaxed."
+summary: "Clara is my mum; monthly check-ins this year coordinate her physiotherapy and keep Sunday lunches relaxed."
 created: "2024-01-05"
-updated: "2026-11-30"
-status: active
 tags: [wiki, people]
 record_id: person_clara_holloway
 aliases: [Mum, Clara]
 contact_sources: ["google:people/c1000003"]
-relationship: [mum]
+updated: "2026-11-02"
+status: active
+relationship_types: [mum]
 archetypes: [parent, care]
 chapter_length: monthly
 next_time: "2026-12-03 · Drive to physio and lunch at the bakery"
-ask_about: ["How the new garden bench fits on the veranda"]
 open_loops: ["Drop off the printed large-type bus timetable"]
 last_chapter: "2026-10"
 chapter_closes: "2026-12-01"
 last_on_record: "2026-11-27"
+ask_about: ["How the new garden bench fits on the veranda"]
 ---
 
 ## Relationship
 
 > [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am
 >
-> - **Next:** Drive her to physiotherapy on 3 December and stop for lunch at the bakery ([2026-11](#^c-2026-11)).
+> - **Next:** Drive to physio and lunch at the bakery on Thursday 3 December ([2026-11](#^c-2026-11)).
 > - **Ask about:** How the new timber bench fits on the front veranda ([2026-10](#^c-2026-10)).
 > - **Care focus:** Confirm the December physiotherapy dates with her before putting them on the wall calendar ([2026-11](#^c-2026-11)).
 > - **Check in on:** Whether the neighbour's lawn service came by on Wednesday ([2026-10](#^c-2026-10)).

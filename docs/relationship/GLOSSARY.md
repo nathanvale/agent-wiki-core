@@ -115,7 +115,10 @@ _Avoid_: to-do, action item, task; open row (a weekly check-in's)
 The `summary` of a record that has a relationship section: rewritten at each
 closing from every approved chapter and volume, weighted towards the latest.
 On a record without the section, `summary` is the owner's and is not a
-through-line.
+through-line. On a person record it is third person and starts with the
+person's first name, the first word of the note name; `chapter apply` is its
+only command writer, and the owner's first line and hand edits are its
+starting text.
 _Avoid_: current picture, opening paragraph; summary line (a chapter's)
 
 **Read model**:
@@ -387,15 +390,20 @@ _Avoid_: data map, privacy table, permissions
 ### Person notes and the People dashboard
 
 **Person family fields**:
-The consumer's family fields that every person note shares, wherever they fall
-in the note's fixed header field order.
+The consumer's family fields that every person note shares, each declared in
+the family table with its type, requiredness and writer: `updated`, `status`,
+then `relationship_types` through `quiet_on_record`.
 _Avoid_: person metadata, person properties
 
-**Relationship field**:
-The person family field `relationship`: a generated list such as mum, partner
-or friend, kept for dashboard filtering and rewritten nightly from the contact
-store. Distinct from the `## Relationship` heading.
-_Avoid_: relation, role, relationship type
+**Relationship type**:
+How a person is related to me, such as mum, partner or friend: a value of the
+generated field `relationship_types`. See also Archetype.
+_Avoid_: Relationship field, relation, role
+
+**Nightly writer**:
+The command that runs each night and writes every person family field that
+closing, contact sync or the owner does not.
+_Avoid_: nightly run, nightly job (for this writer)
 
 **Next time**:
 The person family field `next_time`, formatted `"YYYY-MM-DD · <plan>"`: the

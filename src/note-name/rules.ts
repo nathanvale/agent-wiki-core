@@ -202,6 +202,21 @@ export function noteNameFindings(
   return findings;
 }
 
+export function noteNameNotApplicableCount(
+  records: readonly Note[],
+  table: FamilyTable,
+): number {
+  let count = 0;
+  for (const note of records) {
+    const placement = placementOf(note, table);
+    if (placement.kind === "unfiled") continue;
+    const noteNames = placement.effectiveFamily?.noteNames ?? table.noteNames;
+    if (noteNames === "any") continue;
+    if (noteTitle(note) === null) count += 1;
+  }
+  return count;
+}
+
 function sharedNoteNameFindings(
   byName: ReadonlyMap<string, readonly Note[]>,
   replacedByTargets: ReadonlySet<string>,
