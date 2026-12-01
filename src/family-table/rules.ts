@@ -6,7 +6,6 @@ import {
   checkOptionalBoolean,
   fail,
   ok,
-  parseExtraFieldDescriptor,
   toRecord,
 } from "./fields/rules.ts";
 import type { FamilyField } from "./fields/rules.ts";
@@ -27,7 +26,7 @@ import {
 } from "./variants/rules.ts";
 import type { Variant, VariantHeading } from "./variants/rules.ts";
 
-export { alwaysRenderedFields, parseExtraFieldDescriptor };
+export { alwaysRenderedFields };
 export { familyFolderFor, placementOf } from "./placement/rules.ts";
 export type { FamilyExample, FamilyField, Variant, VariantHeading };
 

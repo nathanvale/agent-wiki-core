@@ -7,10 +7,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -43,10 +39,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -79,10 +71,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -120,10 +108,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [
@@ -161,10 +145,6 @@
         {
           "name": "updated",
           "value": "\"{{date}}\""
-        },
-        {
-          "name": "aliases",
-          "value": "[]"
         }
       ],
       "headings": [

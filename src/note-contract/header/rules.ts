@@ -1,3 +1,4 @@
+import { alwaysRenderedFields } from "../../family-table/rules.ts";
 import type { Family, FamilyField } from "../../family-table/rules.ts";
 import { isRealIsoDay } from "../../shared/rules.ts";
 import type { Note } from "../../shared/rules.ts";
@@ -8,25 +9,25 @@ export type HeaderFieldFinding = {
   readonly detail: string;
 };
 
-const personBaseOrder: readonly string[] = [
-  "family",
-  "summary",
-  "created",
-  "tags",
-  "record_id",
-  "aliases",
-];
+export function familyOmitsTitle(family: Family): boolean {
+  return family.family === "person" && family.recordIdRequired === true;
+}
 
-const defaultBaseOrder: readonly string[] = [
-  "family",
-  "title",
-  "summary",
-  "created",
-  "tags",
-  "record_id",
-  "aliases",
-  "replaced_by",
-];
+export function headerKeyOrderFor(family: Family): readonly string[] {
+  const omitTitle = familyOmitsTitle(family);
+  const leadingBase = omitTitle
+    ? alwaysRenderedFields.filter((name) => name !== "title")
+    : alwaysRenderedFields;
+  return [
+    ...leadingBase,
+    ...(family.variants === undefined ? [] : ["variant"]),
+    "record_id",
+    "aliases",
+    ...(omitTitle ? [] : ["replaced_by"]),
+    ...(family.contactBase === true ? ["contact_sources"] : []),
+    ...family.familyFields.map((field) => field.name),
+  ];
+}
 
 function singleLineText(value: unknown): string | null {
   return typeof value === "string" &&
@@ -248,14 +249,7 @@ function checkOrderAndNames(
   family: Family,
   declaredExtras: ReadonlyMap<string, FamilyField>,
 ): HeaderFieldFinding[] {
-  const baseOrder =
-    family.family === "person" ? personBaseOrder : defaultBaseOrder;
-  const fixedKeys = [
-    ...baseOrder,
-    ...(family.variants === undefined ? [] : ["variant"]),
-    ...(family.contactBase === true ? ["contact_sources"] : []),
-    ...family.familyFields.map((field) => field.name),
-  ];
+  const fixedKeys = headerKeyOrderFor(family);
   const fixedIndex = new Map<string, number>(
     fixedKeys.map((key, index) => [key, index]),
   );

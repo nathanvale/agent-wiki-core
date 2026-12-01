@@ -8,6 +8,8 @@ import {
 } from "./json.ts";
 import { root } from "./wiki.ts";
 
+export { composedArchetypesFor } from "../../src/note-contract/archetypes/rules.ts";
+
 export const personNoteWikiRoot = join(root, "tests/fixtures/person-note-wiki");
 
 export const personNoteFiles = {
@@ -311,26 +313,6 @@ export function loadArchetypeTable(): ArchetypeTable {
     });
   }
   return { lensWording, relationshipDefaults, archetypes };
-}
-
-export function composedArchetypesFor(
-  frontMatter: Record<string, unknown>,
-  table: ArchetypeTable,
-): string[] {
-  const explicit = frontMatter["archetypes"];
-  if (Array.isArray(explicit) && explicit.length > 0) {
-    return readStringArray(explicit, "archetypes");
-  }
-  const relationships = Array.isArray(frontMatter["relationship_types"])
-    ? readStringArray(frontMatter["relationship_types"], "relationship_types")
-    : [];
-  const resolved: string[] = [];
-  for (const rel of relationships) {
-    for (const archetype of table.relationshipDefaults[rel] ?? []) {
-      if (!resolved.includes(archetype)) resolved.push(archetype);
-    }
-  }
-  return resolved;
 }
 
 export function turnOrderCuesFor(

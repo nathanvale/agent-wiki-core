@@ -1,0 +1,141 @@
+import {
+  checkExtraFieldDescriptors,
+  fail,
+  ok,
+  toRecord,
+} from "../../family-table/fields/rules.ts";
+import type { FamilyField } from "../../family-table/fields/rules.ts";
+import type { Check } from "../../family-table/settings/rules.ts";
+
+export type ArchetypeExtrasTable = {
+  readonly relationshipDefaults: Readonly<Record<string, readonly string[]>>;
+  readonly archetypes: Readonly<
+    Record<string, { readonly extras?: readonly FamilyField[] }>
+  >;
+};
+
+function stringListFrom(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  const items: string[] = [];
+  for (const item of value) {
+    if (typeof item === "string" && item.trim() !== "") {
+      items.push(item);
+    }
+  }
+  return items;
+}
+
+function checkRelationshipDefaults(
+  value: unknown,
+): Check<Readonly<Record<string, readonly string[]>>> {
+  if (value === undefined) return ok({});
+  const record = toRecord(value);
+  if (record === null) {
+    return fail('Key "relationshipDefaults" must be an object.');
+  }
+  const result: Record<string, readonly string[]> = {};
+  for (const [key, entry] of Object.entries(record)) {
+    if (!Array.isArray(entry)) {
+      return fail(`Key "relationshipDefaults.${key}" must be an array.`);
+    }
+    const items: string[] = [];
+    for (let index = 0; index < entry.length; index += 1) {
+      const item: unknown = entry[index];
+      if (typeof item !== "string" || item.trim() === "") {
+        return fail(
+          `Key "relationshipDefaults.${key}[${String(index)}]" must be a non-empty string.`,
+        );
+      }
+      items.push(item);
+    }
+    result[key] = items;
+  }
+  return ok(result);
+}
+
+function checkArchetypeEntries(
+  value: unknown,
+): Check<
+  Readonly<Record<string, { readonly extras?: readonly FamilyField[] }>>
+> {
+  if (value === undefined) return ok({});
+  const record = toRecord(value);
+  if (record === null) return fail('Key "archetypes" must be an object.');
+  const result: Record<string, { readonly extras?: readonly FamilyField[] }> =
+    {};
+  for (const [name, entry] of Object.entries(record)) {
+    const entryRecord = toRecord(entry);
+    if (entryRecord === null) {
+      return fail(`Key "archetypes.${name}" must be an object.`);
+    }
+    const rawExtras = entryRecord["extras"];
+    if (rawExtras === undefined) {
+      result[name] = {};
+      continue;
+    }
+    const checkedExtras = checkExtraFieldDescriptors(
+      rawExtras,
+      `archetypes.${name}.extras`,
+    );
+    if (!checkedExtras.ok) return checkedExtras;
+    result[name] = { extras: checkedExtras.value };
+  }
+  return ok(result);
+}
+
+export function archetypeExtrasTableFrom(
+  value: unknown,
+): Check<ArchetypeExtrasTable> {
+  const root = toRecord(value);
+  if (root === null) {
+    return fail("Archetype table must be a JSON object.");
+  }
+  const relationshipDefaults = checkRelationshipDefaults(
+    root["relationshipDefaults"],
+  );
+  if (!relationshipDefaults.ok) return relationshipDefaults;
+  const archetypes = checkArchetypeEntries(root["archetypes"]);
+  if (!archetypes.ok) return archetypes;
+  return ok({
+    relationshipDefaults: relationshipDefaults.value,
+    archetypes: archetypes.value,
+  });
+}
+
+export function composedArchetypesFor(
+  headerFields: Readonly<Record<string, unknown>>,
+  table: {
+    readonly relationshipDefaults: Readonly<Record<string, readonly string[]>>;
+  },
+): string[] {
+  const explicit = stringListFrom(headerFields["archetypes"]);
+  if (explicit.length > 0) return [...explicit];
+  const relationships = stringListFrom(headerFields["relationship_types"]);
+  const resolved: string[] = [];
+  for (const relationship of relationships) {
+    for (const archetype of table.relationshipDefaults[relationship] ?? []) {
+      if (!resolved.includes(archetype)) resolved.push(archetype);
+    }
+  }
+  return resolved;
+}
+
+export function declaredExtrasFor<T extends { readonly name: string }>(
+  headerFields: Readonly<Record<string, unknown>>,
+  table: {
+    readonly relationshipDefaults: Readonly<Record<string, readonly string[]>>;
+    readonly archetypes: Readonly<
+      Record<string, { readonly extras?: readonly T[] }>
+    >;
+  },
+): ReadonlyMap<string, T> {
+  const extras = new Map<string, T>();
+  for (const archetype of composedArchetypesFor(headerFields, table)) {
+    for (const descriptor of table.archetypes[archetype]?.extras ?? []) {
+      if (!extras.has(descriptor.name)) {
+        extras.set(descriptor.name, descriptor);
+      }
+    }
+  }
+  return extras;
+}

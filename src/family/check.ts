@@ -1,41 +1,40 @@
-import { parseExtraFieldDescriptor } from "../family-table/rules.ts";
-import type { FamilyField } from "../family-table/rules.ts";
+import { join } from "node:path";
+import { archetypeExtrasTableFrom } from "../note-contract/archetypes/rules.ts";
+import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
 import { noteNameNotApplicableCount } from "../note-name/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
-import { fieldsOf } from "../shared/values.ts";
+import { errorReason } from "../shared/rumdl-config.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import { readRootedTextOptional } from "../shared/wiki-read.ts";
 import { checkRecords } from "./rules.ts";
 import type { FamilyCheckOptions } from "./rules.ts";
 
-function readDeclaredExtras(
+const archetypeTableFileName = "archetypes.json";
+
+function readArchetypeExtras(
   wikiRoot: string,
-): ReadonlyMap<string, FamilyField> {
-  const raw = readRootedTextOptional(wikiRoot, "archetypes.json");
-  if (raw === null) return new Map();
+):
+  | { readonly ok: true; readonly table: ArchetypeExtrasTable | null }
+  | { readonly ok: false; readonly path: string; readonly detail: string } {
+  const path = join(wikiRoot, archetypeTableFileName);
+  const raw = readRootedTextOptional(wikiRoot, archetypeTableFileName);
+  if (raw === null) return { ok: true, table: null };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    return new Map();
+  } catch (error) {
+    return {
+      ok: false,
+      path,
+      detail: `Invalid JSON: ${errorReason(error)}`,
+    };
   }
-  const root = fieldsOf(parsed);
-  const archetypes = fieldsOf(root?.["archetypes"]);
-  if (archetypes === null) return new Map();
-  const extras = new Map<string, FamilyField>();
-  for (const entry of Object.values(archetypes)) {
-    const archetype = fieldsOf(entry);
-    const list = archetype?.["extras"];
-    if (!Array.isArray(list)) continue;
-    for (const item of list) {
-      const descriptor = parseExtraFieldDescriptor(item);
-      if (descriptor !== null && !extras.has(descriptor.name)) {
-        extras.set(descriptor.name, descriptor);
-      }
-    }
+  const checked = archetypeExtrasTableFrom(parsed);
+  if (!checked.ok) {
+    return { ok: false, path, detail: checked.detail };
   }
-  return extras;
+  return { ok: true, table: checked.value };
 }
 
 export function familyCheckFor<const Cli extends string>(
@@ -59,13 +58,19 @@ export function familyCheckFor<const Cli extends string>(
           message: `${loaded.path}: ${loaded.detail}`,
         };
       }
+      const archetypeExtras = readArchetypeExtras(wikiRoot);
+      if (!archetypeExtras.ok) {
+        return {
+          kind: "refused",
+          message: `${archetypeExtras.path}: ${archetypeExtras.detail}`,
+        };
+      }
       const records = readRecords(wikiRoot);
-      const declaredExtras = readDeclaredExtras(wikiRoot);
       const findings = checkRecords(
         records,
         loaded.table,
         options,
-        declaredExtras,
+        archetypeExtras.table,
       );
       const noteNameNotApplicable = noteNameNotApplicableCount(
         records,

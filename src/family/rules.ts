@@ -1,11 +1,17 @@
-import { alwaysRenderedFields, placementOf } from "../family-table/rules.ts";
+import { placementOf } from "../family-table/rules.ts";
 import type {
   Family,
   FamilyField,
   FamilyTable,
   Variant,
 } from "../family-table/rules.ts";
-import { headerContractFindings } from "../note-contract/header/rules.ts";
+import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
+import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import {
+  familyOmitsTitle,
+  headerContractFindings,
+  headerKeyOrderFor,
+} from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
 import {
   crossRecordNoteNameFindings,
@@ -180,10 +186,17 @@ export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
   options?: FamilyCheckOptions,
-  declaredExtras: ReadonlyMap<string, FamilyField> = new Map(),
+  archetypeExtras: ArchetypeExtrasTable | null = null,
 ): Finding[] {
   const perNote = records.flatMap((note) =>
-    checkNoteWithExtras(note, table, options, declaredExtras),
+    checkNoteWithExtras(
+      note,
+      table,
+      options,
+      archetypeExtras === null
+        ? new Map()
+        : declaredExtrasFor(note.headerFields, archetypeExtras),
+    ),
   );
   const crossNoteName = crossRecordNoteNameFindings(records, table).map(
     (finding) => ({
@@ -219,33 +232,29 @@ function renderFamilyTemplate(
   baseTag: string | null,
   variant?: Variant,
 ): string {
-  const omitTitle =
-    family.family === "person" && family.recordIdRequired === true;
-  const baseFieldValues: Record<(typeof alwaysRenderedFields)[number], string> =
-    {
-      family: family.family,
-      title: '"{{title}}"',
-      summary: '""',
-      created: '"{{date}}"',
-      tags: `[${baseTag === null ? "" : baseTag}]`,
-    };
-  const baseHeaderLines = alwaysRenderedFields.flatMap((name) => {
-    if (omitTitle && name === "title") return [];
-    const line = `${name}: ${baseFieldValues[name]}`;
-    if (name !== "tags") return [line];
-    return [
-      line,
-      ...(variant === undefined ? [] : [`variant: ${variant.name}`]),
-      ...(family.recordIdRequired === true ? ['record_id: ""'] : []),
-    ];
-  });
-  const renderedFamilyFields = family.familyFields
-    .filter((field) => field.required !== false && field.value !== undefined)
-    .map((field) => `${field.name}: ${field.value ?? ""}`);
+  const omitTitle = familyOmitsTitle(family);
+  const renderedValues = new Map<string, string>([
+    ["family", family.family],
+    ...(omitTitle ? [] : ([["title", '"{{title}}"']] as const)),
+    ["summary", '""'],
+    ["created", '"{{date}}"'],
+    ["tags", `[${baseTag === null ? "" : baseTag}]`],
+    ...(variant === undefined ? [] : ([["variant", variant.name]] as const)),
+    ...(family.recordIdRequired === true
+      ? ([["record_id", '""']] as const)
+      : []),
+  ]);
+  for (const field of family.familyFields) {
+    if (field.required !== false && field.value !== undefined) {
+      renderedValues.set(field.name, field.value);
+    }
+  }
   const headerLines = [
     "---",
-    ...baseHeaderLines,
-    ...renderedFamilyFields,
+    ...headerKeyOrderFor(family).flatMap((key) => {
+      const value = renderedValues.get(key);
+      return value === undefined ? [] : [`${key}: ${value}`];
+    }),
     "---",
   ];
   const orderedHeadings =

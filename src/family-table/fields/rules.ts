@@ -1,4 +1,4 @@
-import type { baseFields } from "../../shared/rules.ts";
+import { baseFields } from "../../shared/rules.ts";
 import type { Check } from "../settings/rules.ts";
 
 export type FamilyFieldValueType = "text" | "list" | "date";
@@ -23,9 +23,10 @@ export const alwaysRenderedFields = [
   "tags",
 ] as const satisfies readonly (keyof typeof baseFields)[];
 
-const alwaysRenderedFieldSet: ReadonlySet<string> = new Set(
-  alwaysRenderedFields,
-);
+const reservedFieldNames: ReadonlySet<string> = new Set([
+  ...Object.keys(baseFields),
+  "contact_sources",
+]);
 
 const familyFieldNamePattern = /^[a-z][a-z0-9_]*$/;
 
@@ -158,9 +159,9 @@ function checkFieldName(value: unknown, prefix: string): Check<string> {
       `Key "${prefix}.name" (${String(value)}) must match ^[a-z][a-z0-9_]*$.`,
     );
   }
-  if (alwaysRenderedFieldSet.has(value)) {
+  if (reservedFieldNames.has(value)) {
     return fail(
-      `Key "${prefix}.name" cannot be "${value}", which is an always-rendered base field.`,
+      `Key "${prefix}.name" cannot be "${value}", which is a reserved base or contact base field.`,
     );
   }
   return ok(value);
@@ -170,6 +171,32 @@ type FieldConstraints = Pick<
   FamilyField,
   "values" | "pattern" | "maxLength" | "leadingDate" | "writer"
 >;
+
+function checkConstraintApplicability(
+  prefix: string,
+  valueType: FamilyFieldValueType | undefined,
+  constraints: {
+    readonly values: readonly string[] | undefined;
+    readonly pattern: string | undefined;
+    readonly maxLength: number | undefined;
+    readonly leadingDate: boolean | undefined;
+  },
+): string | null {
+  const allowsTextOrList = valueType === "text" || valueType === "list";
+  if (constraints.values !== undefined && !allowsTextOrList) {
+    return `Key "${prefix}.values" is only allowed when valueType is "text" or "list".`;
+  }
+  if (constraints.pattern !== undefined && !allowsTextOrList) {
+    return `Key "${prefix}.pattern" is only allowed when valueType is "text" or "list".`;
+  }
+  if (constraints.maxLength !== undefined && !allowsTextOrList) {
+    return `Key "${prefix}.maxLength" is only allowed when valueType is "text" or "list".`;
+  }
+  if (constraints.leadingDate !== undefined && valueType !== "text") {
+    return `Key "${prefix}.leadingDate" is only allowed when valueType is "text".`;
+  }
+  return null;
+}
 
 function checkFieldConstraints(
   record: Record<string, unknown>,
@@ -190,15 +217,13 @@ function checkFieldConstraints(
     `${prefix}.leadingDate`,
   );
   if (!leadingDate.ok) return leadingDate;
-  if (
-    leadingDate.value === true &&
-    valueType !== undefined &&
-    valueType !== "text"
-  ) {
-    return fail(
-      `Key "${prefix}.leadingDate" is only allowed when valueType is "text".`,
-    );
-  }
+  const applicabilityError = checkConstraintApplicability(prefix, valueType, {
+    values: values.value,
+    pattern: pattern.value,
+    maxLength: maxLength.value,
+    leadingDate: leadingDate.value,
+  });
+  if (applicabilityError !== null) return fail(applicabilityError);
   const writer = checkOptionalWriter(record["writer"], `${prefix}.writer`);
   if (!writer.ok) return writer;
   return ok({
@@ -246,14 +271,46 @@ function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
   });
 }
 
-export function parseExtraFieldDescriptor(value: unknown): FamilyField | null {
+function checkExtraFieldDescriptor(
+  value: unknown,
+  prefix: string,
+): Check<FamilyField> {
   const record = toRecord(value);
-  if (record === null) return null;
+  if (record === null) return fail(`Key "${prefix}" must be an object.`);
   const cleaned = Object.fromEntries(
-    Object.entries(record).filter(([key]) => familyFieldKeys.has(key)),
+    Object.entries(record).filter(([key]) => key !== "means"),
   );
-  const checked = checkFamilyField(cleaned, "extra");
-  return checked.ok ? checked.value : null;
+  return checkFamilyField(cleaned, prefix);
+}
+
+function checkFieldList(
+  value: unknown,
+  prefix: string,
+  checkOne: (item: unknown, itemPrefix: string) => Check<FamilyField>,
+): Check<readonly FamilyField[]> {
+  if (!Array.isArray(value)) return fail(`Key "${prefix}" must be an array.`);
+  const items: FamilyField[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < value.length; index += 1) {
+    const itemPrefix = `${prefix}[${String(index)}]`;
+    const item = checkOne(value[index], itemPrefix);
+    if (!item.ok) return item;
+    if (seen.has(item.value.name)) {
+      return fail(
+        `Key "${itemPrefix}.name" duplicates field "${item.value.name}".`,
+      );
+    }
+    seen.add(item.value.name);
+    items.push(item.value);
+  }
+  return ok(items);
+}
+
+export function checkExtraFieldDescriptors(
+  value: unknown,
+  prefix: string,
+): Check<readonly FamilyField[]> {
+  return checkFieldList(value, prefix, checkExtraFieldDescriptor);
 }
 
 export function checkFamilyFields(
@@ -261,12 +318,5 @@ export function checkFamilyFields(
   prefix: string,
 ): Check<readonly FamilyField[]> {
   if (value === undefined) return ok([]);
-  if (!Array.isArray(value)) return fail(`Key "${prefix}" must be an array.`);
-  const items: FamilyField[] = [];
-  for (let index = 0; index < value.length; index += 1) {
-    const item = checkFamilyField(value[index], `${prefix}[${String(index)}]`);
-    if (!item.ok) return item;
-    items.push(item.value);
-  }
-  return ok(items);
+  return checkFieldList(value, prefix, checkFamilyField);
 }

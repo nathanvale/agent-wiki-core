@@ -1,6 +1,6 @@
+import { declaredExtrasFor } from "../../src/note-contract/archetypes/rules.ts";
 import { isRealIsoDay } from "../../src/shared/rules.ts";
 import {
-  composedArchetypesFor,
   extractH2Section,
   frontMatterKeyOrder,
   noteBody,
@@ -165,19 +165,6 @@ function newestApprovedDay(noteText: string): string | null {
   return `${match[3] ?? ""}-${month}-${day}`;
 }
 
-function allowedExtrasFor(
-  composedArchetypes: readonly string[],
-  archetypeTable: ArchetypeTable,
-): Set<string> {
-  const allowedExtras = new Set<string>();
-  for (const archetype of composedArchetypes) {
-    for (const extra of archetypeTable.archetypes[archetype]?.extras ?? []) {
-      allowedExtras.add(extra.name);
-    }
-  }
-  return allowedExtras;
-}
-
 function checkListValue(
   key: string,
   value: unknown,
@@ -212,7 +199,7 @@ function checkListValue(
 
 function checkKeyOrderAndAllowedNames(
   keys: readonly string[],
-  allowedExtras: ReadonlySet<string>,
+  allowedExtras: ReadonlyMap<string, unknown>,
 ): string[] {
   const issues: string[] = [];
   const declaredOrder = new Map<string, number>(
@@ -435,10 +422,7 @@ export function validatePersonNoteFrontMatter(
     }
   }
 
-  const allowedExtras = allowedExtrasFor(
-    composedArchetypesFor(frontMatter, archetypeTable),
-    archetypeTable,
-  );
+  const allowedExtras = declaredExtrasFor(frontMatter, archetypeTable);
   issues.push(
     ...checkKeyOrderAndAllowedNames(keys, allowedExtras),
     ...checkQuotingAndEmptyValues(keys, frontMatter, rawLines),
