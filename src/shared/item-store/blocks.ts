@@ -204,28 +204,6 @@ export function readSectionStoreState(
   });
 }
 
-export function recordPendingPublication(
-  selection: ItemStoreSelection,
-  row: StoredPendingPublication,
-): void {
-  writingStore(selection, (database) => {
-    database
-      .query(
-        "INSERT OR REPLACE INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        row.recordId,
-        row.section,
-        row.intentKey,
-        row.commandIdentity,
-        row.operationId,
-        row.baseBlocksJson,
-        row.targetBlocksJson,
-        row.stepState,
-      );
-  });
-}
-
 export function checkpointPendingPublication(
   selection: ItemStoreSelection,
   recordId: string,
@@ -267,65 +245,123 @@ function sameEntryContent(
   );
 }
 
+export type SettleAndRecordInput = {
+  readonly recordId: string;
+  readonly section: string;
+  readonly settleLanded?: CommitBlockEntriesInput;
+  readonly dropPending?: boolean;
+  readonly resumeOperationId?: string;
+  readonly nextPending?: StoredPendingPublication;
+};
+
+function applyBlockEntryPuts(
+  database: Database,
+  input: CommitBlockEntriesInput,
+): void {
+  const deleteTextless = database.query(
+    "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+  );
+  const deleteReplacedAdapterKeyTextless = database.query(
+    "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NULL",
+  );
+  const detachReplacedAdapterKeyWithText = database.query(
+    "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NOT NULL",
+  );
+  const insertEntry = database.query(
+    "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
+  );
+  for (const put of input.puts) {
+    if (put.adapterKey !== null) {
+      deleteReplacedAdapterKeyTextless.run(
+        input.recordId,
+        input.section,
+        put.adapterKey,
+        put.blockKey,
+      );
+      detachReplacedAdapterKeyWithText.run(
+        input.recordId,
+        input.section,
+        put.adapterKey,
+        put.blockKey,
+      );
+    }
+    const latest = latestEntryForBlock(
+      database,
+      input.recordId,
+      input.section,
+      put.blockKey,
+    );
+    if (latest !== null && sameEntryContent(latest, put)) {
+      continue;
+    }
+    const nextVersion = latest === null ? 1 : latest.version + 1;
+    if (latest !== null) {
+      deleteTextless.run(input.recordId, input.section, put.blockKey);
+    }
+    insertEntry.run(
+      input.recordId,
+      input.section,
+      put.blockKey,
+      nextVersion,
+      put.seal,
+      put.fields,
+      input.writtenAt,
+      input.route,
+      input.operationId,
+      put.adapterKey,
+      put.plainText,
+    );
+  }
+}
+
+export function settleAndRecordPendingPublication(
+  selection: ItemStoreSelection,
+  input: SettleAndRecordInput,
+): void {
+  writingStore(selection, (database) => {
+    if (input.settleLanded !== undefined) {
+      applyBlockEntryPuts(database, input.settleLanded);
+    }
+    if (input.settleLanded !== undefined || input.dropPending === true) {
+      database
+        .query(
+          "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",
+        )
+        .run(input.recordId, input.section);
+    }
+    if (input.resumeOperationId !== undefined) {
+      database
+        .query(
+          "UPDATE pending_publications SET operation_id = ? WHERE record_id = ? AND section = ?",
+        )
+        .run(input.resumeOperationId, input.recordId, input.section);
+    }
+    if (input.nextPending !== undefined) {
+      const row = input.nextPending;
+      database
+        .query(
+          "INSERT OR REPLACE INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(
+          row.recordId,
+          row.section,
+          row.intentKey,
+          row.commandIdentity,
+          row.operationId,
+          row.baseBlocksJson,
+          row.targetBlocksJson,
+          row.stepState,
+        );
+    }
+  });
+}
+
 export function commitBlockEntries(
   selection: ItemStoreSelection,
   input: CommitBlockEntriesInput,
 ): void {
   writingStore(selection, (database) => {
-    const deleteTextless = database.query(
-      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
-    );
-    const deleteReplacedAdapterKeyTextless = database.query(
-      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NULL",
-    );
-    const detachReplacedAdapterKeyWithText = database.query(
-      "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NOT NULL",
-    );
-    const insertEntry = database.query(
-      "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
-    );
-    for (const put of input.puts) {
-      if (put.adapterKey !== null) {
-        deleteReplacedAdapterKeyTextless.run(
-          input.recordId,
-          input.section,
-          put.adapterKey,
-          put.blockKey,
-        );
-        detachReplacedAdapterKeyWithText.run(
-          input.recordId,
-          input.section,
-          put.adapterKey,
-          put.blockKey,
-        );
-      }
-      const latest = latestEntryForBlock(
-        database,
-        input.recordId,
-        input.section,
-        put.blockKey,
-      );
-      if (latest !== null && sameEntryContent(latest, put)) {
-        continue;
-      }
-      const nextVersion = latest === null ? 1 : latest.version + 1;
-      if (latest !== null) {
-        deleteTextless.run(input.recordId, input.section, put.blockKey);
-      }
-      insertEntry.run(
-        input.recordId,
-        input.section,
-        put.blockKey,
-        nextVersion,
-        put.seal,
-        put.fields,
-        input.writtenAt,
-        input.route,
-        input.operationId,
-        put.adapterKey,
-        put.plainText,
-      );
-    }
+    applyBlockEntryPuts(database, input);
     database
       .query(
         "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",

@@ -13,6 +13,7 @@ import type {
   ObservedAppearance,
   PlainBlock,
   PrepareInput,
+  PrivacyLevel,
   RecordId,
   SectionEditEntry,
   SectionHeading,
@@ -100,6 +101,7 @@ export interface MemoryNoteSurface extends NoteSurface {
   readCount(recordId?: RecordId, section?: SectionHeading): number;
   faultPoints(blockCount?: number): readonly string[];
   failNextPublishAt(faultPoint: string | null): void;
+  onNextPublishPoint(point: string | null, action?: () => void): void;
 }
 
 export type StoredBlock = {
@@ -138,6 +140,7 @@ export type PreparedPlan = {
   readonly recordId: RecordId;
   readonly section: SectionHeading;
   readonly intentKey: string;
+  readonly privacy: PrivacyLevel;
   readonly baseRevisionNumber: number;
   readonly edit: readonly SectionEditEntry[];
   readonly headerFields: readonly HeaderFieldWrite[];
@@ -232,7 +235,7 @@ export function applyHeaderValue(
   }
 }
 
-function appearancesEqual(
+export function appearancesEqual(
   left: ObservedAppearance,
   right: ObservedAppearance,
 ): boolean {

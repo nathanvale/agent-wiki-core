@@ -3,6 +3,7 @@ import type {
   NoteRead,
   NoteSurfaceFactory,
   ObservedBlock,
+  PendingPublication,
   RecordId,
   SectionHeading,
 } from "../note-surface/rules.ts";
@@ -13,11 +14,11 @@ import {
 import type {
   AllSectionStoreState,
   StoredBlockEntry,
+  StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
-import {
-  matchLiveBlocksToEntries,
-  sealForPlainBlock,
-} from "../shared/section-seals.ts";
+import { routeFromCommandIdentity } from "../shared/pending-publication-codec.ts";
+import { settleSectionRead } from "../shared/pending-publication.ts";
+import { sealForPlainBlock } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
 
@@ -120,6 +121,7 @@ function sealFindingsForSection(
 function surfaceFindingsForSection(
   note: NoteRead,
   matched: readonly MatchedBlockEntry[],
+  pending: PendingPublication | null,
 ): Finding[] {
   const findings: Finding[] = note.findings.map((finding) => ({
     path: note.location.label,
@@ -148,11 +150,21 @@ function surfaceFindingsForSection(
       detail: `Block "${pair.block.key}" in section "${note.section}" has title note "${titleNoteLabel}" but its block entry was written at ${pair.entry.writtenAt}. Repair: run \`${pair.entry.route}\` with the text you intend.`,
     });
   }
+  if (pending !== null && pending.state === "part-written") {
+    const route = routeFromCommandIdentity(pending.commandIdentity);
+    findings.push({
+      path: note.location.label,
+      check: "surface",
+      kind: "pending-publication",
+      detail: `Section "${note.section}" has a part-written pending publication from \`${route}\`. Repair: ${pending.repair}`,
+    });
+  }
   return findings;
 }
 
 type StoreSectionIndex = {
   readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
+  readonly pendingBySection: ReadonlyMap<string, StoredPendingPublication>;
   readonly sectionsByRecord: ReadonlyMap<RecordId, ReadonlySet<SectionHeading>>;
 };
 
@@ -162,6 +174,7 @@ function sectionKey(recordId: RecordId, section: SectionHeading): string {
 
 function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
   const entriesBySection = new Map<string, StoredBlockEntry[]>();
+  const pendingBySection = new Map<string, StoredPendingPublication>();
   const sectionsByRecord = new Map<RecordId, Set<SectionHeading>>();
 
   const trackSection = (recordId: RecordId, section: SectionHeading): void => {
@@ -178,9 +191,13 @@ function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
     trackSection(entry.recordId, entry.section);
   }
   for (const pending of state.pendingPublications) {
+    pendingBySection.set(
+      sectionKey(pending.recordId, pending.section),
+      pending,
+    );
     trackSection(pending.recordId, pending.section);
   }
-  return { entriesBySection, sectionsByRecord };
+  return { entriesBySection, pendingBySection, sectionsByRecord };
 }
 
 function loadStoreIndex(
@@ -192,6 +209,7 @@ function loadStoreIndex(
   | { readonly kind: "refused"; readonly message: string } {
   const empty: StoreSectionIndex = {
     entriesBySection: new Map(),
+    pendingBySection: new Map(),
     sectionsByRecord: new Map(),
   };
   if (options.ingestion === undefined) {
@@ -234,6 +252,56 @@ function sectionsForRecord(
   return [...sections];
 }
 
+async function checkRecordSections(
+  surface: ReturnType<NoteSurfaceFactory>,
+  recordId: RecordId,
+  storeIndex: StoreSectionIndex,
+  commandOwnedSections: readonly SectionHeading[],
+  commandOwnedSet: ReadonlySet<SectionHeading>,
+): Promise<SurfaceCheckOutcome> {
+  const sections = sectionsForRecord(
+    recordId,
+    storeIndex,
+    commandOwnedSections,
+  );
+  const findings: Finding[] = [];
+  for (const section of sections) {
+    const readOutcome = await surface.read(recordId, section);
+    if (readOutcome.kind === "refused") {
+      return {
+        kind: "refused",
+        message: `${readOutcome.fault.kind}: ${readOutcome.fault.repair}`,
+      };
+    }
+    const key = sectionKey(recordId, section);
+    const storedEntries = storeIndex.entriesBySection.get(key) ?? [];
+    const storedPending = storeIndex.pendingBySection.get(key) ?? null;
+    const settled = settleSectionRead(
+      readOutcome.note,
+      storedEntries,
+      storedPending,
+      surface.profile.publication,
+    );
+    findings.push(
+      ...sealFindingsForSection(
+        readOutcome.note,
+        settled.matched,
+        settled.missing,
+      ),
+    );
+    if (commandOwnedSet.has(section)) {
+      findings.push(
+        ...surfaceFindingsForSection(
+          readOutcome.note,
+          settled.matched,
+          settled.pending,
+        ),
+      );
+    }
+  }
+  return { kind: "ok", findings };
+}
+
 export async function surfaceCheckFindings(
   cli: string,
   wikiRoot: string,
@@ -262,39 +330,17 @@ export async function surfaceCheckFindings(
         message: `${entry.fault.kind}: ${entry.fault.repair}`,
       };
     }
-    const sections = sectionsForRecord(
+    const checked = await checkRecordSections(
+      surface,
       entry.recordId,
       store.index,
       commandOwnedSections,
+      commandOwnedSet,
     );
-    for (const section of sections) {
-      const readOutcome = await surface.read(entry.recordId, section);
-      if (readOutcome.kind === "refused") {
-        return {
-          kind: "refused",
-          message: `${readOutcome.fault.kind}: ${readOutcome.fault.repair}`,
-        };
-      }
-      const storedEntries =
-        store.index.entriesBySection.get(sectionKey(entry.recordId, section)) ??
-        [];
-      const matched = matchLiveBlocksToEntries(
-        readOutcome.note.blocks,
-        storedEntries,
-      );
-      findings.push(
-        ...sealFindingsForSection(
-          readOutcome.note,
-          matched.matched,
-          matched.missing,
-        ),
-      );
-      if (commandOwnedSet.has(section)) {
-        findings.push(
-          ...surfaceFindingsForSection(readOutcome.note, matched.matched),
-        );
-      }
+    if (checked.kind === "refused") {
+      return checked;
     }
+    findings.push(...checked.findings);
   }
 
   return { kind: "ok", findings };

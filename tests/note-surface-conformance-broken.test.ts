@@ -274,7 +274,9 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
               );
               injectedMixture = false;
             }
-            const shouldMix = faultArmed;
+            const shouldMix =
+              faultArmed &&
+              prepared.intentKey.startsWith("conformance-atomic-");
             faultArmed = false;
             const outcome = await surface.publish(prepared, run);
             if (shouldMix && outcome.kind === "unconfirmed") {
@@ -290,6 +292,38 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
     );
     expect(findings.map((finding) => finding.check)).toEqual([
       "profile-claims" satisfies NoteSurfaceConformanceCheck,
+    ]);
+  });
+
+  test("broken copy produces one finding for publish-compare-before-write", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectFor({}, (surface) =>
+        forwardSurface(surface, {
+          async publish(
+            prepared: PreparedPublication,
+            run: PublishRun,
+          ): Promise<PublishOutcome> {
+            if (prepared.intentKey === "conformance-compare-before-write") {
+              surface.setSectionMarkdown(
+                prepared.recordId,
+                prepared.section,
+                "### 2027-07 July\nOverwrote external edit without comparing.",
+              );
+              const reread = await surface.read(
+                prepared.recordId,
+                prepared.section,
+              );
+              if (reread.kind === "read") {
+                return { kind: "written", after: reread.note };
+              }
+            }
+            return surface.publish(prepared, run);
+          },
+        }),
+      ),
+    );
+    expect(findings.map((finding) => finding.check)).toEqual([
+      "publish-compare-before-write" satisfies NoteSurfaceConformanceCheck,
     ]);
   });
 

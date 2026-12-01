@@ -17,6 +17,7 @@ export type NoteSurfaceConformanceCheck =
   | "prepare-privacy-refused"
   | "prepare-invalid-edit"
   | "preflight-conflict"
+  | "publish-compare-before-write"
   | "publish-resume-after-fault"
   | "list-records-unique"
   | "adapter-key-stable"

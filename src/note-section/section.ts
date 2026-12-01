@@ -2,19 +2,17 @@ import {
   checkpointPendingPublication,
   commitBlockEntries,
   readSectionStoreState,
-  recordPendingPublication,
 } from "../shared/item-store/blocks.ts";
 import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
-  matchLiveBlocksToEntries,
-  sealForPlainBlock,
-} from "../shared/section-seals.ts";
-import {
-  normalizePlainBlock,
-  titleNoteForAppearance,
-} from "../note-surface/rules.ts";
+  provenanceFieldsFor,
+  routeFromCommandIdentity,
+} from "../shared/pending-publication-codec.ts";
+import { settleSectionRead } from "../shared/pending-publication.ts";
+import { sealForPlainBlock } from "../shared/section-seals.ts";
+import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockKey,
   HeaderFieldWrite,
@@ -32,13 +30,10 @@ import type {
   SurfaceFault,
 } from "../note-surface/rules.ts";
 import { resolveSectionStore, sectionContextOf } from "./access.ts";
+import { planPendingSettlement, recordCommitStart } from "./pending.ts";
+import type { PendingCommitPlan } from "./pending.ts";
 
 const maxSingleLineBytes = 65_536;
-
-function routeFromCommandIdentity(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
-}
 
 function compareCodeUnits(left: string, right: string): number {
   if (left < right) return -1;
@@ -137,14 +132,21 @@ export async function readSection(
   }
   const storedEntries =
     storeOutcome.kind === "ok" ? storeOutcome.value.entries : [];
+  const storedPending =
+    storeOutcome.kind === "ok" ? storeOutcome.value.pending : null;
+  const settled = settleSectionRead(
+    noteOutcome.note,
+    storedEntries,
+    storedPending,
+    access.surface.profile.publication,
+  );
   return {
     kind: "read",
     section: {
       note: noteOutcome.note,
-      entries: matchLiveBlocksToEntries(noteOutcome.note.blocks, storedEntries)
-        .entriesByKey,
-      leftNote: [],
-      pending: null,
+      entries: settled.entriesByKey,
+      leftNote: settled.leftNote,
+      pending: settled.pending,
     },
   };
 }
@@ -169,54 +171,19 @@ function validateProvenanceFields(
   return null;
 }
 
-function baseBlocksJsonFor(blocks: readonly ObservedBlock[]): string {
-  return JSON.stringify(
-    blocks.map((block) => ({
-      key: block.key,
-      seal: block.plain === null ? null : sealForPlainBlock(block.plain),
-      titleNote:
-        block.appearance.kind === "callout" ? block.appearance.titleNote : null,
-    })),
-  );
-}
-
-function provenanceFieldsFor(
-  fields: Readonly<Record<BlockKey, string>>,
-  key: BlockKey,
-): string {
-  return Object.hasOwn(fields, key) ? (fields[key] ?? "") : "";
-}
-
-function targetBlocksJsonFor(write: SectionWrite): string {
-  return JSON.stringify(
-    write.edit.map((entry) => {
-      if (entry.kind === "keep") {
-        return {
-          kind: "keep",
-          key: entry.block.key,
-          seal:
-            entry.block.plain === null
-              ? null
-              : sealForPlainBlock(entry.block.plain),
-          titleNote:
-            entry.block.appearance.kind === "callout"
-              ? entry.block.appearance.titleNote
-              : null,
-        };
-      }
-      const normalizedPlain = normalizePlainBlock(entry.block.plain);
-      return {
-        kind: "put",
-        key: entry.block.key,
-        seal: sealForPlainBlock(normalizedPlain),
-        titleNote: titleNoteForAppearance(entry.block.appearance),
-        fields: provenanceFieldsFor(write.fields, entry.block.key),
-        appearance: entry.block.appearance,
-        plainText:
-          entry.block.appearance.kind === "approved" ? normalizedPlain : null,
-      };
-    }),
-  );
+function entriesWillChange(write: SectionWrite): boolean {
+  for (const entry of write.edit) {
+    if (entry.kind !== "put") continue;
+    const existing = write.base.entries.get(entry.block.key);
+    if (existing === undefined) return true;
+    const normalizedPlain = normalizePlainBlock(entry.block.plain);
+    const seal = sealForPlainBlock(normalizedPlain);
+    const fields = provenanceFieldsFor(write.fields, entry.block.key);
+    if (existing.seal !== seal || existing.fields !== fields) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function buildEntryWrites(
@@ -251,25 +218,28 @@ async function runSectionCommit(
   write: SectionWrite,
   intentKey: string,
   prepared: Parameters<SectionAccess["surface"]["publish"]>[0],
+  pendingPlan: PendingCommitPlan,
+  entriesChanged: boolean,
   run: SectionPublishRunInput,
 ): Promise<PublishOutcome> {
   const recordId = write.base.note.recordId;
   const section = write.base.note.section;
-  recordPendingPublication(selection, {
-    recordId,
-    section,
+  const writtenAt = new Date().toISOString();
+  const needsWrite = prepared.changed || entriesChanged;
+  const resumeStepState = recordCommitStart(
+    selection,
+    write,
     intentKey,
-    commandIdentity: write.commandIdentity,
-    operationId: run.operationId,
-    baseBlocksJson: baseBlocksJsonFor(write.base.note.blocks),
-    targetBlocksJson: targetBlocksJsonFor(write),
-    stepState: null,
-  });
+    run.operationId,
+    writtenAt,
+    pendingPlan,
+    needsWrite,
+  );
   const publishOutcome = await access.surface.publish(prepared, {
     operationId: run.operationId,
     commandIdentity: write.commandIdentity,
     signal: run.signal ?? new AbortController().signal,
-    resume: null,
+    resume: resumeStepState,
     checkpoint: (stepState) => {
       if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
         return Promise.reject(
@@ -291,14 +261,20 @@ async function runSectionCommit(
   if (publishOutcome.kind === "unconfirmed") {
     return publishOutcome;
   }
+  if (!needsWrite) {
+    return publishOutcome;
+  }
   commitBlockEntries(selection, {
     recordId,
     section,
     operationId: run.operationId,
     route: routeFromCommandIdentity(write.commandIdentity),
-    writtenAt: new Date().toISOString(),
+    writtenAt,
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
   });
+  if (publishOutcome.kind === "unchanged" && entriesChanged) {
+    return { kind: "written", after: publishOutcome.after };
+  }
   return publishOutcome;
 }
 
@@ -354,7 +330,17 @@ export function publishSection(
   if (preparedOutcome.kind === "refused") {
     return preparedOutcome;
   }
+  const pendingPlan = planPendingSettlement(
+    access,
+    resolved.selection,
+    write,
+    intentKey,
+  );
+  if (!pendingPlan.ok) {
+    return { kind: "refused", fault: pendingPlan.fault };
+  }
   const prepared = preparedOutcome.prepared;
+  const entriesChanged = entriesWillChange(write);
   return {
     kind: "ready",
     publication: {
@@ -369,6 +355,8 @@ export function publishSection(
           write,
           intentKey,
           prepared,
+          pendingPlan.plan,
+          entriesChanged,
           run,
         ),
     },

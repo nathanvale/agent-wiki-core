@@ -71,6 +71,107 @@ async function checkPreflightConflict(
   return null;
 }
 
+async function checkPublishCompareBeforeWrite(
+  subject: NoteSurfaceConformanceSubject,
+): Promise<NoteSurfaceConformanceFinding | null> {
+  const fixture = await subject.create();
+  const base = await readOrNull(
+    fixture.surface,
+    fixture.recordId,
+    fixture.section,
+  );
+  if (base === null) {
+    return {
+      check: "publish-compare-before-write",
+      detail:
+        "Initial read refused before testing publish compare-before-write.",
+    };
+  }
+  const prepared = fixture.surface.prepare({
+    base,
+    edit: [
+      {
+        kind: "put",
+        block: {
+          key: "2027-07 July",
+          plain:
+            "### 2027-07 July\nWrite that must not overwrite external edit.",
+          appearance: { kind: "command", writtenOn: "2027-07-01" },
+        },
+      },
+    ],
+    headerFields: [],
+    privacy: "normal",
+    intentKey: "conformance-compare-before-write",
+    commandIdentity: "conformance.write",
+  });
+  if (prepared.kind !== "ok") {
+    return {
+      check: "publish-compare-before-write",
+      detail: `prepare refused valid edit: ${prepared.fault.kind}.`,
+    };
+  }
+  const preflight = await fixture.surface.preflight(prepared.prepared);
+  if (preflight.kind !== "ok") {
+    return {
+      check: "publish-compare-before-write",
+      detail: `preflight refused unchanged edit: ${preflight.fault.kind}.`,
+    };
+  }
+  await fixture.editExternally(fixture.recordId, fixture.section);
+  const afterExternal = await readOrNull(
+    fixture.surface,
+    fixture.recordId,
+    fixture.section,
+  );
+  if (afterExternal === null) {
+    return {
+      check: "publish-compare-before-write",
+      detail: "Read refused after external edit before publish.",
+    };
+  }
+  const expectedBlocks = summarizeBlocks(afterExternal.blocks);
+  const expectedHeaders = afterExternal.context.headerFields;
+  const published = await fixture.surface.publish(prepared.prepared, {
+    operationId: "op-compare-before-write",
+    commandIdentity: "conformance.write",
+    signal: new AbortController().signal,
+    resume: null,
+    checkpoint: () => Promise.resolve(),
+  });
+  if (published.kind !== "unconfirmed") {
+    return {
+      check: "publish-compare-before-write",
+      detail: `publish returned ${published.kind} instead of unconfirmed after an edit made after preflight.`,
+    };
+  }
+  if (published.repair.trim() === "") {
+    return {
+      check: "publish-compare-before-write",
+      detail: "publish returned unconfirmed with an empty repair message.",
+    };
+  }
+  const afterPublish = await readOrNull(
+    fixture.surface,
+    fixture.recordId,
+    fixture.section,
+  );
+  if (
+    afterPublish === null ||
+    !blockSummariesEqual(
+      summarizeBlocks(afterPublish.blocks),
+      expectedBlocks,
+    ) ||
+    !headerFieldsEqual(afterPublish.context.headerFields, expectedHeaders)
+  ) {
+    return {
+      check: "publish-compare-before-write",
+      detail: "publish overwrote an external edit made after preflight.",
+    };
+  }
+  return null;
+}
+
 async function checkSingleFaultPointResume(
   subject: NoteSurfaceConformanceSubject,
   faultPoint: string,
@@ -322,6 +423,7 @@ export async function noteSurfaceConformance(
     checkPreparePrivacyRefused,
     checkPrepareInvalidEdit,
     checkPreflightConflict,
+    checkPublishCompareBeforeWrite,
     checkPublishResumeAfterFault,
     checkListRecordsUnique,
     checkAdapterKeyStable,

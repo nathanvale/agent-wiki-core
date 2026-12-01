@@ -6,6 +6,7 @@ import {
   blockKeyFromPlainBlock,
   normalizePlainBlock,
   preparedPublication,
+  privacyLevelExceeds,
 } from "../note-surface/rules.ts";
 import type {
   BlockKey,
@@ -33,6 +34,7 @@ import {
   defaultMemorySurfaceProfile,
   faultPointsFor,
   getOrCreateSection,
+  memoryFaultPoints,
 } from "./memory-helpers.ts";
 import type {
   HandleBinding,
@@ -45,6 +47,7 @@ import type {
   StoredRecord,
 } from "./memory-helpers.ts";
 import { publishAtomic, publishRecoverableSteps } from "./memory-publish.ts";
+import type { PublishPointHook } from "./memory-publish.ts";
 import {
   buildNoteRead,
   buildTargetBlocks,
@@ -65,6 +68,7 @@ export function memoryNoteSurface(
   });
   let nextAdapterKeyNumber = 1;
   let armedFault: string | null = null;
+  let armedHook: PublishPointHook | null = null;
   const refusedRecords: readonly MemoryRefusedRecordSeed[] = [
     ...(seed.refusedRecords ?? []),
   ];
@@ -222,6 +226,7 @@ export function memoryNoteSurface(
         recordId: input.base.recordId,
         section: input.base.section,
         intentKey: input.intentKey,
+        privacy: input.privacy,
         baseRevisionNumber: validated.revisionInfo.revisionNumber,
         edit: [...input.edit],
         headerFields: [...input.headerFields],
@@ -287,6 +292,8 @@ export function memoryNoteSurface(
     ): Promise<PublishOutcome> {
       const fault = armedFault;
       armedFault = null;
+      const hook = armedHook;
+      armedHook = null;
       if (run.signal.aborted) {
         return {
           kind: "unconfirmed",
@@ -300,6 +307,12 @@ export function memoryNoteSurface(
           repair: "Prepare the publication on this surface before publish.",
         };
       }
+      if (privacyLevelExceeds(plan.privacy, currentProfile.highestLevel)) {
+        return {
+          kind: "unconfirmed",
+          repair: `Keep ${plan.privacy} notes in locked storage; surface "${currentProfile.surface}" holds at most "${currentProfile.highestLevel}".`,
+        };
+      }
       const record = records.get(plan.recordId);
       if (record === undefined) {
         return {
@@ -308,19 +321,26 @@ export function memoryNoteSurface(
         };
       }
       if (!plan.changed) {
+        if (fault === memoryFaultPoints.beforeWrite) {
+          return {
+            kind: "unconfirmed",
+            repair: "Retry publish to apply the section write.",
+          };
+        }
         return {
           kind: "unchanged",
           after: buildNoteRead(storeContext, record, plan.section),
         };
       }
       if (currentProfile.publication === "atomic-file") {
-        return publishAtomic(record, plan, run, fault, publishCallbacks);
+        return publishAtomic(record, plan, run, fault, hook, publishCallbacks);
       }
       return publishRecoverableSteps(
         record,
         plan,
         run,
         fault,
+        hook,
         publishCallbacks,
       );
     },
@@ -435,6 +455,11 @@ export function memoryNoteSurface(
 
     failNextPublishAt(faultPoint: string | null): void {
       armedFault = faultPoint;
+    },
+
+    onNextPublishPoint(point: string | null, action?: () => void): void {
+      armedHook =
+        point === null || action === undefined ? null : { point, action };
     },
   };
 }
