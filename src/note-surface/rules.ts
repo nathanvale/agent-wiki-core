@@ -1,3 +1,5 @@
+import { nextFence } from "../shared/rules.ts";
+
 const revisionBrand: unique symbol = Symbol("SurfaceRevision");
 const nativeBlockBrand: unique symbol = Symbol("NativeBlockHandle");
 const preparedBrand: unique symbol = Symbol("PreparedPublication");
@@ -309,6 +311,20 @@ export type ParsedSectionBlock = {
   readonly line: number;
 };
 
+export type SectionBlockSpan = ParsedSectionBlock & {
+  readonly startLine: number;
+  readonly endLine: number;
+};
+
+export type CustomSectionBlockMatch<Custom> = {
+  readonly block: Custom;
+  readonly nextIndex: number;
+};
+
+export type ParsedSectionLineItem<Custom> =
+  | { readonly kind: "plain"; readonly block: SectionBlockSpan }
+  | { readonly kind: "custom"; readonly block: Custom };
+
 function toLineFeeds(text: string): string {
   return text.replace(/\r\n?/g, "\n");
 }
@@ -345,46 +361,91 @@ export function blockKeyFromPlainBlock(plain: PlainBlock): BlockKey {
   return blockKeyFromHeading(firstLine);
 }
 
+export function parseSectionLines<Custom = never>(
+  lines: readonly string[],
+  startLine: number,
+  endLine: number,
+  matchCustomBlock?: (
+    lines: readonly string[],
+    index: number,
+    endLine: number,
+  ) => CustomSectionBlockMatch<Custom> | null,
+): readonly ParsedSectionLineItem<Custom>[] {
+  const items: ParsedSectionLineItem<Custom>[] = [];
+  let currentHeadingText: string | null = null;
+  let currentStart = 0;
+  let fence: string | null = null;
+
+  function flush(exclusiveEnd: number): void {
+    if (currentHeadingText === null) return;
+    let trimmedEnd = exclusiveEnd;
+    while (
+      trimmedEnd > currentStart + 1 &&
+      (lines[trimmedEnd - 1] ?? "").trim() === ""
+    ) {
+      trimmedEnd -= 1;
+    }
+    const bodyLines = lines.slice(currentStart + 1, trimmedEnd);
+    items.push({
+      kind: "plain",
+      block: {
+        key: blockKeyFromHeading(currentHeadingText),
+        plain: normalizePlainBlock(
+          [`### ${currentHeadingText.trim()}`, ...bodyLines].join("\n"),
+        ),
+        line: currentStart + 1,
+        startLine: currentStart,
+        endLine: trimmedEnd,
+      },
+    });
+    currentHeadingText = null;
+  }
+
+  let index = startLine;
+  while (index < endLine) {
+    const line = lines[index] ?? "";
+    const updatedFence = nextFence(fence, line);
+    const inFence = fence !== null || updatedFence !== null;
+    fence = updatedFence;
+    if (inFence) {
+      index += 1;
+      continue;
+    }
+    if (matchCustomBlock !== undefined) {
+      const custom = matchCustomBlock(lines, index, endLine);
+      if (custom !== null) {
+        flush(index);
+        items.push({ kind: "custom", block: custom.block });
+        index = custom.nextIndex;
+        continue;
+      }
+    }
+    const thirdLevel = thirdLevelHeadingPattern.exec(line);
+    if (thirdLevel !== null && thirdLevel[1] !== undefined) {
+      flush(index);
+      currentHeadingText = thirdLevel[1];
+      currentStart = index;
+      index += 1;
+      continue;
+    }
+    if (anyHeadingPattern.test(line)) {
+      flush(index);
+    }
+    index += 1;
+  }
+  flush(endLine);
+  return items;
+}
+
 export function parseSectionMarkdownBlocks(
   markdown: string,
 ): readonly ParsedSectionBlock[] {
   const lines = toLineFeeds(markdown).split("\n");
-  const blocks: ParsedSectionBlock[] = [];
-  let currentHeadingText: string | null = null;
-  let currentLine = 1;
-  let currentLines: string[] = [];
-
-  function flush(): void {
-    if (currentHeadingText === null) return;
-    blocks.push({
-      key: blockKeyFromHeading(currentHeadingText),
-      plain: normalizePlainBlock(currentLines.join("\n")),
-      line: currentLine,
-    });
-    currentHeadingText = null;
-    currentLines = [];
-  }
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? "";
-    const thirdLevel = thirdLevelHeadingPattern.exec(line);
-    if (thirdLevel !== null && thirdLevel[1] !== undefined) {
-      flush();
-      currentHeadingText = thirdLevel[1];
-      currentLine = index + 1;
-      currentLines = [`### ${thirdLevel[1].trim()}`];
-      continue;
-    }
-    if (anyHeadingPattern.test(line)) {
-      flush();
-      continue;
-    }
-    if (currentHeadingText !== null) {
-      currentLines.push(line);
-    }
-  }
-  flush();
-  return blocks;
+  return parseSectionLines(lines, 0, lines.length).map((entry) => ({
+    key: entry.block.key,
+    plain: entry.block.plain,
+    line: entry.block.line,
+  }));
 }
 
 const privacyRank: Readonly<Record<PrivacyLevel, number>> = {

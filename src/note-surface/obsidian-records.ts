@@ -74,7 +74,19 @@ function compareCodeUnits(left: string, right: string): number {
 }
 
 export function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
-  const loadedTable = readFamilyTable(mount.wikiRoot);
+  let loadedTable: ReturnType<typeof readFamilyTable>;
+  try {
+    loadedTable = readFamilyTable(mount.wikiRoot);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Could not read family-table.json.";
+    return {
+      ok: false,
+      fault: { kind: "unavailable", repair: message },
+    };
+  }
   if (!loadedTable.ok) {
     return {
       ok: false,

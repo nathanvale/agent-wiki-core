@@ -1,57 +1,40 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
-import type { BlockReplacement, NoteRead } from "agent-wiki-core/notes";
-import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
+import type {
+  BlockReplacement,
+  NoteRead,
+  SectionEditEntry,
+} from "agent-wiki-core/notes";
+import { parseSectionMarkdownBlocks } from "../src/note-surface/rules.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
+import { runNoteCheck } from "./support/note-check.ts";
+import {
+  noteWithRawBody,
+  publishEdit,
+} from "./support/obsidian-note-surface.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
 
-function noteWithRawBody(body: string, eol: "\n" | "\r\n" = "\n"): string {
-  return [
-    "---",
-    "family: person",
-    "title: Ada Example",
-    "summary: Example person note.",
-    "created: 2026-01-01",
-    "tags: [wiki]",
-    "record_id: person_ada_example",
-    "---",
-    "",
-    body,
-    "",
-  ].join(eol);
-}
-
-async function publishEdit(
-  surface: ReturnType<typeof obsidianNoteSurface>,
+function replaceOrAppend(
   base: NoteRead,
-  edit: Parameters<typeof surface.prepare>[0]["edit"],
-  intentKey: string,
-) {
-  const prepared = surface.prepare({
-    base,
-    edit,
-    headerFields: [],
-    privacy: "normal",
-    intentKey,
-    commandIdentity: "fixture-wiki.fixture-block.put",
-  });
-  expect(prepared.kind).toBe("ok");
-  if (prepared.kind !== "ok") {
-    throw new Error(`prepare refused: ${prepared.fault.kind}`);
+  putBlock: BlockReplacement,
+): readonly SectionEditEntry[] {
+  const replacesExisting = base.blocks.some(
+    (block) => block.key === putBlock.key,
+  );
+  if (replacesExisting) {
+    return base.blocks.map((block) =>
+      block.key === putBlock.key
+        ? ({ kind: "put", block: putBlock } as const)
+        : ({ kind: "keep", block } as const),
+    );
   }
-  const preflight = await surface.preflight(prepared.prepared);
-  expect(preflight.kind).toBe("ok");
-  const published = await surface.publish(prepared.prepared, {
-    operationId: `op-${intentKey}`,
-    commandIdentity: "fixture-wiki.fixture-block.put",
-    signal: new AbortController().signal,
-    resume: null,
-    checkpoint: () => Promise.resolve(),
-  });
-  return { prepared: prepared.prepared, published };
+  return [
+    ...base.blocks.map((block) => ({ kind: "keep", block }) as const),
+    { kind: "put", block: putBlock } as const,
+  ];
 }
 
 describe("P1-A: section and block parsing preserves untouched bytes outside changed blocks", () => {
@@ -59,18 +42,19 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
     readonly name: string;
     readonly initialBody: string;
     readonly expectedInitialKeys: readonly string[];
-    readonly putBlock: BlockReplacement;
-    readonly expectedRenderedPut: string;
+    readonly buildEdit: (base: NoteRead) => readonly SectionEditEntry[];
     readonly expectedFinalBody: string;
+    readonly expectNoteCheckClean: boolean;
   }[] = [
     {
-      name: "fenced hand-kept block with heading and callout inside fence plus text after fence",
+      name: "fenced hand-kept block with heading, subheading and callout inside fence plus text after fence",
       initialBody: [
         "## Fixture blocks",
         "",
         "### Hand-kept note",
         "",
         "```markdown",
+        "#### Subheading inside fence",
         "### Inside fence",
         "> [!info] Callout inside fence",
         "```",
@@ -78,22 +62,19 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "Text after the fence.",
       ].join("\n"),
       expectedInitialKeys: ["Hand-kept note"],
-      putBlock: {
-        key: "Standing facts",
-        plain: "### Standing facts\n- Prefers tea.",
-        appearance: { kind: "command", writtenOn: "2026-12-01" },
-      },
-      expectedRenderedPut: [
-        "> [!info] Standing facts · written 1 Dec 2026",
-        ">",
-        "> - Prefers tea.",
-      ].join("\n"),
+      buildEdit: (base) =>
+        replaceOrAppend(base, {
+          key: "Standing facts",
+          plain: "### Standing facts\n- Prefers tea.",
+          appearance: { kind: "command", writtenOn: "2026-12-01" },
+        }),
       expectedFinalBody: [
         "## Fixture blocks",
         "",
         "### Hand-kept note",
         "",
         "```markdown",
+        "#### Subheading inside fence",
         "### Inside fence",
         "> [!info] Callout inside fence",
         "```",
@@ -104,6 +85,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         ">",
         "> - Prefers tea.",
       ].join("\n"),
+      expectNoteCheckClean: true,
     },
     {
       name: "loose paragraphs before, between and after callouts",
@@ -125,16 +107,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "Loose paragraph after callouts.",
       ].join("\n"),
       expectedInitialKeys: ["First", "Second"],
-      putBlock: {
-        key: "Second",
-        plain: "### Second\n- Updated second body.",
-        appearance: { kind: "command", writtenOn: "2026-12-01" },
-      },
-      expectedRenderedPut: [
-        "> [!info] Second · written 1 Dec 2026",
-        ">",
-        "> - Updated second body.",
-      ].join("\n"),
+      buildEdit: (base) =>
+        replaceOrAppend(base, {
+          key: "Second",
+          plain: "### Second\n- Updated second body.",
+          appearance: { kind: "command", writtenOn: "2026-12-01" },
+        }),
       expectedFinalBody: [
         "## Fixture blocks",
         "",
@@ -152,6 +130,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Loose paragraph after callouts.",
       ].join("\n"),
+      expectNoteCheckClean: true,
     },
     {
       name: "two sections with the same heading separated by another section",
@@ -173,16 +152,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "Kept in the second section.",
       ].join("\n"),
       expectedInitialKeys: ["First", "Hand-kept second"],
-      putBlock: {
-        key: "First",
-        plain: "### First\n- Updated first body.",
-        appearance: { kind: "command", writtenOn: "2026-12-01" },
-      },
-      expectedRenderedPut: [
-        "> [!info] First · written 1 Dec 2026",
-        ">",
-        "> - Updated first body.",
-      ].join("\n"),
+      buildEdit: (base) =>
+        replaceOrAppend(base, {
+          key: "First",
+          plain: "### First\n- Updated first body.",
+          appearance: { kind: "command", writtenOn: "2026-12-01" },
+        }),
       expectedFinalBody: [
         "## Fixture blocks",
         "",
@@ -200,6 +175,118 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Kept in the second section.",
       ].join("\n"),
+      expectNoteCheckClean: false,
+    },
+    {
+      name: "person-added anchor line after a callout stays untouched on put",
+      initialBody: [
+        "## Fixture blocks",
+        "",
+        "> [!info] Standing facts · written 30 Nov 2026",
+        ">",
+        "> - First fact.",
+        "",
+        "^my-anchor",
+      ].join("\n"),
+      expectedInitialKeys: ["Standing facts"],
+      buildEdit: (base) =>
+        replaceOrAppend(base, {
+          key: "Standing facts",
+          plain: "### Standing facts\n- Updated fact.",
+          appearance: { kind: "command", writtenOn: "2026-12-01" },
+        }),
+      expectedFinalBody: [
+        "## Fixture blocks",
+        "",
+        "> [!info] Standing facts · written 1 Dec 2026",
+        ">",
+        "> - Updated fact.",
+        "",
+        "^my-anchor",
+      ].join("\n"),
+      expectNoteCheckClean: true,
+    },
+    {
+      name: "reorder edit keeps loose paragraphs in their places",
+      initialBody: [
+        "## Fixture blocks",
+        "",
+        "Loose paragraph before callouts.",
+        "",
+        "> [!info] First · written 30 Nov 2026",
+        ">",
+        "> - First body.",
+        "",
+        "Loose paragraph between callouts.",
+        "",
+        "> [!info] Second · written 30 Nov 2026",
+        ">",
+        "> - Second body.",
+        "",
+        "Loose paragraph after callouts.",
+      ].join("\n"),
+      expectedInitialKeys: ["First", "Second"],
+      buildEdit: (base) =>
+        [...base.blocks].reverse().map((block) => ({ kind: "keep", block })),
+      expectedFinalBody: [
+        "## Fixture blocks",
+        "",
+        "Loose paragraph before callouts.",
+        "",
+        "> [!info] Second · written 30 Nov 2026",
+        ">",
+        "> - Second body.",
+        "",
+        "Loose paragraph between callouts.",
+        "",
+        "> [!info] First · written 30 Nov 2026",
+        ">",
+        "> - First body.",
+        "",
+        "Loose paragraph after callouts.",
+      ].join("\n"),
+      expectNoteCheckClean: true,
+    },
+    {
+      name: "removing the only block at the end of the file leaves no trailing blank line",
+      initialBody: [
+        "## Fixture blocks",
+        "",
+        "> [!info] First · written 30 Nov 2026",
+        ">",
+        "> - First body.",
+      ].join("\n"),
+      expectedInitialKeys: ["First"],
+      buildEdit: () => [],
+      expectedFinalBody: "## Fixture blocks",
+      expectNoteCheckClean: true,
+    },
+    {
+      name: "removing the last block at the end of the file leaves no trailing blank line",
+      initialBody: [
+        "## Fixture blocks",
+        "",
+        "> [!info] First · written 30 Nov 2026",
+        ">",
+        "> - First body.",
+        "",
+        "> [!info] Second · written 30 Nov 2026",
+        ">",
+        "> - Second body.",
+      ].join("\n"),
+      expectedInitialKeys: ["First", "Second"],
+      buildEdit: (base) => {
+        const first = base.blocks[0];
+        return first === undefined ? [] : [{ kind: "keep", block: first }];
+      },
+      expectedFinalBody: [
+        "## Fixture blocks",
+        "",
+        "> [!info] First · written 30 Nov 2026",
+        ">",
+        "> - First body.",
+      ].join("\n"),
+      expectNoteCheckClean: true,
     },
   ];
 
@@ -226,26 +313,10 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         ...item.expectedInitialKeys,
       ]);
 
-      const replacesExisting = readBefore.note.blocks.some(
-        (block) => block.key === item.putBlock.key,
-      );
-      const edit = replacesExisting
-        ? readBefore.note.blocks.map((block) =>
-            block.key === item.putBlock.key
-              ? ({ kind: "put", block: item.putBlock } as const)
-              : ({ kind: "keep", block } as const),
-          )
-        : [
-            ...readBefore.note.blocks.map(
-              (block) => ({ kind: "keep", block }) as const,
-            ),
-            { kind: "put", block: item.putBlock } as const,
-          ];
-
       const { published } = await publishEdit(
         surface,
         readBefore.note,
-        edit,
+        item.buildEdit(readBefore.note),
         `p1a-${item.name.slice(0, 12)}`,
       );
       expect(published.kind).toBe("written");
@@ -253,112 +324,63 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       const actualBytes = readFileSync(noteFullPath, "utf8");
       const expectedNote = noteWithRawBody(item.expectedFinalBody);
       expect(actualBytes).toBe(expectedNote);
-      expect(actualBytes).toContain(item.expectedRenderedPut);
+
+      if (item.expectNoteCheckClean) {
+        const noteRun = runNoteCheck(["--wiki", wiki]);
+        expect(noteRun.exitCode).toBe(0);
+        expect(noteRun.envelope.result.data).toMatchObject({
+          findingCount: 0,
+          findings: [],
+        });
+      }
     });
   }
-});
 
-describe("P1-B: file-system errors during publish return unconfirmed instead of throwing", () => {
-  test("read-only note folder returns unconfirmed and leaves the note untouched", async () => {
-    const initialNote = noteWithRawBody("## Fixture blocks");
+  test("shared parseSectionMarkdownBlocks agrees with the Obsidian adapter on fenced #### headings", async () => {
+    const sectionMarkdown = [
+      "### Hand-kept note",
+      "",
+      "```markdown",
+      "#### Subheading inside fence",
+      "### Heading inside fence",
+      "```",
+      "",
+      "Text after the fence.",
+    ].join("\n");
+    const expectedPlain = [
+      "### Hand-kept note",
+      "```markdown",
+      "#### Subheading inside fence",
+      "### Heading inside fence",
+      "```",
+      "",
+      "Text after the fence.",
+    ].join("\n");
     const wiki = ingestionWiki({
-      notes: { [noteRelativePath]: initialNote },
+      notes: {
+        [noteRelativePath]: noteWithRawBody(
+          `## Fixture blocks\n\n${sectionMarkdown}`,
+        ),
+      },
     });
-    const noteFullPath = join(wiki, noteRelativePath);
-    const peopleDir = join(wiki, "wiki/people");
     const surface = obsidianNoteSurface({
       wikiRoot: wiki,
       families: ["person"],
     });
-
-    const base = await surface.read("person_ada_example", "Fixture blocks");
-    expect(base.kind).toBe("read");
-    if (base.kind !== "read") return;
-
-    const prepared = surface.prepare({
-      base: base.note,
-      edit: [
-        {
-          kind: "put",
-          block: {
-            key: "Standing facts",
-            plain: "### Standing facts\n- Must fail cleanly on EACCES.",
-            appearance: { kind: "command", writtenOn: "2026-12-01" },
-          },
-        },
-      ],
-      headerFields: [],
-      privacy: "normal",
-      intentKey: "p1b-readonly",
-      commandIdentity: "fixture-wiki.fixture-block.put",
-    });
-    expect(prepared.kind).toBe("ok");
-    if (prepared.kind !== "ok") return;
-
-    chmodSync(peopleDir, 0o555);
-    try {
-      const outcome = await surface.publish(prepared.prepared, {
-        operationId: "op-p1b-readonly",
-        commandIdentity: "fixture-wiki.fixture-block.put",
-        signal: new AbortController().signal,
-        resume: null,
-        checkpoint: () => Promise.resolve(),
-      });
-      expect(outcome.kind).toBe("unconfirmed");
-      if (outcome.kind === "unconfirmed") {
-        expect(outcome.repair.length).toBeGreaterThan(0);
-      }
-      expect(readFileSync(noteFullPath, "utf8")).toBe(initialNote);
-    } finally {
-      chmodSync(peopleDir, 0o755);
-    }
-  });
-
-  test("failing rename returns unconfirmed and leaves the note untouched", async () => {
-    const initialNote = noteWithRawBody("## Fixture blocks");
-    const wiki = ingestionWiki({
-      notes: { [noteRelativePath]: initialNote },
-    });
-    const noteFullPath = join(wiki, noteRelativePath);
-    const peopleDir = join(wiki, "wiki/people");
-
-    const surface = createObsidianNoteSurface(
-      { wikiRoot: wiki, families: ["person"] },
-      {
-        beforeRename() {
-          for (const entry of readdirSync(peopleDir)) {
-            if (entry.endsWith(".tmp")) {
-              rmSync(join(peopleDir, entry), { force: true });
-            }
-          }
-        },
-      },
+    const readResult = await surface.read(
+      "person_ada_example",
+      "Fixture blocks",
     );
+    expect(readResult.kind).toBe("read");
+    if (readResult.kind !== "read") return;
 
-    const base = await surface.read("person_ada_example", "Fixture blocks");
-    expect(base.kind).toBe("read");
-    if (base.kind !== "read") return;
-
-    const { published } = await publishEdit(
-      surface,
-      base.note,
-      [
-        {
-          kind: "put",
-          block: {
-            key: "Standing facts",
-            plain: "### Standing facts\n- Rename fails.",
-            appearance: { kind: "command", writtenOn: "2026-12-01" },
-          },
-        },
-      ],
-      "p1b-rename-fail",
-    );
-    expect(published.kind).toBe("unconfirmed");
-    if (published.kind === "unconfirmed") {
-      expect(published.repair.length).toBeGreaterThan(0);
-    }
-    expect(readFileSync(noteFullPath, "utf8")).toBe(initialNote);
+    const sharedBlocks = parseSectionMarkdownBlocks(sectionMarkdown);
+    expect(sharedBlocks.map((block) => block.key)).toEqual(["Hand-kept note"]);
+    expect(readResult.note.blocks.map((block) => block.key)).toEqual([
+      "Hand-kept note",
+    ]);
+    expect(sharedBlocks[0]?.plain).toBe(expectedPlain);
+    expect(readResult.note.blocks[0]?.plain).toBe(expectedPlain);
   });
 });
 

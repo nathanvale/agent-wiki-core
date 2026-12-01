@@ -228,6 +228,13 @@ export function createObsidianNoteSurface(
       signal?: AbortSignal,
     ): Promise<PreflightOutcome> {
       return preflightPreparedPlan(prepared, preparedMap, signal, (plan) => {
+        const loaded = loadFiledRecords(mount);
+        if (!loaded.ok) {
+          return {
+            kind: "unavailable",
+            repair: loaded.fault.repair,
+          };
+        }
         const currentBytes = readFileBytesOptional(plan.filePath);
         if (currentBytes === null) {
           return {

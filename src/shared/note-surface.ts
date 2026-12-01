@@ -23,6 +23,7 @@ type PreparedPlanTarget = {
 type PreflightPlanState =
   | { readonly kind: "ok" }
   | { readonly kind: "missing"; readonly repair: string }
+  | { readonly kind: "unavailable"; readonly repair: string }
   | { readonly kind: "conflict" };
 
 export function asyncIterableFrom<Item>(
@@ -110,6 +111,15 @@ export function preflightPreparedPlan<Plan extends PreparedPlanTarget>(
       kind: "refused",
       fault: {
         kind: "missing-record",
+        repair: state.repair,
+      },
+    });
+  }
+  if (state.kind === "unavailable") {
+    return Promise.resolve({
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
         repair: state.repair,
       },
     });

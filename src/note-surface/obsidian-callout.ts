@@ -1,8 +1,12 @@
-import { nextFence } from "../shared/rules.ts";
-import { blockKeyFromPlainBlock, normalizePlainBlock } from "./rules.ts";
+import {
+  blockKeyFromPlainBlock,
+  normalizePlainBlock,
+  parseSectionLines,
+} from "./rules.ts";
 import type {
   BlockAppearance,
   BlockKey,
+  CustomSectionBlockMatch,
   ObservedAppearance,
   PlainBlock,
 } from "./rules.ts";
@@ -29,7 +33,6 @@ const isoDateTimePattern =
 const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const calloutStartPattern =
   /^>[ \t]*\[!([A-Za-z0-9_-]+)\]([-+]?)(?:[ \t]+(.*?))?[ \t]*$/;
-const blockIdLinePattern = /^\^[A-Za-z0-9_-]+[ \t]*$/;
 const chapterKeyPattern = /^(\d{4}-\d{2})(?:$|\s)/;
 const volumeKeyPattern = /^(\d{4})$/;
 const commandTitleNotePattern = new RegExp(
@@ -177,12 +180,33 @@ function stripQuotePrefix(line: string): string {
   return line;
 }
 
+function findAdapterBlockIdEnd(
+  lines: readonly string[],
+  calloutEnd: number,
+  endLimit: number,
+  key: BlockKey,
+): number {
+  const expectedBlockId = blockIdForKey(key);
+  if (expectedBlockId === null) return calloutEnd;
+  let lookahead = calloutEnd;
+  while (lookahead < endLimit && (lines[lookahead] ?? "").trim() === "") {
+    lookahead += 1;
+  }
+  if (
+    lookahead < endLimit &&
+    (lines[lookahead] ?? "").trim() === expectedBlockId
+  ) {
+    return lookahead + 1;
+  }
+  return calloutEnd;
+}
+
 function parseCalloutAt(
   lines: readonly string[],
   startIndex: number,
   endLimit: number,
   match: RegExpExecArray,
-): { readonly block: ParsedObsidianBlock; readonly nextIndex: number } {
+): CustomSectionBlockMatch<ParsedObsidianBlock> {
   const calloutType = (match[1] ?? "").toLowerCase();
   const folded = match[2] === "-";
   const rawTitle = (match[3] ?? "").trim();
@@ -193,16 +217,6 @@ function parseCalloutAt(
   }
   const calloutEnd = cursor;
 
-  let blockEnd = calloutEnd;
-  let lookahead = calloutEnd;
-  while (lookahead < endLimit && (lines[lookahead] ?? "").trim() === "") {
-    lookahead += 1;
-  }
-  if (lookahead < endLimit && blockIdLinePattern.test(lines[lookahead] ?? "")) {
-    blockEnd = lookahead + 1;
-  }
-
-  const nativeBytes = lines.slice(startIndex, blockEnd).join("\n");
   const { headingText, titleNote } = unwrapCalloutTitle(calloutType, rawTitle);
   const bodyLines = lines
     .slice(startIndex + 1, calloutEnd)
@@ -214,9 +228,13 @@ function parseCalloutAt(
   const plain = normalizePlainBlock(
     [`### ${headingText}`, ...trimmedBody].join("\n"),
   );
+  const key = blockKeyFromPlainBlock(plain);
+  const blockEnd = findAdapterBlockIdEnd(lines, calloutEnd, endLimit, key);
+
+  const nativeBytes = lines.slice(startIndex, blockEnd).join("\n");
   return {
     block: {
-      key: blockKeyFromPlainBlock(plain),
+      key,
       plain,
       appearance: {
         kind: "callout",
@@ -234,45 +252,14 @@ function parseCalloutAt(
   };
 }
 
-function parsePlainBlockAt(
+function matchCalloutAt(
   lines: readonly string[],
-  startIndex: number,
-  endLimit: number,
-): { readonly block: ParsedObsidianBlock; readonly nextIndex: number } {
-  let cursor = startIndex + 1;
-  let fence: string | null = null;
-  while (cursor < endLimit) {
-    const candidate = lines[cursor] ?? "";
-    const updatedFence = nextFence(fence, candidate);
-    const inFence = fence !== null || updatedFence !== null;
-    fence = updatedFence;
-    if (
-      !inFence &&
-      (thirdLevelHeadingPattern.test(candidate) ||
-        calloutStartPattern.test(candidate))
-    ) {
-      break;
-    }
-    cursor += 1;
-  }
-  let end = cursor;
-  while (end > startIndex + 1 && (lines[end - 1] ?? "").trim() === "") {
-    end -= 1;
-  }
-  const nativeBytes = lines.slice(startIndex, end).join("\n");
-  const plain = normalizePlainBlock(nativeBytes);
-  return {
-    block: {
-      key: blockKeyFromPlainBlock(plain),
-      plain,
-      appearance: { kind: "plain" },
-      nativeBytes,
-      line: startIndex + 1,
-      startLine: startIndex,
-      endLine: end,
-    },
-    nextIndex: cursor,
-  };
+  index: number,
+  endLine: number,
+): CustomSectionBlockMatch<ParsedObsidianBlock> | null {
+  const calloutMatch = calloutStartPattern.exec(lines[index] ?? "");
+  if (calloutMatch === null) return null;
+  return parseCalloutAt(lines, index, endLine, calloutMatch);
 }
 
 export function parseObsidianSectionBlocks(
@@ -280,33 +267,19 @@ export function parseObsidianSectionBlocks(
   startLine: number,
   endLine: number,
 ): readonly ParsedObsidianBlock[] {
-  const blocks: ParsedObsidianBlock[] = [];
-  let index = startLine;
-  let fence: string | null = null;
-
-  while (index < endLine) {
-    const line = lines[index] ?? "";
-    const updatedFence = nextFence(fence, line);
-    const inFence = fence !== null || updatedFence !== null;
-    fence = updatedFence;
-    if (inFence || line.trim() === "") {
-      index += 1;
-      continue;
-    }
-    const calloutMatch = calloutStartPattern.exec(line);
-    if (calloutMatch !== null) {
-      const parsed = parseCalloutAt(lines, index, endLine, calloutMatch);
-      blocks.push(parsed.block);
-      index = parsed.nextIndex;
-      continue;
-    }
-    if (thirdLevelHeadingPattern.test(line)) {
-      const parsed = parsePlainBlockAt(lines, index, endLine);
-      blocks.push(parsed.block);
-      index = parsed.nextIndex;
-      continue;
-    }
-    index += 1;
-  }
-  return blocks;
+  return parseSectionLines(lines, startLine, endLine, matchCalloutAt).map(
+    (entry) => {
+      if (entry.kind === "custom") return entry.block;
+      const { block } = entry;
+      return {
+        key: block.key,
+        plain: block.plain,
+        appearance: { kind: "plain" },
+        nativeBytes: lines.slice(block.startLine, block.endLine).join("\n"),
+        line: block.line,
+        startLine: block.startLine,
+        endLine: block.endLine,
+      };
+    },
+  );
 }
