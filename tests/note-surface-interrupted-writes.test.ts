@@ -345,6 +345,35 @@ describe("spec X check 8: interrupted writes, settlement and concurrent lock", (
       expect(findings[0]?.kind).toBe("seal-broken");
       expect(findings[0]?.detail).toContain("2027-03 March");
     }
+
+    const keepOnly = createSinglePersonFixture();
+    keepOnly.surface.failNextPublishAt("after-write");
+    await keepOnly.cli.inProcess(
+      putArgs(
+        keepOnly.wiki,
+        "2027-03 March",
+        "### 2027-03 March\nLanded before all-keep settle.",
+        today,
+        "counted=1",
+      ),
+    );
+    const keepSettled = await runSectionWrite(keepOnly.cli, keepOnly.wiki, {
+      commandIdentity: "fixture-wiki.fixture-block.put",
+      operationId: "op-all-keep-settle",
+      puts: [],
+    });
+    expect(
+      keepSettled.kind === "committed" &&
+        keepSettled.outcome.kind === "unchanged",
+    ).toBe(true);
+    const storeKeep = readItemStore(storeSelectionIn(keepOnly.stateHome));
+    expect(storeKeep.kind).toBe("ok");
+    if (storeKeep.kind === "ok") {
+      expect(storeKeep.value.pendingPublications).toEqual([]);
+      expect(
+        storeKeep.value.blockEntries.map((entry) => entry.blockKey),
+      ).toEqual(["2027-03 March"]);
+    }
   });
 
   test("two runs at once end with one written and one refused as held", async () => {

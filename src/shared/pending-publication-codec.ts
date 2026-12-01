@@ -12,7 +12,7 @@ import type {
 } from "../note-surface/rules.ts";
 import { sealForPlainBlock } from "./section-seals.ts";
 
-export type BlockSignature = {
+export type PendingBlockState = {
   readonly key: BlockKey;
   readonly seal: string | null;
   readonly titleNote: string | null;
@@ -53,7 +53,7 @@ export function provenanceFieldsFor(
   return Object.hasOwn(fields, key) ? (fields[key] ?? "") : "";
 }
 
-export function signatureOfObservedBlock(block: ObservedBlock): BlockSignature {
+export function pendingBlockStateOf(block: ObservedBlock): PendingBlockState {
   return {
     key: block.key,
     seal: block.plain === null ? null : sealForPlainBlock(block.plain),
@@ -62,9 +62,9 @@ export function signatureOfObservedBlock(block: ObservedBlock): BlockSignature {
   };
 }
 
-export function signaturesEqual(
-  left: BlockSignature | null,
-  right: BlockSignature | null,
+export function pendingBlockStatesEqual(
+  left: PendingBlockState | null,
+  right: PendingBlockState | null,
 ): boolean {
   if (left === null && right === null) return true;
   if (left === null || right === null) return false;
@@ -76,7 +76,7 @@ export function signaturesEqual(
 }
 
 export function baseBlocksJsonFor(blocks: readonly ObservedBlock[]): string {
-  return JSON.stringify(blocks.map(signatureOfObservedBlock));
+  return JSON.stringify(blocks.map(pendingBlockStateOf));
 }
 
 export function targetBlocksJsonFor(
@@ -89,7 +89,7 @@ export function targetBlocksJsonFor(
     if (entry.kind === "keep") {
       return {
         kind: "keep",
-        ...signatureOfObservedBlock(entry.block),
+        ...pendingBlockStateOf(entry.block),
       };
     }
     const normalizedPlain = normalizePlainBlock(entry.block.plain);
@@ -122,7 +122,7 @@ function asObjectMap(value: unknown): Map<string, unknown> | null {
   return new Map<string, unknown>(Object.entries(value));
 }
 
-function parseBlockSignature(raw: unknown): BlockSignature | null {
+function parsePendingBlockState(raw: unknown): PendingBlockState | null {
   const map = asObjectMap(raw);
   if (map === null) return null;
   const key = map.get("key");
@@ -209,7 +209,7 @@ function parseHeaderWrites(raw: unknown): readonly HeaderFieldWrite[] {
   return writes;
 }
 
-export function parseBaseBlocks(rawJson: string): readonly BlockSignature[] {
+export function parseBaseBlocks(rawJson: string): readonly PendingBlockState[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -217,9 +217,9 @@ export function parseBaseBlocks(rawJson: string): readonly BlockSignature[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  const blocks: BlockSignature[] = [];
+  const blocks: PendingBlockState[] = [];
   for (const item of parsed) {
-    const block = parseBlockSignature(item);
+    const block = parsePendingBlockState(item);
     if (block !== null) blocks.push(block);
   }
   return blocks;

@@ -131,6 +131,54 @@ export type PublishCallbacks = {
   ) => NoteRead;
 };
 
+function blockMatchesTarget(
+  current: StoredBlock | undefined,
+  target: StoredBlock,
+): boolean {
+  return (
+    current !== undefined &&
+    current.key === target.key &&
+    current.plain === target.plain &&
+    appearancesEqual(current.appearance, target.appearance)
+  );
+}
+
+function sectionMatchesTarget(
+  record: StoredRecord,
+  plan: PreparedPlan,
+  targetBlocks: readonly StoredBlock[],
+): boolean {
+  const currentBlocks = record.sections.get(plan.section)?.blocks ?? [];
+  if (currentBlocks.length !== targetBlocks.length) return false;
+  for (let index = 0; index < targetBlocks.length; index += 1) {
+    const target = targetBlocks[index];
+    if (
+      target === undefined ||
+      !blockMatchesTarget(currentBlocks[index], target)
+    ) {
+      return false;
+    }
+  }
+  return headerFieldsEqual(record.headerFields, plan.targetHeaderFields);
+}
+
+function firstUnwrittenBlockIndex(
+  currentBlocks: readonly StoredBlock[],
+  targetBlocks: readonly StoredBlock[],
+  completedBlocks: number,
+): number {
+  const limit = Math.min(completedBlocks, targetBlocks.length);
+  for (let index = 0; index < limit; index += 1) {
+    const target = targetBlocks[index];
+    if (target === undefined) continue;
+    const current = currentBlocks.find((block) => block.key === target.key);
+    if (!blockMatchesTarget(current, target)) {
+      return index;
+    }
+  }
+  return completedBlocks;
+}
+
 export async function publishAtomic(
   record: StoredRecord,
   plan: PreparedPlan,
@@ -139,7 +187,15 @@ export async function publishAtomic(
   hook: PublishPointHook | null,
   callbacks: PublishCallbacks,
 ): Promise<PublishOutcome> {
-  if (!isAtomicAlreadyWritten(run.resume, plan.intentKey)) {
+  const targetBlocks = callbacks.buildTargetBlocks(
+    record,
+    plan.section,
+    plan.edit,
+  );
+  const alreadyLanded =
+    isAtomicAlreadyWritten(run.resume, plan.intentKey) &&
+    sectionMatchesTarget(record, plan, targetBlocks);
+  if (!alreadyLanded) {
     runHookIfPoint(hook, memoryFaultPoints.beforeWrite);
     if (fault === memoryFaultPoints.beforeWrite) {
       return {
@@ -156,11 +212,6 @@ export async function publishAtomic(
         repair: unconfirmedChangedRepair(run.commandIdentity),
       };
     }
-    const targetBlocks = callbacks.buildTargetBlocks(
-      record,
-      plan.section,
-      plan.edit,
-    );
     const storedSection = getOrCreateSection(record, plan.section);
     storedSection.blocks = targetBlocks;
     record.headerFields = cloneHeaderFields(plan.targetHeaderFields);
@@ -317,20 +368,32 @@ export async function publishRecoverableSteps(
   callbacks: PublishCallbacks,
 ): Promise<PublishOutcome> {
   const resumeState = parseStepResume(run.resume, plan.intentKey);
-  const resumed = resumeState.completedBlocks > 0 || resumeState.headerWritten;
-  const cursor: StepCursor = {
-    completedBlocks: resumeState.completedBlocks,
-    headerWritten: resumeState.headerWritten,
-    expectedRevisionNumber:
-      resumed && resumeState.revisionNumber !== null
-        ? resumeState.revisionNumber
-        : plan.baseRevisionNumber,
-  };
   const targetBlocks = callbacks.buildTargetBlocks(
     record,
     plan.section,
     plan.edit,
   );
+  const currentBlocks = record.sections.get(plan.section)?.blocks ?? [];
+  const effectiveCompleted = firstUnwrittenBlockIndex(
+    currentBlocks,
+    targetBlocks,
+    resumeState.completedBlocks,
+  );
+  const effectiveHeaderWritten =
+    resumeState.headerWritten &&
+    headerFieldsEqual(record.headerFields, plan.targetHeaderFields);
+  const resumed = effectiveCompleted > 0 || effectiveHeaderWritten;
+  const cursor: StepCursor = {
+    completedBlocks: effectiveCompleted,
+    headerWritten: effectiveHeaderWritten,
+    expectedRevisionNumber:
+      resumed &&
+      effectiveCompleted === resumeState.completedBlocks &&
+      effectiveHeaderWritten === resumeState.headerWritten &&
+      resumeState.revisionNumber !== null
+        ? resumeState.revisionNumber
+        : plan.baseRevisionNumber,
+  };
 
   if (!resumed) {
     runHookIfPoint(hook, memoryFaultPoints.beforeWrite);

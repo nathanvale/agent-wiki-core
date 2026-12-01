@@ -16,12 +16,12 @@ import {
   headerMatchesTarget,
   parseBaseBlocks,
   parseTargetPayload,
+  pendingBlockStateOf,
+  pendingBlockStatesEqual,
   routeFromCommandIdentity,
-  signatureOfObservedBlock,
-  signaturesEqual,
 } from "./pending-publication-codec.ts";
 import type {
-  BlockSignature,
+  PendingBlockState,
   PendingTargetBlock,
   PendingTargetPayload,
 } from "./pending-publication-codec.ts";
@@ -50,16 +50,16 @@ type Classification = {
 };
 
 function indexLiveBlocks(blocks: readonly ObservedBlock[]): {
-  readonly byKey: ReadonlyMap<BlockKey, BlockSignature>;
+  readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
   readonly duplicates: ReadonlySet<BlockKey>;
 } {
-  const byKey = new Map<BlockKey, BlockSignature>();
+  const byKey = new Map<BlockKey, PendingBlockState>();
   const duplicates = new Set<BlockKey>();
   for (const block of blocks) {
     if (byKey.has(block.key)) {
       duplicates.add(block.key);
     } else {
-      byKey.set(block.key, signatureOfObservedBlock(block));
+      byKey.set(block.key, pendingBlockStateOf(block));
     }
   }
   return { byKey, duplicates };
@@ -77,22 +77,22 @@ function liveAdapterKeysFrom(
   return adapterByKey;
 }
 
-function targetSignatureOf(
+function targetBlockStateOf(
   entry: PendingTargetBlock | undefined,
-): BlockSignature | null {
+): PendingBlockState | null {
   if (entry === undefined) return null;
   return { key: entry.key, seal: entry.seal, titleNote: entry.titleNote };
 }
 
 function sideForBlock(
   isDuplicate: boolean,
-  liveSig: BlockSignature | null,
-  baseSig: BlockSignature | null,
-  targetSig: BlockSignature | null,
+  liveState: PendingBlockState | null,
+  baseState: PendingBlockState | null,
+  targetState: PendingBlockState | null,
 ): BlockSide {
   if (isDuplicate) return "hand";
-  const matchesBase = signaturesEqual(liveSig, baseSig);
-  const matchesTarget = signaturesEqual(liveSig, targetSig);
+  const matchesBase = pendingBlockStatesEqual(liveState, baseState);
+  const matchesTarget = pendingBlockStatesEqual(liveState, targetState);
   if (matchesBase && matchesTarget) return "both";
   if (matchesBase) return "base";
   if (matchesTarget) return "target";
@@ -109,10 +109,10 @@ type SideTally = {
 
 function tallyBlockSides(
   live: {
-    readonly byKey: ReadonlyMap<BlockKey, BlockSignature>;
+    readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
     readonly duplicates: ReadonlySet<BlockKey>;
   },
-  baseByKey: ReadonlyMap<BlockKey, BlockSignature>,
+  baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
   targetByKey: ReadonlyMap<BlockKey, PendingTargetBlock>,
 ): SideTally {
   const allKeys = new Set<BlockKey>([
@@ -127,20 +127,20 @@ function tallyBlockSides(
   let hasChangedHandEdit = false;
 
   for (const key of allKeys) {
-    const baseSig = baseByKey.get(key) ?? null;
-    const targetSig = targetSignatureOf(targetByKey.get(key));
+    const baseState = baseByKey.get(key) ?? null;
+    const targetState = targetBlockStateOf(targetByKey.get(key));
     const side = sideForBlock(
       live.duplicates.has(key),
       live.byKey.get(key) ?? null,
-      baseSig,
-      targetSig,
+      baseState,
+      targetState,
     );
     sideByKey.set(key, side);
     if (side === "base") hasBaseOnly = true;
     if (side === "target") hasTargetOnly = true;
     if (side === "hand") {
       hasHandEdit = true;
-      if (!signaturesEqual(baseSig, targetSig)) {
+      if (!pendingBlockStatesEqual(baseState, targetState)) {
         hasChangedHandEdit = true;
       }
     }
@@ -156,12 +156,12 @@ function tallyBlockSides(
 
 function classifyPendingState(
   note: NoteRead,
-  baseBlocks: readonly BlockSignature[],
+  baseBlocks: readonly PendingBlockState[],
   targetPayload: PendingTargetPayload,
   publicationProfile: SurfaceProfile["publication"],
 ): Classification {
   const live = indexLiveBlocks(note.blocks);
-  const baseByKey = new Map<BlockKey, BlockSignature>(
+  const baseByKey = new Map<BlockKey, PendingBlockState>(
     baseBlocks.map((block) => [block.key, block]),
   );
   const targetByKey = new Map<BlockKey, PendingTargetBlock>(
