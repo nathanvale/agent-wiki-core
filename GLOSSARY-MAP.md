@@ -135,7 +135,9 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Chapter plan |  | route `chapter plan`; outputs `summaryStem`, `provenanceStem` |
 | Provenance line |  | draft line `provenance: <fields>`; kinds `provenance-missing`, `provenance-malformed`, `provenance-differs` |
 | Provenance fields |  | fields `counted`, `claim evidence`; output `provenanceStem` |
-| Note surface, Surface profile |  | types `NoteSurface`, `SurfaceProfile`; `obsidianNoteSurface`, `readSection`, `publishSection`, `intentKeyFor` on `./notes`; check name `surface` |
+| Note surface, Surface profile | `src/note-surface/rules.ts` | types `NoteSurface`, `SurfaceProfile`, `SurfaceRevision`, `NativeBlockHandle`, `PreparedPublication`, `PreparedFacts`, `SurfaceMount`, `NoteContext`, `ObservedAppearance`, `ObservedBlock`, `SurfaceFinding`, `NoteLocation`, `NoteRead`, `SurfaceFault`, `ReadOptions`, `RecordListEntry`, `ReadOutcome`, `BlockAppearance`, `HeaderValue`, `HeaderFieldWrite`, `BlockReplacement`, `SectionEditEntry`, `PrepareInput`, `PrepareOutcome`, `PreflightOutcome`, `PublishRun`, `PublishOutcome`, `RecordId`, `SectionHeading`, `BlockKey`, `PlainBlock`, `PrivacyLevel`, `EverydayPrivacyLevel`; issuers `surfaceRevision`, `nativeBlockHandle`, `preparedPublication`; `obsidianNoteSurface`, `readSection`, `publishSection`, `intentKeyFor` on `./notes`; check name `surface` |
+| Pending publication |  | type `PendingPublication` |
+| Conformance kit, Note surface kit | `src/note-surface-kit/` | export entry `./note-surface-kit`, `memoryNoteSurface`, `noteSurfaceConformance`, types `MemoryNoteSurface`, `MemoryNoteSurfaceSeed`, `MemoryRecordSeed`, `MemoryRefusedRecordSeed`, `MemorySectionSeed`, `MemoryBlockSeed`, `MemoryBlockEdit`, `NoteSurfaceConformanceSubject`, `NoteSurfaceConformanceFixture`, `NoteSurfaceConformanceFinding`, `NoteSurfaceConformanceCheck`, `ConformanceExpectedRecord` |
 | Block entry |  | type `BlockEntry` |
 | Summary mismatch |  | kind `summary-mismatch` |
 | Seal |  | check name `seal`; kinds `seal-broken`, `seal-missing` (and `seal-malformed` for a log row's cell) |

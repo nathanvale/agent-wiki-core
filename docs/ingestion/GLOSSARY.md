@@ -186,6 +186,13 @@ _Avoid_: sequence, offset, cursor, revision number
 The highest arrival number in the item store when a read was made.
 _Avoid_: high-water mark, watermark, checkpoint, cursor
 
+**Pending publication**:
+The item store's one row for an in-flight write to a record's section: its
+intent key, command identity, operation ID, base and target block lists and
+the adapter's step state. A later read or write settles it against the note
+surface before moving on.
+_Avoid_: inflight write, write journal, lock row, pending edit
+
 ### Time and coverage
 
 **Event time**:
@@ -305,3 +312,15 @@ no longer holds as eligible for that record, after a retraction or a people
 list change. An erasure leaves none for the erased record: its block entries
 go with its items.
 _Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
+
+### Conformance kits
+
+**Conformance kit**:
+The test-only checks that prove an implementation of a seam meets its contract,
+kept off the runtime export entry. Kinds: note surface kit.
+_Avoid_: test suite, harness, contract test, TCK
+
+**Note surface kit**:
+A kind of conformance kit for note surfaces: the in-memory surface for tests
+and the checks every note surface adapter must pass.
+_Avoid_: surface harness, adapter test kit, memory adapter

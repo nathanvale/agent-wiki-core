@@ -1,0 +1,179 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  memoryNoteSurface,
+  noteSurfaceConformance,
+} from "agent-wiki-core/note-surface-kit";
+import { collectFilesRecursively } from "./support/files.ts";
+import {
+  baseMemorySurfaceSeed,
+  conformanceSubjectFor,
+} from "./support/note-surface.ts";
+import { root } from "./support/wiki.ts";
+
+describe("spec X check 2: in-memory surface, conformance kit and import boundary", () => {
+  test("in-memory surface parses block keys before the first middle dot and normalizes plain forms", async () => {
+    const surface = memoryNoteSurface({
+      records: [
+        {
+          recordId: "rec-1",
+          family: "people",
+          sections: {
+            Relationship: [
+              "### 2027-03 March · The third anniversary · extra\r",
+              "\r",
+              "\r",
+              "First paragraph.\r",
+              "\r",
+              "Second paragraph.\r",
+              "\r",
+              "### Plain heading   ",
+              "",
+              "One line.",
+              "",
+            ].join("\n"),
+          },
+        },
+      ],
+    });
+
+    const outcome = await surface.read("rec-1", "Relationship");
+    expect(outcome.kind).toBe("read");
+    if (outcome.kind !== "read") return;
+    expect(outcome.note.findings).toEqual([]);
+    expect(outcome.note.blocks.map((block) => block.key)).toEqual([
+      "2027-03 March",
+      "Plain heading",
+    ]);
+    expect(outcome.note.blocks.map((block) => block.plain)).toEqual([
+      "### 2027-03 March · The third anniversary · extra\nFirst paragraph.\n\nSecond paragraph.",
+      "### Plain heading\nOne line.",
+    ]);
+  });
+
+  test("in-memory surface reports duplicate-block for a repeated key and plain: null with a finding for an unreadable block", async () => {
+    const surface = memoryNoteSurface({
+      records: [
+        {
+          recordId: "rec-1",
+          family: "people",
+          sections: {
+            Relationship: [
+              {
+                plain: "### 2027-03 March · First title\nBody one.",
+              },
+              {
+                plain: "### 2027-03 March · Second title\nBody two.",
+              },
+              {
+                key: "2027-04 April",
+                plain: null,
+              },
+              {
+                plain: "### 2027-05 May\nStill read.",
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const outcome = await surface.read("rec-1", "Relationship");
+    expect(outcome.kind).toBe("read");
+    if (outcome.kind !== "read") return;
+    expect(outcome.note.blocks.map((block) => block.key)).toEqual([
+      "2027-03 March",
+      "2027-03 March",
+      "2027-04 April",
+      "2027-05 May",
+    ]);
+    expect(outcome.note.blocks[2]?.plain).toBeNull();
+    expect(outcome.note.blocks[3]?.plain).toBe("### 2027-05 May\nStill read.");
+    expect(
+      outcome.note.findings.some(
+        (finding) =>
+          finding.kind === "duplicate-block" &&
+          finding.block === "2027-03 March",
+      ),
+    ).toBe(true);
+    expect(
+      outcome.note.findings.some(
+        (finding) =>
+          finding.kind === "unsupported-content" &&
+          finding.block === "2027-04 April",
+      ),
+    ).toBe(true);
+  });
+
+  test("in-memory surface takes a settable profile and lets a test edit a block as a person would", async () => {
+    const surface = memoryNoteSurface(
+      baseMemorySurfaceSeed({
+        profile: {
+          publication: "recoverable-steps",
+          highestLevel: "normal",
+        },
+      }),
+    );
+    expect(surface.profile.publication).toBe("recoverable-steps");
+    expect(surface.profile.highestLevel).toBe("normal");
+
+    surface.setProfile({ highestLevel: "high" });
+    expect(surface.profile.highestLevel).toBe("high");
+
+    const before = await surface.read("rec-jordan", "Relationship");
+    expect(before.kind).toBe("read");
+    if (before.kind !== "read") return;
+
+    surface.editBlock("rec-jordan", "Relationship", "2027-02 February", {
+      plain: "### 2027-02 February\nEdited by hand.",
+    });
+
+    const after = await surface.read("rec-jordan", "Relationship");
+    expect(after.kind).toBe("read");
+    if (after.kind !== "read") return;
+    expect(after.note.blocks[1]?.plain).toBe(
+      "### 2027-02 February\nEdited by hand.",
+    );
+  });
+
+  test("conformance kit reports zero findings for the in-memory surface under atomic-file and recoverable-steps profiles", async () => {
+    const atomicFindings = await noteSurfaceConformance(
+      conformanceSubjectFor({ profile: { publication: "atomic-file" } }),
+    );
+    expect(atomicFindings).toEqual([]);
+
+    const stepFindings = await noteSurfaceConformance(
+      conformanceSubjectFor({ profile: { publication: "recoverable-steps" } }),
+    );
+    expect(stepFindings).toEqual([]);
+  });
+
+  test("import scan finds no import of the item-store module in the surface or the kit", () => {
+    const folders = [
+      join(root, "src/note-surface"),
+      join(root, "src/note-surface-kit"),
+    ];
+    const files: string[] = [];
+    for (const folder of folders) {
+      expect(existsSync(folder)).toBe(true);
+      files.push(
+        ...collectFilesRecursively(folder)
+          .filter((file) => file.endsWith(".ts"))
+          .map((file) => join(folder, file)),
+      );
+    }
+    expect(files.length).toBeGreaterThan(0);
+
+    const itemStoreImportPattern =
+      /(?:from\s+["'][^"']*item-store[^"']*["']|import\s*\(\s*["'][^"']*item-store[^"']*["']\s*\)|require\s*\(\s*["'][^"']*item-store[^"']*["']\s*\))/;
+    const offendingFiles: string[] = [];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      if (itemStoreImportPattern.test(source)) {
+        offendingFiles.push(file);
+      }
+    }
+    expect(offendingFiles).toEqual([]);
+  });
+});
