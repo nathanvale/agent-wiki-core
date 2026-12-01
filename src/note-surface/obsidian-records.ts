@@ -14,6 +14,7 @@ import {
   extractThirdLevelHeading,
   parseObsidianSectionBlocks,
   renderCalloutBlock,
+  validateObsidianAppearance,
 } from "./obsidian-callout.ts";
 import type { ParsedObsidianBlock } from "./obsidian-callout.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
@@ -256,6 +257,16 @@ function validateEditEntry(
       },
     };
   }
+  const appearanceError = validateObsidianAppearance(entry.block.appearance);
+  if (appearanceError !== null) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: appearanceError,
+      },
+    };
+  }
   const rendered = renderCalloutBlock(
     entry.block.key,
     normalizedPlain,
@@ -318,13 +329,14 @@ export function buildObsidianNoteRead(
   const fileText = fileBytes.toString("utf8");
   const parsedNote = parseNote(relativePath, fileText);
   const layout = parseObsidianNoteLayout(fileText, section);
-  const parsedBlocks = layout.matchingSections.flatMap((span) =>
+  const parsedSections = layout.matchingSections.map((span) =>
     parseObsidianSectionBlocks(
       layout.plainLines,
       span.bodyStartLine,
       span.bodyEndLine,
     ),
   );
+  const parsedBlocks = parsedSections.flatMap((part) => part.blocks);
   const revision = surfaceRevision();
   revisionMap.set(revision, {
     recordId,
@@ -338,7 +350,9 @@ export function buildObsidianNoteRead(
 
   const seenKeys = new Set<BlockKey>();
   const blocks: ObservedBlock[] = [];
-  const findings: SurfaceFinding[] = [];
+  const findings: SurfaceFinding[] = parsedSections.flatMap(
+    (part) => part.findings,
+  );
 
   for (const parsed of parsedBlocks) {
     const handle = nativeBlockHandle();

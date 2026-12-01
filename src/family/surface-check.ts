@@ -1,4 +1,9 @@
 import type { FamilyTable } from "../family-table/rules.ts";
+import {
+  requiresTitleNoteCheck,
+  titleNoteMatchesWrittenAt,
+  writtenTimeParts,
+} from "../note-surface/presentation/rules.ts";
 import type {
   NoteRead,
   NoteSurfaceFactory,
@@ -31,52 +36,6 @@ export type SurfaceCheckOptions = {
 export type SurfaceCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string };
-
-const isoDateTimeWithOffsetPattern =
-  /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})\b/;
-const isoDateTimePattern = /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})\b/;
-const isoDatePattern = /\b(\d{4}-\d{2}-\d{2})\b/;
-
-function writtenTimeParts(writtenAt: string): {
-  readonly day: string;
-  readonly minute: string;
-} {
-  const parsed = Date.parse(writtenAt);
-  const iso = Number.isNaN(parsed) ? writtenAt : new Date(parsed).toISOString();
-  return {
-    day: iso.slice(0, 10),
-    minute: iso.slice(0, 16),
-  };
-}
-
-function titleNoteMatchesWrittenAt(
-  callout: "command" | "generated",
-  titleNote: string | null,
-  writtenAt: string,
-): boolean {
-  if (titleNote === null) return false;
-  const expected = writtenTimeParts(writtenAt);
-  const withOffset = isoDateTimeWithOffsetPattern.exec(titleNote);
-  if (withOffset !== null) {
-    const parsed = Date.parse(withOffset[0]);
-    if (Number.isNaN(parsed)) return false;
-    return new Date(parsed).toISOString().slice(0, 16) === expected.minute;
-  }
-  const dateTime = isoDateTimePattern.exec(titleNote);
-  if (
-    dateTime !== null &&
-    dateTime[1] !== undefined &&
-    dateTime[2] !== undefined
-  ) {
-    return `${dateTime[1]}T${dateTime[2]}` === expected.minute;
-  }
-  if (callout === "generated") return false;
-  const dateOnly = isoDatePattern.exec(titleNote);
-  if (dateOnly !== null && dateOnly[1] !== undefined) {
-    return dateOnly[1] === expected.day;
-  }
-  return false;
-}
 
 function headingFromBlock(block: ObservedBlock): string {
   if (block.plain === null) return block.key;
@@ -129,18 +88,12 @@ function surfaceFindingsForSection(
   }));
   for (const pair of matched) {
     const appearance = pair.block.appearance;
-    if (appearance.kind !== "callout") continue;
-    if (appearance.callout !== "command" && appearance.callout !== "generated")
-      continue;
-    if (
-      titleNoteMatchesWrittenAt(
-        appearance.callout,
-        appearance.titleNote,
-        pair.entry.writtenAt,
-      )
-    )
-      continue;
-    const titleNoteLabel = appearance.titleNote ?? "(missing)";
+    if (!requiresTitleNoteCheck(appearance)) continue;
+    if (titleNoteMatchesWrittenAt(appearance, pair.entry.writtenAt)) continue;
+    const titleNoteLabel =
+      appearance.kind === "callout"
+        ? (appearance.titleNote ?? "(missing)")
+        : "(missing)";
     findings.push({
       path: note.location.label,
       check: "surface",
