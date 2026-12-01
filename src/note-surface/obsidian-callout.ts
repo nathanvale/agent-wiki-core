@@ -1,14 +1,14 @@
 import { nextFence } from "../shared/rules.ts";
 import {
-  findObsidianCommentFindings,
+  cutCalloutPrefix,
   formatBlockFindingDetail,
-  stripQuotePrefix,
+  obsidianCommentFindings,
 } from "./obsidian-comments.ts";
 import {
-  formatRebuiltTime,
+  formatRebuiltInstant,
   formatWrittenDate,
-  unwrapObsidianCalloutTitle,
-} from "./presentation/rules.ts";
+  parseObsidianCalloutTitle,
+} from "./callout/rules.ts";
 import {
   blockKeyFromPlainBlock,
   normalizePlainBlock,
@@ -78,7 +78,7 @@ export function validateObsidianAppearance(
     }
   }
   if (appearance.kind === "generated") {
-    if (formatRebuiltTime(appearance.rebuiltAt) === null) {
+    if (formatRebuiltInstant(appearance.rebuiltAt) === null) {
       return `Invalid rebuiltAt "${appearance.rebuiltAt}": provide an ISO timestamp or display time (<d> <Mon> <h:mm> <am|pm>).`;
     }
   }
@@ -109,7 +109,8 @@ function calloutTitleLine(
     }
     case "generated": {
       const formatted =
-        formatRebuiltTime(appearance.rebuiltAt) ?? appearance.rebuiltAt.trim();
+        formatRebuiltInstant(appearance.rebuiltAt) ??
+        appearance.rebuiltAt.trim();
       return `> [!info] ${headingText} · rebuilt nightly, last ${formatted}`;
     }
   }
@@ -331,13 +332,13 @@ function parseCalloutAt(
   const rawTitle = (match[3] ?? "").trim();
   const calloutEnd = scanQuotedCalloutEnd(lines, startIndex, endLimit);
 
-  const { headingText, titleNote } = unwrapObsidianCalloutTitle(
+  const { headingText, titleNote } = parseObsidianCalloutTitle(
     calloutType,
     rawTitle,
   );
   const bodyLines = lines
     .slice(startIndex + 1, calloutEnd)
-    .map(stripQuotePrefix);
+    .map(cutCalloutPrefix);
   const trimmedBody =
     bodyLines.length > 0 && bodyLines[0] === ""
       ? bodyLines.slice(1)
@@ -462,8 +463,6 @@ export function parseObsidianSectionBlocks(
     });
   }
 
-  findings.push(
-    ...findObsidianCommentFindings(lines, startLine, endLine, blocks),
-  );
+  findings.push(...obsidianCommentFindings(lines, startLine, endLine, blocks));
   return { blocks, findings };
 }

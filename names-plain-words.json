@@ -1,1 +1,9 @@
-{ "words": [] }
+{
+  "words": [
+    {
+      "word": "comment",
+      "reason": "Obsidian Markdown comment syntax (%% ... %%).",
+      "approved": "PR #180 (#146)"
+    }
+  ]
+}

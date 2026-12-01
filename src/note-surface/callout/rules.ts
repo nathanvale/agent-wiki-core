@@ -199,12 +199,12 @@ function parseIsoRebuiltTime(trimmed: string): string | null {
   return `${String(parts.day)} ${monthName} ${formatHourMinute12(parts.hour24, parts.minute)}`;
 }
 
-export function formatRebuiltTime(raw: string): string | null {
+export function formatRebuiltInstant(raw: string): string | null {
   const trimmed = raw.trim();
   return parseDisplayRebuiltTime(trimmed) ?? parseIsoRebuiltTime(trimmed);
 }
 
-export function unwrapObsidianCalloutTitle(
+export function parseObsidianCalloutTitle(
   calloutType: string,
   rawTitle: string,
 ): { readonly headingText: string; readonly titleNote: string | null } {
@@ -227,7 +227,7 @@ export function unwrapObsidianCalloutTitle(
   return { headingText: rawTitle.trim(), titleNote: null };
 }
 
-export function writtenTimeParts(writtenAt: string): {
+export function parseWrittenInstant(writtenAt: string): {
   readonly day: string;
   readonly minute: string;
 } {
@@ -337,14 +337,14 @@ export function requiresTitleNoteCheck(
   );
 }
 
-export function titleNoteMatchesWrittenAt(
+export function isTitleNoteMatch(
   appearance: ObservedAppearance,
   writtenAt: string,
 ): boolean {
   if (appearance.kind !== "callout" || appearance.titleNote === null) {
     return false;
   }
-  const expected = writtenTimeParts(writtenAt);
+  const expected = parseWrittenInstant(writtenAt);
   if (appearance.callout === "info") {
     const displayDay = parseCommandDisplayDay(appearance.titleNote);
     if (displayDay !== null) {

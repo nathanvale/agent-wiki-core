@@ -1,7 +1,7 @@
 import { nextFence } from "../shared/rules.ts";
 import type { BlockKey, SurfaceFinding } from "./rules.ts";
 
-export type CommentBlockSpan = {
+export type ObsidianBlockSpan = {
   readonly key: BlockKey;
   readonly startLine: number;
   readonly endLine: number;
@@ -12,7 +12,7 @@ type CommentFenceState = {
   inner: string | null;
 };
 
-export function stripQuotePrefix(line: string): string {
+export function cutCalloutPrefix(line: string): string {
   if (line.startsWith("> ")) return line.slice(2);
   if (line.startsWith(">")) {
     const rest = line.slice(1);
@@ -42,7 +42,7 @@ function countCommentDelimiters(text: string): number {
 }
 
 function findContainingBlockKey(
-  blocks: readonly CommentBlockSpan[],
+  blocks: readonly ObsidianBlockSpan[],
   lineIndex: number,
 ): BlockKey | null {
   for (const block of blocks) {
@@ -68,17 +68,17 @@ function advanceCommentFenceState(
     state.inner = null;
     return false;
   }
-  const updatedInner = nextFence(state.inner, stripQuotePrefix(line));
+  const updatedInner = nextFence(state.inner, cutCalloutPrefix(line));
   const inInner = state.inner !== null || updatedInner !== null;
   state.inner = updatedInner;
   return inInner;
 }
 
-export function findObsidianCommentFindings(
+export function obsidianCommentFindings(
   lines: readonly string[],
   startLine: number,
   endLine: number,
-  blocks: readonly CommentBlockSpan[],
+  blocks: readonly ObsidianBlockSpan[],
 ): readonly SurfaceFinding[] {
   const findings: SurfaceFinding[] = [];
   const fenceState: CommentFenceState = { outer: null, inner: null };

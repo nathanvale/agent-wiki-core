@@ -1,9 +1,9 @@
 import type { FamilyTable } from "../family-table/rules.ts";
 import {
+  isTitleNoteMatch,
+  parseWrittenInstant,
   requiresTitleNoteCheck,
-  titleNoteMatchesWrittenAt,
-  writtenTimeParts,
-} from "../note-surface/presentation/rules.ts";
+} from "../note-surface/callout/rules.ts";
 import type {
   NoteRead,
   NoteSurfaceFactory,
@@ -56,7 +56,7 @@ function sealFindingsForSection(
     )
       continue;
     const heading = headingFromBlock(pair.block);
-    const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
+    const writtenDay = parseWrittenInstant(pair.entry.writtenAt).day;
     findings.push({
       path: note.location.label,
       check: "seal",
@@ -65,7 +65,7 @@ function sealFindingsForSection(
     });
   }
   for (const entry of missing) {
-    const writtenDay = writtenTimeParts(entry.writtenAt).day;
+    const writtenDay = parseWrittenInstant(entry.writtenAt).day;
     findings.push({
       path: note.location.label,
       check: "seal",
@@ -89,7 +89,7 @@ function surfaceFindingsForSection(
   for (const pair of matched) {
     const appearance = pair.block.appearance;
     if (!requiresTitleNoteCheck(appearance)) continue;
-    if (titleNoteMatchesWrittenAt(appearance, pair.entry.writtenAt)) continue;
+    if (isTitleNoteMatch(appearance, pair.entry.writtenAt)) continue;
     const titleNoteLabel =
       appearance.kind === "callout"
         ? (appearance.titleNote ?? "(missing)")
