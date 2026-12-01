@@ -82,6 +82,7 @@ export function createObsidianNoteSurface(
       mount,
       plan.recordId,
       plan.section,
+      hooks?.onWikiWalk,
     );
     if (!resolved.ok) {
       return resolved;
@@ -112,7 +113,12 @@ export function createObsidianNoteSurface(
         },
       };
     }
-    const resolved = resolveFiledRecordTarget(mount, recordId, section);
+    const resolved = resolveFiledRecordTarget(
+      mount,
+      recordId,
+      section,
+      hooks?.onWikiWalk,
+    );
     if (!resolved.ok) {
       return { kind: "refused", fault: resolved.fault };
     }
@@ -167,7 +173,7 @@ export function createObsidianNoteSurface(
           },
         ]);
       }
-      return asyncIterableFrom(listEntriesForMount(mount));
+      return asyncIterableFrom(listEntriesForMount(mount, hooks?.onWikiWalk));
     },
 
     read(

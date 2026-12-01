@@ -19,6 +19,7 @@ export type ObsidianWriteStage = (typeof obsidianWriteFaultPoints)[number];
 export type ObsidianSurfaceHooks = {
   readonly shouldFailAt?: (stage: ObsidianWriteStage) => boolean;
   readonly beforeRename?: () => void | Promise<void>;
+  readonly onWikiWalk?: () => void;
 };
 
 const tempFileSuffix = ".obsidian-surface.tmp";

@@ -151,6 +151,27 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
     expect(scanned).toContain("src/ingestion/prepare.ts");
     expect(offending).toEqual([]);
   });
+
+  test("source scan catches direct node:fs reads, readRootedText* and readBytesInWiki and allows only spec Z file-check modules", () => {
+    const expectedAllowed = [
+      "src/family/check.ts",
+      "src/family/templates.ts",
+      "src/note/check-run.ts",
+    ];
+    expect([...allowedFileCheckCommandModules].toSorted()).toEqual(
+      expectedAllowed,
+    );
+    const forbiddenSamples = [
+      'import { readFileSync } from "node:fs";\nreadFileSync(join(wikiRoot, "wiki/people/ada.md"), "utf8");',
+      'import { readFile } from "node:fs/promises";\nreadFile(join(wikiRoot, "wiki/people/ada.md"), "utf8");',
+      'readRootedTextOptional(wikiRoot, "wiki/people/ada.md");',
+      'readRootedTextRequired(wikiRoot, "wiki/people/ada.md");',
+      'readBytesInWiki(wikiRoot, "wiki/people/ada.md");',
+    ];
+    for (const sample of forbiddenSamples) {
+      expect(wikiReadImportPattern.test(sample)).toBe(true);
+    }
+  });
 });
 
 describe("spec Z check 8: Obsidian default surface, --help unchanged, and no section read with ingestion off", () => {

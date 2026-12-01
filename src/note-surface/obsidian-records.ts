@@ -126,7 +126,10 @@ function filedNotesForMount(
   };
 }
 
-function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
+function loadFiledRecords(
+  mount: SurfaceMount,
+  onWikiWalk?: () => void,
+): LoadedWikiRecords {
   let loadedTable: ReturnType<typeof readFamilyTable>;
   try {
     loadedTable = readFamilyTable(mount.wikiRoot);
@@ -151,6 +154,7 @@ function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
   }
   let records: readonly Note[];
   try {
+    onWikiWalk?.();
     records = readRecords(mount.wikiRoot);
   } catch (error) {
     const message =
@@ -187,8 +191,9 @@ export function resolveFiledRecordTarget(
   mount: SurfaceMount,
   recordId: RecordId,
   section: SectionHeading,
+  onWikiWalk?: () => void,
 ): ResolvedFiledRecordTarget {
-  const loaded = loadFiledRecords(mount);
+  const loaded = loadFiledRecords(mount, onWikiWalk);
   if (!loaded.ok) {
     return { ok: false, fault: loaded.fault };
   }
@@ -219,8 +224,9 @@ export function resolveFiledRecordTarget(
 
 export function listEntriesForMount(
   mount: SurfaceMount,
+  onWikiWalk?: () => void,
 ): readonly RecordListEntry[] {
-  const loaded = loadFiledRecords(mount);
+  const loaded = loadFiledRecords(mount, onWikiWalk);
   if (!loaded.ok) {
     return [{ kind: "refused", recordId: null, fault: loaded.fault }];
   }
