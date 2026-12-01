@@ -1,11 +1,12 @@
 import type { FamilyFieldValueType } from "../../family-table/fields/rules.ts";
+import { placementOf } from "../../family-table/rules.ts";
 import type {
   Family,
   FamilyField,
   FamilyTable,
 } from "../../family-table/rules.ts";
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
-import { baseFields, folderOf } from "../../shared/rules.ts";
+import { baseFields } from "../../shared/rules.ts";
 import { declaredExtrasFor } from "../archetypes/rules.ts";
 import type { ArchetypeExtrasTable } from "../archetypes/rules.ts";
 import {
@@ -64,35 +65,13 @@ function refusalFor(
   };
 }
 
-function resolveFamily(
-  input: HeaderFieldWriteInput,
-  table: FamilyTable,
-): { readonly familyName: string; readonly family: Family | null } {
+function explicitFamilyNameFor(input: HeaderFieldWriteInput): string | null {
   const explicitName = input.familyName;
-  if (explicitName !== undefined && explicitName !== "") {
-    return {
-      familyName: explicitName,
-      family:
-        table.families.find((entry) => entry.family === explicitName) ?? null,
-    };
-  }
+  if (explicitName !== undefined && explicitName !== "") return explicitName;
   const fromHeader = input.baseHeaderFields["family"];
-  if (typeof fromHeader === "string" && fromHeader !== "") {
-    return {
-      familyName: fromHeader,
-      family:
-        table.families.find((entry) => entry.family === fromHeader) ?? null,
-    };
-  }
-  const folder = folderOf(input.notePath);
-  const byFolder =
-    folder === null
-      ? null
-      : (table.families.find((entry) => entry.folder === folder) ?? null);
-  return {
-    familyName: byFolder?.family ?? "",
-    family: byFolder,
-  };
+  return typeof fromHeader === "string" && fromHeader !== ""
+    ? fromHeader
+    : null;
 }
 
 function baseValueTypeFor(
@@ -107,9 +86,11 @@ function baseFieldRequired(
   name: string,
   table: FamilyTable,
   family: Family | null,
+  inFamilyFolder: boolean,
 ): boolean {
-  if (name === "family")
-    return family !== null && table.familyHeader !== "from-folder";
+  if (name === "family") {
+    return inFamilyFolder && table.familyHeader !== "from-folder";
+  }
   if (name === "summary") return table.summaryRequired;
   if (name === "created") return table.createdRequired;
   if (name === "tags") return table.baseTag !== null;
@@ -121,13 +102,14 @@ function baseFieldRequired(
 function fullDescriptorMapFor(
   table: FamilyTable,
   family: Family | null,
+  inFamilyFolder: boolean,
   fixedIndex: ReadonlyMap<string, number>,
   declaredExtras: ReadonlyMap<string, FamilyField>,
 ): Map<string, FamilyField> {
   const descriptors = new Map<string, FamilyField>();
   for (const [name, kind] of Object.entries(baseFields)) {
     if (!fixedIndex.has(name)) continue;
-    const required = baseFieldRequired(name, table, family);
+    const required = baseFieldRequired(name, table, family, inFamilyFolder);
     descriptors.set(name, {
       name,
       valueType: baseValueTypeFor(kind),
@@ -148,13 +130,39 @@ function fullDescriptorMapFor(
   return descriptors;
 }
 
+function checkFamilyWrite(
+  value: unknown,
+  table: FamilyTable,
+  expectedFamily: string | null,
+): HeaderFieldWritePlan | null {
+  if (expectedFamily !== null) {
+    if (value !== expectedFamily) {
+      return refusalFor(
+        "family",
+        "family",
+        `expected family "${expectedFamily}".`,
+      );
+    }
+    return null;
+  }
+  const declaredFamilies = table.families.map((entry) => entry.family);
+  if (typeof value === "string" && declaredFamilies.includes(value)) {
+    return null;
+  }
+  const reason =
+    declaredFamilies.length > 0
+      ? `expected one of ${declaredFamilies.join(", ")}.`
+      : "no families are declared in family-table.json.";
+  return refusalFor("family", "family", reason);
+}
+
 function checkBaseSpecificWrite(
   write: HeaderFieldWrite,
   table: FamilyTable,
-  familyName: string,
+  expectedFamily: string | null,
 ): HeaderFieldWritePlan | null {
-  if (write.name === "family" && write.value !== familyName) {
-    return refusalFor(write.name, "family", `expected family "${familyName}".`);
+  if (write.name === "family") {
+    return checkFamilyWrite(write.value, table, expectedFamily);
   }
   if (write.name !== "tags") return null;
   const items = uniqueStringList(write.value);
@@ -199,6 +207,7 @@ function validateSingleContractWrite(
   context: {
     readonly notePath: string;
     readonly familyName: string;
+    readonly expectedFamily: string | null;
     readonly commandIdentity: string;
     readonly table: FamilyTable;
     readonly fixedIndex: ReadonlyMap<string, number>;
@@ -221,7 +230,9 @@ function validateSingleContractWrite(
     return refusalFor(
       write.name,
       "undeclared",
-      `key is not declared for family "${context.familyName}".`,
+      context.familyName === ""
+        ? "key is not a declared base field."
+        : `key is not declared for family "${context.familyName}".`,
     );
   }
   const descriptor = context.descriptors.get(write.name);
@@ -262,7 +273,7 @@ function validateSingleContractWrite(
         },
       };
     }
-    return checkBaseSpecificWrite(write, context.table, context.familyName);
+    return checkBaseSpecificWrite(write, context.table, context.expectedFamily);
   }
   if (!isHoldableHeaderValue(write.value)) {
     return refusalFor(
@@ -363,9 +374,16 @@ export function planHeaderFieldWrites(
   if (input.table === null) {
     return planUncontractedWrites(input);
   }
-  const { familyName, family } = resolveFamily(input, input.table);
-  const fixedKeys =
-    family !== null ? headerKeyOrderFor(family) : Object.keys(baseFields);
+  const explicitFamilyName = explicitFamilyNameFor(input);
+  const placement = placementOf(
+    { path: input.notePath, family: explicitFamilyName },
+    input.table,
+  );
+  const family = placement.effectiveFamily;
+  const familyName =
+    explicitFamilyName ?? placement.expectedFamily ?? family?.family ?? "";
+  const inFamilyFolder = placement.kind === "family-folder";
+  const fixedKeys = headerKeyOrderFor(family);
   const fixedIndex = new Map<string, number>(
     fixedKeys.map((key, index) => [key, index]),
   );
@@ -381,6 +399,7 @@ export function planHeaderFieldWrites(
   const descriptors = fullDescriptorMapFor(
     input.table,
     family,
+    inFamilyFolder,
     fixedIndex,
     declaredExtras,
   );
@@ -388,6 +407,7 @@ export function planHeaderFieldWrites(
     const refusal = validateSingleContractWrite(write, {
       notePath: input.notePath,
       familyName,
+      expectedFamily: placement.expectedFamily,
       commandIdentity: input.commandIdentity,
       table: input.table,
       fixedIndex,
@@ -402,11 +422,23 @@ export function planHeaderFieldWrites(
     input.writes,
     fixedIndex,
   );
+  const postFamily =
+    !inFamilyFolder && !Object.hasOwn(ordered, "family") ? null : family;
+  const postDescriptors =
+    postFamily === family
+      ? descriptors
+      : fullDescriptorMapFor(
+          input.table,
+          null,
+          inFamilyFolder,
+          new Map(headerKeyOrderFor(null).map((key, index) => [key, index])),
+          new Map(),
+        );
   const postFailure = checkPostWriteInvariants(
     input.notePath,
     ordered,
-    family,
-    descriptors,
+    postFamily,
+    postDescriptors,
   );
   if (postFailure !== null) return postFailure;
   return { ok: true, headerFields: ordered };

@@ -58,6 +58,27 @@ async function runFixtureHeaderWrite(options: {
   ]);
 }
 
+function familyFreeSurface(
+  wiki: string,
+  headerFields: Readonly<Record<string, unknown>>,
+  family = "",
+): MemoryNoteSurface {
+  return memoryNoteSurface({
+    wikiRoot: wiki,
+    adapterKeys: true,
+    records: [
+      {
+        recordId: "note_standalone",
+        family,
+        location: { label: "wiki/notes/standalone.md", href: null },
+        title: "Standalone",
+        headerFields,
+        sections: { "Fixture blocks": [] },
+      },
+    ],
+  });
+}
+
 describe("spec X check 3: header contract ownership and error handling", () => {
   test("malformed family-table.json refuses header writes as unavailable and changes nothing", async () => {
     const wiki = personHeaderWiki("header-contract-wiki-");
@@ -260,6 +281,182 @@ describe("spec X check 3: header contract ownership and error handling", () => {
       "Updated standalone note.",
     );
     expect(Object.hasOwn(afterRead.note.context.headerFields, "family")).toBe(
+      false,
+    );
+  });
+
+  test("writing tags on a family-free note inserts tags after created in contract order", async () => {
+    const wiki = personHeaderWiki("header-contract-wiki-");
+    patchFamilyTable(wiki, {
+      familyFreeFolders: ["wiki/notes/"],
+      baseTag: null,
+      discoveryTags: null,
+    });
+    const surface = familyFreeSurface(wiki, {
+      title: "Standalone",
+      summary: "Standalone note.",
+      created: "2026-01-10",
+    });
+
+    const run = await runFixtureHeaderWrite({
+      wiki,
+      surface,
+      recordId: "note_standalone",
+      headerFields: [{ name: "tags", value: ["notes"] }],
+    });
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+
+    const afterRead = await surface.read("note_standalone", "Fixture blocks");
+    expect(afterRead.kind).toBe("read");
+    if (afterRead.kind !== "read") return;
+    expect(Object.keys(afterRead.note.context.headerFields)).toEqual([
+      "title",
+      "summary",
+      "created",
+      "tags",
+    ]);
+    expect(afterRead.note.context.headerFields["tags"]).toEqual(["notes"]);
+  });
+
+  test("every family-free base key written alone lands at its contract place", async () => {
+    const expectedContractOrder = [
+      "family",
+      "title",
+      "summary",
+      "created",
+      "tags",
+      "record_id",
+      "aliases",
+      "replaced_by",
+    ] as const;
+    const sampleValues: Readonly<
+      Record<(typeof expectedContractOrder)[number], string | readonly string[]>
+    > = {
+      family: "person",
+      title: "Standalone",
+      summary: "Standalone note.",
+      created: "2026-01-10",
+      tags: ["notes"],
+      record_id: "note_standalone",
+      aliases: ["Standalone alias"],
+      replaced_by: "wiki/notes/replacement.md",
+    };
+
+    const wiki = personHeaderWiki("header-contract-wiki-");
+    patchFamilyTable(wiki, {
+      familyFreeFolders: ["wiki/notes/"],
+      baseTag: null,
+      discoveryTags: null,
+    });
+
+    for (const targetKey of expectedContractOrder) {
+      const initialHeaders: Record<string, unknown> = {};
+      for (const key of expectedContractOrder) {
+        if (key === targetKey || key === "family") continue;
+        initialHeaders[key] = sampleValues[key];
+      }
+      const expectedKeys = expectedContractOrder.filter(
+        (key) => key === targetKey || Object.hasOwn(initialHeaders, key),
+      );
+      const surface = familyFreeSurface(wiki, initialHeaders);
+
+      const run = await runFixtureHeaderWrite({
+        wiki,
+        surface,
+        recordId: "note_standalone",
+        headerFields: [{ name: targetKey, value: sampleValues[targetKey] }],
+      });
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(0);
+
+      const afterRead = await surface.read("note_standalone", "Fixture blocks");
+      expect(afterRead.kind).toBe("read");
+      if (afterRead.kind !== "read") return;
+      expect(Object.keys(afterRead.note.context.headerFields)).toEqual(
+        expectedKeys,
+      );
+    }
+  });
+
+  test("family writes on a family-free note accept declared families, refuse undeclared ones naming declared families, and allow null removal", async () => {
+    const wiki = personHeaderWiki("header-contract-wiki-");
+    patchFamilyTable(wiki, {
+      familyFreeFolders: ["wiki/notes/"],
+      baseTag: null,
+      discoveryTags: null,
+    });
+    const baseStandalone = {
+      title: "Standalone",
+      summary: "Standalone note.",
+      created: "2026-01-10",
+    };
+
+    const addSurface = familyFreeSurface(wiki, baseStandalone);
+    const addRun = await runFixtureHeaderWrite({
+      wiki,
+      surface: addSurface,
+      recordId: "note_standalone",
+      headerFields: [{ name: "family", value: "person" }],
+    });
+    expect(addRun.kind).toBe("envelope");
+    if (addRun.kind !== "envelope") return;
+    expect(addRun.exitCode).toBe(0);
+    const afterAdd = await addSurface.read("note_standalone", "Fixture blocks");
+    expect(afterAdd.kind).toBe("read");
+    if (afterAdd.kind !== "read") return;
+    expect(afterAdd.note.context.headerFields["family"]).toBe("person");
+    expect(Object.keys(afterAdd.note.context.headerFields)).toEqual([
+      "family",
+      "title",
+      "summary",
+      "created",
+    ]);
+
+    const badSurface = familyFreeSurface(wiki, baseStandalone);
+    const badRun = await runFixtureHeaderWrite({
+      wiki,
+      surface: badSurface,
+      recordId: "note_standalone",
+      headerFields: [{ name: "family", value: "unknown" }],
+    });
+    expect(badRun.kind).toBe("envelope");
+    if (badRun.kind !== "envelope") return;
+    expect(badRun.exitCode).not.toBe(0);
+    expect(badRun.envelope.message).toContain("invalid-edit");
+    expect(badRun.envelope.message).toContain("family");
+    expect(badRun.envelope.message).toContain("person");
+    expect(badRun.envelope.message).not.toContain('expected family ""');
+    const afterBad = await badSurface.read("note_standalone", "Fixture blocks");
+    expect(afterBad.kind).toBe("read");
+    if (afterBad.kind !== "read") return;
+    expect(Object.hasOwn(afterBad.note.context.headerFields, "family")).toBe(
+      false,
+    );
+
+    const removeSurface = familyFreeSurface(
+      wiki,
+      { family: "person", ...baseStandalone },
+      "person",
+    );
+    const removeRun = await runFixtureHeaderWrite({
+      wiki,
+      surface: removeSurface,
+      recordId: "note_standalone",
+      headerFields: [{ name: "family", value: null }],
+    });
+    expect(removeRun.kind).toBe("envelope");
+    if (removeRun.kind !== "envelope") return;
+    expect(removeRun.exitCode).toBe(0);
+    const afterRemove = await removeSurface.read(
+      "note_standalone",
+      "Fixture blocks",
+    );
+    expect(afterRemove.kind).toBe("read");
+    if (afterRemove.kind !== "read") return;
+    expect(Object.hasOwn(afterRemove.note.context.headerFields, "family")).toBe(
       false,
     );
   });

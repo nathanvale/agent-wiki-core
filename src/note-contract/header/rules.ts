@@ -13,19 +13,19 @@ export function familyOmitsTitle(family: Family): boolean {
   return family.family === "person" && family.recordIdRequired === true;
 }
 
-export function headerKeyOrderFor(family: Family): readonly string[] {
-  const omitTitle = familyOmitsTitle(family);
+export function headerKeyOrderFor(family: Family | null): readonly string[] {
+  const omitTitle = family !== null && familyOmitsTitle(family);
   const leadingBase = omitTitle
     ? alwaysRenderedFields.filter((name) => name !== "title")
     : alwaysRenderedFields;
   return [
     ...leadingBase,
-    ...(family.variants === undefined ? [] : ["variant"]),
+    ...(family?.variants === undefined ? [] : ["variant"]),
     "record_id",
     "aliases",
     ...(omitTitle ? [] : ["replaced_by"]),
-    ...(family.contactBase === true ? ["contact_sources"] : []),
-    ...family.familyFields.map((field) => field.name),
+    ...(family?.contactBase === true ? ["contact_sources"] : []),
+    ...(family === null ? [] : family.familyFields.map((field) => field.name)),
   ];
 }
 
