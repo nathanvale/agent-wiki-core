@@ -180,11 +180,11 @@ describe("spec X check 2: in-memory surface, conformance kit and import boundary
     expect(stepFindings).toEqual([]);
   });
 
-  test("recoverable-steps in-memory surface has no unlisted after-header fault branch", async () => {
+  test("recoverable-steps in-memory surface lists after-header in faultPoints and resumes cleanly after stopping there", async () => {
     const surface = memoryNoteSurface(
       baseMemorySurfaceSeed({ profile: { publication: "recoverable-steps" } }),
     );
-    expect(surface.faultPoints()).not.toContain("after-header");
+    expect(surface.faultPoints()).toContain("after-header");
     const base = await surface.read("rec-jordan", "Relationship");
     expect(base.kind).toBe("read");
     if (base.kind !== "read") return;
@@ -202,20 +202,39 @@ describe("spec X check 2: in-memory surface, conformance kit and import boundary
       ],
       headerFields: [{ name: "status", value: "updated" }],
       privacy: "normal",
-      intentKey: "no-after-header-fault",
+      intentKey: "after-header-fault-resume",
       commandIdentity: "test.write",
     });
     expect(prepared.kind).toBe("ok");
     if (prepared.kind !== "ok") return;
+    let savedStepState: string | null = null;
     surface.failNextPublishAt("after-header");
-    const outcome = await surface.publish(prepared.prepared, {
-      operationId: "op-no-after-header",
+    const first = await surface.publish(prepared.prepared, {
+      operationId: "op-after-header-1",
       commandIdentity: "test.write",
       signal: new AbortController().signal,
       resume: null,
-      checkpoint: () => Promise.resolve(),
+      checkpoint: (stepState) => {
+        savedStepState = stepState;
+        return Promise.resolve();
+      },
     });
-    expect(outcome.kind).toBe("written");
+    expect(first.kind).toBe("unconfirmed");
+    expect(savedStepState).not.toBeNull();
+
+    const resumed = await surface.publish(prepared.prepared, {
+      operationId: "op-after-header-2",
+      commandIdentity: "test.write",
+      signal: new AbortController().signal,
+      resume: savedStepState,
+      checkpoint: (stepState) => {
+        savedStepState = stepState;
+        return Promise.resolve();
+      },
+    });
+    expect(resumed.kind).toBe("written");
+    if (resumed.kind !== "written") return;
+    expect(resumed.after.context.headerFields["status"]).toBe("updated");
   });
 
   test("import scan finds no import of the item-store module in the surface or the kit", () => {
