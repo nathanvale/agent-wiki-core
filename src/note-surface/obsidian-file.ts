@@ -127,7 +127,7 @@ export function replaceSectionInNote(
   return `${before}\n\n${renderedBlocks}\n`;
 }
 
-export function obsidianTempPathFor(filePath: string): string {
+function obsidianTempPathFor(filePath: string): string {
   return join(dirname(filePath), `.${basename(filePath)}${tempFileSuffix}`);
 }
 

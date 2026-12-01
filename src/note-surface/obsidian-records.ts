@@ -7,6 +7,7 @@ import {
   splitMarkdownSections,
 } from "../shared/markdown-sections.ts";
 import { filedRecords } from "../shared/record-resolution.ts";
+import { validateKeepHandle } from "../shared/note-surface.ts";
 import type { Note } from "../shared/rules.ts";
 import {
   extractThirdLevelHeading,
@@ -154,26 +155,18 @@ function validateEditEntry(
   | { readonly ok: true; readonly key: BlockKey; readonly rendered: string }
   | { readonly ok: false; readonly fault: SurfaceFault } {
   if (entry.kind === "keep") {
-    const binding = handleMap.get(entry.block.handle);
-    if (binding === undefined || binding.revision !== input.base.revision) {
-      return {
-        ok: false,
-        fault: {
-          kind: "invalid-edit",
-          repair: `Keep entries must use handles from the base NoteRead for "${input.base.section}".`,
-        },
-      };
-    }
-    if (entry.block.key !== binding.key) {
-      return {
-        ok: false,
-        fault: {
-          kind: "invalid-edit",
-          repair: `Keep entry key "${entry.block.key}" does not match its base block key "${binding.key}" in "${input.base.section}".`,
-        },
-      };
-    }
-    return { ok: true, key: binding.key, rendered: binding.nativeBytes };
+    const validated = validateKeepHandle(
+      entry,
+      input.base,
+      handleMap,
+      (binding) => binding.key,
+    );
+    if (!validated.ok) return validated;
+    return {
+      ok: true,
+      key: validated.key,
+      rendered: validated.binding.nativeBytes,
+    };
   }
 
   const normalizedPlain = normalizePlainBlock(entry.block.plain);

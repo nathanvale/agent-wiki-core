@@ -19,6 +19,7 @@ import type {
   SurfaceProfile,
   SurfaceRevision,
 } from "../note-surface/rules.ts";
+import { validateKeepHandle } from "../shared/note-surface.ts";
 import {
   cloneStoredBlock,
   sectionSeedsToBlocks,
@@ -242,26 +243,14 @@ export function validatePrepareInput(
   for (const entry of input.edit) {
     let key = entry.block.key;
     if (entry.kind === "keep") {
-      const binding = context.handleMap.get(entry.block.handle);
-      if (binding === undefined || binding.revision !== input.base.revision) {
-        return {
-          ok: false,
-          fault: {
-            kind: "invalid-edit",
-            repair: `Keep entries must use handles from the base NoteRead for "${input.base.section}".`,
-          },
-        };
-      }
-      if (entry.block.key !== binding.stored.key) {
-        return {
-          ok: false,
-          fault: {
-            kind: "invalid-edit",
-            repair: `Keep entry key "${entry.block.key}" does not match its base block key "${binding.stored.key}" in "${input.base.section}".`,
-          },
-        };
-      }
-      key = binding.stored.key;
+      const validated = validateKeepHandle(
+        entry,
+        input.base,
+        context.handleMap,
+        (binding) => binding.stored.key,
+      );
+      if (!validated.ok) return validated;
+      key = validated.key;
     }
     if (seenKeys.has(key)) {
       return {

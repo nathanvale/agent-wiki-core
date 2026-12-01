@@ -51,7 +51,7 @@ function shortMonthName(monthNumber: number): string | null {
   return shortMonths[monthNumber - 1] ?? null;
 }
 
-export function formatWrittenDate(raw: string): string {
+function formatWrittenDate(raw: string): string {
   const trimmed = raw.trim();
   const matched = isoDatePrefixPattern.exec(trimmed);
   if (matched === null) return trimmed;
@@ -62,7 +62,7 @@ export function formatWrittenDate(raw: string): string {
   return `${String(day)} ${month} ${year}`;
 }
 
-export function formatRebuiltTime(raw: string): string {
+function formatRebuiltTime(raw: string): string {
   const trimmed = raw.trim();
   const matched = isoDateTimePattern.exec(trimmed);
   if (matched === null) return trimmed;
@@ -83,7 +83,7 @@ export function formatRebuiltTime(raw: string): string {
   return `${String(day)} ${month} ${String(hour12)}:${minute} ${period}`;
 }
 
-export function blockIdForKey(key: BlockKey): string | null {
+function blockIdForKey(key: BlockKey): string | null {
   const chapterMatch = chapterKeyPattern.exec(key);
   if (chapterMatch !== null && chapterMatch[1] !== undefined) {
     return `^c-${chapterMatch[1]}`;

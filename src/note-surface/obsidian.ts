@@ -1,5 +1,9 @@
 import { join } from "node:path";
 import {
+  asyncIterableFrom,
+  preflightPreparedPlan,
+} from "../shared/note-surface.ts";
+import {
   obsidianWriteFaultPoints,
   readFileBytesOptional,
   removeLeftoverTempFile,
@@ -61,27 +65,6 @@ type PreparedPlan = {
   readonly nextBytes: Buffer;
   readonly changed: boolean;
 };
-
-function asyncIterableFrom<Item>(items: readonly Item[]): AsyncIterable<Item> {
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<Item> {
-      let index = 0;
-      return {
-        next(): Promise<IteratorResult<Item>> {
-          if (index >= items.length) {
-            return Promise.resolve({ done: true, value: undefined });
-          }
-          const value = items[index];
-          index += 1;
-          if (value === undefined) {
-            return Promise.resolve({ done: true, value: undefined });
-          }
-          return Promise.resolve({ done: false, value });
-        },
-      };
-    },
-  };
-}
 
 export function createObsidianNoteSurface(
   mount: SurfaceMount,
@@ -239,45 +222,18 @@ export function createObsidianNoteSurface(
       prepared: PreparedPublication,
       signal?: AbortSignal,
     ): Promise<PreflightOutcome> {
-      if (signal?.aborted === true) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "unavailable",
-            repair: "Retry preflight without an aborted signal.",
-          },
-        });
-      }
-      const plan = preparedMap.get(prepared);
-      if (plan === undefined) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "invalid-edit",
-            repair: "Prepare the publication on this surface before preflight.",
-          },
-        });
-      }
-      const currentBytes = readFileBytesOptional(plan.filePath);
-      if (currentBytes === null) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "missing-record",
+      return preflightPreparedPlan(prepared, preparedMap, signal, (plan) => {
+        const currentBytes = readFileBytesOptional(plan.filePath);
+        if (currentBytes === null) {
+          return {
+            kind: "missing",
             repair: `Record "${plan.recordId}" is no longer present on disk.`,
-          },
-        });
-      }
-      if (!currentBytes.equals(plan.baseBytes)) {
-        return Promise.resolve({
-          kind: "refused",
-          fault: {
-            kind: "conflict",
-            repair: `Re-read "${plan.section}" on "${plan.recordId}" and prepare the edit again.`,
-          },
-        });
-      }
-      return Promise.resolve({ kind: "ok" });
+          };
+        }
+        return currentBytes.equals(plan.baseBytes)
+          ? { kind: "ok" }
+          : { kind: "conflict" };
+      });
     },
 
     async publish(
