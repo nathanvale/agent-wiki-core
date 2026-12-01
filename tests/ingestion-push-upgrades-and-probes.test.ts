@@ -45,12 +45,10 @@ describe("spec B check 10 and first-ticket probes", () => {
     expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
     const selection = storeSelectionIn(stateHome);
 
-    const currentFormatVersion = storeUpgradeSteps.at(-1)?.version ?? 0;
-    const nextFormatVersion = currentFormatVersion + 1;
     const failingStep: StoreUpgradeStep = {
-      version: nextFormatVersion,
+      version: 3,
       apply: (database) => {
-        database.run("CREATE TABLE trial_next (k TEXT PRIMARY KEY)");
+        database.run("CREATE TABLE trial_v3 (k TEXT PRIMARY KEY)");
         throw new Error("Simulated upgrade failure.");
       },
     };
@@ -62,14 +60,14 @@ describe("spec B check 10 and first-ticket probes", () => {
     const afterFailed = readItemStore(selection);
     expect(afterFailed.kind).toBe("ok");
     if (afterFailed.kind === "ok") {
-      expect(afterFailed.value.formatVersion).toBe(currentFormatVersion);
+      expect(afterFailed.value.formatVersion).toBe(2);
       expect(afterFailed.value.items.map((item) => item.id)).toEqual(["u-1"]);
     }
 
     const passingStep: StoreUpgradeStep = {
-      version: nextFormatVersion,
+      version: 3,
       apply: (database) => {
-        database.run("CREATE TABLE trial_next (k TEXT PRIMARY KEY)");
+        database.run("CREATE TABLE trial_v3 (k TEXT PRIMARY KEY)");
       },
     };
     const upgraded = upgradeItemStore(selection, [
@@ -78,7 +76,7 @@ describe("spec B check 10 and first-ticket probes", () => {
     ]);
     expect(upgraded).toEqual({
       kind: "ok",
-      value: { formatVersion: nextFormatVersion },
+      value: { formatVersion: 3 },
     });
 
     const refusedRead = readItemStore(selection);
@@ -112,7 +110,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       ),
     );
     expect(badPush.kind === "envelope" && badPush.exitCode === 3).toBe(true);
-    expect(storedIn(cleanHome).formatVersion).toBe(currentFormatVersion);
+    expect(storedIn(cleanHome).formatVersion).toBe(2);
   });
 
   test(
