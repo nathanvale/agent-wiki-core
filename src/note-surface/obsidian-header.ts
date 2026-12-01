@@ -1,6 +1,12 @@
-import { headerEntryValuesEqual } from "../note-contract/header-values/rules.ts";
+import {
+  headerEntryValuesEqual,
+  headerFieldsEqual,
+} from "../note-contract/header-values/rules.ts";
+import { headerPattern, unixLineEndings } from "../shared/rules.ts";
+import { fieldsOf } from "../shared/values.ts";
 import { joinRawLines, splitRawLines } from "./obsidian-section-edit.ts";
 import type { RawLine } from "./obsidian-section-edit.ts";
+import type { SurfaceFault } from "./rules.ts";
 
 const alwaysQuotedHeaderKeys: ReadonlySet<string> = new Set([
   "summary",
@@ -22,7 +28,71 @@ const yamlReservedScalars: ReadonlySet<string> = new Set([
 ]);
 
 const plainLowercaseWordPattern = /^[a-z][a-z0-9_-]*$/;
-const topLevelKeyPattern = /^([A-Za-z0-9_][A-Za-z0-9_.-]*):(?:[ \t]|$)/;
+const nonKeyLineStartPattern = /^[ \t#]/;
+const listItemLinePattern = /^-(?:[ \t]|$)/;
+const colonSeparatorPattern = /:(?:[ \t]|$)/;
+const quotedKeyColonPattern = /^[ \t]*:(?:[ \t]|$)/;
+
+function findDoubleQuotedKeyEnd(text: string): number {
+  for (let index = 1; index < text.length; index += 1) {
+    if (text[index] === "\\") {
+      index += 1;
+      continue;
+    }
+    if (text[index] === '"') return index;
+  }
+  return -1;
+}
+
+function findSingleQuotedKeyEnd(text: string): number {
+  for (let index = 1; index < text.length; index += 1) {
+    if (text[index] !== "'") continue;
+    if (text[index + 1] === "'") {
+      index += 1;
+      continue;
+    }
+    return index;
+  }
+  return -1;
+}
+
+function parseSingleYamlKey(keyToken: string): string | null {
+  try {
+    const parsed = fieldsOf(Bun.YAML.parse(`${keyToken}: null`));
+    if (parsed === null) return null;
+    const keys = Object.keys(parsed);
+    return keys.length === 1 ? (keys[0] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseQuotedTopLevelKey(lineText: string): string | null {
+  const end = lineText.startsWith('"')
+    ? findDoubleQuotedKeyEnd(lineText)
+    : findSingleQuotedKeyEnd(lineText);
+  if (end === -1) return null;
+  if (!quotedKeyColonPattern.test(lineText.slice(end + 1))) return null;
+  return parseSingleYamlKey(lineText.slice(0, end + 1));
+}
+
+function parseTopLevelKey(lineText: string): string | null {
+  if (
+    lineText.length === 0 ||
+    nonKeyLineStartPattern.test(lineText) ||
+    listItemLinePattern.test(lineText)
+  ) {
+    return null;
+  }
+  if (lineText.startsWith('"') || lineText.startsWith("'")) {
+    return parseQuotedTopLevelKey(lineText);
+  }
+  const colonMatch = colonSeparatorPattern.exec(lineText);
+  if (colonMatch === null) return null;
+  const rawKey = lineText.slice(0, colonMatch.index).trimEnd();
+  if (rawKey.length === 0) return null;
+  return parseSingleYamlKey(rawKey);
+}
 
 type HeaderKeySpan = {
   readonly key: string;
@@ -109,8 +179,8 @@ function trimSpanTrailingTrivia(
 ): number {
   let endLine = scanEnd;
   while (endLine > startLine + 1) {
-    const text = rawLines[endLine - 1]?.text ?? "";
-    if (text.trim() === "" || text.startsWith("#")) {
+    const trimmed = (rawLines[endLine - 1]?.text ?? "").trim();
+    if (trimmed === "" || trimmed.startsWith("#")) {
       endLine -= 1;
     } else {
       break;
@@ -126,16 +196,15 @@ function parseHeaderKeySpans(
   const spans: HeaderKeySpan[] = [];
   let index = 1;
   while (index < closingLine) {
-    const match = topLevelKeyPattern.exec(rawLines[index]?.text ?? "");
-    const key = match?.[1];
-    if (key === undefined) {
+    const key = parseTopLevelKey(rawLines[index]?.text ?? "");
+    if (key === null) {
       index += 1;
       continue;
     }
     let scan = index + 1;
     while (
       scan < closingLine &&
-      !topLevelKeyPattern.test(rawLines[scan]?.text ?? "")
+      parseTopLevelKey(rawLines[scan]?.text ?? "") === null
     ) {
       scan += 1;
     }
@@ -292,4 +361,112 @@ export function applyHeaderFieldEditsToNote(
   if (!emittedLeading) output.push(...insertions.insertBeforeFirstKey);
   output.push(...rawLines.slice(closingLine));
   return joinRawLines(output);
+}
+
+type StrictFrontMatterParse =
+  | { readonly kind: "ok"; readonly headerFields: Record<string, unknown> }
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid"; readonly detail: string };
+
+function parseFrontMatterStrict(noteText: string): StrictFrontMatterParse {
+  const content = unixLineEndings(noteText.replace(/^\uFEFF/, ""));
+  const matched = headerPattern.exec(content);
+  if (matched === null) return { kind: "missing" };
+  const block = matched[1] ?? "";
+  let parsed: unknown;
+  try {
+    parsed = Bun.YAML.parse(block);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      kind: "invalid",
+      detail: `front matter YAML cannot be parsed (${detail})`,
+    };
+  }
+  if (parsed === null || parsed === undefined) {
+    return { kind: "ok", headerFields: {} };
+  }
+  const fields = fieldsOf(parsed);
+  if (fields === null) {
+    return {
+      kind: "invalid",
+      detail: "front matter YAML is not a key-value mapping",
+    };
+  }
+  return { kind: "ok", headerFields: fields };
+}
+
+function findUnintendedKeyChange(
+  baseHeaderFields: Readonly<Record<string, unknown>>,
+  producedHeaderFields: Readonly<Record<string, unknown>>,
+  writtenKeys: ReadonlySet<string>,
+): string | null {
+  for (const [key, value] of Object.entries(baseHeaderFields)) {
+    if (writtenKeys.has(key)) continue;
+    if (
+      !Object.hasOwn(producedHeaderFields, key) ||
+      !headerEntryValuesEqual(value, producedHeaderFields[key])
+    ) {
+      return key;
+    }
+  }
+  for (const key of Object.keys(producedHeaderFields)) {
+    if (writtenKeys.has(key)) continue;
+    if (!Object.hasOwn(baseHeaderFields, key)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+export function checkBaseFrontMatterParseable(
+  rawText: string,
+): SurfaceFault | null {
+  const parsed = parseFrontMatterStrict(rawText);
+  if (parsed.kind !== "invalid") return null;
+  return {
+    kind: "invalid-edit",
+    repair: `Fix the note's front matter before writing header fields: ${parsed.detail}.`,
+  };
+}
+
+export function verifyProducedFrontMatter(
+  nextText: string,
+  baseHeaderFields: Readonly<Record<string, unknown>>,
+  plannedHeaderFields: Readonly<Record<string, unknown>>,
+  writtenKeys: ReadonlySet<string>,
+): SurfaceFault | null {
+  const parsed = parseFrontMatterStrict(nextText);
+  if (parsed.kind === "missing") {
+    return {
+      kind: "invalid-edit",
+      repair:
+        "Produced note has no valid YAML front matter block after applying header field edits.",
+    };
+  }
+  if (parsed.kind === "invalid") {
+    return {
+      kind: "invalid-edit",
+      repair: `Produced note has invalid front matter after applying header field edits: ${parsed.detail}.`,
+    };
+  }
+  const unintendedKey = findUnintendedKeyChange(
+    baseHeaderFields,
+    parsed.headerFields,
+    writtenKeys,
+  );
+  if (unintendedKey !== null) {
+    return {
+      kind: "invalid-edit",
+      repair: `Header field edit would alter unnamed key "${unintendedKey}"; fix the note's front matter formatting before retrying.`,
+    };
+  }
+  if (!headerFieldsEqual(parsed.headerFields, plannedHeaderFields)) {
+    return {
+      kind: "invalid-edit",
+      repair:
+        "Produced front matter does not match the planned header fields; fix the note's front matter formatting before retrying.",
+    };
+  }
+  return null;
 }

@@ -89,7 +89,7 @@ describe("spec Z check 10: front matter key spans, trivia, guard and immutable r
     );
   });
 
-  test("removing next_time preserves a following double-quoted key (\"updated\":) byte for byte", async () => {
+  test('removing next_time preserves a following double-quoted key ("updated":) byte for byte', async () => {
     const wiki = personHeaderWiki("obsidian-header-quoted-after-remove-");
     const adaPath = join(wiki, personNoteFiles.ada);
     const initial = noteWithFrontMatterLines([
@@ -118,7 +118,7 @@ describe("spec Z check 10: front matter key spans, trivia, guard and immutable r
     );
   });
 
-  test("updating double-quoted \"summary\": and space-before-colon updated : replaces each in place without duplicates", async () => {
+  test('updating double-quoted "summary": and space-before-colon updated : replaces each in place without duplicates', async () => {
     const wiki = personHeaderWiki("obsidian-header-quoted-and-spaced-update-");
     const adaPath = join(wiki, personNoteFiles.ada);
     const initial = noteWithFrontMatterLines([
@@ -321,6 +321,38 @@ describe("spec Z check 10: front matter key spans, trivia, guard and immutable r
     if (prepared.kind === "refused") {
       expect(prepared.fault.kind).toBe("invalid-edit");
       expect(prepared.fault.repair.toLowerCase()).toContain("yaml");
+    }
+    expect(readFileSync(adaPath).equals(bytesBefore)).toBe(true);
+  });
+
+  test("prepare guard refuses with invalid-edit when the produced front matter does not match the planned header", async () => {
+    const wiki = personHeaderWiki("obsidian-header-guard-mismatch-");
+    const adaPath = join(wiki, personNoteFiles.ada);
+    const explicitKeyNote = noteWithFrontMatterLines([
+      "family: person",
+      'summary: "Ada is a friend from the climbing gym."',
+      'created: "2026-01-10"',
+      "tags: [wiki, people]",
+      "record_id: person_ada_mercer",
+      'contact_sources: ["apple:ada-mercer"]',
+      'updated: "2027-02-01"',
+      "status: active",
+      "relationship_types: [friend]",
+      "? next_time",
+      ': "2027-03-05 · Coffee"',
+    ]);
+    writeFileSync(adaPath, explicitKeyNote, "utf8");
+    const bytesBefore = readFileSync(adaPath);
+
+    const { prepared } = await publishHeaderWrites(
+      wiki,
+      [{ name: "next_time", value: null }],
+      "explicit-key-guard-mismatch",
+    );
+    expect(prepared.kind).toBe("refused");
+    if (prepared.kind === "refused") {
+      expect(prepared.fault.kind).toBe("invalid-edit");
+      expect(prepared.fault.repair.toLowerCase()).toContain("front matter");
     }
     expect(readFileSync(adaPath).equals(bytesBefore)).toBe(true);
   });

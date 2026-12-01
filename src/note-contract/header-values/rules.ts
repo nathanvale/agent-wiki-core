@@ -21,12 +21,34 @@ export function cloneHeaderFields(
   return result;
 }
 
+function plainObjectEntries(
+  value: unknown,
+): readonly [string, unknown][] | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return Object.entries(value);
+}
+
 export function headerEntryValuesEqual(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
     return (
       left.length === right.length &&
-      left.every((item, index) => item === right[index])
+      left.every((item, index) => headerEntryValuesEqual(item, right[index]))
     );
+  }
+  const leftEntries = plainObjectEntries(left);
+  const rightEntries = plainObjectEntries(right);
+  if (leftEntries !== null && rightEntries !== null) {
+    if (leftEntries.length !== rightEntries.length) return false;
+    return leftEntries.every(([key, value], index) => {
+      const rightEntry = rightEntries[index];
+      return (
+        rightEntry !== undefined &&
+        rightEntry[0] === key &&
+        headerEntryValuesEqual(value, rightEntry[1])
+      );
+    });
   }
   return Object.is(left, right);
 }

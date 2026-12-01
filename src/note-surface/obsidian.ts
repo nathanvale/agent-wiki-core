@@ -13,7 +13,11 @@ import type {
   ObsidianSurfaceHooks,
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
-import { applyHeaderFieldEditsToNote } from "./obsidian-header.ts";
+import {
+  applyHeaderFieldEditsToNote,
+  checkBaseFrontMatterParseable,
+  verifyProducedFrontMatter,
+} from "./obsidian-header.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   buildObsidianNoteRead,
@@ -206,6 +210,24 @@ export function createObsidianNoteSurface(
           },
         };
       }
+      if (input.headerFields.length > 0) {
+        if (input.headerFields.some((write) => write.name === "record_id")) {
+          return {
+            kind: "refused",
+            fault: {
+              kind: "invalid-edit",
+              repair:
+                'Header field "record_id" is stable and cannot be written or removed.',
+            },
+          };
+        }
+        const baseFrontMatterFault = checkBaseFrontMatterParseable(
+          revisionInfo.layout.rawText,
+        );
+        if (baseFrontMatterFault !== null) {
+          return { kind: "refused", fault: baseFrontMatterFault };
+        }
+      }
       const headerPlan = planSurfaceHeaderWrites({
         wikiRoot: mount.wikiRoot,
         input,
@@ -233,6 +255,20 @@ export function createObsidianNoteSurface(
         input.base.context.headerFields,
         headerPlan.headerFields,
       );
+      if (input.headerFields.length > 0) {
+        const writtenKeys = new Set(
+          input.headerFields.map((write) => write.name),
+        );
+        const verifyFault = verifyProducedFrontMatter(
+          nextText,
+          input.base.context.headerFields,
+          headerPlan.headerFields,
+          writtenKeys,
+        );
+        if (verifyFault !== null) {
+          return { kind: "refused", fault: verifyFault };
+        }
+      }
       const nextBytes = Buffer.from(nextText, "utf8");
       const changed = !nextBytes.equals(revisionInfo.fileBytes);
       const prepared = preparedPublication({
