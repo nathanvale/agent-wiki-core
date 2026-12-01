@@ -19,15 +19,13 @@ A program outside the wiki core that reads one source and pushes batches. It
 gives every item a stable source locator and can open the original a locator
 points to. The core ships connector examples to copy and never runs a
 connector.
-_Avoid_: tool (the command-line tool is the consumer's), wrapper, tap,
-exporter, producer; adapter (contact adapters are the core's)
+_Avoid_: tool (the command-line tool is the consumer's), wrapper, tap, exporter, producer; adapter (contact adapters are the core's)
 
 **Source**:
 One place evidence is read from, such as a message app or a mailbox, as a
 consumer declares it under its source name. Item IDs and coverage claims
 belong to one source, so two connectors never share one.
-_Avoid_: feed, stream, provider, origin; source (unqualified, where a contact
-source is meant)
+_Avoid_: feed, stream, provider, origin; source (unqualified, where a contact source is meant)
 
 **Channel**:
 A declared kind of exchange within a source, such as direct or group messages.
@@ -42,8 +40,7 @@ _Avoid_: category; log kind (a weekly log row's)
 **Enabled family**:
 A record family whose records may receive ingested items, because the
 consumer's ingestion declarations name it.
-_Avoid_: ingestion family, allowed family; installed family (a family whose
-template is in the wiki)
+_Avoid_: ingestion family, allowed family; installed family (a family whose template is in the wiki)
 
 **Ingestion declarations**:
 A consumer's one statement of its sources and their channels, its item kinds and
@@ -73,8 +70,7 @@ _Avoid_: minor version, extension, extra field; revision (an item's)
 **Ingested item**:
 One dated piece of evidence about one item subject, pushed from outside. It
 never becomes a note. Say item once the context is clear. Code may say entry.
-_Avoid_: message, event, row; record (a record is a note); import; log row (the
-owner's weekly log has rows)
+_Avoid_: message, event, row; record (a record is a note); import; log row (the owner's weekly log has rows)
 
 **Item subject**:
 What an ingested item is about: a record ID, when the connector knows whose
@@ -99,8 +95,7 @@ _Avoid_: link, URL, pointer; contact source (that points at contact details)
 The local dates an item is about, when they differ from its event time, such
 as a reflection written in spring about a winter holiday. A reader places the
 item by its span and says it was remembered later.
-_Avoid_: about date, period; window (unqualified); event time (when it was
-said)
+_Avoid_: about date, period; window (unqualified); event time (when it was said)
 
 **Batch finding**:
 A finding about one position in a batch. It names its kind and never a value
@@ -128,8 +123,7 @@ _Avoid_: schema version (the note contract is the schema); migration level
 **Store upgrade**:
 Moving an item store from an older store format version to a newer one,
 keeping every item.
-_Avoid_: migration, schema change; upgrade (unqualified: a core pin move is
-not an upgrade)
+_Avoid_: migration, schema change; upgrade (unqualified: a core pin move is not an upgrade)
 
 **Store epoch**:
 The number an item store raises at each erasure. Every batch states the store
@@ -146,23 +140,19 @@ _Avoid_: high-water mark, watermark, minimum epoch
 **Store summary**:
 What one wiki's item store holds, told without item text or locators: its
 store ID, its store format version, its counts and its coverage.
-_Avoid_: status (a record's status and tool status are other words), store
-status, stats; report (the state report lists journal cases)
+_Avoid_: status (a record's status and tool status are other words), store status, stats; report (the state report lists journal cases)
 
 **Push receipt**:
 The item store's one record that a push took effect. It is written in the same
 transaction as the push's items, so no receipt exists for a push whose items
 were never written. An erasure clears its batch fingerprint and counts and keeps
 the receipt.
-_Avoid_: witness (the kernel's word for a commit or review thread), commit
-marker, load record; journal entry (the kernel's journal is separate);
-receipt (unqualified)
+_Avoid_: witness (the kernel's word for a commit or review thread), commit marker, load record; journal entry (the kernel's journal is separate); receipt (unqualified)
 
 **Item revision**:
 One stored version of an item. A push that brings an item with changed content
 adds an item revision and never replaces one. Code may say version and update.
-_Avoid_: revision (unqualified: a chapter revision is the relationship
-context's); edit, copy
+_Avoid_: revision (unqualified: a chapter revision is the relationship context's); edit, copy
 
 **Current item revision**:
 The item revision that readers use: its latest arrival.
@@ -218,21 +208,18 @@ _Avoid_: processing time, ingested-at, received date
 The span from a batch's start instant up to, but not including, its end
 instant, which its source claims to have read completely for every item
 subject the batch lists.
-_Avoid_: window (unqualified: a chapter window is something else), range,
-period, sync window
+_Avoid_: window (unqualified: a chapter window is something else), range, period, sync window
 
 **Coverage claim**:
 One covered window for one source and one item subject, as the item store
 keeps it. Claims are kept as pushed and combined only when read.
-_Avoid_: coverage row, completeness, watermark; claim (unqualified: a
-relationship claim cites evidence)
+_Avoid_: coverage row, completeness, watermark; claim (unqualified: a relationship claim cites evidence)
 
 **Covered-to**:
 For one source and item subject, the end of the latest span its coverage
 claims cover. It says nothing about the spans before it, so it is read with
 its coverage gaps.
-_Avoid_: watermark, low watermark, checkpoint, bookmark; resume point (each
-connector keeps its own)
+_Avoid_: watermark, low watermark, checkpoint, bookmark; resume point (each connector keeps its own)
 
 **Coverage gap**:
 A span inside a stated range that no coverage claim covers, for one source and
@@ -243,8 +230,7 @@ _Avoid_: hole, missing data; gap (unqualified)
 An added item whose event time lies inside a span that an earlier push already
 claimed to cover for its source and item subject. A revision is never late,
 and an item in a coverage gap is not late.
-_Avoid_: out-of-order item, stale item; backfill (a backfill pushes old
-history, whose items may or may not be late)
+_Avoid_: out-of-order item, stale item; backfill (a backfill pushes old history, whose items may or may not be late)
 
 ### Records the evidence is about
 
@@ -252,15 +238,13 @@ history, whose items may or may not be late)
 Finding the one filed record of an enabled family that an item subject names,
 at the moment of reading: a record ID directly, a party key through the people
 list link true at the item's event time. It writes nothing.
-_Avoid_: lookup, attach, identity matching; match (a match is a search hit);
-resolution (unqualified: a contact adapter gives a resolution)
+_Avoid_: lookup, attach, identity matching; match (a match is a search hit); resolution (unqualified: a contact adapter gives a resolution)
 
 **Unfiled record ID**:
 A record ID that a batch names before any filed record carries it, with the
 family its record will belong to. Its items wait in the item store and reach
 the record once it is filed.
-_Avoid_: pending record, placeholder; unfiled (unqualified: the unfiled folder
-holds notes)
+_Avoid_: pending record, placeholder; unfiled (unqualified: the unfiled folder holds notes)
 
 **Record mark**:
 What the item store remembers about one record ID: whether any push has named
@@ -270,8 +254,7 @@ _Avoid_: filed flag, attachment state
 **Orphaned item**:
 An item whose record ID was pushed as filed and now resolves to no filed
 record of an enabled family.
-_Avoid_: stranded evidence, detached item, unattached item; dangling (a
-dangling locator is in a note)
+_Avoid_: stranded evidence, detached item, unattached item; dangling (a dangling locator is in a note)
 
 **Orphan check**:
 The read-only check, run beside the record checks, that reports each record ID
@@ -284,22 +267,19 @@ _Avoid_: integrity check, referential check
 How a source names one party to an exchange, such as a phone number, an email
 address or a user name. A handle stays with its connector; batches and the
 item store carry its party key instead.
-_Avoid_: sender, address, user; contact source (a pointer in a record);
-contact ID
+_Avoid_: sender, address, user; contact source (a pointer in a record); contact ID
 
 **Party key**:
 A keyed hash of one handle that stands for its party in batches and the item
 store. Every spelling of one handle gives one party key, and without the
 owner's secret it reveals nothing about the handle.
-_Avoid_: handle hash, sender ID, party ID, contact ID; fingerprint (a
-fingerprint has no key)
+_Avoid_: handle hash, sender ID, party ID, contact ID; fingerprint (a fingerprint has no key)
 
 **People list**:
 A consumer's private list of dated links, each tying one party key to one
 record ID for the dates it was true. A party key links to at most one record
 at a time, and fixing a wrong match changes only this list.
-_Avoid_: crosswalk, party crosswalk, handle map, identity map, address book,
-contact list
+_Avoid_: crosswalk, party crosswalk, handle map, identity map, address book, contact list
 
 ### Removing evidence
 
@@ -314,8 +294,7 @@ The owner's permanent removal of every trace of one record ID from one
 machine's item store, which raises the store epoch. It keeps no mark of whom
 it erased, never edits a note, and is the one exception to keeping
 everything.
-_Avoid_: forget, purge, shred; delete (unqualified); retraction (that comes
-from a source)
+_Avoid_: forget, purge, shred; delete (unqualified); retraction (that comes from a source)
 
 **Dangling locator**:
 A source locator in a block entry's evidence list whose item the item store

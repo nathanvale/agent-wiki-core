@@ -13,8 +13,7 @@ steps that draft it are the same for every record.
 **Relationship capability**:
 The capability that gives records a relationship section, its rules and its
 drafting flow, shaped by each record's archetypes. It needs no ingestion.
-_Avoid_: relationship add-on, relationship mode; engine (the wiki core avoids
-it too)
+_Avoid_: relationship add-on, relationship mode; engine (the wiki core avoids it too)
 
 **Relationship section**:
 The optional part of a record about the wiki's owner and the record's
@@ -32,8 +31,7 @@ a summary line and claims, with its provenance fields kept in its block entry.
 An approved chapter is never edited: it changes only through a chapter revision,
 a new approved version made on purpose with a reason, and the earlier version is
 kept. Code may say snapshot and entry.
-_Avoid_: season snapshot, episode (a contact episode is a counted contact),
-review, report
+_Avoid_: season snapshot, episode (a contact episode is a counted contact), review, report
 
 **Draft chapter**:
 The current chapter shown in the note throughout its chapter window, rebuilt
@@ -61,8 +59,7 @@ How long a record's chapters run: a calendar month or a calendar quarter. Each
 archetype may set one and the shortest among a record's archetypes wins; a
 record may override it. It sets the chapter window, never the day a chapter is
 closed.
-_Avoid_: episode length, cadence, pace, frequency; season (a quarter is not a
-weather season)
+_Avoid_: episode length, cadence, pace, frequency; season (a quarter is not a weather season)
 
 **Volume**:
 One calendar year of one record's chapters.
@@ -102,8 +99,7 @@ _Avoid_: brief item, prompt (an interview prompt is for the owner), tip
 The brief's first line on every record: the next time the owner sees or
 speaks with the record's person, with its date and plan. It is about the
 person, never one of the owner's own tasks such as closing a chapter.
-_Avoid_: next step, upcoming; Coming up (the block that lists every dated
-line); next time (unqualified: a person family field)
+_Avoid_: next step, upcoming; Coming up (the block that lists every dated line); next time (unqualified: a person family field)
 
 **Open loop**:
 Something still unresolved between the owner and the record's person, such
@@ -130,8 +126,7 @@ _Avoid_: source of truth; record (a record is a note)
 **Claim**:
 One line of a chapter that opens with its memo mark. It shows no
 evidence; its evidence list is kept in the provenance fields.
-_Avoid_: statement; finding (a check reports findings); coverage claim (the
-item store's)
+_Avoid_: statement; finding (a check reports findings); coverage claim (the item store's)
 
 **Memo mark**:
 The word a claim opens with to say what it is: Observed, citing source locators;
@@ -170,8 +165,7 @@ manager or trip planner: the archetype sections, brief cues, log kinds,
 chapter questions, interview prompts, lens, front matter extras and privacy
 level it adds, and how long its chapters usually run. A record of any family names one or more: a person, a
 project or a trip.
-_Avoid_: adapter (a contact adapter is the core's), plugin, profile type,
-manifest, persona; template (unqualified)
+_Avoid_: adapter (a contact adapter is the core's), plugin, profile type, manifest, persona; template (unqualified)
 
 **Composed archetype**:
 What the archetypes one record names act as together: the union of what each
@@ -189,14 +183,12 @@ _Avoid_: lens section, profile section, custom section
 **Chapter question**:
 A question an archetype asks of every chapter window its records' chapters
 read, beside the questions every chapter answers.
-_Avoid_: snapshot question, lens question; prompt (an interview prompt is
-for the owner)
+_Avoid_: snapshot question, lens question; prompt (an interview prompt is for the owner)
 
 **Interview prompt**:
 A question an archetype offers the owner at a closing, to fill a gap or check
 a stale fact.
-_Avoid_: survey, check-in question; prompt (unqualified: a model's prompt is
-in the flow table)
+_Avoid_: survey, check-in question; prompt (unqualified: a model's prompt is in the flow table)
 
 **Relational angle**:
 One of the ways of reading a chapter's evidence that the wiki skill's
@@ -242,8 +234,7 @@ _Avoid_: upcoming entry, upcoming item, reminder, to-do, event
 The owner's one append-only list of dated relationship events across every
 record outside locked storage, one log row per event. A correction is a new
 row, never an edit.
-_Avoid_: journal (the kernel's), diary, activity log, timeline; log
-(unqualified)
+_Avoid_: journal (the kernel's), diary, activity log, timeline; log (unqualified)
 
 **Log row**:
 One event in the weekly log, with its week, its log kind, the one record it
@@ -261,8 +252,7 @@ The check of a draft that every name, date and number in it, or in a
 read-model line it removes, still has a home in a fact table of the section or
 in the weekly log. A commitment is a log row, kept in view by the generated
 coming-up entries, and is not checked here.
-_Avoid_: retention check (retention also means how long evidence is kept),
-fact check, recall check
+_Avoid_: retention check (retention also means how long evidence is kept), fact check, recall check
 
 ### Links between records
 
@@ -271,8 +261,7 @@ An owner-approved reference from one record's chapter or log row to
 a note kept elsewhere, such as a strictest note, written as an opaque link
 reference that names nothing and never as the cited text. A notes app cannot
 show the cited note through it.
-_Avoid_: pointer (a shipped pointer is a skill), embed, transclusion,
-wikilink, backlink; chapter reference (that stays in one record)
+_Avoid_: pointer (a shipped pointer is a skill), embed, transclusion, wikilink, backlink; chapter reference (that stays in one record)
 
 **Released form**:
 How much of a cited note an approved cross-note link lets the citing record
@@ -284,16 +273,14 @@ The one way a cross-note link is checked. It answers with the link's released
 form only when the cited note exists and the owner's approval stands; otherwise it
 gives one answer that is the same in every case. It never hands the cited
 text to the wiki core.
-_Avoid_: proxy, resolver, gate; guard (unqualified: the consumer guard checks
-an install)
+_Avoid_: proxy, resolver, gate; guard (unqualified: the consumer guard checks an install)
 
 **Locked storage**:
 The place that holds strictest notes, outside every wiki that may not hold
 them: for example a second wiki in its own repository, encrypted before it
 reaches version control and opened only on purpose. Such a wiki reaches it
 only through the link guard and holds at most cross-note links to it.
-_Avoid_: vault, private vault, secure store, safe, holder; store (unqualified:
-an item store holds pushed evidence)
+_Avoid_: vault, private vault, secure store, safe, holder; store (unqualified: an item store holds pushed evidence)
 
 ### Words and sources the rules read
 
@@ -326,21 +313,18 @@ archetype: gather the chapter window, count the evidence, ask the chapter
 questions, check the draft (the rules, the earlier chapters, the new
 chapter, the fact-retention check and the evidence), then wait for approval.
 An archetype fills in only its questions.
-_Avoid_: template method (the pattern's name), pipeline, workflow; template
-(unqualified)
+_Avoid_: template method (the pattern's name), pipeline, workflow; template (unqualified)
 
 **Chapter plan**:
 What the item store holds for one record in one chapter window: contact
 episodes, the evidence mix, coverage gaps and items, reported without changing
 anything.
-_Avoid_: season plan, digest, report; plan (unqualified: a push plan and a
-planned change are other plans)
+_Avoid_: season plan, digest, report; plan (unqualified: a push plan and a planned change are other plans)
 
 **Contact episode**:
 One record, one local day, one channel and one class of source, written or
 other, with at least one item, counted once.
-_Avoid_: text episode, interaction count, touchpoint; contact (unqualified);
-episode (unqualified); chapter (a chapter is a period of the relationship)
+_Avoid_: text episode, interaction count, touchpoint; contact (unqualified); episode (unqualified); chapter (a chapter is a period of the relationship)
 
 **Evidence mix**:
 How a chapter's evidence divides between written sources, other sources and

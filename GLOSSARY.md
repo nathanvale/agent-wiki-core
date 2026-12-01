@@ -21,14 +21,12 @@ never used to name its term, in prose or in a file, folder or symbol name.
 **Wiki core**:
 This repository's package: the commands, rules and skills that every wiki
 shares. Say core once the context is clear.
-_Avoid_: engine, framework, library; kernel (the kernel is the CLI core this
-package is built on)
+_Avoid_: engine, framework, library; kernel (the kernel is the CLI core this package is built on)
 
 **Consumer wiki**:
 A repository that holds one wiki and takes its shared commands from the wiki
 core. Say consumer once the context is clear.
-_Avoid_: client, downstream, host; generated repository (the template's word
-for any repository it made)
+_Avoid_: client, downstream, host; generated repository (the template's word for any repository it made)
 
 **Core pin**:
 The one full commit of the wiki core that a consumer wiki names. Everything a
@@ -53,8 +51,7 @@ _Avoid_: install (a pointer skill is installed), register, wire
 **Capability**:
 A named part of the wiki core that a consumer wiki switches on. A consumer
 that leaves it off gets none of its fields, rules or commands.
-_Avoid_: feature, module, plugin; add-on (the kernel owns Add-on);
-capabilities (a kernel command's list of the add-ons it uses)
+_Avoid_: feature, module, plugin; add-on (the kernel owns Add-on); capabilities (a kernel command's list of the add-ons it uses)
 
 **Wiki skill**:
 The guide skill the wiki core ships for agents working in a consumer wiki. It
@@ -94,9 +91,7 @@ _Avoid_: duplicate kernel, kernel conflict
 **Agent guard**:
 The check an agent harness runs before an agent's file tool writes. It refuses
 a direct write to a note or to the weekly log and names the route to use.
-_Avoid_: hook (the harness's word), write lock; guard (unqualified: the
-consumer guard checks an install, the link guard answers for a cross-note
-link)
+_Avoid_: hook (the harness's word), write lock; guard (unqualified: the consumer guard checks an install, the link guard answers for a cross-note link)
 
 **Public surface**:
 What the wiki core promises a consumer wiki to keep stable: its commands as
@@ -148,8 +143,7 @@ wiki's ingested items, coverage claims, push receipts and block entries. It
 keeps locators to sources and none of their text; the only text it holds is
 the owner's own. No ingested item is overwritten, and only an erasure removes
 one; a block entry is replaced when its block is written again.
-_Avoid_: database, cache, landing zone; inbox (the unfiled folder's usual
-name); store (unqualified: the kernel has a rooted store)
+_Avoid_: database, cache, landing zone; inbox (the unfiled folder's usual name); store (unqualified: the kernel has a rooted store)
 
 **Store ID**:
 The identity a wiki gives its item store. A moved or cloned wiki that keeps it
@@ -190,8 +184,7 @@ _Avoid_: stage, state (for a record)
 **Fingerprint**:
 The SHA-256 of a note's, an installed example's, an ingested item's or a
 batch's content, or of a chapter plan's evidence.
-_Avoid_: checksum, digest; hash (unqualified); fingerprint for a sealed
-block's hash (that is its seal)
+_Avoid_: checksum, digest; hash (unqualified); fingerprint for a sealed block's hash (that is its seal)
 
 **Research note**:
 A record of the research family that answers one question as of its created
@@ -238,8 +231,7 @@ A folder inside the wiki folder that holds notes of any family or none.
 **Family template**:
 The Markdown file a new record of one family starts from. A family with
 variants has one family template per variant.
-_Avoid_: template (unqualified: Template is the repository that makes
-repositories)
+_Avoid_: template (unqualified: Template is the repository that makes repositories)
 
 **Variant**:
 One of several family templates that a record family declares; a note's
@@ -324,15 +316,13 @@ _Avoid_: published, live, committed
 **Import**:
 Bringing one outside document into a wiki as a note through the command-line
 tool, which gives it the header fields the note contract asks for.
-_Avoid_: migrate; ingest (an ingested item never becomes a note); copy (for an
-import: a file copied by hand skips the contract)
+_Avoid_: migrate; ingest (an ingested item never becomes a note); copy (for an import: a file copied by hand skips the contract)
 
 **Note surface**:
 The place a wiki's notes live, behind one interface: Markdown files in a
 repository, or a notes app reached through its own interface. Commands, rules
 and checks read and write a note only through it, as blocks in plain form.
-_Avoid_: backend, dialect, storage (locked storage is another thing); vault
-(what Obsidian calls a wiki root)
+_Avoid_: backend, dialect, storage (locked storage is another thing); vault (what Obsidian calls a wiki root)
 
 **Surface profile**:
 What a note surface says it can and cannot promise: whether a write lands all
@@ -362,8 +352,7 @@ _Avoid_: block ID (a notes app's), anchor
 The item store's row for one sealed block: its block key, its seal, its
 provenance fields, when it was written and by which route. An approved
 chapter's also keeps its text, and every earlier version of it.
-_Avoid_: block record (a record is a note), master copy, custody, sidecar,
-hidden line; receipt (a push receipt is the item store's)
+_Avoid_: block record (a record is a note), master copy, custody, sidecar, hidden line; receipt (a push receipt is the item store's)
 
 **Provenance fields**:
 What a block entry says about how its block was written. A chapter's
@@ -375,15 +364,12 @@ _Avoid_: metadata, YAML box, footer
 The last line of a block in a draft file, by which a drafter hands the block's
 provenance fields to the command that writes it. The command stores the fields
 and writes the block without the line; no note carries one.
-_Avoid_: machine receipt, receipt (a push receipt is the item store's), hidden
-line, footer
+_Avoid_: machine receipt, receipt (a push receipt is the item store's), hidden line, footer
 
 **Seal**:
 The SHA-256 of a sealed block's plain form, kept in its block entry. A block
 whose text no longer matches its seal was changed outside a command.
-_Avoid_: fingerprint (that is the hash of whole content: a note's, an item's
-or a batch's), signature (no key signs it), checksum, stamp, lock; drift (an
-installed family template's)
+_Avoid_: fingerprint (that is the hash of whole content: a note's, an item's or a batch's), signature (no key signs it), checksum, stamp, lock; drift (an installed family template's)
 
 **Note name**:
 The file name every filed note carries, made from its title, or, where the
@@ -419,8 +405,7 @@ shares: its contact sources. Aliases stay a base field.
 A pointer, in a record's header fields, to where a contact's details are
 kept. It reads `<prefix>:<identifier>`. A record stores the pointer, never a
 copy of a phone number or an email address.
-_Avoid_: contact ID, contact link; handle (a handle is how a source names a
-party)
+_Avoid_: contact ID, contact link; handle (a handle is how a source names a party)
 
 **Contact rule**:
 The rule that no contact value appears in a note's body, or in the record IDs,
@@ -434,8 +419,7 @@ _Avoid_: contact detail, personal data, PII
 **Contact adapter**:
 The part of the contacts capability that resolves contact sources for one
 contact store. Each adapter has one adapter prefix.
-_Avoid_: provider, integration, backend; connector (a connector pushes
-evidence, and the core never runs one)
+_Avoid_: provider, integration, backend; connector (a connector pushes evidence, and the core never runs one)
 
 **Adapter prefix**:
 The word before the colon in a contact source. It names the contact adapter
