@@ -148,6 +148,118 @@ export type PendingClassificationHarness = {
   readonly convertPendingRowTo69788c8: () => boolean;
 };
 
+function indexLatestEntries(
+  sectionEntries: readonly {
+    readonly blockKey: string;
+    readonly version: number;
+    readonly state: "in-note" | "left-note";
+    readonly adapterKey: string | null;
+  }[],
+) {
+  const seenAdapterKeys = new Set<string>();
+  const latestByKey = new Map<string, (typeof sectionEntries)[number]>();
+  for (const entry of sectionEntries) {
+    if (entry.adapterKey !== null) {
+      if (seenAdapterKeys.has(entry.adapterKey)) {
+        throw new Error(
+          `Duplicate adapterKey "${entry.adapterKey}" across block entries.`,
+        );
+      }
+      seenAdapterKeys.add(entry.adapterKey);
+    }
+    const existing = latestByKey.get(entry.blockKey);
+    if (existing === undefined || entry.version > existing.version) {
+      latestByKey.set(entry.blockKey, entry);
+    }
+  }
+  return latestByKey;
+}
+
+type SectionEntryRow = {
+  readonly blockKey: string;
+  readonly version: number;
+  readonly state: "in-note" | "left-note";
+  readonly adapterKey: string | null;
+};
+
+function assertLeftNoteEntriesNotLive(
+  liveKeys: ReadonlySet<string>,
+  liveAdapterKeys: ReadonlySet<string>,
+  sectionEntries: readonly SectionEntryRow[],
+  latestByKey: ReadonlyMap<string, SectionEntryRow>,
+  sectionLeftNote: readonly { readonly key: string }[],
+): void {
+  for (const entry of latestByKey.values()) {
+    if (entry.state !== "left-note") continue;
+    if (entry.adapterKey !== null) {
+      throw new Error(
+        `left-note entry "${entry.blockKey}" retained adapterKey "${entry.adapterKey}".`,
+      );
+    }
+    if (liveKeys.has(entry.blockKey)) {
+      throw new Error(
+        `Live block "${entry.blockKey}" is marked left-note in the store.`,
+      );
+    }
+  }
+  for (const leftEntry of sectionLeftNote) {
+    if (liveKeys.has(leftEntry.key)) {
+      throw new Error(
+        `Live block "${leftEntry.key}" appears in SectionRead.leftNote.`,
+      );
+    }
+  }
+  for (const entry of sectionEntries) {
+    if (
+      entry.state === "left-note" &&
+      entry.adapterKey !== null &&
+      liveAdapterKeys.has(entry.adapterKey)
+    ) {
+      throw new Error(
+        `Live adapterKey "${entry.adapterKey}" is attached to left-note entry "${entry.blockKey}".`,
+      );
+    }
+  }
+}
+
+function assertLiveSectionInvariants(
+  section: Extract<
+    Awaited<ReturnType<typeof readSection>>,
+    { readonly kind: "read" }
+  >["section"],
+  sectionEntries: readonly SectionEntryRow[],
+  latestByKey: ReadonlyMap<string, SectionEntryRow>,
+): void {
+  const liveBlocks = section.note.blocks;
+  const liveKeys = new Set(liveBlocks.map((block) => block.key));
+  const liveAdapterKeys = new Set<string>();
+  for (const block of liveBlocks) {
+    if (block.adapterKey !== null) liveAdapterKeys.add(block.adapterKey);
+  }
+  assertLeftNoteEntriesNotLive(
+    liveKeys,
+    liveAdapterKeys,
+    sectionEntries,
+    latestByKey,
+    section.leftNote,
+  );
+  if (section.pending !== null) return;
+  for (const block of liveBlocks) {
+    const byAdapter =
+      block.adapterKey === null
+        ? undefined
+        : [...latestByKey.values()].find(
+            (entry) => entry.adapterKey === block.adapterKey,
+          );
+    const owningEntry = byAdapter ?? latestByKey.get(block.key);
+    if (owningEntry !== undefined && owningEntry.state !== "in-note") {
+      throw new Error(
+        `Live block "${block.key}" has stored entry "${owningEntry.blockKey}" in state "${owningEntry.state}" instead of "in-note".`,
+      );
+    }
+  }
+}
+
 export function createPendingClassificationHarness(
   publication: PublicationProfile,
   sharedWiki?: string,
@@ -201,25 +313,7 @@ export function createPendingClassificationHarness(
         entry.recordId === pendingTestRecordId &&
         entry.section === pendingTestSection,
     );
-    const seenAdapterKeys = new Set<string>();
-    for (const entry of sectionEntries) {
-      if (entry.adapterKey === null) continue;
-      if (seenAdapterKeys.has(entry.adapterKey)) {
-        throw new Error(
-          `Duplicate adapterKey "${entry.adapterKey}" across block entries.`,
-        );
-      }
-      seenAdapterKeys.add(entry.adapterKey);
-    }
-
-    const latestByKey = new Map<string, (typeof sectionEntries)[number]>();
-    for (const entry of sectionEntries) {
-      const existing = latestByKey.get(entry.blockKey);
-      if (existing === undefined || entry.version > existing.version) {
-        latestByKey.set(entry.blockKey, entry);
-      }
-    }
-
+    const latestByKey = indexLatestEntries(sectionEntries);
     const sectionRead = await readSection(
       cli.sectionAccessFor(wiki),
       pendingTestRecordId,
@@ -229,63 +323,11 @@ export function createPendingClassificationHarness(
     if (sectionRead.kind !== "read") {
       throw new Error("Expected readable section.");
     }
-    const liveBlocks = sectionRead.section.note.blocks;
-    const liveKeys = new Set(liveBlocks.map((block) => block.key));
-    const liveAdapterKeys = new Set(
-      liveBlocks
-        .map((block) => block.adapterKey)
-        .filter((key): key is string => key !== null),
+    assertLiveSectionInvariants(
+      sectionRead.section,
+      sectionEntries,
+      latestByKey,
     );
-    for (const entry of latestByKey.values()) {
-      if (entry.state !== "left-note") continue;
-      if (entry.adapterKey !== null) {
-        throw new Error(
-          `left-note entry "${entry.blockKey}" retained adapterKey "${entry.adapterKey}".`,
-        );
-      }
-      if (liveKeys.has(entry.blockKey)) {
-        throw new Error(
-          `Live block "${entry.blockKey}" is marked left-note in the store.`,
-        );
-      }
-    }
-    for (const leftEntry of sectionRead.section.leftNote) {
-      if (liveKeys.has(leftEntry.key)) {
-        throw new Error(
-          `Live block "${leftEntry.key}" appears in SectionRead.leftNote.`,
-        );
-      }
-    }
-    for (const block of liveBlocks) {
-      const byKey = latestByKey.get(block.key);
-      const byAdapter =
-        block.adapterKey === null
-          ? undefined
-          : [...latestByKey.values()].find(
-              (entry) => entry.adapterKey === block.adapterKey,
-            );
-      const owningEntry = byAdapter ?? byKey;
-      if (
-        owningEntry !== undefined &&
-        owningEntry.state !== "in-note" &&
-        sectionRead.section.pending === null
-      ) {
-        throw new Error(
-          `Live block "${block.key}" has stored entry "${owningEntry.blockKey}" in state "${owningEntry.state}" instead of "in-note".`,
-        );
-      }
-    }
-    for (const entry of sectionEntries) {
-      if (
-        entry.state === "left-note" &&
-        entry.adapterKey !== null &&
-        liveAdapterKeys.has(entry.adapterKey)
-      ) {
-        throw new Error(
-          `Live adapterKey "${entry.adapterKey}" is attached to left-note entry "${entry.blockKey}".`,
-        );
-      }
-    }
 
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind === "envelope" && checkRun.exitCode === 0).toBe(true);

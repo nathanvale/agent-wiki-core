@@ -105,6 +105,33 @@ function actionLabel(action: PersonAction): string {
   return `${action.kind}:${action.key}`;
 }
 
+function casesForShape(
+  publication: PublicationProfile,
+  shape: SequenceShape,
+): readonly GeneratedSequenceCase[] {
+  const cases: GeneratedSequenceCase[] = [];
+  const actions = actionsForShape(shape);
+  for (const fault of faultsForShape(publication, shape)) {
+    const formats: readonly RowFormat[] =
+      fault !== "none" && shape.headerFields.length === 0
+        ? ["current", "69788c8"]
+        : ["current"];
+    for (const rowFormat of formats) {
+      for (const action of actions) {
+        cases.push({
+          id: `${publication}|${shape.id}|${fault}|${rowFormat}|${actionLabel(action)}`,
+          publication,
+          shape,
+          fault,
+          action,
+          rowFormat,
+        });
+      }
+    }
+  }
+  return cases;
+}
+
 export function generateBoundedSequenceCases(): readonly GeneratedSequenceCase[] {
   const profiles: readonly PublicationProfile[] = [
     "atomic-file",
@@ -113,26 +140,7 @@ export function generateBoundedSequenceCases(): readonly GeneratedSequenceCase[]
   const cases: GeneratedSequenceCase[] = [];
   for (const publication of profiles) {
     for (const shape of canonicalSequenceShapes) {
-      const faults = faultsForShape(publication, shape);
-      const actions = actionsForShape(shape);
-      for (const fault of faults) {
-        const formats: readonly RowFormat[] =
-          fault !== "none" && shape.headerFields.length === 0
-            ? ["current", "69788c8"]
-            : ["current"];
-        for (const rowFormat of formats) {
-          for (const action of actions) {
-            cases.push({
-              id: `${publication}|${shape.id}|${fault}|${rowFormat}|${actionLabel(action)}`,
-              publication,
-              shape,
-              fault,
-              action,
-              rowFormat,
-            });
-          }
-        }
-      }
+      cases.push(...casesForShape(publication, shape));
     }
   }
   return cases;
@@ -247,6 +255,98 @@ async function applyPersonAction(
   return { applied: true, handEditedLiveKey: retitledKey };
 }
 
+async function followRescueRepair(
+  harness: PendingClassificationHarness,
+  sequenceCase: GeneratedSequenceCase,
+  writePuts: readonly BlockReplacement[],
+  writeFields: Readonly<Record<string, string>>,
+  repair: string,
+  handEditedLiveKey: string | null,
+): Promise<void> {
+  if (!repair.includes("Rescue")) {
+    throw new Error(
+      `P4 violation in ${sequenceCase.id}: same command refused without Rescue (${repair}).`,
+    );
+  }
+  if (handEditedLiveKey === null) {
+    throw new Error(
+      `P3 violation in ${sequenceCase.id}: Rescue repair given with no hand-edited block on the note (${repair}).`,
+    );
+  }
+  harness.surface.deleteBlock(
+    pendingTestRecordId,
+    pendingTestSection,
+    handEditedLiveKey,
+  );
+  const { shape } = sequenceCase;
+  const afterRescue = await harness.write({
+    commandIdentity: "fixture-wiki.chapter.write",
+    operationId: "op-write-3",
+    puts: writePuts,
+    removeKeys: shape.removeKeys,
+    fields: writeFields,
+    headerFields: shape.headerFields,
+    putOrder: shape.putOrder,
+  });
+  if (
+    afterRescue.kind !== "committed" ||
+    (afterRescue.outcome.kind !== "written" &&
+      afterRescue.outcome.kind !== "unchanged")
+  ) {
+    throw new Error(
+      `P4 violation in ${sequenceCase.id}: follow-up after Rescue did not settle (${afterRescue.kind}).`,
+    );
+  }
+  if (afterRescue.outcome.kind === "written") {
+    harness.recordApprovedInputs(writePuts);
+  }
+  await harness.assertInvariants();
+}
+
+async function runSameCommandAndVerifyRepair(
+  harness: PendingClassificationHarness,
+  sequenceCase: GeneratedSequenceCase,
+  writePuts: readonly BlockReplacement[],
+  writeFields: Readonly<Record<string, string>>,
+  handEditedLiveKey: string | null,
+): Promise<void> {
+  const { shape, action } = sequenceCase;
+  const sameRun = await harness.write({
+    commandIdentity: "fixture-wiki.chapter.write",
+    operationId: "op-write-2",
+    puts: writePuts,
+    removeKeys: shape.removeKeys,
+    fields: writeFields,
+    headerFields: shape.headerFields,
+    putOrder: shape.putOrder,
+  });
+  if (sameRun.kind === "refused") {
+    expect(sameRun.fault.kind).toBe("pending-publication");
+    await followRescueRepair(
+      harness,
+      sequenceCase,
+      writePuts,
+      writeFields,
+      sameRun.fault.repair,
+      handEditedLiveKey,
+    );
+    return;
+  }
+  expect(
+    sameRun.outcome.kind === "written" || sameRun.outcome.kind === "unchanged",
+  ).toBe(true);
+  if (sameRun.outcome.kind === "written") {
+    harness.recordApprovedInputs(writePuts);
+  }
+  const overwrittenBySameRun =
+    sameRun.outcome.kind === "written" &&
+    (action.kind === "edit-text" || action.kind === "retitle") &&
+    shape.puts.some((put) => put.key === action.key);
+  await harness.assertInvariants({
+    expectHandEditReported: handEditedLiveKey !== null && !overwrittenBySameRun,
+  });
+}
+
 export async function runGeneratedSequenceCase(
   sequenceCase: GeneratedSequenceCase,
   today: string,
@@ -304,78 +404,17 @@ export async function runGeneratedSequenceCase(
   if (!personResult.applied) {
     return false;
   }
-  const hasHandEdit = personResult.handEditedLiveKey !== null;
-  await harness.assertInvariants({ expectHandEditReported: hasHandEdit });
-
-  const sameRun = await harness.write({
-    commandIdentity: "fixture-wiki.chapter.write",
-    operationId: "op-write-2",
-    puts: writePuts,
-    removeKeys: shape.removeKeys,
-    fields: writeFields,
-    headerFields: shape.headerFields,
-    putOrder: shape.putOrder,
+  await harness.assertInvariants({
+    expectHandEditReported: personResult.handEditedLiveKey !== null,
   });
-  if (sameRun.kind === "refused") {
-    expect(sameRun.fault.kind).toBe("pending-publication");
-    if (!sameRun.fault.repair.includes("Rescue")) {
-      throw new Error(
-        `P4 violation in ${sequenceCase.id}: same command refused without Rescue (${sameRun.fault.repair}).`,
-      );
-    }
-    if (personResult.handEditedLiveKey === null) {
-      throw new Error(
-        `P3 violation in ${sequenceCase.id}: Rescue repair given with no hand-edited block on the note (${sameRun.fault.repair}).`,
-      );
-    }
-    harness.surface.deleteBlock(
-      pendingTestRecordId,
-      pendingTestSection,
-      personResult.handEditedLiveKey,
-    );
-    const afterRescue = await harness.write({
-      commandIdentity: "fixture-wiki.chapter.write",
-      operationId: "op-write-3",
-      puts: writePuts,
-      removeKeys: shape.removeKeys,
-      fields: writeFields,
-      headerFields: shape.headerFields,
-      putOrder: shape.putOrder,
-    });
-    if (
-      afterRescue.kind !== "committed" ||
-      (afterRescue.outcome.kind !== "written" &&
-        afterRescue.outcome.kind !== "unchanged")
-    ) {
-      throw new Error(
-        `P4 violation in ${sequenceCase.id}: follow-up after Rescue did not settle (${afterRescue.kind}).`,
-      );
-    }
-    if (afterRescue.outcome.kind === "written") {
-      harness.recordApprovedInputs(writePuts);
-    }
-    await harness.assertInvariants();
-  } else {
-    expect(
-      sameRun.outcome.kind === "written" ||
-        sameRun.outcome.kind === "unchanged",
-    ).toBe(true);
-    if (sameRun.outcome.kind === "written") {
-      harness.recordApprovedInputs(writePuts);
-    }
-    const overwrittenBySameRun =
-      sameRun.outcome.kind === "written" &&
-      action.kind === "edit-text" &&
-      shape.puts.some((put) => put.key === action.key);
-    const retitledToOrphan =
-      sameRun.outcome.kind === "written" &&
-      action.kind === "retitle" &&
-      shape.puts.some((put) => put.key === action.key);
-    await harness.assertInvariants({
-      expectHandEditReported:
-        hasHandEdit && !overwrittenBySameRun && !retitledToOrphan,
-    });
-  }
+
+  await runSameCommandAndVerifyRepair(
+    harness,
+    sequenceCase,
+    writePuts,
+    writeFields,
+    personResult.handEditedLiveKey,
+  );
 
   const otherRun = await harness.write({
     commandIdentity: "fixture-wiki.other.write",

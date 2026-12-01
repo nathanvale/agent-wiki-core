@@ -60,18 +60,6 @@ export function pendingRepairFor(
   return `Run \`${route}\` again to settle the pending publication.`;
 }
 
-export function liveAdapterKeysFrom(
-  blocks: readonly ObservedBlock[],
-): ReadonlyMap<BlockKey, string | null> {
-  const adapterByKey = new Map<BlockKey, string | null>();
-  for (const block of blocks) {
-    if (!adapterByKey.has(block.key)) {
-      adapterByKey.set(block.key, block.adapterKey);
-    }
-  }
-  return adapterByKey;
-}
-
 export function provenanceFieldsFor(
   fields: Readonly<Record<BlockKey, string>>,
   key: BlockKey,
@@ -92,21 +80,34 @@ export function pendingBlockStateOf(block: ObservedBlock): PendingBlockState {
   };
 }
 
-export function pendingBlockStatesEqual(
+export function pendingBlockStatesPositivelyEqual(
   left: PendingBlockState | null,
   right: PendingBlockState | null,
 ): boolean {
   if (left === null && right === null) return true;
   if (left === null || right === null) return false;
-  const approvedMatches =
-    left.approved === null ||
-    right.approved === null ||
-    left.approved === right.approved;
+  if (left.approved === null || right.approved === null) return false;
   return (
     left.key === right.key &&
     left.seal === right.seal &&
     left.titleNote === right.titleNote &&
-    approvedMatches
+    left.approved === right.approved
+  );
+}
+
+export function pendingBlockStateConsistentWithRecorded(
+  live: PendingBlockState | null,
+  recorded: PendingBlockState | null,
+): boolean {
+  if (live === null && recorded === null) return true;
+  if (live === null || recorded === null) return false;
+  const approvedConsistent =
+    recorded.approved === null || live.approved === recorded.approved;
+  return (
+    live.key === recorded.key &&
+    live.seal === recorded.seal &&
+    live.titleNote === recorded.titleNote &&
+    approvedConsistent
   );
 }
 
@@ -337,11 +338,23 @@ function headerValueMatches(
   return expected.every((item, index) => actual[index] === item);
 }
 
+export function effectiveHeaderWrites(
+  writes: readonly HeaderFieldWrite[],
+): readonly HeaderFieldWrite[] {
+  const latestByName = new Map<string, HeaderValue>();
+  for (const write of writes) {
+    latestByName.set(write.name, write.value);
+  }
+  return [...latestByName.entries()]
+    .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([name, value]) => ({ name, value }));
+}
+
 export function headerMatchesTarget(
   actual: Readonly<Record<string, unknown>>,
   writes: readonly HeaderFieldWrite[],
 ): boolean {
-  for (const write of writes) {
+  for (const write of effectiveHeaderWrites(writes)) {
     const hasField =
       Object.hasOwn(actual, write.name) && actual[write.name] !== undefined;
     if (write.value === null) {

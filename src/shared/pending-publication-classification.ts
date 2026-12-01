@@ -5,51 +5,193 @@ import type {
   PendingPublication,
   SurfaceProfile,
 } from "../note-surface/rules.ts";
+import type { StoredBlockEntry } from "./item-store/blocks.ts";
 import {
   headerMatchesTarget,
+  pendingBlockStateConsistentWithRecorded,
   pendingBlockStateOf,
-  pendingBlockStatesEqual,
+  pendingBlockStatesPositivelyEqual,
 } from "./pending-publication-codec.ts";
 import type {
   PendingBlockState,
   PendingTargetBlock,
   PendingTargetPayload,
 } from "./pending-publication-codec.ts";
+import { matchLiveBlocksToEntries } from "./section-seals.ts";
 
-export type BlockSide = "both" | "base" | "target" | "hand";
+export type BlockSide =
+  | "both"
+  | "base"
+  | "unknown-base"
+  | "target"
+  | "hand"
+  | "missing-approved"
+  | "deleted-non-approved-put";
 
 export type PendingClassification = {
   readonly state: PendingPublication["state"];
   readonly sideByKey: ReadonlyMap<BlockKey, BlockSide>;
   readonly hasHandEdit: boolean;
+  readonly deletedNonApprovedPutKeys: ReadonlySet<BlockKey>;
+  readonly putAdapterKeys: ReadonlyMap<BlockKey, string | null>;
+};
+
+type LiveMatchIndex = {
+  readonly liveByKey: ReadonlyMap<BlockKey, ObservedBlock>;
+  readonly duplicates: ReadonlySet<BlockKey>;
+  readonly putAdapterKeys: ReadonlyMap<BlockKey, string | null>;
 };
 
 type SideTally = {
   readonly sideByKey: ReadonlyMap<BlockKey, BlockSide>;
+  readonly deletedNonApprovedPutKeys: ReadonlySet<BlockKey>;
   readonly hasBaseOnly: boolean;
+  readonly hasUnknownBase: boolean;
   readonly hasTargetOnly: boolean;
   readonly hasBlockChanges: boolean;
-  readonly hasHandEdit: boolean;
+  readonly hasLiveLeftOut: boolean;
   readonly hasChangedHandEdit: boolean;
   readonly hasMissingApproved: boolean;
+  readonly hasDeletedNonApprovedPut: boolean;
 };
 
-type LiveBlockIndex = {
-  readonly byKey: ReadonlyMap<BlockKey, PendingBlockState>;
-  readonly duplicates: ReadonlySet<BlockKey>;
+type BlockEvaluation = {
+  readonly side: BlockSide;
+  readonly changed: boolean;
+  readonly liveLeftOut: boolean;
+  readonly changedHandEdit: boolean;
 };
 
-function indexLiveBlocks(blocks: readonly ObservedBlock[]): LiveBlockIndex {
-  const byKey = new Map<BlockKey, PendingBlockState>();
+function findDuplicateKeys(
+  blocks: readonly ObservedBlock[],
+): ReadonlySet<BlockKey> {
+  const seen = new Set<BlockKey>();
   const duplicates = new Set<BlockKey>();
   for (const block of blocks) {
-    if (byKey.has(block.key)) {
+    if (seen.has(block.key)) {
       duplicates.add(block.key);
     } else {
-      byKey.set(block.key, pendingBlockStateOf(block));
+      seen.add(block.key);
     }
   }
-  return { byKey, duplicates };
+  return duplicates;
+}
+
+function claimLiveBlock(
+  key: BlockKey,
+  block: ObservedBlock | undefined,
+  liveByKey: Map<BlockKey, ObservedBlock>,
+  claimed: Set<ObservedBlock>,
+): boolean {
+  if (block === undefined || claimed.has(block)) return false;
+  claimed.add(block);
+  liveByKey.set(key, block);
+  return true;
+}
+
+function matchNewRetitledPuts(
+  noteBlocks: readonly ObservedBlock[],
+  baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
+  targetBlocks: readonly PendingTargetBlock[],
+  liveByKey: Map<BlockKey, ObservedBlock>,
+  claimed: Set<ObservedBlock>,
+): void {
+  const baseAdapterKeys = new Set<string>();
+  for (const base of baseByKey.values()) {
+    if (base.adapterKey !== null) baseAdapterKeys.add(base.adapterKey);
+  }
+  const unclaimedNewCallouts = noteBlocks.filter(
+    (block) =>
+      !claimed.has(block) &&
+      block.adapterKey !== null &&
+      !baseAdapterKeys.has(block.adapterKey) &&
+      block.appearance.kind === "callout",
+  );
+  for (const entry of targetBlocks) {
+    if (entry.kind !== "put" || liveByKey.has(entry.key)) continue;
+    if (baseByKey.has(entry.key)) continue;
+    const candidate = unclaimedNewCallouts.find(
+      (block) =>
+        !claimed.has(block) &&
+        block.appearance.kind === "callout" &&
+        block.appearance.callout === entry.appearance.kind,
+    );
+    claimLiveBlock(entry.key, candidate, liveByKey, claimed);
+  }
+}
+
+function indexLiveBlocksByAdapterAndKey(noteBlocks: readonly ObservedBlock[]): {
+  readonly byAdapterKey: ReadonlyMap<string, ObservedBlock>;
+  readonly byExactKey: ReadonlyMap<BlockKey, ObservedBlock>;
+} {
+  const byAdapterKey = new Map<string, ObservedBlock>();
+  const byExactKey = new Map<BlockKey, ObservedBlock>();
+  for (const block of noteBlocks) {
+    if (block.adapterKey !== null && !byAdapterKey.has(block.adapterKey)) {
+      byAdapterKey.set(block.adapterKey, block);
+    }
+    if (!byExactKey.has(block.key)) {
+      byExactKey.set(block.key, block);
+    }
+  }
+  return { byAdapterKey, byExactKey };
+}
+
+function collectPutAdapterKeys(
+  targetBlocks: readonly PendingTargetBlock[],
+  liveByKey: ReadonlyMap<BlockKey, ObservedBlock>,
+): ReadonlyMap<BlockKey, string | null> {
+  const putAdapterKeys = new Map<BlockKey, string | null>();
+  for (const entry of targetBlocks) {
+    if (entry.kind !== "put") continue;
+    putAdapterKeys.set(entry.key, liveByKey.get(entry.key)?.adapterKey ?? null);
+  }
+  return putAdapterKeys;
+}
+
+function matchLiveBlocksForPending(
+  noteBlocks: readonly ObservedBlock[],
+  storedEntries: readonly StoredBlockEntry[],
+  baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
+  targetBlocks: readonly PendingTargetBlock[],
+): LiveMatchIndex {
+  const duplicates = findDuplicateKeys(noteBlocks);
+  const liveByKey = new Map<BlockKey, ObservedBlock>();
+  const claimed = new Set<ObservedBlock>();
+
+  const matchedStored = matchLiveBlocksToEntries(noteBlocks, storedEntries);
+  const storedLiveByEntryKey = new Map<BlockKey, ObservedBlock>(
+    matchedStored.matched.map((pair) => [pair.entry.blockKey, pair.block]),
+  );
+  const { byAdapterKey, byExactKey } =
+    indexLiveBlocksByAdapterAndKey(noteBlocks);
+
+  const allPendingKeys = new Set<BlockKey>([
+    ...baseByKey.keys(),
+    ...targetBlocks.map((entry) => entry.key),
+  ]);
+  for (const key of allPendingKeys) {
+    if (
+      claimLiveBlock(key, storedLiveByEntryKey.get(key), liveByKey, claimed)
+    ) {
+      continue;
+    }
+    const baseAdapter = baseByKey.get(key)?.adapterKey ?? null;
+    if (
+      baseAdapter !== null &&
+      claimLiveBlock(key, byAdapterKey.get(baseAdapter), liveByKey, claimed)
+    ) {
+      continue;
+    }
+    claimLiveBlock(key, byExactKey.get(key), liveByKey, claimed);
+  }
+
+  matchNewRetitledPuts(noteBlocks, baseByKey, targetBlocks, liveByKey, claimed);
+  return {
+    liveByKey,
+    duplicates,
+    putAdapterKeys: collectPutAdapterKeys(targetBlocks, liveByKey),
+  };
 }
 
 function targetBlockStateOf(
@@ -68,151 +210,272 @@ function targetBlockStateOf(
   };
 }
 
-function sideForBlock(
+function evalBlock(
+  side: BlockSide,
+  changed: boolean,
+  liveLeftOut = false,
+  changedHandEdit = false,
+): BlockEvaluation {
+  return { side, changed, liveLeftOut, changedHandEdit };
+}
+
+function evaluateLeftOutBlock(
+  liveState: PendingBlockState | null,
+  baseState: PendingBlockState,
   isDuplicate: boolean,
-  liveState: PendingBlockState | null,
+): BlockEvaluation {
+  if (liveState === null) return evalBlock("target", true);
+  if (!isDuplicate && pendingBlockStatesPositivelyEqual(liveState, baseState)) {
+    return evalBlock("base", true, true);
+  }
+  if (
+    !isDuplicate &&
+    pendingBlockStateConsistentWithRecorded(liveState, baseState)
+  ) {
+    return evalBlock("unknown-base", true, true);
+  }
+  return evalBlock("hand", true, true, true);
+}
+
+function evaluateAbsentPutBlock(
+  targetEntry: Extract<PendingTargetBlock, { readonly kind: "put" }>,
   baseState: PendingBlockState | null,
-  targetState: PendingBlockState | null,
-): BlockSide {
-  if (isDuplicate) return "hand";
-  const matchesBase = pendingBlockStatesEqual(liveState, baseState);
-  const matchesTarget = pendingBlockStatesEqual(liveState, targetState);
-  if (matchesBase && matchesTarget) return "both";
-  if (matchesBase) return "base";
-  if (matchesTarget) return "target";
-  return "hand";
+  stepState: string | null,
+  publicationProfile: SurfaceProfile["publication"],
+): BlockEvaluation {
+  if (targetEntry.appearance.kind === "approved") {
+    return evalBlock("missing-approved", true);
+  }
+  if (
+    baseState === null &&
+    (stepState === null || publicationProfile === "recoverable-steps")
+  ) {
+    return evalBlock("base", true);
+  }
+  return evalBlock("deleted-non-approved-put", true);
 }
 
-function isMissingApprovedTarget(
-  targetEntry: PendingTargetBlock | undefined,
-  liveState: PendingBlockState | null,
-): boolean {
-  return (
-    targetEntry !== undefined &&
-    targetEntry.kind === "put" &&
-    targetEntry.appearance.kind === "approved" &&
-    liveState === null
-  );
+function evaluatePresentPutBlock(
+  liveState: PendingBlockState,
+  baseState: PendingBlockState | null,
+  targetState: PendingBlockState,
+  isDuplicate: boolean,
+): BlockEvaluation {
+  if (isDuplicate) return evalBlock("hand", true, false, true);
+  if (pendingBlockStatesPositivelyEqual(liveState, targetState)) {
+    return evalBlock("target", true);
+  }
+  if (pendingBlockStatesPositivelyEqual(liveState, baseState)) {
+    return evalBlock("base", true);
+  }
+  if (pendingBlockStateConsistentWithRecorded(liveState, baseState)) {
+    return evalBlock("unknown-base", true);
+  }
+  return evalBlock("hand", true, false, true);
 }
 
-type BlockEvaluation = {
-  readonly side: BlockSide;
-  readonly changed: boolean;
-  readonly missingApproved: boolean;
-  readonly handEdit: boolean;
-};
-
-function evaluateBlockKey(
+function evaluatePendingBlock(
   key: BlockKey,
-  live: LiveBlockIndex,
+  liveIndex: LiveMatchIndex,
   baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
   targetByKey: ReadonlyMap<BlockKey, PendingTargetBlock>,
+  stepState: string | null,
+  publicationProfile: SurfaceProfile["publication"],
 ): BlockEvaluation {
   const baseState = baseByKey.get(key) ?? null;
   const targetEntry = targetByKey.get(key);
   const targetState = targetBlockStateOf(targetEntry);
-  const liveState = live.byKey.get(key) ?? null;
-  const changed = !pendingBlockStatesEqual(baseState, targetState);
-  const missingApproved = isMissingApprovedTarget(targetEntry, liveState);
-  const side = sideForBlock(
-    live.duplicates.has(key),
+  const liveBlock = liveIndex.liveByKey.get(key);
+  const liveState =
+    liveBlock === undefined ? null : pendingBlockStateOf(liveBlock);
+  const isDuplicate =
+    liveIndex.duplicates.has(key) ||
+    (liveBlock !== undefined && liveIndex.duplicates.has(liveBlock.key));
+
+  if (targetEntry === undefined) {
+    return baseState === null
+      ? evalBlock("both", false)
+      : evaluateLeftOutBlock(liveState, baseState, isDuplicate);
+  }
+  if (targetEntry.kind === "keep") {
+    return evalBlock("both", false);
+  }
+  if (
+    targetState === null ||
+    pendingBlockStatesPositivelyEqual(baseState, targetState)
+  ) {
+    return evalBlock("both", false);
+  }
+  if (liveState === null) {
+    return evaluateAbsentPutBlock(
+      targetEntry,
+      baseState,
+      stepState,
+      publicationProfile,
+    );
+  }
+  return evaluatePresentPutBlock(
     liveState,
     baseState,
     targetState,
+    isDuplicate,
   );
-  return {
-    side,
-    changed,
-    missingApproved,
-    handEdit: side === "hand" && !missingApproved,
-  };
 }
 
-function tallyBlockSides(
-  live: LiveBlockIndex,
+function tallyPendingSides(
+  liveIndex: LiveMatchIndex,
   baseByKey: ReadonlyMap<BlockKey, PendingBlockState>,
   targetByKey: ReadonlyMap<BlockKey, PendingTargetBlock>,
+  stepState: string | null,
+  publicationProfile: SurfaceProfile["publication"],
 ): SideTally {
   const allKeys = new Set<BlockKey>([
-    ...live.byKey.keys(),
     ...baseByKey.keys(),
     ...targetByKey.keys(),
   ]);
   const sideByKey = new Map<BlockKey, BlockSide>();
+  const deletedNonApprovedPutKeys = new Set<BlockKey>();
   let hasBaseOnly = false;
+  let hasUnknownBase = false;
   let hasTargetOnly = false;
   let hasBlockChanges = false;
-  let hasHandEdit = false;
+  let hasLiveLeftOut = false;
   let hasChangedHandEdit = false;
   let hasMissingApproved = false;
+  let hasDeletedNonApprovedPut = false;
 
   for (const key of allKeys) {
-    const result = evaluateBlockKey(key, live, baseByKey, targetByKey);
+    const result = evaluatePendingBlock(
+      key,
+      liveIndex,
+      baseByKey,
+      targetByKey,
+      stepState,
+      publicationProfile,
+    );
     sideByKey.set(key, result.side);
     hasBaseOnly ||= result.side === "base";
+    hasUnknownBase ||= result.side === "unknown-base";
     hasTargetOnly ||= result.side === "target";
     hasBlockChanges ||= result.changed;
-    hasMissingApproved ||= result.missingApproved;
-    hasHandEdit ||= result.handEdit;
-    hasChangedHandEdit ||= result.handEdit && result.changed;
+    hasLiveLeftOut ||= result.liveLeftOut;
+    hasChangedHandEdit ||= result.changedHandEdit;
+    hasMissingApproved ||= result.side === "missing-approved";
+    if (result.side === "deleted-non-approved-put") {
+      hasDeletedNonApprovedPut = true;
+      deletedNonApprovedPutKeys.add(key);
+    }
   }
   return {
     sideByKey,
+    deletedNonApprovedPutKeys,
     hasBaseOnly,
+    hasUnknownBase,
     hasTargetOnly,
     hasBlockChanges,
-    hasHandEdit,
+    hasLiveLeftOut,
     hasChangedHandEdit,
     hasMissingApproved,
+    hasDeletedNonApprovedPut,
   };
+}
+
+function hasNeverStartedProof(
+  tally: SideTally,
+  stepState: string | null,
+): boolean {
+  if (stepState !== null) return false;
+  return (
+    !tally.hasTargetOnly &&
+    !tally.hasUnknownBase &&
+    !tally.hasChangedHandEdit &&
+    !tally.hasMissingApproved &&
+    !tally.hasDeletedNonApprovedPut
+  );
+}
+
+function hasLandedProof(
+  tally: SideTally,
+  note: NoteRead,
+  targetPayload: PendingTargetPayload,
+  stepState: string | null,
+  publicationProfile: SurfaceProfile["publication"],
+): boolean {
+  if (
+    tally.hasBaseOnly ||
+    tally.hasUnknownBase ||
+    tally.hasLiveLeftOut ||
+    tally.hasMissingApproved
+  ) {
+    return false;
+  }
+  const hasTargetEvidence =
+    tally.hasTargetOnly ||
+    tally.hasDeletedNonApprovedPut ||
+    (!tally.hasBlockChanges && stepState !== null);
+  if (!hasTargetEvidence) return false;
+  if (publicationProfile === "recoverable-steps") {
+    return headerMatchesTarget(
+      note.context.headerFields,
+      targetPayload.headerFields,
+    );
+  }
+  return true;
 }
 
 export function classifyPendingState(
   note: NoteRead,
+  storedEntries: readonly StoredBlockEntry[],
   baseBlocks: readonly PendingBlockState[],
   targetPayload: PendingTargetPayload,
   stepState: string | null,
   publicationProfile: SurfaceProfile["publication"],
 ): PendingClassification {
-  const live = indexLiveBlocks(note.blocks);
   const baseByKey = new Map<BlockKey, PendingBlockState>(
     baseBlocks.map((block) => [block.key, block]),
   );
   const targetByKey = new Map<BlockKey, PendingTargetBlock>(
     targetPayload.blocks.map((block) => [block.key, block]),
   );
-  const tally = tallyBlockSides(live, baseByKey, targetByKey);
-  const hasStepProgress = stepState !== null;
+  const liveIndex = matchLiveBlocksForPending(
+    note.blocks,
+    storedEntries,
+    baseByKey,
+    targetPayload.blocks,
+  );
+  const tally = tallyPendingSides(
+    liveIndex,
+    baseByKey,
+    targetByKey,
+    stepState,
+    publicationProfile,
+  );
 
-  if (tally.hasMissingApproved || (tally.hasBaseOnly && tally.hasTargetOnly)) {
+  if (hasNeverStartedProof(tally, stepState)) {
     return {
-      state: "part-written",
+      state: "never-started",
       sideByKey: tally.sideByKey,
-      hasHandEdit: tally.hasHandEdit,
+      hasHandEdit: false,
+      deletedNonApprovedPutKeys: tally.deletedNonApprovedPutKeys,
+      putAdapterKeys: liveIndex.putAdapterKeys,
     };
   }
-  if (!tally.hasTargetOnly) {
-    const ambiguousChangedHandEdit =
-      tally.hasChangedHandEdit &&
-      (!tally.hasBaseOnly ||
-        publicationProfile === "recoverable-steps" ||
-        hasStepProgress);
-    const revertedAfterStep = hasStepProgress && tally.hasBlockChanges;
+  if (
+    hasLandedProof(tally, note, targetPayload, stepState, publicationProfile)
+  ) {
     return {
-      state:
-        ambiguousChangedHandEdit || revertedAfterStep
-          ? "part-written"
-          : "never-started",
+      state: "landed",
       sideByKey: tally.sideByKey,
-      hasHandEdit: tally.hasHandEdit,
+      hasHandEdit: tally.hasChangedHandEdit,
+      deletedNonApprovedPutKeys: tally.deletedNonApprovedPutKeys,
+      putAdapterKeys: liveIndex.putAdapterKeys,
     };
   }
-  const headerOk =
-    publicationProfile !== "recoverable-steps" ||
-    headerMatchesTarget(note.context.headerFields, targetPayload.headerFields);
   return {
-    state: headerOk ? "landed" : "part-written",
+    state: "part-written",
     sideByKey: tally.sideByKey,
-    hasHandEdit: tally.hasHandEdit,
+    hasHandEdit: tally.hasChangedHandEdit,
+    deletedNonApprovedPutKeys: tally.deletedNonApprovedPutKeys,
+    putAdapterKeys: liveIndex.putAdapterKeys,
   };
 }

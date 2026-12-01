@@ -3,7 +3,6 @@ import type {
   BlockEntry,
   BlockKey,
   NoteRead,
-  ObservedBlock,
   PendingPublication,
   SurfaceProfile,
 } from "../note-surface/rules.ts";
@@ -16,14 +15,12 @@ import type {
 import { classifyPendingState } from "./pending-publication-classification.ts";
 import type { PendingClassification } from "./pending-publication-classification.ts";
 import {
-  liveAdapterKeysFrom,
   parseBaseBlocks,
   parseTargetPayload,
   pendingRepairFor,
   reconstructPendingCommitInputs,
 } from "./pending-publication-codec.ts";
 import type {
-  PendingBlockState,
   PendingTargetBlock,
   PendingTargetPayload,
 } from "./pending-publication-codec.ts";
@@ -147,6 +144,13 @@ function effectiveEntryForKey(
   if (!useTarget) {
     return { entry: existing ?? null, claimedAdapterKey: null };
   }
+  if (context.classification.deletedNonApprovedPutKeys.has(key)) {
+    const entry =
+      existing !== undefined && existing.plainText !== null
+        ? { ...existing, state: "left-note" as const, adapterKey: null }
+        : null;
+    return { entry, claimedAdapterKey: null };
+  }
   const putEntry = context.putByKey.get(key);
   if (putEntry !== undefined) {
     const next = applyPutToEffective(
@@ -168,65 +172,11 @@ function effectiveEntryForKey(
   return { entry: existing ?? null, claimedAdapterKey: null };
 }
 
-function pickResolvedAdapterKey(
-  candidates: readonly (string | null)[],
-  claimed: ReadonlySet<string>,
-): string | null {
-  for (const candidate of candidates) {
-    if (candidate !== null && !claimed.has(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
-}
-
-function resolvePutAdapterKeys(
-  noteBlocks: readonly ObservedBlock[],
-  storedEntries: readonly StoredBlockEntry[],
-  baseBlocks: readonly PendingBlockState[],
-  targetBlocks: readonly PendingTargetBlock[],
-): ReadonlyMap<BlockKey, string | null> {
-  const matched = matchLiveBlocksToEntries(noteBlocks, storedEntries);
-  const matchedByEntryKey = new Map<BlockKey, string | null>(
-    matched.matched.map((pair) => [pair.entry.blockKey, pair.block.adapterKey]),
-  );
-  const liveAdapterByKey = liveAdapterKeysFrom(noteBlocks);
-  const liveAdapterKeys = new Set<string>();
-  for (const block of noteBlocks) {
-    if (block.adapterKey !== null) {
-      liveAdapterKeys.add(block.adapterKey);
-    }
-  }
-  const baseAdapterByKey = new Map<BlockKey, string | null>(
-    baseBlocks.map((block) => [block.key, block.adapterKey]),
-  );
-  const resolved = new Map<BlockKey, string | null>();
-  const claimed = new Set<string>();
-  for (const entry of targetBlocks) {
-    if (entry.kind !== "put") continue;
-    const fromBase = baseAdapterByKey.get(entry.key) ?? null;
-    const liveBase =
-      fromBase !== null && liveAdapterKeys.has(fromBase) ? fromBase : null;
-    const chosen = pickResolvedAdapterKey(
-      [
-        matchedByEntryKey.get(entry.key) ?? null,
-        liveAdapterByKey.get(entry.key) ?? null,
-        liveBase,
-      ],
-      claimed,
-    );
-    if (chosen !== null) claimed.add(chosen);
-    resolved.set(entry.key, chosen);
-  }
-  return resolved;
-}
-
 function buildEffectiveEntries(
   storedEntries: readonly StoredBlockEntry[],
   pending: StoredPendingPublication,
   targetPayload: PendingTargetPayload,
   classification: PendingClassification,
-  putAdapterKeys: ReadonlyMap<BlockKey, string | null>,
   resolvePendingLeftNoteKeys: (
     entries: readonly StoredBlockEntry[],
   ) => readonly BlockKey[],
@@ -240,7 +190,7 @@ function buildEffectiveEntries(
     pending,
     putByKey,
     leftNoteKeys: new Set(resolvePendingLeftNoteKeys(storedEntries)),
-    putAdapterKeys,
+    putAdapterKeys: classification.putAdapterKeys,
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     classification,
   };
@@ -263,7 +213,7 @@ function buildEffectiveEntries(
 function buildLandedCommitInput(
   pending: StoredPendingPublication,
   targetPayload: PendingTargetPayload,
-  putAdapterKeys: ReadonlyMap<BlockKey, string | null>,
+  classification: PendingClassification,
   resolveLeftNoteKeys: (
     storedEntries: readonly StoredBlockEntry[],
   ) => readonly BlockKey[],
@@ -271,11 +221,12 @@ function buildLandedCommitInput(
   const puts: BlockEntryWrite[] = [];
   for (const entry of targetPayload.blocks) {
     if (entry.kind !== "put") continue;
+    if (classification.deletedNonApprovedPutKeys.has(entry.key)) continue;
     puts.push({
       blockKey: entry.key,
       seal: entry.seal,
       fields: entry.fields,
-      adapterKey: putAdapterKeys.get(entry.key) ?? null,
+      adapterKey: classification.putAdapterKeys.get(entry.key) ?? null,
       plainText: entry.plainText,
     });
   }
@@ -286,7 +237,12 @@ function buildLandedCommitInput(
     route: routeFromCommandIdentity(pending.commandIdentity),
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     puts,
-    resolveLeftNoteKeys,
+    resolveLeftNoteKeys: (storedEntries) => [
+      ...new Set([
+        ...resolveLeftNoteKeys(storedEntries),
+        ...classification.deletedNonApprovedPutKeys,
+      ]),
+    ],
   };
 }
 
@@ -314,6 +270,7 @@ export function settleSectionRead(
   const targetPayload = parseTargetPayload(pending.targetBlocksJson);
   const classification = classifyPendingState(
     note,
+    storedEntries,
     baseBlocks,
     targetPayload,
     pending.stepState,
@@ -328,18 +285,11 @@ export function settleSectionRead(
   ): readonly BlockKey[] =>
     resolveSectionCommit(commitInputs.baseBlocks, commitInputs.edit, entries)
       .leftNoteEntryKeys;
-  const putAdapterKeys = resolvePutAdapterKeys(
-    note.blocks,
-    storedEntries,
-    baseBlocks,
-    targetPayload.blocks,
-  );
   const effectiveEntries = buildEffectiveEntries(
     storedEntries,
     pending,
     targetPayload,
     classification,
-    putAdapterKeys,
     resolvePendingLeftNoteKeys,
   );
   const matched = matchLiveBlocksToEntries(note.blocks, effectiveEntries);
@@ -364,7 +314,7 @@ export function settleSectionRead(
         ? buildLandedCommitInput(
             pending,
             targetPayload,
-            putAdapterKeys,
+            classification,
             resolvePendingLeftNoteKeys,
           )
         : null,

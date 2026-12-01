@@ -55,15 +55,12 @@ export function resolveOptionalItemStore(
   requirePresent: boolean,
 ): OptionalItemStoreOutcome {
   const folders = wikiStateFolders(cli, environment, wikiRoot);
-  if (!folders.resolved) {
-    return { kind: "refused", message: folders.message };
-  }
+  if (!folders.resolved) return { kind: "refused", message: folders.message };
   const selected = selectItemStore(wikiRoot, folders.itemStore);
   if (!selected.ok) {
-    if (!requirePresent && selected.reason === "missing") {
-      return { kind: "none" };
-    }
-    return { kind: "refused", message: selected.message };
+    return !requirePresent && selected.reason === "missing"
+      ? { kind: "none" }
+      : { kind: "refused", message: selected.message };
   }
   return { kind: "store", selection: selected.selection };
 }
@@ -114,10 +111,6 @@ type PendingPublicationRow = {
   readonly step_state: string | null;
 };
 
-function blockEntryStateFrom(value: string): StoredBlockEntryState {
-  return value === "left-note" ? "left-note" : "in-note";
-}
-
 function blockEntryFromRow(row: BlockEntryRow): StoredBlockEntry {
   return {
     recordId: row.record_id,
@@ -129,7 +122,7 @@ function blockEntryFromRow(row: BlockEntryRow): StoredBlockEntry {
     writtenAt: row.written_at,
     route: row.route,
     operationId: row.operation_id,
-    state: blockEntryStateFrom(row.state),
+    state: row.state === "left-note" ? "left-note" : "in-note",
     adapterKey: row.adapter_key,
     plainText: row.plain_text,
   };
@@ -193,25 +186,29 @@ function sectionBlockEntriesIn(
     .map(blockEntryFromRow);
 }
 
+function readPendingRowIn(
+  database: Database,
+  recordId: string,
+  section: string,
+): StoredPendingPublication | null {
+  if (!hasTable(database, "pending_publications")) return null;
+  const row = database
+    .query<PendingPublicationRow, [string, string]>(
+      "SELECT * FROM pending_publications WHERE record_id = ? AND section = ?",
+    )
+    .get(recordId, section);
+  return row === null ? null : pendingFromRow(row);
+}
+
 export function readSectionStoreState(
   selection: ItemStoreSelection,
   recordId: string,
   section: string,
 ): StoreOutcome<SectionStoreState> {
-  return readingStore(selection, (database) => {
-    const entries = sectionBlockEntriesIn(database, recordId, section);
-    const pendingRow = hasTable(database, "pending_publications")
-      ? database
-          .query<PendingPublicationRow, [string, string]>(
-            "SELECT * FROM pending_publications WHERE record_id = ? AND section = ?",
-          )
-          .get(recordId, section)
-      : null;
-    return {
-      entries,
-      pending: pendingRow === null ? null : pendingFromRow(pendingRow),
-    };
-  });
+  return readingStore(selection, (database) => ({
+    entries: sectionBlockEntriesIn(database, recordId, section),
+    pending: readPendingRowIn(database, recordId, section),
+  }));
 }
 
 export function checkpointPendingPublication(
@@ -258,16 +255,42 @@ function sameEntryContent(
 export type SettleAndRecordInput = {
   readonly recordId: string;
   readonly section: string;
+  readonly expectedPending: StoredPendingPublication | null;
   readonly settleLanded?: CommitBlockEntriesInput;
   readonly dropPending?: boolean;
   readonly resumeOperationId?: string;
   readonly nextPending?: StoredPendingPublication;
 };
 
+export type SettleAndRecordOutcome =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly kind: "pending-publication";
+      readonly currentPending: StoredPendingPublication | null;
+    };
+
+export function storedPendingPublicationsEqual(
+  left: StoredPendingPublication | null,
+  right: StoredPendingPublication | null,
+): boolean {
+  if (left === null && right === null) return true;
+  if (left === null || right === null) return false;
+  return (
+    left.recordId === right.recordId &&
+    left.section === right.section &&
+    left.intentKey === right.intentKey &&
+    left.commandIdentity === right.commandIdentity &&
+    left.operationId === right.operationId &&
+    left.baseBlocksJson === right.baseBlocksJson &&
+    left.targetBlocksJson === right.targetBlocksJson &&
+    left.stepState === right.stepState
+  );
+}
+
 function clearEarlierAdapterKeys(
   database: Database,
-  recordId: string,
-  section: string,
+  input: CommitBlockEntriesInput,
   blockKey: string,
   beforeVersion: number,
 ): void {
@@ -275,13 +298,12 @@ function clearEarlierAdapterKeys(
     .query(
       "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND version < ? AND adapter_key IS NOT NULL",
     )
-    .run(recordId, section, blockKey, beforeVersion);
+    .run(input.recordId, input.section, blockKey, beforeVersion);
 }
 
 function clearAdapterKeyFromOtherRows(
   database: Database,
-  recordId: string,
-  section: string,
+  input: CommitBlockEntriesInput,
   adapterKey: string,
   blockKey: string,
   version: number,
@@ -290,25 +312,24 @@ function clearAdapterKeyFromOtherRows(
     .query(
       "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND NOT (block_key = ? AND version = ?)",
     )
-    .run(recordId, section, adapterKey, blockKey, version);
+    .run(input.recordId, input.section, adapterKey, blockKey, version);
 }
 
 function leaveNoteForBlock(
   database: Database,
-  recordId: string,
-  section: string,
+  input: CommitBlockEntriesInput,
   blockKey: string,
 ): void {
   database
     .query(
       "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
     )
-    .run(recordId, section, blockKey);
+    .run(input.recordId, input.section, blockKey);
   database
     .query(
       "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NOT NULL",
     )
-    .run(recordId, section, blockKey);
+    .run(input.recordId, input.section, blockKey);
 }
 
 function commitPutEntry(
@@ -326,21 +347,14 @@ function commitPutEntry(
     if (put.adapterKey !== null) {
       clearAdapterKeyFromOtherRows(
         database,
-        input.recordId,
-        input.section,
+        input,
         put.adapterKey,
         put.blockKey,
         latest.version,
       );
     }
     if (latest.adapter_key !== put.adapterKey) {
-      clearEarlierAdapterKeys(
-        database,
-        input.recordId,
-        input.section,
-        put.blockKey,
-        latest.version,
-      );
+      clearEarlierAdapterKeys(database, input, put.blockKey, latest.version);
       database
         .query(
           "UPDATE block_entries SET adapter_key = ? WHERE record_id = ? AND section = ? AND block_key = ? AND version = ?",
@@ -359,8 +373,7 @@ function commitPutEntry(
   if (put.adapterKey !== null) {
     clearAdapterKeyFromOtherRows(
       database,
-      input.recordId,
-      input.section,
+      input,
       put.adapterKey,
       put.blockKey,
       nextVersion,
@@ -372,13 +385,7 @@ function commitPutEntry(
         "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
       )
       .run(input.recordId, input.section, put.blockKey);
-    clearEarlierAdapterKeys(
-      database,
-      input.recordId,
-      input.section,
-      put.blockKey,
-      nextVersion,
-    );
+    clearEarlierAdapterKeys(database, input, put.blockKey, nextVersion);
   }
   database
     .query(
@@ -409,27 +416,45 @@ function applyBlockEntryPuts(
     input.section,
   );
   for (const blockKey of input.resolveLeftNoteKeys(storedEntries)) {
-    leaveNoteForBlock(database, input.recordId, input.section, blockKey);
+    leaveNoteForBlock(database, input, blockKey);
   }
   for (const put of input.puts) {
     commitPutEntry(database, input, put);
   }
 }
 
+function deletePendingRowIn(
+  database: Database,
+  recordId: string,
+  section: string,
+): void {
+  database
+    .query(
+      "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",
+    )
+    .run(recordId, section);
+}
+
 export function settleAndRecordPendingPublication(
   selection: ItemStoreSelection,
   input: SettleAndRecordInput,
-): void {
-  writingStore(selection, (database) => {
+): SettleAndRecordOutcome {
+  return writingStore(selection, (database): SettleAndRecordOutcome => {
+    const currentPending = readPendingRowIn(
+      database,
+      input.recordId,
+      input.section,
+    );
+    if (
+      !storedPendingPublicationsEqual(currentPending, input.expectedPending)
+    ) {
+      return { ok: false, kind: "pending-publication", currentPending };
+    }
     if (input.settleLanded !== undefined) {
       applyBlockEntryPuts(database, input.settleLanded);
     }
     if (input.settleLanded !== undefined || input.dropPending === true) {
-      database
-        .query(
-          "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",
-        )
-        .run(input.recordId, input.section);
+      deletePendingRowIn(database, input.recordId, input.section);
     }
     if (input.resumeOperationId !== undefined) {
       database
@@ -455,18 +480,16 @@ export function settleAndRecordPendingPublication(
           row.stepState,
         );
     }
+    return { ok: true };
   });
 }
+
 export function commitBlockEntries(
   selection: ItemStoreSelection,
   input: CommitBlockEntriesInput,
 ): void {
   writingStore(selection, (database) => {
     applyBlockEntryPuts(database, input);
-    database
-      .query(
-        "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",
-      )
-      .run(input.recordId, input.section);
+    deletePendingRowIn(database, input.recordId, input.section);
   });
 }

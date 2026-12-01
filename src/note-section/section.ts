@@ -9,7 +9,10 @@ import type {
 } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
-import { provenanceFieldsFor } from "../shared/pending-publication-codec.ts";
+import {
+  effectiveHeaderWrites,
+  provenanceFieldsFor,
+} from "../shared/pending-publication-codec.ts";
 import { settleSectionRead } from "../shared/pending-publication.ts";
 import {
   resolveSectionCommit,
@@ -36,7 +39,11 @@ import type {
   SurfaceFault,
 } from "../note-surface/rules.ts";
 import { resolveSectionStore, sectionContextOf } from "./access.ts";
-import { planPendingSettlement, recordCommitStart } from "./pending.ts";
+import {
+  planPendingSettlement,
+  preflightPendingRow,
+  recordCommitStart,
+} from "./pending.ts";
 import type { PendingCommitPlan } from "./pending.ts";
 
 const maxSingleLineBytes = 65_536;
@@ -47,24 +54,6 @@ function compareCodeUnits(left: string, right: string): number {
   return 0;
 }
 
-function canonicalEditEntry(entry: SectionEditEntry): Record<string, unknown> {
-  if (entry.kind === "keep") {
-    return {
-      kind: "keep",
-      key: entry.block.key,
-      plain: entry.block.plain,
-      adapterKey: entry.block.adapterKey,
-      appearance: entry.block.appearance,
-    };
-  }
-  return {
-    kind: "put",
-    key: entry.block.key,
-    plain: entry.block.plain,
-    appearance: entry.block.appearance,
-  };
-}
-
 export function intentKeyFor(
   commandIdentity: string,
   recordId: RecordId,
@@ -73,6 +62,25 @@ export function intentKeyFor(
   fields: Readonly<Record<BlockKey, string>>,
   headerFields: readonly HeaderFieldWrite[],
 ): string {
+  const puts: {
+    readonly key: BlockKey;
+    readonly plain: string;
+    readonly appearance: Extract<
+      SectionEditEntry,
+      { readonly kind: "put" }
+    >["block"]["appearance"];
+  }[] = [];
+  for (const entry of edit) {
+    if (entry.kind !== "put") continue;
+    puts.push({
+      key: entry.block.key,
+      plain: normalizePlainBlock(entry.block.plain),
+      appearance: entry.block.appearance,
+    });
+  }
+  const sortedPuts = puts.toSorted((left, right) =>
+    compareCodeUnits(left.key, right.key),
+  );
   const sortedFields = Object.entries(fields)
     .toSorted(([left], [right]) => compareCodeUnits(left, right))
     .map(([key, value]) => [key, value]);
@@ -80,12 +88,9 @@ export function intentKeyFor(
     commandIdentity,
     recordId,
     section,
-    edit: edit.map(canonicalEditEntry),
+    puts: sortedPuts,
     fields: sortedFields,
-    headerFields: headerFields.map((field) => ({
-      name: field.name,
-      value: field.value,
-    })),
+    headerFields: effectiveHeaderWrites(headerFields),
   });
   return `v1:sha256:${digest}`;
 }
@@ -262,7 +267,7 @@ async function runSectionCommit(
     pendingPlan.kind === "settle-landed" && pendingPlan.sameIntentKey;
   const needsWrite =
     !alreadyLandedSameIntent && (prepared.changed || entriesChanged);
-  const resumeStepState = recordCommitStart(
+  const startOutcome = recordCommitStart(
     selection,
     write,
     intentKey,
@@ -271,6 +276,10 @@ async function runSectionCommit(
     pendingPlan,
     needsWrite,
   );
+  if (!startOutcome.ok) {
+    return { kind: "unconfirmed", repair: startOutcome.fault.repair };
+  }
+  const resumeStepState = startOutcome.resumeStepState;
   if (alreadyLandedSameIntent) {
     return { kind: "unchanged", after: write.base.note };
   }
@@ -394,8 +403,17 @@ export function publishSection(
     publication: {
       intentKey,
       prepared,
-      preflight: (signal?: AbortSignal) =>
-        access.surface.preflight(prepared, signal),
+      preflight: async (signal?: AbortSignal) => {
+        const pendingFault = preflightPendingRow(
+          resolved.selection,
+          write,
+          pendingPlan.plan.expectedPending,
+        );
+        if (pendingFault !== null) {
+          return { kind: "refused" as const, fault: pendingFault };
+        }
+        return access.surface.preflight(prepared, signal);
+      },
       commit: (run: SectionPublishRunInput) =>
         runSectionCommit(
           access,

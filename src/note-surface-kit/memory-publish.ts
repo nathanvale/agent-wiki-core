@@ -172,7 +172,13 @@ function firstUnwrittenBlockIndex(
       return index;
     }
   }
-  return completedBlocks;
+  if (
+    completedBlocks >= targetBlocks.length &&
+    currentBlocks.length !== targetBlocks.length
+  ) {
+    return Math.max(0, targetBlocks.length - 1);
+  }
+  return Math.min(completedBlocks, targetBlocks.length);
 }
 
 export async function publishAtomic(
