@@ -83,7 +83,9 @@ export type CommitBlockEntriesInput = {
   readonly route: string;
   readonly writtenAt: string;
   readonly puts: readonly BlockEntryWrite[];
-  readonly retainedKeys: readonly string[];
+  readonly resolveLeftNoteKeys: (
+    storedEntries: readonly StoredBlockEntry[],
+  ) => readonly string[];
 };
 
 type BlockEntryRow = {
@@ -177,20 +179,27 @@ export function readAllSectionStoreState(
   }));
 }
 
+function sectionBlockEntriesIn(
+  database: Database,
+  recordId: string,
+  section: string,
+): StoredBlockEntry[] {
+  if (!hasTable(database, "block_entries")) return [];
+  return database
+    .query<BlockEntryRow, [string, string]>(
+      "SELECT * FROM block_entries WHERE record_id = ? AND section = ? ORDER BY block_key, version",
+    )
+    .all(recordId, section)
+    .map(blockEntryFromRow);
+}
+
 export function readSectionStoreState(
   selection: ItemStoreSelection,
   recordId: string,
   section: string,
 ): StoreOutcome<SectionStoreState> {
   return readingStore(selection, (database) => {
-    const entries = hasTable(database, "block_entries")
-      ? database
-          .query<BlockEntryRow, [string, string]>(
-            "SELECT * FROM block_entries WHERE record_id = ? AND section = ? ORDER BY block_key, version",
-          )
-          .all(recordId, section)
-          .map(blockEntryFromRow)
-      : [];
+    const entries = sectionBlockEntriesIn(database, recordId, section);
     const pendingRow = hasTable(database, "pending_publications")
       ? database
           .query<PendingPublicationRow, [string, string]>(
@@ -255,51 +264,127 @@ export type SettleAndRecordInput = {
   readonly nextPending?: StoredPendingPublication;
 };
 
-function applyBlockEntryPuts(
+function clearEarlierAdapterKeys(
+  database: Database,
+  recordId: string,
+  section: string,
+  blockKey: string,
+  beforeVersion: number,
+): void {
+  database
+    .query(
+      "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND version < ? AND adapter_key IS NOT NULL",
+    )
+    .run(recordId, section, blockKey, beforeVersion);
+}
+
+function clearAdapterKeyFromOtherRows(
+  database: Database,
+  recordId: string,
+  section: string,
+  adapterKey: string,
+  blockKey: string,
+  version: number,
+): void {
+  database
+    .query(
+      "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND NOT (block_key = ? AND version = ?)",
+    )
+    .run(recordId, section, adapterKey, blockKey, version);
+}
+
+function leaveNoteForBlock(
+  database: Database,
+  recordId: string,
+  section: string,
+  blockKey: string,
+): void {
+  database
+    .query(
+      "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+    )
+    .run(recordId, section, blockKey);
+  database
+    .query(
+      "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NOT NULL",
+    )
+    .run(recordId, section, blockKey);
+}
+
+function commitPutEntry(
   database: Database,
   input: CommitBlockEntriesInput,
+  put: BlockEntryWrite,
 ): void {
-  const deleteTextless = database.query(
-    "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+  const latest = latestEntryForBlock(
+    database,
+    input.recordId,
+    input.section,
+    put.blockKey,
   );
-  const deleteReplacedAdapterKeyTextless = database.query(
-    "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NULL",
-  );
-  const detachReplacedAdapterKeyWithText = database.query(
-    "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND block_key != ? AND plain_text IS NOT NULL",
-  );
-  const insertEntry = database.query(
-    "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
-  );
-  for (const put of input.puts) {
+  if (latest !== null && sameEntryContent(latest, put)) {
     if (put.adapterKey !== null) {
-      deleteReplacedAdapterKeyTextless.run(
+      clearAdapterKeyFromOtherRows(
+        database,
         input.recordId,
         input.section,
         put.adapterKey,
         put.blockKey,
-      );
-      detachReplacedAdapterKeyWithText.run(
-        input.recordId,
-        input.section,
-        put.adapterKey,
-        put.blockKey,
+        latest.version,
       );
     }
-    const latest = latestEntryForBlock(
+    if (latest.adapter_key !== put.adapterKey) {
+      clearEarlierAdapterKeys(
+        database,
+        input.recordId,
+        input.section,
+        put.blockKey,
+        latest.version,
+      );
+      database
+        .query(
+          "UPDATE block_entries SET adapter_key = ? WHERE record_id = ? AND section = ? AND block_key = ? AND version = ?",
+        )
+        .run(
+          put.adapterKey,
+          input.recordId,
+          input.section,
+          put.blockKey,
+          latest.version,
+        );
+    }
+    return;
+  }
+  const nextVersion = latest === null ? 1 : latest.version + 1;
+  if (put.adapterKey !== null) {
+    clearAdapterKeyFromOtherRows(
+      database,
+      input.recordId,
+      input.section,
+      put.adapterKey,
+      put.blockKey,
+      nextVersion,
+    );
+  }
+  if (latest !== null) {
+    database
+      .query(
+        "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+      )
+      .run(input.recordId, input.section, put.blockKey);
+    clearEarlierAdapterKeys(
       database,
       input.recordId,
       input.section,
       put.blockKey,
+      nextVersion,
     );
-    if (latest !== null && sameEntryContent(latest, put)) {
-      continue;
-    }
-    const nextVersion = latest === null ? 1 : latest.version + 1;
-    if (latest !== null) {
-      deleteTextless.run(input.recordId, input.section, put.blockKey);
-    }
-    insertEntry.run(
+  }
+  database
+    .query(
+      "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in-note', ?, ?)",
+    )
+    .run(
       input.recordId,
       input.section,
       put.blockKey,
@@ -312,30 +397,22 @@ function applyBlockEntryPuts(
       put.adapterKey,
       put.plainText,
     );
-  }
-  reconcileOmittedBlockEntries(database, input);
 }
 
-function reconcileOmittedBlockEntries(
+function applyBlockEntryPuts(
   database: Database,
   input: CommitBlockEntriesInput,
 ): void {
-  const retained = new Set(input.retainedKeys);
-  const existingKeys = database
-    .query<{ readonly block_key: string }, [string, string]>(
-      "SELECT DISTINCT block_key FROM block_entries WHERE record_id = ? AND section = ?",
-    )
-    .all(input.recordId, input.section);
-  const deleteTextless = database.query(
-    "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+  const storedEntries = sectionBlockEntriesIn(
+    database,
+    input.recordId,
+    input.section,
   );
-  const markLeftNote = database.query(
-    "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND state = 'in-note' AND plain_text IS NOT NULL",
-  );
-  for (const row of existingKeys) {
-    if (retained.has(row.block_key)) continue;
-    deleteTextless.run(input.recordId, input.section, row.block_key);
-    markLeftNote.run(input.recordId, input.section, row.block_key);
+  for (const blockKey of input.resolveLeftNoteKeys(storedEntries)) {
+    leaveNoteForBlock(database, input.recordId, input.section, blockKey);
+  }
+  for (const put of input.puts) {
+    commitPutEntry(database, input, put);
   }
 }
 
@@ -380,7 +457,6 @@ export function settleAndRecordPendingPublication(
     }
   });
 }
-
 export function commitBlockEntries(
   selection: ItemStoreSelection,
   input: CommitBlockEntriesInput,

@@ -155,6 +155,7 @@ export function recordCommitStart(
           write.fields,
           write.headerFields,
           writtenAt,
+          write.base.note.blocks,
         ),
         stepState: null,
       }

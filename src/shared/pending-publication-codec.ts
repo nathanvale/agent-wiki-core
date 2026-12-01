@@ -1,4 +1,5 @@
 import {
+  nativeBlockHandle,
   normalizePlainBlock,
   titleNoteForAppearance,
 } from "../note-surface/rules.ts";
@@ -7,6 +8,7 @@ import type {
   BlockKey,
   HeaderFieldWrite,
   HeaderValue,
+  NativeBlockHandle,
   ObservedBlock,
   SectionEditEntry,
 } from "../note-surface/rules.ts";
@@ -17,6 +19,7 @@ export type PendingBlockState = {
   readonly seal: string | null;
   readonly titleNote: string | null;
   readonly approved: boolean;
+  readonly adapterKey: string | null;
 };
 
 export type PendingTargetBlock =
@@ -26,6 +29,8 @@ export type PendingTargetBlock =
       readonly seal: string | null;
       readonly titleNote: string | null;
       readonly approved: boolean;
+      readonly adapterKey: string | null;
+      readonly baseIndex: number | null;
     }
   | {
       readonly kind: "put";
@@ -42,6 +47,29 @@ export type PendingTargetPayload = {
   readonly headerFields: readonly HeaderFieldWrite[];
   readonly writtenAt: string | null;
 };
+
+export function pendingRepairFor(
+  commandIdentity: string,
+  hasHandEdit: boolean,
+): string {
+  const route = routeFromCommandIdentity(commandIdentity);
+  if (hasHandEdit) {
+    return `Rescue the hand-edited block, then run \`${route}\` again to finish the pending publication.`;
+  }
+  return `Run \`${route}\` again to settle the pending publication.`;
+}
+
+export function liveAdapterKeysFrom(
+  blocks: readonly ObservedBlock[],
+): ReadonlyMap<BlockKey, string | null> {
+  const adapterByKey = new Map<BlockKey, string | null>();
+  for (const block of blocks) {
+    if (!adapterByKey.has(block.key)) {
+      adapterByKey.set(block.key, block.adapterKey);
+    }
+  }
+  return adapterByKey;
+}
 
 export function routeFromCommandIdentity(commandIdentity: string): string {
   const parts = commandIdentity.split(".");
@@ -64,6 +92,7 @@ export function pendingBlockStateOf(block: ObservedBlock): PendingBlockState {
     approved:
       block.appearance.kind === "callout" &&
       block.appearance.callout === "approved",
+    adapterKey: block.adapterKey,
   };
 }
 
@@ -90,12 +119,17 @@ export function targetBlocksJsonFor(
   fields: Readonly<Record<BlockKey, string>>,
   headerFields: readonly HeaderFieldWrite[],
   writtenAt: string,
+  baseBlocks?: readonly ObservedBlock[],
 ): string {
+  const baseIndexByHandle = new Map<NativeBlockHandle, number>(
+    (baseBlocks ?? []).map((block, index) => [block.handle, index] as const),
+  );
   const blocks: PendingTargetBlock[] = edit.map((entry) => {
     if (entry.kind === "keep") {
       return {
         kind: "keep",
         ...pendingBlockStateOf(entry.block),
+        baseIndex: baseIndexByHandle.get(entry.block.handle) ?? null,
       };
     }
     const normalizedPlain = normalizePlainBlock(entry.block.plain);
@@ -128,6 +162,16 @@ function asObjectMap(value: unknown): Map<string, unknown> | null {
   return new Map<string, unknown>(Object.entries(value));
 }
 
+function parseAdapterKey(raw: unknown): string | null {
+  return typeof raw === "string" ? raw : null;
+}
+
+function parseBaseIndex(raw: unknown): number | null {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0
+    ? raw
+    : null;
+}
+
 function parsePendingBlockState(raw: unknown): PendingBlockState | null {
   const map = asObjectMap(raw);
   if (map === null) return null;
@@ -137,7 +181,13 @@ function parsePendingBlockState(raw: unknown): PendingBlockState | null {
   if (typeof key !== "string") return null;
   if (seal !== null && typeof seal !== "string") return null;
   if (titleNote !== null && typeof titleNote !== "string") return null;
-  return { key, seal, titleNote, approved: map.get("approved") === true };
+  return {
+    key,
+    seal,
+    titleNote,
+    approved: map.get("approved") === true,
+    adapterKey: parseAdapterKey(map.get("adapterKey")),
+  };
 }
 
 function parseAppearance(raw: unknown): BlockAppearance {
@@ -175,6 +225,8 @@ function parseTargetBlock(raw: unknown): PendingTargetBlock | null {
       seal: typeof seal === "string" ? seal : null,
       titleNote: parsedTitleNote,
       approved: map.get("approved") === true,
+      adapterKey: parseAdapterKey(map.get("adapterKey")),
+      baseIndex: parseBaseIndex(map.get("baseIndex")),
     };
   }
   if (kind === "put" && typeof seal === "string") {
@@ -297,4 +349,86 @@ export function headerMatchesTarget(
     }
   }
   return true;
+}
+
+function pickBaseBlockForKeep(
+  entry: Extract<PendingTargetBlock, { readonly kind: "keep" }>,
+  reconstructedBase: readonly ObservedBlock[],
+  usedBaseIndices: Set<number>,
+): ObservedBlock {
+  if (
+    entry.baseIndex !== null &&
+    entry.baseIndex < reconstructedBase.length &&
+    !usedBaseIndices.has(entry.baseIndex)
+  ) {
+    const indexed = reconstructedBase[entry.baseIndex];
+    if (indexed !== undefined) {
+      usedBaseIndices.add(entry.baseIndex);
+      return indexed;
+    }
+  }
+  if (entry.adapterKey !== null) {
+    const byAdapter = reconstructedBase.findIndex(
+      (block, index) =>
+        !usedBaseIndices.has(index) && block.adapterKey === entry.adapterKey,
+    );
+    if (byAdapter >= 0) {
+      const matched = reconstructedBase[byAdapter];
+      if (matched !== undefined) {
+        usedBaseIndices.add(byAdapter);
+        return matched;
+      }
+    }
+  }
+  const byKey = reconstructedBase.findIndex(
+    (block, index) => !usedBaseIndices.has(index) && block.key === entry.key,
+  );
+  if (byKey >= 0) {
+    const matched = reconstructedBase[byKey];
+    if (matched !== undefined) {
+      usedBaseIndices.add(byKey);
+      return matched;
+    }
+  }
+  return {
+    key: entry.key,
+    plain: null,
+    appearance: { kind: "plain" },
+    handle: nativeBlockHandle(),
+    adapterKey: entry.adapterKey,
+  };
+}
+
+export function reconstructPendingCommitInputs(
+  baseBlocks: readonly PendingBlockState[],
+  targetBlocks: readonly PendingTargetBlock[],
+): {
+  readonly baseBlocks: readonly ObservedBlock[];
+  readonly edit: readonly SectionEditEntry[];
+} {
+  const reconstructedBase: ObservedBlock[] = baseBlocks.map((block) => ({
+    key: block.key,
+    plain: null,
+    appearance: { kind: "plain" },
+    handle: nativeBlockHandle(),
+    adapterKey: block.adapterKey,
+  }));
+  const usedBaseIndices = new Set<number>();
+  const edit: SectionEditEntry[] = targetBlocks.map((entry) => {
+    if (entry.kind === "put") {
+      return {
+        kind: "put",
+        block: {
+          key: entry.key,
+          plain: entry.plainText ?? "",
+          appearance: entry.appearance,
+        },
+      };
+    }
+    return {
+      kind: "keep",
+      block: pickBaseBlockForKeep(entry, reconstructedBase, usedBaseIndices),
+    };
+  });
+  return { baseBlocks: reconstructedBase, edit };
 }

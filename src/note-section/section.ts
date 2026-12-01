@@ -14,7 +14,10 @@ import {
   routeFromCommandIdentity,
 } from "../shared/pending-publication-codec.ts";
 import { settleSectionRead } from "../shared/pending-publication.ts";
-import { sealForPlainBlock } from "../shared/section-seals.ts";
+import {
+  resolveSectionCommit,
+  sealForPlainBlock,
+} from "../shared/section-seals.ts";
 import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockKey,
@@ -307,7 +310,9 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt,
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
-    retainedKeys: write.edit.map((entry) => entry.block.key),
+    resolveLeftNoteKeys: (storedEntries) =>
+      resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
+        .leftNoteEntryKeys,
   });
   if (publishOutcome.kind === "unchanged" && entriesChanged) {
     return { kind: "written", after: publishOutcome.after };
