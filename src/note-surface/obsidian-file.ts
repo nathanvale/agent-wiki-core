@@ -1,4 +1,11 @@
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 export const obsidianWriteFaultPoints = [
@@ -57,11 +64,29 @@ export function removeLeftoverTempFile(filePath: string): TempCleanupResult {
   }
 }
 
-export function readFileBytesOptional(filePath: string): Buffer | null {
+export type ReadFileBytesResult =
+  | { readonly kind: "ok"; readonly bytes: Buffer }
+  | { readonly kind: "missing" }
+  | { readonly kind: "error"; readonly detail: string };
+
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const code: unknown = Object.hasOwn(error, "code")
+    ? Reflect.get(error, "code")
+    : undefined;
+  return typeof code === "string" ? code : null;
+}
+
+export function readFileBytesOptional(filePath: string): ReadFileBytesResult {
   try {
-    return readFileSync(filePath);
-  } catch {
-    return null;
+    return { kind: "ok", bytes: readFileSync(filePath) };
+  } catch (error) {
+    if (errorCodeOf(error) === "ENOENT") {
+      return { kind: "missing" };
+    }
+    const detail =
+      error instanceof Error ? error.message : "Could not read note file.";
+    return { kind: "error", detail };
   }
 }
 
@@ -84,13 +109,16 @@ export async function writeNoteFileAtomic(
   }
 
   const currentBeforeTemp = readFileBytesOptional(filePath);
-  if (currentBeforeTemp !== null && currentBeforeTemp.equals(nextBytes)) {
+  if (
+    currentBeforeTemp.kind === "ok" &&
+    currentBeforeTemp.bytes.equals(nextBytes)
+  ) {
     return { kind: "written" };
   }
 
   const tempPath = obsidianTempPathFor(filePath);
   try {
-    writeFileSync(tempPath, nextBytes);
+    writeFileSync(tempPath, nextBytes, { mode: 0o600 });
   } catch (error) {
     return fileSystemUnconfirmed("Writing temporary note file", error);
   }
@@ -107,16 +135,23 @@ export async function writeNoteFileAtomic(
   }
 
   const currentBeforeRename = readFileBytesOptional(filePath);
-  if (currentBeforeRename === null || !currentBeforeRename.equals(baseBytes)) {
+  if (
+    currentBeforeRename.kind !== "ok" ||
+    !currentBeforeRename.bytes.equals(baseBytes)
+  ) {
     tryRemoveTempFile(tempPath);
     return {
       kind: "unconfirmed",
       repair:
-        "The note changed on disk before rename; re-read the section and retry without overwriting external edits.",
+        currentBeforeRename.kind === "error"
+          ? `Reading note file before rename failed (${currentBeforeRename.detail}); check file permissions and retry publish.`
+          : "The note changed on disk before rename; re-read the section and retry without overwriting external edits.",
     };
   }
 
   try {
+    const targetMode = statSync(filePath).mode & 0o777;
+    chmodSync(tempPath, targetMode);
     renameSync(tempPath, filePath);
   } catch (error) {
     tryRemoveTempFile(tempPath);

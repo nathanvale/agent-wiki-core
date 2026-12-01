@@ -306,7 +306,7 @@ describe("P1: atomic write preserves target note permissions and uses 0600 for t
       const peopleDir = join(wiki, "wiki/people");
       chmodSync(noteFullPath, mode);
 
-      let observedTempMode: number | null = null;
+      const observedTempModes: number[] = [];
       const surface = createObsidianNoteSurface(
         { wikiRoot: wiki, families: ["person"] },
         {
@@ -315,8 +315,9 @@ describe("P1: atomic write preserves target note permissions and uses 0600 for t
               name.endsWith(".tmp"),
             );
             if (tempName !== undefined) {
-              observedTempMode =
-                statSync(join(peopleDir, tempName)).mode & 0o777;
+              observedTempModes.push(
+                statSync(join(peopleDir, tempName)).mode & 0o777,
+              );
             }
           },
         },
@@ -342,7 +343,7 @@ describe("P1: atomic write preserves target note permissions and uses 0600 for t
         `preserve-mode-${mode.toString(8)}`,
       );
       expect(published.kind).toBe("written");
-      expect(observedTempMode).toBe(0o600);
+      expect(observedTempModes).toEqual([0o600]);
       expect(statSync(noteFullPath).mode & 0o777).toBe(mode);
     });
   }
@@ -361,13 +362,8 @@ describe("P2: readFileBytesOptional distinguishes ENOENT from other read errors"
     chmodSync(noteFullPath, 0o000);
     try {
       const result = readFileBytesOptional(noteFullPath);
-      expect(result).toMatchObject({ kind: "error" });
-      if (
-        result !== null &&
-        typeof result === "object" &&
-        "kind" in result &&
-        result.kind === "error"
-      ) {
+      expect(result.kind).toBe("error");
+      if (result.kind === "error") {
         expect(result.detail.length).toBeGreaterThan(0);
       }
     } finally {

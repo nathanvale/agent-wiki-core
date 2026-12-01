@@ -117,12 +117,21 @@ export function createObsidianNoteSurface(
       return { kind: "refused", fault: resolved.fault };
     }
     const fileBytes = readFileBytesOptional(resolved.filePath);
-    if (fileBytes === null) {
+    if (fileBytes.kind === "missing") {
+      return {
+        kind: "refused",
+        fault: {
+          kind: "missing-record",
+          repair: `File a record with record_id "${recordId}" before reading "${section}".`,
+        },
+      };
+    }
+    if (fileBytes.kind === "error") {
       return {
         kind: "refused",
         fault: {
           kind: "unavailable",
-          repair: `Ensure "${resolved.relativePath}" is readable on disk.`,
+          repair: `Ensure "${resolved.relativePath}" is readable on disk (${fileBytes.detail}).`,
         },
       };
     }
@@ -133,7 +142,7 @@ export function createObsidianNoteSurface(
         section,
         resolved.relativePath,
         resolved.filePath,
-        fileBytes,
+        fileBytes.bytes,
         revisionMap,
         handleMap,
       ),
@@ -195,6 +204,16 @@ export function createObsidianNoteSurface(
           },
         };
       }
+      if (input.headerFields.length > 0) {
+        return {
+          kind: "refused",
+          fault: {
+            kind: "unsupported-content",
+            repair:
+              "Omit headerFields: the Obsidian surface does not write header fields yet.",
+          },
+        };
+      }
       const planned = validateAndPlanEdit(
         input,
         revisionInfo.existingBlocks,
@@ -241,13 +260,19 @@ export function createObsidianNoteSurface(
           };
         }
         const currentBytes = readFileBytesOptional(plan.filePath);
-        if (currentBytes === null) {
+        if (currentBytes.kind === "missing") {
           return {
             kind: "missing",
             repair: `Record "${plan.recordId}" is no longer present on disk.`,
           };
         }
-        return currentBytes.equals(plan.baseBytes)
+        if (currentBytes.kind === "error") {
+          return {
+            kind: "unavailable",
+            repair: `Could not read "${plan.recordId}" on disk (${currentBytes.detail}); check file permissions and retry.`,
+          };
+        }
+        return currentBytes.bytes.equals(plan.baseBytes)
           ? { kind: "ok" }
           : { kind: "conflict" };
       });

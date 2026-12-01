@@ -61,12 +61,22 @@ export function bodyOf(note: { readonly text: string }): string {
   return note.text.replace(headerPattern, "");
 }
 
+const backtickFenceOpenPattern = /^ {0,3}(`{3,})[^`]*$/;
+const tildeFenceOpenPattern = /^ {0,3}(~{3,})/;
+const fenceClosePattern = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
 export function nextFence(fence: string | null, line: string): string | null {
-  const match = /^(```|~~~)/.exec(line);
-  if (match === null) return fence;
-  const marker = match[1] ?? "";
-  if (fence === null) return marker;
-  return fence === marker ? null : fence;
+  if (fence === null) {
+    const backtickMatch = backtickFenceOpenPattern.exec(line);
+    if (backtickMatch !== null) return backtickMatch[1] ?? null;
+    const tildeMatch = tildeFenceOpenPattern.exec(line);
+    if (tildeMatch !== null) return tildeMatch[1] ?? null;
+    return null;
+  }
+  const closeMatch = fenceClosePattern.exec(line);
+  if (closeMatch === null) return fence;
+  const run = closeMatch[1] ?? "";
+  return run[0] === fence[0] && run.length >= fence.length ? null : fence;
 }
 
 const namedHtmlEntities: Readonly<Record<string, string>> = {

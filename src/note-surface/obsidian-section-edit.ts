@@ -273,35 +273,74 @@ function appendNewSection(
   return `${trimmed}${layout.eol}${layout.eol}## ${sectionHeading}${layout.eol}${layout.eol}${renderedBlocks}${layout.eol}`;
 }
 
+function findTrailingNonBlockEnd(
+  rawLines: readonly RawLine[],
+  start: number,
+  limit: number,
+): number {
+  let end = limit;
+  while (end > start && (rawLines[end - 1]?.text.trim() ?? "") === "") {
+    end -= 1;
+  }
+  return end;
+}
+
+function trailingLimitForBlock(
+  existingBlocks: readonly BlockSpan[],
+  blockIndex: number,
+  matchingSections: readonly MarkdownSectionSpan[],
+  lineCount: number,
+): number {
+  const existing = existingBlocks[blockIndex];
+  if (existing === undefined) return lineCount;
+  const containingSection = matchingSections.find(
+    (section) =>
+      existing.startLine >= section.bodyStartLine &&
+      existing.startLine < section.bodyEndLine,
+  );
+  const sectionEnd = containingSection?.bodyEndLine ?? lineCount;
+  const nextBlock = existingBlocks[blockIndex + 1];
+  return nextBlock === undefined
+    ? sectionEnd
+    : Math.min(nextBlock.startLine, sectionEnd);
+}
+
 function emitReplacedBlock(
   output: RawLine[],
   rawLines: readonly RawLine[],
   existing: BlockSpan,
+  trailingEnd: number,
   replacement: readonly RawLine[],
   beforeBlocks: readonly (readonly RawLine[])[],
   afterBlocks: readonly (readonly RawLine[])[],
   eol: string,
-): void {
+): number {
   for (const block of beforeBlocks) {
     output.push(...block, { text: "", eol });
   }
   output.push(...replacement);
-  if (afterBlocks.length > 0) {
-    ensureTrailingEol(output, eol);
-    for (const block of afterBlocks) {
-      output.push({ text: "", eol }, ...block);
-    }
-    const nextLine = rawLines[existing.endLine];
-    if (nextLine !== undefined && nextLine.text.trim() !== "") {
-      output.push({ text: "", eol });
-    }
+  if (afterBlocks.length === 0) {
+    return existing.endLine;
   }
+  if (trailingEnd > existing.endLine) {
+    output.push(...rawLines.slice(existing.endLine, trailingEnd));
+  }
+  ensureTrailingEol(output, eol);
+  for (const block of afterBlocks) {
+    output.push({ text: "", eol }, ...block);
+  }
+  const nextLine = rawLines[trailingEnd];
+  if (nextLine !== undefined && nextLine.text.trim() !== "") {
+    output.push({ text: "", eol });
+  }
+  return trailingEnd;
 }
 
 function advanceBlockInOrder(
   output: RawLine[],
   rawLines: readonly RawLine[],
   existing: BlockSpan,
+  trailingLimit: number,
   plan: PartitionedPlan,
   eol: string,
 ): number {
@@ -309,16 +348,21 @@ function advanceBlockInOrder(
   if (replacement === undefined) {
     return skipRemovedBlock(output, rawLines, existing);
   }
-  emitReplacedBlock(
+  const trailingEnd = findTrailingNonBlockEnd(
+    rawLines,
+    existing.endLine,
+    trailingLimit,
+  );
+  return emitReplacedBlock(
     output,
     rawLines,
     existing,
+    trailingEnd,
     replacement,
     plan.insertBeforeByStart.get(existing.startLine) ?? [],
     plan.insertAfterByStart.get(existing.startLine) ?? [],
     eol,
   );
-  return existing.endLine;
 }
 
 function partitionReorderedPlan(
@@ -369,8 +413,22 @@ function applyPartitionedPlan(
   const firstSection = matchingSections[0];
   if (firstSection === undefined) return layout.rawText;
 
-  const existingByStart = new Map<number, BlockSpan>(
-    existingBlocks.map((block) => [block.startLine, block]),
+  const existingByStart = new Map<
+    number,
+    { readonly block: BlockSpan; readonly trailingLimit: number }
+  >(
+    existingBlocks.map((block, blockIndex) => [
+      block.startLine,
+      {
+        block,
+        trailingLimit: trailingLimitForBlock(
+          existingBlocks,
+          blockIndex,
+          matchingSections,
+          rawLines.length,
+        ),
+      },
+    ]),
   );
   const output: RawLine[] = [];
   let index = 0;
@@ -383,7 +441,14 @@ function applyPartitionedPlan(
     }
     const existing = existingByStart.get(index);
     if (existing !== undefined) {
-      index = advanceBlockInOrder(output, rawLines, existing, plan, eol);
+      index = advanceBlockInOrder(
+        output,
+        rawLines,
+        existing.block,
+        existing.trailingLimit,
+        plan,
+        eol,
+      );
       continue;
     }
     const line = rawLines[index];
