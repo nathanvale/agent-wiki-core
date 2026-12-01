@@ -91,12 +91,11 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
         },
         faultPoints: obsidianWriteFaultPoints,
         armFaultPoint(faultPoint) {
-          if (
-            faultPoint === "before-temp-file" ||
-            faultPoint === "after-temp-file" ||
-            faultPoint === "after-rename"
-          ) {
-            armedFault = faultPoint;
+          const matched = obsidianWriteFaultPoints.find(
+            (candidate) => candidate === faultPoint,
+          );
+          if (matched !== undefined) {
+            armedFault = matched;
           }
         },
       };
@@ -594,10 +593,19 @@ describe("spec Z check 9: chapter, draft, volume, generated and command titles r
     expect(rawNote).toContain(
       "> [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am\n>\n> - **Next:** Coffee on Sunday ([2027-03](#^c-2027-03)).\n\n> [!info] Standing facts · written 30 Nov 2026\n>\n> - Prefers oat flat white.",
     );
-    expect(rawNote).toContain("\n\n^c-2027-03\n\n> [!success]- 2027-02");
-    expect(rawNote).toContain("\n\n^c-2027-02\n\n> [!success]- 2027-01");
-    expect(rawNote).toContain("\n\n^c-2027-01\n\n> [!success]- 2026");
-    expect(rawNote).toContain("\n\n^v-2026\n");
+    for (const item of cases) {
+      if (item.expectedBlockId !== null) {
+        expect(rawNote).toContain(`\n\n${item.expectedBlockId}\n`);
+      }
+    }
+    const blockIdLines = rawNote
+      .split("\n")
+      .filter((line) => /^\^[cv]-/.test(line));
+    expect(blockIdLines).toEqual(
+      cases.flatMap((item) =>
+        item.expectedBlockId === null ? [] : [item.expectedBlockId],
+      ),
+    );
 
     const reread = await surface.read("person_ada_example", "Relationship");
     expect(reread.kind).toBe("read");

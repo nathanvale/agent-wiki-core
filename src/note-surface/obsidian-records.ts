@@ -101,6 +101,13 @@ export function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
   };
 }
 
+export function ambiguousRecordFault(recordId: RecordId): SurfaceFault {
+  return {
+    kind: "ambiguous-record",
+    repair: `Remove the duplicate record_id "${recordId}" so only one filed note carries it.`,
+  };
+}
+
 export function listEntriesForMount(
   mount: SurfaceMount,
 ): readonly RecordListEntry[] {
@@ -121,10 +128,7 @@ export function listEntriesForMount(
       entries.push({
         kind: "refused",
         recordId,
-        fault: {
-          kind: "ambiguous-record",
-          repair: `Remove the duplicate record_id "${recordId}" so only one filed note carries it.`,
-        },
+        fault: ambiguousRecordFault(recordId),
       });
       continue;
     }

@@ -11,6 +11,7 @@ import type {
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
 import {
+  ambiguousRecordFault,
   buildObsidianNoteRead,
   listEntriesForMount,
   loadFiledRecords,
@@ -112,10 +113,7 @@ export function createObsidianNoteSurface(
     if (anyMatches.length > 1) {
       return {
         kind: "refused",
-        fault: {
-          kind: "ambiguous-record",
-          repair: `Remove the duplicate record_id "${recordId}" so only one filed note carries it.`,
-        },
+        fault: ambiguousRecordFault(recordId),
       };
     }
     const enabledMatches = loaded.enabled.get(recordId) ?? [];
