@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sectionAccessFor, wikiCoreFor } from "agent-wiki-core/commands";
 import type { WikiCoreOptions } from "agent-wiki-core/commands";
+import type { Check } from "agent-wiki-core/family";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import {
   intentKeyFor,
@@ -185,6 +186,11 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
       baseCommands[5].commandIdentity,
     ];
     expect(baseCommandIdentities).toHaveLength(6);
+  });
+
+  test("Check on ./family accepts seal and surface", () => {
+    const checks: readonly Check[] = ["seal", "surface"];
+    expect(checks).toEqual(["seal", "surface"]);
   });
 
   test("a caller outside the core module makes each branded value through its issuer with no type assertion", () => {
