@@ -7,17 +7,13 @@ import {
   test,
 } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
-import { fixtureWiki } from "./fixtures/consumer.ts";
-import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
-import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import { setupObsidianFixtureWiki } from "./support/obsidian-note-surface.ts";
 import {
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
 
-const noteRelativePath = "wiki/people/ada-example.md";
 const fixedWrittenDay = "2026-11-30";
 
 beforeEach(() => {
@@ -28,30 +24,9 @@ afterEach(() => {
   setSystemTime();
 });
 
-function setupObsidianWiki(sectionBody: string) {
-  const stateHome = newStateHome();
-  const wiki = ingestionWiki({
-    notes: {
-      [noteRelativePath]: noteWithSection(
-        "person_ada_example",
-        "Fixture blocks",
-        sectionBody,
-      ),
-    },
-  });
-  const noteFullPath = join(wiki, noteRelativePath);
-  const cli = fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    noteSurface: obsidianNoteSurface,
-    commandOwnedSections: ["Fixture blocks"],
-  });
-  return { stateHome, wiki, noteFullPath, cli };
-}
-
 describe("spec Z check 3: seal check on real Obsidian note files", () => {
   test("reports seal-broken for a one-character edit to a written callout and for a retyped chapter moment title", async () => {
-    const { wiki, noteFullPath, cli } = setupObsidianWiki("");
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki("");
 
     await putFixtureBlock(cli, wiki, {
       key: "Standing facts",
@@ -100,7 +75,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
   });
 
   test("reports seal-missing for a deleted callout and for the old key of a callout retyped before its first middle dot", async () => {
-    const { wiki, noteFullPath, cli } = setupObsidianWiki("");
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki("");
 
     await putFixtureBlock(cli, wiki, {
       key: "Standing facts",
@@ -157,7 +132,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
   });
 
   test("reports nothing for a change of line endings alone or for an edit to a hand-kept block", async () => {
-    const { wiki, noteFullPath, cli } = setupObsidianWiki(
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki(
       "### Hand-kept note\n\nOriginal hand-kept line.",
     );
 
@@ -198,7 +173,7 @@ describe("spec Z check 3: seal check on real Obsidian note files", () => {
   });
 
   test("preserves a spaces-only body line without breaking its seal after write and refuses non-date writtenOn at prepare", async () => {
-    const { wiki, cli } = setupObsidianWiki("");
+    const { wiki, cli } = setupObsidianFixtureWiki("");
 
     await putFixtureBlock(cli, wiki, {
       key: "Standing facts",

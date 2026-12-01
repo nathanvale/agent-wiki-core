@@ -1,52 +1,20 @@
 import { afterEach, describe, expect, test, setSystemTime } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { obsidianNoteSurface, readSection } from "agent-wiki-core/notes";
-import { commitBlockEntries } from "../src/shared/item-store/blocks.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
-  ingestionWiki,
-  newStateHome,
-  storeSelectionIn,
-} from "./support/ingestion-wiki.ts";
-import {
-  noteWithSection,
   publishEdit,
+  setupObsidianFixtureWiki,
 } from "./support/obsidian-note-surface.ts";
 import {
-  independentSha256Seal,
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
-
-const noteRelativePath = "wiki/people/ada-example.md";
 
 afterEach(() => {
   setSystemTime();
 });
 
-function setupWikiWithSection(sectionBody: string) {
-  const stateHome = newStateHome();
-  const wiki = ingestionWiki({
-    notes: {
-      [noteRelativePath]: noteWithSection(
-        "person_ada_example",
-        "Fixture blocks",
-        sectionBody,
-      ),
-    },
-  });
-  const noteFullPath = join(wiki, noteRelativePath);
-  const cli = fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    noteSurface: obsidianNoteSurface,
-    commandOwnedSections: ["Fixture blocks"],
-  });
-  return { stateHome, wiki, noteFullPath, cli };
-}
-
-describe("PR 180 round 1: Obsidian callout detection, preservation, and title note time", () => {
+describe("PR 180: Obsidian callout detection, preservation, and title note instants", () => {
   test("item 1: block ID line with zero or multiple blank lines is a presentation finding through readSection and family check", async () => {
     const sectionBody = [
       "> [!success]- 2027-02 February · Zero blank lines",
@@ -67,7 +35,7 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       "^v-2026",
     ].join("\n");
 
-    const { wiki, cli } = setupWikiWithSection(sectionBody);
+    const { wiki, cli } = setupObsidianFixtureWiki(sectionBody);
     const readOutcome = await readSection(
       cli.sectionAccessFor(wiki),
       "person_ada_example",
@@ -80,21 +48,13 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       (finding) => finding.kind === "presentation",
     );
     expect(readPresentation).toHaveLength(3);
-    expect(
-      readPresentation.some((finding) =>
-        finding.detail.includes('Block "2027-02 February":'),
-      ),
-    ).toBe(true);
-    expect(
-      readPresentation.some((finding) =>
-        finding.detail.includes('Block "2027-03 March":'),
-      ),
-    ).toBe(true);
-    expect(
-      readPresentation.some((finding) =>
-        finding.detail.includes('Block "2026":'),
-      ),
-    ).toBe(true);
+    for (const key of ["2027-02 February", "2027-03 March", "2026"]) {
+      expect(
+        readPresentation.some((finding) =>
+          finding.detail.includes(`Block "${key}":`),
+        ),
+      ).toBe(true);
+    }
 
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
@@ -105,22 +65,16 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       (item) => item.check === "surface" && item.kind === "presentation",
     );
     expect(checkPresentation).toHaveLength(3);
-    expect(
-      checkPresentation.some((item) =>
-        item.detail.includes('Block "2027-02 February":'),
-      ),
-    ).toBe(true);
-    expect(
-      checkPresentation.some((item) =>
-        item.detail.includes('Block "2027-03 March":'),
-      ),
-    ).toBe(true);
-    expect(
-      checkPresentation.some((item) => item.detail.includes('Block "2026":')),
-    ).toBe(true);
+    for (const key of ["2027-02 February", "2027-03 March", "2026"]) {
+      expect(
+        checkPresentation.some((item) =>
+          item.detail.includes(`Block "${key}":`),
+        ),
+      ).toBe(true);
+    }
   });
 
-  test("item 2: nested callouts at any depth are presentation findings with plain: null while fenced callout syntax is allowed", async () => {
+  test("item 2: nested callouts at any depth including inside list items are presentation findings with plain: null while fenced callout syntax is allowed", async () => {
     const sectionBody = [
       "> [!info] Depth two · written 30 Nov 2026",
       ">",
@@ -132,6 +86,11 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       "> > > [!warning] Deep warning",
       "> > > Deep body.",
       "",
+      "> [!info] List nested · written 30 Nov 2026",
+      ">",
+      "> - > [!tip] Nested inside list item",
+      ">   > Nested list body.",
+      "",
       "> [!info] Fenced example · written 30 Nov 2026",
       ">",
       "> ```markdown",
@@ -139,7 +98,7 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       "> ```",
     ].join("\n");
 
-    const { wiki, cli } = setupWikiWithSection(sectionBody);
+    const { wiki, cli } = setupObsidianFixtureWiki(sectionBody);
     const readOutcome = await readSection(
       cli.sectionAccessFor(wiki),
       "person_ada_example",
@@ -148,17 +107,13 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     expect(readOutcome.kind).toBe("read");
     if (readOutcome.kind !== "read") return;
 
-    const depthTwo = readOutcome.section.note.blocks.find(
-      (block) => block.key === "Depth two",
-    );
-    expect(depthTwo?.plain).toBeNull();
-    expect(depthTwo?.appearance.kind).toBe("malformed");
-
-    const depthThree = readOutcome.section.note.blocks.find(
-      (block) => block.key === "Depth three",
-    );
-    expect(depthThree?.plain).toBeNull();
-    expect(depthThree?.appearance.kind).toBe("malformed");
+    for (const key of ["Depth two", "Depth three", "List nested"]) {
+      const block = readOutcome.section.note.blocks.find(
+        (item) => item.key === key,
+      );
+      expect(block?.plain).toBeNull();
+      expect(block?.appearance.kind).toBe("malformed");
+    }
 
     const fenced = readOutcome.section.note.blocks.find(
       (block) => block.key === "Fenced example",
@@ -175,36 +130,30 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     ).filter(
       (item) => item.check === "surface" && item.kind === "presentation",
     );
-    expect(presentation).toHaveLength(2);
-    expect(
-      presentation.some((item) => item.detail.includes('Block "Depth two":')),
-    ).toBe(true);
-    expect(
-      presentation.some((item) => item.detail.includes('Block "Depth three":')),
-    ).toBe(true);
+    expect(presentation).toHaveLength(3);
+    for (const key of ["Depth two", "Depth three", "List nested"]) {
+      expect(
+        presentation.some((item) => item.detail.includes(`Block "${key}":`)),
+      ).toBe(true);
+    }
   });
 
-  test("item 3: half-wrapped across a blank line, removed quote separators, and middle-paragraph callout inside a hand-kept block are presentation findings with plain: null", async () => {
+  test("item 3: unquoted text after a blank line is a separate paragraph while removed quote separators and joining preceding text are presentation findings with plain: null", async () => {
     setSystemTime(new Date("2026-11-30T10:00:00Z"));
     const sectionBody = [
-      "> [!info] Blank continuation · written 30 Nov 2026",
+      "Opening text without blank line.",
+      "> [!info] Joined before · written 30 Nov 2026",
+      ">",
+      "> Preceded by text.",
+      "",
+      "> [!info] Separate below · written 30 Nov 2026",
       ">",
       "> First paragraph inside callout.",
       "",
       "Unquoted paragraph after blank line.",
-      "",
-      "### Hand-kept note",
-      "",
-      "Opening paragraph before callout.",
-      "",
-      "> [!info] Middle wrapped · written 30 Nov 2026",
-      ">",
-      "> Wrapped middle paragraph.",
-      "",
-      "Closing paragraph after callout.",
     ].join("\n");
 
-    const { wiki, noteFullPath, cli } = setupWikiWithSection(sectionBody);
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki(sectionBody);
 
     await putFixtureBlock(cli, wiki, {
       key: "Standing facts",
@@ -228,11 +177,14 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     expect(readOutcome.kind).toBe("read");
     if (readOutcome.kind !== "read") return;
 
-    for (const key of [
-      "Blank continuation",
-      "Middle wrapped",
-      "Standing facts",
-    ]) {
+    const separateBelow = readOutcome.section.note.blocks.find(
+      (item) => item.key === "Separate below",
+    );
+    expect(separateBelow?.plain).toBe(
+      "### Separate below\nFirst paragraph inside callout.",
+    );
+
+    for (const key of ["Joined before", "Standing facts"]) {
       const block = readOutcome.section.note.blocks.find(
         (item) => item.key === key,
       );
@@ -247,15 +199,10 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     const presentation = findings.filter(
       (item) => item.check === "surface" && item.kind === "presentation",
     );
-    expect(presentation).toHaveLength(3);
+    expect(presentation).toHaveLength(2);
     expect(
       presentation.some((item) =>
-        item.detail.includes('Block "Blank continuation":'),
-      ),
-    ).toBe(true);
-    expect(
-      presentation.some((item) =>
-        item.detail.includes('Block "Middle wrapped":'),
+        item.detail.includes('Block "Joined before":'),
       ),
     ).toBe(true);
     expect(
@@ -284,7 +231,7 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       "> %% secret inside block %%",
     ].join("\n");
 
-    const { wiki, cli } = setupWikiWithSection(sectionBody);
+    const { wiki, cli } = setupObsidianFixtureWiki(sectionBody);
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
@@ -311,7 +258,7 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     ).toBe(true);
   });
 
-  test("item 5: put over a half-wrapped block never deletes unquoted lines a person typed after it", async () => {
+  test("item 5: put refuses a non-whole half-wrapped block without touching the note, and replaces a whole block while preserving following paragraphs", async () => {
     const sectionBody = [
       "> [!info] Immediate tail · written 30 Nov 2026",
       ">",
@@ -325,7 +272,8 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
       "Person paragraph after blank line.",
     ].join("\n");
 
-    const { wiki, noteFullPath } = setupWikiWithSection(sectionBody);
+    const { wiki, noteFullPath } = setupObsidianFixtureWiki(sectionBody);
+    const beforeText = readFileSync(noteFullPath, "utf8");
     const surface = obsidianNoteSurface({
       wikiRoot: wiki,
       families: ["person"],
@@ -334,10 +282,9 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     expect(base.kind).toBe("read");
     if (base.kind !== "read") return;
 
-    const { published } = await publishEdit(
-      surface,
-      base.note,
-      [
+    const immediateRefusal = surface.prepare({
+      base: base.note,
+      edit: [
         {
           kind: "put",
           block: {
@@ -346,15 +293,40 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
             appearance: { kind: "command", writtenOn: "2026-12-01" },
           },
         },
-        {
-          kind: "put",
-          block: {
-            key: "Spaced tail",
-            plain: "### Spaced tail\n- Rewritten spaced",
-            appearance: { kind: "command", writtenOn: "2026-12-01" },
-          },
-        },
+        ...base.note.blocks
+          .filter((block) => block.key !== "Immediate tail")
+          .map((block) => ({ kind: "keep", block }) as const),
       ],
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "item-5-refuse-non-whole",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+    });
+    expect(immediateRefusal.kind).toBe("refused");
+    if (immediateRefusal.kind === "refused") {
+      expect(immediateRefusal.fault.kind).toBe("invalid-edit");
+      expect(immediateRefusal.fault.repair).toContain("Immediate tail");
+    }
+    expect(readFileSync(noteFullPath, "utf8")).toBe(beforeText);
+
+    const { published } = await publishEdit(
+      surface,
+      base.note,
+      base.note.blocks.map((block) =>
+        block.key === "Spaced tail"
+          ? {
+              kind: "put" as const,
+              block: {
+                key: "Spaced tail",
+                plain: "### Spaced tail\n- Rewritten spaced",
+                appearance: {
+                  kind: "command" as const,
+                  writtenOn: "2026-12-01",
+                },
+              },
+            }
+          : { kind: "keep" as const, block },
+      ),
       "item-5-preserve-person-lines",
     );
     expect(published.kind).toBe("written");
@@ -362,60 +334,40 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     const afterText = readFileSync(noteFullPath, "utf8");
     expect(afterText).toContain("- Person line right after callout");
     expect(afterText).toContain("Person paragraph after blank line.");
+    expect(afterText).toContain("> - Rewritten spaced");
   });
 
-  test("item 6: title note renders and checks in the written offset and refuses impossible dates or trailing garbage", async () => {
-    const { stateHome, wiki, noteFullPath, cli } = setupWikiWithSection("");
-    const surface = obsidianNoteSurface({
-      wikiRoot: wiki,
-      families: ["person"],
+  test("item 6: real fixture-block put agrees on title notes across +11:00, -05:00 and Z offsets, flags stale title notes, and refuses impossible dates", async () => {
+    setSystemTime(new Date("2026-11-30T15:15:00Z"));
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki("");
+
+    await putFixtureBlock(cli, wiki, {
+      key: "Command plus eleven",
+      plain: "### Command plus eleven\n- Offset +11:00",
+      appearance: "command",
+      writtenOn: "2026-12-01T02:15:00+11:00",
+      fields: "counted=1",
     });
-    const base = await surface.read("person_ada_example", "Fixture blocks");
-    expect(base.kind).toBe("read");
-    if (base.kind !== "read") return;
-
-    const storyPlain = "### The story so far\n- Coffee on Sunday";
-    const { published } = await publishEdit(
-      surface,
-      base.note,
-      [
-        {
-          kind: "put",
-          block: {
-            key: "The story so far",
-            plain: storyPlain,
-            appearance: {
-              kind: "generated",
-              rebuiltAt: "2026-11-30T02:15+11:00",
-            },
-          },
-        },
-      ],
-      "item-6-offset-render",
-    );
-    expect(published.kind).toBe("written");
-
-    const writtenNote = readFileSync(noteFullPath, "utf8");
-    expect(writtenNote).toContain(
-      "> [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am",
-    );
-
-    commitBlockEntries(storeSelectionIn(stateHome), {
-      recordId: "person_ada_example",
-      section: "Fixture blocks",
-      operationId: "op-offset-check",
-      route: "fixture-block put",
-      writtenAt: "2026-11-30T02:15:00+11:00",
-      puts: [
-        {
-          blockKey: "The story so far",
-          seal: independentSha256Seal(storyPlain),
-          fields: "counted=1",
-          adapterKey: null,
-          plainText: null,
-        },
-      ],
-      resolveLeftNoteKeys: () => [],
+    await putFixtureBlock(cli, wiki, {
+      key: "Command minus five",
+      plain: "### Command minus five\n- Offset -05:00",
+      appearance: "command",
+      writtenOn: "2026-11-30T10:15:00-05:00",
+      fields: "counted=1",
+    });
+    await putFixtureBlock(cli, wiki, {
+      key: "Generated plus eleven",
+      plain: "### Generated plus eleven\n- Coffee on Sunday",
+      appearance: "generated",
+      writtenOn: "2026-12-01T02:15:00+11:00",
+      fields: "counted=1",
+    });
+    await putFixtureBlock(cli, wiki, {
+      key: "Generated utc",
+      plain: "### Generated utc\n- Tea on Monday",
+      appearance: "generated",
+      writtenOn: "2026-11-30T15:15:00Z",
+      fields: "counted=1",
     });
 
     const cleanRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
@@ -423,27 +375,31 @@ describe("PR 180 round 1: Obsidian callout detection, preservation, and title no
     if (cleanRun.kind !== "envelope") return;
     expect(readFamilyCheckFindings(cleanRun.envelope.result.data)).toEqual([]);
 
+    const writtenNote = readFileSync(noteFullPath, "utf8");
+    expect(writtenNote).toContain(
+      "> [!info] Generated plus eleven · rebuilt nightly, last 30 Nov 3:15 pm",
+    );
+
     writeFileSync(
       noteFullPath,
-      writtenNote.replace("30 Nov 2:15 am", "29 Nov 3:15 pm"),
+      writtenNote.replace("30 Nov 3:15 pm", "29 Nov 3:15 pm"),
       "utf8",
     );
-    const utcMismatchRun = await cli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      wiki,
-    ]);
-    expect(utcMismatchRun.kind).toBe("envelope");
-    if (utcMismatchRun.kind !== "envelope") return;
-    const mismatchFindings = readFamilyCheckFindings(
-      utcMismatchRun.envelope.result.data,
+    const staleRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(staleRun.kind).toBe("envelope");
+    if (staleRun.kind !== "envelope") return;
+    const staleFindings = readFamilyCheckFindings(
+      staleRun.envelope.result.data,
     ).filter(
       (item) => item.check === "surface" && item.kind === "presentation",
     );
-    expect(mismatchFindings).toHaveLength(1);
-    expect(mismatchFindings[0]?.detail).toContain("The story so far");
+    expect(staleFindings).toHaveLength(1);
+    expect(staleFindings[0]?.detail).toContain("Generated plus eleven");
 
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
     const reread = await surface.read("person_ada_example", "Fixture blocks");
     expect(reread.kind).toBe("read");
     if (reread.kind !== "read") return;

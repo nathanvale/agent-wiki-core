@@ -1,4 +1,4 @@
-import type { ObservedAppearance } from "../rules.ts";
+import type { BlockAppearance, ObservedAppearance } from "../rules.ts";
 
 const shortMonths = [
   "Jan",
@@ -38,7 +38,7 @@ const generatedTitleNotePattern = new RegExp(
   `^rebuilt nightly, last (\\d{1,2}) (${monthAlternation}) (\\d{1,2}):(\\d{2}) (am|pm)$`,
 );
 const isoDateTimeWithOffsetPattern =
-  /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})\b/;
+  /\b(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))/;
 const isoDateTimeInlinePattern = /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})\b/;
 const isoDateInlinePattern = /\b(\d{4}-\d{2}-\d{2})\b/;
 
@@ -81,11 +81,13 @@ function isValidCalendarDate(
   );
 }
 
-function isValidOffset(offset: string | undefined): boolean {
-  if (offset === undefined || offset === "Z") return true;
+function offsetMinutesFrom(offset: string | undefined): number | null {
+  if (offset === undefined || offset === "Z") return 0;
+  const sign = offset.startsWith("-") ? -1 : 1;
   const hours = Number.parseInt(offset.slice(1, 3), 10);
   const minutes = Number.parseInt(offset.slice(4, 6), 10);
-  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return sign * (hours * 60 + minutes);
 }
 
 function isValidHour12(hour12: number): boolean {
@@ -120,17 +122,35 @@ function parseIsoDateTimeParts(trimmed: string): ParsedDateTimeParts | null {
   const hour24 = Number.parseInt(matched[4] ?? "", 10);
   const minute = Number.parseInt(matched[5] ?? "", 10);
   const second = matched[6] === undefined ? 0 : Number.parseInt(matched[6], 10);
+  const offsetMinutes = offsetMinutesFrom(matched[7]);
   if (
     hour24 < 0 ||
     hour24 > 23 ||
     !isValidMinute(minute) ||
     second < 0 ||
     second > 59 ||
-    !isValidOffset(matched[7])
+    offsetMinutes === null
   ) {
     return null;
   }
-  return { ...dateParts, hour24, minute };
+  const utcMs =
+    Date.UTC(
+      dateParts.year,
+      dateParts.month - 1,
+      dateParts.day,
+      hour24,
+      minute,
+      second,
+    ) -
+    offsetMinutes * 60_000;
+  const utcDate = new Date(utcMs);
+  return {
+    year: utcDate.getUTCFullYear(),
+    month: utcDate.getUTCMonth() + 1,
+    day: utcDate.getUTCDate(),
+    hour24: utcDate.getUTCHours(),
+    minute: utcDate.getUTCMinutes(),
+  };
 }
 
 function formatHourMinute12(hour24: number, minute: number): string {
@@ -202,6 +222,22 @@ function parseIsoRebuiltTime(trimmed: string): string | null {
 export function formatRebuiltInstant(raw: string): string | null {
   const trimmed = raw.trim();
   return parseDisplayRebuiltTime(trimmed) ?? parseIsoRebuiltTime(trimmed);
+}
+
+export function validateObsidianAppearance(
+  appearance: BlockAppearance,
+): string | null {
+  if (appearance.kind === "command") {
+    if (formatWrittenDate(appearance.writtenOn) === null) {
+      return `Invalid writtenOn "${appearance.writtenOn}": provide an ISO date (YYYY-MM-DD) or display date (<d> <Mon> <yyyy>).`;
+    }
+  }
+  if (appearance.kind === "generated") {
+    if (formatRebuiltInstant(appearance.rebuiltAt) === null) {
+      return `Invalid rebuiltAt "${appearance.rebuiltAt}": provide an ISO timestamp or display time (<d> <Mon> <h:mm> <am|pm>).`;
+    }
+  }
+  return null;
 }
 
 export function parseObsidianCalloutTitle(
@@ -303,12 +339,14 @@ function isoTitleNoteMatches(
   expected: { readonly day: string; readonly minute: string },
 ): boolean {
   const withOffset = isoDateTimeWithOffsetPattern.exec(titleNote);
-  if (
-    withOffset !== null &&
-    withOffset[1] !== undefined &&
-    withOffset[2] !== undefined
-  ) {
-    return `${withOffset[1]}T${withOffset[2]}` === expected.minute;
+  if (withOffset !== null && withOffset[1] !== undefined) {
+    const parsed = parseIsoDateTimeParts(withOffset[1]);
+    if (parsed === null) return false;
+    const utcDay = `${String(parsed.year)}-${padTwo(parsed.month)}-${padTwo(parsed.day)}`;
+    return (
+      `${utcDay}T${padTwo(parsed.hour24)}:${padTwo(parsed.minute)}` ===
+      expected.minute
+    );
   }
   const dateTime = isoDateTimeInlinePattern.exec(titleNote);
   if (

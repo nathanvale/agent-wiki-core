@@ -12,10 +12,14 @@ type CommentFenceState = {
   inner: string | null;
 };
 
+const leadingSpacesQuotePattern = /^[ ]{1,3}(?=>)/;
+const quoteLinePattern = /^[ ]{0,3}>/;
+
 export function cutCalloutPrefix(line: string): string {
-  if (line.startsWith("> ")) return line.slice(2);
-  if (line.startsWith(">")) {
-    const rest = line.slice(1);
+  const normalized = line.replace(leadingSpacesQuotePattern, "");
+  if (normalized.startsWith("> ")) return normalized.slice(2);
+  if (normalized.startsWith(">")) {
+    const rest = normalized.slice(1);
     return rest.trim() === "" ? "" : rest;
   }
   return line;
@@ -29,14 +33,52 @@ export function formatBlockFindingDetail(
   return `Block "${label}": ${detail}`;
 }
 
+function findClosingBackticks(
+  text: string,
+  start: number,
+  tickCount: number,
+): number {
+  let cursor = start;
+  while (cursor < text.length) {
+    if (text[cursor] !== "`") {
+      cursor += 1;
+      continue;
+    }
+    let runLength = 0;
+    while (
+      cursor + runLength < text.length &&
+      text[cursor + runLength] === "`"
+    ) {
+      runLength += 1;
+    }
+    if (runLength === tickCount) return cursor;
+    cursor += runLength;
+  }
+  return -1;
+}
+
 function countCommentDelimiters(text: string): number {
   let count = 0;
   let cursor = 0;
   while (cursor < text.length) {
-    const found = text.indexOf("%%", cursor);
-    if (found === -1) break;
-    count += 1;
-    cursor = found + 2;
+    if (text[cursor] === "`") {
+      let tickCount = 0;
+      while (
+        cursor + tickCount < text.length &&
+        text[cursor + tickCount] === "`"
+      ) {
+        tickCount += 1;
+      }
+      const closing = findClosingBackticks(text, cursor + tickCount, tickCount);
+      cursor = closing === -1 ? cursor + tickCount : closing + tickCount;
+      continue;
+    }
+    if (text[cursor] === "%" && text[cursor + 1] === "%") {
+      count += 1;
+      cursor += 2;
+      continue;
+    }
+    cursor += 1;
   }
   return count;
 }
@@ -64,7 +106,7 @@ function advanceCommentFenceState(
     state.inner = null;
     return true;
   }
-  if (!line.startsWith(">")) {
+  if (!quoteLinePattern.test(line)) {
     state.inner = null;
     return false;
   }

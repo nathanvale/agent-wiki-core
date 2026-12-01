@@ -217,6 +217,7 @@ export function createObsidianNoteSurface(
       const planned = validateAndPlanEdit(
         input,
         revisionInfo.existingBlocks,
+        revisionInfo.findings,
         handleMap,
       );
       if (!planned.ok) {

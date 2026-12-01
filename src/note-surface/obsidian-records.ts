@@ -10,11 +10,11 @@ import {
 import { filedRecords } from "../shared/record-resolution.ts";
 import { validateKeepHandle } from "../shared/note-surface.ts";
 import type { Note } from "../shared/rules.ts";
+import { validateObsidianAppearance } from "./callout/rules.ts";
 import {
   extractThirdLevelHeading,
   parseObsidianSectionBlocks,
   renderCalloutBlock,
-  validateObsidianAppearance,
 } from "./obsidian-callout.ts";
 import type { ParsedObsidianBlock } from "./obsidian-callout.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
@@ -52,6 +52,7 @@ export type ObsidianRevisionInfo = {
   readonly fileBytes: Buffer;
   readonly layout: ParsedObsidianNoteLayout;
   readonly existingBlocks: readonly ParsedObsidianBlock[];
+  readonly findings: readonly SurfaceFinding[];
 };
 
 export type ObsidianHandleBinding = {
@@ -209,11 +210,58 @@ export function listEntriesForMount(
   return entries;
 }
 
+function existingBlockHasPresentationFault(
+  existing: ParsedObsidianBlock,
+  findings: readonly SurfaceFinding[],
+): boolean {
+  if (existing.plain === null || existing.appearance.kind === "malformed") {
+    return true;
+  }
+  return findings.some(
+    (finding) =>
+      finding.kind === "presentation" &&
+      (finding.block === existing.key ||
+        (finding.line !== null &&
+          finding.line >= existing.startLine + 1 &&
+          finding.line <= existing.endLine)),
+  );
+}
+
+function validateRenderedRoundTrip(
+  key: BlockKey,
+  normalizedPlain: string,
+  renderedLines: readonly string[],
+): SurfaceFault | null {
+  const parsed = parseObsidianSectionBlocks(
+    renderedLines,
+    0,
+    renderedLines.length,
+  );
+  const firstBlock = parsed.blocks[0];
+  if (
+    parsed.findings.length === 0 &&
+    parsed.blocks.length === 1 &&
+    firstBlock !== undefined &&
+    firstBlock.key === key &&
+    firstBlock.plain === normalizedPlain
+  ) {
+    return null;
+  }
+  const detail =
+    parsed.findings[0]?.detail ??
+    `Block "${key}" cannot round-trip cleanly as a single Obsidian callout.`;
+  return {
+    kind: "invalid-edit",
+    repair: detail.includes(key) ? detail : `Block "${key}": ${detail}`,
+  };
+}
+
 function validateEditEntry(
   entry: SectionEditEntry,
   input: PrepareInput,
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
   existingByKey: ReadonlyMap<BlockKey, ParsedObsidianBlock>,
+  existingFindings: readonly SurfaceFinding[],
 ):
   | {
       readonly ok: true;
@@ -233,6 +281,20 @@ function validateEditEntry(
       ok: true,
       key: validated.key,
       planned: { kind: "keep", existing: validated.binding.block },
+    };
+  }
+
+  const existing = existingByKey.get(entry.block.key) ?? null;
+  if (
+    existing !== null &&
+    existingBlockHasPresentationFault(existing, existingFindings)
+  ) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: `Block "${entry.block.key}" is not whole (has a presentation fault); fix the block in the note before writing it.`,
+      },
     };
   }
 
@@ -267,18 +329,26 @@ function validateEditEntry(
       },
     };
   }
-  const rendered = renderCalloutBlock(
+  const renderedLines = renderCalloutBlock(
     entry.block.key,
     normalizedPlain,
     entry.block.appearance,
+  ).split("\n");
+  const roundTripFault = validateRenderedRoundTrip(
+    entry.block.key,
+    normalizedPlain,
+    renderedLines,
   );
+  if (roundTripFault !== null) {
+    return { ok: false, fault: roundTripFault };
+  }
   return {
     ok: true,
     key: entry.block.key,
     planned: {
       kind: "put",
-      renderedLines: rendered.split("\n"),
-      existing: existingByKey.get(entry.block.key) ?? null,
+      renderedLines,
+      existing,
     },
   };
 }
@@ -286,6 +356,7 @@ function validateEditEntry(
 export function validateAndPlanEdit(
   input: PrepareInput,
   existingBlocks: readonly ParsedObsidianBlock[],
+  existingFindings: readonly SurfaceFinding[],
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
 ):
   | { readonly ok: true; readonly planned: readonly PlannedBlockEntry[] }
@@ -300,7 +371,13 @@ export function validateAndPlanEdit(
   const planned: PlannedBlockEntry[] = [];
 
   for (const entry of input.edit) {
-    const validated = validateEditEntry(entry, input, handleMap, existingByKey);
+    const validated = validateEditEntry(
+      entry,
+      input,
+      handleMap,
+      existingByKey,
+      existingFindings,
+    );
     if (!validated.ok) return validated;
     if (seenKeys.has(validated.key)) {
       return {
@@ -337,6 +414,9 @@ export function buildObsidianNoteRead(
     ),
   );
   const parsedBlocks = parsedSections.flatMap((part) => part.blocks);
+  const findings: SurfaceFinding[] = parsedSections.flatMap(
+    (part) => part.findings,
+  );
   const revision = surfaceRevision();
   revisionMap.set(revision, {
     recordId,
@@ -346,13 +426,11 @@ export function buildObsidianNoteRead(
     fileBytes,
     layout,
     existingBlocks: parsedBlocks,
+    findings,
   });
 
   const seenKeys = new Set<BlockKey>();
   const blocks: ObservedBlock[] = [];
-  const findings: SurfaceFinding[] = parsedSections.flatMap(
-    (part) => part.findings,
-  );
 
   for (const parsed of parsedBlocks) {
     const handle = nativeBlockHandle();

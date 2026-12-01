@@ -1,10 +1,36 @@
 import { expect } from "bun:test";
+import { join } from "node:path";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type {
   NoteRead,
   NoteSurface,
   SectionEditEntry,
 } from "agent-wiki-core/notes";
-import { personNote } from "./ingestion-wiki.ts";
+import { fixtureWiki } from "../fixtures/consumer.ts";
+import { ingestionWiki, newStateHome, personNote } from "./ingestion-wiki.ts";
+
+const fixturePersonNoteRelativePath = "wiki/people/ada-example.md";
+
+export function setupObsidianFixtureWiki(sectionBody: string) {
+  const stateHome = newStateHome();
+  const wiki = ingestionWiki({
+    notes: {
+      [fixturePersonNoteRelativePath]: noteWithSection(
+        "person_ada_example",
+        "Fixture blocks",
+        sectionBody,
+      ),
+    },
+  });
+  const noteFullPath = join(wiki, fixturePersonNoteRelativePath);
+  const cli = fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    noteSurface: obsidianNoteSurface,
+    commandOwnedSections: ["Fixture blocks"],
+  });
+  return { stateHome, wiki, noteFullPath, cli };
+}
 
 export function noteWithSection(
   recordId: string,

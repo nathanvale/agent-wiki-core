@@ -7,15 +7,11 @@ import {
   test,
 } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { obsidianNoteSurface, readSection } from "agent-wiki-core/notes";
+import { readSection } from "agent-wiki-core/notes";
 import { normalizePlainBlock } from "../src/note-surface/rules.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
-import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
-import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import { setupObsidianFixtureWiki } from "./support/obsidian-note-surface.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
-const noteRelativePath = "wiki/people/ada-example.md";
 const fixedInstantUtc = "2026-11-30T15:15:00Z";
 
 type BodySample = { readonly name: string; readonly body: string };
@@ -55,7 +51,10 @@ const bodyCorpus: readonly BodySample[] = [
     name: "blank-lines",
     body: "First paragraph.\n\nSecond paragraph.\n\n- List item",
   },
-  { name: "trailing-spaces", body: "Line with trailing spaces   \n   \nFinal line  " },
+  {
+    name: "trailing-spaces",
+    body: "Line with trailing spaces   \n   \nFinal line  ",
+  },
 ];
 
 const appearanceCorpus: readonly AppearanceSample[] = [
@@ -234,27 +233,6 @@ const personLayoutCases: readonly PersonLayoutCase[] = [
   },
 ];
 
-function setupRoundTripWiki(sectionBody: string) {
-  const stateHome = newStateHome();
-  const wiki = ingestionWiki({
-    notes: {
-      [noteRelativePath]: noteWithSection(
-        "person_ada_example",
-        "Fixture blocks",
-        sectionBody,
-      ),
-    },
-  });
-  const noteFullPath = join(wiki, noteRelativePath);
-  const cli = fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    noteSurface: obsidianNoteSurface,
-    commandOwnedSections: ["Fixture blocks"],
-  });
-  return { wiki, noteFullPath, cli };
-}
-
 beforeEach(() => {
   setSystemTime(new Date(fixedInstantUtc));
 });
@@ -262,6 +240,139 @@ beforeEach(() => {
 afterEach(() => {
   setSystemTime();
 });
+
+async function runCorpusCase(
+  appearanceSample: AppearanceSample,
+  bodySample: BodySample,
+): Promise<string | null> {
+  const label = `${appearanceSample.name}/${bodySample.name}`;
+  const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki("");
+  const beforeBytes = readFileSync(noteFullPath, "utf8");
+  const plain = `${appearanceSample.heading}\n${bodySample.body}`;
+  const expectedPlain = normalizePlainBlock(plain);
+
+  const putRun = await cli.inProcess([
+    "fixture-block",
+    "put",
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada_example",
+    "--key",
+    appearanceSample.key,
+    "--plain",
+    plain,
+    "--appearance",
+    appearanceSample.appearance,
+    ...(appearanceSample.writtenOn === undefined
+      ? []
+      : ["--written-on", appearanceSample.writtenOn]),
+    "--fields",
+    "counted=1",
+  ]);
+  if (putRun.kind !== "envelope") return `${label}: no envelope`;
+  if (putRun.exitCode !== 0) {
+    const message = putRun.envelope.message;
+    const unchanged = readFileSync(noteFullPath, "utf8") === beforeBytes;
+    return message.includes(appearanceSample.key) && unchanged
+      ? null
+      : `${label}: bad refusal (${message})`;
+  }
+
+  const readOutcome = await readSection(
+    cli.sectionAccessFor(wiki),
+    "person_ada_example",
+    "Fixture blocks",
+  );
+  if (readOutcome.kind !== "read") return `${label}: readSection refused`;
+  const readBlock = readOutcome.section.note.blocks.find(
+    (block) => block.key === appearanceSample.key,
+  );
+  const readPres = readOutcome.section.note.findings.filter(
+    (finding) => finding.kind === "presentation",
+  );
+  const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+  if (checkRun.kind !== "envelope") return `${label}: check no envelope`;
+  const badFindings = readFamilyCheckFindings(
+    checkRun.envelope.result.data,
+  ).filter(
+    (item) => item.kind === "presentation" || item.kind === "seal-broken",
+  );
+  if (
+    readBlock?.plain === expectedPlain &&
+    readPres.length === 0 &&
+    badFindings.length === 0
+  ) {
+    return null;
+  }
+  return `${label}: plainMatch=${String(readBlock?.plain === expectedPlain)} readPres=${String(readPres.length)} checkBad=${String(badFindings.length)}`;
+}
+
+async function runPersonLayoutCase(
+  layout: PersonLayoutCase,
+): Promise<string | null> {
+  const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki(
+    layout.sectionBody,
+  );
+  const beforeText = readFileSync(noteFullPath, "utf8");
+  const readBefore = await readSection(
+    cli.sectionAccessFor(wiki),
+    "person_ada_example",
+    "Fixture blocks",
+  );
+  if (readBefore.kind !== "read") return `${layout.name}: readSection failed`;
+  const targetBefore = readBefore.section.note.blocks.find(
+    (block) => block.key === layout.targetKey,
+  );
+  const presentationBefore = readBefore.section.note.findings.filter(
+    (finding) => finding.kind === "presentation",
+  );
+  const putRun = await cli.inProcess([
+    "fixture-block",
+    "put",
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada_example",
+    "--key",
+    layout.targetKey,
+    "--plain",
+    `### ${layout.targetKey}\nRewritten body.`,
+    "--appearance",
+    "command",
+    "--written-on",
+    "2026-11-30T15:15:00Z",
+    "--fields",
+    "counted=1",
+  ]);
+  if (putRun.kind !== "envelope") return `${layout.name}: no envelope`;
+  const afterText = readFileSync(noteFullPath, "utf8");
+
+  if (!layout.expectWhole) {
+    const hasFinding = presentationBefore.some((finding) =>
+      finding.detail.includes(layout.targetKey),
+    );
+    const okNonWhole =
+      targetBefore?.plain === null &&
+      hasFinding &&
+      putRun.exitCode !== 0 &&
+      putRun.envelope.message.includes(layout.targetKey) &&
+      afterText === beforeText;
+    return okNonWhole
+      ? null
+      : `${layout.name}: plain=${JSON.stringify(targetBefore?.plain)} exit=${String(putRun.exitCode)} unchanged=${String(afterText === beforeText)}`;
+  }
+  const okWhole =
+    targetBefore !== undefined &&
+    targetBefore.plain !== null &&
+    putRun.exitCode === 0 &&
+    !afterText.includes("Target body.") &&
+    afterText.includes("> Rewritten body.") &&
+    afterText.includes(layout.preservedSlice);
+  return okWhole
+    ? null
+    : `${layout.name}: plain=${JSON.stringify(targetBefore?.plain)} exit=${String(putRun.exitCode)} replaced=${String(!afterText.includes("Target body."))}`;
+}
 
 describe("Obsidian callout grammar and write round-trip", () => {
   test("generated command block corpus either refuses up front naming the block or round-trips cleanly with zero presentation and seal findings", async () => {
@@ -271,85 +382,8 @@ describe("Obsidian callout grammar and write round-trip", () => {
     for (const appearanceSample of appearanceCorpus) {
       for (const bodySample of bodyCorpus) {
         caseCount += 1;
-        const label = `${appearanceSample.name}/${bodySample.name}`;
-        const { wiki, noteFullPath, cli } = setupRoundTripWiki("");
-        const beforeBytes = readFileSync(noteFullPath, "utf8");
-        const plain = `${appearanceSample.heading}\n${bodySample.body}`;
-        const expectedPlain = normalizePlainBlock(plain);
-
-        const putRun = await cli.inProcess([
-          "fixture-block",
-          "put",
-          "--wiki",
-          wiki,
-          "--record",
-          "person_ada_example",
-          "--key",
-          appearanceSample.key,
-          "--plain",
-          plain,
-          "--appearance",
-          appearanceSample.appearance,
-          ...(appearanceSample.writtenOn === undefined
-            ? []
-            : ["--written-on", appearanceSample.writtenOn]),
-          "--fields",
-          "counted=1",
-        ]);
-        if (putRun.kind !== "envelope") {
-          failedCases.push(`${label}: no envelope`);
-          continue;
-        }
-        if (putRun.exitCode !== 0) {
-          const message = putRun.envelope.result.message;
-          if (
-            !message.includes(appearanceSample.key) ||
-            readFileSync(noteFullPath, "utf8") !== beforeBytes
-          ) {
-            failedCases.push(`${label}: bad refusal (${message})`);
-          }
-          continue;
-        }
-
-        const readOutcome = await readSection(
-          cli.sectionAccessFor(wiki),
-          "person_ada_example",
-          "Fixture blocks",
-        );
-        if (readOutcome.kind !== "read") {
-          failedCases.push(`${label}: readSection refused`);
-          continue;
-        }
-        const readBlock = readOutcome.section.note.blocks.find(
-          (block) => block.key === appearanceSample.key,
-        );
-        const readPresentation = readOutcome.section.note.findings.filter(
-          (finding) => finding.kind === "presentation",
-        );
-        const checkRun = await cli.inProcess([
-          "family",
-          "check",
-          "--wiki",
-          wiki,
-        ]);
-        if (checkRun.kind !== "envelope") {
-          failedCases.push(`${label}: check no envelope`);
-          continue;
-        }
-        const badFindings = readFamilyCheckFindings(
-          checkRun.envelope.result.data,
-        ).filter(
-          (item) => item.kind === "presentation" || item.kind === "seal-broken",
-        );
-        if (
-          readBlock?.plain !== expectedPlain ||
-          readPresentation.length > 0 ||
-          badFindings.length > 0
-        ) {
-          failedCases.push(
-            `${label}: plainMatch=${String(readBlock?.plain === expectedPlain)} readPres=${String(readPresentation.length)} checkBad=${String(badFindings.length)}`,
-          );
-        }
+        const failure = await runCorpusCase(appearanceSample, bodySample);
+        if (failure !== null) failedCases.push(failure);
       }
     }
 
@@ -361,78 +395,8 @@ describe("Obsidian callout grammar and write round-trip", () => {
     const failedCases: string[] = [];
 
     for (const layout of personLayoutCases) {
-      const { wiki, noteFullPath, cli } = setupRoundTripWiki(
-        layout.sectionBody,
-      );
-      const beforeText = readFileSync(noteFullPath, "utf8");
-      const readBefore = await readSection(
-        cli.sectionAccessFor(wiki),
-        "person_ada_example",
-        "Fixture blocks",
-      );
-      if (readBefore.kind !== "read") {
-        failedCases.push(`${layout.name}: readSection failed`);
-        continue;
-      }
-      const targetBefore = readBefore.section.note.blocks.find(
-        (block) => block.key === layout.targetKey,
-      );
-      const presentationBefore = readBefore.section.note.findings.filter(
-        (finding) => finding.kind === "presentation",
-      );
-      const putRun = await cli.inProcess([
-        "fixture-block",
-        "put",
-        "--wiki",
-        wiki,
-        "--record",
-        "person_ada_example",
-        "--key",
-        layout.targetKey,
-        "--plain",
-        `### ${layout.targetKey}\nRewritten body.`,
-        "--appearance",
-        "command",
-        "--written-on",
-        "2026-11-30T15:15:00Z",
-        "--fields",
-        "counted=1",
-      ]);
-      if (putRun.kind !== "envelope") {
-        failedCases.push(`${layout.name}: no envelope`);
-        continue;
-      }
-      const afterText = readFileSync(noteFullPath, "utf8");
-
-      if (!layout.expectWhole) {
-        const okNonWhole =
-          targetBefore !== undefined &&
-          targetBefore.plain === null &&
-          presentationBefore.some((finding) =>
-            finding.detail.includes(layout.targetKey),
-          ) &&
-          putRun.exitCode !== 0 &&
-          putRun.envelope.result.message.includes(layout.targetKey) &&
-          afterText === beforeText;
-        if (!okNonWhole) {
-          failedCases.push(
-            `${layout.name}: plain=${JSON.stringify(targetBefore?.plain)} exit=${String(putRun.exitCode)} unchanged=${String(afterText === beforeText)}`,
-          );
-        }
-      } else {
-        const okWhole =
-          targetBefore !== undefined &&
-          targetBefore.plain !== null &&
-          putRun.exitCode === 0 &&
-          !afterText.includes("Target body.") &&
-          afterText.includes("> Rewritten body.") &&
-          afterText.includes(layout.preservedSlice);
-        if (!okWhole) {
-          failedCases.push(
-            `${layout.name}: plain=${JSON.stringify(targetBefore?.plain)} exit=${String(putRun.exitCode)} replaced=${String(!afterText.includes("Target body."))}`,
-          );
-        }
-      }
+      const failure = await runPersonLayoutCase(layout);
+      if (failure !== null) failedCases.push(failure);
     }
 
     expect(personLayoutCases).toHaveLength(12);
@@ -443,7 +407,7 @@ describe("Obsidian callout grammar and write round-trip", () => {
     const personChunk =
       "> [!info] Adjacent one · written 30 Nov 2026\n>\n> Body one.\n> [!note] Person note\n> Keep this note.";
     const sectionBody = `${personChunk}\n\n> [!info] Whole sibling · written 30 Nov 2026\n>\n> Original sibling body.\n\nPerson paragraph below.`;
-    const { wiki, noteFullPath, cli } = setupRoundTripWiki(sectionBody);
+    const { wiki, noteFullPath, cli } = setupObsidianFixtureWiki(sectionBody);
     const beforeText = readFileSync(noteFullPath, "utf8");
     const siblingStart = beforeText.indexOf(
       "> [!info] Whole sibling · written 30 Nov 2026",

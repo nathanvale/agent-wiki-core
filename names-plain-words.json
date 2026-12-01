@@ -2,7 +2,7 @@
   "words": [
     {
       "word": "comment",
-      "reason": "Obsidian Markdown comment syntax (%% ... %%).",
+      "reason": "Obsidian %% comment, not a code comment.",
       "approved": "PR #180 (#146)"
     }
   ]
