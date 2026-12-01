@@ -1,67 +1,68 @@
-import { placementOf } from "../family-table/rules.ts";
-import type { FamilyTable } from "../family-table/rules.ts";
-import type { Note } from "./rules.ts";
+import type {
+  NoteSurface,
+  ReadOptions,
+  RecordId,
+  RecordListEntry,
+  SurfaceFault,
+} from "../note-surface/rules.ts";
+
+type FiledRecordEntry = Extract<RecordListEntry, { readonly kind: "record" }>;
 
 export type FiledRecords = {
-  readonly enabled: ReadonlyMap<string, readonly Note[]>;
-  readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+  readonly records: ReadonlyMap<RecordId, FiledRecordEntry>;
+  readonly shared: ReadonlySet<RecordId>;
+  readonly refused: ReadonlyMap<RecordId, SurfaceFault>;
 };
 
-function sitsDirectlyIn(notePath: string, folder: string): boolean {
-  return (
-    notePath.startsWith(folder) && !notePath.slice(folder.length).includes("/")
-  );
-}
+type FiledRecordsOutcome =
+  | { readonly ok: true; readonly filed: FiledRecords }
+  | { readonly ok: false; readonly fault: SurfaceFault };
 
-function grouped(notes: readonly Note[]): Map<string, Note[]> {
-  const byId = new Map<string, Note[]>();
-  for (const note of notes) {
-    if (note.recordId === null) continue;
-    byId.set(note.recordId, [...(byId.get(note.recordId) ?? []), note]);
+export async function filedRecords(
+  surface: Pick<NoteSurface, "list">,
+  options?: ReadOptions,
+): Promise<FiledRecordsOutcome> {
+  const records = new Map<RecordId, FiledRecordEntry>();
+  const shared = new Set<RecordId>();
+  const refused = new Map<RecordId, SurfaceFault>();
+  for await (const entry of surface.list(options)) {
+    if (entry.kind === "refused") {
+      if (entry.recordId === null) {
+        return { ok: false, fault: entry.fault };
+      }
+      if (entry.fault.kind === "ambiguous-record") {
+        records.delete(entry.recordId);
+        shared.add(entry.recordId);
+        continue;
+      }
+      refused.set(entry.recordId, entry.fault);
+      continue;
+    }
+    if (shared.has(entry.recordId)) continue;
+    if (records.has(entry.recordId)) {
+      records.delete(entry.recordId);
+      shared.add(entry.recordId);
+      continue;
+    }
+    records.set(entry.recordId, entry);
   }
-  return byId;
-}
-
-export function filedRecords(
-  records: readonly Note[],
-  table: FamilyTable,
-  enabledFamilies: readonly string[],
-): FiledRecords {
-  const filed = records.flatMap((note) => {
-    const placement = placementOf(note, table);
-    if (
-      (placement.kind !== "family-folder" &&
-        placement.kind !== "family-free") ||
-      placement.effectiveFamily === null ||
-      !sitsDirectlyIn(note.path, placement.folder)
-    )
-      return [];
-    return [{ note, family: placement.effectiveFamily.family }];
-  });
-  return {
-    enabled: grouped(
-      filed
-        .filter((entry) => enabledFamilies.includes(entry.family))
-        .map((entry) => entry.note),
-    ),
-    anyFamily: grouped(filed.map((entry) => entry.note)),
-  };
+  return { ok: true, filed: { records, shared, refused } };
 }
 
 export type RecordResolution =
-  | { readonly kind: "one"; readonly note: Note }
+  | { readonly kind: "one"; readonly record: FiledRecordEntry }
   | { readonly kind: "none" }
-  | { readonly kind: "shared"; readonly count: number };
+  | { readonly kind: "shared" }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
 
 export function resolveFiledRecord(
   filed: FiledRecords,
-  recordId: string,
+  recordId: RecordId,
 ): RecordResolution {
-  const anyMatches = filed.anyFamily.get(recordId) ?? [];
-  if (anyMatches.length > 1)
-    return { kind: "shared", count: anyMatches.length };
-  const matches = filed.enabled.get(recordId) ?? [];
-  const [only] = matches;
+  if (filed.shared.has(recordId)) return { kind: "shared" };
+  const fault = filed.refused.get(recordId);
+  if (fault !== undefined) return { kind: "refused", fault };
+  const only = filed.records.get(recordId);
   if (only === undefined) return { kind: "none" };
-  return { kind: "one", note: only };
+  return { kind: "one", record: only };
 }

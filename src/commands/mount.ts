@@ -18,6 +18,7 @@ import type {
   SectionHeading,
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
+import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
@@ -26,16 +27,29 @@ export type WikiCoreOptions = NoteCheckOptions &
     readonly commandOwnedSections?: readonly SectionHeading[];
   };
 
+type ResolvedWikiCoreOptions = WikiCoreOptions & {
+  readonly noteSurface: NoteSurfaceFactory;
+};
+
+function withDefaultNoteSurface(
+  options: WikiCoreOptions,
+): ResolvedWikiCoreOptions {
+  return {
+    ...options,
+    noteSurface: options.noteSurface ?? obsidianNoteSurface,
+  };
+}
+
 export function sectionAccessFor(
   options: WikiCoreOptions,
   wikiRoot: string,
 ): SectionAccess {
-  return createSectionAccessFor(options, wikiRoot);
+  return createSectionAccessFor(withDefaultNoteSurface(options), wikiRoot);
 }
 
 function baseCommandsFor<const Cli extends string>(
   cli: Cli,
-  options: WikiCoreOptions,
+  options: ResolvedWikiCoreOptions,
 ) {
   return [
     noteCheckFor(cli, options),
@@ -49,7 +63,7 @@ function baseCommandsFor<const Cli extends string>(
 
 function ingestionCommandsFor<const Cli extends string>(
   cli: Cli,
-  options: WikiCoreOptions,
+  options: ResolvedWikiCoreOptions,
   ingestion: IngestionOption,
 ) {
   assertIngestionOption(cli, ingestion);
@@ -57,6 +71,7 @@ function ingestionCommandsFor<const Cli extends string>(
     ingestionBatchPushFor(cli, {
       environment: options.environment,
       ingestion,
+      noteSurface: options.noteSurface,
     }),
     stateReportFor(cli, ingestion, options.environment),
   ] as const;
@@ -79,11 +94,12 @@ export function wikiCoreFor<const Cli extends string>(
   cli: Cli,
   options: WikiCoreOptions,
 ) {
-  const base = baseCommandsFor(cli, options);
+  const resolved = withDefaultNoteSurface(options);
+  const base = baseCommandsFor(cli, resolved);
   if (options.ingestion === undefined) return base;
   return [
     ...base,
-    ...ingestionCommandsFor(cli, options, options.ingestion),
+    ...ingestionCommandsFor(cli, resolved, options.ingestion),
   ] as const;
 }
 

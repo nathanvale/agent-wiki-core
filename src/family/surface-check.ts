@@ -1,6 +1,6 @@
-import type { FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteRead,
+  NoteSurface,
   NoteSurfaceFactory,
   ObservedBlock,
   RecordId,
@@ -23,7 +23,7 @@ import type { Finding } from "./rules.ts";
 
 export type SurfaceCheckOptions = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
-  readonly ingestion?: unknown;
+  readonly ingestion?: { readonly families: readonly string[] };
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
@@ -234,13 +234,50 @@ function sectionsForRecord(
   return [...sections];
 }
 
+async function checkRecordSections(
+  surface: NoteSurface,
+  recordId: RecordId,
+  sections: readonly SectionHeading[],
+  index: StoreSectionIndex,
+  commandOwnedSet: ReadonlySet<SectionHeading>,
+): Promise<SurfaceCheckOutcome> {
+  const findings: Finding[] = [];
+  for (const section of sections) {
+    const readOutcome = await surface.read(recordId, section);
+    if (readOutcome.kind === "refused") {
+      return {
+        kind: "refused",
+        message: `${readOutcome.fault.kind}: ${readOutcome.fault.repair}`,
+      };
+    }
+    const storedEntries =
+      index.entriesBySection.get(sectionKey(recordId, section)) ?? [];
+    const matched = matchLiveBlocksToEntries(
+      readOutcome.note.blocks,
+      storedEntries,
+    );
+    findings.push(
+      ...sealFindingsForSection(
+        readOutcome.note,
+        matched.matched,
+        matched.missing,
+      ),
+    );
+    if (commandOwnedSet.has(section)) {
+      findings.push(
+        ...surfaceFindingsForSection(readOutcome.note, matched.matched),
+      );
+    }
+  }
+  return { kind: "ok", findings };
+}
+
 export async function surfaceCheckFindings(
   cli: string,
   wikiRoot: string,
-  table: FamilyTable,
   options: SurfaceCheckOptions,
 ): Promise<SurfaceCheckOutcome> {
-  if (options.noteSurface === undefined) {
+  if (options.ingestion === undefined || options.noteSurface === undefined) {
     return { kind: "ok", findings: [] };
   }
   const store = loadStoreIndex(cli, wikiRoot, options);
@@ -251,7 +288,7 @@ export async function surfaceCheckFindings(
   const commandOwnedSet = new Set<SectionHeading>(commandOwnedSections);
   const surface = options.noteSurface({
     wikiRoot,
-    families: table.families.map((entry) => entry.family),
+    families: options.ingestion.families,
   });
   const findings: Finding[] = [];
 
@@ -267,34 +304,17 @@ export async function surfaceCheckFindings(
       store.index,
       commandOwnedSections,
     );
-    for (const section of sections) {
-      const readOutcome = await surface.read(entry.recordId, section);
-      if (readOutcome.kind === "refused") {
-        return {
-          kind: "refused",
-          message: `${readOutcome.fault.kind}: ${readOutcome.fault.repair}`,
-        };
-      }
-      const storedEntries =
-        store.index.entriesBySection.get(sectionKey(entry.recordId, section)) ??
-        [];
-      const matched = matchLiveBlocksToEntries(
-        readOutcome.note.blocks,
-        storedEntries,
-      );
-      findings.push(
-        ...sealFindingsForSection(
-          readOutcome.note,
-          matched.matched,
-          matched.missing,
-        ),
-      );
-      if (commandOwnedSet.has(section)) {
-        findings.push(
-          ...surfaceFindingsForSection(readOutcome.note, matched.matched),
-        );
-      }
+    const sectionOutcome = await checkRecordSections(
+      surface,
+      entry.recordId,
+      sections,
+      store.index,
+      commandOwnedSet,
+    );
+    if (sectionOutcome.kind === "refused") {
+      return sectionOutcome;
     }
+    findings.push(...sectionOutcome.findings);
   }
 
   return { kind: "ok", findings };

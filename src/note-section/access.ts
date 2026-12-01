@@ -73,11 +73,11 @@ function familiesForMount(
   wikiRoot: string,
   options: SectionAccessOptions,
 ): readonly string[] {
-  const loaded = readFamilyTable(wikiRoot);
-  if (loaded.ok) {
-    return loaded.table.families.map((entry) => entry.family);
+  if (options.ingestion !== undefined) {
+    return options.ingestion.families;
   }
-  return options.ingestion?.families ?? [];
+  const loaded = readFamilyTable(wikiRoot);
+  return loaded.ok ? loaded.table.families.map((entry) => entry.family) : [];
 }
 
 export function createSectionAccessFor(

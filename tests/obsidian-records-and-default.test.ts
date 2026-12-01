@@ -1,0 +1,282 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { sectionAccessFor } from "agent-wiki-core/commands";
+import type { WikiCoreOptions } from "agent-wiki-core/commands";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import type { SurfaceMount } from "agent-wiki-core/notes";
+import { fixtureWiki } from "./fixtures/consumer.ts";
+import { collectFilesRecursively } from "./support/files.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
+import {
+  ingestionWiki,
+  newStateHome,
+  pushArguments,
+} from "./support/ingestion-wiki.ts";
+import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import {
+  putFixtureBlock,
+  readFamilyCheckFindings,
+} from "./support/seal-check.ts";
+import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
+
+const allowedFileCheckCommandModules = new Set([
+  "src/family/check.ts",
+  "src/family/drift.ts",
+  "src/family/templates.ts",
+  "src/note/check.ts",
+  "src/note/check-run.ts",
+  "src/commands/notes.ts",
+]);
+
+const wikiReadImportPattern =
+  /\b(?:readRecords|readFolderNotes|readWikiMarkdownTexts|readRenameInputs|ownedMarkdownFiles|walkWikiFiles|walkWikiOrThrow)\b/;
+
+const expectedCoreHelpLines = [
+  "Usage: agent-wiki-core <command> [options]",
+  "Commands for agent-wiki-core.",
+  "",
+  "Commands:",
+  "  family check (agent-wiki-core.family.check)  Check every record in the wiki against the note contract and its family's heading rule.",
+  "  family drift (agent-wiki-core.family.drift)  Compare installed family templates against the wiki's family table.",
+  "  family example (agent-wiki-core.family.example)  Print a shipped example family entry with its fingerprint, ready to paste into family-table.json.",
+  "  family list (agent-wiki-core.family.list)  List the families, reserved families, tags, folders and renames in the wiki's family table.",
+  "  family render (agent-wiki-core.family.render)  Render one family template per defined family from the wiki's family table.",
+  "  note check (agent-wiki-core.note.check)  Check Markdown in the wiki folder and family templates with pinned rumdl, reporting findings with repairs. It writes nothing.",
+  "  status (agent-wiki-core.status)  Report that this command-line tool runs.",
+  "",
+  "Options:",
+  "  --json  Emit one machine-readable result.",
+  "  --help  Show help.",
+  "  --version  Show the version.",
+  "  --discover  Discover commands.",
+  "  --discover-all  Discover all commands.",
+  "  --discover-command <identity>  Discover one command.",
+].join("\n");
+
+describe("spec Z check 6: records resolved through the surface and no direct wiki/ read in command modules", () => {
+  test("ingestion-batch push resolves through surface.list() without reading wiki/ on disk and reports record-shared and record-not-filed at spec B positions", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({ notes: {} });
+    const mounts: SurfaceMount[] = [];
+    const surface = memoryNoteSurface({
+      records: [
+        {
+          recordId: "person_surface_only",
+          family: "person",
+          title: "Surface Only",
+          sections: {},
+        },
+      ],
+      refusedRecords: [
+        {
+          recordId: "person_shared_surface",
+          fault: {
+            kind: "ambiguous-record",
+            repair: "Remove the duplicate record_id.",
+          },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: (mount) => {
+        mounts.push(mount);
+        return surface;
+      },
+    });
+
+    const okBatch = chatBatch(
+      [chatItem("m-ok", { record: "person_surface_only" })],
+      { records: ["person_surface_only"] },
+    );
+    const okRun = await cli.inProcess(pushArguments(wiki, okBatch));
+    expect(okRun.kind).toBe("envelope");
+    if (okRun.kind !== "envelope") return;
+    expect(okRun.exitCode).toBe(0);
+    expect(mounts).toHaveLength(1);
+    expect(mounts[0]?.families).toEqual(["person", "research"]);
+
+    const refusedBatch = chatBatch(
+      [
+        chatItem("m-shared", { record: "person_shared_surface" }),
+        chatItem("m-missing", { record: "person_not_on_surface" }),
+      ],
+      { records: ["person_shared_surface", "person_not_on_surface"] },
+    );
+    const refusedRun = await cli.inProcess(pushArguments(wiki, refusedBatch));
+    expect(refusedRun.kind).toBe("envelope");
+    if (refusedRun.kind !== "envelope") return;
+    expect(refusedRun.exitCode).toBe(3);
+    expect(refusedRun.envelope.result.causeCode).toBe(
+      "DOMAIN_INGESTION_BATCH_REFUSED",
+    );
+    expect(refusedRun.envelope.result.data).toEqual({
+      findings: [
+        { position: "records.0", kind: "record-shared" },
+        { position: "records.1", kind: "record-not-filed" },
+      ],
+      accepts: { version: 1, addition: 0 },
+    });
+  });
+
+  test("source scan finds no read of the wiki/ folder in a command module outside the Obsidian adapter and the file checks spec Z names", () => {
+    const commandFolders = [
+      "src/commands",
+      "src/family",
+      "src/ingestion",
+      "src/note",
+      "src/note-section",
+    ];
+    const offending: string[] = [];
+
+    for (const folder of commandFolders) {
+      const folderPath = join(root, folder);
+      const files = collectFilesRecursively(folderPath);
+      for (const relativeFile of files) {
+        if (!relativeFile.endsWith(".ts")) continue;
+        const filePath = join(folderPath, relativeFile);
+        const rel = relative(root, filePath).replaceAll("\\", "/");
+        if (allowedFileCheckCommandModules.has(rel)) continue;
+        const source = readFileSync(filePath, "utf8");
+        if (wikiReadImportPattern.test(source)) {
+          offending.push(rel);
+        }
+      }
+    }
+
+    expect(offending).toEqual([]);
+  });
+});
+
+describe("spec Z check 8: Obsidian default surface, --help unchanged, and no section read with ingestion off", () => {
+  test("with no noteSurface option, wikiCoreFor mounts the Obsidian adapter so writes and seal checks run on a wiki with a store", async () => {
+    const stateHome = newStateHome();
+    const noteRelativePath = "wiki/people/ada.md";
+    const wiki = ingestionWiki({
+      notes: {
+        [noteRelativePath]: noteWithSection(
+          "person_ada_example",
+          "Fixture blocks",
+          "",
+        ),
+      },
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    await putFixtureBlock(cli, wiki, {
+      key: "2027-03 March",
+      plain: "### 2027-03 March\nDefault Obsidian surface body.",
+      appearance: "draft",
+    });
+
+    const cleanRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(cleanRun.kind).toBe("envelope");
+    if (cleanRun.kind !== "envelope") return;
+    expect(cleanRun.exitCode).toBe(0);
+    expect(
+      readFamilyCheckFindings(cleanRun.envelope.result.data).filter(
+        (finding) => finding.check === "seal" || finding.check === "surface",
+      ),
+    ).toEqual([]);
+
+    const notePath = join(wiki, noteRelativePath);
+    const tampered = readFileSync(notePath, "utf8").replace(
+      "Default Obsidian surface body.",
+      "Hand-edited Obsidian surface body.",
+    );
+    writeFileSync(notePath, tampered);
+
+    const brokenRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(brokenRun.kind).toBe("envelope");
+    if (brokenRun.kind !== "envelope") return;
+    expect(brokenRun.exitCode).toBe(0);
+    const sealFindings = readFamilyCheckFindings(
+      brokenRun.envelope.result.data,
+    ).filter((finding) => finding.check === "seal");
+    expect(sealFindings).toHaveLength(1);
+    expect(sealFindings[0]?.kind).toBe("seal-broken");
+  });
+
+  test("with ingestion off, family check reads no section even when noteSurface and commandOwnedSections are configured", async () => {
+    const wiki = ingestionWiki();
+    let mountCount = 0;
+    const surface = memoryNoteSurface({
+      records: [
+        {
+          recordId: "person_ada_example",
+          family: "person",
+          title: "Ada Example",
+          sections: {
+            "Fixture blocks": "### 2027-03 March\nShould not be read.",
+          },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: {},
+      ingestion: false,
+      noteSurface: () => {
+        mountCount += 1;
+        return surface;
+      },
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+    expect(mountCount).toBe(0);
+    expect(surface.readCount()).toBe(0);
+  });
+
+  test("SurfaceMount.families is the enabled families when ingestion is on and every family of the family table when ingestion is off", () => {
+    const wiki = ingestionWiki();
+    const mounts: SurfaceMount[] = [];
+    const surface = memoryNoteSurface({ records: [] });
+
+    const withoutIngestion: WikiCoreOptions = {
+      repoRoot: root,
+      environment: {},
+      noteSurface: (mount) => {
+        mounts.push(mount);
+        return surface;
+      },
+    };
+    sectionAccessFor(withoutIngestion, wiki);
+    expect(mounts[0]?.families).toEqual(["person", "research", "project"]);
+
+    const withIngestion = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: (mount) => {
+        mounts.push(mount);
+        return surface;
+      },
+    });
+    withIngestion.sectionAccessFor(wiki);
+    expect(mounts[1]?.families).toEqual(["person", "research"]);
+  });
+
+  test("core CLI --help output is unchanged", () => {
+    const child = Bun.spawnSync(
+      [process.execPath, "run", join(root, "src/cli.ts"), "--help"],
+      {
+        cwd: root,
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: commandTimeoutMilliseconds,
+        killSignal: "SIGKILL",
+      },
+    );
+    expect(child.exitCode).toBe(0);
+    expect(child.stderr.toString()).toBe("");
+    expect(child.stdout.toString().trimEnd()).toBe(expectedCoreHelpLines);
+  });
+});
