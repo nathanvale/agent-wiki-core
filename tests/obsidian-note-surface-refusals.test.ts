@@ -19,6 +19,27 @@ import {
 } from "./support/obsidian-note-surface.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
+const otherNoteRelativePath = "wiki/people/other-example.md";
+const expectedInitialNoteBytes = Buffer.from(
+  [
+    "---",
+    "family: person",
+    "title: Ada Example",
+    "summary: Example person note.",
+    "created: 2026-01-01",
+    "tags: [wiki]",
+    "record_id: person_ada_example",
+    "---",
+    "",
+    "## Fixture blocks",
+    "",
+  ].join("\n"),
+  "utf8",
+);
+
+function tempFilesIn(directory: string): string[] {
+  return readdirSync(directory).filter((name) => name.endsWith(".tmp"));
+}
 
 async function collectList(
   surface: ReturnType<typeof obsidianNoteSurface>,
@@ -178,14 +199,30 @@ describe("P1-B: broken family-table.json refuses cleanly across every surface en
         return () => undefined;
       },
     },
+    {
+      name: "missing",
+      breakTable(_wikiRoot, tablePath) {
+        rmSync(tablePath, { force: true });
+        return () => undefined;
+      },
+    },
+    {
+      name: "invalid JSON",
+      breakTable(_wikiRoot, tablePath) {
+        writeFileSync(tablePath, "{not-valid-json");
+        return () => undefined;
+      },
+    },
   ];
 
   for (const item of brokenTableCases) {
-    test(`family-table.json as ${item.name} never throws across list, read, prepare, preflight and publish`, async () => {
+    test(`family-table.json as ${item.name} never throws across list, read, prepare, preflight and publish and leaves the note unchanged`, async () => {
       const initialNote = noteWithRawBody("## Fixture blocks");
       const wiki = ingestionWiki({
         notes: { [noteRelativePath]: initialNote },
       });
+      const noteFullPath = join(wiki, noteRelativePath);
+      const peopleDir = join(wiki, "wiki/people");
       const tablePath = join(wiki, "family-table.json");
       const surface = obsidianNoteSurface({
         wikiRoot: wiki,
@@ -255,9 +292,173 @@ describe("P1-B: broken family-table.json refuses cleanly across every surface en
         if (published.kind === "unconfirmed") {
           expect(published.repair.length).toBeGreaterThan(0);
         }
+        expect(readFileSync(noteFullPath)).toEqual(expectedInitialNoteBytes);
+        expect(tempFilesIn(peopleDir)).toEqual([]);
       } finally {
         restore();
       }
     });
   }
+});
+
+describe("P1: broken wiki note between prepare and publish returns unconfirmed without touching disk", () => {
+  const brokenWikiNoteCases: readonly {
+    readonly name: string;
+    readonly breakNote: (wikiRoot: string, otherPath: string) => () => void;
+  }[] = [
+    {
+      name: "symlink",
+      breakNote(wikiRoot, otherPath) {
+        const targetPath = join(wikiRoot, "other-note-target.md");
+        writeFileSync(targetPath, readFileSync(otherPath));
+        rmSync(otherPath, { force: true });
+        symlinkSync(targetPath, otherPath);
+        return () => {
+          rmSync(otherPath, { force: true });
+          rmSync(targetPath, { force: true });
+        };
+      },
+    },
+    {
+      name: "invalid UTF-8",
+      breakNote(_wikiRoot, otherPath) {
+        writeFileSync(otherPath, Buffer.from([0xff, 0xfe, 0x80]));
+        return () => undefined;
+      },
+    },
+    {
+      name: "unreadable",
+      breakNote(_wikiRoot, otherPath) {
+        chmodSync(otherPath, 0o000);
+        return () => {
+          chmodSync(otherPath, 0o644);
+        };
+      },
+    },
+  ];
+
+  for (const item of brokenWikiNoteCases) {
+    test(`broken wiki note (${item.name}) between prepare and publish leaves target note byte-for-byte unchanged and creates no temp file`, async () => {
+      const initialNote = noteWithRawBody("## Fixture blocks");
+      const otherNote = [
+        "---",
+        "family: person",
+        "title: Other Example",
+        "summary: Another person note.",
+        "created: 2026-01-01",
+        "tags: [wiki]",
+        "record_id: person_other_example",
+        "---",
+        "",
+        "## Fixture blocks",
+        "",
+      ].join("\n");
+      const wiki = ingestionWiki({
+        notes: {
+          [noteRelativePath]: initialNote,
+          [otherNoteRelativePath]: otherNote,
+        },
+      });
+      const noteFullPath = join(wiki, noteRelativePath);
+      const otherFullPath = join(wiki, otherNoteRelativePath);
+      const peopleDir = join(wiki, "wiki/people");
+      const surface = obsidianNoteSurface({
+        wikiRoot: wiki,
+        families: ["person"],
+      });
+
+      const base = await surface.read("person_ada_example", "Fixture blocks");
+      expect(base.kind).toBe("read");
+      if (base.kind !== "read") return;
+
+      const prepared = surface.prepare({
+        base: base.note,
+        edit: [
+          {
+            kind: "put",
+            block: {
+              key: "Standing facts",
+              plain: "### Standing facts\n- Must not write when wiki is broken.",
+              appearance: { kind: "command", writtenOn: "2026-12-01" },
+            },
+          },
+        ],
+        headerFields: [],
+        privacy: "normal",
+        intentKey: `p1-wiki-${item.name}`,
+        commandIdentity: "fixture-wiki.fixture-block.put",
+      });
+      expect(prepared.kind).toBe("ok");
+      if (prepared.kind !== "ok") return;
+
+      const restore = item.breakNote(wiki, otherFullPath);
+      try {
+        const published = await surface.publish(prepared.prepared, {
+          operationId: `op-p1-wiki-${item.name}`,
+          commandIdentity: "fixture-wiki.fixture-block.put",
+          signal: new AbortController().signal,
+          resume: null,
+          checkpoint: () => Promise.resolve(),
+        });
+        expect(published.kind).toBe("unconfirmed");
+        if (published.kind === "unconfirmed") {
+          expect(published.repair.length).toBeGreaterThan(0);
+        }
+        expect(readFileSync(noteFullPath)).toEqual(expectedInitialNoteBytes);
+        expect(tempFilesIn(peopleDir)).toEqual([]);
+      } finally {
+        restore();
+      }
+    });
+  }
+
+  test("keep-only publish leaves a leftover temp file untouched when family-table.json is missing", async () => {
+    const initialNote = noteWithRawBody("## Fixture blocks");
+    const wiki = ingestionWiki({
+      notes: { [noteRelativePath]: initialNote },
+    });
+    const noteFullPath = join(wiki, noteRelativePath);
+    const peopleDir = join(wiki, "wiki/people");
+    const leftoverTempPath = join(
+      peopleDir,
+      ".ada-example.md.obsidian-surface.tmp",
+    );
+    const tablePath = join(wiki, "family-table.json");
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+
+    const base = await surface.read("person_ada_example", "Fixture blocks");
+    expect(base.kind).toBe("read");
+    if (base.kind !== "read") return;
+
+    const prepared = surface.prepare({
+      base: base.note,
+      edit: [],
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "p1-keep-only-broken-table",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+    });
+    expect(prepared.kind).toBe("ok");
+    if (prepared.kind !== "ok") return;
+
+    writeFileSync(leftoverTempPath, "leftover-bytes", "utf8");
+    rmSync(tablePath, { force: true });
+
+    const published = await surface.publish(prepared.prepared, {
+      operationId: "op-p1-keep-only-broken-table",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+      signal: new AbortController().signal,
+      resume: null,
+      checkpoint: () => Promise.resolve(),
+    });
+    expect(published.kind).toBe("unconfirmed");
+    if (published.kind === "unconfirmed") {
+      expect(published.repair.length).toBeGreaterThan(0);
+    }
+    expect(readFileSync(noteFullPath)).toEqual(expectedInitialNoteBytes);
+    expect(readFileSync(leftoverTempPath, "utf8")).toBe("leftover-bytes");
+  });
 });
