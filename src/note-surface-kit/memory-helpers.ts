@@ -323,26 +323,3 @@ export function getOrCreateSection(
   record.sections.set(section, created);
   return created;
 }
-
-export function asyncIterableFrom<Item>(
-  items: readonly Item[],
-): AsyncIterable<Item> {
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<Item> {
-      let index = 0;
-      return {
-        next(): Promise<IteratorResult<Item>> {
-          if (index >= items.length) {
-            return Promise.resolve({ done: true, value: undefined });
-          }
-          const value = items[index];
-          index += 1;
-          if (value === undefined) {
-            return Promise.resolve({ done: true, value: undefined });
-          }
-          return Promise.resolve({ done: false, value });
-        },
-      };
-    },
-  };
-}
