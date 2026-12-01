@@ -1,6 +1,4 @@
 import { expect } from "bun:test";
-import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
-import type { MemoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type {
   BlockReplacement,
@@ -9,29 +7,6 @@ import type {
 } from "agent-wiki-core/notes";
 import type { fixtureWiki } from "../fixtures/consumer.ts";
 
-export function makePersonSurface(
-  publication: "atomic-file" | "recoverable-steps",
-  headerFields: Readonly<Record<string, unknown>> = {
-    family: "person",
-    status: "active",
-  },
-): MemoryNoteSurface {
-  return memoryNoteSurface({
-    profile: { publication },
-    adapterKeys: true,
-    records: [
-      {
-        recordId: "person_ada_example",
-        family: "person",
-        location: { label: "wiki/people/ada.md", href: null },
-        title: "Ada Example",
-        headerFields,
-        sections: { "Fixture blocks": [] },
-      },
-    ],
-  });
-}
-
 export async function runSectionWrite(
   cli: ReturnType<typeof fixtureWiki>,
   wiki: string,
@@ -39,6 +14,7 @@ export async function runSectionWrite(
     readonly commandIdentity: string;
     readonly operationId: string;
     readonly puts: readonly BlockReplacement[];
+    readonly removeKeys?: readonly string[];
     readonly fields?: Readonly<Record<string, string>>;
     readonly headerFields?: readonly HeaderFieldWrite[];
   },
@@ -54,9 +30,11 @@ export async function runSectionWrite(
     throw new Error("Expected section read to succeed.");
   }
   const putByKey = new Map(options.puts.map((block) => [block.key, block]));
+  const removed = new Set(options.removeKeys ?? []);
   const edit: SectionEditEntry[] = [];
   const placed = new Set<string>();
   for (const existing of read.section.note.blocks) {
+    if (removed.has(existing.key)) continue;
     const replacement = putByKey.get(existing.key);
     if (replacement !== undefined) {
       edit.push({ kind: "put", block: replacement });

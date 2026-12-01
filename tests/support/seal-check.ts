@@ -41,8 +41,19 @@ export function readFamilyCheckFindings(
 
 export function surfaceForSinglePerson(
   adapterKeys: boolean,
+  options?: {
+    readonly publication?: "atomic-file" | "recoverable-steps";
+    readonly headerFields?: Readonly<Record<string, unknown>>;
+  },
 ): MemoryNoteSurface {
+  const headerFields = options?.headerFields ?? {
+    family: "person",
+    status: "active",
+  };
   return memoryNoteSurface({
+    ...(options?.publication === undefined
+      ? {}
+      : { profile: { publication: options.publication } }),
     adapterKeys,
     records: [
       {
@@ -50,6 +61,7 @@ export function surfaceForSinglePerson(
         family: "person",
         location: { label: "wiki/people/ada.md", href: null },
         title: "Ada Example",
+        headerFields,
         sections: { "Fixture blocks": [] },
       },
     ],

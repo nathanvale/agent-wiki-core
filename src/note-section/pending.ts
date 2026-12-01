@@ -4,6 +4,7 @@ import {
 } from "../shared/item-store/blocks.ts";
 import type {
   CommitBlockEntriesInput,
+  StoredBlockEntry,
   StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
@@ -24,6 +25,7 @@ export type PendingCommitPlan =
   | {
       readonly kind: "settle-landed";
       readonly landedCommitInput: CommitBlockEntriesInput;
+      readonly sameIntentKey: boolean;
     }
   | { readonly kind: "resume"; readonly stepState: string | null };
 
@@ -33,11 +35,12 @@ export function planPendingSettlement(
   write: SectionWrite,
   intentKey: string,
 ):
-  | { readonly ok: true; readonly plan: PendingCommitPlan }
+  | {
+      readonly ok: true;
+      readonly plan: PendingCommitPlan;
+      readonly effectiveEntries: readonly StoredBlockEntry[];
+    }
   | { readonly ok: false; readonly fault: SurfaceFault } {
-  if (write.base.pending === null) {
-    return { ok: true, plan: { kind: "none" } };
-  }
   const storeOutcome = readSectionStoreState(
     selection,
     write.base.note.recordId,
@@ -49,13 +52,17 @@ export function planPendingSettlement(
       fault: { kind: "unavailable", repair: storeOutcome.message },
     };
   }
-  const storedPending =
-    storeOutcome.kind === "ok" ? storeOutcome.value.pending : null;
-  if (storedPending === null) {
-    return { ok: true, plan: { kind: "none" } };
-  }
   const storedEntries =
     storeOutcome.kind === "ok" ? storeOutcome.value.entries : [];
+  const storedPending =
+    storeOutcome.kind === "ok" ? storeOutcome.value.pending : null;
+  if (write.base.pending === null || storedPending === null) {
+    return {
+      ok: true,
+      plan: { kind: "none" },
+      effectiveEntries: storedEntries,
+    };
+  }
   const settled = settleSectionRead(
     write.base.note,
     storedEntries,
@@ -63,13 +70,15 @@ export function planPendingSettlement(
     access.surface.profile.publication,
   );
   if (settled.pending === null) {
-    return { ok: true, plan: { kind: "none" } };
+    return {
+      ok: true,
+      plan: { kind: "none" },
+      effectiveEntries: settled.effectiveEntries,
+    };
   }
+  const sameIntentKey = settled.pending.intentKey === intentKey;
   if (settled.pending.state === "part-written") {
-    if (
-      settled.pending.intentKey !== intentKey ||
-      settled.hasHandEditInPending
-    ) {
+    if (!sameIntentKey || settled.hasHandEditInPending) {
       return {
         ok: false,
         fault: {
@@ -81,6 +90,16 @@ export function planPendingSettlement(
     return {
       ok: true,
       plan: { kind: "resume", stepState: storedPending.stepState },
+      effectiveEntries: settled.effectiveEntries,
+    };
+  }
+  if (sameIntentKey && settled.hasHandEditInPending) {
+    return {
+      ok: false,
+      fault: {
+        kind: "pending-publication",
+        repair: settled.pending.repair,
+      },
     };
   }
   if (
@@ -92,10 +111,16 @@ export function planPendingSettlement(
       plan: {
         kind: "settle-landed",
         landedCommitInput: settled.landedCommitInput,
+        sameIntentKey,
       },
+      effectiveEntries: settled.effectiveEntries,
     };
   }
-  return { ok: true, plan: { kind: "drop-never-started" } };
+  return {
+    ok: true,
+    plan: { kind: "drop-never-started" },
+    effectiveEntries: settled.effectiveEntries,
+  };
 }
 
 export function recordCommitStart(

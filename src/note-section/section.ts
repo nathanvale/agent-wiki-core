@@ -3,7 +3,10 @@ import {
   commitBlockEntries,
   readSectionStoreState,
 } from "../shared/item-store/blocks.ts";
-import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
+import type {
+  BlockEntryWrite,
+  StoredBlockEntry,
+} from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
@@ -171,7 +174,24 @@ function validateProvenanceFields(
   return null;
 }
 
-function entriesWillChange(write: SectionWrite): boolean {
+function latestStoredByKey(
+  entries: readonly StoredBlockEntry[],
+): ReadonlyMap<BlockKey, StoredBlockEntry> {
+  const latest = new Map<BlockKey, StoredBlockEntry>();
+  for (const entry of entries) {
+    const existing = latest.get(entry.blockKey);
+    if (existing === undefined || entry.version > existing.version) {
+      latest.set(entry.blockKey, entry);
+    }
+  }
+  return latest;
+}
+
+function entriesWillChange(
+  write: SectionWrite,
+  effectiveEntries: readonly StoredBlockEntry[],
+): boolean {
+  const latestStored = latestStoredByKey(effectiveEntries);
   for (const entry of write.edit) {
     if (entry.kind !== "put") continue;
     const existing = write.base.entries.get(entry.block.key);
@@ -181,6 +201,16 @@ function entriesWillChange(write: SectionWrite): boolean {
     const fields = provenanceFieldsFor(write.fields, entry.block.key);
     if (existing.seal !== seal || existing.fields !== fields) {
       return true;
+    }
+    if (entry.block.appearance.kind === "approved") {
+      const stored = latestStored.get(entry.block.key);
+      if (
+        stored === undefined ||
+        stored.state !== "in-note" ||
+        stored.plainText !== normalizedPlain
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -225,7 +255,10 @@ async function runSectionCommit(
   const recordId = write.base.note.recordId;
   const section = write.base.note.section;
   const writtenAt = new Date().toISOString();
-  const needsWrite = prepared.changed || entriesChanged;
+  const alreadyLandedSameIntent =
+    pendingPlan.kind === "settle-landed" && pendingPlan.sameIntentKey;
+  const needsWrite =
+    !alreadyLandedSameIntent && (prepared.changed || entriesChanged);
   const resumeStepState = recordCommitStart(
     selection,
     write,
@@ -235,6 +268,9 @@ async function runSectionCommit(
     pendingPlan,
     needsWrite,
   );
+  if (alreadyLandedSameIntent) {
+    return { kind: "unchanged", after: write.base.note };
+  }
   const publishOutcome = await access.surface.publish(prepared, {
     operationId: run.operationId,
     commandIdentity: write.commandIdentity,
@@ -271,6 +307,7 @@ async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt,
     puts: buildEntryWrites(write, publishOutcome.after.blocks),
+    retainedKeys: write.edit.map((entry) => entry.block.key),
   });
   if (publishOutcome.kind === "unchanged" && entriesChanged) {
     return { kind: "written", after: publishOutcome.after };
@@ -340,7 +377,7 @@ export function publishSection(
     return { kind: "refused", fault: pendingPlan.fault };
   }
   const prepared = preparedOutcome.prepared;
-  const entriesChanged = entriesWillChange(write);
+  const entriesChanged = entriesWillChange(write, pendingPlan.effectiveEntries);
   return {
     kind: "ready",
     publication: {

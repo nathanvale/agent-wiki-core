@@ -5,15 +5,18 @@ import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
   currentUtcDay,
   readFamilyCheckFindings,
+  surfaceForSinglePerson,
 } from "./support/seal-check.ts";
-import { makePersonSurface, runSectionWrite } from "./support/section-write.ts";
+import { runSectionWrite } from "./support/section-write.ts";
 
 describe("spec X pending publication", () => {
   test("family check reports one pending-publication finding with the pending command as repair, refuses another intent key, and resumes under the same intent key", async () => {
     const today = currentUtcDay();
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
-    const surface = makePersonSurface("recoverable-steps");
+    const surface = surfaceForSinglePerson(true, {
+      publication: "recoverable-steps",
+    });
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
       ingestion: true,

@@ -34,6 +34,7 @@ export type SettledSectionRead = {
   readonly matched: readonly MatchedBlockEntry[];
   readonly missing: readonly StoredBlockEntry[];
   readonly entriesByKey: ReadonlyMap<BlockKey, BlockEntry>;
+  readonly effectiveEntries: readonly StoredBlockEntry[];
   readonly leftNote: readonly {
     readonly key: BlockKey;
     readonly entry: BlockEntry;
@@ -81,7 +82,15 @@ function targetBlockStateOf(
   entry: PendingTargetBlock | undefined,
 ): PendingBlockState | null {
   if (entry === undefined) return null;
-  return { key: entry.key, seal: entry.seal, titleNote: entry.titleNote };
+  return {
+    key: entry.key,
+    seal: entry.seal,
+    titleNote: entry.titleNote,
+    approved:
+      entry.kind === "put"
+        ? entry.appearance.kind === "approved"
+        : entry.approved,
+  };
 }
 
 function sideForBlock(
@@ -173,7 +182,7 @@ function classifyPendingState(
       entry.kind === "put" &&
       entry.appearance.kind === "approved" &&
       !live.byKey.has(entry.key) &&
-      !baseByKey.has(entry.key),
+      !(baseByKey.get(entry.key)?.approved ?? false),
   );
 
   if (
@@ -330,6 +339,7 @@ function buildLandedCommitInput(
     route: routeFromCommandIdentity(pending.commandIdentity),
     writtenAt: targetPayload.writtenAt ?? new Date().toISOString(),
     puts,
+    retainedKeys: targetPayload.blocks.map((entry) => entry.key),
   };
 }
 
@@ -356,11 +366,10 @@ function leftNoteEntriesFrom(
 
 function pendingRepairFor(
   commandIdentity: string,
-  state: PendingPublication["state"],
   hasHandEdit: boolean,
 ): string {
   const route = routeFromCommandIdentity(commandIdentity);
-  if (state === "part-written" && hasHandEdit) {
+  if (hasHandEdit) {
     return `Rescue the hand-edited block, then run \`${route}\` again to finish the pending publication.`;
   }
   return `Run \`${route}\` again to settle the pending publication.`;
@@ -378,6 +387,7 @@ export function settleSectionRead(
       matched: matched.matched,
       missing: matched.missing,
       entriesByKey: matched.entriesByKey,
+      effectiveEntries: storedEntries,
       leftNote: leftNoteEntriesFrom(storedEntries),
       pending: null,
       hasHandEditInPending: false,
@@ -404,6 +414,7 @@ export function settleSectionRead(
     matched: matched.matched,
     missing: matched.missing,
     entriesByKey: matched.entriesByKey,
+    effectiveEntries,
     leftNote: leftNoteEntriesFrom(effectiveEntries),
     pending: {
       intentKey: pending.intentKey,
@@ -411,7 +422,6 @@ export function settleSectionRead(
       state: classification.state,
       repair: pendingRepairFor(
         pending.commandIdentity,
-        classification.state,
         classification.hasHandEdit,
       ),
     },

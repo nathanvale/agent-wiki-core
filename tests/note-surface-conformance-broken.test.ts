@@ -327,6 +327,44 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
     ]);
   });
 
+  test("broken copy skipping resume compare produces one finding for publish-compare-before-write", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectFor(
+        { profile: { publication: "recoverable-steps" } },
+        (surface) =>
+          forwardSurface(surface, {
+            async publish(
+              prepared: PreparedPublication,
+              run: PublishRun,
+            ): Promise<PublishOutcome> {
+              if (
+                prepared.intentKey ===
+                  "conformance-compare-before-write-resume" &&
+                run.resume !== null
+              ) {
+                surface.setSectionMarkdown(
+                  prepared.recordId,
+                  prepared.section,
+                  "### 2027-07 July\nOverwrote external edit on resume.",
+                );
+                const reread = await surface.read(
+                  prepared.recordId,
+                  prepared.section,
+                );
+                if (reread.kind === "read") {
+                  return { kind: "written", after: reread.note };
+                }
+              }
+              return surface.publish(prepared, run);
+            },
+          }),
+      ),
+    );
+    expect(findings.map((finding) => finding.check)).toEqual([
+      "publish-compare-before-write" satisfies NoteSurfaceConformanceCheck,
+    ]);
+  });
+
   test("broken copy produces one finding for header-fields-read-back", async () => {
     const findings = await noteSurfaceConformance(
       conformanceSubjectFor({}, (surface) =>

@@ -383,35 +383,34 @@ export async function publishRecoverableSteps(
     resumeState.headerWritten &&
     headerFieldsEqual(record.headerFields, plan.targetHeaderFields);
   const resumed = effectiveCompleted > 0 || effectiveHeaderWritten;
+  const expectedRevisionNumber =
+    resumed &&
+    effectiveCompleted === resumeState.completedBlocks &&
+    effectiveHeaderWritten === resumeState.headerWritten &&
+    resumeState.revisionNumber !== null
+      ? Math.max(plan.baseRevisionNumber, resumeState.revisionNumber)
+      : plan.baseRevisionNumber;
   const cursor: StepCursor = {
     completedBlocks: effectiveCompleted,
     headerWritten: effectiveHeaderWritten,
-    expectedRevisionNumber:
-      resumed &&
-      effectiveCompleted === resumeState.completedBlocks &&
-      effectiveHeaderWritten === resumeState.headerWritten &&
-      resumeState.revisionNumber !== null
-        ? resumeState.revisionNumber
-        : plan.baseRevisionNumber,
+    expectedRevisionNumber,
   };
 
-  if (!resumed) {
-    runHookIfPoint(hook, memoryFaultPoints.beforeWrite);
-    if (fault === memoryFaultPoints.beforeWrite) {
-      return {
-        kind: "unconfirmed",
-        repair: "Retry publish to start the step-by-step section write.",
-      };
-    }
-    if (
-      record.revisionNumber !== cursor.expectedRevisionNumber ||
-      !headerFieldsEqual(record.headerFields, plan.baseHeaderFields)
-    ) {
-      return {
-        kind: "unconfirmed",
-        repair: unconfirmedChangedRepair(run.commandIdentity),
-      };
-    }
+  runHookIfPoint(hook, memoryFaultPoints.beforeWrite);
+  if (!resumed && fault === memoryFaultPoints.beforeWrite) {
+    return {
+      kind: "unconfirmed",
+      repair: "Retry publish to start the step-by-step section write.",
+    };
+  }
+  if (
+    record.revisionNumber !== cursor.expectedRevisionNumber ||
+    (!resumed && !headerFieldsEqual(record.headerFields, plan.baseHeaderFields))
+  ) {
+    return {
+      kind: "unconfirmed",
+      repair: unconfirmedChangedRepair(run.commandIdentity),
+    };
   }
 
   const blockStop = await publishBlockSteps(

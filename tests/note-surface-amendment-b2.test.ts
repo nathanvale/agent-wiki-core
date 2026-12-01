@@ -11,15 +11,18 @@ import {
   currentUtcDay,
   putFixtureBlock,
   readFamilyCheckFindings,
+  surfaceForSinglePerson,
 } from "./support/seal-check.ts";
-import { makePersonSurface, runSectionWrite } from "./support/section-write.ts";
+import { runSectionWrite } from "./support/section-write.ts";
 
 describe("spec X amendment B2", () => {
   test("spec X amendment B2 (a): block edit after preflight and before publish ends unconfirmed without overwriting and reports pending-publication", async () => {
     const today = currentUtcDay();
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
-    const surface = makePersonSurface("atomic-file");
+    const surface = surfaceForSinglePerson(true, {
+      publication: "atomic-file",
+    });
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
       ingestion: true,
@@ -90,7 +93,9 @@ describe("spec X amendment B2", () => {
   test("spec X amendment B2 (b): header edit after preflight and before publish ends unconfirmed, settles never started, and gives no header finding", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
-    const surface = makePersonSurface("atomic-file");
+    const surface = surfaceForSinglePerson(true, {
+      publication: "atomic-file",
+    });
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
       ingestion: true,
@@ -135,7 +140,9 @@ describe("spec X amendment B2", () => {
     const today = currentUtcDay();
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
-    const surface = makePersonSurface("recoverable-steps");
+    const surface = surfaceForSinglePerson(true, {
+      publication: "recoverable-steps",
+    });
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
       ingestion: true,

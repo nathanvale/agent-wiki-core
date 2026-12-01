@@ -83,6 +83,7 @@ export type CommitBlockEntriesInput = {
   readonly route: string;
   readonly writtenAt: string;
   readonly puts: readonly BlockEntryWrite[];
+  readonly retainedKeys: readonly string[];
 };
 
 type BlockEntryRow = {
@@ -311,6 +312,30 @@ function applyBlockEntryPuts(
       put.adapterKey,
       put.plainText,
     );
+  }
+  reconcileOmittedBlockEntries(database, input);
+}
+
+function reconcileOmittedBlockEntries(
+  database: Database,
+  input: CommitBlockEntriesInput,
+): void {
+  const retained = new Set(input.retainedKeys);
+  const existingKeys = database
+    .query<{ readonly block_key: string }, [string, string]>(
+      "SELECT DISTINCT block_key FROM block_entries WHERE record_id = ? AND section = ?",
+    )
+    .all(input.recordId, input.section);
+  const deleteTextless = database.query(
+    "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
+  );
+  const markLeftNote = database.query(
+    "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND state = 'in-note' AND plain_text IS NOT NULL",
+  );
+  for (const row of existingKeys) {
+    if (retained.has(row.block_key)) continue;
+    deleteTextless.run(input.recordId, input.section, row.block_key);
+    markLeftNote.run(input.recordId, input.section, row.block_key);
   }
 }
 

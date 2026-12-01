@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { copyFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync } from "node:fs";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { createApprovedTextLedger } from "./support/approved-text-ledger.ts";
 import {
@@ -13,9 +12,9 @@ import {
   currentUtcDay,
   putFixtureBlock,
   readFamilyCheckFindings,
+  surfaceForSinglePerson,
 } from "./support/seal-check.ts";
-import { makePersonSurface, runSectionWrite } from "./support/section-write.ts";
-import { testFolder } from "./support/test-folder.ts";
+import { runSectionWrite } from "./support/section-write.ts";
 
 async function runB1CrashPath(mode: "edit" | "delete") {
   const chapterKey = "2027-03 March";
@@ -23,7 +22,7 @@ async function runB1CrashPath(mode: "edit" | "delete") {
   const approvedPlain = "### 2027-03 March\nApproved chapter text.";
   const stateHome = newStateHome();
   const wiki = ingestionWiki();
-  const surface = makePersonSurface("atomic-file");
+  const surface = surfaceForSinglePerson(true, { publication: "atomic-file" });
   const cli = fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
@@ -172,7 +171,9 @@ describe("spec X amendment B1", () => {
     const today = currentUtcDay();
     const fieldsStateHome = newStateHome();
     const fieldsWiki = ingestionWiki();
-    const fieldsSurface = makePersonSurface("atomic-file");
+    const fieldsSurface = surfaceForSinglePerson(true, {
+      publication: "atomic-file",
+    });
     const fieldsCli = fixtureWiki({
       environment: { XDG_STATE_HOME: fieldsStateHome },
       ingestion: true,
@@ -244,7 +245,9 @@ describe("spec X amendment B1", () => {
     const approvedPlain = "### 2027-03 March\nApproved chapter text.";
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
-    const surface = makePersonSurface("atomic-file");
+    const surface = surfaceForSinglePerson(true, {
+      publication: "atomic-file",
+    });
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
       ingestion: true,
@@ -286,17 +289,40 @@ describe("spec X amendment B1", () => {
       observed.note.blocks,
     );
 
-    const originalSelection = storeSelectionIn(stateHome);
-    const copyFolder = testFolder("b1-neg-store-copy");
-    const copyPath = join(copyFolder, "store-copy.sqlite");
-    copyFileSync(originalSelection.path, copyPath);
-    const db = new Database(copyPath);
+    surface.editBlock("person_ada_example", "Fixture blocks", chapterKey, {
+      plain: "### 2027-03 March\nHand-edited chapter text.",
+    });
+
+    const copyStateHome = newStateHome();
+    cpSync(stateHome, copyStateHome, { recursive: true });
+    const copySelection = storeSelectionIn(copyStateHome);
+    const db = new Database(copySelection.path);
     try {
       db.query("DELETE FROM pending_publications").run();
     } finally {
       db.close();
     }
-    const copySelection = { ...originalSelection, path: copyPath };
+    const copyCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: copyStateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+    const write1Again = await runSectionWrite(copyCli, wiki, {
+      commandIdentity: "fixture-wiki.chapter.draft",
+      operationId: "op-b1-neg-draft-retry",
+      puts: [
+        {
+          key: chapterKey,
+          plain: draftPlain,
+          appearance: { kind: "draft" },
+        },
+      ],
+    });
+    expect(
+      write1Again.kind === "committed" &&
+        write1Again.outcome.kind === "written",
+    ).toBe(true);
     expect(() => ledger.assertAllKeptInStore(copySelection)).toThrow(
       chapterKey,
     );

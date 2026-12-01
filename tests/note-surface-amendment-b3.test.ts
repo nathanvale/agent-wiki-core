@@ -10,8 +10,9 @@ import {
 import {
   currentUtcDay,
   readFamilyCheckFindings,
+  surfaceForSinglePerson,
 } from "./support/seal-check.ts";
-import { makePersonSurface, runSectionWrite } from "./support/section-write.ts";
+import { runSectionWrite } from "./support/section-write.ts";
 
 describe("spec X amendment B3", () => {
   test("spec X amendment B3: recoverable-steps header step is not lost on crash; no-header contrast reads landed; atomic-file header edit gives no finding", async () => {
@@ -27,7 +28,9 @@ describe("spec X amendment B3", () => {
 
     const stateHomeA = newStateHome();
     const wikiA = ingestionWiki();
-    const surfaceA = makePersonSurface("recoverable-steps");
+    const surfaceA = surfaceForSinglePerson(true, {
+      publication: "recoverable-steps",
+    });
     const cliA = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHomeA },
       ingestion: true,
@@ -69,7 +72,9 @@ describe("spec X amendment B3", () => {
 
     const stateHomeB = newStateHome();
     const wikiB = ingestionWiki();
-    const surfaceB = makePersonSurface("recoverable-steps");
+    const surfaceB = surfaceForSinglePerson(true, {
+      publication: "recoverable-steps",
+    });
     const cliB = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHomeB },
       ingestion: true,
@@ -112,7 +117,9 @@ describe("spec X amendment B3", () => {
 
     const stateHomeContrast = newStateHome();
     const wikiContrast = ingestionWiki();
-    const surfaceContrast = makePersonSurface("recoverable-steps");
+    const surfaceContrast = surfaceForSinglePerson(true, {
+      publication: "recoverable-steps",
+    });
     const cliContrast = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHomeContrast },
       ingestion: true,
@@ -145,7 +152,9 @@ describe("spec X amendment B3", () => {
 
     const stateHomeAtomic = newStateHome();
     const wikiAtomic = ingestionWiki();
-    const surfaceAtomic = makePersonSurface("atomic-file");
+    const surfaceAtomic = surfaceForSinglePerson(true, {
+      publication: "atomic-file",
+    });
     const cliAtomic = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHomeAtomic },
       ingestion: true,

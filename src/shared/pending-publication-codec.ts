@@ -16,6 +16,7 @@ export type PendingBlockState = {
   readonly key: BlockKey;
   readonly seal: string | null;
   readonly titleNote: string | null;
+  readonly approved: boolean;
 };
 
 export type PendingTargetBlock =
@@ -24,6 +25,7 @@ export type PendingTargetBlock =
       readonly key: BlockKey;
       readonly seal: string | null;
       readonly titleNote: string | null;
+      readonly approved: boolean;
     }
   | {
       readonly kind: "put";
@@ -59,6 +61,9 @@ export function pendingBlockStateOf(block: ObservedBlock): PendingBlockState {
     seal: block.plain === null ? null : sealForPlainBlock(block.plain),
     titleNote:
       block.appearance.kind === "callout" ? block.appearance.titleNote : null,
+    approved:
+      block.appearance.kind === "callout" &&
+      block.appearance.callout === "approved",
   };
 }
 
@@ -71,7 +76,8 @@ export function pendingBlockStatesEqual(
   return (
     left.key === right.key &&
     left.seal === right.seal &&
-    left.titleNote === right.titleNote
+    left.titleNote === right.titleNote &&
+    left.approved === right.approved
   );
 }
 
@@ -131,7 +137,7 @@ function parsePendingBlockState(raw: unknown): PendingBlockState | null {
   if (typeof key !== "string") return null;
   if (seal !== null && typeof seal !== "string") return null;
   if (titleNote !== null && typeof titleNote !== "string") return null;
-  return { key, seal, titleNote };
+  return { key, seal, titleNote, approved: map.get("approved") === true };
 }
 
 function parseAppearance(raw: unknown): BlockAppearance {
@@ -168,6 +174,7 @@ function parseTargetBlock(raw: unknown): PendingTargetBlock | null {
       key,
       seal: typeof seal === "string" ? seal : null,
       titleNote: parsedTitleNote,
+      approved: map.get("approved") === true,
     };
   }
   if (kind === "put" && typeof seal === "string") {
