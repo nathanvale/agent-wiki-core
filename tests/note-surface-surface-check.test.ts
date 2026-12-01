@@ -11,7 +11,12 @@ import {
 describe("spec X check 5: surface check findings and section read scope", () => {
   test("reports surface findings, title-note presentation mismatch, duplicate-block, and plain: null while still checking sibling blocks; never reads My notes, another section, or a note with no record", async () => {
     const stateHome = newStateHome();
-    const wiki = ingestionWiki();
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/inbox/unfiled-note.md":
+          "# Unfiled note\n\n## Fixture blocks\n\n### Stray\nNot a listed record.\n",
+      },
+    });
     const surface = memoryNoteSurface({
       adapterKeys: true,
       records: [
@@ -153,6 +158,7 @@ describe("spec X check 5: surface check findings and section read scope", () => 
       "person_ada_example",
       "Fixture blocks",
     );
+    const beforeTotalReads = surface.readCount();
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
@@ -161,6 +167,8 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const surfaceFindings = findings.filter((item) => item.check === "surface");
     const sealFindings = findings.filter((item) => item.check === "seal");
+
+    expect(surfaceFindings).toHaveLength(5);
 
     expect(
       surfaceFindings.some(
@@ -219,17 +227,23 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     expect(sealFindings[0]?.kind).toBe("seal-broken");
     expect(sealFindings[0]?.detail).toContain("2027-05 May");
 
-    expect(
-      surface.readCount("person_ada_example", "Fixture blocks"),
-    ).toBeGreaterThan(beforeFixtureReads);
+    expect(surface.readCount("person_ada_example", "Fixture blocks")).toBe(
+      beforeFixtureReads + 1,
+    );
+    expect(surface.readCount()).toBe(beforeTotalReads + 1);
     expect(surface.readCount("person_ada_example", "My notes")).toBe(0);
     expect(surface.readCount("person_ada_example", "Another section")).toBe(0);
-    expect(surface.readCount("note_with_no_record")).toBe(0);
+    expect(surface.readCount("unfiled-note")).toBe(0);
   });
 
   test("does not report surface findings for a non-command-owned section that holds a block entry", async () => {
     const stateHome = newStateHome();
-    const wiki = ingestionWiki();
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/inbox/unfiled-note.md":
+          "# Unfiled note\n\n## Fixture blocks\n\n### Stray\nNot a listed record.\n",
+      },
+    });
     const surface = memoryNoteSurface({
       adapterKeys: true,
       records: [

@@ -50,6 +50,7 @@ function writtenTimeParts(writtenAt: string): {
 }
 
 function titleNoteMatchesWrittenAt(
+  callout: "command" | "generated",
   titleNote: string | null,
   writtenAt: string,
 ): boolean {
@@ -69,6 +70,7 @@ function titleNoteMatchesWrittenAt(
   ) {
     return `${dateTime[1]}T${dateTime[2]}` === expected.minute;
   }
+  if (callout === "generated") return false;
   const dateOnly = isoDatePattern.exec(titleNote);
   if (dateOnly !== null && dateOnly[1] !== undefined) {
     return dateOnly[1] === expected.day;
@@ -127,7 +129,13 @@ function surfaceFindingsForSection(
     if (appearance.kind !== "callout") continue;
     if (appearance.callout !== "command" && appearance.callout !== "generated")
       continue;
-    if (titleNoteMatchesWrittenAt(appearance.titleNote, pair.entry.writtenAt))
+    if (
+      titleNoteMatchesWrittenAt(
+        appearance.callout,
+        appearance.titleNote,
+        pair.entry.writtenAt,
+      )
+    )
       continue;
     const titleNoteLabel = appearance.titleNote ?? "(missing)";
     findings.push({
