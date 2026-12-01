@@ -3,12 +3,14 @@
     {
       "path": "docs/adr/0011-strictest-notes-live-outside-the-wiki.md",
       "word": "live",
-      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt",
+      "approved": "PR #178: predates the names check; recorded as names debt, not renamed (Nathan, 2 Dec 04:00 and 07:35)"
     },
     {
       "path": "examples/obsidian/core-plugins.json",
       "word": "plugin",
-      "reason": "Obsidian's own file name for its core plugin settings; Obsidian reads it by this name, so it cannot be renamed"
+      "reason": "Obsidian's own file name for its core plugin settings; Obsidian reads it by this name, so it cannot be renamed",
+      "approved": "PR #178: Obsidian's own file name, kept as a permanent exception (Super Coordinator for Nathan, 2 Dec 07:41)"
     },
     {
       "path": "src/family-table/fields/rules.ts",
@@ -115,7 +117,8 @@
     {
       "path": "src/shared/item-store/database.ts",
       "word": "database",
-      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt",
+      "approved": "PR #178: predates the names check; recorded as names debt, not renamed (Nathan, 2 Dec 04:00 and 07:35)"
     },
     {
       "path": "src/shared/item-store/database.ts",
@@ -174,12 +177,14 @@
     {
       "path": "tests/ingestion-push-upgrades-and-probes.test.ts",
       "word": "upgrade",
-      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt",
+      "approved": "PR #178: predates the names check; recorded as names debt, not renamed (Nathan, 2 Dec 04:00 and 07:35)"
     },
     {
       "path": "tests/note-surface-upgrade-and-compat.test.ts",
       "word": "upgrade",
-      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt"
+      "reason": "file name before the template upgrade to 4f7d059; rename tracked as names debt",
+      "approved": "PR #178: predates the names check; recorded as names debt, not renamed (Nathan, 2 Dec 04:00 and 07:35)"
     }
   ]
 }
