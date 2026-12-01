@@ -3,7 +3,7 @@ import {
   readPushReceipt,
   writeBatchToItemStore,
 } from "../shared/item-store/push.ts";
-import type { PushReplyData } from "../shared/item-store/push.ts";
+import type { PushWriteOutcome } from "../shared/item-store/push.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import {
   noInput,
@@ -17,8 +17,12 @@ import { ingestionCauses } from "./causes.ts";
 import type { IngestionOption } from "./option.ts";
 import {
   batchRefusedMessage,
+  ensureRefusalLine,
   pushPlainLines,
+  pushStateRefusalMessage,
+  pushStoppedRefusalMessage,
   pushSuccessMessage,
+  pushUnconfirmedRefusalMessage,
 } from "./plain.ts";
 import { preparePush } from "./prepare.ts";
 
@@ -178,7 +182,13 @@ export function ingestionBatchPushFor<const Cli extends string>(
           { reason: "wiki-root" },
           "info",
         );
-        return context.result(preconditionUnmet(identity), prepared.refusal);
+        return context.result(preconditionUnmet(identity), {
+          ...prepared.refusal,
+          message: ensureRefusalLine(
+            prepared.refusal.message,
+            "pass --wiki a folder that holds a wiki/ folder and run the command again.",
+          ),
+        });
       }
       const push = prepared.value;
       if (push.kind === "refused") {
@@ -188,7 +198,10 @@ export function ingestionBatchPushFor<const Cli extends string>(
           "info",
         );
         return context.result(preconditionUnmet(identity), {
-          message: push.message,
+          message: ensureRefusalLine(
+            push.message,
+            "correct the file or folder named above and run the command again.",
+          ),
           data: null,
           effects: nothingChanged,
         });
@@ -216,8 +229,8 @@ export function ingestionBatchPushFor<const Cli extends string>(
           },
         );
       }
-      const written: { reply: PushReplyData | null; confirmed: boolean } = {
-        reply: null,
+      const written: { result: PushWriteOutcome | null; confirmed: boolean } = {
+        result: null,
         confirmed: false,
       };
       const outcome = await state.transaction(
@@ -233,7 +246,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
           await transaction.record(
             writeEffect,
             () => {
-              written.reply = writeBatchToItemStore(
+              written.result = writeBatchToItemStore(
                 push.selection,
                 push.batch,
                 published.operationId,
@@ -267,7 +280,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
         return context.result(
           { commandIdentity: identity, causeCode },
           {
-            message: `Nothing was stored: ${outcome.kind}.`,
+            message: pushStateRefusalMessage(causeCode),
             data: null,
             effects: nothingChanged,
           },
@@ -285,17 +298,17 @@ export function ingestionBatchPushFor<const Cli extends string>(
             causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
           },
           {
-            message: "Nothing was stored: the push stopped before its write.",
+            message: pushStoppedRefusalMessage(),
             data: null,
             effects: nothingChanged,
           },
         );
       }
-      const reply = written.reply;
+      const writeResult = written.result;
       if (
         outcome.proof.transactionState !== "completed" ||
         !written.confirmed ||
-        reply === null
+        writeResult === null
       ) {
         context.diagnostics.record(
           "ingestion.batch.refused",
@@ -308,8 +321,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
             causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
           },
           {
-            message:
-              "The push is not confirmed: its receipt could not be read back.",
+            message: pushUnconfirmedRefusalMessage(),
             data: null,
             transaction: outcome.proof,
           },
@@ -321,8 +333,11 @@ export function ingestionBatchPushFor<const Cli extends string>(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: pushSuccessMessage(reply),
-          data: reply,
+          message: pushSuccessMessage(
+            writeResult.reply,
+            writeResult.coverageAdded,
+          ),
+          data: writeResult.reply,
           transaction: outcome.proof,
         },
       );

@@ -9,11 +9,12 @@ import {
   ingestionWiki,
   newStateHome,
   pushArguments,
+  runCrashFixtureProcess,
   storedIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord } from "./support/json.ts";
-import { root, testTimeoutForCommands } from "./support/wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const crashPoints = [
   "case-open-nothing-saved",
@@ -46,37 +47,19 @@ function replayWorld() {
   const seenOperations = new Set<string>();
 
   function push(batch: unknown, crashAt: CrashPoint | null) {
-    const ran = Bun.spawnSync(
-      [
-        process.execPath,
-        "run",
-        join(root, "tests/fixtures/crash-consumer-cli.ts"),
-        ...pushArguments(wiki, batch),
-        "--json",
-      ],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          XDG_STATE_HOME: stateHome,
-          HOME: stateHome,
-          FIXTURE_CRASH_AT: crashAt ?? "never",
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 10_000,
-        killSignal: "SIGKILL",
-      },
+    const ran = runCrashFixtureProcess(
+      stateHome,
+      [...pushArguments(wiki, batch), "--json"],
+      crashAt,
     );
-    const stdout = ran.stdout.toString();
     return {
-      killed: ran.signalCode === "SIGKILL",
+      killed: ran.killed,
       exitCode: ran.exitCode,
       result:
-        stdout.trim() === ""
+        ran.stdout.trim() === ""
           ? null
           : parseJsonRecord(
-              JSON.stringify(parseJsonRecord(stdout, "envelope")["result"]),
+              JSON.stringify(parseJsonRecord(ran.stdout, "envelope")["result"]),
               "result",
             ),
     };

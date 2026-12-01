@@ -192,6 +192,27 @@ export type ProcessRun = {
   readonly stderr: string;
 };
 
+function fixtureEnvironment(
+  stateHome: string | null,
+  options: {
+    readonly ingestion?: boolean;
+    readonly extraEnv?: Readonly<Record<string, string>>;
+  },
+): Record<string, string | undefined> {
+  const baseEnv: Record<string, string | undefined> = { ...process.env };
+  if (stateHome === null) {
+    delete baseEnv["XDG_STATE_HOME"];
+    delete baseEnv["HOME"];
+  } else {
+    baseEnv["XDG_STATE_HOME"] = stateHome;
+  }
+  return {
+    ...baseEnv,
+    FIXTURE_WIKI_INGESTION: options.ingestion === false ? "off" : "on",
+    ...options.extraEnv,
+  };
+}
+
 export function runFixtureProcess(
   stateHome: string | null,
   argv: readonly string[],
@@ -200,13 +221,6 @@ export function runFixtureProcess(
     readonly extraEnv?: Readonly<Record<string, string>>;
   } = {},
 ): ProcessRun {
-  const baseEnv: Record<string, string | undefined> = { ...process.env };
-  if (stateHome === null) {
-    delete baseEnv["XDG_STATE_HOME"];
-    delete baseEnv["HOME"];
-  } else {
-    baseEnv["XDG_STATE_HOME"] = stateHome;
-  }
   const run = Bun.spawnSync(
     [
       process.execPath,
@@ -216,11 +230,7 @@ export function runFixtureProcess(
     ],
     {
       cwd: root,
-      env: {
-        ...baseEnv,
-        FIXTURE_WIKI_INGESTION: options.ingestion === false ? "off" : "on",
-        ...options.extraEnv,
-      },
+      env: fixtureEnvironment(stateHome, options),
       stdout: "pipe",
       stderr: "pipe",
       timeout: commandTimeoutMilliseconds,
@@ -230,6 +240,85 @@ export function runFixtureProcess(
   if (run.exitedDueToTimeout)
     throw new Error(`Fixture CLI timed out: ${argv.join(" ")}`);
   return {
+    exitCode: run.exitCode,
+    stdout: run.stdout.toString(),
+    stderr: run.stderr.toString(),
+  };
+}
+
+export async function runBoundedScriptAsync(
+  scriptRelativePath: string,
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<ProcessRun> {
+  const child = Bun.spawn(
+    [process.execPath, "run", join(root, scriptRelativePath), ...argv],
+    {
+      cwd: root,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
+  );
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  if (child.signalCode === "SIGKILL")
+    throw new Error(
+      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}`,
+    );
+  return { exitCode, stdout, stderr };
+}
+
+export function runFixtureProcessAsync(
+  stateHome: string | null,
+  argv: readonly string[],
+  options: {
+    readonly ingestion?: boolean;
+    readonly extraEnv?: Readonly<Record<string, string>>;
+  } = {},
+): Promise<ProcessRun> {
+  return runBoundedScriptAsync(
+    "tests/fixtures/consumer-cli.ts",
+    argv,
+    fixtureEnvironment(stateHome, options),
+  );
+}
+
+export function runCrashFixtureProcess(
+  stateHome: string,
+  argv: readonly string[],
+  crashAt: string | null,
+): ProcessRun & { readonly killed: boolean } {
+  const run = Bun.spawnSync(
+    [
+      process.execPath,
+      "run",
+      join(root, "tests/fixtures/crash-consumer-cli.ts"),
+      ...argv,
+    ],
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        XDG_STATE_HOME: stateHome,
+        HOME: stateHome,
+        FIXTURE_CRASH_AT: crashAt ?? "never",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
+  );
+  if (run.exitedDueToTimeout)
+    throw new Error(`Crash fixture CLI timed out: ${argv.join(" ")}`);
+  return {
+    killed: run.signalCode === "SIGKILL",
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),

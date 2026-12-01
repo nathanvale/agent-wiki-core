@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -10,12 +9,13 @@ import {
   pushArguments,
   runFixtureInProcess,
   runFixtureProcess,
+  runFixtureProcessAsync,
   storedIn,
   storeFolderIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
-import { root, testTimeoutForCommands } from "./support/wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec B checks 4 and 7: concurrent races, read-only store recovery, state report and unresolvable state", () => {
   test(
@@ -58,35 +58,29 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       expect(ids).toEqual(["from-a", "from-b"]);
 
       const freshHome = newStateHome();
-      const spawnPush = (args: readonly string[]) =>
-        Bun.spawn(
-          [
-            process.execPath,
-            "run",
-            join(root, "tests/fixtures/consumer-cli.ts"),
-            ...args,
-            "--json",
-          ],
-          {
-            cwd: root,
-            env: {
-              ...process.env,
-              XDG_STATE_HOME: freshHome,
-              HOME: freshHome,
-              FIXTURE_WIKI_INGESTION: "on",
-            },
-            stdout: "pipe",
-            stderr: "pipe",
-          },
-        );
-      const p1 = spawnPush(batchAArgs);
-      const p2 = spawnPush(batchBArgs);
-      const [code1, code2] = await Promise.all([p1.exited, p2.exited]);
-      if (code1 !== 0) {
-        expect(runFixtureProcess(freshHome, batchAArgs).exitCode).toBe(0);
-      }
-      if (code2 !== 0) {
-        expect(runFixtureProcess(freshHome, batchBArgs).exitCode).toBe(0);
+      const [run1, run2] = await Promise.all([
+        runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
+          extraEnv: { HOME: freshHome },
+        }),
+        runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
+          extraEnv: { HOME: freshHome },
+        }),
+      ]);
+      for (const [run, args] of [
+        [run1, batchAArgs],
+        [run2, batchBArgs],
+      ] as const) {
+        if (run.exitCode === 0) {
+          expect(parseProcessEnvelope(run)["result"]).toMatchObject({
+            causeCode: "SUCCESS_COMPLETED",
+          });
+        } else {
+          expect(run.exitCode).toBe(3);
+          expect(parseProcessEnvelope(run)["result"]).toMatchObject({
+            causeCode: "DOMAIN_INGESTION_HELD",
+          });
+          expect(runFixtureProcess(freshHome, args).exitCode).toBe(0);
+        }
       }
       expect(
         storedIn(freshHome)

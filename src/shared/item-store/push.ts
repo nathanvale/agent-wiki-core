@@ -41,6 +41,11 @@ export type PushReplyData = {
   readonly records: readonly RecordCoverageReply[];
 };
 
+export type PushWriteOutcome = {
+  readonly reply: PushReplyData;
+  readonly coverageAdded: number;
+};
+
 type ReceiptRow = {
   readonly operation_id: string;
   readonly sequence: number;
@@ -105,13 +110,14 @@ function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
     );
 }
 
-function storeCoverage(push: Push): void {
+function storeCoverage(push: Push): number {
   const insert = push.database.query(
     "INSERT OR IGNORE INTO coverage (operation_id, source, record, from_instant, through_instant, from_ms, through_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
   );
   const { from, through } = push.batch.window;
-  for (const record of push.batch.records)
-    insert.run(
+  let added = 0;
+  for (const record of push.batch.records) {
+    const result = insert.run(
       push.operationId,
       push.batch.source,
       record,
@@ -120,6 +126,9 @@ function storeCoverage(push: Push): void {
       instantMilliseconds(from),
       instantMilliseconds(through),
     );
+    added += result.changes;
+  }
+  return added;
 }
 
 function storeRecordMarks(push: Push): void {
@@ -201,24 +210,28 @@ export function writeBatchToItemStore(
   batch: BatchV1,
   operationId: string,
   arrivedAt: string,
-): PushReplyData {
+): PushWriteOutcome {
   const database = openForPush(selection);
   try {
-    let reply: PushReplyData | null = null;
+    let outcome: PushWriteOutcome | null = null;
     database
       .transaction(() => {
         runStoreUpgrades(database, selection);
         const push: Push = { database, batch, operationId, arrivedAt };
         const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
         for (const item of batch.items) storeItem(push, item, counts);
-        storeCoverage(push);
+        const coverageAdded = storeCoverage(push);
         storeRecordMarks(push);
         const readThrough = storeReceipt(push, counts);
-        reply = buildReplyInTransaction(database, batch, counts, readThrough);
+        outcome = {
+          reply: buildReplyInTransaction(database, batch, counts, readThrough),
+          coverageAdded,
+        };
       })
       .immediate();
-    if (reply === null) throw new Error("Push transaction produced no reply.");
-    return reply;
+    if (outcome === null)
+      throw new Error("Push transaction produced no reply.");
+    return outcome;
   } finally {
     database.close();
   }

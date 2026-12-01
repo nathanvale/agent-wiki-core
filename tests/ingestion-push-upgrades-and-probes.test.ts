@@ -22,15 +22,17 @@ import {
   newStateHome,
   parseProcessEnvelope,
   pushArguments,
+  runBoundedScriptAsync,
   runFixtureInProcess,
   runFixtureProcess,
+  runFixtureProcessAsync,
   storedIn,
   storePathIn,
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
-import { readObject } from "./support/json.ts";
+import { parseJsonRecord, readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { root, testTimeoutForCommands } from "./support/wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec B check 10 and first-ticket probes", () => {
   test("check 10a: newer format version is refused with core-pin repair; upgrade runner upgrades atomically and rolls back on throw", async () => {
@@ -194,7 +196,7 @@ describe("spec B check 10 and first-ticket probes", () => {
   );
 
   test(
-    "probe 1: BEGIN IMMEDIATE contention under load across 6 concurrent real-process pushes loses no batch",
+    "probe 1a: kernel state-lock contention across 6 concurrent real-process pushes refuses as held and loses no batch",
     async () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
@@ -208,33 +210,13 @@ describe("spec B check 10 and first-ticket probes", () => {
         pushArguments(wiki, chatBatch([chatItem(`load-${String(index)}`)])),
       );
 
-      const children = batches.map((args) =>
-        Bun.spawn(
-          [
-            process.execPath,
-            "run",
-            join(root, "tests/fixtures/consumer-cli.ts"),
+      const outcomes = await Promise.all(
+        batches.map(async (args, index) => {
+          const ran = await runFixtureProcessAsync(stateHome, [
             ...args,
             "--json",
-          ],
-          {
-            cwd: root,
-            env: {
-              ...process.env,
-              XDG_STATE_HOME: stateHome,
-              FIXTURE_WIKI_INGESTION: "on",
-            },
-            stdout: "pipe",
-            stderr: "pipe",
-          },
-        ),
-      );
-
-      const outcomes = await Promise.all(
-        children.map(async (child, index) => {
-          const exitCode = await child.exited;
-          const stdout = await new Response(child.stdout).text();
-          return { index, exitCode, stdout };
+          ]);
+          return { index, ...ran };
         }),
       );
 
@@ -242,11 +224,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       for (const outcome of outcomes) {
         if (outcome.exitCode === 0) continue;
         expect(outcome.exitCode).toBe(3);
-        const envelope = parseProcessEnvelope({
-          exitCode: outcome.exitCode,
-          stdout: outcome.stdout,
-          stderr: "",
-        });
+        const envelope = parseProcessEnvelope(outcome);
         expect(envelope["result"]).toMatchObject({
           causeCode: "DOMAIN_INGESTION_HELD",
         });
@@ -272,6 +250,107 @@ describe("spec B check 10 and first-ticket probes", () => {
           "load-seed",
         ].toSorted(),
       );
+    },
+    testTimeoutForCommands(12),
+  );
+
+  test(
+    "probe 1b: BEGIN IMMEDIATE contention across 10 concurrent real-process item-store writers without kernel lock commits or returns busy with nothing half-written",
+    async () => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
+      const seed = runFixtureProcess(stateHome, [
+        ...pushArguments(wiki, chatBatch([chatItem("sqlite-seed")])),
+        "--json",
+      ]);
+      expect(seed.exitCode).toBe(0);
+      const selection = storeSelectionIn(stateHome);
+      const workerCount = 10;
+      const itemsPerWorker = 25;
+      const requestFolder = testFolder("sqlite-contention-");
+
+      const requests = Array.from({ length: workerCount }, (_, workerIndex) => {
+        const items = Array.from({ length: itemsPerWorker }, (_, itemIndex) =>
+          chatItem(`contention-${String(workerIndex)}-${String(itemIndex)}`),
+        );
+        const requestPath = join(
+          requestFolder,
+          `worker-${String(workerIndex)}.json`,
+        );
+        writeFileSync(
+          requestPath,
+          JSON.stringify({
+            selection,
+            batch: chatBatch(items),
+            operationId: `op-contention-${String(workerIndex)}`,
+          }),
+        );
+        return { workerIndex, requestPath };
+      });
+
+      const firstWave = await Promise.all(
+        requests.map(async (entry) => {
+          const ran = await runBoundedScriptAsync(
+            "tests/fixtures/item-store-writer-cli.ts",
+            [entry.requestPath],
+          );
+          const payload = parseJsonRecord(ran.stdout, "writer output");
+          return { ...entry, exitCode: ran.exitCode, payload };
+        }),
+      );
+
+      const busyWorkers: (typeof requests)[number][] = [];
+      for (const result of firstWave) {
+        if (result.exitCode === 0) {
+          expect(result.payload["ok"]).toBe(true);
+          expect(result.payload["added"]).toBe(itemsPerWorker);
+        } else {
+          expect(result.exitCode).toBe(3);
+          expect(result.payload["ok"]).toBe(false);
+          expect(result.payload["busy"]).toBe(true);
+          busyWorkers.push(result);
+        }
+      }
+
+      const afterFirstWave = readItemStore(selection);
+      expect(afterFirstWave.kind).toBe("ok");
+      if (afterFirstWave.kind === "ok") {
+        const committedCount = workerCount - busyWorkers.length;
+        expect(afterFirstWave.value.receiptCount).toBe(committedCount + 1);
+        expect(afterFirstWave.value.items).toHaveLength(
+          committedCount * itemsPerWorker + 1,
+        );
+      }
+
+      for (const retryEntry of busyWorkers) {
+        const retryRun = await runBoundedScriptAsync(
+          "tests/fixtures/item-store-writer-cli.ts",
+          [retryEntry.requestPath],
+        );
+        expect(retryRun.exitCode).toBe(0);
+        const retryPayload = parseJsonRecord(retryRun.stdout, "retry output");
+        expect(retryPayload["ok"]).toBe(true);
+        expect(retryPayload["added"]).toBe(itemsPerWorker);
+      }
+
+      const stored = readItemStore(selection);
+      expect(stored.kind).toBe("ok");
+      if (stored.kind === "ok") {
+        expect(stored.value.receiptCount).toBe(workerCount + 1);
+        const expectedIds = [
+          "sqlite-seed",
+          ...Array.from({ length: workerCount }, (_, workerIndex) =>
+            Array.from(
+              { length: itemsPerWorker },
+              (_, itemIndex) =>
+                `contention-${String(workerIndex)}-${String(itemIndex)}`,
+            ),
+          ).flat(),
+        ].toSorted();
+        expect(stored.value.items.map((item) => item.id).toSorted()).toEqual(
+          expectedIds,
+        );
+      }
     },
     testTimeoutForCommands(12),
   );

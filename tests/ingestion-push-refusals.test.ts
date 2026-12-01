@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   chatBatch,
   chatItem,
@@ -30,6 +31,7 @@ import {
   storeExists,
   storeFolderIn,
   storePathIn,
+  storeSelectionIn,
   writeBatchFile,
 } from "./support/ingestion-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -284,6 +286,61 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
     );
     expect(zeroRes.kind === "envelope" && zeroRes.exitCode === 0).toBe(true);
   });
+
+  test(
+    "check 5d: regular file or chmod 000 at item-store folder refuses with exit 3, repair and unchanged bytes, and readItemStore returns refused",
+    () => {
+      const wiki = ingestionWiki({ storeId: firstStoreId });
+
+      const fileHome = newStateHome();
+      const fileStoreFolder = storeFolderIn(fileHome);
+      mkdirSync(join(fileHome, "fixture-wiki"), { recursive: true });
+      const sentinel = Buffer.from("not-a-directory");
+      writeFileSync(fileStoreFolder, sentinel);
+
+      const fileRead = readItemStore(storeSelectionIn(fileHome, firstStoreId));
+      expect(fileRead.kind).toBe("refused");
+      if (fileRead.kind === "refused") {
+        expect(fileRead.message).toContain("Repair:");
+      }
+      const fileRun = runFixtureProcess(
+        fileHome,
+        pushArguments(wiki, chatBatch([chatItem("file-store")])),
+      );
+      expect(fileRun.exitCode).toBe(3);
+      expect(fileRun.stderr).toContain("[DOMAIN_PRECONDITION_UNMET]");
+      expect(fileRun.stderr).toContain("Repair:");
+      expect(readFileSync(fileStoreFolder)).toEqual(sentinel);
+
+      const noPermHome = newStateHome();
+      const noPermFolder = storeFolderIn(noPermHome);
+      mkdirSync(noPermFolder, { recursive: true });
+      const storePath = storePathIn(noPermHome, firstStoreId);
+      const existingBytes = Buffer.from("existing-store-bytes");
+      writeFileSync(storePath, existingBytes);
+      chmodSync(noPermFolder, 0o000);
+      try {
+        const noPermRead = readItemStore(
+          storeSelectionIn(noPermHome, firstStoreId),
+        );
+        expect(noPermRead.kind).toBe("refused");
+        if (noPermRead.kind === "refused") {
+          expect(noPermRead.message).toContain("Repair:");
+        }
+        const noPermRun = runFixtureProcess(
+          noPermHome,
+          pushArguments(wiki, chatBatch([chatItem("noperm-store")])),
+        );
+        expect(noPermRun.exitCode).toBe(3);
+        expect(noPermRun.stderr).toContain("[DOMAIN_PRECONDITION_UNMET]");
+        expect(noPermRun.stderr).toContain("Repair:");
+      } finally {
+        chmodSync(noPermFolder, 0o755);
+      }
+      expect(readFileSync(storePath)).toEqual(existingBytes);
+    },
+    testTimeoutForCommands(4),
+  );
 
   test(
     "check 6: contact values and item text never leak to stdout, stderr, JSON envelope or any file under state home",

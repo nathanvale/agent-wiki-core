@@ -110,6 +110,37 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
     testTimeoutForCommands(2),
   );
 
+  test(
+    "check 2b: pushing an empty batch twice says Stored when coverage is new and Nothing new on unchanged re-send",
+    () => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
+      const emptyBatch = {
+        version: 1,
+        source: "mail",
+        window: {
+          from: "2026-11-01T00:00:00+11:00",
+          through: "2026-11-08T00:00:00+11:00",
+        },
+        records: ["person_ada_example"],
+        items: [],
+      };
+      const args = pushArguments(wiki, emptyBatch);
+
+      const first = runFixtureProcess(stateHome, args);
+      expect(first.exitCode).toBe(0);
+      expect(first.stdout).toContain(
+        "Stored the batch: 0 added, 0 revised, 0 unchanged.",
+      );
+
+      const second = runFixtureProcess(stateHome, args);
+      expect(second.exitCode).toBe(0);
+      expect(second.stdout).toContain("Nothing new:");
+      expect(second.stdout).not.toContain("Stored");
+    },
+    testTimeoutForCommands(2),
+  );
+
   test("check 3: edits add item revisions, re-sending batch 1 after batch 2 adds a third revision, other-offset instant is unchanged, empty items records coverage (run twice)", async () => {
     for (let trial = 0; trial < 2; trial += 1) {
       const stateHome = newStateHome();

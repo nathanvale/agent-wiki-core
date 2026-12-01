@@ -5,7 +5,7 @@ import {
 } from "../shared/state-folders.ts";
 import { noInput, preconditionUnmet } from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
-import { stateReportPlainLines } from "./plain.ts";
+import { stateReportPlainLines, stateReportRefusalMessage } from "./plain.ts";
 
 const stationWords = {
   retryDelayPolicy: { kind: "none" },
@@ -89,7 +89,7 @@ export function stateReportFor<const Cli extends string>(
       const report = ingestion.state.report();
       if (!report.ok && report.reason !== "missing")
         return context.result(preconditionUnmet(identity), {
-          message: `The state folder is ${report.reason}.`,
+          message: stateReportRefusalMessage(report.reason),
           data: null,
           effects: nothingChanged,
         });

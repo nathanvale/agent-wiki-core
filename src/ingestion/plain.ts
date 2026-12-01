@@ -1,6 +1,107 @@
 import type { PushReplyData } from "../shared/item-store/push.ts";
 import type { PushFinding } from "./prepare.ts";
 
+const maxRefusalMessageCharacters = 1800;
+
+function singleLine(text: string): string {
+  return text.replaceAll(/\s+/g, " ").trim();
+}
+
+function refusalLine(causeWords: string, repair: string): string {
+  const cleanCause = singleLine(causeWords);
+  const cleanRepair = singleLine(repair);
+  const suffix = ` Repair: ${cleanRepair}`;
+  const full = `${cleanCause}${suffix}`;
+  if (full.length <= maxRefusalMessageCharacters) return full;
+  const budget = Math.max(0, maxRefusalMessageCharacters - suffix.length - 3);
+  return `${cleanCause.slice(0, budget).trimEnd()}...${suffix}`;
+}
+
+export function ensureRefusalLine(
+  message: string,
+  fallbackRepair: string,
+): string {
+  const clean = singleLine(message);
+  const repairIndex = clean.lastIndexOf("Repair:");
+  if (repairIndex >= 0) {
+    const causeWords = clean.slice(0, repairIndex).trimEnd();
+    const repair = clean.slice(repairIndex + "Repair:".length).trim();
+    return refusalLine(causeWords, repair);
+  }
+  return refusalLine(clean, fallbackRepair);
+}
+
+export type PushStateRefusalCause =
+  | "DOMAIN_INGESTION_HELD"
+  | "DOMAIN_INGESTION_UNRESOLVED"
+  | "DOMAIN_INGESTION_UNAVAILABLE";
+
+const pushStateRefusalCopy: Readonly<
+  Record<
+    PushStateRefusalCause,
+    { readonly cause: string; readonly repair: string }
+  >
+> = {
+  DOMAIN_INGESTION_HELD: {
+    cause: "Another push to this item store is already running.",
+    repair:
+      "wait for the running push to finish, or run state report to inspect it.",
+  },
+  DOMAIN_INGESTION_UNRESOLVED: {
+    cause:
+      "An earlier push to this item store never finished and could not be healed.",
+    repair:
+      "run state report to inspect the earlier unfinished push before retrying.",
+  },
+  DOMAIN_INGESTION_UNAVAILABLE: {
+    cause: "The tool's state folder cannot accept a change.",
+    repair:
+      "check permissions and layout of the tool's state folder, then retry.",
+  },
+};
+
+export function pushStateRefusalMessage(cause: PushStateRefusalCause): string {
+  const copy = pushStateRefusalCopy[cause];
+  return refusalLine(copy.cause, copy.repair);
+}
+
+export function pushStoppedRefusalMessage(): string {
+  return refusalLine(
+    "The push stopped before writing to the item store.",
+    "check permissions and layout of the tool's state folder, then retry.",
+  );
+}
+
+export function pushUnconfirmedRefusalMessage(): string {
+  return refusalLine(
+    "The push started and its receipt could not be read back.",
+    "run state report to inspect the unfinished push, then push the same batch again: an identical re-send is harmless and heals the earlier push.",
+  );
+}
+
+export function familyTableRefusalMessage(
+  path: string,
+  detail: string,
+): string {
+  return refusalLine(
+    `${path}: ${detail}`,
+    "create or fix family-table.json at the wiki root and run the command again.",
+  );
+}
+
+export function stateReportRefusalMessage(reason: string): string {
+  const cause =
+    reason === "corrupt"
+      ? "The tool's state folder is corrupt."
+      : reason === "unreadable"
+        ? "The tool's state folder cannot be read."
+        : "The tool's state folder cannot be used.";
+  return refusalLine(
+    cause,
+    "check permissions and files in the tool's state folder, then run state report again.",
+  );
+}
+
 function fieldOf(value: unknown, key: string): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return undefined;
@@ -34,9 +135,15 @@ function formatGaps(rawGaps: unknown): string {
     : `coverage gaps: ${formatted.join(", ")}`;
 }
 
-export function pushSuccessMessage(reply: PushReplyData): string {
-  if (reply.added === 0 && reply.revised === 0 && reply.unchanged > 0)
-    return `Nothing new: all ${String(reply.unchanged)} item${reply.unchanged === 1 ? " was" : "s were"} already stored.`;
+export function pushSuccessMessage(
+  reply: PushReplyData,
+  coverageAdded: number,
+): string {
+  if (reply.added === 0 && reply.revised === 0 && coverageAdded === 0) {
+    if (reply.unchanged > 0)
+      return `Nothing new: all ${String(reply.unchanged)} item${reply.unchanged === 1 ? " was" : "s were"} already stored.`;
+    return "Nothing new: the batch was already stored.";
+  }
   return `Stored the batch: ${String(reply.added)} added, ${String(reply.revised)} revised, ${String(reply.unchanged)} unchanged.`;
 }
 
@@ -46,7 +153,32 @@ export function batchRefusedMessage(findings: readonly PushFinding[]): string {
       ? `${finding.position} (${finding.kind})`
       : `${finding.position} (${finding.kind}, id ${finding.id})`,
   );
-  return `The batch was refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}: ${parts.join("; ")}. Repair: fix every finding by position and kind, then push the whole batch again.`;
+  const prefix = `The batch was refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}: `;
+  const repair =
+    "Repair: fix every finding by position and kind, then push the whole batch again.";
+  const full = `${prefix}${parts.join("; ")}. ${repair}`;
+  if (full.length <= maxRefusalMessageCharacters) return full;
+  const included: string[] = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index];
+    if (part === undefined) continue;
+    const candidate = [...included, part];
+    const remaining = parts.length - candidate.length;
+    const tail =
+      remaining > 0
+        ? `; and ${String(remaining)} more (use --json for all). ${repair}`
+        : `. ${repair}`;
+    if (
+      `${prefix}${candidate.join("; ")}${tail}`.length >
+      maxRefusalMessageCharacters
+    )
+      break;
+    included.push(part);
+  }
+  const omitted = parts.length - included.length;
+  if (included.length === 0)
+    return `${prefix}and ${String(omitted)} more (use --json for all). ${repair}`;
+  return `${prefix}${included.join("; ")}; and ${String(omitted)} more (use --json for all). ${repair}`;
 }
 
 export function pushPlainLines(envelope: {

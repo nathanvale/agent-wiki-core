@@ -13,6 +13,7 @@ import { wikiStateFolders } from "../shared/state-folders.ts";
 import { checkBatch } from "./batch/rules.ts";
 import type { BatchV1 } from "./batch/rules.ts";
 import type { IngestionOption } from "./option.ts";
+import { familyTableRefusalMessage } from "./plain.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
 
@@ -66,7 +67,8 @@ function resolveRecords(
   ingestion: IngestionOption,
 ): Step<null> {
   const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok) return refusal(`${loaded.path}: ${loaded.detail}`);
+  if (!loaded.ok)
+    return refusal(familyTableRefusalMessage(loaded.path, loaded.detail));
   const filed = filedRecords(
     readRecords(wikiRoot),
     loaded.table,

@@ -181,9 +181,15 @@ export function runStoreUpgrades(
   return version;
 }
 
-function problemText(error: unknown): string {
+const inaccessiblePathRepair =
+  "make sure the item-store folder is a readable, writable directory and run the command again.";
+
+function isInaccessiblePathCode(code: unknown): boolean {
+  return code === "ENOTDIR" || code === "EACCES" || code === "EPERM";
+}
+
+function problemText(error: unknown, code: unknown): string {
   if (error instanceof ItemStoreProblem) return error.message;
-  const code: unknown = Reflect.get(Object(error), "code");
   if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED")
     return "the store is busy";
   if (code === "SQLITE_CORRUPT" || code === "SQLITE_NOTADB")
@@ -193,22 +199,29 @@ function problemText(error: unknown): string {
     (code.startsWith("SQLITE_READONLY") || code === "SQLITE_CANTOPEN")
   )
     return "the store or its folder is not writable";
+  if (isInaccessiblePathCode(code))
+    return "the item-store path cannot be accessed";
   return `the store cannot be opened (${typeof code === "string" ? code : "unknown error"})`;
 }
 
 function storeRefusalMessage(error: unknown): string {
+  const code: unknown = Reflect.get(Object(error), "code");
   const repair =
-    error instanceof ItemStoreProblem ? error.repair : defaultStoreRepair;
-  return `The item store cannot be used: ${problemText(error)}. Repair: ${repair}`;
+    error instanceof ItemStoreProblem
+      ? error.repair
+      : isInaccessiblePathCode(code)
+        ? inaccessiblePathRepair
+        : defaultStoreRepair;
+  return `The item store cannot be used: ${problemText(error, code)}. Repair: ${repair}`;
 }
 
 export function readingStore<T>(
   selection: ItemStoreSelection,
   read: (database: Database) => T,
 ): StoreOutcome<T> {
-  if (storeIsMissing(selection)) return { kind: "missing" };
   let database: Database | null = null;
   try {
+    if (storeIsMissing(selection)) return { kind: "missing" };
     database = openForRead(selection);
     const formatVersion = storeFormatVersionOf(database);
     assertFormatNotNewer(formatVersion, currentStoreFormatVersion);
@@ -227,9 +240,9 @@ export function upgradeItemStore(
   selection: ItemStoreSelection,
   steps: readonly StoreUpgradeStep[] = storeUpgradeSteps,
 ): StoreOutcome<{ readonly formatVersion: number }> {
-  if (storeIsMissing(selection)) return { kind: "missing" };
   let database: Database | null = null;
   try {
+    if (storeIsMissing(selection)) return { kind: "missing" };
     const opened = openForPush(selection);
     database = opened;
     let formatVersion = 0;
