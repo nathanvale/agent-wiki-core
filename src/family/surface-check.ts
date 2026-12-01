@@ -285,6 +285,12 @@ export async function surfaceCheckFindings(
     return store;
   }
   const commandOwnedSections = options.commandOwnedSections ?? [];
+  if (
+    store.index.sectionsByRecord.size === 0 &&
+    commandOwnedSections.length === 0
+  ) {
+    return { kind: "ok", findings: [] };
+  }
   const commandOwnedSet = new Set<SectionHeading>(commandOwnedSections);
   const surface = options.noteSurface({
     wikiRoot,

@@ -206,6 +206,40 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     expect(sealFindings[0]?.kind).toBe("seal-broken");
   });
 
+  test("with no noteSurface, no store and no commandOwnedSections, family check does not refuse on duplicate record_id", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({
+      storeId: null,
+      notes: {
+        "wiki/people/ada-one.md": noteWithSection(
+          "person_dup_example",
+          "Notes",
+          "",
+        ),
+        "wiki/people/ada-two.md": noteWithSection(
+          "person_dup_example",
+          "Notes",
+          "",
+        ),
+      },
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      commandOwnedSections: [],
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+    expect(
+      readFamilyCheckFindings(run.envelope.result.data).some(
+        (finding) => finding.kind === "duplicate-record-id",
+      ),
+    ).toBe(true);
+  });
+
   test("with ingestion off, family check reads no section even when noteSurface and commandOwnedSections are configured", async () => {
     const wiki = ingestionWiki();
     let mountCount = 0;
