@@ -10,7 +10,12 @@ Maintainer skill (public boundary, subpath exports, kernel Pin, shipped pointer,
 Use the existing repository CLI at src/cli.ts. Add commands through src/commands.ts.
 Keep domain implementation in separate files and preserve one public application CLI.
 
+Before naming a file, folder or symbol, look in the glossary first ([glossary map](GLOSSARY-MAP.md)); if it has a word for this, use it.
+Names check: bun run check:names --staged, or --against <base> for a pull request.
+
 Check command: bun run check
+PR check, before handing back or pushing: bun run check:pr (override the base with BASE=<commit>).
+Every pull request that changes the package needs a changeset: run bunx changeset add (or --empty).
 Smoke: bun run start --help
 Source packet: https://github.com/nathanvale/agent-wiki-core
 
