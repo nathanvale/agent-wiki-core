@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
-import type { HeaderFieldWrite } from "../src/note-surface/rules.ts";
+import type { HeaderFieldWrite } from "agent-wiki-core/notes";
 import {
   fixtureCommandIdentity,
   personHeaderWiki,

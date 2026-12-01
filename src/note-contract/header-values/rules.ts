@@ -27,6 +27,10 @@ function plainObjectEntries(
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return null;
   }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    return null;
+  }
   return Object.entries(value);
 }
 
@@ -36,6 +40,9 @@ export function headerEntryValuesEqual(left: unknown, right: unknown): boolean {
       left.length === right.length &&
       left.every((item, index) => headerEntryValuesEqual(item, right[index]))
     );
+  }
+  if (left instanceof Date && right instanceof Date) {
+    return Object.is(left.getTime(), right.getTime());
   }
   const leftEntries = plainObjectEntries(left);
   const rightEntries = plainObjectEntries(right);
