@@ -108,7 +108,8 @@ function baseFieldRequired(
   table: FamilyTable,
   family: Family | null,
 ): boolean {
-  if (name === "family") return table.familyHeader !== "from-folder";
+  if (name === "family")
+    return family !== null && table.familyHeader !== "from-folder";
   if (name === "summary") return table.summaryRequired;
   if (name === "created") return table.createdRequired;
   if (name === "tags") return table.baseTag !== null;

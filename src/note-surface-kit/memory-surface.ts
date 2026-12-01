@@ -2,7 +2,6 @@ import {
   cloneHeaderFields,
   headerFieldsEqual,
 } from "../note-contract/header-values/rules.ts";
-import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import {
   blockKeyFromPlainBlock,
   normalizePlainBlock,
@@ -52,7 +51,7 @@ import {
   createInitialRecords,
   createStoredBlock,
   createStoredSection,
-  loadHeaderContract,
+  planMemoryHeaderWrites,
   validatePrepareInput,
 } from "./memory-read.ts";
 import type { MemoryStoreContext, RevisionInfo } from "./memory-read.ts";
@@ -71,8 +70,10 @@ export function memoryNoteSurface(
   ];
   const readCounts = new Map<string, number>();
   const preparedMap = new WeakMap<PreparedPublication, PreparedPlan>();
-  const { familyTable, archetypeExtras, unsupportedHeaderKeys } =
-    loadHeaderContract(seed);
+  const unsupportedHeaderKeys =
+    seed.unsupportedHeaderFields === undefined
+      ? undefined
+      : new Set(seed.unsupportedHeaderFields);
 
   const storeContext: MemoryStoreContext = {
     assignAdapterKeys: seed.adapterKeys === true,
@@ -197,26 +198,14 @@ export function memoryNoteSurface(
           },
         };
       }
-      const headerPlan = planHeaderFieldWrites({
-        notePath: input.base.location.label,
-        familyName: record.family,
-        baseHeaderFields: input.base.context.headerFields,
-        writes: input.headerFields,
-        commandIdentity: input.commandIdentity,
-        table: familyTable,
-        archetypeExtras,
-        ...(unsupportedHeaderKeys === undefined
-          ? {}
-          : { unsupportedKeys: unsupportedHeaderKeys }),
-      });
+      const headerPlan = planMemoryHeaderWrites(
+        seed.wikiRoot,
+        unsupportedHeaderKeys,
+        record,
+        input,
+      );
       if (!headerPlan.ok) {
-        return {
-          kind: "refused",
-          fault: {
-            kind: "invalid-edit",
-            repair: headerPlan.refusal.repair,
-          },
-        };
+        return { kind: "refused", fault: headerPlan.fault };
       }
       const changed = computeEditChanged(input, headerPlan.headerFields);
       const prepared = preparedPublication({

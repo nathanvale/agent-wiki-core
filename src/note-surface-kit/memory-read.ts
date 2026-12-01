@@ -1,4 +1,5 @@
 import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
+import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import {
   blockKeyFromPlainBlock,
   nativeBlockHandle,
@@ -78,19 +79,63 @@ export function createStoredBlock(
   };
 }
 
-export function loadHeaderContract(seed: MemoryNoteSurfaceSeed) {
-  const loadedTable =
-    seed.wikiRoot === undefined ? null : readFamilyTable(seed.wikiRoot);
+export function planMemoryHeaderWrites(
+  wikiRoot: string | undefined,
+  unsupportedHeaderKeys: ReadonlySet<string> | undefined,
+  record: StoredRecord,
+  input: PrepareInput,
+):
+  | { readonly ok: true; readonly headerFields: Record<string, unknown> }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
+  if (input.headerFields.length === 0) {
+    return {
+      ok: true,
+      headerFields: cloneHeaderFields(input.base.context.headerFields),
+    };
+  }
+  const loadedTable = wikiRoot === undefined ? null : readFamilyTable(wikiRoot);
+  if (loadedTable !== null && !loadedTable.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `Fix ${loadedTable.path}: ${loadedTable.detail}`,
+      },
+    };
+  }
   const loadedExtras =
-    seed.wikiRoot === undefined ? null : readArchetypeExtras(seed.wikiRoot);
-  return {
-    familyTable: loadedTable?.ok === true ? loadedTable.table : null,
-    archetypeExtras: loadedExtras?.ok === true ? loadedExtras.table : null,
-    unsupportedHeaderKeys:
-      seed.unsupportedHeaderFields === undefined
-        ? undefined
-        : new Set(seed.unsupportedHeaderFields),
-  };
+    wikiRoot === undefined ? null : readArchetypeExtras(wikiRoot);
+  if (loadedExtras !== null && !loadedExtras.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `Fix ${loadedExtras.path}: ${loadedExtras.detail}`,
+      },
+    };
+  }
+  const headerPlan = planHeaderFieldWrites({
+    notePath: input.base.location.label,
+    familyName: record.family,
+    baseHeaderFields: input.base.context.headerFields,
+    writes: input.headerFields,
+    commandIdentity: input.commandIdentity,
+    table: loadedTable === null ? null : loadedTable.table,
+    archetypeExtras: loadedExtras === null ? null : loadedExtras.table,
+    ...(unsupportedHeaderKeys === undefined
+      ? {}
+      : { unsupportedKeys: unsupportedHeaderKeys }),
+  });
+  if (!headerPlan.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: headerPlan.refusal.repair,
+      },
+    };
+  }
+  return { ok: true, headerFields: headerPlan.headerFields };
 }
 
 export function createInitialRecords(

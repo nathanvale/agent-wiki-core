@@ -1,84 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
-  firstStoreId,
-  newStateHome,
-  storeSelectionIn,
-} from "./support/ingestion-wiki.ts";
+  baseAdaHeaderFields,
+  createAdaSurface,
+  fixtureCommandIdentity,
+  personHeaderWiki,
+} from "./support/header-writes.ts";
+import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
-import { personNoteFiles, personNoteWikiRoot } from "./support/person-note.ts";
-import { testFolder } from "./support/test-folder.ts";
-
-const fixtureCommandIdentity = "fixture-wiki.fixture-block.put";
-
-function personHeaderWiki(): string {
-  const folder = testFolder("header-write-wiki-");
-  cpSync(personNoteWikiRoot, folder, { recursive: true });
-  writeFileSync(
-    join(folder, "item-store-id.json"),
-    JSON.stringify({ version: 1, storeId: firstStoreId }),
-  );
-  const tablePath = join(folder, "family-table.json");
-  const rawTable = readFileSync(tablePath, "utf8");
-  const updatedTable = rawTable
-    .replaceAll(
-      '"writer": "chapter apply"',
-      `"writer": "${fixtureCommandIdentity}"`,
-    )
-    .replaceAll('"writer": "nightly"', `"writer": "${fixtureCommandIdentity}"`);
-  writeFileSync(tablePath, updatedTable);
-  const archetypesPath = join(folder, "archetypes.json");
-  const rawArchetypes = readFileSync(archetypesPath, "utf8");
-  writeFileSync(
-    archetypesPath,
-    rawArchetypes.replaceAll(
-      '"writer": "nightly"',
-      `"writer": "${fixtureCommandIdentity}"`,
-    ),
-  );
-  return folder;
-}
-
-function baseAdaHeaderFields(): Record<string, unknown> {
-  return {
-    family: "person",
-    summary: "Ada is a friend from the climbing gym.",
-    created: "2026-01-10",
-    tags: ["wiki", "people"],
-    record_id: "person_ada_mercer",
-    contact_sources: ["apple:ada-mercer"],
-    updated: "2027-02-01",
-    status: "active",
-    relationship_types: ["friend"],
-    next_time: "2027-03-05 · Coffee",
-    chapter_closes: "2027-04-01",
-    ask_about: ["New route"],
-  };
-}
-
-function createAdaSurface(
-  wikiRoot: string,
-  headerFields: Record<string, unknown> = baseAdaHeaderFields(),
-) {
-  return memoryNoteSurface({
-    wikiRoot,
-    adapterKeys: true,
-    records: [
-      {
-        recordId: "person_ada_mercer",
-        family: "person",
-        location: { label: personNoteFiles.ada, href: null },
-        title: "Ada Mercer",
-        headerFields,
-        sections: { "Fixture blocks": [] },
-      },
-    ],
-  });
-}
+import { personNoteFiles } from "./support/person-note.ts";
 
 describe("spec X check 3: header field writes through the surface", () => {
   test("fixture-block put updates a field in place, removes an optional field with null, inserts a first last_chapter after updated's place, writes no entry for header fields, and leaves hand edits free of family check findings", async () => {
