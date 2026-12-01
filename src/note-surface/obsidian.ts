@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import {
   asyncIterableFrom,
   preflightPreparedPlan,
@@ -15,10 +14,9 @@ import type {
 } from "./obsidian-file.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
-  ambiguousRecordFault,
   buildObsidianNoteRead,
   listEntriesForMount,
-  loadFiledRecords,
+  resolveFiledRecordTarget,
   validateAndPlanEdit,
 } from "./obsidian-records.ts";
 import type {
@@ -40,6 +38,7 @@ import type {
   RecordId,
   RecordListEntry,
   SectionHeading,
+  SurfaceFault,
   SurfaceMount,
   SurfaceProfile,
   SurfaceRevision,
@@ -74,6 +73,31 @@ export function createObsidianNoteSurface(
   const handleMap = new WeakMap<NativeBlockHandle, ObsidianHandleBinding>();
   const preparedMap = new WeakMap<PreparedPublication, PreparedPlan>();
 
+  function checkPreparedPlanTarget(
+    plan: PreparedPlan,
+  ):
+    | { readonly ok: true }
+    | { readonly ok: false; readonly fault: SurfaceFault } {
+    const resolved = resolveFiledRecordTarget(
+      mount,
+      plan.recordId,
+      plan.section,
+    );
+    if (!resolved.ok) {
+      return resolved;
+    }
+    if (resolved.filePath !== plan.filePath) {
+      return {
+        ok: false,
+        fault: {
+          kind: "conflict",
+          repair: `Record "${plan.recordId}" moved on disk; re-read "${plan.section}" and prepare the edit again.`,
+        },
+      };
+    }
+    return { ok: true };
+  }
+
   function readNoteFromDisk(
     recordId: RecordId,
     section: SectionHeading,
@@ -88,36 +112,17 @@ export function createObsidianNoteSurface(
         },
       };
     }
-    const loaded = loadFiledRecords(mount);
-    if (!loaded.ok) {
-      return { kind: "refused", fault: loaded.fault };
+    const resolved = resolveFiledRecordTarget(mount, recordId, section);
+    if (!resolved.ok) {
+      return { kind: "refused", fault: resolved.fault };
     }
-    const anyMatches = loaded.anyFamily.get(recordId) ?? [];
-    if (anyMatches.length > 1) {
-      return {
-        kind: "refused",
-        fault: ambiguousRecordFault(recordId),
-      };
-    }
-    const enabledMatches = loaded.enabled.get(recordId) ?? [];
-    const target = enabledMatches[0];
-    if (target === undefined) {
-      return {
-        kind: "refused",
-        fault: {
-          kind: "missing-record",
-          repair: `File a record with record_id "${recordId}" before reading "${section}".`,
-        },
-      };
-    }
-    const filePath = join(mount.wikiRoot, target.path);
-    const fileBytes = readFileBytesOptional(filePath);
+    const fileBytes = readFileBytesOptional(resolved.filePath);
     if (fileBytes === null) {
       return {
         kind: "refused",
         fault: {
           kind: "unavailable",
-          repair: `Ensure "${target.path}" is readable on disk.`,
+          repair: `Ensure "${resolved.relativePath}" is readable on disk.`,
         },
       };
     }
@@ -126,8 +131,8 @@ export function createObsidianNoteSurface(
       note: buildObsidianNoteRead(
         recordId,
         section,
-        target.path,
-        filePath,
+        resolved.relativePath,
+        resolved.filePath,
         fileBytes,
         revisionMap,
         handleMap,
@@ -228,11 +233,11 @@ export function createObsidianNoteSurface(
       signal?: AbortSignal,
     ): Promise<PreflightOutcome> {
       return preflightPreparedPlan(prepared, preparedMap, signal, (plan) => {
-        const loaded = loadFiledRecords(mount);
-        if (!loaded.ok) {
+        const targetCheck = checkPreparedPlanTarget(plan);
+        if (!targetCheck.ok) {
           return {
-            kind: "unavailable",
-            repair: loaded.fault.repair,
+            kind: "refused",
+            fault: targetCheck.fault,
           };
         }
         const currentBytes = readFileBytesOptional(plan.filePath);
@@ -264,6 +269,10 @@ export function createObsidianNoteSurface(
           kind: "unconfirmed",
           repair: "Prepare the publication on this surface before publish.",
         };
+      }
+      const targetCheck = checkPreparedPlanTarget(plan);
+      if (!targetCheck.ok) {
+        return { kind: "unconfirmed", repair: targetCheck.fault.repair };
       }
       if (!plan.changed) {
         const cleaned = removeLeftoverTempFile(plan.filePath);

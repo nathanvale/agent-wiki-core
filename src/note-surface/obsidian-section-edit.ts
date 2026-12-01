@@ -102,7 +102,9 @@ function isUnchangedPlan(
   return true;
 }
 
-function areAnchorsInOrder(planned: readonly PlannedBlockEntry[]): boolean {
+function areExistingBlocksInOrder(
+  planned: readonly PlannedBlockEntry[],
+): boolean {
   let previousStart = -1;
   for (const entry of planned) {
     if (entry.existing === null) continue;
@@ -119,7 +121,7 @@ function ensureTrailingEol(output: RawLine[], eol: string): void {
   }
 }
 
-function insertUnanchoredAtSectionEnd(
+function insertUnplacedBlocksAtSectionEnd(
   output: RawLine[],
   hasFollowingSection: boolean,
   blocks: readonly (readonly RawLine[])[],
@@ -209,7 +211,7 @@ type PartitionedPlan = {
     number,
     readonly (readonly RawLine[])[]
   >;
-  readonly unanchoredPuts: readonly (readonly RawLine[])[];
+  readonly unplacedPuts: readonly (readonly RawLine[])[];
 };
 
 function partitionInOrderPlan(
@@ -221,35 +223,35 @@ function partitionInOrderPlan(
   const insertBeforeByStart = new Map<number, (readonly RawLine[])[]>();
   const insertAfterByStart = new Map<number, (readonly RawLine[])[]>();
   const pendingBeforeFirst: (readonly RawLine[])[] = [];
-  let lastAnchorStart: number | null = null;
-  let firstAnchorStart: number | null = null;
+  let lastExistingStart: number | null = null;
+  let firstExistingStart: number | null = null;
 
   for (const entry of planned) {
     if (entry.existing === null) {
       if (entry.kind !== "put") continue;
       const blockLines = toRawLines(entry.renderedLines, eol);
-      if (lastAnchorStart === null) {
+      if (lastExistingStart === null) {
         pendingBeforeFirst.push(blockLines);
       } else {
-        appendToBlockMap(insertAfterByStart, lastAnchorStart, blockLines);
+        appendToBlockMap(insertAfterByStart, lastExistingStart, blockLines);
       }
       continue;
     }
     const start = entry.existing.startLine;
-    if (firstAnchorStart === null && pendingBeforeFirst.length > 0) {
+    if (firstExistingStart === null && pendingBeforeFirst.length > 0) {
       insertBeforeByStart.set(start, [...pendingBeforeFirst]);
       pendingBeforeFirst.length = 0;
     }
-    firstAnchorStart ??= start;
+    firstExistingStart ??= start;
     replacementByStart.set(start, rawLinesForEntry(entry, rawLines, eol));
-    lastAnchorStart = start;
+    lastExistingStart = start;
   }
 
   return {
     replacementByStart,
     insertBeforeByStart,
     insertAfterByStart,
-    unanchoredPuts: pendingBeforeFirst,
+    unplacedPuts: pendingBeforeFirst,
   };
 }
 
@@ -351,7 +353,7 @@ function partitionReorderedPlan(
     replacementByStart,
     insertBeforeByStart: new Map(),
     insertAfterByStart,
-    unanchoredPuts:
+    unplacedPuts:
       existingBlocks.length === 0
         ? planned.map((entry) => rawLinesForEntry(entry, rawLines, eol, null))
         : [],
@@ -372,12 +374,12 @@ function applyPartitionedPlan(
   );
   const output: RawLine[] = [];
   let index = 0;
-  let insertedUnanchored = plan.unanchoredPuts.length === 0;
+  let insertedUnplaced = plan.unplacedPuts.length === 0;
 
   while (index < rawLines.length) {
-    if (!insertedUnanchored && index === firstSection.bodyEndLine) {
-      insertUnanchoredAtSectionEnd(output, true, plan.unanchoredPuts, eol);
-      insertedUnanchored = true;
+    if (!insertedUnplaced && index === firstSection.bodyEndLine) {
+      insertUnplacedBlocksAtSectionEnd(output, true, plan.unplacedPuts, eol);
+      insertedUnplaced = true;
     }
     const existing = existingByStart.get(index);
     if (existing !== undefined) {
@@ -389,8 +391,8 @@ function applyPartitionedPlan(
     index += 1;
   }
 
-  if (!insertedUnanchored) {
-    insertUnanchoredAtSectionEnd(output, false, plan.unanchoredPuts, eol);
+  if (!insertedUnplaced) {
+    insertUnplacedBlocksAtSectionEnd(output, false, plan.unplacedPuts, eol);
   }
   return joinRawLines(output);
 }
@@ -407,7 +409,7 @@ export function applySectionEditsToNote(
   if (layout.matchingSections.length === 0) {
     return appendNewSection(layout, sectionHeading, planned);
   }
-  const plan = areAnchorsInOrder(planned)
+  const plan = areExistingBlocksInOrder(planned)
     ? partitionInOrderPlan(planned, layout.rawLines, layout.eol)
     : partitionReorderedPlan(
         existingBlocks,

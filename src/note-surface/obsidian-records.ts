@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { placementOf } from "../family-table/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
@@ -58,12 +59,20 @@ export type ObsidianHandleBinding = {
   readonly block: ParsedObsidianBlock;
 };
 
-export type LoadedWikiRecords =
+type LoadedWikiRecords =
   | {
       readonly ok: true;
       readonly familyByPath: ReadonlyMap<string, string>;
       readonly enabled: ReadonlyMap<string, readonly Note[]>;
       readonly anyFamily: ReadonlyMap<string, readonly Note[]>;
+    }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+type ResolvedFiledRecordTarget =
+  | {
+      readonly ok: true;
+      readonly relativePath: string;
+      readonly filePath: string;
     }
   | { readonly ok: false; readonly fault: SurfaceFault };
 
@@ -73,7 +82,7 @@ function compareCodeUnits(left: string, right: string): number {
   return 0;
 }
 
-export function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
+function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
   let loadedTable: ReturnType<typeof readFamilyTable>;
   try {
     loadedTable = readFamilyTable(mount.wikiRoot);
@@ -120,10 +129,44 @@ export function loadFiledRecords(mount: SurfaceMount): LoadedWikiRecords {
   };
 }
 
-export function ambiguousRecordFault(recordId: RecordId): SurfaceFault {
+function ambiguousRecordFault(recordId: RecordId): SurfaceFault {
   return {
     kind: "ambiguous-record",
     repair: `Remove the duplicate record_id "${recordId}" so only one filed note carries it.`,
+  };
+}
+
+export function resolveFiledRecordTarget(
+  mount: SurfaceMount,
+  recordId: RecordId,
+  section: SectionHeading,
+): ResolvedFiledRecordTarget {
+  const loaded = loadFiledRecords(mount);
+  if (!loaded.ok) {
+    return { ok: false, fault: loaded.fault };
+  }
+  const anyMatches = loaded.anyFamily.get(recordId) ?? [];
+  if (anyMatches.length > 1) {
+    return {
+      ok: false,
+      fault: ambiguousRecordFault(recordId),
+    };
+  }
+  const enabledMatches = loaded.enabled.get(recordId) ?? [];
+  const target = enabledMatches[0];
+  if (target === undefined) {
+    return {
+      ok: false,
+      fault: {
+        kind: "missing-record",
+        repair: `File a record with record_id "${recordId}" before reading "${section}".`,
+      },
+    };
+  }
+  return {
+    ok: true,
+    relativePath: target.path,
+    filePath: join(mount.wikiRoot, target.path),
   };
 }
 
