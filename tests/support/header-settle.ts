@@ -115,7 +115,7 @@ function landedEntryInForce(wiki: SettleWiki): boolean {
   );
 }
 
-export const ownerEditWarning = `warning: ${settleNotePath} "summary" was edited by hand; your value is kept; the next summary run may replace it`;
+const ownerEditWarning = `warning: ${settleNotePath} "summary" was edited by hand; your value is kept; the next summary run may replace it`;
 
 function warningLines(stderr: string): readonly string[] {
   return stderr.split("\n").filter((line) => line.startsWith("warning:"));
