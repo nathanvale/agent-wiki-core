@@ -196,6 +196,15 @@ sections and reports surface findings only in them; in any other section an
 ordinary callout is never a finding.
 _Avoid_: managed section, system section, owned heading
 
+**Block marker**:
+One of the two HTML comment lines the Obsidian note surface writes around a
+sealed block: `<!-- agent:start v1 KEY -->` before it and
+`<!-- agent:end KEY -->` after it, each holding the block key the heading
+shows. The bytes between a block's markers are the command's; every other
+byte is the owner's. Obsidian hides the lines in reading view, and no rule
+reads one.
+_Avoid_: anchor, fence, sentinel, delimiter
+
 **Block entry state**:
 Whether a block entry's block is still in the note (`in-note`) or has left
 it (`left-note`). An entry in force in state `in-note` whose block the section

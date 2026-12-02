@@ -6,6 +6,8 @@ status: accepted
 
 Recorded from [spec X](https://github.com/nathanvale/agent-wiki-core/issues/125) of the ingestion and relationship series.
 
+Amended by [ADR 0018](0018-obsidian-marks-sealed-blocks-with-block-markers.md): on Obsidian block markers show which blocks a command owns, and a stopped write is settled from one recorded fact.
+
 Where notes live is a seam, the note surface. The item store, the weekly log,
 seals, rules, checks, connectors and commands sit in front of it and read one
 plain form of a section: ordered blocks, each a heading and its lines. The

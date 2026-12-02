@@ -1,1 +1,8 @@
-{ "words": [] }
+{
+  "words": [
+    {
+      "word": "0018",
+      "reason": "the number of ADR 0018, which starts its file name as every ADR's number does"
+    }
+  ]
+}

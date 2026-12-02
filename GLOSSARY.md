@@ -350,11 +350,12 @@ the item store's row)
 **Sealed block**:
 A heading and the lines under it that a command wrote, with a block entry
 that holds its seal. A block with no block entry is hand-kept.
-_Avoid_: locked section, protected block, managed block
+_Avoid_: locked section, protected block, managed block, agent block
 
 **Callout**:
 An Obsidian callout block (`> [!type] ...`) that a command-owned block renders
-as on the Obsidian note surface and unwraps back to plain form on read.
+as on the Obsidian note surface and unwraps back to plain form on read. It is
+presentation only, inside the block markers.
 
 **Block key**:
 What names a block within its section: its heading text before its first
@@ -384,8 +385,9 @@ _Avoid_: machine receipt, receipt (a push receipt is the item store's), hidden
 line, footer
 
 **Seal**:
-The SHA-256 of a sealed block's plain form, kept in its block entry. A block
-whose text no longer matches its seal was changed outside a command.
+The SHA-256 of a sealed block's text as its note surface holds it, kept in its
+block entry. A block whose text no longer matches its seal was changed outside
+a command.
 _Avoid_: fingerprint (that is the hash of whole content: a note's, an item's
 or a batch's), signature (no key signs it), checksum, stamp, lock; drift (an
 installed family template's)

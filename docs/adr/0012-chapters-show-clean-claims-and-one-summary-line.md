@@ -6,6 +6,8 @@ status: accepted
 
 Recorded from [spec C](https://github.com/nathanvale/agent-wiki-core/issues/103) of the ingestion and relationship series.
 
+Amended by [ADR 0018](0018-obsidian-marks-sealed-blocks-with-block-markers.md): on Obsidian each chapter callout sits between its block markers.
+
 Every chapter has one layout, in plain form: a title that opens with its
 chapter key, `yyyy-mm`, the first month of its window, then the month or
 quarter and a moment title the owner chose (`2026-10 October · The third

@@ -6,6 +6,8 @@ status: accepted
 
 Recorded from [spec X](https://github.com/nathanvale/agent-wiki-core/issues/125) of the ingestion and relationship series.
 
+Amended by [ADR 0018](0018-obsidian-marks-sealed-blocks-with-block-markers.md): an Obsidian note carries block markers, which hold only the block key the heading shows.
+
 A note holds only what a person reads. For each block a command writes, the
 item store holds a block entry: the record ID, the block key
 (the heading text before its first ` · `; an adapter may keep its app's own
