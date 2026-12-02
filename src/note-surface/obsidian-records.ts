@@ -402,6 +402,45 @@ export function validateAndPlanEdit(
   return { ok: true, edit: { planned, targetSealedTexts } };
 }
 
+function sealedBlocksOf(
+  layout: ParsedObsidianNoteLayout,
+  section: SectionHeading,
+): {
+  readonly markedBlocks: readonly ObsidianSealedBlock[];
+  readonly faultedKeys: ReadonlySet<BlockKey>;
+  readonly findings: readonly SurfaceFinding[];
+} {
+  const findings = layout.matchingSections.flatMap((span) => span.findings);
+  const faultedKeys = new Set<BlockKey>(
+    layout.matchingSections.flatMap((span) => [...span.faultedKeys]),
+  );
+  const seen = new Set<BlockKey>();
+  for (const block of layout.matchingSections.flatMap((span) => span.blocks)) {
+    if (!seen.has(block.key)) {
+      seen.add(block.key);
+      continue;
+    }
+    if (faultedKeys.has(block.key)) continue;
+    faultedKeys.add(block.key);
+    findings.push({
+      block: block.key,
+      kind: "duplicate-block",
+      line: block.startLine + 1,
+      detail: `Block key "${block.key}" is marked in two "${section}" sections. Repair: put back or remove the marker named.`,
+    });
+  }
+  const markedBlocks = layout.matchingSections
+    .flatMap((span) => span.blocks)
+    .filter((block) => !faultedKeys.has(block.key))
+    .map((block) => ({
+      ...block,
+      sealedText: layout.plainLines
+        .slice(block.startLine + 1, block.endLine)
+        .join("\n"),
+    }));
+  return { markedBlocks, faultedKeys, findings };
+}
+
 export function buildObsidianNoteRead(
   recordId: RecordId,
   section: SectionHeading,
@@ -414,17 +453,9 @@ export function buildObsidianNoteRead(
 ): NoteRead {
   const fileText = fileBytes.toString("utf8");
   const layout = parseObsidianNoteLayout(fileText, section);
-  const markedBlocks: ObsidianSealedBlock[] = layout.matchingSections.flatMap(
-    (span) =>
-      span.blocks.map((block) => ({
-        ...block,
-        sealedText: layout.plainLines
-          .slice(block.startLine + 1, block.endLine)
-          .join("\n"),
-      })),
-  );
-  const faultedKeys = new Set<BlockKey>(
-    layout.matchingSections.flatMap((span) => [...span.faultedKeys]),
+  const { markedBlocks, faultedKeys, findings } = sealedBlocksOf(
+    layout,
+    section,
   );
   const revision = surfaceRevision();
   revisionMap.set(revision, {
@@ -439,9 +470,6 @@ export function buildObsidianNoteRead(
   });
 
   const blocks: ObservedBlock[] = [];
-  const findings: SurfaceFinding[] = layout.matchingSections.flatMap(
-    (span) => span.findings,
-  );
 
   for (const marked of markedBlocks) {
     const handle = nativeBlockHandle();

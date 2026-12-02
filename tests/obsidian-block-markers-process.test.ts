@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
-import type { NoteSurface, NoteSurfaceFactory } from "agent-wiki-core/notes";
+import type {
+  NoteSurface,
+  NoteSurfaceFactory,
+  PreparedPublication,
+} from "agent-wiki-core/notes";
 import {
   blockMarkersCheckOneRun,
   commandInstant,
@@ -11,7 +16,11 @@ import {
   realProcessRunner,
 } from "./support/block-marker-runs.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
-import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import { preparedPublication } from "../src/note-surface/rules.ts";
+import {
+  noteWithRawBody,
+  noteWithSection,
+} from "./support/obsidian-note-surface.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function writerOmittingEndMarkers(
@@ -122,4 +131,122 @@ describe("block markers check 1: a real fixture-block put writes a marked comman
     },
     testTimeoutForCommands(2),
   );
+});
+
+describe("block markers check 1: the core seals the sealed text the surface reports", () => {
+  test(
+    "block markers check 1: publishSection refuses before any effect when the surface gives no sealed text for a put",
+    async () => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
+      const surface = memoryNoteSurface({
+        records: [
+          {
+            recordId: "person_ada_example",
+            family: "person",
+            sections: { "Fixture blocks": [] },
+          },
+        ],
+      });
+      const original = new Map<PreparedPublication, PreparedPublication>();
+      const realPrepared = (prepared: PreparedPublication) =>
+        original.get(prepared) ?? prepared;
+      const unsealing: NoteSurface = {
+        get profile() {
+          return surface.profile;
+        },
+        list: (options) => surface.list(options),
+        read: (recordId, section, options) =>
+          surface.read(recordId, section, options),
+        prepare(input) {
+          const outcome = surface.prepare(input);
+          if (outcome.kind !== "ok") return outcome;
+          const unsealed = preparedPublication({
+            recordId: outcome.prepared.recordId,
+            section: outcome.prepared.section,
+            intentKey: outcome.prepared.intentKey,
+            changed: outcome.prepared.changed,
+            targetSealedTexts: [],
+          });
+          original.set(unsealed, outcome.prepared);
+          return { kind: "ok", prepared: unsealed };
+        },
+        preflight: (prepared, signal) =>
+          surface.preflight(realPrepared(prepared), signal),
+        publish: (prepared, run) =>
+          surface.publish(realPrepared(prepared), run),
+      };
+      const run = await inProcessRunner(() => unsealing)(stateHome, [
+        "fixture-block",
+        "put",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada_example",
+        "--key",
+        "Standing facts",
+        "--plain",
+        "### Standing facts\n- Likes coffee",
+      ]);
+      expect(run.exitCode).not.toBe(0);
+      const read = await surface.read("person_ada_example", "Fixture blocks");
+      expect(read.kind === "read" ? read.note.blocks : null).toEqual([]);
+    },
+    testTimeoutForCommands(1),
+  );
+});
+
+describe("block markers check 2: a key marked in two sections with the same heading", () => {
+  test("block markers check 2: the key is one duplicate-block finding, not a block, and its put is refused", async () => {
+    const body = (text: string) =>
+      [
+        "## Fixture blocks",
+        "",
+        "<!-- agent:start v1 Twice -->",
+        `> [!info] Twice · written 1 Dec 2026`,
+        "<!-- agent:end Twice -->",
+        "",
+        text,
+        "",
+      ].join("\n");
+    const text = noteWithRawBody(
+      `${body("First copy.")}\n## My notes\n\nOwner.\n\n${body("Second copy.")}`,
+    );
+    const wiki = ingestionWiki({
+      notes: { "wiki/people/ada-example.md": text },
+    });
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+    const read = await surface.read("person_ada_example", "Fixture blocks");
+    expect(read.kind).toBe("read");
+    if (read.kind !== "read") return;
+    expect(read.note.blocks).toEqual([]);
+    expect(
+      read.note.findings.map(
+        (finding) => `${finding.kind}:${finding.block ?? ""}`,
+      ),
+    ).toEqual(["duplicate-block:Twice"]);
+    const prepared = surface.prepare({
+      base: read.note,
+      edit: [
+        {
+          kind: "put",
+          block: {
+            key: "Twice",
+            plain: "### Twice\n- New.",
+            appearance: { kind: "draft" },
+          },
+        },
+      ],
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "twice",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+    });
+    expect(prepared.kind === "refused" ? prepared.fault.kind : null).toBe(
+      "invalid-edit",
+    );
+  });
 });
