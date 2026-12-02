@@ -40,6 +40,7 @@ export type PutReply = {
   readonly causeCode: string | null;
   readonly outcome: string | null;
   readonly message: string;
+  readonly stderr: string;
 };
 
 export function settleWiki(): SettleWiki {
@@ -96,7 +97,11 @@ function outcomeOf(data: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function putReplyFrom(stdout: string, exitCode: number): PutReply {
+function putReplyFrom(
+  stdout: string,
+  exitCode: number,
+  stderr: string,
+): PutReply {
   const envelope = parseProcessEnvelope({ exitCode, stdout, stderr: "" });
   const result = readObject(envelope["result"], "result", (value) => value);
   const data = result["data"];
@@ -108,6 +113,7 @@ function putReplyFrom(stdout: string, exitCode: number): PutReply {
     causeCode: typeof causeCode === "string" ? causeCode : null,
     outcome,
     message: typeof message === "string" ? message : "",
+    stderr,
   };
 }
 
@@ -120,7 +126,7 @@ export function putAsProcess(
     wiki.stateHome,
     putArgumentsFor(wiki, key, headerFields),
   );
-  return putReplyFrom(run.stdout, run.exitCode);
+  return putReplyFrom(run.stdout, run.exitCode, run.stderr);
 }
 
 export function killedPut(
@@ -235,11 +241,12 @@ export async function putPausedBeforeRename(
     released: async () => {
       void child.stdin.write("go\n");
       void child.stdin.end();
-      const [exitCode, stdout] = await Promise.all([
+      const [exitCode, stdout, stderr] = await Promise.all([
         child.exited,
         new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
       ]);
-      return putReplyFrom(stdout, exitCode);
+      return putReplyFrom(stdout, exitCode, stderr);
     },
   };
 }
@@ -291,14 +298,31 @@ export function inProcessDriver(
     if (outcome.kind !== "envelope") throw new Error("No envelope.");
     return outcome;
   };
-  const putReply = (outcome: Awaited<ReturnType<typeof run>>): PutReply => {
-    const data = outcome.envelope.result.data;
-    return {
-      exitCode: outcome.exitCode,
-      causeCode: outcome.envelope.result.causeCode,
-      outcome: outcomeOf(data),
-      message: outcome.envelope.message,
+  const putReply = async (
+    wiki: SettleWiki,
+    argv: readonly string[],
+  ): Promise<PutReply> => {
+    const written: string[] = [];
+    const stderrWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = (chunk: string | Uint8Array) => {
+      written.push(
+        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+      );
+      return true;
     };
+    try {
+      const outcome = await run(wiki, argv, false);
+      const data = outcome.envelope.result.data;
+      return {
+        exitCode: outcome.exitCode,
+        causeCode: outcome.envelope.result.causeCode,
+        outcome: outcomeOf(data),
+        message: outcome.envelope.message,
+        stderr: written.join(""),
+      };
+    } finally {
+      process.stderr.write = stderrWrite;
+    }
   };
   return {
     killedAfterRename: async (wiki, key, headerFields) => {
@@ -309,10 +333,8 @@ export function inProcessDriver(
         (await run(wiki, ["family", "check", "--wiki", wiki.wiki], false))
           .envelope.result.data,
       ),
-    put: async (wiki, key, headerFields) =>
-      putReply(
-        await run(wiki, putArgumentsFor(wiki, key, headerFields), false),
-      ),
+    put: (wiki, key, headerFields) =>
+      putReply(wiki, putArgumentsFor(wiki, key, headerFields)),
   };
 }
 

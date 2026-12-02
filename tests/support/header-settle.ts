@@ -1,6 +1,12 @@
 import { Database } from "bun:sqlite";
-import { readFileSync, writeFileSync } from "node:fs";
-import { commandKey, settleWiki } from "./block-marker-settle.ts";
+import type { SQLQueryBindings } from "bun:sqlite";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  approvedKey,
+  commandKey,
+  settleNotePath,
+  settleWiki,
+} from "./block-marker-settle.ts";
 import type { SettleDriver, SettleWiki } from "./block-marker-settle.ts";
 import { storePathIn } from "./ingestion-wiki.ts";
 
@@ -9,6 +15,12 @@ const ownerSummary = "Ada swims at dawn now.";
 export const summaryWrite = JSON.stringify([
   { name: "summary", value: writtenSummary },
 ]);
+const settlingChapter = "2026-11";
+const settlingWrite = JSON.stringify([
+  { name: "summary", value: writtenSummary },
+  { name: "last_chapter", value: settlingChapter },
+]);
+const approvedText = "We walked the harbour every Sunday.";
 
 export const storeTables: readonly string[] = [
   "block_entries",
@@ -20,30 +32,15 @@ export const storeTables: readonly string[] = [
   "revisions",
 ];
 
-type StoreSnapshot = {
-  readonly tables: readonly string[];
-  readonly rows: string;
-};
-
-function storeSnapshot(wiki: SettleWiki): StoreSnapshot {
-  const database = new Database(storePathIn(wiki.stateHome), {
-    readonly: true,
+function tablesIn(wiki: SettleWiki): readonly string[] {
+  return storeRows(
+    wiki,
+    "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+  ).flatMap((row: unknown) => {
+    const name: unknown =
+      typeof row === "object" && row !== null ? Reflect.get(row, "name") : null;
+    return typeof name === "string" ? [name] : [];
   });
-  try {
-    const tables = database
-      .query<{ readonly name: string }, []>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
-      )
-      .all()
-      .map((row) => row.name);
-    const rows = JSON.stringify({
-      entries: database.query("SELECT * FROM block_entries").all(),
-      pending: database.query("SELECT * FROM pending_publications").all(),
-    });
-    return { tables, rows };
-  } finally {
-    database.close();
-  }
 }
 
 function ownerChangesSummary(wiki: SettleWiki): void {
@@ -60,6 +57,7 @@ export type SettleCompareResult = {
 };
 
 function rowHeaderValues(wiki: SettleWiki): unknown {
+  if (!existsSync(storePathIn(wiki.stateHome))) return null;
   const database = new Database(storePathIn(wiki.stateHome), {
     readonly: true,
   });
@@ -92,41 +90,114 @@ export function pendingHeaderValues(
   });
 }
 
+function storeRows(wiki: SettleWiki, query: string): readonly unknown[] {
+  const database = new Database(storePathIn(wiki.stateHome), {
+    readonly: true,
+  });
+  try {
+    return database.query(query).all();
+  } finally {
+    database.close();
+  }
+}
+
+function pendingRowCount(wiki: SettleWiki): number {
+  return storeRows(wiki, "SELECT operation_id FROM pending_publications")
+    .length;
+}
+
+function landedEntryInForce(wiki: SettleWiki): boolean {
+  return (
+    storeRows(
+      wiki,
+      `SELECT block_key FROM block_entries WHERE block_key = '${commandKey}' AND state = 'in-note'`,
+    ).length === 1
+  );
+}
+
+export const ownerEditWarning = `warning: ${settleNotePath} "summary" was edited by hand; your value is kept; the next summary run may replace it`;
+
+function warningLines(stderr: string): readonly string[] {
+  return stderr.split("\n").filter((line) => line.startsWith("warning:"));
+}
+
 export async function settleCompareFailures(
   driverFor: (wiki: SettleWiki) => SettleDriver,
 ): Promise<SettleCompareResult> {
   const wiki = settleWiki();
   const driver = driverFor(wiki);
   await driver.killedAfterRename(wiki, commandKey, summaryWrite);
-  const landedText = readFileSync(wiki.notePath, "utf8");
   const failures: string[] = [];
-  if (!landedText.includes(`summary: ${writtenSummary}`)) {
+  if (!readFileSync(wiki.notePath, "utf8").includes(`summary: ${writtenSummary}`)) {
     failures.push("the stopped write did not land its summary");
   }
   ownerChangesSummary(wiki);
-  const owned = readFileSync(wiki.notePath, "utf8");
-  const before = storeSnapshot(wiki);
   const headerValues = rowHeaderValues(wiki);
-  const rerun = await driver.put(wiki, commandKey, summaryWrite);
-  if (
-    !rerun.message.includes("invalid-edit") ||
-    !rerun.message.includes('"summary"')
-  ) {
+  const settling = await driver.put(wiki, approvedKey, settlingWrite);
+  if (settling.exitCode !== 0 || settling.outcome !== "written") {
     failures.push(
-      `the settling run was not refused naming "summary": ${rerun.outcome ?? rerun.message}`,
+      `the settling run did not write: exit ${String(settling.exitCode)}, ${settling.message}`,
     );
   }
   const after = readFileSync(wiki.notePath, "utf8");
-  if (after !== owned) {
+  if (!after.includes(`summary: ${ownerSummary}`)) {
+    failures.push("the owner's summary was overwritten");
+  }
+  if (!after.includes(`last_chapter: ${settlingChapter}`)) {
+    failures.push("the settling run did not write last_chapter");
+  }
+  if (!after.includes(approvedText)) {
+    failures.push(`the settling run did not write block "${approvedKey}"`);
+  }
+  const warnings = warningLines(settling.stderr);
+  if (warnings.length !== 1 || warnings[0] !== ownerEditWarning) {
     failures.push(
-      after.includes(`summary: ${ownerSummary}`)
-        ? "the settling run changed the note"
-        : "the owner's summary was overwritten",
+      `the settling run did not warn once: ${JSON.stringify(warnings)}`,
     );
   }
-  const afterStore = storeSnapshot(wiki);
-  if (afterStore.rows !== before.rows) {
-    failures.push("the settling run wrote to the item store");
+  if (pendingRowCount(wiki) !== 0) {
+    failures.push("the landed row was kept");
   }
-  return { failures, tables: afterStore.tables, rowHeaderValues: headerValues };
+  if (!landedEntryInForce(wiki)) {
+    failures.push(`the landed entry for "${commandKey}" is not in force`);
+  }
+  const tables = tablesIn(wiki);
+  const next = await driver.put(wiki, approvedKey, settlingWrite);
+  if (warningLines(next.stderr).length > 0) {
+    failures.push("the next run warned again");
+  }
+  return { failures, tables, rowHeaderValues: headerValues };
+}
+
+function restorePendingRows(
+  wiki: SettleWiki,
+  rows: readonly Record<string, unknown>[],
+): void {
+  const database = new Database(storePathIn(wiki.stateHome));
+  try {
+    for (const row of rows) {
+      const columns = Object.keys(row);
+      database
+        .query(
+          `INSERT OR REPLACE INTO pending_publications (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+        )
+        .run(...columns.map((column) => row[column] as SQLQueryBindings));
+    }
+  } finally {
+    database.close();
+  }
+}
+
+export function rowKeepingDriver(driver: SettleDriver): SettleDriver {
+  return {
+    ...driver,
+    put: async (wiki, key, headerFields) => {
+      const rows = storeRows(wiki, "SELECT * FROM pending_publications").map(
+        (row) => ({ ...(row as Record<string, unknown>) }),
+      );
+      const reply = await driver.put(wiki, key, headerFields);
+      restorePendingRows(wiki, rows);
+      return reply;
+    },
+  };
 }

@@ -16,6 +16,7 @@ import {
 import type { SettleWiki } from "./support/block-marker-settle.ts";
 import {
   pendingHeaderValues,
+  rowKeepingDriver,
   settleCompareFailures,
   storeTables,
   summaryWrite,
@@ -48,9 +49,30 @@ function settlePuttingTargetValuesBack(wiki: SettleWiki) {
   };
 }
 
+function writeKeepingTargetValues(wiki: SettleWiki) {
+  return (mount: SurfaceMount, hooks: ObsidianSurfaceHooks): NoteSurface => {
+    const real = createObsidianNoteSurface(mount, hooks);
+    return {
+      ...forwardedSurface(real),
+      prepare(input) {
+        const named = new Set(input.headerFields.map((field) => field.name));
+        const dropped = pendingHeaderValues(wiki).flatMap((target) =>
+          named.has(target.name) || typeof target.value !== "string"
+            ? []
+            : [{ name: target.name, value: target.value }],
+        );
+        return real.prepare({
+          ...input,
+          headerFields: [...input.headerFields, ...dropped],
+        });
+      },
+    };
+  };
+}
+
 describe("block markers check 8: the settle compare of a landed row's header values", () => {
   test(
-    "block markers check 8: a field the owner changed after a landed stopped write is kept, and the settling run is refused naming it with nothing written; the row holds the header values and no field seal is stored",
+    "block markers check 8: a field the owner changed after a landed stopped write is kept; the settling run settles the row, writes everything else, warns once and exits 0; the row held the header values and no field seal is stored",
     async () => {
       const result = await settleCompareFailures(() => processDriver);
       expect(result.failures).toEqual([]);
@@ -59,7 +81,7 @@ describe("block markers check 8: the settle compare of a landed row's header val
       ]);
       expect(result.tables).toEqual(storeTables);
     },
-    testTimeoutForCommands(3),
+    testTimeoutForCommands(5),
   );
 
   test(
@@ -70,7 +92,30 @@ describe("block markers check 8: the settle compare of a landed row's header val
       );
       expect(result.failures).toContain("the owner's summary was overwritten");
     },
-    testTimeoutForCommands(3),
+    testTimeoutForCommands(5),
+  );
+
+  test(
+    "block markers check 8 negative control: a settling run that writes the owner's field overwrites the owner's value and fails",
+    async () => {
+      const result = await settleCompareFailures((wiki) =>
+        inProcessDriver(writeKeepingTargetValues(wiki)),
+      );
+      expect(result.failures).toContain("the owner's summary was overwritten");
+    },
+    testTimeoutForCommands(5),
+  );
+
+  test(
+    "block markers check 8 negative control: a settle that keeps the landed row fails, and the next run warns again",
+    async () => {
+      const result = await settleCompareFailures(() =>
+        rowKeepingDriver(processDriver),
+      );
+      expect(result.failures).toContain("the landed row was kept");
+      expect(result.failures).toContain("the next run warned again");
+    },
+    testTimeoutForCommands(5),
   );
 
   test(
