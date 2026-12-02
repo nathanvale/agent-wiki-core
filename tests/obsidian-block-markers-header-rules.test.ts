@@ -142,3 +142,78 @@ describe("block markers check 8: header field rules through the Obsidian route",
     });
   });
 });
+
+const wordsWrittenQuoted = ["yes", "no", "on", "off", "y", "n", "Yes", "OFF"];
+
+const handTypedUnquoted: readonly {
+  readonly rendering: string;
+  readonly field: string;
+  readonly lines: (word: string) => readonly string[];
+  readonly value: string | readonly string[];
+}[] = [
+  {
+    rendering: "plain value",
+    field: "summary",
+    lines: (word) => [`summary: ${word}`],
+    value: "Ada climbs on Sundays.",
+  },
+  {
+    rendering: "flow list",
+    field: "aliases",
+    lines: (word) => [`aliases: [Ada, ${word}]`],
+    value: ["Ada"],
+  },
+  {
+    rendering: "two-space block list",
+    field: "aliases",
+    lines: (word) => ["aliases:", "  - Ada", `  - ${word}`],
+    value: ["Ada"],
+  },
+];
+
+describe("block markers check 8: an item the writer would quote, typed unquoted by hand, is not a rendering", () => {
+  test(`block markers check 8: ${String(wordsWrittenQuoted.length * handTypedUnquoted.length)} hand-typed unquoted words across the plain, flow and block renderings are each refused naming the field, with the note unchanged`, async () => {
+    const accepted: string[] = [];
+    for (const word of wordsWrittenQuoted) {
+      for (const item of handTypedUnquoted) {
+        const run = headerRun();
+        const owned = withHeader(
+          header.flatMap((line) =>
+            line.startsWith(`${item.field}: `) ? item.lines(word) : [line],
+          ),
+        );
+        writeFileSync(run.notePath, owned);
+        const reply = await writeHeaderFields(run, [
+          { name: item.field, value: item.value },
+        ]);
+        const refusedNamingField =
+          reply.kind === "refused" &&
+          reply.fault.kind === "invalid-edit" &&
+          reply.fault.repair.startsWith(
+            `Header field "${item.field}" is not in a form this surface writes`,
+          );
+        if (!refusedNamingField || reply.text !== owned) {
+          accepted.push(`${item.rendering} "${word}": ${reply.kind}`);
+        }
+      }
+    }
+    expect(accepted).toEqual([]);
+  });
+
+  test("block markers check 8: the same words quoted as the writer writes them are a rendering and are written", async () => {
+    const run = headerRun();
+    writeFileSync(
+      run.notePath,
+      withHeader(
+        header.map((line) =>
+          line.startsWith("aliases: ") ? 'aliases: [Ada, "yes"]' : line,
+        ),
+      ),
+    );
+    const reply = await writeHeaderFields(run, [
+      { name: "aliases", value: ["Ada", "no"] },
+    ]);
+    expect(reply.kind).toBe("written");
+    expect(reply.text).toContain('aliases: [Ada, "no"]\n');
+  });
+});

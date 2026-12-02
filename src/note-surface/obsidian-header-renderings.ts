@@ -40,11 +40,11 @@ function writtenItem(text: string, place: ItemPlace): string {
   return plainReadsBack(text, place) ? text : JSON.stringify(text);
 }
 
-function itemHolds(rendered: string, item: unknown): boolean {
+function itemHolds(rendered: string, item: unknown, place: ItemPlace): boolean {
   if (typeof item !== "string") return false;
   return rendered.startsWith('"')
     ? rendered === JSON.stringify(item)
-    : rendered === item;
+    : rendered === item && plainReadsBack(item, place);
 }
 
 function stringItems(value: unknown): readonly string[] | null {
@@ -60,7 +60,9 @@ function stringItems(value: unknown): readonly string[] | null {
 function flowItemsHold(inner: string, items: readonly string[]): boolean {
   let position = 0;
   for (const [index, item] of items.entries()) {
-    const rendered = inner[position] === '"' ? JSON.stringify(item) : item;
+    const quoted = inner[position] === '"';
+    if (!quoted && !plainReadsBack(item, "flow")) return false;
+    const rendered = quoted ? JSON.stringify(item) : item;
     if (!inner.startsWith(rendered, position)) return false;
     position += rendered.length;
     if (index < items.length - 1) {
@@ -86,7 +88,7 @@ export const headerRenderings: readonly HeaderRendering[] = [
       return (
         rendered !== null &&
         !rendered.startsWith('"') &&
-        itemHolds(rendered, value)
+        itemHolds(rendered, value, "scalar")
       );
     },
   },
@@ -97,7 +99,7 @@ export const headerRenderings: readonly HeaderRendering[] = [
       return (
         rendered !== null &&
         rendered.startsWith('"') &&
-        itemHolds(rendered, value)
+        itemHolds(rendered, value, "scalar")
       );
     },
   },
@@ -121,7 +123,9 @@ export const headerRenderings: readonly HeaderRendering[] = [
       }
       return items.every((item, index) => {
         const line = lines[index + 1] ?? "";
-        return line.startsWith("  - ") && itemHolds(line.slice(4), item);
+        return (
+          line.startsWith("  - ") && itemHolds(line.slice(4), item, "block")
+        );
       });
     },
   },
