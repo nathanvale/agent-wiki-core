@@ -421,9 +421,10 @@ function repeatedHeadingEdits(): readonly (readonly RepeatedHeadingStep[])[] {
     steps.length <= 1
       ? [[...steps]]
       : steps.flatMap((step, index) =>
-          orderings(steps.filter((_, other) => other !== index)).map(
-            (rest) => [step, ...rest],
-          ),
+          orderings(steps.filter((_, other) => other !== index)).map((rest) => [
+            step,
+            ...rest,
+          ]),
         );
   const edits: RepeatedHeadingStep[][] = [];
   for (const a of choices[0] ?? []) {
