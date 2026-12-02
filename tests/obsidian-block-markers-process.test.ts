@@ -56,7 +56,7 @@ function writerOmittingEndMarkers(
 
 describe("block markers check 1: a real fixture-block put writes a marked command block", () => {
   test(
-    "block markers check 1: as a real process, put writes a v1 start marker, the callout and an end marker; the plain form reads back; the seal is of the sealed text; family check and note check report zero findings",
+    "block markers check 1: as a real process, put writes a start marker, the callout and an end marker; the plain form reads back; the seal is of the sealed text; family check and note check report zero findings",
     async () => {
       const run = await blockMarkersCheckOneRun(
         realProcessRunner,
@@ -87,7 +87,7 @@ describe("block markers check 1: a real fixture-block put writes a marked comman
         "1 Dec 2026",
       );
       expect(run.failures).toEqual([
-        "the block is not between a v1 start marker and an end marker",
+        "the block is not between a start marker and an end marker",
       ]);
     },
     testTimeoutForCommands(2),

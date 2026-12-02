@@ -155,9 +155,7 @@ export async function blockMarkersCheckOneRun(
   const noteText = readFileSync(join(wiki, notePath), "utf8");
   const interior = markedInterior(noteText.split("\n"), commandKey);
   if (interior === null) {
-    failures.push(
-      "the block is not between a v1 start marker and an end marker",
-    );
+    failures.push("the block is not between a start marker and an end marker");
     return { wiki, noteText, failures };
   }
   if (

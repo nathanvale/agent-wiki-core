@@ -10,11 +10,11 @@ On the Obsidian note surface every sealed block sits between two block
 markers, HTML comment lines Obsidian hides in reading view:
 
 ```markdown
-<!-- agent:start v1 Standing facts -->
+<!-- BEGIN:agent-wiki-core-block Standing facts -->
 > [!info] Standing facts · written 1 Dec 2026
 >
 > - Likes coffee
-<!-- agent:end Standing facts -->
+<!-- END:agent-wiki-core-block Standing facts -->
 ```
 
 The bytes between a block's markers belong to the command; every other byte
@@ -22,9 +22,14 @@ belongs to the owner. A write replaces only those bytes, or adds a marked
 block where the caller's edit order puts it, and never moves a block or splits
 a paragraph. The callout is presentation only. A marker holds only the block
 key the heading shows, verbatim, so a key with a line break, `--` or `>`, or a
-space at either end, is refused. A broken marker (a start with no end, an end
-with no start or before its start, a marker between another key's markers, a
-version other than `v1`, or a key marked twice in one section) is reported
+space at either end, is refused. The marker form follows Turborepo's managed
+`AGENTS.md` block (`<!-- BEGIN:<name> -->` and `<!-- END:<name> -->`): capital
+`BEGIN` and `END`, a colon, the repository name `agent-wiki-core`, `-block`,
+one space and the block key verbatim, the same text on both ends, each a whole
+line matched exactly after one trailing `\r` is removed. Any other comment is
+the owner's text. A broken marker (a start with no end, an end
+with no start or before its start, a marker between another key's markers, or
+a key marked twice in one section) is reported
 once in the section that holds it; that key is not a block and its writes are
 refused until the owner puts back or removes the marker, while every other key
 still writes. A section whose read ends inside an open code fence refuses every
@@ -59,8 +64,10 @@ whose seal covers the title note.
   no provenance, which stays in the block entry.
 - **A slug of the key in the marker.** Rejected because the owner must be able
   to read which block a marker closes, and a slug would need its own rule.
-- **A marker version other than `v1` read as `v1`.** Rejected because a later
-  grammar may differ; an unknown version is a fault, not a guess.
+- **A format version in the marker** (`<!-- agent:start v1 KEY -->`, the
+  first settled form). Rejected for one pattern shared with Turborepo and the
+  template toolkit; the version already lives where it is read, in the seal's
+  `v1:sha256:` prefix and the store format version.
 
 ## Consequences
 
@@ -77,4 +84,5 @@ whose seal covers the title note.
 - Notes written before markers are not migrated: their callouts read as the
   owner's text, and a command that writes the same key adds a marked block.
 - The marker grammar is permanent once released; a new grammar takes a new
-  version.
+  name after the owner prefix, and its reader reports the old name as a
+  migration finding.

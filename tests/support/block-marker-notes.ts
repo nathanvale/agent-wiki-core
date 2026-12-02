@@ -1,10 +1,5 @@
 import { formatBlockMarkers } from "../../src/block-marker/rules.ts";
-export type MarkerFaultKind =
-  | "missing-end"
-  | "end-first"
-  | "nested"
-  | "twice"
-  | "version";
+export type MarkerFaultKind = "missing-end" | "end-first" | "nested" | "twice";
 
 export type ExpectedMarkedBlock = {
   readonly key: string;
@@ -46,8 +41,8 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-export function startMarker(key: string, version?: string): string {
-  return formatBlockMarkers(key, version).start;
+export function startMarker(key: string): string {
+  return formatBlockMarkers(key).start;
 }
 
 export function endMarker(key: string): string {
@@ -71,6 +66,14 @@ const inexactAgentComments: readonly string[] = [
   endMarker(""),
   looseStart.slice(0, -1),
   looseStart.toUpperCase(),
+  looseStart.replace("BEGIN:", "begin:"),
+  looseEnd.replace("END:", "End:"),
+  looseStart.replace("BEGIN:", "BEGIN: "),
+  looseStart.replace("-block ", "-block  "),
+  looseStart.replace("agent-wiki-core-block", "agent-wiki-core"),
+  looseStart.replace("agent-wiki-core-block", "turborepo-agent-rules"),
+  `<!-- agent:start v1 ${looseKey} -->`,
+  `<!-- agent:end ${looseKey} -->`,
 ];
 
 const ownerWords = [
@@ -238,14 +241,6 @@ function pushFault(
       builder.lines.push(endMarker(key), ...body.interior, startMarker(key));
       builder.faults.push({ key, kind, findingKind: "presentation" });
       return;
-    case "version":
-      builder.lines.push(
-        startMarker(key, "2"),
-        ...body.interior,
-        endMarker(key),
-      );
-      builder.faults.push({ key, kind, findingKind: "presentation" });
-      return;
     case "nested":
       builder.lines.push(startMarker(key), ...body.interior, "");
       pushMarkedBlock(
@@ -275,7 +270,6 @@ const faultKinds: readonly MarkerFaultKind[] = [
   "end-first",
   "nested",
   "twice",
-  "version",
 ];
 
 function separator(random: () => number): readonly string[] {

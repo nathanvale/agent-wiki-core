@@ -110,7 +110,7 @@ describe("block markers check 2: generated marker grammar over 1,000 notes", () 
         );
         expect(plantedFaults.length).toBeGreaterThan(notesPerTest / 4);
         expect(new Set(plantedFaults.map((fault) => fault.kind))).toEqual(
-          new Set(["missing-end", "end-first", "nested", "twice", "version"]),
+          new Set(["missing-end", "end-first", "nested", "twice"]),
         );
         expect(notes.some((note) => note.eol === "\r\n")).toBe(true);
         const failures = await markerGrammarFailures(

@@ -196,14 +196,20 @@ sections and reports surface findings only in them; in any other section an
 ordinary callout is never a finding.
 _Avoid_: managed section, system section, owned heading
 
+**Marked block**:
+The lines between a matching pair of block markers in a note the owner also
+edits. On Obsidian every sealed block is a marked block; a marked block whose
+key has no block entry is hand-kept. See also Sealed block.
+_Avoid_: agent block, managed block, code block, generated block, region
+
 **Block marker**:
 One of the two HTML comment lines the Obsidian note surface writes around a
-sealed block: `<!-- agent:start v1 KEY -->` before it and
-`<!-- agent:end KEY -->` after it, each holding the block key the heading
-shows. The bytes between a block's markers are the command's; every other
-byte is the owner's. Obsidian hides the lines in reading view, and no rule
-reads one.
-_Avoid_: anchor, fence, sentinel, delimiter
+marked block: `<!-- BEGIN:agent-wiki-core-block KEY -->` before it and
+`<!-- END:agent-wiki-core-block KEY -->` after it, each holding the block key
+the heading shows. The bytes between a block's markers are the command's;
+every other byte is the owner's. Obsidian hides the lines in reading view, and
+no rule reads one.
+_Avoid_: anchor, fence, sentinel, delimiter, tag
 
 **Block entry state**:
 Whether a block entry's block is still in the note (`in-note`) or has left

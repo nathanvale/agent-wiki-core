@@ -20,12 +20,9 @@ type BlockMarker =
   | {
       readonly kind: "start";
       readonly key: string;
-      readonly version: string;
       readonly line: number;
     }
   | { readonly kind: "end"; readonly key: string; readonly line: number };
-
-type MarkerPair = BlockMarkerSpan & { readonly version: string };
 
 export type BlockMarkerRead = {
   readonly text: string;
@@ -34,7 +31,7 @@ export type BlockMarkerRead = {
   readonly insidePair: readonly boolean[];
   readonly fenceOpenBefore: readonly boolean[];
   readonly markers: readonly BlockMarker[];
-  readonly pairs: readonly MarkerPair[];
+  readonly pairs: readonly BlockMarkerSpan[];
   readonly unpaired: readonly BlockMarker[];
 };
 
@@ -63,12 +60,12 @@ export type BlockMarkerOutcome =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly repair: string };
 
-const startMarkerPattern = /^<!-- agent:start v(\d+) (.*) -->$/;
-const endMarkerPattern = /^<!-- agent:end (.*) -->$/;
+const blockMarkerName = "agent-wiki-core-block";
+const startMarkerPattern = /^<!-- BEGIN:agent-wiki-core-block (.*) -->$/;
+const endMarkerPattern = /^<!-- END:agent-wiki-core-block (.*) -->$/;
 const backtickFenceOpenPattern = /^ {0,3}(`{3,})[^`]*$/;
 const tildeFenceOpenPattern = /^ {0,3}(~{3,})/;
 const fenceClosePattern = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const blockMarkerVersion = "1";
 export const maxBlockKeyLength = 120;
 const markerRepair = "Repair: put back or remove the marker named.";
 
@@ -101,30 +98,22 @@ export type BlockMarkerLines = {
   readonly end: string;
 };
 
-export function formatBlockMarkers(
-  key: string,
-  version: string = blockMarkerVersion,
-): BlockMarkerLines {
+export function formatBlockMarkers(key: string): BlockMarkerLines {
   return {
-    start: `<!-- agent:start v${version} ${key} -->`,
-    end: `<!-- agent:end ${key} -->`,
+    start: `<!-- BEGIN:${blockMarkerName} ${key} -->`,
+    end: `<!-- END:${blockMarkerName} ${key} -->`,
   };
 }
 
 export type ParsedBlockMarker =
-  | {
-      readonly kind: "start";
-      readonly key: string;
-      readonly version: string;
-    }
+  | { readonly kind: "start"; readonly key: string }
   | { readonly kind: "end"; readonly key: string };
 
 export function parseBlockMarker(text: string): ParsedBlockMarker | null {
   const start = startMarkerPattern.exec(text);
   if (start !== null) {
-    const key = start[2] ?? "";
-    if (!isBlockMarkerKey(key)) return null;
-    return { kind: "start", key, version: start[1] ?? "" };
+    const key = start[1] ?? "";
+    return isBlockMarkerKey(key) ? { kind: "start", key } : null;
   }
   const end = endMarkerPattern.exec(text);
   if (end !== null) {
@@ -157,10 +146,10 @@ function splitTextLines(text: string): readonly TextLine[] {
 }
 
 function pairMarkers(markers: readonly BlockMarker[]): {
-  readonly pairs: readonly MarkerPair[];
+  readonly pairs: readonly BlockMarkerSpan[];
   readonly unpaired: readonly BlockMarker[];
 } {
-  const pairs: MarkerPair[] = [];
+  const pairs: BlockMarkerSpan[] = [];
   const unpaired: BlockMarker[] = [];
   let index = 0;
   while (index < markers.length) {
@@ -175,7 +164,6 @@ function pairMarkers(markers: readonly BlockMarker[]): {
     ) {
       pairs.push({
         key: marker.key,
-        version: marker.version,
         startLine: marker.line,
         endLine: next.line,
       });
@@ -276,14 +264,7 @@ function sectionFaults(
   const seen = new Set<string>();
   for (const pair of read.pairs) {
     if (!inRegion(pair.startLine)) continue;
-    if (pair.version !== blockMarkerVersion) {
-      faults.push({
-        key: pair.key,
-        line: pair.startLine,
-        kind: "presentation",
-        detail: `Start marker for "${pair.key}" has version v${pair.version}; only v${blockMarkerVersion} is read.`,
-      });
-    } else if (seen.has(pair.key)) {
+    if (seen.has(pair.key)) {
       faults.push({
         key: pair.key,
         line: pair.startLine,

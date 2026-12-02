@@ -349,7 +349,8 @@ the item store's row)
 
 **Sealed block**:
 A heading and the lines under it that a command wrote, with a block entry
-that holds its seal. A block with no block entry is hand-kept.
+that holds its seal. A block with no block entry is hand-kept. See also Marked
+block (the ingestion glossary).
 _Avoid_: locked section, protected block, managed block, agent block
 
 **Callout**:
