@@ -1,3 +1,4 @@
+import type { FamilyTable } from "../family-table/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
@@ -80,13 +81,11 @@ type MountFamiliesResult =
   | { readonly ok: true; readonly families: readonly string[] }
   | { readonly ok: false; readonly fault: SurfaceFault };
 
-function familiesForMount(
+export function familyTableOrFault(
   wikiRoot: string,
-  options: SectionAccessOptions,
-): MountFamiliesResult {
-  if (options.ingestion !== undefined) {
-    return { ok: true, families: options.ingestion.families };
-  }
+):
+  | { readonly ok: true; readonly table: FamilyTable }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
   let loaded: ReturnType<typeof readFamilyTable>;
   try {
     loaded = readFamilyTable(wikiRoot);
@@ -105,6 +104,18 @@ function familiesForMount(
       },
     };
   }
+  return { ok: true, table: loaded.table };
+}
+
+function familiesForMount(
+  wikiRoot: string,
+  options: SectionAccessOptions,
+): MountFamiliesResult {
+  if (options.ingestion !== undefined) {
+    return { ok: true, families: options.ingestion.families };
+  }
+  const loaded = familyTableOrFault(wikiRoot);
+  if (!loaded.ok) return loaded;
   return {
     ok: true,
     families: loaded.table.families.map((entry) => entry.family),

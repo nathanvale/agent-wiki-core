@@ -23,6 +23,7 @@ import type {
   NoteRead,
   ObservedBlock,
   PreparedPublication,
+  PrepareInput,
   PublishOutcome,
   PublishSectionOutcome,
   ReadOptions,
@@ -35,8 +36,11 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../note-surface/rules.ts";
-import { readFamilyTable } from "../shared/family-table.ts";
-import { resolveSectionStore, sectionContextOf } from "./access.ts";
+import {
+  familyTableOrFault,
+  resolveSectionStore,
+  sectionContextOf,
+} from "./access.ts";
 
 const maxSingleLineBytes = 65_536;
 
@@ -329,40 +333,48 @@ async function runSectionCommit(
   return publishOutcome;
 }
 
-function familyHeadingsFor(
-  wikiRoot: string,
-  note: NoteRead,
-): readonly string[] {
+type FamilyHeadings =
+  | { readonly ok: true; readonly headings: readonly string[] }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+function familyHeadingsFor(wikiRoot: string, note: NoteRead): FamilyHeadings {
   const fields = note.context.headerFields;
   const family = Object.hasOwn(fields, "family") ? fields["family"] : undefined;
-  if (typeof family !== "string") return [];
-  let loaded: ReturnType<typeof readFamilyTable>;
-  try {
-    loaded = readFamilyTable(wikiRoot);
-  } catch {
-    return [];
-  }
-  if (!loaded.ok) return [];
+  if (typeof family !== "string") return { ok: true, headings: [] };
+  const loaded = familyTableOrFault(wikiRoot);
+  if (!loaded.ok) return loaded;
   const entry = loaded.table.families.find((item) => item.family === family);
-  return entry?.headings.map((heading) => heading.name) ?? [];
+  return {
+    ok: true,
+    headings: entry?.headings.map((heading) => heading.name) ?? [],
+  };
 }
+
+type MissingSectionPlacement =
+  | {
+      readonly ok: true;
+      readonly missingSection: PrepareInput["missingSection"] | null;
+    }
+  | { readonly ok: false; readonly fault: SurfaceFault };
 
 function missingSectionFor(
   wikiRoot: string,
   note: NoteRead,
-): {
-  readonly heading: SectionHeading;
-  readonly nextHeading: SectionHeading | null;
-} | null {
+): MissingSectionPlacement {
   const held = new Set(note.context.headings.map((heading) => heading.name));
-  if (held.has(note.section)) return null;
-  const headings = familyHeadingsFor(wikiRoot, note);
-  const position = headings.indexOf(note.section);
+  if (held.has(note.section)) return { ok: true, missingSection: null };
+  const family = familyHeadingsFor(wikiRoot, note);
+  if (!family.ok) return family;
+  const position = family.headings.indexOf(note.section);
   const nextHeading =
     position === -1
       ? null
-      : (headings.slice(position + 1).find((name) => held.has(name)) ?? null);
-  return { heading: note.section, nextHeading };
+      : (family.headings.slice(position + 1).find((name) => held.has(name)) ??
+        null);
+  return {
+    ok: true,
+    missingSection: { heading: note.section, nextHeading },
+  };
 }
 
 export function publishSection(
@@ -409,10 +421,14 @@ export function publishSection(
     write.fields,
     write.headerFields,
   );
-  const missingSection = missingSectionFor(context.wikiRoot, write.base.note);
+  const placement = missingSectionFor(context.wikiRoot, write.base.note);
+  if (!placement.ok) return { kind: "refused", fault: placement.fault };
+  const missingSection = placement.missingSection;
   const preparedOutcome = access.surface.prepare({
     base: write.base.note,
-    ...(missingSection === null ? {} : { missingSection }),
+    ...(missingSection === null || missingSection === undefined
+      ? {}
+      : { missingSection }),
     edit: write.edit,
     headerFields: write.headerFields,
     privacy: write.privacy,

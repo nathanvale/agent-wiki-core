@@ -20,8 +20,8 @@ import {
   listFiledRecordEntries,
   loadFiledRecords,
   resolveFiledRecordTarget,
-  validateAndPlanEdit,
 } from "./obsidian-records.ts";
+import { validateAndPlanEdit } from "./obsidian-edit-plan.ts";
 import type {
   FiledWikiRecords,
   ObsidianHandleBinding,

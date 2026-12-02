@@ -28,7 +28,11 @@ version other than `v1`, or a key marked twice in one section) is reported
 once in the section that holds it; that key is not a block and its writes are
 refused until the owner puts back or removes the marker, while every other key
 still writes. A section whose read ends inside an open code fence refuses every
-write, and a new block whose place is inside one is refused.
+write, and a new block whose place is inside one is refused. Markers pair in order:
+a start pairs with the next marker only when that is its own end, so when one
+block's markers hold another's, the outer key is the fault and the inner pair
+is still a block. A section heading the note repeats reads as one section, so
+a key marked under both copies is marked twice.
 
 The seal is the SHA-256 of the block's sealed text: on Obsidian the lines
 strictly between its markers with line endings removed, so any change there,

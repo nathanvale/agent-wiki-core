@@ -302,7 +302,6 @@ function addMissingSection(
     };
   }
   const before = [...layout.rawLines.slice(0, position)];
-  while (before.length > 0 && isBlank(before[before.length - 1])) before.pop();
   const emitter: Emitter = {
     output: before,
     needsBlankBefore: false,

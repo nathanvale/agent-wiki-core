@@ -4,7 +4,7 @@ import type { BlockKey, SurfaceFinding } from "./rules.ts";
 const startMarkerPattern = /^<!-- agent:start v(\d+) (.*) -->$/;
 const endMarkerPattern = /^<!-- agent:end (.*) -->$/;
 const sectionHeadingPattern = /^## (.+?)[ \t]*$/;
-const maxBlockKeyLength = 120;
+export const maxBlockKeyLength = 120;
 const blockMarkerVersion = "1";
 
 type BlockMarker =

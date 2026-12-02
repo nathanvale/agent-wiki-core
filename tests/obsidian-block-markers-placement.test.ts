@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type {
   NoteSurface,
@@ -335,3 +336,69 @@ function newPut(key: string) {
     },
   };
 }
+
+describe("block markers check 4: adding a missing heading keeps owner bytes", () => {
+  test("block markers check 4: blank lines the owner left before the next heading stay as they were", async () => {
+    const { wiki, notePath } = wikiWithPersonHeadings(
+      "# Ada Example\n\n## Overview\n\nFictional overview.\n\n\n\n## My notes\n\nPersonal note.",
+    );
+    await putThroughFixtureRoute(wiki);
+    expect(readFileSync(notePath, "utf8")).toBe(
+      noteWithRawBody(
+        [
+          "# Ada Example",
+          "",
+          "## Overview",
+          "",
+          "Fictional overview.",
+          "",
+          "",
+          "",
+          "## Fixture blocks",
+          "",
+          ...markedCommandBlock("Standing facts"),
+          "",
+          "## My notes",
+          "",
+          "Personal note.",
+        ].join("\n"),
+      ),
+    );
+  });
+
+  test("block markers check 4: an unreadable family table refuses a write that needs a missing heading, before any effect", async () => {
+    const wiki = ingestionWiki();
+    writeFileSync(join(wiki, "family-table.json"), "{ not json");
+    const surface = memoryNoteSurface({
+      records: [
+        {
+          recordId: "person_ada_example",
+          family: "person",
+          headerFields: { family: "person" },
+          sections: { Overview: [] },
+        },
+      ],
+    });
+    const outcome = await fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () => surface,
+    }).inProcess([
+      "fixture-block",
+      "put",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada_example",
+      "--key",
+      "Standing facts",
+      "--plain",
+      "### Standing facts\n- Likes coffee",
+    ]);
+    expect(
+      outcome.kind === "envelope" ? outcome.envelope.message : "",
+    ).toContain("family-table.json");
+    const read = await surface.read("person_ada_example", "Fixture blocks");
+    expect(read.kind === "read" ? read.note.blocks : null).toEqual([]);
+  });
+});

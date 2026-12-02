@@ -2,7 +2,8 @@
   "words": [
     {
       "word": "0018",
-      "reason": "the number of ADR 0018, which starts its file name as every ADR's number does"
+      "reason": "the number of ADR 0018, which starts its file name as every ADR's number does",
+      "approved": "#184: its acceptance criteria require ADR 0018; the owner confirms this entry in the pull request"
     }
   ]
 }
