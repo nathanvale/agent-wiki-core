@@ -37,7 +37,10 @@ write, and a new block whose place is inside one is refused. Markers pair in ord
 a start pairs with the next marker only when that is its own end, so when one
 block's markers hold another's, the outer key is the fault and the inner pair
 is still a block. A section heading the note repeats reads as one section, so
-a key marked under both copies is marked twice.
+a key marked under both copies is marked twice. A write to that section is
+refused while a copy after the first holds a marked block, because a new block
+is placed only in the first copy; the owner merges or renames the repeated
+heading.
 
 The seal is the SHA-256 of the block's sealed text: on Obsidian the lines
 strictly between its markers with line endings removed, so any change there,
