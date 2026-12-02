@@ -17,6 +17,50 @@ import { parseJsonRecord, readObject } from "./support/json.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import { root } from "./support/wiki.ts";
 
+function forwardedSurface(surface: NoteSurface): NoteSurface {
+  return {
+    get profile() {
+      return surface.profile;
+    },
+    list: (options) => surface.list(options),
+    read: (recordId, section, options) =>
+      surface.read(recordId, section, options),
+    prepare: (input) => surface.prepare(input),
+    preflight: (prepared, signal) => surface.preflight(prepared, signal),
+    publish: (prepared, run) => surface.publish(prepared, run),
+    landed: (savedName) => surface.landed(savedName),
+    removeSavedFile: (savedName) => surface.removeSavedFile(savedName),
+  };
+}
+
+function profileLimitFailures(limits: readonly string[]): readonly string[] {
+  const failures: string[] = [];
+  if (
+    !limits.some(
+      (limit) =>
+        limit.includes("second compare") &&
+        limit.includes("rename") &&
+        limit.includes("lost"),
+    )
+  ) {
+    failures.push(
+      "the profile does not state that a save between the second compare and the rename is lost",
+    );
+  }
+  if (
+    !limits.some(
+      (limit) =>
+        limit.includes("temporary file deleted by hand") &&
+        limit.includes("landed"),
+    )
+  ) {
+    failures.push(
+      "the profile does not state that a temporary file deleted by hand after a crash reads as landed",
+    );
+  }
+  return failures;
+}
+
 function conformanceSubjectForObsidian(
   adapterCopy: (surface: NoteSurface, notePath: string) => NoteSurface = (
     surface,
@@ -162,6 +206,80 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     expect(findings.map((finding) => finding.check)).toContain(
       "keep-preserves-native",
     );
+  });
+
+  test("block markers check 7: the kit's second-compare and saved-name checks report zero findings for the Obsidian adapter", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectForObsidian(),
+    );
+    expect(
+      findings.filter((finding) =>
+        ["publish-second-compare", "saved-name-before-landing"].includes(
+          finding.check,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test("block markers check 7 negative control: a surface copy that skips the second compare gets a kit finding", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectForObsidian((surface, notePath) => {
+        let preflightBytes: Buffer | null = null;
+        return {
+          ...forwardedSurface(surface),
+          async preflight(prepared, signal) {
+            preflightBytes = readFileSync(notePath);
+            return surface.preflight(prepared, signal);
+          },
+          publish(prepared, run) {
+            if (preflightBytes !== null)
+              writeFileSync(notePath, preflightBytes);
+            return surface.publish(prepared, run);
+          },
+        };
+      }),
+    );
+    expect(findings.map((finding) => finding.check)).toContain(
+      "publish-second-compare",
+    );
+  });
+
+  test("block markers check 7 negative control: a surface copy that saves its name after writing gets a kit finding", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectForObsidian((surface) => ({
+        ...forwardedSurface(surface),
+        async publish(prepared, run) {
+          const names: string[] = [];
+          const outcome = await surface.publish(prepared, {
+            ...run,
+            checkpoint: (savedName) => {
+              names.push(savedName);
+              return Promise.resolve();
+            },
+          });
+          for (const name of names) await run.checkpoint(name);
+          return outcome;
+        },
+      })),
+    );
+    expect(findings.map((finding) => finding.check)).toContain(
+      "saved-name-before-landing",
+    );
+  });
+
+  test("block markers check 7: the Obsidian profile states its two limits", () => {
+    const profile = obsidianNoteSurface({
+      wikiRoot: ingestionWiki(),
+      families: ["person"],
+    }).profile;
+    expect(profileLimitFailures(profile.limits)).toEqual([]);
+  });
+
+  test("block markers check 7 negative control: a profile that omits the limits fails", () => {
+    expect(profileLimitFailures([])).toEqual([
+      "the profile does not state that a save between the second compare and the rename is lost",
+      "the profile does not state that a temporary file deleted by hand after a crash reads as landed",
+    ]);
   });
 
   test("import scan finds no item-store or bun:sqlite import in the Obsidian adapter", () => {

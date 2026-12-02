@@ -21,6 +21,7 @@ import {
   checkPreparePrivacyRefused,
 } from "./conformance-prepare.ts";
 import { checkProfileClaims, openFaultFixture } from "./conformance-profile.ts";
+import { publishChecks } from "./conformance-publish.ts";
 
 async function checkPreflightConflict(
   subject: NoteSurfaceConformanceSubject,
@@ -322,6 +323,7 @@ export async function noteSurfaceConformance(
     checkPreparePrivacyRefused,
     checkPrepareInvalidEdit,
     checkPreflightConflict,
+    ...publishChecks,
     checkPublishResumeAfterFault,
     checkListRecordsUnique,
     checkAdapterKeyStable,
