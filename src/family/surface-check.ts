@@ -98,11 +98,15 @@ function sealFindingsForSection(
     if (sealOfBlock(pair.block) === pair.entry.seal) continue;
     const heading = headingFromBlock(pair.block);
     const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
+    const repair =
+      pair.entry.plainText === null
+        ? `Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`
+        : "Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.";
     findings.push({
       path: note.location.label,
       check: "seal",
       kind: "seal-broken",
-      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`,
+      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. ${repair}`,
     });
   }
   for (const entry of missing) {
