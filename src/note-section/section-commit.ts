@@ -14,6 +14,7 @@ import {
 import {
   pendingTargetsJson,
   readPendingTargets,
+  targetHeaderValues,
 } from "../shared/section-settle.ts";
 import type {
   PendingTargets,
@@ -187,6 +188,7 @@ export async function runSectionCommit(
     route: routeFromCommandIdentity(write.commandIdentity),
     puts: buildEntryWrites(write, [], prepared),
     leftNoteKeys: commit.leftNoteKeys,
+    headerValues: targetHeaderValues(write.headerFields),
   };
   if (prepared.changed) recordRow(commit, run, targets);
   const publishOutcome = await commit.surface.publish(prepared, {

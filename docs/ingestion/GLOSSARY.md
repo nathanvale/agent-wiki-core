@@ -184,9 +184,9 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 
 **Pending publication**:
 The item store's one row for an in-flight write to a record's section: its
-intent key, command identity, operation ID, base and target block lists and
-the adapter's step state. A later read or write settles it against the note
-surface before moving on.
+intent key, command identity, operation ID, base and target block lists, the
+header values the write sets, and the adapter's step state. A later read or
+write settles it against the note surface before moving on.
 _Avoid_: inflight write, write journal, lock row, pending edit
 
 **Saved name**:
@@ -200,7 +200,9 @@ file
 To decide a pending publication on an `atomic-file` surface from its saved
 name alone, never from the note's content: no saved name, or its file still
 present, means the write never started; a saved name whose file is gone means
-it landed, and its target block entries are in force. A read shows the settled
+it landed, and its target block entries are in force. A landed row's header
+values are compared with the note once: a field the owner changed is kept, and
+the write that settles the row is refused naming it. A read shows the settled
 view and writes nothing; the next write deletes the row first, then removes
 only that row's file.
 _Avoid_: classify, recover, reconcile, resume

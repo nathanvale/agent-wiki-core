@@ -38,7 +38,11 @@ export type SettleStep =
       readonly omitOther: boolean;
     }
   | { readonly kind: "repeat-write"; readonly section: string }
-  | { readonly kind: "header-only"; readonly section: string }
+  | {
+      readonly kind: "header-only";
+      readonly section: string;
+      readonly killAt: KillPoint;
+    }
   | { readonly kind: "owner-edits-block" }
   | { readonly kind: "owner-deletes-block" }
   | { readonly kind: "owner-edits-text" };
@@ -73,13 +77,19 @@ type Run = {
   ownerProjection: readonly string[];
   readonly failures: string[];
   otherRowFilesSeen: number;
+  headerWrites: number;
+  headerWritesLanded: number;
 };
 
 export type SettleSequence = {
   readonly failures: readonly string[];
   readonly approvedTextsLanded: number;
   readonly otherRowFilesSeen: number;
+  readonly headerWritesLanded: number;
 };
+
+const commandSummary = "Ada changed by a command.";
+const writtenHeaderLine = "summary:";
 
 function ownerProjection(text: string): readonly string[] {
   const kept: string[] = [];
@@ -95,7 +105,9 @@ function ownerProjection(text: string): readonly string[] {
       if (marker?.kind === "end" && marker.key === open) open = null;
       continue;
     }
-    if (line.trim() !== "") kept.push(line);
+    if (line.trim() !== "" && !line.startsWith(writtenHeaderLine)) {
+      kept.push(line);
+    }
   }
   return kept;
 }
@@ -193,21 +205,35 @@ async function commandWrite(
   return outcome.envelope.message;
 }
 
-async function headerOnlyWrite(run: Run, section: string): Promise<string> {
-  const access = cliFor(run, "none").sectionAccessFor(run.wiki);
+async function headerOnlyWrite(
+  run: Run,
+  section: string,
+  killAt: KillPoint,
+): Promise<string> {
+  const access = cliFor(run, killAt).sectionAccessFor(run.wiki);
   const read = await readSection(access, recordId, section);
   if (read.kind !== "read") return `${read.fault.kind}: ${read.fault.repair}`;
   const outcome = publishSection(access, {
     base: read.section,
     edit: read.section.note.blocks.map((block) => ({ kind: "keep", block })),
-    headerFields: [{ name: "summary", value: "Changed by a command." }],
+    headerFields: [{ name: "summary", value: commandSummary }],
     fields: {},
     privacy: "normal",
     commandIdentity: "fixture-wiki.fixture-block.put",
   });
-  return outcome.kind === "refused"
-    ? `${outcome.fault.kind}: ${outcome.fault.repair}`
-    : "ready";
+  if (outcome.kind === "refused") {
+    return `${outcome.fault.kind}: ${outcome.fault.repair}`;
+  }
+  const preflight = await outcome.publication.preflight();
+  if (preflight.kind === "refused") {
+    return `${preflight.fault.kind}: ${preflight.fault.repair}`;
+  }
+  const published = await outcome.publication.commit({
+    operationId: `header-only-${String(run.headerWrites)}`,
+  });
+  run.headerWrites += 1;
+  if (published.kind !== "unconfirmed") run.headerWritesLanded += 1;
+  return published.kind === "unconfirmed" ? published.repair : published.kind;
 }
 
 function ownerChange(run: Run, step: SettleStep, pick: number): void {
@@ -255,7 +281,7 @@ async function commandStep(run: Run, step: SettleStep): Promise<string> {
       );
     }
     case "header-only":
-      return headerOnlyWrite(run, step.section);
+      return headerOnlyWrite(run, step.section, step.killAt);
     case "owner-edits-block":
     case "owner-deletes-block":
     case "owner-edits-text":
@@ -317,6 +343,8 @@ export async function settleSequenceFailures(
     ownerProjection: ownerProjection(settleNote()),
     failures: [],
     otherRowFilesSeen: 0,
+    headerWrites: 0,
+    headerWritesLanded: 0,
   };
   for (const [index, step] of steps.entries()) {
     await runStep(
@@ -333,6 +361,7 @@ export async function settleSequenceFailures(
       0,
     ),
     otherRowFilesSeen: run.otherRowFilesSeen,
+    headerWritesLanded: run.headerWritesLanded,
   };
 }
 
@@ -369,7 +398,9 @@ export function generatedSettleSteps(
       };
     }
     if (roll < 0.6) return { kind: "repeat-write", section };
-    if (roll < 0.65) return { kind: "header-only", section };
+    if (roll < 0.65) {
+      return { kind: "header-only", section, killAt: pick(killPoints) };
+    }
     if (roll < 0.75) return { kind: "owner-edits-block" };
     if (roll < 0.9) return { kind: "owner-deletes-block" };
     return { kind: "owner-edits-text" };

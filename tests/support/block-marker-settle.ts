@@ -63,7 +63,11 @@ function plainFor(key: string): string {
     : `### ${key}\n- Likes coffee`;
 }
 
-function putArgumentsFor(wiki: SettleWiki, key: string): readonly string[] {
+function putArgumentsFor(
+  wiki: SettleWiki,
+  key: string,
+  headerFields?: string,
+): readonly string[] {
   return [
     "fixture-block",
     "put",
@@ -79,6 +83,7 @@ function putArgumentsFor(wiki: SettleWiki, key: string): readonly string[] {
     key === approvedKey ? "approved" : "command",
     "--written-on",
     "2026-12-01",
+    ...(headerFields === undefined ? [] : ["--header-fields", headerFields]),
     "--json",
   ];
 }
@@ -106,8 +111,15 @@ function putReplyFrom(stdout: string, exitCode: number): PutReply {
   };
 }
 
-export function putAsProcess(wiki: SettleWiki, key: string): PutReply {
-  const run = runFixtureProcess(wiki.stateHome, putArgumentsFor(wiki, key));
+export function putAsProcess(
+  wiki: SettleWiki,
+  key: string,
+  headerFields?: string,
+): PutReply {
+  const run = runFixtureProcess(
+    wiki.stateHome,
+    putArgumentsFor(wiki, key, headerFields),
+  );
   return putReplyFrom(run.stdout, run.exitCode);
 }
 
@@ -115,10 +127,11 @@ export function killedPut(
   wiki: SettleWiki,
   key: string,
   killAt: string,
+  headerFields?: string,
 ): boolean {
   return runCrashFixtureProcess(
     wiki.stateHome,
-    putArgumentsFor(wiki, key),
+    putArgumentsFor(wiki, key, headerFields),
     killAt,
   ).killed;
 }
@@ -232,22 +245,31 @@ export async function putPausedBeforeRename(
 }
 
 export type SettleDriver = {
-  readonly killedAfterRename: (wiki: SettleWiki, key: string) => Promise<void>;
+  readonly killedAfterRename: (
+    wiki: SettleWiki,
+    key: string,
+    headerFields?: string,
+  ) => Promise<void>;
   readonly familyCheck: (
     wiki: SettleWiki,
   ) => Promise<readonly FamilyCheckFinding[]>;
-  readonly put: (wiki: SettleWiki, key: string) => Promise<PutReply>;
+  readonly put: (
+    wiki: SettleWiki,
+    key: string,
+    headerFields?: string,
+  ) => Promise<PutReply>;
 };
 
 export const processDriver: SettleDriver = {
-  killedAfterRename: (wiki, key) => {
-    if (!killedPut(wiki, key, "after-rename")) {
+  killedAfterRename: (wiki, key, headerFields) => {
+    if (!killedPut(wiki, key, "after-rename", headerFields)) {
       return Promise.reject(new Error("The put was not killed."));
     }
     return Promise.resolve();
   },
   familyCheck: (wiki) => Promise.resolve(familyCheckAsProcess(wiki)),
-  put: (wiki, key) => Promise.resolve(putAsProcess(wiki, key)),
+  put: (wiki, key, headerFields) =>
+    Promise.resolve(putAsProcess(wiki, key, headerFields)),
 };
 
 export function inProcessDriver(
@@ -279,16 +301,18 @@ export function inProcessDriver(
     };
   };
   return {
-    killedAfterRename: async (wiki, key) => {
-      await run(wiki, putArgumentsFor(wiki, key), true);
+    killedAfterRename: async (wiki, key, headerFields) => {
+      await run(wiki, putArgumentsFor(wiki, key, headerFields), true);
     },
     familyCheck: async (wiki) =>
       readFamilyCheckFindings(
         (await run(wiki, ["family", "check", "--wiki", wiki.wiki], false))
           .envelope.result.data,
       ),
-    put: async (wiki, key) =>
-      putReply(await run(wiki, putArgumentsFor(wiki, key), false)),
+    put: async (wiki, key, headerFields) =>
+      putReply(
+        await run(wiki, putArgumentsFor(wiki, key, headerFields), false),
+      ),
   };
 }
 

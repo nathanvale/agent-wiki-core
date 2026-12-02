@@ -5,7 +5,11 @@ import {
   matchLiveBlocksToEntries,
   resolveSectionCommit,
 } from "../shared/section-seals.ts";
-import { settleFor, entriesAfterSettle } from "../shared/section-settle.ts";
+import {
+  entriesAfterSettle,
+  changedLandedHeaderField,
+  settleFor,
+} from "../shared/section-settle.ts";
 import type { SettleOutcome } from "../shared/section-settle.ts";
 import type {
   BlockKey,
@@ -294,6 +298,19 @@ export function publishSection(
     stored.kind === "ok" ? stored.value : { entries: [], pending: null };
   const settle = settleSeenByRead(access, write.base, storedState.pending);
   if (!settle.ok) return { kind: "refused", fault: settle.fault };
+  const changedField = changedLandedHeaderField(
+    settle.decision,
+    write.base.note.context.headerFields,
+  );
+  if (changedField !== null) {
+    return {
+      kind: "refused",
+      fault: {
+        kind: "invalid-edit",
+        repair: `Header field "${changedField}" was changed in the note after a stopped write to "${write.base.note.section}" landed; the note's value is kept and nothing was written. To let that write settle, set "${changedField}" back to the value it wrote, then run the command again.`,
+      },
+    };
+  }
   const entries = entriesAfterSettle(storedState.entries, settle.decision);
   const preconditionFault = editPreconditionFault(
     write.base.note.blocks,

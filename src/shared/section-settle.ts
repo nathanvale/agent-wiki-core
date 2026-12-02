@@ -1,4 +1,8 @@
-import type { NoteSurface } from "../note-surface/rules.ts";
+import type {
+  HeaderFieldWrite,
+  HeaderValue,
+  NoteSurface,
+} from "../note-surface/rules.ts";
 import type {
   BlockEntryWrite,
   StoredBlockEntry,
@@ -10,6 +14,7 @@ export type PendingTargets = {
   readonly route: string;
   readonly puts: readonly BlockEntryWrite[];
   readonly leftNoteKeys: readonly string[];
+  readonly headerValues: readonly HeaderFieldWrite[];
 };
 
 export type SettleOutcome = {
@@ -28,7 +33,45 @@ export function pendingTargetsJson(targets: PendingTargets): string {
       plainText: put.plainText,
     })),
     leftNoteKeys: targets.leftNoteKeys,
+    headerValues: targets.headerValues.map((write) => ({
+      name: write.name,
+      value: write.value,
+    })),
   });
+}
+
+export function targetHeaderValues(
+  writes: readonly HeaderFieldWrite[],
+): readonly HeaderFieldWrite[] {
+  const last = new Map<string, HeaderValue>();
+  for (const write of writes) last.set(write.name, write.value);
+  return [...last].map(([name, value]) => ({ name, value }));
+}
+
+function readHeaderValue(value: unknown): HeaderValue | undefined {
+  if (value === null || typeof value === "string") return value;
+  if (!Array.isArray(value)) return undefined;
+  const items: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") return undefined;
+    items.push(item);
+  }
+  return items;
+}
+
+function readHeaderValues(raw: unknown): readonly HeaderFieldWrite[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return null;
+  const values: HeaderFieldWrite[] = [];
+  for (const entry of raw) {
+    const item: unknown = entry;
+    if (typeof item !== "object" || item === null) return null;
+    const name = ownString(item, "name");
+    const value = readHeaderValue(Reflect.get(item, "value"));
+    if (name === null || value === undefined) return null;
+    values.push({ name, value });
+  }
+  return values;
 }
 
 function ownString(record: object, key: string): string | null {
@@ -60,8 +103,14 @@ export function readPendingTargets(json: string): PendingTargets | null {
   const route = ownString(parsed, "route");
   const rawPuts: unknown = Reflect.get(parsed, "puts");
   const rawKeys: unknown = Reflect.get(parsed, "leftNoteKeys");
+  const headerValues = readHeaderValues(
+    Object.hasOwn(parsed, "headerValues")
+      ? Reflect.get(parsed, "headerValues")
+      : undefined,
+  );
   if (writtenAt === null || route === null) return null;
   if (!Array.isArray(rawPuts) || !Array.isArray(rawKeys)) return null;
+  if (headerValues === null) return null;
   const puts: BlockEntryWrite[] = [];
   for (const item of rawPuts) {
     const put = readPut(item);
@@ -73,7 +122,7 @@ export function readPendingTargets(json: string): PendingTargets | null {
     if (typeof key !== "string") return null;
     leftNoteKeys.push(key);
   }
-  return { writtenAt, route, puts, leftNoteKeys };
+  return { writtenAt, route, puts, leftNoteKeys, headerValues };
 }
 
 export async function settleFor(
@@ -86,6 +135,22 @@ export async function settleFor(
   const landed =
     row.stepState !== null && (await surface.landed(row.stepState));
   return { row, landed };
+}
+
+export function changedLandedHeaderField(
+  decision: SettleOutcome | null,
+  headerFields: Readonly<Record<string, unknown>>,
+): string | null {
+  if (decision === null || !decision.landed) return null;
+  const targets = readPendingTargets(decision.row.targetBlocksJson);
+  if (targets === null) return null;
+  for (const target of targets.headerValues) {
+    const current = Object.hasOwn(headerFields, target.name)
+      ? (headerFields[target.name] ?? null)
+      : null;
+    if (!Bun.deepEquals(current, target.value, true)) return target.name;
+  }
+  return null;
 }
 
 function entriesLeavingNote(

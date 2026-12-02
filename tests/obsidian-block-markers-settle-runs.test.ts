@@ -61,6 +61,7 @@ describe("block markers check 6: generated settle", () => {
       const kinds = new Set<string>();
       let approvedTexts = 0;
       let otherRowFiles = 0;
+      let headerWritesLanded = 0;
       for (let index = 0; index < sequenceCount; index += 1) {
         const steps = generatedSettleSteps(settleSeed, index, stepsPerSequence);
         for (const step of steps) kinds.add(step.kind);
@@ -72,10 +73,12 @@ describe("block markers check 6: generated settle", () => {
         failures.push(...sequence.failures);
         approvedTexts += sequence.approvedTextsLanded;
         otherRowFiles += sequence.otherRowFilesSeen;
+        headerWritesLanded += sequence.headerWritesLanded;
       }
       expect(kinds.size).toBe(6);
       expect(approvedTexts).toBeGreaterThan(sequenceCount);
       expect(otherRowFiles).toBeGreaterThan(0);
+      expect(headerWritesLanded).toBeGreaterThan(0);
       expect(failures).toEqual([]);
     },
     generationTimeoutMilliseconds,
