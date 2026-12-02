@@ -9,14 +9,18 @@ import { fixtureWiki } from "../fixtures/consumer.ts";
 import { endMarker, seededRandom, startMarker } from "./block-marker-notes.ts";
 import { ingestionWiki, newStateHome, personNote } from "./ingestion-wiki.ts";
 
-const routeRecordId = "person_ada_example";
+export const routeRecordId = "person_ada_example";
 const routeNotePath = "wiki/people/ada-example.md";
-const factsSection = "Fixture blocks";
-const relationshipSection = "Relationship";
-const factsKey = "Standing facts";
-const chapterKey = "2026-10 October";
+export const factsSection = "Fixture blocks";
+export const relationshipSection = "Relationship";
+export const factsKey = "Standing facts";
+export const chapterKey = "2026-10 October";
 
-export type RouteKind = "edited-leave-out" | "stray-fence" | "moved-end-marker";
+export type RouteKind =
+  | "edited-leave-out"
+  | "edited-replace"
+  | "stray-fence"
+  | "moved-end-marker";
 
 export const routeKinds: readonly RouteKind[] = [
   "edited-leave-out",
@@ -46,7 +50,7 @@ export type RouteCase = {
   readonly omittedKey: string;
 };
 
-type RouteSetup = {
+export type RouteSetup = {
   readonly wiki: string;
   readonly stateHome: string;
   readonly notePath: string;
@@ -159,7 +163,7 @@ function routeNote(): string {
   ].join("\n");
 }
 
-async function seededRoute(writer: RouteWriter): Promise<RouteSetup> {
+export async function seededRoute(writer: RouteWriter): Promise<RouteSetup> {
   const stateHome = newStateHome();
   const wiki = ingestionWiki({ notes: { [routeNotePath]: routeNote() } });
   const seeds = [
@@ -198,6 +202,7 @@ function plantRoute(text: string, routeCase: RouteCase): string {
   const owner = routeCase.ownerWords.map((word) => `Owner ${word}.`);
   switch (routeCase.kind) {
     case "edited-leave-out":
+    case "edited-replace":
       return replaceLine(lines, "> - Likes coffee", [
         "> - Likes coffee, tea after six",
         ...owner.map((line) => `> ${line}`),
@@ -236,12 +241,12 @@ function routeEdit(routeCase: RouteCase): {
   readonly plain: string;
   readonly omit: readonly string[];
 } {
-  const key = "Fresh facts";
+  const key = routeCase.kind === "edited-replace" ? factsKey : "Fresh facts";
   return {
     section: factsSection,
     key,
     plain: `### ${key}\n- Written by the command`,
-    omit: [routeCase.omittedKey],
+    omit: routeCase.kind === "edited-replace" ? [] : [routeCase.omittedKey],
   };
 }
 
@@ -274,7 +279,7 @@ export async function runRoute(
 }
 
 export function routeFailures(run: RouteRun): readonly string[] {
-  const label = `${run.routeCase.kind} leaving out "${run.routeCase.omittedKey}"`;
+  const label = `${run.routeCase.kind} of "${run.routeCase.omittedKey}"`;
   const failures: string[] = [];
   if (run.after !== run.before) {
     const lost = run.before

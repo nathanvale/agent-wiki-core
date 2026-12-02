@@ -170,7 +170,11 @@ function writeStep(state: SectionWrite, index: number): number {
   }
   const edit = state.editByStart.get(index);
   if (edit === undefined) {
-    return skipRemovedBlock(state.emitter, state.read, block);
+    const next = skipRemovedBlock(state.emitter, state.read, block);
+    const afterBlock = block.endLine + 1;
+    return next > afterBlock && state.insertions.has(afterBlock)
+      ? afterBlock
+      : next;
   }
   emitEditedBlock(state.emitter, state.read, edit, block);
   return block.endLine + 1;
