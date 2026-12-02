@@ -406,3 +406,94 @@ describe("block markers check 4: adding a missing heading keeps owner bytes", ()
     expect(read.kind === "read" ? read.note.blocks : null).toEqual([]);
   });
 });
+
+type RepeatedHeadingStep = "keep A" | "put A" | "keep B" | "put B" | "put New";
+
+function repeatedHeadingEdits(): readonly (readonly RepeatedHeadingStep[])[] {
+  const choices: readonly (readonly (RepeatedHeadingStep | null)[])[] = [
+    [null, "keep A", "put A"],
+    [null, "keep B", "put B"],
+    [null, "put New"],
+  ];
+  const orderings = (
+    steps: readonly RepeatedHeadingStep[],
+  ): RepeatedHeadingStep[][] =>
+    steps.length <= 1
+      ? [[...steps]]
+      : steps.flatMap((step, index) =>
+          orderings(steps.filter((_, other) => other !== index)).map(
+            (rest) => [step, ...rest],
+          ),
+        );
+  const edits: RepeatedHeadingStep[][] = [];
+  for (const a of choices[0] ?? []) {
+    for (const b of choices[1] ?? []) {
+      for (const added of choices[2] ?? []) {
+        const steps = [a, b, added].filter((step) => step !== null);
+        if (steps.length > 0) edits.push(...orderings(steps));
+      }
+    }
+  }
+  return edits;
+}
+
+describe("block markers check 4: a section heading the note repeats", () => {
+  const repeatedText = noteWithRawBody(
+    [
+      "## Fixture blocks",
+      "",
+      ...markedCommandBlock("A"),
+      "",
+      "## My notes",
+      "",
+      "Owner paragraph.",
+      "",
+      "## Fixture blocks",
+      "",
+      ...markedCommandBlock("B"),
+    ].join("\n"),
+  );
+
+  test("block markers check 4: every edit of a section whose later copy holds a marked block is refused before any effect, naming the heading", async () => {
+    const edits = repeatedHeadingEdits();
+    expect(edits.length).toBe(45);
+    const wiki = ingestionWiki({
+      notes: { "wiki/people/ada-example.md": repeatedText },
+    });
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+    const base = await surface.read("person_ada_example", "Fixture blocks");
+    expect(base.kind).toBe("read");
+    if (base.kind !== "read") return;
+    expect(base.note.blocks.map((block) => block.key)).toEqual(["A", "B"]);
+    const [a, b] = base.note.blocks;
+    if (a === undefined || b === undefined) return;
+    const entryFor = (step: RepeatedHeadingStep) => {
+      if (step === "keep A") return { kind: "keep" as const, block: a };
+      if (step === "keep B") return { kind: "keep" as const, block: b };
+      return newPut(step.slice("put ".length));
+    };
+    const notRefused = edits.flatMap((steps) => {
+      const prepared = surface.prepare({
+        base: base.note,
+        edit: steps.map(entryFor),
+        headerFields: [],
+        privacy: "normal",
+        intentKey: `repeated-${steps.join("-")}`,
+        commandIdentity: "fixture-wiki.fixture-block.put",
+      });
+      return prepared.kind === "refused" &&
+        prepared.fault.kind === "invalid-edit" &&
+        prepared.fault.repair ===
+          'Section "Fixture blocks" appears 2 times in the note and a later copy holds a marked block; nothing was written. Merge the repeated "## Fixture blocks" headings into one, or rename all but one, then run the command again.'
+        ? []
+        : [`[${steps.join(", ")}] was ${prepared.kind}`];
+    });
+    expect(notRefused).toEqual([]);
+    expect(readFileSync(join(wiki, "wiki/people/ada-example.md"), "utf8")).toBe(
+      repeatedText,
+    );
+  });
+});

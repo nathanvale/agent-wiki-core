@@ -126,6 +126,16 @@ export function validateAndPlanEdit(
       },
     };
   }
+  const copies = revision.layout.matchingSections;
+  if (copies.slice(1).some((copy) => copy.blocks.length > 0)) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: `Section "${revision.section}" appears ${String(copies.length)} times in the note and a later copy holds a marked block; nothing was written. Merge the repeated "## ${revision.section}" headings into one, or rename all but one, then run the command again.`,
+      },
+    };
+  }
   const existingByKey = new Map<BlockKey, ObsidianSealedBlock>();
   for (const block of revision.existingBlocks) {
     if (!existingByKey.has(block.key)) {
