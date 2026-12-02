@@ -145,6 +145,12 @@ function refusingSurfaceFor(
     publish() {
       return Promise.resolve({ kind: "unconfirmed", repair: fault.repair });
     },
+    landed() {
+      return Promise.resolve(false);
+    },
+    removeSavedFile() {
+      return Promise.resolve();
+    },
   };
 }
 

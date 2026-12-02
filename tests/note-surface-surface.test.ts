@@ -288,6 +288,7 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
         folding: "default",
         highestLevel: "high",
         history: "store-only",
+        limits: [],
       },
       context: { title: "Jordan", headerFields: {}, headings: [] },
       observedAppearance: { kind: "plain" },

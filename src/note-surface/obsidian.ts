@@ -5,9 +5,10 @@ import {
   readErrorSurfaceFault,
 } from "../shared/note-surface.ts";
 import {
+  removeSavedFile,
   obsidianWriteFaultPoints,
   readFileBytesOptional,
-  removeLeftoverTempFile,
+  savedFileLanded,
   writeNoteFileAtomic,
 } from "./obsidian-file.ts";
 import type {
@@ -59,6 +60,10 @@ const obsidianSurfaceProfile: SurfaceProfile = Object.freeze({
   folding: "default",
   highestLevel: "high",
   history: "git",
+  limits: Object.freeze([
+    "A save in the instant between the second compare and the rename is lost: there is no await between them, and file locking is out of scope.",
+    "A temporary file deleted by hand after a crash reads as landed.",
+  ]),
 });
 
 type PreparedPlan = {
@@ -419,10 +424,6 @@ export function createObsidianNoteSurface(
         return { kind: "unconfirmed", repair: targetCheck.fault.repair };
       }
       if (!plan.changed) {
-        const cleaned = removeLeftoverTempFile(plan.filePath);
-        if (cleaned.kind === "unconfirmed") {
-          return cleaned;
-        }
         const reread = readNoteFromDisk(plan.recordId, plan.section);
         if (reread.kind === "refused") {
           return { kind: "unconfirmed", repair: reread.fault.repair };
@@ -435,6 +436,7 @@ export function createObsidianNoteSurface(
         plan.relativePath,
         plan.baseBytes,
         plan.nextBytes,
+        { operationId: run.operationId, checkpoint: run.checkpoint },
         hooks,
       );
       if (writeOutcome.kind === "unconfirmed") {
@@ -446,6 +448,15 @@ export function createObsidianNoteSurface(
         return { kind: "unconfirmed", repair: afterOutcome.fault.repair };
       }
       return { kind: "written", after: afterOutcome.note };
+    },
+
+    landed(savedName: string): Promise<boolean> {
+      return Promise.resolve(savedFileLanded(mount.wikiRoot, savedName));
+    },
+
+    removeSavedFile(savedName: string): Promise<void> {
+      removeSavedFile(mount.wikiRoot, savedName);
+      return Promise.resolve();
     },
   };
 }

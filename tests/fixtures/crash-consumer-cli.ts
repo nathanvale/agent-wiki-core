@@ -1,13 +1,35 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { createObsidianNoteSurface } from "../../src/note-surface/obsidian.ts";
+import type { ObsidianWriteStage } from "../../src/note-surface/obsidian.ts";
 import { fixtureWiki } from "./consumer.ts";
 
 const crashAt = process.env["FIXTURE_CRASH_AT"];
+const pauseBeforeRename = process.env["FIXTURE_PAUSE_AT"] === "before-rename";
 
 function dieIf(point: string): void {
   if (crashAt === point) process.kill(process.pid, "SIGKILL");
 }
+
+async function pauseUntilReleased(): Promise<void> {
+  process.stderr.write("paused before rename\n");
+  const reader = Bun.stdin.stream().getReader();
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done || new TextDecoder().decode(chunk.value).includes("\n"))
+      break;
+  }
+  reader.releaseLock();
+}
+
+const killingHooks = {
+  shouldFailAt: (stage: ObsidianWriteStage) => {
+    dieIf(stage);
+    return false;
+  },
+  ...(pauseBeforeRename ? { beforeRename: pauseUntilReleased } : {}),
+};
 
 function spillPagesAndKill(storePath: string): never {
   mkdirSync(dirname(storePath), { recursive: true });
@@ -55,6 +77,7 @@ function storePathFromDeclaration(declaration: unknown): string | null {
 await fixtureWiki({
   environment: process.env,
   ingestion: true,
+  noteSurface: (mount) => createObsidianNoteSurface(mount, killingHooks),
   stateHandle: (state) => ({
     descriptor: state.descriptor,
     report: state.report,

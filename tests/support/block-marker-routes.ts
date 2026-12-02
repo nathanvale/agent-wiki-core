@@ -9,12 +9,12 @@ import { fixtureWiki } from "../fixtures/consumer.ts";
 import { endMarker, seededRandom, startMarker } from "./block-marker-notes.ts";
 import { ingestionWiki, newStateHome, personNote } from "./ingestion-wiki.ts";
 
-export const routeRecordId = "person_ada_example";
-export const routeNotePath = "wiki/people/ada-example.md";
-export const factsSection = "Fixture blocks";
-export const relationshipSection = "Relationship";
-export const factsKey = "Standing facts";
-export const chapterKey = "2026-10 October";
+const routeRecordId = "person_ada_example";
+const routeNotePath = "wiki/people/ada-example.md";
+const factsSection = "Fixture blocks";
+const relationshipSection = "Relationship";
+const factsKey = "Standing facts";
+const chapterKey = "2026-10 October";
 
 export type RouteKind = "edited-leave-out" | "stray-fence" | "moved-end-marker";
 

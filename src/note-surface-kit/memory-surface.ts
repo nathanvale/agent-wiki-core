@@ -99,7 +99,9 @@ export function memoryNoteSurface(
     return record;
   }
 
+  const landedNames = new Set<string>();
   const publishCallbacks = {
+    landedNames,
     buildTargetBlocks: (
       record: StoredRecord,
       section: SectionHeading,
@@ -304,6 +306,14 @@ export function memoryNoteSurface(
         fault,
         publishCallbacks,
       );
+    },
+
+    landed(savedName: string): Promise<boolean> {
+      return Promise.resolve(landedNames.has(savedName));
+    },
+
+    removeSavedFile(): Promise<void> {
+      return Promise.resolve();
     },
 
     editBlock(

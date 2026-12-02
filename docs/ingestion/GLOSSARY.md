@@ -189,6 +189,27 @@ the adapter's step state. A later read or write settles it against the note
 surface before moving on.
 _Avoid_: inflight write, write journal, lock row, pending edit
 
+**Saved name**:
+The name of the temporary file a whole-file write saves through
+`run.checkpoint` after writing that file and before renaming it over the note.
+It is the one fact a stopped write is settled from.
+_Avoid_: step state (a recoverable-steps surface's word), marker file, lock
+file
+
+**Settle**:
+To decide a pending publication on an `atomic-file` surface from its saved
+name alone, never from the note's content: no saved name, or its file still
+present, means the write never started; a saved name whose file is gone means
+it landed, and its target block entries are in force. A read shows the settled
+view and writes nothing; the next write deletes the row first, then removes
+only that row's file.
+_Avoid_: classify, recover, reconcile, resume
+
+**Landed**:
+Said of a stopped write that settles as having reached the note. A note
+surface answers it with `landed(savedName)`.
+_Avoid_: applied, committed, completed
+
 **Command-owned section**:
 A section heading a consumer's own routes write through `publishSection`,
 listed in `commandOwnedSections`. The `surface` check reads command-owned

@@ -58,6 +58,8 @@ function movingNewBlocksAfterWrite(
         writeFileSync(path, lines.join("\n"));
         return outcome;
       },
+      landed: (savedName) => real.landed(savedName),
+      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
     } satisfies NoteSurface;
   };
 }

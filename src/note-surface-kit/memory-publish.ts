@@ -1,4 +1,7 @@
-import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
+import {
+  cloneHeaderFields,
+  headerFieldsEqual,
+} from "../note-contract/header-values/rules.ts";
 import type {
   NoteRead,
   PublishOutcome,
@@ -34,18 +37,6 @@ function parseJsonObject(text: string | null): Record<string, unknown> | null {
   return null;
 }
 
-function isAtomicAlreadyWritten(
-  resume: string | null,
-  intentKey: string,
-): boolean {
-  const parsed = parseJsonObject(resume);
-  return (
-    parsed !== null &&
-    parsed["intentKey"] === intentKey &&
-    parsed["stage"] === "written"
-  );
-}
-
 function parseStepResume(
   resume: string | null,
   intentKey: string,
@@ -75,6 +66,7 @@ export type PublishCallbacks = {
     record: StoredRecord,
     section: SectionHeading,
   ) => NoteRead;
+  readonly landedNames: Set<string>;
 };
 
 export async function publishAtomic(
@@ -84,11 +76,23 @@ export async function publishAtomic(
   fault: string | null,
   callbacks: PublishCallbacks,
 ): Promise<PublishOutcome> {
-  if (!isAtomicAlreadyWritten(run.resume, plan.intentKey)) {
+  if (run.resume === null || !callbacks.landedNames.has(run.resume)) {
     if (fault === memoryFaultPoints.beforeWrite) {
       return {
         kind: "unconfirmed",
         repair: "Retry publish to apply the atomic section write.",
+      };
+    }
+    const savedName = `memory:${run.operationId}`;
+    await run.checkpoint(savedName);
+    if (
+      record.revisionNumber !== plan.baseRevisionNumber ||
+      !headerFieldsEqual(record.headerFields, plan.baseHeaderFields)
+    ) {
+      return {
+        kind: "unconfirmed",
+        repair:
+          "The note changed after preflight; nothing was written. Re-read the section; the next read settles this write as never started.",
       };
     }
     const targetBlocks = callbacks.buildTargetBlocks(
@@ -100,9 +104,7 @@ export async function publishAtomic(
     storedSection.blocks = targetBlocks;
     record.headerFields = cloneHeaderFields(plan.targetHeaderFields);
     record.revisionNumber += 1;
-    await run.checkpoint(
-      JSON.stringify({ intentKey: plan.intentKey, stage: "written" }),
-    );
+    callbacks.landedNames.add(savedName);
     if (fault === memoryFaultPoints.afterWrite) {
       return {
         kind: "unconfirmed",

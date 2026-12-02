@@ -62,6 +62,7 @@ export type SurfaceProfile = {
   readonly folding: "default" | "available";
   readonly highestLevel: EverydayPrivacyLevel;
   readonly history: "git" | "store-only";
+  readonly limits: readonly string[];
 };
 
 export type NoteContext = {
@@ -226,6 +227,8 @@ export interface NoteSurface {
     prepared: PreparedPublication,
     run: PublishRun,
   ): Promise<PublishOutcome>;
+  landed(savedName: string): Promise<boolean>;
+  removeSavedFile(savedName: string): Promise<void>;
 }
 
 export type BlockEntry = {
@@ -299,20 +302,6 @@ export function createBrandedSectionAccess(
     commandOwnedSections: Object.freeze([...commandOwnedSections]),
     [accessBrand]: true,
   });
-}
-
-export function titleNoteForAppearance(
-  appearance: BlockAppearance,
-): string | null {
-  switch (appearance.kind) {
-    case "approved":
-    case "draft":
-      return null;
-    case "generated":
-      return appearance.rebuiltAt;
-    case "command":
-      return appearance.writtenOn;
-  }
 }
 
 const blockKeySeparator = " \u00b7 ";

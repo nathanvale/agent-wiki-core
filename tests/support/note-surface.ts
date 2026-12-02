@@ -38,6 +38,11 @@ export function forwardSurface(
       overrides.publish ??
       ((prepared: PreparedPublication, run: PublishRun) =>
         surface.publish(prepared, run)),
+    landed:
+      overrides.landed ?? ((savedName: string) => surface.landed(savedName)),
+    removeSavedFile:
+      overrides.removeSavedFile ??
+      ((savedName: string) => surface.removeSavedFile(savedName)),
   };
 }
 

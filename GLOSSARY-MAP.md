@@ -140,6 +140,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Callout | `src/note-surface/obsidian-callout.ts` | `renderCalloutBlock`, `readCallout`, type `CalloutRead`, appearance kind `callout` |
 | Marked block, Block marker | `src/block-marker/rules.ts`, `src/block-marker/write/rules.ts` | `formatBlockMarkers`, `parseBlockMarker`, `readBlockMarkers`, `writeSectionBlocks`, types `BlockMarker...` |
 | Pending publication | `src/note-surface/rules.ts`, `src/shared/item-store/blocks.ts` | type `PendingPublication`, `StoredPendingPublication`, table `pending_publications` |
+| Saved name, Settle, Landed | `src/shared/section-settle.ts` | `landed`, `removeSavedFile` on `NoteSurface`; `settleFor` |
 | Conformance kit, Note surface kit | `src/note-surface-kit/` | export entry `./note-surface-kit`, `memoryNoteSurface`, `noteSurfaceConformance`, types `MemoryNoteSurface`, `MemoryNoteSurfaceSeed`, `MemoryRecordSeed`, `MemoryRefusedRecordSeed`, `MemorySectionSeed`, `MemoryBlockSeed`, `MemoryBlockEdit`, `NoteSurfaceConformanceSubject`, `NoteSurfaceConformanceFixture`, `NoteSurfaceConformanceFinding`, `NoteSurfaceConformanceCheck`, `ConformanceExpectedRecord` |
 | Block entry | `src/note-surface/rules.ts`, `src/shared/item-store/blocks.ts` | types `BlockEntry`, `StoredBlockEntry`, table `block_entries` |
 | Block entry state | `src/shared/item-store/blocks.ts` | type `StoredBlockEntryState`: `in-note`, `left-note`; column `state` on `block_entries`; field `leftNote` on `SectionRead` |

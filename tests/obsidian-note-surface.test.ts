@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { noteSurfaceConformance } from "agent-wiki-core/note-surface-kit";
 import type { NoteSurfaceConformanceSubject } from "agent-wiki-core/note-surface-kit";
@@ -117,6 +117,10 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
       folding: "default",
       highestLevel: "high",
       history: "git",
+      limits: [
+        "A save in the instant between the second compare and the rename is lost: there is no await between them, and file locking is out of scope.",
+        "A temporary file deleted by hand after a crash reads as landed.",
+      ],
     });
   });
 
@@ -151,6 +155,8 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
           }
           return outcome;
         },
+        landed: (savedName) => surface.landed(savedName),
+        removeSavedFile: (savedName) => surface.removeSavedFile(savedName),
       })),
     );
     expect(findings.map((finding) => finding.check)).toContain(
@@ -171,7 +177,7 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     }
   });
 
-  test("publish never calls checkpoint, removes a leftover temporary file on the next write, and refuses a put whose key and heading disagree", async () => {
+  test("publish saves its temporary file's name through checkpoint after writing it, an unconfirmed write keeps that file, a later write leaves it, and only discard removes it; a put whose key and heading disagree is refused", async () => {
     const noteRelativePath = "wiki/people/ada-example.md";
     const wiki = ingestionWiki({
       notes: {
@@ -243,45 +249,44 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     expect(prepared.kind).toBe("ok");
     if (prepared.kind !== "ok") return;
 
-    let checkpointCalls = 0;
-    const first = await surface.publish(prepared.prepared, {
-      operationId: "op-1",
+    const savedNames: string[] = [];
+    const publishRun = (operationId: string) => ({
+      operationId,
       commandIdentity: "fixture-wiki.fixture-block.put",
       signal: new AbortController().signal,
       resume: null,
-      checkpoint: () => {
-        checkpointCalls += 1;
+      checkpoint: (savedName: string) => {
+        savedNames.push(savedName);
         return Promise.resolve();
       },
     });
+    const first = await surface.publish(prepared.prepared, publishRun("op-1"));
     expect(first.kind).toBe("unconfirmed");
-    expect(checkpointCalls).toBe(0);
+    const firstName = "wiki/people/.ada-example.md.op-1.tmp";
+    expect(savedNames).toEqual([firstName]);
+    expect(existsSync(join(wiki, firstName))).toBe(true);
+    expect(await surface.landed(firstName)).toBe(false);
 
-    const peopleDir = join(wiki, "wiki/people");
-    const filesAfterFault = readdirSync(peopleDir);
-    expect(filesAfterFault.some((name) => name.endsWith(".tmp"))).toBe(true);
-
-    const second = await surface.publish(prepared.prepared, {
-      operationId: "op-2",
-      commandIdentity: "fixture-wiki.fixture-block.put",
-      signal: new AbortController().signal,
-      resume: null,
-      checkpoint: () => {
-        checkpointCalls += 1;
-        return Promise.resolve();
-      },
-    });
+    const second = await surface.publish(prepared.prepared, publishRun("op-2"));
     expect(second.kind).toBe("written");
-    expect(checkpointCalls).toBe(0);
+    const secondName = "wiki/people/.ada-example.md.op-2.tmp";
+    expect(savedNames).toEqual([firstName, secondName]);
     if (second.kind === "written") {
       expect(second.after.blocks[0]?.adapterKey).toBeNull();
     }
+    expect(await surface.landed(secondName)).toBe(true);
+    expect(existsSync(join(wiki, firstName))).toBe(true);
 
-    const filesAfterSecond = readdirSync(peopleDir);
-    expect(filesAfterSecond.some((name) => name.endsWith(".tmp"))).toBe(false);
+    await surface.removeSavedFile(firstName);
+    expect(existsSync(join(wiki, firstName))).toBe(false);
+    expect(
+      readdirSync(join(wiki, "wiki/people")).some((name) =>
+        name.endsWith(".tmp"),
+      ),
+    ).toBe(false);
   });
 
-  test("compare-before-rename stops as unconfirmed and leaves external edits untouched", async () => {
+  test("the second compare before the rename stops as unconfirmed, leaves external edits untouched and keeps the temporary file, which reads as never started", async () => {
     const noteRelativePath = "wiki/people/ada-example.md";
     const wiki = ingestionWiki({
       notes: {
@@ -331,18 +336,25 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     const preflight = await surface.preflight(prepared.prepared);
     expect(preflight.kind).toBe("ok");
 
+    const savedNames: string[] = [];
     const published = await surface.publish(prepared.prepared, {
       operationId: "op-race",
       commandIdentity: "fixture-wiki.fixture-block.put",
       signal: new AbortController().signal,
       resume: null,
-      checkpoint: () => Promise.resolve(),
+      checkpoint: (name) => {
+        savedNames.push(name);
+        return Promise.resolve();
+      },
     });
     expect(published.kind).toBe("unconfirmed");
     expect(readFileSync(noteFullPath, "utf8")).toBe(externalEditText);
-    const peopleDir = join(wiki, "wiki/people");
-    expect(readdirSync(peopleDir).some((name) => name.endsWith(".tmp"))).toBe(
-      false,
-    );
+    expect(savedNames).toEqual(["wiki/people/.ada-example.md.op-race.tmp"]);
+    expect(
+      existsSync(join(wiki, "wiki/people/.ada-example.md.op-race.tmp")),
+    ).toBe(true);
+    expect(
+      await surface.landed("wiki/people/.ada-example.md.op-race.tmp"),
+    ).toBe(false);
   });
 });

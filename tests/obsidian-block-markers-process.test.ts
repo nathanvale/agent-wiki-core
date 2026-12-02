@@ -50,6 +50,8 @@ function writerOmittingEndMarkers(
         }
         return outcome;
       },
+      landed: (savedName) => real.landed(savedName),
+      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
     } satisfies NoteSurface;
   };
 }
@@ -177,6 +179,8 @@ describe("block markers check 1: the core seals the sealed text the surface repo
           surface.preflight(realPrepared(prepared), signal),
         publish: (prepared, run) =>
           surface.publish(realPrepared(prepared), run),
+        landed: (savedName) => surface.landed(savedName),
+        removeSavedFile: (savedName) => surface.removeSavedFile(savedName),
       };
       const run = await inProcessRunner(() => unsealing)(stateHome, [
         "fixture-block",

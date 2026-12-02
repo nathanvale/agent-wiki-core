@@ -61,6 +61,8 @@ function foldSignIgnoredOnRead(
       prepare: (input) => real.prepare(input),
       preflight: (prepared, signal) => real.preflight(prepared, signal),
       publish: (prepared, run) => real.publish(prepared, run),
+      landed: (savedName) => real.landed(savedName),
+      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
     };
   };
 }

@@ -440,3 +440,18 @@ export function commitBlockEntries(
       .run(input.recordId, input.section);
   });
 }
+
+export function deletePendingPublication(
+  selection: ItemStoreSelection,
+  recordId: string,
+  section: string,
+  operationId: string,
+): void {
+  writingStore(selection, (database) => {
+    database
+      .query(
+        "DELETE FROM pending_publications WHERE record_id = ? AND section = ? AND operation_id = ?",
+      )
+      .run(recordId, section, operationId);
+  });
+}

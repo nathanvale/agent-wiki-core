@@ -14,7 +14,9 @@ import {
 import type {
   AllSectionStoreState,
   StoredBlockEntry,
+  StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
+import { settleFor, entriesAfterSettle } from "../shared/section-settle.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   matchLiveBlocksToEntries,
@@ -151,6 +153,7 @@ function surfaceFindingsForSection(
 
 type StoreSectionIndex = {
   readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
+  readonly pendingBySection: ReadonlyMap<string, StoredPendingPublication>;
   readonly sectionsByRecord: ReadonlyMap<RecordId, ReadonlySet<SectionHeading>>;
 };
 
@@ -160,6 +163,7 @@ function sectionKey(recordId: RecordId, section: SectionHeading): string {
 
 function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
   const entriesBySection = new Map<string, StoredBlockEntry[]>();
+  const pendingBySection = new Map<string, StoredPendingPublication>();
   const sectionsByRecord = new Map<RecordId, Set<SectionHeading>>();
 
   const trackSection = (recordId: RecordId, section: SectionHeading): void => {
@@ -176,9 +180,13 @@ function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
     trackSection(entry.recordId, entry.section);
   }
   for (const pending of state.pendingPublications) {
+    pendingBySection.set(
+      sectionKey(pending.recordId, pending.section),
+      pending,
+    );
     trackSection(pending.recordId, pending.section);
   }
-  return { entriesBySection, sectionsByRecord };
+  return { entriesBySection, pendingBySection, sectionsByRecord };
 }
 
 function loadStoreIndex(
@@ -190,6 +198,7 @@ function loadStoreIndex(
   | { readonly kind: "refused"; readonly message: string } {
   const empty: StoreSectionIndex = {
     entriesBySection: new Map(),
+    pendingBySection: new Map(),
     sectionsByRecord: new Map(),
   };
   if (options.ingestion === undefined) {
@@ -248,11 +257,14 @@ async function checkRecordSections(
         message: surfaceRefusalMessage(readOutcome.fault),
       };
     }
-    const storedEntries =
-      index.entriesBySection.get(sectionKey(recordId, section)) ?? [];
+    const key = sectionKey(recordId, section);
+    const decision = await settleFor(
+      surface,
+      index.pendingBySection.get(key) ?? null,
+    );
     const matched = matchLiveBlocksToEntries(
       readOutcome.note.blocks,
-      storedEntries,
+      entriesAfterSettle(index.entriesBySection.get(key) ?? [], decision),
     );
     findings.push(
       ...sealFindingsForSection(
