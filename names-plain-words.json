@@ -11,6 +11,11 @@
       "approved": "#185: the spec's Interface paragraph names landed(savedName); the owner confirms this entry in the pull request"
     },
     {
+      "word": "rendering",
+      "reason": "the spec's word for one form the Obsidian adapter itself writes a header field in (a plain or double-quoted value, a flow list or a two-space block list); #183's Header fields paragraph says \"the adapter's renderings\"",
+      "approved": "#186: the spec's Header fields paragraph and the ticket use the word; the owner confirms this entry in the pull request"
+    },
+    {
       "word": "settle",
       "reason": "the verb #183 uses for deciding a stopped write from its saved name; the ingestion glossary defines Settle, which the names check does not read",
       "approved": "#185: its acceptance criteria and the spec's Settle row use the word; the owner confirms this entry in the pull request"

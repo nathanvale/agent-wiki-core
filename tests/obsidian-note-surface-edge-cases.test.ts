@@ -294,8 +294,8 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
   });
 });
 
-describe("P1: prepare refuses non-empty headerFields until header writing ships", () => {
-  test("non-empty headerFields are refused with a repair naming the Obsidian surface", async () => {
+describe("spec Z check 10 (block markers check 8): an invalid header write leaves the file byte for byte unchanged", () => {
+  test("a summary that breaks the person first-word rule is refused as invalid-edit naming the field, and the note is unchanged", async () => {
     const initialNote = noteWithRawBody("## Fixture blocks");
     const wiki = ingestionWiki({
       notes: { [noteRelativePath]: initialNote },
@@ -320,9 +320,9 @@ describe("P1: prepare refuses non-empty headerFields until header writing ships"
     });
     expect(prepared.kind).toBe("refused");
     if (prepared.kind === "refused") {
-      expect(prepared.fault.kind).toBe("unsupported-content");
-      expect(prepared.fault.repair).toContain("Obsidian");
-      expect(prepared.fault.repair).toContain("header fields");
+      expect(prepared.fault.kind).toBe("invalid-edit");
+      expect(prepared.fault.repair).toContain('Header field "summary"');
+      expect(prepared.fault.repair).toContain("summary-first-word");
     }
     expect(readFileSync(noteFullPath, "utf8")).toBe(initialNote);
   });

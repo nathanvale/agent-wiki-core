@@ -87,8 +87,8 @@ export const ownedFields: readonly OwnedField[] = [
       },
       {
         kind: "text",
-        value: "Ada’s café nights",
-        written: "Ada’s café nights",
+        value: "Ada likes café nights",
+        written: "Ada likes café nights",
       },
       { kind: "text", value: 'Ada said "yes"', written: 'Ada said "yes"' },
     ],

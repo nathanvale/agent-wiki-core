@@ -1,9 +1,11 @@
 import { parseNote } from "../shared/markdown-sections.ts";
 import {
   asyncIterableFrom,
+  planSurfaceHeaderWrites,
   preflightPreparedPlan,
   readErrorSurfaceFault,
 } from "../shared/note-surface.ts";
+import type { SurfaceHeaderPlan } from "../shared/note-surface.ts";
 import {
   removeSavedFile,
   obsidianWriteFaultPoints,
@@ -15,6 +17,7 @@ import type {
   ObsidianSurfaceHooks,
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
+import { headerParseRefusal, writeHeaderFieldText } from "./obsidian-header.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   buildObsidianNoteRead,
@@ -121,6 +124,20 @@ export function createObsidianNoteSurface(
       };
     }
     return { ok: true };
+  }
+
+  function planHeaderFor(
+    input: PrepareInput,
+    fileBytes: Buffer,
+  ): SurfaceHeaderPlan {
+    if (input.headerFields.length === 0) {
+      return planSurfaceHeaderWrites(mount.wikiRoot, input);
+    }
+    const unparsed = headerParseRefusal(fileBytes.toString("utf8"));
+    if (unparsed !== null) {
+      return { ok: false, fault: { kind: "invalid-edit", repair: unparsed } };
+    }
+    return planSurfaceHeaderWrites(mount.wikiRoot, input);
   }
 
   function readVerifiedNoteFile(
@@ -318,16 +335,8 @@ export function createObsidianNoteSurface(
           },
         };
       }
-      if (input.headerFields.length > 0) {
-        return {
-          kind: "refused",
-          fault: {
-            kind: "unsupported-content",
-            repair:
-              "Omit headerFields: the Obsidian surface does not write header fields yet.",
-          },
-        };
-      }
+      const headerPlan = planHeaderFor(input, revisionInfo.fileBytes);
+      if (!headerPlan.ok) return { kind: "refused", fault: headerPlan.fault };
       const planned = validateAndPlanEdit(input, revisionInfo, handleMap);
       if (!planned.ok) {
         return { kind: "refused", fault: planned.fault };
@@ -347,7 +356,18 @@ export function createObsidianNoteSurface(
           fault: { kind: "invalid-edit", repair: nextText.repair },
         };
       }
-      const nextBytes = Buffer.from(nextText.text, "utf8");
+      const headerText = writeHeaderFieldText(
+        nextText.text,
+        input.headerFields,
+        headerPlan.headerFields,
+      );
+      if (!headerText.ok) {
+        return {
+          kind: "refused",
+          fault: { kind: "invalid-edit", repair: headerText.repair },
+        };
+      }
+      const nextBytes = Buffer.from(headerText.text, "utf8");
       const changed = !nextBytes.equals(revisionInfo.fileBytes);
       const prepared = preparedPublication({
         recordId: input.base.recordId,

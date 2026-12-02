@@ -91,7 +91,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Contacts capability | `src/contacts/`                 | capability name `contacts`                            |
 | Contact adapter     | `src/contacts/adapters/`        | one file per adapter prefix; type `ContactAdapter`    |
 | Resolution          | inside `src/contacts/`          | type `Resolution`: `found`, `missing`, `unavailable`  |
-| Header fields       | inside `src/shared/`            | `headerFields` on a note                              |
+| Header fields | inside `src/shared/`, `src/note-surface/obsidian-header*.ts` | `headerFields` on a note |
 | Public surface      | `public-surface.json`           |                                                       |
 | Shipped content     | `tests/shipped-content.test.ts` |                                                       |
 | Example             | `examples/`                     | route `family example`, `data.entry`                  |

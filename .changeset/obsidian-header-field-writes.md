@@ -1,0 +1,5 @@
+---
+"agent-wiki-core": patch
+---
+
+Write header fields on the Obsidian note surface. A command changes only the fields it writes, and only when each is still in a form the adapter writes: a plain or double-quoted value, a flow list, or a two-space block list as Obsidian's property editor saves it (an empty value counts too). A field the owner shaped by hand, a field present twice, a quoted key or a header that does not parse refuses the write as `invalid-edit`, naming the field, with the note unchanged. A missing field goes before the first later field in the note contract's order; every other header byte, comment and key is kept, and one re-parse of the new header must equal the old with only the written fields changed. A stopped write's pending row now holds the header values it sets; when it settles as landed and the owner has since changed one of them, the owner's value is kept and the write that settles it is refused naming the field. No field seal is stored and the store format is unchanged. The note surface kit's header check now runs on the Obsidian adapter.

@@ -124,7 +124,19 @@ function conformanceSubjectForObsidian(
           }
         },
         headerFieldCheck: {
-          writes: [],
+          writes: [
+            { name: "summary", value: "Ada example, written by the kit." },
+            { name: "aliases", value: ["Ada E", "true"] },
+          ],
+          expectedOrder: [
+            "family",
+            "title",
+            "summary",
+            "created",
+            "tags",
+            "record_id",
+            "aliases",
+          ],
         },
       };
     },
@@ -168,13 +180,27 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     });
   });
 
-  test("block markers check 9: the conformance kit reports no finding for the Obsidian adapter but header-fields-read-back, which ticket #186 brings to zero", async () => {
+  test("block markers check 9: the conformance kit reports zero findings for the Obsidian adapter, its header check included", async () => {
     const findings = await noteSurfaceConformance(
       conformanceSubjectForObsidian(),
     );
-    expect(findings.map((finding) => finding.check)).toEqual([
+    expect(findings).toEqual([]);
+  });
+
+  test("block markers check 9 negative control: an adapter copy that drops one written header field gets the kit's header finding", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectForObsidian((surface) => ({
+        ...forwardedSurface(surface),
+        prepare: (input) =>
+          surface.prepare({
+            ...input,
+            headerFields: input.headerFields.slice(1),
+          }),
+      })),
+    );
+    expect(findings.map((finding) => finding.check)).toContain(
       "header-fields-read-back",
-    ]);
+    );
   });
 
   test("block markers check 9 negative control: an adapter copy that changes one kept byte gets a kit finding", async () => {
