@@ -1,3 +1,4 @@
+import { parseBlockMarker } from "../src/block-marker/rules.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,11 +45,12 @@ function movingNewBlocksAfterWrite(
         if (outcome.kind !== "written") return outcome;
         const path = join(mount.wikiRoot, "wiki/people/ada-example.md");
         const lines = readFileSync(path, "utf8").split("\n");
-        const start = lines.findIndex((line) =>
-          line.startsWith("<!-- agent:start v1 New "),
+        const start = lines.findIndex(
+          (line) => parseBlockMarker(line)?.key.startsWith("New ") === true,
         );
         const end = lines.findIndex(
-          (line, index) => index > start && line.startsWith("<!-- agent:end "),
+          (line, index) =>
+            index > start && parseBlockMarker(line)?.kind === "end",
         );
         if (start === -1 || end === -1) return outcome;
         const block = lines.splice(start, end - start + 1);

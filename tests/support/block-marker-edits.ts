@@ -1,3 +1,4 @@
+import { parseBlockMarker } from "../../src/block-marker/rules.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import type {
   NoteRead,
@@ -136,9 +137,10 @@ function ownerLinesOf(text: string): readonly string[] {
   const owner: string[] = [];
   let inside = false;
   for (const line of text.split("\n")) {
-    if (line.startsWith("<!-- agent:start ")) inside = true;
+    const marker = parseBlockMarker(line);
+    if (marker?.kind === "start") inside = true;
     if (!inside && line.trim() !== "") owner.push(line);
-    if (line.startsWith("<!-- agent:end ")) inside = false;
+    if (marker?.kind === "end") inside = false;
   }
   return owner;
 }

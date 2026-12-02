@@ -7,7 +7,8 @@ import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import { readErrorSurfaceFault } from "../shared/note-surface.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
-import type { BlockMarkerSpan } from "./obsidian-markers.ts";
+import { sealedTextOf } from "../block-marker/rules.ts";
+import type { BlockMarkerSpan } from "../block-marker/rules.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
 import type { ParsedObsidianNoteLayout } from "./obsidian-section-edit.ts";
 import { nativeBlockHandle, surfaceRevision } from "./rules.ts";
@@ -247,7 +248,14 @@ function sealedBlocksOf(
   readonly faultedKeys: ReadonlySet<BlockKey>;
   readonly findings: readonly SurfaceFinding[];
 } {
-  const findings = layout.matchingSections.flatMap((span) => span.findings);
+  const findings: SurfaceFinding[] = layout.matchingSections.flatMap((span) =>
+    span.faults.map((fault) => ({
+      block: fault.key,
+      kind: fault.kind,
+      line: fault.line + 1,
+      detail: fault.detail,
+    })),
+  );
   const faultedKeys = new Set<BlockKey>(
     layout.matchingSections.flatMap((span) => [...span.faultedKeys]),
   );
@@ -271,9 +279,7 @@ function sealedBlocksOf(
     .filter((block) => !faultedKeys.has(block.key))
     .map((block) => ({
       ...block,
-      sealedText: layout.plainLines
-        .slice(block.startLine + 1, block.endLine)
-        .join("\n"),
+      sealedText: sealedTextOf(layout.read, block),
     }));
   return { markedBlocks, faultedKeys, findings };
 }
@@ -311,10 +317,7 @@ export function buildObsidianNoteRead(
   for (const marked of markedBlocks) {
     const handle = nativeBlockHandle();
     handleMap.set(handle, { revision, key: marked.key, block: marked });
-    const unwrapped = readCallout(
-      marked.key,
-      layout.plainLines.slice(marked.startLine + 1, marked.endLine),
-    );
+    const unwrapped = readCallout(marked.key, marked.sealedText.split("\n"));
     blocks.push({
       key: marked.key,
       plain: unwrapped.plain,

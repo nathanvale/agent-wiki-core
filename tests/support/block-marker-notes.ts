@@ -1,3 +1,4 @@
+import { formatBlockMarkers } from "../../src/block-marker/rules.ts";
 export type MarkerFaultKind =
   | "missing-end"
   | "end-first"
@@ -45,31 +46,31 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-export function startMarker(key: string, version = "1"): string {
-  return `<!-- agent:start v${version} ${key} -->`;
+export function startMarker(key: string, version?: string): string {
+  return formatBlockMarkers(key, version).start;
 }
 
 export function endMarker(key: string): string {
-  return `<!-- agent:end ${key} -->`;
+  return formatBlockMarkers(key).end;
 }
 
+const looseKey = "Loose key";
+const looseStart = startMarker(looseKey);
+const looseEnd = endMarker(looseKey);
+
 const inexactAgentComments: readonly string[] = [
-  "<!-- agent:start v1 Loose key-->",
-  "<!--agent:start v1 Loose key -->",
-  " <!-- agent:start v1 Loose key -->",
-  "<!-- agent:start Loose key -->",
-  "<!-- agent:start vx Loose key -->",
-  "<!-- agent:start v1  Loose key -->",
-  "<!-- agent:start v1 Loose key  -->",
-  "<!-- agent:start v1 Loose--key -->",
-  "<!-- agent:start v1 Loose>key -->",
-  "<!-- agent:end -->",
-  "<!-- agent:end Loose key --> trailing",
-  "<!-- agent:stop v1 Loose key -->",
-  "<!-- agent:begin v1 Loose key -->",
-  "<!-- Agent:start v1 Loose key -->",
-  "<!-- agent:end  Loose key -->",
-  "<!-- agent: start v1 Loose key -->",
+  looseStart.replace(" -->", "-->"),
+  looseStart.replace("<!-- ", "<!--"),
+  ` ${looseStart}`,
+  `${looseEnd} trailing`,
+  looseStart.replace(looseKey, ` ${looseKey}`),
+  looseStart.replace(looseKey, `${looseKey} `),
+  looseEnd.replace(looseKey, ` ${looseKey}`),
+  startMarker("Loose--key"),
+  startMarker("Loose>key"),
+  endMarker(""),
+  looseStart.slice(0, -1),
+  looseStart.toUpperCase(),
 ];
 
 const ownerWords = [

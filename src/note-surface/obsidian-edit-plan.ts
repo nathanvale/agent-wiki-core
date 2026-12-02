@@ -3,13 +3,13 @@ import {
   extractThirdLevelHeading,
   renderCalloutBlock,
 } from "./obsidian-callout.ts";
-import { isBlockMarkerKey, maxBlockKeyLength } from "./obsidian-markers.ts";
+import { isBlockMarkerKey, maxBlockKeyLength } from "../block-marker/rules.ts";
+import type { BlockMarkerEdit } from "../block-marker/rules.ts";
 import type {
   ObsidianHandleBinding,
   ObsidianRevisionInfo,
   ObsidianSealedBlock,
 } from "./obsidian-records.ts";
-import type { PlannedBlockEntry } from "./obsidian-section-edit.ts";
 import { blockKeyFromPlainBlock, normalizePlainBlock } from "./rules.ts";
 import type {
   BlockKey,
@@ -20,7 +20,7 @@ import type {
 } from "./rules.ts";
 
 export type PlannedSectionEdit = {
-  readonly planned: readonly PlannedBlockEntry[];
+  readonly planned: readonly BlockMarkerEdit[];
   readonly targetSealedTexts: readonly {
     readonly key: BlockKey;
     readonly sealedText: string;
@@ -31,7 +31,7 @@ type ValidatedEditEntry =
   | {
       readonly ok: true;
       readonly key: BlockKey;
-      readonly planned: PlannedBlockEntry;
+      readonly planned: BlockMarkerEdit;
       readonly sealedText: string;
     }
   | { readonly ok: false; readonly fault: SurfaceFault };
@@ -78,8 +78,8 @@ function validatePutEntry(
     planned: {
       kind: "put",
       key: block.key,
-      renderedLines,
-      existing: existingByKey.get(block.key) ?? null,
+      interior: renderedLines,
+      block: existingByKey.get(block.key) ?? null,
     },
     sealedText: renderedLines.join("\n"),
   };
@@ -105,7 +105,7 @@ function validateEditEntry(
   return {
     ok: true,
     key: validated.key,
-    planned: { kind: "keep", existing: validated.binding.block },
+    planned: { kind: "keep", block: validated.binding.block },
     sealedText: validated.binding.block.sealedText,
   };
 }
@@ -133,7 +133,7 @@ export function validateAndPlanEdit(
     }
   }
   const seenKeys = new Set<BlockKey>();
-  const planned: PlannedBlockEntry[] = [];
+  const planned: BlockMarkerEdit[] = [];
   const targetSealedTexts: { key: BlockKey; sealedText: string }[] = [];
 
   for (const entry of input.edit) {

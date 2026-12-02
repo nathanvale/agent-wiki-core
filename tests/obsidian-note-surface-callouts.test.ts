@@ -136,8 +136,12 @@ describe("spec Z check 2 (block markers check 9): callout rendering, fixture rou
     });
 
     const afterCommandText = readFileSync(noteFullPath, "utf8");
+    expect(afterCommandText).toContain(`${startMarker("Standing facts")}\n`);
     expect(afterCommandText).toMatch(
-      /<!-- agent:start v1 Standing facts -->\n> \[!info\] Standing facts · written \d{1,2} [A-Z][a-z]{2} \d{4}\n>\n> - Lives in Brampton Bay\n> - Prefers oat flat white\n<!-- agent:end Standing facts -->/,
+      /> \[!info\] Standing facts · written \d{1,2} [A-Z][a-z]{2} \d{4}\n>\n> - Lives in Brampton Bay\n> - Prefers oat flat white\n/,
+    );
+    expect(afterCommandText).toContain(
+      `> - Prefers oat flat white\n${endMarker("Standing facts")}\n`,
     );
     expect(afterCommandText).not.toContain("don't edit");
     expect(afterCommandText).not.toContain("%%");
@@ -179,10 +183,10 @@ describe("spec Z check 2 (block markers check 9): callout rendering, fixture rou
 
     const afterAllText = readFileSync(noteFullPath, "utf8");
     expect(afterAllText).toContain(
-      "<!-- agent:start v1 2027-02 February -->\n> [!success]- 2027-02 February · Winter walk\n>\n> Walked along the river.\n\n^c-2027-02\n<!-- agent:end 2027-02 February -->",
+      `${startMarker("2027-02 February")}\n> [!success]- 2027-02 February · Winter walk\n>\n> Walked along the river.\n\n^c-2027-02\n${endMarker("2027-02 February")}`,
     );
     expect(afterAllText).toContain(
-      "<!-- agent:start v1 2027-03 March -->\n> [!example] 2027-03 March · draft, closes 1 Apr\n>\n> Draft notes so far.\n\n^c-2027-03\n<!-- agent:end 2027-03 March -->",
+      `${startMarker("2027-03 March")}\n> [!example] 2027-03 March · draft, closes 1 Apr\n>\n> Draft notes so far.\n\n^c-2027-03\n${endMarker("2027-03 March")}`,
     );
 
     const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
@@ -355,7 +359,7 @@ describe("spec Z check 9 (block markers check 9): chapter, draft, volume, genera
 
     const rawNote = readFileSync(noteFullPath, "utf8");
     expect(rawNote).toContain(
-      "<!-- agent:start v1 The story so far -->\n> [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am\n>\n> - **Next:** Coffee on Sunday ([2027-03](#^c-2027-03)).\n<!-- agent:end The story so far -->\n\n<!-- agent:start v1 Standing facts -->\n> [!info] Standing facts · written 30 Nov 2026\n>\n> - Prefers oat flat white.\n<!-- agent:end Standing facts -->",
+      `${startMarker("The story so far")}\n> [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am\n>\n> - **Next:** Coffee on Sunday ([2027-03](#^c-2027-03)).\n${endMarker("The story so far")}\n\n${startMarker("Standing facts")}\n> [!info] Standing facts · written 30 Nov 2026\n>\n> - Prefers oat flat white.\n${endMarker("Standing facts")}`,
     );
     for (const item of cases) {
       if (item.expectedBlockId !== null) {

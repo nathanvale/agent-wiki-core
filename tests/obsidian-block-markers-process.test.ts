@@ -1,3 +1,5 @@
+import { parseBlockMarker } from "../src/block-marker/rules.ts";
+import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,7 +45,7 @@ function writerOmittingEndMarkers(
           const path = join(mount.wikiRoot, "wiki/people/ada-example.md");
           const kept = readFileSync(path, "utf8")
             .split("\n")
-            .filter((line) => !line.startsWith("<!-- agent:end "));
+            .filter((line) => parseBlockMarker(line)?.kind !== "end");
           writeFileSync(path, kept.join("\n"));
         }
         return outcome;
@@ -65,11 +67,11 @@ describe("block markers check 1: a real fixture-block put writes a marked comman
         [
           "## Fixture blocks",
           "",
-          "<!-- agent:start v1 Standing facts -->",
+          startMarker("Standing facts"),
           "> [!info] Standing facts · written 1 Dec 2026",
           ">",
           "> - Likes coffee",
-          "<!-- agent:end Standing facts -->",
+          endMarker("Standing facts"),
           "",
         ].join("\n"),
       );
@@ -202,9 +204,9 @@ describe("block markers check 2: a key marked in two sections with the same head
       [
         "## Fixture blocks",
         "",
-        "<!-- agent:start v1 Twice -->",
+        startMarker("Twice"),
         `> [!info] Twice · written 1 Dec 2026`,
-        "<!-- agent:end Twice -->",
+        endMarker("Twice"),
         "",
         text,
         "",

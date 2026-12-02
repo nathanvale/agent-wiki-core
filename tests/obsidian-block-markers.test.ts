@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface, NoteSurfaceFactory } from "agent-wiki-core/notes";
 import { nativeBlockHandle } from "../src/note-surface/rules.ts";
+import { collectFilesRecursively } from "./support/files.ts";
+import { root } from "./support/wiki.ts";
 import { generatedMarkerNote } from "./support/block-marker-notes.ts";
 import type { GeneratedNote } from "./support/block-marker-notes.ts";
 import {
@@ -139,5 +142,25 @@ describe("block markers check 2: generated marker grammar over 1,000 notes", () 
     );
     expect(failures.length).toBeGreaterThan(0);
     expect(failures.join("\n")).toContain("read as a block");
+  });
+});
+
+describe("the block marker module stands alone", () => {
+  test("src/block-marker/ imports nothing outside its own folder, so it lifts into a shared package unchanged", () => {
+    const folder = join(root, "src/block-marker");
+    const files = collectFilesRecursively(folder).filter((name) =>
+      name.endsWith(".ts"),
+    );
+    expect(files.toSorted()).toEqual(["rules.ts", "write/rules.ts"]);
+    for (const file of files) {
+      const source = readFileSync(join(folder, file), "utf8");
+      const specifiers = [...source.matchAll(/from "([^"]+)"/g)].map(
+        (match) => match[1] ?? "",
+      );
+      for (const specifier of specifiers) {
+        const target = join(folder, dirname(file), specifier);
+        expect(target.startsWith(`${folder}/`)).toBe(true);
+      }
+    }
   });
 });

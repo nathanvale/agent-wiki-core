@@ -1,3 +1,4 @@
+import { nextFence } from "../block-marker/rules.ts";
 export const canonicalRouteNames = {
   noteCheck: "note check",
 } as const;
@@ -61,23 +62,7 @@ export function bodyOf(note: { readonly text: string }): string {
   return note.text.replace(headerPattern, "");
 }
 
-const backtickFenceOpenPattern = /^ {0,3}(`{3,})[^`]*$/;
-const tildeFenceOpenPattern = /^ {0,3}(~{3,})/;
-const fenceClosePattern = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-
-export function nextFence(fence: string | null, line: string): string | null {
-  if (fence === null) {
-    const backtickMatch = backtickFenceOpenPattern.exec(line);
-    if (backtickMatch !== null) return backtickMatch[1] ?? null;
-    const tildeMatch = tildeFenceOpenPattern.exec(line);
-    if (tildeMatch !== null) return tildeMatch[1] ?? null;
-    return null;
-  }
-  const closeMatch = fenceClosePattern.exec(line);
-  if (closeMatch === null) return fence;
-  const run = closeMatch[1] ?? "";
-  return run[0] === fence[0] && run.length >= fence.length ? null : fence;
-}
+export { nextFence };
 
 const namedHtmlEntities: Readonly<Record<string, string>> = {
   amp: "&",
