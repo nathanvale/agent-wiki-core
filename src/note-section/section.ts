@@ -7,7 +7,7 @@ import {
 } from "../shared/section-seals.ts";
 import {
   entriesAfterSettle,
-  changedLandedHeaderField,
+  changedLandedHeaderFields,
   settleFor,
 } from "../shared/section-settle.ts";
 import type { SettleOutcome } from "../shared/section-settle.ts";
@@ -247,6 +247,23 @@ function settleSeenByRead(
   return { ok: true, decision };
 }
 
+function writeKeepingOwnerFields(
+  write: SectionWrite,
+  ownerChanged: readonly string[],
+): SectionWrite {
+  if (ownerChanged.length === 0) return write;
+  return {
+    ...write,
+    headerFields: write.headerFields.filter(
+      (field) => !ownerChanged.includes(field.name),
+    ),
+  };
+}
+
+function ownerEditWarning(notePath: string, name: string): string {
+  return `warning: ${notePath} "${name}" was edited by hand; your value is kept; the next ${name} run may replace it`;
+}
+
 export function publishSection(
   access: SectionAccess,
   write: SectionWrite,
@@ -298,19 +315,11 @@ export function publishSection(
     stored.kind === "ok" ? stored.value : { entries: [], pending: null };
   const settle = settleSeenByRead(access, write.base, storedState.pending);
   if (!settle.ok) return { kind: "refused", fault: settle.fault };
-  const changedField = changedLandedHeaderField(
+  const ownerChanged = changedLandedHeaderFields(
     settle.decision,
     write.base.note.context.headerFields,
   );
-  if (changedField !== null) {
-    return {
-      kind: "refused",
-      fault: {
-        kind: "invalid-edit",
-        repair: `Header field "${changedField}" was changed in the note after a stopped write to "${write.base.note.section}" landed; the note's value is kept and nothing was written. To let that write settle, set "${changedField}" back to the value it wrote, then run the command again.`,
-      },
-    };
-  }
+  const settledWrite = writeKeepingOwnerFields(write, ownerChanged);
   const entries = entriesAfterSettle(storedState.entries, settle.decision);
   const preconditionFault = editPreconditionFault(
     write.base.note.blocks,
@@ -326,7 +335,7 @@ export function publishSection(
     write.base.note.section,
     write.edit,
     write.fields,
-    write.headerFields,
+    settledWrite.headerFields,
   );
   const placement = missingSectionFor(context.wikiRoot, write.base.note);
   if (!placement.ok) return { kind: "refused", fault: placement.fault };
@@ -337,7 +346,7 @@ export function publishSection(
       ? {}
       : { missingSection }),
     edit: write.edit,
-    headerFields: write.headerFields,
+    headerFields: settledWrite.headerFields,
     privacy: write.privacy,
     intentKey,
     commandIdentity: write.commandIdentity,
@@ -364,6 +373,9 @@ export function publishSection(
     kind: "ready",
     publication: {
       intentKey,
+      warnings: ownerChanged.map((name) =>
+        ownerEditWarning(write.base.note.location.label, name),
+      ),
       prepared,
       preflight: (signal?: AbortSignal) =>
         access.surface.preflight(prepared, signal),
@@ -372,7 +384,7 @@ export function publishSection(
           {
             surface: access.surface,
             selection: resolved.selection,
-            write,
+            write: settledWrite,
             intentKey,
             prepared,
             settle: settle.decision,

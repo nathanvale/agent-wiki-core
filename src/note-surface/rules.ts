@@ -284,6 +284,7 @@ export type SectionPublishRunInput = {
 
 export type PreparedSectionPublication = {
   readonly intentKey: string;
+  readonly warnings: readonly string[];
   readonly prepared: PreparedPublication;
   readonly preflight: (signal?: AbortSignal) => Promise<PreflightOutcome>;
   readonly commit: (run: SectionPublishRunInput) => Promise<PublishOutcome>;

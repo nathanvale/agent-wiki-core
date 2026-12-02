@@ -201,8 +201,9 @@ To decide a pending publication on an `atomic-file` surface from its saved
 name alone, never from the note's content: no saved name, or its file still
 present, means the write never started; a saved name whose file is gone means
 it landed, and its target block entries are in force. A landed row's header
-values are compared with the note once: a field the owner changed is kept, and
-the write that settles the row is refused naming it. A read shows the settled
+values are compared with the note once: a field the owner changed is left out
+of the write that settles the row, so the owner's value is kept, and that write
+warns naming the field. A read shows the settled
 view and writes nothing; the next write deletes the row first, then removes
 only that row's file.
 _Avoid_: classify, recover, reconcile, resume

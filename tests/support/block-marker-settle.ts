@@ -236,7 +236,14 @@ export async function putPausedBeforeRename(
     if (chunk.done) throw new Error(`Paused run ended early: ${seen}`);
     seen += new TextDecoder().decode(chunk.value);
   }
-  reader.releaseLock();
+  const restOfStderr = async (): Promise<string> => {
+    let rest = seen;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return rest;
+      rest += new TextDecoder().decode(chunk.value);
+    }
+  };
   return {
     released: async () => {
       void child.stdin.write("go\n");
@@ -244,7 +251,7 @@ export async function putPausedBeforeRename(
       const [exitCode, stdout, stderr] = await Promise.all([
         child.exited,
         new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
+        restOfStderr(),
       ]);
       return putReplyFrom(stdout, exitCode, stderr);
     },

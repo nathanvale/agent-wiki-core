@@ -139,20 +139,19 @@ export async function settleFor(
   return { row, landed };
 }
 
-export function changedLandedHeaderField(
+export function changedLandedHeaderFields(
   decision: SettleOutcome | null,
   headerFields: Readonly<Record<string, unknown>>,
-): string | null {
-  if (decision === null || !decision.landed) return null;
+): readonly string[] {
+  if (decision === null || !decision.landed) return [];
   const targets = readPendingTargets(decision.row.targetBlocksJson);
-  if (targets === null) return null;
-  for (const target of targets.headerValues) {
+  if (targets === null) return [];
+  return targets.headerValues.flatMap((target) => {
     const current = Object.hasOwn(headerFields, target.name)
       ? (headerFields[target.name] ?? null)
       : null;
-    if (!Bun.deepEquals(current, target.value, true)) return target.name;
-  }
-  return null;
+    return Bun.deepEquals(current, target.value, true) ? [] : [target.name];
+  });
 }
 
 function entriesLeavingNote(

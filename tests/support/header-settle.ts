@@ -15,10 +15,10 @@ const ownerSummary = "Ada swims at dawn now.";
 export const summaryWrite = JSON.stringify([
   { name: "summary", value: writtenSummary },
 ]);
-const settlingChapter = "2026-11";
+const settlingAlias = "Ada of the harbour";
 const settlingWrite = JSON.stringify([
   { name: "summary", value: writtenSummary },
-  { name: "last_chapter", value: settlingChapter },
+  { name: "aliases", value: [settlingAlias] },
 ]);
 const approvedText = "We walked the harbour every Sunday.";
 
@@ -128,7 +128,9 @@ export async function settleCompareFailures(
   const driver = driverFor(wiki);
   await driver.killedAfterRename(wiki, commandKey, summaryWrite);
   const failures: string[] = [];
-  if (!readFileSync(wiki.notePath, "utf8").includes(`summary: ${writtenSummary}`)) {
+  if (
+    !readFileSync(wiki.notePath, "utf8").includes(`summary: ${writtenSummary}`)
+  ) {
     failures.push("the stopped write did not land its summary");
   }
   ownerChangesSummary(wiki);
@@ -143,8 +145,8 @@ export async function settleCompareFailures(
   if (!after.includes(`summary: ${ownerSummary}`)) {
     failures.push("the owner's summary was overwritten");
   }
-  if (!after.includes(`last_chapter: ${settlingChapter}`)) {
-    failures.push("the settling run did not write last_chapter");
+  if (!after.includes(settlingAlias)) {
+    failures.push("the settling run did not write aliases");
   }
   if (!after.includes(approvedText)) {
     failures.push(`the settling run did not write block "${approvedKey}"`);
@@ -169,19 +171,34 @@ export async function settleCompareFailures(
   return { failures, tables, rowHeaderValues: headerValues };
 }
 
+type PendingRowValues = Record<string, SQLQueryBindings>;
+
+function pendingRowsIn(wiki: SettleWiki): readonly PendingRowValues[] {
+  const database = new Database(storePathIn(wiki.stateHome), {
+    readonly: true,
+  });
+  try {
+    return database
+      .query<PendingRowValues, []>("SELECT * FROM pending_publications")
+      .all();
+  } finally {
+    database.close();
+  }
+}
+
 function restorePendingRows(
   wiki: SettleWiki,
-  rows: readonly Record<string, unknown>[],
+  rows: readonly PendingRowValues[],
 ): void {
   const database = new Database(storePathIn(wiki.stateHome));
   try {
     for (const row of rows) {
-      const columns = Object.keys(row);
+      const values = Object.entries(row);
       database
         .query(
-          `INSERT OR REPLACE INTO pending_publications (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+          `INSERT OR REPLACE INTO pending_publications (${values.map(([column]) => column).join(", ")}) VALUES (${values.map(() => "?").join(", ")})`,
         )
-        .run(...columns.map((column) => row[column] as SQLQueryBindings));
+        .run(...values.map(([, value]) => value));
     }
   } finally {
     database.close();
@@ -192,9 +209,7 @@ export function rowKeepingDriver(driver: SettleDriver): SettleDriver {
   return {
     ...driver,
     put: async (wiki, key, headerFields) => {
-      const rows = storeRows(wiki, "SELECT * FROM pending_publications").map(
-        (row) => ({ ...(row as Record<string, unknown>) }),
-      );
+      const rows = pendingRowsIn(wiki);
       const reply = await driver.put(wiki, key, headerFields);
       restorePendingRows(wiki, rows);
       return reply;

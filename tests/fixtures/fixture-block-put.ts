@@ -431,6 +431,9 @@ export function fixtureBlockPutFor<const Cli extends string>(
           { message, data: null, transaction: txOutcome.proof },
         );
       }
+      for (const warning of prepared.publication.warnings) {
+        process.stderr.write(`${warning}\n`);
+      }
       return context.result(
         {
           commandIdentity: identity,
