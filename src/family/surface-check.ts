@@ -102,7 +102,7 @@ function sealFindingsForSection(
       path: note.location.label,
       check: "seal",
       kind: "seal-broken",
-      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal. Repair: run \`${pair.entry.route}\` with the text you intend.`,
+      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`,
     });
   }
   for (const entry of missing) {
@@ -111,7 +111,7 @@ function sealFindingsForSection(
       path: note.location.label,
       check: "seal",
       kind: "seal-missing",
-      detail: `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. Repair: run \`${entry.route}\` with the text you intend.`,
+      detail: `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. ${entry.plainText === null ? `Repair: run \`${entry.route}\` with the text you intend.` : "Its approved text is kept in its block entry, and a command does not write it back."}`,
     });
   }
   return findings;
