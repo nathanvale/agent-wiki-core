@@ -44,7 +44,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
           recordId: "person_ada_example",
           family: "person",
           title: "Ada Example",
-          sections: { "Fixture blocks": "### 2027-03 March\nExisting block." },
+          sections: { "Fixture blocks": [] },
         },
       ],
     });

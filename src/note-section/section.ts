@@ -36,6 +36,7 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../note-surface/rules.ts";
+import { editPreconditionFault } from "./edit-precondition.ts";
 import {
   familyTableOrFault,
   resolveSectionStore,
@@ -412,6 +413,25 @@ export function publishSection(
           "Enable ingestion on WikiCoreOptions before writing sealed section blocks.",
       },
     };
+  }
+  const stored = readSectionStoreState(
+    resolved.selection,
+    write.base.note.recordId,
+    write.base.note.section,
+  );
+  if (stored.kind === "refused") {
+    return {
+      kind: "refused",
+      fault: { kind: "unavailable", repair: stored.message },
+    };
+  }
+  const preconditionFault = editPreconditionFault(
+    write.base.note.blocks,
+    write.edit,
+    stored.kind === "ok" ? stored.value.entries : [],
+  );
+  if (preconditionFault !== null) {
+    return { kind: "refused", fault: preconditionFault };
   }
   const intentKey = intentKeyFor(
     write.commandIdentity,
