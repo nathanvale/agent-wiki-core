@@ -25,14 +25,16 @@ import type {
   SurfaceFault,
 } from "../note-surface/rules.ts";
 import { editPreconditionFault } from "./edit-precondition.ts";
-import { preparedSealFor, runSectionCommit } from "./section-commit.ts";
+import {
+  maxSingleLineBytes,
+  preparedSealFor,
+  runSectionCommit,
+} from "./section-commit.ts";
 import {
   familyTableOrFault,
   resolveSectionStore,
   sectionContextOf,
 } from "./access.ts";
-
-const maxSingleLineBytes = 65_536;
 
 function compareCodeUnits(left: string, right: string): number {
   if (left < right) return -1;

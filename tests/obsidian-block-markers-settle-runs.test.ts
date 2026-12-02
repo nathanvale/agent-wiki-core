@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
-import { approvedTextFailures } from "./support/approved-texts.ts";
+import { independentApprovedTextFailures } from "./support/approved-texts.ts";
 import {
   approvedKey,
   inProcessDriver,
@@ -94,13 +94,17 @@ describe("block markers check 6: generated settle", () => {
       ],
     ]);
     const storePath = storePathIn(wiki.stateHome);
-    expect(approvedTextFailures(storePath, wiki.wiki, landed)).toEqual([]);
+    expect(
+      independentApprovedTextFailures(storePath, wiki.wiki, landed),
+    ).toEqual([]);
     const copyPath = join(testFolder("store-copy-"), "store.sqlite");
     copyFileSync(storePath, copyPath);
     const copy = new Database(copyPath);
     copy.run("DELETE FROM pending_publications");
     copy.close();
-    expect(approvedTextFailures(copyPath, wiki.wiki, landed)).toEqual([
+    expect(
+      independentApprovedTextFailures(copyPath, wiki.wiki, landed),
+    ).toEqual([
       `approved text of "${approvedKey}" is in force nowhere: ${JSON.stringify(`### ${approvedKey}\nWe walked the harbour every Sunday.`)}`,
     ]);
   });

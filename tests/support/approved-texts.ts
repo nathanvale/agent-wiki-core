@@ -27,7 +27,7 @@ function pendingApprovedTexts(
   });
 }
 
-export function approvedTextFailures(
+export function independentApprovedTextFailures(
   storePath: string,
   wikiRoot: string,
   landed: LandedApprovedTexts,

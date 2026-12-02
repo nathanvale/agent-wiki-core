@@ -1,3 +1,5 @@
+import { generatedRecordId } from "./block-marker-notes.ts";
+import { markerNotePath } from "./block-marker-checks.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
@@ -9,8 +11,8 @@ import { fixtureWiki } from "../fixtures/consumer.ts";
 import { endMarker, seededRandom, startMarker } from "./block-marker-notes.ts";
 import { ingestionWiki, newStateHome, personNote } from "./ingestion-wiki.ts";
 
-export const routeRecordId = "person_ada_example";
-const routeNotePath = "wiki/people/ada-example.md";
+export const routeRecordId = generatedRecordId;
+const routeNotePath = markerNotePath;
 export const factsSection = "Fixture blocks";
 export const relationshipSection = "Relationship";
 export const factsKey = "Standing facts";

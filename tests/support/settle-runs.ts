@@ -1,3 +1,5 @@
+import { generatedRecordId } from "./block-marker-notes.ts";
+import { markerNotePath } from "./block-marker-checks.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishSection, readSection } from "agent-wiki-core/notes";
@@ -9,7 +11,7 @@ import type {
 } from "../../src/note-surface/obsidian.ts";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
-import { approvedTextFailures } from "./approved-texts.ts";
+import { independentApprovedTextFailures } from "./approved-texts.ts";
 import { endMarker, seededRandom, startMarker } from "./block-marker-notes.ts";
 import {
   ingestionWiki,
@@ -41,8 +43,8 @@ export type SettleStep =
   | { readonly kind: "owner-deletes-block" }
   | { readonly kind: "owner-edits-text" };
 
-const recordId = "person_ada_example";
-const notePath = "wiki/people/ada-example.md";
+const recordId = generatedRecordId;
+const notePath = markerNotePath;
 export const sectionA = "Fixture blocks";
 export const sectionB = "Relationship";
 
@@ -290,7 +292,7 @@ async function runStep(
     run.failures.push(`${label}: an owner byte was overwritten`);
   }
   run.failures.push(
-    ...approvedTextFailures(
+    ...independentApprovedTextFailures(
       storePathIn(run.stateHome),
       run.wiki,
       run.landed,

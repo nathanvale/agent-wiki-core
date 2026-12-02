@@ -1,3 +1,5 @@
+import { generatedRecordId } from "./block-marker-notes.ts";
+import { markerNotePath } from "./block-marker-checks.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
@@ -20,8 +22,8 @@ import { readFamilyCheckFindings } from "./seal-check.ts";
 import { commandTimeoutMilliseconds, root } from "./wiki.ts";
 import type { FamilyCheckFinding } from "./seal-check.ts";
 
-const settleRecordId = "person_ada_example";
-export const settleNotePath = "wiki/people/ada-example.md";
+const settleRecordId = generatedRecordId;
+export const settleNotePath = markerNotePath;
 const settleSection = "Fixture blocks";
 export const approvedKey = "2026-11 November";
 export const commandKey = "Standing facts";

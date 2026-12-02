@@ -30,7 +30,7 @@ import type {
   SectionWrite,
 } from "../note-surface/rules.ts";
 
-const maxSingleLineBytes = 65_536;
+export const maxSingleLineBytes = 65_536;
 
 export type SectionCommit = {
   readonly surface: NoteSurface;
