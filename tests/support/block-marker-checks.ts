@@ -112,13 +112,13 @@ function sectionReadFailures(
   return failures;
 }
 
-async function faultedKeyRefusalFailures(
+function faultedKeyRefusalFailures(
   surface: NoteSurface,
   note: GeneratedNote,
   section: GeneratedSection,
   read: NoteRead,
   notePath: string,
-): Promise<string[]> {
+): string[] {
   const failures: string[] = [];
   for (const fault of section.faults) {
     const prepared = surface.prepare({
@@ -292,13 +292,13 @@ export async function markerGrammarFailures(
       }
       failures.push(...sectionReadFailures(note, section, read));
       failures.push(
-        ...(await faultedKeyRefusalFailures(
+        ...faultedKeyRefusalFailures(
           surface,
           note,
           section,
           read,
           wiki.notePath,
-        )),
+        ),
       );
     }
     const writable = note.sections.find((section) => section.blocks.length > 0);

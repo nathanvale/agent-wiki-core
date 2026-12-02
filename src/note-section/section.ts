@@ -10,7 +10,8 @@ import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   matchLiveBlocksToEntries,
   resolveSectionCommit,
-  sealForPlainBlock,
+  sealForSealedText,
+  sealOfBlock,
 } from "../shared/section-seals.ts";
 import {
   normalizePlainBlock,
@@ -19,7 +20,9 @@ import {
 import type {
   BlockKey,
   HeaderFieldWrite,
+  NoteRead,
   ObservedBlock,
+  PreparedPublication,
   PublishOutcome,
   PublishSectionOutcome,
   ReadOptions,
@@ -32,6 +35,7 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../note-surface/rules.ts";
+import { readFamilyTable } from "../shared/family-table.ts";
 import { resolveSectionStore, sectionContextOf } from "./access.ts";
 
 const maxSingleLineBytes = 65_536;
@@ -180,7 +184,7 @@ function baseBlocksJsonFor(blocks: readonly ObservedBlock[]): string {
   return JSON.stringify(
     blocks.map((block) => ({
       key: block.key,
-      seal: block.plain === null ? null : sealForPlainBlock(block.plain),
+      seal: sealOfBlock(block),
       titleNote:
         block.appearance.kind === "callout" ? block.appearance.titleNote : null,
     })),
@@ -194,17 +198,27 @@ function provenanceFieldsFor(
   return Object.hasOwn(fields, key) ? (fields[key] ?? "") : "";
 }
 
-function targetBlocksJsonFor(write: SectionWrite): string {
+function preparedSealFor(
+  prepared: PreparedPublication,
+  key: BlockKey,
+): string | null {
+  const target = prepared.targetSealedTexts.find(
+    (candidate) => candidate.key === key,
+  );
+  return target === undefined ? null : sealForSealedText(target.sealedText);
+}
+
+function targetBlocksJsonFor(
+  write: SectionWrite,
+  prepared: PreparedPublication,
+): string {
   return JSON.stringify(
     write.edit.map((entry) => {
       if (entry.kind === "keep") {
         return {
           kind: "keep",
           key: entry.block.key,
-          seal:
-            entry.block.plain === null
-              ? null
-              : sealForPlainBlock(entry.block.plain),
+          seal: sealOfBlock(entry.block),
           titleNote:
             entry.block.appearance.kind === "callout"
               ? entry.block.appearance.titleNote
@@ -215,7 +229,7 @@ function targetBlocksJsonFor(write: SectionWrite): string {
       return {
         kind: "put",
         key: entry.block.key,
-        seal: sealForPlainBlock(normalizedPlain),
+        seal: preparedSealFor(prepared, entry.block.key),
         titleNote: titleNoteForAppearance(entry.block.appearance),
         fields: provenanceFieldsFor(write.fields, entry.block.key),
         appearance: entry.block.appearance,
@@ -229,6 +243,7 @@ function targetBlocksJsonFor(write: SectionWrite): string {
 function buildEntryWrites(
   write: SectionWrite,
   afterBlocks: readonly ObservedBlock[],
+  prepared: PreparedPublication,
 ): readonly BlockEntryWrite[] {
   const adapterKeyByBlockKey = new Map<BlockKey, string | null>();
   for (const block of afterBlocks) {
@@ -240,9 +255,11 @@ function buildEntryWrites(
   for (const entry of write.edit) {
     if (entry.kind !== "put") continue;
     const normalizedPlain = normalizePlainBlock(entry.block.plain);
+    const seal = preparedSealFor(prepared, entry.block.key);
+    if (seal === null) continue;
     puts.push({
       blockKey: entry.block.key,
-      seal: sealForPlainBlock(normalizedPlain),
+      seal,
       fields: provenanceFieldsFor(write.fields, entry.block.key),
       adapterKey: adapterKeyByBlockKey.get(entry.block.key) ?? null,
       plainText:
@@ -257,7 +274,7 @@ async function runSectionCommit(
   selection: ItemStoreSelection,
   write: SectionWrite,
   intentKey: string,
-  prepared: Parameters<SectionAccess["surface"]["publish"]>[0],
+  prepared: PreparedPublication,
   run: SectionPublishRunInput,
 ): Promise<PublishOutcome> {
   const recordId = write.base.note.recordId;
@@ -269,7 +286,7 @@ async function runSectionCommit(
     commandIdentity: write.commandIdentity,
     operationId: run.operationId,
     baseBlocksJson: baseBlocksJsonFor(write.base.note.blocks),
-    targetBlocksJson: targetBlocksJsonFor(write),
+    targetBlocksJson: targetBlocksJsonFor(write, prepared),
     stepState: null,
   });
   const publishOutcome = await access.surface.publish(prepared, {
@@ -304,12 +321,48 @@ async function runSectionCommit(
     operationId: run.operationId,
     route: routeFromCommandIdentity(write.commandIdentity),
     writtenAt: new Date().toISOString(),
-    puts: buildEntryWrites(write, publishOutcome.after.blocks),
+    puts: buildEntryWrites(write, publishOutcome.after.blocks, prepared),
     resolveLeftNoteKeys: (storedEntries) =>
       resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
         .leftNoteEntryKeys,
   });
   return publishOutcome;
+}
+
+function familyHeadingsFor(
+  wikiRoot: string,
+  note: NoteRead,
+): readonly string[] {
+  const fields = note.context.headerFields;
+  const family = Object.hasOwn(fields, "family") ? fields["family"] : undefined;
+  if (typeof family !== "string") return [];
+  let loaded: ReturnType<typeof readFamilyTable>;
+  try {
+    loaded = readFamilyTable(wikiRoot);
+  } catch {
+    return [];
+  }
+  if (!loaded.ok) return [];
+  const entry = loaded.table.families.find((item) => item.family === family);
+  return entry?.headings.map((heading) => heading.name) ?? [];
+}
+
+function missingSectionFor(
+  wikiRoot: string,
+  note: NoteRead,
+): {
+  readonly heading: SectionHeading;
+  readonly nextHeading: SectionHeading | null;
+} | null {
+  const held = new Set(note.context.headings.map((heading) => heading.name));
+  if (held.has(note.section)) return null;
+  const headings = familyHeadingsFor(wikiRoot, note);
+  const position = headings.indexOf(note.section);
+  const nextHeading =
+    position === -1
+      ? null
+      : (headings.slice(position + 1).find((name) => held.has(name)) ?? null);
+  return { heading: note.section, nextHeading };
 }
 
 export function publishSection(
@@ -356,8 +409,10 @@ export function publishSection(
     write.fields,
     write.headerFields,
   );
+  const missingSection = missingSectionFor(context.wikiRoot, write.base.note);
   const preparedOutcome = access.surface.prepare({
     base: write.base.note,
+    ...(missingSection === null ? {} : { missingSection }),
     edit: write.edit,
     headerFields: write.headerFields,
     privacy: write.privacy,
@@ -368,6 +423,20 @@ export function publishSection(
     return preparedOutcome;
   }
   const prepared = preparedOutcome.prepared;
+  const unsealedPut = write.edit.find(
+    (entry) =>
+      entry.kind === "put" &&
+      preparedSealFor(prepared, entry.block.key) === null,
+  );
+  if (unsealedPut !== undefined) {
+    return {
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
+        repair: `The note surface gave no sealed text for block "${unsealedPut.block.key}"; fix the surface so prepare reports each target block's sealed text.`,
+      },
+    };
+  }
   return {
     kind: "ready",
     publication: {

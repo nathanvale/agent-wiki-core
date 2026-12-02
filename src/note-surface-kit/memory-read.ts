@@ -235,6 +235,7 @@ export function buildNoteRead(
     blocks.push({
       key: stored.key,
       plain: stored.plain,
+      sealedText: stored.plain ?? stored.nativeBytes,
       appearance: stored.appearance,
       handle,
       adapterKey: stored.adapterKey,

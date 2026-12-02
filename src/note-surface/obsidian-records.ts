@@ -11,10 +11,11 @@ import {
 import type { Note } from "../shared/rules.ts";
 import {
   extractThirdLevelHeading,
-  parseObsidianSectionBlocks,
   renderCalloutBlock,
+  readCallout,
 } from "./obsidian-callout.ts";
-import type { ParsedObsidianBlock } from "./obsidian-callout.ts";
+import { isBlockMarkerKey } from "./obsidian-markers.ts";
+import type { BlockMarkerSpan } from "./obsidian-markers.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
 import type {
   ParsedObsidianNoteLayout,
@@ -42,6 +43,10 @@ import type {
   SurfaceRevision,
 } from "./rules.ts";
 
+export type ObsidianSealedBlock = BlockMarkerSpan & {
+  readonly sealedText: string;
+};
+
 export type ObsidianRevisionInfo = {
   readonly recordId: RecordId;
   readonly section: SectionHeading;
@@ -49,13 +54,22 @@ export type ObsidianRevisionInfo = {
   readonly relativePath: string;
   readonly fileBytes: Buffer;
   readonly layout: ParsedObsidianNoteLayout;
-  readonly existingBlocks: readonly ParsedObsidianBlock[];
+  readonly existingBlocks: readonly ObsidianSealedBlock[];
+  readonly faultedKeys: ReadonlySet<BlockKey>;
 };
 
 export type ObsidianHandleBinding = {
   readonly revision: SurfaceRevision;
   readonly key: BlockKey;
-  readonly block: ParsedObsidianBlock;
+  readonly block: ObsidianSealedBlock;
+};
+
+export type PlannedSectionEdit = {
+  readonly planned: readonly PlannedBlockEntry[];
+  readonly targetSealedTexts: readonly {
+    readonly key: BlockKey;
+    readonly sealedText: string;
+  }[];
 };
 
 export type FiledWikiRecords =
@@ -251,88 +265,123 @@ export function listFiledRecordEntries(
   return entries;
 }
 
-function validateEditEntry(
-  entry: SectionEditEntry,
-  input: PrepareInput,
-  handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
-  existingByKey: ReadonlyMap<BlockKey, ParsedObsidianBlock>,
-):
+type ValidatedEditEntry =
   | {
       readonly ok: true;
       readonly key: BlockKey;
       readonly planned: PlannedBlockEntry;
+      readonly sealedText: string;
     }
-  | { readonly ok: false; readonly fault: SurfaceFault } {
-  if (entry.kind === "keep") {
-    const validated = validateKeepHandle(
-      entry,
-      input.base,
-      handleMap,
-      (binding) => binding.key,
-    );
-    if (!validated.ok) return validated;
-    return {
-      ok: true,
-      key: validated.key,
-      planned: { kind: "keep", existing: validated.binding.block },
-    };
-  }
+  | { readonly ok: false; readonly fault: SurfaceFault };
 
-  const normalizedPlain = normalizePlainBlock(entry.block.plain);
-  const heading = extractThirdLevelHeading(normalizedPlain);
-  if (heading === null) {
-    return {
-      ok: false,
-      fault: {
-        kind: "invalid-edit",
-        repair: `Put block "${entry.block.key}" must start with a level-3 heading (### ).`,
-      },
-    };
+function invalidEdit(repair: string): ValidatedEditEntry {
+  return { ok: false, fault: { kind: "invalid-edit", repair } };
+}
+
+function validatePutEntry(
+  block: Extract<SectionEditEntry, { readonly kind: "put" }>["block"],
+  revision: ObsidianRevisionInfo,
+  existingByKey: ReadonlyMap<BlockKey, ObsidianSealedBlock>,
+): ValidatedEditEntry {
+  if (!isBlockMarkerKey(block.key)) {
+    return invalidEdit(
+      `Put block key "${block.key}" must be 1 to 120 characters with no line break, "--" or ">", and no space at either end.`,
+    );
+  }
+  if (revision.faultedKeys.has(block.key)) {
+    return invalidEdit(
+      `Block "${block.key}" in "${revision.section}" has a broken block marker; put back or remove the marker named, then run the command again.`,
+    );
+  }
+  const normalizedPlain = normalizePlainBlock(block.plain);
+  if (extractThirdLevelHeading(normalizedPlain) === null) {
+    return invalidEdit(
+      `Put block "${block.key}" must start with a level-3 heading (### ).`,
+    );
   }
   const derivedKey = blockKeyFromPlainBlock(normalizedPlain);
-  if (derivedKey !== entry.block.key) {
-    return {
-      ok: false,
-      fault: {
-        kind: "invalid-edit",
-        repair: `Put block key "${entry.block.key}" does not match its heading key "${derivedKey}".`,
-      },
-    };
+  if (derivedKey !== block.key) {
+    return invalidEdit(
+      `Put block key "${block.key}" does not match its heading key "${derivedKey}".`,
+    );
   }
-  const rendered = renderCalloutBlock(
-    entry.block.key,
+  const renderedLines = renderCalloutBlock(
+    block.key,
     normalizedPlain,
-    entry.block.appearance,
-  );
+    block.appearance,
+  ).split("\n");
   return {
     ok: true,
-    key: entry.block.key,
+    key: block.key,
     planned: {
       kind: "put",
-      renderedLines: rendered.split("\n"),
-      existing: existingByKey.get(entry.block.key) ?? null,
+      key: block.key,
+      renderedLines,
+      existing: existingByKey.get(block.key) ?? null,
     },
+    sealedText: renderedLines.join("\n"),
+  };
+}
+
+function validateEditEntry(
+  entry: SectionEditEntry,
+  input: PrepareInput,
+  handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
+  revision: ObsidianRevisionInfo,
+  existingByKey: ReadonlyMap<BlockKey, ObsidianSealedBlock>,
+): ValidatedEditEntry {
+  if (entry.kind === "put") {
+    return validatePutEntry(entry.block, revision, existingByKey);
+  }
+  const validated = validateKeepHandle(
+    entry,
+    input.base,
+    handleMap,
+    (binding) => binding.key,
+  );
+  if (!validated.ok) return validated;
+  return {
+    ok: true,
+    key: validated.key,
+    planned: { kind: "keep", existing: validated.binding.block },
+    sealedText: validated.binding.block.sealedText,
   };
 }
 
 export function validateAndPlanEdit(
   input: PrepareInput,
-  existingBlocks: readonly ParsedObsidianBlock[],
+  revision: ObsidianRevisionInfo,
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
 ):
-  | { readonly ok: true; readonly planned: readonly PlannedBlockEntry[] }
+  | { readonly ok: true; readonly edit: PlannedSectionEdit }
   | { readonly ok: false; readonly fault: SurfaceFault } {
-  const existingByKey = new Map<BlockKey, ParsedObsidianBlock>();
-  for (const block of existingBlocks) {
+  if (revision.layout.matchingSections.some((section) => section.endsInFence)) {
+    return {
+      ok: false,
+      fault: {
+        kind: "invalid-edit",
+        repair: `Section "${revision.section}" ends inside an open code fence; close the fence, then run the command again.`,
+      },
+    };
+  }
+  const existingByKey = new Map<BlockKey, ObsidianSealedBlock>();
+  for (const block of revision.existingBlocks) {
     if (!existingByKey.has(block.key)) {
       existingByKey.set(block.key, block);
     }
   }
   const seenKeys = new Set<BlockKey>();
   const planned: PlannedBlockEntry[] = [];
+  const targetSealedTexts: { key: BlockKey; sealedText: string }[] = [];
 
   for (const entry of input.edit) {
-    const validated = validateEditEntry(entry, input, handleMap, existingByKey);
+    const validated = validateEditEntry(
+      entry,
+      input,
+      handleMap,
+      revision,
+      existingByKey,
+    );
     if (!validated.ok) return validated;
     if (seenKeys.has(validated.key)) {
       return {
@@ -345,8 +394,12 @@ export function validateAndPlanEdit(
     }
     seenKeys.add(validated.key);
     planned.push(validated.planned);
+    targetSealedTexts.push({
+      key: validated.key,
+      sealedText: validated.sealedText,
+    });
   }
-  return { ok: true, planned };
+  return { ok: true, edit: { planned, targetSealedTexts } };
 }
 
 export function buildObsidianNoteRead(
@@ -361,12 +414,17 @@ export function buildObsidianNoteRead(
 ): NoteRead {
   const fileText = fileBytes.toString("utf8");
   const layout = parseObsidianNoteLayout(fileText, section);
-  const parsedBlocks = layout.matchingSections.flatMap((span) =>
-    parseObsidianSectionBlocks(
-      layout.plainLines,
-      span.bodyStartLine,
-      span.bodyEndLine,
-    ),
+  const markedBlocks: ObsidianSealedBlock[] = layout.matchingSections.flatMap(
+    (span) =>
+      span.blocks.map((block) => ({
+        ...block,
+        sealedText: layout.plainLines
+          .slice(block.startLine + 1, block.endLine)
+          .join("\n"),
+      })),
+  );
+  const faultedKeys = new Set<BlockKey>(
+    layout.matchingSections.flatMap((span) => [...span.faultedKeys]),
   );
   const revision = surfaceRevision();
   revisionMap.set(revision, {
@@ -376,34 +434,27 @@ export function buildObsidianNoteRead(
     relativePath,
     fileBytes,
     layout,
-    existingBlocks: parsedBlocks,
+    existingBlocks: markedBlocks,
+    faultedKeys,
   });
 
-  const seenKeys = new Set<BlockKey>();
   const blocks: ObservedBlock[] = [];
-  const findings: SurfaceFinding[] = [];
+  const findings: SurfaceFinding[] = layout.matchingSections.flatMap(
+    (span) => span.findings,
+  );
 
-  for (const parsed of parsedBlocks) {
+  for (const marked of markedBlocks) {
     const handle = nativeBlockHandle();
-    handleMap.set(handle, {
-      revision,
-      key: parsed.key,
-      block: parsed,
-    });
-    if (seenKeys.has(parsed.key)) {
-      findings.push({
-        block: parsed.key,
-        kind: "duplicate-block",
-        line: parsed.line,
-        detail: `Duplicate block key "${parsed.key}" in section "${section}".`,
-      });
-    } else {
-      seenKeys.add(parsed.key);
-    }
+    handleMap.set(handle, { revision, key: marked.key, block: marked });
+    const unwrapped = readCallout(
+      marked.key,
+      layout.plainLines.slice(marked.startLine + 1, marked.endLine),
+    );
     blocks.push({
-      key: parsed.key,
-      plain: parsed.plain,
-      appearance: parsed.appearance,
+      key: marked.key,
+      plain: unwrapped.plain,
+      sealedText: marked.sealedText,
+      appearance: unwrapped.appearance,
       handle,
       adapterKey: null,
     });

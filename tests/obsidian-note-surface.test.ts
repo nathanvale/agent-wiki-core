@@ -4,18 +4,24 @@ import { join } from "node:path";
 import { noteSurfaceConformance } from "agent-wiki-core/note-surface-kit";
 import type { NoteSurfaceConformanceSubject } from "agent-wiki-core/note-surface-kit";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { NoteSurface } from "agent-wiki-core/notes";
 import {
   createObsidianNoteSurface,
   obsidianWriteFaultPoints,
 } from "../src/note-surface/obsidian.ts";
 import type { ObsidianWriteStage } from "../src/note-surface/obsidian.ts";
+import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { collectFilesRecursively } from "./support/files.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import { root } from "./support/wiki.ts";
 
-function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
+function conformanceSubjectForObsidian(
+  adapterCopy: (surface: NoteSurface, notePath: string) => NoteSurface = (
+    surface,
+  ) => surface,
+): NoteSurfaceConformanceSubject {
   return {
     create() {
       const noteRelativePath = "wiki/people/ada-example.md";
@@ -24,7 +30,15 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
           [noteRelativePath]: noteWithSection(
             "person_ada_example",
             "Fixture blocks",
-            "### 2027-02 February\nKept native block.",
+            [
+              startMarker("2027-02 February"),
+              "> [!example] 2027-02 February",
+              ">",
+              "> Kept native block.",
+              "",
+              "^c-2027-02",
+              endMarker("2027-02 February"),
+            ].join("\n"),
           ),
         },
       });
@@ -41,7 +55,7 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
         },
       );
       return {
-        surface,
+        surface: adapterCopy(surface, noteFullPath),
         recordId: "person_ada_example",
         section: "Fixture blocks",
         expectedRecords: [{ recordId: "person_ada_example", family: "person" }],
@@ -51,12 +65,10 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
         },
         nativeBytesOf(_recordId, _section, key) {
           const text = readFileSync(noteFullPath, "utf8");
-          const heading = `### ${key}`;
-          const start = text.indexOf(heading);
-          if (start === -1) return null;
-          const after = text.slice(start);
-          const nextBreak = after.indexOf("\n\n");
-          return nextBreak === -1 ? after.trimEnd() : after.slice(0, nextBreak);
+          const start = text.indexOf(startMarker(key));
+          const end = text.indexOf(endMarker(key), start);
+          if (start === -1 || end === -1) return null;
+          return text.slice(start, end + endMarker(key).length);
         },
         faultPoints: obsidianWriteFaultPoints,
         armFaultPoint(faultPoint) {
@@ -75,7 +87,7 @@ function conformanceSubjectForObsidian(): NoteSurfaceConformanceSubject {
   };
 }
 
-describe("spec Z check 1: obsidianNoteSurface public surface, conformance kit, import boundary and compare-before-rename", () => {
+describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public surface, conformance kit, import boundary and compare-before-rename", () => {
   test("public-surface.json lists obsidianNoteSurface on ./notes and profile matches spec Z", () => {
     const recorded = parseJsonRecord(
       readFileSync(join(root, "public-surface.json"), "utf8"),
@@ -108,13 +120,42 @@ describe("spec Z check 1: obsidianNoteSurface public surface, conformance kit, i
     });
   });
 
-  test("conformance kit reports only header-fields-read-back for obsidianNoteSurface over a temporary wiki while header writes are left to #148 and must return to zero findings there", async () => {
+  test("block markers check 9: the conformance kit reports no finding for the Obsidian adapter but header-fields-read-back, which ticket #186 brings to zero", async () => {
     const findings = await noteSurfaceConformance(
       conformanceSubjectForObsidian(),
     );
     expect(findings.map((finding) => finding.check)).toEqual([
       "header-fields-read-back",
     ]);
+  });
+
+  test("block markers check 9 negative control: an adapter copy that changes one kept byte gets a kit finding", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectForObsidian((surface, notePath) => ({
+        get profile() {
+          return surface.profile;
+        },
+        list: (options) => surface.list(options),
+        read: (recordId, section, options) =>
+          surface.read(recordId, section, options),
+        prepare: (input) => surface.prepare(input),
+        preflight: (prepared, signal) => surface.preflight(prepared, signal),
+        async publish(prepared, run) {
+          const outcome = await surface.publish(prepared, run);
+          if (outcome.kind === "written") {
+            const text = readFileSync(notePath, "utf8");
+            writeFileSync(
+              notePath,
+              text.replace("Kept native block.", "Kept native block!"),
+            );
+          }
+          return outcome;
+        },
+      })),
+    );
+    expect(findings.map((finding) => finding.check)).toContain(
+      "keep-preserves-native",
+    );
   });
 
   test("import scan finds no item-store or bun:sqlite import in the Obsidian adapter", () => {

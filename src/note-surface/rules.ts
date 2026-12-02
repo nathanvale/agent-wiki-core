@@ -23,6 +23,10 @@ export type PreparedFacts = {
   readonly section: SectionHeading;
   readonly intentKey: string;
   readonly changed: boolean;
+  readonly targetSealedTexts: readonly {
+    readonly key: BlockKey;
+    readonly sealedText: string;
+  }[];
 };
 export type PreparedPublication = PreparedFacts & {
   readonly [preparedBrand]: true;
@@ -42,6 +46,11 @@ export function preparedPublication(facts: PreparedFacts): PreparedPublication {
     section: facts.section,
     intentKey: facts.intentKey,
     changed: facts.changed,
+    targetSealedTexts: Object.freeze(
+      facts.targetSealedTexts.map((target) =>
+        Object.freeze({ key: target.key, sealedText: target.sealedText }),
+      ),
+    ),
     [preparedBrand]: true,
   });
 }
@@ -78,6 +87,7 @@ export type ObservedAppearance =
 export type ObservedBlock = {
   readonly key: BlockKey;
   readonly plain: PlainBlock | null;
+  readonly sealedText: string;
   readonly appearance: ObservedAppearance;
   readonly handle: NativeBlockHandle;
   readonly adapterKey: string | null;
@@ -163,6 +173,10 @@ export type SectionEditEntry =
 
 export type PrepareInput = {
   readonly base: NoteRead;
+  readonly missingSection?: {
+    readonly heading: SectionHeading;
+    readonly nextHeading: SectionHeading | null;
+  };
   readonly edit: readonly SectionEditEntry[];
   readonly headerFields: readonly HeaderFieldWrite[];
   readonly privacy: PrivacyLevel;
@@ -311,20 +325,6 @@ export type ParsedSectionBlock = {
   readonly line: number;
 };
 
-export type SectionBlockSpan = ParsedSectionBlock & {
-  readonly startLine: number;
-  readonly endLine: number;
-};
-
-export type CustomSectionBlockMatch<Custom> = {
-  readonly block: Custom;
-  readonly nextIndex: number;
-};
-
-export type ParsedSectionLineItem<Custom> =
-  | { readonly kind: "plain"; readonly block: SectionBlockSpan }
-  | { readonly kind: "custom"; readonly block: Custom };
-
 function toLineFeeds(text: string): string {
   return text.replace(/\r\n?/g, "\n");
 }
@@ -361,17 +361,12 @@ export function blockKeyFromPlainBlock(plain: PlainBlock): BlockKey {
   return blockKeyFromHeading(firstLine);
 }
 
-export function parseSectionLines<Custom = never>(
+function parseSectionLines(
   lines: readonly string[],
   startLine: number,
   endLine: number,
-  matchCustomBlock?: (
-    lines: readonly string[],
-    index: number,
-    endLine: number,
-  ) => CustomSectionBlockMatch<Custom> | null,
-): readonly ParsedSectionLineItem<Custom>[] {
-  const items: ParsedSectionLineItem<Custom>[] = [];
+): readonly ParsedSectionBlock[] {
+  const items: ParsedSectionBlock[] = [];
   let currentHeadingText: string | null = null;
   let currentStart = 0;
   let fence: string | null = null;
@@ -387,16 +382,11 @@ export function parseSectionLines<Custom = never>(
     }
     const bodyLines = lines.slice(currentStart + 1, trimmedEnd);
     items.push({
-      kind: "plain",
-      block: {
-        key: blockKeyFromHeading(currentHeadingText),
-        plain: normalizePlainBlock(
-          [`### ${currentHeadingText.trim()}`, ...bodyLines].join("\n"),
-        ),
-        line: currentStart + 1,
-        startLine: currentStart,
-        endLine: trimmedEnd,
-      },
+      key: blockKeyFromHeading(currentHeadingText),
+      plain: normalizePlainBlock(
+        [`### ${currentHeadingText.trim()}`, ...bodyLines].join("\n"),
+      ),
+      line: currentStart + 1,
     });
     currentHeadingText = null;
   }
@@ -410,15 +400,6 @@ export function parseSectionLines<Custom = never>(
     if (inFence) {
       index += 1;
       continue;
-    }
-    if (matchCustomBlock !== undefined) {
-      const custom = matchCustomBlock(lines, index, endLine);
-      if (custom !== null) {
-        flush(index);
-        items.push({ kind: "custom", block: custom.block });
-        index = custom.nextIndex;
-        continue;
-      }
     }
     const thirdLevel = thirdLevelHeadingPattern.exec(line);
     if (thirdLevel !== null && thirdLevel[1] !== undefined) {
@@ -441,11 +422,7 @@ export function parseSectionMarkdownBlocks(
   markdown: string,
 ): readonly ParsedSectionBlock[] {
   const lines = toLineFeeds(markdown).split("\n");
-  return parseSectionLines(lines, 0, lines.length).map((entry) => ({
-    key: entry.block.key,
-    plain: entry.block.plain,
-    line: entry.block.line,
-  }));
+  return parseSectionLines(lines, 0, lines.length);
 }
 
 const privacyRank: Readonly<Record<PrivacyLevel, number>> = {

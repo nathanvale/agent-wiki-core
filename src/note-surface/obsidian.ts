@@ -323,11 +323,7 @@ export function createObsidianNoteSurface(
           },
         };
       }
-      const planned = validateAndPlanEdit(
-        input,
-        revisionInfo.existingBlocks,
-        handleMap,
-      );
+      const planned = validateAndPlanEdit(input, revisionInfo, handleMap);
       if (!planned.ok) {
         return { kind: "refused", fault: planned.fault };
       }
@@ -335,15 +331,25 @@ export function createObsidianNoteSurface(
         revisionInfo.layout,
         input.base.section,
         revisionInfo.existingBlocks,
-        planned.planned,
+        planned.edit.planned,
+        input.missingSection?.heading === input.base.section
+          ? input.missingSection.nextHeading
+          : null,
       );
-      const nextBytes = Buffer.from(nextText, "utf8");
+      if (!nextText.ok) {
+        return {
+          kind: "refused",
+          fault: { kind: "invalid-edit", repair: nextText.repair },
+        };
+      }
+      const nextBytes = Buffer.from(nextText.text, "utf8");
       const changed = !nextBytes.equals(revisionInfo.fileBytes);
       const prepared = preparedPublication({
         recordId: input.base.recordId,
         section: input.base.section,
         intentKey: input.intentKey,
         changed,
+        targetSealedTexts: planned.edit.targetSealedTexts,
       });
       preparedMap.set(prepared, {
         recordId: input.base.recordId,

@@ -80,6 +80,7 @@ function mutantReaderReturningFaultedPairs(
               ...faulted.map((key) => ({
                 key,
                 plain: `### ${key}`,
+                sealedText: `### ${key}`,
                 appearance: { kind: "plain" as const },
                 handle: nativeBlockHandle(),
                 adapterKey: null,

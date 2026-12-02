@@ -301,65 +301,97 @@ function headerLines(): readonly string[] {
   ];
 }
 
+type NoteGeneration = {
+  readonly random: () => number;
+  readonly pick: Pick;
+  counter: number;
+  readonly validKeysSoFar: string[];
+};
+
+function pushBlockPiece(
+  generation: NoteGeneration,
+  builder: SectionBuilder,
+  offset: number,
+): void {
+  const { pick, random } = generation;
+  const reused = generation.validKeysSoFar.find(
+    (key) => !builder.blocks.some((block) => block.key === key),
+  );
+  generation.counter += 1;
+  const key =
+    reused !== undefined && random() < 0.15
+      ? reused
+      : blockKeyFor(generation.counter, pick);
+  pushMarkedBlock(builder, key, blockBodyFor(key, pick, random), offset);
+}
+
+function pushFaultPiece(
+  generation: NoteGeneration,
+  builder: SectionBuilder,
+  offset: number,
+): void {
+  const { pick, random } = generation;
+  const outerKey = blockKeyFor(generation.counter + 1, pick);
+  const innerKey = blockKeyFor(generation.counter + 2, pick);
+  generation.counter += 2;
+  pushFault(
+    builder,
+    pick(faultKinds),
+    outerKey,
+    innerKey,
+    pick,
+    random,
+    offset,
+  );
+}
+
+function generatedSection(
+  generation: NoteGeneration,
+  offset: number,
+): SectionBuilder {
+  const { pick, random } = generation;
+  const builder: SectionBuilder = { lines: [], blocks: [], faults: [] };
+  const pieceCount = 2 + Math.floor(random() * 6);
+  let faultPlanted = false;
+  for (let piece = 0; piece < pieceCount; piece += 1) {
+    const roll = random();
+    if (roll < 0.4) {
+      builder.lines.push(...ownerPiece(pick, random));
+    } else if (roll < 0.8 || faultPlanted) {
+      pushBlockPiece(generation, builder, offset);
+    } else {
+      pushFaultPiece(generation, builder, offset);
+      faultPlanted = true;
+    }
+    builder.lines.push(...separator(random));
+  }
+  if (builder.lines[builder.lines.length - 1] !== "") builder.lines.push("");
+  generation.validKeysSoFar.push(...builder.blocks.map((block) => block.key));
+  return builder;
+}
+
 export function generatedMarkerNote(
   seed: number,
   index: number,
 ): GeneratedNote {
   const random = seededRandom(seed * 7_919 + index);
-  const pick = pickerFor(random);
+  const generation: NoteGeneration = {
+    random,
+    pick: pickerFor(random),
+    counter: index * 100,
+    validKeysSoFar: [],
+  };
   const eol = random() < 0.25 ? "\r\n" : "\n";
   const lines: string[] = [...headerLines()];
   const sections: GeneratedSection[] = [];
   const sectionCount = 1 + Math.floor(random() * 3);
-  let counter = index * 100;
-  const validKeysSoFar: string[] = [];
-
   for (let sectionIndex = 0; sectionIndex < sectionCount; sectionIndex += 1) {
     const heading = `Section ${String.fromCodePoint(65 + sectionIndex)}`;
     lines.push(`## ${heading}`, "");
-    const builder: SectionBuilder = { lines: [], blocks: [], faults: [] };
-    const offset = lines.length;
-    const pieceCount = 2 + Math.floor(random() * 6);
-    let faultPlanted = false;
-    for (let piece = 0; piece < pieceCount; piece += 1) {
-      const roll = random();
-      if (roll < 0.4) {
-        builder.lines.push(...ownerPiece(pick, random));
-      } else if (roll < 0.8 || faultPlanted) {
-        const reused = validKeysSoFar.find(
-          (key) => !builder.blocks.some((block) => block.key === key),
-        );
-        counter += 1;
-        const key =
-          reused !== undefined && random() < 0.15
-            ? reused
-            : blockKeyFor(counter, pick);
-        pushMarkedBlock(builder, key, blockBodyFor(key, pick, random), offset);
-      } else {
-        counter += 2;
-        pushFault(
-          builder,
-          pick(faultKinds),
-          blockKeyFor(counter, pick),
-          blockKeyFor(counter + 1, pick),
-          pick,
-          random,
-          offset,
-        );
-        faultPlanted = true;
-      }
-      builder.lines.push(...separator(random));
-    }
+    const builder = generatedSection(generation, lines.length);
     lines.push(...builder.lines);
-    if (builder.lines[builder.lines.length - 1] !== "") lines.push("");
-    validKeysSoFar.push(...builder.blocks.map((block) => block.key));
-    sections.push({
-      heading,
-      blocks: builder.blocks,
-      faults: builder.faults,
-    });
+    sections.push({ heading, blocks: builder.blocks, faults: builder.faults });
   }
-
   return {
     index,
     eol,

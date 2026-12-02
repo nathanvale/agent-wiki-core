@@ -194,6 +194,7 @@ export async function checkPrepareInvalidEdit(
         block: {
           key: "2027-06 June",
           plain: "### 2027-06 June\nForeign handle.",
+          sealedText: "### 2027-06 June\nForeign handle.",
           appearance: { kind: "plain" },
           handle: nativeBlockHandle(),
           adapterKey: null,

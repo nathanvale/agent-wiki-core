@@ -216,6 +216,13 @@ export function memoryNoteSurface(
         section: input.base.section,
         intentKey: input.intentKey,
         changed,
+        targetSealedTexts: input.edit.map((entry) => ({
+          key: entry.block.key,
+          sealedText:
+            entry.kind === "keep"
+              ? entry.block.sealedText
+              : normalizePlainBlock(entry.block.plain),
+        })),
       });
       const currentBlocks =
         record.sections

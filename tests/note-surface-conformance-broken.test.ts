@@ -114,6 +114,7 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
                   section: input.base.section,
                   intentKey: input.intentKey,
                   changed: true,
+                  targetSealedTexts: [],
                 }),
               };
             }
@@ -144,6 +145,7 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
                   section: input.base.section,
                   intentKey: input.intentKey,
                   changed: true,
+                  targetSealedTexts: [],
                 }),
               };
             }
