@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
+import { writeHeaderFieldText } from "../src/note-surface/obsidian-header.ts";
 import { headerRun, writeHeaderFields } from "./support/header-field-runs.ts";
 
 const header = [
@@ -95,5 +96,49 @@ describe("block markers check 8: header field rules through the Obsidian route",
         ...header.slice(7),
       ]),
     );
+  });
+
+  test("block markers check 8: a missing field whose next key has no line of its own is refused naming both, with the note unchanged", async () => {
+    const run = headerRun();
+    const flowOwner = withHeader([
+      ...header.slice(0, 10),
+      "owner_flow: [first,",
+      "  second]",
+      ...header.slice(10, 11),
+      "---",
+    ]);
+    writeFileSync(run.notePath, flowOwner);
+    const reply = await writeHeaderFields(run, [
+      { name: "last_chapter", value: "2026-11" },
+    ]);
+    expect(reply.kind).toBe("refused");
+    if (reply.kind !== "refused") return;
+    expect(reply.fault.kind).toBe("invalid-edit");
+    expect(reply.fault.repair).toBe(
+      'Header field "owner_flow" has no line of its own, so "last_chapter" cannot be placed before it; nothing was written. Write owner_flow: at the start of a line and run the command again.',
+    );
+    expect(reply.text).toBe(flowOwner);
+  });
+
+  test("block markers check 8: the re-parse guard refuses a write whose new header would read other than planned", () => {
+    const parsed: unknown = Bun.YAML.parse(header.slice(1, -1).join("\n"));
+    const planned = {
+      ...(typeof parsed === "object" && parsed !== null
+        ? Object.fromEntries(Object.entries(parsed))
+        : {}),
+      status: "archived",
+      last_chapter: "2026-11",
+    };
+    expect(
+      writeHeaderFieldText(
+        note,
+        [{ name: "last_chapter", value: "2026-11" }],
+        planned,
+      ),
+    ).toEqual({
+      ok: false,
+      repair:
+        'Writing header field "last_chapter" would change how the rest of the header fields read; nothing was written. Check the lines around it and run the command again.',
+    });
   });
 });

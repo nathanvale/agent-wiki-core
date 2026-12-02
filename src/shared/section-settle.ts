@@ -67,7 +67,9 @@ function readHeaderValues(raw: unknown): readonly HeaderFieldWrite[] | null {
     const item: unknown = entry;
     if (typeof item !== "object" || item === null) return null;
     const name = ownString(item, "name");
-    const value = readHeaderValue(Reflect.get(item, "value"));
+    const value = Object.hasOwn(item, "value")
+      ? readHeaderValue(Reflect.get(item, "value"))
+      : undefined;
     if (name === null || value === undefined) return null;
     values.push({ name, value });
   }

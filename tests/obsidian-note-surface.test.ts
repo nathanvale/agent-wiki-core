@@ -12,26 +12,11 @@ import {
 import type { ObsidianWriteStage } from "../src/note-surface/obsidian.ts";
 import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { collectFilesRecursively } from "./support/files.ts";
+import { forwardedSurface } from "./support/obsidian-note-surface.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import { root } from "./support/wiki.ts";
-
-function forwardedSurface(surface: NoteSurface): NoteSurface {
-  return {
-    get profile() {
-      return surface.profile;
-    },
-    list: (options) => surface.list(options),
-    read: (recordId, section, options) =>
-      surface.read(recordId, section, options),
-    prepare: (input) => surface.prepare(input),
-    preflight: (prepared, signal) => surface.preflight(prepared, signal),
-    publish: (prepared, run) => surface.publish(prepared, run),
-    landed: (savedName) => surface.landed(savedName),
-    removeSavedFile: (savedName) => surface.removeSavedFile(savedName),
-  };
-}
 
 function profileLimitFailures(limits: readonly string[]): readonly string[] {
   const failures: string[] = [];

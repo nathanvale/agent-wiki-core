@@ -216,6 +216,22 @@ function plannedValue(
   return null;
 }
 
+function spanEditFor(
+  header: HeaderLines,
+  field: string,
+  start: number,
+  target: string | readonly string[] | null,
+): SpanEdit | null {
+  const end = spanEnd(header.lines, start, header.closing);
+  if (target === null) return { end, lines: [] };
+  if (Bun.deepEquals(header.fields[field], target, true)) return null;
+  const old = header.lines.slice(start, end).map((line) => line.text);
+  return {
+    end,
+    lines: renderHeaderField(field, target, isBlockList(field, old)),
+  };
+}
+
 function planEdits(
   header: HeaderLines,
   writes: readonly HeaderFieldWrite[],
@@ -231,17 +247,8 @@ function planEdits(
     const target = plannedValue(planned, field);
     const [start] = starts;
     if (start !== undefined) {
-      const end = spanEnd(header.lines, start, header.closing);
-      if (target !== null && Bun.deepEquals(header.fields[field], target, true))
-        continue;
-      const old = header.lines.slice(start, end).map((line) => line.text);
-      spans.set(start, {
-        end,
-        lines:
-          target === null
-            ? []
-            : renderHeaderField(field, target, isBlockList(field, old)),
-      });
+      const edit = spanEditFor(header, field, start, target);
+      if (edit !== null) spans.set(start, edit);
       continue;
     }
     if (target === null) continue;

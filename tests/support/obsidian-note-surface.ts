@@ -67,3 +67,18 @@ export async function publishEdit(
   });
   return { prepared: prepared.prepared, published };
 }
+
+export function forwardedSurface(real: NoteSurface): NoteSurface {
+  return {
+    get profile() {
+      return real.profile;
+    },
+    list: (options) => real.list(options),
+    read: (recordId, section, options) => real.read(recordId, section, options),
+    prepare: (input) => real.prepare(input),
+    preflight: (prepared, signal) => real.preflight(prepared, signal),
+    publish: (prepared, run) => real.publish(prepared, run),
+    landed: (savedName) => real.landed(savedName),
+    removeSavedFile: (savedName) => real.removeSavedFile(savedName),
+  };
+}

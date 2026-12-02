@@ -21,21 +21,14 @@ import {
   summaryWrite,
   writtenSummary,
 } from "./support/header-settle.ts";
+import { forwardedSurface } from "./support/obsidian-note-surface.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function settlePuttingTargetValuesBack(wiki: SettleWiki) {
   return (mount: SurfaceMount, hooks: ObsidianSurfaceHooks): NoteSurface => {
     const real = createObsidianNoteSurface(mount, hooks);
     return {
-      get profile() {
-        return real.profile;
-      },
-      list: (options) => real.list(options),
-      read: (recordId, section, options) =>
-        real.read(recordId, section, options),
-      prepare: (input) => real.prepare(input),
-      preflight: (prepared, signal) => real.preflight(prepared, signal),
-      publish: (prepared, run) => real.publish(prepared, run),
+      ...forwardedSurface(real),
       async landed(savedName) {
         const landed = await real.landed(savedName);
         if (!landed) return false;
@@ -51,7 +44,6 @@ function settlePuttingTargetValuesBack(wiki: SettleWiki) {
         writeFileSync(wiki.notePath, lines.join("\n"));
         return true;
       },
-      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
     };
   };
 }

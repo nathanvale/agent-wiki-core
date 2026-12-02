@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
+import { forwardedSurface } from "./support/obsidian-note-surface.ts";
 import { generatedHeaderCases } from "./support/header-field-cases.ts";
 import type { HeaderCase } from "./support/header-field-cases.ts";
 import { headerCaseFailures, headerRun } from "./support/header-field-runs.ts";
@@ -9,21 +10,6 @@ import { headerCaseFailures, headerRun } from "./support/header-field-runs.ts";
 const headerSeed = 186;
 const caseCount = 150;
 const generationTimeoutMilliseconds = 120_000;
-
-function forwarded(real: NoteSurface): NoteSurface {
-  return {
-    get profile() {
-      return real.profile;
-    },
-    list: (options) => real.list(options),
-    read: (recordId, section, options) => real.read(recordId, section, options),
-    prepare: (input) => real.prepare(input),
-    preflight: (prepared, signal) => real.preflight(prepared, signal),
-    publish: (prepared, run) => real.publish(prepared, run),
-    landed: (savedName) => real.landed(savedName),
-    removeSavedFile: (savedName) => real.removeSavedFile(savedName),
-  };
-}
 
 function headerLineRange(lines: readonly string[]): {
   readonly start: number;
@@ -36,7 +22,7 @@ function reSerialisingWriter(mount: SurfaceMount): NoteSurface {
   const real = createObsidianNoteSurface(mount);
   let notePath: string | null = null;
   return {
-    ...forwarded(real),
+    ...forwardedSurface(real),
     prepare(input) {
       notePath = `${mount.wikiRoot}/${input.base.location.label}`;
       return real.prepare(input);
@@ -80,7 +66,7 @@ function insertAfterPrecedingSpan(mount: SurfaceMount): NoteSurface {
   let notePath: string | null = null;
   let inserted: readonly string[] = [];
   return {
-    ...forwarded(real),
+    ...forwardedSurface(real),
     prepare(input) {
       notePath = `${mount.wikiRoot}/${input.base.location.label}`;
       inserted = input.headerFields

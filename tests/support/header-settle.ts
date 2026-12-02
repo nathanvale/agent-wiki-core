@@ -5,7 +5,7 @@ import type { SettleDriver, SettleWiki } from "./block-marker-settle.ts";
 import { storePathIn } from "./ingestion-wiki.ts";
 
 export const writtenSummary = "Ada walks the harbour every Sunday.";
-export const ownerSummary = "Ada swims at dawn now.";
+const ownerSummary = "Ada swims at dawn now.";
 export const summaryWrite = JSON.stringify([
   { name: "summary", value: writtenSummary },
 ]);

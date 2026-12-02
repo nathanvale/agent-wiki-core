@@ -130,10 +130,10 @@ export function createObsidianNoteSurface(
     input: PrepareInput,
     fileBytes: Buffer,
   ): SurfaceHeaderPlan {
-    if (input.headerFields.length === 0) {
-      return planSurfaceHeaderWrites(mount.wikiRoot, input);
-    }
-    const unparsed = headerParseRefusal(fileBytes.toString("utf8"));
+    const unparsed =
+      input.headerFields.length > 0
+        ? headerParseRefusal(fileBytes.toString("utf8"))
+        : null;
     if (unparsed !== null) {
       return { ok: false, fault: { kind: "invalid-edit", repair: unparsed } };
     }
