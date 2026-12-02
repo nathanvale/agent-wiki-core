@@ -28,7 +28,14 @@ export type ObsidianSurfaceHooks = {
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
 
 function temporaryNameFor(relativePath: string, operationId: string): string {
-  const safeOperation = operationId.replace(/[^A-Za-z0-9_-]/g, "_");
+  const safeOperation = [...Buffer.from(operationId, "utf8")]
+    .map((byte) => {
+      const character = String.fromCodePoint(byte);
+      return /^[A-Za-z0-9-]$/.test(character)
+        ? character
+        : `_${byte.toString(16).padStart(2, "0")}`;
+    })
+    .join("");
   const folder = dirname(relativePath);
   const name = `.${basename(relativePath)}.${safeOperation}.tmp`;
   return folder === "." ? name : `${folder}/${name}`;

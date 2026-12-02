@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
-import { startMarker } from "./support/block-marker-notes.ts";
+import { seededRandom, startMarker } from "./support/block-marker-notes.ts";
 import {
   approvedKey,
   commandKey,
@@ -22,6 +23,8 @@ import {
   temporaryFilesIn,
 } from "./support/block-marker-settle.ts";
 import type { SettleWiki } from "./support/block-marker-settle.ts";
+import { ingestionWiki } from "./support/ingestion-wiki.ts";
+import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function contentReadingSettle(
@@ -137,4 +140,112 @@ describe("block markers check 5: a real process killed at each named point settl
     },
     testTimeoutForCommands(3),
   );
+});
+
+const operationIdSeed = 5;
+const operationIdAlphabet = ["a", "F", "0", "-", "_", "/", " ", ".", "é", "2f"];
+
+function generatedOperationIds(count: number): readonly string[] {
+  const random = seededRandom(operationIdSeed);
+  return Array.from({ length: count }, () => {
+    const length = 1 + Math.floor(random() * 5);
+    return Array.from(
+      { length },
+      () =>
+        operationIdAlphabet[
+          Math.floor(random() * operationIdAlphabet.length)
+        ] ?? "a",
+    ).join("");
+  });
+}
+
+async function savedNameOfPut(
+  surface: NoteSurface,
+  operationId: string,
+  index: number,
+): Promise<string> {
+  const read = await surface.read("person_ada_example", "Fixture blocks");
+  if (read.kind !== "read") throw new Error(`read was ${read.kind}`);
+  const prepared = surface.prepare({
+    base: read.note,
+    edit: [
+      {
+        kind: "put",
+        block: {
+          key: "Standing facts",
+          plain: `### Standing facts\n- Fact ${String(index)}.`,
+          appearance: { kind: "draft" },
+        },
+      },
+    ],
+    headerFields: [],
+    privacy: "normal",
+    intentKey: `temporary-name-${String(index)}`,
+    commandIdentity: "fixture-wiki.fixture-block.put",
+  });
+  if (prepared.kind !== "ok") throw new Error("prepare refused");
+  const saved: string[] = [];
+  const published = await surface.publish(prepared.prepared, {
+    operationId,
+    commandIdentity: "fixture-wiki.fixture-block.put",
+    signal: new AbortController().signal,
+    resume: null,
+    checkpoint: (savedName) => {
+      saved.push(savedName);
+      return Promise.resolve();
+    },
+  });
+  if (published.kind !== "written") throw new Error(published.kind);
+  const [savedName] = saved;
+  if (savedName === undefined) throw new Error("no checkpoint");
+  return savedName;
+}
+
+describe("block markers check 5: each operation ID has its own temporary name", () => {
+  test("block markers check 5: op/a and op_a, which once shared a temporary name, are saved under different names", async () => {
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada-example.md": noteWithSection(
+          "person_ada_example",
+          "Fixture blocks",
+          "",
+        ),
+      },
+    });
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+    expect(await savedNameOfPut(surface, "op/a", 0)).toBe(
+      "wiki/people/.ada-example.md.op_2fa.tmp",
+    );
+    expect(await savedNameOfPut(surface, "op_a", 1)).toBe(
+      "wiki/people/.ada-example.md.op_5fa.tmp",
+    );
+  });
+
+  test("block markers check 5: generated operation IDs map to distinct temporary names that each settle as landed after the write", async () => {
+    const ids = [...new Set(generatedOperationIds(60))];
+    expect(ids.length).toBeGreaterThan(40);
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada-example.md": noteWithSection(
+          "person_ada_example",
+          "Fixture blocks",
+          "",
+        ),
+      },
+    });
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+    const names: string[] = [];
+    for (const [index, id] of ids.entries()) {
+      const name = await savedNameOfPut(surface, id, index);
+      expect(await surface.landed(name)).toBe(true);
+      names.push(name);
+    }
+    expect(new Set(names).size).toBe(ids.length);
+  });
 });
