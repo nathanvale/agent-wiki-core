@@ -43,12 +43,6 @@
       "reason": "in the public surface before the template upgrade to 4f7d059"
     },
     {
-      "path": "src/note-contract/header-write/rules.ts",
-      "word": "extra",
-      "declaration": "HeaderFieldWriteInput.archetypeExtras",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
       "path": "src/note-contract/header/rules.ts",
       "word": "extra",
       "declaration": "descriptorMapFor.declaredExtras",
@@ -61,12 +55,6 @@
       "reason": "in the public surface before the template upgrade to 4f7d059"
     },
     {
-      "path": "src/note/check-run.ts",
-      "word": "repo",
-      "declaration": "NoteCheckContext.repoRoot",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
       "path": "src/note/check.ts",
       "word": "repo",
       "declaration": "NoteCheckOptions.repoRoot",
@@ -76,12 +64,6 @@
       "path": "src/note/check.ts",
       "word": "repo",
       "declaration": "WikiCoreOptions.repoRoot",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/note/rules.ts",
-      "word": "external link",
-      "declaration": "PartitionedFindings.skippedExternalLinks",
       "reason": "in the public surface before the template upgrade to 4f7d059"
     },
     {
