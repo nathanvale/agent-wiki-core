@@ -3,7 +3,7 @@ import { stateReportIdentity } from "../shared/state-folders.ts";
 import { assertIngestionDeclarations } from "./rules.ts";
 import type { IngestionDeclarations } from "./rules.ts";
 
-export type IngestionStateHandle = Pick<
+type IngestionStateHandle = Pick<
   ReturnType<typeof stateAddon>,
   "descriptor" | "transaction" | "report" | "history"
 >;
