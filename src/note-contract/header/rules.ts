@@ -3,7 +3,7 @@ import type { Family, FamilyField } from "../../family-table/rules.ts";
 import { isRealIsoDay } from "../../shared/rules.ts";
 import type { Note } from "../../shared/rules.ts";
 
-export type HeaderFieldFinding = {
+type HeaderFieldFinding = {
   readonly path: string;
   readonly kind: "header-field-invalid";
   readonly detail: string;

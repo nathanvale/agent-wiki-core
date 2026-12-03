@@ -23,13 +23,13 @@ import {
   uniqueStringList,
 } from "../header/rules.ts";
 
-export type HeaderFieldWriteRefusal = {
+type HeaderFieldWriteRefusal = {
   readonly key: string;
   readonly rule: string;
   readonly repair: string;
 };
 
-export type HeaderFieldWritePlan =
+type HeaderFieldWritePlan =
   | {
       readonly ok: true;
       readonly headerFields: Record<string, unknown>;
@@ -39,7 +39,7 @@ export type HeaderFieldWritePlan =
       readonly refusal: HeaderFieldWriteRefusal;
     };
 
-export type HeaderFieldWriteInput = {
+type HeaderFieldWriteInput = {
   readonly notePath: string;
   readonly familyName?: string;
   readonly baseHeaderFields: Readonly<Record<string, unknown>>;
