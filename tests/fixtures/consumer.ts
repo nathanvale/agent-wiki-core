@@ -328,14 +328,14 @@ const readerCommands = [
   plainReadCommand,
 ] as const;
 
-export type FixtureEnvironment = Readonly<Record<string, string | undefined>>;
+type FixtureEnvironment = Readonly<Record<string, string | undefined>>;
 type StateAddon = ReturnType<typeof stateAddon>;
 export type FixtureStateHandle = Pick<
   StateAddon,
   "descriptor" | "transaction" | "report" | "history"
 >;
 
-export type FixtureSettings = {
+type FixtureSettings = {
   readonly environment: FixtureEnvironment;
   readonly ingestion?: boolean;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
