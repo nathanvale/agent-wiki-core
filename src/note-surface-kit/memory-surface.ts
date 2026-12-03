@@ -99,7 +99,9 @@ export function memoryNoteSurface(
     return record;
   }
 
+  const landedNames = new Set<string>();
   const publishCallbacks = {
+    landedNames,
     buildTargetBlocks: (
       record: StoredRecord,
       section: SectionHeading,
@@ -216,6 +218,13 @@ export function memoryNoteSurface(
         section: input.base.section,
         intentKey: input.intentKey,
         changed,
+        targetSealedTexts: input.edit.map((entry) => ({
+          key: entry.block.key,
+          sealedText:
+            entry.kind === "keep"
+              ? entry.block.sealedText
+              : normalizePlainBlock(entry.block.plain),
+        })),
       });
       const currentBlocks =
         record.sections
@@ -297,6 +306,14 @@ export function memoryNoteSurface(
         fault,
         publishCallbacks,
       );
+    },
+
+    landed(savedName: string): Promise<boolean> {
+      return Promise.resolve(landedNames.has(savedName));
+    },
+
+    removeSavedFile(): Promise<void> {
+      return Promise.resolve();
     },
 
     editBlock(

@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
-import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockEntry,
   BlockKey,
   NativeBlockHandle,
   ObservedBlock,
-  PlainBlock,
   SectionEditEntry,
   SectionRead,
 } from "../note-surface/rules.ts";
@@ -23,10 +21,13 @@ export type MatchedSectionEntries = {
   readonly leftNote: SectionRead["leftNote"];
 };
 
-export function sealForPlainBlock(plain: PlainBlock): string {
-  const normalized = normalizePlainBlock(plain);
-  const digest = createHash("sha256").update(normalized, "utf8").digest("hex");
+export function sealForSealedText(sealedText: string): string {
+  const digest = createHash("sha256").update(sealedText, "utf8").digest("hex");
   return `v1:sha256:${digest}`;
+}
+
+export function sealOfBlock(block: ObservedBlock): string | null {
+  return block.plain === null ? null : sealForSealedText(block.sealedText);
 }
 
 function toBlockEntry(stored: StoredBlockEntry): BlockEntry {

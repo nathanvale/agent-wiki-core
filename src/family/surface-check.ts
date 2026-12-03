@@ -14,11 +14,13 @@ import {
 import type {
   AllSectionStoreState,
   StoredBlockEntry,
+  StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
+import { settleFor, entriesAfterSettle } from "../shared/section-settle.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   matchLiveBlocksToEntries,
-  sealForPlainBlock,
+  sealOfBlock,
 } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
@@ -93,18 +95,18 @@ function sealFindingsForSection(
 ): Finding[] {
   const findings: Finding[] = [];
   for (const pair of matched) {
-    if (
-      pair.block.plain !== null &&
-      sealForPlainBlock(pair.block.plain) === pair.entry.seal
-    )
-      continue;
+    if (sealOfBlock(pair.block) === pair.entry.seal) continue;
     const heading = headingFromBlock(pair.block);
     const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
+    const repair =
+      pair.entry.plainText === null
+        ? `Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`
+        : "Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.";
     findings.push({
       path: note.location.label,
       check: "seal",
       kind: "seal-broken",
-      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal. Repair: run \`${pair.entry.route}\` with the text you intend.`,
+      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. ${repair}`,
     });
   }
   for (const entry of missing) {
@@ -113,7 +115,7 @@ function sealFindingsForSection(
       path: note.location.label,
       check: "seal",
       kind: "seal-missing",
-      detail: `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. Repair: run \`${entry.route}\` with the text you intend.`,
+      detail: `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. ${entry.plainText === null ? `Repair: run \`${entry.route}\` with the text you intend.` : "Its approved text is kept in its block entry, and a command does not write it back."}`,
     });
   }
   return findings;
@@ -155,6 +157,7 @@ function surfaceFindingsForSection(
 
 type StoreSectionIndex = {
   readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
+  readonly pendingBySection: ReadonlyMap<string, StoredPendingPublication>;
   readonly sectionsByRecord: ReadonlyMap<RecordId, ReadonlySet<SectionHeading>>;
 };
 
@@ -164,6 +167,7 @@ function sectionKey(recordId: RecordId, section: SectionHeading): string {
 
 function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
   const entriesBySection = new Map<string, StoredBlockEntry[]>();
+  const pendingBySection = new Map<string, StoredPendingPublication>();
   const sectionsByRecord = new Map<RecordId, Set<SectionHeading>>();
 
   const trackSection = (recordId: RecordId, section: SectionHeading): void => {
@@ -180,9 +184,13 @@ function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
     trackSection(entry.recordId, entry.section);
   }
   for (const pending of state.pendingPublications) {
+    pendingBySection.set(
+      sectionKey(pending.recordId, pending.section),
+      pending,
+    );
     trackSection(pending.recordId, pending.section);
   }
-  return { entriesBySection, sectionsByRecord };
+  return { entriesBySection, pendingBySection, sectionsByRecord };
 }
 
 function loadStoreIndex(
@@ -194,6 +202,7 @@ function loadStoreIndex(
   | { readonly kind: "refused"; readonly message: string } {
   const empty: StoreSectionIndex = {
     entriesBySection: new Map(),
+    pendingBySection: new Map(),
     sectionsByRecord: new Map(),
   };
   if (options.ingestion === undefined) {
@@ -252,11 +261,14 @@ async function checkRecordSections(
         message: surfaceRefusalMessage(readOutcome.fault),
       };
     }
-    const storedEntries =
-      index.entriesBySection.get(sectionKey(recordId, section)) ?? [];
+    const key = sectionKey(recordId, section);
+    const decision = await settleFor(
+      surface,
+      index.pendingBySection.get(key) ?? null,
+    );
     const matched = matchLiveBlocksToEntries(
       readOutcome.note.blocks,
-      storedEntries,
+      entriesAfterSettle(index.entriesBySection.get(key) ?? [], decision),
     );
     findings.push(
       ...sealFindingsForSection(

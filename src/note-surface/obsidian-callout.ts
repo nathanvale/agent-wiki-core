@@ -1,12 +1,7 @@
-import {
-  blockKeyFromPlainBlock,
-  normalizePlainBlock,
-  parseSectionLines,
-} from "./rules.ts";
+import { normalizePlainBlock } from "./rules.ts";
 import type {
   BlockAppearance,
   BlockKey,
-  CustomSectionBlockMatch,
   ObservedAppearance,
   PlainBlock,
 } from "./rules.ts";
@@ -29,7 +24,7 @@ const shortMonths = [
 const monthAlternation = shortMonths.join("|");
 const isoDatePrefixPattern = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/;
 const isoDateTimePattern =
-  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$/;
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
 const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const calloutStartPattern =
   /^>[ \t]*\[!([A-Za-z0-9_-]+)\]([-+]?)(?:[ \t]+(.*?))?[ \t]*$/;
@@ -42,14 +37,9 @@ const generatedTitleNotePattern = new RegExp(
   ` · rebuilt nightly, last (\\d{1,2} (?:${monthAlternation}) \\d{1,2}:\\d{2} (?:am|pm))$`,
 );
 
-export type ParsedObsidianBlock = {
-  readonly key: BlockKey;
-  readonly plain: PlainBlock;
+export type CalloutRead = {
+  readonly plain: PlainBlock | null;
   readonly appearance: ObservedAppearance;
-  readonly nativeBytes: string;
-  readonly line: number;
-  readonly startLine: number;
-  readonly endLine: number;
 };
 
 function shortMonthName(monthNumber: number): string | null {
@@ -57,8 +47,46 @@ function shortMonthName(monthNumber: number): string | null {
   return shortMonths[monthNumber - 1] ?? null;
 }
 
+type LocalTimeParts = {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+};
+
+function localTimeParts(raw: string): LocalTimeParts | null {
+  const matched = isoDateTimePattern.exec(raw);
+  if (matched === null) return null;
+  if (matched[6] !== undefined) {
+    const instant = new Date(raw.replace(" ", "T"));
+    if (Number.isNaN(instant.getTime())) return null;
+    return {
+      year: instant.getFullYear(),
+      month: instant.getMonth() + 1,
+      day: instant.getDate(),
+      hour: instant.getHours(),
+      minute: instant.getMinutes(),
+    };
+  }
+  return {
+    year: Number.parseInt(matched[1] ?? "", 10),
+    month: Number.parseInt(matched[2] ?? "", 10),
+    day: Number.parseInt(matched[3] ?? "", 10),
+    hour: Number.parseInt(matched[4] ?? "", 10),
+    minute: Number.parseInt(matched[5] ?? "", 10),
+  };
+}
+
 function formatWrittenDate(raw: string): string {
   const trimmed = raw.trim();
+  const local = localTimeParts(trimmed);
+  if (local !== null) {
+    const month = shortMonthName(local.month);
+    if (month !== null) {
+      return `${String(local.day)} ${month} ${String(local.year)}`;
+    }
+  }
   const matched = isoDatePrefixPattern.exec(trimmed);
   if (matched === null) return trimmed;
   const year = matched[1];
@@ -70,23 +98,14 @@ function formatWrittenDate(raw: string): string {
 
 function formatRebuiltTime(raw: string): string {
   const trimmed = raw.trim();
-  const matched = isoDateTimePattern.exec(trimmed);
-  if (matched === null) return trimmed;
-  const month = shortMonthName(Number.parseInt(matched[2] ?? "", 10));
-  const day = Number.parseInt(matched[3] ?? "", 10);
-  const hour24 = Number.parseInt(matched[4] ?? "", 10);
-  const minute = matched[5];
-  if (
-    month === null ||
-    Number.isNaN(day) ||
-    Number.isNaN(hour24) ||
-    minute === undefined
-  ) {
-    return trimmed;
-  }
-  const period = hour24 >= 12 ? "pm" : "am";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${String(day)} ${month} ${String(hour12)}:${minute} ${period}`;
+  const local = localTimeParts(trimmed);
+  if (local === null) return trimmed;
+  const month = shortMonthName(local.month);
+  if (month === null) return trimmed;
+  const period = local.hour >= 12 ? "pm" : "am";
+  const hour12 = local.hour % 12 === 0 ? 12 : local.hour % 12;
+  const minute = String(local.minute).padStart(2, "0");
+  return `${String(local.day)} ${month} ${String(hour12)}:${minute} ${period}`;
 }
 
 function blockIdForKey(key: BlockKey): string | null {
@@ -180,106 +199,61 @@ function stripQuotePrefix(line: string): string {
   return line;
 }
 
-function findAdapterBlockIdEnd(
+function withoutBlockIdLine(
   lines: readonly string[],
-  calloutEnd: number,
-  endLimit: number,
   key: BlockKey,
-): number {
+): readonly string[] {
+  let end = lines.length;
+  while (end > 0 && (lines[end - 1] ?? "").trim() === "") end -= 1;
   const expectedBlockId = blockIdForKey(key);
-  if (expectedBlockId === null) return calloutEnd;
-  let lookahead = calloutEnd;
-  while (lookahead < endLimit && (lines[lookahead] ?? "").trim() === "") {
-    lookahead += 1;
-  }
   if (
-    lookahead < endLimit &&
-    (lines[lookahead] ?? "").trim() === expectedBlockId
+    expectedBlockId === null ||
+    end === 0 ||
+    (lines[end - 1] ?? "").trim() !== expectedBlockId
   ) {
-    return lookahead + 1;
+    return lines.slice(0, end);
   }
-  return calloutEnd;
+  end -= 1;
+  while (end > 0 && (lines[end - 1] ?? "").trim() === "") end -= 1;
+  return lines.slice(0, end);
 }
 
-function parseCalloutAt(
-  lines: readonly string[],
-  startIndex: number,
-  endLimit: number,
-  match: RegExpExecArray,
-): CustomSectionBlockMatch<ParsedObsidianBlock> {
-  const calloutType = (match[1] ?? "").toLowerCase();
-  const folded = match[2] === "-";
-  const rawTitle = (match[3] ?? "").trim();
+function malformed(detail: string): CalloutRead {
+  return { plain: null, appearance: { kind: "malformed", detail } };
+}
 
-  let cursor = startIndex + 1;
-  while (cursor < endLimit && (lines[cursor] ?? "").startsWith(">")) {
-    cursor += 1;
+export function readCallout(
+  key: BlockKey,
+  interior: readonly string[],
+): CalloutRead {
+  const lines = withoutBlockIdLine(interior, key);
+  const title = calloutStartPattern.exec(lines[0] ?? "");
+  if (title === null) {
+    return malformed(`Block "${key}" does not open with a callout line.`);
   }
-  const calloutEnd = cursor;
-
-  const { headingText, titleNote } = unwrapCalloutTitle(calloutType, rawTitle);
-  const bodyLines = lines
-    .slice(startIndex + 1, calloutEnd)
-    .map(stripQuotePrefix);
+  if (lines.slice(1).some((line) => !line.startsWith(">"))) {
+    return malformed(`Block "${key}" holds a line outside its callout.`);
+  }
+  const calloutType = (title[1] ?? "").toLowerCase();
+  const { headingText, titleNote } = unwrapCalloutTitle(
+    calloutType,
+    (title[3] ?? "").trim(),
+  );
+  const bodyLines = lines.slice(1).map(stripQuotePrefix);
   const trimmedBody =
     bodyLines.length > 0 && bodyLines[0] === ""
       ? bodyLines.slice(1)
       : bodyLines;
-  const plain = normalizePlainBlock(
-    [`### ${headingText}`, ...trimmedBody].join("\n"),
-  );
-  const key = blockKeyFromPlainBlock(plain);
-  const blockEnd = findAdapterBlockIdEnd(lines, calloutEnd, endLimit, key);
-
-  const nativeBytes = lines.slice(startIndex, blockEnd).join("\n");
   return {
-    block: {
-      key,
-      plain,
-      appearance: {
-        kind: "callout",
-        callout: calloutType,
-        titleNote,
-        folded,
-        hasClosingLine: false,
-      },
-      nativeBytes,
-      line: startIndex + 1,
-      startLine: startIndex,
-      endLine: blockEnd,
+    plain: normalizePlainBlock(
+      [`### ${headingText}`, ...trimmedBody].join("\n"),
+    ),
+    appearance: {
+      kind: "callout",
+      callout: calloutType,
+      titleNote,
+      folded: title[2] === "-",
+      hasClosingLine: false,
     },
-    nextIndex: blockEnd,
   };
-}
-
-function matchCalloutAt(
-  lines: readonly string[],
-  index: number,
-  endLine: number,
-): CustomSectionBlockMatch<ParsedObsidianBlock> | null {
-  const calloutMatch = calloutStartPattern.exec(lines[index] ?? "");
-  if (calloutMatch === null) return null;
-  return parseCalloutAt(lines, index, endLine, calloutMatch);
-}
-
-export function parseObsidianSectionBlocks(
-  lines: readonly string[],
-  startLine: number,
-  endLine: number,
-): readonly ParsedObsidianBlock[] {
-  return parseSectionLines(lines, startLine, endLine, matchCalloutAt).map(
-    (entry) => {
-      if (entry.kind === "custom") return entry.block;
-      const { block } = entry;
-      return {
-        key: block.key,
-        plain: block.plain,
-        appearance: { kind: "plain" },
-        nativeBytes: lines.slice(block.startLine, block.endLine).join("\n"),
-        line: block.line,
-        startLine: block.startLine,
-        endLine: block.endLine,
-      };
-    },
-  );
 }

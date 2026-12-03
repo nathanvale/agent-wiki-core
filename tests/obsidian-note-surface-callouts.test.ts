@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -10,7 +11,9 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import { runNoteCheck } from "./support/note-check.ts";
+import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import type { FamilyCheckFinding } from "./support/seal-check.ts";
 import {
   currentUtcDay,
   independentSha256Seal,
@@ -24,8 +27,87 @@ const calloutFixturePath = join(
   "tests/fixtures/obsidian-callout-note.md",
 );
 
-describe("spec Z check 2: callout rendering, fixture route, family check, note check and four-callout fixture note", () => {
-  test("fixture route writes command, approved and draft callouts; folded example reads the same; hand-kept stays plain; family check and note check report zero findings", async () => {
+function sealedTextBetweenMarkers(noteText: string, key: string): string {
+  const lines = noteText.split("\n");
+  const start = lines.indexOf(startMarker(key));
+  const end = lines.indexOf(endMarker(key), start);
+  return lines.slice(start + 1, end).join("\n");
+}
+
+function foldSignIgnoredOnRead(
+  surfaceFor: NoteSurfaceFactory,
+): NoteSurfaceFactory {
+  return (mount) => {
+    const real = surfaceFor(mount);
+    return {
+      get profile() {
+        return real.profile;
+      },
+      list: (options) => real.list(options),
+      async read(recordId, section, options) {
+        const outcome = await real.read(recordId, section, options);
+        if (outcome.kind !== "read") return outcome;
+        return {
+          kind: "read",
+          note: {
+            ...outcome.note,
+            blocks: outcome.note.blocks.map((block) => ({
+              ...block,
+              sealedText: block.sealedText.replace(/^(> \[![a-z]+\])-/, "$1"),
+            })),
+          },
+        };
+      },
+      prepare: (input) => real.prepare(input),
+      preflight: (prepared, signal) => real.preflight(prepared, signal),
+      publish: (prepared, run) => real.publish(prepared, run),
+      landed: (savedName) => real.landed(savedName),
+      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
+    };
+  };
+}
+
+async function foldedDraftFindings(
+  noteSurface: NoteSurfaceFactory,
+): Promise<readonly FamilyCheckFinding[]> {
+  const stateHome = newStateHome();
+  const noteRelativePath = "wiki/people/ada-example.md";
+  const wiki = ingestionWiki({
+    notes: {
+      [noteRelativePath]: noteWithSection(
+        "person_ada_example",
+        "Fixture blocks",
+        "",
+      ),
+    },
+  });
+  const cli = fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    noteSurface,
+    commandOwnedSections: ["Fixture blocks"],
+  });
+  await putFixtureBlock(cli, wiki, {
+    key: "2027-03 March",
+    plain: "### 2027-03 March · draft, closes 1 Apr\nDraft notes so far.",
+    appearance: "draft",
+  });
+  const noteFullPath = join(wiki, noteRelativePath);
+  const written = readFileSync(noteFullPath, "utf8");
+  writeFileSync(
+    noteFullPath,
+    written.replace(
+      "> [!example] 2027-03 March",
+      "> [!example]- 2027-03 March",
+    ),
+  );
+  const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+  if (familyRun.kind !== "envelope") return [];
+  return readFamilyCheckFindings(familyRun.envelope.result.data);
+}
+
+describe("spec Z check 2 (block markers check 9): callout rendering, fixture route, family check, note check and four-callout fixture note", () => {
+  test("fixture route writes command, approved and draft callouts between block markers; the seal is of the sealed text; hand-kept text stays owner text; family check and note check report zero findings", async () => {
     const stateHome = newStateHome();
     const noteRelativePath = "wiki/people/ada-example.md";
     const wiki = ingestionWiki({
@@ -56,8 +138,12 @@ describe("spec Z check 2: callout rendering, fixture route, family check, note c
     });
 
     const afterCommandText = readFileSync(noteFullPath, "utf8");
+    expect(afterCommandText).toContain(`${startMarker("Standing facts")}\n`);
     expect(afterCommandText).toMatch(
-      /> \[!info\] Standing facts · written \d{1,2} [A-Z][a-z]{2} \d{4}\n>\n> - Lives in Brampton Bay\n> - Prefers oat flat white/,
+      /> \[!info\] Standing facts · written \d{1,2} [A-Z][a-z]{2} \d{4}\n>\n> - Lives in Brampton Bay\n> - Prefers oat flat white\n/,
+    );
+    expect(afterCommandText).toContain(
+      `> - Prefers oat flat white\n${endMarker("Standing facts")}\n`,
     );
     expect(afterCommandText).not.toContain("don't edit");
     expect(afterCommandText).not.toContain("%%");
@@ -71,7 +157,12 @@ describe("spec Z check 2: callout rendering, fixture route, family check, note c
       const entry = stored.value.blockEntries.find(
         (item) => item.blockKey === "Standing facts",
       );
-      expect(entry?.seal).toBe(independentSha256Seal(commandPlain));
+      expect(entry?.seal).toBe(
+        independentSha256Seal(
+          sealedTextBetweenMarkers(afterCommandText, "Standing facts"),
+        ),
+      );
+      expect(entry?.seal).not.toBe(independentSha256Seal(commandPlain));
     }
 
     const approvedPlain =
@@ -94,10 +185,10 @@ describe("spec Z check 2: callout rendering, fixture route, family check, note c
 
     const afterAllText = readFileSync(noteFullPath, "utf8");
     expect(afterAllText).toContain(
-      "> [!success]- 2027-02 February · Winter walk\n>\n> Walked along the river.\n\n^c-2027-02",
+      `${startMarker("2027-02 February")}\n> [!success]- 2027-02 February · Winter walk\n>\n> Walked along the river.\n\n^c-2027-02\n${endMarker("2027-02 February")}`,
     );
     expect(afterAllText).toContain(
-      "> [!example] 2027-03 March · draft, closes 1 Apr\n>\n> Draft notes so far.\n\n^c-2027-03",
+      `${startMarker("2027-03 March")}\n> [!example] 2027-03 March · draft, closes 1 Apr\n>\n> Draft notes so far.\n\n^c-2027-03\n${endMarker("2027-03 March")}`,
     );
 
     const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
@@ -115,37 +206,24 @@ describe("spec Z check 2: callout rendering, fixture route, family check, note c
       findingCount: 0,
       findings: [],
     });
+  });
 
-    const foldedDraftText = afterAllText.replace(
-      "> [!example] 2027-03 March",
-      "> [!example]- 2027-03 March",
-    );
-    expect(foldedDraftText).not.toBe(afterAllText);
-    writeFileSync(noteFullPath, foldedDraftText, "utf8");
+  test("a folded draft callout is a hand edit: family check reports seal-broken for it", async () => {
+    const findings = await foldedDraftFindings(obsidianNoteSurface);
+    expect(
+      findings.map(
+        (finding) => `${finding.kind}:${finding.detail.split('"')[1] ?? ""}`,
+      ),
+    ).toEqual(["seal-broken:### 2027-03 March · draft, closes 1 Apr"]);
+  });
 
-    const surface = obsidianNoteSurface({
-      wikiRoot: wiki,
-      families: ["person"],
-    });
-    const foldedRead = await surface.read(
-      "person_ada_example",
-      "Fixture blocks",
+  test("spec Z check 2 negative control: a seal that ignores the fold sign reads a folded draft with no finding and fails the check", async () => {
+    const findings = await foldedDraftFindings(
+      foldSignIgnoredOnRead(obsidianNoteSurface),
     );
-    expect(foldedRead.kind).toBe("read");
-    if (foldedRead.kind === "read") {
-      expect(foldedRead.note.findings).toEqual([]);
-      const draftBlock = foldedRead.note.blocks.find(
-        (block) => block.key === "2027-03 March",
-      );
-      expect(draftBlock?.plain).toBe(draftPlain);
-      expect(draftBlock?.appearance).toEqual({
-        kind: "callout",
-        callout: "example",
-        titleNote: null,
-        folded: true,
-        hasClosingLine: false,
-      });
-    }
+    expect(findings.some((finding) => finding.kind === "seal-broken")).toBe(
+      false,
+    );
   });
 
   test("30 November four-callout fixture note passes note check with zero findings and reads back cleanly", async () => {
@@ -181,7 +259,7 @@ describe("spec Z check 2: callout rendering, fixture route, family check, note c
   });
 });
 
-describe("spec Z check 9: chapter, draft, volume, generated and command titles round-trip byte for byte", () => {
+describe("spec Z check 9 (block markers check 9): chapter, draft, volume, generated and command titles round-trip byte for byte", () => {
   test("every listed title round-trips byte for byte with its key, block ID line, blank line separation, and plain form without block ID or empty quote line", async () => {
     const noteRelativePath = "wiki/people/ada-example.md";
     const wiki = ingestionWiki({
@@ -283,7 +361,7 @@ describe("spec Z check 9: chapter, draft, volume, generated and command titles r
 
     const rawNote = readFileSync(noteFullPath, "utf8");
     expect(rawNote).toContain(
-      "> [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am\n>\n> - **Next:** Coffee on Sunday ([2027-03](#^c-2027-03)).\n\n> [!info] Standing facts · written 30 Nov 2026\n>\n> - Prefers oat flat white.",
+      `${startMarker("The story so far")}\n> [!info] The story so far · rebuilt nightly, last 30 Nov 2:15 am\n>\n> - **Next:** Coffee on Sunday ([2027-03](#^c-2027-03)).\n${endMarker("The story so far")}\n\n${startMarker("Standing facts")}\n> [!info] Standing facts · written 30 Nov 2026\n>\n> - Prefers oat flat white.\n${endMarker("Standing facts")}`,
     );
     for (const item of cases) {
       if (item.expectedBlockId !== null) {

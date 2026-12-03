@@ -1,0 +1,5 @@
+---
+"agent-wiki-core": patch
+---
+
+The Obsidian note surface now writes every sealed block between two block markers, `<!-- BEGIN:agent-wiki-core-block KEY -->` and `<!-- END:agent-wiki-core-block KEY -->`, which Obsidian hides in reading view. A write changes only the lines between a block's own markers, or adds a new marked block before the next block of the edit that the note already holds, so it never moves a block or splits a paragraph; a missing section heading is added before the next heading the family lists. Callouts and `###` text outside markers are now the owner's text. A broken marker refuses writes to that one key with a repair line, and an open code fence where a block would go refuses the write. The seal is the SHA-256 of the block's sealed text (on Obsidian the lines between its markers, so a folded callout is a hand edit), `ObservedBlock` gains `sealedText`, `PreparedFacts` gains `targetSealedTexts`, and `PrepareInput` gains an optional `missingSection`. Title notes show the local time of the machine that runs the command. Notes written before markers are not migrated.

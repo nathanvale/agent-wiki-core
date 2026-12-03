@@ -12,6 +12,7 @@ import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import { readFileBytesOptional } from "../src/note-surface/obsidian-file.ts";
 import { parseSectionMarkdownBlocks } from "../src/note-surface/rules.ts";
 import { markdownSectionSpans } from "../src/shared/rules.ts";
+import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import {
   noteWithRawBody,
@@ -19,6 +20,13 @@ import {
 } from "./support/obsidian-note-surface.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
+
+function marked(
+  key: string,
+  ...interior: readonly string[]
+): readonly string[] {
+  return [startMarker(key), ...interior, endMarker(key)];
+}
 
 describe("P1: CommonMark fence closing preserves longer fences across parsing and edits", () => {
   test("parseSectionMarkdownBlocks keeps a four-backtick fence open past inner three-backtick lines and headings", () => {
@@ -76,7 +84,7 @@ describe("P1: CommonMark fence closing preserves longer fences across parsing an
     ]);
   });
 
-  test("Obsidian put next to a hand-kept block with a four-backtick fence keeps every byte of the hand-kept block", async () => {
+  test("Obsidian put next to owner text with a four-backtick fence keeps every byte of the owner text", async () => {
     const handKeptBlock = [
       "### Hand-kept note",
       "",
@@ -102,9 +110,7 @@ describe("P1: CommonMark fence closing preserves longer fences across parsing an
     expect(base.kind).toBe("read");
     if (base.kind !== "read") return;
 
-    expect(base.note.blocks.map((block) => block.key)).toEqual([
-      "Hand-kept note",
-    ]);
+    expect(base.note.blocks).toEqual([]);
 
     const { published } = await publishEdit(
       surface,
@@ -129,9 +135,12 @@ describe("P1: CommonMark fence closing preserves longer fences across parsing an
       "",
       handKeptBlock,
       "",
-      "> [!info] Standing facts · written 1 Dec 2026",
-      ">",
-      "> - Prefers tea.",
+      ...marked(
+        "Standing facts",
+        "> [!info] Standing facts · written 1 Dec 2026",
+        ">",
+        "> - Prefers tea.",
+      ),
     ].join("\n");
     expect(readFileSync(noteFullPath, "utf8")).toBe(
       noteWithRawBody(expectedBody),
@@ -144,9 +153,12 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
     const initialBody = [
       "## Fixture blocks",
       "",
-      "> [!info] Standing facts · written 30 Nov 2026",
-      ">",
-      "> - First fact.",
+      ...marked(
+        "Standing facts",
+        "> [!info] Standing facts · written 30 Nov 2026",
+        ">",
+        "> - First fact.",
+      ),
       "",
       "^my-anchor",
     ].join("\n");
@@ -184,15 +196,21 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
     const expectedBody = [
       "## Fixture blocks",
       "",
-      "> [!info] Standing facts · written 30 Nov 2026",
-      ">",
-      "> - First fact.",
+      ...marked(
+        "Standing facts",
+        "> [!info] Standing facts · written 30 Nov 2026",
+        ">",
+        "> - First fact.",
+      ),
       "",
       "^my-anchor",
       "",
-      "> [!info] Follow-ups · written 1 Dec 2026",
-      ">",
-      "> - Send book title.",
+      ...marked(
+        "Follow-ups",
+        "> [!info] Follow-ups · written 1 Dec 2026",
+        ">",
+        "> - Send book title.",
+      ),
     ].join("\n");
     expect(readFileSync(noteFullPath, "utf8")).toBe(
       noteWithRawBody(expectedBody),
@@ -203,9 +221,12 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
     const initialBody = [
       "## Fixture blocks",
       "",
-      "> [!info] Standing facts · written 30 Nov 2026",
-      ">",
-      "> - First fact.",
+      ...marked(
+        "Standing facts",
+        "> [!info] Standing facts · written 30 Nov 2026",
+        ">",
+        "> - First fact.",
+      ),
       "",
       "^my-anchor",
       "",
@@ -247,15 +268,21 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
     const expectedBody = [
       "## Fixture blocks",
       "",
-      "> [!info] Standing facts · written 30 Nov 2026",
-      ">",
-      "> - First fact.",
+      ...marked(
+        "Standing facts",
+        "> [!info] Standing facts · written 30 Nov 2026",
+        ">",
+        "> - First fact.",
+      ),
       "",
       "^my-anchor",
       "",
-      "> [!info] Follow-ups · written 1 Dec 2026",
-      ">",
-      "> - Send book title.",
+      ...marked(
+        "Follow-ups",
+        "> [!info] Follow-ups · written 1 Dec 2026",
+        ">",
+        "> - Send book title.",
+      ),
       "",
       "## My notes",
       "",
@@ -267,8 +294,8 @@ describe("P1: append after a kept block keeps a person's block ID line attached 
   });
 });
 
-describe("P1: prepare refuses non-empty headerFields until header writing ships", () => {
-  test("non-empty headerFields are refused with a repair naming the Obsidian surface", async () => {
+describe("spec Z check 10 (block markers check 8): an invalid header write leaves the file byte for byte unchanged", () => {
+  test("a summary that breaks the person first-word rule is refused as invalid-edit naming the field, and the note is unchanged", async () => {
     const initialNote = noteWithRawBody("## Fixture blocks");
     const wiki = ingestionWiki({
       notes: { [noteRelativePath]: initialNote },
@@ -293,9 +320,9 @@ describe("P1: prepare refuses non-empty headerFields until header writing ships"
     });
     expect(prepared.kind).toBe("refused");
     if (prepared.kind === "refused") {
-      expect(prepared.fault.kind).toBe("unsupported-content");
-      expect(prepared.fault.repair).toContain("Obsidian");
-      expect(prepared.fault.repair).toContain("header fields");
+      expect(prepared.fault.kind).toBe("invalid-edit");
+      expect(prepared.fault.repair).toContain('Header field "summary"');
+      expect(prepared.fault.repair).toContain("summary-first-word");
     }
     expect(readFileSync(noteFullPath, "utf8")).toBe(initialNote);
   });

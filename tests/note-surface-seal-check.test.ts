@@ -200,7 +200,7 @@ describe("spec X check 4: seal check findings", () => {
     expect(deletedFindings[0]?.kind).toBe("seal-missing");
   });
 
-  test("carried PR 172 fix: retitling a block by hand and writing the new title with the same adapter key leaves the new seal in force and gives no seal finding", async () => {
+  test("carried PR 172 fix, as amended by #183: a block retitled by hand is the owner's, so writing the new title is refused naming it and the retitled block reads as seal-broken", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const surface = surfaceForSinglePerson(true);
@@ -221,11 +221,11 @@ describe("spec X check 4: seal check findings", () => {
       key: "2027-04 April",
       plain: "### 2027-04 April\nOriginal May text.",
     });
-    const newAprilPlain = "### 2027-04 April\nUpdated April text.";
     await putFixtureBlock(cli, wiki, {
       key: "2027-04 April",
-      plain: newAprilPlain,
+      plain: "### 2027-04 April\nUpdated April text.",
       writtenOn: today,
+      refusedKey: "2027-04 April",
     });
 
     const sectionRead = await readSection(
@@ -236,14 +236,17 @@ describe("spec X check 4: seal check findings", () => {
     expect(sectionRead.kind).toBe("read");
     if (sectionRead.kind !== "read") return;
     expect(sectionRead.section.entries.get("2027-04 April")?.seal).toBe(
-      independentSha256Seal(newAprilPlain),
+      independentSha256Seal("### 2027-05 May\nOriginal May text."),
     );
 
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
-    expect(readFamilyCheckFindings(checkRun.envelope.result.data)).toEqual([]);
+    expect(
+      readFamilyCheckFindings(checkRun.envelope.result.data).map(
+        (finding) => finding.kind,
+      ),
+    ).toEqual(["seal-broken"]);
   });
 
   test("reports no seal findings on a wiki with no store file or no identity file", async () => {

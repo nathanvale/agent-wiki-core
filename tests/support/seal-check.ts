@@ -67,6 +67,7 @@ export async function putFixtureBlock(
     readonly fields?: string;
     readonly section?: string;
     readonly omit?: readonly string[];
+    readonly refusedKey?: string;
   },
 ): Promise<void> {
   const argv = [
@@ -96,5 +97,11 @@ export async function putFixtureBlock(
   const result = await cli.inProcess(argv);
   expect(result.kind).toBe("envelope");
   if (result.kind !== "envelope") return;
-  expect(result.exitCode).toBe(0);
+  if (options.refusedKey === undefined) {
+    expect(result.exitCode).toBe(0);
+    return;
+  }
+  expect(result.exitCode).not.toBe(0);
+  expect(result.envelope.message).toContain("invalid-edit");
+  expect(result.envelope.message).toContain(`"${options.refusedKey}"`);
 }

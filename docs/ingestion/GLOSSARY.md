@@ -184,10 +184,34 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 
 **Pending publication**:
 The item store's one row for an in-flight write to a record's section: its
-intent key, command identity, operation ID, base and target block lists and
-the adapter's step state. A later read or write settles it against the note
-surface before moving on.
+intent key, command identity, operation ID, base and target block lists, the
+header values the write sets, and the adapter's step state. A later read or
+write settles it against the note surface before moving on.
 _Avoid_: inflight write, write journal, lock row, pending edit
+
+**Saved name**:
+The name of the temporary file a whole-file write saves through
+`run.checkpoint` after writing that file and before renaming it over the note.
+It is the one fact a stopped write is settled from.
+_Avoid_: step state (a recoverable-steps surface's word), marker file, lock
+file
+
+**Settle**:
+To decide a pending publication on an `atomic-file` surface from its saved
+name alone, never from the note's content: no saved name, or its file still
+present, means the write never started; a saved name whose file is gone means
+it landed, and its target block entries are in force. A landed row's header
+values are compared with the note once: a field the owner changed is left out
+of the write that settles the row, so the owner's value is kept, and that write
+warns naming the field. A read shows the settled
+view and writes nothing; the next write deletes the row first, then removes
+only that row's file.
+_Avoid_: classify, recover, reconcile, resume
+
+**Landed**:
+Said of a stopped write that settles as having reached the note. A note
+surface answers it with `landed(savedName)`.
+_Avoid_: applied, committed, completed
 
 **Command-owned section**:
 A section heading a consumer's own routes write through `publishSection`,
@@ -195,6 +219,21 @@ listed in `commandOwnedSections`. The `surface` check reads command-owned
 sections and reports surface findings only in them; in any other section an
 ordinary callout is never a finding.
 _Avoid_: managed section, system section, owned heading
+
+**Marked block**:
+The lines between a matching pair of block markers in a note the owner also
+edits. On Obsidian every sealed block is a marked block; a marked block whose
+key has no block entry is hand-kept. See also Sealed block.
+_Avoid_: agent block, managed block, code block, generated block, region
+
+**Block marker**:
+One of the two HTML comment lines the Obsidian note surface writes around a
+marked block: `<!-- BEGIN:agent-wiki-core-block KEY -->` before it and
+`<!-- END:agent-wiki-core-block KEY -->` after it, each holding the block key
+the heading shows. The bytes between a block's markers are the command's;
+every other byte is the owner's. Obsidian hides the lines in reading view, and
+no rule reads one.
+_Avoid_: anchor, fence, sentinel, delimiter, tag
 
 **Block entry state**:
 Whether a block entry's block is still in the note (`in-note`) or has left

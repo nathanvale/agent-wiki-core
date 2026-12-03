@@ -177,6 +177,7 @@ export const defaultMemorySurfaceProfile: SurfaceProfile = Object.freeze({
   folding: "default",
   highestLevel: "high",
   history: "store-only",
+  limits: Object.freeze([]),
 });
 
 export function toObservedAppearance(

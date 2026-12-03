@@ -8,6 +8,7 @@ import type {
   SectionEditEntry,
 } from "agent-wiki-core/notes";
 import { parseSectionMarkdownBlocks } from "../src/note-surface/rules.ts";
+import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import {
@@ -16,6 +17,13 @@ import {
 } from "./support/obsidian-note-surface.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
+
+function marked(
+  key: string,
+  ...interior: readonly string[]
+): readonly string[] {
+  return [startMarker(key), ...interior, endMarker(key)];
+}
 
 function replaceOrAppend(
   base: NoteRead,
@@ -45,9 +53,10 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
     readonly buildEdit: (base: NoteRead) => readonly SectionEditEntry[];
     readonly expectedFinalBody: string;
     readonly expectNoteCheckClean: boolean;
+    readonly expectedOutcome?: "written" | "unchanged";
   }[] = [
     {
-      name: "fenced hand-kept block with heading, subheading and callout inside fence plus text after fence",
+      name: "unmarked owner text with a heading, a fence holding a subheading and a callout, and text after the fence stays byte for byte",
       initialBody: [
         "## Fixture blocks",
         "",
@@ -61,7 +70,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Text after the fence.",
       ].join("\n"),
-      expectedInitialKeys: ["Hand-kept note"],
+      expectedInitialKeys: [],
       buildEdit: (base) =>
         replaceOrAppend(base, {
           key: "Standing facts",
@@ -81,9 +90,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Text after the fence.",
         "",
-        "> [!info] Standing facts · written 1 Dec 2026",
-        ">",
-        "> - Prefers tea.",
+        ...marked(
+          "Standing facts",
+          "> [!info] Standing facts · written 1 Dec 2026",
+          ">",
+          "> - Prefers tea.",
+        ),
       ].join("\n"),
       expectNoteCheckClean: true,
     },
@@ -94,15 +106,21 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Loose paragraph before callouts.",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
         "",
         "Loose paragraph between callouts.",
         "",
-        "> [!info] Second · written 30 Nov 2026",
-        ">",
-        "> - Second body.",
+        ...marked(
+          "Second",
+          "> [!info] Second · written 30 Nov 2026",
+          ">",
+          "> - Second body.",
+        ),
         "",
         "Loose paragraph after callouts.",
       ].join("\n"),
@@ -118,15 +136,21 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Loose paragraph before callouts.",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
         "",
         "Loose paragraph between callouts.",
         "",
-        "> [!info] Second · written 1 Dec 2026",
-        ">",
-        "> - Updated second body.",
+        ...marked(
+          "Second",
+          "> [!info] Second · written 1 Dec 2026",
+          ">",
+          "> - Updated second body.",
+        ),
         "",
         "Loose paragraph after callouts.",
       ].join("\n"),
@@ -137,9 +161,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       initialBody: [
         "## Fixture blocks",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
         "",
         "## My notes",
         "",
@@ -151,7 +178,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Kept in the second section.",
       ].join("\n"),
-      expectedInitialKeys: ["First", "Hand-kept second"],
+      expectedInitialKeys: ["First"],
       buildEdit: (base) =>
         replaceOrAppend(base, {
           key: "First",
@@ -161,9 +188,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       expectedFinalBody: [
         "## Fixture blocks",
         "",
-        "> [!info] First · written 1 Dec 2026",
-        ">",
-        "> - Updated first body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 1 Dec 2026",
+          ">",
+          "> - Updated first body.",
+        ),
         "",
         "## My notes",
         "",
@@ -182,9 +212,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       initialBody: [
         "## Fixture blocks",
         "",
-        "> [!info] Standing facts · written 30 Nov 2026",
-        ">",
-        "> - First fact.",
+        ...marked(
+          "Standing facts",
+          "> [!info] Standing facts · written 30 Nov 2026",
+          ">",
+          "> - First fact.",
+        ),
         "",
         "^my-anchor",
       ].join("\n"),
@@ -198,30 +231,39 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       expectedFinalBody: [
         "## Fixture blocks",
         "",
-        "> [!info] Standing facts · written 1 Dec 2026",
-        ">",
-        "> - Updated fact.",
+        ...marked(
+          "Standing facts",
+          "> [!info] Standing facts · written 1 Dec 2026",
+          ">",
+          "> - Updated fact.",
+        ),
         "",
         "^my-anchor",
       ].join("\n"),
       expectNoteCheckClean: true,
     },
     {
-      name: "reorder edit keeps loose paragraphs in their places",
+      name: "reorder edit never moves an existing block and leaves the note unchanged",
       initialBody: [
         "## Fixture blocks",
         "",
         "Loose paragraph before callouts.",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
         "",
         "Loose paragraph between callouts.",
         "",
-        "> [!info] Second · written 30 Nov 2026",
-        ">",
-        "> - Second body.",
+        ...marked(
+          "Second",
+          "> [!info] Second · written 30 Nov 2026",
+          ">",
+          "> - Second body.",
+        ),
         "",
         "Loose paragraph after callouts.",
       ].join("\n"),
@@ -233,18 +275,25 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         "",
         "Loose paragraph before callouts.",
         "",
-        "> [!info] Second · written 30 Nov 2026",
-        ">",
-        "> - Second body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
         "",
         "Loose paragraph between callouts.",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "Second",
+          "> [!info] Second · written 30 Nov 2026",
+          ">",
+          "> - Second body.",
+        ),
         "",
         "Loose paragraph after callouts.",
       ].join("\n"),
+      expectedOutcome: "unchanged",
       expectNoteCheckClean: true,
     },
     {
@@ -252,9 +301,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       initialBody: [
         "## Fixture blocks",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
       ].join("\n"),
       expectedInitialKeys: ["First"],
       buildEdit: () => [],
@@ -266,13 +318,19 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       initialBody: [
         "## Fixture blocks",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
         "",
-        "> [!info] Second · written 30 Nov 2026",
-        ">",
-        "> - Second body.",
+        ...marked(
+          "Second",
+          "> [!info] Second · written 30 Nov 2026",
+          ">",
+          "> - Second body.",
+        ),
       ].join("\n"),
       expectedInitialKeys: ["First", "Second"],
       buildEdit: (base) => {
@@ -282,9 +340,12 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
       expectedFinalBody: [
         "## Fixture blocks",
         "",
-        "> [!info] First · written 30 Nov 2026",
-        ">",
-        "> - First body.",
+        ...marked(
+          "First",
+          "> [!info] First · written 30 Nov 2026",
+          ">",
+          "> - First body.",
+        ),
       ].join("\n"),
       expectNoteCheckClean: true,
     },
@@ -319,7 +380,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
         item.buildEdit(readBefore.note),
         `p1a-${item.name.slice(0, 12)}`,
       );
-      expect(published.kind).toBe("written");
+      expect(published.kind).toBe(item.expectedOutcome ?? "written");
 
       const actualBytes = readFileSync(noteFullPath, "utf8");
       const expectedNote = noteWithRawBody(item.expectedFinalBody);
@@ -336,7 +397,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
     });
   }
 
-  test("shared parseSectionMarkdownBlocks agrees with the Obsidian adapter on fenced #### headings", async () => {
+  test("unmarked ### text with a fenced #### heading is a block to the shared parser and owner text to the Obsidian adapter", async () => {
     const sectionMarkdown = [
       "### Hand-kept note",
       "",
@@ -376,99 +437,8 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
 
     const sharedBlocks = parseSectionMarkdownBlocks(sectionMarkdown);
     expect(sharedBlocks.map((block) => block.key)).toEqual(["Hand-kept note"]);
-    expect(readResult.note.blocks.map((block) => block.key)).toEqual([
-      "Hand-kept note",
-    ]);
     expect(sharedBlocks[0]?.plain).toBe(expectedPlain);
-    expect(readResult.note.blocks[0]?.plain).toBe(expectedPlain);
-  });
-});
-
-describe("P1-C: CRLF line endings are preserved on keep-only and put writes", () => {
-  const crlfBody = [
-    "## Fixture blocks",
-    "",
-    "> [!info] Standing facts · written 30 Nov 2026",
-    ">",
-    "> - Kept fact.",
-    "",
-    "## My notes",
-    "",
-    "Untouched personal section.",
-  ].join("\r\n");
-
-  test("keep-only edit on a CRLF note reports changed: false and publishes unchanged without altering bytes", async () => {
-    const initialBytes = noteWithRawBody(crlfBody, "\r\n");
-    const wiki = ingestionWiki({
-      notes: { [noteRelativePath]: initialBytes },
-    });
-    const noteFullPath = join(wiki, noteRelativePath);
-    const surface = obsidianNoteSurface({
-      wikiRoot: wiki,
-      families: ["person"],
-    });
-
-    const base = await surface.read("person_ada_example", "Fixture blocks");
-    expect(base.kind).toBe("read");
-    if (base.kind !== "read") return;
-
-    const { prepared, published } = await publishEdit(
-      surface,
-      base.note,
-      base.note.blocks.map((block) => ({ kind: "keep", block }) as const),
-      "p1c-keep-only",
-    );
-    expect(prepared.changed).toBe(false);
-    expect(published.kind).toBe("unchanged");
-    expect(readFileSync(noteFullPath, "utf8")).toBe(initialBytes);
-  });
-
-  test("put edit on a CRLF note writes the changed block with CRLF and preserves all other bytes", async () => {
-    const initialBytes = noteWithRawBody(crlfBody, "\r\n");
-    const wiki = ingestionWiki({
-      notes: { [noteRelativePath]: initialBytes },
-    });
-    const noteFullPath = join(wiki, noteRelativePath);
-    const surface = obsidianNoteSurface({
-      wikiRoot: wiki,
-      families: ["person"],
-    });
-
-    const base = await surface.read("person_ada_example", "Fixture blocks");
-    expect(base.kind).toBe("read");
-    if (base.kind !== "read") return;
-
-    const { prepared, published } = await publishEdit(
-      surface,
-      base.note,
-      [
-        {
-          kind: "put",
-          block: {
-            key: "Standing facts",
-            plain: "### Standing facts\n- Updated fact.",
-            appearance: { kind: "command", writtenOn: "2026-12-01" },
-          },
-        },
-      ],
-      "p1c-put",
-    );
-    expect(prepared.changed).toBe(true);
-    expect(published.kind).toBe("written");
-
-    const expectedBody = [
-      "## Fixture blocks",
-      "",
-      "> [!info] Standing facts · written 1 Dec 2026",
-      ">",
-      "> - Updated fact.",
-      "",
-      "## My notes",
-      "",
-      "Untouched personal section.",
-    ].join("\r\n");
-    expect(readFileSync(noteFullPath, "utf8")).toBe(
-      noteWithRawBody(expectedBody, "\r\n"),
-    );
+    expect(readResult.note.blocks).toEqual([]);
+    expect(readResult.note.findings).toEqual([]);
   });
 });

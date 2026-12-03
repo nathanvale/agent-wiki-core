@@ -1,8 +1,11 @@
+import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
+import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
   NoteRead,
   PreflightOutcome,
+  PrepareInput,
   PreparedPublication,
   RecordId,
   SectionEditEntry,
@@ -10,6 +13,7 @@ import type {
   SurfaceFault,
   SurfaceRevision,
 } from "../note-surface/rules.ts";
+import { readArchetypeExtras, readFamilyTable } from "./family-table.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 
 export function surfaceRefusalMessage(fault: SurfaceFault): string {
@@ -167,4 +171,66 @@ export function preflightPreparedPlan<Plan extends PreparedPlanTarget>(
     });
   }
   return Promise.resolve({ kind: "ok" });
+}
+
+export type SurfaceHeaderPlan =
+  | { readonly ok: true; readonly headerFields: Record<string, unknown> }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+export function planSurfaceHeaderWrites(
+  wikiRoot: string | undefined,
+  input: PrepareInput,
+  options: {
+    readonly familyName?: string;
+    readonly unsupportedKeys?: ReadonlySet<string>;
+  } = {},
+): SurfaceHeaderPlan {
+  if (input.headerFields.length === 0) {
+    return {
+      ok: true,
+      headerFields: cloneHeaderFields(input.base.context.headerFields),
+    };
+  }
+  const loadedTable = wikiRoot === undefined ? null : readFamilyTable(wikiRoot);
+  if (loadedTable !== null && !loadedTable.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `Fix ${loadedTable.path}: ${loadedTable.detail}`,
+      },
+    };
+  }
+  const loadedExtras =
+    wikiRoot === undefined ? null : readArchetypeExtras(wikiRoot);
+  if (loadedExtras !== null && !loadedExtras.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `Fix ${loadedExtras.path}: ${loadedExtras.detail}`,
+      },
+    };
+  }
+  const headerPlan = planHeaderFieldWrites({
+    notePath: input.base.location.label,
+    ...(options.familyName === undefined
+      ? {}
+      : { familyName: options.familyName }),
+    baseHeaderFields: input.base.context.headerFields,
+    writes: input.headerFields,
+    commandIdentity: input.commandIdentity,
+    table: loadedTable === null ? null : loadedTable.table,
+    archetypeExtras: loadedExtras === null ? null : loadedExtras.table,
+    ...(options.unsupportedKeys === undefined
+      ? {}
+      : { unsupportedKeys: options.unsupportedKeys }),
+  });
+  if (!headerPlan.ok) {
+    return {
+      ok: false,
+      fault: { kind: "invalid-edit", repair: headerPlan.refusal.repair },
+    };
+  }
+  return { ok: true, headerFields: headerPlan.headerFields };
 }

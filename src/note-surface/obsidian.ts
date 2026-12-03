@@ -1,27 +1,31 @@
 import { parseNote } from "../shared/markdown-sections.ts";
 import {
   asyncIterableFrom,
+  planSurfaceHeaderWrites,
   preflightPreparedPlan,
   readErrorSurfaceFault,
 } from "../shared/note-surface.ts";
+import type { SurfaceHeaderPlan } from "../shared/note-surface.ts";
 import {
+  removeSavedFile,
   obsidianWriteFaultPoints,
   readFileBytesOptional,
-  removeLeftoverTempFile,
+  savedFileLanded,
   writeNoteFileAtomic,
 } from "./obsidian-file.ts";
 import type {
   ObsidianSurfaceHooks,
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
+import { headerParseRefusal, writeHeaderFieldText } from "./obsidian-header.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   buildObsidianNoteRead,
   listFiledRecordEntries,
   loadFiledRecords,
   resolveFiledRecordTarget,
-  validateAndPlanEdit,
 } from "./obsidian-records.ts";
+import { validateAndPlanEdit } from "./obsidian-edit-plan.ts";
 import type {
   FiledWikiRecords,
   ObsidianHandleBinding,
@@ -59,6 +63,10 @@ const obsidianSurfaceProfile: SurfaceProfile = Object.freeze({
   folding: "default",
   highestLevel: "high",
   history: "git",
+  limits: Object.freeze([
+    "A save in the instant between the second compare and the rename is lost: there is no await between them, and file locking is out of scope.",
+    "A temporary file deleted by hand after a crash reads as landed.",
+  ]),
 });
 
 type PreparedPlan = {
@@ -116,6 +124,20 @@ export function createObsidianNoteSurface(
       };
     }
     return { ok: true };
+  }
+
+  function planHeaderFor(
+    input: PrepareInput,
+    fileBytes: Buffer,
+  ): SurfaceHeaderPlan {
+    const unparsed =
+      input.headerFields.length > 0
+        ? headerParseRefusal(fileBytes.toString("utf8"))
+        : null;
+    if (unparsed !== null) {
+      return { ok: false, fault: { kind: "invalid-edit", repair: unparsed } };
+    }
+    return planSurfaceHeaderWrites(mount.wikiRoot, input);
   }
 
   function readVerifiedNoteFile(
@@ -313,21 +335,9 @@ export function createObsidianNoteSurface(
           },
         };
       }
-      if (input.headerFields.length > 0) {
-        return {
-          kind: "refused",
-          fault: {
-            kind: "unsupported-content",
-            repair:
-              "Omit headerFields: the Obsidian surface does not write header fields yet.",
-          },
-        };
-      }
-      const planned = validateAndPlanEdit(
-        input,
-        revisionInfo.existingBlocks,
-        handleMap,
-      );
+      const headerPlan = planHeaderFor(input, revisionInfo.fileBytes);
+      if (!headerPlan.ok) return { kind: "refused", fault: headerPlan.fault };
+      const planned = validateAndPlanEdit(input, revisionInfo, handleMap);
       if (!planned.ok) {
         return { kind: "refused", fault: planned.fault };
       }
@@ -335,15 +345,36 @@ export function createObsidianNoteSurface(
         revisionInfo.layout,
         input.base.section,
         revisionInfo.existingBlocks,
-        planned.planned,
+        planned.edit.planned,
+        input.missingSection?.heading === input.base.section
+          ? input.missingSection.nextHeading
+          : null,
       );
-      const nextBytes = Buffer.from(nextText, "utf8");
+      if (!nextText.ok) {
+        return {
+          kind: "refused",
+          fault: { kind: "invalid-edit", repair: nextText.repair },
+        };
+      }
+      const headerText = writeHeaderFieldText(
+        nextText.text,
+        input.headerFields,
+        headerPlan.headerFields,
+      );
+      if (!headerText.ok) {
+        return {
+          kind: "refused",
+          fault: { kind: "invalid-edit", repair: headerText.repair },
+        };
+      }
+      const nextBytes = Buffer.from(headerText.text, "utf8");
       const changed = !nextBytes.equals(revisionInfo.fileBytes);
       const prepared = preparedPublication({
         recordId: input.base.recordId,
         section: input.base.section,
         intentKey: input.intentKey,
         changed,
+        targetSealedTexts: planned.edit.targetSealedTexts,
       });
       preparedMap.set(prepared, {
         recordId: input.base.recordId,
@@ -413,10 +444,6 @@ export function createObsidianNoteSurface(
         return { kind: "unconfirmed", repair: targetCheck.fault.repair };
       }
       if (!plan.changed) {
-        const cleaned = removeLeftoverTempFile(plan.filePath);
-        if (cleaned.kind === "unconfirmed") {
-          return cleaned;
-        }
         const reread = readNoteFromDisk(plan.recordId, plan.section);
         if (reread.kind === "refused") {
           return { kind: "unconfirmed", repair: reread.fault.repair };
@@ -429,6 +456,7 @@ export function createObsidianNoteSurface(
         plan.relativePath,
         plan.baseBytes,
         plan.nextBytes,
+        { operationId: run.operationId, checkpoint: run.checkpoint },
         hooks,
       );
       if (writeOutcome.kind === "unconfirmed") {
@@ -440,6 +468,15 @@ export function createObsidianNoteSurface(
         return { kind: "unconfirmed", repair: afterOutcome.fault.repair };
       }
       return { kind: "written", after: afterOutcome.note };
+    },
+
+    landed(savedName: string): Promise<boolean> {
+      return Promise.resolve(savedFileLanded(mount.wikiRoot, savedName));
+    },
+
+    removeSavedFile(savedName: string): Promise<void> {
+      removeSavedFile(mount.wikiRoot, savedName);
+      return Promise.resolve();
     },
   };
 }

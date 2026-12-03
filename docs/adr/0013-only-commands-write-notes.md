@@ -6,6 +6,8 @@ status: accepted
 
 Recorded from [spec O](https://github.com/nathanvale/agent-wiki-core/issues/116) of the ingestion and relationship series.
 
+Amended by [ADR 0018](0018-obsidian-marks-sealed-blocks-with-block-markers.md): the seal covers the block's text as its note surface holds it, and keeps the `v1` prefix.
+
 No agent or model edits a note, wherever it lives. In a wiki built on the wiki
 core, a machine creates or changes a note only by running a mounted route,
 which applies the family's template and rules and writes through the note

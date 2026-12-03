@@ -25,6 +25,7 @@ type PathStep =
       readonly appearance: Appearance;
       readonly fields: string;
       readonly omit?: readonly string[];
+      readonly refusedKey?: string;
     }
   | {
       readonly kind: "retitle";
@@ -70,6 +71,9 @@ const putStep = (
   ...(omit === undefined ? {} : { omit }),
 });
 
+const refusedPutStep = (refusedKey: string, step: PathStep): PathStep =>
+  step.kind === "put" ? { ...step, refusedKey } : step;
+
 const retitleStep = (
   fromKey: string,
   toKey: string,
@@ -78,12 +82,15 @@ const retitleStep = (
 
 function path1Scenario(appearance: Appearance): InvariantScenario {
   return {
-    label: `path 1 (${appearance}): retitle plus hand block then omit hand block keeps retitled entry`,
+    label: `path 1 (${appearance}): retitle plus hand block, then leaving out the hand block is refused and the retitled entry stays`,
     steps: [
       putStep(march, `### ${march}\nOriginal March.`, appearance, "counted=1"),
       retitleStep(march, april, `### ${april}\nOriginal March.`),
       { kind: "add-hand", key: march, plain: `### ${march}\nHand March.` },
-      putStep(may, `### ${may}\nNew May.`, "command", "counted=2", [march]),
+      refusedPutStep(
+        march,
+        putStep(may, `### ${may}\nNew May.`, "command", "counted=2", [march]),
+      ),
     ],
     finalFindingKinds: ["seal-broken"],
     finalLeftNoteKeys: [],
@@ -92,7 +99,7 @@ function path1Scenario(appearance: Appearance): InvariantScenario {
 
 function path2Scenario(appearance: Appearance): InvariantScenario {
   return {
-    label: `path 2 (${appearance}): swap headings, put April, delete March, omit April`,
+    label: `path 2 (${appearance}): swap headings by hand, then putting and leaving out the swapped April are refused`,
     steps: [
       putStep(march, `### ${march}\nOriginal March.`, appearance, "counted=1"),
       putStep(april, `### ${april}\nOriginal April.`, appearance, "counted=2"),
@@ -103,26 +110,35 @@ function path2Scenario(appearance: Appearance): InvariantScenario {
         firstNewPlain: `### ${april}\nOriginal March.`,
         secondNewPlain: `### ${march}\nOriginal April.`,
       },
-      putStep(april, `### ${april}\nUpdated April.`, appearance, "counted=3"),
+      refusedPutStep(
+        april,
+        putStep(april, `### ${april}\nUpdated April.`, appearance, "counted=3"),
+      ),
       { kind: "delete", key: march },
-      putStep(may, `### ${may}\nNew May.`, "command", "counted=4", [april]),
+      refusedPutStep(
+        april,
+        putStep(may, `### ${may}\nNew May.`, "command", "counted=4", [april]),
+      ),
     ],
-    finalFindingKinds: [],
-    finalLeftNoteKeys: appearance === "approved" ? [march, april] : [],
+    finalFindingKinds: ["seal-broken", "seal-missing"],
+    finalLeftNoteKeys: [],
   };
 }
 
 function path3Scenario(appearance: Appearance): InvariantScenario {
   return {
-    label: `path 3 (${appearance}): retitle April to duplicate key March then put March`,
+    label: `path 3 (${appearance}): retitle April to duplicate key March, then a put of March is refused`,
     steps: [
       putStep(march, `### ${march}\nOriginal March.`, "command", "counted=1"),
       putStep(april, `### ${april}\nOriginal April.`, appearance, "counted=2"),
       retitleStep(april, march, `### ${march}\nRetitled April.`),
-      putStep(march, `### ${march}\nUpdated March.`, "command", "counted=3"),
+      refusedPutStep(
+        march,
+        putStep(march, `### ${march}\nUpdated March.`, "command", "counted=3"),
+      ),
     ],
-    finalFindingKinds: [],
-    finalLeftNoteKeys: appearance === "approved" ? [april] : [],
+    finalFindingKinds: ["seal-broken", "duplicate-block"],
+    finalLeftNoteKeys: [],
   };
 }
 
@@ -139,7 +155,7 @@ function round1Scenario(
       ? putStep(april, `### ${april}\nUpdated April.`, "command", "counted=3")
       : putStep(may, `### ${may}\nNew May.`, "command", "counted=3", [april]);
   return {
-    label: `round 1 (${step3Appearance}, ${step4Action}): stale adapter key on v1 never displaces v2`,
+    label: `round 1 (${step3Appearance}, ${step4Action}): an approved block retitled by hand is kept; a put of its old key and a write to the retitled block are refused`,
     steps: [
       putStep(
         march,
@@ -148,16 +164,20 @@ function round1Scenario(
         "counted=1",
       ),
       retitleStep(march, april, `### ${april}\nRetitled by hand.`),
-      putStep(march, step3Plain, step3Appearance, "counted=2"),
-      step4,
+      refusedPutStep(
+        march,
+        putStep(march, step3Plain, step3Appearance, "counted=2"),
+      ),
+      refusedPutStep(april, step4),
     ],
-    finalFindingKinds: [],
+    finalFindingKinds: ["seal-broken"],
     finalLeftNoteKeys: [],
   };
 }
 
 const pr173Scenario: InvariantScenario = {
-  label: "PR 173: delete approved, recreate command, retitle and put new key",
+  label:
+    "PR 173: an approved block deleted by hand keeps its text and a put of its key is refused",
   steps: [
     putStep(
       march,
@@ -166,12 +186,18 @@ const pr173Scenario: InvariantScenario = {
       "counted=1",
     ),
     { kind: "delete", key: march },
-    putStep(march, `### ${march}\nRecreated command.`, "command", "counted=2"),
-    retitleStep(march, april, `### ${april}\nRecreated command.`),
-    putStep(april, `### ${april}\nUpdated April.`, "command", "counted=3"),
+    refusedPutStep(
+      march,
+      putStep(
+        march,
+        `### ${march}\nRecreated command.`,
+        "command",
+        "counted=2",
+      ),
+    ),
   ],
-  finalFindingKinds: [],
-  finalLeftNoteKeys: [march],
+  finalFindingKinds: ["seal-missing"],
+  finalLeftNoteKeys: [],
 };
 
 const scenarios: readonly InvariantScenario[] = [
@@ -257,7 +283,9 @@ async function applyStep(
       ...(step.appearance === "command" ? { writtenOn: today } : {}),
       fields: step.fields,
       ...(step.omit === undefined ? {} : { omit: step.omit }),
+      ...(step.refusedKey === undefined ? {} : { refusedKey: step.refusedKey }),
     });
+    if (step.refusedKey !== undefined) return;
     if (step.appearance === "approved") {
       seenApprovedTexts.add(step.plain);
     }

@@ -218,6 +218,12 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
       section: "Relationship",
       intentKey: "intent-01",
       changed: true,
+      targetSealedTexts: [
+        {
+          key: "2027-03 March",
+          sealedText: "### 2027-03 March\nMet for coffee.",
+        },
+      ],
     };
     const firstPrepared: PreparedPublication = preparedPublication(facts);
     const secondPrepared: PreparedPublication = preparedPublication(facts);
@@ -226,6 +232,12 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
     expect(firstPrepared.section).toBe("Relationship");
     expect(firstPrepared.intentKey).toBe("intent-01");
     expect(firstPrepared.changed).toBe(true);
+    expect(firstPrepared.targetSealedTexts).toEqual([
+      {
+        key: "2027-03 March",
+        sealedText: "### 2027-03 March\nMet for coffee.",
+      },
+    ]);
 
     const typeCheck: {
       recordId: RecordId;
@@ -276,12 +288,14 @@ describe("spec X check 1: note surface exports, issuers and glossary", () => {
         folding: "default",
         highestLevel: "high",
         history: "store-only",
+        limits: [],
       },
       context: { title: "Jordan", headerFields: {}, headings: [] },
       observedAppearance: { kind: "plain" },
       observedBlock: {
         key: "2027-03 March",
         plain: "### 2027-03 March\nMet for coffee.",
+        sealedText: "### 2027-03 March\nMet for coffee.",
         appearance: { kind: "plain" },
         handle: firstHandle,
         adapterKey: null,

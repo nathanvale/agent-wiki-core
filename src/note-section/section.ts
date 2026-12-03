@@ -1,26 +1,21 @@
-import {
-  checkpointPendingPublication,
-  commitBlockEntries,
-  readSectionStoreState,
-  recordPendingPublication,
-} from "../shared/item-store/blocks.ts";
-import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
+import { readSectionStoreState } from "../shared/item-store/blocks.ts";
+import type { StoredPendingPublication } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
-import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   matchLiveBlocksToEntries,
   resolveSectionCommit,
-  sealForPlainBlock,
 } from "../shared/section-seals.ts";
 import {
-  normalizePlainBlock,
-  titleNoteForAppearance,
-} from "../note-surface/rules.ts";
+  entriesAfterSettle,
+  changedLandedHeaderFields,
+  settleFor,
+} from "../shared/section-settle.ts";
+import type { SettleOutcome } from "../shared/section-settle.ts";
 import type {
   BlockKey,
   HeaderFieldWrite,
-  ObservedBlock,
-  PublishOutcome,
+  NoteRead,
+  PrepareInput,
   PublishSectionOutcome,
   ReadOptions,
   RecordId,
@@ -28,18 +23,22 @@ import type {
   SectionEditEntry,
   SectionHeading,
   SectionPublishRunInput,
+  SectionRead,
   SectionReadOutcome,
   SectionWrite,
   SurfaceFault,
 } from "../note-surface/rules.ts";
-import { resolveSectionStore, sectionContextOf } from "./access.ts";
-
-const maxSingleLineBytes = 65_536;
-
-function routeFromCommandIdentity(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
-}
+import { editPreconditionFault } from "./edit-precondition.ts";
+import {
+  maxSingleLineBytes,
+  preparedSealFor,
+  runSectionCommit,
+} from "./section-commit.ts";
+import {
+  familyTableOrFault,
+  resolveSectionStore,
+  sectionContextOf,
+} from "./access.ts";
 
 function compareCodeUnits(left: string, right: string): number {
   if (left < right) return -1;
@@ -139,21 +138,23 @@ export async function readSection(
       fault: { kind: "unavailable", repair: storeOutcome.message },
     };
   }
-  const storedEntries =
-    storeOutcome.kind === "ok" ? storeOutcome.value.entries : [];
+  const stored =
+    storeOutcome.kind === "ok"
+      ? storeOutcome.value
+      : { entries: [], pending: null };
+  const decision = await settleFor(access.surface, stored.pending);
   const matched = matchLiveBlocksToEntries(
     noteOutcome.note.blocks,
-    storedEntries,
+    entriesAfterSettle(stored.entries, decision),
   );
-  return {
-    kind: "read",
-    section: {
-      note: noteOutcome.note,
-      entries: matched.entriesByKey,
-      leftNote: matched.leftNote,
-      pending: null,
-    },
+  const sectionRead: SectionRead = {
+    note: noteOutcome.note,
+    entries: matched.entriesByKey,
+    leftNote: matched.leftNote,
+    pending: null,
   };
+  settledReads.set(sectionRead, decision);
+  return { kind: "read", section: sectionRead };
 }
 
 function validateProvenanceFields(
@@ -176,140 +177,91 @@ function validateProvenanceFields(
   return null;
 }
 
-function baseBlocksJsonFor(blocks: readonly ObservedBlock[]): string {
-  return JSON.stringify(
-    blocks.map((block) => ({
-      key: block.key,
-      seal: block.plain === null ? null : sealForPlainBlock(block.plain),
-      titleNote:
-        block.appearance.kind === "callout" ? block.appearance.titleNote : null,
-    })),
-  );
+type FamilyHeadings =
+  | { readonly ok: true; readonly headings: readonly string[] }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+function familyHeadingsFor(wikiRoot: string, note: NoteRead): FamilyHeadings {
+  const fields = note.context.headerFields;
+  const family = Object.hasOwn(fields, "family") ? fields["family"] : undefined;
+  if (typeof family !== "string") return { ok: true, headings: [] };
+  const loaded = familyTableOrFault(wikiRoot);
+  if (!loaded.ok) return loaded;
+  const entry = loaded.table.families.find((item) => item.family === family);
+  return {
+    ok: true,
+    headings: entry?.headings.map((heading) => heading.name) ?? [],
+  };
 }
 
-function provenanceFieldsFor(
-  fields: Readonly<Record<BlockKey, string>>,
-  key: BlockKey,
-): string {
-  return Object.hasOwn(fields, key) ? (fields[key] ?? "") : "";
-}
-
-function targetBlocksJsonFor(write: SectionWrite): string {
-  return JSON.stringify(
-    write.edit.map((entry) => {
-      if (entry.kind === "keep") {
-        return {
-          kind: "keep",
-          key: entry.block.key,
-          seal:
-            entry.block.plain === null
-              ? null
-              : sealForPlainBlock(entry.block.plain),
-          titleNote:
-            entry.block.appearance.kind === "callout"
-              ? entry.block.appearance.titleNote
-              : null,
-        };
-      }
-      const normalizedPlain = normalizePlainBlock(entry.block.plain);
-      return {
-        kind: "put",
-        key: entry.block.key,
-        seal: sealForPlainBlock(normalizedPlain),
-        titleNote: titleNoteForAppearance(entry.block.appearance),
-        fields: provenanceFieldsFor(write.fields, entry.block.key),
-        appearance: entry.block.appearance,
-        plainText:
-          entry.block.appearance.kind === "approved" ? normalizedPlain : null,
-      };
-    }),
-  );
-}
-
-function buildEntryWrites(
-  write: SectionWrite,
-  afterBlocks: readonly ObservedBlock[],
-): readonly BlockEntryWrite[] {
-  const adapterKeyByBlockKey = new Map<BlockKey, string | null>();
-  for (const block of afterBlocks) {
-    if (!adapterKeyByBlockKey.has(block.key)) {
-      adapterKeyByBlockKey.set(block.key, block.adapterKey);
+type MissingSectionPlacement =
+  | {
+      readonly ok: true;
+      readonly missingSection: PrepareInput["missingSection"] | null;
     }
-  }
-  const puts: BlockEntryWrite[] = [];
-  for (const entry of write.edit) {
-    if (entry.kind !== "put") continue;
-    const normalizedPlain = normalizePlainBlock(entry.block.plain);
-    puts.push({
-      blockKey: entry.block.key,
-      seal: sealForPlainBlock(normalizedPlain),
-      fields: provenanceFieldsFor(write.fields, entry.block.key),
-      adapterKey: adapterKeyByBlockKey.get(entry.block.key) ?? null,
-      plainText:
-        entry.block.appearance.kind === "approved" ? normalizedPlain : null,
-    });
-  }
-  return puts;
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+function missingSectionFor(
+  wikiRoot: string,
+  note: NoteRead,
+): MissingSectionPlacement {
+  const held = new Set(note.context.headings.map((heading) => heading.name));
+  if (held.has(note.section)) return { ok: true, missingSection: null };
+  const family = familyHeadingsFor(wikiRoot, note);
+  if (!family.ok) return family;
+  const position = family.headings.indexOf(note.section);
+  const nextHeading =
+    position === -1
+      ? null
+      : (family.headings.slice(position + 1).find((name) => held.has(name)) ??
+        null);
+  return {
+    ok: true,
+    missingSection: { heading: note.section, nextHeading },
+  };
 }
 
-async function runSectionCommit(
+const settledReads = new WeakMap<SectionRead, SettleOutcome | null>();
+
+type SettleSeen =
+  | { readonly ok: true; readonly decision: SettleOutcome | null }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+function settleSeenByRead(
   access: SectionAccess,
-  selection: ItemStoreSelection,
-  write: SectionWrite,
-  intentKey: string,
-  prepared: Parameters<SectionAccess["surface"]["publish"]>[0],
-  run: SectionPublishRunInput,
-): Promise<PublishOutcome> {
-  const recordId = write.base.note.recordId;
-  const section = write.base.note.section;
-  recordPendingPublication(selection, {
-    recordId,
-    section,
-    intentKey,
-    commandIdentity: write.commandIdentity,
-    operationId: run.operationId,
-    baseBlocksJson: baseBlocksJsonFor(write.base.note.blocks),
-    targetBlocksJson: targetBlocksJsonFor(write),
-    stepState: null,
-  });
-  const publishOutcome = await access.surface.publish(prepared, {
-    operationId: run.operationId,
-    commandIdentity: write.commandIdentity,
-    signal: run.signal ?? new AbortController().signal,
-    resume: null,
-    checkpoint: (stepState) => {
-      if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
-        return Promise.reject(
-          new Error(
-            `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}".`,
-          ),
-        );
-      }
-      checkpointPendingPublication(
-        selection,
-        recordId,
-        section,
-        run.operationId,
-        stepState,
-      );
-      return Promise.resolve();
-    },
-  });
-  if (publishOutcome.kind === "unconfirmed") {
-    return publishOutcome;
+  base: SectionRead,
+  pending: StoredPendingPublication | null,
+): SettleSeen {
+  if (pending === null || access.surface.profile.publication !== "atomic-file")
+    return { ok: true, decision: null };
+  const decision = settledReads.get(base);
+  if (decision?.row.operationId !== pending.operationId) {
+    return {
+      ok: false,
+      fault: {
+        kind: "conflict",
+        repair: `A stopped write to "${base.note.section}" is waiting to be settled; read the section again with readSection, which settles it, and prepare the edit from that read.`,
+      },
+    };
   }
-  commitBlockEntries(selection, {
-    recordId,
-    section,
-    operationId: run.operationId,
-    route: routeFromCommandIdentity(write.commandIdentity),
-    writtenAt: new Date().toISOString(),
-    puts: buildEntryWrites(write, publishOutcome.after.blocks),
-    resolveLeftNoteKeys: (storedEntries) =>
-      resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
-        .leftNoteEntryKeys,
-  });
-  return publishOutcome;
+  return { ok: true, decision };
+}
+
+function writeKeepingOwnerFields(
+  write: SectionWrite,
+  ownerChanged: readonly string[],
+): SectionWrite {
+  if (ownerChanged.length === 0) return write;
+  return {
+    ...write,
+    headerFields: write.headerFields.filter(
+      (field) => !ownerChanged.includes(field.name),
+    ),
+  };
+}
+
+function ownerEditWarning(notePath: string, name: string): string {
+  return `warning: ${notePath} "${name}" was edited by hand; your value is kept; the next ${name} run may replace it`;
 }
 
 export function publishSection(
@@ -348,18 +300,53 @@ export function publishSection(
       },
     };
   }
+  const stored = readSectionStoreState(
+    resolved.selection,
+    write.base.note.recordId,
+    write.base.note.section,
+  );
+  if (stored.kind === "refused") {
+    return {
+      kind: "refused",
+      fault: { kind: "unavailable", repair: stored.message },
+    };
+  }
+  const storedState =
+    stored.kind === "ok" ? stored.value : { entries: [], pending: null };
+  const settle = settleSeenByRead(access, write.base, storedState.pending);
+  if (!settle.ok) return { kind: "refused", fault: settle.fault };
+  const ownerChanged = changedLandedHeaderFields(
+    settle.decision,
+    write.base.note.context.headerFields,
+  );
+  const settledWrite = writeKeepingOwnerFields(write, ownerChanged);
+  const entries = entriesAfterSettle(storedState.entries, settle.decision);
+  const preconditionFault = editPreconditionFault(
+    write.base.note.blocks,
+    write.edit,
+    entries,
+  );
+  if (preconditionFault !== null) {
+    return { kind: "refused", fault: preconditionFault };
+  }
   const intentKey = intentKeyFor(
     write.commandIdentity,
     write.base.note.recordId,
     write.base.note.section,
     write.edit,
     write.fields,
-    write.headerFields,
+    settledWrite.headerFields,
   );
+  const placement = missingSectionFor(context.wikiRoot, write.base.note);
+  if (!placement.ok) return { kind: "refused", fault: placement.fault };
+  const missingSection = placement.missingSection;
   const preparedOutcome = access.surface.prepare({
     base: write.base.note,
+    ...(missingSection === null || missingSection === undefined
+      ? {}
+      : { missingSection }),
     edit: write.edit,
-    headerFields: write.headerFields,
+    headerFields: settledWrite.headerFields,
     privacy: write.privacy,
     intentKey,
     commandIdentity: write.commandIdentity,
@@ -368,20 +355,45 @@ export function publishSection(
     return preparedOutcome;
   }
   const prepared = preparedOutcome.prepared;
+  const unsealedPut = write.edit.find(
+    (entry) =>
+      entry.kind === "put" &&
+      preparedSealFor(prepared, entry.block.key) === null,
+  );
+  if (unsealedPut !== undefined) {
+    return {
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
+        repair: `The note surface gave no sealed text for block "${unsealedPut.block.key}"; fix the surface so prepare reports each target block's sealed text.`,
+      },
+    };
+  }
   return {
     kind: "ready",
     publication: {
       intentKey,
+      warnings: ownerChanged.map((name) =>
+        ownerEditWarning(write.base.note.location.label, name),
+      ),
       prepared,
       preflight: (signal?: AbortSignal) =>
         access.surface.preflight(prepared, signal),
       commit: (run: SectionPublishRunInput) =>
         runSectionCommit(
-          access,
-          resolved.selection,
-          write,
-          intentKey,
-          prepared,
+          {
+            surface: access.surface,
+            selection: resolved.selection,
+            write: settledWrite,
+            intentKey,
+            prepared,
+            settle: settle.decision,
+            leftNoteKeys: resolveSectionCommit(
+              write.base.note.blocks,
+              write.edit,
+              entries,
+            ).leftNoteEntryKeys,
+          },
           run,
         ),
     },

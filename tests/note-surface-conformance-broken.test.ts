@@ -114,6 +114,7 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
                   section: input.base.section,
                   intentKey: input.intentKey,
                   changed: true,
+                  targetSealedTexts: [],
                 }),
               };
             }
@@ -144,6 +145,7 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
                   section: input.base.section,
                   intentKey: input.intentKey,
                   changed: true,
+                  targetSealedTexts: [],
                 }),
               };
             }
@@ -258,7 +260,7 @@ describe("spec X check 2: broken copies produce one finding per kit check", () =
         let injectedMixture = false;
         const origArm = surface.failNextPublishAt.bind(surface);
         surface.failNextPublishAt = (point: string) => {
-          faultArmed = true;
+          faultArmed = point === "after-write";
           origArm(point);
         };
         return forwardSurface(surface, {

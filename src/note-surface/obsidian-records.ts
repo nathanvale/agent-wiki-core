@@ -4,43 +4,31 @@ import type { FamilyTable } from "../family-table/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
 import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
-import {
-  readErrorSurfaceFault,
-  validateKeepHandle,
-} from "../shared/note-surface.ts";
+import { readErrorSurfaceFault } from "../shared/note-surface.ts";
 import type { Note } from "../shared/rules.ts";
-import {
-  extractThirdLevelHeading,
-  parseObsidianSectionBlocks,
-  renderCalloutBlock,
-} from "./obsidian-callout.ts";
-import type { ParsedObsidianBlock } from "./obsidian-callout.ts";
+import { readCallout } from "./obsidian-callout.ts";
+import { sealedTextOf } from "../block-marker/rules.ts";
+import type { BlockMarkerSpan } from "../block-marker/rules.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
-import type {
-  ParsedObsidianNoteLayout,
-  PlannedBlockEntry,
-} from "./obsidian-section-edit.ts";
-import {
-  blockKeyFromPlainBlock,
-  nativeBlockHandle,
-  normalizePlainBlock,
-  surfaceRevision,
-} from "./rules.ts";
+import type { ParsedObsidianNoteLayout } from "./obsidian-section-edit.ts";
+import { nativeBlockHandle, surfaceRevision } from "./rules.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
   NoteRead,
   ObservedBlock,
-  PrepareInput,
   RecordId,
   RecordListEntry,
-  SectionEditEntry,
   SectionHeading,
   SurfaceFault,
   SurfaceFinding,
   SurfaceMount,
   SurfaceRevision,
 } from "./rules.ts";
+
+export type ObsidianSealedBlock = BlockMarkerSpan & {
+  readonly sealedText: string;
+};
 
 export type ObsidianRevisionInfo = {
   readonly recordId: RecordId;
@@ -49,13 +37,14 @@ export type ObsidianRevisionInfo = {
   readonly relativePath: string;
   readonly fileBytes: Buffer;
   readonly layout: ParsedObsidianNoteLayout;
-  readonly existingBlocks: readonly ParsedObsidianBlock[];
+  readonly existingBlocks: readonly ObsidianSealedBlock[];
+  readonly faultedKeys: ReadonlySet<BlockKey>;
 };
 
 export type ObsidianHandleBinding = {
   readonly revision: SurfaceRevision;
   readonly key: BlockKey;
-  readonly block: ParsedObsidianBlock;
+  readonly block: ObsidianSealedBlock;
 };
 
 export type FiledWikiRecords =
@@ -251,102 +240,48 @@ export function listFiledRecordEntries(
   return entries;
 }
 
-function validateEditEntry(
-  entry: SectionEditEntry,
-  input: PrepareInput,
-  handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
-  existingByKey: ReadonlyMap<BlockKey, ParsedObsidianBlock>,
-):
-  | {
-      readonly ok: true;
-      readonly key: BlockKey;
-      readonly planned: PlannedBlockEntry;
-    }
-  | { readonly ok: false; readonly fault: SurfaceFault } {
-  if (entry.kind === "keep") {
-    const validated = validateKeepHandle(
-      entry,
-      input.base,
-      handleMap,
-      (binding) => binding.key,
-    );
-    if (!validated.ok) return validated;
-    return {
-      ok: true,
-      key: validated.key,
-      planned: { kind: "keep", existing: validated.binding.block },
-    };
-  }
-
-  const normalizedPlain = normalizePlainBlock(entry.block.plain);
-  const heading = extractThirdLevelHeading(normalizedPlain);
-  if (heading === null) {
-    return {
-      ok: false,
-      fault: {
-        kind: "invalid-edit",
-        repair: `Put block "${entry.block.key}" must start with a level-3 heading (### ).`,
-      },
-    };
-  }
-  const derivedKey = blockKeyFromPlainBlock(normalizedPlain);
-  if (derivedKey !== entry.block.key) {
-    return {
-      ok: false,
-      fault: {
-        kind: "invalid-edit",
-        repair: `Put block key "${entry.block.key}" does not match its heading key "${derivedKey}".`,
-      },
-    };
-  }
-  const rendered = renderCalloutBlock(
-    entry.block.key,
-    normalizedPlain,
-    entry.block.appearance,
+function sealedBlocksOf(
+  layout: ParsedObsidianNoteLayout,
+  section: SectionHeading,
+): {
+  readonly markedBlocks: readonly ObsidianSealedBlock[];
+  readonly faultedKeys: ReadonlySet<BlockKey>;
+  readonly findings: readonly SurfaceFinding[];
+} {
+  const findings: SurfaceFinding[] = layout.matchingSections.flatMap((span) =>
+    span.faults.map((fault) => ({
+      block: fault.key,
+      kind: fault.kind,
+      line: fault.line + 1,
+      detail: fault.detail,
+    })),
   );
-  return {
-    ok: true,
-    key: entry.block.key,
-    planned: {
-      kind: "put",
-      renderedLines: rendered.split("\n"),
-      existing: existingByKey.get(entry.block.key) ?? null,
-    },
-  };
-}
-
-export function validateAndPlanEdit(
-  input: PrepareInput,
-  existingBlocks: readonly ParsedObsidianBlock[],
-  handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
-):
-  | { readonly ok: true; readonly planned: readonly PlannedBlockEntry[] }
-  | { readonly ok: false; readonly fault: SurfaceFault } {
-  const existingByKey = new Map<BlockKey, ParsedObsidianBlock>();
-  for (const block of existingBlocks) {
-    if (!existingByKey.has(block.key)) {
-      existingByKey.set(block.key, block);
+  const faultedKeys = new Set<BlockKey>(
+    layout.matchingSections.flatMap((span) => [...span.faultedKeys]),
+  );
+  const seen = new Set<BlockKey>();
+  for (const block of layout.matchingSections.flatMap((span) => span.blocks)) {
+    if (!seen.has(block.key)) {
+      seen.add(block.key);
+      continue;
     }
+    if (faultedKeys.has(block.key)) continue;
+    faultedKeys.add(block.key);
+    findings.push({
+      block: block.key,
+      kind: "duplicate-block",
+      line: block.startLine + 1,
+      detail: `Block key "${block.key}" is marked in two "${section}" sections. Repair: put back or remove the marker named.`,
+    });
   }
-  const seenKeys = new Set<BlockKey>();
-  const planned: PlannedBlockEntry[] = [];
-
-  for (const entry of input.edit) {
-    const validated = validateEditEntry(entry, input, handleMap, existingByKey);
-    if (!validated.ok) return validated;
-    if (seenKeys.has(validated.key)) {
-      return {
-        ok: false,
-        fault: {
-          kind: "invalid-edit",
-          repair: `Remove duplicate block key "${validated.key}" from the edit for "${input.base.section}".`,
-        },
-      };
-    }
-    seenKeys.add(validated.key);
-    planned.push(validated.planned);
-  }
-  return { ok: true, planned };
+  const markedBlocks = layout.matchingSections
+    .flatMap((span) => span.blocks)
+    .filter((block) => !faultedKeys.has(block.key))
+    .map((block) => ({
+      ...block,
+      sealedText: sealedTextOf(layout.read, block),
+    }));
+  return { markedBlocks, faultedKeys, findings };
 }
 
 export function buildObsidianNoteRead(
@@ -361,12 +296,9 @@ export function buildObsidianNoteRead(
 ): NoteRead {
   const fileText = fileBytes.toString("utf8");
   const layout = parseObsidianNoteLayout(fileText, section);
-  const parsedBlocks = layout.matchingSections.flatMap((span) =>
-    parseObsidianSectionBlocks(
-      layout.plainLines,
-      span.bodyStartLine,
-      span.bodyEndLine,
-    ),
+  const { markedBlocks, faultedKeys, findings } = sealedBlocksOf(
+    layout,
+    section,
   );
   const revision = surfaceRevision();
   revisionMap.set(revision, {
@@ -376,34 +308,21 @@ export function buildObsidianNoteRead(
     relativePath,
     fileBytes,
     layout,
-    existingBlocks: parsedBlocks,
+    existingBlocks: markedBlocks,
+    faultedKeys,
   });
 
-  const seenKeys = new Set<BlockKey>();
   const blocks: ObservedBlock[] = [];
-  const findings: SurfaceFinding[] = [];
 
-  for (const parsed of parsedBlocks) {
+  for (const marked of markedBlocks) {
     const handle = nativeBlockHandle();
-    handleMap.set(handle, {
-      revision,
-      key: parsed.key,
-      block: parsed,
-    });
-    if (seenKeys.has(parsed.key)) {
-      findings.push({
-        block: parsed.key,
-        kind: "duplicate-block",
-        line: parsed.line,
-        detail: `Duplicate block key "${parsed.key}" in section "${section}".`,
-      });
-    } else {
-      seenKeys.add(parsed.key);
-    }
+    handleMap.set(handle, { revision, key: marked.key, block: marked });
+    const unwrapped = readCallout(marked.key, marked.sealedText.split("\n"));
     blocks.push({
-      key: parsed.key,
-      plain: parsed.plain,
-      appearance: parsed.appearance,
+      key: marked.key,
+      plain: unwrapped.plain,
+      sealedText: marked.sealedText,
+      appearance: unwrapped.appearance,
       handle,
       adapterKey: null,
     });

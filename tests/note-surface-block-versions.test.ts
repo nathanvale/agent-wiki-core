@@ -339,7 +339,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     ).toEqual([]);
   });
 
-  test("carried PR 173 fix: deleting an approved block, recreating it as a command block with a new adapter key, retitling it and putting the new key keeps a latest left-note entry with approved text and reports no seal-missing", async () => {
+  test("carried PR 173 fix, as amended by #183: an approved block the owner deletes keeps its text in its entry, reads as seal-missing, and a put of its key is refused naming it", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const surface = surfaceForSinglePerson(true);
@@ -372,70 +372,30 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       appearance: "command",
       writtenOn: today,
       fields: "counted=2",
-    });
-
-    surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
-      key: "2027-04 April",
-      plain: "### 2027-04 April\nRecreated command block.",
-    });
-
-    const aprilPlain = "### 2027-04 April\nUpdated April block.";
-    await putFixtureBlock(cli, wiki, {
-      key: "2027-04 April",
-      plain: aprilPlain,
-      appearance: "command",
-      writtenOn: today,
-      fields: "counted=3",
+      refusedKey: "2027-03 March",
     });
 
     const store = readItemStore(storeSelectionIn(stateHome));
     expect(store.kind).toBe("ok");
     if (store.kind !== "ok") return;
-
-    const displacedEntries = store.value.blockEntries.filter(
-      (entry) => entry.blockKey === "2027-03 March",
-    );
-    expect(displacedEntries).toHaveLength(1);
-    expect(displacedEntries[0]).toMatchObject({
+    expect(store.value.blockEntries).toHaveLength(1);
+    expect(store.value.blockEntries[0]).toMatchObject({
       blockKey: "2027-03 March",
       version: 1,
-      state: "left-note",
-      adapterKey: null,
+      state: "in-note",
       plainText: approvedPlain,
     });
 
-    const aprilEntries = store.value.blockEntries.filter(
-      (entry) => entry.blockKey === "2027-04 April",
-    );
-    expect(aprilEntries).toHaveLength(1);
-    expect(aprilEntries[0]).toMatchObject({
-      blockKey: "2027-04 April",
-      version: 1,
-      seal: independentSha256Seal(aprilPlain),
-      state: "in-note",
-    });
-
-    const read = await readSection(
-      cli.sectionAccessFor(wiki),
-      "person_ada_example",
-      "Fixture blocks",
-    );
-    expect(read.kind).toBe("read");
-    if (read.kind !== "read") return;
-    expect(read.section.leftNote).toHaveLength(1);
-    expect(read.section.leftNote[0]).toMatchObject({
-      key: "2027-03 March",
-      entry: {
-        seal: independentSha256Seal(approvedPlain),
-        fields: "counted=1",
-        version: 1,
-      },
-    });
+    const read = await surface.read("person_ada_example", "Fixture blocks");
+    expect(read.kind === "read" ? read.note.blocks : null).toEqual([]);
 
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
-    expect(readFamilyCheckFindings(checkRun.envelope.result.data)).toEqual([]);
+    expect(
+      readFamilyCheckFindings(checkRun.envelope.result.data).map(
+        (finding) => finding.kind,
+      ),
+    ).toEqual(["seal-missing"]);
   });
 });

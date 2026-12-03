@@ -1,0 +1,170 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { join } from "node:path";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { NoteSurface, NoteSurfaceFactory } from "agent-wiki-core/notes";
+import { nativeBlockHandle } from "../src/note-surface/rules.ts";
+import { collectFilesRecursively } from "./support/files.ts";
+import { root } from "./support/wiki.ts";
+import { generatedMarkerNote } from "./support/block-marker-notes.ts";
+import type { GeneratedNote } from "./support/block-marker-notes.ts";
+import {
+  markerGrammarFailures,
+  markerNotePath,
+  markerWiki,
+} from "./support/block-marker-checks.ts";
+
+const grammarSeed = 184;
+const generatedNoteCount = 1_000;
+const notesPerTest = 250;
+const generationTimeoutMilliseconds = 60_000;
+
+function generatedNotes(from: number, count: number): readonly GeneratedNote[] {
+  return Array.from({ length: count }, (_, offset) =>
+    generatedMarkerNote(grammarSeed, from + offset),
+  );
+}
+
+function mutantWriterChangingOneOwnerByte(
+  surfaceFor: NoteSurfaceFactory,
+): NoteSurfaceFactory {
+  return (mount) => {
+    const real = surfaceFor(mount);
+    return {
+      ...real,
+      get profile() {
+        return real.profile;
+      },
+      list: (options) => real.list(options),
+      read: (recordId, section, options) =>
+        real.read(recordId, section, options),
+      prepare: (input) => real.prepare(input),
+      preflight: (prepared, signal) => real.preflight(prepared, signal),
+      async publish(prepared, run) {
+        const outcome = await real.publish(prepared, run);
+        if (outcome.kind === "written") {
+          const path = join(mount.wikiRoot, markerNotePath);
+          const text = readFileSync(path, "utf8");
+          writeFileSync(
+            path,
+            text.replace("Fictional overview.", "Fictional overview!"),
+          );
+        }
+        return outcome;
+      },
+      landed: (savedName) => real.landed(savedName),
+      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
+    } satisfies NoteSurface;
+  };
+}
+
+function mutantReaderReturningFaultedPairs(
+  surfaceFor: NoteSurfaceFactory,
+): NoteSurfaceFactory {
+  return (mount) => {
+    const real = surfaceFor(mount);
+    return {
+      ...real,
+      get profile() {
+        return real.profile;
+      },
+      list: (options) => real.list(options),
+      async read(recordId, section, options) {
+        const outcome = await real.read(recordId, section, options);
+        if (outcome.kind !== "read") return outcome;
+        const faulted = outcome.note.findings.flatMap((finding) =>
+          finding.block === null ? [] : [finding.block],
+        );
+        return {
+          kind: "read",
+          note: {
+            ...outcome.note,
+            blocks: [
+              ...outcome.note.blocks,
+              ...faulted.map((key) => ({
+                key,
+                plain: `### ${key}`,
+                sealedText: `### ${key}`,
+                appearance: { kind: "plain" as const },
+                handle: nativeBlockHandle(),
+                adapterKey: null,
+              })),
+            ],
+          },
+        };
+      },
+      prepare: (input) => real.prepare(input),
+      preflight: (prepared, signal) => real.preflight(prepared, signal),
+      publish: (prepared, run) => real.publish(prepared, run),
+      landed: (savedName) => real.landed(savedName),
+      removeSavedFile: (savedName) => real.removeSavedFile(savedName),
+    } satisfies NoteSurface;
+  };
+}
+
+describe("block markers check 2: generated marker grammar over 1,000 notes", () => {
+  for (let from = 0; from < generatedNoteCount; from += notesPerTest) {
+    test(
+      `block markers check 2: notes ${String(from)} to ${String(from + notesPerTest - 1)} read back, keep owner bytes and refuse only faulted keys`,
+      async () => {
+        const notes = generatedNotes(from, notesPerTest);
+        const plantedFaults = notes.flatMap((note) =>
+          note.sections.flatMap((section) => section.faults),
+        );
+        expect(plantedFaults.length).toBeGreaterThan(notesPerTest / 4);
+        expect(new Set(plantedFaults.map((fault) => fault.kind))).toEqual(
+          new Set(["missing-end", "end-first", "nested", "twice"]),
+        );
+        expect(notes.some((note) => note.eol === "\r\n")).toBe(true);
+        const failures = await markerGrammarFailures(
+          obsidianNoteSurface,
+          markerWiki(),
+          notes,
+        );
+        expect(failures).toEqual([]);
+      },
+      generationTimeoutMilliseconds,
+    );
+  }
+
+  test("block markers check 2 negative control: a writer that changes one byte outside the markers fails the check", async () => {
+    const failures = await markerGrammarFailures(
+      mutantWriterChangingOneOwnerByte(obsidianNoteSurface),
+      markerWiki(),
+      generatedNotes(0, 20),
+    );
+    expect(failures.length).toBeGreaterThan(0);
+    expect(failures.join("\n")).toContain("changed bytes outside its markers");
+  });
+
+  test("block markers check 2 negative control: a reader that returns a faulted pair as a block fails the check", async () => {
+    const failures = await markerGrammarFailures(
+      mutantReaderReturningFaultedPairs(obsidianNoteSurface),
+      markerWiki(),
+      generatedNotes(0, 20),
+    );
+    expect(failures.length).toBeGreaterThan(0);
+    expect(failures.join("\n")).toContain("read as a block");
+  });
+});
+
+describe("the block marker module stands alone", () => {
+  test("src/block-marker/ imports nothing outside its own folder, so it lifts into a shared package unchanged", () => {
+    const folder = join(root, "src/block-marker");
+    const files = collectFilesRecursively(folder).filter((name) =>
+      name.endsWith(".ts"),
+    );
+    expect(files.toSorted()).toEqual(["rules.ts", "write/rules.ts"]);
+    for (const file of files) {
+      const source = readFileSync(join(folder, file), "utf8");
+      const specifiers = [...source.matchAll(/from "([^"]+)"/g)].map(
+        (match) => match[1] ?? "",
+      );
+      for (const specifier of specifiers) {
+        const target = join(folder, dirname(file), specifier);
+        expect(target.startsWith(`${folder}/`)).toBe(true);
+      }
+    }
+  });
+});
