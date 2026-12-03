@@ -17,14 +17,14 @@ import { fixtureCommandIdentity, personHeaderWiki } from "./header-writes.ts";
 import { newStateHome } from "./ingestion-wiki.ts";
 import { personNoteFiles } from "./person-note.ts";
 
-export type HeaderRun = {
+type HeaderRun = {
   readonly wiki: string;
   readonly stateHome: string;
   readonly notePath: string;
   readonly noteSurface: NoteSurfaceFactory | undefined;
 };
 
-export type HeaderWriteReply =
+type HeaderWriteReply =
   | {
       readonly kind: "written" | "unchanged" | "unconfirmed";
       readonly text: string;

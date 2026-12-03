@@ -14,7 +14,7 @@ import {
 } from "./block-marker-notes.ts";
 import type { MarkerWiki } from "./block-marker-checks.ts";
 
-export type EditStep =
+type EditStep =
   | { readonly kind: "keep"; readonly key: string }
   | { readonly kind: "put-existing"; readonly key: string }
   | { readonly kind: "put-new"; readonly key: string };

@@ -30,7 +30,7 @@ export const noteNameTable = {
   ],
 };
 
-export type NoteOptions = {
+type NoteOptions = {
   readonly family?: string | null;
   readonly title?: string | null;
   readonly heading?: string | null;

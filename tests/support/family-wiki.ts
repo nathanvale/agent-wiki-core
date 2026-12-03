@@ -10,7 +10,7 @@ import {
   writeWikiFiles,
 } from "./wiki.ts";
 
-export type FamilyWikiFixtureOptions = {
+type FamilyWikiFixtureOptions = {
   readonly folder?: string;
   readonly table?: unknown;
   readonly rawTable?: string;
@@ -51,7 +51,7 @@ export function familyWikiFixture(options: FamilyWikiFixtureOptions): string {
   return folder;
 }
 
-export type CliEnvelope = {
+type CliEnvelope = {
   readonly contractVersion: string;
   readonly message: string;
   readonly result: {
@@ -91,7 +91,7 @@ export type ObservedFinding = {
   readonly detail: string;
 };
 
-export type FamilyCheckRun = {
+type FamilyCheckRun = {
   readonly exitCode: number;
   readonly commandIdentity: string;
   readonly causeCode: string;

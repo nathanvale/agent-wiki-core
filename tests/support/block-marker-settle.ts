@@ -35,7 +35,7 @@ export type SettleWiki = {
   readonly noteFolder: string;
 };
 
-export type PutReply = {
+type PutReply = {
   readonly exitCode: number;
   readonly causeCode: string | null;
   readonly outcome: string | null;
@@ -198,7 +198,7 @@ export function savedFileExists(wiki: SettleWiki, savedName: string): boolean {
   return existsSync(join(wiki.wiki, savedName));
 }
 
-export type HeldRun = {
+type HeldRun = {
   readonly released: () => Promise<PutReply>;
 };
 

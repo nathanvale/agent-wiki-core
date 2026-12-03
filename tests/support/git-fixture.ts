@@ -25,7 +25,7 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 };
 
-export type GitFixtureEnvOptions = {
+type GitFixtureEnvOptions = {
   readonly omit?: readonly string[];
   readonly omitGitPrefix?: boolean;
   readonly overrides?: Readonly<Record<string, string>>;

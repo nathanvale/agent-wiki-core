@@ -50,7 +50,7 @@ function ownerChangesSummary(wiki: SettleWiki): void {
   writeFileSync(wiki.notePath, lines.join("\n"));
 }
 
-export type SettleCompareResult = {
+type SettleCompareResult = {
   readonly failures: readonly string[];
   readonly tables: readonly string[];
   readonly rowHeaderValues: unknown;
