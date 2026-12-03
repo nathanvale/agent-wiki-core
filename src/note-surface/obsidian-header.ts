@@ -121,20 +121,11 @@ function spanEnd(lines: readonly TextLine[], start: number, closing: number) {
   return end;
 }
 
-function spanStarts(header: HeaderLines, field: string): readonly number[] {
-  const starts: number[] = [];
-  for (let index = 1; index < header.closing; index += 1) {
-    if ((header.lines[index]?.text ?? "").startsWith(`${field}:`)) {
-      starts.push(index);
-    }
-  }
-  return starts;
+function isTopLevelLine(text: string): boolean {
+  return text !== "" && !/^[ \t#]/.test(text) && !text.startsWith("- ");
 }
 
-function keyOfLine(text: string): string | null {
-  if (text === "" || /^[ \t#]/.test(text) || text.startsWith("- ")) {
-    return null;
-  }
+function keyOfBlock(text: string): string | null {
   try {
     const parsed = headerMap(text);
     const keys = parsed === null ? [] : Object.keys(parsed);
@@ -142,6 +133,35 @@ function keyOfLine(text: string): string | null {
   } catch {
     return null;
   }
+}
+
+function keyOfLine(text: string): string | null {
+  return isTopLevelLine(text) ? keyOfBlock(text) : null;
+}
+
+function keyOfSpan(header: HeaderLines, index: number): string | null {
+  const text = header.lines[index]?.text ?? "";
+  if (!isTopLevelLine(text)) return null;
+  const direct = keyOfBlock(text);
+  if (direct !== null) return direct;
+  const end = spanEnd(header.lines, index, header.closing);
+  if (end === index + 1) return null;
+  return keyOfBlock(
+    header.lines
+      .slice(index, end)
+      .map((line) => line.text)
+      .join("\n"),
+  );
+}
+
+function spanStarts(header: HeaderLines, field: string): readonly number[] {
+  const starts: number[] = [];
+  for (let index = 1; index < header.closing; index += 1) {
+    if (keyOfSpan(header, index) === field) {
+      starts.push(index);
+    }
+  }
+  return starts;
 }
 
 function lineOfKey(header: HeaderLines, key: string): number | null {
@@ -165,10 +185,12 @@ function spanRefusal(
     return `Header field "${field}" appears ${String(starts.length)} times in the header fields; nothing was written. Keep one line for it and run the command again.`;
   }
   const [start] = starts;
-  if (start === undefined) {
-    return held
-      ? `Header field "${field}" has no line of its own starting "${field}:", such as a quoted key; nothing was written. Write it as ${field}: at the start of a line, or remove it, and run the command again.`
-      : null;
+  if (start === undefined && !held) return null;
+  if (
+    start === undefined ||
+    !(header.lines[start]?.text ?? "").startsWith(`${field}:`)
+  ) {
+    return `Header field "${field}" has no line of its own starting "${field}:", such as a quoted key; nothing was written. Write it as ${field}: at the start of a line, or remove it, and run the command again.`;
   }
   const lines = header.lines
     .slice(start, spanEnd(header.lines, start, header.closing))
