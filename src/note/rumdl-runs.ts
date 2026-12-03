@@ -14,7 +14,7 @@ import {
 } from "./rules.ts";
 import type { RawRumdlFinding } from "./rules.ts";
 
-export type LinterRefusal = {
+type LinterRefusal = {
   readonly kind: "refused";
   readonly causeCode:
     | "DOMAIN_NOTES_LINTER_FAILED"
@@ -28,7 +28,7 @@ type RumdlTools = {
   readonly executable: ParsedPath;
 };
 
-export type RumdlCheckRequest = RumdlTools & {
+type RumdlCheckRequest = RumdlTools & {
   readonly wikiRoot: string;
   readonly configPath: string;
   readonly files: readonly string[];
@@ -36,7 +36,7 @@ export type RumdlCheckRequest = RumdlTools & {
   readonly timeoutMilliseconds: number;
 };
 
-export type RumdlCheckResult =
+type RumdlCheckResult =
   | {
       readonly ok: true;
       readonly findings: readonly RawRumdlFinding[];

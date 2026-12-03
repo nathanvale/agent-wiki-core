@@ -29,9 +29,9 @@ export type RawRumdlFinding = {
   readonly fixable: boolean;
 };
 
-export type TargetLabel = "note" | "template";
+type TargetLabel = "note" | "template";
 
-export type MappedNoteFinding = {
+type MappedNoteFinding = {
   readonly path: string;
   readonly targetLabel: TargetLabel;
   readonly line: number;
@@ -43,7 +43,7 @@ export type MappedNoteFinding = {
   readonly mapped: boolean;
 };
 
-export type GroupedNoteFindings = {
+type GroupedNoteFindings = {
   readonly causeCode: NotesFindingGroupCause;
   readonly label: string;
   readonly findings: readonly MappedNoteFinding[];
@@ -315,7 +315,7 @@ export type SkippedExternalLink = {
   readonly target: string;
 };
 
-export type PartitionedFindings = {
+type PartitionedFindings = {
   readonly inWikiFindings: readonly RawRumdlFinding[];
   readonly skippedExternalLinks: readonly SkippedExternalLink[];
 };
