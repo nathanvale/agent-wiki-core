@@ -6,7 +6,7 @@ import {
   readInstalledFamilyTemplates,
 } from "./templates.ts";
 
-export type FamilyDriftOptions = {
+type FamilyDriftOptions = {
   readonly examplesPath?: string;
 };
 

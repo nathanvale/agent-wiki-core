@@ -32,7 +32,7 @@ export type SurfaceCheckOptions = {
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
-export type SurfaceCheckOutcome =
+type SurfaceCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string };
 
