@@ -7,14 +7,14 @@ import {
 } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 
-export type NoteNameFindingKind =
+type NoteNameFindingKind =
   | "name-mismatch"
   | "note-in-subfolder"
   | "shared-note-name"
   | "replaced-by-unresolved"
   | "created-missing";
 
-export type NoteNameFinding = {
+type NoteNameFinding = {
   readonly path: string;
   readonly kind: NoteNameFindingKind;
   readonly detail: string;
