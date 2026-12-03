@@ -11,6 +11,11 @@
       "approved": "#185: the spec's Interface paragraph names landed(savedName); the owner confirms this entry in the pull request"
     },
     {
+      "word": "license",
+      "reason": "Standard root file name for the repository's open source licence (LICENSE); a fixed convention, not a domain term.",
+      "approved": "PR #189: Owner, 3 December 2026 09:10: allow license now and queue the template fix (rules v101)"
+    },
+    {
       "word": "rendering",
       "reason": "the spec's word for one form the Obsidian adapter itself writes a header field in (a plain or double-quoted value, a flow list or a two-space block list); #183's Header fields paragraph says \"the adapter's renderings\"",
       "approved": "#186: the spec's Header fields paragraph and the ticket use the word; the owner confirms this entry in the pull request"
