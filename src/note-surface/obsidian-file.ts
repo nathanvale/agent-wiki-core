@@ -65,7 +65,7 @@ export function removeSavedFile(wikiRoot: string, savedName: string): void {
   tryRemoveTempFile(path);
 }
 
-export type AtomicWriteResult =
+type AtomicWriteResult =
   | { readonly kind: "written" }
   | { readonly kind: "unconfirmed"; readonly repair: string };
 
@@ -89,7 +89,7 @@ function tryRemoveTempFile(tempPath: string): void {
   }
 }
 
-export type ReadFileBytesResult =
+type ReadFileBytesResult =
   | { readonly kind: "ok"; readonly bytes: Buffer }
   | { readonly kind: "missing" }
   | {
@@ -118,7 +118,7 @@ export function readFileBytesOptional(
   }
 }
 
-export type AtomicWriteRun = {
+type AtomicWriteRun = {
   readonly operationId: string;
   readonly checkpoint: (savedName: string) => Promise<void>;
 };

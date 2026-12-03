@@ -309,7 +309,7 @@ const blockKeySeparator = " \u00b7 ";
 const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const anyHeadingPattern = /^#{1,6}[ \t]+/;
 
-export type ParsedSectionBlock = {
+type ParsedSectionBlock = {
   readonly key: BlockKey;
   readonly plain: PlainBlock;
   readonly line: number;

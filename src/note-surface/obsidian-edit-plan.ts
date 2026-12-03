@@ -19,7 +19,7 @@ import type {
   SurfaceFault,
 } from "./rules.ts";
 
-export type PlannedSectionEdit = {
+type PlannedSectionEdit = {
   readonly planned: readonly BlockMarkerEdit[];
   readonly targetSealedTexts: readonly {
     readonly key: BlockKey;

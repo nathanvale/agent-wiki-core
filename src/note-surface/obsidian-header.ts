@@ -34,7 +34,7 @@ type PlannedEdits = {
   readonly inserts: ReadonlyMap<number, readonly InsertedField[]>;
 };
 
-export type HeaderTextOutcome =
+type HeaderTextOutcome =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly repair: string };
 
