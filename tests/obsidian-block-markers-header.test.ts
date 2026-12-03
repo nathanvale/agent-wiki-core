@@ -139,6 +139,9 @@ describe("block markers check 8: the generated header test", () => {
         "unindented-block-list",
         "quoted-key",
         "present-twice",
+        "present-twice-double-quoted",
+        "present-twice-single-quoted",
+        "present-twice-spaced-key",
         "unparsed",
       ]),
     );

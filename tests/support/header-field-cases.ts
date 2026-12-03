@@ -16,6 +16,11 @@ export const headerSection = "Fixture blocks";
 const headerBody = ["", `## ${headerSection}`, "", "Owner body line.", ""];
 
 export type OldForm = "plain" | "quoted" | "flow" | "block" | "empty";
+type DuplicateHandShape =
+  | "present-twice"
+  | "present-twice-double-quoted"
+  | "present-twice-single-quoted"
+  | "present-twice-spaced-key";
 export type HandShape =
   | "single-quoted"
   | "trailing-comment"
@@ -23,7 +28,7 @@ export type HandShape =
   | "wide-block-list"
   | "unindented-block-list"
   | "quoted-key"
-  | "present-twice";
+  | DuplicateHandShape;
 export type WriteKind = "update" | "same" | "remove" | "insert";
 
 export type HeaderUnit = {
@@ -143,6 +148,15 @@ function renderNew(
   return [`${field.name}: ${value.written}`];
 }
 
+const duplicateKeyFor: Readonly<
+  Record<DuplicateHandShape, (name: string) => string>
+> = {
+  "present-twice": (name) => name,
+  "present-twice-double-quoted": quoted,
+  "present-twice-single-quoted": (name) => `'${name.replaceAll("'", "''")}'`,
+  "present-twice-spaced-key": (name) => `${name} `,
+};
+
 function handShaped(
   field: OwnedField,
   value: TextValue | ListValue,
@@ -203,10 +217,16 @@ function handShaped(
         },
       ];
     case "present-twice":
+    case "present-twice-double-quoted":
+    case "present-twice-single-quoted":
+    case "present-twice-spaced-key": {
+      const plain = renderOld(field, value, "quoted");
+      const firstDuplicate = `${duplicateKeyFor[shape](name)}${(plain[0] ?? "").slice(name.length)}`;
       return [
-        { key: name, lines: renderOld(field, value, "quoted") },
-        { key: null, lines: renderOld(field, value, "quoted") },
+        { key: null, lines: [firstDuplicate, ...plain.slice(1)] },
+        { key: name, lines: plain },
       ];
+    }
   }
 }
 
@@ -395,6 +415,9 @@ const handShapes: readonly HandShape[] = [
   "unindented-block-list",
   "quoted-key",
   "present-twice",
+  "present-twice-double-quoted",
+  "present-twice-single-quoted",
+  "present-twice-spaced-key",
 ];
 
 function generatedCase(index: number, picker: Picker): HeaderCase {

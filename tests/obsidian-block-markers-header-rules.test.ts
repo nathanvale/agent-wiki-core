@@ -217,3 +217,59 @@ describe("block markers check 8: an item the writer would quote, typed unquoted 
     expect(reply.text).toContain('aliases: [Ada, "no"]\n');
   });
 });
+
+const duplicateKeySpellingCases: readonly {
+  readonly label: string;
+  readonly lines: readonly string[];
+  readonly expected: ReturnType<typeof writeHeaderFieldText>;
+}[] = [
+  {
+    label: "double-quoted key beside plain key",
+    lines: ["title: X", '"summary": A.', "summary: B."],
+    expected: {
+      ok: false,
+      repair:
+        'Header field "summary" appears 2 times in the header fields; nothing was written. Keep one line for it and run the command again.',
+    },
+  },
+  {
+    label: "single-quoted key beside plain key",
+    lines: ["title: X", "'summary': A.", "summary: B."],
+    expected: {
+      ok: false,
+      repair:
+        'Header field "summary" appears 2 times in the header fields; nothing was written. Keep one line for it and run the command again.',
+    },
+  },
+  {
+    label: "space before colon beside plain key",
+    lines: ["title: X", "summary : A.", "summary: B."],
+    expected: {
+      ok: false,
+      repair:
+        'Header field "summary" appears 2 times in the header fields; nothing was written. Keep one line for it and run the command again.',
+    },
+  },
+  {
+    label: "single plain key",
+    lines: ["title: X", "summary: B."],
+    expected: {
+      ok: true,
+      text: ["---", "title: X", "summary: C.", "---", ""].join("\n"),
+    },
+  },
+];
+
+describe("block markers check 8: a written field present under a second key spelling is refused", () => {
+  for (const row of duplicateKeySpellingCases) {
+    test(`block markers check 8: ${row.label}`, () => {
+      const text = ["---", ...row.lines, "---", ""].join("\n");
+      expect(
+        writeHeaderFieldText(text, [{ name: "summary", value: "C." }], {
+          title: "X",
+          summary: "C.",
+        }),
+      ).toEqual(row.expected);
+    });
+  }
+});
