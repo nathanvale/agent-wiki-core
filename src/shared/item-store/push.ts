@@ -12,7 +12,7 @@ import {
 import type { ItemStoreSelection } from "./identity.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
 
-export type PushReceipt = {
+type PushReceipt = {
   readonly operationId: string;
   readonly sequence: number;
   readonly batchFingerprint: string;
@@ -22,7 +22,7 @@ export type PushReceipt = {
   readonly readThrough: number;
 };
 
-export type RecordCoverageReply = {
+type RecordCoverageReply = {
   readonly record: string;
   readonly coveredTo: string | null;
   readonly coverageGaps: readonly {

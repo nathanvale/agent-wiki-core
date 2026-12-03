@@ -12,7 +12,7 @@ export type ItemStoreSelection = {
   readonly path: string;
 };
 
-export type ItemStoreSelected =
+type ItemStoreSelected =
   | { readonly ok: true; readonly selection: ItemStoreSelection }
   | { readonly ok: false; readonly reason: string; readonly message: string };
 
@@ -47,7 +47,7 @@ function storeIdFrom(text: string): string | null {
     : null;
 }
 
-export type ItemStoreIdRead =
+type ItemStoreIdRead =
   | { readonly ok: true; readonly storeId: string }
   | { readonly ok: false; readonly reason: string; readonly message: string };
 
