@@ -47,6 +47,7 @@ type RecordedList = {
   readonly entries: (file: string, text: string) => RecordedEntry[];
   readonly admittedAtBase?: (root: string, base: string) => BaseAdmitter;
   readonly movable?: true;
+  readonly movedFrom?: string;
 };
 
 const namesRepair = "rename the path, or use or remove the term";
@@ -154,6 +155,7 @@ const healthFields = [
   "runtime_coverage_findings",
   "target_keys",
   "approved",
+  "file_lines_categories",
 ];
 const healthShape = `{ ${healthFields.join(", ")}? } as fallow health --save-baseline writes it`;
 
@@ -309,6 +311,7 @@ const recordedLists: readonly RecordedList[] = [
   },
   {
     file: fileSizeRecordedHitsFile,
+    movedFrom: "scripts/file-size-recorded-hits.json",
     gate: "the file size check",
     repair: "bring the file within the limit",
     entries: (file, text) => {
@@ -368,23 +371,38 @@ const recordedLists: readonly RecordedList[] = [
     },
   },
   {
-    file: "eslint-suppressions.json",
+    file: "recorded-hits/eslint-suppressions.json",
+    movedFrom: "eslint-suppressions.json",
     gate: "lint",
     repair: "fix the lint error, since eslint --suppress-rule writes the entry",
     entries: (file, text) =>
       countEntries(
         file,
         JSON.parse(text),
-        "eslint-suppressions.json",
+        "recorded-hits/eslint-suppressions.json",
         (path, rule) => `a recorded ${rule} hit for ${path}`,
       ),
   },
   {
-    file: "fallow-health-recorded-hits.json",
+    file: "recorded-hits/fallow-health.json",
+    movedFrom: "fallow-health-recorded-hits.json",
     gate: "the Fallow health audit",
     repair:
       "simplify the function or split the file, since fallow health --save-baseline writes the entry. A runtime_coverage_findings or target_keys entry takes its approval in the top-level approved object, under its field and keyed by the entry",
     entries: healthEntries,
+  },
+  {
+    file: "recorded-hits/flaky-tests.json",
+    gate: "the flaky-test hunt",
+    repair:
+      "fix the flaky test's root cause, then run bun src/cli.ts tests flaky record --all to drop it",
+    entries: arrayEntries(
+      "tests",
+      ["package", "file", "name"],
+      ["reason"],
+      (own) =>
+        `a recorded flaky test ${String(own.get("package"))} ${String(own.get("file"))} > ${String(own.get("name"))}`,
+    ),
   },
 ];
 
@@ -434,7 +452,7 @@ function widenings(
 function baseText(
   root: string,
   base: string,
-  { file, movable }: RecordedList,
+  { file, movable, movedFrom }: RecordedList,
 ): string | undefined {
   if (movable === true)
     return textAt(
@@ -443,7 +461,10 @@ function baseText(
       file,
       repositoryNamePaths(root, false, [file]).length === 0,
     );
-  return readCommittedFileIfPresent(root, base, file);
+  const atBase = readCommittedFileIfPresent(root, base, file);
+  return atBase === undefined && movedFrom !== undefined
+    ? readCommittedFileIfPresent(root, base, movedFrom)
+    : atBase;
 }
 
 export function recordedAdditionProblems(
