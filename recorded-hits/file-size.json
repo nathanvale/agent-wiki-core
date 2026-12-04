@@ -2,6 +2,7 @@
   "public-surface.json": {
     "lifetime": "temporary",
     "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #152's RelationshipSettings export",
-    "tokens": 21636
+    "tokens": 21636,
+    "approved": "ticket #152, whose spec C check 7 requires public-surface.json to list RelationshipSettings on ./commands"
   }
 }
