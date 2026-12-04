@@ -1,7 +1,6 @@
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RelationshipSettings } from "agent-wiki-core/commands";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import { firstStoreId, newStateHome } from "./ingestion-wiki.ts";
@@ -125,19 +124,17 @@ export type RecordedBlockSpec = {
   readonly omit?: readonly string[];
 };
 
-export async function checkRecordedBlocksWithWiki(
-  blocks: readonly RecordedBlockSpec[],
-  options: {
-    readonly relationship?: RelationshipSettings;
-    readonly myNotes?: string;
-  } = {},
-) {
+export function recordedRelationshipWiki(
+  options: { readonly relationship?: string; readonly myNotes?: string } = {},
+): string {
   const wiki = familyWikiFixture({
     table: relationshipPersonTable,
     notes: {
       "wiki/people/ada-mercer.md": relationshipPersonNote({
         recordId: "person_ada",
-        relationship: "",
+        ...(options.relationship === undefined
+          ? {}
+          : { relationship: options.relationship }),
         ...(options.myNotes === undefined ? {} : { myNotes: options.myNotes }),
       }),
     },
@@ -146,40 +143,53 @@ export async function checkRecordedBlocksWithWiki(
     join(wiki, "item-store-id.json"),
     JSON.stringify({ version: 1, storeId: firstStoreId }),
   );
+  return wiki;
+}
+
+export function blockPutArgv(
+  wiki: string,
+  block: RecordedBlockSpec,
+): readonly string[] {
+  const argv = [
+    "fixture-block",
+    "put",
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada",
+    "--section",
+    "Relationship",
+    "--key",
+    block.key,
+    "--plain",
+    block.plain,
+    "--appearance",
+    block.appearance,
+    "--written-on",
+    "2026-10-03T08:00:00Z",
+  ];
+  if (block.fields !== undefined) {
+    argv.push("--fields", block.fields);
+  }
+  for (const omitted of block.omit ?? []) {
+    argv.push("--omit", omitted);
+  }
+  return argv;
+}
+
+export async function checkRecordedBlocksWithWiki(
+  blocks: readonly RecordedBlockSpec[],
+) {
+  const wiki = recordedRelationshipWiki({ relationship: "" });
   const stateHome = newStateHome();
-  const relationship = options.relationship ?? defaultRelationshipSettings;
   const cli = fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
-    relationship,
+    relationship: defaultRelationshipSettings,
   });
 
   for (const block of blocks) {
-    const argv = [
-      "fixture-block",
-      "put",
-      "--wiki",
-      wiki,
-      "--record",
-      "person_ada",
-      "--section",
-      "Relationship",
-      "--key",
-      block.key,
-      "--plain",
-      block.plain,
-      "--appearance",
-      block.appearance,
-      "--written-on",
-      "2026-10-03T08:00:00Z",
-    ];
-    if (block.fields !== undefined) {
-      argv.push("--fields", block.fields);
-    }
-    for (const omitted of block.omit ?? []) {
-      argv.push("--omit", omitted);
-    }
-    const put = await cli.inProcess(argv);
+    const put = await cli.inProcess(blockPutArgv(wiki, block));
     expect(put.kind).toBe("envelope");
     if (put.kind !== "envelope") {
       throw new Error("Expected envelope from fixture-block put.");

@@ -1,24 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import {
-  familyWikiFixture,
-  readFamilyCheckRun,
-  runConsumerCli,
-} from "./support/family-wiki.ts";
-import { firstStoreId, newStateHome } from "./support/ingestion-wiki.ts";
+import { readFamilyCheckRun, runConsumerCli } from "./support/family-wiki.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
 import { runNoteCheck } from "./support/note-check.ts";
 import {
+  blockPutArgv,
   chapterFields,
+  recordedRelationshipWiki,
   type RecordedBlockSpec,
 } from "./support/relationship-recorded.ts";
-import {
-  defaultRelationshipSettings,
-  relationshipPersonNote,
-  relationshipPersonTable,
-} from "./support/relationship.ts";
+import { defaultRelationshipSettings } from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -144,28 +136,7 @@ async function putBlocksInProcess(
   blocks: readonly RecordedBlockSpec[],
 ) {
   for (const block of blocks) {
-    const argv = [
-      "fixture-block",
-      "put",
-      "--wiki",
-      wiki,
-      "--record",
-      "person_ada",
-      "--section",
-      "Relationship",
-      "--key",
-      block.key,
-      "--plain",
-      block.plain,
-      "--appearance",
-      block.appearance,
-      "--written-on",
-      "2026-10-03T08:00:00Z",
-    ];
-    if (block.fields !== undefined) {
-      argv.push("--fields", block.fields);
-    }
-    const put = await cli.inProcess(argv);
+    const put = await cli.inProcess(blockPutArgv(wiki, block));
     expect(put.kind).toBe("envelope");
     if (put.kind !== "envelope") {
       throw new Error("Expected envelope from fixture-block put.");
@@ -178,19 +149,9 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
   test(
     "note check reports zero findings on the full fixture note and family check matches on Obsidian and in-memory surfaces",
     async () => {
-      const obsidianWiki = familyWikiFixture({
-        table: relationshipPersonTable,
-        notes: {
-          "wiki/people/ada-mercer.md": relationshipPersonNote({
-            recordId: "person_ada",
-            myNotes: fullLayoutMyNotes,
-          }),
-        },
+      const obsidianWiki = recordedRelationshipWiki({
+        myNotes: fullLayoutMyNotes,
       });
-      writeFileSync(
-        join(obsidianWiki, "item-store-id.json"),
-        JSON.stringify({ version: 1, storeId: firstStoreId }),
-      );
       const obsidianStateHome = newStateHome();
       const env = {
         XDG_STATE_HOME: obsidianStateHome,
@@ -199,28 +160,11 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       };
 
       for (const block of fullLayoutBlocks) {
-        const argv = [
-          "fixture-block",
-          "put",
-          "--wiki",
-          obsidianWiki,
-          "--record",
-          "person_ada",
-          "--section",
-          "Relationship",
-          "--key",
-          block.key,
-          "--plain",
-          block.plain,
-          "--appearance",
-          block.appearance,
-          "--written-on",
-          "2026-10-03T08:00:00Z",
-        ];
-        if (block.fields !== undefined) {
-          argv.push("--fields", block.fields);
-        }
-        const put = runConsumerCli(argv, undefined, env);
+        const put = runConsumerCli(
+          blockPutArgv(obsidianWiki, block),
+          undefined,
+          env,
+        );
         expect(put.exitCode, put.envelope.message).toBe(0);
       }
 
@@ -241,19 +185,9 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       expect(obsidianProcessCheck.exitCode).toBe(0);
       expect(obsidianProcessCheck.findings).toEqual([]);
 
-      const memoryWiki = familyWikiFixture({
-        table: relationshipPersonTable,
-        notes: {
-          "wiki/people/ada-mercer.md": relationshipPersonNote({
-            recordId: "person_ada",
-            myNotes: fullLayoutMyNotes,
-          }),
-        },
+      const memoryWiki = recordedRelationshipWiki({
+        myNotes: fullLayoutMyNotes,
       });
-      writeFileSync(
-        join(memoryWiki, "item-store-id.json"),
-        JSON.stringify({ version: 1, storeId: firstStoreId }),
-      );
       const memoryStateHome = newStateHome();
       const memorySurface = createMemorySurfaceForFullLayout();
       const memoryCli = fixtureWiki({
@@ -324,20 +258,10 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       ...fullLayoutBlocks.slice(2),
     ];
 
-    const obsidianWiki = familyWikiFixture({
-      table: relationshipPersonTable,
-      notes: {
-        "wiki/people/ada-mercer.md": relationshipPersonNote({
-          recordId: "person_ada",
-          relationship: "",
-          myNotes: fullLayoutMyNotes,
-        }),
-      },
+    const obsidianWiki = recordedRelationshipWiki({
+      relationship: "",
+      myNotes: fullLayoutMyNotes,
     });
-    writeFileSync(
-      join(obsidianWiki, "item-store-id.json"),
-      JSON.stringify({ version: 1, storeId: firstStoreId }),
-    );
     const obsidianCli = fixtureWiki({
       environment: { XDG_STATE_HOME: newStateHome() },
       ingestion: true,
@@ -357,20 +281,10 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       obsidianRun.envelope.result.data,
     ).filter((finding) => finding.check === "relationship");
 
-    const memoryWiki = familyWikiFixture({
-      table: relationshipPersonTable,
-      notes: {
-        "wiki/people/ada-mercer.md": relationshipPersonNote({
-          recordId: "person_ada",
-          relationship: "",
-          myNotes: fullLayoutMyNotes,
-        }),
-      },
+    const memoryWiki = recordedRelationshipWiki({
+      relationship: "",
+      myNotes: fullLayoutMyNotes,
     });
-    writeFileSync(
-      join(memoryWiki, "item-store-id.json"),
-      JSON.stringify({ version: 1, storeId: firstStoreId }),
-    );
     const memorySurface = createMemorySurfaceForFullLayout();
     const memoryCli = fixtureWiki({
       environment: { XDG_STATE_HOME: newStateHome() },

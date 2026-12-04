@@ -8,9 +8,11 @@ import {
   readFamilyCheckRun,
   runConsumerCli,
 } from "./support/family-wiki.ts";
-import { firstStoreId, newStateHome } from "./support/ingestion-wiki.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
+  blockPutArgv,
   chapterFields,
+  recordedRelationshipWiki,
   type RecordedBlockSpec,
 } from "./support/relationship-recorded.ts";
 import {
@@ -94,19 +96,7 @@ async function setupRecordedWiki(
   blocks: readonly RecordedBlockSpec[],
   initialSettings: RelationshipSettings,
 ) {
-  const wiki = familyWikiFixture({
-    table: relationshipPersonTable,
-    notes: {
-      "wiki/people/ada-mercer.md": relationshipPersonNote({
-        recordId: "person_ada",
-        relationship: "",
-      }),
-    },
-  });
-  writeFileSync(
-    join(wiki, "item-store-id.json"),
-    JSON.stringify({ version: 1, storeId: firstStoreId }),
-  );
+  const wiki = recordedRelationshipWiki({ relationship: "" });
   const stateHome = newStateHome();
   const writerCli = fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
@@ -115,28 +105,7 @@ async function setupRecordedWiki(
   });
 
   for (const block of blocks) {
-    const argv = [
-      "fixture-block",
-      "put",
-      "--wiki",
-      wiki,
-      "--record",
-      "person_ada",
-      "--section",
-      "Relationship",
-      "--key",
-      block.key,
-      "--plain",
-      block.plain,
-      "--appearance",
-      block.appearance,
-      "--written-on",
-      "2026-10-03T08:00:00Z",
-    ];
-    if (block.fields !== undefined) {
-      argv.push("--fields", block.fields);
-    }
-    const put = await writerCli.inProcess(argv);
+    const put = await writerCli.inProcess(blockPutArgv(wiki, block));
     expect(put.kind).toBe("envelope");
     if (put.kind !== "envelope") {
       throw new Error("Expected envelope from fixture-block put.");
@@ -347,19 +316,7 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
   test(
     "real process family check skips verified approved chapters for label and tone words and catches one-character edits",
     () => {
-      const wiki = familyWikiFixture({
-        table: relationshipPersonTable,
-        notes: {
-          "wiki/people/ada-mercer.md": relationshipPersonNote({
-            recordId: "person_ada",
-            relationship: "",
-          }),
-        },
-      });
-      writeFileSync(
-        join(wiki, "item-store-id.json"),
-        JSON.stringify({ version: 1, storeId: firstStoreId }),
-      );
+      const wiki = recordedRelationshipWiki({ relationship: "" });
       const stateHome = newStateHome();
       const env = {
         XDG_STATE_HOME: stateHome,
