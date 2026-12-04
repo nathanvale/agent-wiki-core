@@ -19,24 +19,45 @@ import type {
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
 import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
+import {
+  assertRelationshipSettings,
+  relationshipRulesFor,
+} from "../relationship/rules.ts";
+import type { RelationshipSettings } from "../relationship/rules.ts";
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
     readonly ingestion?: IngestionOption;
+    readonly relationship?: RelationshipSettings;
     readonly noteSurface?: NoteSurfaceFactory;
     readonly commandOwnedSections?: readonly SectionHeading[];
   };
 
 type ResolvedWikiCoreOptions = WikiCoreOptions & {
   readonly noteSurface: NoteSurfaceFactory;
+  readonly commandOwnedSections?: readonly SectionHeading[];
 };
+
+function commandOwnedSectionsFor(
+  options: WikiCoreOptions,
+): readonly SectionHeading[] | undefined {
+  if (options.relationship === undefined) return options.commandOwnedSections;
+  const heading = options.relationship.sectionHeading;
+  const existing = options.commandOwnedSections ?? [];
+  return existing.includes(heading) ? existing : [...existing, heading];
+}
 
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
 ): ResolvedWikiCoreOptions {
+  if (options.relationship !== undefined) {
+    assertRelationshipSettings(options.relationship);
+  }
+  const commandOwnedSections = commandOwnedSectionsFor(options);
   return {
     ...options,
     noteSurface: options.noteSurface ?? obsidianNoteSurface,
+    ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
   };
 }
 
@@ -51,9 +72,22 @@ function baseCommandsFor<const Cli extends string>(
   cli: Cli,
   options: ResolvedWikiCoreOptions,
 ) {
+  const { relationship, ...restOptions } = options;
+  const relationshipSlot =
+    relationship === undefined
+      ? undefined
+      : {
+          sectionHeading: relationship.sectionHeading,
+          rules: relationshipRulesFor(relationship),
+        };
   return [
-    noteCheckFor(cli, options),
-    familyCheckFor(cli, options),
+    noteCheckFor(cli, restOptions),
+    familyCheckFor(cli, {
+      ...restOptions,
+      ...(relationshipSlot === undefined
+        ? {}
+        : { relationship: relationshipSlot }),
+    }),
     familyDriftFor(cli, { noteSurface: options.noteSurface }),
     familyExampleFor(cli),
     familyListFor(cli, { noteSurface: options.noteSurface }),
@@ -109,6 +143,7 @@ export type {
   WikiRuleFinding,
 } from "../family/rules.ts";
 export type { IngestionOption } from "../ingestion/option.ts";
+export type { RelationshipSettings } from "../relationship/rules.ts";
 
 export const wikiCoreCauses = { ...notesCauses, ...ingestionCauses } as const;
 export { programPath, usePathParser } from "../shared/program-path.ts";

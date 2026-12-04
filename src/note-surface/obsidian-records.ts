@@ -5,6 +5,7 @@ import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
 import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import { readErrorSurfaceFault } from "../shared/note-surface.ts";
+import { sectionContent } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
 import { sealedTextOf } from "../block-marker/rules.ts";
@@ -331,7 +332,7 @@ export function buildObsidianNoteRead(
   const headings = splitMarkdownSections(bodyOf(parsedNote), 2).sections.map(
     (entry) => ({
       name: entry.name,
-      hasContent: entry.body.trim().length > 0,
+      hasContent: sectionContent(entry.body) !== "",
     }),
   );
 

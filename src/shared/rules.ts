@@ -62,6 +62,10 @@ export function bodyOf(note: { readonly text: string }): string {
   return note.text.replace(headerPattern, "");
 }
 
+export function sectionContent(body: string): string {
+  return body.replace(/<!--[\s\S]*?-->/g, "").trim();
+}
+
 export { nextFence };
 
 const namedHtmlEntities: Readonly<Record<string, string>> = {

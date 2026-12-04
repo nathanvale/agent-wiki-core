@@ -2814,6 +2814,7 @@
       "CrossRecordRules": "type",
       "IngestionOption": "type",
       "NoteRules": "type",
+      "RelationshipSettings": "type",
       "WikiCoreOptions": "type",
       "WikiRuleFinding": "type",
       "noInput": "value",

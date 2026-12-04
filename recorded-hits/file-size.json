@@ -2,6 +2,7 @@
   "public-surface.json": {
     "lifetime": "temporary",
     "reason": "over the limit before the template upgrade to 4f7d059",
-    "tokens": 21628
+    "tokens": 21636,
+    "approved": "ticket #152 adds RelationshipSettings to ./commands in public-surface.json"
   }
 }

@@ -1,0 +1,278 @@
+import { isRealIsoDay } from "../../../shared/rules.ts";
+
+const shortMonths = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const monthNumberByName: Readonly<Record<string, string>> = Object.fromEntries(
+  shortMonths.map((name, index) => [name, String(index + 1).padStart(2, "0")]),
+);
+
+const monthAlternation = shortMonths.join("|");
+const dayShape = "(?:[1-9]|[12]\\d|3[01])";
+const sameYearRangePattern = new RegExp(
+  `^(${dayShape}) (${monthAlternation}) to (${dayShape}) (${monthAlternation}) (\\d{4})$`,
+);
+const crossYearRangePattern = new RegExp(
+  `^(${dayShape}) (${monthAlternation}) (\\d{4}) to (${dayShape}) (${monthAlternation}) (\\d{4})$`,
+);
+const otherSuffixPattern = /^(.+) and ([1-9]\d*) other$/;
+const countedEntryPattern = /^([1-9]\d*) ([a-z]+(?: [a-z]+){0,2})$/;
+const pluralGapsPattern = /^([2-9]|[1-9]\d+) gaps$/;
+const wrappedEmphasisPattern = /^(\*\*|__|\*|_)[\s\S]+\1$/;
+const inlineEmphasisPattern = /(?:^|[\s\u00b7])(?:\*\*|__|\*|_)[^\s*_]/;
+
+const middleDotSeparator = " \u00b7 ";
+const draftDateSuffix = " so far";
+const approvedByPrefix = "approved by ";
+
+type CountedKindEntry = {
+  readonly count: number;
+  readonly name: string;
+};
+
+type ParsedCountedPart = {
+  readonly kinds: readonly CountedKindEntry[];
+  readonly otherCount: number;
+};
+
+type ParsedFriendlyDates = {
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+};
+
+export type ParsedSummaryLine =
+  | {
+      readonly ok: true;
+      readonly firstLocalDate: string;
+      readonly lastLocalDate: string;
+      readonly counted: ParsedCountedPart | null;
+      readonly gapCount: number | null;
+      readonly attribution: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+    };
+
+function toIsoDay(day: string, monthName: string, year: string): string | null {
+  const month = monthNumberByName[monthName];
+  if (month === undefined) return null;
+  const iso = `${year}-${month}-${day.padStart(2, "0")}`;
+  return isRealIsoDay(iso) ? iso : null;
+}
+
+function hasEmphasisMarks(line: string): boolean {
+  const trimmed = line.trim();
+  return (
+    wrappedEmphasisPattern.test(trimmed) ||
+    trimmed.includes("**") ||
+    trimmed.includes("__") ||
+    inlineEmphasisPattern.test(trimmed)
+  );
+}
+
+function parseSameYearRange(range: string): ParsedFriendlyDates | null {
+  const matched = sameYearRangePattern.exec(range);
+  if (matched === null) return null;
+  const year = matched[5] ?? "";
+  const first = toIsoDay(matched[1] ?? "", matched[2] ?? "", year);
+  const last = toIsoDay(matched[3] ?? "", matched[4] ?? "", year);
+  return first !== null && last !== null && first <= last
+    ? { firstLocalDate: first, lastLocalDate: last }
+    : null;
+}
+
+function parseCrossYearRange(range: string): ParsedFriendlyDates | null {
+  const matched = crossYearRangePattern.exec(range);
+  if (matched === null) return null;
+  const firstYear = matched[3] ?? "";
+  const lastYear = matched[6] ?? "";
+  if (firstYear >= lastYear) return null;
+  const first = toIsoDay(matched[1] ?? "", matched[2] ?? "", firstYear);
+  const last = toIsoDay(matched[4] ?? "", matched[5] ?? "", lastYear);
+  return first !== null && last !== null && first <= last
+    ? { firstLocalDate: first, lastLocalDate: last }
+    : null;
+}
+
+function parseFriendlyDates(
+  raw: string,
+  isDraft: boolean,
+): ParsedFriendlyDates | null {
+  if (isDraft !== raw.endsWith(draftDateSuffix)) return null;
+  const range = isDraft ? raw.slice(0, -draftDateSuffix.length) : raw;
+  return parseSameYearRange(range) ?? parseCrossYearRange(range);
+}
+
+function kindsInOrder(kinds: readonly CountedKindEntry[]): boolean {
+  const seen = new Set<string>();
+  for (let index = 0; index < kinds.length; index += 1) {
+    const current = kinds[index];
+    if (current === undefined) return false;
+    if (seen.has(current.name)) return false;
+    seen.add(current.name);
+    const previous = kinds[index - 1];
+    if (previous === undefined) continue;
+    if (current.count > previous.count) return false;
+    if (current.count === previous.count && current.name <= previous.name) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function parseCountedPart(raw: string): ParsedCountedPart | null {
+  if (raw === "no messages") {
+    return { kinds: [], otherCount: 0 };
+  }
+  const otherMatch = otherSuffixPattern.exec(raw);
+  const listText = otherMatch === null ? raw : (otherMatch[1] ?? "");
+  const otherCount =
+    otherMatch === null ? 0 : Number.parseInt(otherMatch[2] ?? "0", 10);
+  const items = listText.split(", ");
+  if (items.length === 0 || items.length > 3) return null;
+  if (otherCount > 0 && items.length !== 3) return null;
+
+  const kinds: CountedKindEntry[] = [];
+  for (const item of items) {
+    const matched = countedEntryPattern.exec(item);
+    if (matched === null) return null;
+    kinds.push({
+      count: Number.parseInt(matched[1] ?? "0", 10),
+      name: matched[2] ?? "",
+    });
+  }
+  if (!kindsInOrder(kinds)) return null;
+  return { kinds, otherCount };
+}
+
+function parseGapsPart(raw: string): number | null {
+  if (raw === "no gaps") return 0;
+  if (raw === "1 gap") return 1;
+  const matched = pluralGapsPattern.exec(raw);
+  if (matched === null) return null;
+  return Number.parseInt(matched[1] ?? "0", 10);
+}
+
+function hasForbiddenAttributionCharacter(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (
+      code <= 0x1f ||
+      code === 0x7f ||
+      code === 0x3b ||
+      code === 0x7c ||
+      code === 0xb7
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function parseApprovalPart(
+  raw: string,
+  isDraft: boolean,
+): { readonly ok: true; readonly attribution: string | null } | null {
+  if (isDraft) {
+    return raw === "not yet approved" ? { ok: true, attribution: null } : null;
+  }
+  if (!raw.startsWith(approvedByPrefix)) return null;
+  const attribution = raw.slice(approvedByPrefix.length);
+  if (
+    attribution.length === 0 ||
+    attribution.trim() !== attribution ||
+    hasForbiddenAttributionCharacter(attribution)
+  ) {
+    return null;
+  }
+  return { ok: true, attribution };
+}
+
+function parseMiddleParts(parts: readonly string[]):
+  | {
+      readonly ok: true;
+      readonly counted: ParsedCountedPart | null;
+      readonly gapCount: number | null;
+    }
+  | { readonly ok: false; readonly reason: string } {
+  if (parts.length !== 4) {
+    return { ok: true, counted: null, gapCount: null };
+  }
+  const counted = parseCountedPart(parts[1] ?? "");
+  if (counted === null) {
+    return {
+      ok: false,
+      reason: "the summary line's counted part is not well formed",
+    };
+  }
+  const gapCount = parseGapsPart(parts[2] ?? "");
+  if (gapCount === null) {
+    return {
+      ok: false,
+      reason:
+        'the summary line\'s gaps part must be "no gaps", "1 gap" or "<N> gaps"',
+    };
+  }
+  return { ok: true, counted, gapCount };
+}
+
+export function parseSummaryLine(
+  line: string,
+  isDraft: boolean,
+): ParsedSummaryLine {
+  if (hasEmphasisMarks(line)) {
+    return {
+      ok: false,
+      reason: "the summary line must be plain text with no emphasis marks",
+    };
+  }
+  const parts = line.split(middleDotSeparator);
+  if (parts.length !== 2 && parts.length !== 4) {
+    return {
+      ok: false,
+      reason:
+        "the summary line must hold dates and approval, with counted and gaps parts both present or both absent",
+    };
+  }
+  const dates = parseFriendlyDates(parts[0] ?? "", isDraft);
+  if (dates === null) {
+    return {
+      ok: false,
+      reason: isDraft
+        ? 'the draft summary line must open with friendly dates followed by "so far"'
+        : "the summary line must open with valid friendly dates",
+    };
+  }
+  const middle = parseMiddleParts(parts);
+  if (!middle.ok) return middle;
+  const approval = parseApprovalPart(parts.at(-1) ?? "", isDraft);
+  if (approval === null) {
+    return {
+      ok: false,
+      reason: isDraft
+        ? 'the draft summary line must end with "not yet approved"'
+        : 'the summary line must end with "approved by <attribution>"',
+    };
+  }
+  return {
+    ok: true,
+    firstLocalDate: dates.firstLocalDate,
+    lastLocalDate: dates.lastLocalDate,
+    counted: middle.counted,
+    gapCount: middle.gapCount,
+    attribution: approval.attribution,
+  };
+}

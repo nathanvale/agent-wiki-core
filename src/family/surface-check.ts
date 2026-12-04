@@ -1,14 +1,16 @@
 import type { Family, FamilyTable } from "../family-table/rules.ts";
 import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
 import type {
+  BlockKey,
   NoteRead,
   NoteSurface,
   NoteSurfaceFactory,
-  ObservedBlock,
   RecordId,
   RecordListEntry,
   SectionHeading,
+  SectionRead,
 } from "../note-surface/rules.ts";
+import type { RelationshipRules } from "../relationship/rules.ts";
 import {
   readAllSectionStoreState,
   resolveOptionalItemStore,
@@ -20,23 +22,39 @@ import type {
 } from "../shared/item-store/blocks.ts";
 import { settleFor, entriesAfterSettle } from "../shared/section-settle.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import {
-  matchLiveBlocksToEntries,
-  sealOfBlock,
-} from "../shared/section-seals.ts";
-import type { MatchedBlockEntry } from "../shared/section-seals.ts";
+import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
 import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
+import {
+  sealFindingsForSection,
+  sealedKeysFor,
+  surfaceFindingsForSection,
+} from "./surface-seal-check.ts";
+
+export type RelationshipCheckOption = {
+  readonly sectionHeading: SectionHeading;
+  readonly rules: RelationshipRules;
+};
+
+export type SurfaceRelationshipRead = {
+  readonly section: SectionRead;
+  readonly verifiedKeys: ReadonlySet<BlockKey>;
+};
 
 export type SurfaceCheckOptions = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly ingestion?: { readonly families: readonly string[] };
+  readonly relationship?: RelationshipCheckOption;
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
 type SurfaceCheckOutcome =
-  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly relationshipReads: ReadonlyMap<string, SurfaceRelationshipRead>;
+    }
   | { readonly kind: "refused"; readonly message: string };
 
 type RemoteSurfaceCheckOutcome =
@@ -46,125 +64,6 @@ type RemoteSurfaceCheckOutcome =
       readonly findings: readonly Finding[];
     }
   | { readonly kind: "refused"; readonly message: string };
-
-const isoDateTimeWithOffsetPattern =
-  /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})\b/;
-const isoDateTimePattern = /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})\b/;
-const isoDatePattern = /\b(\d{4}-\d{2}-\d{2})\b/;
-
-function writtenTimeParts(writtenAt: string): {
-  readonly day: string;
-  readonly minute: string;
-} {
-  const parsed = Date.parse(writtenAt);
-  const iso = Number.isNaN(parsed) ? writtenAt : new Date(parsed).toISOString();
-  return {
-    day: iso.slice(0, 10),
-    minute: iso.slice(0, 16),
-  };
-}
-
-function titleNoteMatchesWrittenAt(
-  callout: "command" | "generated",
-  titleNote: string | null,
-  writtenAt: string,
-): boolean {
-  if (titleNote === null) return false;
-  const expected = writtenTimeParts(writtenAt);
-  const withOffset = isoDateTimeWithOffsetPattern.exec(titleNote);
-  if (withOffset !== null) {
-    const parsed = Date.parse(withOffset[0]);
-    if (Number.isNaN(parsed)) return false;
-    return new Date(parsed).toISOString().slice(0, 16) === expected.minute;
-  }
-  const dateTime = isoDateTimePattern.exec(titleNote);
-  if (
-    dateTime !== null &&
-    dateTime[1] !== undefined &&
-    dateTime[2] !== undefined
-  ) {
-    return `${dateTime[1]}T${dateTime[2]}` === expected.minute;
-  }
-  if (callout === "generated") return false;
-  const dateOnly = isoDatePattern.exec(titleNote);
-  if (dateOnly !== null && dateOnly[1] !== undefined) {
-    return dateOnly[1] === expected.day;
-  }
-  return false;
-}
-
-function headingFromBlock(block: ObservedBlock): string {
-  if (block.plain === null) return block.key;
-  const firstLine = block.plain.split("\n")[0]?.trim() ?? "";
-  return firstLine === "" ? block.key : firstLine;
-}
-
-function sealFindingsForSection(
-  note: NoteRead,
-  matched: readonly MatchedBlockEntry[],
-  missing: readonly StoredBlockEntry[],
-): Finding[] {
-  const findings: Finding[] = [];
-  for (const pair of matched) {
-    if (sealOfBlock(pair.block) === pair.entry.seal) continue;
-    const heading = headingFromBlock(pair.block);
-    const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
-    const repair =
-      pair.entry.plainText === null
-        ? `Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`
-        : "Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.";
-    findings.push({
-      path: note.location.label,
-      check: "seal",
-      kind: "seal-broken",
-      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. ${repair}`,
-    });
-  }
-  for (const entry of missing) {
-    const writtenDay = writtenTimeParts(entry.writtenAt).day;
-    findings.push({
-      path: note.location.label,
-      check: "seal",
-      kind: "seal-missing",
-      detail: `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. ${entry.plainText === null ? `Repair: run \`${entry.route}\` with the text you intend.` : "Its approved text is kept in its block entry, and a command does not write it back."}`,
-    });
-  }
-  return findings;
-}
-
-function surfaceFindingsForSection(
-  note: NoteRead,
-  matched: readonly MatchedBlockEntry[],
-): Finding[] {
-  const findings: Finding[] = note.findings.map((finding) => ({
-    path: note.location.label,
-    check: "surface",
-    kind: finding.kind,
-    detail: finding.detail,
-  }));
-  for (const pair of matched) {
-    const appearance = pair.block.appearance;
-    if (appearance.kind !== "callout") continue;
-    if (appearance.callout !== "command" && appearance.callout !== "generated")
-      continue;
-    if (
-      titleNoteMatchesWrittenAt(
-        appearance.callout,
-        appearance.titleNote,
-        pair.entry.writtenAt,
-      )
-    )
-      continue;
-    const titleNoteLabel = appearance.titleNote ?? "(missing)";
-    findings.push({
-      path: note.location.label,
-      check: "surface",
-      kind: "presentation",
-      detail: `Block "${pair.block.key}" in section "${note.section}" has title note "${titleNoteLabel}" but its block entry was written at ${pair.entry.writtenAt}. Repair: run \`${pair.entry.route}\` with the text you intend.`,
-    });
-  }
-  return findings;
-}
 
 type StoreSectionIndex = {
   readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
@@ -262,16 +161,19 @@ async function checkRecordSections(
   sections: readonly SectionHeading[],
   index: StoreSectionIndex,
   commandOwnedSet: ReadonlySet<SectionHeading>,
+  relationshipHeading: SectionHeading | undefined,
 ): Promise<
   | {
       readonly kind: "ok";
       readonly findings: readonly Finding[];
       readonly firstNote: NoteRead | null;
+      readonly relationshipRead: SurfaceRelationshipRead | null;
     }
   | { readonly kind: "refused"; readonly message: string }
 > {
   const findings: Finding[] = [];
   let firstNote: NoteRead | null = null;
+  let relationshipRead: SurfaceRelationshipRead | null = null;
   for (const section of sections) {
     const readOutcome = await surface.read(recordId, section);
     if (readOutcome.kind === "refused") {
@@ -302,8 +204,19 @@ async function checkRecordSections(
         ...surfaceFindingsForSection(readOutcome.note, matched.matched),
       );
     }
+    if (relationshipHeading !== undefined && section === relationshipHeading) {
+      relationshipRead = {
+        section: {
+          note: readOutcome.note,
+          entries: matched.entriesByKey,
+          leftNote: matched.leftNote,
+          pending: null,
+        },
+        verifiedKeys: sealedKeysFor(matched.matched),
+      };
+    }
   }
-  return { kind: "ok", findings, firstNote };
+  return { kind: "ok", findings, firstNote, relationshipRead };
 }
 
 function findingForRefusedListEntry(
@@ -332,6 +245,8 @@ type SurfaceWalkConfig = {
   readonly surface: NoteSurface;
   readonly storeIndex: StoreSectionIndex;
   readonly commandOwnedSections: readonly SectionHeading[];
+  readonly relationship?: RelationshipCheckOption;
+  readonly collectRelationshipReads?: Map<string, SurfaceRelationshipRead>;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -340,6 +255,26 @@ type SurfaceWalkConfig = {
     | { readonly kind: "refused"; readonly message: string }
   >;
 };
+
+function recordRelationshipRead(
+  config: SurfaceWalkConfig,
+  relationshipRead: SurfaceRelationshipRead | null,
+  findings: Finding[],
+): void {
+  if (config.relationship === undefined || relationshipRead === null) return;
+  if (config.collectRelationshipReads !== undefined) {
+    config.collectRelationshipReads.set(
+      relationshipRead.section.note.location.label,
+      relationshipRead,
+    );
+    return;
+  }
+  findings.push(
+    ...config.relationship
+      .rules(relationshipRead.section, relationshipRead.verifiedKeys)
+      .map((finding) => ({ ...finding, check: "relationship" as const })),
+  );
+}
 
 async function walkSurfaceRecords(
   config: SurfaceWalkConfig,
@@ -351,9 +286,7 @@ async function walkSurfaceRecords(
   for await (const entry of config.surface.list()) {
     if (entry.kind === "refused") {
       const outcome = findingForRefusedListEntry(entry);
-      if (outcome.kind === "refused") {
-        return outcome;
-      }
+      if (outcome.kind === "refused") return outcome;
       findings.push(outcome.finding);
       continue;
     }
@@ -369,19 +302,17 @@ async function walkSurfaceRecords(
       sections,
       config.storeIndex,
       commandOwnedSet,
+      config.relationship?.sectionHeading,
     );
-    if (sectionOutcome.kind === "refused") {
-      return sectionOutcome;
-    }
+    if (sectionOutcome.kind === "refused") return sectionOutcome;
     findings.push(...sectionOutcome.findings);
+    recordRelationshipRead(config, sectionOutcome.relationshipRead, findings);
     if (config.onRecord !== undefined) {
       const extraOutcome = await config.onRecord(
         entry,
         sectionOutcome.firstNote,
       );
-      if (extraOutcome.kind === "refused") {
-        return extraOutcome;
-      }
+      if (extraOutcome.kind === "refused") return extraOutcome;
       findings.push(...extraOutcome.findings);
     }
   }
@@ -395,7 +326,7 @@ export async function surfaceCheckFindings(
   options: SurfaceCheckOptions,
 ): Promise<SurfaceCheckOutcome> {
   if (options.ingestion === undefined || options.noteSurface === undefined) {
-    return { kind: "ok", findings: [] };
+    return { kind: "ok", findings: [], relationshipReads: new Map() };
   }
   const store = loadStoreIndex(cli, wikiRoot, options);
   if (store.kind === "refused") {
@@ -406,21 +337,28 @@ export async function surfaceCheckFindings(
     store.index.sectionsByRecord.size === 0 &&
     commandOwnedSections.length === 0
   ) {
-    return { kind: "ok", findings: [] };
+    return { kind: "ok", findings: [], relationshipReads: new Map() };
   }
   const surface = options.noteSurface({
     wikiRoot,
     families: options.ingestion.families,
   });
+  const relationshipReads = new Map<string, SurfaceRelationshipRead>();
   const outcome = await walkSurfaceRecords({
     surface,
     storeIndex: store.index,
     commandOwnedSections,
+    ...(options.relationship === undefined
+      ? {}
+      : {
+          relationship: options.relationship,
+          collectRelationshipReads: relationshipReads,
+        }),
   });
   if (outcome.kind === "refused") {
     return outcome;
   }
-  return { kind: "ok", findings: outcome.findings };
+  return { kind: "ok", findings: outcome.findings, relationshipReads };
 }
 
 export async function surfaceRecordsCheckFindings(
@@ -452,6 +390,9 @@ export async function surfaceRecordsCheckFindings(
     surface,
     storeIndex: store.index,
     commandOwnedSections: options.commandOwnedSections ?? [],
+    ...(options.relationship === undefined
+      ? {}
+      : { relationship: options.relationship }),
     onRecord: (entry, firstNote) =>
       checkSurfaceRecordHeader({
         surface,
