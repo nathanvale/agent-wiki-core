@@ -108,4 +108,27 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     expect(findings[0]?.detail).toContain("person");
     expect(findings[0]?.detail).toContain("Repair:");
   });
+
+  test("spec Z check 7 drift fixture surface: remote fixture wiki with FIXTURE_WIKI_EXAMPLES_PATH gets remote file-only refusal from family drift", async () => {
+    const wiki = remoteWikiRoot("remote-drift-examples-");
+    const surface = remoteAdaSurface(wiki);
+    const cli = fixtureWiki({
+      environment: {
+        FIXTURE_WIKI_EXAMPLES_PATH: join(wiki, "examples"),
+      },
+      noteSurface: () => surface,
+    });
+
+    const driftRun = await cli.inProcess(["family", "drift", "--wiki", wiki]);
+    expect(driftRun.kind).toBe("envelope");
+    if (driftRun.kind !== "envelope") return;
+    expect(driftRun.exitCode).toBe(3);
+    expect(driftRun.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+    expect(driftRun.envelope.message).toContain(remoteSurfaceName);
+    expect(driftRun.envelope.message).toContain("notes are not files");
+    expect(driftRun.envelope.message).toContain("Repair:");
+    expect(driftRun.envelope.message).not.toContain("not a wiki root");
+  });
 });
