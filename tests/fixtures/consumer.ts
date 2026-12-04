@@ -339,6 +339,7 @@ export type FixtureStateHandle = Pick<
 type FixtureSettings = {
   readonly environment: FixtureEnvironment;
   readonly ingestion?: boolean;
+  readonly ingestionFamilies?: readonly string[];
   readonly relationship?: RelationshipSettings;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
   readonly noteSurface?: NoteSurfaceFactory;
@@ -436,6 +437,9 @@ function ingestionFixture(settings: FixtureSettings) {
     crossRecordRules,
     ingestion: {
       ...exampleDeclarationsOracle,
+      ...(settings.ingestionFamilies === undefined
+        ? {}
+        : { families: settings.ingestionFamilies }),
       state: stateHandle,
     },
     ...(settings.relationship === undefined

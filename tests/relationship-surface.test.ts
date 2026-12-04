@@ -202,4 +202,68 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
       relationshipFindings.map((finding) => `${finding.path}|${finding.kind}`),
     ).toEqual(["wiki/people/ada-mercer.md|label-word"]);
   });
+
+  test("checks relationship sections in families outside ingestion.families without narrowing coverage", async () => {
+    const multiFamilyTable = {
+      ...relationshipPersonTable,
+      families: [
+        ...relationshipPersonTable.families,
+        {
+          family: "research",
+          folder: "wiki/research/",
+          headings: [
+            { name: "Summary", hint: "Summarize findings.", optional: false },
+          ],
+        },
+      ],
+    };
+    const wiki = familyWikiFixture({
+      table: multiFamilyTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada",
+          relationship: [
+            "### 2026-07 Q3 Jul to Sep · Summer repairs",
+            "",
+            "1 Jul to 30 Sep 2026 · approved by Ada",
+            "",
+            "- Observed: The exchange felt toxic after Friday.",
+          ].join("\n"),
+        }),
+        "wiki/research/notes.md": [
+          "---",
+          "family: research",
+          'title: "Field notes"',
+          'summary: "Notes from the community garden survey."',
+          'created: "2026-10-01"',
+          "tags: [example-wiki]",
+          'record_id: "research_notes"',
+          "---",
+          "",
+          "# Field notes",
+          "",
+          "## Summary",
+          "",
+          "Garden survey completed.",
+        ].join("\n"),
+      },
+    });
+
+    const cli = fixtureWiki({
+      environment: {},
+      ingestion: true,
+      ingestionFamilies: ["research"],
+      relationship: defaultRelationshipSettings,
+    });
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+    const relationshipFindings = readFamilyCheckFindings(
+      run.envelope.result.data,
+    ).filter((finding) => finding.check === "relationship");
+    expect(
+      relationshipFindings.map((finding) => `${finding.path}|${finding.kind}`),
+    ).toEqual(["wiki/people/ada-mercer.md|label-word"]);
+  });
 });
