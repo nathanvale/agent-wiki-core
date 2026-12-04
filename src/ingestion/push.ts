@@ -50,7 +50,7 @@ const batchOption = stringOption(
 
 const writeEffect = "item-store.write";
 
-export type IngestionBatchPushOptions = {
+type IngestionBatchPushOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion: IngestionOption;
   readonly noteSurface: NoteSurfaceFactory;

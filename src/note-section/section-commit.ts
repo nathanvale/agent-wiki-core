@@ -33,7 +33,7 @@ import type {
 
 export const maxSingleLineBytes = 65_536;
 
-export type SectionCommit = {
+type SectionCommit = {
   readonly surface: NoteSurface;
   readonly selection: ItemStoreSelection;
   readonly write: SectionWrite;

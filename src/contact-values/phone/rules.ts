@@ -1,6 +1,6 @@
 import { isAsciiDigit, isAsciiLetter } from "../ascii/rules.ts";
 
-export type PhoneScanMode = "note-body" | "strict";
+type PhoneScanMode = "note-body" | "strict";
 
 export type Span = { readonly start: number; readonly end: number };
 

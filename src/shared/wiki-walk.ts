@@ -8,8 +8,6 @@ import type {
   WalkWikiFilesResult,
 } from "./rumdl-config.ts";
 
-export type { WalkWikiFilesResult };
-
 export const ownedFolders = ["wiki", "templates"] as const;
 
 export type WalkWikiFilesOptions = {

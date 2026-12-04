@@ -2,7 +2,7 @@ import { readRootedFile } from "agent-cli-kernel/rooted-file";
 
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
-export type BoundedFileRead =
+type BoundedFileRead =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly reason: string };
 

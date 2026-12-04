@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export type LandedApprovedTexts = ReadonlyMap<string, ReadonlySet<string>>;
+type LandedApprovedTexts = ReadonlyMap<string, ReadonlySet<string>>;
 
 type EntryRow = { readonly block_key: string; readonly plain_text: string };
 type PendingRow = {

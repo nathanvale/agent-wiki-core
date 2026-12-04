@@ -37,7 +37,7 @@ const generatedTitleNotePattern = new RegExp(
   ` · rebuilt nightly, last (\\d{1,2} (?:${monthAlternation}) \\d{1,2}:\\d{2} (?:am|pm))$`,
 );
 
-export type CalloutRead = {
+type CalloutRead = {
   readonly plain: PlainBlock | null;
   readonly appearance: ObservedAppearance;
 };

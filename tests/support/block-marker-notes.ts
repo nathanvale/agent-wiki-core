@@ -1,5 +1,5 @@
 import { formatBlockMarkers } from "../../src/block-marker/rules.ts";
-export type MarkerFaultKind = "missing-end" | "end-first" | "nested" | "twice";
+type MarkerFaultKind = "missing-end" | "end-first" | "nested" | "twice";
 
 export type ExpectedMarkedBlock = {
   readonly key: string;
@@ -8,7 +8,7 @@ export type ExpectedMarkedBlock = {
   readonly interiorEnd: number;
 };
 
-export type ExpectedMarkerFault = {
+type ExpectedMarkerFault = {
   readonly key: string;
   readonly kind: MarkerFaultKind;
   readonly findingKind: "presentation" | "duplicate-block";

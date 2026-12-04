@@ -35,7 +35,7 @@ export type BlockMarkerRead = {
   readonly unpaired: readonly BlockMarker[];
 };
 
-export type SectionBlockMarkers = {
+type SectionBlockMarkers = {
   readonly blocks: readonly BlockMarkerSpan[];
   readonly faults: readonly BlockMarkerFault[];
   readonly faultedKeys: ReadonlySet<string>;
@@ -93,7 +93,7 @@ export function isBlockMarkerKey(key: string): boolean {
   );
 }
 
-export type BlockMarkerLines = {
+type BlockMarkerLines = {
   readonly start: string;
   readonly end: string;
 };
@@ -105,7 +105,7 @@ export function formatBlockMarkers(key: string): BlockMarkerLines {
   };
 }
 
-export type ParsedBlockMarker =
+type ParsedBlockMarker =
   | { readonly kind: "start"; readonly key: string }
   | { readonly kind: "end"; readonly key: string };
 

@@ -5,7 +5,7 @@ import { readingStore, storeFormatVersionOf } from "./database.ts";
 import type { StoreOutcome } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 
-export type StoredItemRevision = {
+type StoredItemRevision = {
   readonly arrival: number;
   readonly source: string;
   readonly id: string;
@@ -22,7 +22,7 @@ export type StoredItemRevision = {
   readonly operationId: string;
 };
 
-export type StoredCoverageClaim = {
+type StoredCoverageClaim = {
   readonly operationId: string;
   readonly source: string;
   readonly record: string;
@@ -32,12 +32,12 @@ export type StoredCoverageClaim = {
   readonly throughMilliseconds: number;
 };
 
-export type CurrentItemRevision = StoredItemRevision & {
+type CurrentItemRevision = StoredItemRevision & {
   readonly late: boolean;
   readonly revisionCount: number;
 };
 
-export type CoverageSpan = {
+type CoverageSpan = {
   readonly fromMilliseconds: number;
   readonly throughMilliseconds: number;
 };

@@ -25,7 +25,7 @@ export type PushFinding = {
   readonly id?: string;
 };
 
-export type PreparedPush =
+type PreparedPush =
   | {
       readonly kind: "ready";
       readonly batch: BatchV1;
@@ -117,7 +117,7 @@ function selectStore(
     : { ok: true, value: selected.selection };
 }
 
-export type PrepareRequest = {
+type PrepareRequest = {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly batchPath: string;

@@ -30,7 +30,7 @@ import {
 
 export const defaultNotesBudgetMilliseconds = 10_000;
 
-export type NoteCheckOutcome =
+type NoteCheckOutcome =
   | {
       readonly kind: "passed";
       readonly message: string;
@@ -57,7 +57,7 @@ export type NoteCheckOutcome =
       readonly message: string;
     };
 
-export type NoteCheckContext = {
+type NoteCheckContext = {
   readonly repoRoot: string;
   readonly wikiRoot: string;
   readonly rumdlOverride: string | undefined;

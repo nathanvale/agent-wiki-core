@@ -107,7 +107,7 @@ export function decodeEntities(text: string): string {
   );
 }
 
-export type MarkdownSectionSpan = {
+type MarkdownSectionSpan = {
   readonly name: string;
   readonly key: string;
   readonly headingLine: number;

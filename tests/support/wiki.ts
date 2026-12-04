@@ -62,7 +62,7 @@ export function wikiFixture(files: Record<string, string>): string {
   return folder;
 }
 
-export type SpawnCliOptions = {
+type SpawnCliOptions = {
   readonly extraEnv?: Readonly<Record<string, string>>;
   readonly workingDirectory?: string;
   readonly timeoutMilliseconds?: number;

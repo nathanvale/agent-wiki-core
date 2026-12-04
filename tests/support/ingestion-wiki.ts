@@ -186,7 +186,7 @@ export function runFixtureInProcess(
   }).inProcess(argv);
 }
 
-export type ProcessRun = {
+type ProcessRun = {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;

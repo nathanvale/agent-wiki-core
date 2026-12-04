@@ -18,7 +18,7 @@ export const relationshipSection = "Relationship";
 export const factsKey = "Standing facts";
 export const chapterKey = "2026-10 October";
 
-export type RouteKind =
+type RouteKind =
   | "edited-leave-out"
   | "edited-replace"
   | "stray-fence"
@@ -30,7 +30,7 @@ export const routeKinds: readonly RouteKind[] = [
   "moved-end-marker",
 ];
 
-export type RouteRequest = {
+type RouteRequest = {
   readonly wiki: string;
   readonly stateHome: string;
   readonly section: string;
@@ -39,14 +39,14 @@ export type RouteRequest = {
   readonly omit: readonly string[];
 };
 
-export type RouteReply = {
+type RouteReply = {
   readonly exitCode: number;
   readonly message: string;
 };
 
-export type RouteWriter = (request: RouteRequest) => Promise<RouteReply>;
+type RouteWriter = (request: RouteRequest) => Promise<RouteReply>;
 
-export type RouteCase = {
+type RouteCase = {
   readonly kind: RouteKind;
   readonly ownerWords: readonly string[];
   readonly omittedKey: string;
@@ -252,7 +252,7 @@ function routeEdit(routeCase: RouteCase): {
   };
 }
 
-export type RouteRun = {
+type RouteRun = {
   readonly routeCase: RouteCase;
   readonly before: string;
   readonly after: string;

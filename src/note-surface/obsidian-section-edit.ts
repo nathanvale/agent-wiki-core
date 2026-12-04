@@ -19,7 +19,7 @@ import type { BlockKey, SectionHeading } from "./rules.ts";
 
 const sectionHeadingPattern = /^## (.+?)[ \t]*$/;
 
-export type ObsidianSection = {
+type ObsidianSection = {
   readonly name: string;
   readonly headingLine: number;
   readonly bodyStartLine: number;

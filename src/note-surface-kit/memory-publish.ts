@@ -56,7 +56,7 @@ function parseStepResume(
   return { completedBlocks, headerWritten };
 }
 
-export type PublishCallbacks = {
+type PublishCallbacks = {
   readonly buildTargetBlocks: (
     record: StoredRecord,
     section: SectionHeading,

@@ -16,7 +16,7 @@ export const stateFolderEnvironmentVariables = [
   "HOME",
 ] as const;
 
-export type WikiStateFolders =
+type WikiStateFolders =
   | {
       readonly resolved: true;
       readonly state: string;

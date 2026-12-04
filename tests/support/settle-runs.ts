@@ -21,14 +21,14 @@ import {
   storeSelectionIn,
 } from "./ingestion-wiki.ts";
 
-export type SurfaceWithHooks = (
+type SurfaceWithHooks = (
   mount: SurfaceMount,
   hooks: ObsidianSurfaceHooks,
 ) => NoteSurface;
 
-export type KillPoint = ObsidianWriteStage | "none";
+type KillPoint = ObsidianWriteStage | "none";
 
-export type SettleStep =
+type SettleStep =
   | {
       readonly kind: "write";
       readonly section: string;
@@ -81,7 +81,7 @@ type Run = {
   headerWritesLanded: number;
 };
 
-export type SettleSequence = {
+type SettleSequence = {
   readonly failures: readonly string[];
   readonly approvedTextsLanded: number;
   readonly otherRowFilesSeen: number;

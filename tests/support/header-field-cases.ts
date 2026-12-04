@@ -15,13 +15,13 @@ export const headerRecordId = "person_ada_mercer";
 export const headerSection = "Fixture blocks";
 const headerBody = ["", `## ${headerSection}`, "", "Owner body line.", ""];
 
-export type OldForm = "plain" | "quoted" | "flow" | "block" | "empty";
+type OldForm = "plain" | "quoted" | "flow" | "block" | "empty";
 type DuplicateHandShape =
   | "present-twice"
   | "present-twice-double-quoted"
   | "present-twice-single-quoted"
   | "present-twice-spaced-key";
-export type HandShape =
+type HandShape =
   | "single-quoted"
   | "trailing-comment"
   | "multi-line"
@@ -29,9 +29,9 @@ export type HandShape =
   | "unindented-block-list"
   | "quoted-key"
   | DuplicateHandShape;
-export type WriteKind = "update" | "same" | "remove" | "insert";
+type WriteKind = "update" | "same" | "remove" | "insert";
 
-export type HeaderUnit = {
+type HeaderUnit = {
   readonly key: string | null;
   readonly lines: readonly string[];
 };

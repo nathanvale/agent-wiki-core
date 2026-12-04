@@ -5,7 +5,7 @@ import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { walkWikiFiles } from "./wiki-walk.ts";
 import type { WalkWikiFilesOptions } from "./wiki-walk.ts";
 
-export type WikiReadRefusalReason =
+type WikiReadRefusalReason =
   | RootedRefusal["reason"]
   | "not-a-regular-file"
   | "not-utf8";

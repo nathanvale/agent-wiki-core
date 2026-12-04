@@ -11,8 +11,7 @@ import type { FamilyCheckOptions } from "./rules.ts";
 import { surfaceCheckFindings } from "./surface-check.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
 
-export type FamilyCheckCommandOptions = FamilyCheckOptions &
-  SurfaceCheckOptions;
+type FamilyCheckCommandOptions = FamilyCheckOptions & SurfaceCheckOptions;
 
 async function answerFamilyCheck(
   cli: string,

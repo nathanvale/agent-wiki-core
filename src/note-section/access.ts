@@ -18,7 +18,7 @@ import type {
 
 const stateReportSuffix = ".state.report";
 
-export type SectionAccessOptions = {
+type SectionAccessOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion?: {
     readonly families: readonly string[];
@@ -37,18 +37,18 @@ export type SectionAccessOptions = {
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
-export type SectionStoreConfig = {
+type SectionStoreConfig = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
 };
 
-export type SectionAccessContext = {
+type SectionAccessContext = {
   readonly wikiRoot: string;
   readonly store: SectionStoreConfig | null;
   readonly mountFault: SurfaceFault | null;
 };
 
-export type ResolvedSectionStore =
+type ResolvedSectionStore =
   | { readonly kind: "store"; readonly selection: ItemStoreSelection }
   | { readonly kind: "none" }
   | { readonly kind: "refused"; readonly fault: SurfaceFault };

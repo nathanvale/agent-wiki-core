@@ -8,7 +8,7 @@ import type {
 
 type FiledRecordEntry = Extract<RecordListEntry, { readonly kind: "record" }>;
 
-export type FiledRecords = {
+type FiledRecords = {
   readonly records: ReadonlyMap<RecordId, FiledRecordEntry>;
   readonly shared: ReadonlySet<RecordId>;
   readonly refused: ReadonlyMap<RecordId, SurfaceFault>;
@@ -49,7 +49,7 @@ export async function filedRecords(
   return { ok: true, filed: { records, shared, refused } };
 }
 
-export type RecordResolution =
+type RecordResolution =
   | { readonly kind: "one"; readonly record: FiledRecordEntry }
   | { readonly kind: "none" }
   | { readonly kind: "shared" }

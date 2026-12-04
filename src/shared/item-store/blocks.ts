@@ -5,7 +5,7 @@ import type { StoreOutcome } from "./database.ts";
 import { readItemStoreId, selectItemStore } from "./identity.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 
-export type StoredBlockEntryState = "in-note" | "left-note";
+type StoredBlockEntryState = "in-note" | "left-note";
 
 export type StoredBlockEntry = {
   readonly recordId: string;
@@ -33,7 +33,7 @@ export type StoredPendingPublication = {
   readonly stepState: string | null;
 };
 
-export type SectionStoreState = {
+type SectionStoreState = {
   readonly entries: readonly StoredBlockEntry[];
   readonly pending: StoredPendingPublication | null;
 };
@@ -43,7 +43,7 @@ export type AllSectionStoreState = {
   readonly pendingPublications: readonly StoredPendingPublication[];
 };
 
-export type OptionalItemStoreOutcome =
+type OptionalItemStoreOutcome =
   | { readonly kind: "store"; readonly selection: ItemStoreSelection }
   | { readonly kind: "none" }
   | { readonly kind: "refused"; readonly message: string };
@@ -81,7 +81,7 @@ export type BlockEntryWrite = {
   readonly plainText: string | null;
 };
 
-export type CommitBlockEntriesInput = {
+type CommitBlockEntriesInput = {
   readonly recordId: string;
   readonly section: string;
   readonly operationId: string;

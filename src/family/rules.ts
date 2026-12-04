@@ -218,12 +218,12 @@ export type InstalledFamilyTemplate = {
   readonly text: string | null;
 };
 
-export type TemplateDriftKind =
+type TemplateDriftKind =
   | "template-missing"
   | "template-differs"
   | "template-unexpected";
 
-export type TemplateDriftFinding = {
+type TemplateDriftFinding = {
   readonly path: string;
   readonly kind: TemplateDriftKind;
   readonly detail: string;

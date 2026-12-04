@@ -31,7 +31,7 @@ export function ensureRefusalLine(
   return refusalLine(clean, fallbackRepair);
 }
 
-export type PushStateRefusalCause =
+type PushStateRefusalCause =
   | "DOMAIN_INGESTION_HELD"
   | "DOMAIN_INGESTION_UNRESOLVED"
   | "DOMAIN_INGESTION_UNAVAILABLE";

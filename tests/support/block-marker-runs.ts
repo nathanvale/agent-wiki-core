@@ -21,12 +21,12 @@ import {
 
 export const melbourneZone = "Australia/Melbourne";
 
-export type FixtureRun = {
+type FixtureRun = {
   readonly exitCode: number;
   readonly data: unknown;
 };
 
-export type FixtureRunner = (
+type FixtureRunner = (
   stateHome: string,
   argv: readonly string[],
 ) => Promise<FixtureRun>;
@@ -77,7 +77,7 @@ function expectedCommandInterior(titleDate: string): readonly string[] {
   ];
 }
 
-export type CheckOneRun = {
+type CheckOneRun = {
   readonly wiki: string;
   readonly noteText: string;
   readonly failures: readonly string[];

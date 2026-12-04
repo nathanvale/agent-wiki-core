@@ -87,7 +87,7 @@ export function ownWordsBatch(text: string, overrides: Draft = {}): Draft {
   };
 }
 
-export type FixtureGroup = "valid" | "invalid";
+type FixtureGroup = "valid" | "invalid";
 
 export function fixtureNames(group: FixtureGroup): string[] {
   return readdirSync(join(ingestionExamplesFolder, group)).sort(

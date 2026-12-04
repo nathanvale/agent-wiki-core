@@ -14,7 +14,7 @@ export type MatchedBlockEntry = {
   readonly entry: StoredBlockEntry;
 };
 
-export type MatchedSectionEntries = {
+type MatchedSectionEntries = {
   readonly matched: readonly MatchedBlockEntry[];
   readonly missing: readonly StoredBlockEntry[];
   readonly entriesByKey: ReadonlyMap<BlockKey, BlockEntry>;
@@ -194,7 +194,7 @@ export function matchLiveBlocksToEntries(
   };
 }
 
-export type ResolvedSectionCommit = {
+type ResolvedSectionCommit = {
   readonly keptEntryKeys: ReadonlySet<BlockKey>;
   readonly leftNoteEntryKeys: readonly BlockKey[];
 };
