@@ -117,7 +117,7 @@ async function answerFamilyCheck(
   if (!archetypeExtras.ok) {
     return {
       kind: "refused",
-      message: `${archetypeExtras.path}: ${archetypeExtras.detail}`,
+      message: `${archetypeExtras.path}: ${archetypeExtras.detail} Repair: Fix the JSON in ${archetypeExtras.path}, then run family check again.`,
     };
   }
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
