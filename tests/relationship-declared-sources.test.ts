@@ -380,8 +380,8 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
       brokenSealRelationshipOnly.map(
         (finding) => `${finding.check}|${finding.kind}`,
       ),
-      "broken-seal chapter with relationship alone reports seal-broken only",
-    ).toEqual(["seal|seal-broken"]);
+      "edited chapter with relationship alone does not open the item store or report store findings",
+    ).toEqual([]);
 
     const brokenSealBothOptions = await runFamilyCheckInProcess({
       wiki: approvedRetiredWiki.wiki,

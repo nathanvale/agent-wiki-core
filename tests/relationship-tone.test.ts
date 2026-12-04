@@ -51,7 +51,7 @@ describe("spec C check 5: tone rule on recorded blocks", () => {
       {
         name: "tone word with written plus non-written source passes",
         claim: "- Inferred: The Friday exchange sounded curt on the call.",
-        claimEvidence: "1: chat:t62-0924, voice-memo:vm-11",
+        claimEvidence: "1: chat:t62-0924, reflection:r-11",
         expectedKinds: [],
       },
       {
@@ -106,8 +106,8 @@ describe("spec C check 5: tone rule on recorded blocks", () => {
         writtenOnly: true,
       },
       {
-        label: "chat and voice",
-        evidence: "1: chat:m-1, voice:v-1",
+        label: "chat and reflection",
+        evidence: "1: chat:m-1, reflection:r-1",
         writtenOnly: false,
       },
       {
