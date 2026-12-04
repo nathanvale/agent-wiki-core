@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
   defaultRelationshipSettings,
   relationshipPersonNote,
   relationshipPersonTable,
+  runInProcessFamilyCheck,
 } from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
@@ -145,5 +147,59 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
         .map((finding) => finding.kind);
       expect(cleanKinds, `ingestion=${String(ingestion)} clean`).toEqual([]);
     }
+  });
+
+  test("obsidian surface omits notes without record_id from list and read, and family check reports no relationship finding for them", async () => {
+    const faultySection = [
+      "### 2026-07 Q3 Jul to Sep · Summer repairs",
+      "",
+      "1 Jul to 30 Sep 2026 · approved by Ada",
+      "",
+      "- Observed: The exchange felt toxic after Friday.",
+    ].join("\n");
+    const wiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada",
+          relationship: faultySection,
+        }),
+        "wiki/people/grace-no-id.md": relationshipPersonNote({
+          relationship: faultySection,
+        }),
+      },
+    });
+
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
+    const listedRecordIds: string[] = [];
+    for await (const entry of surface.list()) {
+      if (entry.kind === "record") {
+        listedRecordIds.push(entry.recordId);
+      }
+    }
+    expect(listedRecordIds).toEqual(["person_ada"]);
+
+    const readByPath = await surface.read(
+      "wiki/people/grace-no-id.md",
+      "Relationship",
+    );
+    expect(readByPath.kind).toBe("refused");
+    if (readByPath.kind === "refused") {
+      expect(readByPath.fault.kind).toBe("missing-record");
+    }
+
+    const findings = await runInProcessFamilyCheck(
+      wiki,
+      defaultRelationshipSettings,
+    );
+    const relationshipFindings = findings.filter(
+      (finding) => finding.check === "relationship",
+    );
+    expect(
+      relationshipFindings.map((finding) => `${finding.path}|${finding.kind}`),
+    ).toEqual(["wiki/people/ada-mercer.md|label-word"]);
   });
 });
