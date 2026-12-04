@@ -55,4 +55,66 @@ describe("spec C check 2: relationship block order across marked and hand-kept b
       "shape-block-order",
     ]);
   });
+
+  test("ignores complete single-line and multiline HTML comments before block splitting, body scanning and spacing checks", async () => {
+    const cases = [
+      {
+        name: "multiline comment holding a heading and bullet",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "",
+          "- Observed: We met twice for coffee.",
+          "",
+          "<!--",
+          "### The story so far",
+          "",
+          "- Bad bullet inside comment.",
+          "-->",
+        ].join("\n"),
+      },
+      {
+        name: "multiline comment holding a hidden label-word claim",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "",
+          "<!--",
+          "- Observed: That felt toxic.",
+          "-->",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+      },
+      {
+        name: "standalone comment line between a summary line and its blank line",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "<!-- hint comment -->",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+      },
+    ];
+
+    for (const testCase of cases) {
+      const wiki = familyWikiFixture({
+        table: relationshipPersonTable,
+        notes: {
+          "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
+            relationship: testCase.relationship,
+          }),
+        },
+      });
+      const findings = (
+        await runInProcessFamilyCheck(wiki, defaultRelationshipSettings)
+      ).filter((finding) => finding.check === "relationship");
+      expect(findings, testCase.name).toEqual([]);
+    }
+  });
 });
