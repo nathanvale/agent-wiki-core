@@ -242,3 +242,23 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     expect(run.envelope.message).toContain("Repair:");
   });
 });
+
+describe("spec Z check 8: files surface family check refusals", () => {
+  test("spec Z check 8 malformed family table refusal: files wiki with malformed family-table.json refuses with Repair", async () => {
+    const wiki = personHeaderWiki("files-bad-family-table-");
+    writeFileSync(join(wiki, "family-table.json"), "{ malformed json");
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toContain("family-table.json");
+    expect(run.envelope.message).toContain("Invalid JSON");
+    expect(run.envelope.message).toContain("Repair:");
+    expect(run.envelope.message).toContain("run family check again");
+  });
+});
