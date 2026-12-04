@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -304,6 +310,86 @@ describe("spec Z check 7: remote surface guards", () => {
       );
       expect(putRun.envelope.message).toContain("family-table.json");
       expect(putRun.envelope.message).toContain("Repair:");
+    }
+  });
+
+  test("spec Z check 7 symlinked remote root: every --wiki command refuses a symlinked remote root before canonicalising", async () => {
+    const targetRoot = remoteWikiRoot("remote-symlink-all-target-");
+    const linkParent = testFolder("remote-symlink-all-parent-");
+    const linkedRoot = join(linkParent, "linked-wiki");
+    symlinkSync(targetRoot, linkedRoot);
+
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () =>
+        memoryNoteSurface({
+          wikiRoot: linkedRoot,
+          adapterKeys: true,
+          profile: {
+            surface: remoteSurfaceName,
+            notes: "remote",
+            publication: "recoverable-steps",
+            folding: "available",
+            history: "store-only",
+          },
+          records: [
+            {
+              recordId: "person_ada_mercer",
+              family: "person",
+              location: {
+                label: "person/person_ada_mercer.md",
+                href: "https://example.invalid/ada-mercer",
+              },
+              title: "Ada Mercer",
+              headerFields: baseAdaHeaderFields(),
+              sections: { "Fixture blocks": [] },
+            },
+          ],
+        }),
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const commands: readonly (readonly string[])[] = [
+      ["note", "check", "--wiki", linkedRoot],
+      ["family", "check", "--wiki", linkedRoot],
+      ["family", "drift", "--wiki", linkedRoot],
+      ["family", "list", "--wiki", linkedRoot],
+      ["family", "render", "--wiki", linkedRoot],
+      pushArguments(
+        linkedRoot,
+        chatBatch([chatItem("m-sym-1", { record: "person_ada_mercer" })], {
+          records: ["person_ada_mercer"],
+        }),
+      ),
+      [
+        "fixture-block",
+        "put",
+        "--wiki",
+        linkedRoot,
+        "--record",
+        "person_ada_mercer",
+        "--key",
+        "2027-03 March",
+        "--plain",
+        "### 2027-03 March\nBody.",
+        "--appearance",
+        "command",
+        "--written-on",
+        currentUtcDay(),
+        "--fields",
+        "counted=1",
+      ],
+    ];
+
+    for (const argv of commands) {
+      const run = await cli.inProcess(argv);
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toContain("symbolic link");
+      expect(run.envelope.message).toContain("Repair:");
     }
   });
 });
