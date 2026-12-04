@@ -13,6 +13,11 @@ import {
   scanBodyItems,
 } from "./body/rules.ts";
 import type { BlockBodyItem } from "./body/rules.ts";
+import {
+  parseBriefProvenance,
+  parseChapterProvenance,
+} from "./provenance/rules.ts";
+import type { ParsedProvenance } from "./provenance/rules.ts";
 import { parseSummaryLine } from "./summary-line/rules.ts";
 import type { ParsedSummaryLine } from "./summary-line/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "./title/rules.ts";
@@ -25,6 +30,7 @@ export const relationshipSectionLimits = {
 export type ParsedBriefBlock = {
   readonly kind: "brief";
   readonly entry: BlockEntry | null;
+  readonly provenance: ParsedProvenance | null;
   readonly heading: string;
   readonly items: readonly BlockBodyItem[];
   readonly contentLineCount: number;
@@ -33,6 +39,7 @@ export type ParsedBriefBlock = {
 export type ParsedChapterBlock = {
   readonly kind: "chapter";
   readonly entry: BlockEntry | null;
+  readonly provenance: ParsedProvenance | null;
   readonly heading: string;
   readonly title: ChapterTitle;
   readonly isDraft: boolean;
@@ -104,6 +111,8 @@ function parseChapterBlock(
   return {
     kind: "chapter",
     entry,
+    provenance:
+      entry === null ? null : parseChapterProvenance(entry.fields, isDraft),
     heading,
     title,
     isDraft,
@@ -133,7 +142,13 @@ function parseBlock(
   const bodyLines = rawLines.slice(1);
   if (heading === relationshipSectionWords.briefHeading) {
     const scanned = scanBodyItems(bodyLines, "brief");
-    return { kind: "brief", entry, heading, ...scanned };
+    return {
+      kind: "brief",
+      entry,
+      provenance: entry === null ? null : parseBriefProvenance(entry.fields),
+      heading,
+      ...scanned,
+    };
   }
   if (isChapterHeading(heading)) {
     return parseChapterBlock(entry, heading, bodyLines);

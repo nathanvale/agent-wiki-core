@@ -1,5 +1,6 @@
 import { ingestionStringShapes } from "../ingestion/rules.ts";
 import type { SectionRead } from "../note-surface/rules.ts";
+import { evidenceFindingsForChapter } from "./evidence/rules.ts";
 import { relationshipSectionWords } from "./section/body/rules.ts";
 import type { BlockBodyItem } from "./section/body/rules.ts";
 import {
@@ -320,12 +321,16 @@ function chapterShapeFindings(block: ParsedChapterBlock): Reported[] {
   }
   return [
     ...findings,
+    ...(block.provenance?.faults ?? []),
     ...block.items.flatMap((item) => itemShapeFindings(item)),
   ];
 }
 
 function briefShapeFindings(block: ParsedBriefBlock): Reported[] {
-  const findings = block.items.flatMap((item) => itemShapeFindings(item));
+  const findings = [
+    ...(block.provenance?.faults ?? []),
+    ...block.items.flatMap((item) => itemShapeFindings(item)),
+  ];
   if (block.contentLineCount > relationshipSectionLimits.briefLines) {
     findings.push({
       kind: "shape-brief-cap",
@@ -470,6 +475,9 @@ export function relationshipRulesFor(
     if (!parsed.carriesSection) return [];
     const reported: Reported[] = [
       ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
+      ...parsed.blocks.flatMap((block) =>
+        block.kind === "chapter" ? evidenceFindingsForChapter(block) : [],
+      ),
       ...parsed.blocks.flatMap((block) =>
         labelFindingsForBlock(block, labelPattern),
       ),
