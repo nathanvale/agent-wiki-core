@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -9,6 +9,7 @@ import {
 } from "./support/header-writes.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 const remoteSurfaceName = "remote-memory";
 
@@ -80,5 +81,83 @@ describe("spec Z check 7: remote surface guards", () => {
     expect(findings[0]?.kind).toBe("header-field-invalid");
     expect(findings[0]?.detail).toContain("summary-first-word");
     expect(findings[0]?.path).toBe(recordIdLabel);
+  });
+
+  test("spec Z check 7 unreadable remote root: EACCES on root stat or wiki/ probe returns DOMAIN_PRECONDITION_UNMET naming root and Repair", async () => {
+    const unreadableRoot = remoteWikiRoot("remote-unreadable-root-");
+    const unreadableRootCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () =>
+        memoryNoteSurface({
+          wikiRoot: unreadableRoot,
+          adapterKeys: true,
+          profile: {
+            surface: remoteSurfaceName,
+            notes: "remote",
+            publication: "recoverable-steps",
+            folding: "available",
+            history: "store-only",
+          },
+          records: [],
+        }),
+    });
+
+    chmodSync(unreadableRoot, 0o000);
+    try {
+      const run = await unreadableRootCli.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        unreadableRoot,
+      ]);
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toContain(unreadableRoot);
+      expect(run.envelope.message).toContain("Repair:");
+    } finally {
+      chmodSync(unreadableRoot, 0o700);
+    }
+
+    const lockedParent = testFolder("remote-locked-parent-");
+    const nestedRoot = join(lockedParent, "nested-remote-wiki");
+    mkdirSync(nestedRoot, { recursive: true });
+    const lockedParentCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () =>
+        memoryNoteSurface({
+          wikiRoot: nestedRoot,
+          adapterKeys: true,
+          profile: {
+            surface: remoteSurfaceName,
+            notes: "remote",
+            publication: "recoverable-steps",
+            folding: "available",
+            history: "store-only",
+          },
+          records: [],
+        }),
+    });
+
+    chmodSync(lockedParent, 0o000);
+    try {
+      const run = await lockedParentCli.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        nestedRoot,
+      ]);
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toContain(nestedRoot);
+      expect(run.envelope.message).toContain("Repair:");
+    } finally {
+      chmodSync(lockedParent, 0o700);
+    }
   });
 });
