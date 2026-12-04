@@ -206,4 +206,229 @@ describe("spec C check 4: summary match generated matrix", () => {
       ).toEqual(["summary-mismatch"]);
     }
   });
+
+  test("three-part summary lines missing one middle part report summary-mismatch on recorded chapters and shape-summary-line when malformed", async () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly key: string;
+      readonly appearance: "approved" | "draft";
+      readonly plain: string;
+      readonly fields: string;
+      readonly expectedKinds: readonly string[];
+      readonly detailIncludes: readonly string[];
+    }[] = [
+      {
+        name: "approved missing counted part with no gaps",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · no gaps · approved by Ada",
+        ),
+        fields: chapterFields({ counted: "12 texts", coverageGaps: "none" }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["counted", "12 texts", "Repair:"],
+      },
+      {
+        name: "approved missing counted part with nothing counted",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: [
+          "### 2026-07 Q3 Jul to Sep · A quiet summer",
+          "",
+          "1 Jul to 30 Sep 2026 · no gaps · approved by Ada",
+        ].join("\n"),
+        fields: chapterFields({
+          counted: "none",
+          coverageGaps: "none",
+          claimEvidence: "none",
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["counted", "no messages", "Repair:"],
+      },
+      {
+        name: "approved missing counted part with 1 gap",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · 1 gap · approved by Ada",
+        ),
+        fields: chapterFields({
+          counted: "12 texts",
+          coverageGaps: "chat 2026-07-05",
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["counted", "12 texts", "Repair:"],
+      },
+      {
+        name: "approved missing counted part with 2 gaps",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · 2 gaps · approved by Ada",
+        ),
+        fields: chapterFields({
+          counted: "12 texts",
+          coverageGaps: "chat 2026-07-05, mail 2026-07-10",
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["counted", "12 texts", "Repair:"],
+      },
+      {
+        name: "draft missing counted part with no gaps",
+        key: "2026-10 Q4 Oct to Dec",
+        appearance: "draft",
+        plain: draftChapterPlainWith(
+          "2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
+          "1 Oct to 20 Nov 2026 so far · no gaps · not yet approved",
+        ),
+        fields: chapterFields({
+          window: "2026-10-01 to 2026-11-20 Europe/Lisbon",
+          counted: "12 texts",
+          coverageGaps: "none",
+          approved: null,
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["counted", "12 texts", "Repair:"],
+      },
+      {
+        name: "approved missing gaps part with 12 texts and no gaps recorded",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · 12 texts · approved by Ada",
+        ),
+        fields: chapterFields({ counted: "12 texts", coverageGaps: "none" }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["gaps", "no gaps", "Repair:"],
+      },
+      {
+        name: "approved missing gaps part with 1 gap recorded",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · 12 texts · approved by Ada",
+        ),
+        fields: chapterFields({
+          counted: "12 texts",
+          coverageGaps: "chat 2026-07-05",
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["gaps", "1 gap", "Repair:"],
+      },
+      {
+        name: "approved missing gaps part with 2 gaps recorded",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · 12 texts · approved by Ada",
+        ),
+        fields: chapterFields({
+          counted: "12 texts",
+          coverageGaps: "chat 2026-07-05, mail 2026-07-10",
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["gaps", "2 gaps", "Repair:"],
+      },
+      {
+        name: "approved missing gaps part with no messages",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: [
+          "### 2026-07 Q3 Jul to Sep · A quiet summer",
+          "",
+          "1 Jul to 30 Sep 2026 · no messages · approved by Ada",
+        ].join("\n"),
+        fields: chapterFields({
+          counted: "none",
+          coverageGaps: "none",
+          claimEvidence: "none",
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["gaps", "no gaps", "Repair:"],
+      },
+      {
+        name: "draft missing gaps part with 12 texts",
+        key: "2026-10 Q4 Oct to Dec",
+        appearance: "draft",
+        plain: draftChapterPlainWith(
+          "2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
+          "1 Oct to 20 Nov 2026 so far · 12 texts · not yet approved",
+        ),
+        fields: chapterFields({
+          window: "2026-10-01 to 2026-11-20 Europe/Lisbon",
+          counted: "12 texts",
+          coverageGaps: "none",
+          approved: null,
+        }),
+        expectedKinds: ["summary-mismatch"],
+        detailIncludes: ["gaps", "no gaps", "Repair:"],
+      },
+      {
+        name: "approved missing counted part while present gaps part also differs",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · no gaps · approved by Ada",
+        ),
+        fields: chapterFields({
+          counted: "12 texts",
+          coverageGaps: "chat 2026-07-05",
+        }),
+        expectedKinds: ["summary-mismatch", "summary-mismatch"],
+        detailIncludes: ["counted", "12 texts", "Repair:"],
+      },
+      {
+        name: "recorded three-part summary line with malformed middle part stays shape-summary-line",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · 0 gaps · approved by Ada",
+        ),
+        fields: chapterFields({ counted: "12 texts", coverageGaps: "none" }),
+        expectedKinds: ["shape-summary-line"],
+        detailIncludes: [],
+      },
+      {
+        name: "recorded three-part summary line with unrecognised text stays shape-summary-line",
+        key: "2026-07 Q3 Jul to Sep",
+        appearance: "approved",
+        plain: approvedChapterPlainWith(
+          "2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "1 Jul to 30 Sep 2026 · not a middle part · approved by Ada",
+        ),
+        fields: chapterFields({ counted: "12 texts", coverageGaps: "none" }),
+        expectedKinds: ["shape-summary-line"],
+        detailIncludes: [],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const findings = await checkRecordedBlocks([
+        {
+          key: testCase.key,
+          plain: testCase.plain,
+          appearance: testCase.appearance,
+          fields: testCase.fields,
+        },
+      ]);
+      expect(
+        findings.map((finding) => finding.kind),
+        testCase.name,
+      ).toEqual([...testCase.expectedKinds]);
+      const detail = findings[0]?.detail ?? "";
+      for (const expectedText of testCase.detailIncludes) {
+        expect(detail, `${testCase.name}: missing "${expectedText}"`).toContain(
+          expectedText,
+        );
+      }
+    }
+  });
 });
