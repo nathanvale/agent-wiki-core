@@ -308,7 +308,7 @@ export function createBrandedSectionAccess(
 
 export const blockKeyMark = " \u00b7 ";
 export const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
-const anyHeadingPattern = /^#{1,6}[ \t]+/;
+const sectionBreakHeadingPattern = /^#{1,2}[ \t]+/;
 
 type ParsedSectionBlock = {
   readonly key: BlockKey;
@@ -400,7 +400,7 @@ function parseSectionLines(
       index += 1;
       continue;
     }
-    if (anyHeadingPattern.test(line)) {
+    if (sectionBreakHeadingPattern.test(line)) {
       flush(index);
     }
     index += 1;

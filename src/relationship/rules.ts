@@ -1,12 +1,12 @@
 import { ingestionStringShapes } from "../ingestion/rules.ts";
 import type { SectionRead } from "../note-surface/rules.ts";
+import { relationshipSectionWords } from "./section/body/rules.ts";
+import type { BlockBodyItem } from "./section/body/rules.ts";
 import {
   parseRelationshipSection,
   relationshipSectionLimits,
-  relationshipSectionWords,
 } from "./section/rules.ts";
 import type {
-  BlockBodyItem,
   ParsedBriefBlock,
   ParsedChapterBlock,
   ParsedRelationshipBlock,
@@ -188,6 +188,13 @@ function itemShapeFindings(item: BlockBodyItem): Reported[] {
           kind: "shape-fenced-block",
           detail:
             "A fenced code block is not allowed inside the relationship section.",
+        },
+      ];
+    case "unknown-heading":
+      return [
+        {
+          kind: "shape-unknown-heading",
+          detail: `Heading "${item.heading}" is not a known relationship block.`,
         },
       ];
     case "provenance":
