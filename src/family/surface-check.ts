@@ -444,18 +444,22 @@ export async function surfaceRecordsCheckFindings(
   const familiesByName = new Map<string, Family>(
     table.families.map((entry) => [entry.family, entry]),
   );
+  const reservedFamilies = new Set<string>(
+    Object.values(table.reservedFamilies),
+  );
   const surface = options.noteSurface({ wikiRoot, families });
   return walkSurfaceRecords({
     surface,
     storeIndex: store.index,
     commandOwnedSections: options.commandOwnedSections ?? [],
     onRecord: (entry, firstNote) =>
-      checkSurfaceRecordHeader(
+      checkSurfaceRecordHeader({
         surface,
-        entry.recordId,
-        familiesByName.get(entry.family) ?? null,
+        entry,
+        familiesByName,
+        reservedFamilies,
         archetypeTable,
         firstNote,
-      ),
+      }),
   });
 }

@@ -2,7 +2,11 @@ import type { Family } from "../family-table/rules.ts";
 import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
 import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
-import type { NoteRead, NoteSurface, RecordId } from "../note-surface/rules.ts";
+import type {
+  NoteRead,
+  NoteSurface,
+  RecordListEntry,
+} from "../note-surface/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import type { Finding } from "./rules.ts";
 
@@ -33,17 +37,38 @@ function surfaceHeaderFindingsFor(
   }));
 }
 
+type SurfaceRecordHeaderCheckInput = {
+  readonly surface: NoteSurface;
+  readonly entry: Extract<RecordListEntry, { readonly kind: "record" }>;
+  readonly familiesByName: ReadonlyMap<string, Family>;
+  readonly reservedFamilies: ReadonlySet<string>;
+  readonly archetypeTable: ArchetypeExtrasTable | null;
+  readonly firstNote: NoteRead | null;
+};
+
 export async function checkSurfaceRecordHeader(
-  surface: NoteSurface,
-  recordId: RecordId,
-  family: Family | null,
-  archetypeTable: ArchetypeExtrasTable | null,
-  firstNote: NoteRead | null,
+  input: SurfaceRecordHeaderCheckInput,
 ): Promise<SurfaceHeaderCheckOutcome> {
-  if (family === null) return { kind: "ok", findings: [] };
-  let headerNote = firstNote;
+  const family = input.familiesByName.get(input.entry.family);
+  if (family === undefined) {
+    if (input.reservedFamilies.has(input.entry.family)) {
+      return { kind: "ok", findings: [] };
+    }
+    return {
+      kind: "ok",
+      findings: [
+        {
+          path: input.entry.location.label,
+          check: "base-fields",
+          kind: "family-not-defined",
+          detail: `Family "${input.entry.family}" is not declared in family-table.json. Repair: Declare family "${input.entry.family}" in family-table.json or assign the record to a declared family, then run family check again.`,
+        },
+      ],
+    };
+  }
+  let headerNote = input.firstNote;
   if (headerNote === null) {
-    const readOutcome = await surface.read(recordId, "");
+    const readOutcome = await input.surface.read(input.entry.recordId, "");
     if (readOutcome.kind === "refused") {
       return {
         kind: "refused",
@@ -54,6 +79,10 @@ export async function checkSurfaceRecordHeader(
   }
   return {
     kind: "ok",
-    findings: surfaceHeaderFindingsFor(headerNote, family, archetypeTable),
+    findings: surfaceHeaderFindingsFor(
+      headerNote,
+      family,
+      input.archetypeTable,
+    ),
   };
 }
