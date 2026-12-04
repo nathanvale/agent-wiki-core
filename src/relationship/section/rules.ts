@@ -1,6 +1,7 @@
 import { thirdLevelHeadingPattern } from "../../note-surface/rules.ts";
 import type {
   BlockEntry,
+  ObservedBlock,
   PlainBlock,
   SectionRead,
 } from "../../note-surface/rules.ts";
@@ -40,6 +41,7 @@ export type ParsedBriefBlock = {
 export type ParsedChapterBlock = {
   readonly kind: "chapter";
   readonly entry: BlockEntry | null;
+  readonly sealVerified: boolean;
   readonly provenance: ParsedProvenance | null;
   readonly heading: string;
   readonly title: ChapterTitle;
@@ -108,6 +110,7 @@ function countLeadingBlankLines(
 
 function parseChapterBlock(
   entry: BlockEntry | null,
+  sealVerified: boolean,
   heading: string,
   bodyLines: readonly string[],
 ): ParsedChapterBlock {
@@ -140,6 +143,7 @@ function parseChapterBlock(
   return {
     kind: "chapter",
     entry,
+    sealVerified,
     provenance,
     heading,
     title,
@@ -155,6 +159,7 @@ function parseChapterBlock(
 function parseBlock(
   plain: PlainBlock | null,
   entry: BlockEntry | null,
+  sealVerified: boolean,
 ): ParsedRelationshipBlock | null {
   if (plain === null) return null;
   const rawLines = sectionContentLines(plain).map((item) => item.text);
@@ -179,7 +184,7 @@ function parseBlock(
     };
   }
   if (isChapterHeading(heading)) {
-    return parseChapterBlock(entry, heading, bodyLines);
+    return parseChapterBlock(entry, sealVerified, heading, bodyLines);
   }
   return {
     kind: "unknown",
@@ -191,22 +196,34 @@ function parseBlock(
 export function parseRelationshipSection(
   section: SectionRead,
   sectionHeading: string,
+  options: {
+    readonly sealOf?: (block: ObservedBlock) => string | null;
+  } = {},
 ): ParsedRelationshipSection {
   const lowerHeading = sectionHeading.toLowerCase();
   const headingHasContent = section.note.context.headings.some(
     (heading) =>
       heading.name.toLowerCase() === lowerHeading && heading.hasContent,
   );
+  const sealOf = options.sealOf;
   const orderedBlocks = [
-    ...section.note.blocks.map((block, index) => ({
-      plain: block.plain,
-      entry: section.entries.get(block.key) ?? null,
-      line: block.line ?? null,
-      order: index,
-    })),
+    ...section.note.blocks.map((block, index) => {
+      const entry = section.entries.get(block.key) ?? null;
+      return {
+        plain: block.plain,
+        entry,
+        sealVerified:
+          entry !== null &&
+          sealOf !== undefined &&
+          sealOf(block) === entry.seal,
+        line: block.line ?? null,
+        order: index,
+      };
+    }),
     ...(section.note.unmarkedBlocks ?? []).map((block, index) => ({
       plain: block.plain,
       entry: null,
+      sealVerified: false,
       line: block.line,
       order: section.note.blocks.length + index,
     })),
@@ -216,8 +233,8 @@ export function parseRelationshipSection(
     }
     return left.order - right.order;
   });
-  const blocks = orderedBlocks.flatMap(({ plain, entry }) => {
-    const parsed = parseBlock(plain, entry);
+  const blocks = orderedBlocks.flatMap(({ plain, entry, sealVerified }) => {
+    const parsed = parseBlock(plain, entry, sealVerified);
     return parsed === null ? [] : [parsed];
   });
   return { carriesSection: headingHasContent || blocks.length > 0, blocks };

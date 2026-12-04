@@ -1,6 +1,7 @@
 import { ingestionStringShapes } from "../ingestion/rules.ts";
-import type { SectionRead } from "../note-surface/rules.ts";
+import type { ObservedBlock, SectionRead } from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
+import { labelFindingsForBlock } from "./label/rules.ts";
 import { patternFindingsForSection } from "./pattern/rules.ts";
 import { readModelFindingsForSection } from "./read-model/rules.ts";
 import { relationshipSectionWords } from "./section/body/rules.ts";
@@ -35,6 +36,11 @@ type RelationshipFinding = {
 export type RelationshipRules = (
   section: SectionRead,
 ) => readonly RelationshipFinding[];
+
+type RelationshipRuleOptions = {
+  readonly sealOf?: (block: ObservedBlock) => string | null;
+  readonly auditedChapterKey?: string;
+};
 
 type Reported = {
   readonly kind: string;
@@ -163,31 +169,14 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
   return findings;
 }
 
-function labelFindingsForBlock(
-  block: ParsedRelationshipBlock,
-  pattern: RegExp | null,
-): Reported[] {
-  if (pattern === null) return [];
-  const findings: Reported[] = [];
-  for (const item of block.items) {
-    const text =
-      item.kind === "brief-line" ||
-      item.kind === "chapter-claim" ||
-      item.kind === "prose" ||
-      item.kind === "wrapped-claim" ||
-      item.kind === "draft-line" ||
-      item.kind === "draft-line-invalid"
-        ? item.text
-        : null;
-    if (text !== null && pattern.test(text)) {
-      findings.push({
-        kind: "label-word",
-        detail:
-          "A label word describes the person rather than what happens between you.",
-      });
-    }
-  }
-  return findings;
+function skipsWordLists(
+  block: ParsedChapterBlock,
+  auditedChapterKey: string | undefined,
+): boolean {
+  if (block.isDraft || !block.sealVerified) return false;
+  return (
+    auditedChapterKey === undefined || block.title.key !== auditedChapterKey
+  );
 }
 
 function itemShapeFindings(item: BlockBodyItem): Reported[] {
@@ -453,13 +442,20 @@ function blockShapeFindings(block: ParsedRelationshipBlock): Reported[] {
 
 export function relationshipRulesFor(
   settings: RelationshipSettings,
+  options: RelationshipRuleOptions = {},
 ): RelationshipRules {
   const labelPattern = wordsPattern(settings.labelWords);
   const tonePattern = wordsPattern(settings.toneWords);
   const unclearPattern = wordsPattern([relationshipSectionWords.toneUnclear]);
   const writtenSources = new Set(settings.writtenSources);
+  const parseOptions =
+    options.sealOf === undefined ? {} : { sealOf: options.sealOf };
   return (section): readonly RelationshipFinding[] => {
-    const parsed = parseRelationshipSection(section, settings.sectionHeading);
+    const parsed = parseRelationshipSection(
+      section,
+      settings.sectionHeading,
+      parseOptions,
+    );
     if (!parsed.carriesSection) return [];
     const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
     const reported: Reported[] = [
@@ -468,10 +464,14 @@ export function relationshipRulesFor(
       ...chapters.flatMap(evidenceFindingsForChapter),
       ...chapters.flatMap(summaryMatchFindingsForChapter),
       ...parsed.blocks.flatMap((block) =>
-        labelFindingsForBlock(block, labelPattern),
+        block.kind === "chapter" &&
+        skipsWordLists(block, options.auditedChapterKey)
+          ? []
+          : labelFindingsForBlock(block, labelPattern),
       ),
-      ...parsed.blocks.flatMap((block) =>
-        block.kind === "chapter" && unclearPattern !== null
+      ...chapters.flatMap((block) =>
+        unclearPattern !== null &&
+        !skipsWordLists(block, options.auditedChapterKey)
           ? toneFindingsForChapter(
               block,
               tonePattern,

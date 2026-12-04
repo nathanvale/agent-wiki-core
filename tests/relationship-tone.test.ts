@@ -4,11 +4,13 @@ import {
   checkRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 
-function chapterWithClaim(claimLine: string): string {
+function draftChapterWithClaim(claimLine: string): string {
   return [
-    "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+    "### 2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
     "",
-    "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
+    "1 Oct to 20 Nov 2026 so far · 12 texts · no gaps · not yet approved",
+    "Suggested moment: Planning the winter seed swap",
+    "Recalled ideas from Hold Me Tight: Name the cycle / Stay reachable / Repair early",
     "",
     claimLine,
   ].join("\n");
@@ -69,12 +71,16 @@ describe("spec C check 5: tone rule on recorded blocks", () => {
     for (const testCase of cases) {
       const findings = await checkRecordedBlocks([
         {
-          key: "2026-07 Q3 Jul to Sep",
-          plain: chapterWithClaim(testCase.claim),
-          appearance: "approved",
+          key: "2026-10 Q4 Oct to Dec",
+          plain: draftChapterWithClaim(testCase.claim),
+          appearance: "draft",
           fields: chapterFields({
+            window: "2026-10-01 to 2026-11-20 Europe/Lisbon",
             counted: "12 texts",
             claimEvidence: testCase.claimEvidence,
+            recalledIdeas:
+              "Hold Me Tight: Name the cycle / Stay reachable / Repair early",
+            approved: null,
           }),
         },
       ]);
@@ -121,12 +127,16 @@ describe("spec C check 5: tone rule on recorded blocks", () => {
             source.writtenOnly && !hasUnclear ? ["tone-unmarked"] : [];
           const findings = await checkRecordedBlocks([
             {
-              key: "2026-07 Q3 Jul to Sep",
-              plain: chapterWithClaim(claim),
-              appearance: "approved",
+              key: "2026-10 Q4 Oct to Dec",
+              plain: draftChapterWithClaim(claim),
+              appearance: "draft",
               fields: chapterFields({
+                window: "2026-10-01 to 2026-11-20 Europe/Lisbon",
                 counted: "12 texts",
                 claimEvidence: source.evidence,
+                recalledIdeas:
+                  "Hold Me Tight: Name the cycle / Stay reachable / Repair early",
+                approved: null,
               }),
             },
           ]);
