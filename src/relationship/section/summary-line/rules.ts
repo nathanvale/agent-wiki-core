@@ -1,3 +1,4 @@
+import { blockKeyMark } from "../../../note-surface/rules.ts";
 import { isRealIsoDay } from "../../../shared/rules.ts";
 
 const shortMonths = [
@@ -33,7 +34,6 @@ const pluralGapsPattern = /^([2-9]|[1-9]\d+) gaps$/;
 const wrappedEmphasisPattern = /^(\*\*|__|\*|_)[\s\S]+\1$/;
 const inlineEmphasisPattern = /(?:^|[\s\u00b7])(?:\*\*|__|\*|_)[^\s*_]/;
 
-const middleDotSeparator = " \u00b7 ";
 const draftDateSuffix = " so far";
 const approvedByPrefix = "approved by ";
 
@@ -239,7 +239,7 @@ export function parseSummaryLine(
       reason: "the summary line must be plain text with no emphasis marks",
     };
   }
-  const parts = line.split(middleDotSeparator);
+  const parts = line.split(blockKeyMark);
   if (parts.length !== 2 && parts.length !== 4) {
     return {
       ok: false,

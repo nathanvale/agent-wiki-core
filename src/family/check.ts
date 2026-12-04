@@ -5,6 +5,7 @@ import {
   nativeBlockHandle,
   parseSectionMarkdownBlocks,
   surfaceRevision,
+  thirdLevelHeadingPattern,
 } from "../note-surface/rules.ts";
 import type {
   ObservedBlock,
@@ -31,7 +32,6 @@ import {
 import type {
   RelationshipCheckOption,
   SurfaceCheckOptions,
-  SurfaceRelationshipRead,
 } from "./surface-check.ts";
 
 const skippedFileChecks = [
@@ -44,8 +44,6 @@ const skippedFileChecks = [
 ] as const;
 
 type FamilyCheckCommandOptions = FamilyCheckOptions & SurfaceCheckOptions;
-
-const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 
 function unmarkedSectionText(rawBody: string): string {
   const read = readBlockMarkers(rawBody, 0);
@@ -97,7 +95,7 @@ function handKeptBlocksFor(sectionBody: string): readonly ObservedBlock[] {
 function sectionReadForFileNote(
   note: Note,
   sectionHeading: SectionHeading,
-  existing: SurfaceRelationshipRead | undefined,
+  existing: SectionRead | undefined,
 ): SectionRead {
   const parsedSections = splitMarkdownSections(bodyOf(note), 2).sections;
   const targetSection = parsedSections.find(
@@ -106,12 +104,12 @@ function sectionReadForFileNote(
   const handKeptBlocks =
     targetSection === undefined ? [] : handKeptBlocksFor(targetSection.body);
   if (existing !== undefined) {
-    if (handKeptBlocks.length === 0) return existing.section;
+    if (handKeptBlocks.length === 0) return existing;
     return {
-      ...existing.section,
+      ...existing,
       note: {
-        ...existing.section.note,
-        blocks: [...existing.section.note.blocks, ...handKeptBlocks],
+        ...existing.note,
+        blocks: [...existing.note.blocks, ...handKeptBlocks],
       },
     };
   }
@@ -145,7 +143,7 @@ function fileRelationshipFindings(
     { readonly ok: true }
   >["table"],
   relationship: RelationshipCheckOption | undefined,
-  surfaceReads: ReadonlyMap<string, SurfaceRelationshipRead>,
+  surfaceReads: ReadonlyMap<string, SectionRead>,
 ): Finding[] {
   if (relationship === undefined) return [];
   const findings: Finding[] = [];
@@ -159,7 +157,7 @@ function fileRelationshipFindings(
     );
     findings.push(
       ...relationship
-        .rules(sectionRead, existing?.verifiedKeys)
+        .rules(sectionRead)
         .map((finding) => ({ ...finding, check: "relationship" as const })),
     );
   }

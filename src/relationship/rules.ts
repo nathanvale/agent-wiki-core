@@ -1,5 +1,5 @@
 import { ingestionStringShapes } from "../ingestion/rules.ts";
-import type { BlockKey, SectionRead } from "../note-surface/rules.ts";
+import type { SectionRead } from "../note-surface/rules.ts";
 import {
   parseRelationshipSection,
   relationshipSectionLimits,
@@ -29,7 +29,6 @@ type RelationshipFinding = {
 
 export type RelationshipRules = (
   section: SectionRead,
-  verifiedSealedKeys?: ReadonlySet<BlockKey>,
 ) => readonly RelationshipFinding[];
 
 type Reported = {
@@ -119,6 +118,7 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
         ? item.raw
         : item.kind === "prose" ||
             item.kind === "wrapped-claim" ||
+            item.kind === "draft-line" ||
             item.kind === "provenance"
           ? item.text
           : null;
@@ -133,26 +133,11 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
   return findings;
 }
 
-function isApprovedWithValidSeal(
-  block: ParsedChapterBlock,
-  verifiedSealedKeys: ReadonlySet<BlockKey> | undefined,
-): boolean {
-  if (block.isDraft || block.entry === null) return false;
-  return verifiedSealedKeys?.has(block.block.key) === true;
-}
-
 function labelFindingsForBlock(
   block: ParsedRelationshipBlock,
   pattern: RegExp | null,
-  verifiedSealedKeys: ReadonlySet<BlockKey> | undefined,
 ): Reported[] {
   if (pattern === null) return [];
-  if (
-    block.kind === "chapter" &&
-    isApprovedWithValidSeal(block, verifiedSealedKeys)
-  ) {
-    return [];
-  }
   const findings: Reported[] = [];
   for (const item of block.items) {
     const text =
@@ -195,6 +180,7 @@ function patternConfirmationFindings(
 function itemShapeFindings(item: BlockBodyItem): Reported[] {
   switch (item.kind) {
     case "blockquote":
+    case "draft-line":
       return [];
     case "fenced-block":
       return [
@@ -281,15 +267,15 @@ function chapterShapeFindings(block: ParsedChapterBlock): Reported[] {
       detail: `Chapter heading "${block.heading}" is malformed: ${block.title.reason}.`,
     });
   }
-  if (!block.summaryPresent) {
+  if (!block.summaryLinePresent) {
     findings.push({
       kind: "shape-summary-line",
       detail: `Chapter "${block.heading}" is missing its summary line.`,
     });
-  } else if (block.summary !== null && !block.summary.ok) {
+  } else if (block.summaryLine !== null && !block.summaryLine.ok) {
     findings.push({
       kind: "shape-summary-line",
-      detail: `Chapter "${block.heading}" has a malformed summary line: ${block.summary.reason}.`,
+      detail: `Chapter "${block.heading}" has a malformed summary line: ${block.summaryLine.reason}.`,
     });
   }
   if (block.hasSpacingFault) {
@@ -445,13 +431,13 @@ export function relationshipRulesFor(
   settings: RelationshipSettings,
 ): RelationshipRules {
   const labelPattern = wordsPattern(settings.labelWords);
-  return (section, verifiedSealedKeys): readonly RelationshipFinding[] => {
+  return (section): readonly RelationshipFinding[] => {
     const parsed = parseRelationshipSection(section, settings.sectionHeading);
     if (!parsed.carriesSection) return [];
     const reported: Reported[] = [
       ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
       ...parsed.blocks.flatMap((block) =>
-        labelFindingsForBlock(block, labelPattern, verifiedSealedKeys),
+        labelFindingsForBlock(block, labelPattern),
       ),
       ...parsed.blocks.flatMap((block) =>
         patternConfirmationFindings(block.items),

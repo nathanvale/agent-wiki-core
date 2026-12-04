@@ -1,4 +1,5 @@
-const middleDotSeparator = " \u00b7 ";
+import { blockKeyMark } from "../../../note-surface/rules.ts";
+
 const chapterKeyPrefixPattern = /^(\d{4})-(\d{2})(?:$|\s)/;
 const draftClosingPattern =
   /^draft, closes ([1-9]|[12]\d|3[01]) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/;
@@ -68,7 +69,7 @@ export function isValidMomentTitle(text: string): boolean {
     text.length > 0 &&
     text.trim() === text &&
     capitalStartPattern.test(text) &&
-    !text.includes(middleDotSeparator)
+    !text.includes(blockKeyMark)
   );
 }
 
@@ -80,17 +81,17 @@ function isValidDraftClosing(text: string): boolean {
   return day >= 1 && day <= maxDay;
 }
 
-function isValidPeriodLabel(
-  periodPart: string,
+function isValidWindowLabel(
+  windowLabel: string,
   key: string,
   month: string,
 ): boolean {
   const expectedMonth = monthNamesByKeyMonth[month];
   if (expectedMonth === undefined) return false;
-  if (periodPart === `${key} ${expectedMonth}`) return true;
+  if (windowLabel === `${key} ${expectedMonth}`) return true;
   const expectedQuarter = quarterNamesByKeyMonth[month];
   return (
-    expectedQuarter !== undefined && periodPart === `${key} ${expectedQuarter}`
+    expectedQuarter !== undefined && windowLabel === `${key} ${expectedQuarter}`
   );
 }
 
@@ -115,7 +116,7 @@ export function parseChapterTitle(heading: string): ChapterTitle {
       reason: `chapter key "${key}" does not name a calendar month`,
     };
   }
-  const parts = heading.split(middleDotSeparator);
+  const parts = heading.split(blockKeyMark);
   if (parts.length !== 2) {
     return {
       kind: "malformed",
@@ -125,14 +126,14 @@ export function parseChapterTitle(heading: string): ChapterTitle {
         'a chapter title must hold "<yyyy-mm> <month or quarter> · <moment title>" with a single " · " separator',
     };
   }
-  const periodPart = parts[0] ?? "";
+  const windowLabel = parts[0] ?? "";
   const suffixPart = parts[1] ?? "";
-  if (!isValidPeriodLabel(periodPart, key, month)) {
+  if (!isValidWindowLabel(windowLabel, key, month)) {
     return {
       kind: "malformed",
       key,
       isDraft,
-      reason: `period label "${periodPart}" does not match chapter key "${key}"`,
+      reason: `window label "${windowLabel}" does not match chapter key "${key}"`,
     };
   }
   if (isValidDraftClosing(suffixPart)) {

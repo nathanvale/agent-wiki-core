@@ -1,3 +1,4 @@
+import { thirdLevelHeadingPattern } from "../../note-surface/rules.ts";
 import type {
   BlockEntry,
   ObservedBlock,
@@ -8,8 +9,8 @@ import {
   nextFence,
   unixLineEndings,
 } from "../../shared/rules.ts";
-import { parseSummaryLine } from "./summary/rules.ts";
-import type { ParsedSummaryLine } from "./summary/rules.ts";
+import { parseSummaryLine } from "./summary-line/rules.ts";
+import type { ParsedSummaryLine } from "./summary-line/rules.ts";
 import {
   isChapterHeading,
   isValidMomentTitle,
@@ -29,7 +30,6 @@ export const relationshipSectionLimits = {
   briefLines: 5,
 } as const;
 
-const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const briefCuePattern = /^- \*\*([^*]+?):\*\*[ \t]+(.+)$/;
 const recalledIdeasPattern =
   /^Recalled ideas from ([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
@@ -59,6 +59,7 @@ export type BlockBodyItem =
   | { readonly kind: "provenance"; readonly text: string }
   | { readonly kind: "prose"; readonly text: string }
   | { readonly kind: "wrapped-claim"; readonly text: string }
+  | { readonly kind: "draft-line"; readonly text: string }
   | { readonly kind: "draft-line-invalid"; readonly detail: string }
   | {
       readonly kind: "brief-line";
@@ -92,8 +93,8 @@ export type ParsedChapterBlock = {
   readonly heading: string;
   readonly title: ChapterTitle;
   readonly isDraft: boolean;
-  readonly summaryPresent: boolean;
-  readonly summary: ParsedSummaryLine | null;
+  readonly summaryLinePresent: boolean;
+  readonly summaryLine: ParsedSummaryLine | null;
   readonly hasSpacingFault: boolean;
   readonly items: readonly BlockBodyItem[];
 };
@@ -132,8 +133,7 @@ function hasVisibleEvidence(line: string): boolean {
 
 function hasValidOwnerConfirmation(text: string): boolean {
   const matched = ownerConfirmedPattern.exec(text);
-  if (matched === null) return false;
-  return isRealIsoDay(matched[1] ?? "");
+  return matched !== null && isRealIsoDay(matched[1] ?? "");
 }
 
 function parseMemoMarkClaim(line: string): BlockBodyItem {
@@ -192,20 +192,20 @@ function isValidRecalledIdeasLine(line: string): boolean {
   );
 }
 
-function isDraftMetaLine(line: string): boolean {
+function isDraftDetailLine(line: string): boolean {
   return (
     line.startsWith(relationshipSectionWords.suggestedMomentPrefix) ||
     line.startsWith(relationshipSectionWords.recalledIdeasPrefix)
   );
 }
 
-function validateDraftMetaLine(
+function validateDraftDetailLine(
   line: string,
   isDraft: boolean,
   seenSuggested: boolean,
   seenRecalled: boolean,
 ): {
-  readonly item: BlockBodyItem | null;
+  readonly item: BlockBodyItem;
   readonly isSuggested: boolean;
   readonly isRecalled: boolean;
 } {
@@ -239,14 +239,14 @@ function validateDraftMetaLine(
             detail:
               'a draft chapter carries at most one "Suggested moment: <moment title>" line straight after the summary line',
           }
-        : null,
+        : { kind: "draft-line", text: line },
       isSuggested,
       isRecalled,
     };
   }
   return {
     item: isValidRecalledIdeasLine(line)
-      ? null
+      ? { kind: "draft-line", text: line }
       : {
           kind: "draft-line-invalid",
           detail:
@@ -284,7 +284,7 @@ function classifyBodyLine(
       isBullet: false,
     };
   }
-  if (mode === "chapter-body" && isDraftMetaLine(line)) {
+  if (mode === "chapter-body" && isDraftDetailLine(line)) {
     return {
       item: {
         kind: "draft-line-invalid",
@@ -353,13 +353,13 @@ function scanBodyItems(
   return { items, contentLineCount };
 }
 
-function isNonSummaryOpeningLine(line: string): boolean {
+function isNonSummaryLineOpening(line: string): boolean {
   return (
     line.startsWith("- ") ||
     blockquotePattern.test(line) ||
     provenanceLinePattern.test(line) ||
     nextFence(null, line) !== null ||
-    isDraftMetaLine(line)
+    isDraftDetailLine(line)
   );
 }
 
@@ -373,7 +373,7 @@ function skipBlankOrHintLines(lines: readonly string[], start: number): number {
   return cursor;
 }
 
-function consumeDraftMetaLines(
+function consumeDraftDetailLines(
   bodyLines: readonly string[],
   start: number,
   isDraft: boolean,
@@ -384,8 +384,8 @@ function consumeDraftMetaLines(
   let seenRecalled = false;
   while (cursor < bodyLines.length) {
     const line = bodyLines[cursor] ?? "";
-    if (!isDraftMetaLine(line)) break;
-    const checked = validateDraftMetaLine(
+    if (!isDraftDetailLine(line)) break;
+    const checked = validateDraftDetailLine(
       line,
       isDraft,
       seenSuggested,
@@ -393,7 +393,7 @@ function consumeDraftMetaLines(
     );
     if (checked.isSuggested) seenSuggested = true;
     if (checked.isRecalled) seenRecalled = true;
-    if (checked.item !== null) items.push(checked.item);
+    items.push(checked.item);
     cursor += 1;
   }
   return { nextCursor: cursor, items };
@@ -407,9 +407,8 @@ function countLeadingBlankLines(
   while (
     start + count < lines.length &&
     (lines[start + count] ?? "").trim() === ""
-  ) {
+  )
     count += 1;
-  }
   return count;
 }
 
@@ -424,15 +423,17 @@ function parseChapterBlock(
     title.kind === "draft" || (title.kind === "malformed" && title.isDraft);
   let cursor = skipBlankOrHintLines(bodyLines, 0);
   const firstLine = bodyLines[cursor];
-  const hasSummary =
-    firstLine !== undefined && !isNonSummaryOpeningLine(firstLine);
-  const summary = hasSummary ? parseSummaryLine(firstLine, isDraft) : null;
-  if (hasSummary) cursor += 1;
+  const hasSummaryLine =
+    firstLine !== undefined && !isNonSummaryLineOpening(firstLine);
+  const summaryLine = hasSummaryLine
+    ? parseSummaryLine(firstLine, isDraft)
+    : null;
+  if (hasSummaryLine) cursor += 1;
 
-  const draftMeta = consumeDraftMetaLines(bodyLines, cursor, isDraft);
-  const blankCount = countLeadingBlankLines(bodyLines, draftMeta.nextCursor);
+  const draftDetails = consumeDraftDetailLines(bodyLines, cursor, isDraft);
+  const blankCount = countLeadingBlankLines(bodyLines, draftDetails.nextCursor);
   const remainingScan = scanBodyItems(
-    bodyLines.slice(draftMeta.nextCursor + blankCount),
+    bodyLines.slice(draftDetails.nextCursor + blankCount),
     "chapter-body",
   );
 
@@ -443,11 +444,11 @@ function parseChapterBlock(
     heading,
     title,
     isDraft,
-    summaryPresent: hasSummary,
-    summary,
+    summaryLinePresent: hasSummaryLine,
+    summaryLine,
     hasSpacingFault:
-      hasSummary && remainingScan.items.length > 0 && blankCount !== 1,
-    items: [...draftMeta.items, ...remainingScan.items],
+      hasSummaryLine && remainingScan.items.length > 0 && blankCount !== 1,
+    items: [...draftDetails.items, ...remainingScan.items],
   };
 }
 

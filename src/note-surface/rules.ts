@@ -305,8 +305,8 @@ export function createBrandedSectionAccess(
   });
 }
 
-const blockKeySeparator = " \u00b7 ";
-const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
+export const blockKeyMark = " \u00b7 ";
+export const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const anyHeadingPattern = /^#{1,6}[ \t]+/;
 
 type ParsedSectionBlock = {
@@ -321,7 +321,7 @@ function toLineFeeds(text: string): string {
 
 function blockKeyFromHeading(headingText: string): BlockKey {
   const trimmed = headingText.trim();
-  const separatorIndex = trimmed.indexOf(blockKeySeparator);
+  const separatorIndex = trimmed.indexOf(blockKeyMark);
   if (separatorIndex === -1) return trimmed;
   return trimmed.slice(0, separatorIndex).trim();
 }

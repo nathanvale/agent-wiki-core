@@ -1,8 +1,4 @@
-import type {
-  BlockKey,
-  NoteRead,
-  ObservedBlock,
-} from "../note-surface/rules.ts";
+import type { NoteRead, ObservedBlock } from "../note-surface/rules.ts";
 import type { StoredBlockEntry } from "../shared/item-store/blocks.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
@@ -58,18 +54,6 @@ function headingFromBlock(block: ObservedBlock): string {
   if (block.plain === null) return block.key;
   const firstLine = block.plain.split("\n")[0]?.trim() ?? "";
   return firstLine === "" ? block.key : firstLine;
-}
-
-export function sealedKeysFor(
-  matched: readonly MatchedBlockEntry[],
-): ReadonlySet<BlockKey> {
-  const keys = new Set<BlockKey>();
-  for (const pair of matched) {
-    if (sealOfBlock(pair.block) === pair.entry.seal) {
-      keys.add(pair.block.key);
-    }
-  }
-  return keys;
 }
 
 export function sealFindingsForSection(

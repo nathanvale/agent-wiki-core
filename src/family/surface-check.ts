@@ -1,7 +1,6 @@
 import type { Family, FamilyTable } from "../family-table/rules.ts";
 import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
 import type {
-  BlockKey,
   NoteRead,
   NoteSurface,
   NoteSurfaceFactory,
@@ -27,18 +26,12 @@ import type { Finding } from "./rules.ts";
 import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 import {
   sealFindingsForSection,
-  sealedKeysFor,
   surfaceFindingsForSection,
 } from "./surface-seal-check.ts";
 
 export type RelationshipCheckOption = {
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
-};
-
-export type SurfaceRelationshipRead = {
-  readonly section: SectionRead;
-  readonly verifiedKeys: ReadonlySet<BlockKey>;
 };
 
 export type SurfaceCheckOptions = {
@@ -53,7 +46,7 @@ type SurfaceCheckOutcome =
   | {
       readonly kind: "ok";
       readonly findings: readonly Finding[];
-      readonly relationshipReads: ReadonlyMap<string, SurfaceRelationshipRead>;
+      readonly relationshipReads: ReadonlyMap<string, SectionRead>;
     }
   | { readonly kind: "refused"; readonly message: string };
 
@@ -167,13 +160,13 @@ async function checkRecordSections(
       readonly kind: "ok";
       readonly findings: readonly Finding[];
       readonly firstNote: NoteRead | null;
-      readonly relationshipRead: SurfaceRelationshipRead | null;
+      readonly relationshipRead: SectionRead | null;
     }
   | { readonly kind: "refused"; readonly message: string }
 > {
   const findings: Finding[] = [];
   let firstNote: NoteRead | null = null;
-  let relationshipRead: SurfaceRelationshipRead | null = null;
+  let relationshipRead: SectionRead | null = null;
   for (const section of sections) {
     const readOutcome = await surface.read(recordId, section);
     if (readOutcome.kind === "refused") {
@@ -206,13 +199,10 @@ async function checkRecordSections(
     }
     if (relationshipHeading !== undefined && section === relationshipHeading) {
       relationshipRead = {
-        section: {
-          note: readOutcome.note,
-          entries: matched.entriesByKey,
-          leftNote: matched.leftNote,
-          pending: null,
-        },
-        verifiedKeys: sealedKeysFor(matched.matched),
+        note: readOutcome.note,
+        entries: matched.entriesByKey,
+        leftNote: matched.leftNote,
+        pending: null,
       };
     }
   }
@@ -246,7 +236,7 @@ type SurfaceWalkConfig = {
   readonly storeIndex: StoreSectionIndex;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly relationship?: RelationshipCheckOption;
-  readonly collectRelationshipReads?: Map<string, SurfaceRelationshipRead>;
+  readonly collectRelationshipReads?: Map<string, SectionRead>;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -258,20 +248,20 @@ type SurfaceWalkConfig = {
 
 function recordRelationshipRead(
   config: SurfaceWalkConfig,
-  relationshipRead: SurfaceRelationshipRead | null,
+  relationshipRead: SectionRead | null,
   findings: Finding[],
 ): void {
   if (config.relationship === undefined || relationshipRead === null) return;
   if (config.collectRelationshipReads !== undefined) {
     config.collectRelationshipReads.set(
-      relationshipRead.section.note.location.label,
+      relationshipRead.note.location.label,
       relationshipRead,
     );
     return;
   }
   findings.push(
     ...config.relationship
-      .rules(relationshipRead.section, relationshipRead.verifiedKeys)
+      .rules(relationshipRead)
       .map((finding) => ({ ...finding, check: "relationship" as const })),
   );
 }
@@ -343,7 +333,7 @@ export async function surfaceCheckFindings(
     wikiRoot,
     families: options.ingestion.families,
   });
-  const relationshipReads = new Map<string, SurfaceRelationshipRead>();
+  const relationshipReads = new Map<string, SectionRead>();
   const outcome = await walkSurfaceRecords({
     surface,
     storeIndex: store.index,
