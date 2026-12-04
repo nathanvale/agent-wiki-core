@@ -4,7 +4,7 @@ import type {
   PlainBlock,
   SectionRead,
 } from "../../note-surface/rules.ts";
-import { unixLineEndings } from "../../shared/rules.ts";
+import { sectionContentLines } from "../../shared/rules.ts";
 import {
   isNonSummaryLine,
   nextContentLineIndex,
@@ -120,7 +120,8 @@ function parseBlock(
   entry: BlockEntry | null,
 ): ParsedRelationshipBlock | null {
   if (plain === null) return null;
-  const rawLines = unixLineEndings(plain).split("\n");
+  const rawLines = sectionContentLines(plain).map((item) => item.text);
+  if (rawLines.length === 0) return null;
   const headingMatch = thirdLevelHeadingPattern.exec(rawLines[0] ?? "");
   if (headingMatch === null || headingMatch[1] === undefined) {
     return {

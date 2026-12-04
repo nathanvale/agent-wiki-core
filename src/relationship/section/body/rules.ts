@@ -16,7 +16,6 @@ const ownerConfirmedPattern = /\bOwner confirmed (\d{4}-\d{2}-\d{2})\b/;
 const inlineFootnotePattern = /\^\[/;
 const numberedFootnotePattern = /\[\^[^\]]+\]/;
 const trailingBracketedListPattern = /\[[^\]]+\][ \t]*$/;
-const singleLineCommentPattern = /^[ \t]*<!--[\s\S]*-->[ \t]*$/;
 const blockquotePattern = /^[ \t]*>/;
 const provenanceLinePattern = /^[ \t]*provenance:/i;
 const deeperHeadingPattern = /^#{4,6}[ \t]+(.+?)[ \t]*$/;
@@ -287,7 +286,6 @@ export function scanBodyItems(
       previousWasBullet = false;
       continue;
     }
-    if (singleLineCommentPattern.test(line)) continue;
     const classified = classifyBodyLine(line, mode, previousWasBullet);
     previousWasBullet = classified.isBullet;
     if (classified.countsAsContent) contentLineCount += 1;
@@ -314,7 +312,7 @@ export function nextContentLineIndex(
   let cursor = start;
   while (cursor < lines.length) {
     const current = lines[cursor] ?? "";
-    if (current.trim() !== "" && !singleLineCommentPattern.test(current)) break;
+    if (current.trim() !== "") break;
     cursor += 1;
   }
   return cursor;

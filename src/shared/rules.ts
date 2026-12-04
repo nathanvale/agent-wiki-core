@@ -66,6 +66,105 @@ export function sectionContent(body: string): string {
   return body.replace(/<!--[\s\S]*?-->/g, "").trim();
 }
 
+type NumberedLine = {
+  readonly text: string;
+  readonly line: number;
+};
+
+function findCommentClose(
+  lines: readonly string[],
+  startLine: number,
+  startColumn: number,
+): { readonly line: number; readonly column: number } | null {
+  const sameLineClose = (lines[startLine] ?? "").indexOf("-->", startColumn);
+  if (sameLineClose !== -1) {
+    return { line: startLine, column: sameLineClose };
+  }
+  for (let line = startLine + 1; line < lines.length; line += 1) {
+    const closeColumn = (lines[line] ?? "").indexOf("-->");
+    if (closeColumn !== -1) {
+      return { line, column: closeColumn };
+    }
+  }
+  return null;
+}
+
+function stripCommentsFromLine(
+  lines: readonly string[],
+  startIndex: number,
+): {
+  readonly nextIndex: number;
+  readonly line: NumberedLine | null;
+} {
+  let lineIndex = startIndex;
+  let current = lines[lineIndex] ?? "";
+  let column = 0;
+  let output = "";
+  let hadComment = false;
+
+  while (column < current.length) {
+    const open = current.indexOf("<!--", column);
+    if (open === -1) {
+      output += current.slice(column);
+      break;
+    }
+    output += current.slice(column, open);
+    const closed = findCommentClose(lines, lineIndex, open + 4);
+    if (closed === null) {
+      output += current.slice(open);
+      break;
+    }
+    hadComment = true;
+    lineIndex = closed.line;
+    current = lines[lineIndex] ?? "";
+    column = closed.column + 3;
+  }
+
+  const kept =
+    !hadComment || output.trim() !== ""
+      ? { text: output, line: startIndex + 1 }
+      : null;
+  return { nextIndex: lineIndex + 1, line: kept };
+}
+
+export function sectionContentLines(text: string): readonly NumberedLine[] {
+  const lines = unixLineEndings(text).replace(/\r/g, "\n").split("\n");
+  const result: NumberedLine[] = [];
+  let fence: string | null = null;
+  let index = 0;
+
+  while (index < lines.length) {
+    const current = lines[index] ?? "";
+    const updatedFence = nextFence(fence, current);
+    if (fence !== null || updatedFence !== null) {
+      fence = updatedFence;
+      result.push({ text: current, line: index + 1 });
+      index += 1;
+      continue;
+    }
+    if (!current.includes("<!--")) {
+      result.push({ text: current, line: index + 1 });
+      index += 1;
+      continue;
+    }
+    const stripped = stripCommentsFromLine(lines, index);
+    if (stripped.line !== null) {
+      result.push(stripped.line);
+      index = stripped.nextIndex;
+      continue;
+    }
+    const previousIsBlank = result.at(-1)?.text.trim() === "";
+    const nextIsBlank =
+      stripped.nextIndex < lines.length &&
+      (lines[stripped.nextIndex] ?? "").trim() === "";
+    index =
+      previousIsBlank && nextIsBlank
+        ? stripped.nextIndex + 1
+        : stripped.nextIndex;
+  }
+  return result;
+}
+
 export { nextFence };
 
 const namedHtmlEntities: Readonly<Record<string, string>> = {
