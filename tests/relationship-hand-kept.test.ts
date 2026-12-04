@@ -457,6 +457,7 @@ describe("spec C check 2: hand-kept relationship section rules with ingestion ab
       table: relationshipPersonTable,
       notes: {
         "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada",
           extraContext: "Carries WIKI_RULE_MARKER in context.",
           relationship: [
             "### 2026-07 Q3 Jul to Sep · Summer repairs",

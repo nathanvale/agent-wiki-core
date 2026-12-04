@@ -170,7 +170,7 @@ export function createObsidianNoteSurface(
       relativePath,
       fileBytes.bytes.toString("utf8"),
     );
-    if ((parsedNote.recordId ?? relativePath) !== recordId) {
+    if (parsedNote.recordId !== recordId) {
       return { kind: "stale" };
     }
     return {

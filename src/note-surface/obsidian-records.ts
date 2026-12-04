@@ -86,8 +86,8 @@ function sitsDirectlyIn(notePath: string, folder: string): boolean {
 function groupedByRecordId(notes: readonly Note[]): Map<string, Note[]> {
   const byId = new Map<string, Note[]>();
   for (const note of notes) {
-    const key = note.recordId ?? note.path;
-    byId.set(key, [...(byId.get(key) ?? []), note]);
+    if (note.recordId === null) continue;
+    byId.set(note.recordId, [...(byId.get(note.recordId) ?? []), note]);
   }
   return byId;
 }

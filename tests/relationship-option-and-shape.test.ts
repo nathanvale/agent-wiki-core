@@ -71,6 +71,7 @@ describe("spec C check 2: generated chapter title and summary line grammar", () 
         table: relationshipPersonTable,
         notes: {
           "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
             relationship: [
               `### ${title}`,
               "",
@@ -93,6 +94,7 @@ describe("spec C check 2: generated chapter title and summary line grammar", () 
         table: relationshipPersonTable,
         notes: {
           "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
             relationship: [
               `### ${title}`,
               "",
@@ -122,6 +124,7 @@ describe("spec C check 2: generated chapter title and summary line grammar", () 
         table: relationshipPersonTable,
         notes: {
           "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
             relationship: [
               "### 2026-07 Q3 Jul to Sep · Summer cadence",
               "",
@@ -144,6 +147,7 @@ describe("spec C check 2: generated chapter title and summary line grammar", () 
         table: relationshipPersonTable,
         notes: {
           "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
             relationship: [
               "### 2026-07 Q3 Jul to Sep · Summer cadence",
               "",
@@ -279,6 +283,7 @@ describe("spec C check 7: relationship option on/off equality, --help, public su
       table: relationshipPersonTable,
       notes: {
         "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada",
           currentContext: "2026-10-12: Prefers morning walks.",
           relationship:
             "<!-- Describe what happens between you, never the person. Omit this section if empty. -->",
@@ -327,6 +332,7 @@ describe("spec C check 7: relationship option on/off equality, --help, public su
       table: relationshipPersonTable,
       notes: {
         "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada",
           extraContext: "Carries WIKI_RULE_MARKER in context.",
           relationship: [
             "### 2026-07 Q3 Jul to Sep · Summer repairs",
