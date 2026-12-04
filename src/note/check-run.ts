@@ -12,7 +12,11 @@ import {
   resolvePinnedRumdl,
 } from "../shared/markdown-files.ts";
 import { canonicalRouteNames } from "../shared/rules.ts";
-import { wikiRootRefusalFor } from "../shared/surface-profile.ts";
+import {
+  defaultSurfaceRootProfile,
+  fileNotesRequiredRefusal,
+  wikiRootRefusalFor,
+} from "../shared/surface-profile.ts";
 import type { SurfaceRootProfile } from "../shared/surface-profile.ts";
 import type { NotesFindingGroupCause } from "./rules.ts";
 import {
@@ -163,6 +167,17 @@ function buildCheckOutcome(options: {
 export async function runNoteCheck(
   request: NoteCheckContext,
 ): Promise<NoteCheckOutcome> {
+  const fileRefusal = fileNotesRequiredRefusal(
+    request.profile ?? defaultSurfaceRootProfile,
+  );
+  if (fileRefusal !== null) {
+    return {
+      kind: "refused",
+      causeCode:
+        "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+      message: fileRefusal,
+    };
+  }
   const rootProblem = wikiRootRefusalFor(request.wikiRoot, request.profile);
   if (rootProblem !== null) {
     return {

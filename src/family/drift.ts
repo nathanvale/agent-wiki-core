@@ -1,4 +1,8 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import {
+  fileNotesRequiredRefusal,
+  surfaceProfileFor,
+} from "../shared/surface-profile.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import { changedExampleNames, loadCoreExamples } from "./examples.ts";
 import { templateDriftFindings } from "./rules.ts";
@@ -43,6 +47,12 @@ export function familyDriftFor<const Cli extends string>(
     },
     wikiInput,
     (wikiRoot) => {
+      const fileRefusal = fileNotesRequiredRefusal(
+        surfaceProfileFor(options?.noteSurface, wikiRoot),
+      );
+      if (fileRefusal !== null) {
+        return { kind: "refused", message: fileRefusal };
+      }
       const rendered = loadRenderedFamilyTemplates(wikiRoot);
       if (!rendered.ok) {
         return { kind: "refused", message: rendered.message };

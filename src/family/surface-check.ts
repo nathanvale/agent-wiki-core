@@ -1,3 +1,5 @@
+import type { Family, FamilyTable } from "../family-table/rules.ts";
+import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
 import type {
   NoteRead,
   NoteSurface,
@@ -24,6 +26,7 @@ import {
 } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
+import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 
 export type SurfaceCheckOptions = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
@@ -34,6 +37,14 @@ export type SurfaceCheckOptions = {
 
 type SurfaceCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | { readonly kind: "refused"; readonly message: string };
+
+type RemoteSurfaceCheckOutcome =
+  | {
+      readonly kind: "ok";
+      readonly notes: number;
+      readonly findings: readonly Finding[];
+    }
   | { readonly kind: "refused"; readonly message: string };
 
 const isoDateTimeWithOffsetPattern =
@@ -251,8 +262,16 @@ async function checkRecordSections(
   sections: readonly SectionHeading[],
   index: StoreSectionIndex,
   commandOwnedSet: ReadonlySet<SectionHeading>,
-): Promise<SurfaceCheckOutcome> {
+): Promise<
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly firstNote: NoteRead | null;
+    }
+  | { readonly kind: "refused"; readonly message: string }
+> {
   const findings: Finding[] = [];
+  let firstNote: NoteRead | null = null;
   for (const section of sections) {
     const readOutcome = await surface.read(recordId, section);
     if (readOutcome.kind === "refused") {
@@ -261,6 +280,7 @@ async function checkRecordSections(
         message: surfaceRefusalMessage(readOutcome.fault),
       };
     }
+    firstNote ??= readOutcome.note;
     const key = sectionKey(recordId, section);
     const decision = await settleFor(
       surface,
@@ -283,7 +303,7 @@ async function checkRecordSections(
       );
     }
   }
-  return { kind: "ok", findings };
+  return { kind: "ok", findings, firstNote };
 }
 
 function findingForRefusedListEntry(
@@ -308,6 +328,67 @@ function findingForRefusedListEntry(
   };
 }
 
+type SurfaceWalkConfig = {
+  readonly surface: NoteSurface;
+  readonly storeIndex: StoreSectionIndex;
+  readonly commandOwnedSections: readonly SectionHeading[];
+  readonly onRecord?: (
+    entry: Extract<RecordListEntry, { readonly kind: "record" }>,
+    firstNote: NoteRead | null,
+  ) => Promise<
+    | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+    | { readonly kind: "refused"; readonly message: string }
+  >;
+};
+
+async function walkSurfaceRecords(
+  config: SurfaceWalkConfig,
+): Promise<RemoteSurfaceCheckOutcome> {
+  const commandOwnedSet = new Set<SectionHeading>(config.commandOwnedSections);
+  const findings: Finding[] = [];
+  let notes = 0;
+
+  for await (const entry of config.surface.list()) {
+    if (entry.kind === "refused") {
+      const outcome = findingForRefusedListEntry(entry);
+      if (outcome.kind === "refused") {
+        return outcome;
+      }
+      findings.push(outcome.finding);
+      continue;
+    }
+    notes += 1;
+    const sections = sectionsForRecord(
+      entry.recordId,
+      config.storeIndex,
+      config.commandOwnedSections,
+    );
+    const sectionOutcome = await checkRecordSections(
+      config.surface,
+      entry.recordId,
+      sections,
+      config.storeIndex,
+      commandOwnedSet,
+    );
+    if (sectionOutcome.kind === "refused") {
+      return sectionOutcome;
+    }
+    findings.push(...sectionOutcome.findings);
+    if (config.onRecord !== undefined) {
+      const extraOutcome = await config.onRecord(
+        entry,
+        sectionOutcome.firstNote,
+      );
+      if (extraOutcome.kind === "refused") {
+        return extraOutcome;
+      }
+      findings.push(...extraOutcome.findings);
+    }
+  }
+
+  return { kind: "ok", notes, findings };
+}
+
 export async function surfaceCheckFindings(
   cli: string,
   wikiRoot: string,
@@ -327,39 +408,54 @@ export async function surfaceCheckFindings(
   ) {
     return { kind: "ok", findings: [] };
   }
-  const commandOwnedSet = new Set<SectionHeading>(commandOwnedSections);
   const surface = options.noteSurface({
     wikiRoot,
     families: options.ingestion.families,
   });
-  const findings: Finding[] = [];
-
-  for await (const entry of surface.list()) {
-    if (entry.kind === "refused") {
-      const outcome = findingForRefusedListEntry(entry);
-      if (outcome.kind === "refused") {
-        return outcome;
-      }
-      findings.push(outcome.finding);
-      continue;
-    }
-    const sections = sectionsForRecord(
-      entry.recordId,
-      store.index,
-      commandOwnedSections,
-    );
-    const sectionOutcome = await checkRecordSections(
-      surface,
-      entry.recordId,
-      sections,
-      store.index,
-      commandOwnedSet,
-    );
-    if (sectionOutcome.kind === "refused") {
-      return sectionOutcome;
-    }
-    findings.push(...sectionOutcome.findings);
+  const outcome = await walkSurfaceRecords({
+    surface,
+    storeIndex: store.index,
+    commandOwnedSections,
+  });
+  if (outcome.kind === "refused") {
+    return outcome;
   }
+  return { kind: "ok", findings: outcome.findings };
+}
 
-  return { kind: "ok", findings };
+export async function surfaceRecordsCheckFindings(
+  cli: string,
+  wikiRoot: string,
+  table: FamilyTable,
+  archetypeTable: ArchetypeExtrasTable | null,
+  options: SurfaceCheckOptions,
+): Promise<RemoteSurfaceCheckOutcome> {
+  if (options.noteSurface === undefined) {
+    return { kind: "ok", notes: 0, findings: [] };
+  }
+  const store = loadStoreIndex(cli, wikiRoot, options);
+  if (store.kind === "refused") {
+    return store;
+  }
+  const families =
+    options.ingestion !== undefined
+      ? options.ingestion.families
+      : table.families.map((entry) => entry.family);
+  const familiesByName = new Map<string, Family>(
+    table.families.map((entry) => [entry.family, entry]),
+  );
+  const surface = options.noteSurface({ wikiRoot, families });
+  return walkSurfaceRecords({
+    surface,
+    storeIndex: store.index,
+    commandOwnedSections: options.commandOwnedSections ?? [],
+    onRecord: (entry, firstNote) =>
+      checkSurfaceRecordHeader(
+        surface,
+        entry.recordId,
+        familiesByName.get(entry.family) ?? null,
+        archetypeTable,
+        firstNote,
+      ),
+  });
 }
