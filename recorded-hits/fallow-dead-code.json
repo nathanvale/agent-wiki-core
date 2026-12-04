@@ -4,7 +4,7 @@
     "mode": "type-aware",
     "semantic_schema_version": 3,
     "capabilities": ["symbol-use", "type-coupling"],
-    "project_config_hash": "sha256:8c3c789799e5ccb893a99ee5e760102907c71aa8dbf35f06335953fc24fa3171",
+    "project_config_hash": "sha256:a9360c407a7713fb4b3eef52296cdad6734581e0dd7d9bc827fa42e8463a967b",
     "backend_family": "typescript-go",
     "completeness": "complete",
     "node_modules": "present"

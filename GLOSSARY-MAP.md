@@ -3,25 +3,25 @@
 Each word has one owner. Find the glossary that owns the word you need, and
 use its word.
 
-This repository's `GLOSSARY.md` and the context glossaries listed below are the
+This repository's [GLOSSARY.md](GLOSSARY.md) and the context glossaries listed below are the
 source of truth for the words they define. Where another glossary shows one of
-them, `GLOSSARY.md` is right.
+them, [GLOSSARY.md](GLOSSARY.md) is right.
 
-| Glossary           | Owns                                                                                                                                                                                                                                                              | Where                                                                                                                                                                       |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| This repository    | Every word that `GLOSSARY.md` defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, contacts, and what a check reports                                                                                            | [GLOSSARY.md](GLOSSARY.md)                                                                                                                                                  |
-| Ingestion          | The ingestion capability's words: connectors, sources, the batch contract, batches and items, item subjects, pushes, the store epoch and the item store's layout, pending publications and block markers, coverage, unfiled and orphaned items, handles, party keys and the people list, retraction and erasure | `docs/ingestion/GLOSSARY.md` |
-| Relationship       | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, archetypes and their composition, standing facts and the weekly log, cross-note links, the link guard and locked storage, the drafting flow, the chapter plan, the draft audit and approval | `docs/relationship/GLOSSARY.md` |
-| Kernel             | The kernel's own words: Kernel repository, Pin, Pinned commit, Installed kernel, Kernel package, Add-on, Add-on selection, State add-on, Programs add-on, Approval add-on, Diagnostics add-on, Menu add-on, Repair action, Kernel station and verify-cli          | [GLOSSARY.md in agent-cli-kernel](https://github.com/nathanvale/agent-cli-kernel/blob/main/GLOSSARY.md) (installed locally at `node_modules/agent-cli-kernel/GLOSSARY.md`) |
-| Template           | The template's own words that this repository uses: Template, Bootstrap, Source packet, Generated repository, Pointer skill, Template upgrade, Pin move, and the shared tool words (Check command, Hosted check, Gate, Recorded hit, Refusal, Repair, Doctor, Lint rule, Changeset) | [GLOSSARY.md in bun-typescript-template](https://github.com/nathanvale/bun-typescript-template/blob/main/GLOSSARY.md)                                                       |
-| Command Contract 3 | The frozen CLI contract words: Application CLI, Command, Command identity, Command route, Station, Cause code, Envelope, Effect class, Inspect, Changing command, Outcome, Transaction state, Guidance, Next step and Handoff                                     | [CLI kernel authority](https://github.com/nathanvale/agent-cli-kernel/blob/main/docs/agents/cli-kernel.md)                                                                  |
-| Design words       | Module, Interface, Seam and Adapter, with Implementation, Depth, Leverage and Locality                                                                                                                                                                            | The `codebase-design` skill, under "Glossary" in its `SKILL.md`                                                                                                             |
-| A consumer wiki    | Its own families, its wiki rules, and the tools only it uses. This repository names no consumer wiki and defines none of its words                                                                                                                                | That wiki's own `GLOSSARY.md`                                                                                                                                               |
+| Glossary | Owns | Where |
+| --- | --- | --- |
+| This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, contacts, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
+| Ingestion | The ingestion capability's words: connectors, sources, the batch contract, batches and items, item subjects, pushes, the store epoch and the item store's layout, pending publications and block markers, coverage, unfiled and orphaned items, handles, party keys and the people list, retraction and erasure | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
+| Relationship | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, archetypes and their composition, standing facts and the weekly log, cross-note links, the link guard and locked storage, the drafting flow, the chapter plan, the draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
+| Kernel | The kernel's own words: Kernel repository, Pin, Pinned commit, Installed kernel, Kernel package, Add-on, Add-on selection, State add-on, Programs add-on, Approval add-on, Diagnostics add-on, Menu add-on, Repair action, Kernel station and verify-cli | [GLOSSARY.md in agent-cli-kernel](https://github.com/nathanvale/agent-cli-kernel/blob/main/GLOSSARY.md) (installed locally under node_modules/agent-cli-kernel) |
+| Template | The template's own words that this repository uses: Template, Bootstrap, Source packet, Generated repository, Pointer skill, Template upgrade, Pin move, and the shared tool words (Check command, Hosted check, Gate, Recorded hit, Refusal, Repair, Doctor, Lint rule, Changeset) | [GLOSSARY.md in bun-typescript-template](https://github.com/nathanvale/bun-typescript-template/blob/main/GLOSSARY.md) |
+| Command Contract 3 | The frozen CLI contract words: Application CLI, Command, Command identity, Command route, Station, Cause code, Envelope, Effect class, Inspect, Changing command, Outcome, Transaction state, Guidance, Next step and Handoff | [CLI kernel authority](https://github.com/nathanvale/agent-cli-kernel/blob/main/docs/agents/cli-kernel.md) |
+| Design words | Module, Interface, Seam and Adapter, with Implementation, Depth, Leverage and Locality | The `codebase-design` skill, under "Glossary" in its `SKILL.md` |
+| A consumer wiki | Its own families, its wiki rules, and the tools only it uses. This repository names no consumer wiki and defines none of its words | That wiki's own glossary |
 
 How the contexts relate:
 
 - **Ingestion → Relationship**: the chapter plan reads eligible items through record resolution; a reflection is an ingested item, and its refers-to span uses the relationship context's local days.
-- **Relationship → Ingestion**: none. The relationship capability needs no ingestion, though it keeps its block entries in the item store, which `GLOSSARY.md` owns; only the chapter plan needs both capabilities.
+- **Relationship → Ingestion**: none. The relationship capability needs no ingestion, though it keeps its block entries in the item store, which [GLOSSARY.md](GLOSSARY.md) owns; only the chapter plan needs both capabilities.
 
 These pairs are easy to cross:
 
@@ -73,29 +73,29 @@ word on a term's `_Avoid_` line is never used to name that term, within the
 limits its note in parentheses gives; the same word stays free for another
 term that owns it, as `template` does in `FamilyTemplate`.
 
-| Term                | Folder or file                  | Symbols, routes and causes                            |
-| ------------------- | ------------------------------- | ----------------------------------------------------- |
-| Note check          | `src/note/`                     | route `note check`, `noteCheckFor`, `DOMAIN_NOTES_*`  |
-| Consumer guard      | `src/consumer-guard/`           | `installFindings`                                     |
-| Install finding     | inside `src/consumer-guard/`    | type `InstallFinding`, kind `nested-kernel`           |
-| Wiki skill          | `skills/wiki/`                  | skill name `wiki`                                     |
-| Shipped pointer     | `skills/wiki/pointer/`          |                                                       |
-| Maintainer skill    | `.agents/skills/`               | never under `skills/`                                 |
-| Note contract       | `src/note-contract/`, `src/note-contract/header/rules.ts`           | `BaseField`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
-| Note name           | `src/note-name/`                                                    | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
-| Family table        | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable`                      |
-| Table setting       | `src/family-table/settings/`                                        | `TableSettings`, `tableSettingKeys`, `checkTableSettings`            |
-| Record family       | `src/family/`                                                       | routes `family check`, `family drift`, `family list`, `family render` |
-| Record check        | inside `src/family/`                                                | `checkNote`, `Finding`                                               |
-| Variant             | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
-| Contacts capability | `src/contacts/`                 | capability name `contacts`                            |
-| Contact adapter     | `src/contacts/adapters/`        | one file per adapter prefix; type `ContactAdapter`    |
-| Resolution          | inside `src/contacts/`          | type `Resolution`: `found`, `missing`, `unavailable`  |
+| Term | Folder or file | Symbols, routes and causes |
+| --- | --- | --- |
+| Note check | `src/note/` | route `note check`, `noteCheckFor`, `DOMAIN_NOTES_*` |
+| Consumer guard | `src/consumer-guard/` | `installFindings` |
+| Install finding | inside `src/consumer-guard/` | type `InstallFinding`, kind `nested-kernel` |
+| Wiki skill | `skills/wiki/` | skill name `wiki` |
+| Shipped pointer | `skills/wiki/pointer/` |  |
+| Maintainer skill | `.agents/skills/` | never under `skills/` |
+| Note contract | `src/note-contract/`, `src/note-contract/header/rules.ts` | `BaseField`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
+| Note name | `src/note-name/` | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
+| Family table | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable` |
+| Table setting | `src/family-table/settings/` | `TableSettings`, `tableSettingKeys`, `checkTableSettings` |
+| Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |
+| Record check | inside `src/family/` | `checkNote`, `Finding` |
+| Variant | `src/family-table/` (`src/family-table/variants/rules.ts`, `src/family-table/rules.ts`) and `src/family/` (`src/family/rules.ts`) | types `Variant`, `VariantHeading` and keys `variants`, `afterVariants` (`src/family-table/`); variant check and kinds `variant-missing`, `variant-not-installed` (`src/family/`) |
+| Contacts capability | `src/contacts/` | capability name `contacts` |
+| Contact adapter | `src/contacts/adapters/` | one file per adapter prefix; type `ContactAdapter` |
+| Resolution | inside `src/contacts/` | type `Resolution`: `found`, `missing`, `unavailable` |
 | Header fields | inside `src/shared/`, `src/note-surface/obsidian-header*.ts` | `headerFields` on a note |
-| Public surface      | `public-surface.json`           |                                                       |
-| Shipped content     | `tests/shipped-content.test.ts` |                                                       |
-| Example             | `examples/`                     | route `family example`, `data.entry`                  |
-| Saved view          | `examples/saved-views/`         | files `*.base`                                        |
+| Public surface | `public-surface.json` |  |
+| Shipped content | `tests/shipped-content.test.ts` |  |
+| Example | `examples/` | route `family example`, `data.entry` |
+| Saved view | `examples/saved-views/` | files `*.base` |
 | Ingested item | `src/ingestion/batch/rules.ts` | type `IngestedItemV1` on `./ingestion`; batch field `items`, item field `id`; kinds `too-many-items`, `duplicate-id` |
 | Ingestion batch | `src/ingestion/batch/rules.ts`, `examples/ingestion/` | export entry `./ingestion`, type `BatchV1`, `checkBatch`, `batchV1Schema`; fixtures `examples/ingestion/valid/`, `examples/ingestion/invalid/` |
 | Batch contract, Contract version, Contract addition | `examples/ingestion/batch-v1.schema.json`, `tests/fixtures/ingestion/released-schemas/` | `batchContract`, `{ version, addition }`, `accepts` on a refusal; batch field `version`, kinds `version`, `unknown-key`, `shape` |
@@ -151,4 +151,4 @@ term that owns it, as `template` does in `FamilyTemplate`.
 
 A row whose folder does not exist yet fixes the name for the work that
 creates it. When a change needs a name for something no term covers, add the
-term to `GLOSSARY.md` in the same pull request, then name the code after it.
+term to [GLOSSARY.md](GLOSSARY.md) in the same pull request, then name the code after it.

@@ -1,17 +1,22 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "ignorePatterns": [
+    "config/agent-lint-format.mjs",
     "config/anti-slop-bindings.mjs",
     "config/anti-slop-rules.mjs",
     "config/anti-slop-type-rules.mjs",
     "config/payload-rules.mjs",
     "config/platform-rules.mjs",
+    "config/rule-docs.mjs",
     "config/template-rules.mjs",
     "scripts/check-recorded-health-sizes.ts",
     "scripts/fallow-health-at-base-settings.ts",
     "scripts/check-names.ts",
+    "scripts/check-standards-block.ts",
+    "scripts/marked-block.ts",
     "scripts/glossary.ts",
     "scripts/glossary-map.ts",
+    "scripts/repository-glossary.ts",
     "scripts/glossary-additions.ts",
     "scripts/glossary-ownership.ts",
     "scripts/name-words.ts",
@@ -22,7 +27,18 @@
     "scripts/surface-match.ts",
     "scripts/staged-texts.ts",
     "scripts/repository.ts",
-    "scripts/process-runner.ts"
+    "scripts/process-runner.ts",
+    "scripts/repo-settings.ts",
+    "scripts/repository-settings/github-fixture-seam.ts",
+    "scripts/repository-settings/github-seam.ts",
+    "scripts/repository-settings/ruleset-read.ts",
+    "scripts/repository-settings/ruleset-record.ts",
+    "scripts/repository-settings/settings-apply.ts",
+    "scripts/repository-settings/settings-definition.ts",
+    "scripts/repository-settings/settings-drift.ts",
+    "scripts/repository-settings/settings-read.ts",
+    "scripts/repository-settings/settings-refusal.ts",
+    "scripts/repository-settings/workflow-checks.ts"
   ],
   "entry": [
     "tests/cli.test.ts",
@@ -42,9 +58,10 @@
     "gate": "all",
     "css": false,
     "cssDeep": false,
-    "deadCodeBaseline": "fallow-dead-code-recorded-hits.json",
-    "dupesBaseline": "fallow-duplicates-recorded-hits.json",
-    "healthBaseline": "fallow-health-recorded-hits.json"
+    "deadCodeBaseline": "recorded-hits/fallow-dead-code.json",
+    "dupesBaseline": "recorded-hits/fallow-duplicates.json",
+    "healthBaseline": "recorded-hits/fallow-health.json",
+    "cacheMaxAgeDays": 7
   },
   "health": {
     "maxFileLines": 500
@@ -107,9 +124,8 @@
     "complexity-cognitive": "error",
     "complexity-crap": "off",
     "complexity-file-lines": "error",
-    "package-cycle": "off",
-    "weakened-tests": "off",
-    "added-suppression": "off",
+    "weakened-tests": "error",
+    "added-suppression": "error",
     "test-only-branch": "off",
     "diverged-clone-sibling": "off",
     "added-dependency": "off"
