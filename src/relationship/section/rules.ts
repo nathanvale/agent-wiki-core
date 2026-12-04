@@ -60,6 +60,19 @@ type ParsedLooseBlock = {
   readonly items: readonly BlockBodyItem[];
 };
 
+export type ChapterClaimItem = Extract<
+  BlockBodyItem,
+  { readonly kind: "chapter-claim" }
+>;
+
+export function chapterClaimsOf(
+  block: ParsedChapterBlock,
+): readonly ChapterClaimItem[] {
+  return block.items.flatMap((item) =>
+    item.kind === "chapter-claim" ? [item] : [],
+  );
+}
+
 export type ParsedRelationshipBlock =
   | ParsedBriefBlock
   | ParsedChapterBlock

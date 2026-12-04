@@ -1,10 +1,11 @@
 import type { SectionRead } from "../../note-surface/rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
-import type { BlockBodyItem } from "../section/body/rules.ts";
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import type { ChapterWindowSpan } from "../section/provenance/rules.ts";
+import { chapterClaimsOf } from "../section/rules.ts";
 import type {
+  ChapterClaimItem,
   ParsedChapterBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
@@ -14,11 +15,6 @@ type PatternFinding = {
   readonly kind: string;
   readonly detail: string;
 };
-
-type ChapterClaimItem = Extract<
-  BlockBodyItem,
-  { readonly kind: "chapter-claim" }
->;
 
 function windowsDoNotOverlap(
   left: ChapterWindowSpan,
@@ -144,9 +140,7 @@ function patternFindingsForChapter(
 ): PatternFinding[] {
   const claimEvidence =
     block.entry === null ? null : (block.provenance?.claimEvidence ?? null);
-  const claims = block.items.flatMap((item) =>
-    item.kind === "chapter-claim" ? [item] : [],
-  );
+  const claims = chapterClaimsOf(block);
   return claims.flatMap((claim, index) => {
     if (claim.mark !== "Pattern") return [];
     const position = index + 1;

@@ -1,16 +1,11 @@
-import type { BlockBodyItem } from "../section/body/rules.ts";
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
-import type { ParsedChapterBlock } from "../section/rules.ts";
+import { chapterClaimsOf } from "../section/rules.ts";
+import type { ChapterClaimItem, ParsedChapterBlock } from "../section/rules.ts";
 
 type EvidenceFinding = {
   readonly kind: string;
   readonly detail: string;
 };
-
-type ChapterClaimItem = Extract<
-  BlockBodyItem,
-  { readonly kind: "chapter-claim" }
->;
 
 function entryFinding(
   heading: string,
@@ -83,9 +78,7 @@ export function evidenceFindingsForChapter(
     block.entry === null ? null : (block.provenance?.claimEvidence ?? null);
   if (claimEvidence === null) return [];
 
-  const claims = block.items.flatMap((item) =>
-    item.kind === "chapter-claim" ? [item] : [],
-  );
+  const claims = chapterClaimsOf(block);
   const chapterKey = block.title.key;
 
   const claimFindings = claims.flatMap((claim, index) =>

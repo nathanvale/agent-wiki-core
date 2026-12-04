@@ -1,4 +1,5 @@
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
+import { chapterClaimsOf } from "../section/rules.ts";
 import type { ParsedChapterBlock } from "../section/rules.ts";
 
 type ToneFinding = {
@@ -29,9 +30,7 @@ export function toneFindingsForChapter(
     block.entry === null ? null : (block.provenance?.claimEvidence ?? null);
   if (claimEvidence === null) return [];
 
-  const claims = block.items.flatMap((item) =>
-    item.kind === "chapter-claim" ? [item] : [],
-  );
+  const claims = chapterClaimsOf(block);
   const findings: ToneFinding[] = [];
   for (let index = 0; index < claims.length; index += 1) {
     const claim = claims[index];
