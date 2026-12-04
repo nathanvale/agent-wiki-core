@@ -49,6 +49,7 @@ const faultyHandKeptCases: readonly {
   readonly relationship: string;
   readonly currentContext?: string;
   readonly expectedKind: string;
+  readonly expectedKinds?: readonly string[];
 }[] = [
   {
     name: "label word in a claim",
@@ -325,6 +326,7 @@ const faultyHandKeptCases: readonly {
       "- Observed: Should not be here.",
     ].join("\n"),
     expectedKind: "shape-unknown-heading",
+    expectedKinds: ["shape-unknown-heading", "shape-prose-line"],
   },
   {
     name: "content under Current relationship context when note carries Relationship",
@@ -442,13 +444,7 @@ describe("spec C check 2: hand-kept relationship section rules with ingestion ab
       expect(
         relationshipFindings.map((finding) => finding.kind),
         `case: ${testCase.name}`,
-      ).toContain(testCase.expectedKind);
-      if (testCase.expectedKind === "quote-blockquote") {
-        expect(
-          relationshipFindings.map((finding) => finding.kind),
-          "quote takes precedence over shape-prose-line for a blockquote",
-        ).not.toContain("shape-prose-line");
-      }
+      ).toEqual(testCase.expectedKinds ?? [testCase.expectedKind]);
     }
   });
 
