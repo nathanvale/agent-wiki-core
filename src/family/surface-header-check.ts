@@ -22,13 +22,20 @@ function headerFamilyMismatchFinding(
   if (!Object.hasOwn(headerFields, "family")) return null;
   const raw = headerFields["family"];
   if (raw === undefined || raw === null) return null;
-  if (typeof raw === "string" && raw === listedFamily) return null;
-  const headerFamily = typeof raw === "string" ? raw : JSON.stringify(raw);
+  if (typeof raw !== "string") {
+    return {
+      path: locationLabel,
+      check: "base-fields",
+      kind: "family-mismatch",
+      detail: `Header field "family" is not a text value and does not match listed family "${listedFamily}". Repair: Set header field "family" to "${listedFamily}", then run family check again.`,
+    };
+  }
+  if (raw === listedFamily) return null;
   return {
     path: locationLabel,
     check: "base-fields",
     kind: "family-mismatch",
-    detail: `Header family "${headerFamily}" does not match listed family "${listedFamily}". Repair: Set header field "family" to "${listedFamily}" or move the record to family "${headerFamily}", then run family check again.`,
+    detail: `Header family "${raw}" does not match listed family "${listedFamily}". Repair: Set header field "family" to "${listedFamily}" or move the record to family "${raw}", then run family check again.`,
   };
 }
 
