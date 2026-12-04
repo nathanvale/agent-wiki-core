@@ -93,9 +93,10 @@ export type RecordedBlockSpec = {
   readonly plain: string;
   readonly appearance: "approved" | "draft" | "generated" | "command";
   readonly fields?: string;
+  readonly omit?: readonly string[];
 };
 
-export async function checkRecordedBlocks(
+export async function checkRecordedBlocksWithWiki(
   blocks: readonly RecordedBlockSpec[],
 ) {
   const wiki = familyWikiFixture({
@@ -140,6 +141,9 @@ export async function checkRecordedBlocks(
     if (block.fields !== undefined) {
       argv.push("--fields", block.fields);
     }
+    for (const omitted of block.omit ?? []) {
+      argv.push("--omit", omitted);
+    }
     const put = await cli.inProcess(argv);
     expect(put.kind).toBe("envelope");
     if (put.kind !== "envelope") {
@@ -154,7 +158,19 @@ export async function checkRecordedBlocks(
     throw new Error("Expected envelope from family check.");
   }
   expect(check.exitCode).toBe(0);
-  return readFamilyCheckFindings(check.envelope.result.data).filter(
+  const findings = readFamilyCheckFindings(check.envelope.result.data).filter(
     (finding) => finding.check === "relationship",
   );
+  return {
+    findings,
+    wiki,
+    notePath: join(wiki, "wiki/people/ada-mercer.md"),
+  };
+}
+
+export async function checkRecordedBlocks(
+  blocks: readonly RecordedBlockSpec[],
+) {
+  const outcome = await checkRecordedBlocksWithWiki(blocks);
+  return outcome.findings;
 }
