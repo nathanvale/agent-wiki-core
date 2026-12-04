@@ -37,7 +37,7 @@ const inlineEmphasisPattern = /(?:^|[\s\u00b7])(?:\*\*|__|\*|_)[^\s*_]/;
 const draftDateSuffix = " so far";
 const approvedByPrefix = "approved by ";
 
-type CountedKindEntry = {
+export type CountedKindEntry = {
   readonly count: number;
   readonly name: string;
 };
@@ -116,7 +116,7 @@ function parseFriendlyDates(
   return parseSameYearRange(range) ?? parseCrossYearRange(range);
 }
 
-function kindsInOrder(kinds: readonly CountedKindEntry[]): boolean {
+export function kindsInOrder(kinds: readonly CountedKindEntry[]): boolean {
   const seen = new Set<string>();
   for (let index = 0; index < kinds.length; index += 1) {
     const current = kinds[index];
@@ -133,17 +133,17 @@ function kindsInOrder(kinds: readonly CountedKindEntry[]): boolean {
   return true;
 }
 
-function parseSafePositiveInteger(raw: string): number | null {
+export function parseCountNumber(raw: string): number | null {
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) && parsed > 0 && String(parsed) === raw
     ? parsed
     : null;
 }
 
-function parseCountedEntry(item: string): CountedKindEntry | null {
+export function parseCountedEntry(item: string): CountedKindEntry | null {
   const matched = countedEntryPattern.exec(item);
   if (matched === null) return null;
-  const count = parseSafePositiveInteger(matched[1] ?? "");
+  const count = parseCountNumber(matched[1] ?? "");
   if (count === null) return null;
   return { count, name: matched[2] ?? "" };
 }
@@ -155,7 +155,7 @@ function parseCountedPart(raw: string): ParsedCountedPart | null {
   const otherMatch = otherSuffixPattern.exec(raw);
   const listText = otherMatch === null ? raw : (otherMatch[1] ?? "");
   const otherCount =
-    otherMatch === null ? 0 : parseSafePositiveInteger(otherMatch[2] ?? "");
+    otherMatch === null ? 0 : parseCountNumber(otherMatch[2] ?? "");
   if (otherCount === null) return null;
   const items = listText.split(", ");
   if (items.length === 0 || items.length > 3) return null;
@@ -175,7 +175,7 @@ function parseGapsPart(raw: string): number | null {
   if (raw === "1 gap") return 1;
   const matched = pluralGapsPattern.exec(raw);
   if (matched === null) return null;
-  return parseSafePositiveInteger(matched[1] ?? "");
+  return parseCountNumber(matched[1] ?? "");
 }
 
 function hasForbiddenAttributionCharacter(text: string): boolean {
@@ -194,6 +194,14 @@ function hasForbiddenAttributionCharacter(text: string): boolean {
   return false;
 }
 
+export function isValidAttribution(text: string): boolean {
+  return (
+    text.length > 0 &&
+    text.trim() === text &&
+    !hasForbiddenAttributionCharacter(text)
+  );
+}
+
 function parseApprovalPart(
   raw: string,
   isDraft: boolean,
@@ -203,14 +211,7 @@ function parseApprovalPart(
   }
   if (!raw.startsWith(approvedByPrefix)) return null;
   const attribution = raw.slice(approvedByPrefix.length);
-  if (
-    attribution.length === 0 ||
-    attribution.trim() !== attribution ||
-    hasForbiddenAttributionCharacter(attribution)
-  ) {
-    return null;
-  }
-  return { ok: true, attribution };
+  return isValidAttribution(attribution) ? { ok: true, attribution } : null;
 }
 
 function parseMiddleParts(parts: readonly string[]):
