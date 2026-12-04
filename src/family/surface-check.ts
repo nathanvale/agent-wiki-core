@@ -301,6 +301,62 @@ async function walkSurfaceRecords(
   return { kind: "ok", notes, findings };
 }
 
+function extraRelationshipFamiliesFor(
+  table: FamilyTable,
+  options: SurfaceCheckOptions,
+): readonly string[] {
+  if (options.relationship === undefined || options.ingestion === undefined) {
+    return [];
+  }
+  const covered = new Set(options.ingestion.families);
+  return table.families
+    .map((entry) => entry.family)
+    .filter((family) => !covered.has(family));
+}
+
+async function walkRelationshipOnlyFamilies(
+  noteSurface: NoteSurfaceFactory,
+  wikiRoot: string,
+  families: readonly string[],
+  relationship: RelationshipCheckOption,
+): Promise<SurfaceCheckOutcome> {
+  if (families.length === 0) return { kind: "ok", findings: [] };
+  const allowedFamilies = new Set(families);
+  const surface = noteSurface({ wikiRoot, families });
+  const findings: Finding[] = [];
+  for await (const entry of surface.list()) {
+    if (entry.kind === "refused") {
+      if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
+        continue;
+      }
+      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
+    }
+    if (!allowedFamilies.has(entry.family)) continue;
+    const readOutcome = await surface.read(
+      entry.recordId,
+      relationship.sectionHeading,
+    );
+    if (readOutcome.kind === "refused") {
+      return {
+        kind: "refused",
+        message: surfaceRefusalMessage(readOutcome.fault),
+      };
+    }
+    const sectionRead: SectionRead = {
+      note: readOutcome.note,
+      entries: new Map(),
+      leftNote: [],
+      pending: null,
+    };
+    findings.push(
+      ...relationship
+        .rules(sectionRead)
+        .map((finding) => ({ ...finding, check: "relationship" as const })),
+    );
+  }
+  return { kind: "ok", findings };
+}
+
 export async function surfaceCheckFindings(
   cli: string,
   wikiRoot: string,
@@ -343,7 +399,22 @@ export async function surfaceCheckFindings(
   if (outcome.kind === "refused") {
     return outcome;
   }
-  return { kind: "ok", findings: outcome.findings };
+  if (options.relationship === undefined) {
+    return { kind: "ok", findings: outcome.findings };
+  }
+  const extraOutcome = await walkRelationshipOnlyFamilies(
+    options.noteSurface,
+    wikiRoot,
+    extraRelationshipFamiliesFor(table, options),
+    options.relationship,
+  );
+  if (extraOutcome.kind === "refused") {
+    return extraOutcome;
+  }
+  return {
+    kind: "ok",
+    findings: [...outcome.findings, ...extraOutcome.findings],
+  };
 }
 
 export async function surfaceRecordsCheckFindings(
@@ -371,7 +442,7 @@ export async function surfaceRecordsCheckFindings(
     Object.values(table.reservedFamilies),
   );
   const surface = options.noteSurface({ wikiRoot, families });
-  return walkSurfaceRecords({
+  const outcome = await walkSurfaceRecords({
     surface,
     storeIndex: store.index,
     commandOwnedSections: options.commandOwnedSections ?? [],
@@ -388,4 +459,21 @@ export async function surfaceRecordsCheckFindings(
         firstNote,
       }),
   });
+  if (outcome.kind === "refused" || options.relationship === undefined) {
+    return outcome;
+  }
+  const extraOutcome = await walkRelationshipOnlyFamilies(
+    options.noteSurface,
+    wikiRoot,
+    extraRelationshipFamiliesFor(table, options),
+    options.relationship,
+  );
+  if (extraOutcome.kind === "refused") {
+    return extraOutcome;
+  }
+  return {
+    kind: "ok",
+    notes: outcome.notes,
+    findings: [...outcome.findings, ...extraOutcome.findings],
+  };
 }
