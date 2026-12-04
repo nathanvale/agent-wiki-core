@@ -8,42 +8,22 @@ import {
 } from "./support/family-wiki.ts";
 import { firstStoreId, newStateHome } from "./support/ingestion-wiki.ts";
 import {
+  approvedChapterPlainWith,
   chapterFields,
   checkRecordedBlocks,
+  draftChapterPlainWith,
 } from "./support/relationship-recorded.ts";
 import {
   relationshipPersonNote,
   relationshipPersonTable,
 } from "./support/relationship.ts";
 
-function approvedChapter(heading: string, summaryLine: string): string {
-  return [
-    `### ${heading}`,
-    "",
-    summaryLine,
-    "",
-    "- Observed: We met twice for coffee after the August mix-up.",
-  ].join("\n");
-}
-
-function draftChapter(heading: string, summaryLine: string): string {
-  return [
-    `### ${heading}`,
-    "",
-    summaryLine,
-    "Suggested moment: Planning the winter seed swap",
-    "Recalled ideas from Hold Me Tight: Name the cycle / Stay reachable / Repair early",
-    "",
-    "- Observed: We checked in twice about the winter roster.",
-  ].join("\n");
-}
-
 describe("spec C check 4: summary line matches provenance fields", () => {
   test("passes when every part agrees across gap counts, kind counts, 1 text, no messages and draft windows", async () => {
     const findings = await checkRecordedBlocks([
       {
         key: "2026-10 Q4 Oct to Dec",
-        plain: draftChapter(
+        plain: draftChapterPlainWith(
           "2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
           "1 Oct to 20 Nov 2026 so far · 42 texts, 10 emails · no gaps · not yet approved",
         ),
@@ -58,7 +38,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
       },
       {
         key: "2026-07 Q3 Jul to Sep",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · Five kinds and two gaps",
           "1 Jul to 30 Sep 2026 · 612 texts, 140 emails, 26 voice notes and 12 other · 2 gaps · approved by Ada",
         ),
@@ -73,7 +53,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
       },
       {
         key: "2026-06 June",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-06 June · Three kinds and no gaps",
           "1 Jun to 30 Jun 2026 · 30 texts, 20 emails, 10 voice notes · no gaps · approved by Ada",
         ),
@@ -88,7 +68,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
       },
       {
         key: "2026-05 May",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-05 May · One text and one gap",
           "1 May to 31 May 2026 · 1 text · 1 gap · approved by Ada",
         ),
@@ -135,7 +115,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "first date differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "2 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
         ),
@@ -146,7 +126,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "last date differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 29 Sep 2026 · 12 texts · no gaps · approved by Ada",
         ),
@@ -157,7 +137,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "count differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 610 texts, 140 emails, 26 voice notes · no gaps · approved by Ada",
         ),
@@ -168,7 +148,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "count name differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 612 messages, 140 emails, 26 voice notes · no gaps · approved by Ada",
         ),
@@ -179,7 +159,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "kind order differs with unequal counts",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 140 emails, 612 texts, 26 voice notes · no gaps · approved by Ada",
         ),
@@ -195,7 +175,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "kind order differs with equal counts",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 10 texts, 10 emails · no gaps · approved by Ada",
         ),
@@ -211,7 +191,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "other sum differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 612 texts, 140 emails, 26 voice notes and 10 other · no gaps · approved by Ada",
         ),
@@ -224,7 +204,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "gap count differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 12 texts · 1 gap · approved by Ada",
         ),
@@ -238,7 +218,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "attribution differs",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Sam",
         ),
@@ -252,7 +232,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "title key does not match window",
         key: "2026-04 Q2 Apr to Jun",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-04 Q2 Apr to Jun · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
         ),
@@ -263,7 +243,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "title month does not match quarter window",
         key: "2026-07 July",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 July · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
         ),
@@ -279,7 +259,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "title quarter does not match month window",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 31 Jul 2026 · 12 texts · no gaps · approved by Ada",
         ),
@@ -298,7 +278,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "approved chapter window is not one calendar month or quarter",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 15 Sep 2026 · 12 texts · no gaps · approved by Ada",
         ),
@@ -317,7 +297,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "draft chapter window does not start on first day",
         key: "2026-10 Q4 Oct to Dec",
         appearance: "draft",
-        plain: draftChapter(
+        plain: draftChapterPlainWith(
           "2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
           "2 Oct to 20 Nov 2026 so far · 12 texts · no gaps · not yet approved",
         ),
@@ -337,7 +317,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "draft chapter window ends outside its quarter",
         key: "2026-10 Q4 Oct to Dec",
         appearance: "draft",
-        plain: draftChapter(
+        plain: draftChapterPlainWith(
           "2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
           "1 Oct 2026 to 1 Jan 2027 so far · 12 texts · no gaps · not yet approved",
         ),
@@ -357,7 +337,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         name: "recorded chapter summary line has no counted part with counted items",
         key: "2026-07 Q3 Jul to Sep",
         appearance: "approved",
-        plain: approvedChapter(
+        plain: approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · approved by Ada",
         ),
@@ -434,7 +414,7 @@ describe("spec C check 4: summary line matches provenance fields", () => {
         "--key",
         "2026-07 Q3 Jul to Sep",
         "--plain",
-        approvedChapter(
+        approvedChapterPlainWith(
           "2026-07 Q3 Jul to Sep · A summer of small repairs",
           "1 Jul to 30 Sep 2026 · 610 texts, 140 emails, 26 voice notes · no gaps · approved by Sam",
         ),

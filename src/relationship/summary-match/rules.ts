@@ -15,11 +15,6 @@ type SummaryMatchFinding = {
   readonly detail: string;
 };
 
-type ExpectedCountedPart = {
-  readonly kinds: readonly CountedKindEntry[];
-  readonly otherCount: number;
-};
-
 type CalendarBounds = {
   readonly firstLocalDate: string;
   readonly lastLocalDate: string;
@@ -28,7 +23,6 @@ type CalendarBounds = {
 type ValidSummaryLine = Extract<ParsedSummaryLine, { readonly ok: true }>;
 type ValidChapterTitle = Exclude<ChapterTitle, { readonly kind: "malformed" }>;
 
-const recordedChapterRequiresCountedPart = true;
 const maxNamedCountedKinds = 3;
 const quarterStartMonths = new Set([1, 4, 7, 10]);
 
@@ -43,7 +37,7 @@ function formatKindList(kinds: readonly CountedKindEntry[]): string {
     .join(", ");
 }
 
-function formatCountedPart(part: ExpectedCountedPart): string {
+function formatCountedPart(part: ParsedCountedSummary): string {
   const head = formatKindList(part.kinds);
   return part.otherCount > 0
     ? `${head} and ${String(part.otherCount)} other`
@@ -58,7 +52,7 @@ function formatGapCount(count: number): string {
 
 function expectedCountedPart(
   counted: readonly CountedKindEntry[],
-): ExpectedCountedPart {
+): ParsedCountedSummary {
   if (counted.length <= maxNamedCountedKinds) {
     return { kinds: counted, otherCount: 0 };
   }
@@ -95,19 +89,10 @@ function missingCountedPartFindings(
   heading: string,
   provenanceCounted: readonly CountedKindEntry[] | null,
 ): SummaryMatchFinding[] {
-  const expected =
-    provenanceCounted === null ? null : expectedCountedPart(provenanceCounted);
-  if (
-    !recordedChapterRequiresCountedPart &&
-    expected !== null &&
-    expected.kinds.length === 0
-  ) {
-    return [];
-  }
   const expectedText =
-    expected === null
+    provenanceCounted === null
       ? "the recorded counted part"
-      : formatCountedPart(expected);
+      : formatCountedPart(expectedCountedPart(provenanceCounted));
   return [
     mismatch(
       `Chapter "${heading}" summary line omits the counted part (summary line has none; provenance fields expect "${expectedText}"). Repair: include "${expectedText}" and the gaps part in the summary line.`,
@@ -299,6 +284,15 @@ function classifyCalendarWindow(
   return null;
 }
 
+function nonCalendarApprovedWindowFinding(
+  heading: string,
+  window: ParsedProvenanceWindow,
+): SummaryMatchFinding {
+  return mismatch(
+    `Chapter "${heading}" approved window ("${window.firstLocalDate} to ${window.lastLocalDate}") is not one calendar month or quarter. Repair: set the provenance window to one complete calendar month or quarter.`,
+  );
+}
+
 function validTitleWindowFindings(
   heading: string,
   title: ValidChapterTitle,
@@ -314,11 +308,7 @@ function validTitleWindowFindings(
       ),
     ];
     if (!isDraft && classifyCalendarWindow(window) === null) {
-      findings.push(
-        mismatch(
-          `Chapter "${heading}" approved window ("${windowText}") is not one calendar month or quarter. Repair: set the provenance window to one complete calendar month or quarter.`,
-        ),
-      );
+      findings.push(nonCalendarApprovedWindowFinding(heading, window));
     }
     return findings;
   }
@@ -366,14 +356,9 @@ function titleAndWindowFindings(
   window: ParsedProvenanceWindow,
 ): SummaryMatchFinding[] {
   if (block.title.kind === "malformed") {
-    if (!block.isDraft && classifyCalendarWindow(window) === null) {
-      return [
-        mismatch(
-          `Chapter "${block.heading}" approved window ("${window.firstLocalDate} to ${window.lastLocalDate}") is not one calendar month or quarter. Repair: set the provenance window to one complete calendar month or quarter.`,
-        ),
-      ];
-    }
-    return [];
+    return !block.isDraft && classifyCalendarWindow(window) === null
+      ? [nonCalendarApprovedWindowFinding(block.heading, window)]
+      : [];
   }
   return validTitleWindowFindings(
     block.heading,

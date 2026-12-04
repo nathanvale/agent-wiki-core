@@ -53,6 +53,34 @@ export const briefPlain = [
   "- **Next:** Walk at the park on Saturday morning. ([2026-07](#^c-2026-07))",
 ].join("\n");
 
+export function approvedChapterPlainWith(
+  heading: string,
+  summaryLine: string,
+): string {
+  return [
+    `### ${heading}`,
+    "",
+    summaryLine,
+    "",
+    "- Observed: We met twice for coffee after the August mix-up.",
+  ].join("\n");
+}
+
+export function draftChapterPlainWith(
+  heading: string,
+  summaryLine: string,
+): string {
+  return [
+    `### ${heading}`,
+    "",
+    summaryLine,
+    "Suggested moment: Planning the winter seed swap",
+    "Recalled ideas from Hold Me Tight: Name the cycle / Stay reachable / Repair early",
+    "",
+    "- Observed: We checked in twice about the winter roster.",
+  ].join("\n");
+}
+
 export function chapterFields(
   overrides: {
     readonly window?: string;

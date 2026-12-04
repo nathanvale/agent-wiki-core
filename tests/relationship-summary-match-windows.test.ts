@@ -1,30 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+  approvedChapterPlainWith,
   chapterFields,
   checkRecordedBlocks,
+  draftChapterPlainWith,
 } from "./support/relationship-recorded.ts";
-
-function approvedChapter(heading: string, summaryLine: string): string {
-  return [
-    `### ${heading}`,
-    "",
-    summaryLine,
-    "",
-    "- Observed: We met twice for coffee after the August mix-up.",
-  ].join("\n");
-}
-
-function draftChapter(heading: string, summaryLine: string): string {
-  return [
-    `### ${heading}`,
-    "",
-    summaryLine,
-    "Suggested moment: Planning the winter seed swap",
-    "Recalled ideas from Hold Me Tight: Name the cycle / Stay reachable / Repair early",
-    "",
-    "- Observed: We checked in twice about the winter roster.",
-  ].join("\n");
-}
 
 describe("spec C check 4: summary match generated matrix", () => {
   test("generated matrix over calendar months, leap-year February, quarters, drafts and counted folding holds", async () => {
@@ -95,7 +75,7 @@ describe("spec C check 4: summary match generated matrix", () => {
       const exactApproved = await checkRecordedBlocks([
         {
           key: entry.key,
-          plain: approvedChapter(
+          plain: approvedChapterPlainWith(
             `${entry.key} · Calendar check`,
             `${entry.friendly} · 5 texts · no gaps · approved by Ada`,
           ),
@@ -111,7 +91,7 @@ describe("spec C check 4: summary match generated matrix", () => {
       const shortApproved = await checkRecordedBlocks([
         {
           key: entry.key,
-          plain: approvedChapter(
+          plain: approvedChapterPlainWith(
             `${entry.key} · Calendar check`,
             `${entry.shortFriendly} · 5 texts · no gaps · approved by Ada`,
           ),
@@ -130,7 +110,7 @@ describe("spec C check 4: summary match generated matrix", () => {
       const firstDayDraft = await checkRecordedBlocks([
         {
           key: entry.key,
-          plain: draftChapter(
+          plain: draftChapterPlainWith(
             `${entry.key} · draft, closes ${entry.draftClose}`,
             `${entry.draftFirstFriendly} · 5 texts · no gaps · not yet approved`,
           ),
@@ -147,7 +127,7 @@ describe("spec C check 4: summary match generated matrix", () => {
       const lastDayDraft = await checkRecordedBlocks([
         {
           key: entry.key,
-          plain: draftChapter(
+          plain: draftChapterPlainWith(
             `${entry.key} · draft, closes ${entry.draftClose}`,
             `${entry.friendly} so far · 5 texts · no gaps · not yet approved`,
           ),
@@ -189,7 +169,7 @@ describe("spec C check 4: summary match generated matrix", () => {
       const matching = await checkRecordedBlocks([
         {
           key: "2026-07 Q3 Jul to Sep",
-          plain: approvedChapter(
+          plain: approvedChapterPlainWith(
             "2026-07 Q3 Jul to Sep · Counted matrix",
             `1 Jul to 30 Sep 2026 · ${summaryCounted} · no gaps · approved by Ada`,
           ),
@@ -212,7 +192,7 @@ describe("spec C check 4: summary match generated matrix", () => {
       const mismatched = await checkRecordedBlocks([
         {
           key: "2026-07 Q3 Jul to Sep",
-          plain: approvedChapter(
+          plain: approvedChapterPlainWith(
             "2026-07 Q3 Jul to Sep · Counted matrix",
             `1 Jul to 30 Sep 2026 · ${wrongSummaryCounted} · no gaps · approved by Ada`,
           ),
