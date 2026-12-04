@@ -291,23 +291,42 @@ function sealedBlocksOf(
   return { markedBlocks, faultedKeys, findings };
 }
 
+function unmarkedBlocksForSegment(
+  segmentLines: readonly string[],
+  segmentStart: number,
+): readonly { readonly plain: PlainBlock; readonly line: number }[] {
+  const blocks: { readonly plain: PlainBlock; readonly line: number }[] = [];
+  const unmarked = segmentLines.join("\n");
+  const leading = sectionPlainLinesBeforeHeading(unmarked);
+  if (leading !== null) {
+    blocks.push({ plain: leading, line: segmentStart + 1 });
+  }
+  for (const parsed of parseSectionMarkdownBlocks(unmarked)) {
+    blocks.push({ plain: parsed.plain, line: segmentStart + parsed.line });
+  }
+  return blocks;
+}
+
 function unmarkedBlocksOf(
   layout: ParsedObsidianNoteLayout,
-): readonly PlainBlock[] {
-  const blocks: PlainBlock[] = [];
+): readonly { readonly plain: PlainBlock; readonly line: number }[] {
+  const blocks: { readonly plain: PlainBlock; readonly line: number }[] = [];
   for (const span of layout.matchingSections) {
-    const unmarkedLines: string[] = [];
+    let segmentStart = span.bodyStartLine;
+    let segmentLines: string[] = [];
     for (let index = span.bodyStartLine; index < span.bodyEndLine; index += 1) {
-      if (layout.read.insidePair[index] === true) continue;
-      unmarkedLines.push(layout.read.lines[index]?.text ?? "");
+      if (layout.read.insidePair[index] === true) {
+        if (segmentLines.length > 0) {
+          blocks.push(...unmarkedBlocksForSegment(segmentLines, segmentStart));
+          segmentLines = [];
+        }
+        segmentStart = index + 1;
+        continue;
+      }
+      segmentLines.push(layout.read.lines[index]?.text ?? "");
     }
-    const unmarked = unmarkedLines.join("\n");
-    const leading = sectionPlainLinesBeforeHeading(unmarked);
-    if (leading !== null) {
-      blocks.push(leading);
-    }
-    for (const parsed of parseSectionMarkdownBlocks(unmarked)) {
-      blocks.push(parsed.plain);
+    if (segmentLines.length > 0) {
+      blocks.push(...unmarkedBlocksForSegment(segmentLines, segmentStart));
     }
   }
   return blocks;
@@ -354,6 +373,7 @@ export function buildObsidianNoteRead(
       appearance: unwrapped.appearance,
       handle,
       adapterKey: null,
+      line: marked.startLine + 1,
     });
   }
 

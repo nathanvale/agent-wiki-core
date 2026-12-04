@@ -92,6 +92,7 @@ export type ObservedBlock = {
   readonly appearance: ObservedAppearance;
   readonly handle: NativeBlockHandle;
   readonly adapterKey: string | null;
+  readonly line?: number;
 };
 
 export type SurfaceFinding = {
@@ -114,7 +115,10 @@ export type NoteRead = {
   readonly context: NoteContext;
   readonly blocks: readonly ObservedBlock[];
   readonly findings: readonly SurfaceFinding[];
-  readonly unmarkedBlocks?: readonly PlainBlock[];
+  readonly unmarkedBlocks?: readonly {
+    readonly plain: PlainBlock;
+    readonly line: number;
+  }[];
 };
 
 export type SurfaceFault = {

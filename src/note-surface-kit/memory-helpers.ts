@@ -116,7 +116,7 @@ export type StoredSection = {
   blocks: StoredBlock[];
   findings: SurfaceFinding[];
   hasPlainContent: boolean;
-  unmarkedBlocks: PlainBlock[];
+  unmarkedBlocks: { readonly plain: PlainBlock; readonly line: number }[];
 };
 
 export type StoredRecord = {

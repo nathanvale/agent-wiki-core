@@ -148,7 +148,7 @@ export function createStoredSection(
     findings: [...findings],
     hasPlainContent:
       typeof sectionSeed === "string" && sectionContent(sectionSeed) !== "",
-    unmarkedBlocks: leading === null ? [] : [leading],
+    unmarkedBlocks: leading === null ? [] : [{ plain: leading, line: 1 }],
   };
 }
 
@@ -203,6 +203,7 @@ export function buildNoteRead(
       appearance: stored.appearance,
       handle,
       adapterKey: stored.adapterKey,
+      ...(stored.line === null ? {} : { line: stored.line }),
     });
   }
 

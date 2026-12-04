@@ -153,14 +153,26 @@ export function parseRelationshipSection(
     (heading) =>
       heading.name.toLowerCase() === lowerHeading && heading.hasContent,
   );
-  const blocks = [
-    ...section.note.blocks.map(
-      (block) => [block.plain, section.entries.get(block.key) ?? null] as const,
-    ),
-    ...(section.note.unmarkedBlocks ?? []).map(
-      (plain) => [plain, null] as const,
-    ),
-  ].flatMap(([plain, entry]) => {
+  const orderedBlocks = [
+    ...section.note.blocks.map((block, index) => ({
+      plain: block.plain,
+      entry: section.entries.get(block.key) ?? null,
+      line: block.line ?? null,
+      order: index,
+    })),
+    ...(section.note.unmarkedBlocks ?? []).map((block, index) => ({
+      plain: block.plain,
+      entry: null,
+      line: block.line,
+      order: section.note.blocks.length + index,
+    })),
+  ].toSorted((left, right) => {
+    if (left.line !== null && right.line !== null && left.line !== right.line) {
+      return left.line - right.line;
+    }
+    return left.order - right.order;
+  });
+  const blocks = orderedBlocks.flatMap(({ plain, entry }) => {
     const parsed = parseBlock(plain, entry);
     return parsed === null ? [] : [parsed];
   });
