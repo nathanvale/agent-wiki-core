@@ -31,6 +31,7 @@ import {
 import type {
   CrossRecordRules,
   NoteRules,
+  RelationshipSettings,
   WikiCoreOptions,
   WikiRuleFinding,
 } from "agent-wiki-core/commands";
@@ -338,6 +339,8 @@ export type FixtureStateHandle = Pick<
 type FixtureSettings = {
   readonly environment: FixtureEnvironment;
   readonly ingestion?: boolean;
+  readonly ingestionFamilies?: readonly string[];
+  readonly relationship?: RelationshipSettings;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
@@ -382,6 +385,9 @@ function plainFixture(settings: FixtureSettings) {
     environment,
     noteRules,
     crossRecordRules,
+    ...(settings.relationship === undefined
+      ? {}
+      : { relationship: settings.relationship }),
     ...(settings.noteSurface === undefined
       ? {}
       : { noteSurface: settings.noteSurface }),
@@ -431,8 +437,14 @@ function ingestionFixture(settings: FixtureSettings) {
     crossRecordRules,
     ingestion: {
       ...exampleDeclarationsOracle,
+      ...(settings.ingestionFamilies === undefined
+        ? {}
+        : { families: settings.ingestionFamilies }),
       state: stateHandle,
     },
+    ...(settings.relationship === undefined
+      ? {}
+      : { relationship: settings.relationship }),
     ...(settings.noteSurface === undefined
       ? {}
       : { noteSurface: settings.noteSurface }),

@@ -5,18 +5,25 @@ import { readFamilyTable } from "../shared/family-table.ts";
 import { readRecords } from "../shared/markdown-files.ts";
 import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import { readErrorSurfaceFault } from "../shared/note-surface.ts";
+import { sectionContent } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
 import { sealedTextOf } from "../block-marker/rules.ts";
 import type { BlockMarkerSpan } from "../block-marker/rules.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
 import type { ParsedObsidianNoteLayout } from "./obsidian-section-edit.ts";
-import { nativeBlockHandle, surfaceRevision } from "./rules.ts";
+import {
+  nativeBlockHandle,
+  parseSectionMarkdownBlocks,
+  sectionPlainLinesBeforeHeading,
+  surfaceRevision,
+} from "./rules.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
   NoteRead,
   ObservedBlock,
+  PlainBlock,
   RecordId,
   RecordListEntry,
   SectionHeading,
@@ -284,6 +291,47 @@ function sealedBlocksOf(
   return { markedBlocks, faultedKeys, findings };
 }
 
+function unmarkedBlocksForSegment(
+  segmentLines: readonly string[],
+  segmentStart: number,
+): readonly { readonly plain: PlainBlock; readonly line: number }[] {
+  const blocks: { readonly plain: PlainBlock; readonly line: number }[] = [];
+  const unmarked = segmentLines.join("\n");
+  const leading = sectionPlainLinesBeforeHeading(unmarked);
+  if (leading !== null) {
+    blocks.push({ plain: leading, line: segmentStart + 1 });
+  }
+  for (const parsed of parseSectionMarkdownBlocks(unmarked)) {
+    blocks.push({ plain: parsed.plain, line: segmentStart + parsed.line });
+  }
+  return blocks;
+}
+
+function unmarkedBlocksOf(
+  layout: ParsedObsidianNoteLayout,
+): readonly { readonly plain: PlainBlock; readonly line: number }[] {
+  const blocks: { readonly plain: PlainBlock; readonly line: number }[] = [];
+  for (const span of layout.matchingSections) {
+    let segmentStart = span.bodyStartLine;
+    let segmentLines: string[] = [];
+    for (let index = span.bodyStartLine; index < span.bodyEndLine; index += 1) {
+      if (layout.read.insidePair[index] === true) {
+        if (segmentLines.length > 0) {
+          blocks.push(...unmarkedBlocksForSegment(segmentLines, segmentStart));
+          segmentLines = [];
+        }
+        segmentStart = index + 1;
+        continue;
+      }
+      segmentLines.push(layout.read.lines[index]?.text ?? "");
+    }
+    if (segmentLines.length > 0) {
+      blocks.push(...unmarkedBlocksForSegment(segmentLines, segmentStart));
+    }
+  }
+  return blocks;
+}
+
 export function buildObsidianNoteRead(
   recordId: RecordId,
   section: SectionHeading,
@@ -325,15 +373,18 @@ export function buildObsidianNoteRead(
       appearance: unwrapped.appearance,
       handle,
       adapterKey: null,
+      line: marked.startLine + 1,
     });
   }
 
   const headings = splitMarkdownSections(bodyOf(parsedNote), 2).sections.map(
     (entry) => ({
       name: entry.name,
-      hasContent: entry.body.trim().length > 0,
+      hasContent: sectionContent(entry.body) !== "",
     }),
   );
+
+  const unmarkedBlocks = unmarkedBlocksOf(layout);
 
   return {
     recordId,
@@ -347,5 +398,6 @@ export function buildObsidianNoteRead(
     },
     blocks,
     findings,
+    ...(unmarkedBlocks.length === 0 ? {} : { unmarkedBlocks }),
   };
 }

@@ -17,13 +17,14 @@ import {
   crossRecordNoteNameFindings,
   noteNameFindings,
 } from "../note-name/rules.ts";
-import { rawSectionsOf } from "../shared/rules.ts";
+import { rawSectionsOf, sectionContent } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 
 export type Check =
   | "base-fields"
   | "heading-rule"
   | "note-name"
+  | "relationship"
   | "seal"
   | "surface"
   | "variant"
@@ -73,10 +74,6 @@ export type Finding = {
   readonly detail: string;
 };
 
-function meaningfulContent(body: string): string {
-  return body.replace(/<!--[\s\S]*?-->/g, "").trim();
-}
-
 function headingRuleFindings(
   note: Note,
   family: Family | null,
@@ -87,7 +84,7 @@ function headingRuleFindings(
   for (const heading of family.headings) {
     if (heading.optional) continue;
     const body = sections.get(heading.name.toLowerCase()) ?? "";
-    if (meaningfulContent(body) === "") {
+    if (sectionContent(body) === "") {
       findings.push({
         path: note.path,
         kind: "required-section-empty",

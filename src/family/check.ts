@@ -41,7 +41,12 @@ async function answerFileFamilyCheck(
 ): Promise<WikiReadAnswer> {
   const records = readRecords(wikiRoot);
   const recordFindings = checkRecords(records, table, options, archetypeTable);
-  const surfaceOutcome = await surfaceCheckFindings(cli, wikiRoot, options);
+  const surfaceOutcome = await surfaceCheckFindings(
+    cli,
+    wikiRoot,
+    table,
+    options,
+  );
   if (surfaceOutcome.kind === "refused") {
     return { kind: "refused", message: surfaceOutcome.message };
   }
