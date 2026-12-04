@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -7,8 +7,12 @@ import {
   baseAdaHeaderFields,
   personHeaderWiki,
 } from "./support/header-writes.ts";
-import { newStateHome } from "./support/ingestion-wiki.ts";
-import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { newStateHome, pushArguments } from "./support/ingestion-wiki.ts";
+import {
+  currentUtcDay,
+  readFamilyCheckFindings,
+} from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const remoteSurfaceName = "remote-memory";
@@ -213,5 +217,93 @@ describe("spec Z check 7: remote surface guards", () => {
     expect(findings[0]?.detail).toContain("mystery");
     expect(findings[0]?.detail).toContain("family-table.json");
     expect(findings[0]?.detail).toContain("Repair:");
+  });
+
+  test("spec Z check 7 readable family table guard: push and fixture-block put refuse a remote root missing or corrupting family-table.json", async () => {
+    const makeCli = (wiki: string) =>
+      fixtureWiki({
+        environment: { XDG_STATE_HOME: newStateHome() },
+        ingestion: true,
+        noteSurface: () =>
+          memoryNoteSurface({
+            wikiRoot: wiki,
+            adapterKeys: true,
+            profile: {
+              surface: remoteSurfaceName,
+              notes: "remote",
+              publication: "recoverable-steps",
+              folding: "available",
+              history: "store-only",
+            },
+            records: [
+              {
+                recordId: "person_ada_mercer",
+                family: "person",
+                location: {
+                  label: "person/person_ada_mercer.md",
+                  href: "https://example.invalid/ada-mercer",
+                },
+                title: "Ada Mercer",
+                headerFields: baseAdaHeaderFields(),
+                sections: { "Fixture blocks": [] },
+              },
+            ],
+          }),
+        commandOwnedSections: ["Fixture blocks"],
+      });
+
+    const missingTable = remoteWikiRoot("remote-push-no-table-");
+    rmSync(join(missingTable, "family-table.json"));
+
+    const badTable = remoteWikiRoot("remote-push-bad-table-");
+    writeFileSync(join(badTable, "family-table.json"), "{ invalid json");
+
+    for (const wiki of [missingTable, badTable]) {
+      const cli = makeCli(wiki);
+      const pushRun = await cli.inProcess(
+        pushArguments(
+          wiki,
+          chatBatch(
+            [chatItem("m-table-guard-1", { record: "person_ada_mercer" })],
+            { records: ["person_ada_mercer"] },
+          ),
+        ),
+      );
+      expect(pushRun.kind).toBe("envelope");
+      if (pushRun.kind !== "envelope") return;
+      expect(pushRun.exitCode).toBe(3);
+      expect(pushRun.envelope.result.causeCode).toBe(
+        "DOMAIN_PRECONDITION_UNMET",
+      );
+      expect(pushRun.envelope.message).toContain("family-table.json");
+      expect(pushRun.envelope.message).toContain("Repair:");
+
+      const putRun = await cli.inProcess([
+        "fixture-block",
+        "put",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada_mercer",
+        "--key",
+        "2027-03 March",
+        "--plain",
+        "### 2027-03 March\nGuard test.",
+        "--appearance",
+        "command",
+        "--written-on",
+        currentUtcDay(),
+        "--fields",
+        "counted=1",
+      ]);
+      expect(putRun.kind).toBe("envelope");
+      if (putRun.kind !== "envelope") return;
+      expect(putRun.exitCode).toBe(3);
+      expect(putRun.envelope.result.causeCode).toBe(
+        "DOMAIN_PRECONDITION_UNMET",
+      );
+      expect(putRun.envelope.message).toContain("family-table.json");
+      expect(putRun.envelope.message).toContain("Repair:");
+    }
   });
 });
