@@ -21,9 +21,15 @@ type ProvenanceFault = {
   readonly detail: string;
 };
 
+export type ChapterWindowSpan = {
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+};
+
 export type ParsedProvenance = {
   readonly faults: readonly ProvenanceFault[];
   readonly claimEvidence: ClaimEvidenceMap | null;
+  readonly window: ChapterWindowSpan | null;
 };
 
 type ProvenanceFieldSpec = {
@@ -68,18 +74,21 @@ function isValidTimeZone(value: string): boolean {
   }
 }
 
-function isValidWindow(value: string): boolean {
+function parseWindowValue(value: string): ChapterWindowSpan | null {
   const matched = windowPattern.exec(value);
-  if (matched === null) return false;
+  if (matched === null) return null;
   const first = matched[1] ?? "";
   const last = matched[2] ?? "";
   const timeZone = matched[3] ?? "";
-  return (
-    isRealIsoDay(first) &&
-    isRealIsoDay(last) &&
-    first <= last &&
-    isValidTimeZone(timeZone)
-  );
+  if (
+    !isRealIsoDay(first) ||
+    !isRealIsoDay(last) ||
+    first > last ||
+    !isValidTimeZone(timeZone)
+  ) {
+    return null;
+  }
+  return { firstLocalDate: first, lastLocalDate: last };
 }
 
 function isValidCounted(value: string): boolean {
@@ -163,7 +172,7 @@ function isValidReservedValue(value: string): boolean {
 
 function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
   return [
-    { key: "window", order: 0, required: true, validate: isValidWindow },
+    { key: "window", order: 0, required: true, validate: () => true },
     {
       key: "skipped",
       order: 1,
@@ -288,6 +297,7 @@ type ProvenanceScanState = {
   readonly seen: Set<string>;
   lastOrder: number;
   claimEvidence: ClaimEvidenceMap | null;
+  window: ChapterWindowSpan | null;
 };
 
 function recordFieldOrder(
@@ -319,6 +329,18 @@ function recordFieldValue(
       kind: "shape-provenance-malformed",
       detail: `Provenance field "${spec.key}" is missing its value.`,
     });
+    return;
+  }
+  if (spec.key === "window") {
+    const parsedWindow = parseWindowValue(value);
+    if (parsedWindow === null) {
+      state.faults.push({
+        kind: "shape-provenance-malformed",
+        detail: `Provenance field "${spec.key}" has a malformed value.`,
+      });
+    } else {
+      state.window = parsedWindow;
+    }
     return;
   }
   if (spec.key === "claim evidence") {
@@ -391,6 +413,7 @@ function parseProvenanceWithSpecs(
         },
       ],
       claimEvidence: null,
+      window: null,
     };
   }
 
@@ -399,6 +422,7 @@ function parseProvenanceWithSpecs(
     seen: new Set<string>(),
     lastOrder: -1,
     claimEvidence: null,
+    window: null,
   };
 
   for (const segment of raw.split("; ")) {
@@ -414,7 +438,11 @@ function parseProvenanceWithSpecs(
     }
   }
 
-  return { faults: state.faults, claimEvidence: state.claimEvidence };
+  return {
+    faults: state.faults,
+    claimEvidence: state.claimEvidence,
+    window: state.window,
+  };
 }
 
 export function parseChapterProvenance(

@@ -64,6 +64,14 @@ export function isChapterHeading(heading: string): boolean {
   return chapterKeyPrefixPattern.test(heading);
 }
 
+export function chapterKeyOf(headingOrKey: string): string | null {
+  const matched = chapterKeyPrefixPattern.exec(headingOrKey);
+  if (matched === null) return null;
+  const month = matched[2] ?? "";
+  if (monthNamesByKeyMonth[month] === undefined) return null;
+  return `${matched[1] ?? ""}-${month}`;
+}
+
 export function isValidMomentTitle(text: string): boolean {
   return (
     text.length > 0 &&

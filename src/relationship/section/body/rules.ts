@@ -7,6 +7,7 @@ export const relationshipSectionWords = {
   recalledIdeasPrefix: "Recalled ideas from ",
   provenancePrefix: "provenance:",
   ownerConfirmed: "Owner confirmed",
+  toneUnclear: "unclear",
 } as const;
 
 const briefCuePattern = /^- \*\*([^*]+?):\*\*[ \t]+(.+)$/;
