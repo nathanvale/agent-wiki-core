@@ -396,7 +396,12 @@ function plainFixture(settings: FixtureSettings) {
       ? coreCommands
       : coreCommands.map((entry) =>
           entry.commandIdentity === `${cliName}.family.drift`
-            ? familyDriftFor(cliName, { examplesPath: fixtureExamplesPath })
+            ? familyDriftFor(cliName, {
+                examplesPath: fixtureExamplesPath,
+                ...(settings.noteSurface === undefined
+                  ? {}
+                  : { noteSurface: settings.noteSurface }),
+              })
             : entry,
         );
   const contract = contractFor({
