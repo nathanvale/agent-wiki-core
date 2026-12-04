@@ -455,10 +455,7 @@ export function relationshipRulesFor(
 ): RelationshipRules {
   const labelPattern = wordsPattern(settings.labelWords);
   const tonePattern = wordsPattern(settings.toneWords);
-  const unclearPattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])${escapePattern(relationshipSectionWords.toneUnclear)}(?![\\p{L}\\p{N}])`,
-    "iu",
-  );
+  const unclearPattern = wordsPattern([relationshipSectionWords.toneUnclear]);
   const writtenSources = new Set(settings.writtenSources);
   return (section): readonly RelationshipFinding[] => {
     const parsed = parseRelationshipSection(section, settings.sectionHeading);
@@ -473,7 +470,7 @@ export function relationshipRulesFor(
         labelFindingsForBlock(block, labelPattern),
       ),
       ...parsed.blocks.flatMap((block) =>
-        block.kind === "chapter"
+        block.kind === "chapter" && unclearPattern !== null
           ? toneFindingsForChapter(
               block,
               tonePattern,

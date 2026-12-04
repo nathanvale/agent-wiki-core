@@ -3,7 +3,7 @@ import { relationshipSectionWords } from "../section/body/rules.ts";
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import type { ChapterWindowSpan } from "../section/provenance/rules.ts";
-import { chapterClaimsOf } from "../section/rules.ts";
+import { chapterClaimsOf, recordedClaimEvidenceOf } from "../section/rules.ts";
 import type {
   ChapterClaimItem,
   ParsedChapterBlock,
@@ -52,9 +52,9 @@ function chapterWindowsByKey(
   for (const left of section.leftNote) {
     const key = chapterKeyOf(left.key);
     if (key === null) continue;
-    const window = parseChapterProvenance(left.entry.fields, false).window;
-    if (window !== null) {
-      windows.set(key, window);
+    const provenance = parseChapterProvenance(left.entry.fields, false);
+    if (provenance.approved && provenance.window !== null) {
+      windows.set(key, provenance.window);
     }
   }
   for (const block of parsed.blocks) {
@@ -138,8 +138,7 @@ function patternFindingsForChapter(
   block: ParsedChapterBlock,
   windowsByKey: ReadonlyMap<string, ChapterWindowSpan>,
 ): PatternFinding[] {
-  const claimEvidence =
-    block.entry === null ? null : (block.provenance?.claimEvidence ?? null);
+  const claimEvidence = recordedClaimEvidenceOf(block);
   const claims = chapterClaimsOf(block);
   return claims.flatMap((claim, index) => {
     if (claim.mark !== "Pattern") return [];

@@ -30,6 +30,7 @@ export type ParsedProvenance = {
   readonly faults: readonly ProvenanceFault[];
   readonly claimEvidence: ClaimEvidenceMap | null;
   readonly window: ChapterWindowSpan | null;
+  readonly approved: boolean;
 };
 
 type ProvenanceFieldSpec = {
@@ -298,6 +299,7 @@ type ProvenanceScanState = {
   lastOrder: number;
   claimEvidence: ClaimEvidenceMap | null;
   window: ChapterWindowSpan | null;
+  approved: boolean;
 };
 
 function recordFieldOrder(
@@ -361,6 +363,8 @@ function recordFieldValue(
       kind: "shape-provenance-malformed",
       detail: `Provenance field "${spec.key}" has a malformed value.`,
     });
+  } else if (spec.key === "approved") {
+    state.approved = true;
   }
 }
 
@@ -414,6 +418,7 @@ function parseProvenanceWithSpecs(
       ],
       claimEvidence: null,
       window: null,
+      approved: false,
     };
   }
 
@@ -423,6 +428,7 @@ function parseProvenanceWithSpecs(
     lastOrder: -1,
     claimEvidence: null,
     window: null,
+    approved: false,
   };
 
   for (const segment of raw.split("; ")) {
@@ -442,6 +448,7 @@ function parseProvenanceWithSpecs(
     faults: state.faults,
     claimEvidence: state.claimEvidence,
     window: state.window,
+    approved: state.approved,
   };
 }
 

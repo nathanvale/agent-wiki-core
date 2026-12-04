@@ -1,5 +1,6 @@
 import type { BlockBodyItem } from "../section/body/rules.ts";
 import type { ClaimEvidenceMap } from "../section/claim-evidence/rules.ts";
+import { recordedClaimEvidenceOf } from "../section/rules.ts";
 import type {
   ParsedBriefBlock,
   ParsedRelationshipSection,
@@ -12,17 +13,37 @@ type ReadModelFinding = {
 
 type BriefLineItem = Extract<BlockBodyItem, { readonly kind: "brief-line" }>;
 
-const briefChapterLinkPattern = /\[([^\]]*)\]\(#\^c-([^)]+)\)/g;
+const chapterBlockAnchorPrefix = "#^c-";
 
-function firstBrokenBriefLink(
+function chapterLinksInBriefText(
+  text: string,
+): readonly { readonly label: string; readonly target: string }[] {
+  const links: { readonly label: string; readonly target: string }[] = [];
+  Bun.markdown.render(text, {
+    link(children, meta) {
+      if (meta.href.startsWith(chapterBlockAnchorPrefix)) {
+        links.push({
+          label: children,
+          target: meta.href.slice(chapterBlockAnchorPrefix.length),
+        });
+      }
+      return children;
+    },
+  });
+  return links;
+}
+
+function firstBrokenBriefLinkDetail(
+  position: number,
   text: string,
   chaptersInNote: ReadonlySet<string>,
 ): string | null {
-  for (const matched of text.matchAll(briefChapterLinkPattern)) {
-    const label = matched[1] ?? "";
-    const target = matched[2] ?? "";
-    if (!chaptersInNote.has(target) || label !== target) {
-      return target;
+  for (const link of chapterLinksInBriefText(text)) {
+    if (!chaptersInNote.has(link.target)) {
+      return `Brief line ${String(position)} links to chapter "${link.target}", which this note does not hold.`;
+    }
+    if (link.label !== link.target) {
+      return `Brief line ${String(position)} link text "${link.label}" does not match chapter key "${link.target}".`;
     }
   }
   return null;
@@ -65,11 +86,15 @@ function findingForBriefLine(
       };
     }
   }
-  const brokenLink = firstBrokenBriefLink(line.text, chaptersInNote);
-  if (brokenLink !== null) {
+  const brokenLinkDetail = firstBrokenBriefLinkDetail(
+    position,
+    line.text,
+    chaptersInNote,
+  );
+  if (brokenLinkDetail !== null) {
     return {
       kind: "read-model-unknown-chapter",
-      detail: `Brief line ${String(position)} links to chapter "${brokenLink}", which this note does not hold.`,
+      detail: brokenLinkDetail,
     };
   }
   return null;
@@ -80,7 +105,7 @@ function readModelFindingsForBrief(
   chaptersInNote: ReadonlySet<string>,
 ): ReadModelFinding[] {
   if (block.entry === null) return [];
-  const claimEvidence = block.provenance?.claimEvidence ?? null;
+  const claimEvidence = recordedClaimEvidenceOf(block);
   const briefLines = block.items.flatMap((item) =>
     item.kind === "brief-line" ? [item] : [],
   );

@@ -13,6 +13,7 @@ import {
   scanBodyItems,
 } from "./body/rules.ts";
 import type { BlockBodyItem } from "./body/rules.ts";
+import type { ClaimEvidenceMap } from "./claim-evidence/rules.ts";
 import {
   parseBriefProvenance,
   parseChapterProvenance,
@@ -71,6 +72,14 @@ export function chapterClaimsOf(
   return block.items.flatMap((item) =>
     item.kind === "chapter-claim" ? [item] : [],
   );
+}
+
+export function recordedClaimEvidenceOf(
+  block: ParsedBriefBlock | ParsedChapterBlock,
+): ClaimEvidenceMap | null {
+  return block.entry === null
+    ? null
+    : (block.provenance?.claimEvidence ?? null);
 }
 
 export type ParsedRelationshipBlock =

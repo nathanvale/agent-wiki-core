@@ -1,5 +1,5 @@
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
-import { chapterClaimsOf } from "../section/rules.ts";
+import { chapterClaimsOf, recordedClaimEvidenceOf } from "../section/rules.ts";
 import type { ChapterClaimItem, ParsedChapterBlock } from "../section/rules.ts";
 
 type EvidenceFinding = {
@@ -74,8 +74,7 @@ function findingsForClaim(
 export function evidenceFindingsForChapter(
   block: ParsedChapterBlock,
 ): EvidenceFinding[] {
-  const claimEvidence =
-    block.entry === null ? null : (block.provenance?.claimEvidence ?? null);
+  const claimEvidence = recordedClaimEvidenceOf(block);
   if (claimEvidence === null) return [];
 
   const claims = chapterClaimsOf(block);

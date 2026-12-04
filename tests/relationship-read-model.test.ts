@@ -168,6 +168,26 @@ describe("spec C check 6: read-model rule and clean fixture note byte scan", () 
         expectedKinds: ["read-model-unknown-chapter"],
       },
       {
+        name: "brief link whose label differs from its chapter key target",
+        brief: [
+          "### The story so far",
+          "",
+          "- **Next:** Walk at the park on Saturday morning. ([2026-04](#^c-2026-07))",
+        ].join("\n"),
+        fields: "claim evidence 1: chapter 2026-07",
+        expectedKinds: ["read-model-unknown-chapter"],
+      },
+      {
+        name: "inline code span resembling a chapter link is ignored by Markdown parser",
+        brief: [
+          "### The story so far",
+          "",
+          "- **Next:** Ignore literal `[2026-01](#^c-2026-01)` syntax. ([2026-07](#^c-2026-07))",
+        ].join("\n"),
+        fields: "claim evidence 1: chapter 2026-07",
+        expectedKinds: [],
+      },
+      {
         name: "absent map entry AND missing chapter link gives only one finding for the line",
         brief: [
           "### The story so far",
@@ -442,16 +462,19 @@ describe("spec C check 6: read-model rule and clean fixture note byte scan", () 
   });
 
   test("byte scan of every shipped relationship fixture note finds no evidence entry, no %% and no provenance line", () => {
-    const peopleDir = join(
-      process.cwd(),
-      "tests/fixtures/person-note-wiki/wiki/people",
-    );
-    const fixturePaths = [
-      join(process.cwd(), "tests/fixtures/obsidian-callout-note.md"),
-      ...readdirSync(peopleDir)
-        .filter((name) => name.endsWith(".md"))
-        .map((name) => join(peopleDir, name)),
-    ];
+    const fixturesRoot = join(process.cwd(), "tests/fixtures");
+    const fixturePaths: string[] = [];
+    const collectMarkdownFiles = (folder: string): void => {
+      for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        const fullPath = join(folder, entry.name);
+        if (entry.isDirectory()) {
+          collectMarkdownFiles(fullPath);
+        } else if (entry.isFile() && entry.name.endsWith(".md")) {
+          fixturePaths.push(fullPath);
+        }
+      }
+    };
+    collectMarkdownFiles(fixturesRoot);
     expect(fixturePaths.length).toBeGreaterThan(0);
     for (const filePath of fixturePaths) {
       assertNoteBytesClean(readFileSync(filePath), filePath);
