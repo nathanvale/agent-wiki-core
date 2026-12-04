@@ -33,7 +33,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
       },
       {
         key: "2026-10 Q4 Oct to Dec",
-        plain: draftChapterPlain,
+        plain: draftChapterPlain.replace("no gaps", "2 gaps"),
         appearance: "draft",
         fields: chapterFields({
           window: "2026-10-01 to 2026-11-20 Europe/Lisbon",
@@ -47,7 +47,10 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
       },
       {
         key: "2026-07 Q3 Jul to Sep",
-        plain: approvedChapterPlain,
+        plain: approvedChapterPlain.replace(
+          "26 voice notes",
+          "26 voice notes and 5 other",
+        ),
         appearance: "approved",
         fields: [
           "window 2026-07-01 to 2026-09-30 Europe/Lisbon",
@@ -98,24 +101,28 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
     const cases: readonly {
       readonly name: string;
       readonly plain: string;
+      readonly counted?: string;
       readonly claimEvidence: string;
       readonly expectedKinds: readonly string[];
     }[] = [
       {
         name: "claim with empty evidence list",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "1:",
         expectedKinds: ["evidence-missing"],
       },
       {
         name: "claim citing a later chapter",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "1: chapter 2026-10",
         expectedKinds: ["evidence-chapter-order"],
       },
       {
         name: "non-pattern claim citing its own chapter",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "1: chapter 2026-07",
         expectedKinds: ["evidence-chapter-order"],
       },
@@ -128,18 +135,21 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           "",
           "- Pattern: We repair quickly; Owner confirmed 2026-10-03",
         ].join("\n"),
+        counted: "12 texts",
         claimEvidence: "1: chapter 2026-07, chapter 2026-10",
         expectedKinds: ["evidence-chapter-order"],
       },
       {
         name: "unknown entry spelling of the form <word> <value>",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "1: log 2026-W30-01",
         expectedKinds: ["evidence-unknown-entry"],
       },
       {
         name: "unknown entry spelling alongside a valid locator",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "1: chat:m-1, link opaque-77",
         expectedKinds: ["evidence-unknown-entry"],
       },
@@ -152,18 +162,21 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
       {
         name: "single claim with claim evidence none",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "none",
         expectedKinds: ["evidence-claim-unnamed"],
       },
       {
         name: "map entry naming no claim line",
         plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
         claimEvidence: "1: chat:m-1 | 2: chat:m-2",
         expectedKinds: ["evidence-map-entry"],
       },
       {
         name: "no-claim block with a map entry",
         plain: noClaimApprovedChapterPlain,
+        counted: "none",
         claimEvidence: "1: chat:m-1",
         expectedKinds: ["evidence-map-entry"],
       },
@@ -175,7 +188,12 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           key: "2026-07 Q3 Jul to Sep",
           plain: testCase.plain,
           appearance: "approved",
-          fields: chapterFields({ claimEvidence: testCase.claimEvidence }),
+          fields: chapterFields({
+            ...(testCase.counted === undefined
+              ? {}
+              : { counted: testCase.counted }),
+            claimEvidence: testCase.claimEvidence,
+          }),
         },
       ]);
       expect(
@@ -226,6 +244,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
         "2026-10-03T08:00:00Z",
         "--fields",
         chapterFields({
+          counted: "12 texts",
           claimEvidence: "1: chapter 2026-10",
           approved: null,
         }),

@@ -1,6 +1,7 @@
 import { ingestionStringShapes } from "../ingestion/rules.ts";
 import type { SectionRead } from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
+import { summaryMatchFindingsForChapter } from "./summary-match/rules.ts";
 import { relationshipSectionWords } from "./section/body/rules.ts";
 import type { BlockBodyItem } from "./section/body/rules.ts";
 import {
@@ -473,11 +474,11 @@ export function relationshipRulesFor(
   return (section): readonly RelationshipFinding[] => {
     const parsed = parseRelationshipSection(section, settings.sectionHeading);
     if (!parsed.carriesSection) return [];
+    const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
     const reported: Reported[] = [
       ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
-      ...parsed.blocks.flatMap((block) =>
-        block.kind === "chapter" ? evidenceFindingsForChapter(block) : [],
-      ),
+      ...chapters.flatMap(evidenceFindingsForChapter),
+      ...chapters.flatMap(summaryMatchFindingsForChapter),
       ...parsed.blocks.flatMap((block) =>
         labelFindingsForBlock(block, labelPattern),
       ),
@@ -485,7 +486,7 @@ export function relationshipRulesFor(
         patternConfirmationFindings(block.items),
       ),
       ...blockOrderFindings(parsed),
-      ...parsed.blocks.flatMap((block) => blockShapeFindings(block)),
+      ...parsed.blocks.flatMap(blockShapeFindings),
       ...emptyHeadingFindings(section, settings.emptyHeadings),
     ];
     return reported.map((finding) => ({
