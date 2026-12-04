@@ -167,24 +167,23 @@ function buildCheckOutcome(options: {
 export async function runNoteCheck(
   request: NoteCheckContext,
 ): Promise<NoteCheckOutcome> {
-  const fileRefusal = fileNotesRequiredRefusal(
-    request.profile ?? defaultSurfaceRootProfile,
-  );
-  if (fileRefusal !== null) {
-    return {
-      kind: "refused",
-      causeCode:
-        "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message: fileRefusal,
-    };
-  }
-  const rootProblem = wikiRootRefusalFor(request.wikiRoot, request.profile);
+  const profile = request.profile ?? defaultSurfaceRootProfile;
+  const rootProblem = wikiRootRefusalFor(request.wikiRoot, profile);
   if (rootProblem !== null) {
     return {
       kind: "refused",
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
       message: rootProblem,
+    };
+  }
+  const fileRefusal = fileNotesRequiredRefusal(profile);
+  if (fileRefusal !== null) {
+    return {
+      kind: "refused",
+      causeCode:
+        "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+      message: fileRefusal,
     };
   }
   const configPath =
