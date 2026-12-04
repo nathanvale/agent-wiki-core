@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { stateReportIdentity, wikiCoreFor } from "agent-wiki-core/commands";
@@ -10,7 +10,12 @@ import type {
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { readFamilyCheckRun, runConsumerCli } from "./support/family-wiki.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
-import { newStateHome } from "./support/ingestion-wiki.ts";
+import {
+  firstStoreId,
+  newStateHome,
+  storeFolderIn,
+  storePathIn,
+} from "./support/ingestion-wiki.ts";
 import {
   blockPutArgv,
   chapterFields,
@@ -445,4 +450,44 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
     },
     realProcessTimeout,
   );
+
+  test("family check with relationship alone never opens the item store even when the store file is corrupt", async () => {
+    const wiki = recordedRelationshipWiki({
+      relationship: singleClaimApprovedChapterPlain,
+    });
+    const stateHome = newStateHome();
+    mkdirSync(storeFolderIn(stateHome), { recursive: true });
+    const corruptPath = storePathIn(stateHome, firstStoreId);
+    const corruptBytes = Buffer.from("not a sqlite database at all");
+    writeFileSync(corruptPath, corruptBytes);
+
+    const bothCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      relationship: validCombinedRelationshipSettings,
+    });
+    const bothCheck = await bothCli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      wiki,
+    ]);
+    expect(bothCheck.kind).toBe("envelope");
+    if (bothCheck.kind !== "envelope") {
+      throw new Error("Expected envelope from family check with both options.");
+    }
+    expect(
+      bothCheck.exitCode,
+      "positive control: both options refuse corrupt store",
+    ).toBe(3);
+
+    const findings = await runFamilyCheckInProcess({
+      wiki,
+      stateHome,
+      ingestion: false,
+      relationship: defaultRelationshipSettings,
+    });
+    expect(findings).toEqual([]);
+    expect(readFileSync(corruptPath)).toEqual(corruptBytes);
+  });
 });
