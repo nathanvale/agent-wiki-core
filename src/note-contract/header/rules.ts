@@ -13,7 +13,7 @@ type HeaderContractNote = Pick<Note, "path" | "headerFields">;
 
 type HeaderContractOptions = {
   readonly checkKeyOrder?: boolean;
-  readonly title?: string;
+  readonly title?: string | null;
 };
 
 export function familyOmitsTitle(family: Family): boolean {
@@ -327,7 +327,7 @@ export function checkPersonSummaryFirstWord(
     readonly headerFields: Readonly<Record<string, unknown>>;
   },
   family: Family,
-  title?: string,
+  title?: string | null,
 ): HeaderFieldFinding[] {
   if (family.family !== "person") return [];
   const rawSummary = singleLineText(note.headerFields["summary"]);
@@ -336,7 +336,11 @@ export function checkPersonSummaryFirstWord(
     /^[^\s.,;:!?'"()]+/.exec(rawSummary)?.[0] ?? ""
   ).toLowerCase();
   const expected =
-    title === undefined ? firstWordOfPath(note.path) : firstWordOfTitle(title);
+    title === undefined
+      ? firstWordOfPath(note.path)
+      : title === null
+        ? ""
+        : firstWordOfTitle(title);
   if (expected !== "" && firstWord !== expected) {
     return [
       finding(
