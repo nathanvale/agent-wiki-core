@@ -29,7 +29,7 @@ import {
   surfaceFindingsForSection,
 } from "./surface-seal-check.ts";
 
-export type RelationshipCheckOption = {
+type RelationshipCheckOption = {
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
 };
@@ -46,7 +46,6 @@ type SurfaceCheckOutcome =
   | {
       readonly kind: "ok";
       readonly findings: readonly Finding[];
-      readonly relationshipReads: ReadonlyMap<string, SectionRead>;
     }
   | { readonly kind: "refused"; readonly message: string };
 
@@ -236,7 +235,6 @@ type SurfaceWalkConfig = {
   readonly storeIndex: StoreSectionIndex;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly relationship?: RelationshipCheckOption;
-  readonly collectRelationshipReads?: Map<string, SectionRead>;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -252,13 +250,6 @@ function recordRelationshipRead(
   findings: Finding[],
 ): void {
   if (config.relationship === undefined || relationshipRead === null) return;
-  if (config.collectRelationshipReads !== undefined) {
-    config.collectRelationshipReads.set(
-      relationshipRead.note.location.label,
-      relationshipRead,
-    );
-    return;
-  }
   findings.push(
     ...config.relationship
       .rules(relationshipRead)
@@ -313,10 +304,14 @@ async function walkSurfaceRecords(
 export async function surfaceCheckFindings(
   cli: string,
   wikiRoot: string,
+  table: FamilyTable,
   options: SurfaceCheckOptions,
 ): Promise<SurfaceCheckOutcome> {
-  if (options.ingestion === undefined || options.noteSurface === undefined) {
-    return { kind: "ok", findings: [], relationshipReads: new Map() };
+  if (
+    options.noteSurface === undefined ||
+    (options.ingestion === undefined && options.relationship === undefined)
+  ) {
+    return { kind: "ok", findings: [] };
   }
   const store = loadStoreIndex(cli, wikiRoot, options);
   if (store.kind === "refused") {
@@ -327,28 +322,28 @@ export async function surfaceCheckFindings(
     store.index.sectionsByRecord.size === 0 &&
     commandOwnedSections.length === 0
   ) {
-    return { kind: "ok", findings: [], relationshipReads: new Map() };
+    return { kind: "ok", findings: [] };
   }
+  const families =
+    options.ingestion !== undefined
+      ? options.ingestion.families
+      : table.families.map((entry) => entry.family);
   const surface = options.noteSurface({
     wikiRoot,
-    families: options.ingestion.families,
+    families,
   });
-  const relationshipReads = new Map<string, SectionRead>();
   const outcome = await walkSurfaceRecords({
     surface,
     storeIndex: store.index,
     commandOwnedSections,
     ...(options.relationship === undefined
       ? {}
-      : {
-          relationship: options.relationship,
-          collectRelationshipReads: relationshipReads,
-        }),
+      : { relationship: options.relationship }),
   });
   if (outcome.kind === "refused") {
     return outcome;
   }
-  return { kind: "ok", findings: outcome.findings, relationshipReads };
+  return { kind: "ok", findings: outcome.findings };
 }
 
 export async function surfaceRecordsCheckFindings(

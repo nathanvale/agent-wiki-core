@@ -12,12 +12,18 @@ import { sealedTextOf } from "../block-marker/rules.ts";
 import type { BlockMarkerSpan } from "../block-marker/rules.ts";
 import { parseObsidianNoteLayout } from "./obsidian-section-edit.ts";
 import type { ParsedObsidianNoteLayout } from "./obsidian-section-edit.ts";
-import { nativeBlockHandle, surfaceRevision } from "./rules.ts";
+import {
+  nativeBlockHandle,
+  parseSectionMarkdownBlocks,
+  sectionPlainLinesBeforeHeading,
+  surfaceRevision,
+} from "./rules.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
   NoteRead,
   ObservedBlock,
+  PlainBlock,
   RecordId,
   RecordListEntry,
   SectionHeading,
@@ -80,8 +86,8 @@ function sitsDirectlyIn(notePath: string, folder: string): boolean {
 function groupedByRecordId(notes: readonly Note[]): Map<string, Note[]> {
   const byId = new Map<string, Note[]>();
   for (const note of notes) {
-    if (note.recordId === null) continue;
-    byId.set(note.recordId, [...(byId.get(note.recordId) ?? []), note]);
+    const key = note.recordId ?? note.path;
+    byId.set(key, [...(byId.get(key) ?? []), note]);
   }
   return byId;
 }
@@ -285,6 +291,28 @@ function sealedBlocksOf(
   return { markedBlocks, faultedKeys, findings };
 }
 
+function unmarkedBlocksOf(
+  layout: ParsedObsidianNoteLayout,
+): readonly PlainBlock[] {
+  const blocks: PlainBlock[] = [];
+  for (const span of layout.matchingSections) {
+    const unmarkedLines: string[] = [];
+    for (let index = span.bodyStartLine; index < span.bodyEndLine; index += 1) {
+      if (layout.read.insidePair[index] === true) continue;
+      unmarkedLines.push(layout.read.lines[index]?.text ?? "");
+    }
+    const unmarked = unmarkedLines.join("\n");
+    const leading = sectionPlainLinesBeforeHeading(unmarked);
+    if (leading !== null) {
+      blocks.push(leading);
+    }
+    for (const parsed of parseSectionMarkdownBlocks(unmarked)) {
+      blocks.push(parsed.plain);
+    }
+  }
+  return blocks;
+}
+
 export function buildObsidianNoteRead(
   recordId: RecordId,
   section: SectionHeading,
@@ -336,6 +364,8 @@ export function buildObsidianNoteRead(
     }),
   );
 
+  const unmarkedBlocks = unmarkedBlocksOf(layout);
+
   return {
     recordId,
     section,
@@ -348,5 +378,6 @@ export function buildObsidianNoteRead(
     },
     blocks,
     findings,
+    ...(unmarkedBlocks.length === 0 ? {} : { unmarkedBlocks }),
   };
 }

@@ -1,4 +1,4 @@
-import { nextFence } from "../shared/rules.ts";
+import { nextFence, sectionContent } from "../shared/rules.ts";
 
 const revisionBrand: unique symbol = Symbol("SurfaceRevision");
 const nativeBlockBrand: unique symbol = Symbol("NativeBlockHandle");
@@ -114,6 +114,7 @@ export type NoteRead = {
   readonly context: NoteContext;
   readonly blocks: readonly ObservedBlock[];
   readonly findings: readonly SurfaceFinding[];
+  readonly unmarkedBlocks?: readonly PlainBlock[];
 };
 
 export type SurfaceFault = {
@@ -406,6 +407,23 @@ function parseSectionLines(
   }
   flush(endLine);
   return items;
+}
+
+export function sectionPlainLinesBeforeHeading(
+  markdown: string,
+): PlainBlock | null {
+  const lines = toLineFeeds(markdown).split("\n");
+  const collected: string[] = [];
+  let fence: string | null = null;
+  for (const line of lines) {
+    const updatedFence = nextFence(fence, line);
+    const inFence = fence !== null || updatedFence !== null;
+    fence = updatedFence;
+    if (!inFence && thirdLevelHeadingPattern.test(line)) break;
+    collected.push(line);
+  }
+  const joined = collected.join("\n");
+  return sectionContent(joined) === "" ? null : joined.trim();
 }
 
 export function parseSectionMarkdownBlocks(

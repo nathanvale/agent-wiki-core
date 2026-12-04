@@ -1,7 +1,7 @@
 import { thirdLevelHeadingPattern } from "../../note-surface/rules.ts";
 import type {
   BlockEntry,
-  ObservedBlock,
+  PlainBlock,
   SectionRead,
 } from "../../note-surface/rules.ts";
 import {
@@ -79,7 +79,6 @@ export type BlockBodyItem =
 
 export type ParsedBriefBlock = {
   readonly kind: "brief";
-  readonly block: ObservedBlock;
   readonly entry: BlockEntry | null;
   readonly heading: string;
   readonly items: readonly BlockBodyItem[];
@@ -88,7 +87,6 @@ export type ParsedBriefBlock = {
 
 export type ParsedChapterBlock = {
   readonly kind: "chapter";
-  readonly block: ObservedBlock;
   readonly entry: BlockEntry | null;
   readonly heading: string;
   readonly title: ChapterTitle;
@@ -101,14 +99,12 @@ export type ParsedChapterBlock = {
 
 type ParsedUnknownBlock = {
   readonly kind: "unknown";
-  readonly block: ObservedBlock;
   readonly heading: string;
   readonly items: readonly BlockBodyItem[];
 };
 
 type ParsedLooseBlock = {
   readonly kind: "loose";
-  readonly block: ObservedBlock;
   readonly items: readonly BlockBodyItem[];
 };
 
@@ -413,7 +409,6 @@ function countLeadingBlankLines(
 }
 
 function parseChapterBlock(
-  block: ObservedBlock,
   entry: BlockEntry | null,
   heading: string,
   bodyLines: readonly string[],
@@ -439,7 +434,6 @@ function parseChapterBlock(
 
   return {
     kind: "chapter",
-    block,
     entry,
     heading,
     title,
@@ -453,16 +447,15 @@ function parseChapterBlock(
 }
 
 function parseBlock(
-  block: ObservedBlock,
+  plain: PlainBlock | null,
   entry: BlockEntry | null,
 ): ParsedRelationshipBlock | null {
-  if (block.plain === null) return null;
-  const rawLines = unixLineEndings(block.plain).split("\n");
+  if (plain === null) return null;
+  const rawLines = unixLineEndings(plain).split("\n");
   const headingMatch = thirdLevelHeadingPattern.exec(rawLines[0] ?? "");
   if (headingMatch === null || headingMatch[1] === undefined) {
     return {
       kind: "loose",
-      block,
       items: scanBodyItems(rawLines, "plain-lines").items,
     };
   }
@@ -470,14 +463,13 @@ function parseBlock(
   const bodyLines = rawLines.slice(1);
   if (heading === relationshipSectionWords.briefHeading) {
     const scanned = scanBodyItems(bodyLines, "brief");
-    return { kind: "brief", block, entry, heading, ...scanned };
+    return { kind: "brief", entry, heading, ...scanned };
   }
   if (isChapterHeading(heading)) {
-    return parseChapterBlock(block, entry, heading, bodyLines);
+    return parseChapterBlock(entry, heading, bodyLines);
   }
   return {
     kind: "unknown",
-    block,
     heading,
     items: scanBodyItems(bodyLines, "plain-lines").items,
   };
@@ -492,8 +484,15 @@ export function parseRelationshipSection(
     (heading) =>
       heading.name.toLowerCase() === lowerHeading && heading.hasContent,
   );
-  const blocks = section.note.blocks.flatMap((block) => {
-    const parsed = parseBlock(block, section.entries.get(block.key) ?? null);
+  const blocks = [
+    ...section.note.blocks.map(
+      (block) => [block.plain, section.entries.get(block.key) ?? null] as const,
+    ),
+    ...(section.note.unmarkedBlocks ?? []).map(
+      (plain) => [plain, null] as const,
+    ),
+  ].flatMap(([plain, entry]) => {
+    const parsed = parseBlock(plain, entry);
     return parsed === null ? [] : [parsed];
   });
   return { carriesSection: headingHasContent || blocks.length > 0, blocks };

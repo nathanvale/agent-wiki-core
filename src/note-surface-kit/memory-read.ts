@@ -4,8 +4,10 @@ import {
   nativeBlockHandle,
   normalizePlainBlock,
   privacyLevelExceeds,
+  sectionPlainLinesBeforeHeading,
   surfaceRevision,
 } from "../note-surface/rules.ts";
+import { sectionContent } from "../shared/rules.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
@@ -135,11 +137,18 @@ export function createStoredSection(
   sectionSeed: MemorySectionSeed,
   findings: readonly SurfaceFinding[] = [],
 ): StoredSection {
+  const leading =
+    typeof sectionSeed === "string"
+      ? sectionPlainLinesBeforeHeading(sectionSeed)
+      : null;
   return {
     blocks: sectionSeedsToBlocks(sectionSeed).map((block) =>
       createStoredBlock(context, block),
     ),
     findings: [...findings],
+    hasPlainContent:
+      typeof sectionSeed === "string" && sectionContent(sectionSeed) !== "",
+    unmarkedBlocks: leading === null ? [] : [leading],
   };
 }
 
@@ -199,8 +208,9 @@ export function buildNoteRead(
 
   const headings = [...record.sections.entries()].map(([name, section]) => ({
     name,
-    hasContent: section.blocks.length > 0,
+    hasContent: section.blocks.length > 0 || section.hasPlainContent,
   }));
+  const unmarkedBlocks = storedSection?.unmarkedBlocks ?? [];
 
   return {
     recordId: record.recordId,
@@ -214,6 +224,7 @@ export function buildNoteRead(
     },
     blocks,
     findings,
+    ...(unmarkedBlocks.length === 0 ? {} : { unmarkedBlocks }),
   };
 }
 

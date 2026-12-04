@@ -115,6 +115,8 @@ export type StoredBlock = {
 export type StoredSection = {
   blocks: StoredBlock[];
   findings: SurfaceFinding[];
+  hasPlainContent: boolean;
+  unmarkedBlocks: PlainBlock[];
 };
 
 export type StoredRecord = {
@@ -317,7 +319,12 @@ export function getOrCreateSection(
 ): StoredSection {
   const existing = record.sections.get(section);
   if (existing !== undefined) return existing;
-  const created: StoredSection = { blocks: [], findings: [] };
+  const created: StoredSection = {
+    blocks: [],
+    findings: [],
+    hasPlainContent: false,
+    unmarkedBlocks: [],
+  };
   record.sections.set(section, created);
   return created;
 }
