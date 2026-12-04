@@ -1,7 +1,8 @@
 import { ingestionStringShapes } from "../ingestion/rules.ts";
 import type { SectionRead } from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
-import { summaryMatchFindingsForChapter } from "./summary-match/rules.ts";
+import { patternFindingsForSection } from "./pattern/rules.ts";
+import { readModelFindingsForSection } from "./read-model/rules.ts";
 import { relationshipSectionWords } from "./section/body/rules.ts";
 import type { BlockBodyItem } from "./section/body/rules.ts";
 import {
@@ -14,6 +15,8 @@ import type {
   ParsedRelationshipBlock,
   ParsedRelationshipSection,
 } from "./section/rules.ts";
+import { summaryMatchFindingsForChapter } from "./summary-match/rules.ts";
+import { toneFindingsForChapter } from "./tone/rules.ts";
 
 export type RelationshipSettings = {
   readonly sectionHeading: string;
@@ -181,25 +184,6 @@ function labelFindingsForBlock(
         kind: "label-word",
         detail:
           "A label word describes the person rather than what happens between you.",
-      });
-    }
-  }
-  return findings;
-}
-
-function patternConfirmationFindings(
-  items: readonly BlockBodyItem[],
-): Reported[] {
-  const findings: Reported[] = [];
-  for (const item of items) {
-    if (
-      item.kind === "chapter-claim" &&
-      item.mark === "Pattern" &&
-      !item.ownerConfirmed
-    ) {
-      findings.push({
-        kind: "pattern-unconfirmed",
-        detail: `A pattern line carries the owner's dated confirmation. Repair: add "${relationshipSectionWords.ownerConfirmed} <YYYY-MM-DD>" once the owner confirms it.`,
       });
     }
   }
@@ -471,20 +455,32 @@ export function relationshipRulesFor(
   settings: RelationshipSettings,
 ): RelationshipRules {
   const labelPattern = wordsPattern(settings.labelWords);
+  const tonePattern = wordsPattern(settings.toneWords);
+  const unclearPattern = wordsPattern([relationshipSectionWords.toneUnclear]);
+  const writtenSources = new Set(settings.writtenSources);
   return (section): readonly RelationshipFinding[] => {
     const parsed = parseRelationshipSection(section, settings.sectionHeading);
     if (!parsed.carriesSection) return [];
     const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
     const reported: Reported[] = [
       ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
+      ...readModelFindingsForSection(parsed),
       ...chapters.flatMap(evidenceFindingsForChapter),
       ...chapters.flatMap(summaryMatchFindingsForChapter),
       ...parsed.blocks.flatMap((block) =>
         labelFindingsForBlock(block, labelPattern),
       ),
       ...parsed.blocks.flatMap((block) =>
-        patternConfirmationFindings(block.items),
+        block.kind === "chapter" && unclearPattern !== null
+          ? toneFindingsForChapter(
+              block,
+              tonePattern,
+              unclearPattern,
+              writtenSources,
+            )
+          : [],
       ),
+      ...patternFindingsForSection(parsed, section),
       ...blockOrderFindings(parsed),
       ...parsed.blocks.flatMap(blockShapeFindings),
       ...emptyHeadingFindings(section, settings.emptyHeadings),
