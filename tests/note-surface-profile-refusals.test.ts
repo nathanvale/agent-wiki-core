@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -130,5 +130,26 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     expect(driftRun.envelope.message).toContain("notes are not files");
     expect(driftRun.envelope.message).toContain("Repair:");
     expect(driftRun.envelope.message).not.toContain("not a wiki root");
+  });
+
+  test("spec Z check 7 malformed archetypes refusal: remote wiki with malformed archetypes.json refuses with Repair", async () => {
+    const wiki = remoteWikiRoot("remote-bad-archetypes-");
+    writeFileSync(join(wiki, "archetypes.json"), "{ malformed json");
+    const surface = remoteAdaSurface(wiki);
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toContain("archetypes.json");
+    expect(run.envelope.message).toContain("Invalid JSON");
+    expect(run.envelope.message).toContain("Repair:");
   });
 });
