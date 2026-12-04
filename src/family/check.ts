@@ -110,7 +110,7 @@ async function answerFamilyCheck(
   if (!loaded.ok) {
     return {
       kind: "refused",
-      message: `${loaded.path}: ${loaded.detail}`,
+      message: `${loaded.path}: ${loaded.detail} Repair: Fix the JSON in ${loaded.path}, then run family check again.`,
     };
   }
   const archetypeExtras = readArchetypeExtras(wikiRoot);
