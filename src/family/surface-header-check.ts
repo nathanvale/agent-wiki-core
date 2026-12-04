@@ -14,6 +14,24 @@ type SurfaceHeaderCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string };
 
+function headerFamilyMismatchFinding(
+  locationLabel: string,
+  listedFamily: string,
+  headerFields: Readonly<Record<string, unknown>>,
+): Finding | null {
+  if (!Object.hasOwn(headerFields, "family")) return null;
+  const raw = headerFields["family"];
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === "string" && raw === listedFamily) return null;
+  const headerFamily = typeof raw === "string" ? raw : JSON.stringify(raw);
+  return {
+    path: locationLabel,
+    check: "base-fields",
+    kind: "family-mismatch",
+    detail: `Header family "${headerFamily}" does not match listed family "${listedFamily}". Repair: Set header field "family" to "${listedFamily}" or move the record to family "${headerFamily}", then run family check again.`,
+  };
+}
+
 function surfaceHeaderFindingsFor(
   note: NoteRead,
   family: Family,
@@ -77,12 +95,16 @@ export async function checkSurfaceRecordHeader(
     }
     headerNote = readOutcome.note;
   }
+  const mismatchFinding = headerFamilyMismatchFinding(
+    input.entry.location.label,
+    input.entry.family,
+    headerNote.context.headerFields,
+  );
   return {
     kind: "ok",
-    findings: surfaceHeaderFindingsFor(
-      headerNote,
-      family,
-      input.archetypeTable,
-    ),
+    findings: [
+      ...(mismatchFinding === null ? [] : [mismatchFinding]),
+      ...surfaceHeaderFindingsFor(headerNote, family, input.archetypeTable),
+    ],
   };
 }
