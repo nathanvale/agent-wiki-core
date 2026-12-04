@@ -444,7 +444,7 @@ describe("spec C check 2: hand-kept relationship section rules with ingestion ab
       expect(
         relationshipFindings.map((finding) => finding.kind),
         `case: ${testCase.name}`,
-      ).toEqual(testCase.expectedKinds ?? [testCase.expectedKind]);
+      ).toEqual([...(testCase.expectedKinds ?? [testCase.expectedKind])]);
     }
   });
 

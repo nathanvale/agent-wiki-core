@@ -188,7 +188,7 @@ describe("spec C check 2: relationship block order across marked and hand-kept b
       expect(
         findings.map((finding) => finding.kind),
         testCase.name,
-      ).toEqual(testCase.expectedKinds);
+      ).toEqual([...testCase.expectedKinds]);
     }
   });
 
@@ -314,7 +314,7 @@ describe("spec C check 2: relationship block order across marked and hand-kept b
       expect(
         findings.map((finding) => finding.kind),
         testCase.name,
-      ).toEqual(testCase.expectedKinds);
+      ).toEqual([...testCase.expectedKinds]);
     }
   });
 });
