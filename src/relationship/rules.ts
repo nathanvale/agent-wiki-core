@@ -68,26 +68,50 @@ function hasFourWordQuotedRun(text: string): boolean {
   return false;
 }
 
-function settingsFault(settings: RelationshipSettings): string | null {
-  if (settings.sectionHeading.trim() === "") {
-    return "the section heading name is blank";
+function stringArrayFault(
+  value: unknown,
+  field: string,
+  entryKind: string,
+): string | null {
+  if (!Array.isArray(value)) return `${field} must be a list of strings`;
+  for (const entry of value) {
+    if (typeof entry !== "string") return `${field} must hold strings only`;
+    if (entry.trim() === "") return `a ${field} ${entryKind} entry is blank`;
   }
-  if (settings.emptyHeadings.some((heading) => heading.trim() === "")) {
-    return "an empty-heading name is blank";
-  }
-  if (settings.labelWords.some((word) => word.trim() === "")) {
-    return "a label word entry is blank";
-  }
-  if (settings.toneWords.some((word) => word.trim() === "")) {
-    return "a tone word entry is blank";
-  }
-  if (settings.writtenSources.some((source) => source.trim() === "")) {
-    return "a written source entry is blank";
-  }
+  return null;
+}
+
+function settingsFault(settings: unknown): string | null {
   if (
-    settings.writtenSources.some((source) => !sourceNamePattern.test(source))
+    typeof settings !== "object" ||
+    settings === null ||
+    Array.isArray(settings)
   ) {
-    return "a written source name is outside the name shape";
+    return "relationship settings must be an object";
+  }
+  const fields = new Map<string, unknown>(Object.entries(settings));
+  const sectionHeading = fields.get("sectionHeading");
+  if (typeof sectionHeading !== "string") {
+    return "sectionHeading must be a string";
+  }
+  if (sectionHeading.trim() === "") return "sectionHeading is blank";
+  if (sectionHeading.trim() !== sectionHeading) {
+    return "sectionHeading must not carry surrounding whitespace";
+  }
+  const listFault =
+    stringArrayFault(fields.get("emptyHeadings"), "emptyHeadings", "heading") ??
+    stringArrayFault(fields.get("labelWords"), "labelWords", "word") ??
+    stringArrayFault(fields.get("toneWords"), "toneWords", "word") ??
+    stringArrayFault(fields.get("writtenSources"), "writtenSources", "source");
+  if (listFault !== null) return listFault;
+  const writtenSources = fields.get("writtenSources");
+  if (
+    Array.isArray(writtenSources) &&
+    writtenSources.some(
+      (source) => typeof source !== "string" || !sourceNamePattern.test(source),
+    )
+  ) {
+    return "a writtenSources entry is outside the name shape";
   }
   return null;
 }
