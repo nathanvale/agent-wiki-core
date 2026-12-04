@@ -117,4 +117,76 @@ describe("spec C check 2: relationship block order across marked and hand-kept b
       expect(findings, testCase.name).toEqual([]);
     }
   });
+
+  test("scans valid and misplaced draft lines for label words and four-word quoted runs", async () => {
+    const cases = [
+      {
+        name: "label word in a valid Suggested moment line",
+        relationship: [
+          "### 2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
+          "",
+          "1 Oct to 20 Nov 2026 so far · not yet approved",
+          "Suggested moment: A toxic week in November",
+          "",
+          "- Observed: We talked about the schedule.",
+        ].join("\n"),
+        expectedKinds: ["label-word"],
+      },
+      {
+        name: "label word in a valid Recalled ideas line",
+        relationship: [
+          "### 2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
+          "",
+          "1 Oct to 20 Nov 2026 so far · not yet approved",
+          "Recalled ideas from Hold Me Tight: Spot flaky habits / Stay reachable / Repair early",
+          "",
+          "- Observed: We talked about the schedule.",
+        ].join("\n"),
+        expectedKinds: ["label-word"],
+      },
+      {
+        name: "label word on a misplaced Suggested moment line",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "Suggested moment: A toxic week in July",
+          "",
+          "- Observed: We talked about the schedule.",
+        ].join("\n"),
+        expectedKinds: ["label-word", "shape-draft-line"],
+      },
+      {
+        name: "four-word quoted run on a misplaced Suggested moment line",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          'Suggested moment: She said "please never text me" then',
+          "",
+          "- Observed: We talked about the schedule.",
+        ].join("\n"),
+        expectedKinds: ["quote-run", "shape-draft-line"],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const wiki = familyWikiFixture({
+        table: relationshipPersonTable,
+        notes: {
+          "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
+            relationship: testCase.relationship,
+          }),
+        },
+      });
+      const findings = (
+        await runInProcessFamilyCheck(wiki, defaultRelationshipSettings)
+      ).filter((finding) => finding.check === "relationship");
+      expect(
+        findings.map((finding) => finding.kind),
+        testCase.name,
+      ).toEqual(testCase.expectedKinds);
+    }
+  });
 });
