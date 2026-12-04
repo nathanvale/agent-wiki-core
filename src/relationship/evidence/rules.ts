@@ -13,9 +13,16 @@ function entryFinding(
   claim: ChapterClaimItem,
   chapterKey: string | null,
   entry: EvidenceEntry,
+  declaredSources?: ReadonlySet<string>,
 ): EvidenceFinding | null {
   switch (entry.kind) {
     case "locator":
+      if (declaredSources !== undefined && !declaredSources.has(entry.source)) {
+        return {
+          kind: "evidence-undeclared-source",
+          detail: `Chapter "${heading}" claim ${String(position)} cites undeclared source "${entry.source}" in "${entry.raw}". Repair: declare "${entry.source}" in ingestion.sources (keeping retired source names declared if an unsealed chapter cites them) or cite a declared source.`,
+        };
+      }
       return null;
     case "unknown":
       return {
@@ -48,6 +55,7 @@ function findingsForClaim(
   claim: ChapterClaimItem,
   chapterKey: string | null,
   entries: readonly EvidenceEntry[] | undefined,
+  declaredSources?: ReadonlySet<string>,
 ): EvidenceFinding[] {
   if (entries === undefined) {
     return [
@@ -66,13 +74,21 @@ function findingsForClaim(
     ];
   }
   return entries.flatMap((entry) => {
-    const finding = entryFinding(heading, position, claim, chapterKey, entry);
+    const finding = entryFinding(
+      heading,
+      position,
+      claim,
+      chapterKey,
+      entry,
+      declaredSources,
+    );
     return finding === null ? [] : [finding];
   });
 }
 
 export function evidenceFindingsForChapter(
   block: ParsedChapterBlock,
+  declaredSources?: ReadonlySet<string>,
 ): EvidenceFinding[] {
   const claimEvidence = recordedClaimEvidenceOf(block);
   if (claimEvidence === null) return [];
@@ -87,6 +103,7 @@ export function evidenceFindingsForChapter(
       claim,
       chapterKey,
       claimEvidence.get(index + 1),
+      declaredSources,
     ),
   );
   const extraMapFindings = [...claimEvidence.keys()]

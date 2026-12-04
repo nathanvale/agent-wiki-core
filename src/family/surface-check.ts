@@ -107,7 +107,7 @@ function loadStoreIndex(
     pendingBySection: new Map(),
     sectionsByRecord: new Map(),
   };
-  if (options.ingestion === undefined) {
+  if (options.ingestion === undefined && options.relationship === undefined) {
     return { kind: "ok", index: empty };
   }
   const resolved = resolveOptionalItemStore(

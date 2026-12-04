@@ -5,6 +5,7 @@ import { fixtureWiki } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import { firstStoreId, newStateHome } from "./ingestion-wiki.ts";
 import {
+  defaultCombinedRelationshipSettings,
   defaultRelationshipSettings,
   relationshipPersonNote,
   relationshipPersonTable,
@@ -182,14 +183,14 @@ export async function checkRecordedBlocksWithWiki(
 ) {
   const wiki = recordedRelationshipWiki({ relationship: "" });
   const stateHome = newStateHome();
-  const cli = fixtureWiki({
+  const writer = fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
-    relationship: defaultRelationshipSettings,
+    relationship: defaultCombinedRelationshipSettings,
   });
 
   for (const block of blocks) {
-    const put = await cli.inProcess(blockPutArgv(wiki, block));
+    const put = await writer.inProcess(blockPutArgv(wiki, block));
     expect(put.kind).toBe("envelope");
     if (put.kind !== "envelope") {
       throw new Error("Expected envelope from fixture-block put.");
@@ -197,6 +198,11 @@ export async function checkRecordedBlocksWithWiki(
     expect(put.exitCode, put.envelope.message).toBe(0);
   }
 
+  const cli = fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: false,
+    relationship: defaultRelationshipSettings,
+  });
   const check = await cli.inProcess(["family", "check", "--wiki", wiki]);
   expect(check.kind).toBe("envelope");
   if (check.kind !== "envelope") {

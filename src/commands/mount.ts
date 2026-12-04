@@ -8,6 +8,7 @@ import { ingestionCauses } from "../ingestion/causes.ts";
 import { assertIngestionOption } from "../ingestion/option.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
 import { ingestionBatchPushFor } from "../ingestion/push.ts";
+import { assertIngestionDeclarations } from "../ingestion/rules.ts";
 import { stateReportFor } from "../ingestion/state-report.ts";
 import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
@@ -19,11 +20,9 @@ import type {
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
 import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
-import {
-  assertRelationshipSettings,
-  relationshipRulesFor,
-} from "../relationship/rules.ts";
-import type { RelationshipSettings } from "../relationship/rules.ts";
+import { relationshipRulesFor } from "../relationship/rules.ts";
+import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
+import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 
 export type WikiCoreOptions = NoteCheckOptions &
@@ -48,11 +47,22 @@ function commandOwnedSectionsFor(
   return existing.includes(heading) ? existing : [...existing, heading];
 }
 
+function declaredSourcesFor(
+  ingestion: IngestionOption | undefined,
+): ReadonlySet<string> | undefined {
+  if (ingestion === undefined) return undefined;
+  assertIngestionDeclarations(ingestion);
+  return new Set(Object.keys(ingestion.sources));
+}
+
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
 ): ResolvedWikiCoreOptions {
   if (options.relationship !== undefined) {
-    assertRelationshipSettings(options.relationship);
+    assertRelationshipSettings(
+      options.relationship,
+      declaredSourcesFor(options.ingestion),
+    );
   }
   const commandOwnedSections = commandOwnedSectionsFor(options);
   return {
@@ -74,12 +84,19 @@ function baseCommandsFor<const Cli extends string>(
   options: ResolvedWikiCoreOptions,
 ) {
   const { relationship, ...restOptions } = options;
+  const declaredSources =
+    options.ingestion === undefined
+      ? undefined
+      : new Set(Object.keys(options.ingestion.sources));
   const relationshipSlot =
     relationship === undefined
       ? undefined
       : {
           sectionHeading: relationship.sectionHeading,
-          rules: relationshipRulesFor(relationship, { sealOf: sealOfBlock }),
+          rules: relationshipRulesFor(relationship, {
+            sealOf: sealOfBlock,
+            ...(declaredSources === undefined ? {} : { declaredSources }),
+          }),
         };
   return [
     noteCheckFor(cli, restOptions),
@@ -144,7 +161,7 @@ export type {
   WikiRuleFinding,
 } from "../family/rules.ts";
 export type { IngestionOption } from "../ingestion/option.ts";
-export type { RelationshipSettings } from "../relationship/rules.ts";
+export type { RelationshipSettings } from "../relationship/settings/rules.ts";
 
 export const wikiCoreCauses = { ...notesCauses, ...ingestionCauses } as const;
 export { programPath, usePathParser } from "../shared/program-path.ts";
