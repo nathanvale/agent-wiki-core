@@ -12,7 +12,8 @@ export const relationshipSectionWords = {
 const briefCuePattern = /^- \*\*([^*]+?):\*\*[ \t]+(.+)$/;
 const recalledIdeasPattern =
   /^Recalled ideas from ([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
-const ownerConfirmedPattern = /\bOwner confirmed (\d{4}-\d{2}-\d{2})\b/;
+const ownerConfirmedPattern =
+  /\bOwner confirmed (\d{4}-\d{2}-\d{2})(?![-\p{L}\p{N}])/u;
 const inlineFootnotePattern = /\^\[/;
 const numberedFootnotePattern = /\[\^[^\]]+\]/;
 const trailingBracketedListPattern = /\[[^\]]+\][ \t]*$/;
@@ -104,12 +105,13 @@ function parseMemoMarkClaim(line: string): BlockBodyItem {
 function parseBriefBullet(line: string): BlockBodyItem {
   const matched = briefCuePattern.exec(line);
   if (matched !== null) {
+    const cue = (matched[1] ?? "").trim();
     const text = (matched[2] ?? "").trim();
     return {
       kind: "brief-line",
       raw: line,
       text,
-      cueValid: text.length > 0,
+      cueValid: cue.length > 0 && text.length > 0,
       hasVisibleEvidence: hasVisibleEvidence(line),
     };
   }

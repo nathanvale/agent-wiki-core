@@ -69,7 +69,7 @@ export function isValidMomentTitle(text: string): boolean {
     text.length > 0 &&
     text.trim() === text &&
     capitalStartPattern.test(text) &&
-    !text.includes(blockKeyMark)
+    !text.includes("\u00b7")
   );
 }
 
@@ -107,7 +107,12 @@ export function parseChapterTitle(heading: string): ChapterTitle {
   }
   const month = keyMatch[2] ?? "";
   const key = `${keyMatch[1] ?? ""}-${month}`;
-  const isDraft = heading.includes("draft, closes");
+  const separatorIndex = heading.indexOf(blockKeyMark);
+  const rawSuffix =
+    separatorIndex === -1
+      ? ""
+      : heading.slice(separatorIndex + blockKeyMark.length);
+  const isDraft = rawSuffix.startsWith("draft, closes");
   if (monthNamesByKeyMonth[month] === undefined) {
     return {
       kind: "malformed",

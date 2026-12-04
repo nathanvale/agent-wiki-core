@@ -133,6 +133,21 @@ function kindsInOrder(kinds: readonly CountedKindEntry[]): boolean {
   return true;
 }
 
+function parseSafePositiveInteger(raw: string): number | null {
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 && String(parsed) === raw
+    ? parsed
+    : null;
+}
+
+function parseCountedEntry(item: string): CountedKindEntry | null {
+  const matched = countedEntryPattern.exec(item);
+  if (matched === null) return null;
+  const count = parseSafePositiveInteger(matched[1] ?? "");
+  if (count === null) return null;
+  return { count, name: matched[2] ?? "" };
+}
+
 function parseCountedPart(raw: string): ParsedCountedPart | null {
   if (raw === "no messages") {
     return { kinds: [], otherCount: 0 };
@@ -140,22 +155,19 @@ function parseCountedPart(raw: string): ParsedCountedPart | null {
   const otherMatch = otherSuffixPattern.exec(raw);
   const listText = otherMatch === null ? raw : (otherMatch[1] ?? "");
   const otherCount =
-    otherMatch === null ? 0 : Number.parseInt(otherMatch[2] ?? "0", 10);
+    otherMatch === null ? 0 : parseSafePositiveInteger(otherMatch[2] ?? "");
+  if (otherCount === null) return null;
   const items = listText.split(", ");
   if (items.length === 0 || items.length > 3) return null;
   if (otherCount > 0 && items.length !== 3) return null;
 
   const kinds: CountedKindEntry[] = [];
   for (const item of items) {
-    const matched = countedEntryPattern.exec(item);
-    if (matched === null) return null;
-    kinds.push({
-      count: Number.parseInt(matched[1] ?? "0", 10),
-      name: matched[2] ?? "",
-    });
+    const entry = parseCountedEntry(item);
+    if (entry === null) return null;
+    kinds.push(entry);
   }
-  if (!kindsInOrder(kinds)) return null;
-  return { kinds, otherCount };
+  return kindsInOrder(kinds) ? { kinds, otherCount } : null;
 }
 
 function parseGapsPart(raw: string): number | null {
@@ -163,7 +175,7 @@ function parseGapsPart(raw: string): number | null {
   if (raw === "1 gap") return 1;
   const matched = pluralGapsPattern.exec(raw);
   if (matched === null) return null;
-  return Number.parseInt(matched[1] ?? "0", 10);
+  return parseSafePositiveInteger(matched[1] ?? "");
 }
 
 function hasForbiddenAttributionCharacter(text: string): boolean {
