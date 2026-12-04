@@ -259,7 +259,10 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
           key: "2026-07 Q3 Jul to Sep",
           plain: singleClaimApprovedChapterPlain,
           appearance: "approved",
-          fields: chapterFields({ claimEvidence: `1: ${entry}` }),
+          fields: chapterFields({
+            counted: "12 texts",
+            claimEvidence: `1: ${entry}`,
+          }),
         },
       ]);
       expect(findings, `valid evidence entry: ${entry}`).toEqual([]);
@@ -284,7 +287,10 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
           key: "2026-07 Q3 Jul to Sep",
           plain: singleClaimApprovedChapterPlain,
           appearance: "approved",
-          fields: chapterFields({ claimEvidence: `1: ${entry}` }),
+          fields: chapterFields({
+            counted: "12 texts",
+            claimEvidence: `1: ${entry}`,
+          }),
         },
       ]);
       expect(

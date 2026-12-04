@@ -228,63 +228,115 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
   test("generated matrix of chapter window overlap boundaries holds", async () => {
     const windowBoundaryCases: readonly {
       readonly name: string;
+      readonly currentKey: string;
+      readonly currentHeading: string;
+      readonly currentSummary: string;
+      readonly currentWindow: string;
+      readonly earlierKey: string;
+      readonly earlierHeading: string;
       readonly earlierSummary: string;
       readonly earlierWindow: string;
+      readonly claimEvidence: string;
       readonly expectedKinds: readonly string[];
     }[] = [
       {
-        name: "adjacent day before start does not overlap",
+        name: "separated calendar quarters do not overlap",
+        currentKey: "2026-07 Q3 Jul to Sep",
+        currentHeading: "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+        currentSummary:
+          "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
+        currentWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        earlierKey: "2026-01 Q1 Jan to Mar",
+        earlierHeading: "### 2026-01 Q1 Jan to Mar · Earlier period",
         earlierSummary:
-          "1 Apr to 30 Jun 2026 · no messages · no gaps · approved by Ada",
-        earlierWindow: "2026-04-01 to 2026-06-30 Europe/Lisbon",
+          "1 Jan to 31 Mar 2026 · no messages · no gaps · approved by Ada",
+        earlierWindow: "2026-01-01 to 2026-03-31 Europe/Lisbon",
+        claimEvidence: "1: chapter 2026-01, chapter 2026-07",
         expectedKinds: [],
       },
       {
-        name: "same boundary day as start overlaps",
+        name: "adjacent calendar quarters (day before start) do not overlap",
+        currentKey: "2026-07 Q3 Jul to Sep",
+        currentHeading: "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+        currentSummary:
+          "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
+        currentWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        earlierKey: "2026-04 Q2 Apr to Jun",
+        earlierHeading: "### 2026-04 Q2 Apr to Jun · Earlier period",
+        earlierSummary:
+          "1 Apr to 30 Jun 2026 · no messages · no gaps · approved by Ada",
+        earlierWindow: "2026-04-01 to 2026-06-30 Europe/Lisbon",
+        claimEvidence: "1: chapter 2026-04, chapter 2026-07",
+        expectedKinds: [],
+      },
+      {
+        name: "same boundary day as start overlaps (non-calendar approved window also triggers summary-mismatch because calendar windows cannot share one day)",
+        currentKey: "2026-07 Q3 Jul to Sep",
+        currentHeading: "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+        currentSummary:
+          "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
+        currentWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        earlierKey: "2026-04 Q2 Apr to Jun",
+        earlierHeading: "### 2026-04 Q2 Apr to Jun · Earlier period",
         earlierSummary:
           "1 Apr to 1 Jul 2026 · no messages · no gaps · approved by Ada",
         earlierWindow: "2026-04-01 to 2026-07-01 Europe/Lisbon",
-        expectedKinds: ["pattern-overlapping-windows"],
+        claimEvidence: "1: chapter 2026-04, chapter 2026-07",
+        expectedKinds: ["summary-mismatch", "pattern-overlapping-windows"],
       },
       {
-        name: "contained window overlaps",
-        earlierSummary:
-          "10 Jul to 20 Jul 2026 · no messages · no gaps · approved by Ada",
-        earlierWindow: "2026-07-10 to 2026-07-20 Europe/Lisbon",
-        expectedKinds: ["pattern-overlapping-windows"],
-      },
-      {
-        name: "identical window overlaps",
+        name: "contained calendar month inside calendar quarter overlaps",
+        currentKey: "2026-08 August",
+        currentHeading: "### 2026-08 August · Late summer shifts",
+        currentSummary:
+          "1 Aug to 31 Aug 2026 · 12 texts · no gaps · approved by Ada",
+        currentWindow: "2026-08-01 to 2026-08-31 Europe/Lisbon",
+        earlierKey: "2026-07 Q3 Jul to Sep",
+        earlierHeading: "### 2026-07 Q3 Jul to Sep · Earlier period",
         earlierSummary:
           "1 Jul to 30 Sep 2026 · no messages · no gaps · approved by Ada",
         earlierWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        claimEvidence: "1: chapter 2026-07, chapter 2026-08",
         expectedKinds: ["pattern-overlapping-windows"],
+      },
+      {
+        name: "identical window overlaps (distinct chapter keys cannot share one calendar window, so title key also triggers summary-mismatch)",
+        currentKey: "2026-07 Q3 Jul to Sep",
+        currentHeading: "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+        currentSummary:
+          "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
+        currentWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        earlierKey: "2026-04 Q2 Apr to Jun",
+        earlierHeading: "### 2026-04 Q2 Apr to Jun · Earlier period",
+        earlierSummary:
+          "1 Jul to 30 Sep 2026 · no messages · no gaps · approved by Ada",
+        earlierWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        claimEvidence: "1: chapter 2026-04, chapter 2026-07",
+        expectedKinds: ["summary-mismatch", "pattern-overlapping-windows"],
       },
     ];
 
     for (const testCase of windowBoundaryCases) {
       const findings = await checkRecordedBlocks([
         {
-          key: "2026-07 Q3 Jul to Sep",
+          key: testCase.currentKey,
           plain: chapterWithClaim(
-            "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
-            "1 Jul to 30 Sep 2026 · 12 texts · no gaps · approved by Ada",
+            testCase.currentHeading,
+            testCase.currentSummary,
             "- Pattern: We repair quickly after a direct call; Owner confirmed 2026-10-03",
           ),
           appearance: "approved",
           fields: chapterFields({
-            window: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+            window: testCase.currentWindow,
             counted: "12 texts",
-            claimEvidence: "1: chapter 2026-04, chapter 2026-07",
+            claimEvidence: testCase.claimEvidence,
           }),
         },
         {
-          key: "2026-04 Q2 Apr to Jun",
-          plain: [
-            "### 2026-04 Q2 Apr to Jun · Earlier period",
-            "",
-            testCase.earlierSummary,
-          ].join("\n"),
+          key: testCase.earlierKey,
+          plain: [testCase.earlierHeading, "", testCase.earlierSummary].join(
+            "\n",
+          ),
           appearance: "approved",
           fields: chapterFields({
             window: testCase.earlierWindow,

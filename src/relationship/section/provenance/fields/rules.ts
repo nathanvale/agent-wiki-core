@@ -1,0 +1,152 @@
+import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
+import { isRealIsoDay } from "../../../../shared/rules.ts";
+import { hasControlCharacter } from "../../claim-evidence/rules.ts";
+import {
+  isValidAttribution,
+  kindsInOrder,
+  parseCountedEntry,
+} from "../../summary-line/rules.ts";
+import type { CountedKindEntry } from "../../summary-line/rules.ts";
+
+export type ChapterWindowSpan = {
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+};
+
+export type ParsedProvenanceWindow = ChapterWindowSpan & {
+  readonly timeZone: string;
+};
+
+const sourceNamePattern = new RegExp(ingestionStringShapes.name);
+const nonNegativeIntegerPattern = /^(?:0|[1-9]\d*)$/;
+const windowPattern = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2}) (\S+)$/;
+const ianaTimeZonePattern = /^[A-Za-z_][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
+const offsetTimeZonePattern = /^(?:GMT|UTC)[+-]/i;
+const coverageGapRangePattern =
+  /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
+const coverageGapSingleDayPattern = /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2})$/;
+const evidenceBasisPattern = /^v1:sha256:[0-9a-f]{64}$/;
+const recalledIdeasItemPattern = /^([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
+const approvedPattern = /^(\d{4}-\d{2}-\d{2}) by (.+)$/;
+
+export function isValidProvenanceCount(value: string): boolean {
+  if (!nonNegativeIntegerPattern.test(value)) return false;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && String(parsed) === value;
+}
+
+function isValidTimeZone(value: string): boolean {
+  if (
+    !ianaTimeZonePattern.test(value) ||
+    offsetTimeZonePattern.test(value) ||
+    hasControlCharacter(value)
+  ) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function parseProvenanceWindow(
+  value: string,
+): ParsedProvenanceWindow | null {
+  const matched = windowPattern.exec(value);
+  if (matched === null) return null;
+  const firstLocalDate = matched[1] ?? "";
+  const lastLocalDate = matched[2] ?? "";
+  const timeZone = matched[3] ?? "";
+  return isRealIsoDay(firstLocalDate) &&
+    isRealIsoDay(lastLocalDate) &&
+    firstLocalDate <= lastLocalDate &&
+    isValidTimeZone(timeZone)
+    ? { firstLocalDate, lastLocalDate, timeZone }
+    : null;
+}
+
+export function parseProvenanceCounted(
+  value: string,
+): readonly CountedKindEntry[] | null {
+  if (value === "none") return [];
+  const parts = value.split(", ");
+  const entries: CountedKindEntry[] = [];
+  for (const part of parts) {
+    const entry = parseCountedEntry(part);
+    if (entry === null) return null;
+    entries.push(entry);
+  }
+  return entries.length > 0 && kindsInOrder(entries) ? entries : null;
+}
+
+function isValidCoverageGapEntry(item: string): boolean {
+  const rangeMatch = coverageGapRangePattern.exec(item);
+  if (rangeMatch !== null) {
+    const source = rangeMatch[1] ?? "";
+    const first = rangeMatch[2] ?? "";
+    const last = rangeMatch[3] ?? "";
+    return (
+      sourceNamePattern.test(source) &&
+      isRealIsoDay(first) &&
+      isRealIsoDay(last) &&
+      first < last
+    );
+  }
+  const singleMatch = coverageGapSingleDayPattern.exec(item);
+  if (singleMatch !== null) {
+    const source = singleMatch[1] ?? "";
+    const day = singleMatch[2] ?? "";
+    return sourceNamePattern.test(source) && isRealIsoDay(day);
+  }
+  return false;
+}
+
+export function parseCoverageGapCount(value: string): number | null {
+  if (value === "none") return 0;
+  const parts = value.split(", ");
+  return parts.length > 0 &&
+    parts.every((part) => isValidCoverageGapEntry(part))
+    ? parts.length
+    : null;
+}
+
+export function isValidEvidenceBasis(value: string): boolean {
+  return evidenceBasisPattern.test(value);
+}
+
+export function isValidRecalledIdeas(value: string): boolean {
+  if (value.includes(";") || hasControlCharacter(value)) return false;
+  const items = value.split(" | ");
+  if (items.length === 0) return false;
+  for (const item of items) {
+    if (item.includes("|")) return false;
+    const matched = recalledIdeasItemPattern.exec(item);
+    if (matched === null) return false;
+    const parts = [matched[1], matched[2], matched[3], matched[4]];
+    if (parts.some((part) => part === undefined || part.trim().length === 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function parseApprovedAttribution(value: string): string | null {
+  const matched = approvedPattern.exec(value);
+  if (matched === null) return null;
+  const date = matched[1] ?? "";
+  const attribution = matched[2] ?? "";
+  return isRealIsoDay(date) && isValidAttribution(attribution)
+    ? attribution
+    : null;
+}
+
+export function isValidReservedProvenanceField(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.trim() === value &&
+    !value.includes(";") &&
+    !hasControlCharacter(value)
+  );
+}

@@ -42,7 +42,7 @@ export type CountedKindEntry = {
   readonly name: string;
 };
 
-type ParsedCountedPart = {
+export type ParsedCountedSummary = {
   readonly kinds: readonly CountedKindEntry[];
   readonly otherCount: number;
 };
@@ -57,7 +57,7 @@ export type ParsedSummaryLine =
       readonly ok: true;
       readonly firstLocalDate: string;
       readonly lastLocalDate: string;
-      readonly counted: ParsedCountedPart | null;
+      readonly counted: ParsedCountedSummary | null;
       readonly gapCount: number | null;
       readonly attribution: string | null;
     }
@@ -148,7 +148,19 @@ export function parseCountedEntry(item: string): CountedKindEntry | null {
   return { count, name: matched[2] ?? "" };
 }
 
-function parseCountedPart(raw: string): ParsedCountedPart | null {
+function hasUniqueKindNames(kinds: readonly CountedKindEntry[]): boolean {
+  const seen = new Set<string>();
+  for (const current of kinds) {
+    if (seen.has(current.name)) return false;
+    seen.add(current.name);
+  }
+  return true;
+}
+
+function parseCountedPart(
+  raw: string,
+  allowOutOfOrderCounted: boolean,
+): ParsedCountedSummary | null {
   if (raw === "no messages") {
     return { kinds: [], otherCount: 0 };
   }
@@ -167,7 +179,10 @@ function parseCountedPart(raw: string): ParsedCountedPart | null {
     if (entry === null) return null;
     kinds.push(entry);
   }
-  return kindsInOrder(kinds) ? { kinds, otherCount } : null;
+  const validKinds = allowOutOfOrderCounted
+    ? hasUniqueKindNames(kinds)
+    : kindsInOrder(kinds);
+  return validKinds ? { kinds, otherCount } : null;
 }
 
 function parseGapsPart(raw: string): number | null {
@@ -214,17 +229,44 @@ function parseApprovalPart(
   return isValidAttribution(attribution) ? { ok: true, attribution } : null;
 }
 
-function parseMiddleParts(parts: readonly string[]):
+type ParsedMiddleParts =
   | {
       readonly ok: true;
-      readonly counted: ParsedCountedPart | null;
+      readonly counted: ParsedCountedSummary | null;
       readonly gapCount: number | null;
     }
-  | { readonly ok: false; readonly reason: string } {
-  if (parts.length !== 4) {
+  | { readonly ok: false; readonly reason: string };
+
+function parseSingleMiddlePart(
+  raw: string,
+  allowOutOfOrderCounted: boolean,
+): ParsedMiddleParts {
+  const gapCount = parseGapsPart(raw);
+  if (gapCount !== null) {
+    return { ok: true, counted: null, gapCount };
+  }
+  const counted = parseCountedPart(raw, allowOutOfOrderCounted);
+  if (counted !== null) {
+    return { ok: true, counted, gapCount: null };
+  }
+  return {
+    ok: false,
+    reason:
+      "the summary line's middle part must be a well-formed counted or gaps part",
+  };
+}
+
+function parseMiddleParts(
+  parts: readonly string[],
+  allowOutOfOrderCounted: boolean,
+): ParsedMiddleParts {
+  if (parts.length === 2) {
     return { ok: true, counted: null, gapCount: null };
   }
-  const counted = parseCountedPart(parts[1] ?? "");
+  if (parts.length === 3) {
+    return parseSingleMiddlePart(parts[1] ?? "", allowOutOfOrderCounted);
+  }
+  const counted = parseCountedPart(parts[1] ?? "", allowOutOfOrderCounted);
   if (counted === null) {
     return {
       ok: false,
@@ -244,8 +286,17 @@ function parseMiddleParts(parts: readonly string[]):
 
 export function parseSummaryLine(
   line: string,
-  isDraft: boolean,
+  options: {
+    readonly isDraft: boolean;
+    readonly allowOutOfOrderCounted?: boolean;
+    readonly allowSingleMiddlePart?: boolean;
+  },
 ): ParsedSummaryLine {
+  const {
+    isDraft,
+    allowOutOfOrderCounted = false,
+    allowSingleMiddlePart = false,
+  } = options;
   if (hasEmphasisMarks(line)) {
     return {
       ok: false,
@@ -253,7 +304,11 @@ export function parseSummaryLine(
     };
   }
   const parts = line.split(blockKeyMark);
-  if (parts.length !== 2 && parts.length !== 4) {
+  const validPartCount =
+    parts.length === 2 ||
+    parts.length === 4 ||
+    (allowSingleMiddlePart && parts.length === 3);
+  if (!validPartCount) {
     return {
       ok: false,
       reason:
@@ -269,7 +324,7 @@ export function parseSummaryLine(
         : "the summary line must open with valid friendly dates",
     };
   }
-  const middle = parseMiddleParts(parts);
+  const middle = parseMiddleParts(parts, allowOutOfOrderCounted);
   if (!middle.ok) return middle;
   const approval = parseApprovalPart(parts.at(-1) ?? "", isDraft);
   if (approval === null) {

@@ -114,12 +114,19 @@ function parseChapterBlock(
   const title = parseChapterTitle(heading);
   const isDraft =
     title.kind === "draft" || (title.kind === "malformed" && title.isDraft);
+  const provenance =
+    entry === null ? null : parseChapterProvenance(entry.fields, isDraft);
   let cursor = nextContentLineIndex(bodyLines, 0);
   const firstLine = bodyLines[cursor];
   const hasSummaryLine =
     firstLine !== undefined && !isNonSummaryLine(firstLine);
   const summaryLine = hasSummaryLine
-    ? parseSummaryLine(firstLine, isDraft)
+    ? parseSummaryLine(firstLine, {
+        isDraft,
+        allowOutOfOrderCounted:
+          provenance !== null && provenance.counted !== null,
+        allowSingleMiddlePart: provenance !== null,
+      })
     : null;
   if (hasSummaryLine) cursor += 1;
 
@@ -133,8 +140,7 @@ function parseChapterBlock(
   return {
     kind: "chapter",
     entry,
-    provenance:
-      entry === null ? null : parseChapterProvenance(entry.fields, isDraft),
+    provenance,
     heading,
     title,
     isDraft,

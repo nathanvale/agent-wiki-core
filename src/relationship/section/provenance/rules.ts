@@ -1,16 +1,25 @@
-import { ingestionStringShapes } from "../../../ingestion/rules.ts";
-import { isRealIsoDay } from "../../../shared/rules.ts";
 import {
   hasControlCharacter,
   parseClaimEvidence,
 } from "../claim-evidence/rules.ts";
 import type { ClaimEvidenceMap } from "../claim-evidence/rules.ts";
-import {
-  isValidAttribution,
-  kindsInOrder,
-  parseCountedEntry,
-} from "../summary-line/rules.ts";
 import type { CountedKindEntry } from "../summary-line/rules.ts";
+import {
+  isValidProvenanceCount,
+  isValidEvidenceBasis,
+  isValidRecalledIdeas,
+  isValidReservedProvenanceField,
+  parseApprovedAttribution,
+  parseCoverageGapCount,
+  parseProvenanceCounted,
+  parseProvenanceWindow,
+} from "./fields/rules.ts";
+import type {
+  ChapterWindowSpan,
+  ParsedProvenanceWindow,
+} from "./fields/rules.ts";
+
+export type { ChapterWindowSpan, ParsedProvenanceWindow };
 
 type ProvenanceFault = {
   readonly kind:
@@ -21,15 +30,13 @@ type ProvenanceFault = {
   readonly detail: string;
 };
 
-export type ChapterWindowSpan = {
-  readonly firstLocalDate: string;
-  readonly lastLocalDate: string;
-};
-
 export type ParsedProvenance = {
   readonly faults: readonly ProvenanceFault[];
+  readonly window: ParsedProvenanceWindow | null;
+  readonly counted: readonly CountedKindEntry[] | null;
+  readonly coverageGapCount: number | null;
+  readonly attribution: string | null;
   readonly claimEvidence: ClaimEvidenceMap | null;
-  readonly window: ChapterWindowSpan | null;
   readonly approved: boolean;
 };
 
@@ -41,136 +48,6 @@ type ProvenanceFieldSpec = {
   readonly validate: (value: string) => boolean;
 };
 
-const sourceNamePattern = new RegExp(ingestionStringShapes.name);
-const nonNegativeIntegerPattern = /^(?:0|[1-9]\d*)$/;
-const windowPattern = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2}) (\S+)$/;
-const ianaTimeZonePattern = /^[A-Za-z_][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
-const offsetTimeZonePattern = /^(?:GMT|UTC)[+-]/i;
-const coverageGapRangePattern =
-  /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
-const coverageGapSingleDayPattern = /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2})$/;
-const evidenceBasisPattern = /^v1:sha256:[0-9a-f]{64}$/;
-const recalledIdeasItemPattern = /^([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
-const approvedPattern = /^(\d{4}-\d{2}-\d{2}) by (.+)$/;
-
-function isNonNegativeInteger(value: string): boolean {
-  if (!nonNegativeIntegerPattern.test(value)) return false;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && String(parsed) === value;
-}
-
-function isValidTimeZone(value: string): boolean {
-  if (
-    !ianaTimeZonePattern.test(value) ||
-    offsetTimeZonePattern.test(value) ||
-    hasControlCharacter(value)
-  ) {
-    return false;
-  }
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseWindowValue(value: string): ChapterWindowSpan | null {
-  const matched = windowPattern.exec(value);
-  if (matched === null) return null;
-  const first = matched[1] ?? "";
-  const last = matched[2] ?? "";
-  const timeZone = matched[3] ?? "";
-  if (
-    !isRealIsoDay(first) ||
-    !isRealIsoDay(last) ||
-    first > last ||
-    !isValidTimeZone(timeZone)
-  ) {
-    return null;
-  }
-  return { firstLocalDate: first, lastLocalDate: last };
-}
-
-function isValidCounted(value: string): boolean {
-  if (value === "none") return true;
-  const parts = value.split(", ");
-  const entries: CountedKindEntry[] = [];
-  for (const part of parts) {
-    const entry = parseCountedEntry(part);
-    if (entry === null) return false;
-    entries.push(entry);
-  }
-  return entries.length > 0 && kindsInOrder(entries);
-}
-
-function isValidCoverageGapEntry(item: string): boolean {
-  const rangeMatch = coverageGapRangePattern.exec(item);
-  if (rangeMatch !== null) {
-    const source = rangeMatch[1] ?? "";
-    const first = rangeMatch[2] ?? "";
-    const last = rangeMatch[3] ?? "";
-    return (
-      sourceNamePattern.test(source) &&
-      isRealIsoDay(first) &&
-      isRealIsoDay(last) &&
-      first < last
-    );
-  }
-  const singleMatch = coverageGapSingleDayPattern.exec(item);
-  if (singleMatch !== null) {
-    const source = singleMatch[1] ?? "";
-    const day = singleMatch[2] ?? "";
-    return sourceNamePattern.test(source) && isRealIsoDay(day);
-  }
-  return false;
-}
-
-function isValidCoverageGaps(value: string): boolean {
-  if (value === "none") return true;
-  const parts = value.split(", ");
-  return (
-    parts.length > 0 && parts.every((part) => isValidCoverageGapEntry(part))
-  );
-}
-
-function isValidEvidenceBasis(value: string): boolean {
-  return evidenceBasisPattern.test(value);
-}
-
-function isValidRecalledIdeas(value: string): boolean {
-  if (value.includes(";") || hasControlCharacter(value)) return false;
-  const items = value.split(" | ");
-  if (items.length === 0) return false;
-  for (const item of items) {
-    if (item.includes("|")) return false;
-    const matched = recalledIdeasItemPattern.exec(item);
-    if (matched === null) return false;
-    const parts = [matched[1], matched[2], matched[3], matched[4]];
-    if (parts.some((part) => part === undefined || part.trim().length === 0)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isValidApproved(value: string): boolean {
-  const matched = approvedPattern.exec(value);
-  if (matched === null) return false;
-  const date = matched[1] ?? "";
-  const attribution = matched[2] ?? "";
-  return isRealIsoDay(date) && isValidAttribution(attribution);
-}
-
-function isValidReservedValue(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.trim() === value &&
-    !value.includes(";") &&
-    !hasControlCharacter(value)
-  );
-}
-
 function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
   return [
     { key: "window", order: 0, required: true, validate: () => true },
@@ -178,56 +55,56 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "skipped",
       order: 1,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
-    { key: "counted", order: 2, required: true, validate: isValidCounted },
+    { key: "counted", order: 2, required: true, validate: () => true },
     {
       key: "written episodes",
       order: 3,
       required: true,
-      validate: isNonNegativeInteger,
+      validate: isValidProvenanceCount,
     },
     {
       key: "other episodes",
       order: 4,
       required: true,
-      validate: isNonNegativeInteger,
+      validate: isValidProvenanceCount,
     },
     {
       key: "reflections",
       order: 5,
       required: true,
-      validate: isNonNegativeInteger,
+      validate: isValidProvenanceCount,
     },
     {
       key: "remembered later",
       order: 6,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
     {
       key: "log rows",
       order: 7,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
     {
       key: "archetype versions",
       order: 8,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
     {
       key: "coverage gaps",
       order: 9,
       required: true,
-      validate: isValidCoverageGaps,
+      validate: () => true,
     },
     {
       key: "read-through",
       order: 10,
       required: true,
-      validate: isNonNegativeInteger,
+      validate: isValidProvenanceCount,
     },
     {
       key: "evidence basis",
@@ -247,32 +124,37 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       order: 14,
       required: !isDraft,
       disallowed: isDraft,
-      validate: isValidApproved,
+      validate: () => true,
     },
     {
       key: "revised",
       order: 15,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
     {
       key: "replaces",
       order: 16,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
     {
       key: "links",
       order: 17,
       required: false,
-      validate: isValidReservedValue,
+      validate: isValidReservedProvenanceField,
     },
   ];
 }
 
 const briefFieldSpecs: readonly ProvenanceFieldSpec[] = [
   { key: "claim evidence", order: 0, required: true, validate: () => true },
-  { key: "read", order: 1, required: false, validate: isValidReservedValue },
+  {
+    key: "read",
+    order: 1,
+    required: false,
+    validate: isValidReservedProvenanceField,
+  },
 ];
 
 function matchFieldSpec(
@@ -297,8 +179,11 @@ type ProvenanceScanState = {
   readonly faults: ProvenanceFault[];
   readonly seen: Set<string>;
   lastOrder: number;
+  window: ParsedProvenanceWindow | null;
+  counted: readonly CountedKindEntry[] | null;
+  coverageGapCount: number | null;
+  attribution: string | null;
   claimEvidence: ClaimEvidenceMap | null;
-  window: ChapterWindowSpan | null;
   approved: boolean;
 };
 
@@ -321,6 +206,44 @@ function recordFieldOrder(
   state.lastOrder = Math.max(state.lastOrder, spec.order);
 }
 
+const structuredFieldHandlers: Readonly<
+  Record<string, (value: string, state: ProvenanceScanState) => boolean>
+> = {
+  window: (value, state) => {
+    const parsed = parseProvenanceWindow(value);
+    if (parsed !== null && state.window === null) state.window = parsed;
+    return parsed !== null;
+  },
+  counted: (value, state) => {
+    const parsed = parseProvenanceCounted(value);
+    if (parsed !== null && state.counted === null) state.counted = parsed;
+    return parsed !== null;
+  },
+  "coverage gaps": (value, state) => {
+    const parsed = parseCoverageGapCount(value);
+    if (parsed !== null && state.coverageGapCount === null) {
+      state.coverageGapCount = parsed;
+    }
+    return parsed !== null;
+  },
+  approved: (value, state) => {
+    const parsed = parseApprovedAttribution(value);
+    if (parsed !== null && state.attribution === null) {
+      state.attribution = parsed;
+    }
+    return parsed !== null;
+  },
+};
+
+function recordStructuredField(
+  key: string,
+  value: string,
+  state: ProvenanceScanState,
+): boolean {
+  const handler = structuredFieldHandlers[key];
+  return handler === undefined ? true : handler(value, state);
+}
+
 function recordFieldValue(
   spec: ProvenanceFieldSpec,
   value: string | null,
@@ -333,18 +256,6 @@ function recordFieldValue(
     });
     return;
   }
-  if (spec.key === "window") {
-    const parsedWindow = parseWindowValue(value);
-    if (parsedWindow === null) {
-      state.faults.push({
-        kind: "shape-provenance-malformed",
-        detail: `Provenance field "${spec.key}" has a malformed value.`,
-      });
-    } else {
-      state.window = parsedWindow;
-    }
-    return;
-  }
   if (spec.key === "claim evidence") {
     const parsedMap = parseClaimEvidence(value);
     if (parsedMap === null) {
@@ -353,12 +264,12 @@ function recordFieldValue(
         detail:
           'Provenance field "claim evidence" must be "none" or ascending "<n>: <entry>, <entry>" pairs joined by " | ".',
       });
-    } else {
+    } else if (state.claimEvidence === null) {
       state.claimEvidence = parsedMap;
     }
     return;
   }
-  if (!spec.validate(value)) {
+  if (!recordStructuredField(spec.key, value, state) || !spec.validate(value)) {
     state.faults.push({
       kind: "shape-provenance-malformed",
       detail: `Provenance field "${spec.key}" has a malformed value.`,
@@ -416,8 +327,11 @@ function parseProvenanceWithSpecs(
             "Provenance fields must be a non-empty single line with no surrounding whitespace or control characters.",
         },
       ],
-      claimEvidence: null,
       window: null,
+      counted: null,
+      coverageGapCount: null,
+      attribution: null,
+      claimEvidence: null,
       approved: false,
     };
   }
@@ -426,8 +340,11 @@ function parseProvenanceWithSpecs(
     faults: [],
     seen: new Set<string>(),
     lastOrder: -1,
-    claimEvidence: null,
     window: null,
+    counted: null,
+    coverageGapCount: null,
+    attribution: null,
+    claimEvidence: null,
     approved: false,
   };
 
@@ -446,8 +363,11 @@ function parseProvenanceWithSpecs(
 
   return {
     faults: state.faults,
-    claimEvidence: state.claimEvidence,
     window: state.window,
+    counted: state.counted,
+    coverageGapCount: state.coverageGapCount,
+    attribution: state.attribution,
+    claimEvidence: state.claimEvidence,
     approved: state.approved,
   };
 }

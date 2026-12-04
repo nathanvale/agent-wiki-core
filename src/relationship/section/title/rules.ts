@@ -42,15 +42,21 @@ const maxDaysByShortMonth: Readonly<Record<string, number>> = {
   Dec: 31,
 };
 
+export type ChapterLength = "month" | "quarter";
+
 export type ChapterTitle =
   | {
       readonly kind: "approved";
       readonly key: string;
+      readonly chapterLength: ChapterLength;
+      readonly windowLabel: string;
       readonly valid: true;
     }
   | {
       readonly kind: "draft";
       readonly key: string;
+      readonly chapterLength: ChapterLength;
+      readonly windowLabel: string;
       readonly valid: true;
     }
   | {
@@ -89,18 +95,19 @@ function isValidDraftClosing(text: string): boolean {
   return day >= 1 && day <= maxDay;
 }
 
-function isValidWindowLabel(
+function windowLabelLength(
   windowLabel: string,
   key: string,
   month: string,
-): boolean {
+): ChapterLength | null {
   const expectedMonth = monthNamesByKeyMonth[month];
-  if (expectedMonth === undefined) return false;
-  if (windowLabel === `${key} ${expectedMonth}`) return true;
+  if (expectedMonth === undefined) return null;
+  if (windowLabel === `${key} ${expectedMonth}`) return "month";
   const expectedQuarter = quarterNamesByKeyMonth[month];
-  return (
-    expectedQuarter !== undefined && windowLabel === `${key} ${expectedQuarter}`
-  );
+  return expectedQuarter !== undefined &&
+    windowLabel === `${key} ${expectedQuarter}`
+    ? "quarter"
+    : null;
 }
 
 export function parseChapterTitle(heading: string): ChapterTitle {
@@ -141,7 +148,8 @@ export function parseChapterTitle(heading: string): ChapterTitle {
   }
   const windowLabel = parts[0] ?? "";
   const suffixPart = parts[1] ?? "";
-  if (!isValidWindowLabel(windowLabel, key, month)) {
+  const chapterLength = windowLabelLength(windowLabel, key, month);
+  if (chapterLength === null) {
     return {
       kind: "malformed",
       key,
@@ -150,7 +158,7 @@ export function parseChapterTitle(heading: string): ChapterTitle {
     };
   }
   if (isValidDraftClosing(suffixPart)) {
-    return { kind: "draft", key, valid: true };
+    return { kind: "draft", key, chapterLength, windowLabel, valid: true };
   }
   if (isDraft) {
     return {
@@ -170,5 +178,5 @@ export function parseChapterTitle(heading: string): ChapterTitle {
         "the moment title must be non-empty, start with a capital letter, and hold no middle dot",
     };
   }
-  return { kind: "approved", key, valid: true };
+  return { kind: "approved", key, chapterLength, windowLabel, valid: true };
 }

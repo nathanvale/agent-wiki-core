@@ -15,6 +15,7 @@ import type {
   ParsedRelationshipBlock,
   ParsedRelationshipSection,
 } from "./section/rules.ts";
+import { summaryMatchFindingsForChapter } from "./summary-match/rules.ts";
 import { toneFindingsForChapter } from "./tone/rules.ts";
 
 export type RelationshipSettings = {
@@ -460,12 +461,12 @@ export function relationshipRulesFor(
   return (section): readonly RelationshipFinding[] => {
     const parsed = parseRelationshipSection(section, settings.sectionHeading);
     if (!parsed.carriesSection) return [];
+    const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
     const reported: Reported[] = [
       ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
       ...readModelFindingsForSection(parsed),
-      ...parsed.blocks.flatMap((block) =>
-        block.kind === "chapter" ? evidenceFindingsForChapter(block) : [],
-      ),
+      ...chapters.flatMap(evidenceFindingsForChapter),
+      ...chapters.flatMap(summaryMatchFindingsForChapter),
       ...parsed.blocks.flatMap((block) =>
         labelFindingsForBlock(block, labelPattern),
       ),
@@ -481,7 +482,7 @@ export function relationshipRulesFor(
       ),
       ...patternFindingsForSection(parsed, section),
       ...blockOrderFindings(parsed),
-      ...parsed.blocks.flatMap((block) => blockShapeFindings(block)),
+      ...parsed.blocks.flatMap(blockShapeFindings),
       ...emptyHeadingFindings(section, settings.emptyHeadings),
     ];
     return reported.map((finding) => ({
