@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { changing, commonCauses, station } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import {
@@ -169,15 +170,22 @@ export function ingestionBatchPushFor<const Cli extends string>(
     ],
     plain: pushPlainLines,
     run: async (parsed, context) => {
-      const prepared = await withWikiRoot(parsed["--wiki"], async (wikiRoot) =>
-        preparePush({
-          cli,
-          wikiRoot,
-          batchPath: parsed["--batch"],
-          ingestion: options.ingestion,
-          environment: options.environment,
-          noteSurface: options.noteSurface,
-        }),
+      const surface = options.noteSurface({
+        wikiRoot: resolve(parsed["--wiki"]),
+        families: options.ingestion.families,
+      });
+      const prepared = await withWikiRoot(
+        parsed["--wiki"],
+        async (wikiRoot) =>
+          preparePush({
+            cli,
+            wikiRoot,
+            batchPath: parsed["--batch"],
+            ingestion: options.ingestion,
+            environment: options.environment,
+            surface,
+          }),
+        surface.profile,
       );
       if (!prepared.ok) {
         context.diagnostics.record(

@@ -1,12 +1,18 @@
+import { resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
 import { notesCauses } from "./causes.ts";
 import { defaultNotesBudgetMilliseconds, runNoteCheck } from "./check-run.ts";
 import { parseNoteCheckEnvironment } from "./check-environment.ts";
 import type { NotesEnvironment } from "./check-environment.ts";
 import { pinnedRumdlVersion } from "./rules.ts";
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { canonicalWikiRoot } from "../shared/markdown-files.ts";
 import { programPath } from "../shared/program-path.ts";
 import { canonicalRouteNames } from "../shared/rules.ts";
+import {
+  surfaceProfileFor,
+  wikiRootRefusalFor,
+} from "../shared/surface-profile.ts";
 import { refused, report, wikiInput } from "../shared/wiki-command.ts";
 
 const noteCheckCauses = {
@@ -23,6 +29,7 @@ const stationWords = {
 export type NoteCheckOptions = {
   readonly repoRoot: string;
   readonly environment: NotesEnvironment;
+  readonly noteSurface?: NoteSurfaceFactory;
 };
 
 export function noteCheckFor<const Cli extends string>(
@@ -224,9 +231,24 @@ export function noteCheckFor<const Cli extends string>(
           refused(overrides.problems.join("\n")),
         );
       }
+      const requestedRoot = resolve(input["--wiki"]);
+      const profile = surfaceProfileFor(options.noteSurface, requestedRoot);
+      const rootProblem = wikiRootRefusalFor(requestedRoot, profile);
+      if (rootProblem !== null) {
+        return context.result(
+          {
+            commandIdentity: noteCheckIdentity,
+            causeCode:
+              "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+          },
+          refused(rootProblem),
+        );
+      }
+      const wikiRoot = canonicalWikiRoot(requestedRoot);
       const outcome = await runNoteCheck({
         repoRoot: options.repoRoot,
-        wikiRoot: canonicalWikiRoot(input["--wiki"]),
+        wikiRoot,
+        profile,
         rumdlOverride: overrides.rumdlPath,
         configOverride: overrides.configPath,
         budgetMilliseconds: overrides.budgetMilliseconds,

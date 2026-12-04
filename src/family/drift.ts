@@ -1,3 +1,8 @@
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import {
+  fileNotesRequiredRefusal,
+  surfaceProfileFor,
+} from "../shared/surface-profile.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import { changedExampleNames, loadCoreExamples } from "./examples.ts";
 import { templateDriftFindings } from "./rules.ts";
@@ -8,6 +13,7 @@ import {
 
 type FamilyDriftOptions = {
   readonly examplesPath?: string;
+  readonly noteSurface?: NoteSurfaceFactory;
 };
 
 function driftMessageFor(
@@ -35,9 +41,18 @@ export function familyDriftFor<const Cli extends string>(
       route: ["family", "drift"],
       summary:
         "Compare installed family templates against the wiki's family table.",
+      ...(options?.noteSurface === undefined
+        ? {}
+        : { noteSurface: options.noteSurface }),
     },
     wikiInput,
     (wikiRoot) => {
+      const fileRefusal = fileNotesRequiredRefusal(
+        surfaceProfileFor(options?.noteSurface, wikiRoot),
+      );
+      if (fileRefusal !== null) {
+        return { kind: "refused", message: fileRefusal };
+      }
       const rendered = loadRenderedFamilyTemplates(wikiRoot);
       if (!rendered.ok) {
         return { kind: "refused", message: rendered.message };

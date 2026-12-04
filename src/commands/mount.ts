@@ -54,10 +54,10 @@ function baseCommandsFor<const Cli extends string>(
   return [
     noteCheckFor(cli, options),
     familyCheckFor(cli, options),
-    familyDriftFor(cli),
+    familyDriftFor(cli, { noteSurface: options.noteSurface }),
     familyExampleFor(cli),
-    familyListFor(cli),
-    familyRenderFor(cli),
+    familyListFor(cli, { noteSurface: options.noteSurface }),
+    familyRenderFor(cli, { noteSurface: options.noteSurface }),
   ] as const;
 }
 

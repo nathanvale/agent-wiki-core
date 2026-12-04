@@ -1,8 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
-import type {
-  NoteSurfaceFactory,
-  SurfaceFault,
-} from "../note-surface/rules.ts";
+import type { NoteSurface, SurfaceFault } from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { readingStore } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
@@ -75,15 +72,9 @@ function surfaceRefusal(fault: SurfaceFault): {
 }
 
 async function resolveRecords(
-  wikiRoot: string,
   batch: BatchV1,
-  ingestion: IngestionOption,
-  noteSurface: NoteSurfaceFactory,
+  surface: NoteSurface,
 ): Promise<Step<null>> {
-  const surface = noteSurface({
-    wikiRoot,
-    families: ingestion.families,
-  });
   const listed = await filedRecords(surface);
   if (!listed.ok) {
     return surfaceRefusal(listed.fault);
@@ -123,7 +114,7 @@ type PrepareRequest = {
   readonly batchPath: string;
   readonly ingestion: IngestionOption;
   readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly noteSurface: NoteSurfaceFactory;
+  readonly surface: NoteSurface;
 };
 
 export async function preparePush(
@@ -144,12 +135,7 @@ export async function preparePush(
   if (!raw.ok) return raw.refusal;
   const checked = checkBatch(raw.value, request.ingestion);
   if (!checked.ok) return { kind: "batch-refused", findings: checked.findings };
-  const resolved = await resolveRecords(
-    request.wikiRoot,
-    checked.value,
-    request.ingestion,
-    request.noteSurface,
-  );
+  const resolved = await resolveRecords(checked.value, request.surface);
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(request.wikiRoot, folders.itemStore);
   if (!store.ok) return store.refusal;

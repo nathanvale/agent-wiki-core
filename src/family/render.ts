@@ -1,7 +1,15 @@
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import { loadRenderedFamilyTemplates } from "./templates.ts";
 
-export function familyRenderFor<const Cli extends string>(cli: Cli) {
+type FamilyRenderOptions = {
+  readonly noteSurface?: NoteSurfaceFactory;
+};
+
+export function familyRenderFor<const Cli extends string>(
+  cli: Cli,
+  options?: FamilyRenderOptions,
+) {
   const identity: `${Cli}.family.render` = `${cli}.family.render`;
   return wikiReadCommand(
     {
@@ -9,6 +17,9 @@ export function familyRenderFor<const Cli extends string>(cli: Cli) {
       route: ["family", "render"],
       summary:
         "Render one family template per defined family from the wiki's family table.",
+      ...(options?.noteSurface === undefined
+        ? {}
+        : { noteSurface: options.noteSurface }),
     },
     wikiInput,
     (wikiRoot) => {

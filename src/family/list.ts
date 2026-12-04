@@ -1,7 +1,15 @@
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 
-export function familyListFor<const Cli extends string>(cli: Cli) {
+type FamilyListOptions = {
+  readonly noteSurface?: NoteSurfaceFactory;
+};
+
+export function familyListFor<const Cli extends string>(
+  cli: Cli,
+  options?: FamilyListOptions,
+) {
   const identity: `${Cli}.family.list` = `${cli}.family.list`;
   return wikiReadCommand(
     {
@@ -9,6 +17,9 @@ export function familyListFor<const Cli extends string>(cli: Cli) {
       route: ["family", "list"],
       summary:
         "List the families, reserved families, tags, folders and renames in the wiki's family table.",
+      ...(options?.noteSurface === undefined
+        ? {}
+        : { noteSurface: options.noteSurface }),
     },
     wikiInput,
     (wikiRoot) => {

@@ -278,7 +278,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
 
   test("with ingestion off, family check reads no section even when noteSurface and commandOwnedSections are configured", async () => {
     const wiki = ingestionWiki();
-    let mountCount = 0;
+    let listCount = 0;
     const surface = memoryNoteSurface({
       records: [
         {
@@ -291,13 +291,20 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
         },
       ],
     });
+    const observedSurface = {
+      ...surface,
+      get profile() {
+        return surface.profile;
+      },
+      list(options?: Parameters<typeof surface.list>[0]) {
+        listCount += 1;
+        return surface.list(options);
+      },
+    };
     const cli = fixtureWiki({
       environment: {},
       ingestion: false,
-      noteSurface: () => {
-        mountCount += 1;
-        return surface;
-      },
+      noteSurface: () => observedSurface,
       commandOwnedSections: ["Fixture blocks"],
     });
 
@@ -305,7 +312,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     expect(run.exitCode).toBe(0);
-    expect(mountCount).toBe(0);
+    expect(listCount).toBe(0);
     expect(surface.readCount()).toBe(0);
   });
 
