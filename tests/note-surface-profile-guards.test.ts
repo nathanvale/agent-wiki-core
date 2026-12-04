@@ -160,4 +160,58 @@ describe("spec Z check 7: remote surface guards", () => {
       chmodSync(lockedParent, 0o700);
     }
   });
+
+  test("spec Z check 7 undeclared family: remote record in an undeclared family reports family-not-defined with Repair", async () => {
+    const wiki = remoteWikiRoot("remote-undeclared-family-");
+    const undeclaredLabel = "Notion / Mystery Record";
+    const surface = memoryNoteSurface({
+      wikiRoot: wiki,
+      adapterKeys: true,
+      profile: {
+        surface: remoteSurfaceName,
+        notes: "remote",
+        publication: "recoverable-steps",
+        folding: "available",
+        history: "store-only",
+      },
+      records: [
+        {
+          recordId: "mystery_one",
+          family: "mystery",
+          location: {
+            label: undeclaredLabel,
+            href: "https://example.invalid/mystery-one",
+          },
+          title: "Mystery One",
+          headerFields: {
+            family: "mystery",
+            title: "Mystery One",
+            summary: "A record in an undeclared family.",
+            created: "2026-01-10",
+            tags: ["wiki"],
+            record_id: "mystery_one",
+          },
+          sections: {},
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () => surface,
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+    const findings = readFamilyCheckFindings(run.envelope.result.data);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.check).toBe("base-fields");
+    expect(findings[0]?.kind).toBe("family-not-defined");
+    expect(findings[0]?.path).toBe(undeclaredLabel);
+    expect(findings[0]?.detail).toContain("mystery");
+    expect(findings[0]?.detail).toContain("family-table.json");
+    expect(findings[0]?.detail).toContain("Repair:");
+  });
 });
