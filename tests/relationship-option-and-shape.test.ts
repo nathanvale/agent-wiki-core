@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { wikiCoreFor } from "agent-wiki-core/commands";
 import type { RelationshipSettings } from "agent-wiki-core/commands";
 import type { Check } from "agent-wiki-core/family";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { parseJson, readObject } from "./support/json.ts";
 import {
@@ -12,6 +14,7 @@ import {
   relationshipPersonTable,
   runInProcessFamilyCheck,
 } from "./support/relationship.ts";
+import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
 
 describe("spec C check 2: generated chapter title and summary line grammar", () => {
@@ -163,6 +166,109 @@ describe("spec C check 2: generated chapter title and summary line grammar", () 
         ),
         `invalid summary: ${summary}`,
       ).toBe(true);
+    }
+  });
+
+  test("reports unknown heading and still checks label, quote and shape under deeper headings on both surfaces", async () => {
+    const deeperHeadings = [
+      "#### Aside",
+      "##### Sub-aside",
+      "###### Deep aside",
+    ] as const;
+
+    for (const heading of deeperHeadings) {
+      const sectionWithDeeperHeading = [
+        "### 2026-07 Q3 Jul to Sep · Summer repairs",
+        "",
+        "1 Jul to 30 Sep 2026 · approved by Ada",
+        "",
+        "- Observed: We met twice.",
+        "",
+        heading,
+        "",
+        "- Observed: The exchange felt toxic.",
+        "> We should stop meeting on Sundays.",
+        '- Observed: She wrote "please never text me" on Monday.',
+        "```text",
+        "raw notes",
+        "```",
+      ].join("\n");
+
+      const wiki = familyWikiFixture({
+        table: relationshipPersonTable,
+        notes: {
+          "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
+            relationship: sectionWithDeeperHeading,
+          }),
+        },
+      });
+      const obsidianKinds = (
+        await runInProcessFamilyCheck(wiki, defaultRelationshipSettings)
+      )
+        .filter((finding) => finding.check === "relationship")
+        .map((finding) => finding.kind);
+      for (const expectedKind of [
+        "shape-unknown-heading",
+        "label-word",
+        "quote-blockquote",
+        "quote-run",
+        "shape-fenced-block",
+      ]) {
+        expect(obsidianKinds, `obsidian ${heading}`).toContain(expectedKind);
+      }
+
+      const memoryCli = fixtureWiki({
+        environment: {},
+        ingestion: false,
+        relationship: defaultRelationshipSettings,
+        noteSurface: () =>
+          memoryNoteSurface({
+            records: [
+              {
+                recordId: "person_ada",
+                family: "person",
+                title: "Ada Mercer",
+                headerFields: {
+                  family: "person",
+                  title: "Ada Mercer",
+                  summary: "Ada coordinates community garden plots.",
+                  created: "2026-10-01",
+                  tags: ["example-wiki"],
+                  record_id: "person_ada",
+                },
+                sections: {
+                  Context: "Neighbour who runs the shared tool shed.",
+                  Relationship: sectionWithDeeperHeading,
+                  Evidence: "- Garden notes from October 2026.",
+                },
+              },
+            ],
+          }),
+      });
+      const memoryRun = await memoryCli.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        wiki,
+      ]);
+      expect(memoryRun.kind).toBe("envelope");
+      if (memoryRun.kind !== "envelope") return;
+      expect(memoryRun.exitCode).toBe(0);
+      const memoryKinds = readFamilyCheckFindings(
+        memoryRun.envelope.result.data,
+      )
+        .filter((finding) => finding.check === "relationship")
+        .map((finding) => finding.kind);
+      for (const expectedKind of [
+        "shape-unknown-heading",
+        "label-word",
+        "quote-blockquote",
+        "quote-run",
+        "shape-fenced-block",
+      ]) {
+        expect(memoryKinds, `memory ${heading}`).toContain(expectedKind);
+      }
     }
   });
 });
