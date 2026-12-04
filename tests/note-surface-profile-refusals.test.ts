@@ -109,6 +109,95 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     expect(findings[0]?.detail).toContain("Repair:");
   });
 
+  test("spec Z check 7 cyclic header family: cyclic non-string header family reports family-mismatch without throwing and preserves other findings", async () => {
+    const wiki = remoteWikiRoot("remote-cyclic-family-");
+    const cyclicFamily: unknown[] = [];
+    cyclicFamily.push(cyclicFamily);
+    const secondLocationLabel = "Notion / Ben Carter";
+    const surface = memoryNoteSurface({
+      wikiRoot: wiki,
+      adapterKeys: true,
+      profile: {
+        surface: remoteSurfaceName,
+        notes: "remote",
+        publication: "recoverable-steps",
+        folding: "available",
+        history: "store-only",
+      },
+      records: [
+        {
+          recordId: "person_ada_mercer",
+          family: "person",
+          location: {
+            label: remoteLocationLabel,
+            href: "https://example.invalid/ada-mercer",
+          },
+          title: "Ada Mercer",
+          headerFields: {
+            ...baseAdaHeaderFields(),
+            family: cyclicFamily,
+            summary: "Friend from the climbing gym.",
+          },
+          sections: { "Fixture blocks": [] },
+        },
+        {
+          recordId: "person_ben_carter",
+          family: "person",
+          location: {
+            label: secondLocationLabel,
+            href: "https://example.invalid/ben-carter",
+          },
+          title: "Ben Carter",
+          headerFields: {
+            ...baseAdaHeaderFields(),
+            record_id: "person_ben_carter",
+            contact_sources: ["apple:ben-carter"],
+            summary: "Colleague from the lab.",
+          },
+          sections: { "Fixture blocks": [] },
+        },
+      ],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(0);
+    const findings = readFamilyCheckFindings(run.envelope.result.data);
+    const mismatchFindings = findings.filter(
+      (finding) => finding.kind === "family-mismatch",
+    );
+    expect(mismatchFindings).toHaveLength(1);
+    expect(mismatchFindings[0]?.check).toBe("base-fields");
+    expect(mismatchFindings[0]?.path).toBe(remoteLocationLabel);
+    expect(mismatchFindings[0]?.detail).toContain("not a text value");
+    expect(mismatchFindings[0]?.detail).toContain("person");
+    expect(mismatchFindings[0]?.detail).toContain(
+      'Repair: Set header field "family" to "person"',
+    );
+    expect(mismatchFindings[0]?.detail).not.toContain("move the record");
+    expect(
+      findings.some(
+        (finding) =>
+          finding.path === remoteLocationLabel &&
+          finding.kind === "header-field-invalid",
+      ),
+    ).toBe(true);
+    expect(
+      findings.some(
+        (finding) =>
+          finding.path === secondLocationLabel &&
+          finding.kind === "header-field-invalid",
+      ),
+    ).toBe(true);
+  });
+
   test("spec Z check 7 drift fixture surface: remote fixture wiki with FIXTURE_WIKI_EXAMPLES_PATH gets remote file-only refusal from family drift", async () => {
     const wiki = remoteWikiRoot("remote-drift-examples-");
     const surface = remoteAdaSurface(wiki);
