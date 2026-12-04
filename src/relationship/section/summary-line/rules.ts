@@ -229,18 +229,42 @@ function parseApprovalPart(
   return isValidAttribution(attribution) ? { ok: true, attribution } : null;
 }
 
-function parseMiddleParts(
-  parts: readonly string[],
-  allowOutOfOrderCounted: boolean,
-):
+type ParsedMiddleParts =
   | {
       readonly ok: true;
       readonly counted: ParsedCountedSummary | null;
       readonly gapCount: number | null;
     }
-  | { readonly ok: false; readonly reason: string } {
-  if (parts.length !== 4) {
+  | { readonly ok: false; readonly reason: string };
+
+function parseSingleMiddlePart(
+  raw: string,
+  allowOutOfOrderCounted: boolean,
+): ParsedMiddleParts {
+  const gapCount = parseGapsPart(raw);
+  if (gapCount !== null) {
+    return { ok: true, counted: null, gapCount };
+  }
+  const counted = parseCountedPart(raw, allowOutOfOrderCounted);
+  if (counted !== null) {
+    return { ok: true, counted, gapCount: null };
+  }
+  return {
+    ok: false,
+    reason:
+      "the summary line's middle part must be a well-formed counted or gaps part",
+  };
+}
+
+function parseMiddleParts(
+  parts: readonly string[],
+  allowOutOfOrderCounted: boolean,
+): ParsedMiddleParts {
+  if (parts.length === 2) {
     return { ok: true, counted: null, gapCount: null };
+  }
+  if (parts.length === 3) {
+    return parseSingleMiddlePart(parts[1] ?? "", allowOutOfOrderCounted);
   }
   const counted = parseCountedPart(parts[1] ?? "", allowOutOfOrderCounted);
   if (counted === null) {
@@ -265,9 +289,14 @@ export function parseSummaryLine(
   options: {
     readonly isDraft: boolean;
     readonly allowOutOfOrderCounted?: boolean;
+    readonly allowSingleMiddlePart?: boolean;
   },
 ): ParsedSummaryLine {
-  const { isDraft, allowOutOfOrderCounted = false } = options;
+  const {
+    isDraft,
+    allowOutOfOrderCounted = false,
+    allowSingleMiddlePart = false,
+  } = options;
   if (hasEmphasisMarks(line)) {
     return {
       ok: false,
@@ -275,7 +304,11 @@ export function parseSummaryLine(
     };
   }
   const parts = line.split(blockKeyMark);
-  if (parts.length !== 2 && parts.length !== 4) {
+  const validPartCount =
+    parts.length === 2 ||
+    parts.length === 4 ||
+    (allowSingleMiddlePart && parts.length === 3);
+  if (!validPartCount) {
     return {
       ok: false,
       reason:

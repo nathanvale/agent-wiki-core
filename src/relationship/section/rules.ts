@@ -125,6 +125,7 @@ function parseChapterBlock(
         isDraft,
         allowOutOfOrderCounted:
           provenance !== null && provenance.counted !== null,
+        allowSingleMiddlePart: provenance !== null,
       })
     : null;
   if (hasSummaryLine) cursor += 1;

@@ -88,14 +88,33 @@ function isKindOrderPermutation(
 function missingCountedPartFindings(
   heading: string,
   provenanceCounted: readonly CountedKindEntry[] | null,
+  hasGapsPart: boolean,
 ): SummaryMatchFinding[] {
   const expectedText =
     provenanceCounted === null
       ? "the recorded counted part"
       : formatCountedPart(expectedCountedPart(provenanceCounted));
+  const repair = hasGapsPart
+    ? `Repair: include "${expectedText}" in the summary line.`
+    : `Repair: include "${expectedText}" and the gaps part in the summary line.`;
   return [
     mismatch(
-      `Chapter "${heading}" summary line omits the counted part (summary line has none; provenance fields expect "${expectedText}"). Repair: include "${expectedText}" and the gaps part in the summary line.`,
+      `Chapter "${heading}" summary line omits the counted part (summary line has none; provenance fields expect "${expectedText}"). ${repair}`,
+    ),
+  ];
+}
+
+function missingGapsPartFindings(
+  heading: string,
+  provenanceGapCount: number | null,
+): SummaryMatchFinding[] {
+  const expectedText =
+    provenanceGapCount === null
+      ? "the recorded gaps part"
+      : formatGapCount(provenanceGapCount);
+  return [
+    mismatch(
+      `Chapter "${heading}" summary line omits the gaps part (summary line has none; provenance fields expect "${expectedText}"). Repair: include the gaps part matching provenance coverage gaps in the summary line.`,
     ),
   ];
 }
@@ -210,7 +229,11 @@ function summaryLineFindings(
   }
   if (summaryLine.counted === null) {
     findings.push(
-      ...missingCountedPartFindings(block.heading, provenance.counted),
+      ...missingCountedPartFindings(
+        block.heading,
+        provenance.counted,
+        summaryLine.gapCount !== null,
+      ),
     );
   } else if (provenance.counted !== null) {
     findings.push(
@@ -221,8 +244,13 @@ function summaryLineFindings(
       ),
     );
   }
-  if (
-    summaryLine.gapCount !== null &&
+  if (summaryLine.gapCount === null) {
+    if (summaryLine.counted !== null) {
+      findings.push(
+        ...missingGapsPartFindings(block.heading, provenance.coverageGapCount),
+      );
+    }
+  } else if (
     provenance.coverageGapCount !== null &&
     summaryLine.gapCount !== provenance.coverageGapCount
   ) {
