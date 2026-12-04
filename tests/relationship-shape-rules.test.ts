@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { wikiCoreFor } from "agent-wiki-core/commands";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
   defaultRelationshipSettings,
@@ -6,6 +7,7 @@ import {
   relationshipPersonTable,
   runInProcessFamilyCheck,
 } from "./support/relationship.ts";
+import { root } from "./support/wiki.ts";
 
 const markedApprovedChapter = [
   "<!-- BEGIN:agent-wiki-core-block 2026-07 Q3 Jul to Sep -->",
@@ -187,6 +189,75 @@ describe("spec C check 2: relationship block order across marked and hand-kept b
         findings.map((finding) => finding.kind),
         testCase.name,
       ).toEqual(testCase.expectedKinds);
+    }
+  });
+});
+
+describe("spec C check 8: malformed relationship settings", () => {
+  test("wikiCoreFor refuses malformed relationship shapes and padded headings with actionable Invalid relationship settings errors", () => {
+    const malformedCases: readonly {
+      readonly name: string;
+      readonly settings: unknown;
+      readonly expectedPattern: RegExp;
+    }[] = [
+      {
+        name: "empty relationship object",
+        settings: {},
+        expectedPattern:
+          /Invalid relationship settings:.*sectionHeading.*Repair:/s,
+      },
+      {
+        name: "null labelWords",
+        settings: { ...defaultRelationshipSettings, labelWords: null },
+        expectedPattern: /Invalid relationship settings:.*labelWords.*Repair:/s,
+      },
+      {
+        name: "non-string labelWords entry",
+        settings: { ...defaultRelationshipSettings, labelWords: ["toxic", 42] },
+        expectedPattern: /Invalid relationship settings:.*labelWords.*Repair:/s,
+      },
+      {
+        name: "null toneWords",
+        settings: { ...defaultRelationshipSettings, toneWords: null },
+        expectedPattern: /Invalid relationship settings:.*toneWords.*Repair:/s,
+      },
+      {
+        name: "non-string writtenSources entry",
+        settings: { ...defaultRelationshipSettings, writtenSources: [123] },
+        expectedPattern:
+          /Invalid relationship settings:.*writtenSources.*Repair:/s,
+      },
+      {
+        name: "non-array emptyHeadings",
+        settings: {
+          ...defaultRelationshipSettings,
+          emptyHeadings: "Current relationship context",
+        },
+        expectedPattern:
+          /Invalid relationship settings:.*emptyHeadings.*Repair:/s,
+      },
+      {
+        name: "padded sectionHeading",
+        settings: {
+          ...defaultRelationshipSettings,
+          sectionHeading: " Relationship ",
+        },
+        expectedPattern:
+          /Invalid relationship settings:.*sectionHeading.*Repair:/s,
+      },
+    ];
+
+    for (const testCase of malformedCases) {
+      expect(() => {
+        Reflect.apply(wikiCoreFor, undefined, [
+          "example-wiki",
+          {
+            repoRoot: root,
+            environment: {},
+            relationship: testCase.settings,
+          },
+        ]);
+      }, testCase.name).toThrow(testCase.expectedPattern);
     }
   });
 });
