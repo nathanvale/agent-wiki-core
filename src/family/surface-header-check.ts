@@ -26,7 +26,7 @@ function surfaceHeaderFindingsFor(
     },
     family,
     declaredFields,
-    { checkKeyOrder: false },
+    { checkKeyOrder: false, title: note.context.title },
   ).map((finding) => ({
     ...finding,
     check: "base-fields" as const,

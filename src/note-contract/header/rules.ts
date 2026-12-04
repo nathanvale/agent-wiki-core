@@ -13,6 +13,7 @@ type HeaderContractNote = Pick<Note, "path" | "headerFields">;
 
 type HeaderContractOptions = {
   readonly checkKeyOrder?: boolean;
+  readonly title?: string;
 };
 
 export function familyOmitsTitle(family: Family): boolean {
@@ -312,8 +313,12 @@ function checkOrderAndNames(
 function firstWordOfPath(path: string): string {
   const slash = path.lastIndexOf("/");
   const fileName = slash === -1 ? path : path.slice(slash + 1);
-  const stem = fileName.replace(/\.md$/, "").trim();
+  const stem = fileName.replace(/\.md$/, "");
   return (stem.split(/[-_\s]+/)[0] ?? "").toLowerCase();
+}
+
+function firstWordOfTitle(title: string): string {
+  return (title.trim().split(/[-_\s]+/)[0] ?? "").toLowerCase();
 }
 
 export function checkPersonSummaryFirstWord(
@@ -322,6 +327,7 @@ export function checkPersonSummaryFirstWord(
     readonly headerFields: Readonly<Record<string, unknown>>;
   },
   family: Family,
+  title?: string,
 ): HeaderFieldFinding[] {
   if (family.family !== "person") return [];
   const rawSummary = singleLineText(note.headerFields["summary"]);
@@ -329,7 +335,8 @@ export function checkPersonSummaryFirstWord(
   const firstWord = (
     /^[^\s.,;:!?'"()]+/.exec(rawSummary)?.[0] ?? ""
   ).toLowerCase();
-  const expected = firstWordOfPath(note.path);
+  const expected =
+    title === undefined ? firstWordOfPath(note.path) : firstWordOfTitle(title);
   if (expected !== "" && firstWord !== expected) {
     return [
       finding(
@@ -377,7 +384,7 @@ export function headerContractFindings(
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
     ...checkOrderAndNames(note, family, declaredExtras, checkKeyOrder),
-    ...checkPersonSummaryFirstWord(note, family),
+    ...checkPersonSummaryFirstWord(note, family, options.title),
   ];
   const descriptors = descriptorMapFor(family, declaredExtras);
   for (const [key, value] of Object.entries(note.headerFields)) {
