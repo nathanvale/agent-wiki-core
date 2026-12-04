@@ -191,6 +191,132 @@ describe("spec C check 2: relationship block order across marked and hand-kept b
       ).toEqual(testCase.expectedKinds);
     }
   });
+
+  test("enforces date continuation, trimmed brief cues, unspaced middle dots, draft prefix and safe integer counts", async () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly relationship: string;
+      readonly expectedKinds: readonly string[];
+    }[] = [
+      {
+        name: "Owner confirmed with trailing date continuation fails",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "",
+          "- Pattern: We pause before replying; Owner confirmed 2026-10-03-99",
+        ].join("\n"),
+        expectedKinds: ["pattern-unconfirmed"],
+      },
+      {
+        name: "Owner confirmed followed by ordinary punctuation passes",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "",
+          "- Pattern: We pause before replying; Owner confirmed 2026-10-03.",
+        ].join("\n"),
+        expectedKinds: [],
+      },
+      {
+        name: "whitespace-only brief cue fails",
+        relationship: [
+          "### The story so far",
+          "",
+          "- ** :** Walk on Saturday.",
+        ].join("\n"),
+        expectedKinds: ["shape-brief-cue"],
+      },
+      {
+        name: "unspaced middle dot in moment title fails",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · Summer·repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · approved by Ada",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+        expectedKinds: ["shape-chapter-title"],
+      },
+      {
+        name: "unspaced middle dot in Suggested moment fails",
+        relationship: [
+          "### 2026-10 Q4 Oct to Dec · draft, closes 1 Jan",
+          "",
+          "1 Oct to 20 Nov 2026 so far · not yet approved",
+          "Suggested moment: Summer·repairs",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+        expectedKinds: ["shape-draft-line"],
+      },
+      {
+        name: "approved moment title containing 'draft, closes' as a substring passes",
+        relationship: [
+          "### 2026-07 July · We joked about draft, closes tomorrow",
+          "",
+          "1 Jul to 31 Jul 2026 · approved by Ada",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+        expectedKinds: [],
+      },
+      {
+        name: "summary line count beyond Number.MAX_SAFE_INTEGER fails",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · 9007199254740993 texts, 9007199254740992 emails · no gaps · approved by Ada",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+        expectedKinds: ["shape-summary-line"],
+      },
+      {
+        name: "summary line other count beyond Number.MAX_SAFE_INTEGER fails",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · 30 texts, 20 emails, 10 voice notes and 9007199254740993 other · no gaps · approved by Ada",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+        expectedKinds: ["shape-summary-line"],
+      },
+      {
+        name: "summary line gap count beyond Number.MAX_SAFE_INTEGER fails",
+        relationship: [
+          "### 2026-07 Q3 Jul to Sep · A summer of small repairs",
+          "",
+          "1 Jul to 30 Sep 2026 · 10 texts · 9007199254740993 gaps · approved by Ada",
+          "",
+          "- Observed: We met twice for coffee.",
+        ].join("\n"),
+        expectedKinds: ["shape-summary-line"],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const wiki = familyWikiFixture({
+        table: relationshipPersonTable,
+        notes: {
+          "wiki/people/ada-mercer.md": relationshipPersonNote({
+            recordId: "person_ada",
+            relationship: testCase.relationship,
+          }),
+        },
+      });
+      const findings = (
+        await runInProcessFamilyCheck(wiki, defaultRelationshipSettings)
+      ).filter((finding) => finding.check === "relationship");
+      expect(
+        findings.map((finding) => finding.kind),
+        testCase.name,
+      ).toEqual(testCase.expectedKinds);
+    }
+  });
 });
 
 describe("spec C check 8: malformed relationship settings", () => {
