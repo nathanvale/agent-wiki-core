@@ -4,6 +4,7 @@ import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
+  defaultCombinedRelationshipSettings,
   defaultRelationshipSettings,
   relationshipPersonNote,
   relationshipPersonTable,
@@ -90,10 +91,13 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
       });
 
     for (const ingestion of [false, true] as const) {
+      const relationship = ingestion
+        ? defaultCombinedRelationshipSettings
+        : defaultRelationshipSettings;
       const faultyCli = fixtureWiki({
         environment: {},
         ingestion,
-        relationship: defaultRelationshipSettings,
+        relationship,
         noteSurface: () =>
           surfaceFor(
             faultySurfaceSection,
@@ -130,7 +134,7 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
       const cleanCli = fixtureWiki({
         environment: {},
         ingestion,
-        relationship: defaultRelationshipSettings,
+        relationship,
         noteSurface: () => surfaceFor(cleanSurfaceRelationshipSection),
       });
       const cleanRun = await cleanCli.inProcess([
@@ -253,7 +257,7 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
       environment: {},
       ingestion: true,
       ingestionFamilies: ["research"],
-      relationship: defaultRelationshipSettings,
+      relationship: defaultCombinedRelationshipSettings,
     });
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");

@@ -10,7 +10,7 @@ import {
   recordedRelationshipWiki,
   type RecordedBlockSpec,
 } from "./support/relationship-recorded.ts";
-import { defaultRelationshipSettings } from "./support/relationship.ts";
+import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -54,7 +54,7 @@ const fullLayoutBlocks: readonly RecordedBlockSpec[] = [
       otherEpisodes: "1",
       reflections: "1",
       readThrough: "953",
-      claimEvidence: "1: chat:t62-1201 | 2: voice-memo:vm-14, chapter 2026-07",
+      claimEvidence: "1: chat:t62-1201 | 2: reflection:r-0008, chapter 2026-07",
       recalledIdeas:
         "Hold Me Tight: Name the cycle / Stay reachable / Repair early",
       approved: null,
@@ -193,7 +193,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       const memoryCli = fixtureWiki({
         environment: { XDG_STATE_HOME: memoryStateHome },
         ingestion: true,
-        relationship: defaultRelationshipSettings,
+        relationship: defaultCombinedRelationshipSettings,
         noteSurface: () => memorySurface,
       });
 
@@ -265,7 +265,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
     const obsidianCli = fixtureWiki({
       environment: { XDG_STATE_HOME: newStateHome() },
       ingestion: true,
-      relationship: defaultRelationshipSettings,
+      relationship: defaultCombinedRelationshipSettings,
     });
     await putBlocksInProcess(obsidianCli, obsidianWiki, faultyBlocks);
     const obsidianRun = await obsidianCli.inProcess([
@@ -289,7 +289,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
     const memoryCli = fixtureWiki({
       environment: { XDG_STATE_HOME: newStateHome() },
       ingestion: true,
-      relationship: defaultRelationshipSettings,
+      relationship: defaultCombinedRelationshipSettings,
       noteSurface: () => memorySurface,
     });
     await putBlocksInProcess(memoryCli, memoryWiki, faultyBlocks);

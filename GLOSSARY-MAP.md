@@ -131,6 +131,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Evidence basis |  | `evidenceBasis` |
 | Orphan check |  | check name `item-store`, kind `orphaned-items` |
 | Relationship capability |  | option `relationship`; check name `relationship` |
+| Local day | `src/shared/local-day/rules.ts` | `localDayOf`, `firstInstantOfLocalDay` on `./notes` |
 | Label word, Tone word | `examples/relationship/label-words.json`, `examples/relationship/tone-words.json` |  |
 | Relationship type |  | person family field `relationship_types` |
 | Chapter plan |  | route `chapter plan`; outputs `summaryStem`, `provenanceStem` |

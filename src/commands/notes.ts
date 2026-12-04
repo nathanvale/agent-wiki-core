@@ -100,5 +100,9 @@ export type {
   Note,
 } from "../shared/markdown-sections.ts";
 export { sha256Bytes } from "../shared/note-hashes.ts";
+export {
+  firstInstantOfLocalDay,
+  localDayOf,
+} from "../shared/local-day/rules.ts";
 export { baseFields } from "../shared/rules.ts";
 export { WikiReadRefusal } from "../shared/wiki-read.ts";

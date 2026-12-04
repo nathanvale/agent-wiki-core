@@ -26,6 +26,8 @@ function fixtureRelationshipSettings(): RelationshipSettings {
     ),
     writtenSources: ["chat", "mail"],
     emptyHeadings: ["Current relationship context"],
+    timeZone: "Europe/Lisbon",
+    reflectionSource: "reflection",
   };
 }
 

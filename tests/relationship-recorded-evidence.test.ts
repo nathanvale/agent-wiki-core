@@ -39,7 +39,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           window: "2026-10-01 to 2026-11-20 Europe/Lisbon",
           counted: "42 texts, 10 emails",
           coverageGaps: "chat 2026-10-05, mail 2026-10-10 to 2026-10-12",
-          claimEvidence: "1: signal-app:msg-42, chapter:2026-07",
+          claimEvidence: "1: chat:msg-42, mail:m-07",
           recalledIdeas:
             "Hold Me Tight: Name the cycle / Stay reachable / Repair early",
           approved: null,
@@ -65,7 +65,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           "coverage gaps none",
           "read-through 901",
           `evidence basis ${validEvidenceBasis}`,
-          "claim evidence 1: chat:t62-0924, voice-memo:vm-11 | 2: chapter 2026-04, mail:m-0412 | 3: chapter 2026-04, chapter 2026-07",
+          "claim evidence 1: chat:t62-0924, voice-memo:vm-11, signal-app:msg-42, chapter:2026-07 | 2: chapter 2026-04, mail:m-0412 | 3: chapter 2026-04, chapter 2026-07",
           "recalled ideas Hold Me Tight: Name the cycle / Stay reachable / Repair early",
           "approved 2026-10-03 by Ada",
           "revised 2026-10-04 by Ada",

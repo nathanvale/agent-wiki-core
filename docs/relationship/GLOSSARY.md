@@ -318,6 +318,13 @@ source the wiki declares for them. It is the one kind of item whose text the
 item store keeps.
 _Avoid_: diary entry, journal entry; note (a note is a file)
 
+**Remembered later**:
+A reflection recorded after the span it refers to: its event time's local day
+is after the last date of its refers-to span. It counts in the chapter window
+that holds that span, marked so recall is not mistaken for the day's news.
+_Avoid_: backdated reflection, retroactive reflection, late reflection (late is
+a batch arrival after a window closed)
+
 ### Drafting a chapter
 
 **Drafting flow**:

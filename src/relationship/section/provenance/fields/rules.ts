@@ -1,4 +1,5 @@
 import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
+import { isValidTimeZone } from "../../../../shared/local-day/rules.ts";
 import { isRealIsoDay } from "../../../../shared/rules.ts";
 import { hasControlCharacter } from "../../claim-evidence/rules.ts";
 import {
@@ -20,8 +21,6 @@ export type ParsedProvenanceWindow = ChapterWindowSpan & {
 const sourceNamePattern = new RegExp(ingestionStringShapes.name);
 const nonNegativeIntegerPattern = /^(?:0|[1-9]\d*)$/;
 const windowPattern = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2}) (\S+)$/;
-const ianaTimeZonePattern = /^[A-Za-z_][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
-const offsetTimeZonePattern = /^(?:GMT|UTC)[+-]/i;
 const coverageGapRangePattern =
   /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
 const coverageGapSingleDayPattern = /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2})$/;
@@ -33,22 +32,6 @@ export function isValidProvenanceCount(value: string): boolean {
   if (!nonNegativeIntegerPattern.test(value)) return false;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && String(parsed) === value;
-}
-
-function isValidTimeZone(value: string): boolean {
-  if (
-    !ianaTimeZonePattern.test(value) ||
-    offsetTimeZonePattern.test(value) ||
-    hasControlCharacter(value)
-  ) {
-    return false;
-  }
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function parseProvenanceWindow(

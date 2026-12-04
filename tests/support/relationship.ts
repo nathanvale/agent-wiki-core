@@ -46,6 +46,12 @@ export const defaultRelationshipSettings: RelationshipSettings = {
   emptyHeadings: ["Current relationship context"],
 };
 
+export const defaultCombinedRelationshipSettings: RelationshipSettings = {
+  ...defaultRelationshipSettings,
+  timeZone: "Europe/Lisbon",
+  reflectionSource: "reflection",
+};
+
 export function relationshipPersonNote(options: {
   readonly recordId?: string;
   readonly currentContext?: string;

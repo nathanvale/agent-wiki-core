@@ -1,4 +1,3 @@
-import { ingestionStringShapes } from "../ingestion/rules.ts";
 import type { ObservedBlock, SectionRead } from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
 import { labelFindingsForBlock } from "./label/rules.ts";
@@ -16,16 +15,9 @@ import type {
   ParsedRelationshipBlock,
   ParsedRelationshipSection,
 } from "./section/rules.ts";
+import type { RelationshipSettings } from "./settings/rules.ts";
 import { summaryMatchFindingsForChapter } from "./summary-match/rules.ts";
 import { toneFindingsForChapter } from "./tone/rules.ts";
-
-export type RelationshipSettings = {
-  readonly sectionHeading: string;
-  readonly labelWords: readonly string[];
-  readonly toneWords: readonly string[];
-  readonly writtenSources: readonly string[];
-  readonly emptyHeadings: readonly string[];
-};
 
 type RelationshipFinding = {
   readonly path: string;
@@ -40,6 +32,7 @@ export type RelationshipRules = (
 type RelationshipRuleOptions = {
   readonly sealOf?: (block: ObservedBlock) => string | null;
   readonly auditedChapterKey?: string;
+  readonly declaredSources?: ReadonlySet<string>;
 };
 
 type Reported = {
@@ -47,7 +40,6 @@ type Reported = {
   readonly detail: string;
 };
 
-const sourceNamePattern = new RegExp(ingestionStringShapes.name);
 const doubleQuotedPattern = /"([^"]*)"/g;
 
 function escapePattern(text: string): string {
@@ -77,65 +69,6 @@ function hasFourWordQuotedRun(text: string): boolean {
     if (inner !== "" && inner.split(/\s+/).length >= 4) return true;
   }
   return false;
-}
-
-function stringArrayFault(
-  value: unknown,
-  field: string,
-  entryKind: string,
-): string | null {
-  if (!Array.isArray(value)) return `${field} must be a list of strings`;
-  for (const entry of value) {
-    if (typeof entry !== "string") return `${field} must hold strings only`;
-    if (entry.trim() === "") return `a ${field} ${entryKind} entry is blank`;
-  }
-  return null;
-}
-
-function settingsFault(settings: unknown): string | null {
-  if (
-    typeof settings !== "object" ||
-    settings === null ||
-    Array.isArray(settings)
-  ) {
-    return "relationship settings must be an object";
-  }
-  const fields = new Map<string, unknown>(Object.entries(settings));
-  const sectionHeading = fields.get("sectionHeading");
-  if (typeof sectionHeading !== "string") {
-    return "sectionHeading must be a string";
-  }
-  if (sectionHeading.trim() === "") return "sectionHeading is blank";
-  if (sectionHeading.trim() !== sectionHeading) {
-    return "sectionHeading must not carry surrounding whitespace";
-  }
-  const listFault =
-    stringArrayFault(fields.get("emptyHeadings"), "emptyHeadings", "heading") ??
-    stringArrayFault(fields.get("labelWords"), "labelWords", "word") ??
-    stringArrayFault(fields.get("toneWords"), "toneWords", "word") ??
-    stringArrayFault(fields.get("writtenSources"), "writtenSources", "source");
-  if (listFault !== null) return listFault;
-  const writtenSources = fields.get("writtenSources");
-  if (
-    Array.isArray(writtenSources) &&
-    writtenSources.some(
-      (source) => typeof source !== "string" || !sourceNamePattern.test(source),
-    )
-  ) {
-    return "a writtenSources entry is outside the name shape";
-  }
-  return null;
-}
-
-export function assertRelationshipSettings(
-  settings: RelationshipSettings,
-): void {
-  const fault = settingsFault(settings);
-  if (fault !== null) {
-    throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries and written source names of lower-case letters, digits and hyphens starting with a letter.`,
-    );
-  }
 }
 
 function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
@@ -461,7 +394,14 @@ export function relationshipRulesFor(
     const reported: Reported[] = [
       ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
       ...readModelFindingsForSection(parsed),
-      ...chapters.flatMap(evidenceFindingsForChapter),
+      ...chapters.flatMap((block) =>
+        evidenceFindingsForChapter(
+          block,
+          skipsWordLists(block, options.auditedChapterKey)
+            ? undefined
+            : options.declaredSources,
+        ),
+      ),
       ...chapters.flatMap(summaryMatchFindingsForChapter),
       ...parsed.blocks.flatMap((block) =>
         block.kind === "chapter" &&

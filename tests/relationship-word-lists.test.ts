@@ -16,7 +16,7 @@ import {
   type RecordedBlockSpec,
 } from "./support/relationship-recorded.ts";
 import {
-  defaultRelationshipSettings,
+  defaultCombinedRelationshipSettings,
   relationshipPersonNote,
   relationshipPersonTable,
 } from "./support/relationship.ts";
@@ -143,13 +143,16 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
   test("after a word joins the label list, an approved chapter gives no finding while brief, draft, hand-kept and one-character-edited chapters each give one", async () => {
     const addedWord = "abrasive";
     const expandedSettings: RelationshipSettings = {
-      ...defaultRelationshipSettings,
-      labelWords: [...defaultRelationshipSettings.labelWords, addedWord],
+      ...defaultCombinedRelationshipSettings,
+      labelWords: [
+        ...defaultCombinedRelationshipSettings.labelWords,
+        addedWord,
+      ],
     };
 
     const approvedWiki = await setupRecordedWiki(
       [approvedBlockFor(addedWord, "label")],
-      defaultRelationshipSettings,
+      defaultCombinedRelationshipSettings,
     );
     const approvedFindings = await runCheckWithSettings(
       approvedWiki.wiki,
@@ -180,7 +183,7 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
 
     const briefWiki = await setupRecordedWiki(
       [briefBlockFor(addedWord), approvedBlockFor("calm", "label")],
-      defaultRelationshipSettings,
+      defaultCombinedRelationshipSettings,
     );
     expect(
       (
@@ -195,7 +198,7 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
 
     const draftWiki = await setupRecordedWiki(
       [draftBlockFor(addedWord, "label")],
-      defaultRelationshipSettings,
+      defaultCombinedRelationshipSettings,
     );
     expect(
       (
@@ -255,20 +258,23 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
       const settings: RelationshipSettings =
         entry.kind === "label"
           ? {
-              ...defaultRelationshipSettings,
+              ...defaultCombinedRelationshipSettings,
               labelWords: [
-                ...defaultRelationshipSettings.labelWords,
+                ...defaultCombinedRelationshipSettings.labelWords,
                 entry.word,
               ],
             }
           : {
-              ...defaultRelationshipSettings,
-              toneWords: [...defaultRelationshipSettings.toneWords, entry.word],
+              ...defaultCombinedRelationshipSettings,
+              toneWords: [
+                ...defaultCombinedRelationshipSettings.toneWords,
+                entry.word,
+              ],
             };
 
       const approved = await setupRecordedWiki(
         [approvedBlockFor(entry.word, entry.kind)],
-        defaultRelationshipSettings,
+        defaultCombinedRelationshipSettings,
       );
       expect(
         (
@@ -302,7 +308,7 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
 
       const draft = await setupRecordedWiki(
         [draftBlockFor(entry.word, entry.kind)],
-        defaultRelationshipSettings,
+        defaultCombinedRelationshipSettings,
       );
       expect(
         (await runCheckWithSettings(draft.wiki, draft.stateHome, settings))

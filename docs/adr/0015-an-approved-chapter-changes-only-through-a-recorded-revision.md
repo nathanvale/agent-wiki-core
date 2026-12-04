@@ -38,7 +38,8 @@ sealed text is put back.
 ## Consequences
 
 - The item store holds the owner's approved claims as well as their
-  reflections. It still holds no text from a source (ADR 0014).
+  reflections.
+  It holds no text from a source other than the owner's own words from the reflection source (ADR 0014).
 - Erasure removes a record's kept versions and reopen requests with the rest.
 - A chapter revision is approved at a closing (14:43). It never happens in an
   unattended run.
