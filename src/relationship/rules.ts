@@ -119,6 +119,7 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
         : item.kind === "prose" ||
             item.kind === "wrapped-claim" ||
             item.kind === "draft-line" ||
+            item.kind === "draft-line-invalid" ||
             item.kind === "provenance"
           ? item.text
           : null;
@@ -144,7 +145,9 @@ function labelFindingsForBlock(
       item.kind === "brief-line" ||
       item.kind === "chapter-claim" ||
       item.kind === "prose" ||
-      item.kind === "wrapped-claim"
+      item.kind === "wrapped-claim" ||
+      item.kind === "draft-line" ||
+      item.kind === "draft-line-invalid"
         ? item.text
         : null;
     if (text !== null && pattern.test(text)) {

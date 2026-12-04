@@ -40,7 +40,11 @@ export type BlockBodyItem =
   | { readonly kind: "prose"; readonly text: string }
   | { readonly kind: "wrapped-claim"; readonly text: string }
   | { readonly kind: "draft-line"; readonly text: string }
-  | { readonly kind: "draft-line-invalid"; readonly detail: string }
+  | {
+      readonly kind: "draft-line-invalid";
+      readonly text: string;
+      readonly detail: string;
+    }
   | {
       readonly kind: "brief-line";
       readonly raw: string;
@@ -153,6 +157,7 @@ function validateDraftDetailLine(
     return {
       item: {
         kind: "draft-line-invalid",
+        text: line,
         detail:
           "an approved chapter must not carry a Suggested moment or Recalled ideas line",
       },
@@ -170,6 +175,7 @@ function validateDraftDetailLine(
       item: invalid
         ? {
             kind: "draft-line-invalid",
+            text: line,
             detail:
               'a draft chapter carries at most one "Suggested moment: <moment title>" line straight after the summary line',
           }
@@ -183,6 +189,7 @@ function validateDraftDetailLine(
       ? { kind: "draft-line", text: line }
       : {
           kind: "draft-line-invalid",
+          text: line,
           detail:
             'a recalled-ideas line must read "Recalled ideas from <book>: <idea> / <idea> / <idea>"',
         },
@@ -230,6 +237,7 @@ function classifyBodyLine(
     return {
       item: {
         kind: "draft-line-invalid",
+        text: line,
         detail:
           "Suggested moment and Recalled ideas lines belong directly after a draft chapter's summary line",
       },
