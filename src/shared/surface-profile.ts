@@ -1,10 +1,12 @@
 import { lstatSync } from "node:fs";
+import type { Stats } from "node:fs";
 import { join } from "node:path";
 import type {
   NoteSurfaceFactory,
   SurfaceProfile,
 } from "../note-surface/rules.ts";
 import { readFamilyTable } from "./family-table.ts";
+import { errorReason } from "./rumdl-config.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 import { statIfPresent, wikiRootRefusal } from "./wiki-walk.ts";
 
@@ -25,19 +27,38 @@ export function surfaceProfileFor(
   return noteSurface({ wikiRoot, families: [] }).profile;
 }
 
+type StatProbe =
+  | { readonly ok: true; readonly info: Stats | undefined }
+  | { readonly ok: false; readonly reason: string };
+
+function probeEntry(path: string): StatProbe {
+  try {
+    return {
+      ok: true,
+      info: statIfPresent(() => lstatSync(path, { throwIfNoEntry: false })),
+    };
+  } catch (error) {
+    return { ok: false, reason: errorReason(error) };
+  }
+}
+
 function remoteWikiRootRefusal(wikiRoot: string): string | null {
-  const rootInfo = statIfPresent(() =>
-    lstatSync(wikiRoot, { throwIfNoEntry: false }),
-  );
+  const rootProbe = probeEntry(wikiRoot);
+  if (!rootProbe.ok) {
+    return `That path is not a wiki root: ${wikiRoot} cannot be read (${rootProbe.reason}). Repair: Check permissions on ${wikiRoot} and its parent folder, then run the command again.`;
+  }
+  const rootInfo = rootProbe.info;
   if (rootInfo?.isSymbolicLink()) {
     return "That path is not a wiki root: it is a symbolic link; a wiki root needs a real folder. Repair: Pass --wiki a real folder.";
   }
   if (rootInfo === undefined || !rootInfo.isDirectory()) {
     return "That path is not a wiki root: it is not a folder. Repair: Pass --wiki a real folder that holds family-table.json.";
   }
-  const wikiInfo = statIfPresent(() =>
-    lstatSync(join(wikiRoot, "wiki"), { throwIfNoEntry: false }),
-  );
+  const wikiProbe = probeEntry(join(wikiRoot, "wiki"));
+  if (!wikiProbe.ok) {
+    return `That path is not a wiki root: ${wikiRoot} cannot be read (${wikiProbe.reason}). Repair: Check permissions on ${wikiRoot}, then run the command again.`;
+  }
+  const wikiInfo = wikiProbe.info;
   if (
     wikiInfo !== undefined &&
     (wikiInfo.isDirectory() || wikiInfo.isSymbolicLink())
@@ -53,7 +74,7 @@ function remoteWikiRootRefusal(wikiRoot: string): string | null {
     if (error instanceof WikiReadRefusal) {
       return `That path is not a wiki root: ${error.path} cannot be read (${error.reason}). Repair: ${wikiReadRepairText}`;
     }
-    throw error;
+    return `That path is not a wiki root: ${wikiRoot} cannot be read (${errorReason(error)}). Repair: Check permissions on ${wikiRoot} and family-table.json, then run the command again.`;
   }
   return null;
 }
