@@ -1,3 +1,4 @@
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import { changedExampleNames, loadCoreExamples } from "./examples.ts";
 import { templateDriftFindings } from "./rules.ts";
@@ -8,6 +9,7 @@ import {
 
 type FamilyDriftOptions = {
   readonly examplesPath?: string;
+  readonly noteSurface?: NoteSurfaceFactory;
 };
 
 function driftMessageFor(
@@ -35,6 +37,9 @@ export function familyDriftFor<const Cli extends string>(
       route: ["family", "drift"],
       summary:
         "Compare installed family templates against the wiki's family table.",
+      ...(options?.noteSurface === undefined
+        ? {}
+        : { noteSurface: options.noteSurface }),
     },
     wikiInput,
     (wikiRoot) => {

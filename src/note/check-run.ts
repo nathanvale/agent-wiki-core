@@ -11,8 +11,9 @@ import {
   ownedMarkdownFiles,
   resolvePinnedRumdl,
 } from "../shared/markdown-files.ts";
-import { wikiRootRefusal } from "../shared/wiki-walk.ts";
 import { canonicalRouteNames } from "../shared/rules.ts";
+import { wikiRootRefusalFor } from "../shared/surface-profile.ts";
+import type { SurfaceRootProfile } from "../shared/surface-profile.ts";
 import type { NotesFindingGroupCause } from "./rules.ts";
 import {
   countFindingsByLabel,
@@ -60,6 +61,7 @@ type NoteCheckOutcome =
 type NoteCheckContext = {
   readonly repoRoot: string;
   readonly wikiRoot: string;
+  readonly profile?: SurfaceRootProfile;
   readonly rumdlOverride: string | undefined;
   readonly configOverride?: string | undefined;
   readonly budgetMilliseconds: number;
@@ -161,7 +163,7 @@ function buildCheckOutcome(options: {
 export async function runNoteCheck(
   request: NoteCheckContext,
 ): Promise<NoteCheckOutcome> {
-  const rootProblem = wikiRootRefusal(request.wikiRoot);
+  const rootProblem = wikiRootRefusalFor(request.wikiRoot, request.profile);
   if (rootProblem !== null) {
     return {
       kind: "refused",

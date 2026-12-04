@@ -1,8 +1,12 @@
 import { resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
 import type { InputSchema, JsonValue, ParsedInput } from "agent-cli-kernel";
+import type {
+  NoteSurfaceFactory,
+  SurfaceProfile,
+} from "../note-surface/rules.ts";
+import { surfaceProfileFor, wikiRootRefusalFor } from "./surface-profile.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
-import { wikiRootRefusal } from "./wiki-walk.ts";
 
 const unchanged = {
   completed: [],
@@ -87,18 +91,21 @@ function mapReadRefusal(error: unknown): {
 export function withWikiRoot<T>(
   wikiRoot: string,
   read: (wikiRoot: string) => Promise<T>,
+  profile?: Pick<SurfaceProfile, "notes">,
 ): Promise<WikiRootOutcome<T>>;
 export function withWikiRoot<T>(
   wikiRoot: string,
   read: (wikiRoot: string) => T,
+  profile?: Pick<SurfaceProfile, "notes">,
 ): WikiRootOutcome<T>;
 export function withWikiRoot(
   wikiRoot: string,
   read: (wikiRoot: string) => unknown,
+  profile?: Pick<SurfaceProfile, "notes">,
 ): WikiRootOutcome<unknown> | Promise<WikiRootOutcome<unknown>> {
   const isAsync = read.constructor.name === "AsyncFunction";
   const resolvedRoot = resolve(wikiRoot);
-  const rootProblem = wikiRootRefusal(resolvedRoot);
+  const rootProblem = wikiRootRefusalFor(resolvedRoot, profile);
   if (rootProblem !== null) {
     const failure: WikiRootOutcome<never> = {
       ok: false,
@@ -199,6 +206,7 @@ type CommandSpec<Identity extends string> = {
   readonly identity: Identity;
   readonly route: readonly string[];
   readonly summary: string;
+  readonly noteSurface?: NoteSurfaceFactory;
 };
 
 export type WikiReadAnswer =
@@ -232,8 +240,11 @@ export function wikiReadCommand<
           preconditionUnmet(spec.identity),
           missingWikiRootOption,
         );
-      const outcome = await withWikiRoot(rawWiki, async (wikiRoot) =>
-        answer(wikiRoot, parsed),
+      const profile = surfaceProfileFor(spec.noteSurface, resolve(rawWiki));
+      const outcome = await withWikiRoot(
+        rawWiki,
+        async (wikiRoot) => answer(wikiRoot, parsed),
+        profile,
       );
       if (!outcome.ok)
         return context.result(

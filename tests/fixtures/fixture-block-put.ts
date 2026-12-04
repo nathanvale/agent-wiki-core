@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { changing, commonCauses, station } from "agent-cli-kernel";
 import {
   noInput,
@@ -200,6 +201,17 @@ async function prepareBlockPut(
   });
 }
 
+function resolveFixtureRoot(coreOptions: WikiCoreOptions, rawWiki: string) {
+  const profile =
+    coreOptions.noteSurface === undefined
+      ? undefined
+      : coreOptions.noteSurface({
+          wikiRoot: resolve(rawWiki),
+          families: [],
+        }).profile;
+  return withWikiRoot(rawWiki, (root) => root, profile);
+}
+
 export function fixtureBlockPutFor<const Cli extends string>(
   cli: Cli,
   coreOptions: WikiCoreOptions,
@@ -305,7 +317,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
       }),
     ],
     run: async (parsed, context) => {
-      const rootOutcome = withWikiRoot(parsed["--wiki"], (root) => root);
+      const rootOutcome = resolveFixtureRoot(coreOptions, parsed["--wiki"]);
       if (!rootOutcome.ok) {
         return context.result(preconditionUnmet(identity), rootOutcome.refusal);
       }

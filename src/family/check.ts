@@ -78,6 +78,9 @@ export function familyCheckFor<const Cli extends string>(
       route: ["family", "check"],
       summary:
         "Check every record in the wiki against the note contract and its family's heading rule.",
+      ...(options.noteSurface === undefined
+        ? {}
+        : { noteSurface: options.noteSurface }),
     },
     wikiInput,
     (wikiRoot) => answerFamilyCheck(cli, wikiRoot, options),
