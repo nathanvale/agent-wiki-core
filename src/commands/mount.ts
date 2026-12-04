@@ -24,6 +24,7 @@ import {
   relationshipRulesFor,
 } from "../relationship/rules.ts";
 import type { RelationshipSettings } from "../relationship/rules.ts";
+import { sealOfBlock } from "../shared/section-seals.ts";
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
@@ -78,7 +79,7 @@ function baseCommandsFor<const Cli extends string>(
       ? undefined
       : {
           sectionHeading: relationship.sectionHeading,
-          rules: relationshipRulesFor(relationship),
+          rules: relationshipRulesFor(relationship, { sealOf: sealOfBlock }),
         };
   return [
     noteCheckFor(cli, restOptions),

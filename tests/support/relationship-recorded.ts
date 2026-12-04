@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { RelationshipSettings } from "agent-wiki-core/commands";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import { firstStoreId, newStateHome } from "./ingestion-wiki.ts";
@@ -126,6 +127,10 @@ export type RecordedBlockSpec = {
 
 export async function checkRecordedBlocksWithWiki(
   blocks: readonly RecordedBlockSpec[],
+  options: {
+    readonly relationship?: RelationshipSettings;
+    readonly myNotes?: string;
+  } = {},
 ) {
   const wiki = familyWikiFixture({
     table: relationshipPersonTable,
@@ -133,6 +138,7 @@ export async function checkRecordedBlocksWithWiki(
       "wiki/people/ada-mercer.md": relationshipPersonNote({
         recordId: "person_ada",
         relationship: "",
+        ...(options.myNotes === undefined ? {} : { myNotes: options.myNotes }),
       }),
     },
   });
@@ -141,10 +147,11 @@ export async function checkRecordedBlocksWithWiki(
     JSON.stringify({ version: 1, storeId: firstStoreId }),
   );
   const stateHome = newStateHome();
+  const relationship = options.relationship ?? defaultRelationshipSettings;
   const cli = fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
-    relationship: defaultRelationshipSettings,
+    relationship,
   });
 
   for (const block of blocks) {
