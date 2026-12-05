@@ -53,7 +53,10 @@ _Avoid_: chapter ID, period key, slug
 
 **Chapter window**:
 The local days a chapter reads: its calendar month or quarter, by the
-record's chapter length. The day the chapter is closed never moves it.
+record's chapter length; after an earlier approved chapter whose window did not
+end on a calendar boundary, it starts the day after that window and runs to the
+end of the next calendar month or quarter. The day the chapter is closed never
+moves it.
 _Avoid_: season window, period; covered window (a batch's)
 
 **Chapter length**:
@@ -359,6 +362,13 @@ The fingerprint of everything a chapter plan read for one record and one chapter
 window. Equal evidence gives an equal basis; it says nothing about who drafted
 or approved.
 _Avoid_: draft run (no run is recorded), run ID, manifest
+
+**Window label**:
+The part of a chapter heading before ` · ` that names its chapter key and
+window: `<yyyy-mm> <Month>` or `<yyyy-mm> Q<n> <Mon> to <Mon>` for a calendar
+window, and `<yyyy-mm> <Mon> to <Mon>` for a span window. Printed by
+`chapter plan` as `windowLabel`.
+_Avoid_: heading prefix, period label
 
 **Summary stem**:
 The part of a chapter's summary line that the evidence fixes, from the friendly

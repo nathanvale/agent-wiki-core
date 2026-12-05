@@ -12,6 +12,7 @@ import type {
   ParsedChapterBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
+import { windowLabelForWindow } from "../section/title/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 
 const lookbackDays = 183;
@@ -21,6 +22,7 @@ type ChapterLengthSetting = NonNullable<RelationshipSettings["chapterLength"]>;
 export type ChapterPlanWindow = {
   readonly window: ParsedProvenanceWindow;
   readonly chapterKey: string;
+  readonly windowLabel: string;
   readonly due: boolean;
   readonly dueOn: string;
   readonly chapterLength: ChapterLengthSetting;
@@ -145,6 +147,7 @@ export function planChapterWindow(input: {
       timeZone,
     },
     chapterKey: chapterWindow.firstLocalDate.slice(0, 7),
+    windowLabel: windowLabelForWindow(chapterWindow, chapterLength),
     due,
     dueOn,
     chapterLength,
@@ -178,6 +181,7 @@ export function chapterPlanPlainLines(envelope: {
   const lastLocalDate = readStringField(window, "lastLocalDate");
   const timeZone = readStringField(window, "timeZone");
   const chapterKey = readStringField(data, "chapterKey");
+  const windowLabel = readStringField(data, "windowLabel");
   const chapterLength = readStringField(data, "chapterLength");
   const cutoff = readStringField(data, "cutoff");
   const dueOn = readStringField(data, "dueOn");
@@ -187,6 +191,7 @@ export function chapterPlanPlainLines(envelope: {
     lastLocalDate === null ||
     timeZone === null ||
     chapterKey === null ||
+    windowLabel === null ||
     chapterLength === null ||
     cutoff === null ||
     dueOn === null ||
@@ -198,7 +203,16 @@ export function chapterPlanPlainLines(envelope: {
     `Window: ${firstLocalDate} to ${lastLocalDate} (${timeZone}) [${chapterKey}, ${chapterLength}]`,
     `Cutoff: ${cutoff}`,
     due ? "Status: due" : `Status: not due (closes ${dueOn})`,
+    `Window label: ${windowLabel}`,
   ];
+  const summaryStem = readStringField(data, "summaryStem");
+  if (summaryStem !== null) {
+    lines.push(`Summary stem: ${summaryStem}`);
+  }
+  const provenanceStem = readStringField(data, "provenanceStem");
+  if (provenanceStem !== null) {
+    lines.push(`Provenance stem: ${provenanceStem}`);
+  }
   const skipped = readRecord(data["skippedSpan"]);
   if (skipped !== null) {
     const skippedFirst = readStringField(skipped, "firstLocalDate");

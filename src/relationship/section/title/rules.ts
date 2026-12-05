@@ -1,4 +1,9 @@
 import { blockKeyMark } from "../../../note-surface/rules.ts";
+import {
+  addLocalDays,
+  chapterWindowForKey,
+  lastLocalDayOfWindowAfter,
+} from "../../../shared/local-day/rules.ts";
 
 const chapterKeyPrefixPattern = /^(\d{4})-(\d{2})(?:$|\s)/;
 const draftClosingPattern =
@@ -238,4 +243,64 @@ export function parseChapterTitle(heading: string): ChapterTitle {
     isSpan,
     valid: true,
   };
+}
+
+const quarterStartMonths = new Set(["01", "04", "07", "10"]);
+
+function isCalendarWindowStart(
+  localDay: string,
+  chapterLength: "monthly" | "quarterly",
+): boolean {
+  if (!localDay.endsWith("-01")) return false;
+  if (chapterLength === "monthly") return true;
+  return quarterStartMonths.has(localDay.slice(5, 7));
+}
+
+function formatSpanWindowLabel(
+  firstLocalDate: string,
+  lastLocalDate: string,
+): string {
+  const key = firstLocalDate.slice(0, 7);
+  const startShort = shortMonthsByKeyMonth[firstLocalDate.slice(5, 7)] ?? "";
+  const endShort = shortMonthsByKeyMonth[lastLocalDate.slice(5, 7)] ?? "";
+  return `${key} ${startShort} to ${endShort}`;
+}
+
+export function windowLabelForWindow(
+  window: {
+    readonly firstLocalDate: string;
+    readonly lastLocalDate: string;
+  },
+  chapterLength: "monthly" | "quarterly",
+): string {
+  const key = window.firstLocalDate.slice(0, 7);
+  const startMonth = window.firstLocalDate.slice(5, 7);
+  if (isCalendarWindowStart(window.firstLocalDate, chapterLength)) {
+    const calendar = chapterWindowForKey(key, chapterLength);
+    if (window.lastLocalDate === calendar.lastLocalDate) {
+      if (chapterLength === "monthly") {
+        return `${key} ${monthNamesByKeyMonth[startMonth] ?? ""}`;
+      }
+      const quarterName = quarterNamesByKeyMonth[startMonth];
+      if (quarterName !== undefined) {
+        return `${key} ${quarterName}`;
+      }
+    }
+  }
+  return formatSpanWindowLabel(window.firstLocalDate, window.lastLocalDate);
+}
+
+export function spanWindowLabelFor(
+  firstLocalDate: string,
+  lastLocalDate: string,
+): string | null {
+  const previousDay = addLocalDays(firstLocalDate, -1);
+  const isMonthlySpan =
+    !isCalendarWindowStart(firstLocalDate, "monthly") &&
+    lastLocalDate === lastLocalDayOfWindowAfter(previousDay, "monthly");
+  const isQuarterlySpan =
+    !isCalendarWindowStart(firstLocalDate, "quarterly") &&
+    lastLocalDate === lastLocalDayOfWindowAfter(previousDay, "quarterly");
+  if (!isMonthlySpan && !isQuarterlySpan) return null;
+  return formatSpanWindowLabel(firstLocalDate, lastLocalDate);
 }
