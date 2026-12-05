@@ -96,20 +96,23 @@ function parseInstantMilliseconds(instant: Date | number | string): number {
   return epochMilliseconds;
 }
 
+function partsMapFor(
+  formatter: Intl.DateTimeFormat,
+  epochMilliseconds: number,
+): ReadonlyMap<string, string> {
+  const map = new Map<string, string>();
+  for (const part of formatter.formatToParts(new Date(epochMilliseconds))) {
+    map.set(part.type, part.value);
+  }
+  return map;
+}
+
 function formatLocalDayFromFormatter(
   formatter: Intl.DateTimeFormat,
   epochMilliseconds: number,
 ): string {
-  const parts = formatter.formatToParts(new Date(epochMilliseconds));
-  let year = "";
-  let month = "";
-  let day = "";
-  for (const part of parts) {
-    if (part.type === "year") year = part.value;
-    else if (part.type === "month") month = part.value;
-    else if (part.type === "day") day = part.value;
-  }
-  return `${year}-${month}-${day}`;
+  const parts = partsMapFor(formatter, epochMilliseconds);
+  return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}`;
 }
 
 export function localDayOf(
@@ -130,32 +133,15 @@ export function formatInstantInTimeZone(
 ): string {
   assertValidTimeZone(timeZone);
   const epochMilliseconds = parseInstantMilliseconds(instant);
-  const parts = instantFormatterFor(timeZone).formatToParts(
-    new Date(epochMilliseconds),
-  );
-  let year = "";
-  let month = "";
-  let day = "";
-  let hour = "";
-  let minute = "";
-  let second = "";
-  let offsetName = "";
-  for (const part of parts) {
-    if (part.type === "year") year = part.value;
-    else if (part.type === "month") month = part.value;
-    else if (part.type === "day") day = part.value;
-    else if (part.type === "hour") hour = part.value;
-    else if (part.type === "minute") minute = part.value;
-    else if (part.type === "second") second = part.value;
-    else if (part.type === "timeZoneName") offsetName = part.value;
-  }
+  const parts = partsMapFor(instantFormatterFor(timeZone), epochMilliseconds);
+  const offsetName = parts.get("timeZoneName") ?? "";
   const suffix =
     timeZone === "UTC"
       ? "Z"
       : offsetName === "GMT" || offsetName === "UTC"
         ? "+00:00"
         : offsetName.replace(/^(?:GMT|UTC)/, "");
-  return `${year}-${month}-${day}T${hour}:${minute}:${second}${suffix}`;
+  return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}T${parts.get("hour") ?? ""}:${parts.get("minute") ?? ""}:${parts.get("second") ?? ""}${suffix}`;
 }
 
 export function firstInstantOfLocalDay(

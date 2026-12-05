@@ -177,7 +177,7 @@ export function blockPutArgv(
   return argv;
 }
 
-export async function checkRecordedBlocksWithWiki(
+export async function writeRecordedBlocks(
   blocks: readonly RecordedBlockSpec[],
 ) {
   const wiki = recordedRelationshipWiki({ relationship: "" });
@@ -196,6 +196,13 @@ export async function checkRecordedBlocksWithWiki(
     }
     expect(put.exitCode, put.envelope.message).toBe(0);
   }
+  return { wiki, stateHome, writer };
+}
+
+export async function checkRecordedBlocksWithWiki(
+  blocks: readonly RecordedBlockSpec[],
+) {
+  const { wiki, writer } = await writeRecordedBlocks(blocks);
 
   const check = await writer.inProcess(["family", "check", "--wiki", wiki]);
   expect(check.kind).toBe("envelope");

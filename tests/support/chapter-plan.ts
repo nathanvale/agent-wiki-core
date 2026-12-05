@@ -1,12 +1,10 @@
 import { expect } from "bun:test";
 import { fixtureWiki } from "../fixtures/consumer.ts";
-import { newStateHome } from "./ingestion-wiki.ts";
 import {
   approvedChapterPlainWith,
-  blockPutArgv,
   chapterFields,
   draftChapterPlainWith,
-  recordedRelationshipWiki,
+  writeRecordedBlocks,
   type RecordedBlockSpec,
 } from "./relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
@@ -52,21 +50,7 @@ export async function planInProcess(options: PlanOptions) {
 export async function setupRecordedChapters(
   blocks: readonly RecordedBlockSpec[],
 ) {
-  const wiki = recordedRelationshipWiki({ relationship: "" });
-  const stateHome = newStateHome();
-  const writer = fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    relationship: defaultCombinedRelationshipSettings,
-  });
-  for (const block of blocks) {
-    const put = await writer.inProcess(blockPutArgv(wiki, block));
-    expect(put.kind).toBe("envelope");
-    if (put.kind !== "envelope") {
-      throw new Error("Expected envelope from fixture-block put.");
-    }
-    expect(put.exitCode, put.envelope.message).toBe(0);
-  }
+  const { wiki, stateHome } = await writeRecordedBlocks(blocks);
   return { wiki, stateHome };
 }
 
