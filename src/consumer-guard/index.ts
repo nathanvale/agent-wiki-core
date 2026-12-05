@@ -1,5 +1,6 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
+import { readRootedTextOptional } from "../shared/wiki-read.ts";
 
 const corePackage = "agent-wiki-core";
 const kernelPackage = "agent-cli-kernel";
@@ -44,10 +45,7 @@ function readRegularFile(
   wikiRoot: string,
   relativePath: string,
 ): string | undefined {
-  const fullPath = join(wikiRoot, relativePath);
-  const stat = lstatSync(fullPath, { throwIfNoEntry: false });
-  if (stat?.isFile() !== true) return undefined;
-  return readFileSync(fullPath, "utf8");
+  return readRootedTextOptional(wikiRoot, relativePath) ?? undefined;
 }
 
 function parseJsonc(text: string): unknown {

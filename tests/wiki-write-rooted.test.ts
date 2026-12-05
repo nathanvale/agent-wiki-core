@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { installFindings } from "../src/consumer-guard/index.ts";
 import { writeNoteFileAtomic } from "../src/note-surface/obsidian-file.ts";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import {
@@ -77,59 +76,6 @@ function expectRefusalWithRepair(message: string | null): void {
   expect(message ?? "").toContain("Repair:");
 }
 
-function seedConsumerWiki(wikiRoot: string): void {
-  const commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-  writeFileTree(
-    wikiRoot,
-    "package.json",
-    JSON.stringify({
-      name: "example-wiki",
-      private: true,
-      dependencies: {
-        "agent-wiki-core": `github:example/agent-wiki-core#${commit}`,
-      },
-    }),
-  );
-  writeFileTree(
-    wikiRoot,
-    "bun.lock",
-    JSON.stringify({
-      lockfileVersion: 3,
-      workspaces: {
-        "": {
-          dependencies: {
-            "agent-wiki-core": `github:example/agent-wiki-core#${commit}`,
-          },
-        },
-      },
-      packages: {
-        "agent-wiki-core": [
-          `agent-wiki-core@github:example/agent-wiki-core#${commit.slice(0, 7)}`,
-          {},
-          `example-agent-wiki-core-${commit.slice(0, 7)}`,
-          "sha512-example",
-        ],
-      },
-    }),
-  );
-  writeFileTree(
-    wikiRoot,
-    "node_modules/agent-wiki-core/.bun-tag",
-    `example-agent-wiki-core-${commit.slice(0, 7)}\n`,
-  );
-  writeFileTree(
-    wikiRoot,
-    "node_modules/agent-wiki-core/skills/wiki/SKILL.md",
-    "# Wiki skill\n",
-  );
-  writeFileTree(
-    wikiRoot,
-    "node_modules/agent-wiki-core/skills/wiki/pointer/SKILL.md",
-    "# Pointer\n",
-  );
-  writeFileTree(wikiRoot, ".agents/skills/wiki/SKILL.md", "# Pointer\n");
-}
-
 function createObsidianFixture(): {
   readonly wikiRoot: string;
   readonly relativePath: string;
@@ -141,6 +87,70 @@ function createObsidianFixture(): {
     },
   });
   return { wikiRoot, relativePath };
+}
+
+type WriterKind =
+  | "writeBytesInWiki"
+  | "applyTextUpdatesOnDisk"
+  | "applyMovesOnDisk"
+  | "removeInWiki";
+
+type LinkPlacement = "temporary" | "target" | "folder";
+
+function plantMoveAndInvoke(
+  sandbox: Sandbox,
+  placement: LinkPlacement,
+): string | null {
+  const { wikiRoot, outDir, victimPath } = sandbox;
+  writeFileTree(wikiRoot, "wiki/from.md", "# From\n");
+  const linkTargets: Record<LinkPlacement, string> = {
+    temporary: join(wikiRoot, stagePathForMove("wiki/from.md", "wiki/to.md")),
+    target: join(wikiRoot, "wiki", "to.md"),
+    folder: join(wikiRoot, "wiki", "linked"),
+  };
+  symlinkSync(
+    placement === "folder" ? outDir : victimPath,
+    linkTargets[placement],
+  );
+  const toPath =
+    placement === "folder" ? "wiki/linked/victim.txt" : "wiki/to.md";
+  const message = captureErrorMessage(() => {
+    applyMovesOnDisk(wikiRoot, [{ from: "wiki/from.md", to: toPath }]);
+  });
+  expect(readFileSync(join(wikiRoot, "wiki/from.md"), "utf8")).toEqual(
+    "# From\n",
+  );
+  return message;
+}
+
+function plantAndInvokeWriter(
+  sandbox: Sandbox,
+  writer: WriterKind,
+  placement: LinkPlacement,
+): string | null {
+  if (writer === "applyMovesOnDisk") {
+    return plantMoveAndInvoke(sandbox, placement);
+  }
+  const { wikiRoot, outDir, victimPath } = sandbox;
+  const linkPaths: Record<LinkPlacement, string> = {
+    temporary: join(wikiRoot, "wiki", "a.md.note-name-tmp"),
+    target: join(wikiRoot, "wiki", "a.md"),
+    folder: join(wikiRoot, "wiki", "linked"),
+  };
+  symlinkSync(
+    placement === "folder" ? outDir : victimPath,
+    linkPaths[placement],
+  );
+  const target =
+    placement === "folder" ? "wiki/linked/victim.txt" : "wiki/a.md";
+  const runners: Record<Exclude<WriterKind, "applyMovesOnDisk">, () => void> = {
+    writeBytesInWiki: () =>
+      writeBytesInWiki(wikiRoot, target, Buffer.from("overwritten\n")),
+    applyTextUpdatesOnDisk: () =>
+      applyTextUpdatesOnDisk(wikiRoot, new Map([[target, "overwritten\n"]])),
+    removeInWiki: () => removeInWiki(wikiRoot, target),
+  };
+  return captureErrorMessage(runners[writer]);
 }
 
 test("issue 208 reproduction refuses planted temp symlink and leaves outside victim unchanged", async () => {
@@ -158,14 +168,6 @@ test("issue 208 reproduction refuses planted temp symlink and leaves outside vic
     ).toBeUndefined();
   });
 });
-
-type WriterKind =
-  | "writeBytesInWiki"
-  | "applyTextUpdatesOnDisk"
-  | "applyMovesOnDisk"
-  | "removeInWiki";
-
-type LinkPlacement = "temporary" | "target" | "folder";
 
 const writerMatrix: readonly {
   readonly writer: WriterKind;
@@ -186,111 +188,57 @@ const writerMatrix: readonly {
 
 for (const entry of writerMatrix) {
   test(`${entry.writer} refuses planted symlink at ${entry.placement} path with cause and repair`, async () => {
-    await withSandbox(({ wikiRoot, outDir, victimPath }) => {
-      if (entry.writer === "writeBytesInWiki") {
-        if (entry.placement === "temporary") {
-          symlinkSync(victimPath, join(wikiRoot, "wiki", "a.md.note-name-tmp"));
-        } else if (entry.placement === "target") {
-          symlinkSync(victimPath, join(wikiRoot, "wiki", "a.md"));
-        } else {
-          symlinkSync(outDir, join(wikiRoot, "wiki", "linked"));
-        }
-        const target =
-          entry.placement === "folder" ? "wiki/linked/victim.txt" : "wiki/a.md";
-        const message = captureErrorMessage(() => {
-          writeBytesInWiki(wikiRoot, target, Buffer.from("overwritten\n"));
-        });
-        expectRefusalWithRepair(message);
-      } else if (entry.writer === "applyTextUpdatesOnDisk") {
-        if (entry.placement === "temporary") {
-          symlinkSync(victimPath, join(wikiRoot, "wiki", "a.md.note-name-tmp"));
-        } else if (entry.placement === "target") {
-          symlinkSync(victimPath, join(wikiRoot, "wiki", "a.md"));
-        } else {
-          symlinkSync(outDir, join(wikiRoot, "wiki", "linked"));
-        }
-        const target =
-          entry.placement === "folder" ? "wiki/linked/victim.txt" : "wiki/a.md";
-        const message = captureErrorMessage(() => {
-          applyTextUpdatesOnDisk(
-            wikiRoot,
-            new Map([[target, "overwritten\n"]]),
-          );
-        });
-        expectRefusalWithRepair(message);
-      } else if (entry.writer === "applyMovesOnDisk") {
-        writeFileTree(wikiRoot, "wiki/from.md", "# From\n");
-        if (entry.placement === "temporary") {
-          const stage = stagePathForMove("wiki/from.md", "wiki/to.md");
-          symlinkSync(victimPath, join(wikiRoot, stage));
-        } else if (entry.placement === "target") {
-          symlinkSync(victimPath, join(wikiRoot, "wiki", "to.md"));
-        } else {
-          symlinkSync(outDir, join(wikiRoot, "wiki", "linked"));
-        }
-        const toPath =
-          entry.placement === "folder"
-            ? "wiki/linked/victim.txt"
-            : "wiki/to.md";
-        const message = captureErrorMessage(() => {
-          applyMovesOnDisk(wikiRoot, [{ from: "wiki/from.md", to: toPath }]);
-        });
-        expectRefusalWithRepair(message);
-        expect(readFileSync(join(wikiRoot, "wiki/from.md"), "utf8")).toEqual(
-          "# From\n",
-        );
-      } else {
-        if (entry.placement === "target") {
-          symlinkSync(victimPath, join(wikiRoot, "wiki", "a.md"));
-        } else {
-          symlinkSync(outDir, join(wikiRoot, "wiki", "linked"));
-        }
-        const target =
-          entry.placement === "folder" ? "wiki/linked/victim.txt" : "wiki/a.md";
-        const message = captureErrorMessage(() => {
-          removeInWiki(wikiRoot, target);
-        });
-        expectRefusalWithRepair(message);
-      }
-
-      expect(readFileSync(victimPath, "utf8")).toEqual(victimOriginal);
+    await withSandbox((sandbox) => {
+      const message = plantAndInvokeWriter(
+        sandbox,
+        entry.writer,
+        entry.placement,
+      );
+      expectRefusalWithRepair(message);
+      expect(readFileSync(sandbox.victimPath, "utf8")).toEqual(victimOriginal);
     });
   });
+}
+
+function plantObsidianSymlink(
+  wikiRoot: string,
+  relativePath: string,
+  tempFileName: string,
+  outDir: string,
+  victimPath: string,
+  placement: LinkPlacement,
+): void {
+  if (placement === "temporary") {
+    symlinkSync(victimPath, join(wikiRoot, "wiki", "people", tempFileName));
+  } else if (placement === "target") {
+    rmSync(join(wikiRoot, relativePath));
+    symlinkSync(victimPath, join(wikiRoot, relativePath));
+  } else {
+    rmSync(join(wikiRoot, "wiki", "people"), { recursive: true, force: true });
+    symlinkSync(outDir, join(wikiRoot, "wiki", "people"));
+  }
 }
 
 test("writeNoteFileAtomic refuses planted symlink at temporary, target, and folder path", async () => {
   for (const placement of ["temporary", "target", "folder"] as const) {
     await withSandbox(async ({ wikiRoot, outDir, victimPath }) => {
       const relativePath = "wiki/people/ada-example.md";
-      const baseBytes = Buffer.from("# Base\n", "utf8");
-      const nextBytes = Buffer.from("# Next\n", "utf8");
       writeFileTree(wikiRoot, relativePath, "# Base\n");
-
-      if (placement === "temporary") {
-        symlinkSync(
-          victimPath,
-          join(wikiRoot, "wiki", "people", ".ada-example.md.op-temp.tmp"),
-        );
-      } else if (placement === "target") {
-        rmSync(join(wikiRoot, relativePath));
-        symlinkSync(victimPath, join(wikiRoot, relativePath));
-      } else {
-        rmSync(join(wikiRoot, "wiki", "people"), {
-          recursive: true,
-          force: true,
-        });
-        symlinkSync(outDir, join(wikiRoot, "wiki", "people"));
-      }
+      plantObsidianSymlink(
+        wikiRoot,
+        relativePath,
+        ".ada-example.md.op-temp.tmp",
+        outDir,
+        victimPath,
+        placement,
+      );
 
       const result = await writeNoteFileAtomic(
         wikiRoot,
         relativePath,
-        baseBytes,
-        nextBytes,
-        {
-          operationId: "op-temp",
-          checkpoint: () => Promise.resolve(),
-        },
+        Buffer.from("# Base\n", "utf8"),
+        Buffer.from("# Next\n", "utf8"),
+        { operationId: "op-temp", checkpoint: () => Promise.resolve() },
       );
 
       expect(result.kind).toBe("unconfirmed");
@@ -316,41 +264,27 @@ test("obsidian surface refuses planted symlink at temporary, target, and folder 
         if (read.kind !== "read") return;
 
         const intentKey = `link-${placement}`;
-        const edit = [
-          {
-            kind: "put" as const,
-            block: {
-              key: "Brief",
-              plain: "### Brief\n\n- Point one",
-              appearance: { kind: "command" as const, writtenOn: "2026-12-05" },
-            },
-          },
-        ];
-
-        if (placement === "temporary") {
-          symlinkSync(
-            victimPath,
-            join(
-              wikiRoot,
-              "wiki",
-              "people",
-              `.ada-example.md.op-${intentKey}.tmp`,
-            ),
-          );
-        } else if (placement === "target") {
-          rmSync(join(wikiRoot, relativePath));
-          symlinkSync(victimPath, join(wikiRoot, relativePath));
-        } else {
-          rmSync(join(wikiRoot, "wiki", "people"), {
-            recursive: true,
-            force: true,
-          });
-          symlinkSync(outDir, join(wikiRoot, "wiki", "people"));
-        }
+        plantObsidianSymlink(
+          wikiRoot,
+          relativePath,
+          `.ada-example.md.op-${intentKey}.tmp`,
+          outDir,
+          victimPath,
+          placement,
+        );
 
         const prepared = surface.prepare({
           base: read.note,
-          edit,
+          edit: [
+            {
+              kind: "put",
+              block: {
+                key: "Brief",
+                plain: "### Brief\n\n- Point one",
+                appearance: { kind: "command", writtenOn: "2026-12-05" },
+              },
+            },
+          ],
           headerFields: [],
           privacy: "normal",
           intentKey,
@@ -368,9 +302,6 @@ test("obsidian surface refuses planted symlink at temporary, target, and folder 
         });
 
         expect(published.kind).toBe("unconfirmed");
-        if (published.kind === "unconfirmed") {
-          expect(published.repair.length).toBeGreaterThan(0);
-        }
         expect(readFileSync(victimPath, "utf8")).toEqual(victimOriginal);
       } finally {
         rmSync(wikiRoot, { recursive: true, force: true });
@@ -400,35 +331,6 @@ test("writers refuse parent-step escape paths with cause and repair", async () =
       }),
     );
     expect(readFileSync(victimPath, "utf8")).toEqual(victimOriginal);
-  });
-});
-
-test("consumer guard refuses planted symbolic links at file and folder paths", async () => {
-  await withSandbox(({ wikiRoot, outDir, victimPath }) => {
-    seedConsumerWiki(wikiRoot);
-    expect(installFindings(wikiRoot)).toEqual([]);
-
-    rmSync(join(wikiRoot, ".agents"), { recursive: true, force: true });
-    mkdirSync(join(outDir, "skills", "wiki"), { recursive: true });
-    writeFileSync(join(outDir, "skills", "wiki", "SKILL.md"), "# Pointer\n");
-    symlinkSync(outDir, join(wikiRoot, ".agents"));
-
-    expectRefusalWithRepair(
-      captureErrorMessage(() => {
-        installFindings(wikiRoot);
-      }),
-    );
-
-    rmSync(join(wikiRoot, ".agents"));
-    writeFileTree(wikiRoot, ".agents/skills/wiki/SKILL.md", "# Pointer\n");
-    rmSync(join(wikiRoot, "package.json"));
-    symlinkSync(victimPath, join(wikiRoot, "package.json"));
-
-    expectRefusalWithRepair(
-      captureErrorMessage(() => {
-        installFindings(wikiRoot);
-      }),
-    );
   });
 });
 

@@ -1,0 +1,333 @@
+import {
+  closeSync,
+  constants,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
+  unlinkSync,
+} from "node:fs";
+import type { Stats } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
+import { errorCode } from "./rumdl-config.ts";
+
+export type WikiWriteSeam = {
+  readonly fsyncFile?: (fd: number, path: string) => void;
+  readonly rename?: (fromPath: string, toPath: string) => void;
+  readonly fsyncFolder?: (folderPath: string) => void;
+};
+
+type WikiWriteRefusalReason =
+  | RootedRefusal["reason"]
+  | "missing-root"
+  | "missing-file"
+  | "read-back-mismatch";
+
+export class WikiWriteRefusal extends Error {
+  readonly path: string;
+  readonly reason: WikiWriteRefusalReason;
+
+  constructor(path: string, reason: WikiWriteRefusalReason, message: string) {
+    super(message);
+    this.name = "WikiWriteRefusal";
+    this.path = path;
+    this.reason = reason;
+  }
+}
+
+export function readEntryInfoOptional(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+export function resolveRealRoot(wikiRoot: string): string {
+  let realRoot: string;
+  try {
+    realRoot = realpathSync.native(wikiRoot);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") {
+      throw new WikiWriteRefusal(
+        wikiRoot,
+        "missing-root",
+        `${wikiRoot} does not exist. Repair: pass an existing wiki root folder.`,
+      );
+    }
+    throw error;
+  }
+  const info = readEntryInfoOptional(realRoot);
+  if (info === undefined || !info.isDirectory()) {
+    throw new WikiWriteRefusal(
+      wikiRoot,
+      "not-regular",
+      `${wikiRoot} is not a folder. Repair: pass an existing folder as the wiki root.`,
+    );
+  }
+  return realRoot;
+}
+
+export function pathStepsInsideRoot(
+  realRoot: string,
+  relativePath: string,
+): readonly string[] {
+  const normalized = relativePath.replaceAll("\\", "/");
+  if (normalized.split("/").includes("..")) {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "parent-step",
+      `${relativePath} contains a ".." segment. Repair: pass a path inside ${realRoot} without "..".`,
+    );
+  }
+  const resolved = isAbsolute(relativePath)
+    ? resolve(relativePath)
+    : resolve(realRoot, relativePath);
+  const rel = relative(realRoot, resolved);
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "outside-root",
+      `${relativePath} is outside root ${realRoot}. Repair: pass a path inside ${realRoot}.`,
+    );
+  }
+  if (rel === "") {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "not-regular",
+      `${relativePath} is the root folder, not a file. Repair: pass a file path inside ${realRoot}.`,
+    );
+  }
+  return rel.split(sep);
+}
+
+export function fsyncFolderOnDisk(
+  folderPath: string,
+  fileSeam?: WikiWriteSeam,
+): void {
+  if (fileSeam?.fsyncFolder !== undefined) {
+    fileSeam.fsyncFolder(folderPath);
+    return;
+  }
+  const fd = openSync(
+    folderPath,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+  );
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function ensureMissingAncestor(
+  parent: string,
+  current: string,
+  realRoot: string,
+  originalPath: string,
+  mode: "require" | "allow-missing" | "create",
+  fileSeam?: WikiWriteSeam,
+): void {
+  if (mode === "allow-missing") return;
+  if (mode === "require") {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "not-regular",
+      `${originalPath} parent folder ${current} is missing. Repair: create the folder inside ${realRoot} and retry.`,
+    );
+  }
+  mkdirSync(current);
+  const created = readEntryInfoOptional(current);
+  if (
+    created === undefined ||
+    created.isSymbolicLink() ||
+    !created.isDirectory()
+  ) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "linked-folder",
+      `${originalPath} parent folder ${current} is not a real folder. Repair: replace it with a real folder inside ${realRoot}.`,
+    );
+  }
+  fsyncFolderOnDisk(parent, fileSeam);
+}
+
+export function walkParentFolders(
+  realRoot: string,
+  parentSegments: readonly string[],
+  originalPath: string,
+  mode: "require" | "allow-missing" | "create",
+  fileSeam?: WikiWriteSeam,
+): string {
+  let current = realRoot;
+  for (const segment of parentSegments) {
+    const parent = current;
+    current = join(current, segment);
+    const entry = readEntryInfoOptional(current);
+    if (entry === undefined) {
+      ensureMissingAncestor(
+        parent,
+        current,
+        realRoot,
+        originalPath,
+        mode,
+        fileSeam,
+      );
+      continue;
+    }
+    if (entry.isSymbolicLink()) {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "linked-folder",
+        `${originalPath} crosses linked folder ${current}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+      );
+    }
+    if (!entry.isDirectory()) {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "not-regular",
+        `${originalPath} has non-folder ancestor ${current}. Repair: pass a file path whose parent levels are folders.`,
+      );
+    }
+  }
+  return current;
+}
+
+export function assertPlainFileEntry(
+  fullPath: string,
+  realRoot: string,
+  originalPath: string,
+): Stats | undefined {
+  const entry = readEntryInfoOptional(fullPath);
+  if (entry === undefined) return undefined;
+  if (entry.isSymbolicLink()) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "symbolic-link",
+      `${originalPath} is a symbolic link. Repair: replace or remove the link inside ${realRoot}.`,
+    );
+  }
+  if (!entry.isFile()) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "not-regular",
+      `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
+    );
+  }
+  if (entry.nlink !== 1) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "hard-link",
+      `${originalPath} is a hard link (link count ${String(entry.nlink)}). Repair: replace it with a copy, or remove the other link.`,
+    );
+  }
+  return entry;
+}
+
+export function hasRootedEntry(
+  wikiRoot: string,
+  relativePath: string,
+): boolean | null {
+  try {
+    const realRoot = resolveRealRoot(wikiRoot);
+    const segments = pathStepsInsideRoot(realRoot, relativePath);
+    walkParentFolders(
+      realRoot,
+      segments.slice(0, -1),
+      relativePath,
+      "allow-missing",
+    );
+    const entry = readEntryInfoOptional(join(realRoot, ...segments));
+    return entry !== undefined;
+  } catch {
+    return null;
+  }
+}
+
+function verifyTreeForRemoval(
+  realRoot: string,
+  folderPath: string,
+  originalPath: string,
+): void {
+  for (const name of readdirSync(folderPath)) {
+    const childPath = join(folderPath, name);
+    const entry = readEntryInfoOptional(childPath);
+    if (entry === undefined) continue;
+    if (entry.isSymbolicLink()) {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "symbolic-link",
+        `${childPath} is a symbolic link. Repair: remove the symbolic link inside ${realRoot} directly and retry.`,
+      );
+    }
+    if (entry.isDirectory()) {
+      verifyTreeForRemoval(realRoot, childPath, originalPath);
+    } else if (!entry.isFile()) {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "not-regular",
+        `${childPath} is not a regular file. Repair: remove it and retry.`,
+      );
+    }
+  }
+}
+
+function removeVerifiedTree(folderPath: string): void {
+  for (const name of readdirSync(folderPath)) {
+    const childPath = join(folderPath, name);
+    const entry = readEntryInfoOptional(childPath);
+    if (entry === undefined) continue;
+    if (entry.isDirectory()) {
+      removeVerifiedTree(childPath);
+    } else {
+      unlinkSync(childPath);
+    }
+  }
+  rmdirSync(folderPath);
+}
+
+export function removeRootedPath(
+  wikiRoot: string,
+  relativePath: string,
+  fileSeam?: WikiWriteSeam,
+): void {
+  const realRoot = resolveRealRoot(wikiRoot);
+  const segments = pathStepsInsideRoot(realRoot, relativePath);
+  const parentPath = walkParentFolders(
+    realRoot,
+    segments.slice(0, -1),
+    relativePath,
+    "allow-missing",
+  );
+  const targetPath = join(realRoot, ...segments);
+  const entry = readEntryInfoOptional(targetPath);
+  if (entry === undefined) return;
+  if (entry.isSymbolicLink()) {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "symbolic-link",
+      `${relativePath} is a symbolic link. Repair: remove the symbolic link directly instead of through removeInWiki.`,
+    );
+  }
+  if (entry.isFile()) {
+    unlinkSync(targetPath);
+    fsyncFolderOnDisk(parentPath, fileSeam);
+    return;
+  }
+  if (entry.isDirectory()) {
+    verifyTreeForRemoval(realRoot, targetPath, relativePath);
+    removeVerifiedTree(targetPath);
+    fsyncFolderOnDisk(parentPath, fileSeam);
+    return;
+  }
+  throw new WikiWriteRefusal(
+    relativePath,
+    "not-regular",
+    `${relativePath} is not a regular file or folder. Repair: remove it manually and retry.`,
+  );
+}

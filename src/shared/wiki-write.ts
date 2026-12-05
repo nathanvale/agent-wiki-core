@@ -1,5 +1,467 @@
-export type WikiWriteSeam = {
-  readonly fsyncFile?: (fd: number, path: string) => void;
-  readonly rename?: (fromPath: string, toPath: string) => void;
-  readonly fsyncFolder?: (folderPath: string) => void;
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  fstatSync,
+  fsyncSync,
+  openSync,
+  renameSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
+import type { Stats } from "node:fs";
+import { dirname, join } from "node:path";
+import { readRootedFile } from "agent-cli-kernel/rooted-file";
+import { stagePathForMove } from "./note-hashes.ts";
+import type { MoveSnapshot } from "./note-hashes.ts";
+import { errorCode } from "./rumdl-config.ts";
+import { readRootedBytesOptional } from "./wiki-read.ts";
+import {
+  WikiWriteRefusal,
+  assertPlainFileEntry,
+  fsyncFolderOnDisk,
+  hasRootedEntry,
+  readEntryInfoOptional,
+  removeRootedPath,
+  resolveRealRoot,
+  pathStepsInsideRoot,
+  walkParentFolders,
+} from "./wiki-write-paths.ts";
+import type { WikiWriteSeam } from "./wiki-write-paths.ts";
+
+export { WikiWriteRefusal, hasRootedEntry, removeRootedPath };
+export type { WikiWriteSeam };
+
+function writeAllBytes(
+  fd: number,
+  bytes: Uint8Array,
+  originalPath: string,
+): void {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = writeSync(fd, bytes, offset, bytes.byteLength - offset);
+    if (written === 0) {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "read-back-mismatch",
+        `Short write to temporary file for ${originalPath}. Repair: check disk space and retry.`,
+      );
+    }
+    offset += written;
+  }
+}
+
+function createAndFsyncTemporaryFile(
+  tempPath: string,
+  realRoot: string,
+  tempRelativePath: string,
+  bytes: Uint8Array,
+  mode: number | undefined,
+  fileSeam?: WikiWriteSeam,
+): Stats {
+  const existing = assertPlainFileEntry(tempPath, realRoot, tempRelativePath);
+  if (existing !== undefined) {
+    unlinkSync(tempPath);
+  }
+  const openFlags =
+    constants.O_CREAT |
+    constants.O_EXCL |
+    constants.O_WRONLY |
+    constants.O_NOFOLLOW;
+  let fd: number;
+  try {
+    fd =
+      mode === undefined
+        ? openSync(tempPath, openFlags)
+        : openSync(tempPath, openFlags, mode);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ELOOP" || code === "EMLINK") {
+      throw new WikiWriteRefusal(
+        tempRelativePath,
+        "symbolic-link",
+        `${tempRelativePath} is a symbolic link. Repair: replace or remove the link inside ${realRoot}.`,
+      );
+    }
+    throw error;
+  }
+  try {
+    const stats = fstatSync(fd);
+    if (!stats.isFile() || stats.nlink !== 1) {
+      throw new WikiWriteRefusal(
+        tempRelativePath,
+        "not-regular",
+        `${tempRelativePath} is not a regular unlinked file. Repair: remove it and retry.`,
+      );
+    }
+    writeAllBytes(fd, bytes, tempRelativePath);
+    if (fileSeam?.fsyncFile !== undefined) {
+      fileSeam.fsyncFile(fd, tempPath);
+    } else {
+      fsyncSync(fd);
+    }
+    return stats;
+  } catch (error) {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+      void 0;
+    }
+    throw error;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function verifyRootedReadBack(
+  realRoot: string,
+  relativePath: string,
+  expectedBytes: Uint8Array,
+): void {
+  const readBack = readRootedFile(
+    realRoot,
+    relativePath,
+    expectedBytes.byteLength,
+  );
+  if (readBack.kind === "refused") {
+    throw new WikiWriteRefusal(
+      readBack.path,
+      readBack.reason,
+      readBack.message,
+    );
+  }
+  if (
+    readBack.kind !== "read" ||
+    !Buffer.from(readBack.bytes).equals(Buffer.from(expectedBytes))
+  ) {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "read-back-mismatch",
+      `Read-back mismatch for ${relativePath}. Repair: check disk health and retry.`,
+    );
+  }
+}
+
+function assertTempUnchanged(
+  tempPath: string,
+  realRoot: string,
+  tempRelativePath: string,
+  tempStats: Stats,
+): void {
+  const rechecked = assertPlainFileEntry(tempPath, realRoot, tempRelativePath);
+  if (
+    rechecked === undefined ||
+    rechecked.dev !== tempStats.dev ||
+    rechecked.ino !== tempStats.ino
+  ) {
+    throw new WikiWriteRefusal(
+      tempRelativePath,
+      "outside-root",
+      `${tempRelativePath} changed before rename. Repair: retry once nothing is replacing the path.`,
+    );
+  }
+}
+
+export function checkRootedWritePath(
+  wikiRoot: string,
+  relativePath: string,
+  tempRelativePath: string,
+): void {
+  const realRoot = resolveRealRoot(wikiRoot);
+  const targetSegments = pathStepsInsideRoot(realRoot, relativePath);
+  const tempSegments = pathStepsInsideRoot(realRoot, tempRelativePath);
+  walkParentFolders(
+    realRoot,
+    targetSegments.slice(0, -1),
+    relativePath,
+    "allow-missing",
+  );
+  walkParentFolders(
+    realRoot,
+    tempSegments.slice(0, -1),
+    tempRelativePath,
+    "allow-missing",
+  );
+  assertPlainFileEntry(
+    join(realRoot, ...targetSegments),
+    realRoot,
+    relativePath,
+  );
+  assertPlainFileEntry(
+    join(realRoot, ...tempSegments),
+    realRoot,
+    tempRelativePath,
+  );
+}
+
+type WriteRootedBytesOptions = {
+  readonly tempRelativePath: string;
+  readonly createParents?: boolean;
+  readonly verifyReadBack?: boolean;
+  readonly fileSeam?: WikiWriteSeam;
 };
+
+export function writeRootedBytes(
+  wikiRoot: string,
+  relativePath: string,
+  bytes: Uint8Array,
+  options: WriteRootedBytesOptions,
+): void {
+  const realRoot = resolveRealRoot(wikiRoot);
+  const targetSegments = pathStepsInsideRoot(realRoot, relativePath);
+  const tempSegments = pathStepsInsideRoot(realRoot, options.tempRelativePath);
+  const parentSegments = targetSegments.slice(0, -1);
+  const ancestorMode = options.createParents === true ? "create" : "require";
+  const parentPath = walkParentFolders(
+    realRoot,
+    parentSegments,
+    relativePath,
+    ancestorMode,
+    options.fileSeam,
+  );
+  walkParentFolders(
+    realRoot,
+    tempSegments.slice(0, -1),
+    options.tempRelativePath,
+    ancestorMode,
+    options.fileSeam,
+  );
+  const targetPath = join(realRoot, ...targetSegments);
+  const tempPath = join(realRoot, ...tempSegments);
+  assertPlainFileEntry(targetPath, realRoot, relativePath);
+  const tempStats = createAndFsyncTemporaryFile(
+    tempPath,
+    realRoot,
+    options.tempRelativePath,
+    bytes,
+    undefined,
+    options.fileSeam,
+  );
+  try {
+    if (options.verifyReadBack === true) {
+      verifyRootedReadBack(realRoot, options.tempRelativePath, bytes);
+    }
+    walkParentFolders(realRoot, parentSegments, relativePath, "require");
+    assertTempUnchanged(
+      tempPath,
+      realRoot,
+      options.tempRelativePath,
+      tempStats,
+    );
+    assertPlainFileEntry(targetPath, realRoot, relativePath);
+    (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
+  } catch (error) {
+    try {
+      unlinkSync(tempPath);
+    } catch {
+      void 0;
+    }
+    throw error;
+  }
+  fsyncFolderOnDisk(parentPath, options.fileSeam);
+  if (options.verifyReadBack === true) {
+    verifyRootedReadBack(realRoot, relativePath, bytes);
+  }
+}
+
+export type StagedWriteDecision =
+  | { readonly kind: "proceed"; readonly preserveMode?: number }
+  | { readonly kind: "abort"; readonly repair: string };
+
+type WriteRootedBytesStagedOptions = {
+  readonly tempRelativePath: string;
+  readonly mode: number;
+  readonly beforeRename: () => Promise<StagedWriteDecision>;
+  readonly fileSeam?: WikiWriteSeam;
+};
+
+type StagedWriteResult =
+  | { readonly kind: "written" }
+  | { readonly kind: "unconfirmed"; readonly repair: string };
+
+export async function writeRootedBytesStaged(
+  wikiRoot: string,
+  relativePath: string,
+  bytes: Uint8Array,
+  options: WriteRootedBytesStagedOptions,
+): Promise<StagedWriteResult> {
+  const realRoot = resolveRealRoot(wikiRoot);
+  const targetSegments = pathStepsInsideRoot(realRoot, relativePath);
+  const tempSegments = pathStepsInsideRoot(realRoot, options.tempRelativePath);
+  const parentSegments = targetSegments.slice(0, -1);
+  const parentPath = walkParentFolders(
+    realRoot,
+    parentSegments,
+    relativePath,
+    "require",
+  );
+  walkParentFolders(
+    realRoot,
+    tempSegments.slice(0, -1),
+    options.tempRelativePath,
+    "require",
+  );
+  const targetPath = join(realRoot, ...targetSegments);
+  const tempPath = join(realRoot, ...tempSegments);
+  const existingTarget = assertPlainFileEntry(
+    targetPath,
+    realRoot,
+    relativePath,
+  );
+  if (existingTarget === undefined) {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "missing-file",
+      `${relativePath} is missing on disk. Repair: restore the note file and retry.`,
+    );
+  }
+  const tempStats = createAndFsyncTemporaryFile(
+    tempPath,
+    realRoot,
+    options.tempRelativePath,
+    bytes,
+    options.mode,
+    options.fileSeam,
+  );
+  const decision = await options.beforeRename();
+  if (decision.kind === "abort") {
+    return { kind: "unconfirmed", repair: decision.repair };
+  }
+  walkParentFolders(realRoot, parentSegments, relativePath, "require");
+  assertTempUnchanged(tempPath, realRoot, options.tempRelativePath, tempStats);
+  const targetBeforeRename = assertPlainFileEntry(
+    targetPath,
+    realRoot,
+    relativePath,
+  );
+  if (targetBeforeRename === undefined) {
+    throw new WikiWriteRefusal(
+      relativePath,
+      "missing-file",
+      `${relativePath} is missing before rename. Repair: restore the note file and retry.`,
+    );
+  }
+  const finalMode = decision.preserveMode ?? targetBeforeRename.mode & 0o777;
+  chmodSync(tempPath, finalMode);
+  (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
+  fsyncFolderOnDisk(parentPath, options.fileSeam);
+  return { kind: "written" };
+}
+
+type MoveEntryPlan = {
+  readonly from: string;
+  readonly to: string;
+  readonly bytes: Buffer;
+  readonly fromPath: string;
+  readonly stagePath: string;
+  readonly toPath: string;
+  readonly toParentSegments: readonly string[];
+  readonly tempToPath: string;
+  readonly tempFromPath: string;
+};
+
+function planMoveEntry(
+  realRoot: string,
+  move: { readonly from: string; readonly to: string },
+  tempPathFor: (relativePath: string) => string,
+): MoveEntryPlan {
+  const fromSegments = pathStepsInsideRoot(realRoot, move.from);
+  const toSegments = pathStepsInsideRoot(realRoot, move.to);
+  const stage = stagePathForMove(move.from, move.to);
+  const stageSegments = pathStepsInsideRoot(realRoot, stage);
+  const tempTo = tempPathFor(move.to);
+  const tempToSegments = pathStepsInsideRoot(realRoot, tempTo);
+  const tempFrom = tempPathFor(move.from);
+  const tempFromSegments = pathStepsInsideRoot(realRoot, tempFrom);
+
+  walkParentFolders(realRoot, fromSegments.slice(0, -1), move.from, "require");
+  walkParentFolders(
+    realRoot,
+    toSegments.slice(0, -1),
+    move.to,
+    "allow-missing",
+  );
+  walkParentFolders(
+    realRoot,
+    stageSegments.slice(0, -1),
+    stage,
+    "allow-missing",
+  );
+
+  const bytes = readRootedBytesOptional(realRoot, move.from);
+  if (bytes === null) {
+    throw new WikiWriteRefusal(
+      move.from,
+      "missing-file",
+      `Missing source file ${move.from}. Repair: restore the source file and retry.`,
+    );
+  }
+  const fromPath = join(realRoot, ...fromSegments);
+  const toPath = join(realRoot, ...toSegments);
+  const stagePath = join(realRoot, ...stageSegments);
+  const tempToPath = join(realRoot, ...tempToSegments);
+  const tempFromPath = join(realRoot, ...tempFromSegments);
+
+  assertPlainFileEntry(fromPath, realRoot, move.from);
+  assertPlainFileEntry(toPath, realRoot, move.to);
+  assertPlainFileEntry(stagePath, realRoot, stage);
+  assertPlainFileEntry(tempToPath, realRoot, tempTo);
+  assertPlainFileEntry(tempFromPath, realRoot, tempFrom);
+
+  return {
+    from: move.from,
+    to: move.to,
+    bytes,
+    fromPath,
+    stagePath,
+    toPath,
+    toParentSegments: toSegments.slice(0, -1),
+    tempToPath,
+    tempFromPath,
+  };
+}
+
+export function moveRootedFiles(
+  wikiRoot: string,
+  moves: readonly { readonly from: string; readonly to: string }[],
+  tempPathFor: (relativePath: string) => string,
+  fileSeam?: WikiWriteSeam,
+): readonly MoveSnapshot[] {
+  const realRoot = resolveRealRoot(wikiRoot);
+  const plans = moves.map((move) => planMoveEntry(realRoot, move, tempPathFor));
+  const rename = fileSeam?.rename ?? renameSync;
+  const touchedFolders = new Set<string>();
+  for (const plan of plans) {
+    walkParentFolders(
+      realRoot,
+      plan.toParentSegments,
+      plan.to,
+      "create",
+      fileSeam,
+    );
+    touchedFolders.add(dirname(plan.fromPath));
+    touchedFolders.add(dirname(plan.toPath));
+  }
+  for (const plan of plans) {
+    rename(plan.fromPath, plan.stagePath);
+  }
+  for (const plan of plans) {
+    rename(plan.stagePath, plan.toPath);
+    if (readEntryInfoOptional(plan.tempToPath)?.isFile() === true) {
+      unlinkSync(plan.tempToPath);
+    }
+  }
+  const targets = new Set(plans.map((plan) => plan.to));
+  for (const plan of plans) {
+    if (
+      !targets.has(plan.from) &&
+      readEntryInfoOptional(plan.tempFromPath)?.isFile() === true
+    ) {
+      unlinkSync(plan.tempFromPath);
+    }
+  }
+  for (const folder of touchedFolders) {
+    fsyncFolderOnDisk(folder, fileSeam);
+  }
+  return plans.map(({ from, to, bytes }) => ({ from, to, bytes }));
+}
