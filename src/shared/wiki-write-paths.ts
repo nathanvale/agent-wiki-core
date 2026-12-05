@@ -270,10 +270,46 @@ export function hasRootedEntry(
   }
 }
 
+type FolderIdentity = {
+  readonly dev: number;
+  readonly ino: number;
+};
+
+function assertFolderIdentity(
+  realRoot: string,
+  folderSegments: readonly string[],
+  originalPath: string,
+  expected: FolderIdentity,
+): string {
+  const folderPath = walkParentFolders(
+    realRoot,
+    folderSegments,
+    originalPath,
+    "require",
+  );
+  const entry = readEntryInfoOptional(folderPath);
+  if (entry === undefined || entry.isSymbolicLink() || !entry.isDirectory()) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "linked-folder",
+      `${originalPath} folder ${folderPath} is not a real folder. Repair: replace it with a real folder inside ${realRoot}.`,
+    );
+  }
+  if (entry.dev !== expected.dev || entry.ino !== expected.ino) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "outside-root",
+      `${originalPath} folder ${folderPath} changed during operation. Repair: retry once nothing is replacing the path.`,
+    );
+  }
+  return folderPath;
+}
+
 function verifyTreeForRemoval(
   realRoot: string,
   folderPath: string,
   originalPath: string,
+  verifiedFolders: Map<string, FolderIdentity>,
 ): void {
   for (const name of readdirSync(folderPath)) {
     const childPath = join(folderPath, name);
@@ -287,7 +323,8 @@ function verifyTreeForRemoval(
       );
     }
     if (entry.isDirectory()) {
-      verifyTreeForRemoval(realRoot, childPath, originalPath);
+      verifiedFolders.set(childPath, { dev: entry.dev, ino: entry.ino });
+      verifyTreeForRemoval(realRoot, childPath, originalPath, verifiedFolders);
     } else if (!entry.isFile()) {
       throw new WikiWriteRefusal(
         originalPath,
@@ -298,17 +335,54 @@ function verifyTreeForRemoval(
   }
 }
 
-function removeVerifiedTree(folderPath: string): void {
+function removeVerifiedTree(
+  realRoot: string,
+  folderSegments: readonly string[],
+  originalPath: string,
+  verifiedFolders: ReadonlyMap<string, FolderIdentity>,
+): void {
+  const folderPath = join(realRoot, ...folderSegments);
+  const expected = verifiedFolders.get(folderPath);
+  if (expected === undefined) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "outside-root",
+      `${folderPath} appeared after verification. Repair: retry once nothing is changing the folder.`,
+    );
+  }
+  assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
   for (const name of readdirSync(folderPath)) {
+    assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
+    const childSegments = [...folderSegments, name];
     const childPath = join(folderPath, name);
     const entry = readEntryInfoOptional(childPath);
     if (entry === undefined) continue;
+    if (entry.isSymbolicLink()) {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "symbolic-link",
+        `${childPath} is a symbolic link. Repair: remove the symbolic link inside ${realRoot} directly and retry.`,
+      );
+    }
     if (entry.isDirectory()) {
-      removeVerifiedTree(childPath);
-    } else {
+      removeVerifiedTree(
+        realRoot,
+        childSegments,
+        originalPath,
+        verifiedFolders,
+      );
+    } else if (entry.isFile()) {
+      assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
       unlinkSync(childPath);
+    } else {
+      throw new WikiWriteRefusal(
+        originalPath,
+        "not-regular",
+        `${childPath} is not a regular file. Repair: remove it and retry.`,
+      );
     }
   }
+  assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
   rmdirSync(folderPath);
 }
 
@@ -342,8 +416,11 @@ export function removeRootedPath(
     return;
   }
   if (entry.isDirectory()) {
-    verifyTreeForRemoval(realRoot, targetPath, relativePath);
-    removeVerifiedTree(targetPath);
+    const verifiedFolders = new Map<string, FolderIdentity>([
+      [targetPath, { dev: entry.dev, ino: entry.ino }],
+    ]);
+    verifyTreeForRemoval(realRoot, targetPath, relativePath, verifiedFolders);
+    removeVerifiedTree(realRoot, segments, relativePath, verifiedFolders);
     commitFolderOnDisk(parentPath, fileSeam);
     return;
   }
