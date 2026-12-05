@@ -14,7 +14,7 @@ import type {
   SurfaceFault,
 } from "../../note-surface/rules.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
-import { parseHeader } from "../../shared/markdown-sections.ts";
+import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import {
   sealForSealedText,
@@ -110,12 +110,25 @@ type PrepareApplyOutcome =
       readonly publication: PreparedSectionPublication;
     };
 
-function draftSummaryFrom(draftText: string): string | null {
-  const { properties } = parseHeader(draftText);
-  const raw = Object.hasOwn(properties, "summary")
-    ? properties["summary"]
+type DraftSummaryOutcome =
+  | { readonly kind: "ok"; readonly summary: string | null }
+  | { readonly kind: "invalid"; readonly detail: string };
+
+function draftSummaryFrom(draftText: string): DraftSummaryOutcome {
+  const header = parseHeaderOutcome(draftText);
+  if (header.kind === "invalid") {
+    return { kind: "invalid", detail: header.detail };
+  }
+  if (header.kind === "none") {
+    return { kind: "ok", summary: null };
+  }
+  const raw = Object.hasOwn(header.properties, "summary")
+    ? header.properties["summary"]
     : undefined;
-  return typeof raw === "string" && raw.trim().length > 0 ? raw : null;
+  return {
+    kind: "ok",
+    summary: typeof raw === "string" && raw.trim().length > 0 ? raw : null,
+  };
 }
 
 function declaredFamilyHeaderKeys(
@@ -284,7 +297,25 @@ function auditAndPlanApply(
     inputs.draftText,
     options.relationship.sectionHeading,
   );
-  const draftSummary = draftSummaryFrom(inputs.draftText);
+  const draftHeader = draftSummaryFrom(inputs.draftText);
+  if (draftHeader.kind === "invalid") {
+    const message = `Draft front matter could not be parsed: ${draftHeader.detail}. Repair: fix the YAML front matter at the top of the draft file and run chapter apply again.`;
+    return {
+      kind: "refused",
+      message,
+      data: {
+        findings: [
+          {
+            check: "draft-audit",
+            kind: "header-field-invalid",
+            line: 1,
+            detail: message,
+          },
+        ],
+      },
+    };
+  }
+  const draftSummary = draftHeader.summary;
   const matchedEntries = options.matchedEntriesOf(section);
   const hasAnySealFinding =
     matchedEntries !== null &&

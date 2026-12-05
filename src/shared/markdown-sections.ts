@@ -44,11 +44,46 @@ export function parseNote(path: string, text: string): Note {
   };
 }
 
-function parsedHeader(block: string): Record<string, unknown> {
+type HeaderParseOutcome =
+  | { readonly kind: "none"; readonly body: string }
+  | {
+      readonly kind: "ok";
+      readonly block: string;
+      readonly properties: Record<string, unknown>;
+      readonly body: string;
+    }
+  | {
+      readonly kind: "invalid";
+      readonly block: string;
+      readonly detail: string;
+      readonly body: string;
+    };
+
+export function parseHeaderOutcome(text: string): HeaderParseOutcome {
+  const content = unixLineEndings(text.replace(/^\uFEFF/, ""));
+  const matched = headerPattern.exec(content);
+  if (matched === null) {
+    return { kind: "none", body: content };
+  }
+  const block = matched[1] ?? "";
+  const body = content.slice(matched[0].length);
+  if (block.trim() === "") {
+    return { kind: "ok", block, properties: {}, body };
+  }
   try {
-    return fieldsOf(Bun.YAML.parse(block)) ?? {};
-  } catch {
-    return {};
+    const properties = fieldsOf(Bun.YAML.parse(block));
+    if (properties === null) {
+      return {
+        kind: "invalid",
+        block,
+        detail: "front matter must be a YAML mapping of key-value fields",
+        body,
+      };
+    }
+    return { kind: "ok", block, properties, body };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return { kind: "invalid", block, detail, body };
   }
 }
 
@@ -63,14 +98,23 @@ export function parseHeader(text: string): {
   readonly properties: Record<string, unknown>;
   readonly body: string;
 } {
-  const content = unixLineEndings(text.replace(/^\uFEFF/, ""));
-  const matched = headerPattern.exec(content);
-  const block = matched?.[1] ?? "";
-  return {
-    block,
-    properties: parsedHeader(block),
-    body: matched === null ? content : content.slice(matched[0].length),
-  };
+  const outcome = parseHeaderOutcome(text);
+  switch (outcome.kind) {
+    case "none":
+      return { block: "", properties: {}, body: outcome.body };
+    case "ok":
+      return {
+        block: outcome.block,
+        properties: outcome.properties,
+        body: outcome.body,
+      };
+    case "invalid":
+      return { block: outcome.block, properties: {}, body: outcome.body };
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }
 
 export function normalized(name: string): string {
