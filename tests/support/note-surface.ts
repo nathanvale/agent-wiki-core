@@ -43,6 +43,10 @@ export function forwardSurface(
     removeSavedFile:
       overrides.removeSavedFile ??
       ((savedName: string) => surface.removeSavedFile(savedName)),
+    savedNameFor:
+      overrides.savedNameFor ??
+      ((prepared: PreparedPublication, operationId: string) =>
+        surface.savedNameFor?.(prepared, operationId) ?? null),
   };
 }
 

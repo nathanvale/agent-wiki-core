@@ -6,7 +6,6 @@ import {
 } from "../shared/item-store/blocks.ts";
 import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
-import { savedNameFor } from "../shared/note-surface.ts";
 import {
   resolveSectionCommit,
   sealForSealedText,
@@ -124,16 +123,16 @@ async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
     });
     return;
   }
+  const savedName = row.stepState ?? targets?.savedName ?? null;
+  if (savedName !== null) {
+    await commit.surface.removeSavedFile(savedName);
+  }
   deletePendingPublication(
     commit.selection,
     row.recordId,
     row.section,
     row.operationId,
   );
-  const savedName =
-    row.stepState ??
-    savedNameFor(commit.write.base.note.location.label, row.operationId);
-  await commit.surface.removeSavedFile(savedName);
 }
 
 function checkpointFor(
@@ -185,12 +184,15 @@ export async function runSectionCommit(
   await settleBeforeWriting(commit);
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
+  const savedName =
+    commit.surface.savedNameFor?.(prepared, run.operationId) ?? null;
   const targets: PendingTargets = {
     writtenAt: run.writtenAt ?? new Date().toISOString(),
     route: routeFromCommandIdentity(write.commandIdentity),
     puts: buildEntryWrites(write, [], prepared),
     leftNoteKeys: commit.leftNoteKeys,
     headerValues: targetHeaderValues(write.headerFields),
+    ...(savedName === null ? {} : { savedName }),
   };
   if (prepared.changed) recordRow(commit, run, targets);
   const publishOutcome = await commit.surface.publish(prepared, {

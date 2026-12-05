@@ -238,6 +238,10 @@ export interface NoteSurface {
   ): Promise<PublishOutcome>;
   landed(savedName: string): Promise<boolean>;
   removeSavedFile(savedName: string): Promise<void>;
+  savedNameFor?(
+    prepared: PreparedPublication,
+    operationId: string,
+  ): string | null;
 }
 
 export type BlockEntry = {

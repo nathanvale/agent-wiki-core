@@ -316,6 +316,13 @@ export function memoryNoteSurface(
       return Promise.resolve();
     },
 
+    savedNameFor(
+      prepared: PreparedPublication,
+      operationId: string,
+    ): string | null {
+      return preparedMap.has(prepared) ? `memory:${operationId}` : null;
+    },
+
     editBlock(
       recordId: RecordId,
       section: SectionHeading,
