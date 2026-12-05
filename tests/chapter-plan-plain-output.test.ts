@@ -50,6 +50,119 @@ function realProcessEnv(
   };
 }
 
+type CoverageGapFixture = {
+  readonly data: readonly {
+    readonly source: string;
+    readonly firstLocalDate: string;
+    readonly lastLocalDate: string;
+  }[];
+  readonly lines: readonly string[];
+};
+
+const coverageGapFixtures: readonly CoverageGapFixture[] = [
+  { data: [], lines: [] },
+  {
+    data: [
+      {
+        source: "chat",
+        firstLocalDate: "2026-04-10",
+        lastLocalDate: "2026-04-10",
+      },
+    ],
+    lines: ["Coverage gaps:", "- chat: 2026-04-10"],
+  },
+  {
+    data: [
+      {
+        source: "chat",
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-15",
+      },
+      {
+        source: "mail",
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-30",
+      },
+    ],
+    lines: [
+      "Coverage gaps:",
+      "- chat: 2026-04-01 to 2026-04-15",
+      "- mail: 2026-04-01 to 2026-04-30",
+    ],
+  },
+];
+
+function buildPlainCombinationCase(input: {
+  readonly due: boolean;
+  readonly hasSkipped: boolean;
+  readonly gaps: CoverageGapFixture;
+  readonly hasEarlier: boolean;
+  readonly hasQuestions: boolean;
+}) {
+  const lastLocalDate = input.due ? "2026-04-30" : "2026-04-15";
+  const summaryStem = input.due
+    ? "1 Apr to 30 Apr 2026 · 1 text · no gaps"
+    : "1 Apr to 15 Apr 2026 so far · 1 text · no gaps";
+  const provenanceStem =
+    "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 1 text";
+  const envelope = {
+    result: {
+      data: {
+        window: {
+          firstLocalDate: "2026-04-01",
+          lastLocalDate,
+          timeZone: "Europe/Lisbon",
+        },
+        chapterKey: "2026-04",
+        windowLabel: "2026-04 April",
+        chapterLength: "monthly",
+        cutoff: "2026-05-15T13:00:00+01:00",
+        due: input.due,
+        dueOn: "2026-05-01",
+        summaryStem,
+        provenanceStem,
+        skippedSpan: input.hasSkipped
+          ? { firstLocalDate: "2026-03-01", lastLocalDate: "2026-03-31" }
+          : null,
+        coverageGaps: input.gaps.data,
+        forEarlierChapters: input.hasEarlier
+          ? [
+              {
+                chapterKey: "2026-02",
+                localDay: "2026-02-14",
+                locator: "reflection:feb-14",
+              },
+            ]
+          : [],
+        questions: input.hasQuestions ? [...expectedThreeQuestions] : [],
+      },
+    },
+  };
+  const expected = [
+    `Window: 2026-04-01 to ${lastLocalDate} (Europe/Lisbon) [2026-04, monthly]`,
+    "Cutoff: 2026-05-15T13:00:00+01:00",
+    input.due ? "Status: due" : "Status: not due (closes 2026-05-01)",
+    "Window label: 2026-04 April",
+    `Summary stem: ${summaryStem}`,
+    `Provenance stem: ${provenanceStem}`,
+    ...(input.hasSkipped ? ["Skipped span: 2026-03-01 to 2026-03-31"] : []),
+    ...input.gaps.lines,
+    ...(input.hasEarlier
+      ? [
+          "Reflections for earlier chapters:",
+          "- 2026-02 (2026-02-14): reflection:feb-14",
+        ]
+      : []),
+    ...(input.hasQuestions
+      ? [
+          "Questions:",
+          ...expectedThreeQuestions.map((question) => `- ${question}`),
+        ]
+      : []),
+  ];
+  return { envelope, expected };
+}
+
 describe("spec D check 7: chapter plan plain output", () => {
   test(
     "due window plain output matches What a person sees order with all optional sections in process and as a real process",
@@ -340,123 +453,26 @@ describe("spec D check 7: chapter plan plain output", () => {
   );
 
   test("plain renderer preserves exact section order and optional presence across every combination of plan sections", () => {
-    const dueValues = [true, false] as const;
-    const skippedValues = [false, true] as const;
-    const gapModes = ["none", "single-day", "multi-day"] as const;
-    const earlierValues = [false, true] as const;
-    const questionValues = [false, true] as const;
-
-    let checkedCount = 0;
-    for (const due of dueValues) {
-      for (const hasSkipped of skippedValues) {
-        for (const gapMode of gapModes) {
-          for (const hasEarlier of earlierValues) {
-            for (const hasQuestions of questionValues) {
-              const coverageGaps =
-                gapMode === "none"
-                  ? []
-                  : gapMode === "single-day"
-                    ? [
-                        {
-                          source: "chat",
-                          firstLocalDate: "2026-04-10",
-                          lastLocalDate: "2026-04-10",
-                        },
-                      ]
-                    : [
-                        {
-                          source: "chat",
-                          firstLocalDate: "2026-04-01",
-                          lastLocalDate: "2026-04-15",
-                        },
-                        {
-                          source: "mail",
-                          firstLocalDate: "2026-04-01",
-                          lastLocalDate: "2026-04-30",
-                        },
-                      ];
-              const envelope = {
-                result: {
-                  data: {
-                    window: {
-                      firstLocalDate: "2026-04-01",
-                      lastLocalDate: due ? "2026-04-30" : "2026-04-15",
-                      timeZone: "Europe/Lisbon",
-                    },
-                    chapterKey: "2026-04",
-                    windowLabel: "2026-04 April",
-                    chapterLength: "monthly",
-                    cutoff: "2026-05-15T13:00:00+01:00",
-                    due,
-                    dueOn: "2026-05-01",
-                    summaryStem: due
-                      ? "1 Apr to 30 Apr 2026 · 1 text · no gaps"
-                      : "1 Apr to 15 Apr 2026 so far · 1 text · no gaps",
-                    provenanceStem:
-                      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 1 text",
-                    skippedSpan: hasSkipped
-                      ? {
-                          firstLocalDate: "2026-03-01",
-                          lastLocalDate: "2026-03-31",
-                        }
-                      : null,
-                    coverageGaps,
-                    forEarlierChapters: hasEarlier
-                      ? [
-                          {
-                            chapterKey: "2026-02",
-                            localDay: "2026-02-14",
-                            locator: "reflection:feb-14",
-                          },
-                        ]
-                      : [],
-                    questions: hasQuestions ? [...expectedThreeQuestions] : [],
-                  },
-                },
-              };
-
-              const expected = [
-                `Window: 2026-04-01 to ${due ? "2026-04-30" : "2026-04-15"} (Europe/Lisbon) [2026-04, monthly]`,
-                "Cutoff: 2026-05-15T13:00:00+01:00",
-                due ? "Status: due" : "Status: not due (closes 2026-05-01)",
-                "Window label: 2026-04 April",
-                `Summary stem: ${due ? "1 Apr to 30 Apr 2026 · 1 text · no gaps" : "1 Apr to 15 Apr 2026 so far · 1 text · no gaps"}`,
-                "Provenance stem: window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 1 text",
-                ...(hasSkipped
-                  ? ["Skipped span: 2026-03-01 to 2026-03-31"]
-                  : []),
-                ...(gapMode === "single-day"
-                  ? ["Coverage gaps:", "- chat: 2026-04-10"]
-                  : gapMode === "multi-day"
-                    ? [
-                        "Coverage gaps:",
-                        "- chat: 2026-04-01 to 2026-04-15",
-                        "- mail: 2026-04-01 to 2026-04-30",
-                      ]
-                    : []),
-                ...(hasEarlier
-                  ? [
-                      "Reflections for earlier chapters:",
-                      "- 2026-02 (2026-02-14): reflection:feb-14",
-                    ]
-                  : []),
-                ...(hasQuestions
-                  ? [
-                      "Questions:",
-                      ...expectedThreeQuestions.map(
-                        (question) => `- ${question}`,
-                      ),
-                    ]
-                  : []),
-              ];
-
-              expect(chapterPlanPlainLines(envelope)).toEqual(expected);
-              checkedCount += 1;
-            }
-          }
-        }
-      }
+    const booleans = [false, true] as const;
+    const combinations = booleans.flatMap((due) =>
+      booleans.flatMap((hasSkipped) =>
+        coverageGapFixtures.flatMap((gaps) =>
+          booleans.flatMap((hasEarlier) =>
+            booleans.map((hasQuestions) => ({
+              due,
+              hasSkipped,
+              gaps,
+              hasEarlier,
+              hasQuestions,
+            })),
+          ),
+        ),
+      ),
+    );
+    expect(combinations.length).toBe(48);
+    for (const combo of combinations) {
+      const { envelope, expected } = buildPlainCombinationCase(combo);
+      expect(chapterPlanPlainLines(envelope)).toEqual(expected);
     }
-    expect(checkedCount).toBe(48);
   });
 });

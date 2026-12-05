@@ -195,6 +195,26 @@ function skippedSpanPlainLines(value: unknown): readonly string[] {
   return [`Skipped span: ${skippedFirst} to ${skippedLast}`];
 }
 
+function coverageGapPlainLines(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const formatted: string[] = [];
+  for (const raw of value) {
+    const entry = readRecord(raw);
+    if (entry === null) continue;
+    const source = readStringField(entry, "source");
+    const firstLocalDate = readStringField(entry, "firstLocalDate");
+    const lastLocalDate = readStringField(entry, "lastLocalDate");
+    if (source !== null && firstLocalDate !== null && lastLocalDate !== null) {
+      const span =
+        firstLocalDate === lastLocalDate
+          ? firstLocalDate
+          : `${firstLocalDate} to ${lastLocalDate}`;
+      formatted.push(`- ${source}: ${span}`);
+    }
+  }
+  return formatted.length === 0 ? [] : ["Coverage gaps:", ...formatted];
+}
+
 function earlierChapterPlainLines(value: unknown): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const formatted: string[] = [];
@@ -295,6 +315,7 @@ export function chapterPlanPlainLines(envelope: {
   }
   lines.push(
     ...skippedSpanPlainLines(data["skippedSpan"]),
+    ...coverageGapPlainLines(data["coverageGaps"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
   );
