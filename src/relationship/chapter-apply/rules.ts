@@ -11,6 +11,7 @@ import type {
   SectionRead,
 } from "../../note-surface/rules.ts";
 import type { ParsedDraftBlock } from "../draft-audit/parse/rules.ts";
+import { orderKeptDraftChapters } from "../draft-audit/section/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "../section/title/rules.ts";
 
@@ -309,10 +310,11 @@ function applyDraftOtherBlock(
   acc.headingsWritten.push(draftBlock.heading);
 }
 
-function keepUnreplacedDraftChapters(
+function unreplacedDraftChapterEdits(
   noteBlocks: readonly ObservedBlock[],
   acc: EditAccumulator,
-): void {
+): readonly SectionEditEntry[] {
+  const kept: SectionEditEntry[] = [];
   for (const block of noteBlocks) {
     if (acc.claimedKeys.has(block.key)) continue;
     const heading = blockHeadingOf(block);
@@ -326,8 +328,9 @@ function keepUnreplacedDraftChapters(
     const title = parseChapterTitle(heading);
     if (acc.chapterKey !== null && title.key === acc.chapterKey) continue;
     acc.claimedKeys.add(block.key);
-    acc.edit.push({ kind: "keep", block });
+    kept.push({ kind: "keep", block });
   }
+  return kept;
 }
 
 export function planChapterApplySection(input: {
@@ -365,7 +368,11 @@ export function planChapterApplySection(input: {
       );
     }
   }
-  keepUnreplacedDraftChapters(input.section.note.blocks, acc);
+  const edit = orderKeptDraftChapters(
+    acc.edit,
+    unreplacedDraftChapterEdits(input.section.note.blocks, acc),
+    (entry) => entry.block.plain,
+  );
 
   const headerFields = headerWritesForClosing({
     draftSummary: input.draftSummary,
@@ -375,7 +382,7 @@ export function planChapterApplySection(input: {
   });
 
   return {
-    edit: acc.edit,
+    edit,
     fields: acc.fields,
     headerFields,
     headingsWritten: acc.headingsWritten,
