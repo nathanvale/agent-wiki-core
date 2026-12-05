@@ -209,18 +209,13 @@ function plantRoute(text: string, routeCase: RouteCase): string {
         "> - Likes coffee, tea after six",
         ...owner.map((line) => `> ${line}`),
       ]).join("\n");
-    case "stray-fence": {
-      const fenced = replaceLine(lines, `## ${relationshipSection}`, [
+    case "stray-fence":
+      return replaceLine(lines, `## ${relationshipSection}`, [
         "```",
         ...owner,
         `## ${relationshipSection}`,
-      ]);
-      return replaceLine(fenced, "## My notes", [
         "```",
-        "",
-        "## My notes",
       ]).join("\n");
-    }
     case "moved-end-marker": {
       const withoutEnd = replaceLine(lines, endMarker(factsKey), []);
       return replaceLine(withoutEnd, startMarker(chapterKey), [

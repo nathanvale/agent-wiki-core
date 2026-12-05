@@ -9,11 +9,15 @@ import { nativeBlockHandle } from "../src/note-surface/rules.ts";
 import { collectFilesRecursively } from "./support/files.ts";
 import { root } from "./support/wiki.ts";
 import {
+  codeFenceCases,
   endMarker,
   generatedMarkerNote,
   startMarker,
 } from "./support/block-marker-notes.ts";
-import type { GeneratedNote } from "./support/block-marker-notes.ts";
+import type {
+  CodeFenceCase,
+  GeneratedNote,
+} from "./support/block-marker-notes.ts";
 import {
   markerGrammarFailures,
   markerNotePath,
@@ -257,25 +261,9 @@ describe("block markers check 2: fenced code blocks keep block markers as owner 
         endMarker("Duplicate"),
       ],
     ];
-    const fenceSpecs = (["`", "~"] as const).flatMap((char) =>
-      ([3, 4, 5] as const).flatMap((length) =>
-        (["", " ", "  ", "   "] as const).flatMap((indent) =>
-          (["", "markdown"] as const).flatMap((info) =>
-            (["\n", "\r\n"] as const).map((eol) => ({
-              char,
-              length,
-              indent,
-              info,
-              eol,
-              fence: char.repeat(length),
-              shorter: length > 3 ? char.repeat(length - 1) : null,
-            })),
-          ),
-        ),
-      ),
-    );
+    const fenceSpecs = codeFenceCases();
     const checkFencePayload = (
-      spec: (typeof fenceSpecs)[number],
+      spec: CodeFenceCase,
       payload: readonly string[],
     ): readonly string[] => {
       const innerLines =

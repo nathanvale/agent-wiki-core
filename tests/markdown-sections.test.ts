@@ -7,6 +7,7 @@ import {
   sectionsOf,
   splitMarkdownSections,
 } from "../src/shared/markdown-sections.ts";
+import { codeFenceCases } from "./support/block-marker-notes.ts";
 
 test("sectionBodies preserves mixed-case headings, normalises CRLF line endings, strips code, and merges exact duplicates", () => {
   const markdown = [
@@ -133,23 +134,7 @@ describe("block markers check: one section splitter agrees on fenced headings ac
   });
 
   test("block markers check: generated fence matrix makes all section splitters agree on closed, unclosed, nested and CRLF fences", () => {
-    const fenceSpecs = (["`", "~"] as const).flatMap((char) =>
-      ([3, 4, 5] as const).flatMap((length) =>
-        (["", " ", "  ", "   "] as const).flatMap((indent) =>
-          (["", "markdown"] as const).flatMap((info) =>
-            (["\n", "\r\n"] as const).map((eol) => ({
-              char,
-              length,
-              indent,
-              info,
-              eol,
-              fence: char.repeat(length),
-              shorter: length > 3 ? char.repeat(length - 1) : null,
-            })),
-          ),
-        ),
-      ),
-    );
+    const fenceSpecs = codeFenceCases();
     const mismatches = (
       label: string,
       text: string,
