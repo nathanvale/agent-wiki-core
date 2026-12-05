@@ -214,10 +214,8 @@ function findMatchingNoteChapter(
 
 function pushSyntheticBlock(
   draftBlock: ParsedDraftBlock,
-  sealForText: (sealedText: string) => string,
   fallbackEntry: BlockEntry | null,
-  splicedBlocks: ObservedBlock[],
-  splicedEntries: Map<BlockKey, BlockEntry>,
+  acc: SpliceAccumulator,
 ): void {
   const block: ObservedBlock = {
     key: draftBlock.key,
@@ -227,11 +225,11 @@ function pushSyntheticBlock(
     handle: nativeBlockHandle(),
     adapterKey: null,
   };
-  splicedBlocks.push(block);
+  acc.splicedBlocks.push(block);
   const entry: BlockEntry | null =
     draftBlock.provenanceRaw !== null
       ? {
-          seal: sealForText(draftBlock.plain),
+          seal: acc.sealForText(draftBlock.plain),
           fields: draftBlock.provenanceRaw,
           writtenAt: "",
           route: "chapter plan",
@@ -239,7 +237,7 @@ function pushSyntheticBlock(
         }
       : fallbackEntry;
   if (entry !== null) {
-    splicedEntries.set(block.key, entry);
+    acc.splicedEntries.set(block.key, entry);
   }
 }
 
@@ -294,8 +292,18 @@ type SpliceAccumulator = {
   readonly splicedEntries: Map<BlockKey, BlockEntry>;
   readonly blocksByHeading: Map<string, ParsedDraftBlock>;
   readonly sealForText: (sealedText: string) => string;
+  briefKeptUnchanged: boolean;
   otherBlockChanged: boolean;
 };
+
+function isUnchangedProvenance(
+  provenanceRaw: string | null,
+  entry: BlockEntry | null,
+): boolean {
+  return (
+    provenanceRaw === null || (entry !== null && provenanceRaw === entry.fields)
+  );
+}
 
 function spliceMatchedEarlierChapter(
   draftBlock: ParsedDraftBlock,
@@ -305,25 +313,18 @@ function spliceMatchedEarlierChapter(
   acc.matchedNoteKeys.add(matched.blockKey);
   acc.earlierMatchByNoteKey.set(matched.blockKey, draftBlock);
   acc.draftEarlierKeysInOrder.push(matched.blockKey);
-  const unchangedPlain = draftBlock.plain === matched.plain;
-  const unchangedProvenance =
-    draftBlock.provenanceRaw === null ||
-    (matched.entry !== null &&
-      draftBlock.provenanceRaw === matched.entry.fields);
-  if (unchangedPlain && unchangedProvenance && matched.observedBlock !== null) {
+  if (
+    draftBlock.plain === matched.plain &&
+    isUnchangedProvenance(draftBlock.provenanceRaw, matched.entry) &&
+    matched.observedBlock !== null
+  ) {
     acc.splicedBlocks.push(matched.observedBlock);
     if (matched.entry !== null) {
       acc.splicedEntries.set(matched.blockKey, matched.entry);
     }
     return;
   }
-  pushSyntheticBlock(
-    draftBlock,
-    acc.sealForText,
-    matched.entry,
-    acc.splicedBlocks,
-    acc.splicedEntries,
-  );
+  pushSyntheticBlock(draftBlock, matched.entry, acc);
 }
 
 function spliceOneDraftBlock(
@@ -342,22 +343,18 @@ function spliceOneDraftBlock(
       return;
     }
     acc.newChapters.push(draftBlock);
-    pushSyntheticBlock(
-      draftBlock,
-      acc.sealForText,
-      null,
-      acc.splicedBlocks,
-      acc.splicedEntries,
-    );
+    pushSyntheticBlock(draftBlock, null, acc);
     return;
   }
   const brief = acc.noteState.brief;
   if (
     draftBlock.heading === relationshipSectionWords.briefHeading &&
     brief !== null &&
+    !acc.briefKeptUnchanged &&
     draftBlock.plain === brief.plain &&
-    draftBlock.provenanceRaw === null
+    isUnchangedProvenance(draftBlock.provenanceRaw, brief.entry)
   ) {
+    acc.briefKeptUnchanged = true;
     acc.splicedBlocks.push(brief.observedBlock);
     if (brief.entry !== null) {
       acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
@@ -365,13 +362,7 @@ function spliceOneDraftBlock(
     return;
   }
   acc.otherBlockChanged = true;
-  pushSyntheticBlock(
-    draftBlock,
-    acc.sealForText,
-    null,
-    acc.splicedBlocks,
-    acc.splicedEntries,
-  );
+  pushSyntheticBlock(draftBlock, null, acc);
 }
 
 function insertKeptDraftChapters(
@@ -443,6 +434,7 @@ export function draftAuditSection(input: {
     splicedEntries: new Map<BlockKey, BlockEntry>(),
     blocksByHeading: new Map<string, ParsedDraftBlock>(),
     sealForText: input.sealForText,
+    briefKeptUnchanged: false,
     otherBlockChanged: false,
   };
 
@@ -491,7 +483,9 @@ export function draftAuditSection(input: {
     draftEarlierKeysInOrder: acc.draftEarlierKeysInOrder,
     newChapters: acc.newChapters,
     singleNewChapter,
-    otherBlockChanged: acc.otherBlockChanged,
+    otherBlockChanged:
+      acc.otherBlockChanged ||
+      (acc.noteState.brief !== null && !acc.briefKeptUnchanged),
     resolveLine: lineResolverFor(acc.blocksByHeading, input.sectionHeadingLine),
   };
 }
