@@ -15,6 +15,7 @@ export type PendingTargets = {
   readonly puts: readonly BlockEntryWrite[];
   readonly leftNoteKeys: readonly string[];
   readonly headerValues: readonly HeaderFieldWrite[];
+  readonly savedName?: string;
 };
 
 export type SettleOutcome = {
@@ -37,6 +38,9 @@ export function pendingTargetsJson(targets: PendingTargets): string {
       name: write.name,
       value: write.value,
     })),
+    ...(targets.savedName === undefined
+      ? {}
+      : { savedName: targets.savedName }),
   });
 }
 
@@ -93,6 +97,27 @@ function readPut(item: unknown): BlockEntryWrite | null {
   return { blockKey, seal, fields, adapterKey: null, plainText };
 }
 
+function readPuts(raw: unknown): readonly BlockEntryWrite[] | null {
+  if (!Array.isArray(raw)) return null;
+  const puts: BlockEntryWrite[] = [];
+  for (const item of raw) {
+    const put = readPut(item);
+    if (put === null) return null;
+    puts.push(put);
+  }
+  return puts;
+}
+
+function readStringList(raw: unknown): readonly string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const values: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") return null;
+    values.push(item);
+  }
+  return values;
+}
+
 export function readPendingTargets(json: string): PendingTargets | null {
   let parsed: unknown;
   try {
@@ -103,28 +128,31 @@ export function readPendingTargets(json: string): PendingTargets | null {
   if (typeof parsed !== "object" || parsed === null) return null;
   const writtenAt = ownString(parsed, "writtenAt");
   const route = ownString(parsed, "route");
-  const rawPuts: unknown = Reflect.get(parsed, "puts");
-  const rawKeys: unknown = Reflect.get(parsed, "leftNoteKeys");
+  const puts = readPuts(Reflect.get(parsed, "puts"));
+  const leftNoteKeys = readStringList(Reflect.get(parsed, "leftNoteKeys"));
   const headerValues = readHeaderValues(
     Object.hasOwn(parsed, "headerValues")
       ? Reflect.get(parsed, "headerValues")
       : undefined,
   );
-  if (writtenAt === null || route === null) return null;
-  if (!Array.isArray(rawPuts) || !Array.isArray(rawKeys)) return null;
-  if (headerValues === null) return null;
-  const puts: BlockEntryWrite[] = [];
-  for (const item of rawPuts) {
-    const put = readPut(item);
-    if (put === null) return null;
-    puts.push(put);
+  if (
+    writtenAt === null ||
+    route === null ||
+    puts === null ||
+    leftNoteKeys === null ||
+    headerValues === null
+  ) {
+    return null;
   }
-  const leftNoteKeys: string[] = [];
-  for (const key of rawKeys) {
-    if (typeof key !== "string") return null;
-    leftNoteKeys.push(key);
-  }
-  return { writtenAt, route, puts, leftNoteKeys, headerValues };
+  const savedName = ownString(parsed, "savedName");
+  return {
+    writtenAt,
+    route,
+    puts,
+    leftNoteKeys,
+    headerValues,
+    ...(savedName === null ? {} : { savedName }),
+  };
 }
 
 export async function settleFor(

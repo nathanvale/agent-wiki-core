@@ -1,4 +1,5 @@
-import { basename, dirname, isAbsolute } from "node:path";
+import { isSavedName, savedNameFor } from "../shared/note-surface.ts";
+import { errorCode } from "../shared/rumdl-config.ts";
 import {
   WikiReadRefusal,
   readRootedBytesOptional,
@@ -29,36 +30,14 @@ export type ObsidianSurfaceHooks = {
   readonly fileSeam?: WikiWriteSeam;
 };
 
-const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
-
-function temporaryNameFor(relativePath: string, operationId: string): string {
-  const safeOperation = [...Buffer.from(operationId, "utf8")]
-    .map((byte) => {
-      const character = String.fromCodePoint(byte);
-      return /^[A-Za-z0-9-]$/.test(character)
-        ? character
-        : `_${byte.toString(16).padStart(2, "0")}`;
-    })
-    .join("");
-  const folder = dirname(relativePath);
-  const name = `.${basename(relativePath)}.${safeOperation}.tmp`;
-  return folder === "." ? name : `${folder}/${name}`;
-}
-
-function isSafeTemporaryName(savedName: string): boolean {
-  return (
-    !isAbsolute(savedName) && temporaryNamePattern.test(basename(savedName))
-  );
-}
-
 export function savedFileLanded(wikiRoot: string, savedName: string): boolean {
-  if (!isSafeTemporaryName(savedName)) return false;
+  if (!isSavedName(savedName)) return false;
   const present = hasRootedEntry(wikiRoot, savedName);
   return present === false;
 }
 
 export function removeSavedFile(wikiRoot: string, savedName: string): void {
-  if (!isSafeTemporaryName(savedName)) return;
+  if (!isSavedName(savedName)) return;
   try {
     removeRootedPath(wikiRoot, savedName);
   } catch {
@@ -81,7 +60,7 @@ function fileSystemUnconfirmed(
     error instanceof Error ? error.message : "File system operation failed.";
   return {
     kind: "unconfirmed",
-    repair: `${action} failed (${detail}); check folder permissions and retry publish.`,
+    repair: `${action} failed (${detail}). Repair: check folder permissions and retry publish.`,
   };
 }
 
@@ -119,6 +98,38 @@ type AtomicWriteRun = {
   readonly checkpoint: (savedName: string) => Promise<void>;
 };
 
+const storeLockErrorCodes = new Set([
+  "SQLITE_BUSY",
+  "SQLITE_LOCKED",
+  "SQLITE_READONLY",
+  "EACCES",
+  "EPERM",
+  "EROFS",
+]);
+
+function isStoreLockError(error: unknown, detail: string): boolean {
+  const code = errorCode(error);
+  if (code !== undefined && storeLockErrorCodes.has(code)) {
+    return true;
+  }
+  return (
+    detail.includes("SQLITE_BUSY") ||
+    detail.includes("SQLITE_LOCKED") ||
+    detail.includes("locked")
+  );
+}
+
+function checkpointFailureRepair(error: unknown): string {
+  const detail = error instanceof Error ? error.message : "Checkpoint failed.";
+  if (detail.includes("Repair:")) {
+    return detail;
+  }
+  if (isStoreLockError(error, detail)) {
+    return `Saving publish checkpoint failed (${detail}). Repair: ensure the item store is writable and not locked, then retry publish.`;
+  }
+  return `Saving publish checkpoint failed (${detail}). Repair: fix the checkpoint failure above and retry publish.`;
+}
+
 async function confirmBeforeRename(
   wikiRoot: string,
   relativePath: string,
@@ -127,7 +138,14 @@ async function confirmBeforeRename(
   run: AtomicWriteRun,
   hooks?: ObsidianSurfaceHooks,
 ): Promise<StagedWriteDecision> {
-  await run.checkpoint(savedName);
+  try {
+    await run.checkpoint(savedName);
+  } catch (error) {
+    return {
+      kind: "abort-and-remove",
+      repair: checkpointFailureRepair(error),
+    };
+  }
   if (hooks?.shouldFailAt?.("after-temp-file") === true) {
     return {
       kind: "abort",
@@ -171,7 +189,7 @@ export async function writeNoteFileAtomic(
   ) {
     return { kind: "written" };
   }
-  const savedName = temporaryNameFor(relativePath, run.operationId);
+  const savedName = savedNameFor(relativePath, run.operationId);
   let staged: AtomicWriteResult;
   try {
     staged = await writeRootedBytesStaged(wikiRoot, relativePath, nextBytes, {
