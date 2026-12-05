@@ -132,17 +132,17 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
     expect(after.value.formatVersion).toBe(3);
     expect(
       after.value.revisions.slice(0, before.value.revisions.length),
-    ).toEqual(before.value.revisions);
+    ).toEqual([...before.value.revisions]);
     expect(after.value.items.map((item) => item.id)).toEqual([
       "fmt1-msg-1",
       "fmt1-msg-2",
       "fmt3-after-fmt1",
     ]);
     expect(after.value.coverage.slice(0, before.value.coverage.length)).toEqual(
-      before.value.coverage,
+      [...before.value.coverage],
     );
     expect(after.value.receipts.slice(0, before.value.receipts.length)).toEqual(
-      before.value.receipts,
+      [...before.value.receipts],
     );
     expect(after.value.recordMarks).toEqual({
       person_ada_example: "filed",
@@ -186,17 +186,17 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
     expect(after.value.formatVersion).toBe(3);
     expect(
       after.value.revisions.slice(0, before.value.revisions.length),
-    ).toEqual(before.value.revisions);
+    ).toEqual([...before.value.revisions]);
     expect(after.value.items.map((item) => item.id)).toEqual([
       "fmt1-msg-1",
       "fmt1-msg-2",
       "fmt3-after-fmt2",
     ]);
     expect(after.value.coverage.slice(0, before.value.coverage.length)).toEqual(
-      before.value.coverage,
+      [...before.value.coverage],
     );
     expect(after.value.receipts.slice(0, before.value.receipts.length)).toEqual(
-      before.value.receipts,
+      [...before.value.receipts],
     );
     expect(after.value.blockEntries).toEqual(before.value.blockEntries);
     expect(after.value.recordMarks).toEqual({
