@@ -394,4 +394,78 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
       );
     }
   });
+
+  test("keeps an unreplaced draft chapter above the approved history in the order the audit checks, leaving zero family check findings", async () => {
+    const base = await writeRecordedBlocks([
+      {
+        key: "2026-05 May",
+        plain:
+          "### 2026-05 May · draft, closes 1 Jun\n\n1 May to 15 May 2026 so far · 2 texts · no gaps · not yet approved\n\n- Observed: Early May check-in.",
+        appearance: "draft",
+        fields: chapterFields({
+          window: "2026-05-01 to 2026-05-15 Europe/Lisbon",
+          counted: "2 texts",
+          writtenEpisodes: "1",
+          otherEpisodes: "0",
+          reflections: "0",
+          approved: null,
+        }),
+      },
+    ]);
+
+    const cli = createChapterApplyCli({ stateHome: base.stateHome });
+    await pushAprilChatBatch(cli, base.wiki);
+    const stems = await readPlanStems(cli, base.wiki);
+    const aprilHeading = `${stems.chapterKey} ${stems.chapterKey === "2025-11" ? "November" : "April"} · Seedlings planted`;
+    const draftPath = writeDraftFile(
+      buildDraftWithFrontMatter(null, [
+        buildChapterBlock({
+          heading: aprilHeading,
+          summaryLine: `${stems.summaryStem} · approved by Ada`,
+          claims: ["- Observed: We traded tomato seedlings on Saturday."],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
+        }),
+      ]),
+    );
+
+    const applied = await runChapterApplyInProcess(cli, base.wiki, draftPath);
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    expect(applied.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(applied.envelope.result.data).toEqual({
+      status: "written",
+      record: "person_ada",
+      headingsWritten: [aprilHeading],
+      chapterKey: stems.chapterKey,
+      location: "wiki/people/ada-mercer.md",
+    });
+
+    const noteText = readFileSync(
+      `${base.wiki}/wiki/people/ada-mercer.md`,
+      "utf8",
+    );
+    const mayPos = noteText.indexOf("2026-05 May · draft, closes 1 Jun");
+    const approvedPos = noteText.indexOf(aprilHeading);
+    expect(mayPos).toBeGreaterThan(-1);
+    expect(approvedPos).toBeGreaterThan(mayPos);
+
+    const familyCheck = await cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      base.wiki,
+    ]);
+    expect(familyCheck.kind).toBe("envelope");
+    if (familyCheck.kind !== "envelope") return;
+    expect(readFamilyCheckFindings(familyCheck.envelope.result.data)).toEqual(
+      [],
+    );
+
+    const store = readItemStore(storeSelectionIn(base.stateHome));
+    expect(store.kind).toBe("ok");
+    if (store.kind !== "ok") return;
+    const approvedKey = `${stems.chapterKey} ${stems.chapterKey === "2025-11" ? "November" : "April"}`;
+    expect(
+      store.value.blockEntries.map((entry) => entry.blockKey).toSorted(),
+    ).toEqual([approvedKey, "2026-05 May"].toSorted());
+  });
 });

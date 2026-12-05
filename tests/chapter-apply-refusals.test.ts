@@ -5,6 +5,7 @@ import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
   runChapterApplyInProcess,
+  setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
 import {
   buildChapterBlock,
@@ -91,5 +92,45 @@ describe("spec O check 3: audit refusal leaves note, store and journal unchanged
       (r) => r,
     );
     expect(reportData["unfinished"]).toEqual([]);
+  });
+
+  test("refuses a draft whose front matter does not parse as YAML with DOMAIN_WIKI_WRITE_REFUSED before writing anything", async () => {
+    const fixture = await setupCleanFirstChapterWiki();
+    const noteBytesBefore = readFileSync(fixture.notePath);
+    const storeBefore = readItemStore(storeSelectionIn(fixture.stateHome));
+    expect(storeBefore.kind).toBe("ok");
+    if (storeBefore.kind !== "ok") return;
+
+    const validDraft = readFileSync(fixture.draftPath, "utf8");
+    const bodyStart = validDraft.indexOf("## Relationship");
+    expect(bodyStart).toBeGreaterThan(-1);
+    const malformedDraftPath = writeDraftFile(
+      `---\nsummary: "Ada is a friend\n---\n\n${validDraft.slice(bodyStart)}`,
+    );
+
+    const refused = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      malformedDraftPath,
+    );
+    expect(refused.exitCode).toBe(3);
+    expect(refused.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
+    expect(refused.envelope.result.transactionState).toBe("unchanged");
+    expect(refused.envelope.result.effects).toEqual({
+      completed: [],
+      remaining: [],
+      uncertain: [],
+      inventoryComplete: true,
+    });
+    expect(refused.envelope.message).toContain("front matter");
+    expect(refused.envelope.message).toContain("Repair:");
+
+    expect(readFileSync(fixture.notePath)).toEqual(noteBytesBefore);
+    const storeAfter = readItemStore(storeSelectionIn(fixture.stateHome));
+    expect(storeAfter.kind).toBe("ok");
+    if (storeAfter.kind !== "ok") return;
+    expect(storeAfter.value.blockEntries).toEqual(
+      storeBefore.value.blockEntries,
+    );
   });
 });

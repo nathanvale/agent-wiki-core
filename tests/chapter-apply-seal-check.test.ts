@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   overwriteNoteFile,
   runChapterApplyInProcess,
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
+import { storeSelectionIn } from "./support/ingestion-wiki.ts";
+import { readObject } from "./support/json.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 describe("spec O check 4: family check seal findings on approved chapter and sealed block", () => {
@@ -129,5 +132,68 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
     expect(refusedAfterDelete.envelope.message).toContain("--repair");
+  });
+
+  test("refuses at step 1 with seal-broken naming the chapter and --repair when an approved chapter's heading is hand-edited", async () => {
+    const fixture = await setupCleanFirstChapterWiki({
+      includeStorySoFar: true,
+    });
+    const applied = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      fixture.draftPath,
+    );
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    const cleanNote = readFileSync(fixture.notePath, "utf8");
+    const chapterKey = fixture.stems.chapterKey;
+    const chapterBlockKey = `${chapterKey} ${chapterKey === "2025-11" ? "November" : "April"}`;
+    const editedHeading = cleanNote.replace(
+      `> [!success]- ${chapterBlockKey} · Seedlings planted`,
+      "> [!success]- Spring notes · Seedlings planted",
+    );
+    expect(editedHeading).not.toBe(cleanNote);
+    overwriteNoteFile(fixture.notePath, editedHeading);
+
+    const noteBytesBefore = readFileSync(fixture.notePath);
+    const storeBefore = readItemStore(storeSelectionIn(fixture.stateHome));
+    expect(storeBefore.kind).toBe("ok");
+    if (storeBefore.kind !== "ok") return;
+
+    const refused = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      fixture.draftPath,
+    );
+    expect(refused.exitCode).toBe(3);
+    expect(refused.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
+    expect(refused.envelope.result.transactionState).toBe("unchanged");
+    expect(refused.envelope.message).toContain(
+      `chapter ${chapterKey} changed after approval`,
+    );
+    expect(refused.envelope.message).toContain("--repair");
+    const data = readObject(
+      refused.envelope.result.data,
+      "seal refusal data",
+      (record) => record,
+    );
+    const findings = data["findings"];
+    expect(Array.isArray(findings)).toBe(true);
+    if (!Array.isArray(findings)) return;
+    expect(findings).toHaveLength(1);
+    const first = readObject(findings[0], "first finding", (record) => record);
+    expect(first["check"]).toBe("seal");
+    expect(first["kind"]).toBe("seal-broken");
+    expect(first["detail"]).toContain(
+      `chapter ${chapterKey} changed after approval`,
+    );
+    expect(first["detail"]).toContain("--repair");
+
+    expect(readFileSync(fixture.notePath)).toEqual(noteBytesBefore);
+    const storeAfter = readItemStore(storeSelectionIn(fixture.stateHome));
+    expect(storeAfter.kind).toBe("ok");
+    if (storeAfter.kind !== "ok") return;
+    expect(storeAfter.value.blockEntries).toEqual(
+      storeBefore.value.blockEntries,
+    );
   });
 });
