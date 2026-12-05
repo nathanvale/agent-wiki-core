@@ -364,4 +364,107 @@ describe("spec B check 7: push failures inside the store write name their own ca
     },
     testTimeoutForCommands(6),
   );
+
+  test(
+    "fault injected after the store check and before the recorded write cannot turn push into DOMAIN_INGESTION_UNCONFIRMED",
+    async () => {
+      for (const seedExisting of [true, false] as const) {
+        const label = seedExisting
+          ? "existing store check-to-write gap"
+          : "new store check-to-write gap";
+        const stateHome = newStateHome();
+        const wiki = ingestionWiki();
+        const storePath = storePathIn(stateHome, firstStoreId);
+
+        if (seedExisting) {
+          const seed = await runFixtureInProcess(
+            stateHome,
+            pushArguments(wiki, chatBatch([chatItem("seed-gap-item")])),
+          );
+          expect(seed.kind === "envelope" && seed.exitCode === 0, label).toBe(
+            true,
+          );
+        }
+
+        const itemId = seedExisting ? "gap-item" : "new-store-gap-item";
+        let rivalLocked = false;
+        const outcome = await runFixtureInProcess(
+          stateHome,
+          pushArguments(wiki, chatBatch([chatItem(itemId)])),
+          {
+            stateHandle: (state) => ({
+              descriptor: state.descriptor,
+              report: state.report,
+              history: state.history,
+              transaction: (context, declaration, work) =>
+                state.transaction(
+                  context,
+                  declaration,
+                  (transaction, published) =>
+                    work(
+                      {
+                        record: async (effect, operation, readBack) => {
+                          mkdirSync(storeFolderIn(stateHome), {
+                            recursive: true,
+                          });
+                          const rival = new Database(storePath, {
+                            create: true,
+                            readwrite: true,
+                          });
+                          try {
+                            try {
+                              rival.run("BEGIN IMMEDIATE");
+                              rivalLocked = true;
+                            } catch {
+                              rivalLocked = false;
+                            }
+                            return await transaction.record(
+                              effect,
+                              operation,
+                              readBack,
+                            );
+                          } finally {
+                            if (rivalLocked) rival.run("ROLLBACK");
+                            rival.close();
+                          }
+                        },
+                      },
+                      published,
+                    ),
+                ),
+            }),
+          },
+        );
+
+        expect(outcome.kind, label).toBe("envelope");
+        if (outcome.kind !== "envelope") continue;
+        expect(outcome.envelope.result.causeCode, label).toBe(
+          "SUCCESS_COMPLETED",
+        );
+        expect(outcome.envelope.result.transactionState, label).toBe(
+          "completed",
+        );
+        expect(outcome.exitCode, label).toBe(0);
+        expect(rivalLocked, label).toBe(false);
+
+        const report = runFixtureProcess(stateHome, [
+          "state",
+          "report",
+          "--json",
+        ]);
+        expect(report.exitCode, label).toBe(0);
+        const reportResult = readObject(
+          parseProcessEnvelope(report)["result"],
+          "result",
+          (record) => record,
+        );
+        expect(reportResult["data"], label).toMatchObject({ unfinished: [] });
+        expect(
+          storedIn(stateHome).items.map((item) => item.id),
+          label,
+        ).toContain(itemId);
+      }
+    },
+    testTimeoutForCommands(8),
+  );
 });
