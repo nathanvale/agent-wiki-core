@@ -318,4 +318,79 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     expect(sealFindings[0]?.kind).toBe("seal-broken");
     expect(sealFindings[0]?.detail).toContain("chapter apply --draft");
   });
+
+  test("refuses before writing when a required header field is missing, on both tampered and unchanged notes", async () => {
+    const fixture = await setupCleanFirstChapterWiki({
+      includeStorySoFar: true,
+    });
+    const applied = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      fixture.draftPath,
+    );
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+
+    const cleanText = readFileSync(fixture.notePath, "utf8");
+    expect(cleanText).toContain("status: active\n");
+    const storeBefore = readItemStore(storeSelectionIn(fixture.stateHome));
+    expect(storeBefore.kind).toBe("ok");
+    if (storeBefore.kind !== "ok") return;
+
+    const tamperedWithoutStatus = cleanText
+      .replace("status: active\n", "")
+      .replace(
+        "We traded tomato seedlings on Saturday morning.",
+        "We traded tomato seedlings on Saturday morninh.",
+      );
+    overwriteNoteFile(fixture.notePath, tamperedWithoutStatus);
+    const tamperedBytes = readFileSync(fixture.notePath);
+
+    const refusedTampered = await runChapterApplyRepairInProcess(
+      fixture.cli,
+      fixture.wiki,
+    );
+    expect(refusedTampered.exitCode).not.toBe(0);
+    expect(refusedTampered.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_REFUSED",
+    );
+    expect(refusedTampered.envelope.result.effects.completed).toEqual([]);
+    expect(refusedTampered.envelope.message).toContain("status");
+    expect(refusedTampered.envelope.message).toContain("Repair:");
+    expect(readFileSync(fixture.notePath)).toEqual(tamperedBytes);
+    const storeAfterTampered = readItemStore(
+      storeSelectionIn(fixture.stateHome),
+    );
+    expect(storeAfterTampered.kind).toBe("ok");
+    if (storeAfterTampered.kind !== "ok") return;
+    expect(storeAfterTampered.value.blockEntries).toEqual(
+      storeBefore.value.blockEntries,
+    );
+    expect(storeAfterTampered.value.pendingPublications).toEqual([]);
+
+    const unchangedWithoutStatus = cleanText.replace("status: active\n", "");
+    overwriteNoteFile(fixture.notePath, unchangedWithoutStatus);
+    const unchangedBytes = readFileSync(fixture.notePath);
+
+    const refusedUnchanged = await runChapterApplyRepairInProcess(
+      fixture.cli,
+      fixture.wiki,
+    );
+    expect(refusedUnchanged.exitCode).not.toBe(0);
+    expect(refusedUnchanged.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_REFUSED",
+    );
+    expect(refusedUnchanged.envelope.result.effects.completed).toEqual([]);
+    expect(refusedUnchanged.envelope.message).toContain("status");
+    expect(refusedUnchanged.envelope.message).toContain("Repair:");
+    expect(readFileSync(fixture.notePath)).toEqual(unchangedBytes);
+    const storeAfterUnchanged = readItemStore(
+      storeSelectionIn(fixture.stateHome),
+    );
+    expect(storeAfterUnchanged.kind).toBe("ok");
+    if (storeAfterUnchanged.kind !== "ok") return;
+    expect(storeAfterUnchanged.value.blockEntries).toEqual(
+      storeBefore.value.blockEntries,
+    );
+    expect(storeAfterUnchanged.value.pendingPublications).toEqual([]);
+  });
 });
