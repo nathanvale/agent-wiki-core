@@ -6,7 +6,6 @@ import {
   fsyncSync,
   openSync,
   renameSync,
-  unlinkSync,
   writeSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
@@ -21,6 +20,7 @@ import {
   assertPlainFileEntry,
   commitFolderOnDisk,
   hasRootedEntry,
+  removePlainRootedFile,
   removeRootedPath,
   removeRootedFile,
   resolveRootPair,
@@ -60,10 +60,7 @@ function createAndFsyncTemporaryFile(
   fileSeam?: WikiWriteSeam,
 ): Stats {
   const { realRoot } = root;
-  const existing = assertPlainFileEntry(tempPath, realRoot, tempRelativePath);
-  if (existing !== undefined) {
-    unlinkSync(tempPath);
-  }
+  removePlainRootedFile(root, tempRelativePath);
   const openFlags =
     constants.O_CREAT |
     constants.O_EXCL |

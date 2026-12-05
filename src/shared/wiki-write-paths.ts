@@ -305,6 +305,30 @@ function assertFolderIdentity(
   return folderPath;
 }
 
+function readCheckedChildEntry(
+  realRoot: string,
+  childPath: string,
+  originalPath: string,
+): Stats | undefined {
+  const entry = readEntryInfoOptional(childPath);
+  if (entry === undefined) return undefined;
+  if (entry.isSymbolicLink()) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "symbolic-link",
+      `${childPath} is a symbolic link. Repair: remove the symbolic link inside ${realRoot} directly and retry.`,
+    );
+  }
+  if (!entry.isDirectory() && !entry.isFile()) {
+    throw new WikiWriteRefusal(
+      originalPath,
+      "not-regular",
+      `${childPath} is not a regular file. Repair: remove it and retry.`,
+    );
+  }
+  return entry;
+}
+
 function verifyTreeForRemoval(
   realRoot: string,
   folderPath: string,
@@ -313,24 +337,11 @@ function verifyTreeForRemoval(
 ): void {
   for (const name of readdirSync(folderPath)) {
     const childPath = join(folderPath, name);
-    const entry = readEntryInfoOptional(childPath);
+    const entry = readCheckedChildEntry(realRoot, childPath, originalPath);
     if (entry === undefined) continue;
-    if (entry.isSymbolicLink()) {
-      throw new WikiWriteRefusal(
-        originalPath,
-        "symbolic-link",
-        `${childPath} is a symbolic link. Repair: remove the symbolic link inside ${realRoot} directly and retry.`,
-      );
-    }
     if (entry.isDirectory()) {
       verifiedFolders.set(childPath, { dev: entry.dev, ino: entry.ino });
       verifyTreeForRemoval(realRoot, childPath, originalPath, verifiedFolders);
-    } else if (!entry.isFile()) {
-      throw new WikiWriteRefusal(
-        originalPath,
-        "not-regular",
-        `${childPath} is not a regular file. Repair: remove it and retry.`,
-      );
     }
   }
 }
@@ -355,15 +366,8 @@ function removeVerifiedTree(
     assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
     const childSegments = [...folderSegments, name];
     const childPath = join(folderPath, name);
-    const entry = readEntryInfoOptional(childPath);
+    const entry = readCheckedChildEntry(realRoot, childPath, originalPath);
     if (entry === undefined) continue;
-    if (entry.isSymbolicLink()) {
-      throw new WikiWriteRefusal(
-        originalPath,
-        "symbolic-link",
-        `${childPath} is a symbolic link. Repair: remove the symbolic link inside ${realRoot} directly and retry.`,
-      );
-    }
     if (entry.isDirectory()) {
       removeVerifiedTree(
         realRoot,
@@ -371,15 +375,9 @@ function removeVerifiedTree(
         originalPath,
         verifiedFolders,
       );
-    } else if (entry.isFile()) {
+    } else {
       assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
       unlinkSync(childPath);
-    } else {
-      throw new WikiWriteRefusal(
-        originalPath,
-        "not-regular",
-        `${childPath} is not a regular file. Repair: remove it and retry.`,
-      );
     }
   }
   assertFolderIdentity(realRoot, folderSegments, originalPath, expected);
@@ -431,23 +429,30 @@ export function removeRootedPath(
   );
 }
 
+export function removePlainRootedFile(
+  root: { readonly resolvedRoot: string; readonly realRoot: string },
+  relativePath: string,
+): void {
+  const segments = pathStepsInsideRoot(root, relativePath);
+  walkParentFolders(
+    root.realRoot,
+    segments.slice(0, -1),
+    relativePath,
+    "require",
+  );
+  const fullPath = join(root.realRoot, ...segments);
+  const entry = assertPlainFileEntry(fullPath, root.realRoot, relativePath);
+  if (entry !== undefined) {
+    unlinkSync(fullPath);
+  }
+}
+
 export function removeRootedFile(
   root: { readonly resolvedRoot: string; readonly realRoot: string },
   relativePath: string,
 ): void {
   try {
-    const segments = pathStepsInsideRoot(root, relativePath);
-    walkParentFolders(
-      root.realRoot,
-      segments.slice(0, -1),
-      relativePath,
-      "require",
-    );
-    const fullPath = join(root.realRoot, ...segments);
-    const entry = assertPlainFileEntry(fullPath, root.realRoot, relativePath);
-    if (entry !== undefined) {
-      unlinkSync(fullPath);
-    }
+    removePlainRootedFile(root, relativePath);
   } catch {
     void 0;
   }
