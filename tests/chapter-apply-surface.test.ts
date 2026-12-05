@@ -92,7 +92,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
     });
   });
 
-  test("discovers chapter apply with --draft when both ingestion and relationship are on, and omits it when only one is on", () => {
+  test("discovers chapter apply with --draft and --repair under one exclusive constraint when both ingestion and relationship are on, and omits it when only one is on", () => {
     const discovery = runConsumerCli(
       ["--discover-command", "fixture-wiki.chapter.apply"],
       realProcessTimeout,
@@ -112,10 +112,23 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
     if (!Array.isArray(options)) {
       throw new Error("Expected options array in discover-command.");
     }
-    const optionNames = options.map(
-      (entry: unknown) => readObject(entry, "option", (r) => r)["name"],
+    const optionEntries = options.map((entry: unknown) =>
+      readObject(entry, "option", (r) => r),
     );
-    expect(optionNames).toEqual(["--wiki", "--record", "--draft"]);
+    const optionNames = optionEntries.map((entry) => entry["name"]);
+    expect(optionNames).toEqual(["--wiki", "--record", "--draft", "--repair"]);
+    const draftOption = optionEntries.find(
+      (entry) => entry["name"] === "--draft",
+    );
+    const repairOption = optionEntries.find(
+      (entry) => entry["name"] === "--repair",
+    );
+    expect(draftOption?.["required"]).toBe(false);
+    expect(repairOption?.["required"]).toBe(false);
+    expect(repairOption?.["value"]).toBeNull();
+    expect(input["constraints"]).toEqual([
+      { kind: "exclusive", members: ["--draft", "--repair"] },
+    ]);
 
     const ingestionOnly = fixtureWiki({
       environment: { XDG_STATE_HOME: newStateHome() },
@@ -179,5 +192,47 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
       "DOMAIN_WIKI_WRITE_UNAVAILABLE",
     );
     expect(noWait.envelope.result.data).toEqual({ retryAfterMs: null });
+  });
+
+  test("refuses a run with neither --draft nor --repair with DOMAIN_PRECONDITION_UNMET and refuses both modes together", async () => {
+    const wiki = createChapterApplyWiki();
+    const draftPath = writeDraftFile(
+      buildDraftWithFrontMatter("Ada is a friend from the allotment.", [
+        "### 2026-04 April · Seedlings planted\n\n1 Apr to 30 Apr 2026 · 0 items · no gaps · approved by Ada",
+      ]),
+    );
+    const cli = createChapterApplyCli({ stateHome: newStateHome() });
+
+    const neither = await cli.inProcess([
+      "chapter",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(neither.kind).toBe("envelope");
+    if (neither.kind !== "envelope") return;
+    expect(neither.exitCode).toBe(3);
+    expect(neither.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(neither.envelope.result.transactionState).toBe("unchanged");
+    expect(neither.envelope.message).toContain("--draft");
+    expect(neither.envelope.message).toContain("--repair");
+
+    const both = await cli.inProcess([
+      "chapter",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+      "--repair",
+    ]);
+    expect(both.kind).toBe("envelope");
+    if (both.kind !== "envelope") return;
+    expect(both.exitCode).toBe(2);
+    expect(both.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
   });
 });

@@ -228,6 +228,27 @@ export async function runChapterApplyInProcess(
   return outcome;
 }
 
+export async function runChapterApplyRepairInProcess(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  record = "person_ada",
+) {
+  const outcome = await cli.inProcess([
+    "chapter",
+    "apply",
+    "--wiki",
+    wiki,
+    "--record",
+    record,
+    "--repair",
+  ]);
+  expect(outcome.kind).toBe("envelope");
+  if (outcome.kind !== "envelope") {
+    throw new Error("Expected envelope from chapter apply --repair.");
+  }
+  return outcome;
+}
+
 export async function setupCleanFirstChapterWiki(
   options: {
     readonly clock?: string;
