@@ -247,7 +247,7 @@ describe("spec X check 10: format 1 upgrade on first write, read stays format 1,
     const afterWrite = readItemStore(selection);
     expect(afterWrite.kind).toBe("ok");
     if (afterWrite.kind !== "ok") return;
-    expect(afterWrite.value.formatVersion).toBe(2);
+    expect(afterWrite.value.formatVersion).toBe(3);
     expect(afterWrite.value.revisions).toEqual(beforeRead.value.revisions);
     expect(afterWrite.value.coverage).toEqual(beforeRead.value.coverage);
     expect(afterWrite.value.recordMarks).toEqual(beforeRead.value.recordMarks);

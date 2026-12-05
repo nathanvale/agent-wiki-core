@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
 
-const currentStoreFormatVersion = 2;
+const currentStoreFormatVersion = 3;
 const fingerprintAlgorithmVersion = 1;
 const busyTimeoutMilliseconds = 2000;
 
@@ -28,6 +28,13 @@ const formatTwoStatements: readonly string[] = [
   "CREATE TABLE IF NOT EXISTS pending_publications (record_id TEXT NOT NULL, section TEXT NOT NULL, intent_key TEXT NOT NULL, command_identity TEXT NOT NULL, operation_id TEXT NOT NULL, base_blocks TEXT NOT NULL, target_blocks TEXT NOT NULL, step_state TEXT, PRIMARY KEY (record_id, section))",
 ];
 
+const formatThreeStatements: readonly string[] = [
+  "CREATE TABLE record_marks_v3 (record TEXT PRIMARY KEY, mark TEXT NOT NULL CHECK (mark IN ('filed', 'unfiled')))",
+  "INSERT INTO record_marks_v3 (record, mark) SELECT record, mark FROM record_marks",
+  "DROP TABLE record_marks",
+  "ALTER TABLE record_marks_v3 RENAME TO record_marks",
+];
+
 export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   {
     version: 1,
@@ -39,6 +46,12 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
     version: 2,
     apply: (database) => {
       for (const statement of formatTwoStatements) database.run(statement);
+    },
+  },
+  {
+    version: 3,
+    apply: (database) => {
+      for (const statement of formatThreeStatements) database.run(statement);
     },
   },
 ];

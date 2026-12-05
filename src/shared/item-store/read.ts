@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { blockEntriesIn, pendingPublicationsIn } from "./blocks.ts";
 import type { StoredBlockEntry, StoredPendingPublication } from "./blocks.ts";
 import { readingStore, storeFormatVersionOf } from "./database.ts";
-import type { StoreOutcome } from "./database.ts";
+import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 
 type StoredItemRevision = {
@@ -41,6 +41,23 @@ type CoverageSpan = {
   readonly fromMilliseconds: number;
   readonly throughMilliseconds: number;
 };
+
+export type RecordMark = "filed" | "unfiled";
+
+export type StoredRecordMark = {
+  readonly record: string;
+  readonly mark: RecordMark;
+  readonly itemCount: number;
+};
+
+export type RecordMarksOutcome =
+  | { readonly kind: "marks"; readonly marks: readonly StoredRecordMark[] }
+  | { readonly kind: "no-store" }
+  | {
+      readonly kind: "refused";
+      readonly reason: StoreRefusalReason;
+      readonly message: string;
+    };
 
 export type ItemStoreContents = {
   readonly formatVersion: number;
@@ -195,6 +212,67 @@ function currentItemRevisions(
       },
     ];
   });
+}
+
+const invalidRecordMarkMessage =
+  "The item store cannot be used: the store holds an invalid record mark. Repair: restore a clean store file or run a store upgrade from a valid store. A broken store is never read as an empty one.";
+
+function parseRecordMark(value: string): RecordMark | null {
+  if (value === "filed" || value === "unfiled") return value;
+  return null;
+}
+
+function currentItemCountsByRecord(database: Database): Map<string, number> {
+  return new Map(
+    database
+      .query<{ record: string; item_count: number }, []>(
+        "SELECT record, COUNT(*) AS item_count FROM revisions WHERE arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) GROUP BY record",
+      )
+      .all()
+      .map((row) => [row.record, row.item_count]),
+  );
+}
+
+export function readRecordMarks(
+  selection: ItemStoreSelection,
+): RecordMarksOutcome {
+  const outcome = readingStore<RecordMarksOutcome>(selection, (database) => {
+    const counts = currentItemCountsByRecord(database);
+    const rows = database
+      .query<{ record: string; mark: string }, []>(
+        "SELECT record, mark FROM record_marks ORDER BY record",
+      )
+      .all();
+    const marks: StoredRecordMark[] = [];
+    for (const row of rows) {
+      const mark = parseRecordMark(row.mark);
+      if (mark === null) {
+        return {
+          kind: "refused",
+          reason: "corrupt",
+          message: invalidRecordMarkMessage,
+        };
+      }
+      marks.push({
+        record: row.record,
+        mark,
+        itemCount: counts.get(row.record) ?? 0,
+      });
+    }
+    return { kind: "marks", marks };
+  });
+  switch (outcome.kind) {
+    case "ok":
+      return outcome.value;
+    case "missing":
+      return { kind: "no-store" };
+    case "refused":
+      return outcome;
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }
 
 export function readItemStore(

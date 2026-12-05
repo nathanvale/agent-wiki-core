@@ -89,7 +89,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
     const afterCommandStore = readItemStore(storeSelectionIn(stateHome));
     expect(afterCommandStore.kind).toBe("ok");
     if (afterCommandStore.kind !== "ok") return;
-    expect(afterCommandStore.value.formatVersion).toBe(2);
+    expect(afterCommandStore.value.formatVersion).toBe(3);
     expect(afterCommandStore.value.pendingPublications).toEqual([]);
     expect(afterCommandStore.value.blockEntries).toHaveLength(1);
     const commandEntry = afterCommandStore.value.blockEntries[0];
