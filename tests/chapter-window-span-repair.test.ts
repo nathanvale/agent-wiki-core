@@ -212,11 +212,8 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
-          claims: [
-            "- Pattern: We coordinate garden tasks steadily; Owner confirmed 2026-06-15",
-            "- Observed: We followed up on the apple tree.",
-          ],
-          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chapter 2026-04 | 2: chat:apr-24; approved 2026-06-15 by Ada`,
+          claims: ["- Observed: We followed up on the apple tree."],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:apr-24; approved 2026-06-15 by Ada`,
         }),
         handKeptPlain,
       ]),
@@ -228,5 +225,30 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
       status: "awaiting-approval",
       findings: [],
     });
+
+    const patternSameKeyDraft = writeDraftFile(
+      buildDraftWithFrontMatter(null, [
+        buildChapterBlock({
+          heading: "2026-04 Apr to May · Late April and May",
+          summaryLine: `${stems.summaryStem} · approved by Ada`,
+          claims: [
+            "- Pattern: We coordinate garden tasks steadily; Owner confirmed 2026-06-15",
+          ],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chapter 2026-04; approved 2026-06-15 by Ada`,
+        }),
+        handKeptPlain,
+      ]),
+      "pattern-same-key.md",
+    );
+    const patternAudit = await runChapterPlanDraftInProcess(
+      cli,
+      wiki,
+      patternSameKeyDraft,
+    );
+    expect(
+      patternAudit.findings.filter(
+        (finding) => finding.kind === "evidence-chapter-order",
+      ),
+    ).toEqual([]);
   });
 });
