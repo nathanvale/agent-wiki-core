@@ -23,6 +23,7 @@ import type { Note } from "../shared/rules.ts";
 export type Check =
   | "base-fields"
   | "heading-rule"
+  | "item-store"
   | "note-name"
   | "relationship"
   | "seal"

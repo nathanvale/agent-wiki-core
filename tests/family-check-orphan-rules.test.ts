@@ -13,6 +13,11 @@ const sampleTable: FamilyTable = {
   familyFreeFolders: ["wiki/notes/"],
   reservedFamilies: { "wiki/areas/": "area" },
   renames: [],
+  familyHeader: "required",
+  undeclaredFolders: "finding",
+  summaryRequired: true,
+  createdRequired: true,
+  uniqueNoteNames: true,
   noteNames: "any",
   families: [
     {
@@ -150,63 +155,87 @@ describe("spec F check 6: pure orphanedItemFindings rules", () => {
     }
   });
 
+  const candidateFamilies = [
+    "person",
+    "research",
+    "project",
+    "unknown",
+  ] as const;
+
+  function generateOrphanWorld(
+    rng: { value: number },
+    round: number,
+  ): {
+    readonly enabledFamilies: readonly string[];
+    readonly records: readonly RecordListEntry[];
+    readonly marks: readonly StoredRecordMark[];
+  } {
+    const enabledFamilies = candidateFamilies.filter(
+      () => nextInteger(rng) % 2 === 0,
+    );
+    const recordCount = 1 + (nextInteger(rng) % 8);
+    const records: RecordListEntry[] = [];
+    const marks: StoredRecordMark[] = [];
+
+    for (let index = 0; index < recordCount; index += 1) {
+      const recordId = `rec_${String(round)}_${String(recordCount - index)}`;
+      const state = nextInteger(rng) % 5;
+      if (state === 0) {
+        const family =
+          candidateFamilies[nextInteger(rng) % candidateFamilies.length] ??
+          "person";
+        records.push(listedRecord(recordId, family));
+      } else if (state === 1) {
+        records.push(ambiguousRecord(recordId));
+      }
+      const mark = nextInteger(rng) % 2 === 0 ? "filed" : "unfiled";
+      const itemCount = nextInteger(rng) % 5;
+      marks.push({ record: recordId, mark, itemCount });
+    }
+
+    return { enabledFamilies, records, marks };
+  }
+
+  function assertGeneratedOrphansMatch(
+    actual: ReturnType<typeof orphanedItemFindings>,
+    expected: ReturnType<typeof independentOrphanOracle>,
+    round: number,
+  ): void {
+    expect(actual.length, `round ${String(round)}`).toBe(expected.length);
+    for (let index = 0; index < expected.length; index += 1) {
+      const finding = actual[index];
+      const expectedEntry = expected[index];
+      expect(finding, `round ${String(round)}`).toBeDefined();
+      expect(expectedEntry, `round ${String(round)}`).toBeDefined();
+      if (finding === undefined || expectedEntry === undefined) continue;
+      expect(finding.path).toBe("wiki/");
+      expect(finding.check).toBe("item-store");
+      expect(finding.kind).toBe("orphaned-items");
+      expect(finding.detail).toContain(`"${expectedEntry.record}"`);
+      expect(finding.detail).toContain(String(expectedEntry.itemCount));
+      expect(finding.detail).toContain(
+        "Repair: file a note with that record ID again.",
+      );
+    }
+  }
+
   test("matches independent oracle across generated worlds of records, families and marks", () => {
     const rng = { value: orphanClassSeed };
-    const candidateFamilies = ["person", "research", "project", "unknown"];
-
     for (let round = 0; round < 40; round += 1) {
-      const enabledFamilies = candidateFamilies.filter(
-        () => nextInteger(rng) % 2 === 0,
-      );
-      const recordCount = 1 + (nextInteger(rng) % 8);
-      const records: RecordListEntry[] = [];
-      const marks: StoredRecordMark[] = [];
-
-      for (let index = 0; index < recordCount; index += 1) {
-        const recordId = `rec_${String(round)}_${String(recordCount - index)}`;
-        const state = nextInteger(rng) % 5;
-        if (state === 0) {
-          const family =
-            candidateFamilies[nextInteger(rng) % candidateFamilies.length] ??
-            "person";
-          records.push(listedRecord(recordId, family));
-        } else if (state === 1) {
-          records.push(ambiguousRecord(recordId));
-        }
-        const mark = nextInteger(rng) % 2 === 0 ? "filed" : "unfiled";
-        const itemCount = nextInteger(rng) % 5;
-        marks.push({ record: recordId, mark, itemCount });
-      }
-
+      const world = generateOrphanWorld(rng, round);
       const actual = orphanedItemFindings(
-        records,
+        world.records,
         sampleTable,
-        enabledFamilies,
-        marks,
+        world.enabledFamilies,
+        world.marks,
       );
       const expected = independentOrphanOracle(
-        records,
+        world.records,
         sampleTable,
-        enabledFamilies,
-        marks,
+        world.enabledFamilies,
+        world.marks,
       );
-
-      expect(actual.length, `round ${String(round)}`).toBe(expected.length);
-      for (let index = 0; index < expected.length; index += 1) {
-        const finding = actual[index];
-        const expectedEntry = expected[index];
-        expect(finding, `round ${String(round)}`).toBeDefined();
-        expect(expectedEntry, `round ${String(round)}`).toBeDefined();
-        if (finding === undefined || expectedEntry === undefined) continue;
-        expect(finding.path).toBe("wiki/");
-        expect(finding.check).toBe("item-store");
-        expect(finding.kind).toBe("orphaned-items");
-        expect(finding.detail).toContain(`"${expectedEntry.record}"`);
-        expect(finding.detail).toContain(String(expectedEntry.itemCount));
-        expect(finding.detail).toContain(
-          "Repair: file a note with that record ID again.",
-        );
-      }
+      assertGeneratedOrphansMatch(actual, expected, round);
     }
   });
 });
