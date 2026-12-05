@@ -1,8 +1,13 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
+import {
+  dropReceiptsColumn,
+  dropStoreTable,
+  generateInTransactionFaultCases,
+} from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -19,161 +24,6 @@ import { readObject } from "./support/json.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const pushWriteSeed = 212_042;
-
-function nextInteger(state: { value: number }): number {
-  state.value = (Math.imul(state.value, 1_664_525) + 1_013_904_223) >>> 0;
-  return state.value;
-}
-
-function randomUuid(state: { value: number }): string {
-  const part = (length: number): string => {
-    let text = "";
-    while (text.length < length) {
-      text += nextInteger(state).toString(16).padStart(8, "0");
-    }
-    return text.slice(0, length);
-  };
-  return `${part(8)}-${part(4)}-4${part(3)}-a${part(3)}-${part(12)}`;
-}
-
-function writeWrongIdentityStore(
-  storePath: string,
-  wrongStoreId: string,
-): void {
-  const db = new Database(storePath, { create: true, readwrite: true });
-  try {
-    db.run("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-    db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(
-      "store_id",
-      wrongStoreId,
-    );
-    db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(
-      "fingerprint_algorithm",
-      "1",
-    );
-    db.run("PRAGMA user_version = 2");
-  } finally {
-    db.close();
-  }
-}
-
-function writeNewerFormatStore(storePath: string, formatVersion: number): void {
-  const db = new Database(storePath, { create: true, readwrite: true });
-  try {
-    db.run(`PRAGMA user_version = ${String(formatVersion)}`);
-  } finally {
-    db.close();
-  }
-}
-
-function writeMissingIdentityStore(storePath: string): void {
-  const db = new Database(storePath, { create: true, readwrite: true });
-  try {
-    db.run("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)");
-  } finally {
-    db.close();
-  }
-}
-
-type GeneratedFaultCase = {
-  readonly label: string;
-  readonly expectedCauseCode:
-    | "DOMAIN_PRECONDITION_UNMET"
-    | "DOMAIN_INGESTION_HELD";
-  readonly expectedCausePattern: RegExp;
-  readonly seedBeforePush: boolean;
-  readonly injectInsideTransaction: (
-    storeFolder: string,
-    storePath: string,
-  ) => () => void;
-};
-
-function generateInTransactionFaultCases(
-  seed: number,
-): readonly GeneratedFaultCase[] {
-  const rng = { value: seed };
-  const cases: GeneratedFaultCase[] = [];
-
-  for (let round = 0; round < 3; round += 1) {
-    const wrongId = randomUuid(rng);
-    const newerVersion = 3 + (nextInteger(rng) % 50);
-    const corruptText = `corrupt-bytes-${String(nextInteger(rng))}`;
-
-    cases.push(
-      {
-        label: `round ${String(round)}: read-only folder (0555) with no store file`,
-        expectedCauseCode: "DOMAIN_PRECONDITION_UNMET",
-        expectedCausePattern: /not writable/i,
-        seedBeforePush: false,
-        injectInsideTransaction: (folder) => {
-          mkdirSync(folder, { recursive: true });
-          chmodSync(folder, 0o555);
-          return () => {
-            chmodSync(folder, 0o755);
-          };
-        },
-      },
-      {
-        label: `round ${String(round)}: read-only store file (0444)`,
-        expectedCauseCode: "DOMAIN_PRECONDITION_UNMET",
-        expectedCausePattern: /not writable/i,
-        seedBeforePush: true,
-        injectInsideTransaction: (_folder, storePath) => {
-          chmodSync(storePath, 0o444);
-          return () => {
-            chmodSync(storePath, 0o644);
-          };
-        },
-      },
-      {
-        label: `round ${String(round)}: wrong store ID (${wrongId})`,
-        expectedCauseCode: "DOMAIN_PRECONDITION_UNMET",
-        expectedCausePattern: /another store ID/i,
-        seedBeforePush: false,
-        injectInsideTransaction: (folder, storePath) => {
-          mkdirSync(folder, { recursive: true });
-          writeWrongIdentityStore(storePath, wrongId);
-          return () => {};
-        },
-      },
-      {
-        label: `round ${String(round)}: missing store identity`,
-        expectedCauseCode: "DOMAIN_PRECONDITION_UNMET",
-        expectedCausePattern: /no store identity/i,
-        seedBeforePush: false,
-        injectInsideTransaction: (folder, storePath) => {
-          mkdirSync(folder, { recursive: true });
-          writeMissingIdentityStore(storePath);
-          return () => {};
-        },
-      },
-      {
-        label: `round ${String(round)}: newer store format version (${String(newerVersion)})`,
-        expectedCauseCode: "DOMAIN_PRECONDITION_UNMET",
-        expectedCausePattern: /newer than this core/i,
-        seedBeforePush: false,
-        injectInsideTransaction: (folder, storePath) => {
-          mkdirSync(folder, { recursive: true });
-          writeNewerFormatStore(storePath, newerVersion);
-          return () => {};
-        },
-      },
-      {
-        label: `round ${String(round)}: corrupt store bytes`,
-        expectedCauseCode: "DOMAIN_PRECONDITION_UNMET",
-        expectedCausePattern: /corrupt/i,
-        seedBeforePush: false,
-        injectInsideTransaction: (folder, storePath) => {
-          mkdirSync(folder, { recursive: true });
-          writeFileSync(storePath, corruptText);
-          return () => {};
-        },
-      },
-    );
-  }
-
-  return cases;
-}
 
 describe("spec B check 7: push failures inside the store write name their own cause and repair", () => {
   test(
@@ -447,5 +297,71 @@ describe("spec B check 7: push failures inside the store write name their own ca
       );
     },
     testTimeoutForCommands(4),
+  );
+
+  test(
+    "store with intact identity and format version but missing required table or column refuses unchanged with no unfinished push",
+    () => {
+      const cases = [
+        {
+          label: "missing revisions table",
+          damage: (storePath: string) => {
+            dropStoreTable(storePath, "revisions");
+          },
+          expectedPattern: /missing required table "revisions"/i,
+        },
+        {
+          label: "missing receipts.highest_arrival column",
+          damage: (storePath: string) => {
+            dropReceiptsColumn(storePath);
+          },
+          expectedPattern: /missing required column "highest_arrival"/i,
+        },
+      ] as const;
+
+      for (const entry of cases) {
+        const stateHome = newStateHome();
+        const wiki = ingestionWiki();
+        const seed = runFixtureProcess(
+          stateHome,
+          pushArguments(wiki, chatBatch([chatItem("seed-schema-item")])),
+        );
+        expect(seed.exitCode, entry.label).toBe(0);
+
+        entry.damage(storePathIn(stateHome, firstStoreId));
+
+        const failed = runFixtureProcess(stateHome, [
+          ...pushArguments(wiki, chatBatch([chatItem("after-damage-item")])),
+          "--json",
+        ]);
+        expect(failed.exitCode, entry.label).toBe(3);
+        const envelope = parseProcessEnvelope(failed);
+        expect(envelope["result"], entry.label).toMatchObject({
+          causeCode: "DOMAIN_PRECONDITION_UNMET",
+          outcome: "refused",
+          transactionState: "unchanged",
+        });
+        const message = String(envelope["message"]);
+        expect(message, entry.label).toMatch(entry.expectedPattern);
+        expect(message, entry.label).toContain("Repair:");
+        expect(message, entry.label).not.toContain("push the same batch again");
+
+        const report = runFixtureProcess(stateHome, [
+          "state",
+          "report",
+          "--json",
+        ]);
+        expect(report.exitCode, entry.label).toBe(0);
+        const reportResult = readObject(
+          parseProcessEnvelope(report)["result"],
+          "result",
+          (record) => record,
+        );
+        expect(reportResult["data"], entry.label).toMatchObject({
+          unfinished: [],
+        });
+      }
+    },
+    testTimeoutForCommands(6),
   );
 });
