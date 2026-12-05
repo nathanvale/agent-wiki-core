@@ -144,6 +144,109 @@ export function formatInstantInTimeZone(
   return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}T${parts.get("hour") ?? ""}:${parts.get("minute") ?? ""}:${parts.get("second") ?? ""}${suffix}`;
 }
 
+const millisecondsPerDay = 86_400_000;
+
+type LocalDaySpan = {
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+};
+
+type ChapterWindowLength = "monthly" | "quarterly";
+
+function parseLocalDayParts(localDay: string): {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+} {
+  return {
+    year: Number.parseInt(localDay.slice(0, 4), 10),
+    month: Number.parseInt(localDay.slice(5, 7), 10),
+    day: Number.parseInt(localDay.slice(8, 10), 10),
+  };
+}
+
+function formatLocalDayParts(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function addLocalDays(localDay: string, deltaDays: number): string {
+  const { year, month, day } = parseLocalDayParts(localDay);
+  const shifted = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return formatLocalDayParts(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth() + 1,
+    shifted.getUTCDate(),
+  );
+}
+
+export function daysBetweenLocalDays(
+  earlierLocalDay: string,
+  laterLocalDay: string,
+): number {
+  const start = parseLocalDayParts(earlierLocalDay);
+  const end = parseLocalDayParts(laterLocalDay);
+  const startMs = Date.UTC(start.year, start.month - 1, start.day);
+  const endMs = Date.UTC(end.year, end.month - 1, end.day);
+  return Math.round((endMs - startMs) / millisecondsPerDay);
+}
+
+function lastLocalDayInMonth(year: number, month: number): string {
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return formatLocalDayParts(year, month, lastDay);
+}
+
+function chapterWindowSpan(
+  startYear: number,
+  startMonth: number,
+  chapterLength: ChapterWindowLength,
+): LocalDaySpan {
+  const spanMonths = chapterLength === "monthly" ? 1 : 3;
+  const endMonth = startMonth + spanMonths - 1;
+  return {
+    firstLocalDate: formatLocalDayParts(startYear, startMonth, 1),
+    lastLocalDate: lastLocalDayInMonth(startYear, endMonth),
+  };
+}
+
+export function chapterWindowForKey(
+  chapterKey: string,
+  chapterLength: ChapterWindowLength,
+): LocalDaySpan {
+  const year = Number.parseInt(chapterKey.slice(0, 4), 10);
+  const startMonth = Number.parseInt(chapterKey.slice(5, 7), 10);
+  return chapterWindowSpan(year, startMonth, chapterLength);
+}
+
+export function chapterWindowForLocalDay(
+  localDay: string,
+  chapterLength: ChapterWindowLength,
+): LocalDaySpan {
+  const { year, month } = parseLocalDayParts(localDay);
+  const startMonth =
+    chapterLength === "monthly" ? month : Math.floor((month - 1) / 3) * 3 + 1;
+  return chapterWindowSpan(year, startMonth, chapterLength);
+}
+
+export function lastLocalDayOfWindowAfter(
+  previousLastLocalDate: string,
+  chapterLength: ChapterWindowLength,
+): string {
+  const dayAfter = addLocalDays(previousLastLocalDate, 1);
+  const currentWindow = chapterWindowForLocalDay(dayAfter, chapterLength);
+  if (currentWindow.firstLocalDate === dayAfter) {
+    return currentWindow.lastLocalDate;
+  }
+  const { year, month } = parseLocalDayParts(currentWindow.firstLocalDate);
+  const step = chapterLength === "monthly" ? 1 : 3;
+  const nextMonth = month + step;
+  const nextStart =
+    nextMonth > 12
+      ? { year: year + 1, month: nextMonth - 12 }
+      : { year, month: nextMonth };
+  return chapterWindowSpan(nextStart.year, nextStart.month, chapterLength)
+    .lastLocalDate;
+}
+
 export function firstInstantOfLocalDay(
   localDay: string,
   timeZone: string,

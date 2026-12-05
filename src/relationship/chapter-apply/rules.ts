@@ -174,14 +174,21 @@ function findMatchingNoteApprovedChapter(
   noteBlocks: readonly ObservedBlock[],
   section: SectionRead,
   claimed: ReadonlySet<BlockKey>,
+  draftBlockKeys: ReadonlySet<BlockKey>,
 ): ObservedBlock | null {
+  const draftKey = draftBlock.chapterTitle?.key ?? null;
   for (const block of noteBlocks) {
     if (claimed.has(block.key)) continue;
     const info = isApprovedChapterBlock(block, section);
     if (!info.isApproved) continue;
     if (block.key === draftBlock.key) return block;
-    const draftKey = draftBlock.chapterTitle?.key ?? null;
-    if (draftKey !== null && info.chapterKey === draftKey) return block;
+    if (
+      draftKey !== null &&
+      !draftBlockKeys.has(block.key) &&
+      info.chapterKey === draftKey
+    ) {
+      return block;
+    }
   }
   return null;
 }
@@ -200,22 +207,22 @@ function headerWritesForClosing(input: {
   }
   const canWrite = (name: string) =>
     input.declaredHeaderKeys === null || input.declaredHeaderKeys.has(name);
+  const existing = input.existingHeaderFields;
   const newest = newestDraftApprovedChapter(input.draftBlocks);
+  const newestKey = newest?.chapterKey ?? null;
   const targetChapterKey =
     input.chapterKey ??
-    (newest !== null &&
-    input.existingHeaderFields["last_chapter"] !== newest.chapterKey
-      ? newest.chapterKey
+    (newestKey !== null && existing["last_chapter"] !== newestKey
+      ? newestKey
       : null);
   if (targetChapterKey !== null && canWrite("last_chapter")) {
     writes.push({ name: "last_chapter", value: targetChapterKey });
   }
+  const newestDay = newest?.approvedDate ?? null;
   const targetApprovalDay =
     input.approvalDay ??
-    (newest?.approvedDate !== null &&
-    newest?.approvedDate !== undefined &&
-    input.existingHeaderFields["updated"] !== newest.approvedDate
-      ? newest.approvedDate
+    (newestDay !== null && existing["updated"] !== newestDay
+      ? newestDay
       : null);
   if (targetApprovalDay !== null && canWrite("updated")) {
     writes.push({ name: "updated", value: targetApprovalDay });
@@ -228,6 +235,7 @@ type EditAccumulator = {
   readonly fields: Record<BlockKey, string>;
   readonly headingsWritten: string[];
   readonly claimedKeys: Set<BlockKey>;
+  readonly draftBlockKeys: ReadonlySet<BlockKey>;
   readonly noteBlocksByKey: ReadonlyMap<BlockKey, ObservedBlock>;
   chapterKey: string | null;
   newChapterBlockKey: BlockKey | null;
@@ -246,10 +254,19 @@ function applyDraftChapterBlock(
     section.note.blocks,
     section,
     acc.claimedKeys,
+    acc.draftBlockKeys,
   );
   if (matched !== null) {
     acc.claimedKeys.add(matched.key);
     acc.edit.push({ kind: "keep", block: matched });
+    return;
+  }
+  if (
+    draftBlock.provenanceRaw === null &&
+    (section.note.unmarkedBlocks ?? []).some(
+      (block) => normalizePlainBlock(block.plain) === draftBlock.plain,
+    )
+  ) {
     return;
   }
   acc.claimedKeys.add(draftBlock.key);
@@ -368,6 +385,7 @@ export function planChapterApplySection(input: {
     fields: {},
     headingsWritten: [],
     claimedKeys: new Set<BlockKey>(),
+    draftBlockKeys: new Set(input.draftBlocks.map((block) => block.key)),
     noteBlocksByKey: new Map<BlockKey, ObservedBlock>(
       input.section.note.blocks.map((block) => [block.key, block]),
     ),
@@ -427,41 +445,35 @@ function readStringField(
 function writtenPlainLines(
   record: ReadonlyMap<string, unknown>,
 ): readonly string[] {
-  const lines: string[] = [];
-  const headings = record.get("headingsWritten");
-  if (Array.isArray(headings)) {
-    for (const heading of headings) {
-      if (typeof heading === "string") lines.push(`  written: ${heading}`);
-    }
-  }
+  const rawHeadings = record.get("headingsWritten");
+  const lines = Array.isArray(rawHeadings)
+    ? rawHeadings.flatMap((h) =>
+        typeof h === "string" ? [`  written: ${h}`] : [],
+      )
+    : [];
   const chapterKey = readStringField(record, "chapterKey");
   const location = readStringField(record, "location") ?? "note";
-  lines.push(
+  return [
+    ...lines,
     chapterKey === null
       ? `Location: ${location}`
       : `Chapter: ${chapterKey} (${location})`,
-  );
-  return lines;
+  ];
 }
 
 function findingPlainLines(findings: readonly unknown[]): readonly string[] {
-  const lines: string[] = [];
-  for (const entry of findings) {
+  return findings.flatMap((entry) => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-      continue;
+      return [];
     }
     const finding = new Map<string, unknown>(Object.entries(entry));
     const kind = readStringField(finding, "kind");
     const detail = readStringField(finding, "detail");
     const line = finding.get("line");
-    if (kind === null || detail === null) continue;
-    lines.push(
-      typeof line === "number"
-        ? `  line ${String(line)} (${kind}): ${detail}`
-        : `  (${kind}): ${detail}`,
-    );
-  }
-  return lines;
+    if (kind === null || detail === null) return [];
+    const prefix = typeof line === "number" ? `  line ${String(line)}` : " ";
+    return [`${prefix} (${kind}): ${detail}`];
+  });
 }
 
 export function chapterApplyPlainLines(envelope: {

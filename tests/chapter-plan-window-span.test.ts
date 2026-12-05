@@ -52,25 +52,25 @@ function oraclePeriodEndAfter(
   return `${String(targetYear).padStart(4, "0")}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 }
 
-function chatInteraction(
-  id: string,
-  occurred: string,
-): {
-  readonly id: string;
-  readonly kind: "interaction";
-  readonly record: "person_ada";
-  readonly channel: "direct";
-  readonly locator: string;
-  readonly occurred: string;
-} {
+function chatInteraction(id: string, occurred: string) {
   return {
     id,
-    kind: "interaction",
+    kind: "interaction" as const,
     record: "person_ada",
     channel: "direct",
     locator: `chat:${id}`,
     occurred,
   };
+}
+
+function itemFingerprintFor(id: string, occurredIso: string): string {
+  return oracleItemFingerprint({
+    kind: "interaction",
+    record: "person_ada",
+    locator: `chat:${id}`,
+    occurred: new Date(occurredIso).toISOString(),
+    channel: "direct",
+  });
 }
 
 function planChatItem(localDay: string, id: string) {
@@ -82,15 +82,8 @@ function planChatItem(localDay: string, id: string) {
     locator: `chat:${id}`,
     isNew: false,
     late: false,
-    rememberedLater: false,
   };
 }
-
-const reflectionQuestions = [
-  "What time together or in-person moments happened in this window that no connector logged?",
-  "What was one warm or connecting moment between you?",
-  "Is anything unresolved or waiting on either of you?",
-] as const;
 
 describe("spec D check 2: irregular chapter windows read skipped days", () => {
   test("case 1: approved January 2026 switched to quarterly on 15 May reads Feb and Mar through today with due false", async () => {
@@ -129,12 +122,8 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
       ],
     });
 
-    const febFp = oracleItemFingerprint(
-      chatInteraction("feb-1", "2026-02-10T10:00:00Z"),
-    );
-    const marFp = oracleItemFingerprint(
-      chatInteraction("mar-1", "2026-03-18T11:00:00Z"),
-    );
+    const febFp = itemFingerprintFor("feb-1", "2026-02-10T10:00:00Z");
+    const marFp = itemFingerprintFor("mar-1", "2026-03-18T11:00:00Z");
     const mailGapFromMs = String(Date.parse("2026-02-01T00:00:00Z"));
     const mailGapThroughMs = String(Date.parse("2026-05-15T00:00:00+01:00"));
     const evidenceBasis = oracleBasis([
@@ -183,7 +172,6 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         planChatItem("2026-02-10", "feb-1"),
         planChatItem("2026-03-18", "mar-1"),
       ],
-      questions: [...reflectionQuestions],
       readThrough: 2,
       evidenceBasis,
       summaryStem: "1 Feb to 15 May 2026 so far · 2 texts · 1 gap",
@@ -225,12 +213,8 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
       ],
     });
 
-    const aprFp = oracleItemFingerprint(
-      chatInteraction("apr-24", "2026-04-24T09:00:00+01:00"),
-    );
-    const mayFp = oracleItemFingerprint(
-      chatInteraction("may-10", "2026-05-10T15:00:00+01:00"),
-    );
+    const aprFp = itemFingerprintFor("apr-24", "2026-04-24T09:00:00+01:00");
+    const mayFp = itemFingerprintFor("may-10", "2026-05-10T15:00:00+01:00");
     const mailGapFromMs = String(Date.parse("2026-04-21T00:00:00+01:00"));
     const mailGapThroughMs = String(Date.parse("2026-06-01T00:00:00+01:00"));
     const evidenceBasis = oracleBasis([
@@ -279,7 +263,6 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         planChatItem("2026-04-24", "apr-24"),
         planChatItem("2026-05-10", "may-10"),
       ],
-      questions: [...reflectionQuestions],
       readThrough: 2,
       evidenceBasis,
       summaryStem: "21 Apr to 31 May 2026 · 2 texts · 1 gap",
@@ -420,64 +403,32 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
   });
 
   test("generated matrix: every previous window end across months, leap years, year boundaries and lengths leaves zero unread days", async () => {
-    const previousEnds = [
-      {
-        prevEnd: "2024-01-20",
-        heading: "2024-01 January",
-        friendly: "1 Jan to 20 Jan 2024",
-      },
-      {
-        prevEnd: "2024-01-31",
-        heading: "2024-01 January",
-        friendly: "1 Jan to 31 Jan 2024",
-      },
-      {
-        prevEnd: "2025-11-30",
-        heading: "2025-11 November",
-        friendly: "1 Nov to 30 Nov 2025",
-      },
-      {
-        prevEnd: "2025-12-15",
-        heading: "2025-12 December",
-        friendly: "1 Dec to 15 Dec 2025",
-      },
-      {
-        prevEnd: "2026-01-20",
-        heading: "2026-01 January",
-        friendly: "1 Jan to 20 Jan 2026",
-      },
-      {
-        prevEnd: "2026-03-31",
-        heading: "2026-03 March",
-        friendly: "1 Mar to 31 Mar 2026",
-      },
-      {
-        prevEnd: "2026-04-20",
-        heading: "2026-04 April",
-        friendly: "3 Apr to 20 Apr 2026",
-      },
-      {
-        prevEnd: "2026-06-30",
-        heading: "2026-06 June",
-        friendly: "1 Jun to 30 Jun 2026",
-      },
-    ] as const;
+    const previousEnds: readonly (readonly [string, string, string])[] = [
+      ["2024-01-20", "2024-01 January", "1 Jan to 20 Jan 2024"],
+      ["2024-01-31", "2024-01 January", "1 Jan to 31 Jan 2024"],
+      ["2025-11-30", "2025-11 November", "1 Nov to 30 Nov 2025"],
+      ["2025-12-15", "2025-12 December", "1 Dec to 15 Dec 2025"],
+      ["2026-01-20", "2026-01 January", "1 Jan to 20 Jan 2026"],
+      ["2026-03-31", "2026-03 March", "1 Mar to 31 Mar 2026"],
+      ["2026-04-20", "2026-04 April", "3 Apr to 20 Apr 2026"],
+      ["2026-06-30", "2026-06 June", "1 Jun to 30 Jun 2026"],
+    ];
     const lengths = ["monthly", "quarterly"] as const;
     const stateHome = newStateHome();
 
-    for (const entry of previousEnds) {
+    for (const [prevEnd, heading, friendly] of previousEnds) {
       const wiki = recordedRelationshipWiki({
         relationship: [
-          `### ${entry.heading} · Baseline chapter`,
+          `### ${heading} · Baseline chapter`,
           "",
-          `${entry.friendly} · approved by Ada`,
+          `${friendly} · approved by Ada`,
           "",
           "- Observed: We checked in.",
         ].join("\n"),
       });
       for (const chapterLength of lengths) {
-        const expectedFirst = addDaysUtc(entry.prevEnd, 1);
-        const expectedLast = oraclePeriodEndAfter(entry.prevEnd, chapterLength);
+        const expectedFirst = addDaysUtc(prevEnd, 1);
+        const expectedLast = oraclePeriodEndAfter(prevEnd, chapterLength);
         const clockDay = addDaysUtc(expectedLast, 5);
         const data = readObject(
           await planInProcess({
@@ -487,7 +438,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
             chapterLength,
             timeZone: "UTC",
           }),
-          `plan ${entry.prevEnd} ${chapterLength}`,
+          `plan ${prevEnd} ${chapterLength}`,
           (record) => record,
         );
         const window = readObject(

@@ -171,18 +171,59 @@ function briefShapeFindings(block: ParsedBriefBlock): ShapeFinding[] {
   return findings;
 }
 
+type OrderedChapterEntry = {
+  readonly key: string;
+  readonly firstLocalDate: string | null;
+  readonly lastLocalDate: string | null;
+};
+
+function orderedChapterEntryOf(
+  block: ParsedChapterBlock,
+): OrderedChapterEntry | null {
+  if (block.title.key === null) return null;
+  const provenanceWindow = block.provenance?.window ?? null;
+  if (provenanceWindow !== null) {
+    return {
+      key: block.title.key,
+      firstLocalDate: provenanceWindow.firstLocalDate,
+      lastLocalDate: provenanceWindow.lastLocalDate,
+    };
+  }
+  if (block.summaryLine !== null && block.summaryLine.ok) {
+    return {
+      key: block.title.key,
+      firstLocalDate: block.summaryLine.firstLocalDate,
+      lastLocalDate: block.summaryLine.lastLocalDate,
+    };
+  }
+  return { key: block.title.key, firstLocalDate: null, lastLocalDate: null };
+}
+
+function isStrictlyEarlierChapter(
+  earlier: OrderedChapterEntry,
+  later: OrderedChapterEntry,
+): boolean {
+  if (earlier.key < later.key) return true;
+  if (earlier.key > later.key) return false;
+  return (
+    earlier.lastLocalDate !== null &&
+    later.firstLocalDate !== null &&
+    earlier.lastLocalDate < later.firstLocalDate
+  );
+}
+
 function descendingKeyFindings(
-  keys: readonly string[],
+  entries: readonly OrderedChapterEntry[],
   detail: string,
 ): ShapeFinding[] {
   const findings: ShapeFinding[] = [];
-  for (let index = 1; index < keys.length; index += 1) {
-    const current = keys[index];
-    const previous = keys[index - 1];
+  for (let index = 1; index < entries.length; index += 1) {
+    const current = entries[index];
+    const previous = entries[index - 1];
     if (
       current !== undefined &&
       previous !== undefined &&
-      current >= previous
+      !isStrictlyEarlierChapter(current, previous)
     ) {
       findings.push({ kind: "shape-chapter-order", detail });
     }
@@ -191,19 +232,22 @@ function descendingKeyFindings(
 }
 
 function draftKeyOrderFindings(
-  draftKeys: readonly string[],
-  approvedKeys: readonly string[],
+  draftEntries: readonly OrderedChapterEntry[],
+  approvedEntries: readonly OrderedChapterEntry[],
 ): ShapeFinding[] {
-  const latestApproved = approvedKeys.reduce<string | null>(
-    (best, key) => (best === null || key > best ? key : best),
+  const latestApproved = approvedEntries.reduce<OrderedChapterEntry | null>(
+    (best, entry) =>
+      best === null || isStrictlyEarlierChapter(best, entry) ? entry : best,
     null,
   );
   if (latestApproved === null) return [];
-  return draftKeys
-    .filter((draftKey) => draftKey <= latestApproved)
-    .map((draftKey) => ({
+  return draftEntries
+    .filter(
+      (draftEntry) => !isStrictlyEarlierChapter(latestApproved, draftEntry),
+    )
+    .map((draftEntry) => ({
       kind: "shape-chapter-order",
-      detail: `Draft chapter "${draftKey}" must have a key later than approved chapter "${latestApproved}".`,
+      detail: `Draft chapter "${draftEntry.key}" must have a key later than approved chapter "${latestApproved.key}".`,
     }));
 }
 
@@ -218,8 +262,8 @@ function knownBlockOrderFindings(
   const findings: ShapeFinding[] = [];
   let maxRank = -1;
   let seenBrief = false;
-  const draftKeys: string[] = [];
-  const approvedKeys: string[] = [];
+  const draftEntries: OrderedChapterEntry[] = [];
+  const approvedEntries: OrderedChapterEntry[] = [];
 
   for (const block of blocks) {
     const rank = blockRankOf(block);
@@ -231,8 +275,11 @@ function knownBlockOrderFindings(
       });
     }
     seenBrief = seenBrief || block.kind === "brief";
-    if (block.kind === "chapter" && block.title.key !== null) {
-      (block.isDraft ? draftKeys : approvedKeys).push(block.title.key);
+    if (block.kind === "chapter") {
+      const entry = orderedChapterEntryOf(block);
+      if (entry !== null) {
+        (block.isDraft ? draftEntries : approvedEntries).push(entry);
+      }
     }
     maxRank = Math.max(maxRank, rank);
   }
@@ -240,14 +287,14 @@ function knownBlockOrderFindings(
   return [
     ...findings,
     ...descendingKeyFindings(
-      draftKeys,
+      draftEntries,
       "Draft chapters must appear in strictly descending key order.",
     ),
     ...descendingKeyFindings(
-      approvedKeys,
+      approvedEntries,
       "Approved chapters must appear in strictly descending key order.",
     ),
-    ...draftKeyOrderFindings(draftKeys, approvedKeys),
+    ...draftKeyOrderFindings(draftEntries, approvedEntries),
   ];
 }
 

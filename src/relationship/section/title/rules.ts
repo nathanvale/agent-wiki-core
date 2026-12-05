@@ -20,6 +20,21 @@ const monthNamesByKeyMonth: Readonly<Record<string, string>> = {
   "12": "December",
 };
 
+const shortMonthsByKeyMonth: Readonly<Record<string, string>> = {
+  "01": "Jan",
+  "02": "Feb",
+  "03": "Mar",
+  "04": "Apr",
+  "05": "May",
+  "06": "Jun",
+  "07": "Jul",
+  "08": "Aug",
+  "09": "Sep",
+  "10": "Oct",
+  "11": "Nov",
+  "12": "Dec",
+};
+
 const quarterNamesByKeyMonth: Readonly<Record<string, string>> = {
   "01": "Q1 Jan to Mar",
   "04": "Q2 Apr to Jun",
@@ -50,6 +65,7 @@ export type ChapterTitle =
       readonly key: string;
       readonly chapterLength: ChapterLength;
       readonly windowLabel: string;
+      readonly isSpan: boolean;
       readonly valid: true;
     }
   | {
@@ -57,6 +73,7 @@ export type ChapterTitle =
       readonly key: string;
       readonly chapterLength: ChapterLength;
       readonly windowLabel: string;
+      readonly isSpan: boolean;
       readonly valid: true;
     }
   | {
@@ -95,19 +112,46 @@ function isValidDraftClosing(text: string): boolean {
   return day >= 1 && day <= maxDay;
 }
 
-function windowLabelLength(
+function windowLabelShape(
   windowLabel: string,
   key: string,
   month: string,
-): ChapterLength | null {
+): { readonly chapterLength: ChapterLength; readonly isSpan: boolean } | null {
   const expectedMonth = monthNamesByKeyMonth[month];
-  if (expectedMonth === undefined) return null;
-  if (windowLabel === `${key} ${expectedMonth}`) return "month";
+  const startShort = shortMonthsByKeyMonth[month];
+  if (expectedMonth === undefined || startShort === undefined) return null;
+  if (windowLabel === `${key} ${expectedMonth}`) {
+    return { chapterLength: "month", isSpan: false };
+  }
   const expectedQuarter = quarterNamesByKeyMonth[month];
-  return expectedQuarter !== undefined &&
+  if (
+    expectedQuarter !== undefined &&
     windowLabel === `${key} ${expectedQuarter}`
-    ? "quarter"
-    : null;
+  ) {
+    return { chapterLength: "quarter", isSpan: false };
+  }
+  const monthNumber = Number.parseInt(month, 10);
+  const nextMonthKey = String((monthNumber % 12) + 1).padStart(2, "0");
+  const nextMonthShort = shortMonthsByKeyMonth[nextMonthKey];
+  if (
+    nextMonthShort !== undefined &&
+    windowLabel === `${key} ${startShort} to ${nextMonthShort}`
+  ) {
+    return { chapterLength: "month", isSpan: true };
+  }
+  const quarterStart = Math.floor((monthNumber - 1) / 3) * 3 + 1;
+  const nextQuarterEndKey = String(((quarterStart + 4) % 12) + 1).padStart(
+    2,
+    "0",
+  );
+  const nextQuarterEndShort = shortMonthsByKeyMonth[nextQuarterEndKey];
+  if (
+    nextQuarterEndShort !== undefined &&
+    windowLabel === `${key} ${startShort} to ${nextQuarterEndShort}`
+  ) {
+    return { chapterLength: "quarter", isSpan: true };
+  }
+  return null;
 }
 
 export function parseChapterTitle(heading: string): ChapterTitle {
@@ -148,8 +192,8 @@ export function parseChapterTitle(heading: string): ChapterTitle {
   }
   const windowLabel = parts[0] ?? "";
   const suffixPart = parts[1] ?? "";
-  const chapterLength = windowLabelLength(windowLabel, key, month);
-  if (chapterLength === null) {
+  const labelShape = windowLabelShape(windowLabel, key, month);
+  if (labelShape === null) {
     return {
       kind: "malformed",
       key,
@@ -157,8 +201,16 @@ export function parseChapterTitle(heading: string): ChapterTitle {
       reason: `window label "${windowLabel}" does not match chapter key "${key}"`,
     };
   }
+  const { chapterLength, isSpan } = labelShape;
   if (isValidDraftClosing(suffixPart)) {
-    return { kind: "draft", key, chapterLength, windowLabel, valid: true };
+    return {
+      kind: "draft",
+      key,
+      chapterLength,
+      windowLabel,
+      isSpan,
+      valid: true,
+    };
   }
   if (isDraft) {
     return {
@@ -178,5 +230,12 @@ export function parseChapterTitle(heading: string): ChapterTitle {
         "the moment title must be non-empty, start with a capital letter, and hold no middle dot",
     };
   }
-  return { kind: "approved", key, chapterLength, windowLabel, valid: true };
+  return {
+    kind: "approved",
+    key,
+    chapterLength,
+    windowLabel,
+    isSpan,
+    valid: true,
+  };
 }

@@ -97,59 +97,59 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     expect(noteText).toContain("21 Apr to 31 May 2026 · 1 text · 1 gap");
   });
 
-  test("case 3 recorded early closing passes draft audit, chapter apply and family check, while wrong span end or reversed order fails", async () => {
-    const earlyMarchPlain = approvedChapterPlainWith(
-      "2026-03 March · Early March closing",
-      "1 Mar to 14 Mar 2026 · 12 texts · no gaps · approved by Ada",
+  test("case 1 quarterly transition passes draft audit, chapter apply and family check, while wrong span end or reversed same-key order fails", async () => {
+    const januaryPlain = approvedChapterPlainWith(
+      "2026-01 January · Winter seed list",
+      "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Ada",
     );
     const base = await writeRecordedBlocks([
       recordedChapter({
-        key: "2026-03 March",
-        heading: "2026-03 March · Early March closing",
+        key: "2026-01 January",
+        heading: "2026-01 January · Winter seed list",
         summaryLine:
-          "1 Mar to 14 Mar 2026 · 12 texts · no gaps · approved by Ada",
-        window: "2026-03-01 to 2026-03-14 Europe/Lisbon",
-        approved: "2026-03-14 by Ada",
+          "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Ada",
+        window: "2026-01-01 to 2026-01-31 Europe/Lisbon",
+        approved: "2026-02-02 by Ada",
         appearance: "approved",
       }),
     ]);
     const cli = createChapterApplyCli({
       stateHome: base.stateHome,
-      clock: "2026-05-02T12:00:00Z",
-      chapterLength: "monthly",
+      clock: "2026-07-05T12:00:00Z",
+      chapterLength: "quarterly",
     });
     await pushBatchInProcess(cli, base.wiki, {
       version: 1,
       source: "chat",
       window: {
-        from: "2026-03-15T00:00:00Z",
-        through: "2026-05-01T00:00:00+01:00",
+        from: "2026-02-01T00:00:00Z",
+        through: "2026-07-01T00:00:00+01:00",
       },
       records: ["person_ada"],
       items: [
         {
-          id: "mar-20",
+          id: "feb-10",
           kind: "interaction",
           record: "person_ada",
           channel: "direct",
-          locator: "chat:mar-20",
-          occurred: "2026-03-20T10:00:00Z",
+          locator: "chat:feb-10",
+          occurred: "2026-02-10T10:00:00Z",
         },
       ],
     });
     const stems = await readPlanStems(cli, base.wiki);
-    expect(stems.chapterKey).toBe("2026-03");
-    expect(stems.summaryStem).toBe("15 Mar to 30 Apr 2026 · 1 text · 1 gap");
+    expect(stems.chapterKey).toBe("2026-02");
+    expect(stems.summaryStem).toBe("1 Feb to 30 Jun 2026 · 1 text · 1 gap");
 
     const draftPath = writeDraftFile(
       buildDraftWithFrontMatter(null, [
         buildChapterBlock({
-          heading: "2026-03 Mar to Apr · Late March and April",
+          heading: "2026-02 Feb to Jun · Spring transition",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
-          claims: ["- Observed: We sorted seeds after mid-March."],
-          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:mar-20; approved 2026-05-02 by Ada`,
+          claims: ["- Observed: We sorted seeds in February."],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:feb-10; approved 2026-07-05 by Ada`,
         }),
-        earlyMarchPlain,
+        januaryPlain,
       ]),
     );
     expect(
@@ -163,8 +163,8 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     expect(applied.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: ["2026-03 Mar to Apr · Late March and April"],
-      chapterKey: "2026-03",
+      headingsWritten: ["2026-02 Feb to Jun · Spring transition"],
+      chapterKey: "2026-02",
       location: "wiki/people/ada-mercer.md",
     });
 
@@ -177,12 +177,9 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
     expect(checkRun.exitCode).toBe(0);
-    const relationshipFindings = readFamilyCheckFindings(
-      checkRun.envelope.result.data,
-    ).filter((finding) => finding.check === "relationship");
     expect(
-      relationshipFindings.filter(
-        (finding) => !finding.detail.includes("2026-03 March"),
+      readFamilyCheckFindings(checkRun.envelope.result.data).filter(
+        (finding) => finding.check === "relationship",
       ),
     ).toEqual([]);
 

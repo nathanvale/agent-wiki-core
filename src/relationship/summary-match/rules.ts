@@ -1,3 +1,8 @@
+import {
+  addLocalDays,
+  chapterWindowForKey,
+  lastLocalDayOfWindowAfter,
+} from "../../shared/local-day/rules.ts";
 import type {
   ParsedProvenance,
   ParsedProvenanceWindow,
@@ -275,22 +280,14 @@ function summaryLineFindings(
   return findings;
 }
 
-function lastDayOfMonth(year: number, month: number): string {
-  const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
 function calendarBoundsFor(
   key: string,
   chapterLength: ChapterLength,
 ): CalendarBounds {
-  const year = Number.parseInt(key.slice(0, 4), 10);
-  const startMonth = Number.parseInt(key.slice(5, 7), 10);
-  const endMonth = chapterLength === "quarter" ? startMonth + 2 : startMonth;
-  return {
-    firstLocalDate: `${key}-01`,
-    lastLocalDate: lastDayOfMonth(year, endMonth),
-  };
+  return chapterWindowForKey(
+    key,
+    chapterLength === "quarter" ? "quarterly" : "monthly",
+  );
 }
 
 function classifyCalendarWindow(
@@ -298,18 +295,29 @@ function classifyCalendarWindow(
 ): ChapterLength | null {
   const key = window.firstLocalDate.slice(0, 7);
   if (window.firstLocalDate !== `${key}-01`) return null;
-  const year = Number.parseInt(key.slice(0, 4), 10);
-  const startMonth = Number.parseInt(key.slice(5, 7), 10);
-  if (window.lastLocalDate === lastDayOfMonth(year, startMonth)) {
+  if (
+    window.lastLocalDate === chapterWindowForKey(key, "monthly").lastLocalDate
+  ) {
     return "month";
   }
+  const startMonth = Number.parseInt(key.slice(5, 7), 10);
   if (
     quarterStartMonths.has(startMonth) &&
-    window.lastLocalDate === lastDayOfMonth(year, startMonth + 2)
+    window.lastLocalDate === chapterWindowForKey(key, "quarterly").lastLocalDate
   ) {
     return "quarter";
   }
   return null;
+}
+
+function isCalendarWindowStart(
+  localDay: string,
+  chapterLength: ChapterLength,
+): boolean {
+  if (!localDay.endsWith("-01")) return false;
+  if (chapterLength === "month") return true;
+  const month = Number.parseInt(localDay.slice(5, 7), 10);
+  return quarterStartMonths.has(month);
 }
 
 function nonCalendarApprovedWindowFinding(
@@ -321,6 +329,75 @@ function nonCalendarApprovedWindowFinding(
   );
 }
 
+function draftTitleWindowFindings(
+  heading: string,
+  title: ValidChapterTitle,
+  window: ParsedProvenanceWindow,
+  expected: CalendarBounds,
+  expectedLast: string,
+  startsOnCalendarBoundary: boolean,
+): SummaryMatchFinding[] {
+  const windowText = `${window.firstLocalDate} to ${window.lastLocalDate}`;
+  if (title.isSpan) {
+    return startsOnCalendarBoundary || window.lastLocalDate > expectedLast
+      ? [
+          mismatch(
+            `Chapter "${heading}" draft window ("${windowText}") does not fit "${title.windowLabel}" (must end on or before ${expectedLast}). Repair: align the draft window with its chapter plan.`,
+          ),
+        ]
+      : [];
+  }
+  const expectedText = `${expected.firstLocalDate} to ${expected.lastLocalDate}`;
+  return window.firstLocalDate !== expected.firstLocalDate ||
+    window.lastLocalDate > expected.lastLocalDate
+    ? [
+        mismatch(
+          `Chapter "${heading}" draft window ("${windowText}") must start on ${expected.firstLocalDate} and end inside "${expectedText}" for "${title.windowLabel}". Repair: align the draft window with its calendar ${title.chapterLength}.`,
+        ),
+      ]
+    : [];
+}
+
+function approvedTitleWindowFindings(
+  heading: string,
+  title: ValidChapterTitle,
+  window: ParsedProvenanceWindow,
+  expected: CalendarBounds,
+  expectedLast: string,
+  startsOnCalendarBoundary: boolean,
+): SummaryMatchFinding[] {
+  const windowText = `${window.firstLocalDate} to ${window.lastLocalDate}`;
+  const actualLength = classifyCalendarWindow(window);
+  if (actualLength !== null && actualLength !== title.chapterLength) {
+    return [
+      mismatch(
+        `Chapter "${heading}" title ("${title.windowLabel}") does not match provenance window ("${windowText}", a calendar ${actualLength}). Repair: change the chapter title or provenance window so both name the same calendar month or quarter.`,
+      ),
+    ];
+  }
+  if (title.isSpan) {
+    return startsOnCalendarBoundary || window.lastLocalDate !== expectedLast
+      ? [
+          mismatch(
+            `Chapter "${heading}" approved window ("${windowText}") does not match "${title.windowLabel}" (expected end ${expectedLast}). Repair: set the provenance window to end on "${expectedLast}".`,
+          ),
+        ]
+      : [];
+  }
+  if (!startsOnCalendarBoundary && window.lastLocalDate === expectedLast) {
+    return [];
+  }
+  const expectedText = `${expected.firstLocalDate} to ${expected.lastLocalDate}`;
+  return window.firstLocalDate !== expected.firstLocalDate ||
+    window.lastLocalDate !== expected.lastLocalDate
+    ? [
+        mismatch(
+          `Chapter "${heading}" approved window ("${windowText}") is not the calendar ${title.chapterLength} "${expectedText}" for "${title.windowLabel}". Repair: set the provenance window to "${expectedText}".`,
+        ),
+      ]
+    : [];
+}
+
 function validTitleWindowFindings(
   heading: string,
   title: ValidChapterTitle,
@@ -328,7 +405,6 @@ function validTitleWindowFindings(
   window: ParsedProvenanceWindow,
 ): SummaryMatchFinding[] {
   const windowKey = window.firstLocalDate.slice(0, 7);
-  const windowText = `${window.firstLocalDate} to ${window.lastLocalDate}`;
   if (title.key !== windowKey) {
     const findings: SummaryMatchFinding[] = [
       mismatch(
@@ -341,42 +417,35 @@ function validTitleWindowFindings(
     return findings;
   }
 
+  const lengthSetting =
+    title.chapterLength === "month" ? "monthly" : "quarterly";
   const expected = calendarBoundsFor(title.key, title.chapterLength);
-  const expectedText = `${expected.firstLocalDate} to ${expected.lastLocalDate}`;
+  const startsOnCalendarBoundary = isCalendarWindowStart(
+    window.firstLocalDate,
+    title.chapterLength,
+  );
+  const expectedLast = lastLocalDayOfWindowAfter(
+    addLocalDays(window.firstLocalDate, -1),
+    lengthSetting,
+  );
 
-  if (isDraft) {
-    if (
-      window.firstLocalDate !== expected.firstLocalDate ||
-      window.lastLocalDate > expected.lastLocalDate
-    ) {
-      return [
-        mismatch(
-          `Chapter "${heading}" draft window ("${windowText}") must start on ${expected.firstLocalDate} and end inside "${expectedText}" for "${title.windowLabel}". Repair: align the draft window with its calendar ${title.chapterLength}.`,
-        ),
-      ];
-    }
-    return [];
-  }
-
-  const actualLength = classifyCalendarWindow(window);
-  if (actualLength !== null && actualLength !== title.chapterLength) {
-    return [
-      mismatch(
-        `Chapter "${heading}" title ("${title.windowLabel}") does not match provenance window ("${windowText}", a calendar ${actualLength}). Repair: change the chapter title or provenance window so both name the same calendar month or quarter.`,
-      ),
-    ];
-  }
-  if (
-    window.firstLocalDate !== expected.firstLocalDate ||
-    window.lastLocalDate !== expected.lastLocalDate
-  ) {
-    return [
-      mismatch(
-        `Chapter "${heading}" approved window ("${windowText}") is not the calendar ${title.chapterLength} "${expectedText}" for "${title.windowLabel}". Repair: set the provenance window to "${expectedText}".`,
-      ),
-    ];
-  }
-  return [];
+  return isDraft
+    ? draftTitleWindowFindings(
+        heading,
+        title,
+        window,
+        expected,
+        expectedLast,
+        startsOnCalendarBoundary,
+      )
+    : approvedTitleWindowFindings(
+        heading,
+        title,
+        window,
+        expected,
+        expectedLast,
+        startsOnCalendarBoundary,
+      );
 }
 
 function titleAndWindowFindings(
