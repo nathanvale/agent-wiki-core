@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  fsyncSync,
   lstatSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -413,5 +415,81 @@ test("positive control allows real writes, moves, removals, and obsidian publish
     } finally {
       rmSync(obsidian.wikiRoot, { recursive: true, force: true });
     }
+  });
+});
+
+function swapPeopleFolderForLink(wikiRoot: string, outDir: string): void {
+  const peopleDir = join(wikiRoot, "wiki", "people");
+  rmSync(peopleDir, { recursive: true, force: true });
+  symlinkSync(outDir, peopleDir);
+}
+
+test("writeBytesInWiki refuses and preserves outside temporary file when parent folder is swapped for a link during fsyncFile", async () => {
+  await withSandbox(({ wikiRoot, outDir }) => {
+    const outsideTemp = join(outDir, "note.md.note-name-tmp");
+    writeFileSync(outsideTemp, victimOriginal);
+    const message = captureErrorMessage(() => {
+      writeBytesInWiki(
+        wikiRoot,
+        "wiki/people/note.md",
+        Buffer.from("# Note\n"),
+        {
+          fsyncFile(fd) {
+            fsyncSync(fd);
+            swapPeopleFolderForLink(wikiRoot, outDir);
+          },
+        },
+      );
+    });
+    expectRefusalWithRepair(message);
+    expect(readFileSync(outsideTemp, "utf8")).toEqual(victimOriginal);
+  });
+});
+
+test("create temporary file cleanup preserves outside file when fsyncFile throws after parent folder swap", async () => {
+  await withSandbox(({ wikiRoot, outDir }) => {
+    const outsideTemp = join(outDir, "note.md.note-name-tmp");
+    writeFileSync(outsideTemp, victimOriginal);
+    const message = captureErrorMessage(() => {
+      writeBytesInWiki(
+        wikiRoot,
+        "wiki/people/note.md",
+        Buffer.from("# Note\n"),
+        {
+          fsyncFile() {
+            swapPeopleFolderForLink(wikiRoot, outDir);
+            throw new Error("fsync failed");
+          },
+        },
+      );
+    });
+    expect(message).toEqual("fsync failed");
+    expect(readFileSync(outsideTemp, "utf8")).toEqual(victimOriginal);
+  });
+});
+
+test("applyMovesOnDisk cleanup preserves outside temporary files when parent folder is swapped for a link during rename", async () => {
+  await withSandbox(({ wikiRoot, outDir }) => {
+    writeFileTree(wikiRoot, "wiki/people/from.md", "# From\n");
+    const outsideToTemp = join(outDir, "to.md.note-name-tmp");
+    const outsideFromTemp = join(outDir, "from.md.note-name-tmp");
+    writeFileSync(outsideToTemp, victimOriginal);
+    writeFileSync(outsideFromTemp, victimOriginal);
+    let renameCount = 0;
+    captureErrorMessage(() => {
+      applyMovesOnDisk(
+        wikiRoot,
+        [{ from: "wiki/people/from.md", to: "wiki/people/to.md" }],
+        {
+          rename(fromPath, toPath) {
+            renameSync(fromPath, toPath);
+            renameCount += 1;
+            if (renameCount === 2) swapPeopleFolderForLink(wikiRoot, outDir);
+          },
+        },
+      );
+    });
+    expect(readFileSync(outsideToTemp, "utf8")).toEqual(victimOriginal);
+    expect(readFileSync(outsideFromTemp, "utf8")).toEqual(victimOriginal);
   });
 });
