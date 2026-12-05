@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
@@ -9,6 +11,7 @@ import {
   readDraftAudit,
   readPlanStems,
   runChapterPlanDraftInProcess,
+  setupTwoChapterDraftAuditWiki,
   writeDraftFile,
 } from "./support/draft-audit.ts";
 import { familyWikiFixture, runConsumerCli } from "./support/family-wiki.ts";
@@ -392,5 +395,73 @@ describe("spec I check 2: relationship rules on new chapter vs earlier approved 
       .filter((finding) => finding.check === "relationship")
       .map((finding) => finding.kind);
     expect(familyRelationshipKinds).toEqual(["label-word", "tone-unmarked"]);
+  });
+
+  test("prose directly under ## Relationship reports shape-prose-line at its draft line, matching family check", async () => {
+    const fixture = await setupTwoChapterDraftAuditWiki();
+    const proseLine = "Stray prose under the heading.";
+    const draftPath = writeDraftFile(
+      buildDraftSection([
+        proseLine,
+        fixture.validNewBlock,
+        fixture.marchPlain,
+        fixture.febPlain,
+      ]),
+    );
+
+    const audit = await runChapterPlanDraftInProcess(
+      fixture.cli,
+      fixture.wiki,
+      draftPath,
+    );
+    expect(audit).toEqual({
+      status: "findings",
+      findings: [
+        {
+          check: "relationship",
+          kind: "shape-prose-line",
+          line: 3,
+          detail:
+            "Every line in a relationship block must be a single-line bullet.",
+        },
+      ],
+    });
+
+    const notePath = join(fixture.wiki, "wiki/people/ada-mercer.md");
+    const noteText = readFileSync(notePath, "utf8");
+    const updatedNote = noteText.replace(
+      "## Relationship\n\n",
+      `## Relationship\n\n${proseLine}\n\n`,
+    );
+    expect(updatedNote).not.toBe(noteText);
+    writeFileSync(notePath, updatedNote, "utf8");
+
+    const familyCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(familyCheck.kind).toBe("envelope");
+    if (familyCheck.kind !== "envelope") {
+      throw new Error("Expected envelope from family check.");
+    }
+    const familyRelationshipFindings = readFamilyCheckFindings(
+      familyCheck.envelope.result.data,
+    )
+      .filter((finding) => finding.check === "relationship")
+      .map((finding) => ({
+        check: finding.check,
+        kind: finding.kind,
+        detail: finding.detail,
+      }));
+    expect(familyRelationshipFindings).toEqual([
+      {
+        check: "relationship",
+        kind: "shape-prose-line",
+        detail:
+          "Every line in a relationship block must be a single-line bullet.",
+      },
+    ]);
   });
 });
