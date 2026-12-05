@@ -84,6 +84,7 @@ export function draftChapterPlainWith(
 export function chapterFields(
   overrides: {
     readonly window?: string;
+    readonly skipped?: string;
     readonly counted?: string;
     readonly writtenEpisodes?: string;
     readonly otherEpisodes?: string;
@@ -98,6 +99,9 @@ export function chapterFields(
 ): string {
   const parts = [
     `window ${overrides.window ?? "2026-07-01 to 2026-09-30 Europe/Lisbon"}`,
+    ...(overrides.skipped === undefined
+      ? []
+      : [`skipped ${overrides.skipped}`]),
     `counted ${overrides.counted ?? "612 texts, 140 emails, 26 voice notes"}`,
     `written episodes ${overrides.writtenEpisodes ?? "14"}`,
     `other episodes ${overrides.otherEpisodes ?? "2"}`,

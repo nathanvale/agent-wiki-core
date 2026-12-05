@@ -6,11 +6,12 @@ import type {
   ParsedChapterBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
+import type { RelationshipSettings } from "../settings/rules.ts";
 
 const lookbackDays = 183;
 const millisecondsPerDay = 86_400_000;
 
-type ChapterLengthSetting = "monthly" | "quarterly";
+type ChapterLengthSetting = NonNullable<RelationshipSettings["chapterLength"]>;
 
 export type ChapterPlanWindow = {
   readonly window: ParsedProvenanceWindow;
@@ -60,7 +61,7 @@ function lastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function periodSpan(
+function calendarWindowSpan(
   startYear: number,
   startMonth: number,
   chapterLength: ChapterLengthSetting,
@@ -77,17 +78,17 @@ function periodSpan(
   };
 }
 
-function calendarPeriodContaining(
+function calendarWindowContaining(
   isoDay: string,
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
   const { year, month } = parseCalendarDate(isoDay);
   const startMonth =
     chapterLength === "monthly" ? month : Math.floor((month - 1) / 3) * 3 + 1;
-  return periodSpan(year, startMonth, chapterLength);
+  return calendarWindowSpan(year, startMonth, chapterLength);
 }
 
-function nextPeriodStart(
+function nextWindowStart(
   year: number,
   month: number,
   chapterLength: ChapterLengthSetting,
@@ -99,26 +100,26 @@ function nextPeriodStart(
     : { year, month: nextMonth };
 }
 
-function firstCalendarPeriodAfter(
+function firstCalendarWindowAfter(
   previousLastLocalDate: string,
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
   const dayAfter = addCalendarDays(previousLastLocalDate, 1);
-  const containing = calendarPeriodContaining(dayAfter, chapterLength);
+  const containing = calendarWindowContaining(dayAfter, chapterLength);
   if (containing.firstLocalDate === dayAfter) {
     return containing;
   }
   const { year, month } = parseCalendarDate(containing.firstLocalDate);
-  const next = nextPeriodStart(year, month, chapterLength);
-  return periodSpan(next.year, next.month, chapterLength);
+  const next = nextWindowStart(year, month, chapterLength);
+  return calendarWindowSpan(next.year, next.month, chapterLength);
 }
 
-function earliestPeriodWithinLookback(
+function earliestWindowWithinLookback(
   today: string,
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
   const earliestAllowedEnd = addCalendarDays(today, -lookbackDays);
-  return calendarPeriodContaining(earliestAllowedEnd, chapterLength);
+  return calendarWindowContaining(earliestAllowedEnd, chapterLength);
 }
 
 function approvedChapterWindowOf(
@@ -170,42 +171,42 @@ export function planChapterWindow(input: {
   readonly latestApprovedWindow: ChapterWindowSpan | null;
 }): ChapterPlanWindow {
   const { today, timeZone, chapterLength, latestApprovedWindow } = input;
-  let period: ChapterWindowSpan;
+  let chapterWindow: ChapterWindowSpan;
   let skippedSpan: ChapterWindowSpan | null = null;
 
   if (latestApprovedWindow === null) {
-    period = earliestPeriodWithinLookback(today, chapterLength);
+    chapterWindow = earliestWindowWithinLookback(today, chapterLength);
   } else {
-    const candidate = firstCalendarPeriodAfter(
+    const candidate = firstCalendarWindowAfter(
       latestApprovedWindow.lastLocalDate,
       chapterLength,
     );
     if (daysBetween(candidate.lastLocalDate, today) > lookbackDays) {
-      period = earliestPeriodWithinLookback(today, chapterLength);
+      chapterWindow = earliestWindowWithinLookback(today, chapterLength);
       skippedSpan = {
         firstLocalDate: addCalendarDays(latestApprovedWindow.lastLocalDate, 1),
-        lastLocalDate: addCalendarDays(period.firstLocalDate, -1),
+        lastLocalDate: addCalendarDays(chapterWindow.firstLocalDate, -1),
       };
     } else {
-      period = candidate;
+      chapterWindow = candidate;
     }
   }
 
-  const due = period.lastLocalDate < today;
-  const dueOn = addCalendarDays(period.lastLocalDate, 1);
+  const due = chapterWindow.lastLocalDate < today;
+  const dueOn = addCalendarDays(chapterWindow.lastLocalDate, 1);
   const effectiveLastLocalDate = due
-    ? period.lastLocalDate
-    : today < period.firstLocalDate
-      ? period.firstLocalDate
+    ? chapterWindow.lastLocalDate
+    : today < chapterWindow.firstLocalDate
+      ? chapterWindow.firstLocalDate
       : today;
 
   return {
     window: {
-      firstLocalDate: period.firstLocalDate,
+      firstLocalDate: chapterWindow.firstLocalDate,
       lastLocalDate: effectiveLastLocalDate,
       timeZone,
     },
-    chapterKey: period.firstLocalDate.slice(0, 7),
+    chapterKey: chapterWindow.firstLocalDate.slice(0, 7),
     due,
     dueOn,
     chapterLength,

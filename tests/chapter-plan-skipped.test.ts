@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  planInProcess,
-  recordedChapter,
-  setupRecordedChapters,
-} from "./support/chapter-plan.ts";
+import { planInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import { runConsumerCli } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
@@ -12,6 +8,7 @@ import {
   chapterFields,
   checkRecordedBlocks,
   recordedRelationshipWiki,
+  writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -35,7 +32,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
   test(
     "skips beyond 183 days for September 2025, validates skipped in family check, and runs as a real process with fixed clock",
     async () => {
-      const afterSeptember = await setupRecordedChapters([
+      const afterSeptember = await writeRecordedBlocks([
         recordedChapter({
           key: "2025-09 September",
           heading: "2025-09 September · Harvest finished",

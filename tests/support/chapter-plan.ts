@@ -4,7 +4,6 @@ import {
   approvedChapterPlainWith,
   chapterFields,
   draftChapterPlainWith,
-  writeRecordedBlocks,
   type RecordedBlockSpec,
 } from "./relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
@@ -47,13 +46,6 @@ export async function planInProcess(options: PlanOptions) {
   return outcome.envelope.result.data;
 }
 
-export async function setupRecordedChapters(
-  blocks: readonly RecordedBlockSpec[],
-) {
-  const { wiki, stateHome } = await writeRecordedBlocks(blocks);
-  return { wiki, stateHome };
-}
-
 export function recordedChapter(options: {
   readonly key: string;
   readonly heading: string;
@@ -63,21 +55,15 @@ export function recordedChapter(options: {
   readonly appearance: "approved" | "draft";
   readonly skipped?: string;
 }): RecordedBlockSpec {
-  const baseFields = chapterFields({
+  const fields = chapterFields({
     window: options.window,
+    ...(options.skipped === undefined ? {} : { skipped: options.skipped }),
     counted: "12 texts",
     writtenEpisodes: "2",
     otherEpisodes: "0",
     reflections: "0",
     approved: options.approved,
   });
-  const fields =
-    options.skipped === undefined
-      ? baseFields
-      : baseFields.replace(
-          `window ${options.window}; `,
-          `window ${options.window}; skipped ${options.skipped}; `,
-        );
   const plain =
     options.appearance === "draft"
       ? draftChapterPlainWith(options.heading, options.summaryLine)

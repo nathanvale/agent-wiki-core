@@ -79,16 +79,22 @@ async function expectRefusedBothWays(options: {
   expect(realRun.envelope.message).toMatch(options.expectedPattern);
 }
 
-function seedStoreFile(
+function seedStoreMeta(
   stateHome: string,
-  storeId: string,
-  configure: (database: Database) => void,
+  fileStoreId: string,
+  metaStoreId: string,
+  formatVersion: number,
 ): string {
   mkdirSync(storeFolderIn(stateHome), { recursive: true });
-  const path = storePathIn(stateHome, storeId);
+  const path = storePathIn(stateHome, fileStoreId);
   const database = new Database(path, { create: true, readwrite: true });
   try {
-    configure(database);
+    database.run(
+      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    );
+    database.run("INSERT INTO meta VALUES ('store_id', ?)", [metaStoreId]);
+    database.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
+    database.run(`PRAGMA user_version = ${String(formatVersion)}`);
   } finally {
     database.close();
   }
@@ -239,14 +245,7 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       });
 
       const newerState = newStateHome();
-      seedStoreFile(newerState, firstStoreId, (database) => {
-        database.run(
-          "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        );
-        database.run("INSERT INTO meta VALUES ('store_id', ?)", [firstStoreId]);
-        database.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-        database.run("PRAGMA user_version = 99");
-      });
+      seedStoreMeta(newerState, firstStoreId, firstStoreId, 99);
       await expectRefusedBothWays({
         label: "newer store format version",
         argv: ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
@@ -256,16 +255,7 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       });
 
       const mismatchedState = newStateHome();
-      seedStoreFile(mismatchedState, firstStoreId, (database) => {
-        database.run(
-          "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        );
-        database.run("INSERT INTO meta VALUES ('store_id', ?)", [
-          secondStoreId,
-        ]);
-        database.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-        database.run("PRAGMA user_version = 2");
-      });
+      seedStoreMeta(mismatchedState, firstStoreId, secondStoreId, 2);
       await expectRefusedBothWays({
         label: "mismatched store ID",
         argv: ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
@@ -275,14 +265,7 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       });
 
       const busyState = newStateHome();
-      const busyPath = seedStoreFile(busyState, firstStoreId, (database) => {
-        database.run(
-          "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-        );
-        database.run("INSERT INTO meta VALUES ('store_id', ?)", [firstStoreId]);
-        database.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-        database.run("PRAGMA user_version = 2");
-      });
+      const busyPath = seedStoreMeta(busyState, firstStoreId, firstStoreId, 2);
       const locker = new Database(busyPath, { create: false, readwrite: true });
       locker.run("BEGIN EXCLUSIVE");
       try {

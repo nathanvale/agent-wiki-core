@@ -2,21 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import {
-  planInProcess,
-  recordedChapter,
-  setupRecordedChapters,
-} from "./support/chapter-plan.ts";
+import { planInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
-import { recordedRelationshipWiki } from "./support/relationship-recorded.ts";
+import {
+  recordedRelationshipWiki,
+  writeRecordedBlocks,
+} from "./support/relationship-recorded.ts";
 import { defaultRelationshipSettings } from "./support/relationship.ts";
 import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 
 const realProcessTimeout = testTimeoutForCommands(5);
 
 describe("spec D check 1: chapter plan mounting and public surface", () => {
-  test("a tool with only ingestion or only relationship omits chapter from --help, and both mount chapter plan", () => {
+  test("a tool with only ingestion or only relationship omits chapter from --help, and both mount chapter plan", async () => {
     const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
     const ingestionOnly = spawnCliPlain(consumerCliPath, ["--help"], {
       timeoutMilliseconds: realProcessTimeout,
@@ -53,7 +52,20 @@ describe("spec D check 1: chapter plan mounting and public surface", () => {
       ingestion: false,
       relationship: defaultRelationshipSettings,
     });
-    expect(relationshipOnlyInProcess).toBeDefined();
+    const unmountedRun = await relationshipOnlyInProcess.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      recordedRelationshipWiki(),
+      "--record",
+      "person_ada",
+    ]);
+    expect(unmountedRun.kind).toBe("envelope");
+    if (unmountedRun.kind !== "envelope") {
+      throw new Error("Expected envelope for unmounted chapter plan.");
+    }
+    expect(unmountedRun.exitCode).toBe(2);
+    expect(unmountedRun.envelope.message).toMatch(/No declared command/i);
   });
 
   test("public-surface.json lists fixture-wiki.chapter.plan under fixtureDiscovery", () => {
@@ -128,7 +140,7 @@ describe("spec D check 2: chapter plan window rule", () => {
   });
 
   test("advances one window after an approved November, March or April chapter, and holds May on a late closing", async () => {
-    const afterNovember = await setupRecordedChapters([
+    const afterNovember = await writeRecordedBlocks([
       recordedChapter({
         key: "2025-11 November",
         heading: "2025-11 November · Autumn seed sorting",
@@ -160,7 +172,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       cutoff: "2026-05-15T13:00:00+01:00",
     });
 
-    const afterMarch = await setupRecordedChapters([
+    const afterMarch = await writeRecordedBlocks([
       recordedChapter({
         key: "2026-03 March",
         heading: "2026-03 March · Spring beds cleared",
@@ -192,7 +204,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       cutoff: "2026-05-15T13:00:00+01:00",
     });
 
-    const afterApril = await setupRecordedChapters([
+    const afterApril = await writeRecordedBlocks([
       recordedChapter({
         key: "2026-04 April",
         heading: "2026-04 April · Seedlings planted",
@@ -247,7 +259,7 @@ describe("spec D check 2: chapter plan window rule", () => {
   });
 
   test("ignores a live draft chapter above the latest approved chapter and reads a hand-kept chapter from its summary line", async () => {
-    const withDraft = await setupRecordedChapters([
+    const withDraft = await writeRecordedBlocks([
       recordedChapter({
         key: "2026-04 April",
         heading: "2026-04 April · draft, closes 1 May",
