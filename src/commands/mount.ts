@@ -12,6 +12,7 @@ import { ingestionBatchPushFor } from "../ingestion/push.ts";
 import { assertIngestionDeclarations } from "../ingestion/rules.ts";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import { stateReportFor } from "../ingestion/state-report.ts";
+import { itemStoreSummaryFor } from "../ingestion/summary.ts";
 import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
@@ -131,6 +132,11 @@ function ingestionCommandsFor<const Cli extends string>(
   assertIngestionOption(cli, ingestion);
   return [
     ingestionBatchPushFor(cli, {
+      environment: options.environment,
+      ingestion,
+      noteSurface: options.noteSurface,
+    }),
+    itemStoreSummaryFor(cli, {
       environment: options.environment,
       ingestion,
       noteSurface: options.noteSurface,

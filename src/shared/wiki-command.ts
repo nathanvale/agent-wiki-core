@@ -207,6 +207,9 @@ type CommandSpec<Identity extends string> = {
   readonly route: readonly string[];
   readonly summary: string;
   readonly noteSurface?: NoteSurfaceFactory;
+  readonly plain?: (envelope: {
+    readonly result: { readonly data: unknown };
+  }) => readonly string[];
 };
 
 export type WikiReadAnswer =
@@ -231,6 +234,7 @@ export function wikiReadCommand<
     input,
     capabilities: {},
     stations: wikiStations(spec.identity),
+    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
     run: async (parsed, context) => {
       const rawWiki: unknown = Object.hasOwn(parsed, "--wiki")
         ? Reflect.get(parsed, "--wiki")

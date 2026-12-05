@@ -233,34 +233,40 @@ function currentItemCountsByRecord(database: Database): Map<string, number> {
   );
 }
 
+export function readRecordMarksInStore(
+  itemStore: Database,
+): RecordMarksOutcome {
+  const counts = currentItemCountsByRecord(itemStore);
+  const rows = itemStore
+    .query<{ record: string; mark: string }, []>(
+      "SELECT record, mark FROM record_marks ORDER BY record",
+    )
+    .all();
+  const marks: StoredRecordMark[] = [];
+  for (const row of rows) {
+    const mark = parseRecordMark(row.mark);
+    if (mark === null) {
+      return {
+        kind: "refused",
+        reason: "corrupt",
+        message: invalidRecordMarkMessage,
+      };
+    }
+    marks.push({
+      record: row.record,
+      mark,
+      itemCount: counts.get(row.record) ?? 0,
+    });
+  }
+  return { kind: "marks", marks };
+}
+
 export function readRecordMarks(
   selection: ItemStoreSelection,
 ): RecordMarksOutcome {
-  const outcome = readingStore<RecordMarksOutcome>(selection, (database) => {
-    const counts = currentItemCountsByRecord(database);
-    const rows = database
-      .query<{ record: string; mark: string }, []>(
-        "SELECT record, mark FROM record_marks ORDER BY record",
-      )
-      .all();
-    const marks: StoredRecordMark[] = [];
-    for (const row of rows) {
-      const mark = parseRecordMark(row.mark);
-      if (mark === null) {
-        return {
-          kind: "refused",
-          reason: "corrupt",
-          message: invalidRecordMarkMessage,
-        };
-      }
-      marks.push({
-        record: row.record,
-        mark,
-        itemCount: counts.get(row.record) ?? 0,
-      });
-    }
-    return { kind: "marks", marks };
-  });
+  const outcome = readingStore<RecordMarksOutcome>(selection, (itemStore) =>
+    readRecordMarksInStore(itemStore),
+  );
   switch (outcome.kind) {
     case "ok":
       return outcome.value;

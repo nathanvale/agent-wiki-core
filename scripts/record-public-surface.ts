@@ -226,6 +226,7 @@ const coreMountedFixtureIdentities = new Set([
   "fixture-wiki.family.list",
   "fixture-wiki.family.render",
   "fixture-wiki.ingestion-batch.push",
+  "fixture-wiki.item-store.summary",
   "fixture-wiki.note.check",
   "fixture-wiki.state.report",
 ]);

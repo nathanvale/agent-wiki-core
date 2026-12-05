@@ -10,7 +10,8 @@ them, [GLOSSARY.md](GLOSSARY.md) is right.
 | Glossary | Owns | Where |
 | --- | --- | --- |
 | This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, contacts, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
-| Ingestion | The ingestion capability's words: connectors, sources, the batch contract, batches and items, item subjects, pushes, the store epoch and the item store's layout, pending publications and block markers, coverage, unfiled and orphaned items, handles, party keys and the people list, retraction and erasure | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
+| Ingestion | The ingestion capability's words: connectors, sources, the batch contract, batches and items, item subjects, pushes, the store epoch and the item store's layout, store summary, pending publications and block markers, handles, party keys and the people list, and conformance kits | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
+| Item store | The item store's time, coverage, record resolution, unfiled and orphaned item, record mark, retraction, and erasure words | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
 | Relationship | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, archetypes and their composition, standing facts and the weekly log, cross-note links, the link guard and locked storage, the drafting flow, the chapter plan, the draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
 | Kernel | The kernel's own words: Kernel repository, Pin, Pinned commit, Installed kernel, Kernel package, Add-on, Add-on selection, State add-on, Programs add-on, Approval add-on, Diagnostics add-on, Menu add-on, Repair action, Kernel station and verify-cli | [GLOSSARY.md in agent-cli-kernel](https://github.com/nathanvale/agent-cli-kernel/blob/main/GLOSSARY.md) (installed locally under node_modules/agent-cli-kernel) |
 | Template | The template's own words that this repository uses: Template, Bootstrap, Source packet, Generated repository, Pointer skill, Template upgrade, Pin move, and the shared tool words (Check command, Hosted check, Gate, Recorded hit, Refusal, Repair, Doctor, Lint rule, Changeset) | [GLOSSARY.md in bun-typescript-template](https://github.com/nathanvale/bun-typescript-template/blob/main/GLOSSARY.md) |
@@ -66,7 +67,7 @@ A consumer wiki pointing here stops defining these words itself.
 
 ## Names in code
 
-Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code).
+Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code) and [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code).
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
