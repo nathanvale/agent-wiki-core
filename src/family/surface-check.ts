@@ -95,6 +95,22 @@ function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
   return { entriesBySection, pendingBySection, sectionsByRecord };
 }
 
+export function resolveFamilyItemStore(
+  cli: string,
+  wikiRoot: string,
+  options: SurfaceCheckOptions,
+): ReturnType<typeof resolveOptionalItemStore> {
+  if (options.ingestion === undefined) {
+    return { kind: "none" };
+  }
+  return resolveOptionalItemStore(
+    cli,
+    options.environment ?? {},
+    wikiRoot,
+    false,
+  );
+}
+
 function loadStoreIndex(
   cli: string,
   wikiRoot: string,
@@ -107,15 +123,7 @@ function loadStoreIndex(
     pendingBySection: new Map(),
     sectionsByRecord: new Map(),
   };
-  if (options.ingestion === undefined) {
-    return { kind: "ok", index: empty };
-  }
-  const resolved = resolveOptionalItemStore(
-    cli,
-    options.environment ?? {},
-    wikiRoot,
-    false,
-  );
+  const resolved = resolveFamilyItemStore(cli, wikiRoot, options);
   if (resolved.kind === "refused") {
     return { kind: "refused", message: resolved.message };
   }

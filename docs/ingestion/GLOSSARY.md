@@ -412,4 +412,4 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Party key |  | `partyKey` on `./ingestion`, batch field `parties` |
 | People list | `people-list.json` | kind `people-list-record-missing` |
 | Evidence basis |  | `evidenceBasis` |
-| Orphan check |  | check name `item-store`, kind `orphaned-items` |
+| Orphan check | `src/family/orphan-check.ts` | `orphanedItemFindings`, `orphanCheckFindings`; check name `item-store`, kind `orphaned-items` |

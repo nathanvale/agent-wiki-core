@@ -7,8 +7,9 @@ import { readRecords } from "../shared/markdown-files.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import type { WikiReadAnswer } from "../shared/wiki-command.ts";
+import { orphanCheckFindings } from "./orphan-check.ts";
 import { checkRecords } from "./rules.ts";
-import type { FamilyCheckOptions } from "./rules.ts";
+import type { FamilyCheckOptions, Finding } from "./rules.ts";
 import {
   surfaceCheckFindings,
   surfaceRecordsCheckFindings,
@@ -38,6 +39,7 @@ async function answerFileFamilyCheck(
     { readonly ok: true }
   >["table"],
   options: FamilyCheckCommandOptions,
+  orphanFindings: readonly Finding[],
 ): Promise<WikiReadAnswer> {
   const records = readRecords(wikiRoot);
   const recordFindings = checkRecords(records, table, options, archetypeTable);
@@ -50,7 +52,11 @@ async function answerFileFamilyCheck(
   if (surfaceOutcome.kind === "refused") {
     return { kind: "refused", message: surfaceOutcome.message };
   }
-  const findings = [...recordFindings, ...surfaceOutcome.findings];
+  const findings = [
+    ...recordFindings,
+    ...surfaceOutcome.findings,
+    ...orphanFindings,
+  ];
   const noteNameNotApplicable = noteNameNotApplicableCount(records, table);
   const noteNoun = records.length === 1 ? "note" : "notes";
   const findingNoun = findings.length === 1 ? "finding" : "findings";
@@ -81,6 +87,7 @@ async function answerSurfaceFamilyCheck(
     { readonly ok: true }
   >["table"],
   options: FamilyCheckCommandOptions,
+  orphanFindings: readonly Finding[],
 ): Promise<WikiReadAnswer> {
   const surfaceOutcome = await surfaceRecordsCheckFindings(
     cli,
@@ -92,14 +99,14 @@ async function answerSurfaceFamilyCheck(
   if (surfaceOutcome.kind === "refused") {
     return { kind: "refused", message: surfaceOutcome.message };
   }
+  const findings = [...surfaceOutcome.findings, ...orphanFindings];
   const noteNoun = surfaceOutcome.notes === 1 ? "note" : "notes";
-  const findingNoun =
-    surfaceOutcome.findings.length === 1 ? "finding" : "findings";
+  const findingNoun = findings.length === 1 ? "finding" : "findings";
   return {
-    message: `Checked ${String(surfaceOutcome.notes)} ${noteNoun} on surface "${surfaceName}" with ${String(surfaceOutcome.findings.length)} ${findingNoun}. Skipped file-only checks: ${skippedFileChecks.join(", ")}.`,
+    message: `Checked ${String(surfaceOutcome.notes)} ${noteNoun} on surface "${surfaceName}" with ${String(findings.length)} ${findingNoun}. Skipped file-only checks: ${skippedFileChecks.join(", ")}.`,
     data: {
       notes: surfaceOutcome.notes,
-      findings: surfaceOutcome.findings,
+      findings,
       noteNameNotApplicable: 0,
       skippedChecks: skippedFileChecks,
     },
@@ -125,6 +132,15 @@ async function answerFamilyCheck(
       message: `${archetypeExtras.path}: ${archetypeExtras.detail} Repair: Fix the JSON in ${archetypeExtras.path}, then run family check again.`,
     };
   }
+  const orphanOutcome = await orphanCheckFindings(
+    cli,
+    wikiRoot,
+    loaded.table,
+    options,
+  );
+  if (orphanOutcome.kind === "refused") {
+    return { kind: "refused", message: orphanOutcome.message };
+  }
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {
     case "files":
@@ -134,6 +150,7 @@ async function answerFamilyCheck(
         loaded.table,
         archetypeExtras.table,
         options,
+        orphanOutcome.findings,
       );
     case "remote":
       return answerSurfaceFamilyCheck(
@@ -143,6 +160,7 @@ async function answerFamilyCheck(
         loaded.table,
         archetypeExtras.table,
         options,
+        orphanOutcome.findings,
       );
     default: {
       const unhandled: never = profile.notes;
