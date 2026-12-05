@@ -4,16 +4,26 @@ import { dirname } from "node:path";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface, NoteSurfaceFactory } from "agent-wiki-core/notes";
+import { readBlockMarkers } from "../src/block-marker/rules.ts";
 import { nativeBlockHandle } from "../src/note-surface/rules.ts";
 import { collectFilesRecursively } from "./support/files.ts";
 import { root } from "./support/wiki.ts";
-import { generatedMarkerNote } from "./support/block-marker-notes.ts";
+import {
+  endMarker,
+  generatedMarkerNote,
+  startMarker,
+} from "./support/block-marker-notes.ts";
 import type { GeneratedNote } from "./support/block-marker-notes.ts";
 import {
   markerGrammarFailures,
   markerNotePath,
   markerWiki,
 } from "./support/block-marker-checks.ts";
+import { ingestionWiki } from "./support/ingestion-wiki.ts";
+import {
+  noteWithRawBody,
+  publishEdit,
+} from "./support/obsidian-note-surface.ts";
 
 const grammarSeed = 184;
 const generatedNoteCount = 1_000;
@@ -146,6 +156,201 @@ describe("block markers check 2: generated marker grammar over 1,000 notes", () 
     );
     expect(failures.length).toBeGreaterThan(0);
     expect(failures.join("\n")).toContain("read as a block");
+  });
+});
+
+describe("block markers check 2: fenced code blocks keep block markers as owner text", () => {
+  test("block markers check 2: BEGIN and END markers inside a fenced example under Facts read as text and a put leaves the code block untouched", async () => {
+    const fencedExample = [
+      "```markdown",
+      startMarker("Standing facts"),
+      "### Standing facts",
+      "- Example fact.",
+      endMarker("Standing facts"),
+      "```",
+    ].join("\n");
+    const unfencedBody = [
+      "## Facts",
+      "",
+      startMarker("Standing facts"),
+      "> [!info] Standing facts · written 1 Dec 2026",
+      ">",
+      "> - Real fact.",
+      endMarker("Standing facts"),
+    ].join("\n");
+    const unfencedWiki = ingestionWiki({
+      notes: { [markerNotePath]: noteWithRawBody(unfencedBody) },
+    });
+    const unfencedSurface = obsidianNoteSurface({
+      wikiRoot: unfencedWiki,
+      families: ["person"],
+    });
+    const unfencedRead = await unfencedSurface.read(
+      "person_ada_example",
+      "Facts",
+    );
+    expect(unfencedRead.kind).toBe("read");
+    if (unfencedRead.kind !== "read") return;
+    expect(unfencedRead.note.blocks.map((block) => block.key)).toEqual([
+      "Standing facts",
+    ]);
+
+    const fencedBody = ["## Facts", "", fencedExample].join("\n");
+    const fencedWiki = ingestionWiki({
+      notes: { [markerNotePath]: noteWithRawBody(fencedBody) },
+    });
+    const noteFullPath = join(fencedWiki, markerNotePath);
+    const surface = obsidianNoteSurface({
+      wikiRoot: fencedWiki,
+      families: ["person"],
+    });
+    const base = await surface.read("person_ada_example", "Facts");
+    expect(base.kind).toBe("read");
+    if (base.kind !== "read") return;
+    expect(base.note.blocks).toEqual([]);
+    expect(base.note.findings).toEqual([]);
+
+    const { published } = await publishEdit(
+      surface,
+      base.note,
+      [
+        {
+          kind: "put",
+          block: {
+            key: "Standing facts",
+            plain: "### Standing facts\n- Prefers tea.",
+            appearance: { kind: "command", writtenOn: "2026-12-01" },
+          },
+        },
+      ],
+      "fenced-standing-facts",
+    );
+    expect(published.kind).toBe("written");
+    const writtenText = readFileSync(noteFullPath, "utf8");
+    expect(writtenText).toContain(fencedExample);
+
+    const afterPut = await surface.read("person_ada_example", "Facts");
+    expect(afterPut.kind).toBe("read");
+    if (afterPut.kind !== "read") return;
+    expect(afterPut.note.blocks.map((block) => block.key)).toEqual([
+      "Standing facts",
+    ]);
+    expect(afterPut.note.blocks[0]?.plain).toBe(
+      "### Standing facts\n- Prefers tea.",
+    );
+    expect(afterPut.note.findings).toEqual([]);
+  });
+
+  test("block markers check 2: generated fence matrix treats all fenced markers as text and reads only unfenced markers", () => {
+    const chars = ["`", "~"] as const;
+    const lengths = [3, 4, 5] as const;
+    const indents = ["", " ", "  ", "   "] as const;
+    const infos = ["", "markdown"] as const;
+    const eols = ["\n", "\r\n"] as const;
+    const payloads: readonly (readonly string[])[] = [
+      [
+        startMarker("Standing facts"),
+        "### Standing facts",
+        endMarker("Standing facts"),
+      ],
+      [startMarker("Orphan start")],
+      [endMarker("Orphan end")],
+      [
+        startMarker("Duplicate"),
+        endMarker("Duplicate"),
+        startMarker("Duplicate"),
+        endMarker("Duplicate"),
+      ],
+    ];
+
+    const failures: string[] = [];
+    let checked = 0;
+
+    for (const char of chars) {
+      for (const length of lengths) {
+        const fence = char.repeat(length);
+        const shorter = length > 3 ? char.repeat(length - 1) : null;
+        for (const indent of indents) {
+          for (const info of infos) {
+            for (const eol of eols) {
+              for (const payload of payloads) {
+                const innerLines =
+                  shorter === null
+                    ? [...payload]
+                    : [shorter, ...payload, `${fence}info`];
+                const closedNote = [
+                  "## Facts",
+                  "",
+                  `${indent}${fence}${info}`,
+                  ...innerLines,
+                  `${indent}${fence}  `,
+                  "",
+                  startMarker("Real block"),
+                  "### Real block",
+                  endMarker("Real block"),
+                ].join(eol);
+                const closedRead = readBlockMarkers(closedNote, 0);
+                if (
+                  closedRead.pairs.map((pair) => pair.key).join(",") !==
+                    "Real block" ||
+                  closedRead.unpaired.length !== 0
+                ) {
+                  failures.push(
+                    `closed ${char}x${String(length)} indent=${String(indent.length)} info=${info} eol=${JSON.stringify(eol)}: pairs=${JSON.stringify(closedRead.pairs)} unpaired=${JSON.stringify(closedRead.unpaired)}`,
+                  );
+                }
+
+                const unclosedNote = [
+                  "## Facts",
+                  "",
+                  `${indent}${fence}${info}`,
+                  ...innerLines,
+                ].join(eol);
+                const unclosedRead = readBlockMarkers(unclosedNote, 0);
+                if (
+                  unclosedRead.pairs.length !== 0 ||
+                  unclosedRead.unpaired.length !== 0
+                ) {
+                  failures.push(
+                    `unclosed ${char}x${String(length)} indent=${String(indent.length)}: pairs=${JSON.stringify(unclosedRead.pairs)} unpaired=${JSON.stringify(unclosedRead.unpaired)}`,
+                  );
+                }
+                checked += 2;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(checked).toBeGreaterThan(200);
+    expect(failures).toEqual([]);
+
+    const fourSpaceNonFence = [
+      "## Facts",
+      "",
+      "    ```markdown",
+      startMarker("Outside fence"),
+      "### Outside fence",
+      endMarker("Outside fence"),
+      "    ```",
+    ].join("\n");
+    expect(
+      readBlockMarkers(fourSpaceNonFence, 0).pairs.map((pair) => pair.key),
+    ).toEqual(["Outside fence"]);
+
+    const backtickInInfoNonFence = [
+      "## Facts",
+      "",
+      "```foo`bar",
+      startMarker("Outside info"),
+      "### Outside info",
+      endMarker("Outside info"),
+      "```",
+    ].join("\n");
+    expect(
+      readBlockMarkers(backtickInInfoNonFence, 0).pairs.map((pair) => pair.key),
+    ).toEqual(["Outside info"]);
   });
 });
 
