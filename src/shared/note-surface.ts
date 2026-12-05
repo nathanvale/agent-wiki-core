@@ -1,3 +1,4 @@
+import { basename, dirname, isAbsolute } from "node:path";
 import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
 import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import type {
@@ -15,6 +16,31 @@ import type {
 } from "../note-surface/rules.ts";
 import { readArchetypeExtras, readFamilyTable } from "./family-table.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
+
+const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
+
+export function savedNameFor(
+  relativePath: string,
+  operationId: string,
+): string {
+  const safeOperation = [...Buffer.from(operationId, "utf8")]
+    .map((byte) => {
+      const character = String.fromCodePoint(byte);
+      return /^[A-Za-z0-9-]$/.test(character)
+        ? character
+        : `_${byte.toString(16).padStart(2, "0")}`;
+    })
+    .join("");
+  const folder = dirname(relativePath);
+  const name = `.${basename(relativePath)}.${safeOperation}.tmp`;
+  return folder === "." ? name : `${folder}/${name}`;
+}
+
+export function isSavedName(savedName: string): boolean {
+  return (
+    !isAbsolute(savedName) && temporaryNamePattern.test(basename(savedName))
+  );
+}
 
 export function surfaceRefusalMessage(fault: SurfaceFault): string {
   if (fault.repair.includes("Repair:")) {

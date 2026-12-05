@@ -23,10 +23,20 @@ export function readRecordsArray(
   );
 }
 
+export const expectedThreeQuestions = [
+  "Was there time together that was not logged?",
+  "What was one warm moment from this chapter window?",
+  "Is anything unresolved between you?",
+] as const;
+
 export const emptyEvidenceMix = {
   counted: [],
   contactEpisodes: { written: 0, other: 0, byChannel: [] },
+  reflections: 0,
+  rememberedLater: 0,
+  forEarlierChapters: [],
   items: [],
+  questions: [],
 } as const;
 
 export function oracleBasis(tuple: readonly unknown[]): string {

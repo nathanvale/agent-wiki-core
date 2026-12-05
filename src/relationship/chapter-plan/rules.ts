@@ -50,14 +50,15 @@ function earliestWindowWithinLookback(
   return chapterWindowForLocalDay(earliestAllowedEnd, chapterLength);
 }
 
-type LatestApprovedChapter = {
+type ApprovedChapterWindow = {
+  readonly chapterKey: string;
   readonly window: ChapterWindowSpan;
   readonly readThrough: number | null;
 };
 
 function approvedChapterOf(
   block: ParsedChapterBlock,
-): LatestApprovedChapter | null {
+): ApprovedChapterWindow | null {
   if (block.isDraft) return null;
   if (block.entry !== null) {
     if (block.provenance?.approved !== true) return null;
@@ -65,6 +66,8 @@ function approvedChapterOf(
     return provenanceWindow === null
       ? null
       : {
+          chapterKey:
+            block.title.key ?? provenanceWindow.firstLocalDate.slice(0, 7),
           window: {
             firstLocalDate: provenanceWindow.firstLocalDate,
             lastLocalDate: provenanceWindow.lastLocalDate,
@@ -74,6 +77,8 @@ function approvedChapterOf(
   }
   if (block.summaryLine !== null && block.summaryLine.ok) {
     return {
+      chapterKey:
+        block.title.key ?? block.summaryLine.firstLocalDate.slice(0, 7),
       window: {
         firstLocalDate: block.summaryLine.firstLocalDate,
         lastLocalDate: block.summaryLine.lastLocalDate,
@@ -84,14 +89,25 @@ function approvedChapterOf(
   return null;
 }
 
-export function lastApprovedChapter(
+export function approvedChaptersOf(
   parsed: ParsedRelationshipSection,
-): LatestApprovedChapter | null {
-  let latest: LatestApprovedChapter | null = null;
+): readonly ApprovedChapterWindow[] {
+  const chapters: ApprovedChapterWindow[] = [];
   for (const block of parsed.blocks) {
     if (block.kind !== "chapter") continue;
     const candidate = approvedChapterOf(block);
-    if (candidate === null) continue;
+    if (candidate !== null) {
+      chapters.push(candidate);
+    }
+  }
+  return chapters;
+}
+
+export function lastApprovedChapter(
+  parsed: ParsedRelationshipSection,
+): ApprovedChapterWindow | null {
+  let latest: ApprovedChapterWindow | null = null;
+  for (const candidate of approvedChaptersOf(parsed)) {
     if (
       latest === null ||
       candidate.window.lastLocalDate > latest.window.lastLocalDate ||
@@ -170,13 +186,57 @@ function readStringField(
   return typeof value === "string" ? value : null;
 }
 
-export function chapterPlanPlainLines(envelope: {
-  readonly result: { readonly data: unknown };
-}): readonly string[] {
-  const data = readRecord(envelope.result.data);
-  if (data === null) return [];
+function skippedSpanPlainLines(value: unknown): readonly string[] {
+  const skipped = readRecord(value);
+  if (skipped === null) return [];
+  const skippedFirst = readStringField(skipped, "firstLocalDate");
+  const skippedLast = readStringField(skipped, "lastLocalDate");
+  if (skippedFirst === null || skippedLast === null) return [];
+  return [`Skipped span: ${skippedFirst} to ${skippedLast}`];
+}
+
+function earlierChapterPlainLines(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const formatted: string[] = [];
+  for (const raw of value) {
+    const entry = readRecord(raw);
+    if (entry === null) continue;
+    const entryKey = readStringField(entry, "chapterKey");
+    const entryDay = readStringField(entry, "localDay");
+    const entryLocator = readStringField(entry, "locator");
+    if (entryKey !== null && entryDay !== null && entryLocator !== null) {
+      formatted.push(`- ${entryKey} (${entryDay}): ${entryLocator}`);
+    }
+  }
+  return formatted.length === 0
+    ? []
+    : ["Reflections for earlier chapters:", ...formatted];
+}
+
+function questionPlainLines(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const formatted: string[] = [];
+  for (const question of value) {
+    if (typeof question === "string") {
+      formatted.push(`- ${question}`);
+    }
+  }
+  return formatted.length === 0 ? [] : ["Questions:", ...formatted];
+}
+
+function readPlainHeader(data: Record<string, unknown>): {
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+  readonly timeZone: string;
+  readonly chapterKey: string;
+  readonly windowLabel: string;
+  readonly chapterLength: string;
+  readonly cutoff: string;
+  readonly dueOn: string;
+  readonly due: boolean;
+} | null {
   const window = readRecord(data["window"]);
-  if (window === null) return [];
+  if (window === null) return null;
   const firstLocalDate = readStringField(window, "firstLocalDate");
   const lastLocalDate = readStringField(window, "lastLocalDate");
   const timeZone = readStringField(window, "timeZone");
@@ -197,13 +257,33 @@ export function chapterPlanPlainLines(envelope: {
     dueOn === null ||
     due === null
   ) {
-    return [];
+    return null;
   }
+  return {
+    firstLocalDate,
+    lastLocalDate,
+    timeZone,
+    chapterKey,
+    windowLabel,
+    chapterLength,
+    cutoff,
+    dueOn,
+    due,
+  };
+}
+
+export function chapterPlanPlainLines(envelope: {
+  readonly result: { readonly data: unknown };
+}): readonly string[] {
+  const data = readRecord(envelope.result.data);
+  if (data === null) return [];
+  const header = readPlainHeader(data);
+  if (header === null) return [];
   const lines = [
-    `Window: ${firstLocalDate} to ${lastLocalDate} (${timeZone}) [${chapterKey}, ${chapterLength}]`,
-    `Cutoff: ${cutoff}`,
-    due ? "Status: due" : `Status: not due (closes ${dueOn})`,
-    `Window label: ${windowLabel}`,
+    `Window: ${header.firstLocalDate} to ${header.lastLocalDate} (${header.timeZone}) [${header.chapterKey}, ${header.chapterLength}]`,
+    `Cutoff: ${header.cutoff}`,
+    header.due ? "Status: due" : `Status: not due (closes ${header.dueOn})`,
+    `Window label: ${header.windowLabel}`,
   ];
   const summaryStem = readStringField(data, "summaryStem");
   if (summaryStem !== null) {
@@ -213,13 +293,10 @@ export function chapterPlanPlainLines(envelope: {
   if (provenanceStem !== null) {
     lines.push(`Provenance stem: ${provenanceStem}`);
   }
-  const skipped = readRecord(data["skippedSpan"]);
-  if (skipped !== null) {
-    const skippedFirst = readStringField(skipped, "firstLocalDate");
-    const skippedLast = readStringField(skipped, "lastLocalDate");
-    if (skippedFirst !== null && skippedLast !== null) {
-      lines.push(`Skipped span: ${skippedFirst} to ${skippedLast}`);
-    }
-  }
+  lines.push(
+    ...skippedSpanPlainLines(data["skippedSpan"]),
+    ...earlierChapterPlainLines(data["forEarlierChapters"]),
+    ...questionPlainLines(data["questions"]),
+  );
   return lines;
 }

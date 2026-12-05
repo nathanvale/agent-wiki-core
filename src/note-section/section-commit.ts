@@ -123,15 +123,16 @@ async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
     });
     return;
   }
+  const savedName = row.stepState ?? targets?.savedName ?? null;
+  if (savedName !== null) {
+    await commit.surface.removeSavedFile(savedName);
+  }
   deletePendingPublication(
     commit.selection,
     row.recordId,
     row.section,
     row.operationId,
   );
-  if (row.stepState !== null) {
-    await commit.surface.removeSavedFile(row.stepState);
-  }
 }
 
 function checkpointFor(
@@ -143,7 +144,7 @@ function checkpointFor(
     if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
       return Promise.reject(
         new Error(
-          `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}".`,
+          `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`,
         ),
       );
     }
@@ -183,12 +184,15 @@ export async function runSectionCommit(
   await settleBeforeWriting(commit);
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
+  const savedName =
+    commit.surface.savedNameFor?.(prepared, run.operationId) ?? null;
   const targets: PendingTargets = {
     writtenAt: run.writtenAt ?? new Date().toISOString(),
     route: routeFromCommandIdentity(write.commandIdentity),
     puts: buildEntryWrites(write, [], prepared),
     leftNoteKeys: commit.leftNoteKeys,
     headerValues: targetHeaderValues(write.headerFields),
+    ...(savedName === null ? {} : { savedName }),
   };
   if (prepared.changed) recordRow(commit, run, targets);
   const publishOutcome = await commit.surface.publish(prepared, {

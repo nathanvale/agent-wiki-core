@@ -4,6 +4,7 @@ import {
   planSurfaceHeaderWrites,
   preflightPreparedPlan,
   readErrorSurfaceFault,
+  savedNameFor,
 } from "../shared/note-surface.ts";
 import type { SurfaceHeaderPlan } from "../shared/note-surface.ts";
 import {
@@ -477,6 +478,16 @@ export function createObsidianNoteSurface(
     removeSavedFile(savedName: string): Promise<void> {
       removeSavedFile(mount.wikiRoot, savedName);
       return Promise.resolve();
+    },
+
+    savedNameFor(
+      prepared: PreparedPublication,
+      operationId: string,
+    ): string | null {
+      const plan = preparedMap.get(prepared);
+      return plan === undefined
+        ? null
+        : savedNameFor(plan.relativePath, operationId);
     },
   };
 }

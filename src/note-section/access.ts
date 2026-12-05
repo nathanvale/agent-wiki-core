@@ -151,6 +151,9 @@ function refusingSurfaceFor(
     removeSavedFile() {
       return Promise.resolve();
     },
+    savedNameFor() {
+      return null;
+    },
   };
 }
 

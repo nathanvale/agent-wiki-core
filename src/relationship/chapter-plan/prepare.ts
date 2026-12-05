@@ -28,7 +28,11 @@ import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import type { ChapterPlanWindow } from "./rules.ts";
-import { lastApprovedChapter, planChapterWindow } from "./rules.ts";
+import {
+  approvedChaptersOf,
+  lastApprovedChapter,
+  planChapterWindow,
+} from "./rules.ts";
 
 const draftLimitBytes = 4 * 1024 * 1024;
 
@@ -176,6 +180,7 @@ export function buildChapterPlan(input: {
     input.relationship.sectionHeading,
     { sealOf: sealOfBlock },
   );
+  const approvedChapters = approvedChaptersOf(parsed);
   const latestApproved = lastApprovedChapter(parsed);
   const today = localDayOf(input.now, input.timeZone);
   const plan = planChapterWindow({
@@ -194,6 +199,8 @@ export function buildChapterPlan(input: {
     writtenSources: input.relationship.writtenSources,
     reflectionSource: input.reflectionSource,
     latestApprovedReadThrough: latestApproved?.readThrough ?? null,
+    approvedChapters,
+    chapterLength: plan.chapterLength,
   });
   const gaps = coverageGapsForPlan({
     coverage: input.store.coverage,
@@ -228,6 +235,7 @@ export function buildChapterPlan(input: {
     writtenEpisodes: selectedEvidence.evidenceMix.contactEpisodes.written,
     otherEpisodes: selectedEvidence.evidenceMix.contactEpisodes.other,
     reflections: selectedEvidence.reflectionCount,
+    rememberedLater: selectedEvidence.rememberedLaterCount,
     coverageGaps: gaps.localGaps,
     readThrough: input.store.readThrough,
     evidenceBasis,
