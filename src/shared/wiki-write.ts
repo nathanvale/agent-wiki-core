@@ -300,7 +300,7 @@ export function writeRootedBytes(
 export type StagedWriteDecision =
   | { readonly kind: "proceed" }
   | { readonly kind: "abort"; readonly repair: string }
-  | { readonly kind: "discard"; readonly repair: string };
+  | { readonly kind: "abort-and-remove"; readonly repair: string };
 
 type WriteRootedBytesStagedOptions = {
   readonly tempRelativePath: string;
@@ -375,7 +375,7 @@ export async function writeRootedBytesStaged(
       throw error;
     }
     const decision = await options.beforeRename();
-    if (decision.kind === "discard") {
+    if (decision.kind === "abort-and-remove") {
       closeTemp();
       removeRootedFile(root, options.tempRelativePath);
       return { kind: "unconfirmed", repair: decision.repair };

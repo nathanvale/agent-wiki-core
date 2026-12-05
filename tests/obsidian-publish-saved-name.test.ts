@@ -14,7 +14,11 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
-import { root, testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  commandTimeoutMilliseconds,
+  root,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 const recordId = "person_ada_example";
 const noteRelativePath = "wiki/people/ada-example.md";
@@ -144,7 +148,7 @@ async function spawnKillBetweenTempWriteAndCheckpoint(
   operationId: string,
 ): Promise<string | null> {
   const script = `
-import { publishSection, readSection } from "./src/commands/notes.ts";
+import { publishSection, readSection } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "./src/note-surface/obsidian.ts";
 import { fixtureWiki } from "./tests/fixtures/consumer.ts";
 
@@ -210,7 +214,7 @@ await published.publication.commit({
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    timeout: 15_000,
+    timeout: commandTimeoutMilliseconds,
     killSignal: "SIGKILL",
   });
   try {

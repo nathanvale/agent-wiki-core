@@ -1,5 +1,4 @@
-import { basename, isAbsolute } from "node:path";
-import { savedNameFor } from "../shared/note-surface.ts";
+import { isSavedName, savedNameFor } from "../shared/note-surface.ts";
 import {
   WikiReadRefusal,
   readRootedBytesOptional,
@@ -30,22 +29,14 @@ export type ObsidianSurfaceHooks = {
   readonly fileSeam?: WikiWriteSeam;
 };
 
-const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
-
-function isSafeTemporaryName(savedName: string): boolean {
-  return (
-    !isAbsolute(savedName) && temporaryNamePattern.test(basename(savedName))
-  );
-}
-
 export function savedFileLanded(wikiRoot: string, savedName: string): boolean {
-  if (!isSafeTemporaryName(savedName)) return false;
+  if (!isSavedName(savedName)) return false;
   const present = hasRootedEntry(wikiRoot, savedName);
   return present === false;
 }
 
 export function removeSavedFile(wikiRoot: string, savedName: string): void {
-  if (!isSafeTemporaryName(savedName)) return;
+  if (!isSavedName(savedName)) return;
   try {
     removeRootedPath(wikiRoot, savedName);
   } catch {
@@ -120,7 +111,7 @@ async function confirmBeforeRename(
     const detail =
       error instanceof Error ? error.message : "Checkpoint failed.";
     return {
-      kind: "discard",
+      kind: "abort-and-remove",
       repair: `Saving publish checkpoint failed (${detail}). Repair: ensure the item store is writable and not locked, then retry publish.`,
     };
   }
