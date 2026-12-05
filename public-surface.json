@@ -1554,7 +1554,7 @@
                   "name": "--draft",
                   "aliases": [],
                   "summary": "Path to a draft relationship section file in plain form to audit and write.",
-                  "required": true,
+                  "required": false,
                   "repeatable": false,
                   "value": {
                     "kind": "string",
@@ -1563,9 +1563,22 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--repair",
+                  "aliases": [],
+                  "summary": "Restore approved chapters whose block is missing or no longer matches its seal.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "exclusive",
+                  "members": ["--draft", "--repair"]
+                }
+              ],
               "deadlineSupported": false,
               "additionalArguments": false,
               "additionalOptions": false
