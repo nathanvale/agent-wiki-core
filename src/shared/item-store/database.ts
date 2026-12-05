@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { accessSync, constants, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ItemStoreSelection } from "./identity.ts";
+import { missingStoreLayoutProblem } from "./layout.ts";
 
 const currentStoreFormatVersion = 2;
 const fingerprintAlgorithmVersion = 1;
@@ -195,6 +196,11 @@ function assertIdentity(
     );
 }
 
+function assertStoreLayout(database: Database, formatVersion: number): void {
+  const problem = missingStoreLayoutProblem(database, formatVersion);
+  if (problem !== null) throw new ItemStoreProblem(problem, "corrupt");
+}
+
 function initializeNewStore(
   database: Database,
   selection: ItemStoreSelection,
@@ -233,6 +239,7 @@ function runStoreUpgrades(
     return initializeNewStore(database, selection, steps);
   }
   assertIdentity(database, selection);
+  assertStoreLayout(database, current);
   let version = current;
   for (const step of steps) {
     if (step.version <= version) continue;
@@ -334,6 +341,7 @@ function verifyStoreFormatAndIdentity(
     return "empty";
   }
   assertIdentity(database, selection);
+  assertStoreLayout(database, formatVersion);
   return "ready";
 }
 
