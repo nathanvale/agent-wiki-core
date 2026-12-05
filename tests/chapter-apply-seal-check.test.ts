@@ -4,6 +4,7 @@ import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   overwriteNoteFile,
   runChapterApplyInProcess,
+  runChapterApplyRepairInProcess,
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
 import { storeSelectionIn } from "./support/ingestion-wiki.ts";
@@ -132,6 +133,24 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
     expect(refusedAfterDelete.envelope.message).toContain("--repair");
+
+    const repairedDelete = await runChapterApplyRepairInProcess(
+      fixture.cli,
+      fixture.wiki,
+    );
+    expect(repairedDelete.exitCode, repairedDelete.envelope.message).toBe(0);
+    expect(repairedDelete.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    const clearedDeleteCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(clearedDeleteCheck.kind).toBe("envelope");
+    if (clearedDeleteCheck.kind !== "envelope") return;
+    expect(
+      readFamilyCheckFindings(clearedDeleteCheck.envelope.result.data),
+    ).toEqual([]);
   });
 
   test("refuses at step 1 with seal-broken naming the chapter and --repair when an approved chapter's heading is hand-edited", async () => {
@@ -195,5 +214,23 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(storeAfter.value.blockEntries).toEqual(
       storeBefore.value.blockEntries,
     );
+
+    const repairedHeading = await runChapterApplyRepairInProcess(
+      fixture.cli,
+      fixture.wiki,
+    );
+    expect(repairedHeading.exitCode, repairedHeading.envelope.message).toBe(0);
+    expect(repairedHeading.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    const clearedHeadingCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(clearedHeadingCheck.kind).toBe("envelope");
+    if (clearedHeadingCheck.kind !== "envelope") return;
+    expect(
+      readFamilyCheckFindings(clearedHeadingCheck.envelope.result.data),
+    ).toEqual([]);
   });
 });

@@ -4,11 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
-import type {
-  NoteSurface,
-  NoteSurfaceFactory,
-  ObservedBlock,
-} from "agent-wiki-core/notes";
+import type { NoteSurface, NoteSurfaceFactory } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { markerWiki } from "./support/block-marker-checks.ts";
 import {
@@ -266,20 +262,10 @@ describe("block markers check 4: a missing section heading goes before the next 
 describe("block markers check 4: an unclosed code fence refuses the write", () => {
   const cases = [
     {
-      name: "at the insertion point",
-      body: [
-        "## Fixture blocks",
-        "",
-        "```text",
-        ...markedCommandBlock("Kept"),
-        "```",
-        "",
-        "## My notes",
-      ],
-      edit: (keep: ObservedBlock) => [
-        newPut("New block"),
-        { kind: "keep" as const, block: keep },
-      ],
+      name: "at the insertion point of a missing section",
+      body: ["## Overview", "", "```text", "unclosed owner fence"],
+      expectKept: false,
+      edit: () => [newPut("New block")],
     },
     {
       name: "at the end of the section's read",
@@ -291,6 +277,7 @@ describe("block markers check 4: an unclosed code fence refuses the write", () =
         "```text",
         "## My notes",
       ],
+      expectKept: true,
       edit: () => [newPut("Kept")],
     },
   ];
@@ -307,12 +294,14 @@ describe("block markers check 4: an unclosed code fence refuses the write", () =
       const base = await surface.read("person_ada_example", "Fixture blocks");
       expect(base.kind).toBe("read");
       if (base.kind !== "read") return;
-      const kept = base.note.blocks[0];
-      expect(kept?.key).toBe("Kept");
-      if (kept === undefined) return;
+      if (item.expectKept) {
+        expect(base.note.blocks[0]?.key).toBe("Kept");
+      } else {
+        expect(base.note.blocks).toEqual([]);
+      }
       const prepared = surface.prepare({
         base: base.note,
-        edit: item.edit(kept),
+        edit: item.edit(),
         headerFields: [],
         privacy: "normal",
         intentKey: `fence-${item.name}`,

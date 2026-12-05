@@ -395,3 +395,33 @@ export function generatedMarkerNote(
     sections,
   };
 }
+
+export type CodeFenceCase = {
+  readonly char: "`" | "~";
+  readonly length: 3 | 4 | 5;
+  readonly indent: "" | " " | "  " | "   ";
+  readonly info: "" | "markdown";
+  readonly eol: "\n" | "\r\n";
+  readonly fence: string;
+  readonly shorter: string | null;
+};
+
+export function codeFenceCases(): readonly CodeFenceCase[] {
+  return (["`", "~"] as const).flatMap((char) =>
+    ([3, 4, 5] as const).flatMap((length) =>
+      (["", " ", "  ", "   "] as const).flatMap((indent) =>
+        (["", "markdown"] as const).flatMap((info) =>
+          (["\n", "\r\n"] as const).map((eol) => ({
+            char,
+            length,
+            indent,
+            info,
+            eol,
+            fence: char.repeat(length),
+            shorter: length > 3 ? char.repeat(length - 1) : null,
+          })),
+        ),
+      ),
+    ),
+  );
+}

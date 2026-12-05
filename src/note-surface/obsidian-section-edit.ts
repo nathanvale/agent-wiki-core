@@ -14,10 +14,11 @@ import type {
   BlockMarkerEdit,
   BlockMarkerOutcome,
 } from "../block-marker/rules.ts";
-import { bodyStartLineAfterHeader } from "../shared/rules.ts";
+import {
+  bodyStartLineAfterHeader,
+  markdownSectionSpans,
+} from "../shared/rules.ts";
 import type { BlockKey, SectionHeading } from "./rules.ts";
-
-const sectionHeadingPattern = /^## (.+?)[ \t]*$/;
 
 type ObsidianSection = {
   readonly name: string;
@@ -44,43 +45,31 @@ function bodyStartLineIndex(read: BlockMarkerRead): number {
   return bodyStartLineAfterHeader(normalized);
 }
 
-function sectionHeadings(
-  read: BlockMarkerRead,
-  bodyStartLine: number,
-): readonly { readonly name: string; readonly line: number }[] {
-  const headings: { name: string; line: number }[] = [];
-  for (let index = bodyStartLine; index < read.lines.length; index += 1) {
-    if (read.insidePair[index] === true) continue;
-    if (read.fenceOpenBefore[index] === true) continue;
-    const name = sectionHeadingPattern
-      .exec(read.lines[index]?.text ?? "")?.[1]
-      ?.trim();
-    if (name !== undefined) headings.push({ name, line: index });
-  }
-  return headings;
-}
-
 export function parseObsidianNoteLayout(
   rawText: string,
   sectionHeading: string,
 ): ParsedObsidianNoteLayout {
   const bodyStartLine = bodyStartLineIndex(readBlockMarkers(rawText, 0));
   const read = readBlockMarkers(rawText, bodyStartLine);
-  const headings = sectionHeadings(read, bodyStartLine);
-  const sections = headings.map((heading, index) => {
-    const bodyEndLine = headings[index + 1]?.line ?? read.lines.length;
+  const spans = markdownSectionSpans(
+    read.lines.map((line) => line.text),
+    bodyStartLine,
+    2,
+    { ignoreLines: read.insidePair },
+  );
+  const sections = spans.map((span) => {
     const region = {
-      name: heading.name,
-      startLine: heading.line + 1,
-      endLine: bodyEndLine,
+      name: span.name,
+      startLine: span.bodyStartLine,
+      endLine: span.bodyEndLine,
     };
     return {
-      name: heading.name,
-      headingLine: heading.line,
-      bodyStartLine: region.startLine,
-      bodyEndLine,
+      name: span.name,
+      headingLine: span.headingLine,
+      bodyStartLine: span.bodyStartLine,
+      bodyEndLine: span.bodyEndLine,
       ...blockMarkersIn(read, region),
-      endsInFence: read.fenceOpenBefore[bodyEndLine] === true,
+      endsInFence: read.fenceOpenBefore[span.bodyEndLine] === true,
     };
   });
   return {

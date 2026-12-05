@@ -30,7 +30,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^[^\\x00-\\x20\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\x00-\\x20\\x7f-\\x9f])?$"
+        "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
       }
     },
     "items": {
@@ -41,7 +41,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[^\\x00-\\x20\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\x00-\\x20\\x7f-\\x9f])?$"
+            "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
           },
           "kind": {
             "type": "string",
@@ -49,11 +49,11 @@
           },
           "record": {
             "type": "string",
-            "pattern": "^[^\\x00-\\x20\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\x00-\\x20\\x7f-\\x9f])?$"
+            "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
           },
           "locator": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]*:[^\\x00-\\x20\\x7f-\\x9f]+$"
+            "pattern": "^[a-z][a-z0-9-]*:(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])+$"
           },
           "occurred": {
             "type": "string",
@@ -65,7 +65,8 @@
           },
           "text": {
             "type": "string",
-            "maxLength": 2000
+            "maxLength": 2000,
+            "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$"
           },
           "refersTo": {
             "type": "object",
