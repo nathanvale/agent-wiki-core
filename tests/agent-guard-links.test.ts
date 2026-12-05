@@ -68,7 +68,7 @@ describe("agent guard link traversal and hard links", () => {
 
         for (const [candidate, expected] of [
           ["link/../wiki/people/ada.md", "note"],
-          [join(wikiRoot, "link/../wiki/people/ada.md"), "note"],
+          [`${wikiRoot}/link/../wiki/people/ada.md`, "note"],
           ["link/../wiki/people/not-yet.md", "note"],
           ["link/../wiki/inbox/waiting.md", "note"],
           ["link/../weekly-log/2026.md", "weekly-log"],
@@ -76,7 +76,7 @@ describe("agent guard link traversal and hard links", () => {
           ["to-people/../inbox/waiting.md", "note"],
           ["link/../README.md", "allowed"],
           ["link/../drafts/chapter.md", "allowed"],
-          [join(wikiRoot, "link/../README.md"), "allowed"],
+          [`${wikiRoot}/link/../README.md`, "allowed"],
         ] as const) {
           expect(editDecision(wikiRoot, candidate)).toEqual(
             expectedDecision(expected),
@@ -89,10 +89,7 @@ describe("agent guard link traversal and hard links", () => {
           expectedDecision("note"),
         );
         expect(
-          editDecision(
-            aliasRoot,
-            join(aliasRoot, "link/../wiki/people/ada.md"),
-          ),
+          editDecision(aliasRoot, `${aliasRoot}/link/../wiki/people/ada.md`),
         ).toEqual(expectedDecision("note"));
         expect(editDecision(aliasRoot, "link/../README.md")).toEqual(
           expectedDecision("allowed"),
@@ -185,7 +182,8 @@ describe("agent guard link traversal and hard links", () => {
       withTempFolder("agent-guard-class-outside-", (outsideDir) => {
         const outsideDeep = join(outsideDir, "a/b/c");
         mkdirSync(outsideDeep, { recursive: true });
-        const siblingDir = join(wikiRoot, "drafts/nested");
+        mkdirSync(join(wikiRoot, "drafts/nested"), { recursive: true });
+        const siblingDir = join(wikiRoot, "other/nested");
         mkdirSync(siblingDir, { recursive: true });
 
         const linkVariants = [
@@ -233,7 +231,7 @@ describe("agent guard link traversal and hard links", () => {
 
             for (const target of targets) {
               const relativeSpell = `${linkLocation}/${prefix.parents}/${target.rel}`;
-              const absoluteSpell = join(wikiRoot, relativeSpell);
+              const absoluteSpell = `${wikiRoot}/${relativeSpell}`;
               const expected = expectedDecision(target.expected);
 
               expect(editDecision(wikiRoot, relativeSpell)).toEqual(expected);
@@ -250,7 +248,7 @@ describe("agent guard link traversal and hard links", () => {
           expectedDecision("note"),
         );
         expect(
-          editDecision(wikiRoot, join(wikiRoot, "link-people/../README.md")),
+          editDecision(wikiRoot, `${wikiRoot}/link-people/../README.md`),
         ).toEqual(expectedDecision("note"));
         expect(fingerprint(wikiRoot)).toBe(before);
       });
@@ -288,7 +286,7 @@ describe("agent guard link traversal and hard links", () => {
             ),
             recordedPreToolUseRequest(
               "Write",
-              join(wikiRoot, "link/../wiki/people/ada.md"),
+              `${wikiRoot}/link/../wiki/people/ada.md`,
               wikiRoot,
             ),
             minimalPreToolUseRequest("Edit", "outside/ada.md"),
