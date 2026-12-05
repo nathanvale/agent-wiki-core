@@ -86,10 +86,30 @@ function nonRanCauseCode(
   return "DOMAIN_WIKI_WRITE_UNAVAILABLE";
 }
 
-function unconfirmedRepairOf(holder: TransactionHolder): string {
-  return holder.publishOutcome?.kind === "unconfirmed"
-    ? holder.publishOutcome.repair
-    : "Run state report and run chapter apply again with the same draft.";
+type ChapterApplyMode = "draft" | "repair";
+
+function unconfirmedFallbackRepair(mode: ChapterApplyMode): string {
+  switch (mode) {
+    case "draft":
+      return "Run state report and run chapter apply again with the same draft.";
+    case "repair":
+      return "Run state report and run chapter apply --repair again with the same wiki and record.";
+    default: {
+      const unhandled: never = mode;
+      return unhandled;
+    }
+  }
+}
+
+function unconfirmedRepairOf(
+  holder: TransactionHolder,
+  mode: ChapterApplyMode,
+): string {
+  const rerunInstruction = unconfirmedFallbackRepair(mode);
+  if (holder.publishOutcome?.kind === "unconfirmed") {
+    return `${holder.publishOutcome.repair} ${rerunInstruction}`;
+  }
+  return rerunInstruction;
 }
 
 type UnchangedFaultReply =
@@ -131,6 +151,21 @@ type ReadyApplyOutcome = Extract<
   PrepareApplyOutcome,
   { readonly kind: "unchanged" | "ready" | "ready-repair" }
 >;
+
+function applyModeOf(prepared: ReadyApplyOutcome): ChapterApplyMode {
+  switch (prepared.kind) {
+    case "unchanged":
+      return prepared.mode;
+    case "ready":
+      return "draft";
+    case "ready-repair":
+      return "repair";
+    default: {
+      const unhandled: never = prepared;
+      return unhandled;
+    }
+  }
+}
 
 function readBackPlanOf(prepared: ReadyApplyOutcome): ChapterApplyReadBackPlan {
   switch (prepared.kind) {
@@ -390,7 +425,7 @@ export function chapterApplyFor<const Cli extends string>(
             causeCode: "DOMAIN_WIKI_WRITE_UNCONFIRMED",
           },
           {
-            message: `Chapter apply started and did not confirm. Repair: ${unconfirmedRepairOf(holder)}`,
+            message: `Chapter apply started and did not confirm. Repair: ${unconfirmedRepairOf(holder, applyModeOf(prepared))}`,
             data: null,
             transaction: txOutcome.proof,
           },

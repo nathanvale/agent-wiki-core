@@ -109,7 +109,7 @@ export function chapterApplyStations<const Cli extends string>(
       causeCode: "DOMAIN_WIKI_WRITE_UNCONFIRMED",
       trigger: "The write started and its read-back did not confirm.",
       repairAction:
-        "Run state report to inspect the unfinished write, then run chapter apply again with the same draft.",
+        "Run state report to inspect the unfinished write, then run chapter apply again with the same draft, or run chapter apply --repair again with the same wiki and record.",
       guidance: handoff("The write started and is not confirmed."),
       independentObservable: `${identity}:unconfirmed`,
     }),
