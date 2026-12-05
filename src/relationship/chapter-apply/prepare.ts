@@ -34,6 +34,7 @@ import type { DraftAuditAnswer } from "../draft-audit/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { isDraftLanded, planChapterApplySection } from "./rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
+import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -80,7 +81,7 @@ type ChapterApplyRefusalData =
   | { readonly findings: readonly SealFindingView[] }
   | { readonly fault: SurfaceFault };
 
-type PrepareApplyOutcome =
+export type PrepareApplyOutcome =
   | { readonly kind: "precondition"; readonly message: string }
   | {
       readonly kind: "unavailable";
@@ -94,6 +95,7 @@ type PrepareApplyOutcome =
     }
   | {
       readonly kind: "unchanged";
+      readonly mode: "draft" | "repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
       readonly recordId: string;
@@ -107,6 +109,16 @@ type PrepareApplyOutcome =
       readonly location: string;
       readonly now: Date;
       readonly editPlan: ChapterApplySectionPlan;
+      readonly publication: PreparedSectionPublication;
+    }
+  | {
+      readonly kind: "ready-repair";
+      readonly access: SectionAccess;
+      readonly wikiRoot: string;
+      readonly recordId: string;
+      readonly location: string;
+      readonly now: Date;
+      readonly repairPlan: ChapterRepairSectionPlan;
       readonly publication: PreparedSectionPublication;
     };
 
@@ -168,7 +180,7 @@ function approvedChapterSealFindings(
   );
 }
 
-function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
+export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
   if (fault.kind === "unavailable") {
     return {
       kind: "unavailable",
@@ -339,6 +351,7 @@ function auditAndPlanApply(
   ) {
     return {
       kind: "unchanged",
+      mode: "draft",
       access,
       wikiRoot,
       recordId: inputs.recordId,
@@ -405,6 +418,44 @@ function auditAndPlanApply(
   };
 }
 
+export async function readSectionForApply(
+  wikiRoot: string,
+  recordId: string,
+  options: ChapterApplyCommandOptions,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly access: SectionAccess;
+      readonly section: SectionRead;
+    }
+  | { readonly ok: false; readonly outcome: PrepareApplyOutcome }
+> {
+  const access = options.sectionAccessFor(wikiRoot);
+  const recordOutcome = await resolveRecordForPlan(
+    access,
+    recordId,
+    options.families,
+  );
+  if (recordOutcome.kind === "refused") {
+    return {
+      ok: false,
+      outcome: { kind: "precondition", message: recordOutcome.message },
+    };
+  }
+  if (recordOutcome.kind === "unavailable") {
+    return { ok: false, outcome: surfaceFaultOutcome(recordOutcome.fault) };
+  }
+  const sectionOutcome = await options.readSection(
+    access,
+    recordId,
+    options.relationship.sectionHeading,
+  );
+  if (sectionOutcome.kind === "refused") {
+    return { ok: false, outcome: surfaceFaultOutcome(sectionOutcome.fault) };
+  }
+  return { ok: true, access, section: sectionOutcome.section };
+}
+
 export async function prepareChapterApply(
   cli: string,
   identity: string,
@@ -422,31 +473,13 @@ export async function prepareChapterApply(
   );
   if (!validated.ok) return validated.outcome;
   const inputs = validated.value;
-  const access = options.sectionAccessFor(wikiRoot);
-  const recordOutcome = await resolveRecordForPlan(
-    access,
-    inputs.recordId,
-    options.families,
-  );
-  if (recordOutcome.kind === "refused") {
-    return { kind: "precondition", message: recordOutcome.message };
-  }
-  if (recordOutcome.kind === "unavailable") {
-    return surfaceFaultOutcome(recordOutcome.fault);
-  }
-  const sectionOutcome = await options.readSection(
-    access,
-    inputs.recordId,
-    options.relationship.sectionHeading,
-  );
-  if (sectionOutcome.kind === "refused") {
-    return surfaceFaultOutcome(sectionOutcome.fault);
-  }
+  const loaded = await readSectionForApply(wikiRoot, inputs.recordId, options);
+  if (!loaded.ok) return loaded.outcome;
   return auditAndPlanApply(
     identity,
     wikiRoot,
-    access,
-    sectionOutcome.section,
+    loaded.access,
+    loaded.section,
     inputs,
     options,
   );

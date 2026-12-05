@@ -5,6 +5,7 @@ import {
   chapterApplyPersonNote,
   createChapterApplyCli,
   createChapterApplyWiki,
+  deleteMarkedBlock,
   overwriteNoteFile,
   pushAprilChatBatch,
   runChapterApplyInProcess,
@@ -14,18 +15,6 @@ import {
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
-
-function deleteMarkedBlock(noteText: string, blockKey: string): string {
-  const startMarker = `<!-- BEGIN:agent-wiki-core-block ${blockKey} -->`;
-  const endMarker = `<!-- END:agent-wiki-core-block ${blockKey} -->`;
-  const startIdx = noteText.indexOf(startMarker);
-  const endIdx = noteText.indexOf(endMarker);
-  expect(startIdx).toBeGreaterThan(-1);
-  expect(endIdx).toBeGreaterThan(startIdx);
-  return (
-    noteText.slice(0, startIdx) + noteText.slice(endIdx + endMarker.length)
-  );
-}
 
 async function familyCheckFindings(
   cli: ReturnType<typeof createChapterApplyCli>,

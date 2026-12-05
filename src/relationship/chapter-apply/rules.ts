@@ -14,6 +14,7 @@ import type { ParsedDraftBlock } from "../draft-audit/parse/rules.ts";
 import { orderKeptDraftChapters } from "../draft-audit/section/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "../section/title/rules.ts";
+import { chapterRepairPlainLines } from "./repair/rules.ts";
 
 export type ChapterApplySectionPlan = {
   readonly edit: readonly SectionEditEntry[];
@@ -491,6 +492,7 @@ export function chapterApplyPlainLines(envelope: {
     ];
   }
   if (status === "written") return writtenPlainLines(record);
+  if (status === "repaired") return chapterRepairPlainLines(record);
   const findings = record.get("findings");
   return Array.isArray(findings) ? findingPlainLines(findings) : [];
 }

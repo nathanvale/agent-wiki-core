@@ -308,4 +308,21 @@ export function overwriteNoteFile(notePath: string, content: string): void {
   writeFileSync(notePath, content, "utf8");
 }
 
+export function deleteMarkedBlock(noteText: string, blockKey: string): string {
+  const startMarker = `<!-- BEGIN:agent-wiki-core-block ${blockKey} -->`;
+  const endMarker = `<!-- END:agent-wiki-core-block ${blockKey} -->`;
+  const startIdx = noteText.indexOf(startMarker);
+  const endIdx = noteText.indexOf(endMarker);
+  expect(startIdx).toBeGreaterThan(-1);
+  expect(endIdx).toBeGreaterThan(startIdx);
+  const afterEnd = endIdx + endMarker.length;
+  if (noteText.slice(afterEnd, afterEnd + 2) === "\n\n") {
+    return noteText.slice(0, startIdx) + noteText.slice(afterEnd + 2);
+  }
+  if (startIdx >= 2 && noteText.slice(startIdx - 2, startIdx) === "\n\n") {
+    return noteText.slice(0, startIdx - 2) + noteText.slice(afterEnd);
+  }
+  return noteText.slice(0, startIdx) + noteText.slice(afterEnd);
+}
+
 export { draftAuditClock, draftAuditClosingDay };

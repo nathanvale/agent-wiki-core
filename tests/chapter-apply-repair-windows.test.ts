@@ -7,6 +7,7 @@ import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
   createChapterApplyWiki,
+  deleteMarkedBlock,
   draftAuditClock,
   draftAuditClosingDay,
   overwriteNoteFile,
@@ -24,18 +25,6 @@ import {
 import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
-
-function deleteMarkedBlock(noteText: string, blockKey: string): string {
-  const startMarker = `<!-- BEGIN:agent-wiki-core-block ${blockKey} -->`;
-  const endMarker = `<!-- END:agent-wiki-core-block ${blockKey} -->`;
-  const startIdx = noteText.indexOf(startMarker);
-  const endIdx = noteText.indexOf(endMarker);
-  expect(startIdx).toBeGreaterThan(-1);
-  expect(endIdx).toBeGreaterThan(startIdx);
-  return (
-    noteText.slice(0, startIdx) + noteText.slice(endIdx + endMarker.length)
-  );
-}
 
 function normalizeEntriesForParity(stateHome: string) {
   const store = readItemStore(storeSelectionIn(stateHome));
@@ -211,8 +200,7 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
         chapterKey: "2026-06",
         heading: "2026-06 June · Summer berries",
         summaryLine:
-          "1 Jun to 30 Jun 2026 · 3 texts · no gaps · approved by Ada",
-        claim: "- Observed: We picked gooseberries after rain.",
+          "1 Jun to 30 Jun 2026 · 12 texts · no gaps · approved by Ada",
         window: "2026-06-01 to 2026-06-30 Europe/Lisbon",
         approved: "2026-07-02 by Ada",
       },
@@ -221,28 +209,25 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
         chapterKey: "2026-04",
         heading: "2026-04 Apr to May · Late April and May",
         summaryLine:
-          "21 Apr to 31 May 2026 · 2 texts · no gaps · approved by Ada",
-        claim: "- Observed: We staked the beans in May.",
+          "21 Apr to 31 May 2026 · 12 texts · no gaps · approved by Ada",
         window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
         approved: "2026-06-02 by Ada",
       },
       {
-        blockKey: "2026-04 April",
-        chapterKey: "2026-04",
-        heading: "2026-04 April · Early April pruning",
+        blockKey: "2026-03 March",
+        chapterKey: "2026-03",
+        heading: "2026-03 March · Early spring pruning",
         summaryLine:
-          "3 Apr to 20 Apr 2026 · 2 texts · no gaps · approved by Ada",
-        claim: "- Observed: We pruned the apple tree together.",
-        window: "2026-04-03 to 2026-04-20 Europe/Lisbon",
-        approved: "2026-04-21 by Ada",
+          "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
+        window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
+        approved: "2026-04-02 by Ada",
       },
       {
         blockKey: "2026-01 January",
         chapterKey: "2026-01",
         heading: "2026-01 January · Winter seed list",
         summaryLine:
-          "1 Jan to 31 Jan 2026 · 2 texts · no gaps · approved by Ada",
-        claim: "- Observed: We ordered runner bean seeds.",
+          "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Ada",
         window: "2026-01-01 to 2026-01-31 Europe/Lisbon",
         approved: "2026-02-02 by Ada",
       },
@@ -254,7 +239,6 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
           key: chapter.blockKey,
           heading: chapter.heading,
           summaryLine: chapter.summaryLine,
-          claims: [chapter.claim],
           window: chapter.window,
           approved: chapter.approved,
           appearance: "approved",
@@ -299,8 +283,8 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
           name: `add line to ${chapter.blockKey}`,
           mutate: (text) =>
             text.replace(
-              `> ${chapter.claim}`,
-              `> ${chapter.claim}\n> - Observed: Added line for ${chapter.blockKey}.`,
+              `> ${chapter.summaryLine}`,
+              `> ${chapter.summaryLine}\n> - Observed: Added line for ${chapter.blockKey}.`,
             ),
           expectedChapters: [
             {
@@ -317,8 +301,8 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
         name: "delete 2026-04 Apr to May and edit 2026-01 January together",
         mutate: (text) =>
           deleteMarkedBlock(text, "2026-04 Apr to May").replace(
-            "We ordered runner bean seeds.",
-            "We ordered broad bean seeds.",
+            "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Ada",
+            "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Adb",
           ),
         expectedChapters: [
           {
@@ -329,7 +313,9 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
           {
             chapterKey: "2026-01",
             blockKey: "2026-01 January",
-            noteOnlyLines: ["- Observed: We ordered broad bean seeds."],
+            noteOnlyLines: [
+              "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Adb",
+            ],
           },
         ],
       },
@@ -375,5 +361,96 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
         location: "wiki/people/ada-mercer.md",
       });
     }
+  });
+
+  test("places a restored span chapter before a hand-kept chapter sharing the same chapter key", async () => {
+    const handKeptPlain = [
+      "### 2026-04 April · Hand-kept April note",
+      "",
+      "3 Apr to 20 Apr 2026 · approved by Ada",
+      "",
+      "- Observed: We pruned the apple tree together.",
+    ].join("\n");
+    const memoryStateHome = newStateHome();
+    const memoryWiki = createChapterApplyWiki();
+    const surface = memoryNoteSurface({
+      wikiRoot: memoryWiki,
+      adapterKeys: true,
+      records: [
+        {
+          recordId: "person_ada",
+          family: "person",
+          location: { label: "wiki/people/ada-mercer.md", href: null },
+          title: "Ada Mercer",
+          headerFields: {
+            family: "person",
+            summary: "Ada is a friend from the allotment garden.",
+            created: "2026-01-10",
+            tags: ["wiki", "people"],
+            record_id: "person_ada",
+            contact_sources: ["apple:ada-mercer"],
+            status: "active",
+            relationship_types: ["friend"],
+            chapter_closes: "2026-05-01",
+          },
+          sections: {
+            Relationship: [{ key: "2026-04 April", plain: handKeptPlain }],
+            "My notes": [],
+          },
+        },
+      ],
+    });
+    const memoryCli = createChapterApplyCli({
+      stateHome: memoryStateHome,
+      clock: "2026-06-15T12:00:00Z",
+      noteSurface: () => surface,
+    });
+    await pushAprilChatBatch(memoryCli, memoryWiki);
+    const stems = await readPlanStems(memoryCli, memoryWiki);
+    const spanDraftPath = writeDraftFile(
+      buildDraftWithFrontMatter(null, [
+        buildChapterBlock({
+          heading: "2026-04 Apr to May · Late April and May",
+          summaryLine: `${stems.summaryStem} · approved by Ada`,
+          claims: ["- Observed: We planted tomatoes in late April."],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:1; approved 2026-06-15 by Ada`,
+        }),
+        handKeptPlain,
+      ]),
+    );
+    const applied = await runChapterApplyInProcess(
+      memoryCli,
+      memoryWiki,
+      spanDraftPath,
+    );
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+
+    surface.deleteBlock("person_ada", "Relationship", "2026-04 Apr to May");
+    const repaired = await runChapterApplyRepairInProcess(
+      memoryCli,
+      memoryWiki,
+    );
+    expect(repaired.exitCode, repaired.envelope.message).toBe(0);
+    expect(repaired.envelope.result.data).toEqual({
+      status: "repaired",
+      record: "person_ada",
+      chapterKeys: ["2026-04"],
+      repairedChapters: [
+        {
+          chapterKey: "2026-04",
+          blockKey: "2026-04 Apr to May",
+          noteOnlyLines: [],
+        },
+      ],
+      location: "wiki/people/ada-mercer.md",
+    });
+
+    const readAfter = await surface.read("person_ada", "Relationship");
+    expect(readAfter.kind).toBe("read");
+    if (readAfter.kind !== "read") return;
+    expect(readAfter.note.blocks.map((block) => block.key)).toEqual([
+      "2026-04 Apr to May",
+      "2026-04 April",
+    ]);
   });
 });
