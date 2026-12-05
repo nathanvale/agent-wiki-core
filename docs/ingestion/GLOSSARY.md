@@ -243,81 +243,6 @@ its block entry removed, unless it holds text: then it is marked `left-note`
 and kept, and `readSection` lists it under `leftNote`.
 _Avoid_: block status, lifecycle state; status (a record's status is separate)
 
-### Time and coverage
-
-**Event time**:
-When the thing an item records happened, as an instant with its offset.
-_Avoid_: timestamp, date, occurred-at; created date (a note's)
-
-**Arrival time**:
-When the item store received a revision.
-_Avoid_: processing time, ingested-at, received date
-
-**Covered window**:
-The span from a batch's start instant up to, but not including, its end
-instant, which its source claims to have read completely for every item
-subject the batch lists.
-_Avoid_: window (unqualified: a chapter window is something else), range,
-period, sync window
-
-**Coverage claim**:
-One covered window for one source and one item subject, as the item store
-keeps it. Claims are kept as pushed and combined only when read.
-_Avoid_: coverage row, completeness, watermark; claim (unqualified: a
-relationship claim cites evidence)
-
-**Covered-to**:
-For one source and item subject, the end of the latest span its coverage
-claims cover. It says nothing about the spans before it, so it is read with
-its coverage gaps.
-_Avoid_: watermark, low watermark, checkpoint, bookmark; resume point (each
-connector keeps its own)
-
-**Coverage gap**:
-A span inside a stated range that no coverage claim covers, for one source and
-item subject. Not read is not the same as nothing happened.
-_Avoid_: hole, missing data; gap (unqualified)
-
-**Late item**:
-An added item whose event time lies inside a span that an earlier push already
-claimed to cover for its source and item subject. A revision is never late,
-and an item in a coverage gap is not late.
-_Avoid_: out-of-order item, stale item; backfill (a backfill pushes old
-history, whose items may or may not be late)
-
-### Records the evidence is about
-
-**Record resolution**:
-Finding the one filed record of an enabled family that an item subject names,
-at the moment of reading: a record ID directly, a party key through the people
-list link true at the item's event time. It writes nothing.
-_Avoid_: lookup, attach, identity matching; match (a match is a search hit);
-resolution (unqualified: a contact adapter gives a resolution)
-
-**Unfiled record ID**:
-A record ID that a batch names before any filed record carries it, with the
-family its record will belong to. Its items wait in the item store and reach
-the record once it is filed.
-_Avoid_: pending record, placeholder; unfiled (unqualified: the unfiled folder
-holds notes)
-
-**Record mark**:
-What the item store remembers about one record ID: `unfiled` when stored as
-waiting for its note, or `filed` once any push has treated it as filed. No push
-takes a mark back from `filed` to `unfiled`.
-_Avoid_: filed flag, attachment state
-
-**Orphaned item**:
-An item whose record ID was pushed as filed and now resolves to no filed
-record of an enabled family.
-_Avoid_: stranded evidence, detached item, unattached item; dangling (a
-dangling locator is in a note)
-
-**Orphan check**:
-The read-only check, run beside the record checks, that reports each record ID
-with orphaned items, with a count and nothing private.
-_Avoid_: integrity check, referential check
-
 ### Handles and parties
 
 **Handle**:
@@ -340,29 +265,6 @@ record ID for the dates it was true. A party key links to at most one record
 at a time, and fixing a wrong match changes only this list.
 _Avoid_: crosswalk, party crosswalk, handle map, identity map, address book,
 contact list
-
-### Removing evidence
-
-**Retraction**:
-A source's statement, in a batch, that an item it pushed earlier no longer
-exists at the source. It is kept as a final mark on the item, so the item's
-history remains and the item is never eligible again.
-_Avoid_: deletion, tombstone, removal, unsend; erasure (that is the owner's)
-
-**Erasure**:
-The owner's permanent removal of every trace of one record ID from one
-machine's item store, which raises the store epoch. It keeps no mark of whom
-it erased, never edits a note, and is the one exception to keeping
-everything.
-_Avoid_: forget, purge, shred; delete (unqualified); retraction (that comes
-from a source)
-
-**Dangling locator**:
-A source locator in a block entry's evidence list whose item the item store
-no longer holds as eligible for that record, after a retraction or a people
-list change. An erasure leaves none for the erased record: its block entries
-go with its items.
-_Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
 
 ### Conformance kits
 
@@ -387,29 +289,20 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
 | Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
-| Event time |  | item field `occurred`, kinds `instant`, `outside-window` |
-| Covered window |  | batch field `window` with `from` and `through`, kind `window-order` |
 | Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
 | Item subject |  | item fields `record` and `party`, kind `item-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
 | Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
 | Push plan |  | route `ingestion-batch plan` |
 | Push receipt | `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
-| Erasure |  | modes `--erase`, `--resume-erase` on the push route; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |
-| Retraction |  | batch field `retractions`, kind `retraction-subject` |
 | Store epoch |  | batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
 | Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
 | Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
 | Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
 | Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `storeUpgradeSteps`, `runStoreUpgrades`, `upgradeItemStore`, type `StoreUpgradeStep` |
-| Store summary |  | route `item-store summary` |
+| Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
-| Coverage claim, Covered-to, Coverage gap | `src/shared/item-store/read.ts` | type `StoredCoverageClaim`, `coveredSpans`, `coverageGapsBetween`, reply fields `coveredTo`, `coverageGaps` |
-| Record resolution | `src/shared/record-resolution.ts` | `filedRecords`, `resolveFiledRecord`, types `FiledRecords`, `RecordResolution`, kinds `record-not-filed`, `record-shared` |
-| Unfiled record ID | `src/ingestion/batch/rules.ts`, `src/ingestion/batch/unfiled/rules.ts`, `src/ingestion/prepare.ts` | batch field `unfiled`, reply field `nowFiled`, kind `undeclared-family` |
-| Record mark | `src/shared/item-store/database.ts`, `src/shared/item-store/read.ts` | table `record_marks`, types `RecordMark` (`filed`, `unfiled`), `StoredRecordMark`, `RecordMarksOutcome`, `readRecordMarks` |
 | Read-through |  | `readThrough` |
 | Party key |  | `partyKey` on `./ingestion`, batch field `parties` |
 | People list | `people-list.json` | kind `people-list-record-missing` |
 | Evidence basis |  | `evidenceBasis` |
-| Orphan check | `src/family/orphan-check.ts` | `orphanedItemFindings`, `orphanCheckFindings`; check name `item-store`, kind `orphaned-items` |

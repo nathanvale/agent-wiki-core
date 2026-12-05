@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
 
-function compareCodeUnits(left: string, right: string): number {
+export function textOrder(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
   return 0;
@@ -17,7 +17,7 @@ function canonicalJson(value: unknown): string {
   if (typeof value === "object") {
     const entries = Object.entries(value)
       .filter(([, entry]) => entry !== undefined)
-      .toSorted(([left], [right]) => compareCodeUnits(left, right));
+      .toSorted(([left], [right]) => textOrder(left, right));
     return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(",")}}`;
   }
   return "null";
@@ -63,9 +63,7 @@ export function batchFingerprint(batch: BatchV1): string {
     batch.unfiled === undefined || batch.unfiled.length === 0
       ? undefined
       : batch.unfiled
-          .toSorted((left, right) =>
-            compareCodeUnits(left.record, right.record),
-          )
+          .toSorted((left, right) => textOrder(left.record, right.record))
           .map((entry) => ({ record: entry.record, family: entry.family }));
   return sha256Canonical({
     version: batch.version,
@@ -74,10 +72,10 @@ export function batchFingerprint(batch: BatchV1): string {
       from: utcInstant(batch.window.from),
       through: utcInstant(batch.window.through),
     },
-    records: batch.records.toSorted(compareCodeUnits),
+    records: batch.records.toSorted(textOrder),
     ...(unfiled === undefined ? {} : { unfiled }),
     items: batch.items
-      .toSorted((left, right) => compareCodeUnits(left.id, right.id))
+      .toSorted((left, right) => textOrder(left.id, right.id))
       .map((item) => ({ id: item.id, ...canonicalItemFields(item) })),
   });
 }

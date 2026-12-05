@@ -5,10 +5,12 @@ import type {
   BlockKey,
   NativeBlockHandle,
   NoteRead,
+  NoteSurfaceFactory,
   PreflightOutcome,
   PrepareInput,
   PreparedPublication,
   RecordId,
+  RecordListEntry,
   SectionEditEntry,
   SectionHeading,
   SurfaceFault,
@@ -47,6 +49,25 @@ export function surfaceRefusalMessage(fault: SurfaceFault): string {
     return fault.repair;
   }
   return `Note surface refused (${fault.kind}). Repair: ${fault.repair}`;
+}
+
+export async function listSurfaceRecords(
+  noteSurface: NoteSurfaceFactory,
+  wikiRoot: string,
+  families: readonly string[],
+): Promise<
+  | { readonly kind: "ok"; readonly entries: readonly RecordListEntry[] }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  const surface = noteSurface({ wikiRoot, families });
+  const entries: RecordListEntry[] = [];
+  for await (const entry of surface.list()) {
+    if (entry.kind === "refused" && entry.recordId === null) {
+      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
+    }
+    entries.push(entry);
+  }
+  return { kind: "ok", entries };
 }
 
 export function readErrorSurfaceFault(

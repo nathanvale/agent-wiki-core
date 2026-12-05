@@ -1,8 +1,8 @@
 {
   "public-surface.json": {
     "lifetime": "temporary",
-    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, and ticket #219's --repair mode and exclusive constraint in fixtureDiscovery",
-    "tokens": 24686,
-    "approved": "ticket #219, whose spec O check 1 requires public-surface.json to record chapter apply with --draft and --repair under one exclusive constraint"
+    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, ticket #219's --repair mode and exclusive constraint, and ticket #167's item-store summary command in fixtureDiscovery",
+    "tokens": 25588,
+    "approved": "ticket #167, whose spec F check 9 requires public-surface.json to record item-store summary in fixtureDiscovery"
   }
 }
