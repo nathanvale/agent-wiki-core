@@ -5,25 +5,36 @@ import type { MoveSnapshot } from "./note-hashes.ts";
 import { readRootedBytesOptional } from "./wiki-read.ts";
 import {
   WikiWriteRefusal,
+  assertFolderIdentity,
   assertPlainFileEntry,
   commitFolderOnDisk,
   pathStepsInsideRoot,
+  readFolderIdentity,
   removeRootedFile,
   resolveRootPair,
   walkParentFolders,
 } from "./wiki-write-paths.ts";
-import type { WikiWriteSeam } from "./wiki-write-paths.ts";
+import type { FolderIdentity, WikiWriteSeam } from "./wiki-write-paths.ts";
 
 type MoveEntryPlan = {
   readonly from: string;
+  readonly stage: string;
   readonly to: string;
   readonly bytes: Buffer;
   readonly fromPath: string;
   readonly stagePath: string;
   readonly toPath: string;
+  readonly fromParentSegments: readonly string[];
+  readonly stageParentSegments: readonly string[];
   readonly toParentSegments: readonly string[];
+  readonly fromFolder: FolderIdentity;
   readonly tempTo: string;
   readonly tempFrom: string;
+};
+
+type ReadyMoveEntry = MoveEntryPlan & {
+  readonly stageFolder: FolderIdentity;
+  readonly toFolder: FolderIdentity;
 };
 
 function planMoveEntry(
@@ -40,20 +51,17 @@ function planMoveEntry(
   const tempToSegments = pathStepsInsideRoot(root, tempTo);
   const tempFrom = tempPathFor(move.from);
   const tempFromSegments = pathStepsInsideRoot(root, tempFrom);
+  const fromParentSegments = fromSegments.slice(0, -1);
+  const stageParentSegments = stageSegments.slice(0, -1);
+  const toParentSegments = toSegments.slice(0, -1);
 
-  walkParentFolders(realRoot, fromSegments.slice(0, -1), move.from, "require");
-  walkParentFolders(
+  const fromFolder = readFolderIdentity(
     realRoot,
-    toSegments.slice(0, -1),
-    move.to,
-    "allow-missing",
+    fromParentSegments,
+    move.from,
   );
-  walkParentFolders(
-    realRoot,
-    stageSegments.slice(0, -1),
-    stage,
-    "allow-missing",
-  );
+  walkParentFolders(realRoot, toParentSegments, move.to, "allow-missing");
+  walkParentFolders(realRoot, stageParentSegments, stage, "allow-missing");
 
   const bytes = readRootedBytesOptional(realRoot, move.from);
   if (bytes === null) {
@@ -77,15 +85,35 @@ function planMoveEntry(
 
   return {
     from: move.from,
+    stage,
     to: move.to,
     bytes,
     fromPath,
     stagePath,
     toPath,
-    toParentSegments: toSegments.slice(0, -1),
+    fromParentSegments,
+    stageParentSegments,
+    toParentSegments,
+    fromFolder,
     tempTo,
     tempFrom,
   };
+}
+
+function assertMoveFolders(realRoot: string, plan: ReadyMoveEntry): void {
+  assertFolderIdentity(
+    realRoot,
+    plan.fromParentSegments,
+    plan.from,
+    plan.fromFolder,
+  );
+  assertFolderIdentity(
+    realRoot,
+    plan.stageParentSegments,
+    plan.stage,
+    plan.stageFolder,
+  );
+  assertFolderIdentity(realRoot, plan.toParentSegments, plan.to, plan.toFolder);
 }
 
 export function moveRootedFiles(
@@ -99,6 +127,7 @@ export function moveRootedFiles(
   const plans = moves.map((move) => planMoveEntry(root, move, tempPathFor));
   const rename = fileSeam?.rename ?? renameSync;
   const touchedFolders = new Set<string>();
+  const readyPlans: ReadyMoveEntry[] = [];
   for (const plan of plans) {
     walkParentFolders(
       realRoot,
@@ -107,18 +136,42 @@ export function moveRootedFiles(
       "create",
       fileSeam,
     );
+    walkParentFolders(
+      realRoot,
+      plan.stageParentSegments,
+      plan.stage,
+      "create",
+      fileSeam,
+    );
+    const stageFolder = readFolderIdentity(
+      realRoot,
+      plan.stageParentSegments,
+      plan.stage,
+    );
+    const toFolder = readFolderIdentity(
+      realRoot,
+      plan.toParentSegments,
+      plan.to,
+    );
+    readyPlans.push({ ...plan, stageFolder, toFolder });
     touchedFolders.add(dirname(plan.fromPath));
     touchedFolders.add(dirname(plan.toPath));
   }
-  for (const plan of plans) {
+  for (const plan of readyPlans) {
+    assertMoveFolders(realRoot, plan);
+    assertPlainFileEntry(plan.fromPath, realRoot, plan.from);
+    assertPlainFileEntry(plan.stagePath, realRoot, plan.stage);
     rename(plan.fromPath, plan.stagePath);
   }
-  for (const plan of plans) {
+  for (const plan of readyPlans) {
+    assertMoveFolders(realRoot, plan);
+    assertPlainFileEntry(plan.stagePath, realRoot, plan.stage);
+    assertPlainFileEntry(plan.toPath, realRoot, plan.to);
     rename(plan.stagePath, plan.toPath);
     removeRootedFile(root, plan.tempTo);
   }
-  const targets = new Set(plans.map((plan) => plan.to));
-  for (const plan of plans) {
+  const targets = new Set(readyPlans.map((plan) => plan.to));
+  for (const plan of readyPlans) {
     if (!targets.has(plan.from)) {
       removeRootedFile(root, plan.tempFrom);
     }
@@ -126,5 +179,5 @@ export function moveRootedFiles(
   for (const folder of touchedFolders) {
     commitFolderOnDisk(folder, fileSeam);
   }
-  return plans.map(({ from, to, bytes }) => ({ from, to, bytes }));
+  return readyPlans.map(({ from, to, bytes }) => ({ from, to, bytes }));
 }

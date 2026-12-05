@@ -270,17 +270,16 @@ export function hasRootedEntry(
   }
 }
 
-type FolderIdentity = {
+export type FolderIdentity = {
   readonly dev: number;
   readonly ino: number;
 };
 
-function assertFolderIdentity(
+export function readFolderIdentity(
   realRoot: string,
   folderSegments: readonly string[],
   originalPath: string,
-  expected: FolderIdentity,
-): string {
+): FolderIdentity {
   const folderPath = walkParentFolders(
     realRoot,
     folderSegments,
@@ -295,7 +294,18 @@ function assertFolderIdentity(
       `${originalPath} folder ${folderPath} is not a real folder. Repair: replace it with a real folder inside ${realRoot}.`,
     );
   }
-  if (entry.dev !== expected.dev || entry.ino !== expected.ino) {
+  return { dev: entry.dev, ino: entry.ino };
+}
+
+export function assertFolderIdentity(
+  realRoot: string,
+  folderSegments: readonly string[],
+  originalPath: string,
+  expected: FolderIdentity,
+): string {
+  const actual = readFolderIdentity(realRoot, folderSegments, originalPath);
+  const folderPath = join(realRoot, ...folderSegments);
+  if (actual.dev !== expected.dev || actual.ino !== expected.ino) {
     throw new WikiWriteRefusal(
       originalPath,
       "outside-root",
