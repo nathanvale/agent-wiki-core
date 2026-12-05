@@ -133,69 +133,63 @@ describe("block markers check: one section splitter agrees on fenced headings ac
   });
 
   test("block markers check: generated fence matrix makes all section splitters agree on closed, unclosed, nested and CRLF fences", () => {
-    const chars = ["`", "~"] as const;
-    const lengths = [3, 4, 5] as const;
-    const indents = ["", " ", "  ", "   "] as const;
-    const infos = ["", "markdown"] as const;
-    const eols = ["\n", "\r\n"] as const;
-    const failures: string[] = [];
-    let checked = 0;
+    const fenceSpecs = (["`", "~"] as const).flatMap((char) =>
+      ([3, 4, 5] as const).flatMap((length) =>
+        (["", " ", "  ", "   "] as const).flatMap((indent) =>
+          (["", "markdown"] as const).flatMap((info) =>
+            (["\n", "\r\n"] as const).map((eol) => ({
+              char,
+              length,
+              indent,
+              info,
+              eol,
+              fence: char.repeat(length),
+              shorter: length > 3 ? char.repeat(length - 1) : null,
+            })),
+          ),
+        ),
+      ),
+    );
+    const mismatches = (
+      label: string,
+      text: string,
+      expected: readonly string[],
+    ): readonly string[] =>
+      Object.entries(headingsFromAllCallers(text)).flatMap(([caller, keys]) =>
+        keys.join(",") === expected.join(",")
+          ? []
+          : [`${label} ${caller}: got ${JSON.stringify(keys)}`],
+      );
+    const failures = fenceSpecs.flatMap((spec) => {
+      const inside =
+        spec.shorter === null
+          ? ["## Fake", `${spec.fence}js`, "## Still fake"]
+          : [spec.shorter, "## Fake", `${spec.fence}js`, "## Still fake"];
+      const closedText = [
+        "## Real",
+        "",
+        `${spec.indent}${spec.fence}${spec.info}`,
+        ...inside,
+        `${spec.indent}${spec.fence}  `,
+        "",
+        "## After",
+        "",
+        "Done.",
+      ].join(spec.eol);
+      const unclosedText = [
+        "## Real",
+        "",
+        `${spec.indent}${spec.fence}${spec.info}`,
+        ...inside,
+      ].join(spec.eol);
+      const tag = `${spec.char}x${String(spec.length)} indent=${String(spec.indent.length)} eol=${JSON.stringify(spec.eol)}`;
+      return [
+        ...mismatches(`closed ${tag}`, closedText, ["real", "after"]),
+        ...mismatches(`unclosed ${tag}`, unclosedText, ["real"]),
+      ];
+    });
 
-    for (const char of chars) {
-      for (const length of lengths) {
-        const fence = char.repeat(length);
-        const shorter = length > 3 ? char.repeat(length - 1) : null;
-        for (const indent of indents) {
-          for (const info of infos) {
-            for (const eol of eols) {
-              const inside =
-                shorter === null
-                  ? ["## Fake", `${fence}js`, "## Still fake"]
-                  : [shorter, "## Fake", `${fence}js`, "## Still fake"];
-              const closedText = [
-                "## Real",
-                "",
-                `${indent}${fence}${info}`,
-                ...inside,
-                `${indent}${fence}  `,
-                "",
-                "## After",
-                "",
-                "Done.",
-              ].join(eol);
-              const closed = headingsFromAllCallers(closedText);
-              const expectedClosed = ["real", "after"];
-              for (const [caller, keys] of Object.entries(closed)) {
-                if (keys.join(",") !== expectedClosed.join(",")) {
-                  failures.push(
-                    `closed ${caller} ${char}x${String(length)} indent=${String(indent.length)} eol=${JSON.stringify(eol)}: got ${JSON.stringify(keys)}`,
-                  );
-                }
-              }
-
-              const unclosedText = [
-                "## Real",
-                "",
-                `${indent}${fence}${info}`,
-                ...inside,
-              ].join(eol);
-              const unclosed = headingsFromAllCallers(unclosedText);
-              const expectedUnclosed = ["real"];
-              for (const [caller, keys] of Object.entries(unclosed)) {
-                if (keys.join(",") !== expectedUnclosed.join(",")) {
-                  failures.push(
-                    `unclosed ${caller} ${char}x${String(length)} indent=${String(indent.length)} eol=${JSON.stringify(eol)}: got ${JSON.stringify(keys)}`,
-                  );
-                }
-              }
-              checked += 2;
-            }
-          }
-        }
-      }
-    }
-
-    expect(checked).toBeGreaterThan(150);
+    expect(fenceSpecs.length * 2).toBeGreaterThan(150);
     expect(failures).toEqual([]);
 
     const fourSpaceNonFence = [

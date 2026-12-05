@@ -231,17 +231,23 @@ export function markdownSectionSpans(
   lines: readonly string[],
   startLine: number,
   level: 2 | 3,
+  options?: { readonly ignoreLines?: readonly boolean[] },
 ): readonly MarkdownSectionSpan[] {
   const prefix = level === 2 ? /^## (.+?)[ \t]*$/ : /^### (.+?)[ \t]*$/;
+  const ignoreLines = options?.ignoreLines;
   const spans: MarkdownSectionSpan[] = [];
   let fence: string | null = null;
   let currentName: string | null = null;
   let currentHeadingLine = 0;
 
   for (let index = startLine; index < lines.length; index += 1) {
-    const line = lines[index] ?? "";
-    fence = nextFence(fence, line);
-    const heading = fence === null ? prefix.exec(line)?.[1]?.trim() : undefined;
+    if (ignoreLines?.[index] === true) continue;
+    const line = (lines[index] ?? "").replace(/\r$/, "");
+    const updatedFence = nextFence(fence, line);
+    const inFence = fence !== null || updatedFence !== null;
+    fence = updatedFence;
+    if (inFence) continue;
+    const heading = prefix.exec(line)?.[1]?.trim();
     if (heading !== undefined) {
       if (currentName !== null) {
         spans.push({

@@ -242,11 +242,6 @@ describe("block markers check 2: fenced code blocks keep block markers as owner 
   });
 
   test("block markers check 2: generated fence matrix treats all fenced markers as text and reads only unfenced markers", () => {
-    const chars = ["`", "~"] as const;
-    const lengths = [3, 4, 5] as const;
-    const indents = ["", " ", "  ", "   "] as const;
-    const infos = ["", "markdown"] as const;
-    const eols = ["\n", "\r\n"] as const;
     const payloads: readonly (readonly string[])[] = [
       [
         startMarker("Standing facts"),
@@ -262,68 +257,75 @@ describe("block markers check 2: fenced code blocks keep block markers as owner 
         endMarker("Duplicate"),
       ],
     ];
-
-    const failures: string[] = [];
-    let checked = 0;
-
-    for (const char of chars) {
-      for (const length of lengths) {
-        const fence = char.repeat(length);
-        const shorter = length > 3 ? char.repeat(length - 1) : null;
-        for (const indent of indents) {
-          for (const info of infos) {
-            for (const eol of eols) {
-              for (const payload of payloads) {
-                const innerLines =
-                  shorter === null
-                    ? [...payload]
-                    : [shorter, ...payload, `${fence}info`];
-                const closedNote = [
-                  "## Facts",
-                  "",
-                  `${indent}${fence}${info}`,
-                  ...innerLines,
-                  `${indent}${fence}  `,
-                  "",
-                  startMarker("Real block"),
-                  "### Real block",
-                  endMarker("Real block"),
-                ].join(eol);
-                const closedRead = readBlockMarkers(closedNote, 0);
-                if (
-                  closedRead.pairs.map((pair) => pair.key).join(",") !==
-                    "Real block" ||
-                  closedRead.unpaired.length !== 0
-                ) {
-                  failures.push(
-                    `closed ${char}x${String(length)} indent=${String(indent.length)} info=${info} eol=${JSON.stringify(eol)}: pairs=${JSON.stringify(closedRead.pairs)} unpaired=${JSON.stringify(closedRead.unpaired)}`,
-                  );
-                }
-
-                const unclosedNote = [
-                  "## Facts",
-                  "",
-                  `${indent}${fence}${info}`,
-                  ...innerLines,
-                ].join(eol);
-                const unclosedRead = readBlockMarkers(unclosedNote, 0);
-                if (
-                  unclosedRead.pairs.length !== 0 ||
-                  unclosedRead.unpaired.length !== 0
-                ) {
-                  failures.push(
-                    `unclosed ${char}x${String(length)} indent=${String(indent.length)}: pairs=${JSON.stringify(unclosedRead.pairs)} unpaired=${JSON.stringify(unclosedRead.unpaired)}`,
-                  );
-                }
-                checked += 2;
-              }
-            }
-          }
-        }
+    const fenceSpecs = (["`", "~"] as const).flatMap((char) =>
+      ([3, 4, 5] as const).flatMap((length) =>
+        (["", " ", "  ", "   "] as const).flatMap((indent) =>
+          (["", "markdown"] as const).flatMap((info) =>
+            (["\n", "\r\n"] as const).map((eol) => ({
+              char,
+              length,
+              indent,
+              info,
+              eol,
+              fence: char.repeat(length),
+              shorter: length > 3 ? char.repeat(length - 1) : null,
+            })),
+          ),
+        ),
+      ),
+    );
+    const checkFencePayload = (
+      spec: (typeof fenceSpecs)[number],
+      payload: readonly string[],
+    ): readonly string[] => {
+      const innerLines =
+        spec.shorter === null
+          ? [...payload]
+          : [spec.shorter, ...payload, `${spec.fence}info`];
+      const closedNote = [
+        "## Facts",
+        "",
+        `${spec.indent}${spec.fence}${spec.info}`,
+        ...innerLines,
+        `${spec.indent}${spec.fence}  `,
+        "",
+        startMarker("Real block"),
+        "### Real block",
+        endMarker("Real block"),
+      ].join(spec.eol);
+      const closedRead = readBlockMarkers(closedNote, 0);
+      const unclosedNote = [
+        "## Facts",
+        "",
+        `${spec.indent}${spec.fence}${spec.info}`,
+        ...innerLines,
+      ].join(spec.eol);
+      const unclosedRead = readBlockMarkers(unclosedNote, 0);
+      const label = `${spec.char}x${String(spec.length)} indent=${String(spec.indent.length)} info=${spec.info} eol=${JSON.stringify(spec.eol)}`;
+      const issues: string[] = [];
+      if (
+        closedRead.pairs.map((pair) => pair.key).join(",") !== "Real block" ||
+        closedRead.unpaired.length !== 0
+      ) {
+        issues.push(
+          `closed ${label}: pairs=${JSON.stringify(closedRead.pairs)} unpaired=${JSON.stringify(closedRead.unpaired)}`,
+        );
       }
-    }
+      if (
+        unclosedRead.pairs.length !== 0 ||
+        unclosedRead.unpaired.length !== 0
+      ) {
+        issues.push(
+          `unclosed ${label}: pairs=${JSON.stringify(unclosedRead.pairs)} unpaired=${JSON.stringify(unclosedRead.unpaired)}`,
+        );
+      }
+      return issues;
+    };
 
-    expect(checked).toBeGreaterThan(200);
+    const failures = fenceSpecs.flatMap((spec) =>
+      payloads.flatMap((payload) => checkFencePayload(spec, payload)),
+    );
+    expect(fenceSpecs.length * payloads.length * 2).toBeGreaterThan(200);
     expect(failures).toEqual([]);
 
     const fourSpaceNonFence = [
