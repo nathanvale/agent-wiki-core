@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { planInProcess, recordedChapter } from "./support/chapter-plan.ts";
+import {
+  emptyEvidenceMix,
+  planInProcess,
+  recordedChapter,
+} from "./support/chapter-plan.ts";
 import { runConsumerCli } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
@@ -59,6 +63,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
         },
         summaryNow: "Ada coordinates community garden plots.",
         cutoff: "2026-05-15T13:00:00+01:00",
+        ...emptyEvidenceMix,
       };
 
       expect(
@@ -186,6 +191,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-02T12:00:00Z",
+      ...emptyEvidenceMix,
     });
 
     const at184 = await planInProcess({
@@ -211,6 +217,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       },
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-03T12:00:00Z",
+      ...emptyEvidenceMix,
     });
 
     const leapFebWiki = recordedRelationshipWiki({
@@ -242,6 +249,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2024-02-29T23:30:00Z",
+      ...emptyEvidenceMix,
     });
 
     const onDayAfterLeapEnd = await planInProcess({
@@ -264,6 +272,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2024-03-01T00:00:00Z",
+      ...emptyEvidenceMix,
     });
 
     const sampleClocks = [

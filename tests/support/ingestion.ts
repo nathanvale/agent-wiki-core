@@ -22,8 +22,14 @@ export const validFixtureFingerprintsFile = join(
 
 export const exampleDeclarationsOracle: IngestionDeclarations = {
   sources: {
-    chat: { channels: ["direct", "group"] },
-    mail: { channels: ["inbox"] },
+    chat: {
+      channels: ["direct", "group"],
+      countName: { one: "text", many: "texts" },
+    },
+    mail: {
+      channels: ["inbox"],
+      countName: { one: "email", many: "emails" },
+    },
     reflection: { channels: [] },
   },
   kinds: {

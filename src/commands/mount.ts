@@ -140,6 +140,7 @@ function chapterCommandsFor<const Cli extends string>(
   return [
     chapterPlanFor(cli, {
       environment: options.environment,
+      sources: ingestion.sources,
       families: ingestion.families,
       relationship,
       noteSurface: options.noteSurface,

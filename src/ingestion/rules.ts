@@ -29,15 +29,24 @@ export const ingestionLimits = {
 
 type TextRule = false | { readonly maxCharacters: number };
 
+type SourceCountName = {
+  readonly one: string;
+  readonly many: string;
+};
+
+type SourceDeclaration = {
+  readonly channels: readonly string[];
+  readonly countName?: SourceCountName;
+};
+
 export type IngestionDeclarations = {
-  readonly sources: Readonly<
-    Record<string, { readonly channels: readonly string[] }>
-  >;
+  readonly sources: Readonly<Record<string, SourceDeclaration>>;
   readonly kinds: Readonly<Record<string, { readonly text: TextRule }>>;
   readonly families: readonly string[];
 };
 
 const namePattern = new RegExp(ingestionStringShapes.name);
+const countNameWordPattern = /^[a-z]+(?: [a-z]+){0,2}$/;
 
 function namedEntries(value: unknown): readonly [string, unknown][] {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -57,11 +66,41 @@ function isFamilyName(value: unknown): boolean {
   return typeof value === "string" && value !== "" && value.trim() === value;
 }
 
-function isSourceDeclaration(value: unknown): boolean {
-  const channels = fieldOf(value, "channels");
+function isCountNameWord(value: unknown): boolean {
+  return typeof value === "string" && countNameWordPattern.test(value);
+}
+
+function isCountName(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const entries = Object.entries(value);
+  if (entries.length !== 2) return false;
+  const fields = new Map(entries);
   return (
-    Array.isArray(channels) && channels.every((channel) => isName(channel))
+    fields.has("one") &&
+    fields.has("many") &&
+    isCountNameWord(fields.get("one")) &&
+    isCountNameWord(fields.get("many"))
   );
+}
+
+function sourceFault(value: unknown): string | null {
+  const entries = new Map(namedEntries(value));
+  const channels = entries.get("channels");
+  if (
+    !Array.isArray(channels) ||
+    !channels.every((channel) => isName(channel))
+  ) {
+    return "a source's channel list is missing or holds a name outside the name shape";
+  }
+  if (entries.has("countName")) {
+    const countName = entries.get("countName");
+    if (countName !== undefined && !isCountName(countName)) {
+      return "a source's countName must be { one, many } with one to three lower-case words each";
+    }
+  }
+  return null;
 }
 
 function isTextRule(value: unknown): boolean {
@@ -81,8 +120,10 @@ function sourcesFault(sources: unknown): string | null {
   if (entries.length === 0) return "no source is declared";
   if (entries.some(([name]) => !isName(name)))
     return "a source name is outside the name shape";
-  if (entries.some(([, source]) => !isSourceDeclaration(source)))
-    return "a source's channel list is missing or holds a name outside the name shape";
+  for (const [, source] of entries) {
+    const fault = sourceFault(source);
+    if (fault !== null) return fault;
+  }
   return null;
 }
 
@@ -111,6 +152,6 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     familiesFault(fieldOf(declarations, "families"));
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter.`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, and any countName as { one, many } of one to three lower-case words.`,
     );
 }
