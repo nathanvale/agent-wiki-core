@@ -35,7 +35,7 @@ function marchApprovedChapter() {
   });
 }
 
-function snapshotFolderBytes(folder: string): ReadonlyMap<string, Buffer> {
+function readFolderBytes(folder: string): ReadonlyMap<string, Buffer> {
   const entries = new Map<string, Buffer>();
   const walk = (current: string): void => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
@@ -197,7 +197,7 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
         ],
       });
 
-      const stateBeforePlan = snapshotFolderBytes(base.stateHome);
+      const stateBeforePlan = readFolderBytes(base.stateHome);
       const afterClosingPlan = readObject(
         await runChapterPlanInProcess(cli, base.wiki),
         "afterClosingPlan",
@@ -236,7 +236,7 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
         0,
       );
 
-      const stateAfterPlan = snapshotFolderBytes(base.stateHome);
+      const stateAfterPlan = readFolderBytes(base.stateHome);
       assertFolderBytesUnchanged(stateBeforePlan, stateAfterPlan);
 
       const markerBytes = Buffer.from(closingReflectionText, "utf8");
