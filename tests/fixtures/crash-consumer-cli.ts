@@ -29,6 +29,15 @@ const killingHooks = {
     return false;
   },
   ...(pauseBeforeRename ? { beforeRename: pauseUntilReleased } : {}),
+  ...(crashAt === "before-checkpoint"
+    ? {
+        fileSeam: {
+          fsyncFolder: () => {
+            process.kill(process.pid, "SIGKILL");
+          },
+        },
+      }
+    : {}),
 };
 
 function spillPagesAndKill(storePath: string): never {
