@@ -52,6 +52,7 @@ type StoreReadOutcome =
   | {
       readonly ok: true;
       readonly storeId: string;
+      readonly storePath: string;
       readonly items: ItemStoreContents["items"];
       readonly coverage: ItemStoreContents["coverage"];
       readonly readThrough: number;
@@ -74,6 +75,7 @@ export function readItemStoreForPlan(
   return {
     ok: true,
     storeId: selected.selection.storeId,
+    storePath: selected.selection.path,
     items: stored.kind === "ok" ? stored.value.items : [],
     coverage: stored.kind === "ok" ? stored.value.coverage : [],
     readThrough: stored.kind === "ok" ? stored.value.readThrough : 0,

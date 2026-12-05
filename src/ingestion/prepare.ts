@@ -2,6 +2,7 @@ import { basename, dirname, resolve } from "node:path";
 import type { NoteSurface, SurfaceFault } from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { readingStore } from "../shared/item-store/database.ts";
+import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
@@ -31,6 +32,7 @@ type PreparedPush =
   | {
       readonly kind: "refused";
       readonly message: string;
+      readonly reason?: StoreRefusalReason;
       readonly stateFolderUnresolved?: true;
     }
   | {
@@ -104,7 +106,14 @@ function selectStore(
   if (!selected.ok) return refusal(selected.message);
   const verified = readingStore(selected.selection, () => null);
   return verified.kind === "refused"
-    ? refusal(verified.message)
+    ? {
+        ok: false,
+        refusal: {
+          kind: "refused",
+          message: verified.message,
+          reason: verified.reason,
+        },
+      }
     : { ok: true, value: selected.selection };
 }
 

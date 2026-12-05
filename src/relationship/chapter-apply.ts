@@ -265,7 +265,12 @@ async function runApplyTransaction(
     stateContext,
     {
       command: identity,
-      scope: { resources: [{ resource: "wiki", path: prepared.wikiRoot }] },
+      scope: {
+        resources: [
+          { resource: "wiki", path: prepared.wikiRoot },
+          { resource: "item-store", path: prepared.storePath },
+        ],
+      },
       supersedeUnresolved: true,
     },
     async (transaction, published) => {

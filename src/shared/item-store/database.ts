@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, mkdirSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 import type { ItemStoreSelection } from "./identity.ts";
 
 const currentStoreFormatVersion = 2;
@@ -41,15 +42,35 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   },
 ];
 
+export type StoreRefusalReason =
+  | "busy"
+  | "not-writable"
+  | "newer-format"
+  | "identity"
+  | "corrupt"
+  | "store-error";
+
 const defaultStoreRepair =
   "wait for a running push to end and run the command again; if the store names another store ID or is corrupt, restore the matching store file or item-store-id.json. A broken store is never read as an empty one.";
 
+const busyStoreRepair =
+  "wait for the running write to finish, or run state report to inspect it.";
+
+const inaccessiblePathRepair =
+  "make sure the item-store folder is a readable, writable directory and run the command again.";
+
 class ItemStoreProblem extends Error {
+  readonly reason: StoreRefusalReason;
   readonly repair: string;
 
-  constructor(message: string, repair = defaultStoreRepair) {
+  constructor(
+    message: string,
+    reason: StoreRefusalReason,
+    repair = defaultStoreRepair,
+  ) {
     super(message);
     this.name = "ItemStoreProblem";
+    this.reason = reason;
     this.repair = repair;
   }
 }
@@ -57,7 +78,27 @@ class ItemStoreProblem extends Error {
 export type StoreOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
   | { readonly kind: "missing" }
-  | { readonly kind: "refused"; readonly message: string };
+  | {
+      readonly kind: "refused";
+      readonly reason: StoreRefusalReason;
+      readonly message: string;
+    };
+
+export type StoreWriteOutcome<T> =
+  | { readonly kind: "ok"; readonly value: T }
+  | {
+      readonly kind: "refused";
+      readonly reason: StoreRefusalReason;
+      readonly message: string;
+    };
+
+type StoreCheckOutcome =
+  | { readonly kind: "ok" }
+  | {
+      readonly kind: "refused";
+      readonly reason: StoreRefusalReason;
+      readonly message: string;
+    };
 
 function storeFileIsMissing(selection: ItemStoreSelection): boolean {
   return statSync(selection.path, { throwIfNoEntry: false }) === undefined;
@@ -92,7 +133,7 @@ export function storeFormatVersionOf(database: Database): number {
 
 function setStoreFormatVersion(database: Database, version: number): void {
   if (!Number.isInteger(version) || version < 0)
-    throw new ItemStoreProblem("invalid store format version");
+    throw new ItemStoreProblem("invalid store format version", "corrupt");
   database.run(`PRAGMA user_version = ${String(version)}`);
 }
 
@@ -127,6 +168,7 @@ function assertFormatNotNewer(formatVersion: number, maxVersion: number): void {
   if (formatVersion <= maxVersion) return;
   throw new ItemStoreProblem(
     `the store format version (${String(formatVersion)}) is newer than this core (${String(maxVersion)})`,
+    "newer-format",
     `move the core pin forward to a release that reads store format version ${String(formatVersion)}.`,
   );
 }
@@ -136,13 +178,20 @@ function assertIdentity(
   selection: ItemStoreSelection,
 ): void {
   if (!hasTable(database, "meta"))
-    throw new ItemStoreProblem("the database holds no store identity");
+    throw new ItemStoreProblem(
+      "the database holds no store identity",
+      "identity",
+    );
   if (metaValue(database, "store_id") !== selection.storeId)
-    throw new ItemStoreProblem("the database names another store ID");
+    throw new ItemStoreProblem(
+      "the database names another store ID",
+      "identity",
+    );
   const algorithm = Number(metaValue(database, "fingerprint_algorithm"));
   if (!Number.isInteger(algorithm) || algorithm !== fingerprintAlgorithmVersion)
     throw new ItemStoreProblem(
       "the database has an unsupported fingerprint algorithm",
+      "identity",
     );
 }
 
@@ -177,7 +226,10 @@ function runStoreUpgrades(
   assertFormatNotNewer(current, maxVersion);
   if (current === 0) {
     if (hasAnyTable(database))
-      throw new ItemStoreProblem("the database holds no store identity");
+      throw new ItemStoreProblem(
+        "the database holds no store identity",
+        "identity",
+      );
     return initializeNewStore(database, selection, steps);
   }
   assertIdentity(database, selection);
@@ -191,38 +243,120 @@ function runStoreUpgrades(
   return version;
 }
 
-const inaccessiblePathRepair =
-  "make sure the item-store folder is a readable, writable directory and run the command again.";
-
 function isInaccessiblePathCode(code: unknown): boolean {
   return code === "ENOTDIR" || code === "EACCES" || code === "EPERM";
 }
 
-function problemText(error: unknown, code: unknown): string {
-  if (error instanceof ItemStoreProblem) return error.message;
-  if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED")
-    return "the store is busy";
-  if (code === "SQLITE_CORRUPT" || code === "SQLITE_NOTADB")
-    return "the store file is corrupt";
-  if (
+function isReadonlySqliteCode(code: unknown): boolean {
+  return (
     typeof code === "string" &&
     (code.startsWith("SQLITE_READONLY") || code === "SQLITE_CANTOPEN")
-  )
-    return "the store or its folder is not writable";
-  if (isInaccessiblePathCode(code))
-    return "the item-store path cannot be accessed";
-  return `the store cannot be opened (${typeof code === "string" ? code : "unknown error"})`;
+  );
 }
 
-function storeRefusalMessage(error: unknown): string {
+function classifyStoreError(error: unknown): {
+  readonly reason: StoreRefusalReason;
+  readonly message: string;
+} {
+  if (error instanceof ItemStoreProblem) {
+    return {
+      reason: error.reason,
+      message: `The item store cannot be used: ${error.message}. Repair: ${error.repair}`,
+    };
+  }
   const code: unknown = Reflect.get(Object(error), "code");
-  const repair =
-    error instanceof ItemStoreProblem
-      ? error.repair
-      : isInaccessiblePathCode(code)
-        ? inaccessiblePathRepair
-        : defaultStoreRepair;
-  return `The item store cannot be used: ${problemText(error, code)}. Repair: ${repair}`;
+  if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED") {
+    return {
+      reason: "busy",
+      message: `The item store cannot be used: the store is busy. Repair: ${busyStoreRepair}`,
+    };
+  }
+  if (code === "SQLITE_CORRUPT" || code === "SQLITE_NOTADB") {
+    return {
+      reason: "corrupt",
+      message: `The item store cannot be used: the store file is corrupt. Repair: ${defaultStoreRepair}`,
+    };
+  }
+  if (isReadonlySqliteCode(code) || code === "EACCES" || code === "EPERM") {
+    return {
+      reason: "not-writable",
+      message: `The item store cannot be used: the store or its folder is not writable. Repair: ${inaccessiblePathRepair}`,
+    };
+  }
+  if (isInaccessiblePathCode(code)) {
+    return {
+      reason: "not-writable",
+      message: `The item store cannot be used: the item-store path cannot be accessed. Repair: ${inaccessiblePathRepair}`,
+    };
+  }
+  return {
+    reason: "store-error",
+    message: `The item store cannot be used: the store cannot be opened (${typeof code === "string" ? code : "unknown error"}). Repair: ${defaultStoreRepair}`,
+  };
+}
+
+function assertWritableFolder(folder: string): void {
+  let current = folder;
+  while (lstatSync(current, { throwIfNoEntry: false }) === undefined) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  if (!statSync(current).isDirectory()) {
+    throw new ItemStoreProblem(
+      "the item-store path cannot be accessed",
+      "not-writable",
+      inaccessiblePathRepair,
+    );
+  }
+  accessSync(current, constants.R_OK | constants.W_OK | constants.X_OK);
+}
+
+function rollbackIfActive(database: Database): void {
+  if (!database.inTransaction) return;
+  database.run("ROLLBACK");
+}
+
+function verifyStoreFormatAndIdentity(
+  database: Database,
+  selection: ItemStoreSelection,
+): "empty" | "ready" {
+  const formatVersion = storeFormatVersionOf(database);
+  if (formatVersion < 0)
+    throw new ItemStoreProblem("invalid store format version", "corrupt");
+  assertFormatNotNewer(formatVersion, currentStoreFormatVersion);
+  if (formatVersion === 0) {
+    if (hasAnyTable(database))
+      throw new ItemStoreProblem(
+        "the database holds no store identity",
+        "identity",
+      );
+    return "empty";
+  }
+  assertIdentity(database, selection);
+  return "ready";
+}
+
+export function checkStoreForPush(
+  selection: ItemStoreSelection,
+): StoreCheckOutcome {
+  let database: Database | null = null;
+  try {
+    assertWritableFolder(selection.folder);
+    if (storeFileIsMissing(selection)) return { kind: "ok" };
+    accessSync(selection.path, constants.R_OK | constants.W_OK);
+    database = openForRead(selection);
+    database.run("BEGIN IMMEDIATE");
+    verifyStoreFormatAndIdentity(database, selection);
+    return { kind: "ok" };
+  } catch (error) {
+    return { kind: "refused", ...classifyStoreError(error) };
+  } finally {
+    if (database !== null) {
+      rollbackIfActive(database);
+      database.close();
+    }
+  }
 }
 
 export function readingStore<T>(
@@ -233,19 +367,11 @@ export function readingStore<T>(
   try {
     if (storeFileIsMissing(selection)) return { kind: "missing" };
     database = openForRead(selection);
-    const formatVersion = storeFormatVersionOf(database);
-    if (formatVersion < 0)
-      throw new ItemStoreProblem("invalid store format version");
-    assertFormatNotNewer(formatVersion, currentStoreFormatVersion);
-    if (formatVersion === 0) {
-      if (hasAnyTable(database))
-        throw new ItemStoreProblem("the database holds no store identity");
+    if (verifyStoreFormatAndIdentity(database, selection) === "empty")
       return { kind: "missing" };
-    }
-    assertIdentity(database, selection);
     return { kind: "ok", value: read(database) };
   } catch (error) {
-    return { kind: "refused", message: storeRefusalMessage(error) };
+    return { kind: "refused", ...classifyStoreError(error) };
   } finally {
     database?.close();
   }
@@ -254,25 +380,32 @@ export function readingStore<T>(
 export function writingStore<T>(
   selection: ItemStoreSelection,
   write: (database: Database) => T,
-): T {
-  const database = openForPush(selection);
+): StoreWriteOutcome<T> {
+  let database: Database | null = null;
   try {
+    const opened = openForPush(selection);
+    database = opened;
     const holder: {
       outcome:
         | { readonly ok: true; readonly value: T }
         | { readonly ok: false };
     } = { outcome: { ok: false } };
-    database
+    opened
       .transaction(() => {
-        runStoreUpgrades(database, selection);
-        holder.outcome = { ok: true, value: write(database) };
+        runStoreUpgrades(opened, selection);
+        holder.outcome = { ok: true, value: write(opened) };
       })
       .immediate();
     if (!holder.outcome.ok)
-      throw new Error("Item store write transaction produced no result.");
-    return holder.outcome.value;
+      throw new ItemStoreProblem(
+        "item store write transaction produced no result",
+        "store-error",
+      );
+    return { kind: "ok", value: holder.outcome.value };
+  } catch (error) {
+    return { kind: "refused", ...classifyStoreError(error) };
   } finally {
-    database.close();
+    database?.close();
   }
 }
 
@@ -293,7 +426,7 @@ export function upgradeItemStore(
       .immediate();
     return { kind: "ok", value: { formatVersion } };
   } catch (error) {
-    return { kind: "refused", message: storeRefusalMessage(error) };
+    return { kind: "refused", ...classifyStoreError(error) };
   } finally {
     database?.close();
   }

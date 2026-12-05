@@ -6,10 +6,12 @@ import {
   stateReportIdentity,
   wikiCoreCauses,
   wikiOption,
+  wikiStateFolders,
   withWikiRoot,
   sectionAccessFor,
 } from "agent-wiki-core/commands";
 import type { WikiCoreOptions } from "agent-wiki-core/commands";
+import { selectItemStore } from "../../src/shared/item-store/identity.ts";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type {
   BlockAppearance,
@@ -201,6 +203,24 @@ async function prepareBlockPut(
   });
 }
 
+function sectionScopeResources(
+  cli: string,
+  environment: Readonly<Record<string, string | undefined>>,
+  wikiRoot: string,
+): readonly { readonly resource: string; readonly path: string }[] {
+  const folders = wikiStateFolders(cli, environment, wikiRoot);
+  const selectedStore = folders.resolved
+    ? selectItemStore(wikiRoot, folders.itemStore)
+    : null;
+  if (selectedStore !== null && selectedStore.ok) {
+    return [
+      { resource: "wiki", path: wikiRoot },
+      { resource: "item-store", path: selectedStore.selection.path },
+    ];
+  }
+  return [{ resource: "wiki", path: wikiRoot }];
+}
+
 function resolveFixtureRoot(coreOptions: WikiCoreOptions, rawWiki: string) {
   const profile =
     coreOptions.noteSurface === undefined
@@ -369,11 +389,17 @@ export function fixtureBlockPutFor<const Cli extends string>(
         outcome: PublishOutcome | null;
       } = { preflightFault: null, outcome: null };
 
+      const scopeResources = sectionScopeResources(
+        cli,
+        coreOptions.environment,
+        wikiRoot,
+      );
+
       const txOutcome = await state.transaction(
         context.state,
         {
           command: identity,
-          scope: { resources: [{ resource: "wiki", path: wikiRoot }] },
+          scope: { resources: scopeResources },
           supersedeUnresolved: true,
         },
         async (transaction, published) => {

@@ -120,9 +120,10 @@ describe("P1-1: every refusal prints one line on stderr with cause and repair un
           },
         },
         {
-          name: "DOMAIN_INGESTION_UNCONFIRMED",
-          expectedCause: "DOMAIN_INGESTION_UNCONFIRMED",
-          expectedRepair: /Repair:.*state report.*push the same batch again/i,
+          name: "read-only item-store folder (0555) ends on its own cause",
+          expectedCause: "DOMAIN_PRECONDITION_UNMET",
+          expectedRepair: /not writable.*Repair:/i,
+          forbidden: ["push the same batch again"],
           run: () => {
             const stateHome = newStateHome();
             const wiki = ingestionWiki();
@@ -133,12 +134,28 @@ describe("P1-1: every refusal prints one line on stderr with cause and repair un
               return Promise.resolve(
                 runFixtureProcess(
                   stateHome,
-                  pushArguments(wiki, chatBatch([chatItem("unconf-1")])),
+                  pushArguments(wiki, chatBatch([chatItem("readonly-1")])),
                 ),
               );
             } finally {
               chmodSync(folder, 0o755);
             }
+          },
+        },
+        {
+          name: "DOMAIN_INGESTION_UNCONFIRMED",
+          expectedCause: "DOMAIN_INGESTION_UNCONFIRMED",
+          expectedRepair: /Repair:.*state report.*push the same batch again/i,
+          run: () => {
+            const stateHome = newStateHome();
+            const wiki = ingestionWiki();
+            return Promise.resolve(
+              runFixtureProcess(
+                stateHome,
+                pushArguments(wiki, chatBatch([chatItem("unconf-1")])),
+                { extraEnv: { FIXTURE_WIKI_UNCONFIRMED_READBACK: "1" } },
+              ),
+            );
           },
         },
         {

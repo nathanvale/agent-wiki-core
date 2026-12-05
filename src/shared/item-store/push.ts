@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { batchContract } from "../../ingestion/batch/rules.ts";
 import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
 import { readingStore, writingStore } from "./database.ts";
-import type { StoreOutcome } from "./database.ts";
+import type { StoreOutcome, StoreWriteOutcome } from "./database.ts";
 import {
   batchFingerprint,
   formatInstantInOffset,
@@ -210,7 +210,7 @@ export function writeBatchToItemStore(
   batch: BatchV1,
   operationId: string,
   arrivedAt: string,
-): PushWriteOutcome {
+): StoreWriteOutcome<PushWriteOutcome> {
   return writingStore(selection, (database) => {
     const push: Push = { database, batch, operationId, arrivedAt };
     const counts: Counts = { added: 0, revised: 0, unchanged: 0 };

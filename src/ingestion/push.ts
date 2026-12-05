@@ -1,6 +1,10 @@
 import { resolve } from "node:path";
 import { changing, commonCauses, station } from "agent-cli-kernel";
+import type { StateCapability } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import { checkStoreForPush } from "../shared/item-store/database.ts";
+import type { StoreRefusalReason } from "../shared/item-store/database.ts";
+import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   readPushReceipt,
   writeBatchToItemStore,
@@ -15,6 +19,7 @@ import {
   withWikiRoot,
 } from "../shared/wiki-command.ts";
 import { batchContract } from "./batch/rules.ts";
+import type { BatchV1 } from "./batch/rules.ts";
 import { ingestionCauses } from "./causes.ts";
 import type { IngestionOption } from "./option.ts";
 import {
@@ -50,6 +55,161 @@ const batchOption = stringOption(
 );
 
 const writeEffect = "item-store.write";
+
+type StoreWriteRefusal = {
+  readonly reason: StoreRefusalReason;
+  readonly message: string;
+};
+
+function storeRefusalCauseCode(
+  reason: StoreRefusalReason,
+): "DOMAIN_INGESTION_HELD" | "DOMAIN_PRECONDITION_UNMET" {
+  switch (reason) {
+    case "busy":
+      return "DOMAIN_INGESTION_HELD" satisfies keyof typeof ingestionCauses;
+    case "not-writable":
+    case "newer-format":
+    case "identity":
+    case "corrupt":
+    case "store-error":
+      return "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
+
+type PushTransactionState = {
+  result: PushWriteOutcome | null;
+  refusal: StoreWriteRefusal | null;
+  confirmed: boolean;
+};
+
+function nonRanPushCauseCode(
+  kind: string,
+):
+  | "DOMAIN_INGESTION_HELD"
+  | "DOMAIN_INGESTION_UNRESOLVED"
+  | "DOMAIN_INGESTION_UNAVAILABLE" {
+  if (kind === "held-lock" || kind === "busy") {
+    return "DOMAIN_INGESTION_HELD" satisfies keyof typeof ingestionCauses;
+  }
+  if (kind === "unresolved-case") {
+    return "DOMAIN_INGESTION_UNRESOLVED" satisfies keyof typeof ingestionCauses;
+  }
+  return "DOMAIN_INGESTION_UNAVAILABLE" satisfies keyof typeof ingestionCauses;
+}
+
+async function runPushTransaction(
+  state: IngestionOption["state"],
+  stateContext: StateCapability<typeof writeEffect>,
+  identity: string,
+  selection: ItemStoreSelection,
+  batch: BatchV1,
+) {
+  const written: PushTransactionState = {
+    result: null,
+    refusal: null,
+    confirmed: false,
+  };
+  const outcome = await state.transaction(
+    stateContext,
+    {
+      command: identity,
+      scope: {
+        resources: [{ resource: "item-store", path: selection.path }],
+      },
+      supersedeUnresolved: true,
+    },
+    async (transaction, published) => {
+      const ready = checkStoreForPush(selection);
+      if (ready.kind === "refused") {
+        written.refusal = { reason: ready.reason, message: ready.message };
+        return;
+      }
+      await transaction.record(
+        writeEffect,
+        () => {
+          const writeOutcome = writeBatchToItemStore(
+            selection,
+            batch,
+            published.operationId,
+            new Date().toISOString(),
+          );
+          if (writeOutcome.kind === "refused") {
+            written.refusal = {
+              reason: writeOutcome.reason,
+              message: writeOutcome.message,
+            };
+          } else {
+            written.result = writeOutcome.value;
+          }
+          return Promise.resolve();
+        },
+        () => {
+          if (written.refusal !== null) {
+            written.confirmed = false;
+            return Promise.resolve(false);
+          }
+          const read = readPushReceipt(selection, published.operationId);
+          written.confirmed = read.kind === "ok" && read.value !== null;
+          return Promise.resolve(written.confirmed);
+        },
+      );
+    },
+  );
+  return { outcome, written };
+}
+
+type UnchangedPushReply = {
+  readonly causeCode:
+    | "DOMAIN_INGESTION_HELD"
+    | "DOMAIN_PRECONDITION_UNMET"
+    | "DOMAIN_INGESTION_UNAVAILABLE";
+  readonly diagnosticReason: string;
+  readonly message: string;
+};
+
+function unchangedPushReply(
+  refusal: StoreWriteRefusal | null,
+): UnchangedPushReply {
+  if (refusal !== null) {
+    return {
+      causeCode: storeRefusalCauseCode(refusal.reason),
+      diagnosticReason: refusal.reason,
+      message: ensureRefusalLine(
+        refusal.message,
+        "correct the item store problem named above and run the command again.",
+      ),
+    };
+  }
+  return {
+    causeCode:
+      "DOMAIN_INGESTION_UNAVAILABLE" satisfies keyof typeof ingestionCauses,
+    diagnosticReason: "unchanged",
+    message: pushStoppedRefusalMessage(),
+  };
+}
+
+function unconfirmedPushReply(refusal: StoreWriteRefusal | null): {
+  readonly diagnosticReason: string;
+  readonly message: string;
+} {
+  if (refusal !== null) {
+    return {
+      diagnosticReason: refusal.reason,
+      message: ensureRefusalLine(
+        refusal.message,
+        "correct the item store problem named above and run the command again.",
+      ),
+    };
+  }
+  return {
+    diagnosticReason: "unconfirmed",
+    message: pushUnconfirmedRefusalMessage(),
+  };
+}
 
 type IngestionBatchPushOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -206,18 +366,25 @@ export function ingestionBatchPushFor<const Cli extends string>(
         if (push.stateFolderUnresolved !== true) {
           context.diagnostics.record(
             "ingestion.batch.refused",
-            { reason: "precondition" },
+            { reason: push.reason ?? "precondition" },
             "info",
           );
         }
-        return context.result(preconditionUnmet(identity), {
-          message: ensureRefusalLine(
-            push.message,
-            "correct the file or folder named above and run the command again.",
-          ),
-          data: null,
-          effects: nothingChanged,
-        });
+        const causeCode =
+          push.reason === undefined
+            ? ("DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses)
+            : storeRefusalCauseCode(push.reason);
+        return context.result(
+          { commandIdentity: identity, causeCode },
+          {
+            message: ensureRefusalLine(
+              push.message,
+              "correct the file or folder named above and run the command again.",
+            ),
+            data: null,
+            effects: nothingChanged,
+          },
+        );
       }
       if (push.kind === "batch-refused") {
         const findings = push.findings.map((finding) => ({ ...finding }));
@@ -242,49 +409,15 @@ export function ingestionBatchPushFor<const Cli extends string>(
           },
         );
       }
-      const written: { result: PushWriteOutcome | null; confirmed: boolean } = {
-        result: null,
-        confirmed: false,
-      };
-      const outcome = await state.transaction(
+      const { outcome, written } = await runPushTransaction(
+        state,
         context.state,
-        {
-          command: identity,
-          scope: {
-            resources: [{ resource: "item-store", path: push.selection.path }],
-          },
-          supersedeUnresolved: true,
-        },
-        async (transaction, published) => {
-          await transaction.record(
-            writeEffect,
-            () => {
-              written.result = writeBatchToItemStore(
-                push.selection,
-                push.batch,
-                published.operationId,
-                new Date().toISOString(),
-              );
-              return Promise.resolve();
-            },
-            () => {
-              const read = readPushReceipt(
-                push.selection,
-                published.operationId,
-              );
-              written.confirmed = read.kind === "ok" && read.value !== null;
-              return Promise.resolve(written.confirmed);
-            },
-          );
-        },
+        identity,
+        push.selection,
+        push.batch,
       );
       if (outcome.kind !== "ran") {
-        const causeCode =
-          outcome.kind === "held-lock" || outcome.kind === "busy"
-            ? "DOMAIN_INGESTION_HELD"
-            : outcome.kind === "unresolved-case"
-              ? "DOMAIN_INGESTION_UNRESOLVED"
-              : "DOMAIN_INGESTION_UNAVAILABLE";
+        const causeCode = nonRanPushCauseCode(outcome.kind);
         context.diagnostics.record(
           "ingestion.batch.refused",
           { reason: outcome.kind },
@@ -300,18 +433,16 @@ export function ingestionBatchPushFor<const Cli extends string>(
         );
       }
       if (outcome.proof.transactionState === "unchanged") {
+        const reply = unchangedPushReply(written.refusal);
         context.diagnostics.record(
           "ingestion.batch.refused",
-          { reason: "unchanged" },
+          { reason: reply.diagnosticReason },
           "info",
         );
         return context.result(
+          { commandIdentity: identity, causeCode: reply.causeCode },
           {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
-          },
-          {
-            message: pushStoppedRefusalMessage(),
+            message: reply.message,
             data: null,
             effects: nothingChanged,
           },
@@ -323,9 +454,10 @@ export function ingestionBatchPushFor<const Cli extends string>(
         !written.confirmed ||
         writeResult === null
       ) {
+        const reply = unconfirmedPushReply(written.refusal);
         context.diagnostics.record(
           "ingestion.batch.refused",
-          { reason: "unconfirmed" },
+          { reason: reply.diagnosticReason },
           "info",
         );
         return context.result(
@@ -334,7 +466,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
             causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
           },
           {
-            message: pushUnconfirmedRefusalMessage(),
+            message: reply.message,
             data: null,
             transaction: outcome.proof,
           },
