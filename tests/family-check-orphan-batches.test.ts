@@ -119,6 +119,8 @@ describe("spec F check 5: three-month bulk push, deletion and refiling proof", (
           (finding) => finding.check === "wiki-rule",
         ),
       ).toEqual([expectedFixtureRuleFinding]);
+      expect(generated.sampleTexts.length).toBeGreaterThan(0);
+      expect(generated.sampleLocators.length).toBeGreaterThan(0);
       for (const text of generated.sampleTexts) {
         expect(deletedRealProcess.stdout).not.toContain(text);
       }
@@ -128,9 +130,6 @@ describe("spec F check 5: three-month bulk push, deletion and refiling proof", (
       assertStoreBytesUnchanged(storePath, bytesAfterPushes);
 
       const refiledRecord = primaryBulkRecords[1];
-      if (refiledRecord === undefined) {
-        throw new Error("Expected second bulk record entry.");
-      }
       writeFileSync(
         join(wiki, refiledRecord.relativePath),
         personNote(refiledRecord.recordId, refiledRecord.title),

@@ -18,7 +18,11 @@ type BulkRecordEntry = {
   readonly title: string;
 };
 
-export const primaryBulkRecords: readonly BulkRecordEntry[] = [
+export const primaryBulkRecords: readonly [
+  BulkRecordEntry,
+  BulkRecordEntry,
+  BulkRecordEntry,
+] = [
   {
     recordId: "person_ada_example",
     relativePath: "wiki/people/ada-example.md",

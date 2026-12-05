@@ -70,25 +70,27 @@ describe("spec F check 5: two-wiki store isolation and seeded subset property pr
       const secondStoreBytes = readStoreBytes(secondStorePath);
 
       const firstDeleted = [primaryBulkRecords[0], primaryBulkRecords[2]];
-      const secondDeleted = [primaryBulkRecords[1]];
+      const secondDeleted = [primaryBulkRecords[0], primaryBulkRecords[1]];
+
+      expect(
+        firstGenerated.countsByRecord.get(primaryBulkRecords[0].recordId),
+      ).not.toBe(
+        secondGenerated.countsByRecord.get(primaryBulkRecords[0].recordId),
+      );
 
       for (const entry of firstDeleted) {
-        if (entry !== undefined) rmSync(join(firstWiki, entry.relativePath));
+        rmSync(join(firstWiki, entry.relativePath));
       }
       for (const entry of secondDeleted) {
-        if (entry !== undefined) rmSync(join(secondWiki, entry.relativePath));
+        rmSync(join(secondWiki, entry.relativePath));
       }
 
       const expectedFirstOrphans = expectedOrphanFindingsFor(
-        firstDeleted.flatMap((entry) =>
-          entry === undefined ? [] : [entry.recordId],
-        ),
+        firstDeleted.map((entry) => entry.recordId),
         firstGenerated.countsByRecord,
       );
       const expectedSecondOrphans = expectedOrphanFindingsFor(
-        secondDeleted.flatMap((entry) =>
-          entry === undefined ? [] : [entry.recordId],
-        ),
+        secondDeleted.map((entry) => entry.recordId),
         secondGenerated.countsByRecord,
       );
 
@@ -134,99 +136,95 @@ describe("spec F check 5: two-wiki store isolation and seeded subset property pr
     testTimeoutForCommands(2),
   );
 
-  test(
-    "across generated seeds and deleted/refiled subsets, orphan findings match exact generated counts and never alter store bytes",
-    async () => {
-      const cases = [
-        { seed: 3001, tag: "alpha", deletedIndexes: [0], refiledIndexes: [0] },
-        {
-          seed: 3002,
-          tag: "beta",
-          deletedIndexes: [0, 1],
-          refiledIndexes: [1],
-        },
-        {
-          seed: 3003,
-          tag: "gamma",
-          deletedIndexes: [1, 2],
-          refiledIndexes: [2],
-        },
-        {
-          seed: 3004,
-          tag: "delta",
-          deletedIndexes: [0, 1, 2],
-          refiledIndexes: [0, 2],
-        },
-      ] as const;
+  test("across generated seeds and deleted/refiled subsets, orphan findings match exact generated counts and never alter store bytes", async () => {
+    const cases = [
+      { seed: 3001, tag: "alpha", deletedIndexes: [0], refiledIndexes: [0] },
+      {
+        seed: 3002,
+        tag: "beta",
+        deletedIndexes: [0, 1],
+        refiledIndexes: [1],
+      },
+      {
+        seed: 3003,
+        tag: "gamma",
+        deletedIndexes: [1, 2],
+        refiledIndexes: [2],
+      },
+      {
+        seed: 3004,
+        tag: "delta",
+        deletedIndexes: [0, 1, 2],
+        refiledIndexes: [0, 2],
+      },
+    ] as const;
 
-      for (const trial of cases) {
-        const stateHome = newStateHome();
-        const wiki = ingestionWiki({
-          storeId: firstStoreId,
-          notes: notesForBulkRecords(primaryBulkRecords),
-        });
-        const mounted = fixtureWiki({
-          environment: { XDG_STATE_HOME: stateHome },
-          ingestion: true,
-        });
-        const generated = generateThreeMonthBatches({
-          seed: trial.seed,
-          records: primaryBulkRecords,
-          batchCount: 4,
-          daySpan: 90,
-          itemIdPrefix: `trial-${trial.tag}`,
-        });
+    for (const trial of cases) {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki({
+        storeId: firstStoreId,
+        notes: notesForBulkRecords(primaryBulkRecords),
+      });
+      const mounted = fixtureWiki({
+        environment: { XDG_STATE_HOME: stateHome },
+        ingestion: true,
+      });
+      const generated = generateThreeMonthBatches({
+        seed: trial.seed,
+        records: primaryBulkRecords,
+        batchCount: 4,
+        daySpan: 90,
+        itemIdPrefix: `trial-${trial.tag}`,
+      });
 
-        await pushGeneratedBatches(mounted, wiki, generated.batches);
+      await pushGeneratedBatches(mounted, wiki, generated.batches);
 
-        const storePath = storePathIn(stateHome, firstStoreId);
-        const beforeBytes = readStoreBytes(storePath);
+      const storePath = storePathIn(stateHome, firstStoreId);
+      const beforeBytes = readStoreBytes(storePath);
 
-        const deletedIds: string[] = [];
-        for (const index of trial.deletedIndexes) {
-          const entry = primaryBulkRecords[index];
-          if (entry === undefined) continue;
-          rmSync(join(wiki, entry.relativePath));
-          deletedIds.push(entry.recordId);
-        }
-
-        const afterDelete = findingsFromInProcessCheck(
-          await mounted.inProcess(["family", "check", "--wiki", wiki]),
-        ).filter((finding) => finding.check === "item-store");
-        expect(afterDelete).toEqual(
-          expectedOrphanFindingsFor(deletedIds, generated.countsByRecord),
-        );
-        for (const finding of afterDelete) {
-          assertRefilingOnlyRepair(finding);
-        }
-        assertStoreBytesUnchanged(storePath, beforeBytes);
-
-        const refiledIdSet = new Set<string>();
-        for (const index of trial.refiledIndexes) {
-          const entry = primaryBulkRecords[index];
-          if (entry === undefined) continue;
-          writeFileSync(
-            join(wiki, entry.relativePath),
-            personNote(entry.recordId, entry.title),
-          );
-          refiledIdSet.add(entry.recordId);
-        }
-
-        const remainingDeletedIds = deletedIds.filter(
-          (recordId) => !refiledIdSet.has(recordId),
-        );
-        const afterRefile = findingsFromInProcessCheck(
-          await mounted.inProcess(["family", "check", "--wiki", wiki]),
-        ).filter((finding) => finding.check === "item-store");
-        expect(afterRefile).toEqual(
-          expectedOrphanFindingsFor(
-            remainingDeletedIds,
-            generated.countsByRecord,
-          ),
-        );
-        assertStoreBytesUnchanged(storePath, beforeBytes);
+      const deletedIds: string[] = [];
+      for (const index of trial.deletedIndexes) {
+        const entry = primaryBulkRecords[index];
+        if (entry === undefined) continue;
+        rmSync(join(wiki, entry.relativePath));
+        deletedIds.push(entry.recordId);
       }
-    },
-    testTimeoutForCommands(2),
-  );
+
+      const afterDelete = findingsFromInProcessCheck(
+        await mounted.inProcess(["family", "check", "--wiki", wiki]),
+      ).filter((finding) => finding.check === "item-store");
+      expect(afterDelete).toEqual(
+        expectedOrphanFindingsFor(deletedIds, generated.countsByRecord),
+      );
+      for (const finding of afterDelete) {
+        assertRefilingOnlyRepair(finding);
+      }
+      assertStoreBytesUnchanged(storePath, beforeBytes);
+
+      const refiledIdSet = new Set<string>();
+      for (const index of trial.refiledIndexes) {
+        const entry = primaryBulkRecords[index];
+        if (entry === undefined) continue;
+        writeFileSync(
+          join(wiki, entry.relativePath),
+          personNote(entry.recordId, entry.title),
+        );
+        refiledIdSet.add(entry.recordId);
+      }
+
+      const remainingDeletedIds = deletedIds.filter(
+        (recordId) => !refiledIdSet.has(recordId),
+      );
+      const afterRefile = findingsFromInProcessCheck(
+        await mounted.inProcess(["family", "check", "--wiki", wiki]),
+      ).filter((finding) => finding.check === "item-store");
+      expect(afterRefile).toEqual(
+        expectedOrphanFindingsFor(
+          remainingDeletedIds,
+          generated.countsByRecord,
+        ),
+      );
+      assertStoreBytesUnchanged(storePath, beforeBytes);
+    }
+  });
 });
