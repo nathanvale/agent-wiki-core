@@ -127,7 +127,8 @@ function approvedChapterWindowOf(
 ): ChapterWindowSpan | null {
   if (block.isDraft) return null;
   if (block.entry !== null) {
-    const provenanceWindow = block.provenance?.window ?? null;
+    if (block.provenance?.approved !== true) return null;
+    const provenanceWindow = block.provenance.window;
     return provenanceWindow === null
       ? null
       : {
