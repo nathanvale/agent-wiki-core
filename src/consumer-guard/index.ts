@@ -204,7 +204,18 @@ function pointerFindings(wikiRoot: string): readonly InstallFinding[] {
 }
 
 function nestedKernelFindings(wikiRoot: string): readonly InstallFinding[] {
-  if (hasRootedEntry(wikiRoot, nestedKernelPath) !== true) return [];
+  const present = hasRootedEntry(wikiRoot, nestedKernelPath);
+  if (present === false) return [];
+  if (present === null) {
+    return [
+      {
+        kind: "nested-kernel",
+        path: nestedKernelPath,
+        detail: `could not inspect ${nestedKernelPath} inside the wiki root because an ancestor folder is linked or unreadable.`,
+        repair: `Repair: inspect ${installedCorePath} or reinstall dependencies with bun install --frozen-lockfile.`,
+      },
+    ];
+  }
   return [
     {
       kind: "nested-kernel",
