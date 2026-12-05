@@ -66,7 +66,7 @@ function isFamilyName(value: unknown): boolean {
   return typeof value === "string" && value !== "" && value.trim() === value;
 }
 
-function isCountNameWord(value: unknown): boolean {
+export function isCountNameWord(value: unknown): boolean {
   return typeof value === "string" && countNameWordPattern.test(value);
 }
 

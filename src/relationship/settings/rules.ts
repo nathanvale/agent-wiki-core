@@ -1,5 +1,14 @@
-import { ingestionStringShapes } from "../../ingestion/rules.ts";
+import {
+  ingestionStringShapes,
+  isCountNameWord,
+} from "../../ingestion/rules.ts";
+import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import { isValidTimeZone } from "../../shared/local-day/rules.ts";
+
+type DeclaredSourceMap = ReadonlyMap<
+  string,
+  IngestionDeclarations["sources"][string]
+>;
 
 export type RelationshipSettings = {
   readonly sectionHeading: string;
@@ -41,7 +50,7 @@ function sectionHeadingFault(sectionHeading: unknown): string | null {
 
 function writtenSourcesFault(
   writtenSources: unknown,
-  declaredSources: ReadonlySet<string> | undefined,
+  declaredSources: DeclaredSourceMap | undefined,
 ): string | null {
   const listFault = stringArrayFault(
     writtenSources,
@@ -53,8 +62,13 @@ function writtenSourcesFault(
     if (typeof source !== "string" || !sourceNamePattern.test(source)) {
       return "a writtenSources entry is outside the name shape";
     }
-    if (declaredSources !== undefined && !declaredSources.has(source)) {
+    if (declaredSources === undefined) continue;
+    const declaration = declaredSources.get(source);
+    if (declaration === undefined) {
       return `writtenSources entry "${source}" is not declared in ingestion.sources`;
+    }
+    if (declaration.countName === undefined && !isCountNameWord(source)) {
+      return `writtenSources entry "${source}" has no countName and is not one to three lower-case words`;
     }
   }
   return null;
@@ -62,7 +76,7 @@ function writtenSourcesFault(
 
 function timeZoneFault(
   timeZone: unknown,
-  declaredSources: ReadonlySet<string> | undefined,
+  declaredSources: DeclaredSourceMap | undefined,
 ): string | null {
   if (timeZone === undefined) {
     return declaredSources === undefined
@@ -77,7 +91,7 @@ function timeZoneFault(
 
 function reflectionSourceFault(
   reflectionSource: unknown,
-  declaredSources: ReadonlySet<string> | undefined,
+  declaredSources: DeclaredSourceMap | undefined,
 ): string | null {
   if (reflectionSource === undefined) {
     return declaredSources === undefined
@@ -114,7 +128,7 @@ function clockFault(clock: unknown): string | null {
 
 function settingsFault(
   settings: unknown,
-  declaredSources: ReadonlySet<string> | undefined,
+  declaredSources: DeclaredSourceMap | undefined,
 ): string | null {
   if (
     typeof settings !== "object" ||
@@ -139,12 +153,17 @@ function settingsFault(
 
 export function assertRelationshipSettings(
   settings: RelationshipSettings,
-  declaredSources?: ReadonlySet<string>,
+  declaredSources?: IngestionDeclarations["sources"],
 ): void {
-  const fault = settingsFault(settings, declaredSources);
+  const fault = settingsFault(
+    settings,
+    declaredSources === undefined
+      ? undefined
+      : new Map(Object.entries(declaredSources)),
+  );
   if (fault !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources, a valid timeZone ("UTC" or an Intl name with "/"), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
+      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), a valid timeZone ("UTC" or an Intl name with "/"), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
     );
   }
 }
