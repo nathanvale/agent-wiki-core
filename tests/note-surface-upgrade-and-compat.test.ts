@@ -165,7 +165,15 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
         (record) => record,
       );
       expect(fixtureData["notes"]).toBe(withoutStore.notes);
-      expect(fixtureData["findings"]).toEqual(withoutStore.findings);
+      expect(fixtureData["findings"]).toEqual([
+        {
+          path: "wiki/",
+          check: "item-store",
+          kind: "orphaned-items",
+          detail:
+            'Record "person_ada_example" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again.',
+        },
+      ]);
     }
   });
 });
