@@ -2,7 +2,11 @@ import type { Database } from "bun:sqlite";
 import { batchContract } from "../../ingestion/batch/rules.ts";
 import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
 import { readingStore, writingStore } from "./database.ts";
-import type { StoreOutcome, StoreWriteOutcome } from "./database.ts";
+import type {
+  OpenItemStore,
+  StoreOutcome,
+  StoreWriteOutcome,
+} from "./database.ts";
 import {
   batchFingerprint,
   formatInstantInOffset,
@@ -205,24 +209,44 @@ function buildReplyInTransaction(
   };
 }
 
+function writeBatchOnStore(
+  database: Database,
+  batch: BatchV1,
+  operationId: string,
+  arrivedAt: string,
+): PushWriteOutcome {
+  const push: Push = { database, batch, operationId, arrivedAt };
+  const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
+  for (const item of batch.items) storeItem(push, item, counts);
+  const coverageAdded = storeCoverage(push);
+  storeRecordMarks(push);
+  const readThrough = storeReceipt(push, counts);
+  return {
+    reply: buildReplyInTransaction(database, batch, counts, readThrough),
+    coverageAdded,
+  };
+}
+
 export function writeBatchToItemStore(
   selection: ItemStoreSelection,
   batch: BatchV1,
   operationId: string,
   arrivedAt: string,
 ): StoreWriteOutcome<PushWriteOutcome> {
-  return writingStore(selection, (database) => {
-    const push: Push = { database, batch, operationId, arrivedAt };
-    const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
-    for (const item of batch.items) storeItem(push, item, counts);
-    const coverageAdded = storeCoverage(push);
-    storeRecordMarks(push);
-    const readThrough = storeReceipt(push, counts);
-    return {
-      reply: buildReplyInTransaction(database, batch, counts, readThrough),
-      coverageAdded,
-    };
-  });
+  return writingStore(selection, (database) =>
+    writeBatchOnStore(database, batch, operationId, arrivedAt),
+  );
+}
+
+export function writeBatchToOpenItemStore(
+  store: OpenItemStore,
+  batch: BatchV1,
+  operationId: string,
+  arrivedAt: string,
+): StoreWriteOutcome<PushWriteOutcome> {
+  return store.commit((opened) =>
+    writeBatchOnStore(opened, batch, operationId, arrivedAt),
+  );
 }
 
 function receiptFrom(row: ReceiptRow): PushReceipt {

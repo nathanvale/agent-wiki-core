@@ -2,12 +2,12 @@ import { resolve } from "node:path";
 import { changing, commonCauses, station } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
-import { checkStoreForPush } from "../shared/item-store/database.ts";
+import { openItemStoreForPush } from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   readPushReceipt,
-  writeBatchToItemStore,
+  writeBatchToOpenItemStore,
 } from "../shared/item-store/push.ts";
 import type { PushWriteOutcome } from "../shared/item-store/push.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
@@ -123,40 +123,44 @@ async function runPushTransaction(
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
-      const ready = checkStoreForPush(selection);
-      if (ready.kind === "refused") {
-        written.refusal = { reason: ready.reason, message: ready.message };
+      const opened = openItemStoreForPush(selection);
+      if (opened.kind === "refused") {
+        written.refusal = { reason: opened.reason, message: opened.message };
         return;
       }
-      await transaction.record(
-        writeEffect,
-        () => {
-          const writeOutcome = writeBatchToItemStore(
-            selection,
-            batch,
-            published.operationId,
-            new Date().toISOString(),
-          );
-          if (writeOutcome.kind === "refused") {
-            written.refusal = {
-              reason: writeOutcome.reason,
-              message: writeOutcome.message,
-            };
-          } else {
-            written.result = writeOutcome.value;
-          }
-          return Promise.resolve();
-        },
-        () => {
-          if (written.refusal !== null) {
-            written.confirmed = false;
-            return Promise.resolve(false);
-          }
-          const read = readPushReceipt(selection, published.operationId);
-          written.confirmed = read.kind === "ok" && read.value !== null;
-          return Promise.resolve(written.confirmed);
-        },
-      );
+      try {
+        await transaction.record(
+          writeEffect,
+          () => {
+            const writeOutcome = writeBatchToOpenItemStore(
+              opened.store,
+              batch,
+              published.operationId,
+              new Date().toISOString(),
+            );
+            if (writeOutcome.kind === "refused") {
+              written.refusal = {
+                reason: writeOutcome.reason,
+                message: writeOutcome.message,
+              };
+            } else {
+              written.result = writeOutcome.value;
+            }
+            return Promise.resolve();
+          },
+          () => {
+            if (written.refusal !== null) {
+              written.confirmed = false;
+              return Promise.resolve(false);
+            }
+            const read = readPushReceipt(selection, published.operationId);
+            written.confirmed = read.kind === "ok" && read.value !== null;
+            return Promise.resolve(written.confirmed);
+          },
+        );
+      } finally {
+        opened.store.close();
+      }
     },
   );
   return { outcome, written };

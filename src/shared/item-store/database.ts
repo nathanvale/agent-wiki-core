@@ -93,8 +93,13 @@ export type StoreWriteOutcome<T> =
       readonly message: string;
     };
 
-type StoreCheckOutcome =
-  | { readonly kind: "ok" }
+export type OpenItemStore = {
+  readonly commit: <T>(write: (store: Database) => T) => StoreWriteOutcome<T>;
+  readonly close: () => void;
+};
+
+type StoreOpenOutcome =
+  | { readonly kind: "ok"; readonly store: OpenItemStore }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
@@ -345,18 +350,46 @@ function verifyStoreFormatAndIdentity(
   return "ready";
 }
 
-export function checkStoreForPush(
+export function openItemStoreForPush(
   selection: ItemStoreSelection,
-): StoreCheckOutcome {
+): StoreOpenOutcome {
   let database: Database | null = null;
   try {
     assertWritableFolder(selection.folder);
-    if (storeFileIsMissing(selection)) return { kind: "ok" };
-    accessSync(selection.path, constants.R_OK | constants.W_OK);
-    database = openForRead(selection);
+    if (!storeFileIsMissing(selection)) {
+      accessSync(selection.path, constants.R_OK | constants.W_OK);
+    }
+    database = openForPush(selection);
     database.run("BEGIN IMMEDIATE");
     verifyStoreFormatAndIdentity(database, selection);
-    return { kind: "ok" };
+    const opened = database;
+    database = null;
+    let closed = false;
+    const close = (): void => {
+      if (closed) return;
+      closed = true;
+      rollbackIfActive(opened);
+      opened.close();
+    };
+    return {
+      kind: "ok",
+      store: {
+        commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> => {
+          try {
+            runStoreUpgrades(opened, selection);
+            const value = write(opened);
+            opened.run("COMMIT");
+            return { kind: "ok", value };
+          } catch (error) {
+            rollbackIfActive(opened);
+            return { kind: "refused", ...classifyStoreError(error) };
+          } finally {
+            close();
+          }
+        },
+        close,
+      },
+    };
   } catch (error) {
     return { kind: "refused", ...classifyStoreError(error) };
   } finally {
