@@ -152,36 +152,39 @@ export function readItemStoreSummary(
   const outcome = readingStore<ItemStoreSummaryOutcome>(
     selection,
     (database) => {
-      const marksOutcome = readRecordMarksInStore(database);
-      if (marksOutcome.kind === "refused") return marksOutcome;
-      const recordMarks =
-        marksOutcome.kind === "marks" ? marksOutcome.marks : [];
-      const formatVersion = storeFormatVersionOf(database);
-      const items = querySingleCount(
-        database,
-        "SELECT COUNT(*) AS count FROM (SELECT 1 FROM revisions GROUP BY source, id)",
-      );
-      const itemRevisions = querySingleCount(
-        database,
-        "SELECT COUNT(*) AS count FROM revisions",
-      );
-      const pushReceipts = querySingleCount(
-        database,
-        "SELECT COUNT(*) AS count FROM receipts",
-      );
-      const readThrough = queryReadThrough(database);
-      options.afterReadThrough?.();
-      return {
-        kind: "summary",
-        summary: {
-          formatVersion,
-          counts: { items, itemRevisions, pushReceipts },
-          readThrough,
-          latestPush: readLatestPush(database),
-          recordMarks,
-          coverage: readCoverageSummary(database),
-        },
-      };
+      const readSummary = database.transaction((): ItemStoreSummaryOutcome => {
+        const marksOutcome = readRecordMarksInStore(database);
+        if (marksOutcome.kind === "refused") return marksOutcome;
+        const recordMarks =
+          marksOutcome.kind === "marks" ? marksOutcome.marks : [];
+        const formatVersion = storeFormatVersionOf(database);
+        const items = querySingleCount(
+          database,
+          "SELECT COUNT(*) AS count FROM (SELECT 1 FROM revisions GROUP BY source, id)",
+        );
+        const itemRevisions = querySingleCount(
+          database,
+          "SELECT COUNT(*) AS count FROM revisions",
+        );
+        const pushReceipts = querySingleCount(
+          database,
+          "SELECT COUNT(*) AS count FROM receipts",
+        );
+        const readThrough = queryReadThrough(database);
+        options.afterReadThrough?.();
+        return {
+          kind: "summary",
+          summary: {
+            formatVersion,
+            counts: { items, itemRevisions, pushReceipts },
+            readThrough,
+            latestPush: readLatestPush(database),
+            recordMarks,
+            coverage: readCoverageSummary(database),
+          },
+        };
+      });
+      return readSummary.deferred();
     },
   );
   switch (outcome.kind) {
