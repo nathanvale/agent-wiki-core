@@ -20,6 +20,7 @@ export const ingestionStringShapes = {
   locator: `^${nameShape}:${referenceShape}$`,
   recordId: idShape,
   itemId: idShape,
+  family: idShape,
   text: `^${scalarCharacter}*$`,
   instant: `^${localDate}T${timeWithSeconds}${offset}$`,
   localDate: `^${localDate}$`,

@@ -6,8 +6,13 @@ import {
   ingestionStringShapes,
 } from "../rules.ts";
 import type { IngestionDeclarations } from "../rules.ts";
+import {
+  unfiledParserOnlyRules,
+  unfiledRecordFindings,
+  unfiledRecordShape,
+} from "./unfiled/rules.ts";
 
-export const batchContract = { version: 1, addition: 0 } as const;
+export const batchContract = { version: 1, addition: 1 } as const;
 
 type BatchContract = typeof batchContract;
 
@@ -20,6 +25,7 @@ function shaped(pattern: string) {
 const nameSchema = shaped(ingestionStringShapes.name);
 const recordIdSchema = shaped(ingestionStringShapes.recordId);
 const itemIdSchema = shaped(ingestionStringShapes.itemId);
+const familySchema = shaped(ingestionStringShapes.family);
 const locatorSchema = shaped(ingestionStringShapes.locator);
 const instantSchema = shaped(ingestionStringShapes.instant);
 const localDateSchema = shaped(ingestionStringShapes.localDate);
@@ -55,6 +61,7 @@ const parserOnlyRules = [
   "each item's channel is declared for the batch's source",
   "each item's text fits its kind's rule",
   "a refersTo span's from is not after its through",
+  ...unfiledParserOnlyRules,
 ];
 
 export const batchV1Schema = z
@@ -63,6 +70,9 @@ export const batchV1Schema = z
     source: nameSchema,
     window: z.strictObject({ from: instantSchema, through: instantSchema }),
     records: z.array(recordIdSchema).min(1),
+    unfiled: z
+      .array(unfiledRecordShape(recordIdSchema, familySchema))
+      .optional(),
     items: z.array(ingestedItemV1Schema).max(ingestionLimits.items),
   })
   .meta({
@@ -81,6 +91,7 @@ const knownBatchFindingKinds = [
   "undeclared-source",
   "undeclared-kind",
   "undeclared-channel",
+  "undeclared-family",
   "text-not-allowed",
   "text-too-long",
   "too-many-items",
@@ -330,6 +341,7 @@ function parserOnlyFindings(
 ): Found[] {
   const batch = fieldsOf(raw);
   const records = listOf(batch.get("records"));
+  const unfiled = listOf(batch.get("unfiled"));
   const items = listOf(batch.get("items")) ?? [];
   const facts: BatchFacts = {
     declarations,
@@ -347,6 +359,14 @@ function parserOnlyFindings(
     ...windowOrder,
     ...sourceFindings(facts.source, facts),
     ...recordFindings(records),
+    ...unfiledRecordFindings({
+      unfiled,
+      listedRecords: facts.listedRecords,
+      enabledFamilies: new Set(declarations.families),
+      recordIdSchema,
+      familySchema,
+      holdsContactValue,
+    }),
     ...examined.flatMap((item, index) => itemFindings(item, index, facts)),
   ];
 }

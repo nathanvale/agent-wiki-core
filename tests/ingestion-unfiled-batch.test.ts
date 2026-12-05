@@ -225,6 +225,32 @@ describe("spec F check 2: checkBatch rules for the unfiled list", () => {
     ]);
   });
 
+  type UnfiledScenario = {
+    readonly record: string;
+    readonly family: string;
+    readonly listed: boolean;
+    readonly contact: boolean;
+  };
+
+  function expectedScenarioFindings(
+    pair: readonly UnfiledScenario[],
+    enabledFamilies: readonly string[],
+  ): string[] {
+    const expected: string[] = [];
+    const seen = new Set<string>();
+    for (const [index, item] of pair.entries()) {
+      if (item.contact) expected.push(`unfiled.${index}.record contact-value`);
+      if (seen.has(item.record))
+        expected.push(`unfiled.${index}.record duplicate-record`);
+      seen.add(item.record);
+      if (!item.listed)
+        expected.push(`unfiled.${index}.record record-not-listed`);
+      if (!enabledFamilies.includes(item.family))
+        expected.push(`unfiled.${index}.family undeclared-family`);
+    }
+    return expected.toSorted();
+  }
+
   test("generated class of unfiled annotations matches the independent oracle across all four rules", () => {
     const enabledFamilies = exampleDeclarationsOracle.families;
     const records = [
@@ -233,94 +259,64 @@ describe("spec F check 2: checkBatch rules for the unfiled list", () => {
       "person_gamma_example",
     ];
     const unspacedPhone = fictionalPhone.replaceAll(" ", "");
-    const scenarios: readonly {
-      readonly record: string;
-      readonly family: string;
-      readonly listed: boolean;
-      readonly contact: boolean;
-      readonly enabled: boolean;
-    }[] = [
+    const scenarios: readonly UnfiledScenario[] = [
       {
         record: "person_alpha_example",
         family: "person",
         listed: true,
         contact: false,
-        enabled: true,
       },
       {
         record: "research_beta_example",
         family: "research",
         listed: true,
         contact: false,
-        enabled: true,
       },
       {
         record: "person_unlisted_example",
         family: "person",
         listed: false,
         contact: false,
-        enabled: true,
       },
       {
         record: "person_gamma_example",
         family: "project",
         listed: true,
         contact: false,
-        enabled: false,
       },
       {
         record: unspacedPhone,
         family: "person",
         listed: false,
         contact: true,
-        enabled: true,
       },
       {
         record: fictionalEmail,
         family: "holiday",
         listed: false,
         contact: true,
-        enabled: false,
       },
     ];
+    const secrets = [
+      unspacedPhone,
+      fictionalEmail,
+      "project",
+      "holiday",
+      "person_unlisted_example",
+    ];
+    const pairs = scenarios.flatMap((first) =>
+      scenarios.map((second) => [first, second] as const),
+    );
 
-    for (let first = 0; first < scenarios.length; first += 1) {
-      for (let second = 0; second < scenarios.length; second += 1) {
-        const pair = [scenarios[first], scenarios[second]];
-        const entries = pair.flatMap((item) =>
-          item === undefined
-            ? []
-            : [{ record: item.record, family: item.family }],
-        );
-        const expected: string[] = [];
-        const seen = new Set<string>();
-        for (const [index, entry] of entries.entries()) {
-          const item = pair[index];
-          if (item === undefined) continue;
-          if (item.contact)
-            expected.push(`unfiled.${index}.record contact-value`);
-          if (seen.has(entry.record))
-            expected.push(`unfiled.${index}.record duplicate-record`);
-          seen.add(entry.record);
-          if (!item.listed)
-            expected.push(`unfiled.${index}.record record-not-listed`);
-          if (!enabledFamilies.includes(entry.family))
-            expected.push(`unfiled.${index}.family undeclared-family`);
-        }
-        const batch = chatBatch([], { records, unfiled: entries });
-        const checked = checkBatch(batch, exampleDeclarationsOracle);
-        const actual = checked.ok ? [] : positionsAndKinds(checked.findings);
-        expect(actual).toEqual(expected.toSorted());
-        if (!checked.ok) {
-          assertCleanFindings(checked.findings, [
-            unspacedPhone,
-            fictionalEmail,
-            "project",
-            "holiday",
-            "person_unlisted_example",
-          ]);
-        }
-      }
+    for (const pair of pairs) {
+      const entries = pair.map(({ record, family }) => ({ record, family }));
+      const checked = checkBatch(
+        chatBatch([], { records, unfiled: entries }),
+        exampleDeclarationsOracle,
+      );
+      const actual = checked.ok ? [] : positionsAndKinds(checked.findings);
+      expect(actual).toEqual(expectedScenarioFindings(pair, enabledFamilies));
+      if (!checked.ok) assertCleanFindings(checked.findings, secrets);
     }
   });
 });

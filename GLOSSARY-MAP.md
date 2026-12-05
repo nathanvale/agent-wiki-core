@@ -66,7 +66,7 @@ A consumer wiki pointing here stops defining these words itself.
 
 ## Names in code
 
-Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`).
+Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code).
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
@@ -91,40 +91,8 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Shipped content | `tests/shipped-content.test.ts` |  |
 | Example | `examples/` | route `family example`, `data.entry` |
 | Saved view | `examples/saved-views/` | files `*.base` |
-| Ingested item | `src/ingestion/batch/rules.ts` | type `IngestedItemV1` on `./ingestion`; batch field `items`, item field `id`; kinds `too-many-items`, `duplicate-id` |
-| Ingestion batch | `src/ingestion/batch/rules.ts`, `examples/ingestion/` | export entry `./ingestion`, type `BatchV1`, `checkBatch`, `batchV1Schema`; fixtures `examples/ingestion/valid/`, `examples/ingestion/invalid/` |
-| Batch contract, Contract version, Contract addition | `examples/ingestion/batch-v1.schema.json`, `tests/fixtures/ingestion/released-schemas/` | `batchContract`, `{ version, addition }`, `accepts` on a refusal; batch field `version`, kinds `version`, `unknown-key`, `shape` |
-| Batch finding | `src/ingestion/batch/rules.ts` | type `BatchFinding` with `position`, `kind` and `id` |
-| Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
-| Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
-| Source locator |  | item field `locator`, kind `locator-prefix` |
-| Event time |  | item field `occurred`, kinds `instant`, `outside-window` |
-| Covered window |  | batch field `window` with `from` and `through`, kind `window-order` |
-| Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
 | Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes`; batch finding kind `contact-value` |
 | Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |
-| Item subject |  | item fields `record` and `party`, kind `item-subject` |
-| Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
-| Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
-| Push plan |  | route `ingestion-batch plan` |
-| Push receipt | `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
-| Erasure |  | modes `--erase`, `--resume-erase` on the push route; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |
-| Retraction |  | batch field `retractions`, kind `retraction-subject` |
-| Store epoch |  | batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
-| Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
-| Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
-| Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
-| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `storeUpgradeSteps`, `runStoreUpgrades`, `upgradeItemStore`, type `StoreUpgradeStep` |
-| Store summary |  | route `item-store summary` |
-| Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
-| Coverage claim, Covered-to, Coverage gap | `src/shared/item-store/read.ts` | type `StoredCoverageClaim`, `coveredSpans`, `coverageGapsBetween`, reply fields `coveredTo`, `coverageGaps` |
-| Record resolution | `src/shared/record-resolution.ts` | `filedRecords`, `resolveFiledRecord`, types `FiledRecords`, `RecordResolution`, kinds `record-not-filed`, `record-shared` |
-| Record mark | `src/shared/item-store/database.ts` | table `record_marks` |
-| Read-through |  | `readThrough` |
-| Party key |  | `partyKey` on `./ingestion`, batch field `parties` |
-| People list | `people-list.json` | kind `people-list-record-missing` |
-| Evidence basis |  | `evidenceBasis` |
-| Orphan check |  | check name `item-store`, kind `orphaned-items` |
 | Relationship capability |  | option `relationship`; check name `relationship` |
 | Local day | `src/shared/local-day/rules.ts` | `localDayOf`, `firstInstantOfLocalDay` on `./notes` |
 | Label word, Tone word | `examples/relationship/label-words.json`, `examples/relationship/tone-words.json` |  |

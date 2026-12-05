@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkBatch } from "agent-wiki-core/ingestion";
 import { obsidianNoteSurface } from "../src/note-surface/obsidian.ts";
@@ -428,6 +428,7 @@ describe("spec F check 3: filing, deleting and refiling a note leaves store byte
     const bytesAfterPush = readFileSync(storePath);
 
     const notePath = join(wiki, "wiki/research/coast-example.md");
+    mkdirSync(join(wiki, "wiki/research"), { recursive: true });
     writeFileSync(
       notePath,
       noteOfFamily("research", recordId, "Coast Example"),

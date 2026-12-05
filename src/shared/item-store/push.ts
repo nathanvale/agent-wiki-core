@@ -43,6 +43,17 @@ export type PushReplyData = {
   readonly readThrough: number;
   readonly accepts: typeof batchContract;
   readonly records: readonly RecordCoverageReply[];
+  readonly nowFiled?: readonly string[];
+};
+
+type PushRecordState = {
+  readonly waitingRecords: ReadonlySet<string>;
+  readonly nowFiled: readonly string[];
+};
+
+const defaultPushRecordState: PushRecordState = {
+  waitingRecords: new Set<string>(),
+  nowFiled: [],
 };
 
 export type PushWriteOutcome = {
@@ -81,6 +92,7 @@ type Push = {
   readonly batch: BatchV1;
   readonly operationId: string;
   readonly arrivedAt: string;
+  readonly waitingRecords: ReadonlySet<string>;
 };
 
 function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
@@ -136,10 +148,16 @@ function storeCoverage(push: Push): number {
 }
 
 function storeRecordMarks(push: Push): void {
-  const insert = push.database.query(
-    "INSERT OR IGNORE INTO record_marks (record, mark) VALUES (?, 'filed')",
+  const markUnfiled = push.database.query(
+    "INSERT OR IGNORE INTO record_marks (record, mark) VALUES (?, 'unfiled')",
   );
-  for (const record of push.batch.records) insert.run(record);
+  const markFiled = push.database.query(
+    "INSERT INTO record_marks (record, mark) VALUES (?, 'filed') ON CONFLICT(record) DO UPDATE SET mark = 'filed'",
+  );
+  for (const record of push.batch.records) {
+    if (push.waitingRecords.has(record)) markUnfiled.run(record);
+    else markFiled.run(record);
+  }
 }
 
 function storeReceipt(push: Push, counts: Counts): number {
@@ -169,6 +187,7 @@ function buildReplyInTransaction(
   batch: BatchV1,
   counts: Counts,
   readThrough: number,
+  nowFiled: readonly string[],
 ): PushReplyData {
   const coverage = coverageClaimsIn(database);
   const referenceInstant = batch.window.from;
@@ -206,6 +225,7 @@ function buildReplyInTransaction(
         })),
       };
     }),
+    ...(nowFiled.length === 0 ? {} : { nowFiled }),
   };
 }
 
@@ -214,15 +234,28 @@ function writeBatchOnStore(
   batch: BatchV1,
   operationId: string,
   arrivedAt: string,
+  recordState: PushRecordState,
 ): PushWriteOutcome {
-  const push: Push = { database, batch, operationId, arrivedAt };
+  const push: Push = {
+    database,
+    batch,
+    operationId,
+    arrivedAt,
+    waitingRecords: recordState.waitingRecords,
+  };
   const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
   for (const item of batch.items) storeItem(push, item, counts);
   const coverageAdded = storeCoverage(push);
   storeRecordMarks(push);
   const readThrough = storeReceipt(push, counts);
   return {
-    reply: buildReplyInTransaction(database, batch, counts, readThrough),
+    reply: buildReplyInTransaction(
+      database,
+      batch,
+      counts,
+      readThrough,
+      recordState.nowFiled,
+    ),
     coverageAdded,
   };
 }
@@ -232,9 +265,10 @@ export function writeBatchToItemStore(
   batch: BatchV1,
   operationId: string,
   arrivedAt: string,
+  recordState: PushRecordState = defaultPushRecordState,
 ): StoreWriteOutcome<PushWriteOutcome> {
   return writingStore(selection, (database) =>
-    writeBatchOnStore(database, batch, operationId, arrivedAt),
+    writeBatchOnStore(database, batch, operationId, arrivedAt, recordState),
   );
 }
 
@@ -243,9 +277,10 @@ export function writeBatchToOpenItemStore(
   batch: BatchV1,
   operationId: string,
   arrivedAt: string,
+  recordState: PushRecordState = defaultPushRecordState,
 ): StoreWriteOutcome<PushWriteOutcome> {
   return store.commit((opened) =>
-    writeBatchOnStore(opened, batch, operationId, arrivedAt),
+    writeBatchOnStore(opened, batch, operationId, arrivedAt, recordState),
   );
 }
 
