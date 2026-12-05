@@ -9,6 +9,10 @@ export const agentGuardUnreadableRequestMessage =
 export const agentGuardMissingWikiRootMessage =
   "Refused by agent guard: the hook was not given a wiki root. Pass the wiki root as the hook's first argument, as the example settings do.";
 
+export function agentGuardUnreadableFolderRefusal(folder: string): string {
+  return `Refused by agent guard: could not inspect guarded folder "${folder}" while checking hard links. Repair: fix permissions on "${folder}" or replace the folder, then retry.`;
+}
+
 export const agentHarnessMarkers = [
   "CLAUDECODE",
   "CLAUDE_CODE_ENTRYPOINT",
@@ -19,7 +23,12 @@ export const agentHarnessMarkers = [
 
 export const wikiCommandMarker = "WIKI_COMMAND_WRITE";
 
-export type EditRefusalReason = "note" | "weekly-log" | "link" | "wiki-root";
+export type EditRefusalReason =
+  | "note"
+  | "weekly-log"
+  | "link"
+  | "wiki-root"
+  | "unreadable-folder";
 
 export type EditDecision =
   | { readonly kind: "allowed" }

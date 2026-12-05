@@ -1,7 +1,92 @@
 import { expect } from "bun:test";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { testFolder } from "./test-folder.ts";
-import { writeWikiFiles } from "./wiki.ts";
+import { commandTimeoutMilliseconds, root, writeWikiFiles } from "./wiki.ts";
+
+export const claudeHookPath = join(
+  root,
+  "examples/agent-guard/claude-pre-tool-use.ts",
+);
+
+const recordedClaudeCodeVersion = "2.1.x";
+
+export type HookRun = {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+export function recordedPreToolUseRequest(
+  toolName: string,
+  filePath: string,
+  cwd: string,
+): string {
+  return JSON.stringify({
+    session_id: `fixture-session-${recordedClaudeCodeVersion}`,
+    transcript_path: join(cwd, "transcript.jsonl"),
+    cwd,
+    permission_mode: "default",
+    hook_event_name: "PreToolUse",
+    tool_name: toolName,
+    tool_input: {
+      file_path: filePath,
+      content: "replacement text",
+    },
+    tool_use_id: "toolu_fixture_01",
+  });
+}
+
+export function minimalPreToolUseRequest(
+  toolName: string,
+  filePath: string,
+): string {
+  return JSON.stringify({
+    tool_name: toolName,
+    tool_input: { file_path: filePath },
+  });
+}
+
+export function runHookCommand(
+  command: readonly string[],
+  stdinPayload: string,
+  options: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
+): HookRun {
+  const run = Bun.spawnSync([...command], {
+    cwd: options.cwd ?? root,
+    env: options.env ?? process.env,
+    stdin: new TextEncoder().encode(stdinPayload),
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: commandTimeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
+  if (run.exitedDueToTimeout) {
+    throw new Error(
+      `Claude PreToolUse hook timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
+  return {
+    exitCode: run.exitCode,
+    stdout: run.stdout.toString(),
+    stderr: run.stderr.toString(),
+  };
+}
+
+export function runClaudeHook(
+  wikiRoot: string,
+  stdinPayload: string,
+  env?: Readonly<Record<string, string | undefined>>,
+): HookRun {
+  return runHookCommand(
+    [process.execPath, "run", claudeHookPath, wikiRoot],
+    stdinPayload,
+    env === undefined ? {} : { env },
+  );
+}
 
 export const expectedAgentGuardRefusalMessageOracle =
   "Refused by agent guard: this file is a wiki note or the weekly log and is written only through the wiki's command-line tool. Run the tool with --help and use the route for this change. If no route fits, stop and report the missing route. Do not write the file another way.";
@@ -76,4 +161,12 @@ export function expectFixedRefusalMessage(text: string): void {
   expect(text).toContain("stop and report");
   expect(text).toContain("Do not write the file another way");
   expect(text).not.toContain("analytical engine sentinel");
+}
+
+export function assertNoNoteContentLeaked(text: string): void {
+  for (const line of fixtureNoteContent.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed === "---") continue;
+    expect(text).not.toContain(trimmed);
+  }
 }

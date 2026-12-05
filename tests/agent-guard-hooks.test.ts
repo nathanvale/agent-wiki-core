@@ -2,14 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  assertNoNoteContentLeaked,
+  claudeHookPath,
   createLocalWiki,
   expectedAgentGuardMissingWikiRootMessageOracle,
   expectedAgentGuardUnreadableRequestMessageOracle,
   expectFixedRefusalMessage,
   fixtureFamilyTable,
-  fixtureNoteContent,
+  minimalPreToolUseRequest,
+  recordedPreToolUseRequest,
+  runClaudeHook,
+  runHookCommand,
   withTempFolder,
 } from "./support/agent-guard.ts";
+import type { HookRun } from "./support/agent-guard.ts";
 import {
   parseJsonRecord,
   readObject,
@@ -17,97 +23,16 @@ import {
   readString,
 } from "./support/json.ts";
 import {
-  commandTimeoutMilliseconds,
   fingerprint,
   root,
   testTimeoutForCommands,
   writeWikiFiles,
 } from "./support/wiki.ts";
 
-const claudeHookPath = join(
-  root,
-  "examples/agent-guard/claude-pre-tool-use.ts",
-);
 const claudeSettingsPath = join(
   root,
   "examples/agent-guard/claude-settings.json",
 );
-
-const recordedClaudeCodeVersion = "2.1.x";
-
-function recordedPreToolUseRequest(
-  toolName: string,
-  filePath: string,
-  cwd: string,
-): string {
-  return JSON.stringify({
-    session_id: `fixture-session-${recordedClaudeCodeVersion}`,
-    transcript_path: join(cwd, "transcript.jsonl"),
-    cwd,
-    permission_mode: "default",
-    hook_event_name: "PreToolUse",
-    tool_name: toolName,
-    tool_input: {
-      file_path: filePath,
-      content: "replacement text",
-    },
-    tool_use_id: "toolu_fixture_01",
-  });
-}
-
-function minimalPreToolUseRequest(toolName: string, filePath: string): string {
-  return JSON.stringify({
-    tool_name: toolName,
-    tool_input: { file_path: filePath },
-  });
-}
-
-type HookRun = {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-};
-
-function runHookCommand(
-  command: readonly string[],
-  stdinPayload: string,
-  options: {
-    readonly cwd?: string;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-  } = {},
-): HookRun {
-  const run = Bun.spawnSync([...command], {
-    cwd: options.cwd ?? root,
-    env: options.env ?? process.env,
-    stdin: new TextEncoder().encode(stdinPayload),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-  });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `Claude PreToolUse hook timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
-  return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
-  };
-}
-
-function runClaudeHook(
-  wikiRoot: string,
-  stdinPayload: string,
-  env?: Readonly<Record<string, string | undefined>>,
-): HookRun {
-  return runHookCommand(
-    [process.execPath, "run", claudeHookPath, wikiRoot],
-    stdinPayload,
-    env === undefined ? {} : { env },
-  );
-}
 
 function shippedSettingsCommand(): string {
   const settings = parseJsonRecord(
@@ -248,12 +173,7 @@ describe("Claude Code PreToolUse hook example", () => {
           outputs.push(result.stdout, result.stderr);
         }
 
-        const combinedOutput = outputs.join("\n");
-        for (const line of fixtureNoteContent.split("\n")) {
-          const trimmed = line.trim();
-          if (trimmed === "" || trimmed === "---") continue;
-          expect(combinedOutput).not.toContain(trimmed);
-        }
+        assertNoNoteContentLeaked(outputs.join("\n"));
         expect(fingerprint(wikiRoot)).toBe(before);
       });
     },
