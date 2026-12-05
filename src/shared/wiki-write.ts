@@ -23,7 +23,7 @@ import {
   hasRootedEntry,
   readEntryInfoOptional,
   removeRootedPath,
-  resolveRealRoot,
+  resolveRootPair,
   pathStepsInsideRoot,
   walkParentFolders,
 } from "./wiki-write-paths.ts";
@@ -167,9 +167,10 @@ export function checkRootedWritePath(
   relativePath: string,
   tempRelativePath: string,
 ): void {
-  const realRoot = resolveRealRoot(wikiRoot);
-  const targetSegments = pathStepsInsideRoot(realRoot, relativePath);
-  const tempSegments = pathStepsInsideRoot(realRoot, tempRelativePath);
+  const root = resolveRootPair(wikiRoot);
+  const { realRoot } = root;
+  const targetSegments = pathStepsInsideRoot(root, relativePath);
+  const tempSegments = pathStepsInsideRoot(root, tempRelativePath);
   walkParentFolders(
     realRoot,
     targetSegments.slice(0, -1),
@@ -207,10 +208,22 @@ export function writeRootedBytes(
   bytes: Uint8Array,
   options: WriteRootedBytesOptions,
 ): void {
-  const realRoot = resolveRealRoot(wikiRoot);
-  const targetSegments = pathStepsInsideRoot(realRoot, relativePath);
-  const tempSegments = pathStepsInsideRoot(realRoot, options.tempRelativePath);
+  const root = resolveRootPair(wikiRoot);
+  const { realRoot } = root;
+  const targetSegments = pathStepsInsideRoot(root, relativePath);
+  const tempSegments = pathStepsInsideRoot(root, options.tempRelativePath);
   const parentSegments = targetSegments.slice(0, -1);
+  const targetPath = join(realRoot, ...targetSegments);
+  const tempPath = join(realRoot, ...tempSegments);
+  walkParentFolders(realRoot, parentSegments, relativePath, "allow-missing");
+  walkParentFolders(
+    realRoot,
+    tempSegments.slice(0, -1),
+    options.tempRelativePath,
+    "allow-missing",
+  );
+  assertPlainFileEntry(targetPath, realRoot, relativePath);
+  assertPlainFileEntry(tempPath, realRoot, options.tempRelativePath);
   const ancestorMode = options.createParents === true ? "create" : "require";
   const parentPath = walkParentFolders(
     realRoot,
@@ -226,9 +239,6 @@ export function writeRootedBytes(
     ancestorMode,
     options.fileSeam,
   );
-  const targetPath = join(realRoot, ...targetSegments);
-  const tempPath = join(realRoot, ...tempSegments);
-  assertPlainFileEntry(targetPath, realRoot, relativePath);
   const tempStats = createAndFsyncTemporaryFile(
     tempPath,
     realRoot,
@@ -265,7 +275,7 @@ export function writeRootedBytes(
 }
 
 export type StagedWriteDecision =
-  | { readonly kind: "proceed"; readonly preserveMode?: number }
+  | { readonly kind: "proceed" }
   | { readonly kind: "abort"; readonly repair: string };
 
 type WriteRootedBytesStagedOptions = {
@@ -285,9 +295,10 @@ export async function writeRootedBytesStaged(
   bytes: Uint8Array,
   options: WriteRootedBytesStagedOptions,
 ): Promise<StagedWriteResult> {
-  const realRoot = resolveRealRoot(wikiRoot);
-  const targetSegments = pathStepsInsideRoot(realRoot, relativePath);
-  const tempSegments = pathStepsInsideRoot(realRoot, options.tempRelativePath);
+  const root = resolveRootPair(wikiRoot);
+  const { realRoot } = root;
+  const targetSegments = pathStepsInsideRoot(root, relativePath);
+  const tempSegments = pathStepsInsideRoot(root, options.tempRelativePath);
   const parentSegments = targetSegments.slice(0, -1);
   const parentPath = walkParentFolders(
     realRoot,
@@ -341,8 +352,7 @@ export async function writeRootedBytesStaged(
       `${relativePath} is missing before rename. Repair: restore the note file and retry.`,
     );
   }
-  const finalMode = decision.preserveMode ?? targetBeforeRename.mode & 0o777;
-  chmodSync(tempPath, finalMode);
+  chmodSync(tempPath, targetBeforeRename.mode & 0o777);
   (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
   commitFolderOnDisk(parentPath, options.fileSeam);
   return { kind: "written" };
@@ -361,18 +371,19 @@ type MoveEntryPlan = {
 };
 
 function planMoveEntry(
-  realRoot: string,
+  root: { readonly resolvedRoot: string; readonly realRoot: string },
   move: { readonly from: string; readonly to: string },
   tempPathFor: (relativePath: string) => string,
 ): MoveEntryPlan {
-  const fromSegments = pathStepsInsideRoot(realRoot, move.from);
-  const toSegments = pathStepsInsideRoot(realRoot, move.to);
+  const { realRoot } = root;
+  const fromSegments = pathStepsInsideRoot(root, move.from);
+  const toSegments = pathStepsInsideRoot(root, move.to);
   const stage = stagePathForMove(move.from, move.to);
-  const stageSegments = pathStepsInsideRoot(realRoot, stage);
+  const stageSegments = pathStepsInsideRoot(root, stage);
   const tempTo = tempPathFor(move.to);
-  const tempToSegments = pathStepsInsideRoot(realRoot, tempTo);
+  const tempToSegments = pathStepsInsideRoot(root, tempTo);
   const tempFrom = tempPathFor(move.from);
-  const tempFromSegments = pathStepsInsideRoot(realRoot, tempFrom);
+  const tempFromSegments = pathStepsInsideRoot(root, tempFrom);
 
   walkParentFolders(realRoot, fromSegments.slice(0, -1), move.from, "require");
   walkParentFolders(
@@ -427,8 +438,9 @@ export function moveRootedFiles(
   tempPathFor: (relativePath: string) => string,
   fileSeam?: WikiWriteSeam,
 ): readonly MoveSnapshot[] {
-  const realRoot = resolveRealRoot(wikiRoot);
-  const plans = moves.map((move) => planMoveEntry(realRoot, move, tempPathFor));
+  const root = resolveRootPair(wikiRoot);
+  const { realRoot } = root;
+  const plans = moves.map((move) => planMoveEntry(root, move, tempPathFor));
   const rename = fileSeam?.rename ?? renameSync;
   const touchedFolders = new Set<string>();
   for (const plan of plans) {

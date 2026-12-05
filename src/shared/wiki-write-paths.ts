@@ -48,7 +48,10 @@ export function readEntryInfoOptional(path: string): Stats | undefined {
   }
 }
 
-export function resolveRealRoot(wikiRoot: string): string {
+export function resolveRootPair(wikiRoot: string): {
+  readonly resolvedRoot: string;
+  readonly realRoot: string;
+} {
   let realRoot: string;
   try {
     realRoot = realpathSync.native(wikiRoot);
@@ -70,13 +73,31 @@ export function resolveRealRoot(wikiRoot: string): string {
       `${wikiRoot} is not a folder. Repair: pass an existing folder as the wiki root.`,
     );
   }
-  return realRoot;
+  const lexicalRoot = resolve(wikiRoot);
+  let resolvedRoot = realRoot;
+  try {
+    if (realpathSync.native(lexicalRoot) === realRoot) {
+      resolvedRoot = lexicalRoot;
+    }
+  } catch {
+    resolvedRoot = realRoot;
+  }
+  return { resolvedRoot, realRoot };
+}
+
+function relativeInsideRoot(root: string, target: string): string | undefined {
+  const rel = relative(root, target);
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return undefined;
+  }
+  return rel;
 }
 
 export function pathStepsInsideRoot(
-  realRoot: string,
+  root: { readonly resolvedRoot: string; readonly realRoot: string },
   relativePath: string,
 ): readonly string[] {
+  const { resolvedRoot, realRoot } = root;
   const normalized = relativePath.replaceAll("\\", "/");
   if (normalized.split("/").includes("..")) {
     throw new WikiWriteRefusal(
@@ -85,11 +106,11 @@ export function pathStepsInsideRoot(
       `${relativePath} contains a ".." segment. Repair: pass a path inside ${realRoot} without "..".`,
     );
   }
-  const resolved = isAbsolute(relativePath)
-    ? resolve(relativePath)
-    : resolve(realRoot, relativePath);
-  const rel = relative(realRoot, resolved);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+  const rel = isAbsolute(relativePath)
+    ? (relativeInsideRoot(resolvedRoot, resolve(relativePath)) ??
+      relativeInsideRoot(realRoot, resolve(relativePath)))
+    : relativeInsideRoot(realRoot, resolve(realRoot, relativePath));
+  if (rel === undefined) {
     throw new WikiWriteRefusal(
       relativePath,
       "outside-root",
@@ -234,15 +255,15 @@ export function hasRootedEntry(
   relativePath: string,
 ): boolean | null {
   try {
-    const realRoot = resolveRealRoot(wikiRoot);
-    const segments = pathStepsInsideRoot(realRoot, relativePath);
+    const root = resolveRootPair(wikiRoot);
+    const segments = pathStepsInsideRoot(root, relativePath);
     walkParentFolders(
-      realRoot,
+      root.realRoot,
       segments.slice(0, -1),
       relativePath,
       "allow-missing",
     );
-    const entry = readEntryInfoOptional(join(realRoot, ...segments));
+    const entry = readEntryInfoOptional(join(root.realRoot, ...segments));
     return entry !== undefined;
   } catch {
     return null;
@@ -296,8 +317,9 @@ export function removeRootedPath(
   relativePath: string,
   fileSeam?: WikiWriteSeam,
 ): void {
-  const realRoot = resolveRealRoot(wikiRoot);
-  const segments = pathStepsInsideRoot(realRoot, relativePath);
+  const root = resolveRootPair(wikiRoot);
+  const { realRoot } = root;
+  const segments = pathStepsInsideRoot(root, relativePath);
   const parentPath = walkParentFolders(
     realRoot,
     segments.slice(0, -1),

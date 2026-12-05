@@ -1,6 +1,5 @@
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
 import { readRootedTextOptional } from "../shared/wiki-read.ts";
+import { hasRootedEntry } from "../shared/wiki-write.ts";
 
 const corePackage = "agent-wiki-core";
 const kernelPackage = "agent-cli-kernel";
@@ -205,10 +204,7 @@ function pointerFindings(wikiRoot: string): readonly InstallFinding[] {
 }
 
 function nestedKernelFindings(wikiRoot: string): readonly InstallFinding[] {
-  const nested = lstatSync(join(wikiRoot, nestedKernelPath), {
-    throwIfNoEntry: false,
-  });
-  if (nested === undefined) return [];
+  if (hasRootedEntry(wikiRoot, nestedKernelPath) !== true) return [];
   return [
     {
       kind: "nested-kernel",
