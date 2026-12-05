@@ -42,20 +42,24 @@ function headerWritesLanded(
   return true;
 }
 
-function headerContractValid(
+export function sectionHeaderContractFindings(
   wikiRoot: string,
   access: SectionAccess,
   section: SectionRead,
-): boolean {
+): readonly {
+  readonly path: string;
+  readonly kind: "header-field-invalid";
+  readonly detail: string;
+}[] {
   const familyName = section.note.context.headerFields["family"];
-  if (typeof familyName !== "string" || familyName === "") return true;
+  if (typeof familyName !== "string" || familyName === "") return [];
   const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok) return true;
+  if (!loaded.ok) return [];
   const family = loaded.table.families.find(
     (entry) => entry.family === familyName,
   );
-  if (family === undefined) return true;
-  const findings = headerContractFindings(
+  if (family === undefined) return [];
+  return headerContractFindings(
     {
       path: section.note.location.label,
       headerFields: section.note.context.headerFields,
@@ -67,7 +71,14 @@ function headerContractValid(
       title: section.note.context.title,
     },
   );
-  return findings.length === 0;
+}
+
+function headerContractValid(
+  wikiRoot: string,
+  access: SectionAccess,
+  section: SectionRead,
+): boolean {
+  return sectionHeaderContractFindings(wikiRoot, access, section).length === 0;
 }
 
 function verifyApprovedEntriesSealed(

@@ -5,6 +5,7 @@ import type {
   ChapterApplyCommandOptions,
   PrepareApplyOutcome,
 } from "../prepare.ts";
+import { sectionHeaderContractFindings } from "../read-back.ts";
 import { planChapterRepairSection } from "./rules.ts";
 import type { RepairApprovedEntry, RepairMatchedApproved } from "./rules.ts";
 
@@ -29,6 +30,18 @@ export async function prepareChapterRepair(
   const loaded = await readSectionForApply(wikiRoot, recordId, options);
   if (!loaded.ok) return loaded.outcome;
   const { access, section } = loaded;
+  const headerFindings = sectionHeaderContractFindings(
+    wikiRoot,
+    access,
+    section,
+  );
+  if (headerFindings.length > 0) {
+    const details = headerFindings.map((finding) => finding.detail).join(" ");
+    return surfaceFaultOutcome({
+      kind: "invalid-edit",
+      repair: `${details} Repair: fix the note header fields in ${section.note.location.label} and run chapter apply --repair again.`,
+    });
+  }
   const matched = options.matchedEntriesOf(section);
   if (matched === null) {
     return {
