@@ -97,7 +97,7 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "remembered later",
       order: 6,
       required: false,
-      validate: isValidReservedProvenanceField,
+      validate: isValidProvenanceCount,
     },
     {
       key: "log rows",
@@ -463,6 +463,7 @@ export function formatProvenanceStem(input: {
   readonly writtenEpisodes: number;
   readonly otherEpisodes: number;
   readonly reflections: number;
+  readonly rememberedLater: number;
   readonly coverageGaps: readonly ProvenanceCoverageGap[];
   readonly readThrough: number;
   readonly evidenceBasis: string;
@@ -478,6 +479,9 @@ export function formatProvenanceStem(input: {
     `written episodes ${String(input.writtenEpisodes)}`,
     `other episodes ${String(input.otherEpisodes)}`,
     `reflections ${String(input.reflections)}`,
+    ...(input.rememberedLater > 0
+      ? [`remembered later ${String(input.rememberedLater)}`]
+      : []),
     `coverage gaps ${
       input.coverageGaps.length === 0
         ? "none"

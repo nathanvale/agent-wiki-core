@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   emptyEvidenceMix,
+  expectedThreeQuestions,
   oracleBasis,
   oracleItemFingerprint,
   pushBatchInProcess,
@@ -187,6 +188,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         other: 0,
         byChannel: [{ channel: "direct", class: "written", count: 1 }],
       },
+      reflections: 0,
+      rememberedLater: 0,
+      forEarlierChapters: [],
       items: [
         {
           localDay: "2026-05-15",
@@ -196,8 +200,10 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           locator: "chat:at-cutoff-1",
           isNew: true,
           late: false,
+          rememberedLater: false,
         },
       ],
+      questions: [...expectedThreeQuestions],
       coverageGaps: [
         {
           source: "chat",
@@ -321,6 +327,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         other: 0,
         byChannel: [{ channel: "direct", class: "written", count: 2 }],
       },
+      reflections: 0,
+      rememberedLater: 0,
+      forEarlierChapters: [],
       items: [
         {
           localDay: "2026-04-02",
@@ -330,6 +339,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           locator: "chat:arrival-1",
           isNew: false,
           late: false,
+          rememberedLater: false,
         },
         {
           localDay: "2026-04-03",
@@ -339,8 +349,10 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           locator: "chat:arrival-2",
           isNew: true,
           late: false,
+          rememberedLater: false,
         },
       ],
+      questions: [...expectedThreeQuestions],
       coverageGaps: [
         {
           source: "chat",
@@ -445,6 +457,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         other: 0,
         byChannel: [{ channel: "direct", class: "written", count: 1 }],
       },
+      reflections: 0,
+      rememberedLater: 0,
+      forEarlierChapters: [],
       items: [
         {
           localDay: "2026-04-02",
@@ -454,8 +469,10 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           locator: "chat:hand-kept-1",
           isNew: false,
           late: false,
+          rememberedLater: false,
         },
       ],
+      questions: [...expectedThreeQuestions],
       coverageGaps: [
         {
           source: "chat",

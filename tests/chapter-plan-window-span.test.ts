@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   addDaysUtc,
+  expectedThreeQuestions,
   oracleBasis,
   oracleEmptyPlanFields,
   oracleItemFingerprint,
@@ -50,6 +51,7 @@ function planChatItem(localDay: string, id: string) {
     locator: `chat:${id}`,
     isNew: false,
     late: false,
+    rememberedLater: false,
   };
 }
 
@@ -141,6 +143,10 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         planChatItem("2026-02-10", "feb-1"),
         planChatItem("2026-03-18", "mar-1"),
       ],
+      reflections: 0,
+      rememberedLater: 0,
+      forEarlierChapters: [],
+      questions: [...expectedThreeQuestions],
       readThrough: 2,
       evidenceBasis,
       summaryStem: "1 Feb to 15 May 2026 so far · 2 texts · 1 gap",
@@ -233,6 +239,10 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         planChatItem("2026-04-24", "apr-24"),
         planChatItem("2026-05-10", "may-10"),
       ],
+      reflections: 0,
+      rememberedLater: 0,
+      forEarlierChapters: [],
+      questions: [...expectedThreeQuestions],
       readThrough: 2,
       evidenceBasis,
       summaryStem: "21 Apr to 31 May 2026 · 2 texts · 1 gap",
