@@ -344,3 +344,73 @@ export function parseSummaryLine(
     attribution: approval.attribution,
   };
 }
+
+const maxSummaryNamedKinds = 3;
+
+function formatFriendlyDateParts(isoDay: string): {
+  readonly year: string;
+  readonly dayAndMonth: string;
+} {
+  const year = isoDay.slice(0, 4);
+  const monthIndex = Number.parseInt(isoDay.slice(5, 7), 10) - 1;
+  const day = String(Number.parseInt(isoDay.slice(8, 10), 10));
+  const monthName = shortMonths[monthIndex] ?? "";
+  return { year, dayAndMonth: `${day} ${monthName}` };
+}
+
+function formatFriendlyDatesPart(
+  firstLocalDate: string,
+  lastLocalDate: string,
+  soFar: boolean,
+): string {
+  const first = formatFriendlyDateParts(firstLocalDate);
+  const last = formatFriendlyDateParts(lastLocalDate);
+  const range =
+    first.year === last.year
+      ? `${first.dayAndMonth} to ${last.dayAndMonth} ${first.year}`
+      : `${first.dayAndMonth} ${first.year} to ${last.dayAndMonth} ${last.year}`;
+  return soFar ? `${range}${draftDateSuffix}` : range;
+}
+
+function formatSummaryCountedPart(
+  counted: readonly CountedKindEntry[],
+): string {
+  if (counted.length === 0) return "no messages";
+  if (counted.length <= maxSummaryNamedKinds) {
+    return counted
+      .map((entry) => `${String(entry.count)} ${entry.name}`)
+      .join(", ");
+  }
+  const head = counted
+    .slice(0, maxSummaryNamedKinds)
+    .map((entry) => `${String(entry.count)} ${entry.name}`)
+    .join(", ");
+  const otherCount = counted
+    .slice(maxSummaryNamedKinds)
+    .reduce((total, entry) => total + entry.count, 0);
+  return `${head} and ${String(otherCount)} other`;
+}
+
+function formatSummaryGapsPart(gapCount: number): string {
+  if (gapCount === 0) return "no gaps";
+  if (gapCount === 1) return "1 gap";
+  return `${String(gapCount)} gaps`;
+}
+
+export function formatSummaryStem(input: {
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+  readonly soFar: boolean;
+  readonly counted: readonly CountedKindEntry[];
+  readonly gapCount: number;
+}): string {
+  return [
+    formatFriendlyDatesPart(
+      input.firstLocalDate,
+      input.lastLocalDate,
+      input.soFar,
+    ),
+    formatSummaryCountedPart(input.counted),
+    formatSummaryGapsPart(input.gapCount),
+  ].join(blockKeyMark);
+}

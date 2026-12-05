@@ -360,6 +360,18 @@ window. Equal evidence gives an equal basis; it says nothing about who drafted
 or approved.
 _Avoid_: draft run (no run is recorded), run ID, manifest
 
+**Summary stem**:
+The part of a chapter's summary line that the evidence fixes, from the friendly
+dates through the gaps part, spelled by the section module for the chapter
+plan. The drafter adds the approval part to complete the summary line.
+_Avoid_: summary prefix, summary header
+
+**Provenance stem**:
+The part of a chapter's provenance fields that the evidence fixes, from `window`
+through `evidence basis`, spelled by the section module for the chapter plan.
+The drafter adds `claim evidence`, any `recalled ideas` and `approved`.
+_Avoid_: provenance prefix, provenance header
+
 **Draft audit**:
 The check of a proposed relationship section against the relationship rules,
 the item store and the record's earlier chapters, before the owner

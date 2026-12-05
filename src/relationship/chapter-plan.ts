@@ -35,6 +35,10 @@ import {
   wikiStations,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
+import {
+  coverageGapsForPlan,
+  evidenceBasisForPlan,
+} from "./chapter-plan/evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
@@ -43,7 +47,10 @@ import {
   lastApprovedChapter,
   planChapterWindow,
 } from "./chapter-plan/rules.ts";
+import { formatProvenanceStem } from "./section/provenance/rules.ts";
+import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
+import { formatSummaryStem } from "./section/summary-line/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
 const recordOption = stringOption(
@@ -71,6 +78,11 @@ type ChapterPlanData = ChapterPlanWindow &
   ChapterPlanEvidenceMix & {
     readonly summaryNow: string | null;
     readonly cutoff: string;
+    readonly coverageGaps: readonly ProvenanceCoverageGap[];
+    readonly readThrough: number;
+    readonly evidenceBasis: string;
+    readonly summaryStem: string;
+    readonly provenanceStem: string;
   };
 
 type ChapterPlanAnswer =
@@ -107,7 +119,13 @@ function captureClock(
 }
 
 type StoreReadOutcome =
-  | { readonly ok: true; readonly items: ItemStoreContents["items"] }
+  | {
+      readonly ok: true;
+      readonly storeId: string;
+      readonly items: ItemStoreContents["items"];
+      readonly coverage: ItemStoreContents["coverage"];
+      readonly readThrough: number;
+    }
   | { readonly ok: false; readonly message: string };
 
 function readItemStoreForPlan(
@@ -125,7 +143,10 @@ function readItemStoreForPlan(
   }
   return {
     ok: true,
+    storeId: selected.selection.storeId,
     items: stored.kind === "ok" ? stored.value.items : [],
+    coverage: stored.kind === "ok" ? stored.value.coverage : [],
+    readThrough: stored.kind === "ok" ? stored.value.readThrough : 0,
   };
 }
 
@@ -218,13 +239,14 @@ async function runChapterPlan(
     { sealOf: sealOfBlock },
   );
   const latestApproved = lastApprovedChapter(parsed);
+  const today = localDayOf(clockOutcome.now, timeZone);
   const plan = planChapterWindow({
-    today: localDayOf(clockOutcome.now, timeZone),
+    today,
     timeZone,
     chapterLength: options.relationship.chapterLength ?? "quarterly",
     latestApprovedWindow: latestApproved?.window ?? null,
   });
-  const evidenceMix = selectChapterPlanEvidenceMix({
+  const selectedEvidence = selectChapterPlanEvidenceMix({
     items: storeOutcome.items,
     recordId,
     window: plan.window,
@@ -235,13 +257,55 @@ async function runChapterPlan(
     reflectionSource,
     latestApprovedReadThrough: latestApproved?.readThrough ?? null,
   });
+  const gaps = coverageGapsForPlan({
+    coverage: storeOutcome.coverage,
+    sources: options.sources,
+    reflectionSource,
+    recordId,
+    window: plan.window,
+    today,
+  });
+  const evidenceBasis = evidenceBasisForPlan({
+    storeId: storeOutcome.storeId,
+    recordId,
+    window: plan.window,
+    readThrough: storeOutcome.readThrough,
+    sources: options.sources,
+    reflectionSource,
+    writtenSources: options.relationship.writtenSources,
+    basisItems: selectedEvidence.basisItems,
+    instantGaps: gaps.instantGaps,
+  });
+  const summaryStem = formatSummaryStem({
+    firstLocalDate: plan.window.firstLocalDate,
+    lastLocalDate: plan.window.lastLocalDate,
+    soFar: !plan.due,
+    counted: selectedEvidence.evidenceMix.counted,
+    gapCount: gaps.localGaps.length,
+  });
+  const provenanceStem = formatProvenanceStem({
+    window: plan.window,
+    skippedSpan: plan.skippedSpan,
+    counted: selectedEvidence.evidenceMix.counted,
+    writtenEpisodes: selectedEvidence.evidenceMix.contactEpisodes.written,
+    otherEpisodes: selectedEvidence.evidenceMix.contactEpisodes.other,
+    reflections: selectedEvidence.reflectionCount,
+    coverageGaps: gaps.localGaps,
+    readThrough: storeOutcome.readThrough,
+    evidenceBasis,
+  });
   const data: ChapterPlanData = {
     ...plan,
-    ...evidenceMix,
+    ...selectedEvidence.evidenceMix,
     summaryNow: readSummaryNow(
       sectionOutcome.section.note.context.headerFields,
     ),
     cutoff: formatInstantInTimeZone(clockOutcome.now, timeZone),
+    coverageGaps: gaps.localGaps,
+    readThrough: storeOutcome.readThrough,
+    evidenceBasis,
+    summaryStem,
+    provenanceStem,
   };
   return {
     kind: "ok",

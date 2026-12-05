@@ -2,16 +2,33 @@ import { describe, expect, test } from "bun:test";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   emptyEvidenceMix,
+  oracleBasis,
+  oracleItemFingerprint,
   pushBatchInProcess,
   recordedChapter,
   runChapterPlanInProcess,
 } from "./support/chapter-plan.ts";
-import { newStateHome } from "./support/ingestion-wiki.ts";
+import { firstStoreId, newStateHome } from "./support/ingestion-wiki.ts";
 import {
   recordedRelationshipWiki,
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+
+function chatBasisRow(id: string, locator: string, occurred: string) {
+  return [
+    "chat",
+    id,
+    oracleItemFingerprint({
+      kind: "interaction",
+      record: "person_ada",
+      locator,
+      occurred,
+      channel: "direct",
+    }),
+    false,
+  ] as const;
+}
 
 describe("spec D check 2: future cutoff exclusion and draft chapter new-mark isolation", () => {
   test("a store item dated tomorrow is not selected while one at the cutoff is selected", async () => {
@@ -57,6 +74,24 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       ],
     });
 
+    const mayStartMs = String(Date.parse("2026-05-01T00:00:00+01:00"));
+    const may15StartMs = String(Date.parse("2026-05-15T00:00:00+01:00"));
+    const tomorrowBasis = oracleBasis([
+      "chapter-evidence/v1",
+      firstStoreId,
+      "person_ada",
+      "Europe/Lisbon",
+      "2026-05-01",
+      "2026-05-15",
+      "1",
+      [["chat", "mail", "reflection"], "reflection", ["chat", "mail"]],
+      [],
+      [
+        ["chat", mayStartMs, may15StartMs],
+        ["mail", mayStartMs, may15StartMs],
+      ],
+    ]);
+
     expect(await runChapterPlanInProcess(cli, afterApril.wiki)).toEqual({
       window: {
         firstLocalDate: "2026-05-01",
@@ -71,6 +106,22 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
       ...emptyEvidenceMix,
+      coverageGaps: [
+        {
+          source: "chat",
+          firstLocalDate: "2026-05-01",
+          lastLocalDate: "2026-05-14",
+        },
+        {
+          source: "mail",
+          firstLocalDate: "2026-05-01",
+          lastLocalDate: "2026-05-14",
+        },
+      ],
+      readThrough: 1,
+      evidenceBasis: tomorrowBasis,
+      summaryStem: "1 May to 15 May 2026 so far · no messages · 2 gaps",
+      provenanceStem: `window 2026-05-01 to 2026-05-15 Europe/Lisbon; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2026-05-01 to 2026-05-14, mail 2026-05-01 to 2026-05-14; read-through 1; evidence basis ${tomorrowBasis}`,
     });
 
     await pushBatchInProcess(cli, afterApril.wiki, {
@@ -92,6 +143,28 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         },
       ],
     });
+
+    const atCutoffBasis = oracleBasis([
+      "chapter-evidence/v1",
+      firstStoreId,
+      "person_ada",
+      "Europe/Lisbon",
+      "2026-05-01",
+      "2026-05-15",
+      "2",
+      [["chat", "mail", "reflection"], "reflection", ["chat", "mail"]],
+      [
+        chatBasisRow(
+          "at-cutoff-item",
+          "chat:at-cutoff-1",
+          "2026-05-15T12:00:00.000Z",
+        ),
+      ],
+      [
+        ["chat", mayStartMs, may15StartMs],
+        ["mail", mayStartMs, may15StartMs],
+      ],
+    ]);
 
     expect(await runChapterPlanInProcess(cli, afterApril.wiki)).toEqual({
       window: {
@@ -123,6 +196,22 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           late: false,
         },
       ],
+      coverageGaps: [
+        {
+          source: "chat",
+          firstLocalDate: "2026-05-01",
+          lastLocalDate: "2026-05-14",
+        },
+        {
+          source: "mail",
+          firstLocalDate: "2026-05-01",
+          lastLocalDate: "2026-05-14",
+        },
+      ],
+      readThrough: 2,
+      evidenceBasis: atCutoffBasis,
+      summaryStem: "1 May to 15 May 2026 so far · 1 text · 2 gaps",
+      provenanceStem: `window 2026-05-01 to 2026-05-15 Europe/Lisbon; counted 1 text; written episodes 1; other episodes 0; reflections 0; coverage gaps chat 2026-05-01 to 2026-05-14, mail 2026-05-01 to 2026-05-14; read-through 2; evidence basis ${atCutoffBasis}`,
     });
   });
 
@@ -188,6 +277,28 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       ],
     });
 
+    const aprStartMs = String(Date.parse("2026-04-01T00:00:00+01:00"));
+    const aprEndMs = String(Date.parse("2026-05-01T00:00:00+01:00"));
+    const withDraftBasis = oracleBasis([
+      "chapter-evidence/v1",
+      firstStoreId,
+      "person_ada",
+      "Europe/Lisbon",
+      "2026-04-01",
+      "2026-04-30",
+      "2",
+      [["chat", "mail", "reflection"], "reflection", ["chat", "mail"]],
+      [
+        chatBasisRow("arrival-1", "chat:arrival-1", "2026-04-02T10:00:00.000Z"),
+        chatBasisRow("arrival-2", "chat:arrival-2", "2026-04-03T10:00:00.000Z"),
+      ],
+      [
+        ["chat", aprStartMs, String(Date.parse("2026-04-01T00:00:00Z"))],
+        ["chat", String(Date.parse("2026-04-10T00:00:00Z")), aprEndMs],
+        ["mail", aprStartMs, aprEndMs],
+      ],
+    ]);
+
     expect(await runChapterPlanInProcess(cli, withDraft.wiki)).toEqual({
       window: {
         firstLocalDate: "2026-04-01",
@@ -227,6 +338,27 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           late: false,
         },
       ],
+      coverageGaps: [
+        {
+          source: "chat",
+          firstLocalDate: "2026-04-01",
+          lastLocalDate: "2026-04-01",
+        },
+        {
+          source: "chat",
+          firstLocalDate: "2026-04-10",
+          lastLocalDate: "2026-04-30",
+        },
+        {
+          source: "mail",
+          firstLocalDate: "2026-04-01",
+          lastLocalDate: "2026-04-30",
+        },
+      ],
+      readThrough: 2,
+      evidenceBasis: withDraftBasis,
+      summaryStem: "1 Apr to 30 Apr 2026 · 2 texts · 3 gaps",
+      provenanceStem: `window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 2 texts; written episodes 2; other episodes 0; reflections 0; coverage gaps chat 2026-04-01, chat 2026-04-10 to 2026-04-30, mail 2026-04-01 to 2026-04-30; read-through 2; evidence basis ${withDraftBasis}`,
     });
 
     const handKeptWiki = recordedRelationshipWiki({
@@ -267,6 +399,29 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       ],
     });
 
+    const handKeptBasis = oracleBasis([
+      "chapter-evidence/v1",
+      firstStoreId,
+      "person_ada",
+      "Europe/Lisbon",
+      "2026-04-01",
+      "2026-04-30",
+      "1",
+      [["chat", "mail", "reflection"], "reflection", ["chat", "mail"]],
+      [
+        chatBasisRow(
+          "hand-kept-1",
+          "chat:hand-kept-1",
+          "2026-04-02T10:00:00.000Z",
+        ),
+      ],
+      [
+        ["chat", aprStartMs, String(Date.parse("2026-04-01T00:00:00Z"))],
+        ["chat", String(Date.parse("2026-04-05T00:00:00Z")), aprEndMs],
+        ["mail", aprStartMs, aprEndMs],
+      ],
+    ]);
+
     expect(await runChapterPlanInProcess(handKeptCli, handKeptWiki)).toEqual({
       window: {
         firstLocalDate: "2026-04-01",
@@ -297,6 +452,27 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           late: false,
         },
       ],
+      coverageGaps: [
+        {
+          source: "chat",
+          firstLocalDate: "2026-04-01",
+          lastLocalDate: "2026-04-01",
+        },
+        {
+          source: "chat",
+          firstLocalDate: "2026-04-05",
+          lastLocalDate: "2026-04-30",
+        },
+        {
+          source: "mail",
+          firstLocalDate: "2026-04-01",
+          lastLocalDate: "2026-04-30",
+        },
+      ],
+      readThrough: 1,
+      evidenceBasis: handKeptBasis,
+      summaryStem: "1 Apr to 30 Apr 2026 · 1 text · 3 gaps",
+      provenanceStem: `window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 1 text; written episodes 1; other episodes 0; reflections 0; coverage gaps chat 2026-04-01, chat 2026-04-05 to 2026-04-30, mail 2026-04-01 to 2026-04-30; read-through 1; evidence basis ${handKeptBasis}`,
     });
   });
 });

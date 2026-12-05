@@ -39,7 +39,7 @@ function formatCalendarDate(year: number, month: number, day: number): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function addCalendarDays(isoDay: string, deltaDays: number): string {
+export function addLocalDays(isoDay: string, deltaDays: number): string {
   const { year, month, day } = parseCalendarDate(isoDay);
   const shifted = new Date(Date.UTC(year, month - 1, day + deltaDays));
   return formatCalendarDate(
@@ -104,7 +104,7 @@ function firstCalendarWindowAfter(
   previousLastLocalDate: string,
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
-  const dayAfter = addCalendarDays(previousLastLocalDate, 1);
+  const dayAfter = addLocalDays(previousLastLocalDate, 1);
   const containing = calendarWindowContaining(dayAfter, chapterLength);
   if (containing.firstLocalDate === dayAfter) {
     return containing;
@@ -118,7 +118,7 @@ function earliestWindowWithinLookback(
   today: string,
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
-  const earliestAllowedEnd = addCalendarDays(today, -lookbackDays);
+  const earliestAllowedEnd = addLocalDays(today, -lookbackDays);
   return calendarWindowContaining(earliestAllowedEnd, chapterLength);
 }
 
@@ -196,8 +196,8 @@ export function planChapterWindow(input: {
     if (daysBetween(candidate.lastLocalDate, today) > lookbackDays) {
       chapterWindow = earliestWindowWithinLookback(today, chapterLength);
       skippedSpan = {
-        firstLocalDate: addCalendarDays(latestApprovedWindow.lastLocalDate, 1),
-        lastLocalDate: addCalendarDays(chapterWindow.firstLocalDate, -1),
+        firstLocalDate: addLocalDays(latestApprovedWindow.lastLocalDate, 1),
+        lastLocalDate: addLocalDays(chapterWindow.firstLocalDate, -1),
       };
     } else {
       chapterWindow = candidate;
@@ -205,7 +205,7 @@ export function planChapterWindow(input: {
   }
 
   const due = chapterWindow.lastLocalDate < today;
-  const dueOn = addCalendarDays(chapterWindow.lastLocalDate, 1);
+  const dueOn = addLocalDays(chapterWindow.lastLocalDate, 1);
   const effectiveLastLocalDate = due
     ? chapterWindow.lastLocalDate
     : today < chapterWindow.firstLocalDate
