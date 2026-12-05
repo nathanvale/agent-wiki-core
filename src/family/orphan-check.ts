@@ -3,7 +3,7 @@ import type { RecordListEntry } from "../note-surface/rules.ts";
 import { readRecordMarks } from "../shared/item-store/read.ts";
 import type { StoredRecordMark } from "../shared/item-store/read.ts";
 import { waitingAndOrphanedRecordMarks } from "../shared/item-store/record-marks.ts";
-import { surfaceRefusalMessage } from "../shared/note-surface.ts";
+import { listSurfaceRecords } from "../shared/note-surface.ts";
 import type { Finding } from "./rules.ts";
 import { resolveFamilyItemStore } from "./surface-check.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
@@ -70,21 +70,18 @@ export async function orphanCheckFindings(
       return unhandled;
     }
   }
-  const surface = options.noteSurface({
+  const listed = await listSurfaceRecords(
+    options.noteSurface,
     wikiRoot,
-    families: options.ingestion.families,
-  });
-  const listed: RecordListEntry[] = [];
-  for await (const entry of surface.list()) {
-    if (entry.kind === "refused" && entry.recordId === null) {
-      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
-    }
-    listed.push(entry);
+    options.ingestion.families,
+  );
+  if (listed.kind === "refused") {
+    return listed;
   }
   return {
     kind: "ok",
     findings: orphanedItemFindings(
-      listed,
+      listed.entries,
       table,
       options.ingestion.families,
       marksOutcome.marks,

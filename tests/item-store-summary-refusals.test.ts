@@ -164,63 +164,57 @@ describe("spec F check 9: item-store summary refusals and span class properties"
   test(
     "property class: generated disjoint and merged spans with varied offsets preserve gap count, UTC labels, zero locator leaks and unchanged store bytes",
     async () => {
-      const cases = [
+      const offsets = ["Z", "+02:00", "-05:00", "+11:00"] as const;
+      const formatDayWithOffset = (
+        utcDay: number,
+        offset: (typeof offsets)[number],
+      ): { readonly text: string; readonly utcIso: string } => {
+        const utcMs = Date.UTC(2026, 10, utcDay, 0, 0, 0);
+        const utcIso = new Date(utcMs).toISOString().replace(/\.000Z$/, "Z");
+        if (offset === "Z") return { text: utcIso, utcIso };
+        const sign = offset.startsWith("-") ? -1 : 1;
+        const hours = Number.parseInt(offset.slice(1, 3), 10);
+        const shifted = new Date(utcMs + sign * hours * 3_600_000);
+        const text = `${shifted.toISOString().slice(0, 19)}${offset}`;
+        return { text, utcIso };
+      };
+
+      const spanSpecs = [
+        { id: "single", segments: [[1, 4]] },
         {
-          id: "disjoint-offsets",
-          label: "three disjoint spans with non-UTC offsets",
-          windows: [
-            {
-              from: "2026-11-01T02:00:00+02:00",
-              through: "2026-11-03T02:00:00+02:00",
-            },
-            {
-              from: "2026-11-06T00:00:00-05:00",
-              through: "2026-11-08T00:00:00-05:00",
-            },
-            {
-              from: "2026-11-12T00:00:00Z",
-              through: "2026-11-14T00:00:00Z",
-            },
-          ],
-          expectedCoveredTo: "2026-11-14T00:00:00Z",
-          expectedGaps: [
-            {
-              from: "2026-11-03T00:00:00Z",
-              through: "2026-11-06T05:00:00Z",
-            },
-            {
-              from: "2026-11-08T05:00:00Z",
-              through: "2026-11-12T00:00:00Z",
-            },
+          id: "two-disjoint",
+          segments: [
+            [1, 3],
+            [6, 9],
           ],
         },
         {
-          id: "merged-spans",
-          label: "adjacent and overlapping spans merge with zero gaps",
-          windows: [
-            {
-              from: "2026-11-01T00:00:00Z",
-              through: "2026-11-05T00:00:00Z",
-            },
-            {
-              from: "2026-11-05T00:00:00Z",
-              through: "2026-11-09T00:00:00Z",
-            },
-            {
-              from: "2026-11-07T00:00:00Z",
-              through: "2026-11-11T00:00:00Z",
-            },
+          id: "three-disjoint",
+          segments: [
+            [1, 3],
+            [6, 8],
+            [12, 14],
           ],
-          expectedCoveredTo: "2026-11-11T00:00:00Z",
-          expectedGaps: [],
+        },
+        {
+          id: "adjacent-and-overlap",
+          segments: [
+            [1, 5],
+            [5, 9],
+            [7, 11],
+          ],
         },
       ] as const;
 
-      for (const scenario of cases) {
+      for (const [specIndex, spec] of spanSpecs.entries()) {
         const stateHome = newStateHome();
         const wiki = ingestionWiki();
-        const locatorSentinel = `chat:gen-loc-${scenario.id}`;
-        for (const [index, window] of scenario.windows.entries()) {
+        const locatorSentinel = `chat:gen-loc-${spec.id}`;
+        const merged: { startDay: number; endDay: number }[] = [];
+        for (const [index, [startDay, endDay]] of spec.segments.entries()) {
+          const offset = offsets[(specIndex + index) % offsets.length] ?? "Z";
+          const from = formatDayWithOffset(startDay, offset);
+          const through = formatDayWithOffset(endDay, offset);
           const pushed = await runFixtureInProcess(
             stateHome,
             pushArguments(
@@ -230,20 +224,37 @@ describe("spec F check 9: item-store summary refusals and span class properties"
                   chatItem(`gen-${String(index)}`, {
                     record: "person_ada_example",
                     locator: `${locatorSentinel}-${String(index)}`,
-                    occurred: window.from,
+                    occurred: from.text,
                   }),
                 ],
-                { window, records: ["person_ada_example"] },
+                {
+                  window: { from: from.text, through: through.text },
+                  records: ["person_ada_example"],
+                },
               ),
             ),
           );
-          expect(pushed.kind, scenario.label).toBe("envelope");
+          expect(pushed.kind, spec.id).toBe("envelope");
           if (pushed.kind === "envelope") {
-            expect(pushed.envelope.result.causeCode, scenario.label).toBe(
+            expect(pushed.envelope.result.causeCode, spec.id).toBe(
               "SUCCESS_COMPLETED",
             );
           }
+          const last = merged.at(-1);
+          if (last !== undefined && startDay <= last.endDay) {
+            last.endDay = Math.max(last.endDay, endDay);
+          } else {
+            merged.push({ startDay, endDay });
+          }
         }
+        const expectedCoveredTo = formatDayWithOffset(
+          merged.at(-1)?.endDay ?? 1,
+          "Z",
+        ).utcIso;
+        const expectedGaps = merged.slice(1).map((span, index) => ({
+          from: formatDayWithOffset(merged[index]?.endDay ?? 1, "Z").utcIso,
+          through: formatDayWithOffset(span.startDay, "Z").utcIso,
+        }));
         const storePath = storePathIn(stateHome);
         const bytesBefore = readFileSync(storePath);
         const outcome = await runFixtureInProcess(stateHome, [
@@ -252,21 +263,21 @@ describe("spec F check 9: item-store summary refusals and span class properties"
           "--wiki",
           wiki,
         ]);
-        expect(outcome.kind, scenario.label).toBe("envelope");
+        expect(outcome.kind, spec.id).toBe("envelope");
         if (outcome.kind !== "envelope") continue;
-        expect(outcome.envelope.result.causeCode, scenario.label).toBe(
+        expect(outcome.envelope.result.causeCode, spec.id).toBe(
           "SUCCESS_UNCHANGED",
         );
         const summary = readSummaryData(outcome.envelope.result.data);
-        expect(summary.coverage, scenario.label).toEqual([
+        expect(summary.coverage, spec.id).toEqual([
           {
             source: "chat",
             record: "person_ada_example",
-            coveredTo: scenario.expectedCoveredTo,
-            coverageGaps: scenario.expectedGaps,
+            coveredTo: expectedCoveredTo,
+            coverageGaps: expectedGaps,
           },
         ]);
-        expect(JSON.stringify(outcome.envelope), scenario.label).not.toContain(
+        expect(JSON.stringify(outcome.envelope), spec.id).not.toContain(
           locatorSentinel,
         );
         const plainRun = runFixtureProcess(stateHome, [
@@ -275,12 +286,12 @@ describe("spec F check 9: item-store summary refusals and span class properties"
           "--wiki",
           wiki,
         ]);
-        expect(plainRun.exitCode, scenario.label).toBe(0);
+        expect(plainRun.exitCode, spec.id).toBe(0);
         assertEveryPlainInstantLabelledUtc(plainRun.stdout);
-        expect(plainRun.stdout, scenario.label).not.toContain(locatorSentinel);
-        expect(readFileSync(storePath), scenario.label).toEqual(bytesBefore);
+        expect(plainRun.stdout, spec.id).not.toContain(locatorSentinel);
+        expect(readFileSync(storePath), spec.id).toEqual(bytesBefore);
       }
     },
-    testTimeoutForCommands(3),
+    testTimeoutForCommands(4),
   );
 });

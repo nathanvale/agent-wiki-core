@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { batchContract } from "agent-wiki-core/ingestion";
 import { chatBatch, chatItem, ownWordsBatch } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -20,6 +19,8 @@ import {
 } from "./support/item-store-summary.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
+
+const expectedBatchContractOracle = { version: 1, addition: 1 } as const;
 
 describe("spec F check 9: item-store summary in process and as a real process", () => {
   test(
@@ -145,7 +146,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       expect(summary.storeId).toBe(firstStoreId);
       expect(summary.storeExists).toBe(true);
       expect(summary.formatVersion).toBe(3);
-      expect(summary.accepts).toEqual(batchContract);
+      expect(summary.accepts).toEqual(expectedBatchContractOracle);
       expect(summary.counts).toEqual({
         items: 4,
         itemRevisions: 5,
@@ -223,7 +224,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       expect(plainRun.stdout).toContain(`Store ID: ${firstStoreId}`);
       expect(plainRun.stdout).toContain("Format version: 3");
       expect(plainRun.stdout).toContain(
-        `Accepted contract: version ${String(batchContract.version)}, addition ${String(batchContract.addition)}`,
+        "Accepted contract: version 1, addition 1",
       );
       expect(plainRun.stdout).toContain(
         "Counts: 4 items, 5 item revisions, 3 push receipts",
@@ -278,7 +279,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         storeId: firstStoreId,
         storeExists: false,
         formatVersion: null,
-        accepts: batchContract,
+        accepts: expectedBatchContractOracle,
         counts: { items: 0, itemRevisions: 0, pushReceipts: 0 },
         readThrough: 0,
         latestPush: null,

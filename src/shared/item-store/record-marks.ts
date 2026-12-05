@@ -1,5 +1,6 @@
 import type { FamilyTable } from "../../family-table/rules.ts";
 import type { RecordListEntry } from "../../note-surface/rules.ts";
+import { textOrder } from "./fingerprints.ts";
 import type { StoredRecordMark } from "./read.ts";
 
 type RecordMarkCount = {
@@ -11,12 +12,6 @@ type RecordMarkClassification = {
   readonly waiting: readonly RecordMarkCount[];
   readonly orphaned: readonly RecordMarkCount[];
 };
-
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function coveredRecordIdsFrom(
   records: readonly RecordListEntry[],
@@ -60,10 +55,10 @@ export function waitingAndOrphanedRecordMarks(
   }
   return {
     waiting: waiting.toSorted((left, right) =>
-      compareCodeUnits(left.record, right.record),
+      textOrder(left.record, right.record),
     ),
     orphaned: orphaned.toSorted((left, right) =>
-      compareCodeUnits(left.record, right.record),
+      textOrder(left.record, right.record),
     ),
   };
 }

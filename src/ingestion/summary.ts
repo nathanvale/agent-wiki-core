@@ -1,12 +1,9 @@
-import type {
-  NoteSurfaceFactory,
-  RecordListEntry,
-} from "../note-surface/rules.ts";
+import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import { waitingAndOrphanedRecordMarks } from "../shared/item-store/record-marks.ts";
 import { readItemStoreSummary } from "../shared/item-store/summary.ts";
-import { surfaceRefusalMessage } from "../shared/note-surface.ts";
+import { listSurfaceRecords } from "../shared/note-surface.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
 import type { WikiReadAnswer } from "../shared/wiki-command.ts";
 import { batchContract } from "./batch/rules.ts";
@@ -23,25 +20,6 @@ type ItemStoreSummaryOptions = {
   readonly ingestion: IngestionOption;
   readonly noteSurface: NoteSurfaceFactory;
 };
-
-async function listSurfaceRecords(
-  noteSurface: NoteSurfaceFactory,
-  wikiRoot: string,
-  families: readonly string[],
-): Promise<
-  | { readonly kind: "ok"; readonly entries: readonly RecordListEntry[] }
-  | { readonly kind: "refused"; readonly message: string }
-> {
-  const surface = noteSurface({ wikiRoot, families });
-  const entries: RecordListEntry[] = [];
-  for await (const entry of surface.list()) {
-    if (entry.kind === "refused" && entry.recordId === null) {
-      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
-    }
-    entries.push(entry);
-  }
-  return { kind: "ok", entries };
-}
 
 async function runItemStoreSummary(
   cli: string,

@@ -92,6 +92,11 @@ function numberField(
 }
 
 function formatUtcPlainInstant(instant: string): string {
+  const parsed = Date.parse(instant);
+  if (Number.isFinite(parsed)) {
+    const iso = new Date(parsed).toISOString().replace(/\.000Z$/, "Z");
+    return `${iso.slice(0, -1)} UTC`;
+  }
   const stripped = instant.endsWith("Z") ? instant.slice(0, -1) : instant;
   return `${stripped} UTC`;
 }

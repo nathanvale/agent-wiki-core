@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { readingStore, storeFormatVersionOf } from "./database.ts";
 import type { StoreRefusalReason } from "./database.ts";
-import { formatInstantInOffset, instantMilliseconds } from "./fingerprints.ts";
+import {
+  formatInstantInOffset,
+  instantMilliseconds,
+  textOrder,
+} from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import {
   coverageClaimsIn,
@@ -50,12 +54,6 @@ type ItemStoreSummaryOutcome =
       readonly message: string;
     };
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function formatUtcIso(milliseconds: number): string {
   return formatInstantInOffset(milliseconds, "Z");
 }
@@ -63,6 +61,15 @@ function formatUtcIso(milliseconds: number): string {
 function querySingleCount(database: Database, sql: string): number {
   const row = database.query<{ count: number }, []>(sql).get();
   return row?.count ?? 0;
+}
+
+function queryReadThrough(database: Database): number {
+  const row = database
+    .query<{ read_through: number }, []>(
+      "SELECT COALESCE(MAX(arrival), 0) AS read_through FROM revisions",
+    )
+    .get();
+  return row?.read_through ?? 0;
 }
 
 function readLatestPush(database: Database): StoredSummaryLatestPush | null {
@@ -113,8 +120,8 @@ function readCoverageSummary(
   }
   const sortedPairs = [...pairs.values()].toSorted(
     (left, right) =>
-      compareCodeUnits(left.source, right.source) ||
-      compareCodeUnits(left.record, right.record),
+      textOrder(left.source, right.source) ||
+      textOrder(left.record, right.record),
   );
   const entries: StoredSummaryCoverage[] = [];
   for (const pair of sortedPairs) {
@@ -157,10 +164,7 @@ export function readItemStoreSummary(
         database,
         "SELECT COUNT(*) AS count FROM receipts",
       );
-      const readThrough = querySingleCount(
-        database,
-        "SELECT COALESCE(MAX(arrival), 0) AS count FROM revisions",
-      );
+      const readThrough = queryReadThrough(database);
       return {
         kind: "summary",
         summary: {
