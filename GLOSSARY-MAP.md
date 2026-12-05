@@ -62,16 +62,11 @@ These pairs are easy to cross:
 - The **Relationship** heading (`## Relationship`) is the command-written section of a record. A **Relationship type** (in `relationship_types`) is how the person relates to the owner.
 - A **Lens** is an archetype's book source (book, author and optional grounding line). A **Relational angle** is a way of reading a chapter's evidence from the wiki skill's relationships page.
 
-A consumer wiki that takes a word from here points its own glossary map at
-this repository and stops defining the word itself.
+A consumer wiki pointing here stops defining these words itself.
 
 ## Names in code
 
-A file, folder, exported symbol, command route, cause code or test title that
-stands for a glossary term uses that term's words, in the term's order. A
-word on a term's `_Avoid_` line is never used to name that term, within the
-limits its note in parentheses gives; the same word stays free for another
-term that owns it, as `template` does in `FamilyTemplate`.
+Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`).
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
@@ -135,6 +130,7 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Label word, Tone word | `examples/relationship/label-words.json`, `examples/relationship/tone-words.json` |  |
 | Relationship type |  | person family field `relationship_types` |
 | Chapter plan | `src/relationship/chapter-plan/` | route `chapter plan`; outputs `coverageGaps`, `readThrough`, `evidenceBasis`, `summaryStem`, `provenanceStem` |
+| Draft audit | `src/relationship/draft-audit/` | `--draft` on `chapter plan`; `draft` (`status`, `findings`) |
 | Provenance line |  | draft line `provenance: <fields>`; kinds `provenance-missing`, `provenance-malformed`, `provenance-differs` |
 | Provenance fields |  | fields `counted`, `claim evidence`; output `provenanceStem` |
 | Note surface, Surface profile | `src/note-surface/rules.ts`, `src/note-section/section.ts`, `src/note-section/access.ts` | types `NoteSurface`, `NoteSurfaceFactory`, `SurfaceProfile`, `SurfaceRevision`, `NativeBlockHandle`, `PreparedPublication`, `PreparedFacts`, `PreparedSectionPublication`, `SurfaceMount`, `NoteContext`, `ObservedAppearance`, `ObservedBlock`, `SurfaceFinding`, `NoteLocation`, `NoteRead`, `SurfaceFault`, `ReadOptions`, `RecordListEntry`, `ReadOutcome`, `BlockAppearance`, `HeaderValue`, `HeaderFieldWrite`, `BlockReplacement`, `SectionEditEntry`, `PrepareInput` (with `missingSection`), `PrepareOutcome`, `PreflightOutcome`, `PublishRun`, `PublishOutcome`, `PublishSectionOutcome`, `RecordId`, `SectionHeading`, `BlockKey`, `PlainBlock`, `PrivacyLevel`, `EverydayPrivacyLevel`, `SectionAccess`, `SectionPublishRunInput`, `SectionRead`, `SectionReadOutcome`, `SectionWrite`; issuers `surfaceRevision`, `nativeBlockHandle`, `preparedPublication`; `sectionAccessFor` on `./commands`; `obsidianNoteSurface`, `readSection`, `publishSection`, `intentKeyFor` on `./notes`; check name `surface` |
@@ -150,6 +146,4 @@ term that owns it, as `template` does in `FamilyTemplate`.
 | Seal | `src/shared/section-seals.ts` | `sealForSealedText`, `sealOfBlock`, field `sealedText` on `ObservedBlock`, `targetSealedTexts` on `PreparedFacts`; check name `seal`; kinds `seal-broken`, `seal-missing` (and `seal-malformed` for a log row's cell) |
 | Agent guard | `src/agent-guard/`, `examples/agent-guard/` | export entry `./agent-guard`, `editDecision`, `agentGuardRefusalMessage`, `agentGuardUnreadableRequestMessage`, `agentGuardMissingWikiRootMessage`, `agentHarnessMarkers`, `wikiCommandMarker` |
 
-A row whose folder does not exist yet fixes the name for the work that
-creates it. When a change needs a name for something no term covers, add the
-term to [GLOSSARY.md](GLOSSARY.md) in the same pull request, then name the code after it.
+Rows without folders fix future names. Add new terms to [GLOSSARY.md](GLOSSARY.md) in the same pull request.

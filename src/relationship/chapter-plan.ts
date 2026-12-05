@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { command } from "agent-cli-kernel";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
@@ -9,6 +9,7 @@ import type {
   SectionHeading,
   SectionReadOutcome,
 } from "../note-surface/rules.ts";
+import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import { readItemStore } from "../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../shared/item-store/read.ts";
@@ -21,7 +22,7 @@ import {
   filedRecords,
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
-import { sealOfBlock } from "../shared/section-seals.ts";
+import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
@@ -47,16 +48,26 @@ import {
   lastApprovedChapter,
   planChapterWindow,
 } from "./chapter-plan/rules.ts";
+import { auditChapterDraft } from "./draft-audit/rules.ts";
+import type { DraftAuditAnswer } from "./draft-audit/rules.ts";
 import { formatProvenanceStem } from "./section/provenance/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
 import { formatSummaryStem } from "./section/summary-line/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
+const draftLimitBytes = 4 * 1024 * 1024;
+
 const recordOption = stringOption(
   "--record",
   "Record ID of one filed record in an enabled family.",
   true,
+);
+
+const draftOption = stringOption(
+  "--draft",
+  "Path to a draft relationship section file in plain form to audit against the plan.",
+  false,
 );
 
 type ChapterPlanCommandOptions = {
@@ -83,6 +94,7 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly evidenceBasis: string;
     readonly summaryStem: string;
     readonly provenanceStem: string;
+    readonly draft?: DraftAuditAnswer;
   };
 
 type ChapterPlanAnswer =
@@ -175,10 +187,39 @@ function planMessageFor(recordId: string, plan: ChapterPlanWindow): string {
   return `Chapter plan for ${recordId}: ${plan.chapterKey} (${span}, ${status}).`;
 }
 
+function readDraftFile(
+  rawDraftPath: string,
+):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly message: string } {
+  const trimmed = rawDraftPath.trim();
+  const repair = `Repair: pass --draft one regular UTF-8 markdown file of at most ${String(draftLimitBytes)} bytes.`;
+  if (trimmed === "") {
+    return {
+      ok: false,
+      message: `Draft path cannot be blank. ${repair}`,
+    };
+  }
+  const absolute = resolve(trimmed);
+  const read = readBoundedUtf8File(
+    dirname(absolute),
+    basename(absolute),
+    draftLimitBytes,
+  );
+  if (!read.ok) {
+    return {
+      ok: false,
+      message: `The draft file cannot be read (${read.reason}). ${repair}`,
+    };
+  }
+  return { ok: true, text: read.text };
+}
+
 async function runChapterPlan(
   cli: string,
   wikiRoot: string,
   rawRecordId: string,
+  rawDraftPath: string | undefined,
   options: ChapterPlanCommandOptions,
 ): Promise<ChapterPlanAnswer> {
   const recordId = rawRecordId.trim();
@@ -188,6 +229,14 @@ async function runChapterPlan(
       message:
         "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
     };
+  }
+  let draftText: string | undefined;
+  if (rawDraftPath !== undefined) {
+    const draftRead = readDraftFile(rawDraftPath);
+    if (!draftRead.ok) {
+      return { kind: "refused", message: draftRead.message };
+    }
+    draftText = draftRead.text;
   }
   const timeZone = options.relationship.timeZone;
   if (timeZone === undefined) {
@@ -294,6 +343,21 @@ async function runChapterPlan(
     readThrough: storeOutcome.readThrough,
     evidenceBasis,
   });
+  const draft =
+    draftText === undefined
+      ? undefined
+      : auditChapterDraft({
+          draftText,
+          section: sectionOutcome.section,
+          plan,
+          summaryStem,
+          provenanceStem,
+          today,
+          relationship: options.relationship,
+          declaredSources: new Set(Object.keys(options.sources)),
+          sealOf: sealOfBlock,
+          sealForText: sealForSealedText,
+        });
   const data: ChapterPlanData = {
     ...plan,
     ...selectedEvidence.evidenceMix,
@@ -306,6 +370,7 @@ async function runChapterPlan(
     evidenceBasis,
     summaryStem,
     provenanceStem,
+    ...(draft === undefined ? {} : { draft }),
   };
   return {
     kind: "ok",
@@ -324,7 +389,7 @@ export function chapterPlanFor<const Cli extends string>(
     route: ["chapter", "plan"],
     summary:
       "Plan the next chapter window for one record without changing the wiki or item store.",
-    input: { ...noInput, options: [wikiOption, recordOption] },
+    input: { ...noInput, options: [wikiOption, recordOption, draftOption] },
     capabilities: {},
     stations: wikiStations(identity),
     plain: chapterPlanPlainLines,
@@ -336,7 +401,13 @@ export function chapterPlanFor<const Cli extends string>(
       const outcome = await withWikiRoot(
         parsed["--wiki"],
         async (wikiRoot) =>
-          runChapterPlan(cli, wikiRoot, parsed["--record"], options),
+          runChapterPlan(
+            cli,
+            wikiRoot,
+            parsed["--record"],
+            parsed["--draft"],
+            options,
+          ),
         profile,
       );
       if (!outcome.ok) {

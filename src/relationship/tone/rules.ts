@@ -5,6 +5,7 @@ import type { ParsedChapterBlock } from "../section/rules.ts";
 type ToneFinding = {
   readonly kind: string;
   readonly detail: string;
+  readonly claimPosition: number;
 };
 
 function isBackedOnlyByWrittenSources(
@@ -43,6 +44,7 @@ export function toneFindingsForChapter(
     findings.push({
       kind: "tone-unmarked",
       detail: `Chapter "${block.heading}" claim ${String(position)} uses a tone word backed only by written sources without saying "unclear".`,
+      claimPosition: position,
     });
   }
   return findings;

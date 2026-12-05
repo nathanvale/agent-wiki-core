@@ -5,17 +5,18 @@ import { patternFindingsForSection } from "./pattern/rules.ts";
 import { readModelFindingsForSection } from "./read-model/rules.ts";
 import { relationshipSectionWords } from "./section/body/rules.ts";
 import type { BlockBodyItem } from "./section/body/rules.ts";
-import {
-  parseRelationshipSection,
-  relationshipSectionLimits,
-} from "./section/rules.ts";
+import { parseRelationshipSection } from "./section/rules.ts";
 import type {
-  ParsedBriefBlock,
   ParsedChapterBlock,
   ParsedRelationshipBlock,
-  ParsedRelationshipSection,
 } from "./section/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
+import {
+  blockOrderFindings,
+  blockShapeFindings,
+  emptyHeadingFindings,
+} from "./shape/rules.ts";
+import type { ShapeFinding } from "./shape/rules.ts";
 import { summaryMatchFindingsForChapter } from "./summary-match/rules.ts";
 import { toneFindingsForChapter } from "./tone/rules.ts";
 
@@ -35,9 +36,25 @@ type RelationshipRuleOptions = {
   readonly declaredSources?: ReadonlySet<string>;
 };
 
+export type RelationshipAuditFindingLocation = {
+  readonly blockHeading?: string;
+  readonly claimPosition?: number;
+  readonly itemIndex?: number;
+  readonly line?: number;
+  readonly isSummaryLine?: true;
+  readonly isProvenance?: true;
+};
+
+type RelationshipAuditFinding = {
+  readonly kind: string;
+  readonly detail: string;
+  readonly location: RelationshipAuditFindingLocation;
+};
+
 type Reported = {
   readonly kind: string;
   readonly detail: string;
+  readonly location?: RelationshipAuditFindingLocation;
 };
 
 const doubleQuotedPattern = /"([^"]*)"/g;
@@ -73,11 +90,14 @@ function hasFourWordQuotedRun(text: string): boolean {
 
 function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
   const findings: Reported[] = [];
-  for (const item of items) {
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (item === undefined) continue;
     if (item.kind === "blockquote") {
       findings.push({
         kind: "quote-blockquote",
         detail: "A blockquote copies another person's words into the section.",
+        location: { itemIndex: index },
       });
       continue;
     }
@@ -96,6 +116,7 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
         kind: "quote-run",
         detail:
           "A double-quoted run of four or more words copies words into the section.",
+        location: { itemIndex: index },
       });
     }
   }
@@ -112,322 +133,199 @@ function skipsWordLists(
   );
 }
 
-function itemShapeFindings(item: BlockBodyItem): Reported[] {
-  switch (item.kind) {
-    case "blockquote":
-    case "draft-line":
-      return [];
-    case "fenced-block":
-      return [
-        {
-          kind: "shape-fenced-block",
-          detail:
-            "A fenced code block is not allowed inside the relationship section.",
-        },
-      ];
-    case "unknown-heading":
-      return [
-        {
-          kind: "shape-unknown-heading",
-          detail: `Heading "${item.heading}" is not a known relationship block.`,
-        },
-      ];
-    case "provenance":
-      return [
-        {
-          kind: "shape-provenance-line",
-          detail:
-            "A provenance: line belongs only in a draft file, never in a note.",
-        },
-      ];
-    case "prose":
-      return [
-        {
-          kind: "shape-prose-line",
-          detail:
-            "Every line in a relationship block must be a single-line bullet.",
-        },
-      ];
-    case "wrapped-claim":
-      return [
-        {
-          kind: "shape-wrapped-claim",
-          detail:
-            "A claim or brief line must stay on one physical line and never wrap.",
-        },
-      ];
-    case "draft-line-invalid":
-      return [{ kind: "shape-draft-line", detail: item.detail }];
-    case "brief-line": {
-      const findings: Reported[] = [];
-      if (!item.cueValid) {
-        findings.push({
-          kind: "shape-brief-cue",
-          detail:
-            'A brief line must open with a bold cue of the form "- **<Cue>:** <text>".',
-        });
-      }
-      if (item.hasVisibleEvidence) {
-        findings.push({
-          kind: "shape-claim-evidence",
-          detail:
-            "A brief line must show no footnote or trailing bracketed evidence list.",
-        });
-      }
-      return findings;
-    }
-    case "chapter-claim": {
-      const findings: Reported[] = [];
-      if (item.mark === null) {
-        findings.push({
-          kind: "shape-memo-mark",
-          detail:
-            'Every chapter claim must open with "Observed:", "Inferred:", "Owner\'s word:" or "Pattern:".',
-        });
-      }
-      if (item.hasVisibleEvidence) {
-        findings.push({
-          kind: "shape-claim-evidence",
-          detail:
-            "A claim line must show no footnote or trailing bracketed evidence list.",
-        });
-      }
-      return findings;
-    }
-    default: {
-      const unhandled: never = item;
-      return unhandled;
-    }
-  }
+function blockHeadingOf(block: ParsedRelationshipBlock): string | undefined {
+  return block.kind === "loose" ? undefined : block.heading;
 }
 
-function chapterShapeFindings(block: ParsedChapterBlock): Reported[] {
-  const findings: Reported[] = [];
-  if (block.title.kind === "malformed") {
-    findings.push({
-      kind: "shape-chapter-title",
-      detail: `Chapter heading "${block.heading}" is malformed: ${block.title.reason}.`,
-    });
-  }
-  if (!block.summaryLinePresent) {
-    findings.push({
-      kind: "shape-summary-line",
-      detail: `Chapter "${block.heading}" is missing its summary line.`,
-    });
-  } else if (block.summaryLine !== null && !block.summaryLine.ok) {
-    findings.push({
-      kind: "shape-summary-line",
-      detail: `Chapter "${block.heading}" has a malformed summary line: ${block.summaryLine.reason}.`,
-    });
-  }
-  if (block.hasSpacingFault) {
-    findings.push({
-      kind: "shape-blank-line",
-      detail: `Chapter "${block.heading}" must leave exactly one blank line between its summary part and its claims.`,
-    });
-  }
-  return [
-    ...findings,
-    ...(block.provenance?.faults ?? []),
-    ...block.items.flatMap((item) => itemShapeFindings(item)),
-  ];
+function looseLineFor(
+  block: ParsedRelationshipBlock,
+  itemIndex: number | undefined,
+): number | undefined {
+  if (block.kind !== "loose") return undefined;
+  return itemIndex === undefined
+    ? block.line
+    : (block.items[itemIndex]?.line ?? block.line);
 }
 
-function briefShapeFindings(block: ParsedBriefBlock): Reported[] {
-  const findings = [
-    ...(block.provenance?.faults ?? []),
-    ...block.items.flatMap((item) => itemShapeFindings(item)),
-  ];
-  if (block.contentLineCount > relationshipSectionLimits.briefLines) {
-    findings.push({
-      kind: "shape-brief-cap",
-      detail: `"${relationshipSectionWords.briefHeading}" holds ${String(block.contentLineCount)} lines; the limit is ${String(relationshipSectionLimits.briefLines)}.`,
-    });
-  }
-  return findings;
-}
-
-function descendingKeyFindings(
-  keys: readonly string[],
-  detail: string,
+function locateOnBlock(
+  block: ParsedRelationshipBlock,
+  findings: readonly Reported[],
 ): Reported[] {
-  const findings: Reported[] = [];
-  for (let index = 1; index < keys.length; index += 1) {
-    const current = keys[index];
-    const previous = keys[index - 1];
-    if (
-      current !== undefined &&
-      previous !== undefined &&
-      current >= previous
-    ) {
-      findings.push({ kind: "shape-chapter-order", detail });
-    }
-  }
-  return findings;
+  const blockHeading = blockHeadingOf(block);
+  return findings.map((finding) => {
+    const looseLine = looseLineFor(block, finding.location?.itemIndex);
+    return {
+      ...finding,
+      location: {
+        ...(blockHeading === undefined ? {} : { blockHeading }),
+        ...(looseLine === undefined ? {} : { line: looseLine }),
+        ...finding.location,
+      },
+    };
+  });
 }
 
-function draftKeyOrderFindings(
-  draftKeys: readonly string[],
-  approvedKeys: readonly string[],
+function locateShapeFindings(
+  block: ParsedRelationshipBlock,
+  findings: readonly ShapeFinding[],
 ): Reported[] {
-  const latestApproved = approvedKeys.reduce<string | null>(
-    (best, key) => (best === null || key > best ? key : best),
-    null,
-  );
-  if (latestApproved === null) return [];
-  return draftKeys
-    .filter((draftKey) => draftKey <= latestApproved)
-    .map((draftKey) => ({
-      kind: "shape-chapter-order",
-      detail: `Draft chapter "${draftKey}" must have a key later than approved chapter "${latestApproved}".`,
-    }));
+  const blockHeading = blockHeadingOf(block);
+  return findings.map((finding) => {
+    const looseLine = looseLineFor(block, finding.itemIndex);
+    return {
+      kind: finding.kind,
+      detail: finding.detail,
+      location: {
+        ...(blockHeading === undefined ? {} : { blockHeading }),
+        ...(looseLine === undefined ? {} : { line: looseLine }),
+        ...(finding.isProvenance === undefined ? {} : { isProvenance: true }),
+        ...(finding.isSummaryLine === undefined ? {} : { isSummaryLine: true }),
+        ...(finding.itemIndex === undefined
+          ? {}
+          : { itemIndex: finding.itemIndex }),
+      },
+    };
+  });
 }
 
-function blockRankOf(block: ParsedBriefBlock | ParsedChapterBlock): number {
-  if (block.kind === "brief") return 0;
-  return block.isDraft ? 1 : 2;
-}
-
-function knownBlockOrderFindings(
-  blocks: readonly (ParsedBriefBlock | ParsedChapterBlock)[],
-): Reported[] {
-  const findings: Reported[] = [];
-  let maxRank = -1;
-  let seenBrief = false;
-  const draftKeys: string[] = [];
-  const approvedKeys: string[] = [];
-
-  for (const block of blocks) {
-    const rank = blockRankOf(block);
-    if (rank < maxRank || (block.kind === "brief" && seenBrief)) {
-      findings.push({
-        kind: "shape-block-order",
-        detail:
-          'Relationship blocks must appear in order: "The story so far", draft chapters, then approved chapters.',
-      });
-    }
-    seenBrief = seenBrief || block.kind === "brief";
-    if (block.kind === "chapter" && block.title.key !== null) {
-      (block.isDraft ? draftKeys : approvedKeys).push(block.title.key);
-    }
-    maxRank = Math.max(maxRank, rank);
-  }
-
-  return [
-    ...findings,
-    ...descendingKeyFindings(
-      draftKeys,
-      "Draft chapters must appear in strictly descending key order.",
-    ),
-    ...descendingKeyFindings(
-      approvedKeys,
-      "Approved chapters must appear in strictly descending key order.",
-    ),
-    ...draftKeyOrderFindings(draftKeys, approvedKeys),
-  ];
-}
-
-function blockOrderFindings(parsed: ParsedRelationshipSection): Reported[] {
-  const unknownFindings: Reported[] = parsed.blocks
-    .filter((block) => block.kind === "unknown")
-    .map((block) => ({
-      kind: "shape-unknown-heading",
-      detail: `Third-level heading "${block.heading}" is not a known relationship block.`,
-    }));
-  const knownBlocks = parsed.blocks.flatMap((block) =>
-    block.kind === "brief" || block.kind === "chapter" ? [block] : [],
-  );
-  return [...unknownFindings, ...knownBlockOrderFindings(knownBlocks)];
-}
-
-function emptyHeadingFindings(
+function evaluateRelationshipSection(
   section: SectionRead,
-  emptyHeadings: readonly string[],
-): Reported[] {
-  const nonEmptyLower = new Set(
-    section.note.context.headings
-      .filter((heading) => heading.hasContent)
-      .map((heading) => heading.name.toLowerCase()),
+  settings: RelationshipSettings,
+  compiled: {
+    readonly labelPattern: RegExp | null;
+    readonly tonePattern: RegExp | null;
+    readonly unclearPattern: RegExp | null;
+    readonly writtenSources: ReadonlySet<string>;
+    readonly parseOptions: {
+      readonly sealOf?: (block: ObservedBlock) => string | null;
+    };
+  },
+  options: RelationshipRuleOptions,
+): readonly RelationshipAuditFinding[] {
+  const parsed = parseRelationshipSection(
+    section,
+    settings.sectionHeading,
+    compiled.parseOptions,
   );
-  return emptyHeadings
-    .filter((heading) => nonEmptyLower.has(heading.toLowerCase()))
-    .map((heading) => ({
-      kind: "shape-heading-not-empty",
-      detail: `"## ${heading}" must stay empty on a note that carries the relationship section.`,
-    }));
+  if (!parsed.carriesSection) return [];
+  const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
+  const reported: Reported[] = [
+    ...parsed.blocks.flatMap((block) =>
+      locateOnBlock(block, quoteFindingsForItems(block.items)),
+    ),
+    ...readModelFindingsForSection(parsed),
+    ...chapters.flatMap((block) =>
+      evidenceFindingsForChapter(
+        block,
+        skipsWordLists(block, options.auditedChapterKey)
+          ? undefined
+          : options.declaredSources,
+      ).map((finding) => ({
+        kind: finding.kind,
+        detail: finding.detail,
+        location: {
+          blockHeading: block.heading,
+          ...(finding.claimPosition === undefined
+            ? {}
+            : { claimPosition: finding.claimPosition }),
+          ...(finding.isProvenance === undefined
+            ? {}
+            : { isProvenance: true as const }),
+        },
+      })),
+    ),
+    ...chapters.flatMap((block) =>
+      summaryMatchFindingsForChapter(block).map((finding) => ({
+        ...finding,
+        location: {
+          blockHeading: block.heading,
+          isSummaryLine: true as const,
+        },
+      })),
+    ),
+    ...parsed.blocks.flatMap((block) =>
+      block.kind === "chapter" &&
+      skipsWordLists(block, options.auditedChapterKey)
+        ? []
+        : labelFindingsForBlock(block, compiled.labelPattern).map((finding) => {
+            const looseLine = looseLineFor(block, finding.itemIndex);
+            return {
+              kind: finding.kind,
+              detail: finding.detail,
+              location: {
+                ...(blockHeadingOf(block) === undefined
+                  ? {}
+                  : { blockHeading: blockHeadingOf(block) }),
+                ...(looseLine === undefined ? {} : { line: looseLine }),
+                itemIndex: finding.itemIndex,
+              },
+            };
+          }),
+    ),
+    ...chapters.flatMap((block) =>
+      compiled.unclearPattern !== null &&
+      !skipsWordLists(block, options.auditedChapterKey)
+        ? toneFindingsForChapter(
+            block,
+            compiled.tonePattern,
+            compiled.unclearPattern,
+            compiled.writtenSources,
+          ).map((finding) => ({
+            kind: finding.kind,
+            detail: finding.detail,
+            location: {
+              blockHeading: block.heading,
+              claimPosition: finding.claimPosition,
+            },
+          }))
+        : [],
+    ),
+    ...patternFindingsForSection(parsed, section),
+    ...blockOrderFindings(parsed),
+    ...parsed.blocks.flatMap((block) =>
+      locateShapeFindings(block, blockShapeFindings(block)),
+    ),
+    ...emptyHeadingFindings(section, settings.emptyHeadings),
+  ];
+  return reported.map((finding) => ({
+    kind: finding.kind,
+    detail: finding.detail,
+    location: finding.location ?? {},
+  }));
 }
 
-function blockShapeFindings(block: ParsedRelationshipBlock): Reported[] {
-  switch (block.kind) {
-    case "brief":
-      return briefShapeFindings(block);
-    case "chapter":
-      return chapterShapeFindings(block);
-    case "unknown":
-    case "loose":
-      return block.items.flatMap((item) => itemShapeFindings(item));
-    default: {
-      const unhandled: never = block;
-      return unhandled;
-    }
-  }
+function compileRelationshipRuleSet(
+  settings: RelationshipSettings,
+  options: RelationshipRuleOptions,
+) {
+  return {
+    labelPattern: wordsPattern(settings.labelWords),
+    tonePattern: wordsPattern(settings.toneWords),
+    unclearPattern: wordsPattern([relationshipSectionWords.toneUnclear]),
+    writtenSources: new Set(settings.writtenSources),
+    parseOptions:
+      options.sealOf === undefined ? {} : { sealOf: options.sealOf },
+  };
+}
+
+export function relationshipAuditRulesFor(
+  settings: RelationshipSettings,
+  options: RelationshipRuleOptions = {},
+): (section: SectionRead) => readonly RelationshipAuditFinding[] {
+  const compiled = compileRelationshipRuleSet(settings, options);
+  return (section) =>
+    evaluateRelationshipSection(section, settings, compiled, options);
 }
 
 export function relationshipRulesFor(
   settings: RelationshipSettings,
   options: RelationshipRuleOptions = {},
 ): RelationshipRules {
-  const labelPattern = wordsPattern(settings.labelWords);
-  const tonePattern = wordsPattern(settings.toneWords);
-  const unclearPattern = wordsPattern([relationshipSectionWords.toneUnclear]);
-  const writtenSources = new Set(settings.writtenSources);
-  const parseOptions =
-    options.sealOf === undefined ? {} : { sealOf: options.sealOf };
-  return (section): readonly RelationshipFinding[] => {
-    const parsed = parseRelationshipSection(
-      section,
-      settings.sectionHeading,
-      parseOptions,
-    );
-    if (!parsed.carriesSection) return [];
-    const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
-    const reported: Reported[] = [
-      ...parsed.blocks.flatMap((block) => quoteFindingsForItems(block.items)),
-      ...readModelFindingsForSection(parsed),
-      ...chapters.flatMap((block) =>
-        evidenceFindingsForChapter(
-          block,
-          skipsWordLists(block, options.auditedChapterKey)
-            ? undefined
-            : options.declaredSources,
-        ),
-      ),
-      ...chapters.flatMap(summaryMatchFindingsForChapter),
-      ...parsed.blocks.flatMap((block) =>
-        block.kind === "chapter" &&
-        skipsWordLists(block, options.auditedChapterKey)
-          ? []
-          : labelFindingsForBlock(block, labelPattern),
-      ),
-      ...chapters.flatMap((block) =>
-        unclearPattern !== null &&
-        !skipsWordLists(block, options.auditedChapterKey)
-          ? toneFindingsForChapter(
-              block,
-              tonePattern,
-              unclearPattern,
-              writtenSources,
-            )
-          : [],
-      ),
-      ...patternFindingsForSection(parsed, section),
-      ...blockOrderFindings(parsed),
-      ...parsed.blocks.flatMap(blockShapeFindings),
-      ...emptyHeadingFindings(section, settings.emptyHeadings),
-    ];
-    return reported.map((finding) => ({
+  const auditRules = relationshipAuditRulesFor(settings, options);
+  return (section): readonly RelationshipFinding[] =>
+    auditRules(section).map((finding) => ({
       path: section.note.location.label,
-      ...finding,
+      kind: finding.kind,
+      detail: finding.detail,
     }));
-  };
 }

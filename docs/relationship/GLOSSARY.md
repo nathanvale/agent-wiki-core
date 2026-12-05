@@ -375,8 +375,20 @@ _Avoid_: provenance prefix, provenance header
 **Draft audit**:
 The check of a proposed relationship section against the relationship rules,
 the item store and the record's earlier chapters, before the owner
-reads it.
+reads it. A clean audit reports `awaiting-approval`; otherwise it reports
+`findings` with `draft-audit` kinds (`draft-without-section`,
+`earlier-chapter-changed`, `earlier-chapter-missing`,
+`earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-key`,
+`summary-differs`, `provenance-missing`, `provenance-malformed`,
+`provenance-differs`, `approval-date`) and `relationship` findings, each
+naming a line of the draft file.
 _Avoid_: validation, review, dry run
+
+**Awaiting approval**:
+The status a clean draft audit reports when a proposed relationship section has
+zero findings. It means the draft matches the chapter plan and earlier chapters,
+not that the owner has approved it.
+_Avoid_: passed, ready-to-merge
 
 **Summary mismatch**:
 A finding that a chapter's summary line and its provenance fields

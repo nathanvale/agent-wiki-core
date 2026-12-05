@@ -1,8 +1,8 @@
 {
   "public-surface.json": {
     "lifetime": "temporary",
-    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command in fixtureDiscovery",
-    "tokens": 22636,
-    "approved": "ticket #158, whose spec D check 1 requires public-surface.json to list the fixture's chapter plan"
+    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command and ticket #198's --draft option in fixtureDiscovery",
+    "tokens": 22729,
+    "approved": "ticket #198, whose spec I check 1 requires public-surface.json to record --draft on chapter plan"
   }
 }

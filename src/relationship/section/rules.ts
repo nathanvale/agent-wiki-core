@@ -13,7 +13,7 @@ import {
   relationshipSectionWords,
   scanBodyItems,
 } from "./body/rules.ts";
-import type { BlockBodyItem } from "./body/rules.ts";
+import type { BlockBodyItem, SectionBodyLine } from "./body/rules.ts";
 import type { ClaimEvidenceMap } from "./claim-evidence/rules.ts";
 import {
   parseBriefProvenance,
@@ -34,6 +34,7 @@ export type ParsedBriefBlock = {
   readonly entry: BlockEntry | null;
   readonly provenance: ParsedProvenance | null;
   readonly heading: string;
+  readonly headingLine: number;
   readonly items: readonly BlockBodyItem[];
   readonly contentLineCount: number;
 };
@@ -44,9 +45,12 @@ export type ParsedChapterBlock = {
   readonly sealVerified: boolean;
   readonly provenance: ParsedProvenance | null;
   readonly heading: string;
+  readonly headingLine: number;
   readonly title: ChapterTitle;
   readonly isDraft: boolean;
   readonly summaryLinePresent: boolean;
+  readonly summaryLineRaw: string | null;
+  readonly summaryLineNumber: number | null;
   readonly summaryLine: ParsedSummaryLine | null;
   readonly hasSpacingFault: boolean;
   readonly items: readonly BlockBodyItem[];
@@ -55,11 +59,13 @@ export type ParsedChapterBlock = {
 type ParsedUnknownBlock = {
   readonly kind: "unknown";
   readonly heading: string;
+  readonly headingLine: number;
   readonly items: readonly BlockBodyItem[];
 };
 
 type ParsedLooseBlock = {
   readonly kind: "loose";
+  readonly line: number;
   readonly items: readonly BlockBodyItem[];
 };
 
@@ -96,13 +102,13 @@ export type ParsedRelationshipSection = {
 };
 
 function countLeadingBlankLines(
-  lines: readonly string[],
+  lines: readonly SectionBodyLine[],
   start: number,
 ): number {
   let count = 0;
   while (
     start + count < lines.length &&
-    (lines[start + count] ?? "").trim() === ""
+    (lines[start + count]?.text ?? "").trim() === ""
   )
     count += 1;
   return count;
@@ -112,7 +118,8 @@ function parseChapterBlock(
   entry: BlockEntry | null,
   sealVerified: boolean,
   heading: string,
-  bodyLines: readonly string[],
+  headingLine: number,
+  bodyLines: readonly SectionBodyLine[],
 ): ParsedChapterBlock {
   const title = parseChapterTitle(heading);
   const isDraft =
@@ -120,11 +127,11 @@ function parseChapterBlock(
   const provenance =
     entry === null ? null : parseChapterProvenance(entry.fields, isDraft);
   let cursor = nextContentLineIndex(bodyLines, 0);
-  const firstLine = bodyLines[cursor];
+  const firstEntry = bodyLines[cursor];
   const hasSummaryLine =
-    firstLine !== undefined && !isNonSummaryLine(firstLine);
+    firstEntry !== undefined && !isNonSummaryLine(firstEntry.text);
   const summaryLine = hasSummaryLine
-    ? parseSummaryLine(firstLine, {
+    ? parseSummaryLine(firstEntry.text, {
         isDraft,
         allowOutOfOrderCounted:
           provenance !== null && provenance.counted !== null,
@@ -146,9 +153,12 @@ function parseChapterBlock(
     sealVerified,
     provenance,
     heading,
+    headingLine,
     title,
     isDraft,
     summaryLinePresent: hasSummaryLine,
+    summaryLineRaw: hasSummaryLine ? firstEntry.text : null,
+    summaryLineNumber: hasSummaryLine ? firstEntry.line : null,
     summaryLine,
     hasSpacingFault:
       hasSummaryLine && remainingScan.items.length > 0 && blankCount !== 1,
@@ -156,18 +166,18 @@ function parseChapterBlock(
   };
 }
 
-function parseBlock(
-  plain: PlainBlock | null,
+export function parseBlockLines(
+  rawLines: readonly SectionBodyLine[],
   entry: BlockEntry | null,
   sealVerified: boolean,
 ): ParsedRelationshipBlock | null {
-  if (plain === null) return null;
-  const rawLines = sectionContentLines(plain).map((item) => item.text);
-  if (rawLines.length === 0) return null;
-  const headingMatch = thirdLevelHeadingPattern.exec(rawLines[0] ?? "");
+  const firstEntry = rawLines[0];
+  if (firstEntry === undefined) return null;
+  const headingMatch = thirdLevelHeadingPattern.exec(firstEntry.text);
   if (headingMatch === null || headingMatch[1] === undefined) {
     return {
       kind: "loose",
+      line: firstEntry.line,
       items: scanBodyItems(rawLines, "plain-lines").items,
     };
   }
@@ -180,17 +190,40 @@ function parseBlock(
       entry,
       provenance: entry === null ? null : parseBriefProvenance(entry.fields),
       heading,
+      headingLine: firstEntry.line,
       ...scanned,
     };
   }
   if (isChapterHeading(heading)) {
-    return parseChapterBlock(entry, sealVerified, heading, bodyLines);
+    return parseChapterBlock(
+      entry,
+      sealVerified,
+      heading,
+      firstEntry.line,
+      bodyLines,
+    );
   }
   return {
     kind: "unknown",
     heading,
+    headingLine: firstEntry.line,
     items: scanBodyItems(bodyLines, "plain-lines").items,
   };
+}
+
+function parseBlock(
+  plain: PlainBlock | null,
+  entry: BlockEntry | null,
+  sealVerified: boolean,
+  baseLine: number | null,
+): ParsedRelationshipBlock | null {
+  if (plain === null) return null;
+  const offset = baseLine === null ? 0 : baseLine - 1;
+  const rawLines = sectionContentLines(plain).map((item) => ({
+    text: item.text,
+    line: item.line + offset,
+  }));
+  return parseBlockLines(rawLines, entry, sealVerified);
 }
 
 export function parseRelationshipSection(
@@ -233,9 +266,11 @@ export function parseRelationshipSection(
     }
     return left.order - right.order;
   });
-  const blocks = orderedBlocks.flatMap(({ plain, entry, sealVerified }) => {
-    const parsed = parseBlock(plain, entry, sealVerified);
-    return parsed === null ? [] : [parsed];
-  });
+  const blocks = orderedBlocks.flatMap(
+    ({ plain, entry, sealVerified, line }) => {
+      const parsed = parseBlock(plain, entry, sealVerified, line);
+      return parsed === null ? [] : [parsed];
+    },
+  );
   return { carriesSection: headingHasContent || blocks.length > 0, blocks };
 }

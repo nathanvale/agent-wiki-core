@@ -9,7 +9,7 @@ import {
   isValidEvidenceBasis,
   isValidRecalledIdeas,
   isValidReservedProvenanceField,
-  parseApprovedAttribution,
+  parseApprovedField,
   parseCoverageGapCount,
   parseProvenanceCounted,
   parseProvenanceSkipped,
@@ -33,14 +33,29 @@ type ProvenanceFault = {
 
 export type ParsedProvenance = {
   readonly faults: readonly ProvenanceFault[];
+  readonly fields: ReadonlyMap<string, string>;
   readonly window: ParsedProvenanceWindow | null;
   readonly counted: readonly CountedKindEntry[] | null;
   readonly coverageGapCount: number | null;
   readonly readThrough: number | null;
   readonly attribution: string | null;
+  readonly approvedDate: string | null;
   readonly claimEvidence: ClaimEvidenceMap | null;
   readonly approved: boolean;
 };
+
+export const provenanceStemFieldKeys = [
+  "window",
+  "skipped",
+  "counted",
+  "written episodes",
+  "other episodes",
+  "reflections",
+  "remembered later",
+  "coverage gaps",
+  "read-through",
+  "evidence basis",
+] as const;
 
 type ProvenanceFieldSpec = {
   readonly key: string;
@@ -179,6 +194,7 @@ function matchFieldSpec(
 
 type ProvenanceScanState = {
   readonly faults: ProvenanceFault[];
+  readonly fields: Map<string, string>;
   readonly seen: Set<string>;
   lastOrder: number;
   window: ParsedProvenanceWindow | null;
@@ -186,6 +202,7 @@ type ProvenanceScanState = {
   coverageGapCount: number | null;
   readThrough: number | null;
   attribution: string | null;
+  approvedDate: string | null;
   claimEvidence: ClaimEvidenceMap | null;
   approved: boolean;
 };
@@ -235,9 +252,10 @@ const structuredFieldHandlers: Readonly<
     return true;
   },
   approved: (value, state) => {
-    const parsed = parseApprovedAttribution(value);
-    if (parsed !== null && state.attribution === null) {
-      state.attribution = parsed;
+    const parsed = parseApprovedField(value);
+    if (parsed !== null) {
+      if (state.attribution === null) state.attribution = parsed.attribution;
+      if (state.approvedDate === null) state.approvedDate = parsed.date;
     }
     return parsed !== null;
   },
@@ -263,6 +281,9 @@ function recordFieldValue(
       detail: `Provenance field "${spec.key}" is missing its value.`,
     });
     return;
+  }
+  if (!state.fields.has(spec.key)) {
+    state.fields.set(spec.key, value);
   }
   if (spec.key === "claim evidence") {
     const parsedMap = parseClaimEvidence(value);
@@ -335,11 +356,13 @@ function parseProvenanceWithSpecs(
             "Provenance fields must be a non-empty single line with no surrounding whitespace or control characters.",
         },
       ],
+      fields: new Map(),
       window: null,
       counted: null,
       coverageGapCount: null,
       readThrough: null,
       attribution: null,
+      approvedDate: null,
       claimEvidence: null,
       approved: false,
     };
@@ -347,6 +370,7 @@ function parseProvenanceWithSpecs(
 
   const state: ProvenanceScanState = {
     faults: [],
+    fields: new Map<string, string>(),
     seen: new Set<string>(),
     lastOrder: -1,
     window: null,
@@ -354,6 +378,7 @@ function parseProvenanceWithSpecs(
     coverageGapCount: null,
     readThrough: null,
     attribution: null,
+    approvedDate: null,
     claimEvidence: null,
     approved: false,
   };
@@ -373,14 +398,30 @@ function parseProvenanceWithSpecs(
 
   return {
     faults: state.faults,
+    fields: state.fields,
     window: state.window,
     counted: state.counted,
     coverageGapCount: state.coverageGapCount,
     readThrough: state.readThrough,
     attribution: state.attribution,
+    approvedDate: state.approvedDate,
     claimEvidence: state.claimEvidence,
     approved: state.approved,
   };
+}
+
+export function parseProvenanceStemFields(
+  stem: string,
+): ReadonlyMap<string, string> {
+  const specs = chapterFieldSpecs(false);
+  const fields = new Map<string, string>();
+  for (const segment of stem.split("; ")) {
+    const matched = matchFieldSpec(segment, specs);
+    if (matched !== null && matched.value !== null) {
+      fields.set(matched.spec.key, matched.value);
+    }
+  }
+  return fields;
 }
 
 export function parseChapterProvenance(

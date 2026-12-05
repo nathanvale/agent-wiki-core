@@ -322,13 +322,14 @@ type ParsedSectionBlock = {
   readonly key: BlockKey;
   readonly plain: PlainBlock;
   readonly line: number;
+  readonly lines: readonly { readonly text: string; readonly line: number }[];
 };
 
 function toLineFeeds(text: string): string {
   return text.replace(/\r\n?/g, "\n");
 }
 
-function blockKeyFromHeading(headingText: string): BlockKey {
+export function blockKeyFromHeading(headingText: string): BlockKey {
   const trimmed = headingText.trim();
   const separatorIndex = trimmed.indexOf(blockKeyMark);
   if (separatorIndex === -1) return trimmed;
@@ -378,15 +379,15 @@ function parseSectionLines(
     ) {
       trimmedEnd -= 1;
     }
-    const bodyLines = lines
-      .slice(currentStart + 1, trimmedEnd)
-      .map((entry) => entry.text);
+    const blockLines = lines.slice(currentStart, trimmedEnd);
+    const bodyLines = blockLines.slice(1).map((entry) => entry.text);
     items.push({
       key: blockKeyFromHeading(currentHeadingText),
       plain: normalizePlainBlock(
         [`### ${currentHeadingText.trim()}`, ...bodyLines].join("\n"),
       ),
       line: currentLine,
+      lines: blockLines,
     });
     currentHeadingText = null;
   }
@@ -415,21 +416,29 @@ function parseSectionLines(
   return items;
 }
 
-export function sectionPlainLinesBeforeHeading(
+export function leadingSectionPlainBlock(
   markdown: string,
-): PlainBlock | null {
+): { readonly plain: PlainBlock; readonly line: number } | null {
   const lines = sectionContentLines(markdown);
-  const collected: string[] = [];
+  const collected: { readonly text: string; readonly line: number }[] = [];
   let fence: string | null = null;
   for (const entry of lines) {
     const updatedFence = nextFence(fence, entry.text);
     const inFence = fence !== null || updatedFence !== null;
     fence = updatedFence;
     if (!inFence && thirdLevelHeadingPattern.test(entry.text)) break;
-    collected.push(entry.text);
+    collected.push(entry);
   }
-  const joined = collected.join("\n");
-  return sectionContent(joined) === "" ? null : joined.trim();
+  const firstNonBlank = collected.find((entry) => entry.text.trim() !== "");
+  const joined = collected.map((entry) => entry.text).join("\n");
+  if (firstNonBlank === undefined || sectionContent(joined) === "") return null;
+  return { plain: joined.trim(), line: firstNonBlank.line };
+}
+
+export function sectionPlainLinesBeforeHeading(
+  markdown: string,
+): PlainBlock | null {
+  return leadingSectionPlainBlock(markdown)?.plain ?? null;
 }
 
 export function parseSectionMarkdownBlocks(
