@@ -1,18 +1,18 @@
 import {
   blockKeyFromPlainBlock,
+  leadingSectionPlainBlock,
   normalizePlainBlock,
-  thirdLevelHeadingPattern,
+  parseSectionMarkdownBlocks,
 } from "../../../note-surface/rules.ts";
-import type { BlockKey, PlainBlock } from "../../../note-surface/rules.ts";
+import type {
+  BlockEntry,
+  BlockKey,
+  PlainBlock,
+} from "../../../note-surface/rules.ts";
 import { bodyStartLineAfterHeader, nextFence } from "../../../shared/rules.ts";
-import {
-  isNonSummaryLine,
-  relationshipSectionWords,
-} from "../../section/body/rules.ts";
-import {
-  isChapterHeading,
-  parseChapterTitle,
-} from "../../section/title/rules.ts";
+import type { SectionBodyLine } from "../../section/body/rules.ts";
+import { chapterClaimsOf, parseBlockLines } from "../../section/rules.ts";
+import type { ParsedSummaryLine } from "../../section/summary-line/rules.ts";
 import type { ChapterTitle } from "../../section/title/rules.ts";
 
 const sectionHeadingPattern = /^##[ \t]+(.+?)[ \t]*$/;
@@ -28,10 +28,16 @@ export type ParsedDraftBlock = {
   readonly chapterTitle: ChapterTitle | null;
   readonly summaryLineRaw: string | null;
   readonly summaryLineNumber: number | null;
+  readonly summaryLine: ParsedSummaryLine | null;
   readonly claimLines: readonly number[];
   readonly itemLines: readonly number[];
   readonly provenanceRaw: string | null;
   readonly provenanceLine: number | null;
+};
+
+export type ParsedDraftUnmarkedBlock = {
+  readonly plain: PlainBlock;
+  readonly line: number;
 };
 
 type ParsedDraftSection =
@@ -40,18 +46,17 @@ type ParsedDraftSection =
       readonly kind: "ok";
       readonly sectionHeadingLine: number;
       readonly blocks: readonly ParsedDraftBlock[];
+      readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
     };
-
-type IndexedLine = {
-  readonly text: string;
-  readonly line: number;
-};
 
 function normalizeLineEndings(text: string): string {
   return text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 }
 
-function skipBlankLines(lines: readonly IndexedLine[], start: number): number {
+function skipBlankLines(
+  lines: readonly SectionBodyLine[],
+  start: number,
+): number {
   let cursor = start;
   while (cursor < lines.length && (lines[cursor]?.text ?? "").trim() === "") {
     cursor += 1;
@@ -60,8 +65,8 @@ function skipBlankLines(lines: readonly IndexedLine[], start: number): number {
 }
 
 function stripTrailingBlanks(
-  lines: readonly IndexedLine[],
-): readonly IndexedLine[] {
+  lines: readonly SectionBodyLine[],
+): readonly SectionBodyLine[] {
   let end = lines.length;
   while (end > 0 && (lines[end - 1]?.text ?? "").trim() === "") {
     end -= 1;
@@ -69,8 +74,8 @@ function stripTrailingBlanks(
   return lines.slice(0, end);
 }
 
-function extractTrailingProvenance(bodyLines: readonly IndexedLine[]): {
-  readonly bodyLines: readonly IndexedLine[];
+function extractTrailingProvenance(bodyLines: readonly SectionBodyLine[]): {
+  readonly bodyLines: readonly SectionBodyLine[];
   readonly provenanceRaw: string | null;
   readonly provenanceLine: number | null;
 } {
@@ -92,135 +97,77 @@ function extractTrailingProvenance(bodyLines: readonly IndexedLine[]): {
   };
 }
 
-function scanClaimAndItemLines(
-  bodyLines: readonly IndexedLine[],
-  start: number,
-): {
-  readonly claimLines: readonly number[];
-  readonly itemLines: readonly number[];
-} {
-  const claimLines: number[] = [];
-  const itemLines: number[] = [];
-  let fence: string | null = null;
-  for (let index = start; index < bodyLines.length; index += 1) {
-    const entry = bodyLines[index];
-    if (entry === undefined) continue;
-    const updatedFence = nextFence(fence, entry.text);
-    if (fence === null && updatedFence !== null) {
-      fence = updatedFence;
-      itemLines.push(entry.line);
-      continue;
-    }
-    if (fence !== null) {
-      fence = updatedFence;
-      continue;
-    }
-    if (entry.text.trim() === "") continue;
-    itemLines.push(entry.line);
-    if (entry.text.startsWith("- ")) {
-      claimLines.push(entry.line);
-    }
-  }
-  return { claimLines, itemLines };
-}
-
-function collectBlockLineNumbers(
-  bodyLines: readonly IndexedLine[],
-  isChapter: boolean,
-): {
-  readonly summaryLineRaw: string | null;
-  readonly summaryLineNumber: number | null;
-  readonly claimLines: readonly number[];
-  readonly itemLines: readonly number[];
-} {
-  const cursor = skipBlankLines(bodyLines, 0);
-  const firstEntry = bodyLines[cursor];
-  const hasSummary =
-    isChapter && firstEntry !== undefined && !isNonSummaryLine(firstEntry.text);
-  const scanned = scanClaimAndItemLines(
-    bodyLines,
-    hasSummary ? cursor + 1 : cursor,
-  );
-  return {
-    summaryLineRaw: hasSummary ? firstEntry.text : null,
-    summaryLineNumber: hasSummary ? firstEntry.line : null,
-    ...scanned,
-  };
-}
-
-function buildDraftBlock(
-  headingEntry: IndexedLine,
-  headingText: string,
-  rawBody: readonly IndexedLine[],
-): ParsedDraftBlock {
-  const { bodyLines, provenanceRaw, provenanceLine } =
-    extractTrailingProvenance(rawBody);
-  const plain = normalizePlainBlock(
-    [headingEntry.text, ...bodyLines.map((entry) => entry.text)].join("\n"),
-  );
-  const isChapter =
-    headingText !== relationshipSectionWords.briefHeading &&
-    isChapterHeading(headingText);
-  const chapterTitle = isChapter ? parseChapterTitle(headingText) : null;
-  const lines = collectBlockLineNumbers(bodyLines, isChapter);
-  return {
-    key: blockKeyFromPlainBlock(plain),
-    heading: headingText,
-    headingLine: headingEntry.line,
-    plain,
-    isChapter,
-    chapterTitle,
-    ...lines,
-    provenanceRaw,
-    provenanceLine,
-  };
-}
-
-function scanDraftBlocks(
-  allLines: readonly IndexedLine[],
+function extractSectionBody(
+  allLines: readonly SectionBodyLine[],
   startIndex: number,
-): readonly ParsedDraftBlock[] {
-  const blocks: ParsedDraftBlock[] = [];
-  let currentHeading: {
-    readonly entry: IndexedLine;
-    readonly text: string;
-  } | null = null;
-  let currentBody: IndexedLine[] = [];
+): string {
+  const collected: string[] = [];
   let fence: string | null = null;
-
-  const flush = (): void => {
-    if (currentHeading === null) return;
-    blocks.push(
-      buildDraftBlock(currentHeading.entry, currentHeading.text, currentBody),
-    );
-    currentHeading = null;
-    currentBody = [];
-  };
-
   for (let index = startIndex; index < allLines.length; index += 1) {
     const entry = allLines[index];
     if (entry === undefined) continue;
     const updatedFence = nextFence(fence, entry.text);
     const inFence = fence !== null || updatedFence !== null;
     fence = updatedFence;
-    if (!inFence) {
-      const thirdLevel = thirdLevelHeadingPattern.exec(entry.text);
-      if (thirdLevel !== null && thirdLevel[1] !== undefined) {
-        flush();
-        currentHeading = { entry, text: thirdLevel[1].trim() };
-        continue;
-      }
-      if (headingBreakPattern.test(entry.text)) {
-        flush();
-        break;
-      }
+    if (!inFence && headingBreakPattern.test(entry.text)) {
+      break;
     }
-    if (currentHeading !== null) {
-      currentBody.push(entry);
-    }
+    collected.push(entry.text);
   }
-  flush();
-  return blocks;
+  return collected.join("\n");
+}
+
+function buildDraftBlock(
+  shiftedLines: readonly SectionBodyLine[],
+  fallbackKey: BlockKey,
+  fallbackLine: number,
+): ParsedDraftBlock {
+  const headingEntry: SectionBodyLine = shiftedLines[0] ?? {
+    text: `### ${fallbackKey}`,
+    line: fallbackLine,
+  };
+  const { bodyLines, provenanceRaw, provenanceLine } =
+    extractTrailingProvenance(shiftedLines.slice(1));
+  const syntheticEntry: BlockEntry | null =
+    provenanceRaw === null
+      ? null
+      : {
+          seal: "",
+          fields: provenanceRaw,
+          writtenAt: "",
+          route: "chapter plan",
+          version: 1,
+        };
+  const parsed = parseBlockLines(
+    [headingEntry, ...bodyLines],
+    syntheticEntry,
+    false,
+  );
+  const heading =
+    parsed !== null && parsed.kind !== "loose" ? parsed.heading : fallbackKey;
+  const plain = normalizePlainBlock(
+    [`### ${heading}`, ...bodyLines.map((entry) => entry.text)].join("\n"),
+  );
+  const isChapter = parsed?.kind === "chapter";
+  return {
+    key: blockKeyFromPlainBlock(plain),
+    heading,
+    headingLine: headingEntry.line,
+    plain,
+    isChapter,
+    chapterTitle: parsed?.kind === "chapter" ? parsed.title : null,
+    summaryLineRaw: parsed?.kind === "chapter" ? parsed.summaryLineRaw : null,
+    summaryLineNumber:
+      parsed?.kind === "chapter" ? parsed.summaryLineNumber : null,
+    summaryLine: parsed?.kind === "chapter" ? parsed.summaryLine : null,
+    claimLines:
+      parsed?.kind === "chapter"
+        ? chapterClaimsOf(parsed).map((claim) => claim.line)
+        : [],
+    itemLines: parsed === null ? [] : parsed.items.map((item) => item.line),
+    provenanceRaw,
+    provenanceLine,
+  };
 }
 
 export function parseDraftSection(
@@ -228,7 +175,7 @@ export function parseDraftSection(
   sectionHeading: string,
 ): ParsedDraftSection {
   const normalized = normalizeLineEndings(draftText);
-  const allLines: IndexedLine[] = normalized
+  const allLines: SectionBodyLine[] = normalized
     .split("\n")
     .map((text, index) => ({ text, line: index + 1 }));
   const cursor = skipBlankLines(allLines, bodyStartLineAfterHeader(normalized));
@@ -245,9 +192,27 @@ export function parseDraftSection(
   ) {
     return { kind: "missing-section" };
   }
+  const sectionHeadingLine = headingEntry.line;
+  const sectionBody = extractSectionBody(allLines, cursor + 1);
+  const leading = leadingSectionPlainBlock(sectionBody);
+  const unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[] =
+    leading === null
+      ? []
+      : [{ plain: leading.plain, line: sectionHeadingLine + leading.line }];
+  const blocks = parseSectionMarkdownBlocks(sectionBody).map((block) =>
+    buildDraftBlock(
+      block.lines.map((entry) => ({
+        text: entry.text,
+        line: sectionHeadingLine + entry.line,
+      })),
+      block.key,
+      sectionHeadingLine + block.line,
+    ),
+  );
   return {
     kind: "ok",
-    sectionHeadingLine: headingEntry.line,
-    blocks: scanDraftBlocks(allLines, cursor + 1),
+    sectionHeadingLine,
+    blocks,
+    unmarkedBlocks,
   };
 }

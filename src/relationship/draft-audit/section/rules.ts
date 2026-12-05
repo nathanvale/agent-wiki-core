@@ -1,6 +1,8 @@
 import {
+  blockKeyFromHeading,
   nativeBlockHandle,
   normalizePlainBlock,
+  thirdLevelHeadingPattern,
 } from "../../../note-surface/rules.ts";
 import type {
   BlockEntry,
@@ -16,7 +18,10 @@ import {
   isChapterHeading,
   parseChapterTitle,
 } from "../../section/title/rules.ts";
-import type { ParsedDraftBlock } from "../parse/rules.ts";
+import type {
+  ParsedDraftBlock,
+  ParsedDraftUnmarkedBlock,
+} from "../parse/rules.ts";
 
 type NoteApprovedChapter = {
   readonly blockKey: BlockKey;
@@ -57,7 +62,8 @@ export type DraftAuditSection = {
 
 function firstHeadingOfPlain(plain: PlainBlock): string | null {
   const firstLine = plain.split("\n")[0] ?? "";
-  return firstLine.startsWith("### ") ? firstLine.slice(4).trim() : null;
+  const matched = thirdLevelHeadingPattern.exec(firstLine);
+  return matched?.[1]?.trim() ?? null;
 }
 
 function isDraftTitle(heading: string): {
@@ -115,7 +121,7 @@ function classifyUnmarkedChapters(
     const { isDraft, key } = isDraftTitle(heading);
     if (!isDraft) {
       approvedChapters.push({
-        blockKey: heading.split(" \u00b7 ")[0]?.trim() ?? heading,
+        blockKey: blockKeyFromHeading(heading),
         chapterKey: key,
         plain,
         entry: null,
@@ -220,10 +226,10 @@ function lineResolverFor(
   sectionHeadingLine: number,
 ): (location: RelationshipAuditFindingLocation) => number {
   return (location) => {
-    const block =
-      location.blockHeading === undefined
-        ? undefined
-        : blocksByHeading.get(location.blockHeading);
+    if (location.blockHeading === undefined) {
+      return location.line ?? sectionHeadingLine;
+    }
+    const block = blocksByHeading.get(location.blockHeading);
     if (block === undefined) return sectionHeadingLine;
     if (location.isProvenance === true) {
       return block.provenanceLine ?? block.headingLine;
@@ -380,6 +386,7 @@ export function draftAuditSection(input: {
   readonly sectionHeading: string;
   readonly sectionHeadingLine: number;
   readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
   readonly sealForText: (sealedText: string) => string;
 }): DraftAuditSection {
   const acc: SpliceAccumulator = {
@@ -417,12 +424,12 @@ export function draftAuditSection(input: {
         headings: spliceHeadings(
           input.section.note.context.headings,
           input.sectionHeading,
-          finalBlocks.length > 0,
+          finalBlocks.length > 0 || input.unmarkedBlocks.length > 0,
         ),
       },
       blocks: finalBlocks,
       findings: [],
-      unmarkedBlocks: [],
+      unmarkedBlocks: input.unmarkedBlocks,
     },
     entries: acc.splicedEntries,
     leftNote: input.section.leftNote,

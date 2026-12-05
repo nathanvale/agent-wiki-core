@@ -1,4 +1,3 @@
-import { blockKeyMark } from "../../note-surface/rules.ts";
 import type {
   BlockKey,
   ObservedBlock,
@@ -11,7 +10,7 @@ import {
   parseProvenanceStemFields,
   provenanceStemFieldKeys,
 } from "../section/provenance/rules.ts";
-import { parseSummaryLine } from "../section/summary-line/rules.ts";
+import { summaryLineStemMatch } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type { ParsedDraftBlock } from "./parse/rules.ts";
@@ -170,21 +169,19 @@ function newChapterSummaryFindings(
   chapter: ParsedDraftBlock,
   summaryStem: string,
 ): DraftAuditFinding[] {
-  if (chapter.summaryLineRaw === null) return [];
-  const parsed = parseSummaryLine(chapter.summaryLineRaw, {
-    isDraft: false,
-    allowOutOfOrderCounted: true,
-    allowSingleMiddlePart: true,
-  });
-  if (!parsed.ok) return [];
-  const parts = chapter.summaryLineRaw.split(blockKeyMark);
-  const actualStem = parts.slice(0, -1).join(blockKeyMark);
-  if (actualStem === summaryStem) return [];
+  if (
+    chapter.summaryLineRaw === null ||
+    chapter.summaryLine === null ||
+    !chapter.summaryLine.ok
+  ) {
+    return [];
+  }
+  if (summaryLineStemMatch(chapter.summaryLine, summaryStem)) return [];
   return [
     auditFinding(
       "summary-differs",
       chapter.summaryLineNumber ?? chapter.headingLine,
-      `New chapter summary line stem ("${actualStem}") differs from the chapter plan's summaryStem ("${summaryStem}"). Repair: copy summaryStem from chapter plan and append " · approved by <attribution>".`,
+      `New chapter summary line ("${chapter.summaryLineRaw}") does not match the chapter plan's summaryStem ("${summaryStem}"). Repair: copy summaryStem from chapter plan and append " · approved by <attribution>".`,
     ),
   ];
 }
@@ -310,6 +307,7 @@ export function auditChapterDraft(
     sectionHeading: input.relationship.sectionHeading,
     sectionHeadingLine: parsedDraft.sectionHeadingLine,
     draftBlocks: parsedDraft.blocks,
+    unmarkedBlocks: parsedDraft.unmarkedBlocks,
     sealForText: input.sealForText,
   });
 

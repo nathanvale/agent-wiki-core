@@ -413,3 +413,38 @@ export function formatSummaryStem(input: {
     formatSummaryGapsPart(input.gapCount),
   ].join(blockKeyMark);
 }
+
+function countedSummaryEquals(
+  left: ParsedCountedSummary | null,
+  right: ParsedCountedSummary | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  if (
+    left.otherCount !== right.otherCount ||
+    left.kinds.length !== right.kinds.length
+  ) {
+    return false;
+  }
+  return left.kinds.every(
+    (entry, index) =>
+      entry.count === right.kinds[index]?.count &&
+      entry.name === right.kinds[index]?.name,
+  );
+}
+
+export function summaryLineStemMatch(
+  parsed: Extract<ParsedSummaryLine, { readonly ok: true }>,
+  summaryStem: string,
+): boolean {
+  const expected = parseSummaryLine(
+    `${summaryStem}${blockKeyMark}${approvedByPrefix}plan`,
+    { isDraft: false },
+  );
+  if (!expected.ok) return false;
+  return (
+    parsed.firstLocalDate === expected.firstLocalDate &&
+    parsed.lastLocalDate === expected.lastLocalDate &&
+    parsed.gapCount === expected.gapCount &&
+    countedSummaryEquals(parsed.counted, expected.counted)
+  );
+}

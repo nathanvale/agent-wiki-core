@@ -40,6 +40,7 @@ export type RelationshipAuditFindingLocation = {
   readonly blockHeading?: string;
   readonly claimPosition?: number;
   readonly itemIndex?: number;
+  readonly line?: number;
   readonly isSummaryLine?: true;
   readonly isProvenance?: true;
 };
@@ -136,16 +137,32 @@ function blockHeadingOf(block: ParsedRelationshipBlock): string | undefined {
   return block.kind === "loose" ? undefined : block.heading;
 }
 
+function looseLineFor(
+  block: ParsedRelationshipBlock,
+  itemIndex: number | undefined,
+): number | undefined {
+  if (block.kind !== "loose") return undefined;
+  return itemIndex === undefined
+    ? block.line
+    : (block.items[itemIndex]?.line ?? block.line);
+}
+
 function locateOnBlock(
   block: ParsedRelationshipBlock,
   findings: readonly Reported[],
 ): Reported[] {
   const blockHeading = blockHeadingOf(block);
-  if (blockHeading === undefined) return [...findings];
-  return findings.map((finding) => ({
-    ...finding,
-    location: { blockHeading, ...finding.location },
-  }));
+  return findings.map((finding) => {
+    const looseLine = looseLineFor(block, finding.location?.itemIndex);
+    return {
+      ...finding,
+      location: {
+        ...(blockHeading === undefined ? {} : { blockHeading }),
+        ...(looseLine === undefined ? {} : { line: looseLine }),
+        ...finding.location,
+      },
+    };
+  });
 }
 
 function locateShapeFindings(
@@ -153,18 +170,22 @@ function locateShapeFindings(
   findings: readonly ShapeFinding[],
 ): Reported[] {
   const blockHeading = blockHeadingOf(block);
-  return findings.map((finding) => ({
-    kind: finding.kind,
-    detail: finding.detail,
-    location: {
-      ...(blockHeading === undefined ? {} : { blockHeading }),
-      ...(finding.isProvenance === undefined ? {} : { isProvenance: true }),
-      ...(finding.isSummaryLine === undefined ? {} : { isSummaryLine: true }),
-      ...(finding.itemIndex === undefined
-        ? {}
-        : { itemIndex: finding.itemIndex }),
-    },
-  }));
+  return findings.map((finding) => {
+    const looseLine = looseLineFor(block, finding.itemIndex);
+    return {
+      kind: finding.kind,
+      detail: finding.detail,
+      location: {
+        ...(blockHeading === undefined ? {} : { blockHeading }),
+        ...(looseLine === undefined ? {} : { line: looseLine }),
+        ...(finding.isProvenance === undefined ? {} : { isProvenance: true }),
+        ...(finding.isSummaryLine === undefined ? {} : { isSummaryLine: true }),
+        ...(finding.itemIndex === undefined
+          ? {}
+          : { itemIndex: finding.itemIndex }),
+      },
+    };
+  });
 }
 
 function evaluateRelationshipSection(
@@ -226,18 +247,20 @@ function evaluateRelationshipSection(
       block.kind === "chapter" &&
       skipsWordLists(block, options.auditedChapterKey)
         ? []
-        : labelFindingsForBlock(block, compiled.labelPattern).map(
-            (finding) => ({
+        : labelFindingsForBlock(block, compiled.labelPattern).map((finding) => {
+            const looseLine = looseLineFor(block, finding.itemIndex);
+            return {
               kind: finding.kind,
               detail: finding.detail,
               location: {
                 ...(blockHeadingOf(block) === undefined
                   ? {}
                   : { blockHeading: blockHeadingOf(block) }),
+                ...(looseLine === undefined ? {} : { line: looseLine }),
                 itemIndex: finding.itemIndex,
               },
-            }),
-          ),
+            };
+          }),
     ),
     ...chapters.flatMap((block) =>
       compiled.unclearPattern !== null &&

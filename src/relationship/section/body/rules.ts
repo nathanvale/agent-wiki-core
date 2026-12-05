@@ -34,18 +34,44 @@ const memoMarkPrefixes: readonly {
   { mark: "Pattern", prefix: "Pattern: " },
 ];
 
+export type SectionBodyLine = {
+  readonly text: string;
+  readonly line: number;
+};
+
 export type BlockBodyItem =
-  | { readonly kind: "blockquote"; readonly text: string }
-  | { readonly kind: "fenced-block" }
-  | { readonly kind: "unknown-heading"; readonly heading: string }
-  | { readonly kind: "provenance"; readonly text: string }
-  | { readonly kind: "prose"; readonly text: string }
-  | { readonly kind: "wrapped-claim"; readonly text: string }
-  | { readonly kind: "draft-line"; readonly text: string }
+  | {
+      readonly kind: "blockquote";
+      readonly text: string;
+      readonly line: number;
+    }
+  | { readonly kind: "fenced-block"; readonly line: number }
+  | {
+      readonly kind: "unknown-heading";
+      readonly heading: string;
+      readonly line: number;
+    }
+  | {
+      readonly kind: "provenance";
+      readonly text: string;
+      readonly line: number;
+    }
+  | { readonly kind: "prose"; readonly text: string; readonly line: number }
+  | {
+      readonly kind: "wrapped-claim";
+      readonly text: string;
+      readonly line: number;
+    }
+  | {
+      readonly kind: "draft-line";
+      readonly text: string;
+      readonly line: number;
+    }
   | {
       readonly kind: "draft-line-invalid";
       readonly text: string;
       readonly detail: string;
+      readonly line: number;
     }
   | {
       readonly kind: "brief-line";
@@ -53,6 +79,7 @@ export type BlockBodyItem =
       readonly text: string;
       readonly cueValid: boolean;
       readonly hasVisibleEvidence: boolean;
+      readonly line: number;
     }
   | {
       readonly kind: "chapter-claim";
@@ -61,6 +88,7 @@ export type BlockBodyItem =
       readonly mark: MemoMark | null;
       readonly hasVisibleEvidence: boolean;
       readonly ownerConfirmed: boolean;
+      readonly line: number;
     };
 
 function hasVisibleEvidence(line: string): boolean {
@@ -76,7 +104,7 @@ function hasValidOwnerConfirmation(text: string): boolean {
   return matched !== null && isRealIsoDay(matched[1] ?? "");
 }
 
-function parseMemoMarkClaim(line: string): BlockBodyItem {
+function parseMemoMarkClaim(line: string, lineNumber: number): BlockBodyItem {
   const afterBullet = line.slice(2);
   for (const entry of memoMarkPrefixes) {
     if (afterBullet.startsWith(entry.prefix)) {
@@ -89,6 +117,7 @@ function parseMemoMarkClaim(line: string): BlockBodyItem {
           mark: entry.mark,
           hasVisibleEvidence: hasVisibleEvidence(line),
           ownerConfirmed: hasValidOwnerConfirmation(claimText),
+          line: lineNumber,
         };
       }
     }
@@ -100,10 +129,11 @@ function parseMemoMarkClaim(line: string): BlockBodyItem {
     mark: null,
     hasVisibleEvidence: hasVisibleEvidence(line),
     ownerConfirmed: false,
+    line: lineNumber,
   };
 }
 
-function parseBriefBullet(line: string): BlockBodyItem {
+function parseBriefBullet(line: string, lineNumber: number): BlockBodyItem {
   const matched = briefCuePattern.exec(line);
   if (matched !== null) {
     const cue = (matched[1] ?? "").trim();
@@ -114,6 +144,7 @@ function parseBriefBullet(line: string): BlockBodyItem {
       text,
       cueValid: cue.length > 0 && text.length > 0,
       hasVisibleEvidence: hasVisibleEvidence(line),
+      line: lineNumber,
     };
   }
   return {
@@ -122,6 +153,7 @@ function parseBriefBullet(line: string): BlockBodyItem {
     text: line.slice(2).trim(),
     cueValid: false,
     hasVisibleEvidence: hasVisibleEvidence(line),
+    line: lineNumber,
   };
 }
 
@@ -142,6 +174,7 @@ function isDraftDetailLine(line: string): boolean {
 
 function validateDraftDetailLine(
   line: string,
+  lineNumber: number,
   isDraft: boolean,
   seenSuggested: boolean,
   seenRecalled: boolean,
@@ -163,6 +196,7 @@ function validateDraftDetailLine(
         text: line,
         detail:
           "an approved chapter must not carry a Suggested moment or Recalled ideas line",
+        line: lineNumber,
       },
       isSuggested,
       isRecalled,
@@ -181,20 +215,22 @@ function validateDraftDetailLine(
             text: line,
             detail:
               'a draft chapter carries at most one "Suggested moment: <moment title>" line straight after the summary line',
+            line: lineNumber,
           }
-        : { kind: "draft-line", text: line },
+        : { kind: "draft-line", text: line, line: lineNumber },
       isSuggested,
       isRecalled,
     };
   }
   return {
     item: isValidRecalledIdeasLine(line)
-      ? { kind: "draft-line", text: line }
+      ? { kind: "draft-line", text: line, line: lineNumber }
       : {
           kind: "draft-line-invalid",
           text: line,
           detail:
             'a recalled-ideas line must read "Recalled ideas from <book>: <idea> / <idea> / <idea>"',
+          line: lineNumber,
         },
     isSuggested,
     isRecalled,
@@ -211,27 +247,32 @@ type ClassifiedLine = {
 
 function classifyBodyLine(
   line: string,
+  lineNumber: number,
   mode: LineScanMode,
   previousWasBullet: boolean,
 ): ClassifiedLine {
   const deeper = deeperHeadingPattern.exec(line);
   if (deeper !== null && deeper[1] !== undefined) {
     return {
-      item: { kind: "unknown-heading", heading: deeper[1].trim() },
+      item: {
+        kind: "unknown-heading",
+        heading: deeper[1].trim(),
+        line: lineNumber,
+      },
       countsAsContent: false,
       isBullet: false,
     };
   }
   if (blockquotePattern.test(line)) {
     return {
-      item: { kind: "blockquote", text: line },
+      item: { kind: "blockquote", text: line, line: lineNumber },
       countsAsContent: false,
       isBullet: false,
     };
   }
   if (provenanceLinePattern.test(line)) {
     return {
-      item: { kind: "provenance", text: line },
+      item: { kind: "provenance", text: line, line: lineNumber },
       countsAsContent: false,
       isBullet: false,
     };
@@ -243,6 +284,7 @@ function classifyBodyLine(
         text: line,
         detail:
           "Suggested moment and Recalled ideas lines belong directly after a draft chapter's summary line",
+        line: lineNumber,
       },
       countsAsContent: false,
       isBullet: false,
@@ -251,26 +293,28 @@ function classifyBodyLine(
   if (mode !== "plain-lines" && line.startsWith("- ")) {
     return {
       item:
-        mode === "brief" ? parseBriefBullet(line) : parseMemoMarkClaim(line),
+        mode === "brief"
+          ? parseBriefBullet(line, lineNumber)
+          : parseMemoMarkClaim(line, lineNumber),
       countsAsContent: true,
       isBullet: true,
     };
   }
   return previousWasBullet
     ? {
-        item: { kind: "wrapped-claim", text: line },
+        item: { kind: "wrapped-claim", text: line, line: lineNumber },
         countsAsContent: false,
         isBullet: true,
       }
     : {
-        item: { kind: "prose", text: line },
+        item: { kind: "prose", text: line, line: lineNumber },
         countsAsContent: true,
         isBullet: false,
       };
 }
 
 export function scanBodyItems(
-  lines: readonly string[],
+  lines: readonly SectionBodyLine[],
   mode: LineScanMode,
 ): {
   readonly items: readonly BlockBodyItem[];
@@ -281,12 +325,13 @@ export function scanBodyItems(
   let fence: string | null = null;
   let previousWasBullet = false;
 
-  for (const line of lines) {
+  for (const entry of lines) {
+    const line = entry.text;
     const updatedFence = nextFence(fence, line);
     if (fence === null && updatedFence !== null) {
       fence = updatedFence;
       previousWasBullet = false;
-      items.push({ kind: "fenced-block" });
+      items.push({ kind: "fenced-block", line: entry.line });
       continue;
     }
     if (fence !== null) {
@@ -297,7 +342,12 @@ export function scanBodyItems(
       previousWasBullet = false;
       continue;
     }
-    const classified = classifyBodyLine(line, mode, previousWasBullet);
+    const classified = classifyBodyLine(
+      line,
+      entry.line,
+      mode,
+      previousWasBullet,
+    );
     previousWasBullet = classified.isBullet;
     if (classified.countsAsContent) contentLineCount += 1;
     items.push(classified.item);
@@ -317,12 +367,12 @@ export function isNonSummaryLine(line: string): boolean {
 }
 
 export function nextContentLineIndex(
-  lines: readonly string[],
+  lines: readonly SectionBodyLine[],
   start: number,
 ): number {
   let cursor = start;
   while (cursor < lines.length) {
-    const current = lines[cursor] ?? "";
+    const current = lines[cursor]?.text ?? "";
     if (current.trim() !== "") break;
     cursor += 1;
   }
@@ -330,7 +380,7 @@ export function nextContentLineIndex(
 }
 
 export function readDraftChapterLines(
-  bodyLines: readonly string[],
+  bodyLines: readonly SectionBodyLine[],
   start: number,
   isDraft: boolean,
 ): { readonly nextCursor: number; readonly items: readonly BlockBodyItem[] } {
@@ -339,10 +389,11 @@ export function readDraftChapterLines(
   let seenSuggested = false;
   let seenRecalled = false;
   while (cursor < bodyLines.length) {
-    const line = bodyLines[cursor] ?? "";
-    if (!isDraftDetailLine(line)) break;
+    const entry = bodyLines[cursor];
+    if (entry === undefined || !isDraftDetailLine(entry.text)) break;
     const checked = validateDraftDetailLine(
-      line,
+      entry.text,
+      entry.line,
       isDraft,
       seenSuggested,
       seenRecalled,
