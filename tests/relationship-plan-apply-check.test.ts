@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MemoryNoteSurfaceSeed } from "agent-wiki-core/note-surface-kit";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
@@ -22,7 +22,10 @@ import {
   readString,
 } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  commandTimeoutMilliseconds,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 type ExpectedCause = "SUCCESS_COMPLETED" | "SUCCESS_UNCHANGED";
 
@@ -138,6 +141,7 @@ function memorySeedFor(
 
 function readPersistedChapterPlain(
   seedPath: string,
+  recordId: string,
   chapterBlockKey: string,
 ): string {
   const root = readObject(
@@ -146,20 +150,23 @@ function readPersistedChapterPlain(
     (f) => f,
   );
   const records = root["records"];
-  if (!Array.isArray(records) || records.length === 0) {
+  if (!Array.isArray(records)) {
     throw new Error(`Expected records array in ${seedPath}.`);
   }
-  const sections = readObject(
-    readObject(records[0], "records[0]", (f) => f)["sections"],
-    "records[0].sections",
-    (f) => f,
-  );
-  const blocks = sections["Relationship"];
+  const matched = records
+    .map((entry) => readObject(entry, "record", (f) => f))
+    .find((entry) => readString(entry["recordId"], "recordId") === recordId);
+  if (matched === undefined) {
+    throw new Error(`Missing record ${recordId} in ${seedPath}.`);
+  }
+  const blocks = readObject(matched["sections"], "sections", (f) => f)[
+    "Relationship"
+  ];
   if (!Array.isArray(blocks)) {
     throw new Error(`Expected Relationship blocks in ${seedPath}.`);
   }
   for (const rawBlock of blocks) {
-    const block = readObject(rawBlock, "Relationship block", (f) => ({
+    const block = readObject(rawBlock, "block", (f) => ({
       key: readString(f["key"], "block.key"),
       plain: readNullableString(f["plain"], "block.plain"),
     }));
@@ -208,7 +215,7 @@ function realProcessRun(
   env: Readonly<Record<string, string>>,
 ): SliceHarness["runStep"] {
   return (args, expectedCauseCode) => {
-    const outcome = runConsumerCli(args, realProcessTimeout, env);
+    const outcome = runConsumerCli(args, commandTimeoutMilliseconds, env);
     expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     expect(outcome.envelope.result.causeCode).toBe(expectedCauseCode);
     return Promise.resolve(outcome.envelope.result.data);
@@ -262,6 +269,7 @@ function createSliceHarness(
           ),
       };
     case "memory": {
+      rmSync(join(wiki, person.notePath));
       const seed = memorySeedFor(wiki, person);
       if (executionMode === "in-process") {
         const surface = memoryNoteSurface(seed);
@@ -286,8 +294,8 @@ function createSliceHarness(
           ...baseEnv,
           FIXTURE_WIKI_MEMORY_SEED: seedPath,
         }),
-        readNoteChapterPlain: (_recordId, key) =>
-          Promise.resolve(readPersistedChapterPlain(seedPath, key)),
+        readNoteChapterPlain: (recordId, key) =>
+          Promise.resolve(readPersistedChapterPlain(seedPath, recordId, key)),
       };
     }
     default: {
@@ -410,7 +418,7 @@ async function runRelationshipSlice(
     "SUCCESS_UNCHANGED",
   );
   expect(checkData).toEqual({
-    notes: 1,
+    notes: surfaceKind === "obsidian" ? 1 : 0,
     findings: [],
     noteNameNotApplicable: 0,
   });

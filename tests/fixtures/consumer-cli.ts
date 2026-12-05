@@ -194,9 +194,9 @@ async function persistMemorySurface(
   surface: MemoryNoteSurface,
   recordId: RecordId,
   section: SectionHeading,
-): Promise<void> {
+): Promise<MemoryNoteSurfaceSeed> {
   const readBack = await surface.read(recordId, section);
-  if (readBack.kind !== "read") return;
+  if (readBack.kind !== "read") return seed;
   const updatedBlocks: MemoryBlockSeed[] = readBack.note.blocks.map((block) => {
     const nativeBytes = surface.nativeBytesOf(recordId, section, block.key);
     return {
@@ -220,16 +220,14 @@ async function persistMemorySurface(
           },
         },
   );
-  writeFileSync(
-    seedPath,
-    `${JSON.stringify({ ...seed, records: nextRecords }, null, 2)}\n`,
-    "utf8",
-  );
+  const nextSeed: MemoryNoteSurfaceSeed = { ...seed, records: nextRecords };
+  writeFileSync(seedPath, `${JSON.stringify(nextSeed, null, 2)}\n`, "utf8");
+  return nextSeed;
 }
 
 function persistedMemorySurfaceFactory(seedPath: string): NoteSurfaceFactory {
-  const seed = readMemorySeedFile(seedPath);
-  const surface = memoryNoteSurface(seed);
+  let currentSeed = readMemorySeedFile(seedPath);
+  const surface = memoryNoteSurface(currentSeed);
   const wrapped: NoteSurface = {
     get profile() {
       return surface.profile;
@@ -242,9 +240,9 @@ function persistedMemorySurfaceFactory(seedPath: string): NoteSurfaceFactory {
     async publish(prepared, run) {
       const outcome = await surface.publish(prepared, run);
       if (outcome.kind === "written") {
-        await persistMemorySurface(
+        currentSeed = await persistMemorySurface(
           seedPath,
-          seed,
+          currentSeed,
           surface,
           prepared.recordId,
           prepared.section,
