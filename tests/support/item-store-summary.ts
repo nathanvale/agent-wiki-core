@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect } from "bun:test";
 import type {
   runFixtureInProcess,
@@ -212,78 +211,5 @@ export function expectProcessSummaryRefusal(
   if (typeof result === "object" && result !== null) {
     expect(Reflect.get(result, "causeCode")).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(Reflect.get(result, "data")).toBeNull();
-  }
-}
-
-export function attemptSecondConnectionPush(
-  storePath: string,
-):
-  | { readonly committed: true }
-  | { readonly committed: false; readonly code: string } {
-  const writer = new Database(storePath, { create: false, readwrite: true });
-  try {
-    writer.run("PRAGMA busy_timeout = 50");
-    writer.run("BEGIN IMMEDIATE");
-    writer
-      .query(
-        "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        2,
-        "chat",
-        "m-concurrent-2",
-        "fp-concurrent-2",
-        "message",
-        "person_ada_example",
-        "chat:concurrent-2",
-        "2026-11-12T00:00:00Z",
-        Date.UTC(2026, 10, 12, 0, 0, 0),
-        "direct",
-        null,
-        null,
-        null,
-        "2026-11-12T01:00:00Z",
-        "op-concurrent-2",
-      );
-    writer
-      .query(
-        "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run("op-concurrent-2", 2, "batch-fp-concurrent-2", 3, 0, 0, 2);
-    writer
-      .query(
-        "INSERT INTO coverage (operation_id, source, record, from_instant, through_instant, from_ms, through_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        "op-concurrent-2",
-        "chat",
-        "person_ada_example",
-        "2026-11-10T00:00:00Z",
-        "2026-11-15T00:00:00Z",
-        Date.UTC(2026, 10, 10, 0, 0, 0),
-        Date.UTC(2026, 10, 15, 0, 0, 0),
-      );
-    writer.run("COMMIT");
-    return { committed: true };
-  } catch (error) {
-    if (writer.inTransaction) writer.run("ROLLBACK");
-    const code: unknown = Reflect.get(Object(error), "code");
-    return {
-      committed: false,
-      code: typeof code === "string" ? code : "unknown",
-    };
-  } finally {
-    writer.close();
-  }
-}
-
-export function assertExclusiveLockAvailable(storePath: string): void {
-  const probe = new Database(storePath, { create: false, readwrite: true });
-  try {
-    probe.run("PRAGMA busy_timeout = 50");
-    probe.run("BEGIN EXCLUSIVE");
-    probe.run("ROLLBACK");
-  } finally {
-    probe.close();
   }
 }

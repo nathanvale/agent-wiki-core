@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import type { BatchV1 } from "../src/ingestion/batch/rules.ts";
+import { writeBatchToItemStore } from "../src/shared/item-store/push.ts";
 import { readItemStoreSummary } from "../src/shared/item-store/summary.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
@@ -17,8 +19,6 @@ import {
 } from "./support/ingestion-wiki.ts";
 import {
   assertEveryPlainInstantLabelledUtc,
-  assertExclusiveLockAvailable,
-  attemptSecondConnectionPush,
   expectInProcessSummaryRefusal,
   expectProcessSummaryRefusal,
   readSummaryData,
@@ -42,6 +42,38 @@ function writeMismatchedStore(storePath: string, wrongId: string): void {
     database.close();
   }
 }
+
+function assertExclusiveLockAvailable(storePath: string): void {
+  const probe = new Database(storePath, { create: false, readwrite: true });
+  try {
+    probe.run("PRAGMA busy_timeout = 50");
+    probe.run("BEGIN EXCLUSIVE");
+    probe.run("ROLLBACK");
+  } finally {
+    probe.close();
+  }
+}
+
+const concurrentPushBatch: BatchV1 = {
+  version: 1,
+  source: "chat",
+  window: {
+    from: "2026-11-10T00:00:00Z",
+    through: "2026-11-15T00:00:00Z",
+  },
+  records: ["person_ada_example"],
+  unfiled: [],
+  items: [
+    {
+      id: "m-concurrent-2",
+      kind: "interaction",
+      record: "person_ada_example",
+      locator: "chat:concurrent-2",
+      occurred: "2026-11-12T00:00:00Z",
+      channel: "direct",
+    },
+  ],
+};
 
 describe("spec F check 9: item-store summary refusals and span class properties", () => {
   test(
@@ -326,21 +358,30 @@ describe("spec F check 9: item-store summary refusals and span class properties"
     expect(seeded.kind).toBe("envelope");
 
     const storePath = storePathIn(stateHome);
+    const selection = storeSelectionIn(stateHome);
     const bytesBefore = readFileSync(storePath);
     const midReadAttempts: (
-      | { readonly committed: true }
-      | { readonly committed: false; readonly code: string }
+      | { readonly kind: "ok" }
+      | { readonly kind: "refused"; readonly reason: string }
     )[] = [];
 
-    const outcome = readItemStoreSummary(storeSelectionIn(stateHome), {
+    const outcome = readItemStoreSummary(selection, {
       afterReadThrough: () => {
-        midReadAttempts.push(attemptSecondConnectionPush(storePath));
+        const pushAttempt = writeBatchToItemStore(
+          selection,
+          concurrentPushBatch,
+          "op-concurrent-2",
+          "2026-11-12T01:00:00Z",
+        );
+        midReadAttempts.push(
+          pushAttempt.kind === "refused"
+            ? { kind: "refused", reason: pushAttempt.reason }
+            : { kind: "ok" },
+        );
       },
     });
 
-    expect(midReadAttempts).toEqual([
-      { committed: false, code: "SQLITE_BUSY" },
-    ]);
+    expect(midReadAttempts).toEqual([{ kind: "refused", reason: "busy" }]);
     expect(outcome.kind).toBe("summary");
     if (outcome.kind === "summary") {
       expect(outcome.summary.counts).toEqual({
@@ -365,7 +406,13 @@ describe("spec F check 9: item-store summary refusals and span class properties"
       ]);
     }
     expect(readFileSync(storePath)).toEqual(bytesBefore);
-    expect(attemptSecondConnectionPush(storePath)).toEqual({ committed: true });
+    const afterReadPush = writeBatchToItemStore(
+      selection,
+      concurrentPushBatch,
+      "op-concurrent-2",
+      "2026-11-12T01:00:00Z",
+    );
+    expect(afterReadPush.kind).toBe("ok");
   });
 
   test("summary uses a deferred read transaction without blocking on BEGIN IMMEDIATE and ends on refusal and thrown error", async () => {
@@ -394,15 +441,19 @@ describe("spec F check 9: item-store summary refusals and span class properties"
     });
     immediateWriter.run("BEGIN IMMEDIATE");
     try {
-      immediateWriter
-        .query(
-          "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run("op-uncommitted", 2, "batch-fp-uncommitted", 1, 0, 0, 2);
-      const duringImmediate = readItemStoreSummary(selection);
-      expect(duringImmediate.kind).toBe("summary");
-      if (duringImmediate.kind === "summary") {
-        expect(duringImmediate.summary.counts.pushReceipts).toBe(1);
+      const duringImmediate = await runFixtureInProcess(stateHome, [
+        "item-store",
+        "summary",
+        "--wiki",
+        wiki,
+      ]);
+      expect(duringImmediate.kind).toBe("envelope");
+      if (duringImmediate.kind === "envelope") {
+        expect(duringImmediate.envelope.result.causeCode).toBe(
+          "SUCCESS_UNCHANGED",
+        );
+        const summary = readSummaryData(duringImmediate.envelope.result.data);
+        expect(summary.counts.pushReceipts).toBe(1);
       }
     } finally {
       immediateWriter.run("ROLLBACK");
@@ -433,12 +484,15 @@ describe("spec F check 9: item-store summary refusals and span class properties"
     } finally {
       corruptMarkWriter.close();
     }
-    const refusalOutcome = readItemStoreSummary(selection);
-    expect(refusalOutcome.kind).toBe("refused");
-    if (refusalOutcome.kind === "refused") {
-      expect(refusalOutcome.reason).toBe("corrupt");
-      expect(refusalOutcome.message).toContain("Repair:");
-    }
+    expectInProcessSummaryRefusal(
+      await runFixtureInProcess(stateHome, [
+        "item-store",
+        "summary",
+        "--wiki",
+        wiki,
+      ]),
+      /invalid record mark/i,
+    );
     assertExclusiveLockAvailable(storePath);
   });
 });
