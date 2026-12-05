@@ -1,5 +1,5 @@
-import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readRootedTextOptional } from "../shared/wiki-read.ts";
+import { hasRootedEntry } from "../shared/wiki-write.ts";
 
 const corePackage = "agent-wiki-core";
 const kernelPackage = "agent-cli-kernel";
@@ -44,10 +44,7 @@ function readRegularFile(
   wikiRoot: string,
   relativePath: string,
 ): string | undefined {
-  const fullPath = join(wikiRoot, relativePath);
-  const stat = lstatSync(fullPath, { throwIfNoEntry: false });
-  if (stat?.isFile() !== true) return undefined;
-  return readFileSync(fullPath, "utf8");
+  return readRootedTextOptional(wikiRoot, relativePath) ?? undefined;
 }
 
 function parseJsonc(text: string): unknown {
@@ -207,10 +204,18 @@ function pointerFindings(wikiRoot: string): readonly InstallFinding[] {
 }
 
 function nestedKernelFindings(wikiRoot: string): readonly InstallFinding[] {
-  const nested = lstatSync(join(wikiRoot, nestedKernelPath), {
-    throwIfNoEntry: false,
-  });
-  if (nested === undefined) return [];
+  const present = hasRootedEntry(wikiRoot, nestedKernelPath);
+  if (present === false) return [];
+  if (present === null) {
+    return [
+      {
+        kind: "nested-kernel",
+        path: nestedKernelPath,
+        detail: `could not inspect ${nestedKernelPath} inside the wiki root because an ancestor folder is linked or unreadable.`,
+        repair: `Repair: inspect ${installedCorePath} or reinstall dependencies with bun install --frozen-lockfile.`,
+      },
+    ];
+  }
   return [
     {
       kind: "nested-kernel",

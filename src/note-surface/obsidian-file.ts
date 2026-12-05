@@ -1,15 +1,18 @@
-import {
-  chmodSync,
-  lstatSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute } from "node:path";
 import {
   WikiReadRefusal,
   readRootedBytesOptional,
 } from "../shared/wiki-read.ts";
+import {
+  WikiWriteRefusal,
+  hasRootedEntry,
+  removeRootedPath,
+  writeRootedBytesStaged,
+} from "../shared/wiki-write.ts";
+import type {
+  StagedWriteDecision,
+  WikiWriteSeam,
+} from "../shared/wiki-write.ts";
 
 export const obsidianWriteFaultPoints = [
   "before-temp-file",
@@ -23,6 +26,7 @@ export type ObsidianSurfaceHooks = {
   readonly shouldFailAt?: (stage: ObsidianWriteStage) => boolean;
   readonly beforeRename?: () => void | Promise<void>;
   readonly onWikiWalk?: () => void;
+  readonly fileSeam?: WikiWriteSeam;
 };
 
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
@@ -41,28 +45,25 @@ function temporaryNameFor(relativePath: string, operationId: string): string {
   return folder === "." ? name : `${folder}/${name}`;
 }
 
-function temporaryPathIn(wikiRoot: string, savedName: string): string | null {
-  if (isAbsolute(savedName) || !temporaryNamePattern.test(basename(savedName)))
-    return null;
-  const root = resolve(wikiRoot);
-  const path = resolve(root, savedName);
-  return path.startsWith(`${root}${sep}`) ? path : null;
+function isSafeTemporaryName(savedName: string): boolean {
+  return (
+    !isAbsolute(savedName) && temporaryNamePattern.test(basename(savedName))
+  );
 }
 
 export function savedFileLanded(wikiRoot: string, savedName: string): boolean {
-  const path = temporaryPathIn(wikiRoot, savedName);
-  if (path === null) return false;
-  try {
-    return lstatSync(path, { throwIfNoEntry: false }) === undefined;
-  } catch {
-    return false;
-  }
+  if (!isSafeTemporaryName(savedName)) return false;
+  const present = hasRootedEntry(wikiRoot, savedName);
+  return present === false;
 }
 
 export function removeSavedFile(wikiRoot: string, savedName: string): void {
-  const path = temporaryPathIn(wikiRoot, savedName);
-  if (path === null) return;
-  tryRemoveTempFile(path);
+  if (!isSafeTemporaryName(savedName)) return;
+  try {
+    removeRootedPath(wikiRoot, savedName);
+  } catch {
+    return;
+  }
 }
 
 type AtomicWriteResult =
@@ -73,20 +74,15 @@ function fileSystemUnconfirmed(
   action: string,
   error: unknown,
 ): { readonly kind: "unconfirmed"; readonly repair: string } {
+  if (error instanceof WikiWriteRefusal) {
+    return { kind: "unconfirmed", repair: error.message };
+  }
   const detail =
     error instanceof Error ? error.message : "File system operation failed.";
   return {
     kind: "unconfirmed",
     repair: `${action} failed (${detail}); check folder permissions and retry publish.`,
   };
-}
-
-function tryRemoveTempFile(tempPath: string): void {
-  try {
-    rmSync(tempPath, { force: true });
-  } catch {
-    return;
-  }
 }
 
 type ReadFileBytesResult =
@@ -123,18 +119,21 @@ type AtomicWriteRun = {
   readonly checkpoint: (savedName: string) => Promise<void>;
 };
 
-function unconfirmedKeepingTemporaryFile(repair: string): AtomicWriteResult {
-  return { kind: "unconfirmed", repair };
-}
-
-async function renameUnlessChanged(
+async function confirmBeforeRename(
   wikiRoot: string,
   relativePath: string,
-  tempPath: string,
+  savedName: string,
   baseBytes: Buffer,
+  run: AtomicWriteRun,
   hooks?: ObsidianSurfaceHooks,
-): Promise<AtomicWriteResult> {
-  const filePath = join(wikiRoot, relativePath);
+): Promise<StagedWriteDecision> {
+  await run.checkpoint(savedName);
+  if (hooks?.shouldFailAt?.("after-temp-file") === true) {
+    return {
+      kind: "abort",
+      repair: "Retry publish to complete the note write.",
+    };
+  }
   if (hooks?.beforeRename !== undefined) {
     await hooks.beforeRename();
   }
@@ -143,25 +142,15 @@ async function renameUnlessChanged(
     currentBeforeRename.kind !== "ok" ||
     !currentBeforeRename.bytes.equals(baseBytes)
   ) {
-    return unconfirmedKeepingTemporaryFile(
-      currentBeforeRename.kind === "error"
-        ? `Reading note file before rename failed (${currentBeforeRename.detail}); check file permissions; the next read settles this write as never started.`
-        : "The note changed on disk after preflight; nothing was written. Re-read the section; the next read settles this write as never started.",
-    );
+    return {
+      kind: "abort",
+      repair:
+        currentBeforeRename.kind === "error"
+          ? `Reading note file before rename failed (${currentBeforeRename.detail}); check file permissions; the next read settles this write as never started.`
+          : "The note changed on disk after preflight; nothing was written. Re-read the section; the next read settles this write as never started.",
+    };
   }
-  try {
-    const info = lstatSync(filePath);
-    if (!info.isFile()) {
-      return unconfirmedKeepingTemporaryFile(
-        "The note path is no longer a regular file; replace it with a regular file and retry.",
-      );
-    }
-    chmodSync(tempPath, info.mode & 0o777);
-    renameSync(tempPath, filePath);
-  } catch (error) {
-    return fileSystemUnconfirmed("Renaming temporary note file", error);
-  }
-  return { kind: "written" };
+  return { kind: "proceed" };
 }
 
 export async function writeNoteFileAtomic(
@@ -183,26 +172,26 @@ export async function writeNoteFileAtomic(
     return { kind: "written" };
   }
   const savedName = temporaryNameFor(relativePath, run.operationId);
-  const tempPath = join(wikiRoot, savedName);
+  let staged: AtomicWriteResult;
   try {
-    writeFileSync(tempPath, nextBytes, { mode: 0o600 });
+    staged = await writeRootedBytesStaged(wikiRoot, relativePath, nextBytes, {
+      tempRelativePath: savedName,
+      mode: 0o600,
+      beforeRename: () =>
+        confirmBeforeRename(
+          wikiRoot,
+          relativePath,
+          savedName,
+          baseBytes,
+          run,
+          hooks,
+        ),
+      ...(hooks?.fileSeam === undefined ? {} : { fileSeam: hooks.fileSeam }),
+    });
   } catch (error) {
-    return fileSystemUnconfirmed("Writing temporary note file", error);
+    return fileSystemUnconfirmed("Writing note file", error);
   }
-  await run.checkpoint(savedName);
-  if (hooks?.shouldFailAt?.("after-temp-file") === true) {
-    return unconfirmedKeepingTemporaryFile(
-      "Retry publish to complete the note write.",
-    );
-  }
-  const renamed = await renameUnlessChanged(
-    wikiRoot,
-    relativePath,
-    tempPath,
-    baseBytes,
-    hooks,
-  );
-  if (renamed.kind === "unconfirmed") return renamed;
+  if (staged.kind === "unconfirmed") return staged;
   if (hooks?.shouldFailAt?.("after-rename") === true) {
     return {
       kind: "unconfirmed",

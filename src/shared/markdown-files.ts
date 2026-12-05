@@ -3,15 +3,11 @@ import {
   constants,
   existsSync,
   lstatSync,
-  mkdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
-  rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { folderOf, parseNote } from "./markdown-sections.ts";
 import type { MarkdownFile, Note } from "./markdown-sections.ts";
 import { sha256Bytes, stagePathForMove } from "./note-hashes.ts";
@@ -25,12 +21,21 @@ import {
 } from "./rumdl-config.ts";
 import type { ExcludeGlobsResult, OwnedFiles } from "./rumdl-config.ts";
 import {
+  WikiReadRefusal,
   readRootedBytesOptional,
   readRootedTextOptional,
   readRootedTextRequired,
   walkWikiOrThrow,
 } from "./wiki-read.ts";
 import { ownedFolders, statIfPresent, walkWikiFiles } from "./wiki-walk.ts";
+import {
+  checkRootedWritePath,
+  hasRootedEntry,
+  moveRootedFiles,
+  removeRootedPath,
+  writeRootedBytes,
+} from "./wiki-write.ts";
+import type { WikiWriteSeam } from "./wiki-write.ts";
 
 export type RenameInputs = {
   readonly markdownFiles: readonly MarkdownFile[];
@@ -244,19 +249,6 @@ function tempPathFor(destination: string): string {
   return `${destination}${atomicTempSuffix}`;
 }
 
-function writeFileAtomicVerified(destination: string, bytes: Buffer): void {
-  const temp = tempPathFor(destination);
-  writeFileSync(temp, bytes);
-  if (!readFileSync(temp).equals(bytes)) {
-    rmSync(temp, { force: true });
-    throw new Error(`Temporary read-back mismatch for ${destination}.`);
-  }
-  renameSync(temp, destination);
-  if (!readFileSync(destination).equals(bytes)) {
-    throw new Error(`Destination read-back mismatch for ${destination}.`);
-  }
-}
-
 export function readBytesInWiki(
   wikiRoot: string,
   relativePath: string,
@@ -290,42 +282,26 @@ export function writeBytesInWiki(
   wikiRoot: string,
   relativePath: string,
   bytes: Buffer,
+  fileSeam?: WikiWriteSeam,
 ): void {
-  const full = join(wikiRoot, relativePath);
-  mkdirSync(dirname(full), { recursive: true });
-  writeFileAtomicVerified(full, bytes);
+  writeRootedBytes(wikiRoot, relativePath, bytes, {
+    tempRelativePath: tempPathFor(relativePath),
+    createParents: true,
+    verifyReadBack: true,
+    ...(fileSeam === undefined ? {} : { fileSeam }),
+  });
 }
 
 export function removeInWiki(wikiRoot: string, relativePath: string): void {
-  rmSync(join(wikiRoot, relativePath), { recursive: true, force: true });
+  removeRootedPath(wikiRoot, relativePath);
 }
 
 export function applyMovesOnDisk(
   wikiRoot: string,
   moves: readonly { readonly from: string; readonly to: string }[],
+  fileSeam?: WikiWriteSeam,
 ): readonly MoveSnapshot[] {
-  for (const move of moves) {
-    mkdirSync(dirname(join(wikiRoot, move.to)), { recursive: true });
-  }
-  const targets = new Set(moves.map((move) => move.to));
-  const entries = moves.map((move) => {
-    const stage = stagePathForMove(move.from, move.to);
-    const bytes = readFileSync(join(wikiRoot, move.from));
-    return { from: move.from, to: move.to, stage, bytes };
-  });
-  for (const entry of entries) {
-    renameSync(join(wikiRoot, entry.from), join(wikiRoot, entry.stage));
-  }
-  for (const entry of entries) {
-    renameSync(join(wikiRoot, entry.stage), join(wikiRoot, entry.to));
-    rmSync(tempPathFor(join(wikiRoot, entry.to)), { force: true });
-  }
-  for (const entry of entries) {
-    if (!targets.has(entry.from)) {
-      rmSync(tempPathFor(join(wikiRoot, entry.from)), { force: true });
-    }
-  }
-  return entries.map(({ from, to, bytes }) => ({ from, to, bytes }));
+  return moveRootedFiles(wikiRoot, moves, tempPathFor, fileSeam);
 }
 
 export function verifyMovesOnDisk(
@@ -334,14 +310,21 @@ export function verifyMovesOnDisk(
 ): boolean {
   const targets = new Set(snapshots.map((snapshot) => snapshot.to));
   for (const snapshot of snapshots) {
-    const destination = join(wikiRoot, snapshot.to);
-    if (!existsSync(destination)) return false;
-    if (!readFileSync(destination).equals(snapshot.bytes)) return false;
+    let destinationBytes: Buffer | null;
+    try {
+      destinationBytes = readRootedBytesOptional(wikiRoot, snapshot.to);
+    } catch (error) {
+      if (error instanceof WikiReadRefusal) return false;
+      throw error;
+    }
+    if (destinationBytes === null || !destinationBytes.equals(snapshot.bytes)) {
+      return false;
+    }
     const stage = stagePathForMove(snapshot.from, snapshot.to);
-    if (existsSync(join(wikiRoot, stage))) return false;
+    if (hasRootedEntry(wikiRoot, stage) !== false) return false;
     if (
       !targets.has(snapshot.from) &&
-      existsSync(join(wikiRoot, snapshot.from))
+      hasRootedEntry(wikiRoot, snapshot.from) !== false
     ) {
       return false;
     }
@@ -352,11 +335,18 @@ export function verifyMovesOnDisk(
 export function applyTextUpdatesOnDisk(
   wikiRoot: string,
   updates: ReadonlyMap<string, string>,
+  fileSeam?: WikiWriteSeam,
 ): void {
+  for (const [relativePath] of updates) {
+    checkRootedWritePath(wikiRoot, relativePath, tempPathFor(relativePath));
+  }
   for (const [relativePath, content] of updates) {
-    const full = join(wikiRoot, relativePath);
-    mkdirSync(dirname(full), { recursive: true });
-    writeFileAtomicVerified(full, Buffer.from(content, "utf8"));
+    writeRootedBytes(wikiRoot, relativePath, Buffer.from(content, "utf8"), {
+      tempRelativePath: tempPathFor(relativePath),
+      createParents: true,
+      verifyReadBack: true,
+      ...(fileSeam === undefined ? {} : { fileSeam }),
+    });
   }
 }
 
@@ -365,9 +355,14 @@ export function verifyTextUpdatesOnDisk(
   updates: ReadonlyMap<string, string>,
 ): boolean {
   for (const [relativePath, content] of updates) {
-    const full = join(wikiRoot, relativePath);
-    if (!existsSync(full)) return false;
-    if (readFileSync(full, "utf8") !== content) return false;
+    let actual: string | null;
+    try {
+      actual = readRootedTextOptional(wikiRoot, relativePath);
+    } catch (error) {
+      if (error instanceof WikiReadRefusal) return false;
+      throw error;
+    }
+    if (actual !== content) return false;
   }
   return true;
 }
