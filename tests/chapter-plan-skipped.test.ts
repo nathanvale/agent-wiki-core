@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  emptyEvidenceMix,
+  oracleEmptyPlanFields,
   planInProcess,
   recordedChapter,
 } from "./support/chapter-plan.ts";
@@ -63,7 +63,17 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
         },
         summaryNow: "Ada coordinates community garden plots.",
         cutoff: "2026-05-15T13:00:00+01:00",
-        ...emptyEvidenceMix,
+        ...oracleEmptyPlanFields({
+          firstLocalDate: "2025-11-01",
+          lastLocalDate: "2025-11-30",
+          timeZone: "Europe/Lisbon",
+          gapFirstLocalDate: "2025-11-01",
+          gapLastLocalDate: "2025-11-30",
+          gapFromIso: "2025-11-01T00:00:00Z",
+          gapThroughIso: "2025-12-01T00:00:00Z",
+          summaryDates: "1 Nov to 30 Nov 2025",
+          skipped: "2025-10-01 to 2025-10-31",
+        }),
       };
 
       expect(
@@ -191,7 +201,16 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-02T12:00:00Z",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2025-10-01",
+        lastLocalDate: "2025-10-31",
+        timeZone: "UTC",
+        gapFirstLocalDate: "2025-10-01",
+        gapLastLocalDate: "2025-10-31",
+        gapFromIso: "2025-10-01T00:00:00Z",
+        gapThroughIso: "2025-11-01T00:00:00Z",
+        summaryDates: "1 Oct to 31 Oct 2025",
+      }),
     });
 
     const at184 = await planInProcess({
@@ -217,7 +236,17 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       },
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-03T12:00:00Z",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2025-11-01",
+        lastLocalDate: "2025-11-30",
+        timeZone: "UTC",
+        gapFirstLocalDate: "2025-11-01",
+        gapLastLocalDate: "2025-11-30",
+        gapFromIso: "2025-11-01T00:00:00Z",
+        gapThroughIso: "2025-12-01T00:00:00Z",
+        summaryDates: "1 Nov to 30 Nov 2025",
+        skipped: "2025-10-01 to 2025-10-31",
+      }),
     });
 
     const leapFebWiki = recordedRelationshipWiki({
@@ -249,7 +278,16 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2024-02-29T23:30:00Z",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2024-02-01",
+        lastLocalDate: "2024-02-29",
+        timeZone: "UTC",
+        gapFirstLocalDate: "2024-02-01",
+        gapLastLocalDate: "2024-02-28",
+        gapFromIso: "2024-02-01T00:00:00Z",
+        gapThroughIso: "2024-02-29T00:00:00Z",
+        summaryDates: "1 Feb to 29 Feb 2024 so far",
+      }),
     });
 
     const onDayAfterLeapEnd = await planInProcess({
@@ -272,7 +310,16 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2024-03-01T00:00:00Z",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2024-02-01",
+        lastLocalDate: "2024-02-29",
+        timeZone: "UTC",
+        gapFirstLocalDate: "2024-02-01",
+        gapLastLocalDate: "2024-02-29",
+        gapFromIso: "2024-02-01T00:00:00Z",
+        gapThroughIso: "2024-03-01T00:00:00Z",
+        summaryDates: "1 Feb to 29 Feb 2024",
+      }),
     });
 
     const sampleClocks = [

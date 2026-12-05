@@ -393,3 +393,57 @@ export function parseChapterProvenance(
 export function parseBriefProvenance(raw: string): ParsedProvenance {
   return parseProvenanceWithSpecs(raw, briefFieldSpecs);
 }
+
+export type ProvenanceCoverageGap = {
+  readonly source: string;
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+};
+
+function formatProvenanceCountedPart(
+  counted: readonly CountedKindEntry[],
+): string {
+  if (counted.length === 0) return "none";
+  return counted
+    .map((entry) => `${String(entry.count)} ${entry.name}`)
+    .join(", ");
+}
+
+function formatProvenanceCoverageGap(gap: ProvenanceCoverageGap): string {
+  return gap.firstLocalDate === gap.lastLocalDate
+    ? `${gap.source} ${gap.firstLocalDate}`
+    : `${gap.source} ${gap.firstLocalDate} to ${gap.lastLocalDate}`;
+}
+
+export function formatProvenanceStem(input: {
+  readonly window: ParsedProvenanceWindow;
+  readonly skippedSpan: ChapterWindowSpan | null;
+  readonly counted: readonly CountedKindEntry[];
+  readonly writtenEpisodes: number;
+  readonly otherEpisodes: number;
+  readonly reflections: number;
+  readonly coverageGaps: readonly ProvenanceCoverageGap[];
+  readonly readThrough: number;
+  readonly evidenceBasis: string;
+}): string {
+  const parts = [
+    `window ${input.window.firstLocalDate} to ${input.window.lastLocalDate} ${input.window.timeZone}`,
+    ...(input.skippedSpan === null
+      ? []
+      : [
+          `skipped ${input.skippedSpan.firstLocalDate} to ${input.skippedSpan.lastLocalDate}`,
+        ]),
+    `counted ${formatProvenanceCountedPart(input.counted)}`,
+    `written episodes ${String(input.writtenEpisodes)}`,
+    `other episodes ${String(input.otherEpisodes)}`,
+    `reflections ${String(input.reflections)}`,
+    `coverage gaps ${
+      input.coverageGaps.length === 0
+        ? "none"
+        : input.coverageGaps.map(formatProvenanceCoverageGap).join(", ")
+    }`,
+    `read-through ${String(input.readThrough)}`,
+    `evidence basis ${input.evidenceBasis}`,
+  ];
+  return parts.join("; ");
+}

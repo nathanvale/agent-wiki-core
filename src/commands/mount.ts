@@ -9,6 +9,7 @@ import { assertIngestionOption } from "../ingestion/option.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
 import { ingestionBatchPushFor } from "../ingestion/push.ts";
 import { assertIngestionDeclarations } from "../ingestion/rules.ts";
+import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import { stateReportFor } from "../ingestion/state-report.ts";
 import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
@@ -51,10 +52,10 @@ function commandOwnedSectionsFor(
 
 function declaredSourcesFor(
   ingestion: IngestionOption | undefined,
-): ReadonlySet<string> | undefined {
+): IngestionDeclarations["sources"] | undefined {
   if (ingestion === undefined) return undefined;
   assertIngestionDeclarations(ingestion);
-  return new Set(Object.keys(ingestion.sources));
+  return ingestion.sources;
 }
 
 function withDefaultNoteSurface(

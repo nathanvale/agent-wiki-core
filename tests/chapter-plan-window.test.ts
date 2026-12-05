@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
-  emptyEvidenceMix,
+  oracleEmptyPlanFields,
   planInProcess,
   recordedChapter,
 } from "./support/chapter-plan.ts";
@@ -112,7 +112,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2025-11-01",
+        lastLocalDate: "2025-11-30",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2025-11-01",
+        gapLastLocalDate: "2025-11-30",
+        gapFromIso: "2025-11-01T00:00:00Z",
+        gapThroughIso: "2025-12-01T00:00:00Z",
+        summaryDates: "1 Nov to 30 Nov 2025",
+      }),
     });
 
     const quarterly = await planInProcess({
@@ -134,7 +143,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2025-10-01",
+        lastLocalDate: "2025-12-31",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2025-10-01",
+        gapLastLocalDate: "2025-12-31",
+        gapFromIso: "2025-10-01T00:00:00+01:00",
+        gapThroughIso: "2026-01-01T00:00:00Z",
+        summaryDates: "1 Oct to 31 Dec 2025",
+      }),
     });
 
     const unsetLength = await planInProcess({
@@ -176,7 +194,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2025-12-01",
+        lastLocalDate: "2025-12-31",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2025-12-01",
+        gapLastLocalDate: "2025-12-31",
+        gapFromIso: "2025-12-01T00:00:00Z",
+        gapThroughIso: "2026-01-01T00:00:00Z",
+        summaryDates: "1 Dec to 31 Dec 2025",
+      }),
     });
 
     const afterMarch = await writeRecordedBlocks([
@@ -209,7 +236,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-30",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2026-04-01",
+        gapLastLocalDate: "2026-04-30",
+        gapFromIso: "2026-04-01T00:00:00+01:00",
+        gapThroughIso: "2026-05-01T00:00:00+01:00",
+        summaryDates: "1 Apr to 30 Apr 2026",
+      }),
     });
 
     const afterApril = await writeRecordedBlocks([
@@ -242,7 +278,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2026-05-01",
+        lastLocalDate: "2026-05-15",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2026-05-01",
+        gapLastLocalDate: "2026-05-14",
+        gapFromIso: "2026-05-01T00:00:00+01:00",
+        gapThroughIso: "2026-05-15T00:00:00+01:00",
+        summaryDates: "1 May to 15 May 2026 so far",
+      }),
     });
 
     expect(
@@ -264,7 +309,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-06-20T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2026-05-01",
+        lastLocalDate: "2026-05-31",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2026-05-01",
+        gapLastLocalDate: "2026-05-31",
+        gapFromIso: "2026-05-01T00:00:00+01:00",
+        gapThroughIso: "2026-06-01T00:00:00+01:00",
+        summaryDates: "1 May to 31 May 2026",
+      }),
     });
   });
 
@@ -308,7 +362,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-30",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2026-04-01",
+        gapLastLocalDate: "2026-04-30",
+        gapFromIso: "2026-04-01T00:00:00+01:00",
+        gapThroughIso: "2026-05-01T00:00:00+01:00",
+        summaryDates: "1 Apr to 30 Apr 2026",
+      }),
     });
 
     const handKeptWiki = recordedRelationshipWiki({
@@ -340,7 +403,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-30",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2026-04-01",
+        gapLastLocalDate: "2026-04-30",
+        gapFromIso: "2026-04-01T00:00:00+01:00",
+        gapThroughIso: "2026-05-01T00:00:00+01:00",
+        summaryDates: "1 Apr to 30 Apr 2026",
+      }),
     });
   });
 
@@ -385,7 +457,16 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
-      ...emptyEvidenceMix,
+      ...oracleEmptyPlanFields({
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-30",
+        timeZone: "Europe/Lisbon",
+        gapFirstLocalDate: "2026-04-01",
+        gapLastLocalDate: "2026-04-30",
+        gapFromIso: "2026-04-01T00:00:00+01:00",
+        gapThroughIso: "2026-05-01T00:00:00+01:00",
+        summaryDates: "1 Apr to 30 Apr 2026",
+      }),
     });
   });
 });

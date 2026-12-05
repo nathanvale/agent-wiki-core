@@ -6,12 +6,21 @@ import type { CountedKindEntry } from "../../section/summary-line/rules.ts";
 type StoredChapterPlanItem = {
   readonly arrival: number;
   readonly source: string;
+  readonly id: string;
+  readonly fingerprint: string;
   readonly kind: string;
   readonly record: string;
   readonly locator: string;
   readonly occurredMilliseconds: number;
   readonly channel: string | null;
   readonly text: string | null;
+  readonly late: boolean;
+};
+
+export type EvidenceBasisItem = {
+  readonly source: string;
+  readonly id: string;
+  readonly fingerprint: string;
   readonly late: boolean;
 };
 
@@ -252,6 +261,12 @@ function toPlanItem(
   };
 }
 
+type SelectedChapterPlanEvidence = {
+  readonly evidenceMix: ChapterPlanEvidenceMix;
+  readonly basisItems: readonly EvidenceBasisItem[];
+  readonly reflectionCount: number;
+};
+
 export function selectChapterPlanEvidenceMix(input: {
   readonly items: readonly StoredChapterPlanItem[];
   readonly recordId: string;
@@ -262,7 +277,7 @@ export function selectChapterPlanEvidenceMix(input: {
   readonly writtenSources: readonly string[];
   readonly reflectionSource: string;
   readonly latestApprovedReadThrough: number | null;
-}): ChapterPlanEvidenceMix {
+}): SelectedChapterPlanEvidence {
   const writtenSet = new Set(input.writtenSources);
   const selected = selectWindowEntries(
     input.items,
@@ -271,20 +286,35 @@ export function selectChapterPlanEvidenceMix(input: {
     input.timeZone,
     input.cutoffMilliseconds,
   );
+  let reflectionCount = 0;
+  for (const { item } of selected) {
+    if (item.source === input.reflectionSource) {
+      reflectionCount += 1;
+    }
+  }
   return {
-    counted: countByKind(selected, input.sources, writtenSet),
-    contactEpisodes: countContactEpisodes(
-      selected,
-      input.sources,
-      writtenSet,
-      input.reflectionSource,
-    ),
-    items: selected.map((entry) =>
-      toPlanItem(
-        entry,
+    evidenceMix: {
+      counted: countByKind(selected, input.sources, writtenSet),
+      contactEpisodes: countContactEpisodes(
+        selected,
+        input.sources,
+        writtenSet,
         input.reflectionSource,
-        input.latestApprovedReadThrough,
       ),
-    ),
+      items: selected.map((entry) =>
+        toPlanItem(
+          entry,
+          input.reflectionSource,
+          input.latestApprovedReadThrough,
+        ),
+      ),
+    },
+    basisItems: selected.map(({ item }) => ({
+      source: item.source,
+      id: item.id,
+      fingerprint: item.fingerprint,
+      late: item.late,
+    })),
+    reflectionCount,
   };
 }

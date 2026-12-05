@@ -418,3 +418,80 @@ describe("spec D check 3: counted sources, shared names and countName validation
     }
   });
 });
+
+describe("spec D check 9: wikiCoreFor settings validation and declared-source narrowing", () => {
+  test("wikiCoreFor refuses a written source without countName whose name is not a count-name word, accepts it non-written or with countName, and spells 1 mail in summaryStem", async () => {
+    const state = stateAddon({
+      root: newStateHome(),
+      report: stateReportIdentity("fixture-wiki"),
+    });
+    for (const badName of ["mail-v2", "sms2", "chat-work"]) {
+      const ingestion = {
+        ...exampleDeclarationsOracle,
+        sources: {
+          ...exampleDeclarationsOracle.sources,
+          [badName]: { channels: ["inbox"] },
+        },
+        state,
+      };
+      const baseOptions = { repoRoot: root, environment: {}, ingestion };
+      expect(() =>
+        wikiCoreFor("fixture-wiki", {
+          ...baseOptions,
+          relationship: {
+            ...defaultCombinedRelationshipSettings,
+            writtenSources: [badName],
+          },
+        }),
+      ).toThrow(new RegExp(`${badName}.*countName.*Repair:`, "is"));
+      expect(() =>
+        wikiCoreFor("fixture-wiki", {
+          ...baseOptions,
+          relationship: defaultCombinedRelationshipSettings,
+        }),
+      ).not.toThrow();
+    }
+
+    const base = await writeRecordedBlocks([]);
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: base.stateHome },
+      ingestion: true,
+      ingestionSources: {
+        "mail-v2": {
+          channels: ["inbox"],
+          countName: { one: "mail", many: "mails" },
+        },
+        reflection: { channels: [] },
+      },
+      relationship: {
+        ...defaultCombinedRelationshipSettings,
+        writtenSources: ["mail-v2"],
+        timeZone: "UTC",
+        chapterLength: "monthly",
+        clock: () => new Date("2026-05-15T12:00:00Z"),
+      },
+    });
+    await pushBatchInProcess(cli, base.wiki, {
+      version: 1,
+      source: "mail-v2",
+      window: { from: "2025-11-01T00:00:00Z", through: "2025-12-01T00:00:00Z" },
+      records: ["person_ada"],
+      items: [
+        {
+          id: "mail-1",
+          kind: "interaction",
+          record: "person_ada",
+          locator: "mail-v2:1",
+          occurred: "2025-11-10T09:00:00Z",
+          channel: "inbox",
+        },
+      ],
+    });
+    const plan = readObject(
+      await runChapterPlanInProcess(cli, base.wiki),
+      "chapter plan",
+      (record) => record,
+    );
+    expect(plan["summaryStem"]).toBe("1 Nov to 30 Nov 2025 · 1 mail · no gaps");
+  });
+});
