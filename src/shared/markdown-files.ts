@@ -31,6 +31,7 @@ import {
   walkWikiOrThrow,
 } from "./wiki-read.ts";
 import { ownedFolders, statIfPresent, walkWikiFiles } from "./wiki-walk.ts";
+import type { WikiWriteSeam } from "./wiki-write.ts";
 
 export type RenameInputs = {
   readonly markdownFiles: readonly MarkdownFile[];
@@ -244,14 +245,18 @@ function tempPathFor(destination: string): string {
   return `${destination}${atomicTempSuffix}`;
 }
 
-function writeFileAtomicVerified(destination: string, bytes: Buffer): void {
+function writeFileAtomicVerified(
+  destination: string,
+  bytes: Buffer,
+  fileSeam?: WikiWriteSeam,
+): void {
   const temp = tempPathFor(destination);
   writeFileSync(temp, bytes);
   if (!readFileSync(temp).equals(bytes)) {
     rmSync(temp, { force: true });
     throw new Error(`Temporary read-back mismatch for ${destination}.`);
   }
-  renameSync(temp, destination);
+  (fileSeam?.rename ?? renameSync)(temp, destination);
   if (!readFileSync(destination).equals(bytes)) {
     throw new Error(`Destination read-back mismatch for ${destination}.`);
   }
@@ -290,10 +295,11 @@ export function writeBytesInWiki(
   wikiRoot: string,
   relativePath: string,
   bytes: Buffer,
+  fileSeam?: WikiWriteSeam,
 ): void {
   const full = join(wikiRoot, relativePath);
   mkdirSync(dirname(full), { recursive: true });
-  writeFileAtomicVerified(full, bytes);
+  writeFileAtomicVerified(full, bytes, fileSeam);
 }
 
 export function removeInWiki(wikiRoot: string, relativePath: string): void {
@@ -303,7 +309,9 @@ export function removeInWiki(wikiRoot: string, relativePath: string): void {
 export function applyMovesOnDisk(
   wikiRoot: string,
   moves: readonly { readonly from: string; readonly to: string }[],
+  fileSeam?: WikiWriteSeam,
 ): readonly MoveSnapshot[] {
+  const rename = fileSeam?.rename ?? renameSync;
   for (const move of moves) {
     mkdirSync(dirname(join(wikiRoot, move.to)), { recursive: true });
   }
@@ -314,10 +322,10 @@ export function applyMovesOnDisk(
     return { from: move.from, to: move.to, stage, bytes };
   });
   for (const entry of entries) {
-    renameSync(join(wikiRoot, entry.from), join(wikiRoot, entry.stage));
+    rename(join(wikiRoot, entry.from), join(wikiRoot, entry.stage));
   }
   for (const entry of entries) {
-    renameSync(join(wikiRoot, entry.stage), join(wikiRoot, entry.to));
+    rename(join(wikiRoot, entry.stage), join(wikiRoot, entry.to));
     rmSync(tempPathFor(join(wikiRoot, entry.to)), { force: true });
   }
   for (const entry of entries) {
@@ -352,11 +360,12 @@ export function verifyMovesOnDisk(
 export function applyTextUpdatesOnDisk(
   wikiRoot: string,
   updates: ReadonlyMap<string, string>,
+  fileSeam?: WikiWriteSeam,
 ): void {
   for (const [relativePath, content] of updates) {
     const full = join(wikiRoot, relativePath);
     mkdirSync(dirname(full), { recursive: true });
-    writeFileAtomicVerified(full, Buffer.from(content, "utf8"));
+    writeFileAtomicVerified(full, Buffer.from(content, "utf8"), fileSeam);
   }
 }
 

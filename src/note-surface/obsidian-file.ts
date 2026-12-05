@@ -10,6 +10,7 @@ import {
   WikiReadRefusal,
   readRootedBytesOptional,
 } from "../shared/wiki-read.ts";
+import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 
 export const obsidianWriteFaultPoints = [
   "before-temp-file",
@@ -23,6 +24,7 @@ export type ObsidianSurfaceHooks = {
   readonly shouldFailAt?: (stage: ObsidianWriteStage) => boolean;
   readonly beforeRename?: () => void | Promise<void>;
   readonly onWikiWalk?: () => void;
+  readonly fileSeam?: WikiWriteSeam;
 };
 
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
@@ -157,7 +159,7 @@ async function renameUnlessChanged(
       );
     }
     chmodSync(tempPath, info.mode & 0o777);
-    renameSync(tempPath, filePath);
+    (hooks?.fileSeam?.rename ?? renameSync)(tempPath, filePath);
   } catch (error) {
     return fileSystemUnconfirmed("Renaming temporary note file", error);
   }
