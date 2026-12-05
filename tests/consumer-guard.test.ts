@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type InstallFinding,
@@ -281,4 +281,52 @@ test("nested kernel under installed wiki core returns a nested-kernel install fi
 test("consumer-guard subpath export exposes installFindings", async () => {
   const exported = await import("agent-wiki-core/consumer-guard");
   expect(exported.installFindings).toBe(installFindings);
+});
+
+test("consumer guard refuses planted symbolic links at folder and file paths with cause and repair", () => {
+  withConsumerWiki({}, (wikiRoot) => {
+    const outside = testFolder("wcore-207b-guard-");
+    try {
+      writeFixtureFile(outside, "skills/wiki/SKILL.md", shippedPointerBody);
+      rmSync(join(wikiRoot, ".agents"), { recursive: true, force: true });
+      symlinkSync(outside, join(wikiRoot, ".agents"));
+      expect(() => installFindings(wikiRoot)).toThrow("Repair:");
+
+      rmSync(join(wikiRoot, ".agents"));
+      writeFixtureFile(
+        wikiRoot,
+        ".agents/skills/wiki/SKILL.md",
+        shippedPointerBody,
+      );
+      const outsidePackage = join(outside, "package.json");
+      writeFileSync(outsidePackage, defaultPackageJson());
+      rmSync(join(wikiRoot, "package.json"));
+      symlinkSync(outsidePackage, join(wikiRoot, "package.json"));
+      expect(() => installFindings(wikiRoot)).toThrow("Repair:");
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+test("nested-kernel check returns a finding with cause and repair when nested node_modules is a symbolic link", () => {
+  withConsumerWiki({}, (wikiRoot) => {
+    const outside = testFolder("wcore-207g-guard-");
+    try {
+      symlinkSync(
+        outside,
+        join(wikiRoot, "node_modules", "agent-wiki-core", "node_modules"),
+      );
+      const finding = expectSingleFinding(
+        installFindings(wikiRoot),
+        "nested-kernel",
+        "node_modules/agent-wiki-core/node_modules/agent-cli-kernel",
+      );
+      expect(finding.repair).toContain("Repair:");
+      expect(finding.repair).toContain("bun install");
+      expect(finding.repair.toLowerCase()).not.toContain("replace");
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
