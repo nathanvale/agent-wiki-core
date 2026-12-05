@@ -203,13 +203,11 @@ function isStrictlyEarlierChapter(
   earlier: OrderedChapterEntry,
   later: OrderedChapterEntry,
 ): boolean {
-  if (earlier.key < later.key) return true;
   if (earlier.key > later.key) return false;
-  return (
-    earlier.lastLocalDate !== null &&
-    later.firstLocalDate !== null &&
-    earlier.lastLocalDate < later.firstLocalDate
-  );
+  if (earlier.lastLocalDate !== null && later.firstLocalDate !== null) {
+    return earlier.lastLocalDate < later.firstLocalDate;
+  }
+  return earlier.key < later.key;
 }
 
 function descendingKeyFindings(
@@ -247,7 +245,7 @@ function draftKeyOrderFindings(
     )
     .map((draftEntry) => ({
       kind: "shape-chapter-order",
-      detail: `Draft chapter "${draftEntry.key}" must have a key later than approved chapter "${latestApproved.key}".`,
+      detail: `Draft chapter "${draftEntry.key}" must come after approved chapter "${latestApproved.key}" by key and non-overlapping window. Repair: start the draft chapter after approved chapter "${latestApproved.key}" ends.`,
     }));
 }
 
@@ -288,11 +286,11 @@ function knownBlockOrderFindings(
     ...findings,
     ...descendingKeyFindings(
       draftEntries,
-      "Draft chapters must appear in strictly descending key order.",
+      "Draft chapters must appear in strictly descending key and non-overlapping window order. Repair: order draft chapters newest first with non-overlapping windows.",
     ),
     ...descendingKeyFindings(
       approvedEntries,
-      "Approved chapters must appear in strictly descending key order.",
+      "Approved chapters must appear in strictly descending key and non-overlapping window order. Repair: order approved chapters newest first with non-overlapping windows.",
     ),
     ...draftKeyOrderFindings(draftEntries, approvedEntries),
   ];
