@@ -356,9 +356,17 @@ export function openItemStoreForPush(
   let database: Database | null = null;
   try {
     assertWritableFolder(selection.folder);
-    if (!storeFileIsMissing(selection)) {
-      accessSync(selection.path, constants.R_OK | constants.W_OK);
+    if (storeFileIsMissing(selection)) {
+      return {
+        kind: "ok",
+        store: {
+          commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> =>
+            writingStore(selection, write),
+          close: () => {},
+        },
+      };
     }
+    accessSync(selection.path, constants.R_OK | constants.W_OK);
     database = openForPush(selection);
     database.run("BEGIN IMMEDIATE");
     verifyStoreFormatAndIdentity(database, selection);
