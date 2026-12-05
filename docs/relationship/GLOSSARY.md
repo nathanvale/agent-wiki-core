@@ -405,6 +405,17 @@ The owner's acceptance, at a closing, of one new or revised chapter and the
 through-line it rewrites. The chapter's summary line records it.
 _Avoid_: sign-off; grant (the kernel's approval add-on grants effects)
 
+**Section writer**:
+The changing command `chapter apply` that audits a drafted relationship section
+through the draft audit and writes it through the note surface under effect
+`relationship-section.write`, sealing each written block in the item store and
+updating `summary`, `last_chapter` and `updated` at closing. It declares causes
+`DOMAIN_WIKI_WRITE_REFUSED`, `DOMAIN_WIKI_WRITE_UNAVAILABLE`,
+`DOMAIN_WIKI_WRITE_HELD`, `DOMAIN_WIKI_WRITE_UNRESOLVED` and
+`DOMAIN_WIKI_WRITE_UNCONFIRMED`, and replies with `status` (`written` or
+`unchanged`), `record`, `headingsWritten`, `chapterKey` and `location`.
+_Avoid_: note writer, section saver, chapter saver
+
 **Voice rule**:
 One of the rules for how a chapter is written, such as starting with
 the owner's part.

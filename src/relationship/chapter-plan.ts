@@ -1,4 +1,4 @@
-import { basename, dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { command } from "agent-cli-kernel";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
@@ -9,21 +9,9 @@ import type {
   SectionHeading,
   SectionReadOutcome,
 } from "../note-surface/rules.ts";
-import { readBoundedUtf8File } from "../shared/bounded-file.ts";
-import { selectItemStore } from "../shared/item-store/identity.ts";
-import { readItemStore } from "../shared/item-store/read.ts";
-import type { ItemStoreContents } from "../shared/item-store/read.ts";
-import {
-  formatInstantInTimeZone,
-  localDayOf,
-} from "../shared/local-day/rules.ts";
+import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import {
-  filedRecords,
-  resolveFiledRecord,
-} from "../shared/record-resolution.ts";
 import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
-import { wikiStateFolders } from "../shared/state-folders.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
   noInput,
@@ -36,27 +24,20 @@ import {
   wikiStations,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
-import {
-  coverageGapsForPlan,
-  evidenceBasisForPlan,
-} from "./chapter-plan/evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
-import { selectChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
-import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
 import {
-  chapterPlanPlainLines,
-  lastApprovedChapter,
-  planChapterWindow,
-} from "./chapter-plan/rules.ts";
+  buildChapterPlan,
+  readClock,
+  readDraftFile,
+  readItemStoreForPlan,
+  resolveRecordForPlan,
+} from "./chapter-plan/prepare.ts";
+import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
+import { chapterPlanPlainLines } from "./chapter-plan/rules.ts";
 import { auditChapterDraft } from "./draft-audit/rules.ts";
 import type { DraftAuditAnswer } from "./draft-audit/rules.ts";
-import { formatProvenanceStem } from "./section/provenance/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
-import { parseRelationshipSection } from "./section/rules.ts";
-import { formatSummaryStem } from "./section/summary-line/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
-
-const draftLimitBytes = 4 * 1024 * 1024;
 
 const recordOption = stringOption(
   "--record",
@@ -114,105 +95,10 @@ function readSummaryNow(
   return typeof raw === "string" ? raw : null;
 }
 
-function captureClock(
-  clock: (() => Date) | undefined,
-):
-  | { readonly ok: true; readonly now: Date }
-  | { readonly ok: false; readonly message: string } {
-  const now = clock === undefined ? new Date() : clock();
-  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
-    return {
-      ok: false,
-      message:
-        "The configured clock returned an invalid instant. Repair: return a valid Date from relationship.clock and run the command again.",
-    };
-  }
-  return { ok: true, now };
-}
-
-type StoreReadOutcome =
-  | {
-      readonly ok: true;
-      readonly storeId: string;
-      readonly items: ItemStoreContents["items"];
-      readonly coverage: ItemStoreContents["coverage"];
-      readonly readThrough: number;
-    }
-  | { readonly ok: false; readonly message: string };
-
-function readItemStoreForPlan(
-  cli: string,
-  environment: Readonly<Record<string, string | undefined>>,
-  wikiRoot: string,
-): StoreReadOutcome {
-  const folders = wikiStateFolders(cli, environment, wikiRoot);
-  if (!folders.resolved) return { ok: false, message: folders.message };
-  const selected = selectItemStore(wikiRoot, folders.itemStore);
-  if (!selected.ok) return { ok: false, message: selected.message };
-  const stored = readItemStore(selected.selection);
-  if (stored.kind === "refused") {
-    return { ok: false, message: stored.message };
-  }
-  return {
-    ok: true,
-    storeId: selected.selection.storeId,
-    items: stored.kind === "ok" ? stored.value.items : [],
-    coverage: stored.kind === "ok" ? stored.value.coverage : [],
-    readThrough: stored.kind === "ok" ? stored.value.readThrough : 0,
-  };
-}
-
-async function resolveRecordForPlan(
-  access: SectionAccess,
-  recordId: string,
-  families: readonly string[],
-): Promise<string | null> {
-  const listed = await filedRecords(access.surface);
-  if (!listed.ok) return surfaceRefusalMessage(listed.fault);
-  const resolution = resolveFiledRecord(listed.filed, recordId);
-  if (resolution.kind === "one") return null;
-  if (resolution.kind === "refused") {
-    return surfaceRefusalMessage(resolution.fault);
-  }
-  if (resolution.kind === "shared") {
-    return `Record "${recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run the command again.`;
-  }
-  const familyList = families.join(", ");
-  return `Record "${recordId}" was not found among filed records of enabled families (${familyList}). Repair: pass --record the record_id of one filed record in an enabled family and run the command again.`;
-}
-
 function planMessageFor(recordId: string, plan: ChapterPlanWindow): string {
   const span = `${plan.window.firstLocalDate} to ${plan.window.lastLocalDate}`;
   const status = plan.due ? "due" : `not due; closes ${plan.dueOn}`;
   return `Chapter plan for ${recordId}: ${plan.chapterKey} (${span}, ${status}).`;
-}
-
-function readDraftFile(
-  rawDraftPath: string,
-):
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly message: string } {
-  const trimmed = rawDraftPath.trim();
-  const repair = `Repair: pass --draft one regular UTF-8 markdown file of at most ${String(draftLimitBytes)} bytes.`;
-  if (trimmed === "") {
-    return {
-      ok: false,
-      message: `Draft path cannot be blank. ${repair}`,
-    };
-  }
-  const absolute = resolve(trimmed);
-  const read = readBoundedUtf8File(
-    dirname(absolute),
-    basename(absolute),
-    draftLimitBytes,
-  );
-  if (!read.ok) {
-    return {
-      ok: false,
-      message: `The draft file cannot be read (${read.reason}). ${repair}`,
-    };
-  }
-  return { ok: true, text: read.text };
 }
 
 async function runChapterPlan(
@@ -254,7 +140,7 @@ async function runChapterPlan(
         "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
     };
   }
-  const clockOutcome = captureClock(options.relationship.clock);
+  const clockOutcome = readClock(options.relationship.clock);
   if (!clockOutcome.ok) {
     return { kind: "refused", message: clockOutcome.message };
   }
@@ -263,13 +149,19 @@ async function runChapterPlan(
     return { kind: "refused", message: storeOutcome.message };
   }
   const access = options.sectionAccessFor(wikiRoot);
-  const recordFault = await resolveRecordForPlan(
+  const recordOutcome = await resolveRecordForPlan(
     access,
     recordId,
     options.families,
   );
-  if (recordFault !== null) {
-    return { kind: "refused", message: recordFault };
+  if (recordOutcome.kind === "refused") {
+    return { kind: "refused", message: recordOutcome.message };
+  }
+  if (recordOutcome.kind === "unavailable") {
+    return {
+      kind: "refused",
+      message: surfaceRefusalMessage(recordOutcome.fault),
+    };
   }
   const sectionOutcome = await options.readSection(
     access,
@@ -282,66 +174,15 @@ async function runChapterPlan(
       message: surfaceRefusalMessage(sectionOutcome.fault),
     };
   }
-  const parsed = parseRelationshipSection(
-    sectionOutcome.section,
-    options.relationship.sectionHeading,
-    { sealOf: sealOfBlock },
-  );
-  const latestApproved = lastApprovedChapter(parsed);
-  const today = localDayOf(clockOutcome.now, timeZone);
-  const plan = planChapterWindow({
-    today,
+  const projection = buildChapterPlan({
+    section: sectionOutcome.section,
+    recordId,
+    now: clockOutcome.now,
     timeZone,
-    chapterLength: options.relationship.chapterLength ?? "quarterly",
-    latestApprovedWindow: latestApproved?.window ?? null,
-  });
-  const selectedEvidence = selectChapterPlanEvidenceMix({
-    items: storeOutcome.items,
-    recordId,
-    window: plan.window,
-    timeZone,
-    cutoffMilliseconds: clockOutcome.now.getTime(),
-    sources: options.sources,
-    writtenSources: options.relationship.writtenSources,
     reflectionSource,
-    latestApprovedReadThrough: latestApproved?.readThrough ?? null,
-  });
-  const gaps = coverageGapsForPlan({
-    coverage: storeOutcome.coverage,
+    relationship: options.relationship,
     sources: options.sources,
-    reflectionSource,
-    recordId,
-    window: plan.window,
-    today,
-  });
-  const evidenceBasis = evidenceBasisForPlan({
-    storeId: storeOutcome.storeId,
-    recordId,
-    window: plan.window,
-    readThrough: storeOutcome.readThrough,
-    sources: options.sources,
-    reflectionSource,
-    writtenSources: options.relationship.writtenSources,
-    basisItems: selectedEvidence.basisItems,
-    instantGaps: gaps.instantGaps,
-  });
-  const summaryStem = formatSummaryStem({
-    firstLocalDate: plan.window.firstLocalDate,
-    lastLocalDate: plan.window.lastLocalDate,
-    soFar: !plan.due,
-    counted: selectedEvidence.evidenceMix.counted,
-    gapCount: gaps.localGaps.length,
-  });
-  const provenanceStem = formatProvenanceStem({
-    window: plan.window,
-    skippedSpan: plan.skippedSpan,
-    counted: selectedEvidence.evidenceMix.counted,
-    writtenEpisodes: selectedEvidence.evidenceMix.contactEpisodes.written,
-    otherEpisodes: selectedEvidence.evidenceMix.contactEpisodes.other,
-    reflections: selectedEvidence.reflectionCount,
-    coverageGaps: gaps.localGaps,
-    readThrough: storeOutcome.readThrough,
-    evidenceBasis,
+    store: storeOutcome,
   });
   const draft =
     draftText === undefined
@@ -349,32 +190,32 @@ async function runChapterPlan(
       : auditChapterDraft({
           draftText,
           section: sectionOutcome.section,
-          plan,
-          summaryStem,
-          provenanceStem,
-          today,
+          plan: projection.plan,
+          summaryStem: projection.summaryStem,
+          provenanceStem: projection.provenanceStem,
+          today: projection.today,
           relationship: options.relationship,
           declaredSources: new Set(Object.keys(options.sources)),
           sealOf: sealOfBlock,
           sealForText: sealForSealedText,
         });
   const data: ChapterPlanData = {
-    ...plan,
-    ...selectedEvidence.evidenceMix,
+    ...projection.plan,
+    ...projection.evidenceMix,
     summaryNow: readSummaryNow(
       sectionOutcome.section.note.context.headerFields,
     ),
     cutoff: formatInstantInTimeZone(clockOutcome.now, timeZone),
-    coverageGaps: gaps.localGaps,
+    coverageGaps: projection.localGaps,
     readThrough: storeOutcome.readThrough,
-    evidenceBasis,
-    summaryStem,
-    provenanceStem,
+    evidenceBasis: projection.evidenceBasis,
+    summaryStem: projection.summaryStem,
+    provenanceStem: projection.provenanceStem,
     ...(draft === undefined ? {} : { draft }),
   };
   return {
     kind: "ok",
-    message: planMessageFor(recordId, plan),
+    message: planMessageFor(recordId, projection.plan),
     data,
   };
 }

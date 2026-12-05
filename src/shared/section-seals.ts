@@ -14,7 +14,7 @@ export type MatchedBlockEntry = {
   readonly entry: StoredBlockEntry;
 };
 
-type MatchedSectionEntries = {
+export type MatchedSectionEntries = {
   readonly matched: readonly MatchedBlockEntry[];
   readonly missing: readonly StoredBlockEntry[];
   readonly entriesByKey: ReadonlyMap<BlockKey, BlockEntry>;

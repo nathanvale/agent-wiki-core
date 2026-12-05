@@ -1,4 +1,5 @@
 import type { NoteRead, ObservedBlock } from "../note-surface/rules.ts";
+import { chapterKeyOf } from "../relationship/section/title/rules.ts";
 import type { StoredBlockEntry } from "../shared/item-store/blocks.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
@@ -56,6 +57,40 @@ function headingFromBlock(block: ObservedBlock): string {
   return firstLine === "" ? block.key : firstLine;
 }
 
+function brokenSealDetail(note: NoteRead, pair: MatchedBlockEntry): string {
+  const heading = headingFromBlock(pair.block);
+  const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
+  if (pair.entry.route === "chapter apply") {
+    if (pair.entry.plainText !== null) {
+      const chapterKey =
+        chapterKeyOf(pair.entry.blockKey) ?? pair.entry.blockKey;
+      return `Block "${heading}" in section "${note.section}" (written ${writtenDay}): chapter ${chapterKey} changed after approval. Repair: run \`chapter apply --repair\` to restore the approved chapter.`;
+    }
+    return `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal. Repair: run \`chapter apply --draft <path>\` with a draft that holds the text you intend.`;
+  }
+  const repair =
+    pair.entry.plainText === null
+      ? `Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`
+      : "Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.";
+  return `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. ${repair}`;
+}
+
+function missingSealDetail(note: NoteRead, entry: StoredBlockEntry): string {
+  const writtenDay = writtenTimeParts(entry.writtenAt).day;
+  if (entry.route === "chapter apply") {
+    if (entry.plainText !== null) {
+      const chapterKey = chapterKeyOf(entry.blockKey) ?? entry.blockKey;
+      return `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}): chapter ${chapterKey} is missing after approval. Repair: run \`chapter apply --repair\` to restore the approved chapter.`;
+    }
+    return `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. Repair: run \`chapter apply --draft <path>\` with a draft that holds the text you intend.`;
+  }
+  const repair =
+    entry.plainText === null
+      ? `Repair: run \`${entry.route}\` with the text you intend.`
+      : "Its approved text is kept in its block entry, and a command does not write it back.";
+  return `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. ${repair}`;
+}
+
 export function sealFindingsForSection(
   note: NoteRead,
   matched: readonly MatchedBlockEntry[],
@@ -64,26 +99,19 @@ export function sealFindingsForSection(
   const findings: Finding[] = [];
   for (const pair of matched) {
     if (sealOfBlock(pair.block) === pair.entry.seal) continue;
-    const heading = headingFromBlock(pair.block);
-    const writtenDay = writtenTimeParts(pair.entry.writtenAt).day;
-    const repair =
-      pair.entry.plainText === null
-        ? `Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${pair.entry.route}\` with the text you intend.`
-        : "Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.";
     findings.push({
       path: note.location.label,
       check: "seal",
       kind: "seal-broken",
-      detail: `Block "${heading}" in section "${note.section}" (written ${writtenDay}) no longer matches its seal, so its text is the owner's and \`${pair.entry.route}\` refuses to replace or leave it out. ${repair}`,
+      detail: brokenSealDetail(note, pair),
     });
   }
   for (const entry of missing) {
-    const writtenDay = writtenTimeParts(entry.writtenAt).day;
     findings.push({
       path: note.location.label,
       check: "seal",
       kind: "seal-missing",
-      detail: `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. ${entry.plainText === null ? `Repair: run \`${entry.route}\` with the text you intend.` : "Its approved text is kept in its block entry, and a command does not write it back."}`,
+      detail: missingSealDetail(note, entry),
     });
   }
   return findings;

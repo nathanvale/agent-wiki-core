@@ -365,6 +365,26 @@ function spliceOneDraftBlock(
   pushSyntheticBlock(draftBlock, null, acc);
 }
 
+export function orderKeptDraftChapters<T>(
+  items: readonly T[],
+  keptDrafts: readonly T[],
+  plainOf: (item: T) => PlainBlock | null,
+): readonly T[] {
+  if (keptDrafts.length === 0) return items;
+  const firstApprovedIndex = items.findIndex((item) => {
+    const plain = plainOf(item);
+    const heading =
+      plain === null ? null : firstHeadingOfPlain(normalizePlainBlock(plain));
+    return (
+      heading !== null &&
+      isChapterHeading(heading) &&
+      !isDraftTitle(heading).isDraft
+    );
+  });
+  const at = firstApprovedIndex === -1 ? items.length : firstApprovedIndex;
+  return [...items.slice(0, at), ...keptDrafts, ...items.slice(at)];
+}
+
 function insertKeptDraftChapters(
   splicedBlocks: readonly ObservedBlock[],
   splicedEntries: Map<BlockKey, BlockEntry>,
@@ -373,34 +393,21 @@ function insertKeptDraftChapters(
   replacedDraftKey: string | null,
 ): readonly ObservedBlock[] {
   const draftBlockKeys = new Set(draftBlocks.map((block) => block.key));
-  const keptNoteDrafts = noteDraftChapters.filter(
-    (draft) =>
-      draft.chapterKey !== replacedDraftKey &&
-      !draftBlockKeys.has(draft.observedBlock.key),
+  const keptObserved = noteDraftChapters
+    .filter(
+      (d) =>
+        d.chapterKey !== replacedDraftKey &&
+        !draftBlockKeys.has(d.observedBlock.key),
+    )
+    .map((d) => {
+      if (d.entry !== null) splicedEntries.set(d.observedBlock.key, d.entry);
+      return d.observedBlock;
+    });
+  return orderKeptDraftChapters(
+    splicedBlocks,
+    keptObserved,
+    (block) => block.plain,
   );
-  if (keptNoteDrafts.length === 0) return splicedBlocks;
-  const firstApprovedIndex = splicedBlocks.findIndex((block) => {
-    const heading =
-      block.plain === null ? null : firstHeadingOfPlain(block.plain);
-    return (
-      heading !== null &&
-      isChapterHeading(heading) &&
-      !isDraftTitle(heading).isDraft
-    );
-  });
-  const insertAt =
-    firstApprovedIndex === -1 ? splicedBlocks.length : firstApprovedIndex;
-  const keptObserved = keptNoteDrafts.map((draft) => {
-    if (draft.entry !== null) {
-      splicedEntries.set(draft.observedBlock.key, draft.entry);
-    }
-    return draft.observedBlock;
-  });
-  return [
-    ...splicedBlocks.slice(0, insertAt),
-    ...keptObserved,
-    ...splicedBlocks.slice(insertAt),
-  ];
 }
 
 function orderSplicedBlocks(
