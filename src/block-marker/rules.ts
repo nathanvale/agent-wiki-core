@@ -176,32 +176,30 @@ function pairMarkers(markers: readonly BlockMarker[]): {
   return { pairs, unpaired };
 }
 
-function fenceStates(
-  lines: readonly TextLine[],
-  fromLine: number,
-  insidePair: readonly boolean[],
-): readonly boolean[] {
-  const openBefore: boolean[] = [];
-  let fence: string | null = null;
-  for (let index = 0; index < lines.length; index += 1) {
-    openBefore.push(fence !== null);
-    if (index < fromLine || insidePair[index] === true) continue;
-    fence = nextFence(fence, lines[index]?.text ?? "");
-  }
-  openBefore.push(fence !== null);
-  return openBefore;
-}
-
 export function readBlockMarkers(
   text: string,
   fromLine: number,
 ): BlockMarkerRead {
   const lines = splitTextLines(text);
+  const clampedFrom = Math.max(0, Math.min(fromLine, lines.length));
   const markers: BlockMarker[] = [];
-  for (let index = fromLine; index < lines.length; index += 1) {
-    const parsed = parseBlockMarker(lines[index]?.text ?? "");
+  const fenceOpenBefore: boolean[] = Array.from(
+    { length: clampedFrom },
+    () => false,
+  );
+  let fence: string | null = null;
+  for (let index = clampedFrom; index < lines.length; index += 1) {
+    fenceOpenBefore.push(fence !== null);
+    const line = lines[index]?.text ?? "";
+    const updatedFence = nextFence(fence, line);
+    if (fence !== null || updatedFence !== null) {
+      fence = updatedFence;
+      continue;
+    }
+    const parsed = parseBlockMarker(line);
     if (parsed !== null) markers.push({ ...parsed, line: index });
   }
+  fenceOpenBefore.push(fence !== null);
   const { pairs, unpaired } = pairMarkers(markers);
   const insidePair: boolean[] = Array.from(
     { length: lines.length },
@@ -217,7 +215,7 @@ export function readBlockMarkers(
     eol: text.includes("\r\n") ? "\r\n" : "\n",
     lines,
     insidePair,
-    fenceOpenBefore: fenceStates(lines, fromLine, insidePair),
+    fenceOpenBefore,
     markers,
     pairs,
     unpaired,
