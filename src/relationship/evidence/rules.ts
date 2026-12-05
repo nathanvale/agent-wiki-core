@@ -37,12 +37,17 @@ function entryFinding(
         claim.mark === "Pattern"
           ? entry.key <= chapterKey
           : entry.key < chapterKey;
-      return allowed
-        ? null
-        : {
-            kind: "evidence-chapter-order",
-            detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which is not an earlier chapter.`,
-          };
+      if (allowed) return null;
+      if (claim.mark !== "Pattern" && entry.key === chapterKey) {
+        return {
+          kind: "evidence-chapter-order",
+          detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", but chapters sharing key "${chapterKey}" cannot be told apart by a chapter reference. Repair: cite that chapter's source locators instead.`,
+        };
+      }
+      return {
+        kind: "evidence-chapter-order",
+        detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which is not an earlier chapter.`,
+      };
     }
     default: {
       const unhandled: never = entry;
