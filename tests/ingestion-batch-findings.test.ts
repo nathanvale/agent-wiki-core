@@ -23,7 +23,7 @@ import { parserOnlyCases } from "./support/ingestion-cases.ts";
 import { parseJsonRecord } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
 
-const acceptsOracle = { version: 1, addition: 0 };
+const acceptsOracle = { version: 1, addition: 1 };
 const publishedSchema = parseJsonRecord(
   readFileSync(join(root, batchJsonSchemaFile), "utf8"),
   batchJsonSchemaFile,
@@ -214,7 +214,7 @@ describe("spec A check 3: each invalid batch gives exactly its expected findings
     ]);
   });
 
-  test("the exported contract names version 1, addition 0", () => {
+  test("the exported contract names version 1, addition 1", () => {
     expect<unknown>(batchContract).toEqual(acceptsOracle);
   });
 });

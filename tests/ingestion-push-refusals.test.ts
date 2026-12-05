@@ -110,7 +110,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
         );
         expect(res.envelope.result.data).toEqual({
           findings: [{ position: "records.0", kind: expectedKind }],
-          accepts: { version: 1, addition: 0 },
+          accepts: { version: 1, addition: 1 },
         });
       }
       expect(storeExists(stateHome)).toBe(false);
