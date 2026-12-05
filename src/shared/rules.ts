@@ -40,6 +40,15 @@ export type MarkdownSection = {
 
 export const headerPattern = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
+export function bodyStartLineAfterHeader(normalized: string): number {
+  const matched = headerPattern.exec(normalized);
+  if (matched === null) return 0;
+  const headerLines = matched[0].split("\n");
+  return matched[0].endsWith("\n")
+    ? headerLines.length - 1
+    : headerLines.length;
+}
+
 export function unixLineEndings(text: string): string {
   return text.replaceAll("\r\n", "\n");
 }

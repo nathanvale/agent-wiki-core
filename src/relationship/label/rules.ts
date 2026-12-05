@@ -3,6 +3,7 @@ import type { ParsedRelationshipBlock } from "../section/rules.ts";
 type LabelFinding = {
   readonly kind: string;
   readonly detail: string;
+  readonly itemIndex: number;
 };
 
 export function labelFindingsForBlock(
@@ -11,7 +12,9 @@ export function labelFindingsForBlock(
 ): LabelFinding[] {
   if (pattern === null) return [];
   const findings: LabelFinding[] = [];
-  for (const item of block.items) {
+  for (let index = 0; index < block.items.length; index += 1) {
+    const item = block.items[index];
+    if (item === undefined) continue;
     const text =
       item.kind === "brief-line" ||
       item.kind === "chapter-claim" ||
@@ -26,6 +29,7 @@ export function labelFindingsForBlock(
         kind: "label-word",
         detail:
           "A label word describes the person rather than what happens between you.",
+        itemIndex: index,
       });
     }
   }

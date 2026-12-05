@@ -14,7 +14,7 @@ import type {
   BlockMarkerEdit,
   BlockMarkerOutcome,
 } from "../block-marker/rules.ts";
-import { headerPattern } from "../shared/rules.ts";
+import { bodyStartLineAfterHeader } from "../shared/rules.ts";
 import type { BlockKey, SectionHeading } from "./rules.ts";
 
 const sectionHeadingPattern = /^## (.+?)[ \t]*$/;
@@ -41,12 +41,7 @@ function bodyStartLineIndex(read: BlockMarkerRead): number {
     .map((line) => line.text)
     .join("\n")
     .replace(/^\uFEFF/, "");
-  const matched = headerPattern.exec(normalized);
-  if (matched === null) return 0;
-  const headerLines = matched[0].split("\n");
-  return matched[0].endsWith("\n")
-    ? headerLines.length - 1
-    : headerLines.length;
+  return bodyStartLineAfterHeader(normalized);
 }
 
 function sectionHeadings(

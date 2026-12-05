@@ -1544,6 +1544,20 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--draft",
+                  "aliases": [],
+                  "summary": "Path to a draft relationship section file in plain form to audit against the plan.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
                 }
               ],
               "constraints": [],

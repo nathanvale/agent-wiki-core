@@ -130,13 +130,15 @@ export function isValidRecalledIdeas(value: string): boolean {
   return true;
 }
 
-export function parseApprovedAttribution(value: string): string | null {
+export function parseApprovedField(
+  value: string,
+): { readonly date: string; readonly attribution: string } | null {
   const matched = approvedPattern.exec(value);
   if (matched === null) return null;
   const date = matched[1] ?? "";
   const attribution = matched[2] ?? "";
   return isRealIsoDay(date) && isValidAttribution(attribution)
-    ? attribution
+    ? { date, attribution }
     : null;
 }
 

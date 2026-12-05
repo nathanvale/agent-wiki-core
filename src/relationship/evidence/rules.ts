@@ -5,6 +5,8 @@ import type { ChapterClaimItem, ParsedChapterBlock } from "../section/rules.ts";
 type EvidenceFinding = {
   readonly kind: string;
   readonly detail: string;
+  readonly claimPosition?: number;
+  readonly isProvenance?: true;
 };
 
 function entryFinding(
@@ -62,6 +64,7 @@ function findingsForClaim(
       {
         kind: "evidence-claim-unnamed",
         detail: `Chapter "${heading}" claim ${String(position)} is not named in its claim evidence map.`,
+        claimPosition: position,
       },
     ];
   }
@@ -70,6 +73,7 @@ function findingsForClaim(
       {
         kind: "evidence-missing",
         detail: `Chapter "${heading}" claim ${String(position)} has an empty evidence list; cite at least one source locator or chapter reference.`,
+        claimPosition: position,
       },
     ];
   }
@@ -82,7 +86,7 @@ function findingsForClaim(
       entry,
       declaredSources,
     );
-    return finding === null ? [] : [finding];
+    return finding === null ? [] : [{ ...finding, claimPosition: position }];
   });
 }
 
@@ -111,6 +115,7 @@ export function evidenceFindingsForChapter(
     .map((position) => ({
       kind: "evidence-map-entry",
       detail: `Chapter "${block.heading}" claim evidence entry ${String(position)} names no claim line.`,
+      isProvenance: true as const,
     }));
 
   return [...claimFindings, ...extraMapFindings];
