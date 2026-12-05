@@ -211,3 +211,70 @@ export function recordedChapter(options: {
     fields,
   };
 }
+
+const oracleFullMonths =
+  "January February March April May June July August September October November December".split(
+    " ",
+  );
+const oracleShortMonths =
+  "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+export function addDaysUtc(isoDay: string, delta: number): string {
+  const [year, month, day] = isoDay.split("-").map(Number);
+  const shifted = new Date(
+    Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 1) + delta),
+  );
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function oraclePeriodEndAfter(
+  previousLastLocalDate: string,
+  chapterLength: "monthly" | "quarterly",
+): string {
+  const dayAfter = addDaysUtc(previousLastLocalDate, 1);
+  const year = Number.parseInt(dayAfter.slice(0, 4), 10);
+  const month = Number.parseInt(dayAfter.slice(5, 7), 10);
+  const day = Number.parseInt(dayAfter.slice(8, 10), 10);
+  if (chapterLength === "monthly") {
+    const endYear = day === 1 ? year : month === 12 ? year + 1 : year;
+    const endMonth = day === 1 ? month : (month % 12) + 1;
+    const lastDay = new Date(Date.UTC(endYear, endMonth, 0)).getUTCDate();
+    return `${String(endYear).padStart(4, "0")}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  }
+  const quarterStart = Math.floor((month - 1) / 3) * 3 + 1;
+  const isQuarterStart = day === 1 && month === quarterStart;
+  const targetStartMonth = isQuarterStart
+    ? quarterStart
+    : quarterStart + 3 > 12
+      ? 1
+      : quarterStart + 3;
+  const targetYear = !isQuarterStart && quarterStart + 3 > 12 ? year + 1 : year;
+  const endMonth = targetStartMonth + 2;
+  const lastDay = new Date(Date.UTC(targetYear, endMonth, 0)).getUTCDate();
+  return `${String(targetYear).padStart(4, "0")}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+}
+
+export function oracleWindowLabel(
+  firstLocalDate: string,
+  lastLocalDate: string,
+  chapterLength: "monthly" | "quarterly",
+): string {
+  const key = firstLocalDate.slice(0, 7);
+  const startIndex = Number.parseInt(firstLocalDate.slice(5, 7), 10) - 1;
+  const endIndex = Number.parseInt(lastLocalDate.slice(5, 7), 10) - 1;
+  const startsOnFirst = firstLocalDate.endsWith("-01");
+  if (chapterLength === "monthly" && startsOnFirst && startIndex === endIndex) {
+    return `${key} ${oracleFullMonths[startIndex] ?? ""}`;
+  }
+  const startShort = oracleShortMonths[startIndex] ?? "";
+  const endShort = oracleShortMonths[endIndex] ?? "";
+  if (
+    chapterLength === "quarterly" &&
+    startsOnFirst &&
+    startIndex % 3 === 0 &&
+    endIndex === startIndex + 2
+  ) {
+    return `${key} Q${String(startIndex / 3 + 1)} ${startShort} to ${endShort}`;
+  }
+  return `${key} ${startShort} to ${endShort}`;
+}

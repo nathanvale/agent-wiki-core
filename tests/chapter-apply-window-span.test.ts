@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
   runChapterApplyInProcess,
 } from "./support/chapter-apply.ts";
-import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
+import {
+  pushBatchInProcess,
+  recordedChapter,
+  runChapterPlanInProcess,
+} from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
   readPlanStems,
@@ -13,14 +18,19 @@ import {
   writeDraftFile,
 } from "./support/draft-audit.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
+import { readObject } from "./support/json.ts";
 import {
   approvedChapterPlainWith,
   chapterFields,
   checkRecordedBlocks,
+  draftChapterPlainWith,
   recordedRelationshipWiki,
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
+
+const realProcessTimeout = testTimeoutForCommands(3);
 
 describe("spec I check 2 and spec O check 2: irregular windows through draft audit, chapter apply and family check", () => {
   test("case 2 draft built from plan stems passes chapter plan --draft and chapter apply with irregular dates in stems", async () => {
@@ -230,5 +240,241 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     expect(
       reversedSameKey.some((finding) => finding.kind === "shape-chapter-order"),
     ).toBe(true);
+  });
+
+  test(
+    "F1 probe: quarterly span plan prints windowLabel in JSON and plain output, and wrong title guesses repair to the span label",
+    async () => {
+      const januaryPlain = approvedChapterPlainWith(
+        "2026-01 January · Winter seed list",
+        "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Ada",
+      );
+      const base = await writeRecordedBlocks([
+        recordedChapter({
+          key: "2026-01 January",
+          heading: "2026-01 January · Winter seed list",
+          summaryLine:
+            "1 Jan to 31 Jan 2026 · 12 texts · no gaps · approved by Ada",
+          window: "2026-01-01 to 2026-01-31 Europe/Lisbon",
+          approved: "2026-02-02 by Ada",
+          appearance: "approved",
+        }),
+      ]);
+      const cli = createChapterApplyCli({
+        stateHome: base.stateHome,
+        clock: "2026-07-05T12:00:00Z",
+        chapterLength: "quarterly",
+      });
+      await pushBatchInProcess(cli, base.wiki, {
+        version: 1,
+        source: "chat",
+        window: {
+          from: "2026-02-01T00:00:00Z",
+          through: "2026-07-01T00:00:00+01:00",
+        },
+        records: ["person_ada"],
+        items: [
+          {
+            id: "feb-10",
+            kind: "interaction",
+            record: "person_ada",
+            channel: "direct",
+            locator: "chat:feb-10",
+            occurred: "2026-02-10T10:00:00Z",
+          },
+        ],
+      });
+
+      const planData = readObject(
+        await runChapterPlanInProcess(cli, base.wiki),
+        "planData",
+        (record) => record,
+      );
+      expect(planData["windowLabel"]).toBe("2026-02 Feb to Jun");
+
+      const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
+      const plainRun = spawnCliPlain(
+        consumerCliPath,
+        ["chapter", "plan", "--wiki", base.wiki, "--record", "person_ada"],
+        {
+          timeoutMilliseconds: realProcessTimeout,
+          extraEnv: {
+            XDG_STATE_HOME: base.stateHome,
+            FIXTURE_WIKI_INGESTION: "on",
+            FIXTURE_WIKI_RELATIONSHIP: "on",
+            FIXTURE_WIKI_CLOCK: "2026-07-05T12:00:00Z",
+            FIXTURE_WIKI_CHAPTER_LENGTH: "quarterly",
+          },
+        },
+      );
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+      expect(plainRun.stdout).toContain("Window label: 2026-02 Feb to Jun");
+      expect(plainRun.stdout).toContain("Summary stem: 1 Feb to 30 Jun 2026");
+      expect(plainRun.stdout).toContain(
+        "Provenance stem: window 2026-02-01 to 2026-06-30 Europe/Lisbon;",
+      );
+
+      const stems = await readPlanStems(cli, base.wiki);
+      const wrongMonthDraft = writeDraftFile(
+        buildDraftWithFrontMatter(null, [
+          buildChapterBlock({
+            heading: "2026-02 February · Wrong month guess",
+            summaryLine: `${stems.summaryStem} · approved by Ada`,
+            claims: ["- Observed: We sorted seeds in February."],
+            provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:feb-10; approved 2026-07-05 by Ada`,
+          }),
+          januaryPlain,
+        ]),
+        "wrong-month.md",
+      );
+      const wrongMonthAudit = await runChapterPlanDraftInProcess(
+        cli,
+        base.wiki,
+        wrongMonthDraft,
+      );
+      const wrongMonthSummaryMatch = wrongMonthAudit.findings.filter(
+        (finding) => finding.kind === "summary-mismatch",
+      );
+      expect(wrongMonthSummaryMatch.map((finding) => finding.detail)).toEqual([
+        'Chapter "2026-02 February · Wrong month guess" title ("2026-02 February") does not match span window ("2026-02-01 to 2026-06-30", expected "2026-02 Feb to Jun"). Repair: title the chapter "2026-02 Feb to Jun".',
+      ]);
+
+      const wrongQuarterDraft = writeDraftFile(
+        buildDraftWithFrontMatter(null, [
+          buildChapterBlock({
+            heading: "2026-02 Q1 Jan to Mar · Wrong quarter guess",
+            summaryLine: `${stems.summaryStem} · approved by Ada`,
+            claims: ["- Observed: We sorted seeds in February."],
+            provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:feb-10; approved 2026-07-05 by Ada`,
+          }),
+          januaryPlain,
+        ]),
+        "wrong-quarter.md",
+      );
+      const wrongQuarterAudit = await runChapterPlanDraftInProcess(
+        cli,
+        base.wiki,
+        wrongQuarterDraft,
+      );
+      const wrongQuarterSummaryMatch = wrongQuarterAudit.findings.filter(
+        (finding) => finding.kind === "summary-mismatch",
+      );
+      expect(wrongQuarterSummaryMatch.map((finding) => finding.detail)).toEqual(
+        [
+          'Chapter "2026-02 Q1 Jan to Mar · Wrong quarter guess" approved window ("2026-02-01 to 2026-06-30") is a span window requiring title "2026-02 Feb to Jun". Repair: title the chapter "2026-02 Feb to Jun".',
+        ],
+      );
+    },
+    realProcessTimeout,
+  );
+
+  test("F3: approved plain-month title with a two-month span window fails family check", async () => {
+    const findings = await checkRecordedBlocks([
+      {
+        key: "2026-04 April",
+        plain: approvedChapterPlainWith(
+          "2026-04 April · Mislabelled",
+          "21 Apr to 31 May 2026 · 5 texts · no gaps · approved by Ada",
+        ),
+        appearance: "approved",
+        fields: chapterFields({
+          window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
+          counted: "5 texts",
+        }),
+      },
+    ]);
+    expect(findings.map((finding) => finding.kind)).toEqual([
+      "summary-mismatch",
+    ]);
+    expect(findings.map((finding) => finding.detail)).toEqual([
+      'Chapter "2026-04 April · Mislabelled" title ("2026-04 April") does not match span window ("2026-04-21 to 2026-05-31", expected "2026-04 Apr to May"). Repair: title the chapter "2026-04 Apr to May".',
+    ]);
+  });
+
+  test("F4 and F9: overlapping windows across different keys fail shape-chapter-order with key-and-window repair messages", async () => {
+    const approvedSpan = {
+      key: "2026-04 Apr to May",
+      plain: approvedChapterPlainWith(
+        "2026-04 Apr to May · Late April and May",
+        "21 Apr to 31 May 2026 · 5 texts · no gaps · approved by Ada",
+      ),
+      appearance: "approved" as const,
+      fields: chapterFields({
+        window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
+        counted: "5 texts",
+      }),
+    };
+    const draftMay = {
+      key: "2026-05 May",
+      plain: draftChapterPlainWith(
+        "2026-05 May · draft, closes 1 Jun",
+        "1 May to 15 May 2026 so far · 5 texts · no gaps · not yet approved",
+      ),
+      appearance: "draft" as const,
+      fields: chapterFields({
+        window: "2026-05-01 to 2026-05-15 Europe/Lisbon",
+        counted: "5 texts",
+        approved: null,
+      }),
+    };
+
+    const overlappingApproved = await checkRecordedBlocks([
+      {
+        key: "2026-05 May",
+        plain: approvedChapterPlainWith(
+          "2026-05 May · Overlapping May",
+          "1 May to 31 May 2026 · 5 texts · no gaps · approved by Ada",
+        ),
+        appearance: "approved",
+        fields: chapterFields({
+          window: "2026-05-01 to 2026-05-31 Europe/Lisbon",
+          counted: "5 texts",
+        }),
+      },
+      approvedSpan,
+    ]);
+    expect(
+      overlappingApproved
+        .filter((finding) => finding.kind === "shape-chapter-order")
+        .map((finding) => finding.detail),
+    ).toEqual([
+      "Approved chapters must appear in strictly descending key and non-overlapping window order. Repair: order approved chapters newest first with non-overlapping windows.",
+    ]);
+
+    const overlappingDraftAboveApproved = await checkRecordedBlocks([
+      draftMay,
+      approvedSpan,
+    ]);
+    expect(
+      overlappingDraftAboveApproved
+        .filter((finding) => finding.kind === "shape-chapter-order")
+        .map((finding) => finding.detail),
+    ).toEqual([
+      'Draft chapter "2026-05" must come after approved chapter "2026-04" by key and non-overlapping window. Repair: start the draft chapter after approved chapter "2026-04" ends.',
+    ]);
+
+    const overlappingDrafts = await checkRecordedBlocks([
+      draftMay,
+      {
+        key: "2026-04 Apr to May",
+        plain: draftChapterPlainWith(
+          "2026-04 Apr to May · draft, closes 1 Jun",
+          "21 Apr to 31 May 2026 so far · 5 texts · no gaps · not yet approved",
+        ),
+        appearance: "draft",
+        fields: chapterFields({
+          window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
+          counted: "5 texts",
+          approved: null,
+        }),
+      },
+    ]);
+    expect(
+      overlappingDrafts
+        .filter((finding) => finding.kind === "shape-chapter-order")
+        .map((finding) => finding.detail),
+    ).toEqual([
+      "Draft chapters must appear in strictly descending key and non-overlapping window order. Repair: order draft chapters newest first with non-overlapping windows.",
+    ]);
   });
 });

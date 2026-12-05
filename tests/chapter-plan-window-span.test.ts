@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  addDaysUtc,
   oracleBasis,
   oracleEmptyPlanFields,
   oracleItemFingerprint,
+  oraclePeriodEndAfter,
+  oracleWindowLabel,
   planInProcess,
   pushBatchInProcess,
   recordedChapter,
@@ -16,41 +19,6 @@ import {
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
-
-function addDaysUtc(isoDay: string, delta: number): string {
-  const [year, month, day] = isoDay.split("-").map(Number);
-  const shifted = new Date(
-    Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 1) + delta),
-  );
-  return shifted.toISOString().slice(0, 10);
-}
-
-function oraclePeriodEndAfter(
-  previousLastLocalDate: string,
-  chapterLength: "monthly" | "quarterly",
-): string {
-  const dayAfter = addDaysUtc(previousLastLocalDate, 1);
-  const year = Number.parseInt(dayAfter.slice(0, 4), 10);
-  const month = Number.parseInt(dayAfter.slice(5, 7), 10);
-  const day = Number.parseInt(dayAfter.slice(8, 10), 10);
-  if (chapterLength === "monthly") {
-    const endYear = day === 1 ? year : month === 12 ? year + 1 : year;
-    const endMonth = day === 1 ? month : (month % 12) + 1;
-    const lastDay = new Date(Date.UTC(endYear, endMonth, 0)).getUTCDate();
-    return `${String(endYear).padStart(4, "0")}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-  }
-  const quarterStart = Math.floor((month - 1) / 3) * 3 + 1;
-  const isQuarterStart = day === 1 && month === quarterStart;
-  const targetStartMonth = isQuarterStart
-    ? quarterStart
-    : quarterStart + 3 > 12
-      ? 1
-      : quarterStart + 3;
-  const targetYear = !isQuarterStart && quarterStart + 3 > 12 ? year + 1 : year;
-  const endMonth = targetStartMonth + 2;
-  const lastDay = new Date(Date.UTC(targetYear, endMonth, 0)).getUTCDate();
-  return `${String(targetYear).padStart(4, "0")}-${String(endMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-}
 
 function chatInteraction(id: string, occurred: string) {
   return {
@@ -149,6 +117,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         timeZone: "Europe/Lisbon",
       },
       chapterKey: "2026-02",
+      windowLabel: "2026-02 Feb to Jun",
       due: false,
       dueOn: "2026-07-01",
       chapterLength: "quarterly",
@@ -240,6 +209,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         timeZone: "Europe/Lisbon",
       },
       chapterKey: "2026-04",
+      windowLabel: "2026-04 Apr to May",
       due: true,
       dueOn: "2026-06-01",
       chapterLength: "monthly",
@@ -296,6 +266,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         timeZone: "Europe/Lisbon",
       },
       chapterKey: "2026-03",
+      windowLabel: "2026-03 Mar to Apr",
       due: true,
       dueOn: "2026-05-01",
       chapterLength: "monthly",
@@ -338,6 +309,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         timeZone: "Europe/Lisbon",
       },
       chapterKey: "2026-04",
+      windowLabel: "2026-04 April",
       due: true,
       dueOn: "2026-05-01",
       chapterLength: "monthly",
@@ -379,6 +351,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         timeZone: "Europe/Lisbon",
       },
       chapterKey: "2025-11",
+      windowLabel: "2025-11 November",
       due: true,
       dueOn: "2025-12-01",
       chapterLength: "monthly",
@@ -449,6 +422,9 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         expect(window["firstLocalDate"]).toBe(expectedFirst);
         expect(window["lastLocalDate"]).toBe(expectedLast);
         expect(data["chapterKey"]).toBe(expectedFirst.slice(0, 7));
+        expect(data["windowLabel"]).toBe(
+          oracleWindowLabel(expectedFirst, expectedLast, chapterLength),
+        );
         expect(data["due"]).toBe(true);
         expect(data["dueOn"]).toBe(addDaysUtc(expectedLast, 1));
         expect(data["skippedSpan"]).toBeNull();
