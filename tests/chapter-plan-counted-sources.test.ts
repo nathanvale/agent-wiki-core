@@ -487,7 +487,11 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
         },
       ],
     });
-    const plan = await runChapterPlanInProcess(cli, base.wiki);
+    const plan = readObject(
+      await runChapterPlanInProcess(cli, base.wiki),
+      "chapter plan",
+      (record) => record,
+    );
     expect(plan["summaryStem"]).toBe("1 Nov to 30 Nov 2025 · 1 mail · no gaps");
   });
 });
