@@ -23,7 +23,9 @@ const itemIdSchema = shaped(ingestionStringShapes.itemId);
 const locatorSchema = shaped(ingestionStringShapes.locator);
 const instantSchema = shaped(ingestionStringShapes.instant);
 const localDateSchema = shaped(ingestionStringShapes.localDate);
-const textSchema = z.string().max(ingestionLimits.textCharacters);
+const textSchema = shaped(ingestionStringShapes.text).max(
+  ingestionLimits.textCharacters,
+);
 
 const refersToSchema = z.strictObject({
   from: localDateSchema,
