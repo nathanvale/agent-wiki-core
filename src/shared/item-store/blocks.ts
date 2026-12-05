@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { wikiStateFolders } from "../state-folders.ts";
 import { hasTable, readingStore, writingStore } from "./database.ts";
-import type { StoreOutcome } from "./database.ts";
+import type { StoreOutcome, StoreWriteOutcome } from "./database.ts";
 import { readItemStoreId, selectItemStore } from "./identity.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 
@@ -219,26 +219,34 @@ export function readSectionStoreState(
   });
 }
 
+function requireStoreWrite(outcome: StoreWriteOutcome<void>): void {
+  if (outcome.kind === "refused") {
+    throw new Error(outcome.message);
+  }
+}
+
 export function recordPendingPublication(
   selection: ItemStoreSelection,
   row: StoredPendingPublication,
 ): void {
-  writingStore(selection, (database) => {
-    database
-      .query(
-        "INSERT OR REPLACE INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        row.recordId,
-        row.section,
-        row.intentKey,
-        row.commandIdentity,
-        row.operationId,
-        row.baseBlocksJson,
-        row.targetBlocksJson,
-        row.stepState,
-      );
-  });
+  requireStoreWrite(
+    writingStore(selection, (database) => {
+      database
+        .query(
+          "INSERT OR REPLACE INTO pending_publications (record_id, section, intent_key, command_identity, operation_id, base_blocks, target_blocks, step_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(
+          row.recordId,
+          row.section,
+          row.intentKey,
+          row.commandIdentity,
+          row.operationId,
+          row.baseBlocksJson,
+          row.targetBlocksJson,
+          row.stepState,
+        );
+    }),
+  );
 }
 
 export function checkpointPendingPublication(
@@ -248,13 +256,15 @@ export function checkpointPendingPublication(
   operationId: string,
   stepState: string,
 ): void {
-  writingStore(selection, (database) => {
-    database
-      .query(
-        "UPDATE pending_publications SET step_state = ? WHERE record_id = ? AND section = ? AND operation_id = ?",
-      )
-      .run(stepState, recordId, section, operationId);
-  });
+  requireStoreWrite(
+    writingStore(selection, (database) => {
+      database
+        .query(
+          "UPDATE pending_publications SET step_state = ? WHERE record_id = ? AND section = ? AND operation_id = ?",
+        )
+        .run(stepState, recordId, section, operationId);
+    }),
+  );
 }
 
 function latestEntryForBlock(
@@ -421,24 +431,26 @@ export function commitBlockEntries(
   selection: ItemStoreSelection,
   input: CommitBlockEntriesInput,
 ): void {
-  writingStore(selection, (database) => {
-    const storedEntries = sectionBlockEntriesIn(
-      database,
-      input.recordId,
-      input.section,
-    );
-    for (const blockKey of input.resolveLeftNoteKeys(storedEntries)) {
-      leaveNoteForBlock(database, input.recordId, input.section, blockKey);
-    }
-    for (const put of input.puts) {
-      commitPutEntry(database, input, put);
-    }
-    database
-      .query(
-        "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",
-      )
-      .run(input.recordId, input.section);
-  });
+  requireStoreWrite(
+    writingStore(selection, (database) => {
+      const storedEntries = sectionBlockEntriesIn(
+        database,
+        input.recordId,
+        input.section,
+      );
+      for (const blockKey of input.resolveLeftNoteKeys(storedEntries)) {
+        leaveNoteForBlock(database, input.recordId, input.section, blockKey);
+      }
+      for (const put of input.puts) {
+        commitPutEntry(database, input, put);
+      }
+      database
+        .query(
+          "DELETE FROM pending_publications WHERE record_id = ? AND section = ?",
+        )
+        .run(input.recordId, input.section);
+    }),
+  );
 }
 
 export function deletePendingPublication(
@@ -447,11 +459,13 @@ export function deletePendingPublication(
   section: string,
   operationId: string,
 ): void {
-  writingStore(selection, (database) => {
-    database
-      .query(
-        "DELETE FROM pending_publications WHERE record_id = ? AND section = ? AND operation_id = ?",
-      )
-      .run(recordId, section, operationId);
-  });
+  requireStoreWrite(
+    writingStore(selection, (database) => {
+      database
+        .query(
+          "DELETE FROM pending_publications WHERE record_id = ? AND section = ? AND operation_id = ?",
+        )
+        .run(recordId, section, operationId);
+    }),
+  );
 }

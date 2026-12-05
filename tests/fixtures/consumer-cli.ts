@@ -309,6 +309,8 @@ function fixtureRelationshipSettings(): RelationshipSettings {
 }
 
 const memorySeedPath = process.env["FIXTURE_WIKI_MEMORY_SEED"];
+const unconfirmedReadBack =
+  process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
 
 await fixtureWiki({
   environment: process.env,
@@ -318,5 +320,26 @@ await fixtureWiki({
     : {}),
   ...(memorySeedPath !== undefined && memorySeedPath !== ""
     ? { noteSurface: persistedMemorySurfaceFactory(memorySeedPath) }
+    : {}),
+  ...(unconfirmedReadBack
+    ? {
+        stateHandle: (state) => ({
+          descriptor: state.descriptor,
+          report: state.report,
+          history: state.history,
+          transaction: (context, declaration, work) =>
+            state.transaction(context, declaration, (transaction, published) =>
+              work(
+                {
+                  record: (effect, operation) =>
+                    transaction.record(effect, operation, () =>
+                      Promise.resolve(false),
+                    ),
+                },
+                published,
+              ),
+            ),
+        }),
+      }
     : {}),
 }).process(process.argv.slice(2));

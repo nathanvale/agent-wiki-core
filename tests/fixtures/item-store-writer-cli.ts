@@ -37,36 +37,33 @@ if (requestPath === undefined) {
 
 const request = parseRequest(requestPath);
 const startedAt = performance.now();
-try {
-  const written = writeBatchToItemStore(
-    request.selection,
-    request.batch,
-    request.operationId,
-    new Date().toISOString(),
-  );
-  const durationMilliseconds = Math.round(performance.now() - startedAt);
+const written = writeBatchToItemStore(
+  request.selection,
+  request.batch,
+  request.operationId,
+  new Date().toISOString(),
+);
+const durationMilliseconds = Math.round(performance.now() - startedAt);
+if (written.kind === "ok") {
   process.stdout.write(
     `${JSON.stringify({
       ok: true,
       operationId: request.operationId,
-      added: written.reply.added,
-      readThrough: written.reply.readThrough,
+      added: written.value.reply.added,
+      readThrough: written.value.reply.readThrough,
       durationMilliseconds,
     })}\n`,
   );
   process.exit(0);
-} catch (error) {
-  const durationMilliseconds = Math.round(performance.now() - startedAt);
-  const code: unknown = Reflect.get(Object(error), "code");
-  const busy = code === "SQLITE_BUSY" || code === "SQLITE_LOCKED";
-  process.stdout.write(
-    `${JSON.stringify({
-      ok: false,
-      operationId: request.operationId,
-      busy,
-      code: typeof code === "string" ? code : "unknown",
-      durationMilliseconds,
-    })}\n`,
-  );
-  process.exit(busy ? 3 : 1);
 }
+const busy = written.reason === "busy";
+process.stdout.write(
+  `${JSON.stringify({
+    ok: false,
+    operationId: request.operationId,
+    busy,
+    code: written.reason,
+    durationMilliseconds,
+  })}\n`,
+);
+process.exit(busy ? 3 : 1);

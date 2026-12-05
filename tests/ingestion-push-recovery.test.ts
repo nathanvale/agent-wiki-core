@@ -1,12 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  statSync,
-  symlinkSync,
-} from "node:fs";
+import { existsSync, readdirSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
@@ -20,7 +13,6 @@ import {
   runFixtureProcess,
   runFixtureProcessAsync,
   storedIn,
-  storeFolderIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
@@ -102,62 +94,56 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
   );
 
   test(
-    "check 7: read-only store folder ends unconfirmed, state report names operationId and store, and retry heals and announces closed push",
+    "check 7: unconfirmed receipt read-back ends unconfirmed, state report names operationId and store, and retry heals and announces closed push",
     () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
       const batch = chatBatch([chatItem("heal-me")]);
       const args = pushArguments(wiki, batch);
-      const folder = storeFolderIn(stateHome);
-      mkdirSync(folder, { recursive: true });
-      chmodSync(folder, 0o555);
 
-      let failedOperationId: string;
-      try {
-        const failed = runFixtureProcess(stateHome, [...args, "--json"]);
-        expect(failed.exitCode).toBe(3);
-        const envelope = parseProcessEnvelope(failed);
-        expect(envelope["result"]).toMatchObject({
-          causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
-          outcome: "failed",
-          transactionState: "unknown",
-        });
+      const failed = runFixtureProcess(stateHome, [...args, "--json"], {
+        extraEnv: { FIXTURE_WIKI_UNCONFIRMED_READBACK: "1" },
+      });
+      expect(failed.exitCode).toBe(3);
+      const envelope = parseProcessEnvelope(failed);
+      expect(envelope["result"]).toMatchObject({
+        causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
+        outcome: "failed",
+        transactionState: "unknown",
+      });
 
-        const reportJson = runFixtureProcess(stateHome, [
-          "state",
-          "report",
-          "--json",
-        ]);
-        expect(reportJson.exitCode).toBe(0);
-        const reportEnvelope = parseProcessEnvelope(reportJson);
-        const result = readObject(reportEnvelope["result"], "result", (r) => r);
-        const data = readObject(result["data"], "data", (r) => r);
-        const rawUnfinished = Array.isArray(data["unfinished"])
-          ? data["unfinished"]
-          : [];
-        const unfinished = rawUnfinished.map((e) =>
-          readObject(e, "entry", (r) => r),
-        );
-        expect(unfinished).toHaveLength(1);
-        const entry = unfinished[0];
-        failedOperationId = String(entry?.["operationId"]);
-        expect(entry?.["store"]).toBe(storePathIn(stateHome, firstStoreId));
+      const reportJson = runFixtureProcess(stateHome, [
+        "state",
+        "report",
+        "--json",
+      ]);
+      expect(reportJson.exitCode).toBe(0);
+      const reportEnvelope = parseProcessEnvelope(reportJson);
+      const result = readObject(reportEnvelope["result"], "result", (r) => r);
+      const data = readObject(result["data"], "data", (r) => r);
+      const rawUnfinished = Array.isArray(data["unfinished"])
+        ? data["unfinished"]
+        : [];
+      const unfinished = rawUnfinished.map((e) =>
+        readObject(e, "entry", (r) => r),
+      );
+      expect(unfinished).toHaveLength(1);
+      const entry = unfinished[0];
+      const failedOperationId = String(entry?.["operationId"]);
+      expect(entry?.["store"]).toBe(storePathIn(stateHome, firstStoreId));
 
-        const reportPlain = runFixtureProcess(stateHome, ["state", "report"]);
-        expect(reportPlain.exitCode).toBe(0);
-        expect(reportPlain.stdout).toContain(failedOperationId);
-        expect(reportPlain.stdout).toContain(
-          storePathIn(stateHome, firstStoreId),
-        );
-        expect(reportPlain.stdout).toContain("push the same batch again");
-      } finally {
-        chmodSync(folder, 0o755);
-      }
+      const reportPlain = runFixtureProcess(stateHome, ["state", "report"]);
+      expect(reportPlain.exitCode).toBe(0);
+      expect(reportPlain.stdout).toContain(failedOperationId);
+      expect(reportPlain.stdout).toContain(
+        storePathIn(stateHome, firstStoreId),
+      );
+      expect(reportPlain.stdout).toContain("push the same batch again");
 
       const healedPlain = runFixtureProcess(stateHome, args);
       expect(healedPlain.exitCode).toBe(0);
       expect(healedPlain.stdout).toContain(
-        "Stored the batch: 1 added, 0 revised, 0 unchanged.",
+        "Nothing new: all 1 item was already stored.",
       );
       expect(healedPlain.stdout).toContain(failedOperationId);
       expect(healedPlain.stdout).toContain("Closed earlier unfinished push");

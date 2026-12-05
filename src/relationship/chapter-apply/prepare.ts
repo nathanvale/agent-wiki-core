@@ -98,6 +98,7 @@ export type PrepareApplyOutcome =
       readonly mode: "draft" | "repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
+      readonly storePath: string | null;
       readonly recordId: string;
       readonly location: string;
     }
@@ -105,6 +106,7 @@ export type PrepareApplyOutcome =
       readonly kind: "ready";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
+      readonly storePath: string;
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
@@ -115,6 +117,7 @@ export type PrepareApplyOutcome =
       readonly kind: "ready-repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
+      readonly storePath: string | null;
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
@@ -354,6 +357,7 @@ function auditAndPlanApply(
       mode: "draft",
       access,
       wikiRoot,
+      storePath: inputs.store.storePath,
       recordId: inputs.recordId,
       location: section.note.location.label,
     };
@@ -410,6 +414,7 @@ function auditAndPlanApply(
     kind: "ready",
     access,
     wikiRoot,
+    storePath: inputs.store.storePath,
     recordId: inputs.recordId,
     location: section.note.location.label,
     now: inputs.now,

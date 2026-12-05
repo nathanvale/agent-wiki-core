@@ -240,11 +240,18 @@ async function runApplyTransaction(
   };
   const willPublish =
     prepared.kind === "ready" || prepared.kind === "ready-repair";
+  const resources =
+    prepared.storePath === null
+      ? [{ resource: "wiki", path: prepared.wikiRoot }]
+      : [
+          { resource: "wiki", path: prepared.wikiRoot },
+          { resource: "item-store", path: prepared.storePath },
+        ];
   const txOutcome = await options.state.transaction(
     stateContext,
     {
       command: identity,
-      scope: { resources: [{ resource: "wiki", path: prepared.wikiRoot }] },
+      scope: { resources },
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
@@ -332,6 +339,7 @@ export function chapterApplyFor<const Cli extends string>(
         async (wikiRoot) =>
           isRepair
             ? prepareChapterRepair(
+                cli,
                 identity,
                 wikiRoot,
                 parsed["--record"],
