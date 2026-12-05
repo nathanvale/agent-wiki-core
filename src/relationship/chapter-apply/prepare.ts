@@ -68,7 +68,11 @@ export type ChapterApplyCommandOptions = {
   readonly matchedEntriesOf: (
     section: SectionRead,
   ) => MatchedSectionEntries | null;
-  readonly sealFindingsOf: (section: SectionRead) => readonly SealFindingView[];
+  readonly sealFindingsFor: (
+    note: SectionRead["note"],
+    matched: MatchedSectionEntries["matched"],
+    missing: MatchedSectionEntries["missing"],
+  ) => readonly SealFindingView[];
 };
 
 type ChapterApplyRefusalData =
@@ -135,31 +139,19 @@ function approvedChapterSealFindings(
 ): readonly SealFindingView[] {
   const matched = options.matchedEntriesOf(section);
   if (matched === null) return [];
-  const allFindings = options.sealFindingsOf(section);
-  if (allFindings.length === 0) return [];
-  const approvedBrokenKeys = new Set<string>();
-  for (const pair of matched.matched) {
-    if (
-      pair.entry.plainText !== null &&
-      sealOfBlock(pair.block) !== pair.entry.seal
-    ) {
-      approvedBrokenKeys.add(pair.block.key);
-    }
-  }
-  const approvedMissingKeys = new Set<string>(
-    matched.missing
-      .filter((entry) => entry.plainText !== null)
-      .map((entry) => entry.blockKey),
+  const approvedMatched = matched.matched.filter(
+    (pair) => pair.entry.plainText !== null,
   );
-  if (approvedBrokenKeys.size === 0 && approvedMissingKeys.size === 0) {
+  const approvedMissing = matched.missing.filter(
+    (entry) => entry.plainText !== null,
+  );
+  if (approvedMatched.length === 0 && approvedMissing.length === 0) {
     return [];
   }
-  return allFindings.filter(
-    (finding) =>
-      (finding.kind === "seal-broken" &&
-        [...approvedBrokenKeys].some((key) => finding.detail.includes(key))) ||
-      (finding.kind === "seal-missing" &&
-        [...approvedMissingKeys].some((key) => finding.detail.includes(key))),
+  return options.sealFindingsFor(
+    section.note,
+    approvedMatched,
+    approvedMissing,
   );
 }
 
@@ -293,6 +285,14 @@ function auditAndPlanApply(
     options.relationship.sectionHeading,
   );
   const draftSummary = draftSummaryFrom(inputs.draftText);
+  const matchedEntries = options.matchedEntriesOf(section);
+  const hasAnySealFinding =
+    matchedEntries !== null &&
+    options.sealFindingsFor(
+      section.note,
+      matchedEntries.matched,
+      matchedEntries.missing,
+    ).length > 0;
   if (
     parsedDraft.kind === "ok" &&
     isDraftLanded({
@@ -301,7 +301,7 @@ function auditAndPlanApply(
       draftSummary,
       section,
       sealOf: sealOfBlock,
-      hasAnySealFinding: options.sealFindingsOf(section).length > 0,
+      hasAnySealFinding,
     })
   ) {
     return {

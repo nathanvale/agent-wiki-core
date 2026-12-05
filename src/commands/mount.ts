@@ -168,14 +168,8 @@ function chapterCommandsFor<const Cli extends string>(
       readSection,
       publishSection,
       matchedEntriesOf: matchedSectionEntriesOf,
-      sealFindingsOf: (section) => {
-        const matched = matchedSectionEntriesOf(section);
-        if (matched === null) return [];
-        return sealFindingsForSection(
-          section.note,
-          matched.matched,
-          matched.missing,
-        ).flatMap((finding) =>
+      sealFindingsFor: (note, matched, missing) =>
+        sealFindingsForSection(note, matched, missing).flatMap((finding) =>
           finding.check === "seal" &&
           (finding.kind === "seal-broken" || finding.kind === "seal-missing")
             ? [
@@ -187,8 +181,7 @@ function chapterCommandsFor<const Cli extends string>(
                 },
               ]
             : [],
-        );
-      },
+        ),
     }),
   ] as const;
 }
