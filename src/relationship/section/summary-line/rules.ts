@@ -36,6 +36,7 @@ const inlineEmphasisPattern = /(?:^|[\s\u00b7])(?:\*\*|__|\*|_)[^\s*_]/;
 
 const draftDateSuffix = " so far";
 const approvedByPrefix = "approved by ";
+const maxSummaryNamedKinds = 3;
 
 export type CountedKindEntry = {
   readonly count: number;
@@ -170,8 +171,8 @@ function parseCountedPart(
     otherMatch === null ? 0 : parseCountNumber(otherMatch[2] ?? "");
   if (otherCount === null) return null;
   const items = listText.split(", ");
-  if (items.length === 0 || items.length > 3) return null;
-  if (otherCount > 0 && items.length !== 3) return null;
+  if (items.length === 0 || items.length > maxSummaryNamedKinds) return null;
+  if (otherCount > 0 && items.length !== maxSummaryNamedKinds) return null;
 
   const kinds: CountedKindEntry[] = [];
   for (const item of items) {
@@ -344,8 +345,6 @@ export function parseSummaryLine(
     attribution: approval.attribution,
   };
 }
-
-const maxSummaryNamedKinds = 3;
 
 function formatFriendlyDateParts(isoDay: string): {
   readonly year: string;

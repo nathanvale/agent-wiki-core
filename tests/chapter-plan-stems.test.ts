@@ -152,9 +152,9 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
       "oneKindPlan",
       (record) => record,
     );
-    const oneBasis = String(oneKindPlan["evidenceBasis"]);
     const expectedOneSummary = "1 Apr to 30 Apr 2026 · 6 texts · no gaps";
-    const expectedOneProvenance = `window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts; written episodes 1; other episodes 0; reflections 0; coverage gaps none; read-through 6; evidence basis ${oneBasis}`;
+    const expectedOneProvenance =
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts; written episodes 1; other episodes 0; reflections 0; coverage gaps none; read-through 6; evidence basis v1:sha256:3dced34ed2af636d763bb1b7aaad860e5662c67cb54b4a2b0ea9d4c7ae5dbdd3";
     expect(oneKindPlan["summaryStem"]).toBe(expectedOneSummary);
     expect(oneKindPlan["provenanceStem"]).toBe(expectedOneProvenance);
 
@@ -178,10 +178,10 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
       "threeKindPlan",
       (record) => record,
     );
-    const threeBasis = String(threeKindPlan["evidenceBasis"]);
     const expectedThreeSummary =
       "1 Apr to 30 Apr 2026 · 6 texts, 4 emails, 3 voice notes · no gaps";
-    const expectedThreeProvenance = `window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes; written episodes 2; other episodes 1; reflections 0; coverage gaps none; read-through 13; evidence basis ${threeBasis}`;
+    const expectedThreeProvenance =
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes; written episodes 2; other episodes 1; reflections 0; coverage gaps none; read-through 13; evidence basis v1:sha256:85845b2f026f3843f891aef57bc2260b595acf8504820431e78fe86e48f88c59";
     expect(threeKindPlan["summaryStem"]).toBe(expectedThreeSummary);
     expect(threeKindPlan["provenanceStem"]).toBe(expectedThreeProvenance);
 
@@ -205,10 +205,10 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
       "fiveKindPlan",
       (record) => record,
     );
-    const fiveBasis = String(fiveKindPlan["evidenceBasis"]);
     const expectedFiveSummary =
       "1 Apr to 30 Apr 2026 · 6 texts, 4 emails, 3 voice notes and 3 other · no gaps";
-    const expectedFiveProvenance = `window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes, 2 calls, 1 letter; written episodes 2; other episodes 3; reflections 0; coverage gaps none; read-through 16; evidence basis ${fiveBasis}`;
+    const expectedFiveProvenance =
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes, 2 calls, 1 letter; written episodes 2; other episodes 3; reflections 0; coverage gaps none; read-through 16; evidence basis v1:sha256:a394a226adb376d1bb6a1a1abfa25735aae4c9d3b162d58a0c88aa7a945cce4a";
     expect(fiveKindPlan["summaryStem"]).toBe(expectedFiveSummary);
     expect(fiveKindPlan["provenanceStem"]).toBe(expectedFiveProvenance);
 
@@ -254,10 +254,10 @@ describe("spec D check 2: skipped provenance stem and draft so-far summary stem"
       "skippedPlan",
       (record) => record,
     );
-    const skippedBasis = String(skippedPlan["evidenceBasis"]);
     const expectedSkippedSummary =
       "1 Nov to 30 Nov 2025 · no messages · 2 gaps";
-    const expectedSkippedProvenance = `window 2025-11-01 to 2025-11-30 Europe/Lisbon; skipped 2025-10-01 to 2025-10-31; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2025-11-01 to 2025-11-30, mail 2025-11-01 to 2025-11-30; read-through 0; evidence basis ${skippedBasis}`;
+    const expectedSkippedProvenance =
+      "window 2025-11-01 to 2025-11-30 Europe/Lisbon; skipped 2025-10-01 to 2025-10-31; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2025-11-01 to 2025-11-30, mail 2025-11-01 to 2025-11-30; read-through 0; evidence basis v1:sha256:039c9d5861f070a5ed3734dbdae9a68ea555408405b8683b97c96928d029ae19";
     expect(skippedPlan["summaryStem"]).toBe(expectedSkippedSummary);
     expect(skippedPlan["provenanceStem"]).toBe(expectedSkippedProvenance);
 
@@ -301,10 +301,10 @@ describe("spec D check 2: skipped provenance stem and draft so-far summary stem"
       "notDuePlan",
       (record) => record,
     );
-    const notDueBasis = String(notDuePlan["evidenceBasis"]);
     const expectedDraftSummary =
       "1 May to 15 May 2026 so far · no messages · 2 gaps";
-    const expectedDraftProvenance = `window 2026-05-01 to 2026-05-15 Europe/Lisbon; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2026-05-01 to 2026-05-14, mail 2026-05-01 to 2026-05-14; read-through 0; evidence basis ${notDueBasis}`;
+    const expectedDraftProvenance =
+      "window 2026-05-01 to 2026-05-15 Europe/Lisbon; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2026-05-01 to 2026-05-14, mail 2026-05-01 to 2026-05-14; read-through 0; evidence basis v1:sha256:392978fb28f251238e1ad54da43967a549292d43d86ae110c8e024c31fad97d0";
     expect(notDuePlan["due"]).toBe(false);
     expect(notDuePlan["summaryStem"]).toBe(expectedDraftSummary);
     expect(notDuePlan["provenanceStem"]).toBe(expectedDraftProvenance);

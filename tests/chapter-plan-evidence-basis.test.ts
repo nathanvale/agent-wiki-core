@@ -105,8 +105,11 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
         ["mail", novStartMs, novEndMs],
       ],
     ]);
+    const recordedMissingBasis =
+      "v1:sha256:1ad7bda31d9604a7650328bbae9f009226ba31f83f14e5b966f6b5ec35bbbd79";
+    expect(expectedMissingBasis).toBe(recordedMissingBasis);
     expect(missingPlan["readThrough"]).toBe(0);
-    expect(missingPlan["evidenceBasis"]).toBe(expectedMissingBasis);
+    expect(missingPlan["evidenceBasis"]).toBe(recordedMissingBasis);
 
     const base = await writeRecordedBlocks([marchBaseline("1")]);
 
@@ -180,13 +183,16 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
       ],
       [],
     ]);
+    const recordedFixedBasis =
+      "v1:sha256:91c363a2afbe6e4f3fe7303f1b9a06a64dc82d3c7c3c804b7694232f2920fb93";
+    expect(expectedFixedBasis).toBe(recordedFixedBasis);
     const morningPlan = readObject(
       await runChapterPlanInProcess(cli, base.wiki),
       "morningPlan",
       (record) => record,
     );
     expect(morningPlan["readThrough"]).toBe(2);
-    expect(morningPlan["evidenceBasis"]).toBe(expectedFixedBasis);
+    expect(morningPlan["evidenceBasis"]).toBe(recordedFixedBasis);
     expect(readRecordsArray(morningPlan["items"], "morningPlan.items")).toEqual(
       [
         {
