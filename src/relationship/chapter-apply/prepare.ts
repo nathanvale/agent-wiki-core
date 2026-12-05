@@ -316,6 +316,7 @@ function auditAndPlanApply(
     };
   }
   const draftSummary = draftHeader.summary;
+  const declaredHeaderKeys = declaredFamilyHeaderKeys(wikiRoot, section);
   const matchedEntries = options.matchedEntriesOf(section);
   const hasAnySealFinding =
     matchedEntries !== null &&
@@ -333,6 +334,7 @@ function auditAndPlanApply(
       section,
       sealOf: sealOfBlock,
       hasAnySealFinding,
+      declaredHeaderKeys,
     })
   ) {
     return {
@@ -378,7 +380,7 @@ function auditAndPlanApply(
     section,
     today: projection.today,
     sealOf: sealOfBlock,
-    declaredHeaderKeys: declaredFamilyHeaderKeys(wikiRoot, section),
+    declaredHeaderKeys,
   });
   const published = options.publishSection(access, {
     base: section,

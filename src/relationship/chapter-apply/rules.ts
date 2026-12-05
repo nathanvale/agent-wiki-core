@@ -102,21 +102,24 @@ function headersMatchDraft(
   draftBlocks: readonly ParsedDraftBlock[],
   draftSummary: string | null,
   headerFields: Readonly<Record<string, unknown>>,
+  declaredHeaderKeys: ReadonlySet<string> | null,
 ): boolean {
   if (draftSummary !== null && headerFields["summary"] !== draftSummary) {
     return false;
   }
   const newest = newestDraftApprovedChapter(draftBlocks);
   if (newest === null) return true;
+  const expectsField = (name: string) =>
+    declaredHeaderKeys === null || declaredHeaderKeys.has(name);
   if (
-    Object.hasOwn(headerFields, "last_chapter") &&
+    expectsField("last_chapter") &&
     headerFields["last_chapter"] !== newest.chapterKey
   ) {
     return false;
   }
   if (
     newest.approvedDate !== null &&
-    Object.hasOwn(headerFields, "updated") &&
+    expectsField("updated") &&
     headerFields["updated"] !== newest.approvedDate
   ) {
     return false;
@@ -131,6 +134,7 @@ export function isDraftLanded(input: {
   readonly section: SectionRead;
   readonly sealOf: (block: ObservedBlock) => string | null;
   readonly hasAnySealFinding: boolean;
+  readonly declaredHeaderKeys: ReadonlySet<string> | null;
 }): boolean {
   if (
     input.hasAnySealFinding ||
@@ -161,6 +165,7 @@ export function isDraftLanded(input: {
     input.draftBlocks,
     input.draftSummary,
     input.section.note.context.headerFields,
+    input.declaredHeaderKeys,
   );
 }
 
@@ -185,6 +190,8 @@ function headerWritesForClosing(input: {
   readonly draftSummary: string | null;
   readonly chapterKey: string | null;
   readonly approvalDay: string | null;
+  readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly existingHeaderFields: Readonly<Record<string, unknown>>;
   readonly declaredHeaderKeys: ReadonlySet<string> | null;
 }): readonly HeaderFieldWrite[] {
   const writes: HeaderFieldWrite[] = [];
@@ -193,11 +200,25 @@ function headerWritesForClosing(input: {
   }
   const canWrite = (name: string) =>
     input.declaredHeaderKeys === null || input.declaredHeaderKeys.has(name);
-  if (input.chapterKey !== null && canWrite("last_chapter")) {
-    writes.push({ name: "last_chapter", value: input.chapterKey });
+  const newest = newestDraftApprovedChapter(input.draftBlocks);
+  const targetChapterKey =
+    input.chapterKey ??
+    (newest !== null &&
+    input.existingHeaderFields["last_chapter"] !== newest.chapterKey
+      ? newest.chapterKey
+      : null);
+  if (targetChapterKey !== null && canWrite("last_chapter")) {
+    writes.push({ name: "last_chapter", value: targetChapterKey });
   }
-  if (input.approvalDay !== null && canWrite("updated")) {
-    writes.push({ name: "updated", value: input.approvalDay });
+  const targetApprovalDay =
+    input.approvalDay ??
+    (newest?.approvedDate !== null &&
+    newest?.approvedDate !== undefined &&
+    input.existingHeaderFields["updated"] !== newest.approvedDate
+      ? newest.approvedDate
+      : null);
+  if (targetApprovalDay !== null && canWrite("updated")) {
+    writes.push({ name: "updated", value: targetApprovalDay });
   }
   return writes;
 }
@@ -379,6 +400,8 @@ export function planChapterApplySection(input: {
     draftSummary: input.draftSummary,
     chapterKey: acc.chapterKey,
     approvalDay: acc.approvalDay,
+    draftBlocks: input.draftBlocks,
+    existingHeaderFields: input.section.note.context.headerFields,
     declaredHeaderKeys: input.declaredHeaderKeys,
   });
 

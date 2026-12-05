@@ -270,8 +270,12 @@ describe("spec O check 7: second run with the same draft replies unchanged", () 
     expect(withoutLastChapter).not.toBe(noteAfterFirst);
     overwriteNoteFile(fixture.notePath, withoutLastChapter);
 
+    const beforeNextDueCli = createChapterApplyCli({
+      stateHome: fixture.stateHome,
+      clock: "2025-12-15T12:00:00Z",
+    });
     const restored = await runChapterApplyInProcess(
-      fixture.cli,
+      beforeNextDueCli,
       fixture.wiki,
       fixture.draftPath,
     );
@@ -292,7 +296,7 @@ describe("spec O check 7: second run with the same draft replies unchanged", () 
     expect(restoredHeader.properties["updated"]).toBe(fixture.closingDay);
     expect(restoredHeader.properties["summary"]).toBe(fixture.draftSummary);
 
-    const familyCheck = await fixture.cli.inProcess([
+    const familyCheck = await beforeNextDueCli.inProcess([
       "family",
       "check",
       "--wiki",
@@ -305,7 +309,7 @@ describe("spec O check 7: second run with the same draft replies unchanged", () 
     );
 
     const third = await runChapterApplyInProcess(
-      fixture.cli,
+      beforeNextDueCli,
       fixture.wiki,
       fixture.draftPath,
     );
