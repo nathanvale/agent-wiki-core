@@ -36,6 +36,7 @@ export type ParsedProvenance = {
   readonly window: ParsedProvenanceWindow | null;
   readonly counted: readonly CountedKindEntry[] | null;
   readonly coverageGapCount: number | null;
+  readonly readThrough: number | null;
   readonly attribution: string | null;
   readonly claimEvidence: ClaimEvidenceMap | null;
   readonly approved: boolean;
@@ -183,6 +184,7 @@ type ProvenanceScanState = {
   window: ParsedProvenanceWindow | null;
   counted: readonly CountedKindEntry[] | null;
   coverageGapCount: number | null;
+  readThrough: number | null;
   attribution: string | null;
   claimEvidence: ClaimEvidenceMap | null;
   approved: boolean;
@@ -226,6 +228,11 @@ const structuredFieldHandlers: Readonly<
       state.coverageGapCount = parsed;
     }
     return parsed !== null;
+  },
+  "read-through": (value, state) => {
+    if (!isValidProvenanceCount(value)) return false;
+    if (state.readThrough === null) state.readThrough = Number(value);
+    return true;
   },
   approved: (value, state) => {
     const parsed = parseApprovedAttribution(value);
@@ -331,6 +338,7 @@ function parseProvenanceWithSpecs(
       window: null,
       counted: null,
       coverageGapCount: null,
+      readThrough: null,
       attribution: null,
       claimEvidence: null,
       approved: false,
@@ -344,6 +352,7 @@ function parseProvenanceWithSpecs(
     window: null,
     counted: null,
     coverageGapCount: null,
+    readThrough: null,
     attribution: null,
     claimEvidence: null,
     approved: false,
@@ -367,6 +376,7 @@ function parseProvenanceWithSpecs(
     window: state.window,
     counted: state.counted,
     coverageGapCount: state.coverageGapCount,
+    readThrough: state.readThrough,
     attribution: state.attribution,
     claimEvidence: state.claimEvidence,
     approved: state.approved,

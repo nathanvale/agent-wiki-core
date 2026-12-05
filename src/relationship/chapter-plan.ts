@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { command } from "agent-cli-kernel";
+import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
   NoteSurfaceFactory,
   ReadOptions,
@@ -10,6 +11,7 @@ import type {
 } from "../note-surface/rules.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import { readItemStore } from "../shared/item-store/read.ts";
+import type { ItemStoreContents } from "../shared/item-store/read.ts";
 import {
   formatInstantInTimeZone,
   localDayOf,
@@ -33,10 +35,12 @@ import {
   wikiStations,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
+import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
+import { selectChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
 import {
   chapterPlanPlainLines,
-  lastApprovedChapterWindow,
+  lastApprovedChapter,
   planChapterWindow,
 } from "./chapter-plan/rules.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
@@ -50,6 +54,7 @@ const recordOption = stringOption(
 
 type ChapterPlanCommandOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly sources: IngestionDeclarations["sources"];
   readonly families: readonly string[];
   readonly relationship: RelationshipSettings;
   readonly noteSurface: NoteSurfaceFactory;
@@ -62,10 +67,11 @@ type ChapterPlanCommandOptions = {
   ) => Promise<SectionReadOutcome>;
 };
 
-type ChapterPlanData = ChapterPlanWindow & {
-  readonly summaryNow: string | null;
-  readonly cutoff: string;
-};
+type ChapterPlanData = ChapterPlanWindow &
+  ChapterPlanEvidenceMix & {
+    readonly summaryNow: string | null;
+    readonly cutoff: string;
+  };
 
 type ChapterPlanAnswer =
   | {
@@ -100,17 +106,27 @@ function captureClock(
   return { ok: true, now };
 }
 
-function checkItemStoreReadable(
+type StoreReadOutcome =
+  | { readonly ok: true; readonly items: ItemStoreContents["items"] }
+  | { readonly ok: false; readonly message: string };
+
+function readItemStoreForPlan(
   cli: string,
   environment: Readonly<Record<string, string | undefined>>,
   wikiRoot: string,
-): string | null {
+): StoreReadOutcome {
   const folders = wikiStateFolders(cli, environment, wikiRoot);
-  if (!folders.resolved) return folders.message;
+  if (!folders.resolved) return { ok: false, message: folders.message };
   const selected = selectItemStore(wikiRoot, folders.itemStore);
-  if (!selected.ok) return selected.message;
+  if (!selected.ok) return { ok: false, message: selected.message };
   const stored = readItemStore(selected.selection);
-  return stored.kind === "refused" ? stored.message : null;
+  if (stored.kind === "refused") {
+    return { ok: false, message: stored.message };
+  }
+  return {
+    ok: true,
+    items: stored.kind === "ok" ? stored.value.items : [],
+  };
 }
 
 async function resolveRecordForPlan(
@@ -160,13 +176,21 @@ async function runChapterPlan(
         "Relationship timeZone is missing. Repair: set relationship.timeZone and run the command again.",
     };
   }
+  const reflectionSource = options.relationship.reflectionSource;
+  if (reflectionSource === undefined) {
+    return {
+      kind: "refused",
+      message:
+        "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
+    };
+  }
   const clockOutcome = captureClock(options.relationship.clock);
   if (!clockOutcome.ok) {
     return { kind: "refused", message: clockOutcome.message };
   }
-  const storeFault = checkItemStoreReadable(cli, options.environment, wikiRoot);
-  if (storeFault !== null) {
-    return { kind: "refused", message: storeFault };
+  const storeOutcome = readItemStoreForPlan(cli, options.environment, wikiRoot);
+  if (!storeOutcome.ok) {
+    return { kind: "refused", message: storeOutcome.message };
   }
   const access = options.sectionAccessFor(wikiRoot);
   const recordFault = await resolveRecordForPlan(
@@ -193,14 +217,27 @@ async function runChapterPlan(
     options.relationship.sectionHeading,
     { sealOf: sealOfBlock },
   );
+  const latestApproved = lastApprovedChapter(parsed);
   const plan = planChapterWindow({
     today: localDayOf(clockOutcome.now, timeZone),
     timeZone,
     chapterLength: options.relationship.chapterLength ?? "quarterly",
-    latestApprovedWindow: lastApprovedChapterWindow(parsed),
+    latestApprovedWindow: latestApproved?.window ?? null,
+  });
+  const evidenceMix = selectChapterPlanEvidenceMix({
+    items: storeOutcome.items,
+    recordId,
+    window: plan.window,
+    timeZone,
+    cutoffMilliseconds: clockOutcome.now.getTime(),
+    sources: options.sources,
+    writtenSources: options.relationship.writtenSources,
+    reflectionSource,
+    latestApprovedReadThrough: latestApproved?.readThrough ?? null,
   });
   const data: ChapterPlanData = {
     ...plan,
+    ...evidenceMix,
     summaryNow: readSummaryNow(
       sectionOutcome.section.note.context.headerFields,
     ),

@@ -35,6 +35,7 @@ import type {
   WikiCoreOptions,
   WikiRuleFinding,
 } from "agent-wiki-core/commands";
+import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import type { NoteSurfaceFactory, SectionHeading } from "agent-wiki-core/notes";
 import {
   readBytesInWiki,
@@ -340,6 +341,7 @@ type FixtureSettings = {
   readonly environment: FixtureEnvironment;
   readonly ingestion?: boolean;
   readonly ingestionFamilies?: readonly string[];
+  readonly ingestionSources?: IngestionDeclarations["sources"];
   readonly relationship?: RelationshipSettings;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
   readonly noteSurface?: NoteSurfaceFactory;
@@ -437,6 +439,9 @@ function ingestionFixture(settings: FixtureSettings) {
     crossRecordRules,
     ingestion: {
       ...exampleDeclarationsOracle,
+      ...(settings.ingestionSources === undefined
+        ? {}
+        : { sources: settings.ingestionSources }),
       ...(settings.ingestionFamilies === undefined
         ? {}
         : { families: settings.ingestionFamilies }),

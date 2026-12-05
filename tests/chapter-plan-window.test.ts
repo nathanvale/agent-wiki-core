@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import { planInProcess, recordedChapter } from "./support/chapter-plan.ts";
+import {
+  emptyEvidenceMix,
+  planInProcess,
+  recordedChapter,
+} from "./support/chapter-plan.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
 import {
@@ -108,6 +112,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
 
     const quarterly = await planInProcess({
@@ -129,6 +134,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
 
     const unsetLength = await planInProcess({
@@ -170,6 +176,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
 
     const afterMarch = await writeRecordedBlocks([
@@ -202,6 +209,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
 
     const afterApril = await writeRecordedBlocks([
@@ -234,6 +242,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
 
     expect(
@@ -255,6 +264,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-06-20T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
   });
 
@@ -298,6 +308,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
 
     const handKeptWiki = recordedRelationshipWiki({
@@ -329,6 +340,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
   });
 
@@ -373,6 +385,7 @@ describe("spec D check 2: chapter plan window rule", () => {
       skippedSpan: null,
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
+      ...emptyEvidenceMix,
     });
   });
 });

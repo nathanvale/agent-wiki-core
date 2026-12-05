@@ -122,9 +122,14 @@ function earliestWindowWithinLookback(
   return calendarWindowContaining(earliestAllowedEnd, chapterLength);
 }
 
-function approvedChapterWindowOf(
+type LatestApprovedChapter = {
+  readonly window: ChapterWindowSpan;
+  readonly readThrough: number | null;
+};
+
+function approvedChapterOf(
   block: ParsedChapterBlock,
-): ChapterWindowSpan | null {
+): LatestApprovedChapter | null {
   if (block.isDraft) return null;
   if (block.entry !== null) {
     if (block.provenance?.approved !== true) return null;
@@ -132,34 +137,40 @@ function approvedChapterWindowOf(
     return provenanceWindow === null
       ? null
       : {
-          firstLocalDate: provenanceWindow.firstLocalDate,
-          lastLocalDate: provenanceWindow.lastLocalDate,
+          window: {
+            firstLocalDate: provenanceWindow.firstLocalDate,
+            lastLocalDate: provenanceWindow.lastLocalDate,
+          },
+          readThrough: block.provenance.readThrough,
         };
   }
   if (block.summaryLine !== null && block.summaryLine.ok) {
     return {
-      firstLocalDate: block.summaryLine.firstLocalDate,
-      lastLocalDate: block.summaryLine.lastLocalDate,
+      window: {
+        firstLocalDate: block.summaryLine.firstLocalDate,
+        lastLocalDate: block.summaryLine.lastLocalDate,
+      },
+      readThrough: null,
     };
   }
   return null;
 }
 
-export function lastApprovedChapterWindow(
+export function lastApprovedChapter(
   parsed: ParsedRelationshipSection,
-): ChapterWindowSpan | null {
-  let latest: ChapterWindowSpan | null = null;
+): LatestApprovedChapter | null {
+  let latest: LatestApprovedChapter | null = null;
   for (const block of parsed.blocks) {
     if (block.kind !== "chapter") continue;
-    const span = approvedChapterWindowOf(block);
-    if (span === null) continue;
+    const candidate = approvedChapterOf(block);
+    if (candidate === null) continue;
     if (
       latest === null ||
-      span.lastLocalDate > latest.lastLocalDate ||
-      (span.lastLocalDate === latest.lastLocalDate &&
-        span.firstLocalDate > latest.firstLocalDate)
+      candidate.window.lastLocalDate > latest.window.lastLocalDate ||
+      (candidate.window.lastLocalDate === latest.window.lastLocalDate &&
+        candidate.window.firstLocalDate > latest.window.firstLocalDate)
     ) {
-      latest = span;
+      latest = candidate;
     }
   }
   return latest;
