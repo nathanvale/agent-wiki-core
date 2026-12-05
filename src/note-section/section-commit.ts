@@ -144,7 +144,7 @@ function checkpointFor(
     if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
       return Promise.reject(
         new Error(
-          `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}".`,
+          `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`,
         ),
       );
     }

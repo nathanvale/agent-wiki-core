@@ -1,4 +1,5 @@
 import { isSavedName, savedNameFor } from "../shared/note-surface.ts";
+import { errorCode } from "../shared/rumdl-config.ts";
 import {
   WikiReadRefusal,
   readRootedBytesOptional,
@@ -97,6 +98,38 @@ type AtomicWriteRun = {
   readonly checkpoint: (savedName: string) => Promise<void>;
 };
 
+const storeLockErrorCodes = new Set([
+  "SQLITE_BUSY",
+  "SQLITE_LOCKED",
+  "SQLITE_READONLY",
+  "EACCES",
+  "EPERM",
+  "EROFS",
+]);
+
+function isStoreLockError(error: unknown, detail: string): boolean {
+  const code = errorCode(error);
+  if (code !== undefined && storeLockErrorCodes.has(code)) {
+    return true;
+  }
+  return (
+    detail.includes("SQLITE_BUSY") ||
+    detail.includes("SQLITE_LOCKED") ||
+    detail.includes("locked")
+  );
+}
+
+function checkpointFailureRepair(error: unknown): string {
+  const detail = error instanceof Error ? error.message : "Checkpoint failed.";
+  if (detail.includes("Repair:")) {
+    return detail;
+  }
+  if (isStoreLockError(error, detail)) {
+    return `Saving publish checkpoint failed (${detail}). Repair: ensure the item store is writable and not locked, then retry publish.`;
+  }
+  return `Saving publish checkpoint failed (${detail}). Repair: fix the checkpoint failure above and retry publish.`;
+}
+
 async function confirmBeforeRename(
   wikiRoot: string,
   relativePath: string,
@@ -108,11 +141,9 @@ async function confirmBeforeRename(
   try {
     await run.checkpoint(savedName);
   } catch (error) {
-    const detail =
-      error instanceof Error ? error.message : "Checkpoint failed.";
     return {
       kind: "abort-and-remove",
-      repair: `Saving publish checkpoint failed (${detail}). Repair: ensure the item store is writable and not locked, then retry publish.`,
+      repair: checkpointFailureRepair(error),
     };
   }
   if (hooks?.shouldFailAt?.("after-temp-file") === true) {
