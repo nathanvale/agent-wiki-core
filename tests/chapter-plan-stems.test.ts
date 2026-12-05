@@ -181,7 +181,7 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
     const expectedThreeSummary =
       "1 Apr to 30 Apr 2026 · 6 texts, 4 emails, 3 voice notes · no gaps";
     const expectedThreeProvenance =
-      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes; written episodes 2; other episodes 1; reflections 0; coverage gaps none; read-through 13; evidence basis v1:sha256:85845b2f026f3843f891aef57bc2260b595acf8504820431e78fe86e48f88c59";
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes; written episodes 2; other episodes 1; reflections 0; coverage gaps none; read-through 13; evidence basis v1:sha256:b09da3a1bb48fef27af2ba947c5af8824daec539ebdd0db05cd4715ac471a3a8";
     expect(threeKindPlan["summaryStem"]).toBe(expectedThreeSummary);
     expect(threeKindPlan["provenanceStem"]).toBe(expectedThreeProvenance);
 
@@ -208,7 +208,7 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
     const expectedFiveSummary =
       "1 Apr to 30 Apr 2026 · 6 texts, 4 emails, 3 voice notes and 3 other · no gaps";
     const expectedFiveProvenance =
-      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes, 2 calls, 1 letter; written episodes 2; other episodes 3; reflections 0; coverage gaps none; read-through 16; evidence basis v1:sha256:a394a226adb376d1bb6a1a1abfa25735aae4c9d3b162d58a0c88aa7a945cce4a";
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes, 2 calls, 1 letter; written episodes 2; other episodes 3; reflections 0; coverage gaps none; read-through 16; evidence basis v1:sha256:35551e6f58af220a2b11913d9cd108c3d2ea297002ae619ba79289da64d1c204";
     expect(fiveKindPlan["summaryStem"]).toBe(expectedFiveSummary);
     expect(fiveKindPlan["provenanceStem"]).toBe(expectedFiveProvenance);
 
