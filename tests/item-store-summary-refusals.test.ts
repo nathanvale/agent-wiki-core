@@ -327,18 +327,20 @@ describe("spec F check 9: item-store summary refusals and span class properties"
 
     const storePath = storePathIn(stateHome);
     const bytesBefore = readFileSync(storePath);
-    let midReadAttempt:
+    const midReadAttempts: (
       | { readonly committed: true }
       | { readonly committed: false; readonly code: string }
-      | null = null;
+    )[] = [];
 
     const outcome = readItemStoreSummary(storeSelectionIn(stateHome), {
       afterReadThrough: () => {
-        midReadAttempt = attemptSecondConnectionPush(storePath);
+        midReadAttempts.push(attemptSecondConnectionPush(storePath));
       },
     });
 
-    expect(midReadAttempt).toEqual({ committed: false, code: "SQLITE_BUSY" });
+    expect(midReadAttempts).toEqual([
+      { committed: false, code: "SQLITE_BUSY" },
+    ]);
     expect(outcome.kind).toBe("summary");
     if (outcome.kind === "summary") {
       expect(outcome.summary.counts).toEqual({
