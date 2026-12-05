@@ -9,6 +9,7 @@ import {
   type ChapterLength,
   type ChapterTitle,
   spanWindowLabelFor,
+  windowLabelForWindow,
 } from "../../section/title/rules.ts";
 
 export type SummaryMatchFinding = {
@@ -128,6 +129,55 @@ function draftTitleWindowFindings(
     : [];
 }
 
+function spanApprovedTitleWindowFindings(input: {
+  readonly heading: string;
+  readonly title: ValidChapterTitle;
+  readonly window: ParsedProvenanceWindow;
+  readonly windowText: string;
+  readonly expectedLast: string;
+  readonly startsOnCalendarBoundary: boolean;
+  readonly expectedSpanLabel: string | null;
+}): SummaryMatchFinding[] {
+  const {
+    heading,
+    title,
+    window,
+    windowText,
+    expectedLast,
+    startsOnCalendarBoundary,
+    expectedSpanLabel,
+  } = input;
+  if (!startsOnCalendarBoundary && window.lastLocalDate === expectedLast) {
+    return [];
+  }
+  if (startsOnCalendarBoundary && window.lastLocalDate === expectedLast) {
+    const expectedCalendarLabel = windowLabelForWindow(
+      window,
+      title.chapterLength === "month" ? "monthly" : "quarterly",
+    );
+    return [
+      mismatch(
+        `Chapter "${heading}" title ("${title.windowLabel}") does not match calendar ${title.chapterLength} window ("${windowText}", expected "${expectedCalendarLabel}"). Repair: title the chapter "${expectedCalendarLabel}".`,
+      ),
+    ];
+  }
+  if (expectedSpanLabel !== null && expectedSpanLabel !== title.windowLabel) {
+    return [
+      spanTitleMismatchFinding(
+        heading,
+        title.windowLabel,
+        windowText,
+        expectedSpanLabel,
+      ),
+    ];
+  }
+  return [
+    mismatch(
+      `Chapter "${heading}" approved window ("${windowText}") does not match "${title.windowLabel}" (expected end ${expectedLast}). Repair: set the provenance window to end on "${expectedLast}".`,
+    ),
+  ];
+}
+
 function approvedTitleWindowFindings(
   heading: string,
   title: ValidChapterTitle,
@@ -150,24 +200,15 @@ function approvedTitleWindowFindings(
     window.lastLocalDate,
   );
   if (title.isSpan) {
-    if (!startsOnCalendarBoundary && window.lastLocalDate === expectedLast) {
-      return [];
-    }
-    if (expectedSpanLabel !== null && expectedSpanLabel !== title.windowLabel) {
-      return [
-        spanTitleMismatchFinding(
-          heading,
-          title.windowLabel,
-          windowText,
-          expectedSpanLabel,
-        ),
-      ];
-    }
-    return [
-      mismatch(
-        `Chapter "${heading}" approved window ("${windowText}") does not match "${title.windowLabel}" (expected end ${expectedLast}). Repair: set the provenance window to end on "${expectedLast}".`,
-      ),
-    ];
+    return spanApprovedTitleWindowFindings({
+      heading,
+      title,
+      window,
+      windowText,
+      expectedLast,
+      startsOnCalendarBoundary,
+      expectedSpanLabel,
+    });
   }
   if (expectedSpanLabel !== null) {
     return [
