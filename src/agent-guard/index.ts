@@ -240,12 +240,19 @@ function resolveTarget(
   return { kind: "resolved", path: state.current };
 }
 
-function bigIntStatIfPresent(pathText: string): BigIntStats | undefined {
+type BigIntStatResult =
+  | { readonly kind: "missing" }
+  | { readonly kind: "error" }
+  | { readonly kind: "entry"; readonly info: BigIntStats };
+
+function lstatBigInt(pathText: string): BigIntStatResult {
   try {
-    return lstatSync(pathText, { bigint: true, throwIfNoEntry: false });
+    const info = lstatSync(pathText, { bigint: true, throwIfNoEntry: false });
+    if (info === undefined) return { kind: "missing" };
+    return { kind: "entry", info };
   } catch (error) {
-    if (errorCode(error) === "ENOTDIR") return undefined;
-    throw error;
+    if (errorCode(error) === "ENOTDIR") return { kind: "missing" };
+    return { kind: "error" };
   }
 }
 
@@ -257,19 +264,17 @@ function entryHardLinkMatch(
   target: FileIdentity,
   scope: FolderMatchScope,
 ): FolderMatchOutcome {
-  let info: BigIntStats | undefined;
-  try {
-    info = bigIntStatIfPresent(entryPath);
-  } catch {
-    return "error";
-  }
-  if (info === undefined || info.isSymbolicLink()) return "none";
-  if (info.isDirectory()) {
+  const entry = lstatBigInt(entryPath);
+  if (entry.kind === "error") return "error";
+  if (entry.kind === "missing" || entry.info.isSymbolicLink()) return "none";
+  if (entry.info.isDirectory()) {
     return folderHasHardLinkMatch(entryPath, target, scope);
   }
-  if (!info.isFile()) return "none";
+  if (!entry.info.isFile()) return "none";
   if (scope === "markdown-only" && !isRumdlMarkdownName(name)) return "none";
-  return info.dev === target.dev && info.ino === target.ino ? "match" : "none";
+  return entry.info.dev === target.dev && entry.info.ino === target.ino
+    ? "match"
+    : "none";
 }
 
 function folderHasHardLinkMatch(
@@ -297,16 +302,12 @@ function checkGuardedFolderForHardLink(
   folder: string,
   target: FileIdentity,
   scope: FolderMatchScope,
-): "match" | "none" | "error" {
-  let rootInfo: BigIntStats | undefined;
-  try {
-    rootInfo = bigIntStatIfPresent(folder);
-  } catch {
-    return "error";
-  }
-  if (rootInfo === undefined) return "none";
-  if (rootInfo.isSymbolicLink()) return "error";
-  if (!rootInfo.isDirectory()) return "none";
+): FolderMatchOutcome {
+  const rootEntry = lstatBigInt(folder);
+  if (rootEntry.kind === "error") return "error";
+  if (rootEntry.kind === "missing") return "none";
+  if (rootEntry.info.isSymbolicLink()) return "error";
+  if (!rootEntry.info.isDirectory()) return "none";
   return folderHasHardLinkMatch(folder, target, scope);
 }
 
@@ -314,17 +315,22 @@ function checkHardLink(
   resolvedPath: string,
   roots: GuardedRoots,
 ): HardLinkCheck {
-  let info: BigIntStats | undefined;
-  try {
-    info = bigIntStatIfPresent(resolvedPath);
-  } catch {
+  const targetEntry = lstatBigInt(resolvedPath);
+  if (targetEntry.kind === "error") {
     return { kind: "error" };
   }
-  if (info === undefined || !info.isFile() || info.nlink <= 1n) {
+  if (
+    targetEntry.kind === "missing" ||
+    !targetEntry.info.isFile() ||
+    targetEntry.info.nlink <= 1n
+  ) {
     return { kind: "none" };
   }
 
-  const target: FileIdentity = { dev: info.dev, ino: info.ino };
+  const target: FileIdentity = {
+    dev: targetEntry.info.dev,
+    ino: targetEntry.info.ino,
+  };
   if (roots.notesFolder !== null) {
     const noteMatch = checkGuardedFolderForHardLink(
       roots.notesFolder,

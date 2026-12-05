@@ -13,10 +13,10 @@ import type {
   EditRefusalReason,
 } from "../src/agent-guard/index.ts";
 import {
+  assertNoNoteContentLeaked,
   createLocalWiki,
   expectedAgentGuardRefusalMessageOracle,
   expectFixedRefusalMessage,
-  fixtureNoteContent,
   minimalPreToolUseRequest,
   recordedPreToolUseRequest,
   runClaudeHook,
@@ -35,14 +35,6 @@ function expectedDecision(
     reason: expected,
     message: expectedAgentGuardRefusalMessageOracle,
   };
-}
-
-function assertNoNoteContentLeaked(text: string): void {
-  for (const line of fixtureNoteContent.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed === "" || trimmed === "---") continue;
-    expect(text).not.toContain(trimmed);
-  }
 }
 
 describe("agent guard link traversal and hard links", () => {
@@ -111,6 +103,7 @@ describe("agent guard link traversal and hard links", () => {
           join(wikiRoot, "wiki/people/ada.md"),
           join(outsideInRoot, "ada.md"),
         );
+        symlinkSync(outsideDir, join(wikiRoot, "link"), "dir");
         linkSync(
           join(wikiRoot, "wiki/people/ada.md"),
           join(outsideDir, "ada-external.md"),
@@ -144,6 +137,7 @@ describe("agent guard link traversal and hard links", () => {
 
         for (const [candidate, expected] of [
           ["outside/ada.md", "note"],
+          ["link/../outside/ada.md", "note"],
           [join(outsideInRoot, "ada.md"), "note"],
           [join(outsideDir, "ada-external.md"), "note"],
           [join(outsideDir, "ada-plain.txt"), "note"],

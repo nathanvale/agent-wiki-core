@@ -162,3 +162,11 @@ export function expectFixedRefusalMessage(text: string): void {
   expect(text).toContain("Do not write the file another way");
   expect(text).not.toContain("analytical engine sentinel");
 }
+
+export function assertNoNoteContentLeaked(text: string): void {
+  for (const line of fixtureNoteContent.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed === "---") continue;
+    expect(text).not.toContain(trimmed);
+  }
+}

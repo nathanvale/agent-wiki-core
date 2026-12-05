@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  assertNoNoteContentLeaked,
   claudeHookPath,
   createLocalWiki,
   expectedAgentGuardMissingWikiRootMessageOracle,
   expectedAgentGuardUnreadableRequestMessageOracle,
   expectFixedRefusalMessage,
   fixtureFamilyTable,
-  fixtureNoteContent,
   minimalPreToolUseRequest,
   recordedPreToolUseRequest,
   runClaudeHook,
@@ -173,12 +173,7 @@ describe("Claude Code PreToolUse hook example", () => {
           outputs.push(result.stdout, result.stderr);
         }
 
-        const combinedOutput = outputs.join("\n");
-        for (const line of fixtureNoteContent.split("\n")) {
-          const trimmed = line.trim();
-          if (trimmed === "" || trimmed === "---") continue;
-          expect(combinedOutput).not.toContain(trimmed);
-        }
+        assertNoNoteContentLeaked(outputs.join("\n"));
         expect(fingerprint(wikiRoot)).toBe(before);
       });
     },
