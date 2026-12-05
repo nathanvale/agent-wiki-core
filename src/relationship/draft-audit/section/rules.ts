@@ -78,57 +78,80 @@ function isDraftTitle(heading: string): {
   };
 }
 
-function classifyObservedBlock(
-  block: ObservedBlock,
+type OrderedNoteBlock =
+  | {
+      readonly kind: "marked";
+      readonly block: ObservedBlock;
+      readonly line: number | null;
+      readonly order: number;
+    }
+  | {
+      readonly kind: "unmarked";
+      readonly plain: PlainBlock;
+      readonly line: number;
+      readonly order: number;
+    };
+
+function classifyNoteItem(
+  plainRaw: PlainBlock | null,
+  observedBlock: ObservedBlock | null,
   entry: BlockEntry | null,
   state: NoteSectionClassification,
 ): void {
-  if (block.plain === null) return;
-  const plain = normalizePlainBlock(block.plain);
+  if (plainRaw === null) return;
+  const plain = normalizePlainBlock(plainRaw);
   const heading = firstHeadingOfPlain(plain);
   if (heading === null) return;
-  if (heading === relationshipSectionWords.briefHeading) {
-    state.brief = { plain, observedBlock: block, entry };
+  if (
+    observedBlock !== null &&
+    heading === relationshipSectionWords.briefHeading
+  ) {
+    state.brief = { plain, observedBlock, entry };
     return;
   }
   if (!isChapterHeading(heading)) return;
   const { isDraft, key } = isDraftTitle(heading);
   if (isDraft) {
-    state.draftChapters.push({ chapterKey: key, observedBlock: block, entry });
+    if (observedBlock !== null) {
+      state.draftChapters.push({ chapterKey: key, observedBlock, entry });
+    }
     return;
   }
-  const isApproved =
-    entry === null || parseChapterProvenance(entry.fields, false).approved;
-  if (isApproved) {
+  if (entry === null || parseChapterProvenance(entry.fields, false).approved) {
     state.approvedChapters.push({
-      blockKey: block.key,
+      blockKey: observedBlock?.key ?? blockKeyFromHeading(heading),
       chapterKey: key,
       plain,
       entry,
-      observedBlock: block,
+      observedBlock,
     });
   }
 }
 
-function classifyUnmarkedChapters(
-  unmarkedBlocks: SectionRead["note"]["unmarkedBlocks"],
-  approvedChapters: NoteApprovedChapter[],
-): void {
-  for (const unmarked of unmarkedBlocks ?? []) {
-    const plain = normalizePlainBlock(unmarked.plain);
-    const heading = firstHeadingOfPlain(plain);
-    if (heading === null || !isChapterHeading(heading)) continue;
-    const { isDraft, key } = isDraftTitle(heading);
-    if (!isDraft) {
-      approvedChapters.push({
-        blockKey: blockKeyFromHeading(heading),
-        chapterKey: key,
-        plain,
-        entry: null,
-        observedBlock: null,
-      });
-    }
-  }
+function noteBlocksInOrder(section: SectionRead): readonly OrderedNoteBlock[] {
+  const markedCount = section.note.blocks.length;
+  return [
+    ...section.note.blocks.map(
+      (block, order): OrderedNoteBlock => ({
+        kind: "marked",
+        block,
+        line: block.line ?? null,
+        order,
+      }),
+    ),
+    ...(section.note.unmarkedBlocks ?? []).map(
+      (block, index): OrderedNoteBlock => ({
+        kind: "unmarked",
+        plain: block.plain,
+        line: block.line,
+        order: markedCount + index,
+      }),
+    ),
+  ].toSorted((left, right) =>
+    left.line !== null && right.line !== null && left.line !== right.line
+      ? left.line - right.line
+      : left.order - right.order,
+  );
 }
 
 function classifyNoteBlocks(section: SectionRead): NoteSectionClassification {
@@ -137,10 +160,25 @@ function classifyNoteBlocks(section: SectionRead): NoteSectionClassification {
     draftChapters: [],
     brief: null,
   };
-  for (const block of section.note.blocks) {
-    classifyObservedBlock(block, section.entries.get(block.key) ?? null, state);
+  for (const item of noteBlocksInOrder(section)) {
+    switch (item.kind) {
+      case "marked":
+        classifyNoteItem(
+          item.block.plain,
+          item.block,
+          section.entries.get(item.block.key) ?? null,
+          state,
+        );
+        break;
+      case "unmarked":
+        classifyNoteItem(item.plain, null, null, state);
+        break;
+      default: {
+        const unhandled: never = item;
+        return unhandled;
+      }
+    }
   }
-  classifyUnmarkedChapters(section.note.unmarkedBlocks, state.approvedChapters);
   return state;
 }
 
@@ -188,7 +226,6 @@ function pushSyntheticBlock(
     appearance: { kind: "plain" },
     handle: nativeBlockHandle(),
     adapterKey: null,
-    line: draftBlock.headingLine,
   };
   splicedBlocks.push(block);
   const entry: BlockEntry | null =
@@ -274,10 +311,7 @@ function spliceMatchedEarlierChapter(
     (matched.entry !== null &&
       draftBlock.provenanceRaw === matched.entry.fields);
   if (unchangedPlain && unchangedProvenance && matched.observedBlock !== null) {
-    acc.splicedBlocks.push({
-      ...matched.observedBlock,
-      line: draftBlock.headingLine,
-    });
+    acc.splicedBlocks.push(matched.observedBlock);
     if (matched.entry !== null) {
       acc.splicedEntries.set(matched.blockKey, matched.entry);
     }
@@ -324,10 +358,7 @@ function spliceOneDraftBlock(
     draftBlock.plain === brief.plain &&
     draftBlock.provenanceRaw === null
   ) {
-    acc.splicedBlocks.push({
-      ...brief.observedBlock,
-      line: draftBlock.headingLine,
-    });
+    acc.splicedBlocks.push(brief.observedBlock);
     if (brief.entry !== null) {
       acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
     }
@@ -381,6 +412,19 @@ function insertKeptDraftChapters(
   ];
 }
 
+function orderSplicedBlocks(
+  blocks: readonly ObservedBlock[],
+  unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[],
+  sectionHeadingLine: number,
+): readonly ObservedBlock[] {
+  const firstOrderLine =
+    Math.max(sectionHeadingLine, ...unmarkedBlocks.map((b) => b.line)) + 1;
+  return blocks.map((block, index) => ({
+    ...block,
+    line: firstOrderLine + index,
+  }));
+}
+
 export function draftAuditSection(input: {
   readonly section: SectionRead;
   readonly sectionHeading: string;
@@ -408,12 +452,16 @@ export function draftAuditSection(input: {
 
   const singleNewChapter =
     acc.newChapters.length === 1 ? (acc.newChapters[0] ?? null) : null;
-  const finalBlocks = insertKeptDraftChapters(
-    acc.splicedBlocks,
-    acc.splicedEntries,
-    acc.noteState.draftChapters,
-    input.draftBlocks,
-    singleNewChapter?.chapterTitle?.key ?? null,
+  const finalBlocks = orderSplicedBlocks(
+    insertKeptDraftChapters(
+      acc.splicedBlocks,
+      acc.splicedEntries,
+      acc.noteState.draftChapters,
+      input.draftBlocks,
+      singleNewChapter?.chapterTitle?.key ?? null,
+    ),
+    input.unmarkedBlocks,
+    input.sectionHeadingLine,
   );
 
   const splicedSection: SectionRead = {
