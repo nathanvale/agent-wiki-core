@@ -15,6 +15,7 @@ import type {
   ObservedAppearance,
   RecordId,
   SectionHeading,
+  SurfaceProfile,
 } from "agent-wiki-core/notes";
 import {
   parseJson,
@@ -152,12 +153,29 @@ function readRecordSeed(value: unknown, path: string): MemoryRecordSeed {
   };
 }
 
+function readProfilePatch(
+  value: unknown,
+  path: string,
+): Partial<SurfaceProfile> {
+  const record = readObject(value, path, (fields) => fields);
+  const rawNotes = record["notes"];
+  if (rawNotes === undefined) return {};
+  if (rawNotes !== "files" && rawNotes !== "remote") {
+    throw new Error(`Expected "files" or "remote" at ${path}.notes.`);
+  }
+  return { notes: rawNotes };
+}
+
 function readMemorySeedFile(path: string): MemoryNoteSurfaceSeed {
   const parsed = readObject(
     parseJson(readFileSync(path, "utf8"), path),
     path,
     (fields) => fields,
   );
+  const profile =
+    parsed["profile"] === undefined
+      ? undefined
+      : readProfilePatch(parsed["profile"], `${path}.profile`);
   const wikiRoot =
     parsed["wikiRoot"] === undefined
       ? undefined
@@ -182,6 +200,7 @@ function readMemorySeedFile(path: string): MemoryNoteSurfaceSeed {
             throw new Error(`Expected array at ${path}.records.`);
           })();
   return {
+    ...(profile === undefined ? {} : { profile }),
     ...(wikiRoot === undefined ? {} : { wikiRoot }),
     ...(adapterKeys === undefined ? {} : { adapterKeys }),
     ...(records === undefined ? {} : { records }),
@@ -196,7 +215,11 @@ async function persistMemorySurface(
   section: SectionHeading,
 ): Promise<MemoryNoteSurfaceSeed> {
   const readBack = await surface.read(recordId, section);
-  if (readBack.kind !== "read") return seed;
+  if (readBack.kind !== "read") {
+    throw new Error(
+      `Failed to read back record "${recordId}" after written publish: ${readBack.kind} (${readBack.fault.kind}).`,
+    );
+  }
   const updatedBlocks: MemoryBlockSeed[] = readBack.note.blocks.map((block) => {
     const nativeBytes = surface.nativeBytesOf(recordId, section, block.key);
     return {
