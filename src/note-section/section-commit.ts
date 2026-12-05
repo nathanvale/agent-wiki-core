@@ -6,6 +6,7 @@ import {
 } from "../shared/item-store/blocks.ts";
 import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
+import { savedNameFor } from "../shared/note-surface.ts";
 import {
   resolveSectionCommit,
   sealForSealedText,
@@ -129,9 +130,10 @@ async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
     row.section,
     row.operationId,
   );
-  if (row.stepState !== null) {
-    await commit.surface.removeSavedFile(row.stepState);
-  }
+  const savedName =
+    row.stepState ??
+    savedNameFor(commit.write.base.note.location.label, row.operationId);
+  await commit.surface.removeSavedFile(savedName);
 }
 
 function checkpointFor(

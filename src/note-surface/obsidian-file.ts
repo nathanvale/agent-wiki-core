@@ -1,4 +1,5 @@
-import { basename, dirname, isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
+import { savedNameFor } from "../shared/note-surface.ts";
 import {
   WikiReadRefusal,
   readRootedBytesOptional,
@@ -30,20 +31,6 @@ export type ObsidianSurfaceHooks = {
 };
 
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
-
-function temporaryNameFor(relativePath: string, operationId: string): string {
-  const safeOperation = [...Buffer.from(operationId, "utf8")]
-    .map((byte) => {
-      const character = String.fromCodePoint(byte);
-      return /^[A-Za-z0-9-]$/.test(character)
-        ? character
-        : `_${byte.toString(16).padStart(2, "0")}`;
-    })
-    .join("");
-  const folder = dirname(relativePath);
-  const name = `.${basename(relativePath)}.${safeOperation}.tmp`;
-  return folder === "." ? name : `${folder}/${name}`;
-}
 
 function isSafeTemporaryName(savedName: string): boolean {
   return (
@@ -81,7 +68,7 @@ function fileSystemUnconfirmed(
     error instanceof Error ? error.message : "File system operation failed.";
   return {
     kind: "unconfirmed",
-    repair: `${action} failed (${detail}); check folder permissions and retry publish.`,
+    repair: `${action} failed (${detail}). Repair: check folder permissions and retry publish.`,
   };
 }
 
@@ -127,7 +114,16 @@ async function confirmBeforeRename(
   run: AtomicWriteRun,
   hooks?: ObsidianSurfaceHooks,
 ): Promise<StagedWriteDecision> {
-  await run.checkpoint(savedName);
+  try {
+    await run.checkpoint(savedName);
+  } catch (error) {
+    const detail =
+      error instanceof Error ? error.message : "Checkpoint failed.";
+    return {
+      kind: "discard",
+      repair: `Saving publish checkpoint failed (${detail}). Repair: ensure the item store is writable and not locked, then retry publish.`,
+    };
+  }
   if (hooks?.shouldFailAt?.("after-temp-file") === true) {
     return {
       kind: "abort",
@@ -171,7 +167,7 @@ export async function writeNoteFileAtomic(
   ) {
     return { kind: "written" };
   }
-  const savedName = temporaryNameFor(relativePath, run.operationId);
+  const savedName = savedNameFor(relativePath, run.operationId);
   let staged: AtomicWriteResult;
   try {
     staged = await writeRootedBytesStaged(wikiRoot, relativePath, nextBytes, {
