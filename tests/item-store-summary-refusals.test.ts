@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readItemStoreSummary } from "../src/shared/item-store/summary.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -12,9 +13,12 @@ import {
   secondStoreId,
   storeFolderIn,
   storePathIn,
+  storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import {
   assertEveryPlainInstantLabelledUtc,
+  assertExclusiveLockAvailable,
+  attemptSecondConnectionPush,
   expectInProcessSummaryRefusal,
   expectProcessSummaryRefusal,
   readSummaryData,
@@ -294,4 +298,145 @@ describe("spec F check 9: item-store summary refusals and span class properties"
     },
     testTimeoutForCommands(4),
   );
+
+  test("summary reads every field from one committed state inside a deferred read transaction", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const seeded = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch(
+          [
+            chatItem("m-single-1", {
+              record: "person_ada_example",
+              occurred: "2026-11-02T00:00:00Z",
+            }),
+          ],
+          {
+            window: {
+              from: "2026-11-01T00:00:00Z",
+              through: "2026-11-05T00:00:00Z",
+            },
+            records: ["person_ada_example"],
+          },
+        ),
+      ),
+    );
+    expect(seeded.kind).toBe("envelope");
+
+    const storePath = storePathIn(stateHome);
+    const bytesBefore = readFileSync(storePath);
+    let midReadAttempt:
+      | { readonly committed: true }
+      | { readonly committed: false; readonly code: string }
+      | null = null;
+
+    const outcome = readItemStoreSummary(storeSelectionIn(stateHome), {
+      afterReadThrough: () => {
+        midReadAttempt = attemptSecondConnectionPush(storePath);
+      },
+    });
+
+    expect(midReadAttempt).toEqual({ committed: false, code: "SQLITE_BUSY" });
+    expect(outcome.kind).toBe("summary");
+    if (outcome.kind === "summary") {
+      expect(outcome.summary.counts).toEqual({
+        items: 1,
+        itemRevisions: 1,
+        pushReceipts: 1,
+      });
+      expect(outcome.summary.readThrough).toBe(1);
+      expect(outcome.summary.latestPush?.added).toBe(1);
+      expect(outcome.summary.latestPush?.revised).toBe(0);
+      expect(outcome.summary.latestPush?.unchanged).toBe(0);
+      expect(outcome.summary.coverage).toEqual([
+        {
+          source: "chat",
+          record: "person_ada_example",
+          coveredTo: "2026-11-05T00:00:00Z",
+          coverageGaps: [],
+        },
+      ]);
+      expect(outcome.summary.recordMarks).toEqual([
+        { record: "person_ada_example", mark: "filed", itemCount: 1 },
+      ]);
+    }
+    expect(readFileSync(storePath)).toEqual(bytesBefore);
+    expect(attemptSecondConnectionPush(storePath)).toEqual({ committed: true });
+  });
+
+  test("summary uses a deferred read transaction without blocking on BEGIN IMMEDIATE and ends on refusal and thrown error", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const seeded = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([
+          chatItem("m-deferred-1", {
+            record: "person_ada_example",
+            occurred: "2026-11-02T00:00:00Z",
+          }),
+        ]),
+      ),
+    );
+    expect(seeded.kind).toBe("envelope");
+
+    const storePath = storePathIn(stateHome);
+    const selection = storeSelectionIn(stateHome);
+
+    const immediateWriter = new Database(storePath, {
+      create: false,
+      readwrite: true,
+    });
+    immediateWriter.run("BEGIN IMMEDIATE");
+    try {
+      immediateWriter
+        .query(
+          "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run("op-uncommitted", 2, "batch-fp-uncommitted", 1, 0, 0, 2);
+      const duringImmediate = readItemStoreSummary(selection);
+      expect(duringImmediate.kind).toBe("summary");
+      if (duringImmediate.kind === "summary") {
+        expect(duringImmediate.summary.counts.pushReceipts).toBe(1);
+      }
+    } finally {
+      immediateWriter.run("ROLLBACK");
+      immediateWriter.close();
+    }
+
+    const thrownOutcome = readItemStoreSummary(selection, {
+      afterReadThrough: () => {
+        throw new Error("injected summary failure");
+      },
+    });
+    expect(thrownOutcome.kind).toBe("refused");
+    if (thrownOutcome.kind === "refused") {
+      expect(thrownOutcome.reason).toBe("store-error");
+      expect(thrownOutcome.message).toContain("Repair:");
+    }
+    assertExclusiveLockAvailable(storePath);
+
+    const corruptMarkWriter = new Database(storePath, {
+      create: false,
+      readwrite: true,
+    });
+    try {
+      corruptMarkWriter.run("PRAGMA ignore_check_constraints = ON");
+      corruptMarkWriter
+        .query("UPDATE record_marks SET mark = ? WHERE record = ?")
+        .run("bogus-mark", "person_ada_example");
+    } finally {
+      corruptMarkWriter.close();
+    }
+    const refusalOutcome = readItemStoreSummary(selection);
+    expect(refusalOutcome.kind).toBe("refused");
+    if (refusalOutcome.kind === "refused") {
+      expect(refusalOutcome.reason).toBe("corrupt");
+      expect(refusalOutcome.message).toContain("Repair:");
+    }
+    assertExclusiveLockAvailable(storePath);
+  });
 });

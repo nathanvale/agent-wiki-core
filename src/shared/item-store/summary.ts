@@ -141,8 +141,13 @@ function readCoverageSummary(
   return entries;
 }
 
+type ReadItemStoreSummaryOptions = {
+  readonly afterReadThrough?: () => void;
+};
+
 export function readItemStoreSummary(
   selection: ItemStoreSelection,
+  options: ReadItemStoreSummaryOptions = {},
 ): ItemStoreSummaryOutcome {
   const outcome = readingStore<ItemStoreSummaryOutcome>(
     selection,
@@ -165,6 +170,7 @@ export function readItemStoreSummary(
         "SELECT COUNT(*) AS count FROM receipts",
       );
       const readThrough = queryReadThrough(database);
+      options.afterReadThrough?.();
       return {
         kind: "summary",
         summary: {
