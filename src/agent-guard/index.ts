@@ -28,6 +28,7 @@ import {
 import {
   agentGuardMissingWikiRootMessage,
   agentGuardRefusalMessage,
+  agentGuardUnreadableFolderRefusal,
   agentGuardUnreadableRequestMessage,
   agentHarnessMarkers,
   weeklyLogFolderName,
@@ -71,7 +72,8 @@ type FolderMatchScope = "markdown-only" | "all-files";
 type HardLinkCheck =
   | { readonly kind: "none" }
   | { readonly kind: "match"; readonly reason: "note" | "weekly-log" }
-  | { readonly kind: "error" };
+  | { readonly kind: "link" }
+  | { readonly kind: "unreadable-folder"; readonly folder: string };
 
 function normalizeForComparison(pathText: string): string {
   const composed = normalizationInsensitiveFilesystem
@@ -256,25 +258,44 @@ function lstatBigInt(pathText: string): BigIntStatResult {
   }
 }
 
-type FolderMatchOutcome = "match" | "none" | "error";
+type FolderMatchOutcome =
+  | { readonly kind: "none" }
+  | { readonly kind: "match" }
+  | { readonly kind: "link" }
+  | { readonly kind: "unreadable-folder"; readonly folder: string };
+
+function guardedFolderLabel(realRoot: string, folder: string): string {
+  const rel = relative(realRoot, folder);
+  if (rel === "" || rel === "." || rel.startsWith("..") || isAbsolute(rel)) {
+    return basename(folder);
+  }
+  return rel.split(sep).join("/");
+}
 
 function entryHardLinkMatch(
-  entryPath: string,
+  folder: string,
   name: string,
   target: FileIdentity,
   scope: FolderMatchScope,
 ): FolderMatchOutcome {
+  const entryPath = join(folder, name);
   const entry = lstatBigInt(entryPath);
-  if (entry.kind === "error") return "error";
-  if (entry.kind === "missing" || entry.info.isSymbolicLink()) return "none";
+  if (entry.kind === "error") {
+    return { kind: "unreadable-folder", folder };
+  }
+  if (entry.kind === "missing" || entry.info.isSymbolicLink()) {
+    return { kind: "none" };
+  }
   if (entry.info.isDirectory()) {
     return folderHasHardLinkMatch(entryPath, target, scope);
   }
-  if (!entry.info.isFile()) return "none";
-  if (scope === "markdown-only" && !isRumdlMarkdownName(name)) return "none";
+  if (!entry.info.isFile()) return { kind: "none" };
+  if (scope === "markdown-only" && !isRumdlMarkdownName(name)) {
+    return { kind: "none" };
+  }
   return entry.info.dev === target.dev && entry.info.ino === target.ino
-    ? "match"
-    : "none";
+    ? { kind: "match" }
+    : { kind: "none" };
 }
 
 function folderHasHardLinkMatch(
@@ -286,16 +307,16 @@ function folderHasHardLinkMatch(
   try {
     names = readdirSync(folder);
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return "none";
-    return "error";
+    if (errorCode(error) === "ENOENT") return { kind: "none" };
+    return { kind: "unreadable-folder", folder };
   }
 
   for (const name of names) {
-    const outcome = entryHardLinkMatch(join(folder, name), name, target, scope);
-    if (outcome !== "none") return outcome;
+    const outcome = entryHardLinkMatch(folder, name, target, scope);
+    if (outcome.kind !== "none") return outcome;
   }
 
-  return "none";
+  return { kind: "none" };
 }
 
 function checkGuardedFolderForHardLink(
@@ -304,10 +325,12 @@ function checkGuardedFolderForHardLink(
   scope: FolderMatchScope,
 ): FolderMatchOutcome {
   const rootEntry = lstatBigInt(folder);
-  if (rootEntry.kind === "error") return "error";
-  if (rootEntry.kind === "missing") return "none";
-  if (rootEntry.info.isSymbolicLink()) return "error";
-  if (!rootEntry.info.isDirectory()) return "none";
+  if (rootEntry.kind === "error") {
+    return { kind: "unreadable-folder", folder };
+  }
+  if (rootEntry.kind === "missing") return { kind: "none" };
+  if (rootEntry.info.isSymbolicLink()) return { kind: "link" };
+  if (!rootEntry.info.isDirectory()) return { kind: "none" };
   return folderHasHardLinkMatch(folder, target, scope);
 }
 
@@ -317,7 +340,7 @@ function checkHardLink(
 ): HardLinkCheck {
   const targetEntry = lstatBigInt(resolvedPath);
   if (targetEntry.kind === "error") {
-    return { kind: "error" };
+    return { kind: "link" };
   }
   if (
     targetEntry.kind === "missing" ||
@@ -337,8 +360,9 @@ function checkHardLink(
       target,
       "markdown-only",
     );
-    if (noteMatch === "match") return { kind: "match", reason: "note" };
-    if (noteMatch === "error") return { kind: "error" };
+    if (noteMatch.kind === "match") return { kind: "match", reason: "note" };
+    if (noteMatch.kind === "link") return { kind: "link" };
+    if (noteMatch.kind === "unreadable-folder") return noteMatch;
   }
 
   const logMatch = checkGuardedFolderForHardLink(
@@ -346,8 +370,9 @@ function checkHardLink(
     target,
     "all-files",
   );
-  if (logMatch === "match") return { kind: "match", reason: "weekly-log" };
-  if (logMatch === "error") return { kind: "error" };
+  if (logMatch.kind === "match") return { kind: "match", reason: "weekly-log" };
+  if (logMatch.kind === "link") return { kind: "link" };
+  if (logMatch.kind === "unreadable-folder") return logMatch;
 
   return { kind: "none" };
 }
@@ -391,13 +416,25 @@ function decideForTargetPath(
     return refused("weekly-log");
   }
   const hardLink = checkHardLink(resolved.path, roots);
-  if (hardLink.kind === "error") {
-    return refused("link");
+  switch (hardLink.kind) {
+    case "none":
+      return { kind: "allowed" };
+    case "link":
+      return refused("link");
+    case "match":
+      return refused(hardLink.reason);
+    case "unreadable-folder":
+      return refused(
+        "unreadable-folder",
+        agentGuardUnreadableFolderRefusal(
+          guardedFolderLabel(roots.realRoot, hardLink.folder),
+        ),
+      );
+    default: {
+      const unhandled: never = hardLink;
+      return unhandled;
+    }
   }
-  if (hardLink.kind === "match") {
-    return refused(hardLink.reason);
-  }
-  return { kind: "allowed" };
 }
 
 function refused(
