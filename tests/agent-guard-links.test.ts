@@ -152,19 +152,6 @@ describe("agent guard link traversal and hard links", () => {
           );
         }
 
-        const lockedSubfolder = join(wikiRoot, "wiki/locked");
-        mkdirSync(lockedSubfolder);
-        chmodSync(lockedSubfolder, 0o000);
-        try {
-          if (process.getuid?.() !== 0) {
-            expect(
-              editDecision(wikiRoot, join(outsideDir, "readme-hard.md")),
-            ).toEqual(expectedDecision("link"));
-          }
-        } finally {
-          chmodSync(lockedSubfolder, 0o755);
-        }
-
         expect(fingerprint(wikiRoot)).toBe(before);
       });
     });
@@ -322,5 +309,90 @@ describe("agent guard link traversal and hard links", () => {
       });
     },
     testTimeoutForCommands(6),
+  );
+
+  test(
+    "refuses with an inspection-failure message and Repair when a hard-link scan cannot inspect an unreadable guarded folder",
+    () => {
+      if (process.getuid?.() === 0) return;
+      withTempFolder("agent-guard-unreadable-folder-", (wikiRoot) => {
+        createLocalWiki(wikiRoot);
+        const lockedSubfolder = join(wikiRoot, "wiki/locked");
+        const noExecSubfolder = join(wikiRoot, "wiki/no-exec");
+        const lockedLogSubfolder = join(wikiRoot, "weekly-log/locked");
+        mkdirSync(lockedSubfolder);
+        mkdirSync(noExecSubfolder);
+        writeFileSync(join(noExecSubfolder, "entry.md"), "# Entry\n");
+        mkdirSync(lockedLogSubfolder);
+
+        withTempFolder("agent-guard-unreadable-outside-", (outsideDir) => {
+          const unrelatedHardLink = join(outsideDir, "readme-hard.md");
+          linkSync(join(wikiRoot, "README.md"), unrelatedHardLink);
+          const before = fingerprint(wikiRoot);
+          const expectedLockedMessage =
+            'Refused by agent guard: could not inspect guarded folder "wiki/locked" while checking hard links. Repair: fix permissions on "wiki/locked" or replace the folder, then retry.';
+          const expectedNoExecMessage =
+            'Refused by agent guard: could not inspect guarded folder "wiki/no-exec" while checking hard links. Repair: fix permissions on "wiki/no-exec" or replace the folder, then retry.';
+          const expectedLogMessage =
+            'Refused by agent guard: could not inspect guarded folder "weekly-log/locked" while checking hard links. Repair: fix permissions on "weekly-log/locked" or replace the folder, then retry.';
+
+          chmodSync(lockedSubfolder, 0o000);
+          try {
+            const decision = editDecision(wikiRoot, unrelatedHardLink);
+            expect(decision).toEqual({
+              kind: "refused",
+              reason: "unreadable-folder",
+              message: expectedLockedMessage,
+            });
+            if (decision.kind === "refused") {
+              expect(decision.message).toContain("could not inspect");
+              expect(decision.message).toContain("wiki/locked");
+              expect(decision.message).toContain("Repair:");
+            }
+
+            const hookResult = runClaudeHook(
+              wikiRoot,
+              recordedPreToolUseRequest("Write", unrelatedHardLink, wikiRoot),
+            );
+            expect(hookResult.exitCode).toBe(2);
+            expect(hookResult.stdout).toBe("");
+            expect(hookResult.stderr.trim()).toBe(expectedLockedMessage);
+            expect(hookResult.stderr).toContain("could not inspect");
+            expect(hookResult.stderr).toContain("wiki/locked");
+            expect(hookResult.stderr).toContain("Repair:");
+            assertNoNoteContentLeaked(
+              `${hookResult.stdout}\n${hookResult.stderr}`,
+            );
+          } finally {
+            chmodSync(lockedSubfolder, 0o755);
+          }
+
+          chmodSync(noExecSubfolder, 0o444);
+          try {
+            expect(editDecision(wikiRoot, unrelatedHardLink)).toEqual({
+              kind: "refused",
+              reason: "unreadable-folder",
+              message: expectedNoExecMessage,
+            });
+          } finally {
+            chmodSync(noExecSubfolder, 0o755);
+          }
+
+          chmodSync(lockedLogSubfolder, 0o000);
+          try {
+            expect(editDecision(wikiRoot, unrelatedHardLink)).toEqual({
+              kind: "refused",
+              reason: "unreadable-folder",
+              message: expectedLogMessage,
+            });
+          } finally {
+            chmodSync(lockedLogSubfolder, 0o755);
+          }
+
+          expect(fingerprint(wikiRoot)).toBe(before);
+        });
+      });
+    },
+    testTimeoutForCommands(2),
   );
 });
