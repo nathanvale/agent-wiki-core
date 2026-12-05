@@ -106,7 +106,7 @@ export function pathStepsInsideRoot(
   return rel.split(sep);
 }
 
-export function fsyncFolderOnDisk(
+export function commitFolderOnDisk(
   folderPath: string,
   fileSeam?: WikiWriteSeam,
 ): void {
@@ -154,7 +154,7 @@ function ensureMissingAncestor(
       `${originalPath} parent folder ${current} is not a real folder. Repair: replace it with a real folder inside ${realRoot}.`,
     );
   }
-  fsyncFolderOnDisk(parent, fileSeam);
+  commitFolderOnDisk(parent, fileSeam);
 }
 
 export function walkParentFolders(
@@ -316,13 +316,13 @@ export function removeRootedPath(
   }
   if (entry.isFile()) {
     unlinkSync(targetPath);
-    fsyncFolderOnDisk(parentPath, fileSeam);
+    commitFolderOnDisk(parentPath, fileSeam);
     return;
   }
   if (entry.isDirectory()) {
     verifyTreeForRemoval(realRoot, targetPath, relativePath);
     removeVerifiedTree(targetPath);
-    fsyncFolderOnDisk(parentPath, fileSeam);
+    commitFolderOnDisk(parentPath, fileSeam);
     return;
   }
   throw new WikiWriteRefusal(

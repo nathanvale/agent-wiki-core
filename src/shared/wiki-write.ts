@@ -19,7 +19,7 @@ import { readRootedBytesOptional } from "./wiki-read.ts";
 import {
   WikiWriteRefusal,
   assertPlainFileEntry,
-  fsyncFolderOnDisk,
+  commitFolderOnDisk,
   hasRootedEntry,
   readEntryInfoOptional,
   removeRootedPath,
@@ -258,7 +258,7 @@ export function writeRootedBytes(
     }
     throw error;
   }
-  fsyncFolderOnDisk(parentPath, options.fileSeam);
+  commitFolderOnDisk(parentPath, options.fileSeam);
   if (options.verifyReadBack === true) {
     verifyRootedReadBack(realRoot, relativePath, bytes);
   }
@@ -344,7 +344,7 @@ export async function writeRootedBytesStaged(
   const finalMode = decision.preserveMode ?? targetBeforeRename.mode & 0o777;
   chmodSync(tempPath, finalMode);
   (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
-  fsyncFolderOnDisk(parentPath, options.fileSeam);
+  commitFolderOnDisk(parentPath, options.fileSeam);
   return { kind: "written" };
 }
 
@@ -461,7 +461,7 @@ export function moveRootedFiles(
     }
   }
   for (const folder of touchedFolders) {
-    fsyncFolderOnDisk(folder, fileSeam);
+    commitFolderOnDisk(folder, fileSeam);
   }
   return plans.map(({ from, to, bytes }) => ({ from, to, bytes }));
 }
