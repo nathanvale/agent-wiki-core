@@ -308,3 +308,25 @@ test("consumer guard refuses planted symbolic links at folder and file paths wit
     }
   });
 });
+
+test("nested-kernel check returns a finding with cause and repair when nested node_modules is a symbolic link", () => {
+  withConsumerWiki({}, (wikiRoot) => {
+    const outside = testFolder("wcore-207g-guard-");
+    try {
+      symlinkSync(
+        outside,
+        join(wikiRoot, "node_modules", "agent-wiki-core", "node_modules"),
+      );
+      const finding = expectSingleFinding(
+        installFindings(wikiRoot),
+        "nested-kernel",
+        "node_modules/agent-wiki-core/node_modules/agent-cli-kernel",
+      );
+      expect(finding.repair).toContain("Repair:");
+      expect(finding.repair).toContain("bun install");
+      expect(finding.repair.toLowerCase()).not.toContain("replace");
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});

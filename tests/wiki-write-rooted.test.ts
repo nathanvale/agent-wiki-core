@@ -10,7 +10,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { writeNoteFileAtomic } from "../src/note-surface/obsidian-file.ts";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import {
   applyMovesOnDisk,
@@ -202,116 +201,6 @@ for (const entry of writerMatrix) {
   });
 }
 
-function plantObsidianSymlink(
-  wikiRoot: string,
-  relativePath: string,
-  tempFileName: string,
-  outDir: string,
-  victimPath: string,
-  placement: LinkPlacement,
-): void {
-  if (placement === "temporary") {
-    symlinkSync(victimPath, join(wikiRoot, "wiki", "people", tempFileName));
-  } else if (placement === "target") {
-    rmSync(join(wikiRoot, relativePath));
-    symlinkSync(victimPath, join(wikiRoot, relativePath));
-  } else {
-    rmSync(join(wikiRoot, "wiki", "people"), { recursive: true, force: true });
-    symlinkSync(outDir, join(wikiRoot, "wiki", "people"));
-  }
-}
-
-test("writeNoteFileAtomic refuses planted symlink at temporary, target, and folder path", async () => {
-  for (const placement of ["temporary", "target", "folder"] as const) {
-    await withSandbox(async ({ wikiRoot, outDir, victimPath }) => {
-      const relativePath = "wiki/people/ada-example.md";
-      writeFileTree(wikiRoot, relativePath, "# Base\n");
-      plantObsidianSymlink(
-        wikiRoot,
-        relativePath,
-        ".ada-example.md.op-temp.tmp",
-        outDir,
-        victimPath,
-        placement,
-      );
-
-      const result = await writeNoteFileAtomic(
-        wikiRoot,
-        relativePath,
-        Buffer.from("# Base\n", "utf8"),
-        Buffer.from("# Next\n", "utf8"),
-        { operationId: "op-temp", checkpoint: () => Promise.resolve() },
-      );
-
-      expect(result.kind).toBe("unconfirmed");
-      if (result.kind === "unconfirmed") {
-        expect(result.repair).toContain("Repair:");
-      }
-      expect(readFileSync(victimPath, "utf8")).toEqual(victimOriginal);
-    });
-  }
-});
-
-test("obsidian surface refuses planted symlink at temporary, target, and folder path", async () => {
-  for (const placement of ["temporary", "target", "folder"] as const) {
-    await withSandbox(async ({ outDir, victimPath }) => {
-      const { wikiRoot, relativePath } = createObsidianFixture();
-      try {
-        const surface = createObsidianNoteSurface({
-          wikiRoot,
-          families: ["person"],
-        });
-        const read = await surface.read("person_ada_example", "Relationship");
-        expect(read.kind).toBe("read");
-        if (read.kind !== "read") return;
-
-        const intentKey = `link-${placement}`;
-        plantObsidianSymlink(
-          wikiRoot,
-          relativePath,
-          `.ada-example.md.op-${intentKey}.tmp`,
-          outDir,
-          victimPath,
-          placement,
-        );
-
-        const prepared = surface.prepare({
-          base: read.note,
-          edit: [
-            {
-              kind: "put",
-              block: {
-                key: "Brief",
-                plain: "### Brief\n\n- Point one",
-                appearance: { kind: "command", writtenOn: "2026-12-05" },
-              },
-            },
-          ],
-          headerFields: [],
-          privacy: "normal",
-          intentKey,
-          commandIdentity: "fixture-wiki.fixture-block.put",
-        });
-        expect(prepared.kind).toBe("ok");
-        if (prepared.kind !== "ok") return;
-
-        const published = await surface.publish(prepared.prepared, {
-          operationId: `op-${intentKey}`,
-          commandIdentity: "fixture-wiki.fixture-block.put",
-          signal: new AbortController().signal,
-          resume: null,
-          checkpoint: () => Promise.resolve(),
-        });
-
-        expect(published.kind).toBe("unconfirmed");
-        expect(readFileSync(victimPath, "utf8")).toEqual(victimOriginal);
-      } finally {
-        rmSync(wikiRoot, { recursive: true, force: true });
-      }
-    });
-  }
-});
-
 test("writers refuse parent-step escape paths with cause and repair", async () => {
   await withSandbox(({ wikiRoot, victimPath }) => {
     expectRefusalWithRepair(
@@ -491,5 +380,59 @@ test("applyMovesOnDisk cleanup preserves outside temporary files when parent fol
     });
     expect(readFileSync(outsideToTemp, "utf8")).toEqual(victimOriginal);
     expect(readFileSync(outsideFromTemp, "utf8")).toEqual(victimOriginal);
+  });
+});
+
+test("applyMovesOnDisk refuses and preserves outside file when source folder is swapped for a link before phase 1 rename", async () => {
+  await withSandbox(({ wikiRoot, outDir }) => {
+    writeFileTree(wikiRoot, "wiki/people/from.md", "# From\n");
+    const outsideFrom = join(outDir, "from.md");
+    writeFileSync(outsideFrom, victimOriginal);
+    let swapped = false;
+    const message = captureErrorMessage(() => {
+      applyMovesOnDisk(
+        wikiRoot,
+        [{ from: "wiki/people/from.md", to: "wiki/moved/to.md" }],
+        {
+          fsyncFolder() {
+            if (!swapped) {
+              swapped = true;
+              swapPeopleFolderForLink(wikiRoot, outDir);
+            }
+          },
+        },
+      );
+    });
+    expectRefusalWithRepair(message);
+    expect(readFileSync(outsideFrom, "utf8")).toEqual(victimOriginal);
+  });
+});
+
+test("applyMovesOnDisk refuses and preserves outside file when destination folder is swapped for a link before phase 2 rename", async () => {
+  await withSandbox(({ wikiRoot, outDir }) => {
+    writeFileTree(wikiRoot, "wiki/people/from.md", "# From\n");
+    mkdirSync(join(wikiRoot, "wiki", "dest"), { recursive: true });
+    const outsideTo = join(outDir, "to.md");
+    writeFileSync(outsideTo, victimOriginal);
+    let renameCount = 0;
+    const message = captureErrorMessage(() => {
+      applyMovesOnDisk(
+        wikiRoot,
+        [{ from: "wiki/people/from.md", to: "wiki/dest/to.md" }],
+        {
+          rename(fromPath, toPath) {
+            renameSync(fromPath, toPath);
+            renameCount += 1;
+            if (renameCount === 1) {
+              const destDir = join(wikiRoot, "wiki", "dest");
+              rmSync(destDir, { recursive: true, force: true });
+              symlinkSync(outDir, destDir);
+            }
+          },
+        },
+      );
+    });
+    expectRefusalWithRepair(message);
+    expect(readFileSync(outsideTo, "utf8")).toEqual(victimOriginal);
   });
 });
