@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
-import { localDayOf } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   pushBatchInProcess,
@@ -20,6 +19,34 @@ type CandidateLocalDayItem = {
   readonly occurred: string;
   readonly text?: string;
 };
+
+type ZoneOracle = {
+  readonly timeZone: string;
+  readonly expectedWritten: number;
+  readonly expectedOther: number;
+  readonly expectedMailLocalDay: string;
+};
+
+const zoneOracles: readonly ZoneOracle[] = [
+  {
+    timeZone: "UTC",
+    expectedWritten: 4,
+    expectedOther: 2,
+    expectedMailLocalDay: "2026-04-08",
+  },
+  {
+    timeZone: "Europe/Lisbon",
+    expectedWritten: 3,
+    expectedOther: 2,
+    expectedMailLocalDay: "2026-04-08",
+  },
+  {
+    timeZone: "Australia/Sydney",
+    expectedWritten: 3,
+    expectedOther: 2,
+    expectedMailLocalDay: "2026-04-09",
+  },
+];
 
 async function pushCandidateBatches(
   cli: ReturnType<typeof fixtureWiki>,
@@ -54,29 +81,10 @@ async function pushCandidateBatches(
   }
 }
 
-function expectedContactEpisodeCounts(
-  selected: readonly CandidateLocalDayItem[],
-  timeZone: string,
-): { readonly written: number; readonly other: number } {
-  const writtenKeys = new Set<string>();
-  const otherKeys = new Set<string>();
-  for (const entry of selected) {
-    if (entry.source === "reflection") continue;
-    const day = localDayOf(entry.occurred, timeZone);
-    const channelKey = entry.channel ?? entry.source;
-    const target =
-      entry.source === "chat" || entry.source === "mail"
-        ? writtenKeys
-        : otherKeys;
-    target.add(`${day}\0${channelKey}`);
-  }
-  return { written: writtenKeys.size, other: otherKeys.size };
-}
-
 function assertZonePlan(
   rawPlan: unknown,
-  expectedSelected: readonly CandidateLocalDayItem[],
-  timeZone: string,
+  expectedSelectedCount: number,
+  oracle: ZoneOracle,
 ): void {
   const plan = readObject(rawPlan, "plan", (record) => record);
   const items = readRecordsArray(plan["items"], "plan.items");
@@ -89,23 +97,21 @@ function assertZonePlan(
     contactEpisodes["byChannel"],
     "contactEpisodes.byChannel",
   );
-  expect(items.length).toBe(expectedSelected.length);
+  expect(items.length).toBe(expectedSelectedCount);
   expect(items.some((item) => item["locator"] === "chat:at-cutoff")).toBe(true);
   expect(items.some((item) => item["locator"] === "chat:after-cutoff")).toBe(
     false,
   );
+  const mailItem = items.find((item) => item["locator"] === "mail:mail-no-ch");
+  expect(mailItem?.["localDay"]).toBe(oracle.expectedMailLocalDay);
 
-  const expectedCounts = expectedContactEpisodeCounts(
-    expectedSelected,
-    timeZone,
-  );
-  expect(contactEpisodes["written"]).toBe(expectedCounts.written);
-  expect(contactEpisodes["other"]).toBe(expectedCounts.other);
+  expect(contactEpisodes["written"]).toBe(oracle.expectedWritten);
+  expect(contactEpisodes["other"]).toBe(oracle.expectedOther);
   const byChannelTotal = byChannel.reduce(
     (sum, entry) => sum + Number(entry["count"]),
     0,
   );
-  expect(byChannelTotal).toBe(expectedCounts.written + expectedCounts.other);
+  expect(byChannelTotal).toBe(oracle.expectedWritten + oracle.expectedOther);
 
   for (const item of items) {
     const isReflection = item["source"] === "reflection";
@@ -120,10 +126,7 @@ function assertZonePlan(
 
 describe("spec D check 3: local-day evidence mix invariants across time zones", () => {
   test("generated matrix pins selection, inclusive cutoff, contact episode grouping and counted invariants across zones", async () => {
-    const zones = ["UTC", "Europe/Lisbon", "Australia/Sydney"] as const;
     const cutoffIso = "2026-04-15T12:00:00Z";
-    const cutoffMs = Date.parse(cutoffIso);
-
     const sourceSpecs: IngestionDeclarations["sources"] = {
       chat: {
         channels: ["direct", "group"],
@@ -197,18 +200,15 @@ describe("spec D check 3: local-day evidence mix invariants across time zones", 
         text: "Good catch-up in the garden.",
       },
     ];
-    const expectedSelected = candidateItems.filter(
-      (entry) => Date.parse(entry.occurred) <= cutoffMs,
-    );
 
-    for (const timeZone of zones) {
+    for (const oracle of zoneOracles) {
       const base = await writeRecordedBlocks([
         recordedChapter({
           key: "2026-03 March",
           heading: "2026-03 March · Baseline",
           summaryLine:
             "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
-          window: `2026-03-01 to 2026-03-31 ${timeZone}`,
+          window: `2026-03-01 to 2026-03-31 ${oracle.timeZone}`,
           approved: "2026-04-02 by Ada",
           appearance: "approved",
         }),
@@ -220,17 +220,13 @@ describe("spec D check 3: local-day evidence mix invariants across time zones", 
         relationship: {
           ...defaultCombinedRelationshipSettings,
           writtenSources: ["chat", "mail"],
-          timeZone,
+          timeZone: oracle.timeZone,
           chapterLength: "monthly",
           clock: () => new Date(cutoffIso),
         },
       });
       await pushCandidateBatches(cli, base.wiki, candidateItems);
-      assertZonePlan(
-        await runChapterPlanInProcess(cli, base.wiki),
-        expectedSelected,
-        timeZone,
-      );
+      assertZonePlan(await runChapterPlanInProcess(cli, base.wiki), 7, oracle);
     }
   });
 });

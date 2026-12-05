@@ -23,7 +23,7 @@ type ContactEpisodeChannelCount = {
   readonly count: number;
 };
 
-type ContactEpisodesSummary = {
+type ContactEpisodeCounts = {
   readonly written: number;
   readonly other: number;
   readonly byChannel: readonly ContactEpisodeChannelCount[];
@@ -42,7 +42,7 @@ type ChapterPlanItem = {
 
 export type ChapterPlanEvidenceMix = {
   readonly counted: readonly CountedKindEntry[];
-  readonly contactEpisodes: ContactEpisodesSummary;
+  readonly contactEpisodes: ContactEpisodeCounts;
   readonly items: readonly ChapterPlanItem[];
 };
 
@@ -187,12 +187,12 @@ function incrementChannelBucket(
   }
 }
 
-function summarizeContactEpisodes(
+function countContactEpisodes(
   selected: readonly SelectedEntry[],
   sources: IngestionDeclarations["sources"],
   writtenSources: ReadonlySet<string>,
   reflectionSource: string,
-): ContactEpisodesSummary {
+): ContactEpisodeCounts {
   const seenKeys = new Set<string>();
   const channelCounts = new Map<
     string,
@@ -273,7 +273,7 @@ export function selectChapterPlanEvidenceMix(input: {
   );
   return {
     counted: countByKind(selected, input.sources, writtenSet),
-    contactEpisodes: summarizeContactEpisodes(
+    contactEpisodes: countContactEpisodes(
       selected,
       input.sources,
       writtenSet,
