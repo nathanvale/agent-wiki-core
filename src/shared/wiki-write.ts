@@ -1,7 +1,7 @@
 import {
-  chmodSync,
   closeSync,
   constants,
+  fchmodSync,
   fstatSync,
   fsyncSync,
   openSync,
@@ -9,12 +9,10 @@ import {
   writeSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
-import { stagePathForMove } from "./note-hashes.ts";
-import type { MoveSnapshot } from "./note-hashes.ts";
 import { errorCode } from "./rumdl-config.ts";
-import { readRootedBytesOptional } from "./wiki-read.ts";
+import { moveRootedFiles } from "./wiki-write-move.ts";
 import {
   WikiWriteRefusal,
   assertPlainFileEntry,
@@ -29,7 +27,7 @@ import {
 } from "./wiki-write-paths.ts";
 import type { WikiWriteSeam } from "./wiki-write-paths.ts";
 
-export { WikiWriteRefusal, hasRootedEntry, removeRootedPath };
+export { WikiWriteRefusal, hasRootedEntry, moveRootedFiles, removeRootedPath };
 export type { WikiWriteSeam };
 
 function writeAllBytes(
@@ -51,14 +49,14 @@ function writeAllBytes(
   }
 }
 
-function createAndFsyncTemporaryFile(
+function openAndFsyncTemporaryFile(
   tempPath: string,
   root: { readonly resolvedRoot: string; readonly realRoot: string },
   tempRelativePath: string,
   bytes: Uint8Array,
   mode: number | undefined,
   fileSeam?: WikiWriteSeam,
-): Stats {
+): { readonly fd: number; readonly stats: Stats } {
   const { realRoot } = root;
   removePlainRootedFile(root, tempRelativePath);
   const openFlags =
@@ -98,13 +96,32 @@ function createAndFsyncTemporaryFile(
     } else {
       fsyncSync(fd);
     }
-    return stats;
+    return { fd, stats };
   } catch (error) {
+    closeSync(fd);
     removeRootedFile(root, tempRelativePath);
     throw error;
-  } finally {
-    closeSync(fd);
   }
+}
+
+function createAndFsyncTemporaryFile(
+  tempPath: string,
+  root: { readonly resolvedRoot: string; readonly realRoot: string },
+  tempRelativePath: string,
+  bytes: Uint8Array,
+  mode: number | undefined,
+  fileSeam?: WikiWriteSeam,
+): Stats {
+  const opened = openAndFsyncTemporaryFile(
+    tempPath,
+    root,
+    tempRelativePath,
+    bytes,
+    mode,
+    fileSeam,
+  );
+  closeSync(opened.fd);
+  return opened.stats;
 }
 
 function verifyRootedReadBack(
@@ -333,7 +350,7 @@ export async function writeRootedBytesStaged(
       `${relativePath} is missing on disk. Repair: restore the note file and retry.`,
     );
   }
-  const tempStats = createAndFsyncTemporaryFile(
+  const opened = openAndFsyncTemporaryFile(
     tempPath,
     root,
     options.tempRelativePath,
@@ -341,142 +358,50 @@ export async function writeRootedBytesStaged(
     options.mode,
     options.fileSeam,
   );
-  commitFolderOnDisk(tempParentPath, options.fileSeam);
-  const decision = await options.beforeRename();
-  if (decision.kind === "abort") {
-    return { kind: "unconfirmed", repair: decision.repair };
-  }
-  walkParentFolders(realRoot, parentSegments, relativePath, "require");
-  assertTempUnchanged(tempPath, realRoot, options.tempRelativePath, tempStats);
-  const targetBeforeRename = assertPlainFileEntry(
-    targetPath,
-    realRoot,
-    relativePath,
-  );
-  if (targetBeforeRename === undefined) {
-    throw new WikiWriteRefusal(
-      relativePath,
-      "missing-file",
-      `${relativePath} is missing before rename. Repair: restore the note file and retry.`,
+  let tempClosed = false;
+  const closeTemp = (): void => {
+    if (!tempClosed) {
+      tempClosed = true;
+      closeSync(opened.fd);
+    }
+  };
+  try {
+    commitFolderOnDisk(tempParentPath, options.fileSeam);
+    const decision = await options.beforeRename();
+    if (decision.kind === "abort") {
+      return { kind: "unconfirmed", repair: decision.repair };
+    }
+    walkParentFolders(realRoot, parentSegments, relativePath, "require");
+    walkParentFolders(
+      realRoot,
+      tempParentSegments,
+      options.tempRelativePath,
+      "require",
     );
+    assertTempUnchanged(
+      tempPath,
+      realRoot,
+      options.tempRelativePath,
+      opened.stats,
+    );
+    const targetBeforeRename = assertPlainFileEntry(
+      targetPath,
+      realRoot,
+      relativePath,
+    );
+    if (targetBeforeRename === undefined) {
+      throw new WikiWriteRefusal(
+        relativePath,
+        "missing-file",
+        `${relativePath} is missing before rename. Repair: restore the note file and retry.`,
+      );
+    }
+    fchmodSync(opened.fd, targetBeforeRename.mode & 0o777);
+    closeTemp();
+  } finally {
+    closeTemp();
   }
-  chmodSync(tempPath, targetBeforeRename.mode & 0o777);
   (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
   commitFolderOnDisk(parentPath, options.fileSeam);
   return { kind: "written" };
-}
-
-type MoveEntryPlan = {
-  readonly from: string;
-  readonly to: string;
-  readonly bytes: Buffer;
-  readonly fromPath: string;
-  readonly stagePath: string;
-  readonly toPath: string;
-  readonly toParentSegments: readonly string[];
-  readonly tempTo: string;
-  readonly tempFrom: string;
-};
-
-function planMoveEntry(
-  root: { readonly resolvedRoot: string; readonly realRoot: string },
-  move: { readonly from: string; readonly to: string },
-  tempPathFor: (relativePath: string) => string,
-): MoveEntryPlan {
-  const { realRoot } = root;
-  const fromSegments = pathStepsInsideRoot(root, move.from);
-  const toSegments = pathStepsInsideRoot(root, move.to);
-  const stage = stagePathForMove(move.from, move.to);
-  const stageSegments = pathStepsInsideRoot(root, stage);
-  const tempTo = tempPathFor(move.to);
-  const tempToSegments = pathStepsInsideRoot(root, tempTo);
-  const tempFrom = tempPathFor(move.from);
-  const tempFromSegments = pathStepsInsideRoot(root, tempFrom);
-
-  walkParentFolders(realRoot, fromSegments.slice(0, -1), move.from, "require");
-  walkParentFolders(
-    realRoot,
-    toSegments.slice(0, -1),
-    move.to,
-    "allow-missing",
-  );
-  walkParentFolders(
-    realRoot,
-    stageSegments.slice(0, -1),
-    stage,
-    "allow-missing",
-  );
-
-  const bytes = readRootedBytesOptional(realRoot, move.from);
-  if (bytes === null) {
-    throw new WikiWriteRefusal(
-      move.from,
-      "missing-file",
-      `Missing source file ${move.from}. Repair: restore the source file and retry.`,
-    );
-  }
-  const fromPath = join(realRoot, ...fromSegments);
-  const toPath = join(realRoot, ...toSegments);
-  const stagePath = join(realRoot, ...stageSegments);
-  const tempToPath = join(realRoot, ...tempToSegments);
-  const tempFromPath = join(realRoot, ...tempFromSegments);
-
-  assertPlainFileEntry(fromPath, realRoot, move.from);
-  assertPlainFileEntry(toPath, realRoot, move.to);
-  assertPlainFileEntry(stagePath, realRoot, stage);
-  assertPlainFileEntry(tempToPath, realRoot, tempTo);
-  assertPlainFileEntry(tempFromPath, realRoot, tempFrom);
-
-  return {
-    from: move.from,
-    to: move.to,
-    bytes,
-    fromPath,
-    stagePath,
-    toPath,
-    toParentSegments: toSegments.slice(0, -1),
-    tempTo,
-    tempFrom,
-  };
-}
-
-export function moveRootedFiles(
-  wikiRoot: string,
-  moves: readonly { readonly from: string; readonly to: string }[],
-  tempPathFor: (relativePath: string) => string,
-  fileSeam?: WikiWriteSeam,
-): readonly MoveSnapshot[] {
-  const root = resolveRootPair(wikiRoot);
-  const { realRoot } = root;
-  const plans = moves.map((move) => planMoveEntry(root, move, tempPathFor));
-  const rename = fileSeam?.rename ?? renameSync;
-  const touchedFolders = new Set<string>();
-  for (const plan of plans) {
-    walkParentFolders(
-      realRoot,
-      plan.toParentSegments,
-      plan.to,
-      "create",
-      fileSeam,
-    );
-    touchedFolders.add(dirname(plan.fromPath));
-    touchedFolders.add(dirname(plan.toPath));
-  }
-  for (const plan of plans) {
-    rename(plan.fromPath, plan.stagePath);
-  }
-  for (const plan of plans) {
-    rename(plan.stagePath, plan.toPath);
-    removeRootedFile(root, plan.tempTo);
-  }
-  const targets = new Set(plans.map((plan) => plan.to));
-  for (const plan of plans) {
-    if (!targets.has(plan.from)) {
-      removeRootedFile(root, plan.tempFrom);
-    }
-  }
-  for (const folder of touchedFolders) {
-    commitFolderOnDisk(folder, fileSeam);
-  }
-  return plans.map(({ from, to, bytes }) => ({ from, to, bytes }));
 }
