@@ -195,42 +195,54 @@ function skippedSpanPlainLines(value: unknown): readonly string[] {
   return [`Skipped span: ${skippedFirst} to ${skippedLast}`];
 }
 
-function coverageGapPlainLines(value: unknown): readonly string[] {
+function plainRecordSection(
+  heading: string,
+  value: unknown,
+  formatEntry: (entry: Record<string, unknown>) => string | null,
+): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const formatted: string[] = [];
   for (const raw of value) {
     const entry = readRecord(raw);
     if (entry === null) continue;
+    const line = formatEntry(entry);
+    if (line !== null) {
+      formatted.push(line);
+    }
+  }
+  return formatted.length === 0 ? [] : [heading, ...formatted];
+}
+
+function coverageGapPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Coverage gaps:", value, (entry) => {
     const source = readStringField(entry, "source");
     const firstLocalDate = readStringField(entry, "firstLocalDate");
     const lastLocalDate = readStringField(entry, "lastLocalDate");
-    if (source !== null && firstLocalDate !== null && lastLocalDate !== null) {
-      const span =
-        firstLocalDate === lastLocalDate
-          ? firstLocalDate
-          : `${firstLocalDate} to ${lastLocalDate}`;
-      formatted.push(`- ${source}: ${span}`);
+    if (source === null || firstLocalDate === null || lastLocalDate === null) {
+      return null;
     }
-  }
-  return formatted.length === 0 ? [] : ["Coverage gaps:", ...formatted];
+    const span =
+      firstLocalDate === lastLocalDate
+        ? firstLocalDate
+        : `${firstLocalDate} to ${lastLocalDate}`;
+    return `- ${source}: ${span}`;
+  });
 }
 
 function earlierChapterPlainLines(value: unknown): readonly string[] {
-  if (!Array.isArray(value) || value.length === 0) return [];
-  const formatted: string[] = [];
-  for (const raw of value) {
-    const entry = readRecord(raw);
-    if (entry === null) continue;
-    const entryKey = readStringField(entry, "chapterKey");
-    const entryDay = readStringField(entry, "localDay");
-    const entryLocator = readStringField(entry, "locator");
-    if (entryKey !== null && entryDay !== null && entryLocator !== null) {
-      formatted.push(`- ${entryKey} (${entryDay}): ${entryLocator}`);
-    }
-  }
-  return formatted.length === 0
-    ? []
-    : ["Reflections for earlier chapters:", ...formatted];
+  return plainRecordSection(
+    "Reflections for earlier chapters:",
+    value,
+    (entry) => {
+      const entryKey = readStringField(entry, "chapterKey");
+      const entryDay = readStringField(entry, "localDay");
+      const entryLocator = readStringField(entry, "locator");
+      if (entryKey === null || entryDay === null || entryLocator === null) {
+        return null;
+      }
+      return `- ${entryKey} (${entryDay}): ${entryLocator}`;
+    },
+  );
 }
 
 function questionPlainLines(value: unknown): readonly string[] {
