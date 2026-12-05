@@ -1,3 +1,4 @@
+import { resolveOptionalItemStore } from "../../../shared/item-store/blocks.ts";
 import { sealOfBlock } from "../../../shared/section-seals.ts";
 import { readClock } from "../../chapter-plan/prepare.ts";
 import { readSectionForApply, surfaceFaultOutcome } from "../prepare.ts";
@@ -10,6 +11,7 @@ import { planChapterRepairSection } from "./rules.ts";
 import type { RepairApprovedEntry, RepairMatchedApproved } from "./rules.ts";
 
 export async function prepareChapterRepair(
+  cli: string,
   identity: string,
   wikiRoot: string,
   rawRecordId: string,
@@ -29,6 +31,20 @@ export async function prepareChapterRepair(
   }
   const loaded = await readSectionForApply(wikiRoot, recordId, options);
   if (!loaded.ok) return loaded.outcome;
+  const storeOutcome = resolveOptionalItemStore(
+    cli,
+    options.environment,
+    wikiRoot,
+    false,
+  );
+  if (storeOutcome.kind === "refused") {
+    return surfaceFaultOutcome({
+      kind: "unavailable",
+      repair: storeOutcome.message,
+    });
+  }
+  const storePath =
+    storeOutcome.kind === "store" ? storeOutcome.selection.path : null;
   const { access, section } = loaded;
   const headerFindings = sectionHeaderContractFindings(
     wikiRoot,
@@ -49,6 +65,7 @@ export async function prepareChapterRepair(
       mode: "repair",
       access,
       wikiRoot,
+      storePath,
       recordId,
       location: section.note.location.label,
     };
@@ -90,6 +107,7 @@ export async function prepareChapterRepair(
       mode: "repair",
       access,
       wikiRoot,
+      storePath,
       recordId,
       location: section.note.location.label,
     };
@@ -111,6 +129,7 @@ export async function prepareChapterRepair(
     kind: "ready-repair",
     access,
     wikiRoot,
+    storePath,
     recordId,
     location: section.note.location.label,
     now: clockOutcome.now,

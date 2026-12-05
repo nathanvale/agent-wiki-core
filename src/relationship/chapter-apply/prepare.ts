@@ -98,7 +98,7 @@ export type PrepareApplyOutcome =
       readonly mode: "draft" | "repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
-      readonly storePath: string;
+      readonly storePath: string | null;
       readonly recordId: string;
       readonly location: string;
     }
@@ -117,6 +117,7 @@ export type PrepareApplyOutcome =
       readonly kind: "ready-repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
+      readonly storePath: string | null;
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
