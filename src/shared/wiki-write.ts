@@ -162,37 +162,50 @@ function assertTempUnchanged(
   }
 }
 
+function resolveWritePaths(
+  wikiRoot: string,
+  relativePath: string,
+  tempRelativePath: string,
+): {
+  readonly realRoot: string;
+  readonly parentSegments: readonly string[];
+  readonly tempParentSegments: readonly string[];
+  readonly targetPath: string;
+  readonly tempPath: string;
+} {
+  const root = resolveRootPair(wikiRoot);
+  const { realRoot } = root;
+  const targetSegments = pathStepsInsideRoot(root, relativePath);
+  const tempSegments = pathStepsInsideRoot(root, tempRelativePath);
+  return {
+    realRoot,
+    parentSegments: targetSegments.slice(0, -1),
+    tempParentSegments: tempSegments.slice(0, -1),
+    targetPath: join(realRoot, ...targetSegments),
+    tempPath: join(realRoot, ...tempSegments),
+  };
+}
+
 export function checkRootedWritePath(
   wikiRoot: string,
   relativePath: string,
   tempRelativePath: string,
 ): void {
-  const root = resolveRootPair(wikiRoot);
-  const { realRoot } = root;
-  const targetSegments = pathStepsInsideRoot(root, relativePath);
-  const tempSegments = pathStepsInsideRoot(root, tempRelativePath);
+  const paths = resolveWritePaths(wikiRoot, relativePath, tempRelativePath);
   walkParentFolders(
-    realRoot,
-    targetSegments.slice(0, -1),
+    paths.realRoot,
+    paths.parentSegments,
     relativePath,
     "allow-missing",
   );
   walkParentFolders(
-    realRoot,
-    tempSegments.slice(0, -1),
+    paths.realRoot,
+    paths.tempParentSegments,
     tempRelativePath,
     "allow-missing",
   );
-  assertPlainFileEntry(
-    join(realRoot, ...targetSegments),
-    realRoot,
-    relativePath,
-  );
-  assertPlainFileEntry(
-    join(realRoot, ...tempSegments),
-    realRoot,
-    tempRelativePath,
-  );
+  assertPlainFileEntry(paths.targetPath, paths.realRoot, relativePath);
+  assertPlainFileEntry(paths.tempPath, paths.realRoot, tempRelativePath);
 }
 
 type WriteRootedBytesOptions = {
@@ -208,17 +221,12 @@ export function writeRootedBytes(
   bytes: Uint8Array,
   options: WriteRootedBytesOptions,
 ): void {
-  const root = resolveRootPair(wikiRoot);
-  const { realRoot } = root;
-  const targetSegments = pathStepsInsideRoot(root, relativePath);
-  const tempSegments = pathStepsInsideRoot(root, options.tempRelativePath);
-  const parentSegments = targetSegments.slice(0, -1);
-  const targetPath = join(realRoot, ...targetSegments);
-  const tempPath = join(realRoot, ...tempSegments);
+  const { realRoot, parentSegments, tempParentSegments, targetPath, tempPath } =
+    resolveWritePaths(wikiRoot, relativePath, options.tempRelativePath);
   walkParentFolders(realRoot, parentSegments, relativePath, "allow-missing");
   walkParentFolders(
     realRoot,
-    tempSegments.slice(0, -1),
+    tempParentSegments,
     options.tempRelativePath,
     "allow-missing",
   );
@@ -234,7 +242,7 @@ export function writeRootedBytes(
   );
   walkParentFolders(
     realRoot,
-    tempSegments.slice(0, -1),
+    tempParentSegments,
     options.tempRelativePath,
     ancestorMode,
     options.fileSeam,
@@ -295,11 +303,8 @@ export async function writeRootedBytesStaged(
   bytes: Uint8Array,
   options: WriteRootedBytesStagedOptions,
 ): Promise<StagedWriteResult> {
-  const root = resolveRootPair(wikiRoot);
-  const { realRoot } = root;
-  const targetSegments = pathStepsInsideRoot(root, relativePath);
-  const tempSegments = pathStepsInsideRoot(root, options.tempRelativePath);
-  const parentSegments = targetSegments.slice(0, -1);
+  const { realRoot, parentSegments, tempParentSegments, targetPath, tempPath } =
+    resolveWritePaths(wikiRoot, relativePath, options.tempRelativePath);
   const parentPath = walkParentFolders(
     realRoot,
     parentSegments,
@@ -308,12 +313,10 @@ export async function writeRootedBytesStaged(
   );
   walkParentFolders(
     realRoot,
-    tempSegments.slice(0, -1),
+    tempParentSegments,
     options.tempRelativePath,
     "require",
   );
-  const targetPath = join(realRoot, ...targetSegments);
-  const tempPath = join(realRoot, ...tempSegments);
   const existingTarget = assertPlainFileEntry(
     targetPath,
     realRoot,
