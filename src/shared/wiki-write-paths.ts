@@ -39,7 +39,7 @@ export class WikiWriteRefusal extends Error {
   }
 }
 
-export function readEntryInfoOptional(path: string): Stats | undefined {
+function readEntryInfoOptional(path: string): Stats | undefined {
   try {
     return lstatSync(path);
   } catch (error) {
@@ -352,4 +352,26 @@ export function removeRootedPath(
     "not-regular",
     `${relativePath} is not a regular file or folder. Repair: remove it manually and retry.`,
   );
+}
+
+export function removeRootedFile(
+  root: { readonly resolvedRoot: string; readonly realRoot: string },
+  relativePath: string,
+): void {
+  try {
+    const segments = pathStepsInsideRoot(root, relativePath);
+    walkParentFolders(
+      root.realRoot,
+      segments.slice(0, -1),
+      relativePath,
+      "require",
+    );
+    const fullPath = join(root.realRoot, ...segments);
+    const entry = assertPlainFileEntry(fullPath, root.realRoot, relativePath);
+    if (entry !== undefined) {
+      unlinkSync(fullPath);
+    }
+  } catch {
+    void 0;
+  }
 }

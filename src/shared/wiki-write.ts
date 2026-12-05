@@ -21,8 +21,8 @@ import {
   assertPlainFileEntry,
   commitFolderOnDisk,
   hasRootedEntry,
-  readEntryInfoOptional,
   removeRootedPath,
+  removeRootedFile,
   resolveRootPair,
   pathStepsInsideRoot,
   walkParentFolders,
@@ -53,12 +53,13 @@ function writeAllBytes(
 
 function createAndFsyncTemporaryFile(
   tempPath: string,
-  realRoot: string,
+  root: { readonly resolvedRoot: string; readonly realRoot: string },
   tempRelativePath: string,
   bytes: Uint8Array,
   mode: number | undefined,
   fileSeam?: WikiWriteSeam,
 ): Stats {
+  const { realRoot } = root;
   const existing = assertPlainFileEntry(tempPath, realRoot, tempRelativePath);
   if (existing !== undefined) {
     unlinkSync(tempPath);
@@ -102,11 +103,7 @@ function createAndFsyncTemporaryFile(
     }
     return stats;
   } catch (error) {
-    try {
-      unlinkSync(tempPath);
-    } catch {
-      void 0;
-    }
+    removeRootedFile(root, tempRelativePath);
     throw error;
   } finally {
     closeSync(fd);
@@ -167,6 +164,7 @@ function resolveWritePaths(
   relativePath: string,
   tempRelativePath: string,
 ): {
+  readonly root: { readonly resolvedRoot: string; readonly realRoot: string };
   readonly realRoot: string;
   readonly parentSegments: readonly string[];
   readonly tempParentSegments: readonly string[];
@@ -178,6 +176,7 @@ function resolveWritePaths(
   const targetSegments = pathStepsInsideRoot(root, relativePath);
   const tempSegments = pathStepsInsideRoot(root, tempRelativePath);
   return {
+    root,
     realRoot,
     parentSegments: targetSegments.slice(0, -1),
     tempParentSegments: tempSegments.slice(0, -1),
@@ -221,8 +220,14 @@ export function writeRootedBytes(
   bytes: Uint8Array,
   options: WriteRootedBytesOptions,
 ): void {
-  const { realRoot, parentSegments, tempParentSegments, targetPath, tempPath } =
-    resolveWritePaths(wikiRoot, relativePath, options.tempRelativePath);
+  const {
+    root,
+    realRoot,
+    parentSegments,
+    tempParentSegments,
+    targetPath,
+    tempPath,
+  } = resolveWritePaths(wikiRoot, relativePath, options.tempRelativePath);
   walkParentFolders(realRoot, parentSegments, relativePath, "allow-missing");
   walkParentFolders(
     realRoot,
@@ -249,7 +254,7 @@ export function writeRootedBytes(
   );
   const tempStats = createAndFsyncTemporaryFile(
     tempPath,
-    realRoot,
+    root,
     options.tempRelativePath,
     bytes,
     undefined,
@@ -269,11 +274,7 @@ export function writeRootedBytes(
     assertPlainFileEntry(targetPath, realRoot, relativePath);
     (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
   } catch (error) {
-    try {
-      unlinkSync(tempPath);
-    } catch {
-      void 0;
-    }
+    removeRootedFile(root, options.tempRelativePath);
     throw error;
   }
   commitFolderOnDisk(parentPath, options.fileSeam);
@@ -303,8 +304,14 @@ export async function writeRootedBytesStaged(
   bytes: Uint8Array,
   options: WriteRootedBytesStagedOptions,
 ): Promise<StagedWriteResult> {
-  const { realRoot, parentSegments, tempParentSegments, targetPath, tempPath } =
-    resolveWritePaths(wikiRoot, relativePath, options.tempRelativePath);
+  const {
+    root,
+    realRoot,
+    parentSegments,
+    tempParentSegments,
+    targetPath,
+    tempPath,
+  } = resolveWritePaths(wikiRoot, relativePath, options.tempRelativePath);
   const parentPath = walkParentFolders(
     realRoot,
     parentSegments,
@@ -331,7 +338,7 @@ export async function writeRootedBytesStaged(
   }
   const tempStats = createAndFsyncTemporaryFile(
     tempPath,
-    realRoot,
+    root,
     options.tempRelativePath,
     bytes,
     options.mode,
@@ -370,8 +377,8 @@ type MoveEntryPlan = {
   readonly stagePath: string;
   readonly toPath: string;
   readonly toParentSegments: readonly string[];
-  readonly tempToPath: string;
-  readonly tempFromPath: string;
+  readonly tempTo: string;
+  readonly tempFrom: string;
 };
 
 function planMoveEntry(
@@ -431,8 +438,8 @@ function planMoveEntry(
     stagePath,
     toPath,
     toParentSegments: toSegments.slice(0, -1),
-    tempToPath,
-    tempFromPath,
+    tempTo,
+    tempFrom,
   };
 }
 
@@ -463,17 +470,12 @@ export function moveRootedFiles(
   }
   for (const plan of plans) {
     rename(plan.stagePath, plan.toPath);
-    if (readEntryInfoOptional(plan.tempToPath)?.isFile() === true) {
-      unlinkSync(plan.tempToPath);
-    }
+    removeRootedFile(root, plan.tempTo);
   }
   const targets = new Set(plans.map((plan) => plan.to));
   for (const plan of plans) {
-    if (
-      !targets.has(plan.from) &&
-      readEntryInfoOptional(plan.tempFromPath)?.isFile() === true
-    ) {
-      unlinkSync(plan.tempFromPath);
+    if (!targets.has(plan.from)) {
+      removeRootedFile(root, plan.tempFrom);
     }
   }
   for (const folder of touchedFolders) {
