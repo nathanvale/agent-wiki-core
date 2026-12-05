@@ -334,6 +334,8 @@ export function publishSection(
     write.base.note.blocks,
     write.edit,
     entries,
+    write.fields,
+    write.repairApprovedKeys,
   );
   if (preconditionFault !== null) {
     return { kind: "refused", fault: preconditionFault };

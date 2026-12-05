@@ -1,4 +1,4 @@
-import { headerPattern } from "./rules.ts";
+import { headerPattern, markdownSectionSpans, nextFence } from "./rules.ts";
 import type { baseFields, Note } from "./rules.ts";
 import {
   dateProperty,
@@ -121,23 +121,47 @@ export function normalized(name: string): string {
   return name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
 }
 
-function withoutCode(markdown: string): string {
-  return markdown
-    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
-    .replace(/`[^`\n]*`/g, "");
+function stripCodeFromSectionLines(lines: readonly string[]): string {
+  const output: string[] = [];
+  let fence: string | null = null;
+  for (const rawLine of lines) {
+    const clean = rawLine.replace(/\r$/, "");
+    const updatedFence = nextFence(fence, clean);
+    if (fence === null && updatedFence !== null) {
+      fence = updatedFence;
+      output.push("");
+      continue;
+    }
+    if (fence !== null) {
+      fence = updatedFence;
+      continue;
+    }
+    output.push(rawLine.replace(/`[^`\r\n]*`/g, ""));
+  }
+  return output.join("\n");
 }
 
 function splitSectionBodies(
   text: string,
   transformHeading: (heading: string) => string,
 ): Map<string, string> {
-  const parts = withoutCode(text.replace(headerPattern, "")).split(
-    /^## (.+?)[ \t]*$/m,
-  );
+  const body = text.replace(headerPattern, "");
+  const lines = body.split("\n");
+  const spans = markdownSectionSpans(lines, 0, 2);
   const sections = new Map<string, string>();
-  for (let index = 1; index < parts.length - 1; index += 2) {
-    const name = transformHeading(parts[index] ?? "");
-    sections.set(name, `${sections.get(name) ?? ""}${parts[index + 1] ?? ""}`);
+  for (const span of spans) {
+    const headingLine = lines[span.headingLine] ?? "";
+    const headingEol = headingLine.endsWith("\r") ? "\r\n" : "\n";
+    const bodyLines = lines.slice(span.bodyStartLine, span.bodyEndLine);
+    const hasTrailingNewline = span.bodyEndLine < lines.length;
+    const sectionText =
+      span.headingLine === lines.length - 1
+        ? ""
+        : bodyLines.length === 0
+          ? headingEol
+          : `${headingEol}${stripCodeFromSectionLines(bodyLines)}${hasTrailingNewline ? "\n" : ""}`;
+    const name = transformHeading(span.name);
+    sections.set(name, `${sections.get(name) ?? ""}${sectionText}`);
   }
   return sections;
 }
