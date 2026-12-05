@@ -311,7 +311,7 @@ export async function writeRootedBytesStaged(
     relativePath,
     "require",
   );
-  walkParentFolders(
+  const tempParentPath = walkParentFolders(
     realRoot,
     tempParentSegments,
     options.tempRelativePath,
@@ -337,6 +337,7 @@ export async function writeRootedBytesStaged(
     options.mode,
     options.fileSeam,
   );
+  commitFolderOnDisk(tempParentPath, options.fileSeam);
   const decision = await options.beforeRename();
   if (decision.kind === "abort") {
     return { kind: "unconfirmed", repair: decision.repair };
