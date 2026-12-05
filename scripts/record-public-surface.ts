@@ -218,6 +218,7 @@ function readHeaderFields(): Readonly<Record<string, string>> {
 }
 
 const coreMountedFixtureIdentities = new Set([
+  "fixture-wiki.chapter.plan",
   "fixture-wiki.family.check",
   "fixture-wiki.family.drift",
   "fixture-wiki.family.example",
@@ -293,6 +294,7 @@ export function buildPublicSurface(repoRoot: string): PublicSurface {
     fixtureDiscovery: filterDiscoveryToCoreMounted(
       runCliDiscovery(repoRoot, "tests/fixtures/consumer-cli.ts", {
         FIXTURE_WIKI_INGESTION: "on",
+        FIXTURE_WIKI_RELATIONSHIP: "on",
       }),
     ),
     exports: collectExportedSymbols(repoRoot, entries),

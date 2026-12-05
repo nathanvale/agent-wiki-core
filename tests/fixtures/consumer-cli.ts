@@ -16,6 +16,16 @@ function readWordList(path: string): readonly string[] {
 
 function fixtureRelationshipSettings(): RelationshipSettings {
   const repoRoot = resolve(import.meta.dirname, "../..");
+  const rawLength = process.env["FIXTURE_WIKI_CHAPTER_LENGTH"];
+  const chapterLength =
+    rawLength === "monthly" || rawLength === "quarterly"
+      ? rawLength
+      : undefined;
+  const rawClock = process.env["FIXTURE_WIKI_CLOCK"];
+  const clock =
+    rawClock !== undefined && rawClock !== ""
+      ? () => new Date(rawClock)
+      : undefined;
   return {
     sectionHeading: "Relationship",
     labelWords: readWordList(
@@ -28,6 +38,8 @@ function fixtureRelationshipSettings(): RelationshipSettings {
     emptyHeadings: ["Current relationship context"],
     timeZone: "Europe/Lisbon",
     reflectionSource: "reflection",
+    ...(chapterLength === undefined ? {} : { chapterLength }),
+    ...(clock === undefined ? {} : { clock }),
   };
 }
 

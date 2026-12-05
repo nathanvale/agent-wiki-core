@@ -68,15 +68,19 @@ type SpawnCliOptions = {
   readonly timeoutMilliseconds?: number;
 };
 
-export function spawnCliJson(
+export function spawnCliPlain(
   cliPath: string,
   args: readonly string[],
   options: SpawnCliOptions = {},
-): { readonly exitCode: number; readonly stdout: string } {
+): {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+} {
   const stateHome = wikiFixture({});
   const timeoutMilliseconds =
     options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const command = ["bun", cliPath, ...args, "--json"];
+  const command = ["bun", cliPath, ...args];
   const run = Bun.spawnSync(command, {
     cwd: options.workingDirectory ?? root,
     env: {
@@ -94,13 +98,25 @@ export function spawnCliJson(
       `Command timed out after ${String(timeoutMilliseconds)} ms: ${command.join(" ")}`,
     );
   }
-  const stdout = run.stdout.toString();
-  if (stdout.trim() === "") {
+  return {
+    exitCode: run.exitCode,
+    stdout: run.stdout.toString(),
+    stderr: run.stderr.toString(),
+  };
+}
+
+export function spawnCliJson(
+  cliPath: string,
+  args: readonly string[],
+  options: SpawnCliOptions = {},
+): { readonly exitCode: number; readonly stdout: string } {
+  const run = spawnCliPlain(cliPath, [...args, "--json"], options);
+  if (run.stdout.trim() === "") {
     throw new Error(
-      `Expected JSON stdout, got exit=${String(run.exitCode)} stderr=${run.stderr.toString()}`,
+      `Expected JSON stdout, got exit=${String(run.exitCode)} stderr=${run.stderr}`,
     );
   }
-  return { exitCode: run.exitCode, stdout };
+  return { exitCode: run.exitCode, stdout: run.stdout };
 }
 
 export function spawnCoreCliJson(

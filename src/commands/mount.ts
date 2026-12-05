@@ -19,7 +19,9 @@ import type {
   SectionHeading,
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
+import { readSection } from "../note-section/section.ts";
 import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
+import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
@@ -129,15 +131,60 @@ function ingestionCommandsFor<const Cli extends string>(
   ] as const;
 }
 
+function chapterCommandsFor<const Cli extends string>(
+  cli: Cli,
+  options: ResolvedWikiCoreOptions,
+  ingestion: IngestionOption,
+  relationship: RelationshipSettings,
+) {
+  return [
+    chapterPlanFor(cli, {
+      environment: options.environment,
+      families: ingestion.families,
+      relationship,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: (wikiRoot) => createSectionAccessFor(options, wikiRoot),
+      readSection,
+    }),
+  ] as const;
+}
+
 type BaseCommands<Cli extends string> = ReturnType<typeof baseCommandsFor<Cli>>;
 type IngestionCommands<Cli extends string> = ReturnType<
   typeof ingestionCommandsFor<Cli>
 >;
+type ChapterCommands<Cli extends string> = ReturnType<
+  typeof chapterCommandsFor<Cli>
+>;
 
 export function wikiCoreFor<const Cli extends string>(
   cli: Cli,
-  options: WikiCoreOptions & { readonly ingestion: IngestionOption },
+  options: WikiCoreOptions & {
+    readonly ingestion: IngestionOption;
+    readonly relationship: RelationshipSettings;
+  },
+): readonly [
+  ...BaseCommands<Cli>,
+  ...IngestionCommands<Cli>,
+  ...ChapterCommands<Cli>,
+];
+export function wikiCoreFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions & {
+    readonly ingestion: IngestionOption;
+    readonly relationship?: undefined;
+  },
 ): readonly [...BaseCommands<Cli>, ...IngestionCommands<Cli>];
+export function wikiCoreFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions & { readonly ingestion: IngestionOption },
+):
+  | readonly [
+      ...BaseCommands<Cli>,
+      ...IngestionCommands<Cli>,
+      ...ChapterCommands<Cli>,
+    ]
+  | readonly [...BaseCommands<Cli>, ...IngestionCommands<Cli>];
 export function wikiCoreFor<const Cli extends string>(
   cli: Cli,
   options: WikiCoreOptions & { readonly ingestion?: undefined },
@@ -149,9 +196,19 @@ export function wikiCoreFor<const Cli extends string>(
   const resolved = withDefaultNoteSurface(options);
   const base = baseCommandsFor(cli, resolved);
   if (options.ingestion === undefined) return base;
+  const ingestion = ingestionCommandsFor(cli, resolved, options.ingestion);
+  if (options.relationship === undefined) {
+    return [...base, ...ingestion] as const;
+  }
   return [
     ...base,
-    ...ingestionCommandsFor(cli, resolved, options.ingestion),
+    ...ingestion,
+    ...chapterCommandsFor(
+      cli,
+      resolved,
+      options.ingestion,
+      options.relationship,
+    ),
   ] as const;
 }
 
