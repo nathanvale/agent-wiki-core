@@ -107,7 +107,7 @@ export function generateInTransactionFaultCases(
 
   for (let round = 0; round < 3; round += 1) {
     const wrongId = randomUuid(rng);
-    const newerVersion = 3 + (nextInteger(rng) % 50);
+    const newerVersion = 4 + (nextInteger(rng) % 50);
     const corruptText = `corrupt-bytes-${String(nextInteger(rng))}`;
     const missingTable =
       droppableTables[nextInteger(rng) % droppableTables.length] ?? "revisions";

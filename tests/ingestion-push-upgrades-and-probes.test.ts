@@ -46,9 +46,9 @@ describe("spec B check 10 and first-ticket probes", () => {
     const selection = storeSelectionIn(stateHome);
 
     const failingStep: StoreUpgradeStep = {
-      version: 3,
+      version: 4,
       apply: (database) => {
-        database.run("CREATE TABLE trial_v3 (k TEXT PRIMARY KEY)");
+        database.run("CREATE TABLE trial_v4 (k TEXT PRIMARY KEY)");
         throw new Error("Simulated upgrade failure.");
       },
     };
@@ -60,14 +60,14 @@ describe("spec B check 10 and first-ticket probes", () => {
     const afterFailed = readItemStore(selection);
     expect(afterFailed.kind).toBe("ok");
     if (afterFailed.kind === "ok") {
-      expect(afterFailed.value.formatVersion).toBe(2);
+      expect(afterFailed.value.formatVersion).toBe(3);
       expect(afterFailed.value.items.map((item) => item.id)).toEqual(["u-1"]);
     }
 
     const passingStep: StoreUpgradeStep = {
-      version: 3,
+      version: 4,
       apply: (database) => {
-        database.run("CREATE TABLE trial_v3 (k TEXT PRIMARY KEY)");
+        database.run("CREATE TABLE trial_v4 (k TEXT PRIMARY KEY)");
       },
     };
     const upgraded = upgradeItemStore(selection, [
@@ -76,7 +76,7 @@ describe("spec B check 10 and first-ticket probes", () => {
     ]);
     expect(upgraded).toEqual({
       kind: "ok",
-      value: { formatVersion: 3 },
+      value: { formatVersion: 4 },
     });
 
     const refusedRead = readItemStore(selection);
@@ -110,7 +110,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       ),
     );
     expect(badPush.kind === "envelope" && badPush.exitCode === 3).toBe(true);
-    expect(storedIn(cleanHome).formatVersion).toBe(2);
+    expect(storedIn(cleanHome).formatVersion).toBe(3);
   });
 
   test(
