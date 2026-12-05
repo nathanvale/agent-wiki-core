@@ -45,7 +45,7 @@ import { root } from "./support/wiki.ts";
 type InferredBatch = z.infer<typeof batchV1Schema>;
 
 const batchJsonSchemaIdOracle =
-  "urn:agent-wiki-core:ingestion-batch:version-1:addition-0";
+  "urn:agent-wiki-core:ingestion-batch:version-1:addition-1";
 
 const committedSchemaText = readFileSync(
   join(root, batchJsonSchemaFile),
@@ -200,7 +200,7 @@ describe("spec A check 4: the generated JSON Schema agrees with checkBatch", () 
         ),
       ]).toEqual([name, false]);
     const objects = objectNodes(committedSchema);
-    expect(objects.length).toBe(4);
+    expect(objects.length).toBe(5);
     for (const node of objects)
       expect(node["additionalProperties"]).toBe(false);
     expect(committedSchema["$id"]).toBe(batchJsonSchemaIdOracle);

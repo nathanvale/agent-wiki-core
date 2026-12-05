@@ -4,7 +4,6 @@ import type { StateCapability } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
-import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   readPushReceipt,
   writeBatchToOpenItemStore,
@@ -19,7 +18,6 @@ import {
   withWikiRoot,
 } from "../shared/wiki-command.ts";
 import { batchContract } from "./batch/rules.ts";
-import type { BatchV1 } from "./batch/rules.ts";
 import { ingestionCauses } from "./causes.ts";
 import type { IngestionOption } from "./option.ts";
 import {
@@ -32,6 +30,7 @@ import {
   pushUnconfirmedRefusalMessage,
 } from "./plain.ts";
 import { preparePush } from "./prepare.ts";
+import type { PreparedBatchPush } from "./prepare.ts";
 
 const causes = { ...commonCauses, ...ingestionCauses } as const;
 
@@ -105,8 +104,7 @@ async function runPushTransaction(
   state: IngestionOption["state"],
   stateContext: StateCapability<typeof writeEffect>,
   identity: string,
-  selection: ItemStoreSelection,
-  batch: BatchV1,
+  ready: PreparedBatchPush,
 ) {
   const written: PushTransactionState = {
     result: null,
@@ -118,12 +116,12 @@ async function runPushTransaction(
     {
       command: identity,
       scope: {
-        resources: [{ resource: "item-store", path: selection.path }],
+        resources: [{ resource: "item-store", path: ready.selection.path }],
       },
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
-      const opened = openItemStoreForPush(selection);
+      const opened = openItemStoreForPush(ready.selection);
       if (opened.kind === "refused") {
         written.refusal = { reason: opened.reason, message: opened.message };
         return;
@@ -134,9 +132,13 @@ async function runPushTransaction(
           () => {
             const writeOutcome = writeBatchToOpenItemStore(
               opened.store,
-              batch,
+              ready.batch,
               published.operationId,
               new Date().toISOString(),
+              {
+                waitingRecords: ready.waitingRecords,
+                nowFiled: ready.nowFiled,
+              },
             );
             if (writeOutcome.kind === "refused") {
               written.refusal = {
@@ -153,7 +155,10 @@ async function runPushTransaction(
               written.confirmed = false;
               return Promise.resolve(false);
             }
-            const read = readPushReceipt(selection, published.operationId);
+            const read = readPushReceipt(
+              ready.selection,
+              published.operationId,
+            );
             written.confirmed = read.kind === "ok" && read.value !== null;
             return Promise.resolve(written.confirmed);
           },
@@ -417,8 +422,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
         state,
         context.state,
         identity,
-        push.selection,
-        push.batch,
+        push,
       );
       if (outcome.kind !== "ran") {
         const causeCode = nonRanPushCauseCode(outcome.kind);

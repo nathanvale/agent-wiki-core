@@ -302,8 +302,9 @@ _Avoid_: pending record, placeholder; unfiled (unqualified: the unfiled folder
 holds notes)
 
 **Record mark**:
-What the item store remembers about one record ID: whether any push has named
-it as filed. No push takes the mark back.
+What the item store remembers about one record ID: `unfiled` when stored as
+waiting for its note, or `filed` once any push has treated it as filed. No push
+takes a mark back from `filed` to `unfiled`.
 _Avoid_: filed flag, attachment state
 
 **Orphaned item**:
@@ -374,3 +375,41 @@ _Avoid_: test suite, harness, contract test, TCK
 A kind of conformance kit for note surfaces: the in-memory surface for tests
 and the checks every note surface adapter must pass.
 _Avoid_: surface harness, adapter test kit, memory adapter
+
+## Names in code
+
+| Term | Folder or file | Symbols, routes and causes |
+| --- | --- | --- |
+| Ingested item | `src/ingestion/batch/rules.ts` | type `IngestedItemV1` on `./ingestion`; batch field `items`, item field `id`; kinds `too-many-items`, `duplicate-id` |
+| Ingestion batch | `src/ingestion/batch/rules.ts`, `examples/ingestion/` | export entry `./ingestion`, type `BatchV1`, `checkBatch`, `batchV1Schema`; fixtures `examples/ingestion/valid/`, `examples/ingestion/invalid/` |
+| Batch contract, Contract version, Contract addition | `examples/ingestion/batch-v1.schema.json`, `tests/fixtures/ingestion/released-schemas/` | `batchContract`, `{ version, addition }`, `accepts` on a refusal; batch field `version`, kinds `version`, `unknown-key`, `shape` |
+| Batch finding | `src/ingestion/batch/rules.ts` | type `BatchFinding` with `position`, `kind` and `id` |
+| Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
+| Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
+| Source locator |  | item field `locator`, kind `locator-prefix` |
+| Event time |  | item field `occurred`, kinds `instant`, `outside-window` |
+| Covered window |  | batch field `window` with `from` and `through`, kind `window-order` |
+| Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
+| Item subject |  | item fields `record` and `party`, kind `item-subject` |
+| Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
+| Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
+| Push plan |  | route `ingestion-batch plan` |
+| Push receipt | `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
+| Erasure |  | modes `--erase`, `--resume-erase` on the push route; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |
+| Retraction |  | batch field `retractions`, kind `retraction-subject` |
+| Store epoch |  | batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
+| Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
+| Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
+| Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
+| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `storeUpgradeSteps`, `runStoreUpgrades`, `upgradeItemStore`, type `StoreUpgradeStep` |
+| Store summary |  | route `item-store summary` |
+| Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
+| Coverage claim, Covered-to, Coverage gap | `src/shared/item-store/read.ts` | type `StoredCoverageClaim`, `coveredSpans`, `coverageGapsBetween`, reply fields `coveredTo`, `coverageGaps` |
+| Record resolution | `src/shared/record-resolution.ts` | `filedRecords`, `resolveFiledRecord`, types `FiledRecords`, `RecordResolution`, kinds `record-not-filed`, `record-shared` |
+| Unfiled record ID | `src/ingestion/batch/rules.ts`, `src/ingestion/batch/unfiled/rules.ts`, `src/ingestion/prepare.ts` | batch field `unfiled`, reply field `nowFiled`, kind `undeclared-family` |
+| Record mark | `src/shared/item-store/database.ts`, `src/shared/item-store/read.ts` | table `record_marks`, types `RecordMark` (`filed`, `unfiled`), `StoredRecordMark`, `RecordMarksOutcome`, `readRecordMarks` |
+| Read-through |  | `readThrough` |
+| Party key |  | `partyKey` on `./ingestion`, batch field `parties` |
+| People list | `people-list.json` | kind `people-list-record-missing` |
+| Evidence basis |  | `evidenceBasis` |
+| Orphan check |  | check name `item-store`, kind `orphaned-items` |

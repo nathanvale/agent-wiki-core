@@ -59,6 +59,14 @@ export function itemFingerprint(item: IngestedItemV1): string {
 }
 
 export function batchFingerprint(batch: BatchV1): string {
+  const unfiled =
+    batch.unfiled === undefined || batch.unfiled.length === 0
+      ? undefined
+      : batch.unfiled
+          .toSorted((left, right) =>
+            compareCodeUnits(left.record, right.record),
+          )
+          .map((entry) => ({ record: entry.record, family: entry.family }));
   return sha256Canonical({
     version: batch.version,
     source: batch.source,
@@ -67,6 +75,7 @@ export function batchFingerprint(batch: BatchV1): string {
       through: utcInstant(batch.window.through),
     },
     records: batch.records.toSorted(compareCodeUnits),
+    ...(unfiled === undefined ? {} : { unfiled }),
     items: batch.items
       .toSorted((left, right) => compareCodeUnits(left.id, right.id))
       .map((item) => ({ id: item.id, ...canonicalItemFields(item) })),

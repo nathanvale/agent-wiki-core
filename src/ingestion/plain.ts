@@ -183,6 +183,8 @@ export function pushPlainLines(envelope: {
     lines.push(
       `Closed earlier unfinished push${superseded.length === 1 ? "" : "es"}: ${superseded.join(", ")}.`,
     );
+  const nowFiled = stringArray(fieldOf(envelope.result.data, "nowFiled"));
+  if (nowFiled.length > 0) lines.push(`Now filed: ${nowFiled.join(", ")}.`);
   const records = fieldOf(envelope.result.data, "records");
   if (!Array.isArray(records)) return lines;
   for (const entry of records) {

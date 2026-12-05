@@ -23,12 +23,16 @@ export type PushFinding = {
   readonly id?: string;
 };
 
+export type PreparedBatchPush = {
+  readonly kind: "ready";
+  readonly batch: BatchV1;
+  readonly selection: ItemStoreSelection;
+  readonly waitingRecords: ReadonlySet<string>;
+  readonly nowFiled: readonly string[];
+};
+
 type PreparedPush =
-  | {
-      readonly kind: "ready";
-      readonly batch: BatchV1;
-      readonly selection: ItemStoreSelection;
-    }
+  | PreparedBatchPush
   | {
       readonly kind: "refused";
       readonly message: string;
@@ -73,28 +77,75 @@ function surfaceRefusal(fault: SurfaceFault): {
   return refusal(surfaceRefusalMessage(fault));
 }
 
+type ResolvedBatchRecords = {
+  readonly waitingRecords: ReadonlySet<string>;
+  readonly nowFiled: readonly string[];
+};
+
+type SingleRecordResolution =
+  | { readonly kind: "filed"; readonly nowFiled: boolean }
+  | { readonly kind: "waiting" }
+  | { readonly kind: "finding"; readonly finding: PushFinding }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
+function classifyRecordResolution(
+  resolution: ReturnType<typeof resolveFiledRecord>,
+  index: number,
+  annotated: boolean,
+): SingleRecordResolution {
+  switch (resolution.kind) {
+    case "one":
+      return { kind: "filed", nowFiled: annotated };
+    case "refused":
+      return { kind: "refused", fault: resolution.fault };
+    case "none":
+      return annotated
+        ? { kind: "waiting" }
+        : {
+            kind: "finding",
+            finding: {
+              position: `records.${String(index)}`,
+              kind: "record-not-filed",
+            },
+          };
+    case "shared":
+      return {
+        kind: "finding",
+        finding: {
+          position: `records.${String(index)}`,
+          kind: "record-shared",
+        },
+      };
+    default: {
+      const unhandled: never = resolution;
+      return unhandled;
+    }
+  }
+}
+
 async function resolveRecords(
   batch: BatchV1,
   surface: NoteSurface,
-): Promise<Step<null>> {
+): Promise<Step<ResolvedBatchRecords>> {
   const listed = await filedRecords(surface);
-  if (!listed.ok) {
-    return surfaceRefusal(listed.fault);
-  }
+  if (!listed.ok) return surfaceRefusal(listed.fault);
+  const annotated = new Set((batch.unfiled ?? []).map((entry) => entry.record));
+  const waitingRecords = new Set<string>();
+  const nowFiled: string[] = [];
   const findings: PushFinding[] = [];
   for (const [index, record] of batch.records.entries()) {
-    const resolution = resolveFiledRecord(listed.filed, record);
-    if (resolution.kind === "one") continue;
-    if (resolution.kind === "refused") {
-      return surfaceRefusal(resolution.fault);
-    }
-    findings.push({
-      position: `records.${String(index)}`,
-      kind: resolution.kind === "none" ? "record-not-filed" : "record-shared",
-    });
+    const outcome = classifyRecordResolution(
+      resolveFiledRecord(listed.filed, record),
+      index,
+      annotated.has(record),
+    );
+    if (outcome.kind === "refused") return surfaceRefusal(outcome.fault);
+    if (outcome.kind === "filed" && outcome.nowFiled) nowFiled.push(record);
+    else if (outcome.kind === "waiting") waitingRecords.add(record);
+    else if (outcome.kind === "finding") findings.push(outcome.finding);
   }
   return findings.length === 0
-    ? { ok: true, value: null }
+    ? { ok: true, value: { waitingRecords, nowFiled } }
     : { ok: false, refusal: { kind: "batch-refused", findings } };
 }
 
@@ -148,5 +199,11 @@ export async function preparePush(
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(request.wikiRoot, folders.itemStore);
   if (!store.ok) return store.refusal;
-  return { kind: "ready", batch: checked.value, selection: store.value };
+  return {
+    kind: "ready",
+    batch: checked.value,
+    selection: store.value,
+    waitingRecords: resolved.value.waitingRecords,
+    nowFiled: resolved.value.nowFiled,
+  };
 }
