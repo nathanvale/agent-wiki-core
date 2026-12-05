@@ -1,3 +1,9 @@
+import {
+  addLocalDays,
+  chapterWindowForLocalDay,
+  daysBetweenLocalDays,
+  lastLocalDayOfWindowAfter,
+} from "../../shared/local-day/rules.ts";
 import type {
   ChapterWindowSpan,
   ParsedProvenanceWindow,
@@ -6,112 +12,34 @@ import type {
   ParsedChapterBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
+import { windowLabelForWindow } from "../section/title/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 
 const lookbackDays = 183;
-const millisecondsPerDay = 86_400_000;
 
 type ChapterLengthSetting = NonNullable<RelationshipSettings["chapterLength"]>;
 
 export type ChapterPlanWindow = {
   readonly window: ParsedProvenanceWindow;
   readonly chapterKey: string;
+  readonly windowLabel: string;
   readonly due: boolean;
   readonly dueOn: string;
   readonly chapterLength: ChapterLengthSetting;
   readonly skippedSpan: ChapterWindowSpan | null;
 };
 
-type CalendarDateParts = {
-  readonly year: number;
-  readonly month: number;
-  readonly day: number;
-};
-
-function parseCalendarDate(isoDay: string): CalendarDateParts {
-  const year = Number.parseInt(isoDay.slice(0, 4), 10);
-  const month = Number.parseInt(isoDay.slice(5, 7), 10);
-  const day = Number.parseInt(isoDay.slice(8, 10), 10);
-  return { year, month, day };
-}
-
-function formatCalendarDate(year: number, month: number, day: number): string {
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-export function addLocalDays(isoDay: string, deltaDays: number): string {
-  const { year, month, day } = parseCalendarDate(isoDay);
-  const shifted = new Date(Date.UTC(year, month - 1, day + deltaDays));
-  return formatCalendarDate(
-    shifted.getUTCFullYear(),
-    shifted.getUTCMonth() + 1,
-    shifted.getUTCDate(),
-  );
-}
-
-function daysBetween(earlierIsoDay: string, laterIsoDay: string): number {
-  const start = parseCalendarDate(earlierIsoDay);
-  const end = parseCalendarDate(laterIsoDay);
-  const startMs = Date.UTC(start.year, start.month - 1, start.day);
-  const endMs = Date.UTC(end.year, end.month - 1, end.day);
-  return Math.round((endMs - startMs) / millisecondsPerDay);
-}
-
-function lastDayOfMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-function calendarWindowSpan(
-  startYear: number,
-  startMonth: number,
-  chapterLength: ChapterLengthSetting,
-): ChapterWindowSpan {
-  const spanMonths = chapterLength === "monthly" ? 1 : 3;
-  const endMonth = startMonth + spanMonths - 1;
-  return {
-    firstLocalDate: formatCalendarDate(startYear, startMonth, 1),
-    lastLocalDate: formatCalendarDate(
-      startYear,
-      endMonth,
-      lastDayOfMonth(startYear, endMonth),
-    ),
-  };
-}
-
-function calendarWindowContaining(
-  isoDay: string,
-  chapterLength: ChapterLengthSetting,
-): ChapterWindowSpan {
-  const { year, month } = parseCalendarDate(isoDay);
-  const startMonth =
-    chapterLength === "monthly" ? month : Math.floor((month - 1) / 3) * 3 + 1;
-  return calendarWindowSpan(year, startMonth, chapterLength);
-}
-
-function nextWindowStart(
-  year: number,
-  month: number,
-  chapterLength: ChapterLengthSetting,
-): { readonly year: number; readonly month: number } {
-  const step = chapterLength === "monthly" ? 1 : 3;
-  const nextMonth = month + step;
-  return nextMonth > 12
-    ? { year: year + 1, month: nextMonth - 12 }
-    : { year, month: nextMonth };
-}
-
 function firstCalendarWindowAfter(
   previousLastLocalDate: string,
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
-  const dayAfter = addLocalDays(previousLastLocalDate, 1);
-  const containing = calendarWindowContaining(dayAfter, chapterLength);
-  if (containing.firstLocalDate === dayAfter) {
-    return containing;
-  }
-  const { year, month } = parseCalendarDate(containing.firstLocalDate);
-  const next = nextWindowStart(year, month, chapterLength);
-  return calendarWindowSpan(next.year, next.month, chapterLength);
+  return {
+    firstLocalDate: addLocalDays(previousLastLocalDate, 1),
+    lastLocalDate: lastLocalDayOfWindowAfter(
+      previousLastLocalDate,
+      chapterLength,
+    ),
+  };
 }
 
 function earliestWindowWithinLookback(
@@ -119,7 +47,7 @@ function earliestWindowWithinLookback(
   chapterLength: ChapterLengthSetting,
 ): ChapterWindowSpan {
   const earliestAllowedEnd = addLocalDays(today, -lookbackDays);
-  return calendarWindowContaining(earliestAllowedEnd, chapterLength);
+  return chapterWindowForLocalDay(earliestAllowedEnd, chapterLength);
 }
 
 type LatestApprovedChapter = {
@@ -193,7 +121,7 @@ export function planChapterWindow(input: {
       latestApprovedWindow.lastLocalDate,
       chapterLength,
     );
-    if (daysBetween(candidate.lastLocalDate, today) > lookbackDays) {
+    if (daysBetweenLocalDays(candidate.lastLocalDate, today) > lookbackDays) {
       chapterWindow = earliestWindowWithinLookback(today, chapterLength);
       skippedSpan = {
         firstLocalDate: addLocalDays(latestApprovedWindow.lastLocalDate, 1),
@@ -219,6 +147,7 @@ export function planChapterWindow(input: {
       timeZone,
     },
     chapterKey: chapterWindow.firstLocalDate.slice(0, 7),
+    windowLabel: windowLabelForWindow(chapterWindow, chapterLength),
     due,
     dueOn,
     chapterLength,
@@ -252,6 +181,7 @@ export function chapterPlanPlainLines(envelope: {
   const lastLocalDate = readStringField(window, "lastLocalDate");
   const timeZone = readStringField(window, "timeZone");
   const chapterKey = readStringField(data, "chapterKey");
+  const windowLabel = readStringField(data, "windowLabel");
   const chapterLength = readStringField(data, "chapterLength");
   const cutoff = readStringField(data, "cutoff");
   const dueOn = readStringField(data, "dueOn");
@@ -261,6 +191,7 @@ export function chapterPlanPlainLines(envelope: {
     lastLocalDate === null ||
     timeZone === null ||
     chapterKey === null ||
+    windowLabel === null ||
     chapterLength === null ||
     cutoff === null ||
     dueOn === null ||
@@ -272,7 +203,16 @@ export function chapterPlanPlainLines(envelope: {
     `Window: ${firstLocalDate} to ${lastLocalDate} (${timeZone}) [${chapterKey}, ${chapterLength}]`,
     `Cutoff: ${cutoff}`,
     due ? "Status: due" : `Status: not due (closes ${dueOn})`,
+    `Window label: ${windowLabel}`,
   ];
+  const summaryStem = readStringField(data, "summaryStem");
+  if (summaryStem !== null) {
+    lines.push(`Summary stem: ${summaryStem}`);
+  }
+  const provenanceStem = readStringField(data, "provenanceStem");
+  if (provenanceStem !== null) {
+    lines.push(`Provenance stem: ${provenanceStem}`);
+  }
   const skipped = readRecord(data["skippedSpan"]);
   if (skipped !== null) {
     const skippedFirst = readStringField(skipped, "firstLocalDate");

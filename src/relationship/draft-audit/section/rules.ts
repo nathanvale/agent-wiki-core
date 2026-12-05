@@ -61,15 +61,13 @@ export type DraftAuditSection = {
 };
 
 function firstHeadingOfPlain(plain: PlainBlock): string | null {
-  const firstLine = plain.split("\n")[0] ?? "";
-  const matched = thirdLevelHeadingPattern.exec(firstLine);
-  return matched?.[1]?.trim() ?? null;
+  return (
+    thirdLevelHeadingPattern.exec(plain.split("\n")[0] ?? "")?.[1]?.trim() ??
+    null
+  );
 }
 
-function isDraftTitle(heading: string): {
-  readonly isDraft: boolean;
-  readonly key: string | null;
-} {
+function isDraftTitle(heading: string) {
   const title = parseChapterTitle(heading);
   return {
     isDraft:
@@ -194,20 +192,20 @@ function findMatchingNoteChapter(
   draftBlock: ParsedDraftBlock,
   noteChapters: readonly NoteApprovedChapter[],
   matchedNoteKeys: ReadonlySet<BlockKey>,
+  draftBlockKeys: ReadonlySet<BlockKey>,
 ): NoteApprovedChapter | null {
-  const byBlockKey = noteChapters.find(
-    (chapter) =>
-      !matchedNoteKeys.has(chapter.blockKey) &&
-      chapter.blockKey === draftBlock.key,
+  const exact = noteChapters.find(
+    (c) => !matchedNoteKeys.has(c.blockKey) && c.blockKey === draftBlock.key,
   );
-  if (byBlockKey !== undefined) return byBlockKey;
+  if (exact !== undefined) return exact;
   const draftKey = draftBlock.chapterTitle?.key ?? null;
   if (draftKey === null) return null;
   return (
     noteChapters.find(
-      (chapter) =>
-        !matchedNoteKeys.has(chapter.blockKey) &&
-        chapter.chapterKey === draftKey,
+      (c) =>
+        !matchedNoteKeys.has(c.blockKey) &&
+        !draftBlockKeys.has(c.blockKey) &&
+        c.chapterKey === draftKey,
     ) ?? null
   );
 }
@@ -284,6 +282,7 @@ function lineResolverFor(
 
 type SpliceAccumulator = {
   readonly noteState: NoteSectionClassification;
+  readonly draftBlockKeys: ReadonlySet<BlockKey>;
   readonly matchedNoteKeys: Set<BlockKey>;
   readonly earlierMatchByNoteKey: Map<BlockKey, ParsedDraftBlock>;
   readonly draftEarlierKeysInOrder: BlockKey[];
@@ -300,9 +299,7 @@ function isUnchangedProvenance(
   provenanceRaw: string | null,
   entry: BlockEntry | null,
 ): boolean {
-  return (
-    provenanceRaw === null || (entry !== null && provenanceRaw === entry.fields)
-  );
+  return provenanceRaw === null || provenanceRaw === entry?.fields;
 }
 
 function spliceMatchedEarlierChapter(
@@ -319,9 +316,8 @@ function spliceMatchedEarlierChapter(
     matched.observedBlock !== null
   ) {
     acc.splicedBlocks.push(matched.observedBlock);
-    if (matched.entry !== null) {
+    if (matched.entry !== null)
       acc.splicedEntries.set(matched.blockKey, matched.entry);
-    }
     return;
   }
   pushSyntheticBlock(draftBlock, matched.entry, acc);
@@ -337,6 +333,7 @@ function spliceOneDraftBlock(
       draftBlock,
       acc.noteState.approvedChapters,
       acc.matchedNoteKeys,
+      acc.draftBlockKeys,
     );
     if (matched !== null) {
       spliceMatchedEarlierChapter(draftBlock, matched, acc);
@@ -356,9 +353,8 @@ function spliceOneDraftBlock(
   ) {
     acc.briefKeptUnchanged = true;
     acc.splicedBlocks.push(brief.observedBlock);
-    if (brief.entry !== null) {
+    if (brief.entry !== null)
       acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
-    }
     return;
   }
   acc.otherBlockChanged = true;
@@ -433,6 +429,7 @@ export function draftAuditSection(input: {
 }): DraftAuditSection {
   const acc: SpliceAccumulator = {
     noteState: classifyNoteBlocks(input.section),
+    draftBlockKeys: new Set(input.draftBlocks.map((block) => block.key)),
     matchedNoteKeys: new Set<BlockKey>(),
     earlierMatchByNoteKey: new Map<BlockKey, ParsedDraftBlock>(),
     draftEarlierKeysInOrder: [],

@@ -129,7 +129,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Local day | `src/shared/local-day/rules.ts` | `localDayOf`, `firstInstantOfLocalDay` on `./notes` |
 | Label word, Tone word | `examples/relationship/label-words.json`, `examples/relationship/tone-words.json` |  |
 | Relationship type |  | person family field `relationship_types` |
-| Chapter plan | `src/relationship/chapter-plan/` | route `chapter plan`; outputs `coverageGaps`, `readThrough`, `evidenceBasis`, `summaryStem`, `provenanceStem` |
+| Chapter plan | `src/relationship/chapter-plan/` | route `chapter plan`; outputs `windowLabel`, `coverageGaps`, `readThrough`, `evidenceBasis`, `summaryStem`, `provenanceStem` |
 | Draft audit | `src/relationship/draft-audit/` | `--draft` on `chapter plan`; `draft` (`status`, `findings`) |
 | Section writer | `src/relationship/chapter-apply/` | route `chapter apply`, `chapterApplyFor`, effect `relationship-section.write`, `DOMAIN_WIKI_WRITE_*` |
 | Provenance line |  | draft line `provenance: <fields>`; kinds `provenance-missing`, `provenance-malformed`, `provenance-differs` |

@@ -149,6 +149,7 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
     ]);
     expect(overlappingInNoteFindings.map((finding) => finding.kind)).toEqual([
       "pattern-overlapping-windows",
+      "shape-chapter-order",
     ]);
 
     const overlappingLeftNoteFindings = await checkRecordedBlocks([
@@ -282,7 +283,11 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
           "1 Apr to 1 Jul 2026 · no messages · no gaps · approved by Ada",
         earlierWindow: "2026-04-01 to 2026-07-01 Europe/Lisbon",
         claimEvidence: "1: chapter 2026-04, chapter 2026-07",
-        expectedKinds: ["summary-mismatch", "pattern-overlapping-windows"],
+        expectedKinds: [
+          "summary-mismatch",
+          "pattern-overlapping-windows",
+          "shape-chapter-order",
+        ],
       },
       {
         name: "contained calendar month inside calendar quarter overlaps",
@@ -297,7 +302,7 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
           "1 Jul to 30 Sep 2026 · no messages · no gaps · approved by Ada",
         earlierWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
         claimEvidence: "1: chapter 2026-07, chapter 2026-08",
-        expectedKinds: ["pattern-overlapping-windows"],
+        expectedKinds: ["pattern-overlapping-windows", "shape-chapter-order"],
       },
       {
         name: "identical window overlaps (distinct chapter keys cannot share one calendar window, so title key also triggers summary-mismatch)",
@@ -312,7 +317,11 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
           "1 Jul to 30 Sep 2026 · no messages · no gaps · approved by Ada",
         earlierWindow: "2026-07-01 to 2026-09-30 Europe/Lisbon",
         claimEvidence: "1: chapter 2026-04, chapter 2026-07",
-        expectedKinds: ["summary-mismatch", "pattern-overlapping-windows"],
+        expectedKinds: [
+          "summary-mismatch",
+          "pattern-overlapping-windows",
+          "shape-chapter-order",
+        ],
       },
     ];
 

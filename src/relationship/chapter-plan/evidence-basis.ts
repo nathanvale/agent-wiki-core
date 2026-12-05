@@ -3,6 +3,7 @@ import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import { coveredSpans } from "../../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../shared/item-store/read.ts";
 import {
+  addLocalDays,
   firstInstantOfLocalDay,
   localDayOf,
 } from "../../shared/local-day/rules.ts";
@@ -11,7 +12,6 @@ import type {
   ProvenanceCoverageGap,
 } from "../section/provenance/rules.ts";
 import type { EvidenceBasisItem } from "./evidence-mix/rules.ts";
-import { addLocalDays } from "./rules.ts";
 
 type CoverageGapInstantSpan = {
   readonly source: string;
