@@ -12,6 +12,7 @@ import {
   parseApprovedAttribution,
   parseCoverageGapCount,
   parseProvenanceCounted,
+  parseProvenanceSkipped,
   parseProvenanceWindow,
 } from "./fields/rules.ts";
 import type {
@@ -55,7 +56,7 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "skipped",
       order: 1,
       required: false,
-      validate: isValidReservedProvenanceField,
+      validate: (value) => parseProvenanceSkipped(value) !== null,
     },
     { key: "counted", order: 2, required: true, validate: () => true },
     {

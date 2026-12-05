@@ -7,6 +7,21 @@ const formatterCacheLimit = 64;
 const searchMarginMilliseconds = 18 * 60 * 60 * 1000;
 
 const localDayFormatters = new Map<string, Intl.DateTimeFormat>();
+const instantFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function setCachedFormatter(
+  cache: Map<string, Intl.DateTimeFormat>,
+  timeZone: string,
+  formatter: Intl.DateTimeFormat,
+): void {
+  if (cache.size >= formatterCacheLimit) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) {
+      cache.delete(oldest);
+    }
+  }
+  cache.set(timeZone, formatter);
+}
 
 function localDayFormatterFor(timeZone: string): Intl.DateTimeFormat {
   const cached = localDayFormatters.get(timeZone);
@@ -17,13 +32,25 @@ function localDayFormatterFor(timeZone: string): Intl.DateTimeFormat {
     month: "2-digit",
     day: "2-digit",
   });
-  if (localDayFormatters.size >= formatterCacheLimit) {
-    const oldest = localDayFormatters.keys().next().value;
-    if (oldest !== undefined) {
-      localDayFormatters.delete(oldest);
-    }
-  }
-  localDayFormatters.set(timeZone, formatter);
+  setCachedFormatter(localDayFormatters, timeZone, formatter);
+  return formatter;
+}
+
+function instantFormatterFor(timeZone: string): Intl.DateTimeFormat {
+  const cached = instantFormatters.get(timeZone);
+  if (cached !== undefined) return cached;
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+    timeZoneName: "longOffset",
+  });
+  setCachedFormatter(instantFormatters, timeZone, formatter);
   return formatter;
 }
 
@@ -69,20 +96,23 @@ function parseInstantMilliseconds(instant: Date | number | string): number {
   return epochMilliseconds;
 }
 
+function partsMapFor(
+  formatter: Intl.DateTimeFormat,
+  epochMilliseconds: number,
+): ReadonlyMap<string, string> {
+  const map = new Map<string, string>();
+  for (const part of formatter.formatToParts(new Date(epochMilliseconds))) {
+    map.set(part.type, part.value);
+  }
+  return map;
+}
+
 function formatLocalDayFromFormatter(
   formatter: Intl.DateTimeFormat,
   epochMilliseconds: number,
 ): string {
-  const parts = formatter.formatToParts(new Date(epochMilliseconds));
-  let year = "";
-  let month = "";
-  let day = "";
-  for (const part of parts) {
-    if (part.type === "year") year = part.value;
-    else if (part.type === "month") month = part.value;
-    else if (part.type === "day") day = part.value;
-  }
-  return `${year}-${month}-${day}`;
+  const parts = partsMapFor(formatter, epochMilliseconds);
+  return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}`;
 }
 
 export function localDayOf(
@@ -95,6 +125,23 @@ export function localDayOf(
     localDayFormatterFor(timeZone),
     epochMilliseconds,
   );
+}
+
+export function formatInstantInTimeZone(
+  instant: Date | number | string,
+  timeZone: string,
+): string {
+  assertValidTimeZone(timeZone);
+  const epochMilliseconds = parseInstantMilliseconds(instant);
+  const parts = partsMapFor(instantFormatterFor(timeZone), epochMilliseconds);
+  const offsetName = parts.get("timeZoneName") ?? "";
+  const suffix =
+    timeZone === "UTC"
+      ? "Z"
+      : offsetName === "GMT" || offsetName === "UTC"
+        ? "+00:00"
+        : offsetName.replace(/^(?:GMT|UTC)/, "");
+  return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}T${parts.get("hour") ?? ""}:${parts.get("minute") ?? ""}:${parts.get("second") ?? ""}${suffix}`;
 }
 
 export function firstInstantOfLocalDay(

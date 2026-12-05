@@ -201,7 +201,11 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
       readonly validIndex: number;
       readonly wrongIndex: number;
     }[] = [
-      { field: "skipped 3", validIndex: 1, wrongIndex: 2 },
+      {
+        field: "skipped 2026-05-01 to 2026-05-31",
+        validIndex: 1,
+        wrongIndex: 2,
+      },
       { field: "remembered later 2", validIndex: 5, wrongIndex: 4 },
       { field: "log rows 4", validIndex: 5, wrongIndex: 6 },
       { field: "archetype versions partner@1", validIndex: 5, wrongIndex: 7 },

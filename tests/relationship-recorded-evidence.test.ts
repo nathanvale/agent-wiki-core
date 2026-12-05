@@ -54,7 +54,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
         appearance: "approved",
         fields: [
           "window 2026-07-01 to 2026-09-30 Europe/Lisbon",
-          "skipped 2",
+          "skipped 2026-05-01 to 2026-05-31",
           "counted 612 texts, 140 emails, 26 voice notes, 5 calls",
           "written episodes 14",
           "other episodes 2",
