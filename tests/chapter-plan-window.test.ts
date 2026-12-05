@@ -331,4 +331,48 @@ describe("spec D check 2: chapter plan window rule", () => {
       cutoff: "2026-05-15T13:00:00+01:00",
     });
   });
+
+  test("ignores a recorded non-draft chapter whose block entry carries no approved field above an approved earlier chapter", async () => {
+    const withoutApproval = await writeRecordedBlocks([
+      recordedChapter({
+        key: "2026-04 April",
+        heading: "2026-04 April · Seedlings planted",
+        summaryLine:
+          "1 Apr to 30 Apr 2026 · 12 texts · no gaps · approved by Ada",
+        window: "2026-04-01 to 2026-04-30 Europe/Lisbon",
+        approved: null,
+        appearance: "approved",
+      }),
+      recordedChapter({
+        key: "2026-03 March",
+        heading: "2026-03 March · Spring beds cleared",
+        summaryLine:
+          "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
+        window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
+        approved: "2026-04-02 by Ada",
+        appearance: "approved",
+      }),
+    ]);
+
+    expect(
+      await planInProcess({
+        ...withoutApproval,
+        clock: "2026-05-15T12:00:00Z",
+        chapterLength: "monthly",
+      }),
+    ).toEqual({
+      window: {
+        firstLocalDate: "2026-04-01",
+        lastLocalDate: "2026-04-30",
+        timeZone: "Europe/Lisbon",
+      },
+      chapterKey: "2026-04",
+      due: true,
+      dueOn: "2026-05-01",
+      chapterLength: "monthly",
+      skippedSpan: null,
+      summaryNow: "Ada coordinates community garden plots.",
+      cutoff: "2026-05-15T13:00:00+01:00",
+    });
+  });
 });
