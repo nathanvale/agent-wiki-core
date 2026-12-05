@@ -88,13 +88,14 @@ function singleBlockMatchesNote(
   }
   if (normalizePlainBlock(noteBlock.plain) !== draftBlock.plain) return false;
   const entry = section.entries.get(noteBlock.key);
+  if (entry === undefined) return false;
   if (
     draftBlock.provenanceRaw !== null &&
-    (entry === undefined || entry.fields !== draftBlock.provenanceRaw)
+    entry.fields !== draftBlock.provenanceRaw
   ) {
     return false;
   }
-  return entry === undefined || sealOf(noteBlock) === entry.seal;
+  return sealOf(noteBlock) === entry.seal;
 }
 
 function headersMatchDraft(
