@@ -84,21 +84,7 @@ export async function planInProcess(options: PlanOptions) {
       clock: () => new Date(options.clock),
     },
   });
-  const outcome = await cli.inProcess([
-    "chapter",
-    "plan",
-    "--wiki",
-    options.wiki,
-    "--record",
-    "person_ada",
-  ]);
-  expect(outcome.kind).toBe("envelope");
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope from chapter plan.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  expect(outcome.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-  return outcome.envelope.result.data;
+  return runChapterPlanInProcess(cli, options.wiki, "person_ada");
 }
 
 export function recordedChapter(options: {
