@@ -184,7 +184,7 @@ export async function runSectionCommit(
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
   const targets: PendingTargets = {
-    writtenAt: new Date().toISOString(),
+    writtenAt: run.writtenAt ?? new Date().toISOString(),
     route: routeFromCommandIdentity(write.commandIdentity),
     puts: buildEntryWrites(write, [], prepared),
     leftNoteKeys: commit.leftNoteKeys,

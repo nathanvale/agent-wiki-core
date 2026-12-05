@@ -202,6 +202,11 @@ function extractRuleFromDetail(detail: string): string {
   return matched?.[1] ?? "valueType";
 }
 
+function routeFromCommandIdentity(commandIdentity: string): string {
+  const parts = commandIdentity.split(".");
+  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
+}
+
 function validateSingleContractWrite(
   write: HeaderFieldWrite,
   context: {
@@ -238,7 +243,8 @@ function validateSingleContractWrite(
   const descriptor = context.descriptors.get(write.name);
   if (
     descriptor?.writer !== undefined &&
-    descriptor.writer !== context.commandIdentity
+    descriptor.writer !== context.commandIdentity &&
+    descriptor.writer !== routeFromCommandIdentity(context.commandIdentity)
   ) {
     return refusalFor(
       write.name,

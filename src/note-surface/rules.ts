@@ -289,6 +289,7 @@ export type SectionReadOutcome =
 export type SectionPublishRunInput = {
   readonly operationId: string;
   readonly signal?: AbortSignal;
+  readonly writtenAt?: string;
 };
 
 export type PreparedSectionPublication = {

@@ -1,0 +1,133 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import {
+  overwriteNoteFile,
+  runChapterApplyInProcess,
+  setupCleanFirstChapterWiki,
+} from "./support/chapter-apply.ts";
+import { readFamilyCheckFindings } from "./support/seal-check.ts";
+
+describe("spec O check 4: family check seal findings on approved chapter and sealed block", () => {
+  test("reports seal-broken for a one-character edit to an approved chapter's claim and summary line, for an edit to The story so far, and seal-missing for an approved chapter deleted whole", async () => {
+    const fixture = await setupCleanFirstChapterWiki({
+      includeStorySoFar: true,
+    });
+    const applied = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      fixture.draftPath,
+    );
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    const cleanNote = readFileSync(fixture.notePath, "utf8");
+    const chapterKey = fixture.stems.chapterKey;
+
+    const editedClaim = cleanNote.replace(
+      "We traded tomato seedlings on Saturday morning.",
+      "We traded tomato seedlings on Saturday morninh.",
+    );
+    expect(editedClaim).not.toBe(cleanNote);
+    overwriteNoteFile(fixture.notePath, editedClaim);
+
+    const claimCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(claimCheck.kind).toBe("envelope");
+    if (claimCheck.kind !== "envelope") return;
+    const claimSealFindings = readFamilyCheckFindings(
+      claimCheck.envelope.result.data,
+    ).filter((finding) => finding.check === "seal");
+    expect(claimSealFindings).toHaveLength(1);
+    expect(claimSealFindings[0]?.kind).toBe("seal-broken");
+    expect(claimSealFindings[0]?.detail).toContain(
+      `chapter ${chapterKey} changed after approval`,
+    );
+    expect(claimSealFindings[0]?.detail).toContain("--repair");
+
+    const editedSummary = cleanNote.replace(
+      "approved by Ada",
+      "approved by Adb",
+    );
+    expect(editedSummary).not.toBe(cleanNote);
+    overwriteNoteFile(fixture.notePath, editedSummary);
+
+    const summaryCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(summaryCheck.kind).toBe("envelope");
+    if (summaryCheck.kind !== "envelope") return;
+    const summarySealFindings = readFamilyCheckFindings(
+      summaryCheck.envelope.result.data,
+    ).filter((finding) => finding.check === "seal");
+    expect(summarySealFindings).toHaveLength(1);
+    expect(summarySealFindings[0]?.kind).toBe("seal-broken");
+    expect(summarySealFindings[0]?.detail).toContain(
+      `chapter ${chapterKey} changed after approval`,
+    );
+    expect(summarySealFindings[0]?.detail).toContain("--repair");
+
+    const editedBrief = cleanNote.replace(
+      "Saturday morning at the allotment gate.",
+      "Sunday morning at the allotment gate.",
+    );
+    expect(editedBrief).not.toBe(cleanNote);
+    overwriteNoteFile(fixture.notePath, editedBrief);
+
+    const briefCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(briefCheck.kind).toBe("envelope");
+    if (briefCheck.kind !== "envelope") return;
+    const briefSealFindings = readFamilyCheckFindings(
+      briefCheck.envelope.result.data,
+    ).filter((finding) => finding.check === "seal");
+    expect(briefSealFindings).toHaveLength(1);
+    expect(briefSealFindings[0]?.kind).toBe("seal-broken");
+    expect(briefSealFindings[0]?.detail).toContain("chapter apply --draft");
+
+    const chapterBlockKey = `${chapterKey} ${chapterKey === "2025-11" ? "November" : "April"}`;
+    const startMarker = `<!-- BEGIN:agent-wiki-core-block ${chapterBlockKey} -->`;
+    const endMarker = `<!-- END:agent-wiki-core-block ${chapterBlockKey} -->`;
+    const startIdx = cleanNote.indexOf(startMarker);
+    const endIdx = cleanNote.indexOf(endMarker);
+    expect(startIdx).toBeGreaterThan(-1);
+    expect(endIdx).toBeGreaterThan(startIdx);
+    const deletedChapter =
+      cleanNote.slice(0, startIdx) + cleanNote.slice(endIdx + endMarker.length);
+    overwriteNoteFile(fixture.notePath, deletedChapter);
+
+    const deletedCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(deletedCheck.kind).toBe("envelope");
+    if (deletedCheck.kind !== "envelope") return;
+    const deletedSealFindings = readFamilyCheckFindings(
+      deletedCheck.envelope.result.data,
+    ).filter((finding) => finding.check === "seal");
+    expect(deletedSealFindings).toHaveLength(1);
+    expect(deletedSealFindings[0]?.kind).toBe("seal-missing");
+    expect(deletedSealFindings[0]?.detail).toContain("--repair");
+
+    const refusedAfterDelete = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      fixture.draftPath,
+    );
+    expect(refusedAfterDelete.exitCode).toBe(3);
+    expect(refusedAfterDelete.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_REFUSED",
+    );
+    expect(refusedAfterDelete.envelope.message).toContain("--repair");
+  });
+});

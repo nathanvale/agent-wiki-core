@@ -5,6 +5,7 @@ import {
   matchLiveBlocksToEntries,
   resolveSectionCommit,
 } from "../shared/section-seals.ts";
+import type { MatchedSectionEntries } from "../shared/section-seals.ts";
 import {
   entriesAfterSettle,
   changedLandedHeaderFields,
@@ -154,6 +155,7 @@ export async function readSection(
     pending: null,
   };
   settledReads.set(sectionRead, decision);
+  matchedReads.set(sectionRead, matched);
   return { kind: "read", section: sectionRead };
 }
 
@@ -222,6 +224,13 @@ function missingSectionFor(
 }
 
 const settledReads = new WeakMap<SectionRead, SettleOutcome | null>();
+const matchedReads = new WeakMap<SectionRead, MatchedSectionEntries>();
+
+export function matchedSectionEntriesOf(
+  section: SectionRead,
+): MatchedSectionEntries | null {
+  return matchedReads.get(section) ?? null;
+}
 
 type SettleSeen =
   | { readonly ok: true; readonly decision: SettleOutcome | null }

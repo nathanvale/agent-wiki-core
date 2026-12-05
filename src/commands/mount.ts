@@ -2,6 +2,7 @@ import { familyCheckFor } from "../family/check.ts";
 import { familyDriftFor } from "../family/drift.ts";
 import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
+import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import { familyRenderFor } from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
 import { ingestionCauses } from "../ingestion/causes.ts";
@@ -20,8 +21,14 @@ import type {
   SectionHeading,
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
-import { readSection } from "../note-section/section.ts";
+import {
+  matchedSectionEntriesOf,
+  publishSection,
+  readSection,
+} from "../note-section/section.ts";
 import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
+import { relationshipCauses } from "../relationship/causes.ts";
+import { chapterApplyFor } from "../relationship/chapter-apply.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
@@ -138,6 +145,8 @@ function chapterCommandsFor<const Cli extends string>(
   ingestion: IngestionOption,
   relationship: RelationshipSettings,
 ) {
+  const accessFor = (wikiRoot: string) =>
+    createSectionAccessFor(options, wikiRoot);
   return [
     chapterPlanFor(cli, {
       environment: options.environment,
@@ -145,8 +154,41 @@ function chapterCommandsFor<const Cli extends string>(
       families: ingestion.families,
       relationship,
       noteSurface: options.noteSurface,
-      sectionAccessFor: (wikiRoot) => createSectionAccessFor(options, wikiRoot),
+      sectionAccessFor: accessFor,
       readSection,
+    }),
+    chapterApplyFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      state: ingestion.state,
+      relationship,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+      publishSection,
+      matchedEntriesOf: matchedSectionEntriesOf,
+      sealFindingsOf: (section) => {
+        const matched = matchedSectionEntriesOf(section);
+        if (matched === null) return [];
+        return sealFindingsForSection(
+          section.note,
+          matched.matched,
+          matched.missing,
+        ).flatMap((finding) =>
+          finding.check === "seal" &&
+          (finding.kind === "seal-broken" || finding.kind === "seal-missing")
+            ? [
+                {
+                  path: finding.path,
+                  check: finding.check,
+                  kind: finding.kind,
+                  detail: finding.detail,
+                },
+              ]
+            : [],
+        );
+      },
     }),
   ] as const;
 }
@@ -222,7 +264,11 @@ export type {
 export type { IngestionOption } from "../ingestion/option.ts";
 export type { RelationshipSettings } from "../relationship/settings/rules.ts";
 
-export const wikiCoreCauses = { ...notesCauses, ...ingestionCauses } as const;
+export const wikiCoreCauses = {
+  ...notesCauses,
+  ...ingestionCauses,
+  ...relationshipCauses,
+} as const;
 export { programPath, usePathParser } from "../shared/program-path.ts";
 export {
   stateReportIdentity,
