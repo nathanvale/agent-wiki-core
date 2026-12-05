@@ -203,6 +203,7 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
           locator: "chat:fixed-1",
           isNew: false,
           late: false,
+          rememberedLater: false,
         },
         {
           localDay: "2026-04-12",
@@ -212,6 +213,7 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
           locator: "mail:fixed-1",
           isNew: true,
           late: false,
+          rememberedLater: false,
         },
       ],
     );

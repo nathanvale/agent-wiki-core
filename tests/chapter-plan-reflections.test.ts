@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  expectedThreeQuestions,
   pushBatchInProcess,
   recordedChapter,
   runChapterPlanInProcess,
@@ -22,11 +23,17 @@ import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 
 const realProcessTimeout = testTimeoutForCommands(5);
 
-const expectedThreeQuestions = [
-  "Was there time together that was not logged?",
-  "What was one warm moment from this chapter window?",
-  "Is anything unresolved between you?",
-] as const;
+function marchApprovedChapter() {
+  return recordedChapter({
+    key: "2026-03 March",
+    heading: "2026-03 March · Spring beds cleared",
+    summaryLine: "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
+    window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
+    approved: "2026-04-02 by Ada",
+    appearance: "approved",
+    readThrough: "0",
+  });
+}
 
 function snapshotFolderBytes(folder: string): ReadonlyMap<string, Buffer> {
   const entries = new Map<string, Buffer>();
@@ -62,18 +69,7 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
   test(
     "lists the three questions for written contact without reflection, clears them on a closing-moment refersTo reflection, ignores closing reflections without refersTo, and writes no reflection text under the state home",
     async () => {
-      const base = await writeRecordedBlocks([
-        recordedChapter({
-          key: "2026-03 March",
-          heading: "2026-03 March · Spring beds cleared",
-          summaryLine:
-            "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
-          window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
-          approved: "2026-04-02 by Ada",
-          appearance: "approved",
-          readThrough: "0",
-        }),
-      ]);
+      const base = await writeRecordedBlocks([marchApprovedChapter()]);
 
       const fixedClock = "2026-05-15T12:00:00Z";
       const cli = fixtureWiki({
@@ -151,8 +147,8 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
         version: 1,
         source: "reflection",
         window: {
-          from: "2026-05-15T11:59:00Z",
-          through: "2026-05-15T12:00:01Z",
+          from: "2026-05-15T11:50:00Z",
+          through: "2026-05-15T11:59:00Z",
         },
         records: ["person_ada"],
         items: [
@@ -161,7 +157,7 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
             kind: "own-words",
             record: "person_ada",
             locator: "reflection:closing-plain",
-            occurred: fixedClock,
+            occurred: "2026-05-15T11:55:00Z",
             text: plainClosingText,
           },
         ],
@@ -262,18 +258,7 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
       ...exampleDeclarationsOracle.sources,
       call: { channels: ["direct"] },
     };
-    const base = await writeRecordedBlocks([
-      recordedChapter({
-        key: "2026-03 March",
-        heading: "2026-03 March · Spring beds cleared",
-        summaryLine:
-          "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
-        window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
-        approved: "2026-04-02 by Ada",
-        appearance: "approved",
-        readThrough: "0",
-      }),
-    ]);
+    const base = await writeRecordedBlocks([marchApprovedChapter()]);
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: base.stateHome },
       ingestion: true,
@@ -316,18 +301,7 @@ describe("spec D check 4: three questions, closing-moment reflection, and no ref
 
 describe("spec D check 5: remembered later, provenance order, and forEarlierChapters", () => {
   test("counts remembered later in provenanceStem, validates field order in family check, lists earlier-window reflections without touching the earlier chapter, and places plain reflections by event time", async () => {
-    const base = await writeRecordedBlocks([
-      recordedChapter({
-        key: "2026-03 March",
-        heading: "2026-03 March · Spring beds cleared",
-        summaryLine:
-          "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada",
-        window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
-        approved: "2026-04-02 by Ada",
-        appearance: "approved",
-        readThrough: "0",
-      }),
-    ]);
+    const base = await writeRecordedBlocks([marchApprovedChapter()]);
 
     const notePath = join(base.wiki, "wiki/people/ada-mercer.md");
     const noteBytesBefore = readFileSync(notePath);
