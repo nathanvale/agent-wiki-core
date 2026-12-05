@@ -1,6 +1,8 @@
 const nameShape = "[a-z][a-z0-9-]*";
-const visibleCharacter = "[^\\x00-\\x20\\x7f-\\x9f]";
-const visibleOrSpace = "[^\\x00-\\x1f\\x7f-\\x9f]";
+const surrogatePair = "[\\ud800-\\udbff][\\udc00-\\udfff]";
+const visibleCharacter = `(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|${surrogatePair})`;
+const visibleOrSpace = `(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|${surrogatePair})`;
+const scalarCharacter = `(?:[^\\ud800-\\udfff]|${surrogatePair})`;
 const referenceShape = `${visibleCharacter}+`;
 const idShape = `^${visibleCharacter}(?:${visibleOrSpace}*${visibleCharacter})?$`;
 const leapDay =
@@ -18,6 +20,7 @@ export const ingestionStringShapes = {
   locator: `^${nameShape}:${referenceShape}$`,
   recordId: idShape,
   itemId: idShape,
+  text: `^${scalarCharacter}*$`,
   instant: `^${localDate}T${timeWithSeconds}${offset}$`,
   localDate: `^${localDate}$`,
 } as const;
