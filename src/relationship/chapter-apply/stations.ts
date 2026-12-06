@@ -1,14 +1,9 @@
 import { commonCauses, station } from "agent-cli-kernel";
 import { stateReportIdentity } from "../../shared/state-folders.ts";
+import { stationWords } from "../../shared/wiki-command.ts";
 import { relationshipCauses } from "../causes.ts";
 
 const causes = { ...commonCauses, ...relationshipCauses } as const;
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
 
 export function chapterApplyStations<const Cli extends string>(
   cli: Cli,

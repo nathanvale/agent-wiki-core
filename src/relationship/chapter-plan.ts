@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-import { command } from "agent-cli-kernel";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
   NoteSurfaceFactory,
@@ -12,17 +10,11 @@ import type {
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
-import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
   noInput,
-  preconditionUnmet,
-  refused,
-  report,
   stringOption,
-  succeeded,
   wikiOption,
-  wikiStations,
-  withWikiRoot,
+  wikiReadCommand,
 } from "../shared/wiki-command.ts";
 import { readClock } from "../shared/clock/rules.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
@@ -228,45 +220,23 @@ export function chapterPlanFor<const Cli extends string>(
   options: ChapterPlanCommandOptions,
 ) {
   const identity: `${Cli}.chapter.plan` = `${cli}.chapter.plan`;
-  return command({
-    identity,
-    route: ["chapter", "plan"],
-    summary:
-      "Plan the next chapter window for one record without changing the wiki or item store.",
-    input: { ...noInput, options: [wikiOption, recordOption, draftOption] },
-    capabilities: {},
-    stations: wikiStations(identity),
-    plain: chapterPlanPlainLines,
-    run: async (parsed, context) => {
-      const profile = surfaceProfileFor(
-        options.noteSurface,
-        resolve(parsed["--wiki"]),
-      );
-      const outcome = await withWikiRoot(
-        parsed["--wiki"],
-        async (wikiRoot) =>
-          runChapterPlan(
-            cli,
-            wikiRoot,
-            parsed["--record"],
-            parsed["--draft"],
-            options,
-          ),
-        profile,
-      );
-      if (!outcome.ok) {
-        return context.result(preconditionUnmet(identity), outcome.refusal);
-      }
-      if (outcome.value.kind === "refused") {
-        return context.result(
-          preconditionUnmet(identity),
-          refused(outcome.value.message),
-        );
-      }
-      return context.result(
-        succeeded(identity),
-        report(outcome.value.message, outcome.value.data),
-      );
+  return wikiReadCommand(
+    {
+      identity,
+      route: ["chapter", "plan"],
+      summary:
+        "Plan the next chapter window for one record without changing the wiki or item store.",
+      noteSurface: options.noteSurface,
+      plain: chapterPlanPlainLines,
     },
-  });
+    { ...noInput, options: [wikiOption, recordOption, draftOption] } as const,
+    (wikiRoot, parsed) =>
+      runChapterPlan(
+        cli,
+        wikiRoot,
+        parsed["--record"],
+        parsed["--draft"],
+        options,
+      ),
+  );
 }
