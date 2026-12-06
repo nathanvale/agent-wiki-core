@@ -3,15 +3,10 @@ import type {
   Family,
   FamilyField,
   FamilyTable,
-  Variant,
 } from "../family-table/rules.ts";
 import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
 import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
-import {
-  familyOmitsTitle,
-  headerContractFindings,
-  headerKeyOrderFor,
-} from "../note-contract/header/rules.ts";
+import { headerContractFindings } from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
 import {
   crossRecordNoteNameFindings,
@@ -226,79 +221,6 @@ type TemplateDriftFinding = {
   readonly kind: TemplateDriftKind;
   readonly detail: string;
 };
-
-function renderFamilyTemplate(
-  family: Family,
-  baseTag: string | null,
-  variant?: Variant,
-): string {
-  const omitTitle = familyOmitsTitle(family);
-  const renderedValues = new Map<string, string>([
-    ["family", family.family],
-    ...(omitTitle ? [] : ([["title", '"{{title}}"']] as const)),
-    ["summary", '""'],
-    ["created", '"{{date}}"'],
-    ["tags", `[${baseTag === null ? "" : baseTag}]`],
-    ...(variant === undefined ? [] : ([["variant", variant.name]] as const)),
-    ...(family.recordIdRequired === true
-      ? ([["record_id", '""']] as const)
-      : []),
-  ]);
-  for (const field of family.familyFields) {
-    if (field.required !== false && field.value !== undefined) {
-      renderedValues.set(field.name, field.value);
-    }
-  }
-  const headerLines = [
-    "---",
-    ...headerKeyOrderFor(family).flatMap((key) => {
-      const value = renderedValues.get(key);
-      return value === undefined ? [] : [`${key}: ${value}`];
-    }),
-    "---",
-  ];
-  const orderedHeadings =
-    variant === undefined
-      ? family.headings
-      : [
-          ...family.headings.filter(
-            (heading) => heading.afterVariants !== true,
-          ),
-          ...variant.headings,
-          ...family.headings.filter(
-            (heading) => heading.afterVariants === true,
-          ),
-        ];
-  const sections = orderedHeadings.map((heading) =>
-    heading.hint === undefined || heading.hint.trim() === ""
-      ? `## ${heading.name}`
-      : `## ${heading.name}\n\n<!-- ${heading.hint} -->`,
-  );
-  const body = (omitTitle ? sections : ["# {{title}}", ...sections]).join(
-    "\n\n",
-  );
-  return `${headerLines.join("\n")}\n\n${body}\n`;
-}
-
-export function renderFamilyTemplates(
-  table: FamilyTable,
-): Readonly<Record<string, string>> {
-  const templates: Record<string, string> = {};
-  for (const family of table.families) {
-    if (family.variants === undefined) {
-      templates[`templates/${family.family}.md`] = renderFamilyTemplate(
-        family,
-        table.baseTag,
-      );
-      continue;
-    }
-    for (const variant of family.variants) {
-      templates[`templates/${family.family}-${variant.name}.md`] =
-        renderFamilyTemplate(family, table.baseTag, variant);
-    }
-  }
-  return templates;
-}
 
 function comparePaths(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;

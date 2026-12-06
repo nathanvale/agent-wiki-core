@@ -13,6 +13,7 @@ import { testFolder } from "./support/test-folder.ts";
 import {
   commandTimeoutMilliseconds,
   root,
+  runBunScript,
   testTimeoutForCommands,
 } from "./support/wiki.ts";
 
@@ -98,15 +99,10 @@ describe("obsidian fixture wiki", () => {
     "script form builds the wiki, initializes a git repository with one commit, and passes checks",
     () => {
       const folder = testFolder("obsidian-wiki-cli-");
-      const run = Bun.spawnSync(
-        ["bun", join(root, "tests/support/obsidian-wiki.ts"), folder],
-        {
-          cwd: root,
-          stdout: "pipe",
-          stderr: "pipe",
-          timeout: scriptBuildTimeoutMilliseconds,
-          killSignal: "SIGKILL",
-        },
+      const run = runBunScript(
+        join(root, "tests/support/obsidian-wiki.ts"),
+        [folder],
+        { timeoutMilliseconds: scriptBuildTimeoutMilliseconds },
       );
 
       expect(run.exitedDueToTimeout).toBe(false);

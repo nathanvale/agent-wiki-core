@@ -13,18 +13,10 @@ import {
   expectedAgentGuardRefusalMessageOracle,
   expectFixedRefusalMessage,
   fixtureFamilyTable,
+  mountPointOf,
   withTempFolder,
 } from "./support/agent-guard.ts";
 import { fingerprint, writeWikiFiles } from "./support/wiki.ts";
-
-function mountPointOf(folder: string): string {
-  const run = Bun.spawnSync(["df", "-P", folder], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const lastLine = run.stdout.toString().trim().split("\n").at(-1) ?? "";
-  return lastLine.split(/\s+/).slice(5).join(" ");
-}
 
 describe("editDecision", () => {
   test("refuses filed notes, unfiled notes, not-yet-existing notes, and weekly-log files without mutating disk", () => {

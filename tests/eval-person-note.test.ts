@@ -3,7 +3,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopProcess } from "../scripts/test-run.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
+import { root, runBunScript } from "./support/wiki.ts";
 
 const evalScriptPath = join(root, "scripts/eval-person-note.ts");
 const shortHarnessTimeoutMilliseconds = 1_500;
@@ -18,25 +18,7 @@ function isProcessAlive(pid: number): boolean {
 }
 
 function runEvalScript(extraEnv: Readonly<Record<string, string | undefined>>) {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) env[key] = value;
-  }
-  for (const [key, value] of Object.entries(extraEnv)) {
-    if (value === undefined) {
-      delete env[key];
-    } else {
-      env[key] = value;
-    }
-  }
-  return Bun.spawnSync([process.execPath, "run", evalScriptPath], {
-    cwd: root,
-    env,
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
-  });
+  return runBunScript(evalScriptPath, [], { envOverrides: extraEnv });
 }
 
 function createFakeModelCommand(
@@ -67,8 +49,8 @@ describe("eval:person-note harness", () => {
 
     expect(run.exitedDueToTimeout).toBe(false);
     expect(run.exitCode).toBe(1);
-    expect(run.stdout.toString()).toBe("");
-    const stderr = run.stderr.toString();
+    expect(run.stdout).toBe("");
+    const stderr = run.stderr;
     expect(stderr).toContain("WIKI_EVAL_MODEL_COMMAND");
     expect(stderr).toContain("Repair:");
   });
@@ -104,7 +86,7 @@ describe("eval:person-note harness", () => {
     const calls = readFileSync(logPath, "utf8").trim().split("\n");
     expect(calls).toEqual(["answerer", "answerer", "answerer", "grader"]);
 
-    const stdout = run.stdout.toString();
+    const stdout = run.stdout;
     expect(stdout).toContain("Run 1: 11/14");
     expect(stdout).toContain("Run 2: 10/14");
     expect(stdout).toContain("Run 3: 12/14");
@@ -129,7 +111,7 @@ describe("eval:person-note harness", () => {
 
     expect(run.exitedDueToTimeout).toBe(false);
     expect(run.exitCode).toBe(1);
-    expect(run.stdout.toString()).toContain("Mean: 5.67/14");
+    expect(run.stdout).toContain("Mean: 5.67/14");
   });
 
   test("reaps a grandchild process group when WIKI_EVAL_MODEL_COMMAND times out", () => {
@@ -150,7 +132,7 @@ describe("eval:person-note harness", () => {
     try {
       expect(run.exitedDueToTimeout).toBe(false);
       expect(run.exitCode).toBe(1);
-      expect(run.stderr.toString()).toContain("timed out");
+      expect(run.stderr).toContain("timed out");
       expect(isProcessAlive(grandchildPid)).toBe(false);
     } finally {
       stopProcess(grandchildPid, false, "SIGKILL");

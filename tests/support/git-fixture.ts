@@ -28,10 +28,9 @@ const gitEnv = {
 type GitFixtureEnvOptions = {
   readonly omit?: readonly string[];
   readonly omitGitPrefix?: boolean;
-  readonly overrides?: Readonly<Record<string, string>>;
 };
 
-export function gitFixtureEnv(
+function gitFixtureEnv(
   options: GitFixtureEnvOptions = {},
 ): Record<string, string | undefined> {
   const omit = options.omit ?? [];
@@ -47,7 +46,6 @@ export function gitFixtureEnv(
   return {
     ...base,
     ...gitEnv,
-    ...options.overrides,
   };
 }
 
@@ -64,10 +62,40 @@ const gitReadHardening: Readonly<Record<string, string>> = {
   GIT_NO_REPLACE_OBJECTS: "1",
 };
 
-export function runGit(root: string, ...args: string[]): GitCommandResult {
+type GitCommandOptions = {
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly omit?: readonly string[];
+  readonly omitGitPrefix?: boolean;
+};
+
+function gitCommandEnv(
+  options: GitCommandOptions,
+): Record<string, string | undefined> {
+  const merged = gitFixtureEnv(options);
+  for (const [key, value] of Object.entries(options.env ?? {})) {
+    if (value === undefined) {
+      delete merged[key];
+    } else {
+      merged[key] = value;
+    }
+  }
+  for (const key of repositoryLocation) {
+    delete merged[key];
+  }
+  return {
+    ...merged,
+    ...gitReadHardening,
+  };
+}
+
+export function runGitCommand(
+  root: string,
+  args: readonly string[],
+  options: GitCommandOptions = {},
+): GitCommandResult {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: gitFixtureEnv({ overrides: gitReadHardening }),
+    env: gitCommandEnv(options),
     stdout: "pipe",
     stderr: "pipe",
     timeout: gitTimeoutMilliseconds,
@@ -82,6 +110,10 @@ export function runGit(root: string, ...args: string[]): GitCommandResult {
     stderr: result.stderr.toString(),
     exitCode: result.exitCode,
   };
+}
+
+export function runGit(root: string, ...args: string[]): GitCommandResult {
+  return runGitCommand(root, args);
 }
 
 export function git(root: string, ...args: string[]): string {
