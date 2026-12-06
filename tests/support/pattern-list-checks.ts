@@ -1,10 +1,7 @@
 import ts from "typescript";
 import { nextFence } from "../../src/block-marker/rules.ts";
-import {
-  lineNumberOf,
-  parseTs,
-  sortedUnique,
-} from "./pattern-list-source-checks.ts";
+import { sortedUnique } from "./pattern-list-source-checks.ts";
+import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import type { PatternScanContext } from "./pattern-lists.ts";
 
 const processModules = new Set<string>(["node:child_process", "child_process"]);
@@ -51,7 +48,7 @@ export function collectCommandRoutes(
 ): ReadonlySet<string> {
   const routes = new Set<string>();
   for (const [file, text] of srcContents.entries()) {
-    const sourceFile = parseTs(file, text);
+    const sourceFile = parseTsSource(file, text);
     const visit = (node: ts.Node): void => {
       if (
         ts.isPropertyAssignment(node) &&
@@ -87,7 +84,7 @@ function recordSrcImportStatement(
   if (
     !ts.isImportDeclaration(statement) ||
     !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !statement.moduleSpecifier.text.startsWith("../src/")
+    !/^(?:\.\.\/)+src\//.test(statement.moduleSpecifier.text)
   ) {
     return;
   }
@@ -166,7 +163,7 @@ export function findNonIndependentOracleLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const { direct, namespaces } = collectSrcValueImports(sourceFile);
   if (direct.size === 0 && namespaces.size === 0) return [];
   const lines: number[] = [];
@@ -197,7 +194,7 @@ export function findDirectScriptProcessLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (

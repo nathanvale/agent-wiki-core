@@ -221,9 +221,19 @@ function unwrapArrayExpression(
   return null;
 }
 
-function lineOf(sourceFile: ts.SourceFile, node: ts.Node): number {
+export function lineNumberOf(sourceFile: ts.SourceFile, node: ts.Node): number {
   return (
     sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+  );
+}
+
+export function parseTsSource(file: string, text: string): ts.SourceFile {
+  return ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
   );
 }
 
@@ -251,10 +261,13 @@ function readStringArrayLiteral(
     ) {
       return {
         ok: false,
-        message: `${fileLabel}:${lineOf(sourceFile, element)} has a non-literal element in "${listName}". Repair: use plain string literals in ${listName} in ${patternListsFile}.`,
+        message: `${fileLabel}:${lineNumberOf(sourceFile, element)} has a non-literal element in "${listName}". Repair: use plain string literals in ${listName} in ${patternListsFile}.`,
       };
     }
-    entries.push({ value: element.text, line: lineOf(sourceFile, element) });
+    entries.push({
+      value: element.text,
+      line: lineNumberOf(sourceFile, element),
+    });
   }
   return { ok: true, entries };
 }
@@ -265,13 +278,7 @@ export function parsePatternListsFile(
   fileLabel: string,
   options?: { readonly allowMissing?: boolean },
 ): ParsedListsOutcome {
-  const sourceFile = ts.createSourceFile(
-    patternListsFile,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const sourceFile = parseTsSource(patternListsFile, sourceText);
   const wanted = new Set(expectedNames);
   const found = new Map<string, readonly ParsedEntry[]>();
   for (const statement of sourceFile.statements) {

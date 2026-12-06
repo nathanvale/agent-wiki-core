@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 
 const markdownReaderRegexPatterns: readonly RegExp[] = [
   /^\/\^(?: ?\{0,3\}|\\s\*|\[ \\t\]\*)?#(?:#|\{|\[| |\+)/,
@@ -87,22 +88,6 @@ const writeOpenFlagPattern =
 
 const refusalNamePattern = /^[A-Z][A-Za-z0-9_]*Refusal$/;
 
-export function parseTs(file: string, text: string): ts.SourceFile {
-  return ts.createSourceFile(
-    file,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-}
-
-export function lineNumberOf(sourceFile: ts.SourceFile, node: ts.Node): number {
-  return (
-    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
-  );
-}
-
 export function sortedUnique(lines: Iterable<number>): number[] {
   return [...new Set(lines)].toSorted((left, right) => left - right);
 }
@@ -111,7 +96,7 @@ export function findMarkdownReaderLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isRegularExpressionLiteral(node)) {
@@ -132,7 +117,7 @@ export function findUnboundCatchLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCatchClause(node) && node.variableDeclaration === undefined) {
@@ -178,7 +163,7 @@ export function findRefusalWithoutRepairLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -187,7 +172,9 @@ export function findRefusalWithoutRepairLines(
       refusalNamePattern.test(node.expression.text)
     ) {
       const args = node.arguments ?? [];
-      const hasRepair = args.some((arg) => expressionContainsRepairText(arg));
+      const lastArg = args[args.length - 1];
+      const hasRepair =
+        lastArg !== undefined && expressionContainsRepairText(lastArg);
       if (!hasRepair && !forwardsRefusalMessage(args)) {
         lines.push(lineNumberOf(sourceFile, node));
       }
@@ -203,7 +190,7 @@ export function findZoneFreeDateLines(
   text: string,
 ): readonly number[] {
   if (file.startsWith("src/shared/local-day/")) return [];
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -238,7 +225,7 @@ export function findDualBlockOrderLines(
   ) {
     return [];
   }
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   let hasBlocks = false;
   const unmarkedLines: number[] = [];
   const visit = (node: ts.Node): void => {
@@ -294,7 +281,7 @@ export function findUnrootedWriteLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTs(file, text);
+  const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const openBindings = new Set<string>();
   for (const statement of sourceFile.statements) {
