@@ -28,7 +28,6 @@ type ParsedUnfiledNote = {
   readonly title: string | null;
   readonly summary: string | null;
   readonly created: string | null;
-  readonly tags: readonly string[];
   readonly recordId: string | null;
   readonly variant: string | null;
   readonly headerFields: Readonly<Record<string, unknown>>;
@@ -158,6 +157,36 @@ function mergedTags(
       ? [baseTag, ...existingTags]
       : [...existingTags];
   return [...new Set(ordered)];
+}
+
+function resolveUnfiledTags(
+  note: ParsedUnfiledNote,
+  baseTag: string | null,
+):
+  | { readonly ok: true; readonly tags: readonly string[] }
+  | { readonly ok: false; readonly message: string } {
+  if (!hasHeaderValue(note.headerFields, "tags")) {
+    return { ok: true, tags: mergedTags([], baseTag) };
+  }
+  const raw = note.headerFields["tags"];
+  if (!Array.isArray(raw)) {
+    return {
+      ok: false,
+      message: `Unfiled note "${note.sourcePath}" has an invalid tags header field: expected a list of non-empty single-line strings. Repair: set tags to a list of non-empty strings or remove it in ${note.sourcePath}, then run note file again.`,
+    };
+  }
+  const existing: string[] = [];
+  for (const item of raw) {
+    const text = singleLineText(item);
+    if (text === null) {
+      return {
+        ok: false,
+        message: `Unfiled note "${note.sourcePath}" has an invalid tags header field: every item must be a non-empty single-line string. Repair: fix or remove tags in ${note.sourcePath}, then run note file again.`,
+      };
+    }
+    existing.push(text);
+  }
+  return { ok: true, tags: mergedTags(existing, baseTag) };
 }
 
 function resolveRecordId(
@@ -353,21 +382,18 @@ function resolveUnfiledSummary(
   return { ok: true, summary: initialSummaryFor(title, path, family, table) };
 }
 
-export function planNoteFile(
+function selectNoteFileFamily(
   table: FamilyTable,
   request: NoteFileRequest,
-): NoteFilePlanOutcome {
-  const placementRefusal = checkUnfiledPlacement(
-    request.note.sourcePath,
-    table,
-  );
-  if (placementRefusal !== null) {
-    return { ok: false, message: placementRefusal };
-  }
+):
+  | {
+      readonly ok: true;
+      readonly family: Family;
+      readonly variantName: string | undefined;
+    }
+  | { readonly ok: false; readonly message: string } {
   const selectedFamily = selectFamily(table, request.family);
-  if (!selectedFamily.ok) {
-    return selectedFamily;
-  }
+  if (!selectedFamily.ok) return selectedFamily;
   const { family } = selectedFamily;
   if (family.variants === undefined && request.variant !== undefined) {
     return {
@@ -381,18 +407,28 @@ export function planNoteFile(
       ? undefined
       : (request.note.variant ?? undefined));
   const selectedVariant = selectFamilyVariant(family, chosenVariant);
-  if (!selectedVariant.ok) {
-    return selectedVariant;
-  }
+  if (!selectedVariant.ok) return selectedVariant;
+  return { ok: true, family, variantName: selectedVariant.variant?.name };
+}
+
+export function planNoteFile(
+  table: FamilyTable,
+  request: NoteFileRequest,
+): NoteFilePlanOutcome {
+  const placementRefusal = checkUnfiledPlacement(
+    request.note.sourcePath,
+    table,
+  );
+  if (placementRefusal !== null)
+    return { ok: false, message: placementRefusal };
+  const targetFamily = selectNoteFileFamily(table, request);
+  if (!targetFamily.ok) return targetFamily;
+  const { family, variantName } = targetFamily;
   const titleOutcome = resolveUnfiledTitle(request.note);
-  if (!titleOutcome.ok) {
-    return titleOutcome;
-  }
+  if (!titleOutcome.ok) return titleOutcome;
   const { title } = titleOutcome;
   const createdOutcome = resolveUnfiledCreated(request.note, request.date);
-  if (!createdOutcome.ok) {
-    return createdOutcome;
-  }
+  if (!createdOutcome.ok) return createdOutcome;
   const { created } = createdOutcome;
   const path = expectedNotePath(
     { family: family.family, title, created },
@@ -405,9 +441,7 @@ export function planNoteFile(
     };
   }
   const recordIdOutcome = resolveRecordId(request.note, family, title);
-  if (!recordIdOutcome.ok) {
-    return recordIdOutcome;
-  }
+  if (!recordIdOutcome.ok) return recordIdOutcome;
   const summaryOutcome = resolveUnfiledSummary(
     request.note,
     title,
@@ -415,14 +449,13 @@ export function planNoteFile(
     family,
     table,
   );
-  if (!summaryOutcome.ok) {
-    return summaryOutcome;
-  }
+  if (!summaryOutcome.ok) return summaryOutcome;
   const familyFieldRefusal = checkKeptFamilyFields(request.note, family);
   if (familyFieldRefusal !== null) {
     return { ok: false, message: familyFieldRefusal };
   }
-  const tags = mergedTags(request.note.tags, table.baseTag);
+  const tagsOutcome = resolveUnfiledTags(request.note, table.baseTag);
+  if (!tagsOutcome.ok) return tagsOutcome;
   const headerLines = renderFiledHeaderLines({
     family,
     note: request.note,
@@ -430,8 +463,8 @@ export function planNoteFile(
     summary: summaryOutcome.summary,
     created,
     fillDate: request.date,
-    tags,
-    variantName: selectedVariant.variant?.name,
+    tags: tagsOutcome.tags,
+    variantName,
     recordId: recordIdOutcome.recordId,
   });
   return {
@@ -439,9 +472,7 @@ export function planNoteFile(
     plan: {
       sourcePath: request.note.sourcePath,
       family: family.family,
-      ...(selectedVariant.variant === undefined
-        ? {}
-        : { variant: selectedVariant.variant.name }),
+      ...(variantName === undefined ? {} : { variant: variantName }),
       title,
       path,
       ...(recordIdOutcome.recordId === undefined

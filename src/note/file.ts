@@ -270,7 +270,6 @@ async function prepareNoteFile(
       title: parsedNote.title,
       summary: parsedNote.summary,
       created: parsedNote.created,
-      tags: parsedNote.tags,
       recordId: parsedNote.recordId,
       variant: parsedNote.variant,
       headerFields: parsedNote.headerFields,
