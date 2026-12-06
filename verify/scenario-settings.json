@@ -1,0 +1,38 @@
+{
+  "scenarios": {
+    "chapter-plan-earlier-local-day": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "FIXTURE_WIKI_INGESTION_CLOCK": "2026-12-31T12:00:00Z",
+        "FIXTURE_WIKI_CLOCK": "2026-12-31T13:00:00Z"
+      }
+    },
+    "note-file-later-day-retry": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_FAMILY_CLOCK": "2026-06-16T12:00:00Z"
+      }
+    },
+    "spec-h-1-party-key-reaches-chapter-plan": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "FIXTURE_WIKI_INGESTION_CLOCK": "2026-06-15T10:00:00Z",
+        "FIXTURE_WIKI_CLOCK": "2026-06-15T12:00:00Z"
+      }
+    },
+    "spec-h-2-fixing-a-match": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "FIXTURE_WIKI_INGESTION_CLOCK": "2026-06-15T10:00:00Z",
+        "FIXTURE_WIKI_CLOCK": "2026-06-15T12:00:00Z"
+      }
+    }
+  }
+}
