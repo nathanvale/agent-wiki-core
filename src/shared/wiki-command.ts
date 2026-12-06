@@ -127,7 +127,7 @@ export function withWikiRoot(
   }
 }
 
-const stationWords = {
+export const wikiStationWords = {
   retryDelayPolicy: { kind: "none" },
   reachability: "required",
   unreachableRationale: null,
@@ -138,7 +138,7 @@ export function wikiStations<const Identity extends string>(
 ) {
   return [
     station(commonCauses, {
-      ...stationWords,
+      ...wikiStationWords,
       commandIdentity,
       causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
       trigger: "The wiki was read.",
@@ -147,7 +147,7 @@ export function wikiStations<const Identity extends string>(
       independentObservable: `${commandIdentity}:read`,
     }),
     station(commonCauses, {
-      ...stationWords,
+      ...wikiStationWords,
       commandIdentity,
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
