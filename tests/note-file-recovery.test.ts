@@ -14,7 +14,9 @@ import {
 } from "./support/note-create.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { root, spawnCliPlain } from "./support/wiki.ts";
 
+const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const laterTestDay = "2026-06-16";
 
 describe("note file linked wiki root and unlink fault seam", () => {
@@ -316,6 +318,17 @@ describe("note file linked wiki root and unlink fault seam", () => {
     );
     expect(readFileSync(targetPath, "utf8")).toBe(filedBytes);
     expect(await readUnfinishedCases(cli)).toEqual(["fixture-wiki.note.file"]);
+
+    const plainReport = spawnCliPlain(consumerCliPath, ["state", "report"], {
+      extraEnv: {
+        XDG_STATE_HOME: stateHome,
+        FIXTURE_WIKI_INGESTION: "on",
+      },
+    });
+    expect(plainReport.exitCode, plainReport.stderr).toBe(0);
+    expect(plainReport.stdout).toContain(
+      "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
+    );
   });
 
   test("refuses the unfiled folder itself as a folder rather than outside the unfiled folder", async () => {
