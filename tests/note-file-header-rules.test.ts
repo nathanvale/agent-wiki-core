@@ -406,3 +406,63 @@ describe("note file quoted record_id key", () => {
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
 });
+
+describe("note file person summary rule", () => {
+  test("refuses a supplied person summary that fails the first-word rule and accepts one that matches", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/ada-bad-summary.md": [
+          "---",
+          'title: "Ada Lovelace"',
+          'summary: "Met at the conference"',
+          "---",
+          "",
+          "## Context",
+          "",
+          "Notes on Ada.",
+          "",
+        ].join("\n"),
+        "wiki/inbox/ada-good-summary.md": [
+          "---",
+          'title: "Ada Lovelace"',
+          'summary: "Ada met at the conference"',
+          "---",
+          "",
+          "## Context",
+          "",
+          "Notes on Ada.",
+          "",
+        ].join("\n"),
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+
+    const refused = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/ada-bad-summary.md", "person"),
+    );
+    expect(refused.kind).toBe("envelope");
+    if (refused.kind !== "envelope") return;
+    expect(refused.exitCode).toBe(3);
+    expect(refused.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(refused.envelope.message).toBe(
+      'Unfiled note "wiki/inbox/ada-bad-summary.md" has a summary that does not match the person family rule. Repair: change summary to start with the expected first word or remove it in wiki/inbox/ada-bad-summary.md, then run note file again.',
+    );
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+
+    const accepted = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/ada-good-summary.md", "person"),
+    );
+    expect(accepted.kind).toBe("envelope");
+    if (accepted.kind !== "envelope") return;
+    expect(accepted.exitCode, accepted.envelope.message).toBe(0);
+    expect(accepted.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(
+      parseFrontmatterBlock(
+        readFileSync(join(wiki, "wiki/people/ada-lovelace.md"), "utf8"),
+      )["summary"],
+    ).toBe("Ada met at the conference");
+    await expectCleanWikiChecks(cli, wiki);
+  });
+});
