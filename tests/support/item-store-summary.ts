@@ -40,6 +40,12 @@ type ObservedSummary = {
       readonly through: string;
     }[];
   }[];
+  readonly parties: readonly {
+    readonly source: string;
+    readonly partyKeys: number;
+    readonly unlinkedPartyKeys: number;
+    readonly unlinkedItems: number;
+  }[];
 };
 
 function readNumberField(value: unknown, path: string): number {
@@ -97,6 +103,27 @@ function readCoverageEntries(
         coverageGaps,
       };
     }),
+  );
+}
+
+function readPartySummaryEntries(
+  value: unknown,
+  path: string,
+): ObservedSummary["parties"] {
+  if (!Array.isArray(value)) throw new Error(`Expected array at ${path}.`);
+  return value.map((entry, index) =>
+    readObject(entry, `${path}[${String(index)}]`, (record, entryPath) => ({
+      source: readString(record["source"], `${entryPath}.source`),
+      partyKeys: readNumberField(record["partyKeys"], `${entryPath}.partyKeys`),
+      unlinkedPartyKeys: readNumberField(
+        record["unlinkedPartyKeys"],
+        `${entryPath}.unlinkedPartyKeys`,
+      ),
+      unlinkedItems: readNumberField(
+        record["unlinkedItems"],
+        `${entryPath}.unlinkedItems`,
+      ),
+    })),
   );
 }
 
@@ -169,6 +196,7 @@ export function readSummaryData(data: unknown): ObservedSummary {
       waiting: readRecordCounts(record["waiting"], `${path}.waiting`),
       orphaned: readRecordCounts(record["orphaned"], `${path}.orphaned`),
       coverage: readCoverageEntries(record["coverage"], `${path}.coverage`),
+      parties: readPartySummaryEntries(record["parties"], `${path}.parties`),
     };
   });
 }
