@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
-import { readObject, readRecordArray, readString } from "./support/json.ts";
+import { readObject, readString } from "./support/json.ts";
 import {
   createNoteCli,
   createWikiTable,
@@ -43,10 +43,11 @@ describe("state report for unfinished note create", () => {
       "state report data",
       (record) => record,
     );
-    const entries = readRecordArray(
-      data["unfinished"],
-      "unfinished entries",
-      (entry) => entry,
+    const rawUnfinished = Array.isArray(data["unfinished"])
+      ? data["unfinished"]
+      : [];
+    const entries = rawUnfinished.map((item) =>
+      readObject(item, "unfinished entry", (record) => record),
     );
     expect(entries).toHaveLength(1);
     const entry = entries[0];

@@ -203,14 +203,37 @@ export function stateReportPlainLines(envelope: {
   const unfinished = fieldOf(envelope.result.data, "unfinished");
   if (!Array.isArray(unfinished) || unfinished.length === 0) return [];
   const lines: string[] = [];
+  let hasStore = false;
+  let hasOther = false;
   for (const entry of unfinished) {
     const operationId = stringField(entry, "operationId");
     if (operationId === null) continue;
-    const store = stringField(entry, "store") ?? "unknown store";
-    lines.push(`  ${operationId}: store ${store}`);
+    const store = stringField(entry, "store");
+    if (store !== null) {
+      hasStore = true;
+      lines.push(`  ${operationId}: store ${store}`);
+      continue;
+    }
+    const resource = fieldOf(entry, "resource");
+    const kind = stringField(resource, "kind");
+    const path = stringField(resource, "path");
+    if (kind !== null && path !== null) {
+      hasOther = true;
+      lines.push(`  ${operationId}: ${kind} ${path}`);
+      continue;
+    }
+    hasOther = true;
+    lines.push(`  ${operationId}: unknown resource`);
   }
-  lines.push(
-    "Next step: push the same batch again to heal each unfinished push.",
-  );
+  if (hasStore) {
+    lines.push(
+      "Next step: push the same batch again to heal each unfinished push.",
+    );
+  }
+  if (hasOther) {
+    lines.push(
+      "Next step: inspect each listed resource on disk by hand; rerunning the same note create supersedes it when the bytes match, otherwise it stays blocked until a qualified close exists.",
+    );
+  }
   return lines;
 }

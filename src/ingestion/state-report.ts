@@ -12,17 +12,36 @@ import {
 import type { IngestionOption } from "./option.ts";
 import { stateReportPlainLines, stateReportRefusalMessage } from "./plain.ts";
 
-async function storePathOf(
+type UnfinishedResource = {
+  readonly kind: string;
+  readonly path: string;
+};
+
+type UnfinishedScopeSummary = {
+  readonly store: string | null;
+  readonly resource?: UnfinishedResource;
+};
+
+async function scopeSummaryOf(
   ingestion: Pick<IngestionOption, "state">,
   operationId: string,
-): Promise<string | null> {
+): Promise<UnfinishedScopeSummary> {
   const result = await ingestion.state.history(operationId);
-  if (!result.ok) return null;
-  const resource = result.history.scope.resources.find(
-    (entry) => entry.resource === "item-store",
+  if (!result.ok) return { store: null };
+  const resources = result.history.scope.resources;
+  const itemStore = resources.find((entry) => entry.resource === "item-store");
+  if (itemStore !== undefined) {
+    return { store: itemStore.path ?? itemStore.key ?? null };
+  }
+  const other = resources.find(
+    (entry) => (entry.path ?? entry.key) !== undefined,
   );
-  if (resource === undefined) return null;
-  return resource.path ?? resource.key ?? null;
+  const target = other?.path ?? other?.key;
+  if (other === undefined || target === undefined) return { store: null };
+  return {
+    store: null,
+    resource: { kind: other.resource, path: target },
+  };
 }
 
 export function stateReportFor<const Cli extends string>(
@@ -47,7 +66,7 @@ export function stateReportFor<const Cli extends string>(
         guidance: {
           next: {
             kind: "instruction",
-            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it.",
+            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For an unfinished note create, inspect the reported note path on disk by hand.",
           },
         },
         independentObservable: `${identity}:read`,
@@ -87,12 +106,18 @@ export function stateReportFor<const Cli extends string>(
         });
       const unfinished = report.ok
         ? await Promise.all(
-            report.unfinished.map(async (entry) => ({
-              operationId: entry.operationId,
-              commandIdentity: entry.commandIdentity,
-              effects: [...entry.effects],
-              store: await storePathOf(ingestion, entry.operationId),
-            })),
+            report.unfinished.map(async (entry) => {
+              const scope = await scopeSummaryOf(ingestion, entry.operationId);
+              return {
+                operationId: entry.operationId,
+                commandIdentity: entry.commandIdentity,
+                effects: [...entry.effects],
+                store: scope.store,
+                ...(scope.resource === undefined
+                  ? {}
+                  : { resource: scope.resource }),
+              };
+            }),
           )
         : [];
       return context.result(
