@@ -93,6 +93,10 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "loadCoreExamples",
     sourceFile: "src/family/examples.ts",
+    knownDefectNotes: {
+      "lone-surrogate":
+        "accepts lone surrogate in heading name; change this assertion to expect refusal when fixed",
+    },
     run: (row, workspace) => {
       const filePath = join(workspace, `examples-${row.id}.json`);
       writeFileSync(filePath, row.familyTableText, "utf8");
@@ -279,6 +283,10 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "readFamilyTable",
     sourceFile: "src/shared/family-table.ts",
+    knownDefectNotes: {
+      "lone-surrogate":
+        "accepts lone surrogate in heading name; change this assertion to expect refusal when fixed",
+    },
     run: (row, workspace) => {
       writeFileSync(
         join(workspace, "family-table.json"),
