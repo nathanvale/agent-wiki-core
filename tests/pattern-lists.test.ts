@@ -407,19 +407,11 @@ describe("pattern list rules class checks", () => {
         expect(baseOutcome.ok).toBe(true);
         if (!baseOutcome.ok || baseOutcome.lists === null) return;
 
-        const basePermanentEntries: Readonly<
-          Record<string, readonly string[]>
-        > = {
+        const basePermanent: Readonly<Record<string, readonly string[]>> = {
           clock: ["src/shared/clock/rules.ts"],
           "station-words": ["src/shared/wiki-command.ts"],
         };
-        const cases: readonly {
-          readonly ruleId: string;
-          readonly listName: string;
-          readonly addedEntry: string;
-          readonly grownSource: string;
-          readonly addedLine: number;
-        }[] = [
+        const cases = [
           {
             ruleId: "clock",
             listName: "realClockOwnerEntries",
@@ -440,7 +432,7 @@ describe("pattern list rules class checks", () => {
             ),
             addedLine: 8,
           },
-        ];
+        ] as const;
 
         for (const item of cases) {
           const rule = patternRules.find((entry) => entry.id === item.ruleId);
@@ -448,19 +440,22 @@ describe("pattern list rules class checks", () => {
           if (rule === undefined) continue;
           writeFileSync(join(fixture, patternListsFile), item.grownSource);
           const lines = currentEntryLines(fixture, listNames);
-          const grownRules = patternRules.map((entry) => {
-            const basePermanent = basePermanentEntries[entry.id] ?? [];
-            return {
+          const rulesWithPermanent = (
+            entries: readonly string[],
+          ): PatternRule[] =>
+            patternRules.map((entry) => ({
               ...entry,
               allowedEntries: [],
               permanentEntries:
                 entry.id === item.ruleId
-                  ? [...basePermanent, item.addedEntry]
-                  : basePermanent,
-            };
-          });
+                  ? entries
+                  : (basePermanent[entry.id] ?? []),
+            }));
           const problems = listGrowthProblems(
-            grownRules,
+            rulesWithPermanent([
+              ...(basePermanent[item.ruleId] ?? []),
+              item.addedEntry,
+            ]),
             baseOutcome.lists,
             lines,
             baseOutcome.mergeBase,
@@ -474,18 +469,9 @@ describe("pattern list rules class checks", () => {
             `remove "${item.addedEntry}" from ${item.listName} in ${patternListsFile}`,
           );
           expect(problems[0]).toContain(rule.repair);
-
-          const shrunkRules = patternRules.map((entry) => ({
-            ...entry,
-            allowedEntries: [],
-            permanentEntries:
-              entry.id === item.ruleId
-                ? []
-                : (basePermanentEntries[entry.id] ?? []),
-          }));
           expect(
             listGrowthProblems(
-              shrunkRules,
+              rulesWithPermanent([]),
               baseOutcome.lists,
               lines,
               baseOutcome.mergeBase,
