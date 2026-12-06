@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { stateAddon } from "agent-cli-kernel/addons/state";
-import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { loadCoreExamples } from "../src/family/examples.ts";
 import { renderFamilyTemplateFor } from "../src/family/template/rules.ts";
-import { preparePush } from "../src/ingestion/prepare.ts";
-import type { IngestionOption } from "../src/ingestion/option.ts";
 import { renderHeaderField } from "../src/note-surface/obsidian-header-renderings.ts";
 import { headerParseRefusal } from "../src/note-surface/obsidian-header.ts";
 import {
@@ -20,8 +16,7 @@ import {
 import { readItemStoreId } from "../src/shared/item-store/identity.ts";
 import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
 import { readPendingTargets } from "../src/shared/section-settle.ts";
-import { stateReportIdentity } from "../src/shared/state-folders.ts";
-import { exampleDeclarationsOracle } from "./support/ingestion.ts";
+import { firstStoreId } from "./support/ingestion-wiki.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
@@ -29,14 +24,19 @@ import {
   generatedHostileCases,
   hostileFamilyFieldName,
   hostileFamilyTable,
+  hostileResumeIntentKey,
   hostileTextInputs,
+  prepareHostilePush,
+  publishHostileResume,
 } from "./support/text-reader-inputs.ts";
 import type { HostileTextRow } from "./support/text-reader-inputs.ts";
 
 type ReaderCheck = {
   readonly id: string;
   readonly sourceFile: string;
-  readonly expectedFailures?: ReadonlySet<HostileTextRow["id"]>;
+  readonly knownDefectNotes?: Readonly<
+    Partial<Record<HostileTextRow["id"], string>>
+  >;
   readonly run: (row: HostileTextRow, workspace: string) => Promise<void>;
 };
 
@@ -46,75 +46,46 @@ const syntaxFailureRows = new Set<HostileTextRow["id"]>([
   "malformed-file",
 ]);
 
-const invalidYamlFieldRows = new Set<HostileTextRow["id"]>([
-  "cyclic-yaml-alias",
-  "malformed-file",
+const resumableRows = new Set<HostileTextRow["id"]>([
+  "proto-key",
+  "constructor-key",
+  "lone-surrogate",
+  "crlf-line-ends",
 ]);
 
-const fixedClock = (): Date => new Date("2026-12-06T00:00:00Z");
-
-function ingestionOptionFor(stateHome: string): IngestionOption {
-  return {
-    ...exampleDeclarationsOracle,
-    state: stateAddon({
-      root: stateHome,
-      report: stateReportIdentity("wiki"),
-    }),
-    clock: fixedClock,
-  };
-}
+const familyTableExpectedRefusals: Readonly<
+  Partial<Record<HostileTextRow["id"], string>>
+> = {
+  "proto-key": 'Unknown key "__proto__".',
+  "constructor-key": 'Unknown key "constructor".',
+  "cyclic-yaml-alias": "Invalid JSON",
+  "empty-file": "Invalid JSON",
+  "malformed-file": "Invalid JSON",
+  "missing-field": 'Key "families" is required and must be an array.',
+};
 
 function assertNoPrototypePollution(): void {
   expect(Object.hasOwn(Object.prototype, "polluted")).toBe(false);
 }
 
-async function runMemoryPublishResume(resume: string): Promise<void> {
-  const surface = memoryNoteSurface({
-    profile: {
-      publication: "recoverable-steps",
-    },
-    records: [
-      {
-        recordId: "rec-1",
-        family: "people",
-        sections: {
-          Relationship: "### 2026-01 January\n\nExisting line.\n",
-        },
-      },
-    ],
-  });
-  const readOutcome = await surface.read("rec-1", "Relationship");
-  expect(readOutcome.kind).toBe("read");
-  if (readOutcome.kind !== "read") return;
-  const prepared = surface.prepare({
-    base: readOutcome.note,
-    edit: [
-      {
-        kind: "put",
-        block: {
-          key: "2026-01 January",
-          plain: "### 2026-01 January\n\nUpdated line.",
-          appearance: { kind: "draft" },
-        },
-      },
-    ],
-    headerFields: [],
-    privacy: "normal",
-    intentKey: "intent-hostile",
-    commandIdentity: "chapter.apply",
-  });
-  expect(prepared.kind).toBe("ok");
-  if (prepared.kind !== "ok") return;
-  const outcome = await surface.publish(prepared.prepared, {
-    operationId: "op-hostile",
-    commandIdentity: "chapter.apply",
-    signal: new AbortController().signal,
-    resume,
-    checkpoint: async () => Promise.resolve(),
-  });
+async function assertMemoryPublishResume(
+  resume: string,
+  expectedCheckpoints?: number,
+): Promise<void> {
+  const { outcome, checkpoints } = await publishHostileResume(resume);
   expect(outcome.kind).toBe("written");
   if (outcome.kind === "written") {
-    expect(outcome.after.blocks[0]?.plain).toContain("Updated line.");
+    expect(outcome.after.blocks[1]?.plain).toContain("Updated second.");
+  }
+  if (expectedCheckpoints !== undefined) {
+    expect(checkpoints).toHaveLength(expectedCheckpoints);
+    expect(checkpoints.at(-1)).toBe(
+      JSON.stringify({
+        intentKey: hostileResumeIntentKey,
+        completedBlocks: 2,
+        headerWritten: false,
+      }),
+    );
   }
 }
 
@@ -124,14 +95,22 @@ const textReaderChecks: readonly ReaderCheck[] = [
     sourceFile: "src/family/examples.ts",
     run: (row, workspace) => {
       const filePath = join(workspace, `examples-${row.id}.json`);
-      writeFileSync(filePath, row.jsonText, "utf8");
+      writeFileSync(filePath, row.familyTableText, "utf8");
       const result = loadCoreExamples(filePath);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.message).toContain(filePath);
-        expect(result.message.length).toBeGreaterThan(filePath.length + 2);
-        if (syntaxFailureRows.has(row.id)) {
-          expect(result.message).toContain("Invalid JSON");
+      const expectedRefusal = familyTableExpectedRefusals[row.id];
+      if (expectedRefusal !== undefined) {
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.message).toContain(filePath);
+          expect(result.message).toContain(expectedRefusal);
+        }
+      } else {
+        expect(result.ok).toBe(true);
+        if (result.ok) {
+          expect(result.families[0]?.family).toBe("note");
+          if (row.id === "lone-surrogate") {
+            expect(result.families[0]?.headings[0]?.name).toBe("Notes\uD800");
+          }
         }
       }
       return Promise.resolve();
@@ -140,37 +119,37 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "renderFamilyTemplateFor",
     sourceFile: "src/family/template/rules.ts",
-    expectedFailures: invalidYamlFieldRows,
+    knownDefectNotes: {
+      "cyclic-yaml-alias":
+        "accepts cyclic YAML field as quoted string; change this assertion to expect refusal when fixed",
+      "malformed-file":
+        "accepts malformed YAML field as quoted string; change this assertion to expect refusal when fixed",
+    },
     run: (row) => {
       const outcome = renderFamilyTemplateFor(
         hostileFamilyTable(row.familyFieldValue),
-        {
-          family: "note",
-          title: "Hostile Title",
-          date: fixedTestDay,
-        },
+        { family: "note", title: "Hostile Title", date: fixedTestDay },
       );
-      if (invalidYamlFieldRows.has(row.id)) {
-        expect(outcome.ok).toBe(false);
-        if (!outcome.ok) {
-          expect(outcome.message).toContain(hostileFamilyFieldName);
-          expect(outcome.message).toContain("Repair:");
-        }
-      } else {
-        expect(outcome.ok).toBe(true);
-        if (outcome.ok) {
-          const lines = outcome.rendered.template.split("\n");
-          const closeFenceIndex = lines.indexOf("---", 1);
-          const headerLines = lines.slice(1, closeFenceIndex);
-          expect(headerLines).toHaveLength(6);
-          const fieldLine = headerLines.find((line) =>
-            line.startsWith(`${hostileFamilyFieldName}:`),
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        const lines = outcome.rendered.template.split("\n");
+        const headerLines = lines.slice(1, lines.indexOf("---", 1));
+        expect(headerLines).toHaveLength(6);
+        const fieldLine = headerLines.find((line) =>
+          line.startsWith(`${hostileFamilyFieldName}:`),
+        );
+        expect(fieldLine).toBeDefined();
+        expect(fieldLine).not.toContain("\r");
+        if (row.id === "cyclic-yaml-alias") {
+          expect(fieldLine).toBe(
+            `${hostileFamilyFieldName}: "&a [*a, \\"Hostile Title\\"]"`,
           );
-          expect(fieldLine).toBeDefined();
-          expect(fieldLine).not.toContain("\r");
-          if (row.id !== "empty-file") {
-            expect(fieldLine).toContain("Hostile Title");
-          }
+        } else if (row.id === "malformed-file") {
+          expect(fieldLine).toBe(
+            `${hostileFamilyFieldName}: "[unclosed, \\"Hostile Title\\""`,
+          );
+        } else if (row.id !== "empty-file") {
+          expect(fieldLine).toContain("Hostile Title");
         }
       }
       return Promise.resolve();
@@ -180,25 +159,17 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "preparePush",
     sourceFile: "src/ingestion/prepare.ts",
     run: async (row, workspace) => {
-      const wikiRoot = join(workspace, "wiki");
-      const stateHome = join(workspace, "state");
-      mkdirSync(wikiRoot, { recursive: true });
-      mkdirSync(stateHome, { recursive: true });
-      const batchPath = join(workspace, `batch-${row.id}.json`);
-      writeFileSync(batchPath, row.jsonText, "utf8");
-      const surface = memoryNoteSurface({ records: [] });
-      const result = await preparePush({
-        cli: "wiki",
-        wikiRoot,
-        batchPath,
-        ingestion: ingestionOptionFor(stateHome),
-        environment: {
-          XDG_STATE_HOME: stateHome,
-        },
-        surface,
-      });
-      expect(result.kind).not.toBe("ready");
-      if (syntaxFailureRows.has(row.id)) {
+      const result = await prepareHostilePush(
+        row.batchText,
+        workspace,
+        `batch-${row.id}.json`,
+      );
+      if (row.id === "crlf-line-ends") {
+        expect(result.kind).toBe("ready");
+        if (result.kind === "ready") {
+          expect(result.batch.items[0]?.id).toBe("reflection-c3");
+        }
+      } else if (syntaxFailureRows.has(row.id)) {
         expect(result.kind).toBe("refused");
         if (result.kind === "refused") {
           expect(result.message).toContain("not valid JSON");
@@ -207,7 +178,23 @@ const textReaderChecks: readonly ReaderCheck[] = [
       } else {
         expect(result.kind).toBe("batch-refused");
         if (result.kind === "batch-refused") {
-          expect(result.findings.length).toBeGreaterThan(0);
+          if (row.id === "proto-key" || row.id === "constructor-key") {
+            expect(result.findings).toEqual([
+              { position: "$", kind: "unknown-key" },
+            ]);
+          } else if (row.id === "lone-surrogate") {
+            expect(result.findings).toEqual([
+              {
+                position: "items.0.text",
+                kind: "shape",
+                id: "reflection-c3",
+              },
+            ]);
+          } else {
+            expect(result.findings).toEqual([
+              { position: "source", kind: "shape" },
+            ]);
+          }
         }
       }
     },
@@ -216,7 +203,10 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "memoryNoteSurface.publish",
     sourceFile: "src/note-surface-kit/memory-publish.ts",
     run: async (row) => {
-      await runMemoryPublishResume(row.jsonText);
+      await assertMemoryPublishResume(
+        row.resumeText,
+        resumableRows.has(row.id) ? 1 : 2,
+      );
     },
   },
   {
@@ -244,10 +234,13 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "headerParseRefusal",
     sourceFile: "src/note-surface/obsidian-header.ts",
-    expectedFailures: new Set<HostileTextRow["id"]>(["cyclic-yaml-alias"]),
+    knownDefectNotes: {
+      "cyclic-yaml-alias":
+        "returns null instead of refusing; change this assertion to expect a refusal string when fixed",
+    },
     run: (row) => {
       const refusal = headerParseRefusal(row.rawNoteText);
-      if (syntaxFailureRows.has(row.id)) {
+      if (row.id === "empty-file" || row.id === "malformed-file") {
         expect(refusal).not.toBeNull();
         expect((refusal ?? "").length).toBeGreaterThan(0);
       } else {
@@ -287,50 +280,49 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "readFamilyTable",
     sourceFile: "src/shared/family-table.ts",
     run: (row, workspace) => {
-      const wikiRoot = testFolder(`text-reader-ft-${row.id}-`);
-      try {
-        writeFileSync(
-          join(wikiRoot, "family-table.json"),
-          row.jsonText,
-          "utf8",
-        );
-        const result = readFamilyTable(wikiRoot);
+      writeFileSync(
+        join(workspace, "family-table.json"),
+        row.familyTableText,
+        "utf8",
+      );
+      const result = readFamilyTable(workspace);
+      const expectedRefusal = familyTableExpectedRefusals[row.id];
+      if (expectedRefusal !== undefined) {
         expect(result.ok).toBe(false);
         if (!result.ok) {
-          expect(result.detail.length).toBeGreaterThan(0);
-          if (syntaxFailureRows.has(row.id)) {
-            expect(result.detail).toContain("Invalid JSON");
+          expect(result.detail).toContain(expectedRefusal);
+        }
+      } else {
+        expect(result.ok).toBe(true);
+        if (result.ok) {
+          expect(result.table.families[0]?.family).toBe("note");
+          if (row.id === "lone-surrogate") {
+            expect(result.table.families[0]?.headings[0]?.name).toBe(
+              "Notes\uD800",
+            );
           }
         }
-      } finally {
-        rmSync(wikiRoot, { recursive: true, force: true });
       }
-      expect(workspace.length).toBeGreaterThan(0);
       return Promise.resolve();
     },
   },
   {
     id: "readArchetypeExtras",
     sourceFile: "src/shared/family-table.ts",
-    run: (row) => {
-      const wikiRoot = testFolder(`text-reader-arch-${row.id}-`);
-      try {
-        writeFileSync(join(wikiRoot, "archetypes.json"), row.jsonText, "utf8");
-        const result = readArchetypeExtras(wikiRoot);
-        if (syntaxFailureRows.has(row.id)) {
-          expect(result.ok).toBe(false);
-          if (!result.ok) {
-            expect(result.detail).toContain("Invalid JSON");
-          }
-        } else {
-          expect(result.ok).toBe(true);
-          if (result.ok && result.table !== null) {
-            expect(result.table.archetypes.size).toBe(0);
-            expect(result.table.relationshipDefaults.size).toBe(0);
-          }
+    run: (row, workspace) => {
+      writeFileSync(join(workspace, "archetypes.json"), row.jsonText, "utf8");
+      const result = readArchetypeExtras(workspace);
+      if (syntaxFailureRows.has(row.id)) {
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.detail).toContain("Invalid JSON");
         }
-      } finally {
-        rmSync(wikiRoot, { recursive: true, force: true });
+      } else {
+        expect(result.ok).toBe(true);
+        if (result.ok && result.table !== null) {
+          expect(result.table.archetypes.size).toBe(0);
+          expect(result.table.relationshipDefaults.size).toBe(0);
+        }
       }
       return Promise.resolve();
     },
@@ -338,22 +330,21 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "readItemStoreId",
     sourceFile: "src/shared/item-store/identity.ts",
-    run: (row) => {
-      const wikiRoot = testFolder(`text-reader-id-${row.id}-`);
-      try {
-        writeFileSync(
-          join(wikiRoot, "item-store-id.json"),
-          row.jsonText,
-          "utf8",
-        );
-        const result = readItemStoreId(wikiRoot);
+    run: (row, workspace) => {
+      writeFileSync(
+        join(workspace, "item-store-id.json"),
+        row.itemStoreIdText,
+        "utf8",
+      );
+      const result = readItemStoreId(workspace);
+      if (row.id === "crlf-line-ends") {
+        expect(result).toEqual({ ok: true, storeId: firstStoreId });
+      } else {
         expect(result.ok).toBe(false);
         if (!result.ok) {
-          expect(result.reason.length).toBeGreaterThan(0);
+          expect(result.reason).toBe("invalid");
           expect(result.message).toContain("Repair:");
         }
-      } finally {
-        rmSync(wikiRoot, { recursive: true, force: true });
       }
       return Promise.resolve();
     },
@@ -361,23 +352,27 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "parseHeaderOutcome",
     sourceFile: "src/shared/markdown-sections.ts",
-    expectedFailures: new Set<HostileTextRow["id"]>(["cyclic-yaml-alias"]),
+    knownDefectNotes: {
+      "cyclic-yaml-alias":
+        "returns ok instead of invalid; change this assertion to expect kind invalid when fixed",
+    },
     run: (row) => {
       const outcome = parseHeaderOutcome(row.rawNoteText);
       if (row.id === "empty-file") {
         expect(outcome.kind).toBe("none");
-      } else if (
-        row.id === "cyclic-yaml-alias" ||
-        row.id === "malformed-file"
-      ) {
+      } else if (row.id === "malformed-file") {
         expect(outcome.kind).toBe("invalid");
         if (outcome.kind === "invalid") {
           expect(outcome.detail.length).toBeGreaterThan(0);
         }
       } else {
         expect(outcome.kind).toBe("ok");
-        if (outcome.kind === "ok" && row.id === "crlf-line-ends") {
-          expect(outcome.properties["title"]).toBe("Hello");
+        if (outcome.kind === "ok") {
+          if (row.id === "crlf-line-ends") {
+            expect(outcome.properties["title"]).toBe("Hello");
+          } else if (row.id === "cyclic-yaml-alias") {
+            expect(Object.hasOwn(outcome.properties, "a")).toBe(true);
+          }
         }
       }
       return Promise.resolve();
@@ -403,50 +398,39 @@ describe("text readers hostile input table", () => {
 
   for (const reader of textReaderChecks) {
     for (const row of hostileTextInputs) {
-      const register = reader.expectedFailures?.has(row.id)
-        ? test.failing
-        : test;
-      register(
-        `${reader.id} (${reader.sourceFile}) handles ${row.label}`,
-        async () => {
-          const workspace = testFolder(`text-reader-${reader.id}-${row.id}-`);
-          try {
-            await reader.run(row, workspace);
-            assertNoPrototypePollution();
-          } finally {
-            rmSync(workspace, { recursive: true, force: true });
-          }
-        },
-      );
+      const defectNote = reader.knownDefectNotes?.[row.id];
+      const title =
+        defectNote === undefined
+          ? `${reader.id} (${reader.sourceFile}) handles ${row.label}`
+          : `${reader.id} (${reader.sourceFile}) handles ${row.label} (known defect: ${defectNote})`;
+      test(title, async () => {
+        const workspace = testFolder(`text-reader-${reader.id}-${row.id}-`);
+        try {
+          await reader.run(row, workspace);
+          assertNoPrototypePollution();
+        } finally {
+          rmSync(workspace, { recursive: true, force: true });
+        }
+      });
     }
   }
 
   test("generated hostile input class never throws or pollutes Object.prototype across all readers", async () => {
     const workspace = testFolder("text-reader-generated-");
     try {
-      const wikiRoot = join(workspace, "wiki");
-      const stateHome = join(workspace, "state");
-      mkdirSync(wikiRoot, { recursive: true });
-      mkdirSync(stateHome, { recursive: true });
-      const surface = memoryNoteSurface({ records: [] });
       for (const sample of generatedHostileCases()) {
         const examplesPath = join(workspace, "examples.json");
         writeFileSync(examplesPath, sample.jsonText, "utf8");
         expect(loadCoreExamples(examplesPath).ok).toBe(false);
 
-        const batchPath = join(workspace, "batch.json");
-        writeFileSync(batchPath, sample.jsonText, "utf8");
-        const pushOutcome = await preparePush({
-          cli: "wiki",
-          wikiRoot,
-          batchPath,
-          ingestion: ingestionOptionFor(stateHome),
-          environment: { XDG_STATE_HOME: stateHome },
-          surface,
-        });
+        const pushOutcome = await prepareHostilePush(
+          sample.jsonText,
+          workspace,
+          "batch.json",
+        );
         expect(pushOutcome.kind).not.toBe("ready");
 
-        await runMemoryPublishResume(sample.jsonText);
+        await assertMemoryPublishResume(sample.jsonText);
 
         const renderedLines = renderHeaderField(
           "title",
