@@ -170,4 +170,97 @@ describe("note file source path and header field refusals", () => {
     }
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
+
+  test("refuses kept family fields that break their declared type or constraint and leaves every file unchanged", async () => {
+    const constrainedTable = {
+      ...createWikiTable,
+      families: [
+        ...createWikiTable.families,
+        {
+          family: "client",
+          folder: "wiki/clients/",
+          familyFields: [
+            {
+              name: "status",
+              value: "active",
+              valueType: "text",
+              values: ["active", "paused"],
+              required: true,
+            },
+            { name: "updated", value: '"{{date}}"', valueType: "date" },
+            { name: "labels", valueType: "list", required: false },
+            {
+              name: "code",
+              value: '"AA"',
+              valueType: "text",
+              pattern: "^[A-Z]{2}$",
+              required: true,
+            },
+          ],
+          headings: [{ name: "Notes", optional: true }],
+        },
+      ],
+    };
+    const cases: readonly {
+      readonly record: string;
+      readonly family: string;
+      readonly text: string;
+      readonly expectedMessage: string;
+    }[] = [
+      {
+        record: "wiki/inbox/bad-status-type.md",
+        family: "person",
+        text: '---\ntitle: "Ada Lovelace"\nstatus: 7\n---\n\n## My notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/bad-status-type.md" has an invalid family field "status": Header field "status" breaks rule valueType: expected non-empty single-line text. Repair: fix or remove status in wiki/inbox/bad-status-type.md and run note file again.',
+      },
+      {
+        record: "wiki/inbox/bad-updated-date.md",
+        family: "person",
+        text: '---\ntitle: "Grace Hopper"\nupdated: "not-a-date"\n---\n\n## My notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/bad-updated-date.md" has an invalid family field "updated": Header field "updated" breaks rule valueType: expected real ISO date. Repair: fix or remove updated in wiki/inbox/bad-updated-date.md and run note file again.',
+      },
+      {
+        record: "wiki/inbox/bad-status-value.md",
+        family: "client",
+        text: '---\ntitle: "Acme"\nstatus: closed\ncode: "AC"\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/bad-status-value.md" has an invalid family field "status": Header field "status" breaks rule values: expected one of active, paused. Repair: fix or remove status in wiki/inbox/bad-status-value.md and run note file again.',
+      },
+      {
+        record: "wiki/inbox/bad-labels-list.md",
+        family: "client",
+        text: '---\ntitle: "Beta"\nlabels: "solo"\ncode: "BE"\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/bad-labels-list.md" has an invalid family field "labels": Header field "labels" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: fix or remove labels in wiki/inbox/bad-labels-list.md and run note file again.',
+      },
+      {
+        record: "wiki/inbox/bad-code-pattern.md",
+        family: "client",
+        text: '---\ntitle: "Gamma"\ncode: "bad"\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/bad-code-pattern.md" has an invalid family field "code": Header field "code" breaks rule pattern: value does not match pattern. Repair: fix or remove code in wiki/inbox/bad-code-pattern.md and run note file again.',
+      },
+    ];
+    const wiki = familyWikiFixture({
+      table: constrainedTable,
+      notes: Object.fromEntries(
+        cases.map((entry) => [entry.record, entry.text]),
+      ),
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+    for (const entry of cases) {
+      const run = await cli.inProcess(
+        noteFileArgs(wiki, entry.record, entry.family),
+      );
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toBe(entry.expectedMessage);
+    }
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
 });
