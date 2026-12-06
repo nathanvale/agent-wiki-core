@@ -1,3 +1,5 @@
+import { textRefusal } from "../../shared/text/rules.ts";
+
 const familyHeaderChoices = ["required", "from-folder"] as const;
 const undeclaredFoldersChoices = ["finding", "family-free"] as const;
 const noteNamesChoices = ["title", "dated-title", "any"] as const;
@@ -25,6 +27,10 @@ function checkChoice<const T extends string>(
 ): Check<T> {
   for (const choice of allowed) {
     if (value === choice) return { ok: true, value: choice };
+  }
+  if (typeof value === "string") {
+    const refusal = textRefusal(value, key);
+    if (refusal !== null) return { ok: false, detail: refusal };
   }
   const labels = allowed.map((choice) => `"${choice}"`).join(", ");
   return { ok: false, detail: `Key "${key}" must be one of ${labels}.` };
