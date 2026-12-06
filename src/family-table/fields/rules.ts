@@ -1,4 +1,5 @@
 import { baseFields } from "../../shared/rules.ts";
+import { textRefusal } from "../../shared/text/rules.ts";
 import type { Check } from "../settings/rules.ts";
 
 export type FamilyFieldValueType = "text" | "list" | "date";
@@ -50,6 +51,15 @@ export function fail<T>(detail: string): Check<T> {
   return { ok: false, detail };
 }
 
+export function nonBlankString(value: unknown, key: string): Check<string> {
+  if (typeof value !== "string" || value.trim() === "") {
+    return fail(`Key "${key}" must be a non-empty string.`);
+  }
+  const refusal = textRefusal(value, key);
+  if (refusal !== null) return fail(refusal);
+  return ok(value);
+}
+
 export function toRecord(value: unknown): Record<string, unknown> | null {
   const isMap =
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -63,6 +73,10 @@ function checkValueType(
   if (value === undefined) return ok(undefined);
   if (value === "text" || value === "list" || value === "date") {
     return ok(value);
+  }
+  if (typeof value === "string") {
+    const refusal = textRefusal(value, key);
+    if (refusal !== null) return fail(refusal);
   }
   return fail(`Key "${key}" must be "text", "list", or "date".`);
 }
@@ -87,11 +101,9 @@ function checkOptionalValues(
   }
   const items: string[] = [];
   for (let index = 0; index < value.length; index += 1) {
-    const item: unknown = value[index];
-    if (typeof item !== "string" || item.trim() === "") {
-      return fail(`Key "${key}[${String(index)}]" must be a non-empty string.`);
-    }
-    items.push(item);
+    const item = nonBlankString(value[index], `${key}[${String(index)}]`);
+    if (!item.ok) return item;
+    items.push(item.value);
   }
   return ok(items);
 }
@@ -104,6 +116,8 @@ function checkOptionalPattern(
   if (typeof value !== "string" || value.trim() === "") {
     return fail(`Key "${key}" must be a non-empty regex pattern.`);
   }
+  const refusal = textRefusal(value, key);
+  if (refusal !== null) return fail(refusal);
   try {
     new RegExp(value);
   } catch {
@@ -128,10 +142,7 @@ function checkOptionalWriter(
   key: string,
 ): Check<string | undefined> {
   if (value === undefined) return ok(undefined);
-  if (typeof value !== "string" || value.trim() === "") {
-    return fail(`Key "${key}" must be a non-empty string.`);
-  }
-  return ok(value);
+  return nonBlankString(value, key);
 }
 
 function checkFieldValue(
@@ -143,17 +154,22 @@ function checkFieldValue(
     if (required === false) return ok(undefined);
     return fail(`Key "${key}" must be a single-line YAML string.`);
   }
-  if (
-    typeof value !== "string" ||
-    value.includes("\n") ||
-    value.includes("\r")
-  ) {
+  if (typeof value !== "string") {
+    return fail(`Key "${key}" must be a single-line YAML string.`);
+  }
+  const refusal = textRefusal(value, key);
+  if (refusal !== null) return fail(refusal);
+  if (value.includes("\n") || value.includes("\r")) {
     return fail(`Key "${key}" must be a single-line YAML string.`);
   }
   return ok(value);
 }
 
 function checkFieldName(value: unknown, prefix: string): Check<string> {
+  if (typeof value === "string") {
+    const refusal = textRefusal(value, `${prefix}.name`);
+    if (refusal !== null) return fail(refusal);
+  }
   if (typeof value !== "string" || !familyFieldNamePattern.test(value)) {
     return fail(
       `Key "${prefix}.name" (${String(value)}) must match ^[a-z][a-z0-9_]*$.`,
@@ -242,6 +258,8 @@ function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
   if (record === null) return fail(`Key "${prefix}" must be an object.`);
   for (const key of Object.keys(record)) {
     if (!familyFieldKeys.has(key)) {
+      const refusal = textRefusal(key, prefix);
+      if (refusal !== null) return fail(refusal);
       return fail(`Unknown key "${prefix}.${key}".`);
     }
   }

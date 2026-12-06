@@ -1,3 +1,4 @@
+import { textRefusal } from "../../shared/text/rules.ts";
 import type { Check } from "../settings/rules.ts";
 import { checkUniqueNonEmptyVariantList } from "../variants/rules.ts";
 import type { VariantCheckHelpers } from "../variants/rules.ts";
@@ -40,6 +41,15 @@ export function checkFamilyExample(
   const name = helpers.nonBlankString(record["name"], `${prefix}.name`);
   if (!name.ok) return name;
   const rawFingerprint = record["fingerprint"];
+  if (typeof rawFingerprint === "string") {
+    const fingerprintRefusal = textRefusal(
+      rawFingerprint,
+      `${prefix}.fingerprint`,
+    );
+    if (fingerprintRefusal !== null) {
+      return { ok: false, detail: fingerprintRefusal };
+    }
+  }
   if (
     typeof rawFingerprint !== "string" ||
     !fingerprintPattern.test(rawFingerprint)
