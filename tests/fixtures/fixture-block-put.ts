@@ -182,16 +182,24 @@ function isUnconfirmedCommit(
   );
 }
 
-function clockPreconditionMessage(
+type ResolvedWrittenAt =
+  | { readonly ok: true; readonly writtenAt: string }
+  | { readonly ok: false; readonly message: string };
+
+function resolveCommitWrittenAt(
   coreOptions: WikiCoreOptions,
   writtenAt: string | undefined,
-): string | null {
-  if (writtenAt !== undefined) return null;
+): ResolvedWrittenAt {
+  if (writtenAt !== undefined) {
+    return { ok: true, writtenAt };
+  }
   const clockOutcome = readClock(
     coreOptions.ingestion?.clock,
     "ingestion.clock",
   );
-  return clockOutcome.ok ? null : `unavailable: ${clockOutcome.message}`;
+  return clockOutcome.ok
+    ? { ok: true, writtenAt: clockOutcome.now.toISOString() }
+    : { ok: false, message: `unavailable: ${clockOutcome.message}` };
 }
 
 export function fixtureBlockPutFor<const Cli extends string>(
@@ -343,13 +351,13 @@ export function fixtureBlockPutFor<const Cli extends string>(
       const privacy = parsePrivacyLevel(parsed["--privacy"]);
       const omitKeys = new Set<string>(parsed["--omit"] ?? []);
 
-      const clockRefusal = clockPreconditionMessage(
+      const resolvedWrittenAt = resolveCommitWrittenAt(
         coreOptions,
         writeTimes.times.writtenAt,
       );
-      if (clockRefusal !== null) {
+      if (!resolvedWrittenAt.ok) {
         return context.result(preconditionUnmet(identity), {
-          message: clockRefusal,
+          message: resolvedWrittenAt.message,
           data: null,
           effects: nothingChanged,
         });
@@ -404,9 +412,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
             async () => {
               stateHolder.outcome = await prepared.publication.commit({
                 operationId: published.operationId,
-                ...(writeTimes.times.writtenAt === undefined
-                  ? {}
-                  : { writtenAt: writeTimes.times.writtenAt }),
+                writtenAt: resolvedWrittenAt.writtenAt,
               });
             },
             () => Promise.resolve(isLandedOutcome(stateHolder.outcome)),
@@ -427,6 +433,14 @@ export function fixtureBlockPutFor<const Cli extends string>(
           },
         );
       }
+      const commitOutcome = stateHolder.outcome;
+      if (commitOutcome?.kind === "refused") {
+        return context.result(preconditionUnmet(identity), {
+          message: `${commitOutcome.fault.kind}: ${commitOutcome.fault.repair}`,
+          data: null,
+          effects: nothingChanged,
+        });
+      }
       if (txOutcome.proof.transactionState === "unchanged") {
         return context.result(
           {
@@ -439,14 +453,6 @@ export function fixtureBlockPutFor<const Cli extends string>(
             effects: nothingChanged,
           },
         );
-      }
-      const commitOutcome = stateHolder.outcome;
-      if (commitOutcome?.kind === "refused") {
-        return context.result(preconditionUnmet(identity), {
-          message: `${commitOutcome.fault.kind}: ${commitOutcome.fault.repair}`,
-          data: null,
-          effects: nothingChanged,
-        });
       }
       if (
         isUnconfirmedCommit(txOutcome.proof.transactionState, commitOutcome)
