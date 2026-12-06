@@ -80,7 +80,7 @@ export function noteFileStations<const Cli extends string>(
       causeCode: "DOMAIN_NOTE_FILE_UNCONFIRMED",
       trigger: "The note filing started and its read-back did not confirm.",
       repairAction:
-        "Run state report to see the note path and operation id, then check the target and unfiled paths on disk by hand. That note stays blocked until a qualified close exists or the same note file supersedes it.",
+        "Run state report to see the note path and operation id, then check the target and unfiled paths on disk by hand. If the unfiled note is still present, run the same note file command again to finish and supersede it; if the unfiled note is already gone and the target is filed, that note stays blocked until a qualified close exists.",
       guidance: wikiStateStep(
         cli,
         "The note filing started and is not confirmed.",

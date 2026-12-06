@@ -355,7 +355,7 @@ export function noteFileFor<const Cli extends string>(
               causeCode: "DOMAIN_NOTE_FILE_UNCONFIRMED",
             },
             {
-              message: `Note file started for ${plan.path} and did not confirm. Repair: run state report to see the note path and operation id, then check ${plan.path} and ${plan.sourcePath} on disk by hand. That note stays blocked until a qualified close exists or the same note file supersedes it.`,
+              message: `Note file started for ${plan.path} and did not confirm. Repair: run state report to see the note path and operation id, then check ${plan.path} and ${plan.sourcePath} on disk by hand. If ${plan.sourcePath} is still present, run the same note file command again to finish and supersede it; if ${plan.sourcePath} is already gone and ${plan.path} is filed, that note stays blocked until a qualified close exists.`,
               data: null,
               transaction: proof,
             },
