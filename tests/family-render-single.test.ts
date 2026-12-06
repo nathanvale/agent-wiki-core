@@ -4,11 +4,21 @@ import { join } from "node:path";
 import {
   baselineDataFromMainF470c77,
   baselinePlainFromMainF470c77,
+  expectDomainRefusal,
   expectedFieldVariantTemplateFor,
+  expectedPersonTemplateFor,
+  expectedProjectTemplateFor,
   longFamilyTable,
   multiFamilyTable,
+  parseFrontmatterBlock,
   personOmitsTitleTable,
+  placeholderFamilyTable,
+  readRenderedTemplate,
   singleHeadingHintTable,
+  specialFieldTitles,
+  specialHeaderTitles,
+  specialHintTitles,
+  templateLinesForPlainCoverage,
   variantFamilyTable,
 } from "./support/family-render-fixtures.ts";
 import {
@@ -30,10 +40,6 @@ const baselineLongPlainFromMainF470c77 = readFileSync(
   "utf8",
 );
 
-function templateLinesForPlainCoverage(value: unknown): readonly string[] {
-  return typeof value === "string" ? value.split("\n") : [];
-}
-
 function renderSingle(
   wiki: string,
   extra: readonly string[],
@@ -46,14 +52,36 @@ function renderSingle(
   );
 }
 
-function parseFrontmatterBlock(template: string): Record<string, unknown> {
-  const lines = template.split("\n");
-  expect(lines[0]).toBe("---");
-  const closing = lines.indexOf("---", 1);
-  expect(closing).toBeGreaterThan(1);
-  const block = lines.slice(1, closing).join("\n");
-  const parsed: unknown = Bun.YAML.parse(block);
-  return readObject(parsed, "parsed frontmatter", (record) => record);
+function expectTableRefusal(wiki: string, detailFragment: string) {
+  const singleRun = renderSingle(wiki, ["--family", "project"]);
+  const allRun = renderSingle(wiki, []);
+  expectDomainRefusal(singleRun, [
+    "family-table.json",
+    detailFragment,
+    "Repair:",
+    "create or correct",
+    "run the command again",
+  ]);
+  expect(allRun.exitCode).toBe(3);
+  expect(allRun.envelope.message).toBe(singleRun.envelope.message);
+}
+
+function expectSingleRenderMatches(
+  args: readonly string[],
+  expectedData: Readonly<Record<string, unknown>>,
+) {
+  const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
+  expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
+  expect(jsonRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+  expect(jsonRun.envelope.result.data).toEqual(expectedData);
+
+  const plainRun = spawnCliPlain(consumerCliPath, args, {
+    extraEnv: familyClockEnv,
+  });
+  expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+  expectPlainCovers(jsonRun.envelope.result.data, plainRun.stdout, {
+    format: { template: templateLinesForPlainCoverage },
+  });
 }
 
 describe("family render without new options (byte-equal to main f470c77)", () => {
@@ -117,146 +145,67 @@ describe("family render without new options (byte-equal to main f470c77)", () =>
 describe("family render with --family, --variant and --title", () => {
   test("renders one family template with filled UTC date and unfilled title in JSON and plain output", () => {
     const wiki = familyWikiFixture({ table: multiFamilyTable });
-    const args = ["family", "render", "--wiki", wiki, "--family", "project"];
-    const expectedTemplate = `---
-family: project
-title: "{{title}}"
-summary: ""
-created: "${fixedTestDay}"
-tags: [example-wiki]
-status: seed
-updated: "${fixedTestDay}"
----
-
-# {{title}}
-
-## Purpose
-
-<!-- Why this project matters. -->
-
-## Notes
-`;
-
-    const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
-    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
-    expect(jsonRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(jsonRun.envelope.result.data).toEqual({
-      family: "project",
-      path: "templates/project.md",
-      template: expectedTemplate,
-    });
-
-    const plainRun = spawnCliPlain(consumerCliPath, args, {
-      extraEnv: familyClockEnv,
-    });
-    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
-    expectPlainCovers(jsonRun.envelope.result.data, plainRun.stdout, {
-      format: { template: templateLinesForPlainCoverage },
-    });
+    expectSingleRenderMatches(
+      ["family", "render", "--wiki", wiki, "--family", "project"],
+      {
+        family: "project",
+        path: "templates/project.md",
+        template: expectedProjectTemplateFor("{{title}}", fixedTestDay),
+      },
+    );
   });
 
   test("renders one family template with a filled title in JSON and plain output", () => {
     const wiki = familyWikiFixture({ table: multiFamilyTable });
-    const args = [
-      "family",
-      "render",
-      "--wiki",
-      wiki,
-      "--family",
-      "project",
-      "--title",
-      "Garden Shed",
-    ];
-    const expectedTemplate = `---
-family: project
-title: "Garden Shed"
-summary: ""
-created: "${fixedTestDay}"
-tags: [example-wiki]
-status: seed
-updated: "${fixedTestDay}"
----
-
-# Garden Shed
-
-## Purpose
-
-<!-- Why this project matters. -->
-
-## Notes
-`;
-
-    const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
-    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
-    expect(jsonRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(jsonRun.envelope.result.data).toEqual({
-      family: "project",
-      path: "templates/project.md",
-      template: expectedTemplate,
-    });
-
-    const plainRun = spawnCliPlain(consumerCliPath, args, {
-      extraEnv: familyClockEnv,
-    });
-    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
-    expectPlainCovers(jsonRun.envelope.result.data, plainRun.stdout, {
-      format: { template: templateLinesForPlainCoverage },
-    });
+    expectSingleRenderMatches(
+      [
+        "family",
+        "render",
+        "--wiki",
+        wiki,
+        "--family",
+        "project",
+        "--title",
+        "Garden Shed",
+      ],
+      {
+        family: "project",
+        path: "templates/project.md",
+        template: expectedProjectTemplateFor("Garden Shed", fixedTestDay),
+      },
+    );
   });
 
   test("renders one variant template with a filled title in JSON and plain output", () => {
     const wiki = familyWikiFixture({ table: variantFamilyTable });
-    const args = [
-      "family",
-      "render",
-      "--wiki",
-      wiki,
-      "--family",
-      "study",
-      "--variant",
-      "field",
-      "--title",
-      "River Survey",
-    ];
-    const expectedTemplate = expectedFieldVariantTemplateFor(
-      "River Survey",
-      fixedTestDay,
+    expectSingleRenderMatches(
+      [
+        "family",
+        "render",
+        "--wiki",
+        wiki,
+        "--family",
+        "study",
+        "--variant",
+        "field",
+        "--title",
+        "River Survey",
+      ],
+      {
+        family: "study",
+        variant: "field",
+        path: "templates/study-field.md",
+        template: expectedFieldVariantTemplateFor("River Survey", fixedTestDay),
+      },
     );
-
-    const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
-    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
-    expect(jsonRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-    expect(jsonRun.envelope.result.data).toEqual({
-      family: "study",
-      variant: "field",
-      path: "templates/study-field.md",
-      template: expectedTemplate,
-    });
-
-    const plainRun = spawnCliPlain(consumerCliPath, args, {
-      extraEnv: familyClockEnv,
-    });
-    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
-    expectPlainCovers(jsonRun.envelope.result.data, plainRun.stdout, {
-      format: { template: templateLinesForPlainCoverage },
-    });
   });
 
   test(
     "preserves valid YAML frontmatter and exact title round-trip across special-character titles",
     () => {
       const wiki = familyWikiFixture({ table: multiFamilyTable });
-      const titles = [
-        'Say "hi" \\ C:\\notes\\a',
-        "Trailing backslash \\",
-        "\"Double\" and 'single' quotes",
-        "Colon: [bracket] {brace} # hash",
-        "true",
-        "null",
-        "Report for {{date}} and {{title}}",
-      ] as const;
 
-      for (const title of titles) {
+      for (const title of specialHeaderTitles) {
         const run = renderSingle(wiki, [
           "--family",
           "project",
@@ -264,12 +213,7 @@ updated: "${fixedTestDay}"
           title,
         ]);
         expect(run.exitCode, `title=${title}: ${run.envelope.message}`).toBe(0);
-        const data = readObject(
-          run.envelope.result.data,
-          "render data",
-          (record) => record,
-        );
-        const template = readString(data["template"], "template");
+        const template = readRenderedTemplate(run.envelope.result.data);
         const header = parseFrontmatterBlock(template);
         expect(header["title"]).toBe(title);
         expect(header["created"]).toBe(fixedTestDay);
@@ -288,16 +232,7 @@ updated: "${fixedTestDay}"
     expect(okRun.envelope.result.data).toEqual({
       family: "person",
       path: "templates/person.md",
-      template: `---
-family: person
-summary: ""
-created: "${fixedTestDay}"
-tags: [example-wiki]
-record_id: ""
----
-
-## Overview
-`,
+      template: expectedPersonTemplateFor(fixedTestDay),
     });
 
     const refusedRun = renderSingle(wiki, [
@@ -306,13 +241,7 @@ record_id: ""
       "--title",
       "Ada Mercer",
     ]);
-    expect(refusedRun.exitCode).toBe(3);
-    expect(refusedRun.envelope.result.causeCode).toBe(
-      "DOMAIN_PRECONDITION_UNMET",
-    );
-    expect(refusedRun.envelope.message).toContain("person");
-    expect(refusedRun.envelope.message).toContain("--title");
-    expect(refusedRun.envelope.message).toContain("Repair:");
+    expectDomainRefusal(refusedRun, ["person", "--title", "Repair:"]);
   });
 
   test("renders a long multi-heading template in full in single-template plain output", () => {
@@ -342,12 +271,9 @@ record_id: ""
 
     const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
     expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
-    const data = readObject(
-      jsonRun.envelope.result.data,
-      "render data",
-      (record) => record,
+    expect(readRenderedTemplate(jsonRun.envelope.result.data)).toContain(
+      tailMarker,
     );
-    expect(readString(data["template"], "template")).toContain(tailMarker);
 
     const plainRun = spawnCliPlain(consumerCliPath, args, {
       extraEnv: familyClockEnv,
@@ -368,65 +294,149 @@ record_id: ""
     expect(summaryLine).toContain("--variant");
     expect(summaryLine).toContain("--title");
   });
+
+  test(
+    "fills {{title}} and {{date}} in family field values with valid YAML across special-character titles",
+    () => {
+      const wiki = familyWikiFixture({ table: placeholderFamilyTable });
+
+      for (const title of specialFieldTitles) {
+        const run = renderSingle(wiki, [
+          "--family",
+          "study",
+          "--variant",
+          "field",
+          "--title",
+          title,
+        ]);
+        expect(run.exitCode, `title=${title}: ${run.envelope.message}`).toBe(0);
+        const header = parseFrontmatterBlock(
+          readRenderedTemplate(run.envelope.result.data),
+        );
+        expect(header["display_title"]).toBe(title);
+        expect(header["caption"]).toBe(`${title} (${fixedTestDay})`);
+        expect(header["plain_title"]).toBe(title);
+        expect(header["single_quoted"]).toBe(title);
+      }
+
+      const untitled = renderSingle(wiki, [
+        "--family",
+        "study",
+        "--variant",
+        "field",
+      ]);
+      expect(untitled.exitCode, untitled.envelope.message).toBe(0);
+      const untitledHeader = parseFrontmatterBlock(
+        readRenderedTemplate(
+          untitled.envelope.result.data,
+          "untitled render data",
+        ),
+      );
+      expect(untitledHeader["display_title"]).toBe("{{title}}");
+      expect(untitledHeader["caption"]).toBe(`{{title}} (${fixedTestDay})`);
+    },
+    testTimeoutForCommands(6),
+  );
+
+  test(
+    "fills {{title}} and {{date}} in family and variant heading hints while keeping HTML comments valid",
+    () => {
+      const wiki = familyWikiFixture({ table: placeholderFamilyTable });
+
+      for (const title of specialHintTitles) {
+        const run = renderSingle(wiki, [
+          "--family",
+          "study",
+          "--variant",
+          "field",
+          "--title",
+          title,
+        ]);
+        expect(run.exitCode, `title=${title}: ${run.envelope.message}`).toBe(0);
+        const commentLines = readRenderedTemplate(run.envelope.result.data)
+          .split("\n")
+          .filter((line) => line.startsWith("<!-- "));
+        expect(commentLines).toHaveLength(3);
+        for (const line of commentLines) {
+          expect(line.endsWith(" -->")).toBe(true);
+          const inner = line.slice(5, -4);
+          expect(inner).not.toContain("-->");
+          expect(inner).not.toContain("--!>");
+          expect(inner).not.toContain("<!--");
+          expect(inner).toContain(fixedTestDay);
+          if (title.includes("{{date}}")) {
+            expect(inner).toContain("{{date}}");
+          }
+        }
+        if (title === "River Survey") {
+          expect(commentLines).toEqual([
+            `<!-- Overview of River Survey on ${fixedTestDay}. -->`,
+            `<!-- Site log for River Survey recorded ${fixedTestDay}. -->`,
+            `<!-- Follow-up for River Survey (${fixedTestDay}). -->`,
+          ]);
+        }
+      }
+
+      const untitled = renderSingle(wiki, [
+        "--family",
+        "study",
+        "--variant",
+        "field",
+      ]);
+      expect(untitled.exitCode, untitled.envelope.message).toBe(0);
+      const untitledTemplate = readRenderedTemplate(
+        untitled,
+        "untitled render data",
+      );
+      expect(untitledTemplate).toContain(
+        `<!-- Overview of {{title}} on ${fixedTestDay}. -->`,
+      );
+      expect(untitledTemplate).toContain(
+        `<!-- Site log for {{title}} recorded ${fixedTestDay}. -->`,
+      );
+      expect(untitledTemplate).toContain(
+        `<!-- Follow-up for {{title}} (${fixedTestDay}). -->`,
+      );
+    },
+    testTimeoutForCommands(6),
+  );
 });
 
 describe("family render refusals (one broken condition per case)", () => {
   test("refuses an unknown family and names the valid families with a repair", () => {
     const wiki = familyWikiFixture({ table: multiFamilyTable });
-    const run = renderSingle(wiki, ["--family", "missing"]);
-
-    expect(run.exitCode).toBe(3);
-    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(run.envelope.message).toContain("missing");
-    expect(run.envelope.message).toContain("project");
-    expect(run.envelope.message).toContain("topic");
-    expect(run.envelope.message).toContain("Repair:");
+    expectDomainRefusal(renderSingle(wiki, ["--family", "missing"]), [
+      "missing",
+      "project",
+      "topic",
+      "Repair:",
+    ]);
   });
 
   test("refuses --variant on a family without variants with a repair", () => {
     const wiki = familyWikiFixture({ table: multiFamilyTable });
-    const run = renderSingle(wiki, [
-      "--family",
-      "project",
-      "--variant",
-      "extra",
-    ]);
-
-    expect(run.exitCode).toBe(3);
-    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(run.envelope.message).toContain("project");
-    expect(run.envelope.message).toContain("extra");
-    expect(run.envelope.message).toContain("Repair:");
+    expectDomainRefusal(
+      renderSingle(wiki, ["--family", "project", "--variant", "extra"]),
+      ["project", "extra", "Repair:"],
+    );
   });
 
   test("refuses a missing --variant on a family that requires one with a repair", () => {
     const wiki = familyWikiFixture({ table: variantFamilyTable });
-    const run = renderSingle(wiki, ["--family", "study"]);
-
-    expect(run.exitCode).toBe(3);
-    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(run.envelope.message).toContain("study");
-    expect(run.envelope.message).toContain("field");
-    expect(run.envelope.message).toContain("desk");
-    expect(run.envelope.message).toContain("Repair:");
+    expectDomainRefusal(renderSingle(wiki, ["--family", "study"]), [
+      "study",
+      "field",
+      "desk",
+      "Repair:",
+    ]);
   });
 
   test("refuses an unknown --variant on a family with variants with a repair", () => {
     const wiki = familyWikiFixture({ table: variantFamilyTable });
-    const run = renderSingle(wiki, [
-      "--family",
-      "study",
-      "--variant",
-      "archive",
-    ]);
-
-    expect(run.exitCode).toBe(3);
-    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(run.envelope.message).toContain("archive");
-    expect(run.envelope.message).toContain("study");
-    expect(run.envelope.message).toContain("field");
-    expect(run.envelope.message).toContain("desk");
-    expect(run.envelope.message).toContain("Repair:");
+    expectDomainRefusal(
+      renderSingle(wiki, ["--family", "study", "--variant", "archive"]),
+      ["archive", "study", "field", "desk", "Repair:"],
+    );
   });
 
   test("refuses --variant or --title without --family as invalid invocation", () => {
@@ -447,30 +457,19 @@ describe("family render refusals (one broken condition per case)", () => {
 
   test("refuses a blank or multiline --title with a repair", () => {
     const wiki = familyWikiFixture({ table: multiFamilyTable });
-
-    const blankRun = renderSingle(wiki, [
-      "--family",
-      "project",
-      "--title",
-      "   ",
-    ]);
-    expect(blankRun.exitCode).toBe(3);
-    expect(blankRun.envelope.result.causeCode).toBe(
-      "DOMAIN_PRECONDITION_UNMET",
+    expectDomainRefusal(
+      renderSingle(wiki, ["--family", "project", "--title", "   "]),
+      ["Repair:"],
     );
-    expect(blankRun.envelope.message).toContain("Repair:");
-
-    const multilineRun = renderSingle(wiki, [
-      "--family",
-      "project",
-      "--title",
-      "First line\nSecond line",
-    ]);
-    expect(multilineRun.exitCode).toBe(3);
-    expect(multilineRun.envelope.result.causeCode).toBe(
-      "DOMAIN_PRECONDITION_UNMET",
+    expectDomainRefusal(
+      renderSingle(wiki, [
+        "--family",
+        "project",
+        "--title",
+        "First line\nSecond line",
+      ]),
+      ["Repair:"],
     );
-    expect(multilineRun.envelope.message).toContain("Repair:");
   });
 
   test("refuses an invalid family.clock instant with a repair naming family.clock", () => {
@@ -478,10 +477,17 @@ describe("family render refusals (one broken condition per case)", () => {
     const run = renderSingle(wiki, ["--family", "project"], {
       FIXTURE_WIKI_FAMILY_CLOCK: "not-a-date",
     });
+    expectDomainRefusal(run, ["family.clock", "Repair:"]);
+  });
 
-    expect(run.exitCode).toBe(3);
-    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(run.envelope.message).toContain("family.clock");
-    expect(run.envelope.message).toContain("Repair:");
+  test("refuses missing family-table.json with a repair naming the file and matching the all-templates path", () => {
+    expectTableRefusal(familyWikiFixture({}), "File does not exist.");
+  });
+
+  test("refuses invalid family-table.json with a repair naming the file and matching the all-templates path", () => {
+    expectTableRefusal(
+      familyWikiFixture({ rawTable: "{invalid" }),
+      "Invalid JSON",
+    );
   });
 });

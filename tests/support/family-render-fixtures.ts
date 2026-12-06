@@ -1,3 +1,48 @@
+import { expect } from "bun:test";
+import { readObject, readString } from "./json.ts";
+
+export function templateLinesForPlainCoverage(
+  value: unknown,
+): readonly string[] {
+  return typeof value === "string" ? value.split("\n") : [];
+}
+
+export function parseFrontmatterBlock(
+  template: string,
+): Record<string, unknown> {
+  const lines = template.split("\n");
+  expect(lines[0]).toBe("---");
+  const closing = lines.indexOf("---", 1);
+  expect(closing).toBeGreaterThan(1);
+  const parsed: unknown = Bun.YAML.parse(lines.slice(1, closing).join("\n"));
+  return readObject(parsed, "parsed frontmatter", (record) => record);
+}
+
+export function readRenderedTemplate(
+  data: unknown,
+  label = "render data",
+): string {
+  const record = readObject(data, label, (entry) => entry);
+  return readString(record["template"], "template");
+}
+
+export function expectDomainRefusal(
+  run: {
+    readonly exitCode: number;
+    readonly envelope: {
+      readonly message: string;
+      readonly result: { readonly causeCode: string };
+    };
+  },
+  fragments: readonly string[],
+) {
+  expect(run.exitCode).toBe(3);
+  expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+  for (const fragment of fragments) {
+    expect(run.envelope.message).toContain(fragment);
+  }
+}
+
 export const multiFamilyTable = {
   baseTag: "example-wiki",
   discoveryTags: ["travel", "home"],
@@ -42,17 +87,18 @@ export const multiFamilyTable = {
   ],
 };
 
-export const expectedProjectTemplate = `---
+export function expectedProjectTemplateFor(title: string, date: string) {
+  return `---
 family: project
-title: "{{title}}"
+title: "${title}"
 summary: ""
-created: "{{date}}"
+created: "${date}"
 tags: [example-wiki]
 status: seed
-updated: "{{date}}"
+updated: "${date}"
 ---
 
-# {{title}}
+# ${title}
 
 ## Purpose
 
@@ -60,6 +106,12 @@ updated: "{{date}}"
 
 ## Notes
 `;
+}
+
+export const expectedProjectTemplate = expectedProjectTemplateFor(
+  "{{title}}",
+  "{{date}}",
+);
 
 export const expectedTopicTemplate = `---
 family: topic
@@ -263,6 +315,19 @@ export const personOmitsTitleTable = {
   ],
 };
 
+export function expectedPersonTemplateFor(date: string) {
+  return `---
+family: person
+summary: ""
+created: "${date}"
+tags: [example-wiki]
+record_id: ""
+---
+
+## Overview
+`;
+}
+
 export function singleHeadingHintTable(hint: string) {
   return {
     baseTag: "example-wiki",
@@ -275,3 +340,69 @@ export function singleHeadingHintTable(hint: string) {
     ],
   };
 }
+
+export const placeholderFamilyTable = {
+  baseTag: "example-wiki",
+  families: [
+    {
+      family: "study",
+      folder: "wiki/studies/",
+      familyFields: [
+        { name: "display_title", value: '"{{title}}"' },
+        { name: "caption", value: '"{{title}} ({{date}})"' },
+        { name: "plain_title", value: "{{title}}" },
+        { name: "single_quoted", value: "'{{title}}'" },
+      ],
+      headings: [
+        {
+          name: "Overview",
+          hint: "Overview of {{title}} on {{date}}.",
+          optional: false,
+        },
+        {
+          name: "Follow-up",
+          hint: "Follow-up for {{title}} ({{date}}).",
+          optional: true,
+          afterVariants: true,
+        },
+      ],
+      variants: [
+        {
+          name: "field",
+          headings: [
+            {
+              name: "Site",
+              hint: "Site log for {{title}} recorded {{date}}.",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+export const specialHeaderTitles = [
+  'Say "hi" \\ C:\\notes\\a',
+  "Trailing backslash \\",
+  "\"Double\" and 'single' quotes",
+  "Colon: [bracket] {brace} # hash",
+  "true",
+  "null",
+  "Report for {{date}} and {{title}}",
+] as const;
+
+export const specialFieldTitles = [
+  "Garden Shed",
+  'Say "hi" \\ C:\\notes\\a',
+  'Bob\'s "Note" \\ path',
+  "Colon: [bracket] {brace} # hash",
+  "Report for {{date}} and {{title}}",
+] as const;
+
+export const specialHintTitles = [
+  "River Survey",
+  "Close --> early",
+  "Bang --!> and <!-- open",
+  "Nested <!----> arrows --->",
+  "Report for {{date}} --> {{title}}",
+] as const;
