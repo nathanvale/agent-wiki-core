@@ -109,6 +109,9 @@ function unconfirmedRepairOf(
   if (holder.publishOutcome?.kind === "unconfirmed") {
     return `${holder.publishOutcome.repair} ${rerunInstruction}`;
   }
+  if (holder.publishOutcome?.kind === "refused") {
+    return `${holder.publishOutcome.fault.repair} ${rerunInstruction}`;
+  }
   return rerunInstruction;
 }
 
@@ -276,7 +279,8 @@ async function runApplyTransaction(
           if (
             willPublish &&
             (holder.publishOutcome === null ||
-              holder.publishOutcome.kind === "unconfirmed")
+              holder.publishOutcome.kind === "unconfirmed" ||
+              holder.publishOutcome.kind === "refused")
           ) {
             return false;
           }
@@ -425,7 +429,8 @@ export function chapterApplyFor<const Cli extends string>(
         txOutcome.proof.transactionState !== "completed" ||
         ((prepared.kind === "ready" || prepared.kind === "ready-repair") &&
           (holder.publishOutcome === null ||
-            holder.publishOutcome.kind === "unconfirmed"))
+            holder.publishOutcome.kind === "unconfirmed" ||
+            holder.publishOutcome.kind === "refused"))
       ) {
         return context.result(
           {

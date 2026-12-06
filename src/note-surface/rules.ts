@@ -213,6 +213,7 @@ export type PublishRun = {
 export type PublishOutcome =
   | { readonly kind: "written"; readonly after: NoteRead }
   | { readonly kind: "unchanged"; readonly after: NoteRead }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault }
   | {
       readonly kind: "unconfirmed";
       readonly repair: string;

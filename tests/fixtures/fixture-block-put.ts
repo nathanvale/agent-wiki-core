@@ -215,6 +215,19 @@ function resolveFixtureRoot(coreOptions: WikiCoreOptions, rawWiki: string) {
   return withWikiRoot(rawWiki, (root) => root, profile);
 }
 
+function classifyPublishOutcome(outcome: PublishOutcome | null) {
+  if (outcome?.kind === "written" || outcome?.kind === "unchanged")
+    return { ok: true as const, kind: outcome.kind };
+  if (outcome?.kind === "unconfirmed")
+    return { ok: false as const, message: outcome.repair };
+  if (outcome?.kind === "refused")
+    return {
+      ok: false as const,
+      message: `${outcome.fault.kind}: ${outcome.fault.repair}`,
+    };
+  return { ok: false as const, message: "Section write did not confirm." };
+}
+
 export function fixtureBlockPutFor<const Cli extends string>(
   cli: Cli,
   coreOptions: WikiCoreOptions,
@@ -413,10 +426,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
               });
             },
             () =>
-              Promise.resolve(
-                stateHolder.outcome !== null &&
-                  stateHolder.outcome.kind !== "unconfirmed",
-              ),
+              Promise.resolve(classifyPublishOutcome(stateHolder.outcome).ok),
           );
         },
       );
@@ -448,22 +458,20 @@ export function fixtureBlockPutFor<const Cli extends string>(
           { message, data: null, effects: nothingChanged },
         );
       }
-      const commitOutcome = stateHolder.outcome;
-      if (
-        txOutcome.proof.transactionState !== "completed" ||
-        commitOutcome === null ||
-        commitOutcome.kind === "unconfirmed"
-      ) {
-        const message =
-          commitOutcome?.kind === "unconfirmed"
-            ? commitOutcome.repair
-            : "Section write did not confirm.";
+      const classified = classifyPublishOutcome(stateHolder.outcome);
+      if (txOutcome.proof.transactionState !== "completed" || !classified.ok) {
         return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
           },
-          { message, data: null, transaction: txOutcome.proof },
+          {
+            message: classified.ok
+              ? "Section write did not confirm."
+              : classified.message,
+            data: null,
+            transaction: txOutcome.proof,
+          },
         );
       }
       for (const warning of prepared.publication.warnings) {
@@ -475,9 +483,9 @@ export function fixtureBlockPutFor<const Cli extends string>(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Section block "${key}" ${commitOutcome.kind}.`,
+          message: `Section block "${key}" ${classified.kind}.`,
           data: {
-            outcome: commitOutcome.kind,
+            outcome: classified.kind,
             recordId,
             section,
             key,

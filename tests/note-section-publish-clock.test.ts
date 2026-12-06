@@ -48,7 +48,7 @@ function createSectionWiki(): {
   readonly notePath: string;
 } {
   const wikiRoot = ingestionWiki({
-    extraFiles: { [noteRelativePath]: sectionNote() },
+    notes: { [noteRelativePath]: sectionNote() },
   });
   const stateHome = newStateHome();
   return {

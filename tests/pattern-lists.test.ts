@@ -25,9 +25,7 @@ import {
 
 const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];
 
-const clockPatternList: readonly string[] = [
-  "src/note-section/section-commit.ts",
-];
+const clockPatternList: readonly string[] = [];
 
 const storeSetupPatternList: readonly string[] = [];
 

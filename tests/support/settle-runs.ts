@@ -232,8 +232,14 @@ async function headerOnlyWrite(
     operationId: `header-only-${String(run.headerWrites)}`,
   });
   run.headerWrites += 1;
-  if (published.kind !== "unconfirmed") run.headerWritesLanded += 1;
-  return published.kind === "unconfirmed" ? published.repair : published.kind;
+  if (published.kind !== "unconfirmed" && published.kind !== "refused") {
+    run.headerWritesLanded += 1;
+  }
+  return published.kind === "unconfirmed"
+    ? published.repair
+    : published.kind === "refused"
+      ? `${published.fault.kind}: ${published.fault.repair}`
+      : published.kind;
 }
 
 function ownerChange(run: Run, step: SettleStep, pick: number): void {
