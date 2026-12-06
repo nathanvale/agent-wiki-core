@@ -1,3 +1,42 @@
+const cyclicYamlAliasText = "cyclic YAML alias";
+
+type ValueWalkFrame = {
+  readonly node: object;
+  readonly children: readonly unknown[];
+  index: number;
+};
+
+function childValues(node: object): readonly unknown[] {
+  return Array.isArray(node) ? node : Object.values(node);
+}
+
+export function headerAliasLoopRefusal(value: unknown): string | null {
+  if (value === null || typeof value !== "object") return null;
+  const visiting = new Set<object>([value]);
+  const visited = new Set<object>();
+  const stack: ValueWalkFrame[] = [
+    { node: value, children: childValues(value), index: 0 },
+  ];
+  while (stack.length > 0) {
+    const frame = stack.at(-1);
+    if (frame === undefined) break;
+    if (frame.index >= frame.children.length) {
+      stack.pop();
+      visiting.delete(frame.node);
+      visited.add(frame.node);
+      continue;
+    }
+    const child = frame.children[frame.index];
+    frame.index += 1;
+    if (child === null || typeof child !== "object") continue;
+    if (visiting.has(child)) return cyclicYamlAliasText;
+    if (visited.has(child)) continue;
+    visiting.add(child);
+    stack.push({ node: child, children: childValues(child), index: 0 });
+  }
+  return null;
+}
+
 export function fieldsOf(value: unknown): Record<string, unknown> | null {
   const isMap =
     typeof value === "object" && value !== null && !Array.isArray(value);

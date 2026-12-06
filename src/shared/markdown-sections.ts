@@ -8,6 +8,7 @@ import type { baseFields, Note } from "./rules.ts";
 import {
   dateProperty,
   fieldsOf,
+  headerAliasLoopRefusal,
   nonBlank,
   texts,
   unixLineEndings,
@@ -85,7 +86,17 @@ export function parseHeaderOutcome(text: string): HeaderParseOutcome {
     return { kind: "ok", block, properties: {}, body };
   }
   try {
-    const properties = fieldsOf(Bun.YAML.parse(block));
+    const parsed: unknown = Bun.YAML.parse(block);
+    const loopRefusal = headerAliasLoopRefusal(parsed);
+    if (loopRefusal !== null) {
+      return {
+        kind: "invalid",
+        block,
+        detail: loopRefusal,
+        body,
+      };
+    }
+    const properties = fieldsOf(parsed);
     if (properties === null) {
       return {
         kind: "invalid",

@@ -318,3 +318,91 @@ export async function assertGeneratedHostileSample(
   });
   assertNoPrototypePollution();
 }
+
+const reusedYamlAliasNote = "---\nbase: &b {x: 1}\ncopy: *b\n---\nBody\n";
+
+export function assertReusedYamlAliasAccepted(): void {
+  expect(headerParseRefusal(reusedYamlAliasNote)).toBeNull();
+  const outcome = parseHeaderOutcome(reusedYamlAliasNote);
+  expect(outcome.kind).toBe("ok");
+  if (outcome.kind === "ok") {
+    expect(outcome.properties).toEqual({ base: { x: 1 }, copy: { x: 1 } });
+  }
+}
+
+type CyclicHeaderCase = {
+  readonly label: string;
+  readonly yaml: string;
+};
+
+function generatedCyclicHeaderCases(): readonly CyclicHeaderCase[] {
+  const cases: CyclicHeaderCase[] = [
+    { label: "direct object self-reference", yaml: "a: &a\n  self: *a" },
+    { label: "direct array self-reference", yaml: "a: &a [*a]" },
+    {
+      label: "mutual two-node object cycle",
+      yaml: "a: &a\n  b: &b\n    back: *a",
+    },
+    {
+      label: "nested array-in-object cycle",
+      yaml: "items:\n  - &item\n    children:\n      - *item",
+    },
+    { label: "root self-reference", yaml: "&root\nself: *root" },
+    { label: "__proto__ key self-reference", yaml: "a: &a\n  __proto__: *a" },
+  ];
+  for (const depth of [1, 2, 4]) {
+    const indent = (level: number): string => "  ".repeat(level);
+    const lines = ["root: &loop"];
+    for (let level = 1; level <= depth; level += 1) {
+      lines.push(`${indent(level)}level_${String(level)}:`);
+    }
+    lines.push(`${indent(depth + 1)}back: *loop`);
+    cases.push({
+      label: `nested depth-${String(depth)} cycle`,
+      yaml: lines.join("\n"),
+    });
+  }
+  return cases;
+}
+
+function generatedAcyclicAliasCases(): readonly CyclicHeaderCase[] {
+  const cases: CyclicHeaderCase[] = [
+    { label: "reused mapping alias", yaml: "base: &b {x: 1}\ncopy: *b" },
+    { label: "reused sequence alias", yaml: "base: &b [1, 2]\ncopy: *b" },
+    {
+      label: "alias reused in sequence",
+      yaml: "base: &b {x: 1}\nitems: [*b, *b]",
+    },
+  ];
+  const dagLines = ["n0: &n0 {x: 1}"];
+  for (let layer = 1; layer <= 8; layer += 1) {
+    dagLines.push(
+      `n${String(layer)}: &n${String(layer)} [*n${String(layer - 1)}, *n${String(layer - 1)}]`,
+    );
+  }
+  cases.push({
+    label: "eight-layer acyclic alias DAG",
+    yaml: dagLines.join("\n"),
+  });
+  return cases;
+}
+
+export function assertGeneratedCyclicHeaderClass(): void {
+  for (const cyclicCase of generatedCyclicHeaderCases()) {
+    const noteText = `---\n${cyclicCase.yaml}\n---\nBody\n`;
+    const refusal = headerParseRefusal(noteText);
+    expect(refusal).not.toBeNull();
+    expect(refusal ?? "").toContain("cyclic YAML alias");
+    const outcome = parseHeaderOutcome(noteText);
+    expect(outcome.kind).toBe("invalid");
+    if (outcome.kind === "invalid") {
+      expect(outcome.detail).toContain("cyclic YAML alias");
+    }
+    assertNoPrototypePollution();
+  }
+  for (const acyclicCase of generatedAcyclicAliasCases()) {
+    const noteText = `---\n${acyclicCase.yaml}\n---\nBody\n`;
+    expect(headerParseRefusal(noteText)).toBeNull();
+    expect(parseHeaderOutcome(noteText).kind).toBe("ok");
+  }
+}
