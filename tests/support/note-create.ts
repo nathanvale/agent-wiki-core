@@ -4,9 +4,62 @@ import { join } from "node:path";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { collectFilesRecursively } from "./files.ts";
 import { newStateHome } from "./ingestion-wiki.ts";
+import { readObject, readRecordArray, readString } from "./json.ts";
 import { fixedTestDay, readFamilyCheckFindings } from "./seal-check.ts";
 
 const fixedCreateClock = (): Date => new Date(`${fixedTestDay}T12:00:00Z`);
+
+function nextSeeded(state: { value: number }): number {
+  state.value = (Math.imul(state.value, 1664525) + 1013904223) >>> 0;
+  return state.value;
+}
+
+const titleWords = [
+  "Garden",
+  "Shed",
+  "Cafe",
+  "Café",
+  "2026",
+  "Plan",
+  "River",
+  "Survey",
+  "Note",
+  "Engine",
+  "Bridge",
+  "Atlas",
+] as const;
+
+const titleJoiners = [" ", " - ", ": ", " & ", " / ", "'s "] as const;
+
+export function generatedTitles(count: number): readonly string[] {
+  const state = { value: 248_001 };
+  const titles: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const first = titleWords[nextSeeded(state) % titleWords.length] ?? "Note";
+    const second =
+      titleWords[nextSeeded(state) % titleWords.length] ?? "Record";
+    const joiner = titleJoiners[nextSeeded(state) % titleJoiners.length] ?? " ";
+    titles.push(`${first}${joiner}${second} ${String(index + 1)}`);
+  }
+  return titles;
+}
+
+export function noteCreateArgs(
+  wiki: string,
+  family: string,
+  title: string,
+): readonly string[] {
+  return [
+    "note",
+    "create",
+    "--wiki",
+    wiki,
+    "--family",
+    family,
+    "--title",
+    title,
+  ];
+}
 
 export const createWikiTable = {
   baseTag: "example-wiki",
@@ -83,6 +136,63 @@ export function createNoteCli(stateHome = newStateHome()) {
     ingestion: true,
     familyClock: fixedCreateClock,
   });
+}
+
+export function unconfirmedNoteCli(
+  stateHome: string,
+  options?: { readonly unknownScope?: boolean },
+) {
+  return fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    familyClock: fixedCreateClock,
+    stateHandle: (state) => ({
+      descriptor: state.descriptor,
+      report: state.report,
+      history: state.history,
+      transaction: (context, declaration, work) =>
+        state.transaction(
+          context,
+          options?.unknownScope === true
+            ? {
+                ...declaration,
+                scope: { unknown: true },
+                supersedeUnresolved: false,
+              }
+            : declaration,
+          (transaction, published) =>
+            work(
+              {
+                record: (effect, operation) =>
+                  transaction.record(effect, operation, () =>
+                    Promise.resolve(false),
+                  ),
+              },
+              published,
+            ),
+        ),
+    }),
+  });
+}
+
+export async function readUnfinishedCases(
+  cli: ReturnType<typeof createNoteCli>,
+): Promise<readonly string[]> {
+  const reportRun = await cli.inProcess(["state", "report"]);
+  expect(reportRun.kind).toBe("envelope");
+  if (reportRun.kind !== "envelope") return [];
+  expect(reportRun.exitCode, reportRun.envelope.message).toBe(0);
+  const data = readObject(
+    reportRun.envelope.result.data,
+    "state report data",
+    (record) => record,
+  );
+  return readRecordArray(
+    data["unfinished"],
+    "unfinished cases",
+    (entry, path) =>
+      readString(entry["commandIdentity"], `${path}.commandIdentity`),
+  );
 }
 
 export async function expectCleanWikiChecks(

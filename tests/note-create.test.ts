@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureWiki } from "./fixtures/consumer.ts";
 import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
@@ -10,48 +9,17 @@ import {
   createNoteCli,
   createWikiTable,
   expectCleanWikiChecks,
+  generatedTitles,
+  noteCreateArgs,
+  readUnfinishedCases,
   snapshotWikiFiles,
+  unconfirmedNoteCli,
 } from "./support/note-create.ts";
 import { expectPlainCovers } from "./support/output-checks.ts";
 import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
 import { root, spawnCliPlain, spawnCoreCliPlain } from "./support/wiki.ts";
 
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
-
-function nextSeeded(state: { value: number }): number {
-  state.value = (Math.imul(state.value, 1664525) + 1013904223) >>> 0;
-  return state.value;
-}
-
-const titleWords = [
-  "Garden",
-  "Shed",
-  "Cafe",
-  "Café",
-  "2026",
-  "Plan",
-  "River",
-  "Survey",
-  "Note",
-  "Engine",
-  "Bridge",
-  "Atlas",
-] as const;
-
-const titleJoiners = [" ", " - ", ": ", " & ", " / ", "'s "] as const;
-
-function generatedTitles(count: number): readonly string[] {
-  const state = { value: 248_001 };
-  const titles: string[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const first = titleWords[nextSeeded(state) % titleWords.length] ?? "Note";
-    const second =
-      titleWords[nextSeeded(state) % titleWords.length] ?? "Record";
-    const joiner = titleJoiners[nextSeeded(state) % titleJoiners.length] ?? " ";
-    titles.push(`${first}${joiner}${second} ${String(index + 1)}`);
-  }
-  return titles;
-}
 
 describe("note create happy paths and independent read-back", () => {
   test("creates a standard family note with filled title, created, updated and summary, and passes family check and note check", async () => {
@@ -293,69 +261,139 @@ describe("note create repeat after write and generated title class", () => {
     ]);
   });
 
-  test("repeating after an unconfirmed write leaves one note and refuses rather than writing a copy", async () => {
+  test("unconfirmed create of note A still lets note B succeed", async () => {
     const wiki = familyWikiFixture({ table: createWikiTable });
     const stateHome = newStateHome();
-    const args = [
-      "note",
-      "create",
-      "--wiki",
-      wiki,
-      "--family",
-      "project",
-      "--title",
-      "Crash Recovery",
-    ];
-    const unconfirmedCli = fixtureWiki({
-      environment: { XDG_STATE_HOME: stateHome },
-      ingestion: true,
-      familyClock: () => new Date(`${fixedTestDay}T12:00:00Z`),
-      stateHandle: (state) => ({
-        descriptor: state.descriptor,
-        report: state.report,
-        history: state.history,
-        transaction: (context, declaration, work) =>
-          state.transaction(context, declaration, (transaction, published) =>
-            work(
-              {
-                record: (effect, operation) =>
-                  transaction.record(effect, operation, () =>
-                    Promise.resolve(false),
-                  ),
-              },
-              published,
-            ),
-          ),
-      }),
-    });
-
-    const first = await unconfirmedCli.inProcess(args);
+    const first = await unconfirmedNoteCli(stateHome).inProcess(
+      noteCreateArgs(wiki, "project", "Crash Recovery"),
+    );
     expect(first.kind).toBe("envelope");
     if (first.kind !== "envelope") return;
     expect(first.exitCode).toBe(3);
     expect(first.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_UNCONFIRMED",
     );
-
-    const afterCrash = snapshotWikiFiles(wiki);
-    expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
-      "crash-recovery.md",
+    const cli = createNoteCli(stateHome);
+    expect(await readUnfinishedCases(cli)).toEqual([
+      "fixture-wiki.note.create",
     ]);
 
-    const repeatCli = createNoteCli(stateHome);
-    const second = await repeatCli.inProcess(args);
-    expect(second.kind).toBe("envelope");
-    if (second.kind !== "envelope") return;
-    expect(second.exitCode).toBe(3);
-    expect(second.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(second.envelope.message).toContain(
-      "wiki/projects/crash-recovery.md",
+    const createB = await cli.inProcess(
+      noteCreateArgs(wiki, "project", "Other Project"),
     );
-    expect(second.envelope.message).toContain("Repair:");
-    expect(snapshotWikiFiles(wiki)).toEqual(afterCrash);
+    expect(createB.kind).toBe("envelope");
+    if (createB.kind !== "envelope") return;
+    expect(createB.exitCode, createB.envelope.message).toBe(0);
+    expect(createB.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(readdirSync(join(wiki, "wiki/projects")).toSorted()).toEqual([
+      "crash-recovery.md",
+      "other-project.md",
+    ]);
+  });
+
+  test("rerunning an unconfirmed note clears its unresolved case and leaves one note", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    const stateHome = newStateHome();
+    const argsA = noteCreateArgs(wiki, "project", "Crash Recovery");
+    const first = await unconfirmedNoteCli(stateHome).inProcess(argsA);
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_CREATE_UNCONFIRMED",
+    );
+    const cli = createNoteCli(stateHome);
+    expect(await readUnfinishedCases(cli)).toEqual([
+      "fixture-wiki.note.create",
+    ]);
+    const noteAPath = join(wiki, "wiki/projects/crash-recovery.md");
+    const noteABytes = readFileSync(noteAPath, "utf8");
+
+    const rerunA = await cli.inProcess(argsA);
+    expect(rerunA.kind).toBe("envelope");
+    if (rerunA.kind !== "envelope") return;
+    expect(rerunA.exitCode).toBe(3);
+    expect(rerunA.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(rerunA.envelope.message).toBe(
+      "Note already exists at wiki/projects/crash-recovery.md. Repair: edit the existing note or pass a different --title and run note create again.",
+    );
+    expect(await readUnfinishedCases(cli)).toEqual([]);
+    expect(readFileSync(noteAPath, "utf8")).toBe(noteABytes);
     expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
       "crash-recovery.md",
     ]);
+
+    const personStateHome = newStateHome();
+    const personArgs = noteCreateArgs(wiki, "person", "Ada Lovelace");
+    const unconfirmedPerson =
+      await unconfirmedNoteCli(personStateHome).inProcess(personArgs);
+    expect(unconfirmedPerson.kind).toBe("envelope");
+    if (unconfirmedPerson.kind !== "envelope") return;
+    expect(unconfirmedPerson.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_CREATE_UNCONFIRMED",
+    );
+    const personCli = createNoteCli(personStateHome);
+    const rerunPerson = await personCli.inProcess(personArgs);
+    expect(rerunPerson.kind).toBe("envelope");
+    if (rerunPerson.kind !== "envelope") return;
+    expect(rerunPerson.exitCode).toBe(3);
+    expect(rerunPerson.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+    expect(await readUnfinishedCases(personCli)).toEqual([]);
+    expect(readdirSync(join(wiki, "wiki/people"))).toEqual(["ada-lovelace.md"]);
+  });
+
+  test("rerunning an unconfirmed note whose file on disk was modified refuses without superseding", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    const stateHome = newStateHome();
+    const args = noteCreateArgs(wiki, "project", "Edited Note");
+    const unconfirmed = await unconfirmedNoteCli(stateHome).inProcess(args);
+    expect(unconfirmed.kind).toBe("envelope");
+    if (unconfirmed.kind !== "envelope") return;
+    expect(unconfirmed.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_CREATE_UNCONFIRMED",
+    );
+    const editedPath = join(wiki, "wiki/projects/edited-note.md");
+    writeFileSync(editedPath, "# Hand edited\n");
+    const cli = createNoteCli(stateHome);
+    const rerun = await cli.inProcess(args);
+    expect(rerun.kind).toBe("envelope");
+    if (rerun.kind !== "envelope") return;
+    expect(rerun.exitCode).toBe(3);
+    expect(rerun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(rerun.envelope.message).toBe(
+      "Note already exists at wiki/projects/edited-note.md. Repair: edit the existing note or pass a different --title and run note create again.",
+    );
+    expect(readFileSync(editedPath, "utf8")).toBe("# Hand edited\n");
+    expect(await readUnfinishedCases(cli)).toEqual([
+      "fixture-wiki.note.create",
+    ]);
+  });
+
+  test("unresolved-case refusal names state report and states the note stays blocked until a qualified close exists", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    const stateHome = newStateHome();
+    const first = await unconfirmedNoteCli(stateHome, {
+      unknownScope: true,
+    }).inProcess(noteCreateArgs(wiki, "project", "Unknown Scope Seed"));
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_CREATE_UNCONFIRMED",
+    );
+    const blocked = await createNoteCli(stateHome).inProcess(
+      noteCreateArgs(wiki, "project", "Blocked Note"),
+    );
+    expect(blocked.kind).toBe("envelope");
+    if (blocked.kind !== "envelope") return;
+    expect(blocked.exitCode).toBe(3);
+    expect(blocked.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_CREATE_UNRESOLVED",
+    );
+    expect(blocked.envelope.message).toBe(
+      "Note create refused (unresolved-case) for wiki/projects/blocked-note.md. Repair: run state report to see the note path and operation id, then check wiki/projects/blocked-note.md on disk by hand. That note stays blocked until a qualified close exists.",
+    );
+    expect(blocked.envelope.message).not.toContain("and retry");
   });
 
   test("generated titles each produce one valid note passing family check", async () => {
