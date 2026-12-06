@@ -12,6 +12,7 @@ import { readFamilyTable } from "../shared/family-table.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
+  noEffects,
   noInput,
   preconditionUnmet,
   refused,
@@ -59,13 +60,6 @@ type NoteCreateOptions = {
   }) => Promise<RecordIdCheckResult>;
   readonly fileSeam?: WikiWriteSeam;
 };
-
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
 
 const writeEffect = "note.create";
 
@@ -318,7 +312,7 @@ export function noteCreateFor<const Cli extends string>(
           {
             message: `Note create refused (${txOutcome.kind}). Repair: run state report and retry.`,
             data: null,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -327,7 +321,7 @@ export function noteCreateFor<const Cli extends string>(
           return context.result(preconditionUnmet(identity), {
             message: holder.preconditionMessage,
             data: null,
-            effects: nothingChanged,
+            effects: noEffects,
           });
         }
         return context.result(
@@ -339,7 +333,7 @@ export function noteCreateFor<const Cli extends string>(
             message:
               "Note create stopped before writing the file. Repair: check the state folder and run note create again.",
             data: null,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
