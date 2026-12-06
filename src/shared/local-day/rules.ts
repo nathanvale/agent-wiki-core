@@ -1,4 +1,10 @@
+import { z } from "zod";
 import { isRealIsoDay } from "../rules.ts";
+
+const timeZoneNameBrand: unique symbol = Symbol("TimeZoneName");
+const localDayBrand: unique symbol = Symbol("LocalDay");
+export type TimeZoneName = string & { readonly [timeZoneNameBrand]: true };
+export type LocalDay = string & { readonly [localDayBrand]: true };
 
 const ianaSlashTimeZonePattern =
   /^[A-Za-z_][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+$/;
@@ -54,25 +60,47 @@ function instantFormatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-export function isValidTimeZone(timeZone: string): boolean {
-  if (timeZone !== "UTC") {
+export function isTimeZoneName(value: string): boolean {
+  if (value !== "UTC") {
     if (
-      !ianaSlashTimeZonePattern.test(timeZone) ||
-      offsetTimeZonePattern.test(timeZone)
+      !ianaSlashTimeZonePattern.test(value) ||
+      offsetTimeZonePattern.test(value)
     ) {
       return false;
     }
   }
   try {
-    localDayFormatterFor(timeZone);
+    localDayFormatterFor(value);
     return true;
   } catch {
     return false;
   }
 }
 
+export function isLocalDay(value: string): boolean {
+  return isRealIsoDay(value);
+}
+
+const timeZoneNameSchema = z.custom<TimeZoneName>(
+  (value) => typeof value === "string" && isTimeZoneName(value),
+);
+
+const localDaySchema = z.custom<LocalDay>(
+  (value) => typeof value === "string" && isLocalDay(value),
+);
+
+export function parseTimeZoneName(value: string): TimeZoneName | null {
+  const parsed = timeZoneNameSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseLocalDay(value: string): LocalDay | null {
+  const parsed = localDaySchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 function assertValidTimeZone(timeZone: string): void {
-  if (typeof timeZone !== "string" || !isValidTimeZone(timeZone)) {
+  if (typeof timeZone !== "string" || !isTimeZoneName(timeZone)) {
     throw new Error(
       `Invalid time zone "${String(timeZone)}". Repair: pass "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon").`,
     );
@@ -112,19 +140,28 @@ function formatLocalDayFromFormatter(
   epochMilliseconds: number,
 ): string {
   const parts = partsMapFor(formatter, epochMilliseconds);
-  return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}`;
+  const year = parts.get("year");
+  const paddedYear = year === undefined ? "" : year.padStart(4, "0");
+  return `${paddedYear}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}`;
 }
 
 export function localDayOf(
   instant: Date | number | string,
   timeZone: string,
-): string {
+): LocalDay {
   assertValidTimeZone(timeZone);
   const epochMilliseconds = parseInstantMilliseconds(instant);
-  return formatLocalDayFromFormatter(
+  const day = formatLocalDayFromFormatter(
     localDayFormatterFor(timeZone),
     epochMilliseconds,
   );
+  const parsed = localDaySchema.safeParse(day);
+  if (!parsed.success) {
+    throw new Error(
+      `Formatted local day "${day}" is not a valid ISO day. Repair: pass a valid instant and time zone to localDayOf.`,
+    );
+  }
+  return parsed.data;
 }
 
 export function formatInstantInTimeZone(

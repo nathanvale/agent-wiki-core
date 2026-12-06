@@ -1,4 +1,3 @@
-import { readClock } from "../../../shared/clock/rules.ts";
 import { resolveOptionalItemStore } from "../../../shared/item-store/blocks.ts";
 import { sealOfBlock } from "../../../shared/section-seals.ts";
 import { readSectionForApply, surfaceFaultOutcome } from "../prepare.ts";
@@ -25,10 +24,7 @@ export async function prepareChapterRepair(
         "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
     };
   }
-  const clockOutcome = readClock(
-    options.relationship.clock,
-    "relationship.clock",
-  );
+  const clockOutcome = options.calendar.read();
   if (!clockOutcome.ok) {
     return { kind: "precondition", message: clockOutcome.message };
   }
@@ -135,7 +131,7 @@ export async function prepareChapterRepair(
     storePath,
     recordId,
     location: section.note.location.label,
-    now: clockOutcome.now,
+    now: clockOutcome.instant,
     repairPlan,
     publication: published.publication,
   };

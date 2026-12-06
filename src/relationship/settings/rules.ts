@@ -4,7 +4,6 @@ import {
 } from "../../ingestion/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import { clockFault } from "../../shared/clock/rules.ts";
-import { isValidTimeZone } from "../../shared/local-day/rules.ts";
 
 type DeclaredSourceMap = ReadonlyMap<
   string,
@@ -75,21 +74,6 @@ function writtenSourcesFault(
   return null;
 }
 
-function timeZoneFault(
-  timeZone: unknown,
-  declaredSources: DeclaredSourceMap | undefined,
-): string | null {
-  if (timeZone === undefined) {
-    return declaredSources === undefined
-      ? null
-      : "timeZone is required when both ingestion and relationship are enabled";
-  }
-  if (typeof timeZone !== "string") return "timeZone must be a string";
-  return isValidTimeZone(timeZone)
-    ? null
-    : `timeZone "${timeZone}" is not UTC or a valid Intl name with "/"`;
-}
-
 function reflectionSourceFault(
   reflectionSource: unknown,
   declaredSources: DeclaredSourceMap | undefined,
@@ -139,7 +123,6 @@ function settingsFault(
     stringArrayFault(fields.get("labelWords"), "labelWords", "word") ??
     stringArrayFault(fields.get("toneWords"), "toneWords", "word") ??
     writtenSourcesFault(fields.get("writtenSources"), declaredSources) ??
-    timeZoneFault(fields.get("timeZone"), declaredSources) ??
     reflectionSourceFault(fields.get("reflectionSource"), declaredSources) ??
     chapterLengthFault(fields.get("chapterLength")) ??
     clockFault(fields.get("clock"))
@@ -158,7 +141,7 @@ export function assertRelationshipSettings(
   );
   if (fault !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), a valid timeZone ("UTC" or an Intl name with "/"), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
+      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
     );
   }
 }

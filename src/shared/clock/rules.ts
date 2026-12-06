@@ -1,4 +1,5 @@
-type ClockSettingKey =
+export type ClockSettingKey =
+  | "calendar.clock"
   | "family.clock"
   | "ingestion.clock"
   | "relationship.clock";

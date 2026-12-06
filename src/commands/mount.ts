@@ -38,6 +38,12 @@ import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
+import { assertCalendars } from "../shared/calendar/rules.ts";
+import type {
+  CalendarSettings,
+  Calendars,
+  DeclaredCalendar,
+} from "../shared/calendar/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
@@ -46,6 +52,10 @@ export type WikiStateHandle = IngestionOption["state"];
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
+    readonly calendar?: {
+      readonly timeZone?: string;
+      readonly clock?: () => Date;
+    };
     readonly family?: FamilyOptions;
     readonly state?: WikiStateHandle;
     readonly noteCreateFileSeam?: WikiWriteSeam;
@@ -57,9 +67,35 @@ export type WikiCoreOptions = NoteCheckOptions &
   };
 
 type ResolvedWikiCoreOptions = WikiCoreOptions & {
+  readonly calendars: Calendars;
   readonly noteSurface: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
+
+function calendarSettingsFrom(options: WikiCoreOptions): CalendarSettings {
+  if (
+    options.calendar !== undefined &&
+    (typeof options.calendar !== "object" ||
+      options.calendar === null ||
+      Array.isArray(options.calendar))
+  ) {
+    throw new Error(
+      "Invalid calendar option: calendar must be an object. Repair: pass an object with optional timeZone and clock fields as calendar, or omit it.",
+    );
+  }
+  return {
+    calendarTimeZone: options.calendar?.timeZone,
+    relationshipTimeZone: options.relationship?.timeZone,
+    calendarClock: options.calendar?.clock,
+    familyClock: options.family?.clock,
+    ingestionClock: options.ingestion?.clock,
+    relationshipClock: options.relationship?.clock,
+    zone:
+      options.ingestion !== undefined && options.relationship !== undefined
+        ? "required"
+        : "optional",
+  };
+}
 
 function commandOwnedSectionsFor(
   options: WikiCoreOptions,
@@ -90,9 +126,11 @@ function withDefaultNoteSurface(
       declaredSourcesFor(options.ingestion),
     );
   }
+  const calendars = assertCalendars(calendarSettingsFrom(options));
   const commandOwnedSections = commandOwnedSectionsFor(options);
   return {
     ...options,
+    calendars,
     noteSurface: options.noteSurface ?? obsidianNoteSurface,
     ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
   };
@@ -102,7 +140,11 @@ export function sectionAccessFor(
   options: WikiCoreOptions,
   wikiRoot: string,
 ): SectionAccess {
-  return createSectionAccessFor(withDefaultNoteSurface(options), wikiRoot);
+  const resolved = withDefaultNoteSurface(options);
+  return createSectionAccessFor(
+    { ...resolved, calendar: resolved.calendars.ingestion },
+    wikiRoot,
+  );
 }
 
 function baseCommandsFor<const Cli extends string>(
@@ -137,9 +179,7 @@ function baseCommandsFor<const Cli extends string>(
     familyListFor(cli, { noteSurface: options.noteSurface }),
     familyRenderFor(cli, {
       noteSurface: options.noteSurface,
-      ...(options.family?.clock === undefined
-        ? {}
-        : { clock: options.family.clock }),
+      calendar: options.calendars.family,
     }),
   ] as const;
 }
@@ -165,12 +205,10 @@ function noteWriteCommandsFor<const Cli extends string>(
   assertStateHandle(cli, state);
   const shared = {
     state,
+    calendar: options.calendars.family,
     noteSurface: options.noteSurface,
     checkRecordId,
     checkSharedNoteName,
-    ...(options.family?.clock === undefined
-      ? {}
-      : { clock: options.family.clock }),
   };
   return [
     noteCreateFor(cli, {
@@ -210,6 +248,7 @@ function ingestionCommandsFor<const Cli extends string>(
     ingestionBatchPushFor(cli, {
       environment: options.environment,
       ingestion,
+      calendar: options.calendars.ingestion,
       noteSurface: options.noteSurface,
     }),
     itemStoreSummaryFor(cli, {
@@ -226,15 +265,20 @@ function chapterCommandsFor<const Cli extends string>(
   options: ResolvedWikiCoreOptions,
   ingestion: IngestionOption,
   relationship: RelationshipSettings,
+  calendar: DeclaredCalendar,
 ) {
   const accessFor = (wikiRoot: string) =>
-    createSectionAccessFor(options, wikiRoot);
+    createSectionAccessFor(
+      { ...options, calendar: options.calendars.ingestion },
+      wikiRoot,
+    );
   return [
     chapterPlanFor(cli, {
       environment: options.environment,
       sources: ingestion.sources,
       families: ingestion.families,
       relationship,
+      calendar,
       noteSurface: options.noteSurface,
       sectionAccessFor: accessFor,
       readSection,
@@ -245,6 +289,7 @@ function chapterCommandsFor<const Cli extends string>(
       families: ingestion.families,
       state: ingestion.state,
       relationship,
+      calendar,
       noteSurface: options.noteSurface,
       sectionAccessFor: accessFor,
       readSection,
@@ -338,16 +383,26 @@ export function wikiCoreFor<const Cli extends string>(
   if (options.relationship === undefined) {
     return [...base, ...ingestion] as const;
   }
-  return [
-    ...base,
-    ...ingestion,
-    ...chapterCommandsFor(
-      cli,
-      resolved,
-      options.ingestion,
-      options.relationship,
-    ),
-  ] as const;
+  switch (resolved.calendars.zone) {
+    case "declared":
+      return [
+        ...base,
+        ...ingestion,
+        ...chapterCommandsFor(
+          cli,
+          resolved,
+          options.ingestion,
+          options.relationship,
+          resolved.calendars.relationship,
+        ),
+      ] as const;
+    case "default-utc":
+      return [...base, ...ingestion] as const;
+    default: {
+      const unhandled: never = resolved.calendars;
+      return unhandled;
+    }
+  }
 }
 
 export type { FamilyOptions } from "../family/render.ts";

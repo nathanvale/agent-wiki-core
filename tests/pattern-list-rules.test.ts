@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import {
   buildPatternRules,
@@ -48,10 +49,19 @@ const emptyLists = {
   scriptProcessesOwnerEntries: [],
   scriptProcessesPatternList: [],
   docCommandsPatternList: [],
+  calendarClockOwnerEntries: [],
+  calendarClockPatternList: [],
+  calendarBrandPatternList: [],
+  calendarTimeZoneOwnerEntries: [],
+  calendarTimeZonePatternList: [],
 } as const;
 
 const allRules = buildPatternRules(emptyLists);
-const allSamples = [...corePatternRuleSamples, ...extraPatternRuleSamples];
+const allSamples = [
+  ...corePatternRuleSamples,
+  ...extraPatternRuleSamples,
+  ...calendarPatternRuleSamples,
+];
 
 const sampleContext: PatternScanContext = {
   commandRoutes: new Set<string>([
@@ -65,7 +75,7 @@ const sampleContext: PatternScanContext = {
 
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(14);
+    expect(allSamples).toHaveLength(17);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );

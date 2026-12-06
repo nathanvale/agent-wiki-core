@@ -7,6 +7,7 @@ import type {
   SectionHeading,
   SectionReadOutcome,
 } from "../note-surface/rules.ts";
+import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
@@ -16,7 +17,6 @@ import {
   wikiOption,
   wikiReadCommand,
 } from "../shared/wiki-command.ts";
-import { readClock } from "../shared/clock/rules.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import {
   buildChapterPlan,
@@ -48,6 +48,7 @@ type ChapterPlanCommandOptions = {
   readonly sources: IngestionDeclarations["sources"];
   readonly families: readonly string[];
   readonly relationship: RelationshipSettings;
+  readonly calendar: DeclaredCalendar;
   readonly noteSurface: NoteSurfaceFactory;
   readonly sectionAccessFor: (wikiRoot: string) => SectionAccess;
   readonly readSection: (
@@ -116,14 +117,7 @@ async function runChapterPlan(
     }
     draftText = draftRead.text;
   }
-  const timeZone = options.relationship.timeZone;
-  if (timeZone === undefined) {
-    return {
-      kind: "refused",
-      message:
-        "Relationship timeZone is missing. Repair: set relationship.timeZone and run the command again.",
-    };
-  }
+  const timeZone = options.calendar.timeZone;
   const reflectionSource = options.relationship.reflectionSource;
   if (reflectionSource === undefined) {
     return {
@@ -132,10 +126,7 @@ async function runChapterPlan(
         "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
     };
   }
-  const clockOutcome = readClock(
-    options.relationship.clock,
-    "relationship.clock",
-  );
+  const clockOutcome = options.calendar.read();
   if (!clockOutcome.ok) {
     return { kind: "refused", message: clockOutcome.message };
   }
@@ -172,7 +163,7 @@ async function runChapterPlan(
   const projection = buildChapterPlan({
     section: sectionOutcome.section,
     recordId,
-    now: clockOutcome.now,
+    now: clockOutcome.instant,
     timeZone,
     reflectionSource,
     relationship: options.relationship,
@@ -200,7 +191,7 @@ async function runChapterPlan(
     summaryNow: readSummaryNow(
       sectionOutcome.section.note.context.headerFields,
     ),
-    cutoff: formatInstantInTimeZone(clockOutcome.now, timeZone),
+    cutoff: formatInstantInTimeZone(clockOutcome.instant, timeZone),
     coverageGaps: projection.localGaps,
     readThrough: storeOutcome.readThrough,
     evidenceBasis: projection.evidenceBasis,

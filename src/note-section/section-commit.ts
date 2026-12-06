@@ -1,4 +1,4 @@
-import { readClock } from "../shared/clock/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import {
   checkpointPendingPublication,
   commitBlockEntries,
@@ -43,7 +43,7 @@ type SectionCommit = {
   readonly prepared: PreparedPublication;
   readonly settle: SettleOutcome | null;
   readonly leftNoteKeys: readonly BlockKey[];
-  readonly clock?: () => Date;
+  readonly calendar: WikiCalendar;
 };
 
 function routeFromCommandIdentity(commandIdentity: string): string {
@@ -191,14 +191,14 @@ function resolveWrittenAt(
   if (run.writtenAt !== undefined) {
     return { ok: true, writtenAt: run.writtenAt };
   }
-  const clockOutcome = readClock(commit.clock, "ingestion.clock");
+  const clockOutcome = commit.calendar.read();
   if (!clockOutcome.ok) {
     return {
       ok: false,
       fault: { kind: "unavailable", repair: clockOutcome.message },
     };
   }
-  return { ok: true, writtenAt: clockOutcome.now.toISOString() };
+  return { ok: true, writtenAt: clockOutcome.instant.toISOString() };
 }
 
 export async function runSectionCommit(
