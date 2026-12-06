@@ -18,7 +18,7 @@ import {
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
-import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
+import { root, spawnCoreCliPlain } from "./support/wiki.ts";
 
 const allowedFileCheckCommandModules = new Set([
   "src/family/check.ts",
@@ -345,18 +345,9 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
   });
 
   test("core CLI --help output is unchanged", () => {
-    const child = Bun.spawnSync(
-      [process.execPath, "run", join(root, "src/cli.ts"), "--help"],
-      {
-        cwd: root,
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: commandTimeoutMilliseconds,
-        killSignal: "SIGKILL",
-      },
-    );
+    const child = spawnCoreCliPlain(["--help"]);
     expect(child.exitCode).toBe(0);
-    expect(child.stderr.toString()).toBe("");
-    expect(child.stdout.toString().trimEnd()).toBe(expectedCoreHelpLines);
+    expect(child.stderr).toBe("");
+    expect(child.stdout.trimEnd()).toBe(expectedCoreHelpLines);
   });
 });

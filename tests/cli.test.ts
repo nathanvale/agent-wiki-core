@@ -1,34 +1,19 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { join } from "node:path";
 import { testFolder } from "./support/test-folder.ts";
-import { commandTimeoutMilliseconds } from "./support/wiki.ts";
-
-const cli = join(import.meta.dir, "../src/cli.ts");
+import { spawnCoreCliPlain } from "./support/wiki.ts";
 
 test("status reports that the command-line tool runs, from any folder", () => {
   const elsewhere = testFolder("cli-");
   try {
-    const child = Bun.spawnSync(
-      [process.execPath, "run", cli, "status", "--json"],
-      {
-        cwd: elsewhere,
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: commandTimeoutMilliseconds,
-        killSignal: "SIGKILL",
-      },
-    );
-    if (child.exitedDueToTimeout) {
-      throw new Error(
-        `status command timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-      );
-    }
+    const child = spawnCoreCliPlain(["status", "--json"], {
+      workingDirectory: elsewhere,
+    });
     expect({
       exitCode: child.exitCode,
-      stderr: child.stderr.toString(),
+      stderr: child.stderr,
     }).toEqual({ exitCode: 0, stderr: "" });
-    expect(JSON.parse(child.stdout.toString())).toMatchObject({
+    expect(JSON.parse(child.stdout)).toMatchObject({
       result: {
         commandIdentity: "agent-wiki-core.status",
         causeCode: "SUCCESS_UNCHANGED",

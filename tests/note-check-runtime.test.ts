@@ -6,13 +6,9 @@ import {
   makeFakeRumdl,
   readDiagnosticsEvents,
   runNoteCheck,
+  runRumdl,
 } from "./support/note-check.ts";
-import {
-  commandTimeoutMilliseconds,
-  root,
-  testTimeoutForCommands,
-  wikiFixture,
-} from "./support/wiki.ts";
+import { root, testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
 const twoNoteCheckRunsTimeout = testTimeoutForCommands(2);
 
@@ -237,29 +233,9 @@ test("refuses a regular file passed to --wiki with DOMAIN_PRECONDITION_UNMET and
 });
 
 test("effective rumdl configuration from .rumdl.toml inherits the pinned agent-gates notes profile", () => {
-  const effective = Bun.spawnSync(
-    [
-      join(root, "node_modules/.bin/rumdl"),
-      "config",
-      "--config",
-      join(root, ".rumdl.toml"),
-    ],
-    {
-      cwd: root,
-      env: process.env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
-  if (effective.exitedDueToTimeout) {
-    throw new Error(
-      `rumdl config timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
+  const effective = runRumdl(["config", "--config", join(root, ".rumdl.toml")]);
   expect(effective.exitCode).toBe(0);
-  const stdout = effective.stdout.toString();
+  const stdout = effective.stdout;
   expect(stdout).toContain('flavor = "obsidian"');
   expect(stdout).toContain("cache = false");
   expect(stdout).toContain("respect_gitignore = true");

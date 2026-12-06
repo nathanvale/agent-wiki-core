@@ -7,6 +7,7 @@ import type { Check } from "agent-wiki-core/family";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
+import { runFixtureProcess } from "./support/ingestion-wiki.ts";
 import { parseJson, readObject } from "./support/json.ts";
 import {
   defaultRelationshipSettings,
@@ -15,7 +16,7 @@ import {
   runInProcessFamilyCheck,
 } from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
-import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
+import { root } from "./support/wiki.ts";
 
 describe("spec C check 2: generated chapter title and summary line grammar", () => {
   test("generated valid and invalid chapter titles and summary lines obey the section grammar", async () => {
@@ -299,32 +300,17 @@ describe("spec C check 7: relationship option on/off equality, --help, public su
     expect(onFindings).toEqual(offFindings);
     expect(onFindings).toEqual([]);
 
-    const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
-    const helpOff = Bun.spawnSync(
-      [process.execPath, "run", consumerCliPath, "--help"],
-      {
-        cwd: root,
-        env: { ...process.env, FIXTURE_WIKI_RELATIONSHIP: "off" },
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: commandTimeoutMilliseconds,
-        killSignal: "SIGKILL",
-      },
-    );
-    const helpOn = Bun.spawnSync(
-      [process.execPath, "run", consumerCliPath, "--help"],
-      {
-        cwd: root,
-        env: { ...process.env, FIXTURE_WIKI_RELATIONSHIP: "on" },
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: commandTimeoutMilliseconds,
-        killSignal: "SIGKILL",
-      },
-    );
+    const helpOff = runFixtureProcess(null, ["--help"], {
+      ingestion: false,
+      extraEnv: { FIXTURE_WIKI_RELATIONSHIP: "off" },
+    });
+    const helpOn = runFixtureProcess(null, ["--help"], {
+      ingestion: false,
+      extraEnv: { FIXTURE_WIKI_RELATIONSHIP: "on" },
+    });
     expect(helpOff.exitCode).toBe(0);
     expect(helpOn.exitCode).toBe(0);
-    expect(helpOn.stdout.toString()).toBe(helpOff.stdout.toString());
+    expect(helpOn.stdout).toBe(helpOff.stdout);
   });
 
   test("on a wiki with a relationship section, switching relationship on adds only relationship findings", async () => {

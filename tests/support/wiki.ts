@@ -119,11 +119,130 @@ export function spawnCliJson(
   return { exitCode: run.exitCode, stdout: run.stdout };
 }
 
+export function spawnCoreCliPlain(
+  args: readonly string[],
+  options: SpawnCliOptions = {},
+): {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+} {
+  return spawnCliPlain(join(root, "src/cli.ts"), args, options);
+}
+
 export function spawnCoreCliJson(
   args: readonly string[],
   options: SpawnCliOptions = {},
 ): { readonly exitCode: number; readonly stdout: string } {
   return spawnCliJson(join(root, "src/cli.ts"), args, options);
+}
+
+type RunBunScriptOptions = {
+  readonly envOverrides?: Readonly<Record<string, string | undefined>>;
+  readonly timeoutMilliseconds?: number;
+};
+
+function mergedEnvironment(
+  overrides: Readonly<Record<string, string | undefined>> = {},
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === undefined) {
+      delete env[key];
+    } else {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
+export function runBunScript(
+  scriptPath: string,
+  args: readonly string[] = [],
+  options: RunBunScriptOptions = {},
+): {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitedDueToTimeout: boolean;
+} {
+  const timeoutMilliseconds =
+    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
+  const run = Bun.spawnSync([process.execPath, "run", scriptPath, ...args], {
+    cwd: root,
+    env: mergedEnvironment(options.envOverrides),
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: timeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
+  return {
+    exitCode: run.exitCode,
+    stdout: run.stdout.toString(),
+    stderr: run.stderr.toString(),
+    exitedDueToTimeout: run.exitedDueToTimeout === true,
+  };
+}
+
+type RunBunEvalOptions = {
+  readonly extraEnv?: Readonly<Record<string, string>>;
+  readonly timeoutMilliseconds?: number;
+};
+
+export async function runBunEvalAsync(
+  script: string,
+  options: RunBunEvalOptions = {},
+): Promise<{
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  const timeoutMilliseconds =
+    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
+  const child = Bun.spawn([process.execPath, "-e", script], {
+    cwd: root,
+    env: { ...process.env, ...options.extraEnv },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let exitedDueToTimeout = false;
+  const timeoutHandle = setTimeout(
+    () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      exitedDueToTimeout = true;
+      child.kill("SIGKILL");
+    },
+    Math.min(timeoutMilliseconds, 2_147_483_647),
+  );
+  try {
+    const [stdout, stderr] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (exitedDueToTimeout) {
+      throw new Error(
+        `Bun eval timed out after ${String(timeoutMilliseconds)} ms`,
+      );
+    }
+    return {
+      exitCode: child.exitCode,
+      signalCode: child.signalCode,
+      stdout,
+      stderr,
+    };
+  } finally {
+    clearTimeout(timeoutHandle);
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+      await child.exited;
+    }
+  }
 }
 
 export function makeNamedPipe(

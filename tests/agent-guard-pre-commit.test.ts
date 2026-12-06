@@ -22,8 +22,8 @@ import {
 import {
   git,
   gitFixture,
-  gitFixtureEnv,
   gitTimeoutMilliseconds,
+  runGitCommand,
 } from "./support/git-fixture.ts";
 import {
   root,
@@ -56,28 +56,11 @@ function runGitCommit(
   readonly stdout: string;
   readonly stderr: string;
 } {
-  const run = Bun.spawnSync(["git", "commit", "--quiet", "-m", message], {
-    cwd: repoRoot,
-    env: gitFixtureEnv({
-      omit: [...expectedHarnessMarkersOracle, expectedWikiCommandMarkerOracle],
-      omitGitPrefix: true,
-      overrides: envOverrides,
-    }),
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: gitTimeoutMilliseconds,
-    killSignal: "SIGKILL",
+  return runGitCommand(repoRoot, ["commit", "--quiet", "-m", message], {
+    omit: [...expectedHarnessMarkersOracle, expectedWikiCommandMarkerOracle],
+    omitGitPrefix: true,
+    env: envOverrides,
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `git commit timed out after ${String(gitTimeoutMilliseconds)} ms.`,
-    );
-  }
-  return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
-  };
 }
 
 function installPreCommitHook(repoRoot: string): void {

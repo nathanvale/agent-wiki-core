@@ -13,9 +13,9 @@ import {
   cleanTargetNote,
   readDiagnosticsEvents,
   runNoteCheck,
+  runRumdl,
 } from "./support/note-check.ts";
 import {
-  commandTimeoutMilliseconds,
   fingerprint,
   personTemplate,
   root,
@@ -372,36 +372,16 @@ test("refuses through real rumdl when settings enable an unknown rule", () => {
 test(
   "every rule enabled in the effective rumdl configuration is known to rumdl and has a repair mapping in src/note/rules.ts",
   () => {
-    const rumdl = join(root, "node_modules/.bin/rumdl");
-    const configRun = Bun.spawnSync(
-      [
-        rumdl,
-        "config",
-        "--config",
-        join(root, ".rumdl.toml"),
-        "--output",
-        "json",
-      ],
-      {
-        cwd: root,
-        env: process.env,
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: commandTimeoutMilliseconds,
-        killSignal: "SIGKILL",
-      },
-    );
-    if (configRun.exitedDueToTimeout) {
-      throw new Error(
-        `rumdl config timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-      );
-    }
+    const configRun = runRumdl([
+      "config",
+      "--config",
+      join(root, ".rumdl.toml"),
+      "--output",
+      "json",
+    ]);
     expect(configRun.exitCode).toBe(0);
-    expect(configRun.stderr.toString().trim()).toBe("");
-    const effectiveConfig = parseJsonRecord(
-      configRun.stdout.toString(),
-      "rumdl.config",
-    );
+    expect(configRun.stderr.trim()).toBe("");
+    const effectiveConfig = parseJsonRecord(configRun.stdout, "rumdl.config");
     const globalConfig = readOptionalRecord(
       effectiveConfig["global"],
       "rumdl.config.global",
@@ -420,24 +400,12 @@ test(
     const enabledRules = [...new Set([...enable, ...extendEnable])];
     expect(enabledRules.length).toBeGreaterThan(0);
 
-    const rulesRun = Bun.spawnSync([rumdl, "rule", "--output-format", "json"], {
-      cwd: root,
-      env: process.env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    });
-    if (rulesRun.exitedDueToTimeout) {
-      throw new Error(
-        `rumdl rule timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-      );
-    }
+    const rulesRun = runRumdl(["rule", "--output-format", "json"]);
     expect(rulesRun.exitCode).toBe(0);
-    expect(rulesRun.stderr.toString().trim()).toBe("");
+    expect(rulesRun.stderr.trim()).toBe("");
     const knownRules = new Set(
       readRecordArray(
-        parseJson(rulesRun.stdout.toString(), "rumdl.rules"),
+        parseJson(rulesRun.stdout, "rumdl.rules"),
         "rumdl.rules",
         (entry, path) => readString(entry["code"], `${path}.code`),
       ),
