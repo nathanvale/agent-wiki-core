@@ -1,7 +1,6 @@
 import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import { readFamilyTable } from "../shared/family-table.ts";
-import { localDayOf } from "../shared/local-day/rules.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
 import {
   noInput,
@@ -86,7 +85,7 @@ async function prepareNoteCreate(
         ? {}
         : { variant: parsed["--variant"] }),
       title: parsed["--title"],
-      date: localDayOf(clockOutcome.instant, "UTC"),
+      date: clockOutcome.day,
     }),
     options,
     route: routeName,

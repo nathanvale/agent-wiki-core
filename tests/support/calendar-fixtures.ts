@@ -13,8 +13,12 @@ import {
   wikiCoreFor,
   wikiStateFolders,
 } from "agent-wiki-core/commands";
-import type { RelationshipSettings } from "agent-wiki-core/commands";
+import type {
+  RelationshipSettings,
+  WikiCoreOptions,
+} from "agent-wiki-core/commands";
 import { publishSection, readSection } from "agent-wiki-core/notes";
+import { calendarCoreOptions } from "../fixtures/consumer.ts";
 import { chatBatch, chatItem, exampleDeclarationsOracle } from "./ingestion.ts";
 import {
   ingestionWiki,
@@ -44,10 +48,7 @@ const causes = {
 
 type CalendarCliSettings = {
   readonly stateHome: string;
-  readonly calendar?: {
-    readonly timeZone?: string;
-    readonly clock?: () => Date;
-  };
+  readonly calendar?: WikiCoreOptions["calendar"];
   readonly familyClock?: () => Date;
   readonly ingestion?: boolean;
   readonly ingestionClock?: () => Date;
@@ -65,13 +66,7 @@ export function calendarCli(settings: CalendarCliSettings) {
   const sharedOptions = {
     repoRoot: root,
     environment,
-    ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
-    ...(settings.familyClock === undefined
-      ? {}
-      : { family: { clock: settings.familyClock } }),
-    ...(settings.relationship === undefined
-      ? {}
-      : { relationship: settings.relationship }),
+    ...calendarCoreOptions(settings),
     ...(settings.commandOwnedSections === undefined
       ? {}
       : { commandOwnedSections: settings.commandOwnedSections }),
@@ -96,6 +91,7 @@ export function calendarCli(settings: CalendarCliSettings) {
               argv,
             }),
           },
+          emergencyRecord: state.emergencyRecord,
         })(argv),
       sectionAccessFor: (wikiRoot: string) =>
         sectionAccessFor(options, wikiRoot),

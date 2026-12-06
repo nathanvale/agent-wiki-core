@@ -333,8 +333,8 @@ each one the value a new family template starts with.
 _Avoid_: extra, custom field
 
 **Created date**:
-The base field `created`: the day the note's content was first true, as an
-ISO date.
+The base field `created`: the local day the note's content was first true, in
+the wiki's declared time zone (UTC when none is declared), as an ISO date.
 _Avoid_: creation time, date added, timestamp
 
 **Filed**:
