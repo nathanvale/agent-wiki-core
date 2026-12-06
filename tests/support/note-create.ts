@@ -150,11 +150,14 @@ export function snapshotWikiFiles(
   return snapshot;
 }
 
-export function createNoteCli(stateHome = newStateHome()) {
+export function createNoteCli(
+  stateHome = newStateHome(),
+  familyClock: () => Date = fixedCreateClock,
+) {
   return fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
-    familyClock: fixedCreateClock,
+    familyClock,
   });
 }
 
