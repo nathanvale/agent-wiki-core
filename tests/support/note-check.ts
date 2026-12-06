@@ -104,6 +104,31 @@ export function runNoteCheck(
   };
 }
 
+export function runRumdl(args: readonly string[]): {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+} {
+  const run = Bun.spawnSync([join(root, "node_modules/.bin/rumdl"), ...args], {
+    cwd: root,
+    env: { ...process.env },
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: commandTimeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
+  if (run.exitedDueToTimeout) {
+    throw new Error(
+      `rumdl ${args.join(" ")} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
+  return {
+    exitCode: run.exitCode,
+    stdout: run.stdout.toString(),
+    stderr: run.stderr.toString(),
+  };
+}
+
 export function makeFakeRumdl(scriptBody: string): string {
   const dir = wikiFixture({});
   const scriptPath = join(dir, "fake-rumdl.sh");

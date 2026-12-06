@@ -18,7 +18,7 @@ import {
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
-import { commandTimeoutMilliseconds, root } from "./support/wiki.ts";
+import { root, spawnCoreCliPlain } from "./support/wiki.ts";
 
 const allowedFileCheckCommandModules = new Set([
   "src/family/check.ts",
@@ -52,7 +52,7 @@ const expectedCoreHelpLines = [
   "  family drift (agent-wiki-core.family.drift)  Compare installed family templates against the wiki's family table.",
   "  family example (agent-wiki-core.family.example)  Print a shipped example family entry with its fingerprint, ready to paste into family-table.json.",
   "  family list (agent-wiki-core.family.list)  List the families, reserved families, tags, folders and renames in the wiki's family table.",
-  "  family render (agent-wiki-core.family.render)  Render one family template per defined family from the wiki's family table.",
+  "  family render (agent-wiki-core.family.render)  Render templates or one: --family, --variant, --title.",
   "  note check (agent-wiki-core.note.check)  Check Markdown in the wiki folder and family templates with pinned rumdl, reporting findings with repairs. It writes nothing.",
   "  status (agent-wiki-core.status)  Report that this command-line tool runs.",
   "",
@@ -345,18 +345,9 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
   });
 
   test("core CLI --help output is unchanged", () => {
-    const child = Bun.spawnSync(
-      [process.execPath, "run", join(root, "src/cli.ts"), "--help"],
-      {
-        cwd: root,
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: commandTimeoutMilliseconds,
-        killSignal: "SIGKILL",
-      },
-    );
+    const child = spawnCoreCliPlain(["--help"]);
     expect(child.exitCode).toBe(0);
-    expect(child.stderr.toString()).toBe("");
-    expect(child.stdout.toString().trimEnd()).toBe(expectedCoreHelpLines);
+    expect(child.stderr).toBe("");
+    expect(child.stdout.trimEnd()).toBe(expectedCoreHelpLines);
   });
 });

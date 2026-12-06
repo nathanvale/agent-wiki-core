@@ -1,4 +1,7 @@
-type ClockSettingKey = "ingestion.clock" | "relationship.clock";
+type ClockSettingKey =
+  | "family.clock"
+  | "ingestion.clock"
+  | "relationship.clock";
 
 type ClockOutcome =
   | { readonly ok: true; readonly now: Date }
