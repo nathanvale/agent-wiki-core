@@ -1,6 +1,6 @@
 import { commonCauses, station } from "agent-cli-kernel";
 import { wikiStateStep } from "../../shared/state-folders.ts";
-import { wikiStationWords } from "../../shared/wiki-command.ts";
+import { stationWords } from "../../shared/wiki-command.ts";
 import { notesCauses } from "../causes.ts";
 
 const causes = { ...commonCauses, ...notesCauses } as const;
@@ -11,7 +11,7 @@ export function noteCreateStations<const Cli extends string>(
 ) {
   return [
     station(causes, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity: identity,
       causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
       trigger:
@@ -21,7 +21,7 @@ export function noteCreateStations<const Cli extends string>(
       independentObservable: `${identity}:created`,
     }),
     station(causes, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity: identity,
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
@@ -38,7 +38,7 @@ export function noteCreateStations<const Cli extends string>(
       independentObservable: `${identity}:precondition`,
     }),
     station(causes, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity: identity,
       causeCode: "DOMAIN_NOTE_CREATE_HELD",
       trigger: "Another write to this note or wiki is running.",
@@ -51,7 +51,7 @@ export function noteCreateStations<const Cli extends string>(
       independentObservable: `${identity}:held`,
     }),
     station(causes, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity: identity,
       causeCode: "DOMAIN_NOTE_CREATE_UNRESOLVED",
       trigger:
@@ -65,7 +65,7 @@ export function noteCreateStations<const Cli extends string>(
       independentObservable: `${identity}:unresolved`,
     }),
     station(causes, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity: identity,
       causeCode: "DOMAIN_NOTE_CREATE_UNAVAILABLE",
       trigger: "The note surface or state folder is unavailable.",
@@ -78,7 +78,7 @@ export function noteCreateStations<const Cli extends string>(
       independentObservable: `${identity}:unavailable`,
     }),
     station(causes, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity: identity,
       causeCode: "DOMAIN_NOTE_CREATE_UNCONFIRMED",
       trigger: "The note write started and its read-back did not confirm.",

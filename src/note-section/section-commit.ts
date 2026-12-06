@@ -1,3 +1,4 @@
+import { readClock } from "../shared/clock/rules.ts";
 import {
   checkpointPendingPublication,
   commitBlockEntries,
@@ -26,9 +27,10 @@ import type {
   NoteSurface,
   ObservedBlock,
   PreparedPublication,
-  PublishOutcome,
+  SectionCommitOutcome,
   SectionPublishRunInput,
   SectionWrite,
+  SurfaceFault,
 } from "../note-surface/rules.ts";
 
 export const maxSingleLineBytes = 65_536;
@@ -41,6 +43,7 @@ type SectionCommit = {
   readonly prepared: PreparedPublication;
   readonly settle: SettleOutcome | null;
   readonly leftNoteKeys: readonly BlockKey[];
+  readonly clock?: () => Date;
 };
 
 function routeFromCommandIdentity(commandIdentity: string): string {
@@ -177,17 +180,42 @@ function recordRow(
   });
 }
 
+type ResolvedWrittenAt =
+  | { readonly ok: true; readonly writtenAt: string }
+  | { readonly ok: false; readonly fault: SurfaceFault };
+
+function resolveWrittenAt(
+  commit: SectionCommit,
+  run: SectionPublishRunInput,
+): ResolvedWrittenAt {
+  if (run.writtenAt !== undefined) {
+    return { ok: true, writtenAt: run.writtenAt };
+  }
+  const clockOutcome = readClock(commit.clock, "ingestion.clock");
+  if (!clockOutcome.ok) {
+    return {
+      ok: false,
+      fault: { kind: "unavailable", repair: clockOutcome.message },
+    };
+  }
+  return { ok: true, writtenAt: clockOutcome.now.toISOString() };
+}
+
 export async function runSectionCommit(
   commit: SectionCommit,
   run: SectionPublishRunInput,
-): Promise<PublishOutcome> {
+): Promise<SectionCommitOutcome> {
+  const writtenAtOutcome = resolveWrittenAt(commit, run);
+  if (!writtenAtOutcome.ok) {
+    return { kind: "refused", fault: writtenAtOutcome.fault };
+  }
   await settleBeforeWriting(commit);
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
   const savedName =
     commit.surface.savedNameFor?.(prepared, run.operationId) ?? null;
   const targets: PendingTargets = {
-    writtenAt: run.writtenAt ?? new Date().toISOString(),
+    writtenAt: writtenAtOutcome.writtenAt,
     route: routeFromCommandIdentity(write.commandIdentity),
     puts: buildEntryWrites(write, [], prepared),
     leftNoteKeys: commit.leftNoteKeys,

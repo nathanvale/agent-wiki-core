@@ -13,17 +13,16 @@ import {
   surfaceProfileFor,
   wikiRootRefusalFor,
 } from "../shared/surface-profile.ts";
-import { refused, report, wikiInput } from "../shared/wiki-command.ts";
+import {
+  refused,
+  report,
+  stationWords,
+  wikiInput,
+} from "../shared/wiki-command.ts";
 
 const noteCheckCauses = {
   ...commonCauses,
   ...notesCauses,
-} as const;
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
 } as const;
 
 export type NoteCheckOptions = {

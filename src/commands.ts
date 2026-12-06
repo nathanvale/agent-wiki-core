@@ -7,22 +7,7 @@ import {
   wikiCoreFor,
   wikiStateFolders,
 } from "./commands/mount.ts";
-
-const noInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-
-const noEffects = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
+import { noEffects, noInput } from "./shared/wiki-command.ts";
 
 const succeeded = "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
 

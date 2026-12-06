@@ -122,13 +122,23 @@ _Avoid_: dry run, preview, trial push; batch check (that needs no wiki)
 ### The item store
 
 **Store format version**:
-The version of the item store's own layout, separate from the batch's contract
-version. Code may say version.
-_Avoid_: schema version (the note contract is the schema); migration level
+The number of the item store's own layout, recorded inside the store and
+separate from the batch's contract version. A core reads a store at its newest
+store format version or an older one, and refuses a newer one with a core pin
+move as the repair. Code may say version.
+_Avoid_: schema version (the note contract is the schema); migration level,
+store version, database version
 
 **Store upgrade**:
 Moving an item store from an older store format version to a newer one,
 keeping every item.
+_Avoid_: migration, schema change; upgrade (unqualified: a core pin move is
+not an upgrade)
+
+**Store upgrade step**:
+One numbered change that moves an item store from one store format version to
+the next, keeping every row. A store upgrade runs each later step in order and
+skips none.
 _Avoid_: migration, schema change; upgrade (unqualified: a core pin move is
 not an upgrade)
 
@@ -300,7 +310,8 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
 | Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
 | Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
-| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `storeUpgradeSteps`, `runStoreUpgrades`, `upgradeItemStore`, type `StoreUpgradeStep` |
+| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `runStoreUpgrades`, `upgradeItemStore` |
+| Store upgrade step | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | type `StoreUpgradeStep`, `storeUpgradeSteps`, `applyStoreFormatVersion` |
 | Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
 | Read-through |  | `readThrough` |

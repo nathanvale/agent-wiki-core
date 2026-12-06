@@ -25,9 +25,7 @@ import {
 
 const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];
 
-const clockPatternList: readonly string[] = [
-  "src/note-section/section-commit.ts",
-];
+const clockPatternList: readonly string[] = [];
 
 const storeSetupPatternList: readonly string[] = [];
 
@@ -37,13 +35,7 @@ const stationWordsOwnerEntries: readonly string[] = [
   "src/shared/wiki-command.ts",
 ];
 
-const stationWordsPatternList: readonly string[] = [
-  "src/family/example.ts",
-  "src/ingestion/push.ts",
-  "src/ingestion/state-report.ts",
-  "src/note/check.ts",
-  "src/relationship/chapter-apply/stations.ts",
-];
+const stationWordsPatternList: readonly string[] = [];
 
 const patternRules: readonly PatternRule[] = [
   {

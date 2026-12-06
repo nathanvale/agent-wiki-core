@@ -8,7 +8,7 @@ import type {
 import { surfaceProfileFor, wikiRootRefusalFor } from "./surface-profile.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 
-const unchanged = {
+export const noEffects = {
   completed: [],
   remaining: [],
   uncertain: [],
@@ -59,7 +59,7 @@ export const wikiOption = stringOption(
 export const wikiInput = { ...noInput, options: [wikiOption] } as const;
 
 export function refused(message: string) {
-  return { message, data: null, effects: unchanged } as const;
+  return { message, data: null, effects: noEffects } as const;
 }
 
 const missingWikiRootOption = refused(
@@ -127,7 +127,7 @@ export function withWikiRoot(
   }
 }
 
-export const wikiStationWords = {
+export const stationWords = {
   retryDelayPolicy: { kind: "none" },
   reachability: "required",
   unreachableRationale: null,
@@ -138,7 +138,7 @@ export function wikiStations<const Identity extends string>(
 ) {
   return [
     station(commonCauses, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity,
       causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
       trigger: "The wiki was read.",
@@ -147,7 +147,7 @@ export function wikiStations<const Identity extends string>(
       independentObservable: `${commandIdentity}:read`,
     }),
     station(commonCauses, {
-      ...wikiStationWords,
+      ...stationWords,
       commandIdentity,
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
@@ -199,7 +199,7 @@ export function preconditionUnmet<const Identity extends string>(
 }
 
 export function report(message: string, data: unknown) {
-  return { message, data: json(data), effects: unchanged } as const;
+  return { message, data: json(data), effects: noEffects } as const;
 }
 
 type CommandSpec<Identity extends string> = {

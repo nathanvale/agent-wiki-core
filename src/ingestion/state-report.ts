@@ -3,22 +3,14 @@ import {
   stateReportIdentity,
   wikiStateFolders,
 } from "../shared/state-folders.ts";
-import { noInput, preconditionUnmet } from "../shared/wiki-command.ts";
+import {
+  noEffects,
+  noInput,
+  preconditionUnmet,
+  stationWords,
+} from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
 import { stateReportPlainLines, stateReportRefusalMessage } from "./plain.ts";
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
 
 async function storePathOf(
   ingestion: Pick<IngestionOption, "state">,
@@ -84,14 +76,14 @@ export function stateReportFor<const Cli extends string>(
         return context.result(preconditionUnmet(identity), {
           message: folders.message,
           data: null,
-          effects: nothingChanged,
+          effects: noEffects,
         });
       const report = ingestion.state.report();
       if (!report.ok && report.reason !== "missing")
         return context.result(preconditionUnmet(identity), {
           message: stateReportRefusalMessage(report.reason),
           data: null,
-          effects: nothingChanged,
+          effects: noEffects,
         });
       const unfinished = report.ok
         ? await Promise.all(
@@ -111,7 +103,7 @@ export function stateReportFor<const Cli extends string>(
         {
           message: `${String(unfinished.length)} unfinished change${unfinished.length === 1 ? "" : "s"}.`,
           data: { unfinished },
-          effects: nothingChanged,
+          effects: noEffects,
         },
       );
     },
