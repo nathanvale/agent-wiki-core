@@ -1,5 +1,7 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
-import { clockFault, readClock } from "../shared/clock/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import { clockFault } from "../shared/clock/rules.ts";
+import { localDayOf } from "../shared/local-day/rules.ts";
 import {
   noInput,
   stringOption,
@@ -16,7 +18,8 @@ export type FamilyOptions = {
   readonly clock?: () => Date;
 };
 
-type FamilyRenderOptions = FamilyOptions & {
+type FamilyRenderOptions = {
+  readonly calendar: WikiCalendar;
   readonly noteSurface?: NoteSurfaceFactory;
 };
 
@@ -76,7 +79,7 @@ function familyRenderPlainLines(envelope: {
 
 export function familyRenderFor<const Cli extends string>(
   cli: Cli,
-  options?: FamilyRenderOptions,
+  options: FamilyRenderOptions,
 ) {
   const identity: `${Cli}.family.render` = `${cli}.family.render`;
   return wikiReadCommand(
@@ -84,7 +87,7 @@ export function familyRenderFor<const Cli extends string>(
       identity,
       route: ["family", "render"],
       summary: "Render templates or one: --family, --variant, --title.",
-      ...(options?.noteSurface === undefined
+      ...(options.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),
       plain: familyRenderPlainLines,
@@ -108,13 +111,13 @@ export function familyRenderFor<const Cli extends string>(
       if (!loaded.ok) {
         return { kind: "refused", message: loaded.message };
       }
-      const clockOutcome = readClock(options?.clock, "family.clock");
+      const clockOutcome = options.calendar.read();
       if (!clockOutcome.ok) {
         return { kind: "refused", message: clockOutcome.message };
       }
       const outcome = renderFamilyTemplateFor(loaded.table, {
         family: familyName,
-        date: clockOutcome.now.toISOString().slice(0, 10),
+        date: localDayOf(clockOutcome.instant, "UTC"),
         ...(parsed["--variant"] === undefined
           ? {}
           : { variant: parsed["--variant"] }),

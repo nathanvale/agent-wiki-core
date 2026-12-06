@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { changing, commonCauses, station } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import {
@@ -212,6 +213,7 @@ function unconfirmedPushReply(refusal: StoreWriteRefusal | null): {
 type IngestionBatchPushOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion: IngestionOption;
+  readonly calendar: WikiCalendar;
   readonly noteSurface: NoteSurfaceFactory;
 };
 
@@ -340,6 +342,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
             wikiRoot,
             batchPath: parsed["--batch"],
             ingestion: options.ingestion,
+            calendar: options.calendar,
             environment: options.environment,
             surface,
           }),

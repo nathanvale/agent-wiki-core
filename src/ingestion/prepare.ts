@@ -1,7 +1,7 @@
 import { basename, dirname, resolve } from "node:path";
 import type { NoteSurface, SurfaceFault } from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
-import { readClock } from "../shared/clock/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { readingStore } from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
@@ -175,6 +175,7 @@ type PrepareRequest = {
   readonly wikiRoot: string;
   readonly batchPath: string;
   readonly ingestion: IngestionOption;
+  readonly calendar: WikiCalendar;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly surface: NoteSurface;
 };
@@ -201,14 +202,14 @@ export async function preparePush(
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(request.wikiRoot, folders.itemStore);
   if (!store.ok) return store.refusal;
-  const clockOutcome = readClock(request.ingestion.clock, "ingestion.clock");
+  const clockOutcome = request.calendar.read();
   if (!clockOutcome.ok)
     return { kind: "refused", message: clockOutcome.message };
   return {
     kind: "ready",
     batch: checked.value,
     selection: store.value,
-    arrivedAt: clockOutcome.now.toISOString(),
+    arrivedAt: clockOutcome.instant.toISOString(),
     waitingRecords: resolved.value.waitingRecords,
     nowFiled: resolved.value.nowFiled,
   };

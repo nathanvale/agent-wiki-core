@@ -117,21 +117,67 @@ describe("spec D check 1: public surface and local-day helpers on ./notes", () =
       expect(first.toISOString(), entry.name).toBe(
         entry.expectedFirstInstantIso,
       );
-      expect(localDayOf(first, entry.timeZone), `${entry.name} Date`).toBe(
-        entry.localDay,
-      );
-      expect(
+      expect<string>(
+        localDayOf(first, entry.timeZone),
+        `${entry.name} Date`,
+      ).toBe(entry.localDay);
+      expect<string>(
         localDayOf(first.toISOString(), entry.timeZone),
         `${entry.name} ISO string`,
       ).toBe(entry.localDay);
-      expect(
+      expect<string>(
         localDayOf(first.getTime(), entry.timeZone),
         `${entry.name} epoch ms`,
       ).toBe(entry.localDay);
-      expect(
+      expect<string>(
         localDayOf(new Date(first.getTime() - 1), entry.timeZone),
         `${entry.name} one ms before`,
       ).toBe(addDaysUtc(entry.localDay, -1));
+    }
+  });
+
+  test("localDayOf pads four-digit years for valid instants before year 1000", () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly instant: string;
+      readonly timeZone: string;
+      readonly expectedDay: string;
+    }[] = [
+      {
+        name: "year 99 in UTC",
+        instant: "0099-01-01T00:00:00Z",
+        timeZone: "UTC",
+        expectedDay: "0099-01-01",
+      },
+      {
+        name: "year 26 in UTC",
+        instant: "0026-03-01T00:00:00Z",
+        timeZone: "UTC",
+        expectedDay: "0026-03-01",
+      },
+      {
+        name: "year 1 in UTC",
+        instant: "0001-01-01T00:00:00Z",
+        timeZone: "UTC",
+        expectedDay: "0001-01-01",
+      },
+      {
+        name: "year 99 UTC midnight in America/Los_Angeles (LMT GMT-07:52:58)",
+        instant: "0099-01-01T00:00:00Z",
+        timeZone: "America/Los_Angeles",
+        expectedDay: "0098-12-31",
+      },
+    ];
+
+    for (const entry of cases) {
+      expect<string>(
+        localDayOf(entry.instant, entry.timeZone),
+        `${entry.name} ISO string`,
+      ).toBe(entry.expectedDay);
+      expect<string>(
+        localDayOf(new Date(entry.instant), entry.timeZone),
+        `${entry.name} Date`,
+      ).toBe(entry.expectedDay);
     }
   });
 
@@ -167,18 +213,19 @@ describe("spec D check 1: public surface and local-day helpers on ./notes", () =
         const previousDay = addDaysUtc(day, -1);
         const nextStart = firstInstantOfLocalDay(nextDay, timeZone);
 
-        expect(localDayOf(start, timeZone), `${timeZone} ${day} start`).toBe(
-          day,
-        );
-        expect(
+        expect<string>(
+          localDayOf(start, timeZone),
+          `${timeZone} ${day} start`,
+        ).toBe(day);
+        expect<string>(
           localDayOf(new Date(start.getTime() - 1), timeZone),
           `${timeZone} ${day} -1ms`,
         ).toBe(previousDay);
-        expect(
+        expect<string>(
           localDayOf(new Date(start.getTime() - 60_000), timeZone),
           `${timeZone} ${day} -1min`,
         ).toBe(previousDay);
-        expect(
+        expect<string>(
           localDayOf(new Date(start.getTime() + 60_000), timeZone),
           `${timeZone} ${day} +1min`,
         ).toBe(day);

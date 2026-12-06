@@ -1,4 +1,9 @@
 import {
+  findCalendarBrandAssertionLines,
+  findCalendarClockReadLines,
+  findCalendarTimeZoneCheckLines,
+} from "./pattern-list-calendar-checks.ts";
+import {
   findDirectScriptProcessLines,
   findNonIndependentOracleLines,
   findUnknownDocCommandLines,
@@ -35,6 +40,11 @@ type PatternListSet = {
   readonly scriptProcessesOwnerEntries: readonly string[];
   readonly scriptProcessesPatternList: readonly string[];
   readonly docCommandsPatternList: readonly string[];
+  readonly calendarClockOwnerEntries: readonly string[];
+  readonly calendarClockPatternList: readonly string[];
+  readonly calendarBrandPatternList: readonly string[];
+  readonly calendarTimeZoneOwnerEntries: readonly string[];
+  readonly calendarTimeZonePatternList: readonly string[];
 };
 
 export function buildPatternRules(
@@ -206,6 +216,41 @@ export function buildPatternRules(
       allowedEntries: lists.docCommandsPatternList,
       rule: "Backticked command phrases in skills/, docs/, examples/ and the root guides resolve to a route in src/.",
       repair: "fix the command name in the guide or mount the route in src/.",
+    },
+    {
+      id: "calendar-clock-reads",
+      listName: "calendarClockPatternList",
+      permanentListName: "calendarClockOwnerEntries",
+      scope: "src",
+      match: { kind: "file", findLines: findCalendarClockReadLines },
+      permanentEntries: lists.calendarClockOwnerEntries,
+      allowedEntries: lists.calendarClockPatternList,
+      rule: "readClock( and reads of family.clock, ingestion.clock, relationship.clock or relationship.timeZone belong only in src/shared/calendar/ and src/commands/mount.ts.",
+      repair:
+        "take a WikiCalendar or DeclaredCalendar from assertCalendars in src/shared/calendar/rules.ts and call calendar.read().",
+    },
+    {
+      id: "calendar-brand-assertions",
+      listName: "calendarBrandPatternList",
+      scope: "src",
+      match: { kind: "file", findLines: findCalendarBrandAssertionLines },
+      permanentEntries: [],
+      allowedEntries: lists.calendarBrandPatternList,
+      rule: "TimeZoneName and LocalDay brands come only from parseTimeZoneName, parseLocalDay, or localDayOf, never from as assertions.",
+      repair:
+        "parse with parseTimeZoneName (for TimeZoneName) or parseLocalDay (for LocalDay) in src/shared/local-day/rules.ts instead of asserting.",
+    },
+    {
+      id: "calendar-time-zone-checks",
+      listName: "calendarTimeZonePatternList",
+      permanentListName: "calendarTimeZoneOwnerEntries",
+      scope: "src",
+      match: { kind: "file", findLines: findCalendarTimeZoneCheckLines },
+      permanentEntries: lists.calendarTimeZoneOwnerEntries,
+      allowedEntries: lists.calendarTimeZonePatternList,
+      rule: "isTimeZoneName( and timeZoneFault( live only under src/shared/local-day/ and src/shared/calendar/.",
+      repair:
+        "check time zone settings only through assertCalendars in src/shared/calendar/rules.ts.",
     },
   ];
 }
