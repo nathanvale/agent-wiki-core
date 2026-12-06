@@ -153,6 +153,23 @@ function verifyRootedReadBack(
   }
 }
 
+export function hasRootedBytes(
+  wikiRoot: string,
+  relativePath: string,
+  expectedBytes: Uint8Array,
+): boolean {
+  const { realRoot } = resolveRootPair(wikiRoot);
+  const readBack = readRootedFile(
+    realRoot,
+    relativePath,
+    expectedBytes.byteLength,
+  );
+  return (
+    readBack.kind === "read" &&
+    Buffer.from(readBack.bytes).equals(Buffer.from(expectedBytes))
+  );
+}
+
 function assertTempUnchanged(
   tempPath: string,
   realRoot: string,

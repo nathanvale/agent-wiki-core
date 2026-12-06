@@ -8,6 +8,8 @@ import {
 type TemplateFill = {
   readonly date: string;
   readonly title?: string;
+  readonly summary?: string;
+  readonly recordId?: string;
 };
 
 type FamilyTemplateRequest = {
@@ -15,6 +17,9 @@ type FamilyTemplateRequest = {
   readonly variant?: string;
   readonly title?: string;
   readonly date: string;
+  readonly summary?: string;
+  readonly recordId?: string;
+  readonly allowOmittedTitle?: boolean;
 };
 
 type RenderedFamilyTemplate = {
@@ -102,15 +107,19 @@ function renderedHeaderLines(
     fill?.title === undefined ? '"{{title}}"' : JSON.stringify(fill.title);
   const createdHeaderValue =
     fill === undefined ? '"{{date}}"' : JSON.stringify(fill.date);
+  const summaryHeaderValue =
+    fill?.summary === undefined ? '""' : JSON.stringify(fill.summary);
+  const recordIdHeaderValue =
+    fill?.recordId === undefined ? '""' : fill.recordId;
   const renderedValues = new Map<string, string>([
     ["family", family.family],
     ...(omitTitle ? [] : ([["title", titleHeaderValue]] as const)),
-    ["summary", '""'],
+    ["summary", summaryHeaderValue],
     ["created", createdHeaderValue],
     ["tags", `[${baseTag === null ? "" : baseTag}]`],
     ...(variant === undefined ? [] : ([["variant", variant.name]] as const)),
     ...(family.recordIdRequired === true
-      ? ([["record_id", '""']] as const)
+      ? ([["record_id", recordIdHeaderValue]] as const)
       : []),
   ]);
   for (const field of family.familyFields) {
@@ -169,6 +178,9 @@ function renderFamilyTemplate(
 ): string {
   const headerLines = renderedHeaderLines(family, baseTag, variant, fill);
   const body = renderedBodySections(family, variant, fill).join("\n\n");
+  if (body === "") {
+    return `${headerLines.join("\n")}\n`;
+  }
   return `${headerLines.join("\n")}\n\n${body}\n`;
 }
 
@@ -205,13 +217,13 @@ function selectFamilyVariant(
   return { ok: true, variant };
 }
 
-export function renderFamilyTemplateFor(
+export function selectFamily(
   table: FamilyTable,
-  request: FamilyTemplateRequest,
-): FamilyTemplateOutcome {
-  const family = table.families.find(
-    (entry) => entry.family === request.family,
-  );
+  familyName: string,
+):
+  | { readonly ok: true; readonly family: Family }
+  | { readonly ok: false; readonly message: string } {
+  const family = table.families.find((entry) => entry.family === familyName);
   if (family === undefined) {
     const validFamilies = table.families.map((entry) => entry.family);
     const listed = validFamilies.join(", ");
@@ -219,16 +231,28 @@ export function renderFamilyTemplateFor(
       ok: false,
       message:
         validFamilies.length === 0
-          ? `Unknown family "${request.family}". No families are declared in family-table.json. Repair: declare a family in family-table.json and run the command again.`
-          : `Unknown family "${request.family}". Valid families: ${listed}. Repair: pass --family with one of ${listed} and run the command again.`,
+          ? `Unknown family "${familyName}". No families are declared in family-table.json. Repair: declare a family in family-table.json and run the command again.`
+          : `Unknown family "${familyName}". Valid families: ${listed}. Repair: pass --family with one of ${listed} and run the command again.`,
     };
   }
+  return { ok: true, family };
+}
+
+export function renderFamilyTemplateFor(
+  table: FamilyTable,
+  request: FamilyTemplateRequest,
+): FamilyTemplateOutcome {
+  const selectedFamily = selectFamily(table, request.family);
+  if (!selectedFamily.ok) {
+    return selectedFamily;
+  }
+  const { family } = selectedFamily;
   const selectedVariant = selectFamilyVariant(family, request.variant);
   if (!selectedVariant.ok) {
     return selectedVariant;
   }
   if (request.title !== undefined) {
-    if (familyOmitsTitle(family)) {
+    if (familyOmitsTitle(family) && request.allowOmittedTitle !== true) {
       return {
         ok: false,
         message: `Family "${family.family}" omits its title, so --title cannot be used. Repair: run family render --family ${family.family} without --title.`,
@@ -252,6 +276,10 @@ export function renderFamilyTemplateFor(
       template: renderFamilyTemplate(family, table.baseTag, variant, {
         date: request.date,
         ...(request.title === undefined ? {} : { title: request.title }),
+        ...(request.summary === undefined ? {} : { summary: request.summary }),
+        ...(request.recordId === undefined
+          ? {}
+          : { recordId: request.recordId }),
       }),
     },
   };

@@ -17,6 +17,8 @@ import { itemStoreSummaryFor } from "../ingestion/summary.ts";
 import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
+import { noteCreateFor } from "../note/create.ts";
+import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
 import type {
   NoteSurfaceFactory,
   SectionAccess,
@@ -36,10 +38,16 @@ import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
+import { stateReportIdentity } from "../shared/state-folders.ts";
+import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+
+export type WikiStateHandle = IngestionOption["state"];
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
     readonly family?: FamilyOptions;
+    readonly state?: WikiStateHandle;
+    readonly noteCreateFileSeam?: WikiWriteSeam;
     readonly ingestion?: IngestionOption;
     readonly relationship?: RelationshipSettings;
     readonly noteSurface?: NoteSurfaceFactory;
@@ -134,6 +142,52 @@ function baseCommandsFor<const Cli extends string>(
   ] as const;
 }
 
+function assertStateHandle(cli: string, state: WikiStateHandle): void {
+  const step = state.descriptor.ifNoResult.step;
+  if (
+    step.kind !== "command" ||
+    step.command !== stateReportIdentity(cli) ||
+    step.args.length !== 0
+  ) {
+    throw new Error(
+      "The state add-on must report through the core's state report command with no arguments. Repair: build the state add-on with report: stateReportIdentity(cli).",
+    );
+  }
+}
+
+function noteWriteCommandsFor<const Cli extends string>(
+  cli: Cli,
+  options: ResolvedWikiCoreOptions,
+  state: WikiStateHandle,
+) {
+  assertStateHandle(cli, state);
+  return [
+    noteCreateFor(cli, {
+      state,
+      noteSurface: options.noteSurface,
+      checkRecordId,
+      checkSharedNoteName,
+      ...(options.family?.clock === undefined
+        ? {}
+        : { clock: options.family.clock }),
+      ...(options.noteCreateFileSeam === undefined
+        ? {}
+        : { fileSeam: options.noteCreateFileSeam }),
+    }),
+  ] as const;
+}
+
+function stateOnlyCommandsFor<const Cli extends string>(
+  cli: Cli,
+  options: ResolvedWikiCoreOptions,
+  state: WikiStateHandle,
+) {
+  return [
+    ...noteWriteCommandsFor(cli, options, state),
+    stateReportFor(cli, { state }, options.environment),
+  ] as const;
+}
+
 function ingestionCommandsFor<const Cli extends string>(
   cli: Cli,
   options: ResolvedWikiCoreOptions,
@@ -141,6 +195,7 @@ function ingestionCommandsFor<const Cli extends string>(
 ) {
   assertIngestionOption(cli, ingestion);
   return [
+    ...noteWriteCommandsFor(cli, options, ingestion.state),
     ingestionBatchPushFor(cli, {
       environment: options.environment,
       ingestion,
@@ -203,6 +258,9 @@ function chapterCommandsFor<const Cli extends string>(
 }
 
 type BaseCommands<Cli extends string> = ReturnType<typeof baseCommandsFor<Cli>>;
+type StateOnlyCommands<Cli extends string> = ReturnType<
+  typeof stateOnlyCommandsFor<Cli>
+>;
 type IngestionCommands<Cli extends string> = ReturnType<
   typeof ingestionCommandsFor<Cli>
 >;
@@ -240,7 +298,17 @@ export function wikiCoreFor<const Cli extends string>(
   | readonly [...BaseCommands<Cli>, ...IngestionCommands<Cli>];
 export function wikiCoreFor<const Cli extends string>(
   cli: Cli,
-  options: WikiCoreOptions & { readonly ingestion?: undefined },
+  options: WikiCoreOptions & {
+    readonly state: WikiStateHandle;
+    readonly ingestion?: undefined;
+  },
+): readonly [...BaseCommands<Cli>, ...StateOnlyCommands<Cli>];
+export function wikiCoreFor<const Cli extends string>(
+  cli: Cli,
+  options: WikiCoreOptions & {
+    readonly state?: undefined;
+    readonly ingestion?: undefined;
+  },
 ): BaseCommands<Cli>;
 export function wikiCoreFor<const Cli extends string>(
   cli: Cli,
@@ -248,7 +316,13 @@ export function wikiCoreFor<const Cli extends string>(
 ) {
   const resolved = withDefaultNoteSurface(options);
   const base = baseCommandsFor(cli, resolved);
-  if (options.ingestion === undefined) return base;
+  if (options.ingestion === undefined) {
+    if (options.state === undefined) return base;
+    return [
+      ...base,
+      ...stateOnlyCommandsFor(cli, resolved, options.state),
+    ] as const;
+  }
   const ingestion = ingestionCommandsFor(cli, resolved, options.ingestion);
   if (options.relationship === undefined) {
     return [...base, ...ingestion] as const;

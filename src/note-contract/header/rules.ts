@@ -310,7 +310,7 @@ function checkOrderAndNames(
   return findings;
 }
 
-function firstWordOfPath(path: string): string {
+export function firstWordOfPath(path: string): string {
   const slash = path.lastIndexOf("/");
   const fileName = slash === -1 ? path : path.slice(slash + 1);
   const stem = fileName.replace(/\.md$/, "");

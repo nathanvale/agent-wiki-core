@@ -2,7 +2,7 @@ import type { CauseTable } from "agent-cli-kernel";
 import { commonCauses, contractFor, runProcess } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
-import { commands } from "./commands.ts";
+import { commands, coreState } from "./commands.ts";
 import { usePathParser, wikiCoreCauses } from "./commands/mount.ts";
 
 const coreCauses = {
@@ -15,7 +15,8 @@ const contract = contractFor({
   cli: "agent-wiki-core",
   commands,
   causes: coreCauses,
-  installedAddons: ["programs", "diagnostics"],
+  installedAddons: ["programs", "diagnostics", "state"],
+  state: coreState.descriptor,
 });
 usePathParser(contract.boundary.path);
 
@@ -28,4 +29,5 @@ await runProcess(contract, {
       argv,
     }),
   },
+  emergencyRecord: coreState.emergencyRecord,
 })(argv);

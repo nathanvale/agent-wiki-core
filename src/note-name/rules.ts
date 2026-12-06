@@ -358,6 +358,30 @@ function replacedByFindingFor(
   return null;
 }
 
+export function sharedNoteNamePath(
+  records: readonly Note[],
+  table: FamilyTable,
+  plannedPath: string,
+): string | null {
+  const plannedKey = fileNameOf(plannedPath).toLowerCase();
+  const filed = records.filter(
+    (note) => placementOf(note, table).kind !== "unfiled",
+  );
+  const isReplacedByTarget = filed.some(
+    (note) => note.replacedBy?.toLowerCase() === plannedKey,
+  );
+  if (!table.uniqueNoteNames && !isReplacedByTarget) return null;
+  const conflicting = filed
+    .filter(
+      (note) =>
+        note.path !== plannedPath &&
+        fileNameOf(note.path).toLowerCase() === plannedKey,
+    )
+    .map((note) => note.path)
+    .toSorted(compareText);
+  return conflicting[0] ?? null;
+}
+
 export function crossRecordNoteNameFindings(
   records: readonly Note[],
   table: FamilyTable,

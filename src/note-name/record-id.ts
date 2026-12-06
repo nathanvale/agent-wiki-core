@@ -1,14 +1,16 @@
+import type { FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteSurfaceFactory,
   RecordId,
   SurfaceFault,
 } from "../note-surface/rules.ts";
+import { readRecords } from "../shared/markdown-files.ts";
 import { familyTableOrFault } from "../shared/note-surface.ts";
 import {
   filedRecords,
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
-import { isRecordId } from "./rules.ts";
+import { isRecordId, sharedNoteNamePath } from "./rules.ts";
 
 export type RecordIdCheckOutcome =
   | { readonly kind: "free" }
@@ -76,4 +78,16 @@ export async function checkRecordId(input: {
       return unhandled;
     }
   }
+}
+
+export function checkSharedNoteName(input: {
+  readonly wikiRoot: string;
+  readonly table: FamilyTable;
+  readonly plannedPath: string;
+}): string | null {
+  return sharedNoteNamePath(
+    readRecords(input.wikiRoot),
+    input.table,
+    input.plannedPath,
+  );
 }
