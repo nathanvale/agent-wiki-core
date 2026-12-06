@@ -7,6 +7,7 @@ import {
 } from "../../family/template/rules.ts";
 import {
   checkDescriptorValue,
+  checkPersonSummaryFirstWord,
   familyOmitsTitle,
   headerKeyOrderFor,
   singleLineText,
@@ -354,6 +355,16 @@ function resolveUnfiledSummary(
       return {
         ok: false,
         message: `Unfiled note "${note.sourcePath}" has an invalid summary header field. Repair: set summary to non-empty single-line text or remove it in ${note.sourcePath}, then run note file again.`,
+      };
+    }
+    const findings = checkPersonSummaryFirstWord(
+      { path, headerFields: { summary: raw } },
+      family,
+    );
+    if (findings.length > 0) {
+      return {
+        ok: false,
+        message: `Unfiled note "${note.sourcePath}" has a summary that does not match the ${family.family} family rule. Repair: change summary to start with the expected first word or remove it in ${note.sourcePath}, then run note file again.`,
       };
     }
     return { ok: true, summary: raw };
