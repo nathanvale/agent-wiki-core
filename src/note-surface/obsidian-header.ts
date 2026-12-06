@@ -1,3 +1,4 @@
+import { headerAliasLoopRefusal } from "../shared/values.ts";
 import {
   headerRenderings,
   isBlockList,
@@ -53,23 +54,24 @@ function joinLines(lines: readonly TextLine[]): string {
   return lines.map((line) => `${line.text}${line.eol}`).join("");
 }
 
-function headerMap(block: string): Record<string, unknown> | null {
-  const parsed: unknown = Bun.YAML.parse(block);
-  if (parsed === null || parsed === undefined) return {};
-  if (typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  return Object.fromEntries(Object.entries(parsed));
-}
-
 type ParsedFields =
   | { readonly ok: true; readonly fields: Record<string, unknown> }
   | { readonly ok: false; readonly detail: string };
 
 function parsedFields(block: string): ParsedFields {
   try {
-    const fields = headerMap(block);
-    return fields === null
-      ? { ok: false, detail: "they are not a list of named values" }
-      : { ok: true, fields };
+    const parsed: unknown = Bun.YAML.parse(block);
+    if (parsed === null || parsed === undefined) {
+      return { ok: true, fields: {} };
+    }
+    const loopRefusal = headerAliasLoopRefusal(parsed);
+    if (loopRefusal !== null) {
+      return { ok: false, detail: loopRefusal };
+    }
+    if (typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, detail: "they are not a list of named values" };
+    }
+    return { ok: true, fields: Object.fromEntries(Object.entries(parsed)) };
   } catch (error) {
     return {
       ok: false,
@@ -126,13 +128,9 @@ function isTopLevelLine(text: string): boolean {
 }
 
 function keyOfBlock(text: string): string | null {
-  try {
-    const parsed = headerMap(text);
-    const keys = parsed === null ? [] : Object.keys(parsed);
-    return keys.length === 1 ? (keys[0] ?? null) : null;
-  } catch {
-    return null;
-  }
+  const parsed = parsedFields(text);
+  const keys = parsed.ok ? Object.keys(parsed.fields) : [];
+  return keys.length === 1 ? (keys[0] ?? null) : null;
 }
 
 function keyOfLine(text: string): string | null {

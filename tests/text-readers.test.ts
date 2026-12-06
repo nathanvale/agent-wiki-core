@@ -31,9 +31,11 @@ import {
 } from "./support/text-reader-inputs.ts";
 import type { HostileTextRow } from "./support/text-reader-inputs.ts";
 import {
+  assertGeneratedCyclicHeaderClass,
   assertGeneratedHostileSample,
   assertMemoryPublishResume,
   assertNoPrototypePollution,
+  assertReusedYamlAliasAccepted,
   generatedHostileCases,
   hostileFamilyFieldName,
   hostileFamilyTable,
@@ -226,13 +228,12 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "headerParseRefusal",
     sourceFile: "src/note-surface/obsidian-header.ts",
-    knownDefectNotes: {
-      "cyclic-yaml-alias":
-        "returns null instead of refusing; change this assertion to expect a refusal string when fixed",
-    },
     run: (row) => {
       const refusal = headerParseRefusal(row.rawNoteText);
-      if (row.id === "empty-file" || row.id === "malformed-file") {
+      if (row.id === "cyclic-yaml-alias") {
+        expect(refusal).not.toBeNull();
+        expect(refusal ?? "").toContain("cyclic YAML alias");
+      } else if (row.id === "empty-file" || row.id === "malformed-file") {
         expect(refusal).not.toBeNull();
         expect((refusal ?? "").length).toBeGreaterThan(0);
       } else {
@@ -367,14 +368,15 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "parseHeaderOutcome",
     sourceFile: "src/shared/markdown-sections.ts",
-    knownDefectNotes: {
-      "cyclic-yaml-alias":
-        "returns ok instead of invalid; change this assertion to expect kind invalid when fixed",
-    },
     run: (row) => {
       const outcome = parseHeaderOutcome(row.rawNoteText);
       if (row.id === "empty-file") {
         expect(outcome.kind).toBe("none");
+      } else if (row.id === "cyclic-yaml-alias") {
+        expect(outcome.kind).toBe("invalid");
+        if (outcome.kind === "invalid") {
+          expect(outcome.detail).toContain("cyclic YAML alias");
+        }
       } else if (row.id === "malformed-file") {
         expect(outcome.kind).toBe("invalid");
         if (outcome.kind === "invalid") {
@@ -382,12 +384,8 @@ const textReaderChecks: readonly ReaderCheck[] = [
         }
       } else {
         expect(outcome.kind).toBe("ok");
-        if (outcome.kind === "ok") {
-          if (row.id === "crlf-line-ends") {
-            expect(outcome.properties["title"]).toBe("Hello");
-          } else if (row.id === "cyclic-yaml-alias") {
-            expect(Object.hasOwn(outcome.properties, "a")).toBe(true);
-          }
+        if (outcome.kind === "ok" && row.id === "crlf-line-ends") {
+          expect(outcome.properties["title"]).toBe("Hello");
         }
       }
       return Promise.resolve();
@@ -477,6 +475,14 @@ describe("text readers hostile input table", () => {
       });
     }
   }
+
+  test("header readers accept a non-cyclic reused YAML alias", () => {
+    assertReusedYamlAliasAccepted();
+  });
+
+  test("header readers refuse generated cyclic YAML aliases and accept acyclic reuse", () => {
+    assertGeneratedCyclicHeaderClass();
+  });
 
   test("generated hostile input class never throws or pollutes Object.prototype across all readers", async () => {
     const workspace = testFolder("text-reader-generated-");
