@@ -11,7 +11,7 @@ import {
   stringOption,
   wikiOption,
 } from "../shared/wiki-command.ts";
-import { WikiReadRefusal } from "../shared/wiki-read.ts";
+import { WikiReadRefusal, walkWikiOrThrow } from "../shared/wiki-read.ts";
 import {
   WikiWriteRefusal,
   hasRootedBytes,
@@ -22,8 +22,13 @@ import {
   writeRootedBytes,
 } from "../shared/wiki-write.ts";
 import {
-  checkUnfiledPlacement,
+  earlierDayNoteFileFolder,
+  earlierNoteFileDay,
+  matchEarlierDayNoteFilePlan,
   matchExistingNoteFilePlan,
+} from "./file/match/rules.ts";
+import {
+  checkUnfiledPlacement,
   noteFilePlainLines,
   planNoteFile,
 } from "./file/rules.ts";
@@ -112,6 +117,68 @@ function readUnfiledNoteText(
   return { ok: true, sourcePath, text };
 }
 
+function matchEarlierDayTargetPlan(
+  wikiRoot: string,
+  table: Parameters<typeof checkUnfiledPlacement>[1],
+  request: NoteFileRequest,
+  plan: NoteFilePlan,
+): NoteFilePlan {
+  const folderSpec = earlierDayNoteFileFolder(table, request, plan);
+  if (folderSpec === null) return plan;
+  const candidates = walkWikiOrThrow(wikiRoot, {
+    folders: [folderSpec.folder],
+    handleDirectory: () => "stop",
+    includeEntry: (name) =>
+      earlierNoteFileDay(name, folderSpec.noteName, request.date) !== null,
+  });
+  const ordered = candidates.toSorted((left, right) =>
+    left > right ? -1 : left < right ? 1 : 0,
+  );
+  for (const candidatePath of ordered) {
+    const slash = candidatePath.lastIndexOf("/");
+    const fileName =
+      slash === -1 ? candidatePath : candidatePath.slice(slash + 1);
+    const candidateDay = earlierNoteFileDay(
+      fileName,
+      folderSpec.noteName,
+      request.date,
+    );
+    if (candidateDay === null) continue;
+    const existingText = readRootedPlainFile(wikiRoot, candidatePath);
+    if (existingText === null) continue;
+    const matched = matchEarlierDayNoteFilePlan({
+      table,
+      request,
+      candidatePath,
+      candidateDay,
+      existingText,
+    });
+    if (matched !== null) return matched;
+  }
+  return plan;
+}
+
+function matchSamePathEarlierPlan(
+  wikiRoot: string,
+  table: Parameters<typeof checkUnfiledPlacement>[1],
+  request: NoteFileRequest,
+  plan: NoteFilePlan,
+): NoteFilePlan {
+  const existingText = readRootedPlainFile(wikiRoot, plan.path);
+  if (existingText === null) return plan;
+  const existingHeader = parseHeaderOutcome(existingText);
+  if (existingHeader.kind !== "ok") return plan;
+  const existingNote = parseNote(plan.path, existingText);
+  return matchExistingNoteFilePlan({
+    table,
+    request,
+    plan,
+    existingText,
+    existingCreated: existingNote.created,
+    existingHeaderFields: existingNote.headerFields,
+  });
+}
+
 function matchExistingTargetPlan(
   wikiRoot: string,
   table: Parameters<typeof checkUnfiledPlacement>[1],
@@ -121,27 +188,22 @@ function matchExistingTargetPlan(
   | { readonly ok: true; readonly plan: NoteFilePlan }
   | { readonly ok: false; readonly message: string } {
   try {
+    const targetExists = hasRootedEntry(wikiRoot, plan.path);
     if (
-      hasRootedEntry(wikiRoot, plan.path) !== true ||
+      targetExists === true &&
       hasRootedBytes(wikiRoot, plan.path, Buffer.from(plan.content, "utf8"))
     ) {
       return { ok: true, plan };
     }
-    const existingText = readRootedPlainFile(wikiRoot, plan.path);
-    if (existingText === null) return { ok: true, plan };
-    const existingHeader = parseHeaderOutcome(existingText);
-    if (existingHeader.kind !== "ok") return { ok: true, plan };
-    const existingNote = parseNote(plan.path, existingText);
+    if (targetExists === true) {
+      const matched = matchSamePathEarlierPlan(wikiRoot, table, request, plan);
+      if (matched !== plan) {
+        return { ok: true, plan: matched };
+      }
+    }
     return {
       ok: true,
-      plan: matchExistingNoteFilePlan({
-        table,
-        request,
-        plan,
-        existingText,
-        existingCreated: existingNote.created,
-        existingHeaderFields: existingNote.headerFields,
-      }),
+      plan: matchEarlierDayTargetPlan(wikiRoot, table, request, plan),
     };
   } catch (error) {
     if (error instanceof WikiWriteRefusal || error instanceof WikiReadRefusal) {

@@ -18,7 +18,6 @@ import {
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
 import { localDayOf } from "../../shared/local-day/rules.ts";
-import { isRealIsoDay } from "../../shared/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 
 type ParsedUnfiledNote = {
@@ -107,7 +106,7 @@ function titleFromFileName(sourcePath: string): string {
   return fileName.replace(/\.md$/i, "").replaceAll(/[-_]+/g, " ").trim();
 }
 
-function hasHeaderValue(
+export function hasHeaderValue(
   headerFields: Readonly<Record<string, unknown>>,
   key: string,
 ): boolean {
@@ -420,70 +419,6 @@ export function planNoteFile(
       content: renderFiledContent(headerLines, request.note.body),
     },
   };
-}
-
-function existingNoteDate(
-  table: FamilyTable,
-  request: NoteFileRequest,
-  existingCreated: string | null,
-  existingHeaderFields: Readonly<Record<string, unknown>>,
-): string | null {
-  if (request.note.created === null && existingCreated !== null) {
-    return existingCreated;
-  }
-  const selectedFamily = selectFamily(table, request.family);
-  if (!selectedFamily.ok) return null;
-  for (const field of selectedFamily.family.familyFields) {
-    if (
-      hasHeaderValue(request.note.headerFields, field.name) ||
-      field.required === false ||
-      field.value === undefined ||
-      !field.value.includes("{{date}}")
-    ) {
-      continue;
-    }
-    const raw = existingHeaderFields[field.name];
-    if (typeof raw === "string" && isRealIsoDay(raw)) return raw;
-    if (raw instanceof Date && Number.isFinite(raw.getTime())) {
-      return localDayOf(raw, "UTC");
-    }
-  }
-  return null;
-}
-
-export function matchExistingNoteFilePlan(input: {
-  readonly table: FamilyTable;
-  readonly request: NoteFileRequest;
-  readonly plan: NoteFilePlan;
-  readonly existingText: string;
-  readonly existingCreated: string | null;
-  readonly existingHeaderFields: Readonly<Record<string, unknown>>;
-}): NoteFilePlan {
-  const existingDate = existingNoteDate(
-    input.table,
-    input.request,
-    input.existingCreated,
-    input.existingHeaderFields,
-  );
-  if (
-    existingDate === null ||
-    existingDate >= input.request.date ||
-    !isRealIsoDay(existingDate)
-  ) {
-    return input.plan;
-  }
-  const earlierPlanned = planNoteFile(input.table, {
-    ...input.request,
-    date: existingDate,
-  });
-  if (
-    earlierPlanned.ok &&
-    earlierPlanned.plan.path === input.plan.path &&
-    earlierPlanned.plan.content === input.existingText
-  ) {
-    return earlierPlanned.plan;
-  }
-  return input.plan;
 }
 
 export function noteFilePlainLines(envelope: {
