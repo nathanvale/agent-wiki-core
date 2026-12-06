@@ -37,4 +37,12 @@ export const notesCauses = {
     outcome: "failed",
     transactionState: "unknown",
   },
+  DOMAIN_NOTE_FILE_HELD: handoffRefusal,
+  DOMAIN_NOTE_FILE_UNRESOLVED: handoffRefusal,
+  DOMAIN_NOTE_FILE_UNAVAILABLE: handoffRefusal,
+  DOMAIN_NOTE_FILE_UNCONFIRMED: {
+    ...handoffRefusal,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
 } as const satisfies CauseTable;

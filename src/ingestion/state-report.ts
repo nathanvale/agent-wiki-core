@@ -66,7 +66,7 @@ export function stateReportFor<const Cli extends string>(
         guidance: {
           next: {
             kind: "instruction",
-            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For an unfinished note create, inspect the reported note path on disk by hand.",
+            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
           },
         },
         independentObservable: `${identity}:read`,

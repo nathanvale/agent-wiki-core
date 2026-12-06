@@ -6,6 +6,7 @@ import {
   fsyncSync,
   openSync,
   renameSync,
+  unlinkSync,
   writeSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
@@ -29,6 +30,52 @@ import type { WikiWriteSeam } from "./wiki-write-paths.ts";
 
 export { WikiWriteRefusal, hasRootedEntry, moveRootedFiles, removeRootedPath };
 export type { WikiWriteSeam };
+
+export function resolveRootedRelativePath(
+  wikiRoot: string,
+  relativePath: string,
+): string {
+  return pathStepsInsideRoot(resolveRootPair(wikiRoot), relativePath).join("/");
+}
+
+export function checkRootedPlainFile(
+  wikiRoot: string,
+  relativePath: string,
+): void {
+  const root = resolveRootPair(wikiRoot);
+  const segments = pathStepsInsideRoot(root, relativePath);
+  walkParentFolders(
+    root.realRoot,
+    segments.slice(0, -1),
+    relativePath,
+    "allow-missing",
+  );
+  assertPlainFileEntry(
+    join(root.realRoot, ...segments),
+    root.realRoot,
+    relativePath,
+  );
+}
+
+export function removeRootedPlainFile(
+  wikiRoot: string,
+  relativePath: string,
+  fileSeam?: WikiWriteSeam,
+): void {
+  const root = resolveRootPair(wikiRoot);
+  const segments = pathStepsInsideRoot(root, relativePath);
+  const parentPath = walkParentFolders(
+    root.realRoot,
+    segments.slice(0, -1),
+    relativePath,
+    "allow-missing",
+  );
+  const targetPath = join(root.realRoot, ...segments);
+  const entry = assertPlainFileEntry(targetPath, root.realRoot, relativePath);
+  if (entry === undefined) return;
+  (fileSeam?.unlink ?? unlinkSync)(targetPath);
+  commitFolderOnDisk(parentPath, fileSeam);
+}
 
 function writeAllBytes(
   fd: number,

@@ -1,0 +1,370 @@
+import { placementOf } from "../../family-table/rules.ts";
+import type { Family, FamilyTable } from "../../family-table/rules.ts";
+import {
+  renderFamilyFieldValue,
+  selectFamily,
+  selectFamilyVariant,
+} from "../../family/template/rules.ts";
+import {
+  familyOmitsTitle,
+  headerKeyOrderFor,
+  singleLineText,
+} from "../../note-contract/header/rules.ts";
+import {
+  expectedNotePath,
+  firstHeading,
+  isRecordId,
+  recordIdFromTitle,
+} from "../../note-name/rules.ts";
+import type { RecordId } from "../../note-surface/rules.ts";
+import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
+
+type ParsedUnfiledNote = {
+  readonly sourcePath: string;
+  readonly text: string;
+  readonly body: string;
+  readonly title: string | null;
+  readonly summary: string | null;
+  readonly created: string | null;
+  readonly tags: readonly string[];
+  readonly recordId: string | null;
+  readonly variant: string | null;
+  readonly headerFields: Readonly<Record<string, unknown>>;
+};
+
+type NoteFileRequest = {
+  readonly note: ParsedUnfiledNote;
+  readonly family: string;
+  readonly variant?: string;
+  readonly date: string;
+};
+
+export type NoteFilePlan = {
+  readonly sourcePath: string;
+  readonly family: string;
+  readonly variant?: string;
+  readonly title: string;
+  readonly path: string;
+  readonly recordId?: RecordId;
+  readonly content: string;
+};
+
+type NoteFilePlanOutcome =
+  | { readonly ok: true; readonly plan: NoteFilePlan }
+  | { readonly ok: false; readonly message: string };
+
+const yamlReservedWords: ReadonlySet<string> = new Set([
+  "yes",
+  "no",
+  "on",
+  "off",
+  "y",
+  "n",
+  "true",
+  "false",
+  "null",
+]);
+
+function isPlainToken(value: string): boolean {
+  return (
+    /^[a-z][a-z0-9_-]*$/i.test(value) &&
+    !yamlReservedWords.has(value.toLowerCase())
+  );
+}
+
+function formatFlowItem(value: string): string {
+  return isPlainToken(value) ? value : JSON.stringify(value);
+}
+
+function formatHeaderValue(value: unknown): string {
+  if (typeof value === "string") {
+    return isPlainToken(value) ? value : JSON.stringify(value);
+  }
+  if (value instanceof Date) {
+    return JSON.stringify(value.toISOString().slice(0, 10));
+  }
+  if (Array.isArray(value)) {
+    const stringItems: string[] = [];
+    for (const item of value) {
+      if (typeof item !== "string") {
+        return JSON.stringify(value);
+      }
+      stringItems.push(item);
+    }
+    return `[${stringItems.map(formatFlowItem).join(", ")}]`;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
+
+function titleFromFileName(sourcePath: string): string {
+  const slash = sourcePath.lastIndexOf("/");
+  const fileName = slash === -1 ? sourcePath : sourcePath.slice(slash + 1);
+  return fileName.replace(/\.md$/i, "").replaceAll(/[-_]+/g, " ").trim();
+}
+
+function resolveUnfiledTitle(
+  note: ParsedUnfiledNote,
+):
+  | { readonly ok: true; readonly title: string }
+  | { readonly ok: false; readonly message: string } {
+  if (
+    Object.hasOwn(note.headerFields, "title") &&
+    note.headerFields["title"] !== null &&
+    note.headerFields["title"] !== undefined
+  ) {
+    const raw = singleLineText(note.headerFields["title"]);
+    if (raw === null) {
+      return {
+        ok: false,
+        message: `Unfiled note "${note.sourcePath}" has an invalid title header field. Repair: set title to non-empty single-line text in ${note.sourcePath} and run note file again.`,
+      };
+    }
+    return { ok: true, title: raw.trim() };
+  }
+  const heading = firstHeading(note.text);
+  const candidate = heading ?? titleFromFileName(note.sourcePath);
+  const valid = singleLineText(candidate);
+  if (valid === null) {
+    return {
+      ok: false,
+      message: `Unfiled note "${note.sourcePath}" has no usable title. Repair: add a title header field or level-1 heading to ${note.sourcePath} and run note file again.`,
+    };
+  }
+  return { ok: true, title: valid.trim() };
+}
+
+function mergedTags(
+  existingTags: readonly string[],
+  baseTag: string | null,
+): readonly string[] {
+  const ordered =
+    baseTag !== null && !existingTags.includes(baseTag)
+      ? [baseTag, ...existingTags]
+      : [...existingTags];
+  return [...new Set(ordered)];
+}
+
+function resolveRecordId(
+  note: ParsedUnfiledNote,
+  family: Family,
+  title: string,
+):
+  | { readonly ok: true; readonly recordId: RecordId | undefined }
+  | { readonly ok: false; readonly message: string } {
+  if (note.recordId !== null) {
+    if (!isRecordId(note.recordId)) {
+      return {
+        ok: false,
+        message: `Record ID ${JSON.stringify(note.recordId)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in ${note.sourcePath} and run note file again.`,
+      };
+    }
+    return { ok: true, recordId: note.recordId };
+  }
+  if (family.recordIdRequired === true) {
+    const derived = recordIdFromTitle({ family: family.family, title });
+    if (!derived.ok) {
+      return { ok: false, message: derived.detail };
+    }
+    return { ok: true, recordId: derived.recordId };
+  }
+  return { ok: true, recordId: undefined };
+}
+
+function applyFamilyFields(
+  rendered: Map<string, string>,
+  family: Family,
+  headerFields: Readonly<Record<string, unknown>>,
+  fill: { readonly date: string; readonly title: string },
+): void {
+  for (const field of family.familyFields) {
+    const existing = headerFields[field.name];
+    if (
+      Object.hasOwn(headerFields, field.name) &&
+      existing !== null &&
+      existing !== undefined
+    ) {
+      rendered.set(field.name, formatHeaderValue(existing));
+    } else if (field.required !== false && field.value !== undefined) {
+      rendered.set(field.name, renderFamilyFieldValue(field.value, fill));
+    }
+  }
+}
+
+function collectExtraHeaderKeys(
+  rendered: Map<string, string>,
+  headerFields: Readonly<Record<string, unknown>>,
+  fixedSet: ReadonlySet<string>,
+  omitTitle: boolean,
+): readonly string[] {
+  const extraKeys: string[] = [];
+  for (const [key, value] of Object.entries(headerFields)) {
+    if ((key === "title" && omitTitle) || rendered.has(key)) continue;
+    if (value === null || value === undefined) continue;
+    rendered.set(key, formatHeaderValue(value));
+    if (!fixedSet.has(key)) extraKeys.push(key);
+  }
+  return extraKeys.toSorted((left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+}
+
+function renderFiledHeaderLines(input: {
+  readonly family: Family;
+  readonly table: FamilyTable;
+  readonly note: ParsedUnfiledNote;
+  readonly title: string;
+  readonly summary: string;
+  readonly created: string;
+  readonly tags: readonly string[];
+  readonly variantName: string | undefined;
+  readonly recordId: RecordId | undefined;
+}): readonly string[] {
+  const omitTitle = familyOmitsTitle(input.family);
+  const rendered = new Map<string, string>([
+    ["family", input.family.family],
+    ...(omitTitle ? [] : ([["title", JSON.stringify(input.title)]] as const)),
+    ["summary", JSON.stringify(input.summary)],
+    ["created", JSON.stringify(input.created)],
+    ["tags", `[${input.tags.map(formatFlowItem).join(", ")}]`],
+    ...(input.variantName === undefined
+      ? []
+      : ([["variant", input.variantName]] as const)),
+    ...(input.recordId === undefined
+      ? []
+      : ([["record_id", input.recordId]] as const)),
+  ]);
+  applyFamilyFields(rendered, input.family, input.note.headerFields, {
+    date: input.created,
+    title: input.title,
+  });
+  const fixedKeys = headerKeyOrderFor(input.family);
+  const extraKeys = collectExtraHeaderKeys(
+    rendered,
+    input.note.headerFields,
+    new Set<string>(fixedKeys),
+    omitTitle,
+  );
+  return [
+    "---",
+    ...[...fixedKeys, ...extraKeys].flatMap((key) => {
+      const value = rendered.get(key);
+      return value === undefined ? [] : [`${key}: ${value}`];
+    }),
+    "---",
+  ];
+}
+
+function renderFiledContent(
+  headerLines: readonly string[],
+  body: string,
+): string {
+  const cleanedBody = body.replace(/^\n+/, "").replace(/\n+$/, "");
+  if (cleanedBody === "") {
+    return `${headerLines.join("\n")}\n`;
+  }
+  return `${headerLines.join("\n")}\n\n${cleanedBody}\n`;
+}
+
+export function checkUnfiledPlacement(
+  sourcePath: string,
+  table: FamilyTable,
+): string | null {
+  if (table.unfiledFolder === null) {
+    return "This wiki has no unfiled folder configured in family-table.json. Repair: set unfiledFolder in family-table.json and run note file again.";
+  }
+  const placement = placementOf({ path: sourcePath, family: null }, table);
+  if (placement.kind !== "unfiled") {
+    return `Note "${sourcePath}" is outside the unfiled folder "${table.unfiledFolder}". Repair: move the note into ${table.unfiledFolder} or pass --record a note inside ${table.unfiledFolder}, then run note file again.`;
+  }
+  return null;
+}
+
+export function planNoteFile(
+  table: FamilyTable,
+  request: NoteFileRequest,
+): NoteFilePlanOutcome {
+  const placementRefusal = checkUnfiledPlacement(
+    request.note.sourcePath,
+    table,
+  );
+  if (placementRefusal !== null) {
+    return { ok: false, message: placementRefusal };
+  }
+  const selectedFamily = selectFamily(table, request.family);
+  if (!selectedFamily.ok) {
+    return selectedFamily;
+  }
+  const { family } = selectedFamily;
+  const chosenVariant =
+    request.variant ??
+    (family.variants === undefined
+      ? undefined
+      : (request.note.variant ?? undefined));
+  const selectedVariant = selectFamilyVariant(family, chosenVariant);
+  if (!selectedVariant.ok) {
+    return {
+      ok: false,
+      message: selectedVariant.message.replace("family render", "note file"),
+    };
+  }
+  const titleOutcome = resolveUnfiledTitle(request.note);
+  if (!titleOutcome.ok) {
+    return titleOutcome;
+  }
+  const { title } = titleOutcome;
+  const created = request.note.created ?? request.date;
+  const path = expectedNotePath(
+    { family: family.family, title, created },
+    table,
+  );
+  if (path === null) {
+    return {
+      ok: false,
+      message: `Title ${JSON.stringify(title)} forms an empty file name. Repair: give the note a title containing at least one letter or digit and run note file again.`,
+    };
+  }
+  const recordIdOutcome = resolveRecordId(request.note, family, title);
+  if (!recordIdOutcome.ok) {
+    return recordIdOutcome;
+  }
+  const summary =
+    singleLineText(request.note.headerFields["summary"]) ??
+    initialSummaryFor(title, path, family, table);
+  const tags = mergedTags(request.note.tags, table.baseTag);
+  const headerLines = renderFiledHeaderLines({
+    family,
+    table,
+    note: request.note,
+    title,
+    summary,
+    created,
+    tags,
+    variantName: selectedVariant.variant?.name,
+    recordId: recordIdOutcome.recordId,
+  });
+  return {
+    ok: true,
+    plan: {
+      sourcePath: request.note.sourcePath,
+      family: family.family,
+      ...(selectedVariant.variant === undefined
+        ? {}
+        : { variant: selectedVariant.variant.name }),
+      title,
+      path,
+      ...(recordIdOutcome.recordId === undefined
+        ? {}
+        : { recordId: recordIdOutcome.recordId }),
+      content: renderFiledContent(headerLines, request.note.body),
+    },
+  };
+}
+
+export function noteFilePlainLines(envelope: {
+  readonly result: { readonly data: unknown };
+}): readonly string[] {
+  return noteWritePlainLines(envelope, true);
+}

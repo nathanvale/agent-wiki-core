@@ -359,4 +359,71 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(readdirSync(targetOutside)).toEqual([]);
   });
+
+  test("refuses unknown family, unknown variant, missing required variant, malformed record_id and empty-slug title", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/draft.md": "# River Survey\n\n## Notes\n\nBody.\n",
+        "wiki/inbox/bad-id.md":
+          '---\ntitle: "Ada Lovelace"\nrecord_id: "Bad ID!"\n---\n\n## My notes\n\nBody.\n',
+        "wiki/inbox/empty-title.md":
+          '---\ntitle: "!!! ---"\n---\n\n## Notes\n\nBody.\n',
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+
+    const unknownFamily = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/draft.md", "unknown"),
+    );
+    expect(unknownFamily.kind).toBe("envelope");
+    if (unknownFamily.kind !== "envelope") return;
+    expect(unknownFamily.exitCode).toBe(3);
+    expect(unknownFamily.envelope.message).toBe(
+      'Unknown family "unknown". Valid families: project, person, study. Repair: pass --family with one of project, person, study and run the command again.',
+    );
+
+    const missingVariant = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/draft.md", "study"),
+    );
+    expect(missingVariant.kind).toBe("envelope");
+    if (missingVariant.kind !== "envelope") return;
+    expect(missingVariant.exitCode).toBe(3);
+    expect(missingVariant.envelope.message).toBe(
+      'Family "study" requires --variant (field, desk). Repair: pass --variant with one of field, desk and run the command again.',
+    );
+
+    const unknownVariant = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/draft.md", "study", "missing"),
+    );
+    expect(unknownVariant.kind).toBe("envelope");
+    if (unknownVariant.kind !== "envelope") return;
+    expect(unknownVariant.exitCode).toBe(3);
+    expect(unknownVariant.envelope.message).toBe(
+      'Unknown variant "missing" for family "study". Valid variants: field, desk. Repair: pass --variant with one of field, desk and run the command again.',
+    );
+
+    const badRecordId = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/bad-id.md", "person"),
+    );
+    expect(badRecordId.kind).toBe("envelope");
+    if (badRecordId.kind !== "envelope") return;
+    expect(badRecordId.exitCode).toBe(3);
+    expect(badRecordId.envelope.message).toBe(
+      'Record ID "Bad ID!" is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in wiki/inbox/bad-id.md and run note file again.',
+    );
+
+    const emptyTitle = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/empty-title.md", "project"),
+    );
+    expect(emptyTitle.kind).toBe("envelope");
+    if (emptyTitle.kind !== "envelope") return;
+    expect(emptyTitle.exitCode).toBe(3);
+    expect(emptyTitle.envelope.message).toBe(
+      'Title "!!! ---" forms an empty file name. Repair: give the note a title containing at least one letter or digit and run note file again.',
+    );
+
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
 });

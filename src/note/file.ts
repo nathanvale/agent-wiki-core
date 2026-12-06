@@ -1,0 +1,328 @@
+import { changing, commonCauses } from "agent-cli-kernel";
+import type { StateCapability } from "agent-cli-kernel";
+import { readClock } from "../shared/clock/rules.ts";
+import { readFamilyTable } from "../shared/family-table.ts";
+import { parseHeaderOutcome, parseNote } from "../shared/markdown-sections.ts";
+import { savedNameFor } from "../shared/note-surface.ts";
+import {
+  noInput,
+  preconditionUnmet,
+  stringOption,
+  wikiOption,
+} from "../shared/wiki-command.ts";
+import {
+  WikiReadRefusal,
+  readRootedTextOptional,
+} from "../shared/wiki-read.ts";
+import {
+  WikiWriteRefusal,
+  checkRootedPlainFile,
+  hasRootedBytes,
+  hasRootedEntry,
+  removeRootedPlainFile,
+  resolveRootedRelativePath,
+  writeRootedBytes,
+} from "../shared/wiki-write.ts";
+import {
+  checkUnfiledPlacement,
+  noteFilePlainLines,
+  planNoteFile,
+} from "./file/rules.ts";
+import type { NoteFilePlan } from "./file/rules.ts";
+import { noteFileStations } from "./file/stations.ts";
+import {
+  checkNoteWritePlan,
+  existingPathRefusal,
+  familyOption,
+  noteWriteRefusalBody,
+  noteWriteReplyData,
+  runNoteWriteCommand,
+  runNoteWriteStep,
+  unknownPathRefusal,
+  variantOption,
+  withRepair,
+} from "./write.ts";
+import type {
+  NoteWriteOptions,
+  NoteWritePrepareOutcome,
+  NoteWriteRefusalKind,
+} from "./write.ts";
+
+const writeEffect = "note.file";
+const routeName = "note file" as const;
+
+const blockedCauseCodes: Readonly<
+  Record<
+    NoteWriteRefusalKind,
+    | "DOMAIN_NOTE_FILE_HELD"
+    | "DOMAIN_NOTE_FILE_UNRESOLVED"
+    | "DOMAIN_NOTE_FILE_UNAVAILABLE"
+  >
+> = {
+  held: "DOMAIN_NOTE_FILE_HELD",
+  unresolved: "DOMAIN_NOTE_FILE_UNRESOLVED",
+  unavailable: "DOMAIN_NOTE_FILE_UNAVAILABLE",
+};
+
+const recordOption = stringOption(
+  "--record",
+  "Relative path of the unfiled note inside the wiki root.",
+  true,
+  512,
+);
+
+type UnfiledReadOutcome =
+  | {
+      readonly ok: true;
+      readonly sourcePath: string;
+      readonly text: string;
+    }
+  | { readonly ok: false; readonly message: string };
+
+function readUnfiledNoteText(
+  wikiRoot: string,
+  rawRecord: string,
+  table: Parameters<typeof checkUnfiledPlacement>[1],
+): UnfiledReadOutcome {
+  if (rawRecord.trim() === "") {
+    return {
+      ok: false,
+      message:
+        "Unfiled note path cannot be blank. Repair: pass --record a note path inside the unfiled folder and run note file again.",
+    };
+  }
+  if (rawRecord.includes("\\")) {
+    return {
+      ok: false,
+      message: `Unfiled note path "${rawRecord}" contains a backslash. Repair: pass --record using forward slashes inside the wiki root and run note file again.`,
+    };
+  }
+  const sourcePath = resolveRootedRelativePath(wikiRoot, rawRecord);
+  const placementRefusal = checkUnfiledPlacement(sourcePath, table);
+  if (placementRefusal !== null) {
+    return { ok: false, message: placementRefusal };
+  }
+  checkRootedPlainFile(wikiRoot, sourcePath);
+  const text = readRootedTextOptional(wikiRoot, sourcePath);
+  if (text === null) {
+    const folder = table.unfiledFolder ?? "the unfiled folder";
+    return {
+      ok: false,
+      message: `Unfiled note "${sourcePath}" does not exist. Repair: pass --record an existing note inside ${folder} and run note file again.`,
+    };
+  }
+  return { ok: true, sourcePath, text };
+}
+
+async function prepareNoteFile(
+  wikiRoot: string,
+  parsed: {
+    readonly "--record": string;
+    readonly "--family": string;
+    readonly "--variant"?: string;
+  },
+  options: NoteWriteOptions,
+): Promise<NoteWritePrepareOutcome<NoteFilePlan>> {
+  const loaded = readFamilyTable(wikiRoot);
+  if (!loaded.ok) {
+    return {
+      kind: "precondition",
+      message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run note file again.`,
+    };
+  }
+  const clockOutcome = readClock(options.clock, "family.clock");
+  if (!clockOutcome.ok) {
+    return { kind: "precondition", message: clockOutcome.message };
+  }
+  let unfiled: UnfiledReadOutcome;
+  try {
+    unfiled = readUnfiledNoteText(wikiRoot, parsed["--record"], loaded.table);
+  } catch (error) {
+    if (error instanceof WikiWriteRefusal || error instanceof WikiReadRefusal) {
+      return {
+        kind: "precondition",
+        message: withRepair(
+          error.message,
+          "replace any symbolic link or invalid path under the wiki root and run note file again.",
+        ),
+      };
+    }
+    throw error;
+  }
+  if (!unfiled.ok) {
+    return { kind: "precondition", message: unfiled.message };
+  }
+  const headerOutcome = parseHeaderOutcome(unfiled.text);
+  if (headerOutcome.kind === "invalid") {
+    return {
+      kind: "precondition",
+      message: `Unfiled note "${unfiled.sourcePath}" has invalid header fields: ${headerOutcome.detail}. Repair: fix the header fields between --- lines in ${unfiled.sourcePath} and run note file again.`,
+    };
+  }
+  const parsedNote = parseNote(unfiled.sourcePath, unfiled.text);
+  return checkNoteWritePlan({
+    wikiRoot,
+    table: loaded.table,
+    planned: planNoteFile(loaded.table, {
+      note: {
+        sourcePath: unfiled.sourcePath,
+        text: parsedNote.text,
+        body: headerOutcome.body,
+        title: parsedNote.title,
+        summary: parsedNote.summary,
+        created: parsedNote.created,
+        tags: parsedNote.tags,
+        recordId: parsedNote.recordId,
+        variant: parsedNote.variant,
+        headerFields: parsedNote.headerFields,
+      },
+      family: parsed["--family"],
+      ...(parsed["--variant"] === undefined
+        ? {}
+        : { variant: parsed["--variant"] }),
+      date: clockOutcome.now.toISOString().slice(0, 10),
+    }),
+    options,
+    route: routeName,
+    titleRepair: "change the note title",
+    sharedNameRepair: (existingPath) =>
+      `rename ${existingPath} or change the note title`,
+  });
+}
+
+function runFileTransaction(
+  identity: string,
+  stateContext: StateCapability<typeof writeEffect>,
+  wikiRoot: string,
+  plan: NoteFilePlan,
+  options: NoteWriteOptions,
+) {
+  const bytes = Buffer.from(plan.content, "utf8");
+  return runNoteWriteStep({
+    identity,
+    effect: writeEffect,
+    stateContext,
+    wikiRoot,
+    resourcePaths: [plan.path, plan.sourcePath],
+    options,
+    work: async (holder, record, operationId) => {
+      const sourceState = hasRootedEntry(wikiRoot, plan.sourcePath);
+      if (sourceState !== true) {
+        holder.preconditionMessage =
+          sourceState === false
+            ? `Unfiled note "${plan.sourcePath}" does not exist. Repair: pass --record an existing note inside the unfiled folder and run note file again.`
+            : unknownPathRefusal(plan.sourcePath, routeName);
+        return;
+      }
+      const targetState = hasRootedEntry(wikiRoot, plan.path);
+      if (targetState === null) {
+        holder.preconditionMessage = unknownPathRefusal(plan.path, routeName);
+        return;
+      }
+      const targetAlreadyMatches =
+        targetState === true && hasRootedBytes(wikiRoot, plan.path, bytes);
+      if (targetState === true && !targetAlreadyMatches) {
+        holder.preconditionMessage = existingPathRefusal(
+          plan.path,
+          routeName,
+          "change the note title",
+        );
+        return;
+      }
+      const tempRelativePath = savedNameFor(plan.path, operationId);
+      await record(
+        () => {
+          if (!targetAlreadyMatches) {
+            writeRootedBytes(wikiRoot, plan.path, bytes, {
+              tempRelativePath,
+              createParents: true,
+              ...(options.fileSeam === undefined
+                ? {}
+                : { fileSeam: options.fileSeam }),
+            });
+          }
+          removeRootedPlainFile(wikiRoot, plan.sourcePath, options.fileSeam);
+          holder.written = true;
+          return Promise.resolve();
+        },
+        () =>
+          Promise.resolve(
+            holder.written &&
+              hasRootedBytes(wikiRoot, plan.path, bytes) &&
+              hasRootedEntry(wikiRoot, plan.sourcePath) === false,
+          ),
+      );
+    },
+  });
+}
+
+export function noteFileFor<const Cli extends string>(
+  cli: Cli,
+  options: NoteWriteOptions,
+) {
+  const identity: `${Cli}.note.file` = `${cli}.note.file`;
+
+  return changing({
+    identity,
+    route: ["note", "file"],
+    summary:
+      "Fill required header fields on an unfiled note and move it to its family folder.",
+    input: {
+      ...noInput,
+      options: [wikiOption, recordOption, familyOption, variantOption],
+    },
+    capabilities: {},
+    effectClass: "repository-local",
+    effects: [writeEffect],
+    ifNoResult: options.state.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_NOTE_FILE_HELD",
+    unresolvedCaseCause: "DOMAIN_NOTE_FILE_UNRESOLVED",
+    stations: noteFileStations(cli, identity),
+    plain: noteFilePlainLines,
+    run: (parsed, context) =>
+      runNoteWriteCommand({
+        wiki: parsed["--wiki"],
+        route: routeName,
+        label: "Note file",
+        options,
+        prepare: (wikiRoot) => prepareNoteFile(wikiRoot, parsed, options),
+        execute: (wikiRoot, plan) =>
+          runFileTransaction(identity, context.state, wikiRoot, plan, options),
+        onCompleted: (plan, proof) =>
+          context.result(
+            {
+              commandIdentity: identity,
+              causeCode:
+                "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
+            },
+            {
+              message: `Filed ${plan.sourcePath} to ${plan.path} for family "${plan.family}".`,
+              data: noteWriteReplyData("filed", plan),
+              transaction: proof,
+            },
+          ),
+        onUnconfirmed: (plan, proof) =>
+          context.result(
+            {
+              commandIdentity: identity,
+              causeCode: "DOMAIN_NOTE_FILE_UNCONFIRMED",
+            },
+            {
+              message: `Note file started for ${plan.path} and did not confirm. Repair: run state report to see the note path and operation id, then check ${plan.path} and ${plan.sourcePath} on disk by hand. That note stays blocked until a qualified close exists or the same note file supersedes it.`,
+              data: null,
+              transaction: proof,
+            },
+          ),
+        onBlocked: (refusalKind, message) =>
+          context.result(
+            {
+              commandIdentity: identity,
+              causeCode: blockedCauseCodes[refusalKind],
+            },
+            noteWriteRefusalBody(message),
+          ),
+        onPrecondition: (refusal) =>
+          context.result(preconditionUnmet(identity), refusal),
+      }),
+  });
+}

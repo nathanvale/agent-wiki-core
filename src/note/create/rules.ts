@@ -1,15 +1,12 @@
-import type { Family, FamilyTable } from "../../family-table/rules.ts";
+import type { FamilyTable } from "../../family-table/rules.ts";
 import {
   renderFamilyTemplateFor,
   selectFamily,
 } from "../../family/template/rules.ts";
-import {
-  checkPersonSummaryFirstWord,
-  firstWordOfPath,
-  singleLineText,
-} from "../../note-contract/header/rules.ts";
+import { singleLineText } from "../../note-contract/header/rules.ts";
 import { expectedNotePath, recordIdFromTitle } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
+import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 
 type NoteCreateRequest = {
   readonly family: string;
@@ -30,40 +27,6 @@ export type NoteCreatePlan = {
 type NoteCreatePlanOutcome =
   | { readonly ok: true; readonly plan: NoteCreatePlan }
   | { readonly ok: false; readonly message: string };
-
-function initialSummaryFor(
-  title: string,
-  path: string,
-  family: Family,
-  table: FamilyTable,
-): string {
-  let summary = title.trim();
-  if (
-    checkPersonSummaryFirstWord({ path, headerFields: { summary } }, family)
-      .length > 0
-  ) {
-    const expected = firstWordOfPath(path);
-    if (expected !== "") {
-      const lower = summary.toLowerCase();
-      if (
-        lower.startsWith(expected) &&
-        /^[-_]/.test(summary.slice(expected.length))
-      ) {
-        summary =
-          `${summary.slice(0, expected.length)} ${summary.slice(expected.length).replace(/^[-_]+/, "")}`.trimEnd();
-      } else {
-        summary = `${expected}: ${summary}`;
-      }
-    }
-  }
-  if (
-    table.summaryMaxLength !== null &&
-    summary.length > table.summaryMaxLength
-  ) {
-    return summary.slice(0, table.summaryMaxLength).trimEnd();
-  }
-  return summary;
-}
 
 export function planNoteCreate(
   table: FamilyTable,
@@ -137,39 +100,8 @@ export function planNoteCreate(
   };
 }
 
-function ownString(record: object, key: string): string | undefined {
-  if (!Object.hasOwn(record, key)) return undefined;
-  const value: unknown = Reflect.get(record, key);
-  return typeof value === "string" ? value : undefined;
-}
-
 export function noteCreatePlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
-  const data = envelope.result.data;
-  if (typeof data !== "object" || data === null) {
-    throw new Error("Fall back to default kernel plain output.");
-  }
-  const status = ownString(data, "status");
-  const family = ownString(data, "family");
-  const title = ownString(data, "title");
-  const path = ownString(data, "path");
-  if (
-    status === undefined ||
-    family === undefined ||
-    title === undefined ||
-    path === undefined
-  ) {
-    throw new Error("Fall back to default kernel plain output.");
-  }
-  const variant = ownString(data, "variant");
-  const recordId = ownString(data, "recordId");
-  return [
-    `Status: ${status}`,
-    `Family: ${family}`,
-    ...(variant === undefined ? [] : [`Variant: ${variant}`]),
-    `Title: ${title}`,
-    `Path: ${path}`,
-    ...(recordId === undefined ? [] : [`Record ID: ${recordId}`]),
-  ];
+  return noteWritePlainLines(envelope, false);
 }
