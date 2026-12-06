@@ -157,6 +157,22 @@
           "data": null
         }
       }
+    },
+    {
+      "name": "plan-refuses-overlapping-people-list-message",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stdout": "",
+        "stderr": "fixture-wiki: people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again. [DOMAIN_PRECONDITION_UNMET]\n"
+      }
     }
   ]
 }

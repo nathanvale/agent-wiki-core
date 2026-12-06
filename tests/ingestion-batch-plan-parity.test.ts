@@ -176,6 +176,10 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
         includeUnchanged: false,
         includeLateNew: false,
         includeParty: true,
+        expectedAdd: 1,
+        expectedRevise: 0,
+        expectedUnchanged: 0,
+        expectedLate: 0,
       },
       {
         label: "mixed-positive-offset",
@@ -184,6 +188,10 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
         includeUnchanged: true,
         includeLateNew: true,
         includeParty: true,
+        expectedAdd: 2,
+        expectedRevise: 1,
+        expectedUnchanged: 1,
+        expectedLate: 1,
       },
       {
         label: "revised-only-negative-offset",
@@ -192,6 +200,10 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
         includeUnchanged: false,
         includeLateNew: false,
         includeParty: false,
+        expectedAdd: 1,
+        expectedRevise: 1,
+        expectedUnchanged: 0,
+        expectedLate: 0,
       },
       {
         label: "late-and-unchanged",
@@ -200,6 +212,10 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
         includeUnchanged: true,
         includeLateNew: true,
         includeParty: true,
+        expectedAdd: 2,
+        expectedRevise: 0,
+        expectedUnchanged: 1,
+        expectedLate: 1,
       },
     ] as const;
 
@@ -308,6 +324,10 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
       const plan = envelopeData(
         await runFixtureInProcess(stateHome, planArguments(wiki, path)),
       );
+      expect(plan["wouldAdd"]).toBe(scenario.expectedAdd);
+      expect(plan["wouldRevise"]).toBe(scenario.expectedRevise);
+      expect(plan["unchanged"]).toBe(scenario.expectedUnchanged);
+      expect(plan["wouldBeLate"]).toBe(scenario.expectedLate);
       const pushed = envelopeData(
         await runFixtureInProcess(stateHome, pushArguments(wiki, path), {
           ingestionClock: fixedPushClock,
