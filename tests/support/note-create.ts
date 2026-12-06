@@ -27,9 +27,10 @@ const titleWords = [
   "Engine",
   "Bridge",
   "Atlas",
+  "Jean-Luc",
 ] as const;
 
-const titleJoiners = [" ", " - ", ": ", " & ", " / ", "'s "] as const;
+const titleJoiners = [" ", "-", " - ", ": ", " & ", " / ", "'s "] as const;
 
 export function generatedTitles(count: number): readonly string[] {
   const state = { value: 248_001 };

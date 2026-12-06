@@ -1,10 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, realpathSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { join } from "node:path";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
   createNoteCli,
   createWikiTable,
+  noteCreateArgs,
   snapshotWikiFiles,
 } from "./support/note-create.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
@@ -243,5 +253,76 @@ describe("note create refusals break one condition alone and write nothing", () 
       `wiki/projects/escape-attempt.md crosses linked folder ${join(realWiki, "wiki/projects")}. Repair: replace the symbolic link with a real folder inside ${realWiki}.`,
     );
     expect(readdirSync(outside)).toEqual([]);
+  });
+
+  test("refuses a remote note surface before preparing or writing and leaves the root unchanged", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    rmSync(join(wiki, "wiki"), { recursive: true, force: true });
+    rmSync(join(wiki, "templates"), { recursive: true, force: true });
+    const before = snapshotWikiFiles(wiki);
+    const surface = memoryNoteSurface({
+      wikiRoot: wiki,
+      adapterKeys: true,
+      profile: {
+        surface: "remote-memory",
+        notes: "remote",
+        publication: "recoverable-steps",
+        folding: "available",
+        history: "store-only",
+      },
+      records: [],
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      familyClock: () => new Date(`${fixedTestDay}T12:00:00Z`),
+      noteSurface: () => surface,
+    });
+
+    const run = await cli.inProcess(
+      noteCreateArgs(wiki, "project", "Remote Note"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toContain("remote-memory");
+    expect(run.envelope.message).toContain("Repair:");
+    expect(existsSync(join(wiki, "wiki"))).toBe(false);
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
+
+  test("refuses when uniqueNoteNames is enabled and another folder holds the same file name", async () => {
+    const existingPerson = [
+      "---",
+      "family: person",
+      'summary: "Foo person record."',
+      `created: "${fixedTestDay}"`,
+      "tags: [example-wiki]",
+      "record_id: person_foo",
+      "status: active",
+      "---",
+      "",
+      "## My notes",
+      "",
+    ].join("\n");
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: { "wiki/people/foo.md": existingPerson },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(noteCreateArgs(wiki, "project", "Foo"));
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toBe(
+      'Note name "foo.md" is already used by wiki/people/foo.md. Repair: pass a different --title or rename wiki/people/foo.md and run note create again.',
+    );
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
 });

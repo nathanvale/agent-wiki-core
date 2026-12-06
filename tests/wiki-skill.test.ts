@@ -178,6 +178,7 @@ test("the notes-and-families reference covers base fields, required headings, ta
   expect(reference).toContain(
     "note create --wiki <root> --family <name> [--variant <name>] --title <text>",
   );
+  expect(reference).toMatch(/`updated`[^.\n]*family declares/i);
   expect(reference).toMatch(/base fields?/i);
   expect(reference).toMatch(/required headings?/i);
   expect(reference).toContain("family-table.json");

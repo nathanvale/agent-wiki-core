@@ -26,16 +26,9 @@ describe("note create happy paths and independent read-back", () => {
     const wiki = familyWikiFixture({ table: createWikiTable });
     const cli = createNoteCli();
 
-    const run = await cli.inProcess([
-      "note",
-      "create",
-      "--wiki",
-      wiki,
-      "--family",
-      "project",
-      "--title",
-      "Garden Shed",
-    ]);
+    const run = await cli.inProcess(
+      noteCreateArgs(wiki, "project", "Garden Shed"),
+    );
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
@@ -78,16 +71,9 @@ describe("note create happy paths and independent read-back", () => {
     const wiki = familyWikiFixture({ table: createWikiTable });
     const cli = createNoteCli();
 
-    const run = await cli.inProcess([
-      "note",
-      "create",
-      "--wiki",
-      wiki,
-      "--family",
-      "person",
-      "--title",
-      "Ada Lovelace",
-    ]);
+    const run = await cli.inProcess(
+      noteCreateArgs(wiki, "person", "Ada Lovelace"),
+    );
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
@@ -119,6 +105,35 @@ describe("note create happy paths and independent read-back", () => {
       "",
     ].join("\n");
     expect(readFileSync(expectedPath, "utf8")).toBe(expectedText);
+
+    await expectCleanWikiChecks(cli, wiki);
+  });
+
+  test("creates a hyphenated person record whose initial summary passes family check and note check", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(
+      noteCreateArgs(wiki, "person", "Jean-Luc Picard"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    expect(run.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(run.envelope.result.data).toEqual({
+      status: "created",
+      family: "person",
+      title: "Jean-Luc Picard",
+      path: "wiki/people/jean-luc-picard.md",
+      recordId: "person_jean_luc_picard",
+    });
+
+    const content = readFileSync(
+      join(wiki, "wiki/people/jean-luc-picard.md"),
+      "utf8",
+    );
+    expect(parseFrontmatterBlock(content)["summary"]).toBe("Jean Luc Picard");
 
     await expectCleanWikiChecks(cli, wiki);
   });
@@ -231,16 +246,7 @@ describe("note create repeat after write and generated title class", () => {
     const wiki = familyWikiFixture({ table: createWikiTable });
     const stateHome = newStateHome();
     const cli = createNoteCli(stateHome);
-    const args = [
-      "note",
-      "create",
-      "--wiki",
-      wiki,
-      "--family",
-      "project",
-      "--title",
-      "Garden Shed",
-    ];
+    const args = noteCreateArgs(wiki, "project", "Garden Shed");
 
     const first = await cli.inProcess(args);
     expect(first.kind).toBe("envelope");
@@ -403,16 +409,7 @@ describe("note create repeat after write and generated title class", () => {
     const createdPaths = new Set<string>();
 
     for (const title of titles) {
-      const run = await cli.inProcess([
-        "note",
-        "create",
-        "--wiki",
-        wiki,
-        "--family",
-        "project",
-        "--title",
-        title,
-      ]);
+      const run = await cli.inProcess(noteCreateArgs(wiki, "project", title));
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
       expect(run.exitCode, run.envelope.message).toBe(0);
@@ -435,12 +432,31 @@ describe("note create repeat after write and generated title class", () => {
       expect(frontmatter["updated"]).toBe(fixedTestDay);
     }
 
+    const personWiki = familyWikiFixture({ table: createWikiTable });
+    for (const title of titles) {
+      const run = await cli.inProcess(
+        noteCreateArgs(personWiki, "person", title),
+      );
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode, run.envelope.message).toBe(0);
+    }
+
     expect(createdPaths.size).toBe(titles.length);
-    const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
-    expect(familyRun.kind).toBe("envelope");
-    if (familyRun.kind !== "envelope") return;
-    expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
-    expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual([]);
+    for (const checkedWiki of [wiki, personWiki]) {
+      const familyRun = await cli.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        checkedWiki,
+      ]);
+      expect(familyRun.kind).toBe("envelope");
+      if (familyRun.kind !== "envelope") return;
+      expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
+      expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual(
+        [],
+      );
+    }
   });
 
   test("creating a note beside an existing note leaves both notes intact", async () => {
@@ -465,16 +481,9 @@ describe("note create repeat after write and generated title class", () => {
       ].join("\n"),
     );
 
-    const run = await cli.inProcess([
-      "note",
-      "create",
-      "--wiki",
-      wiki,
-      "--family",
-      "project",
-      "--title",
-      "New Project",
-    ]);
+    const run = await cli.inProcess(
+      noteCreateArgs(wiki, "project", "New Project"),
+    );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     expect(run.exitCode, run.envelope.message).toBe(0);
