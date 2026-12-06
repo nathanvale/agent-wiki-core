@@ -354,4 +354,99 @@ describe("note file linked wiki root and unlink fault seam", () => {
     );
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
+
+  test("recovers on a later day when a required field default renders a YAML mapping holding the earlier day, and still refuses a changed body", async () => {
+    const mappingTable = {
+      ...createWikiTable,
+      families: [
+        ...createWikiTable.families,
+        {
+          family: "log",
+          folder: "wiki/logs/",
+          familyFields: [
+            { name: "status", value: "seed" },
+            { name: "audit", value: '{run: "{{date}}"}' },
+          ],
+          headings: [{ name: "Notes", optional: true }],
+        },
+      ],
+    };
+    const unfiledNote = [
+      "---",
+      'title: "Mapping Date"',
+      'created: "2026-06-10"',
+      "---",
+      "",
+      "## Notes",
+      "",
+      "Check mapping-valued default recovery.",
+      "",
+    ].join("\n");
+    const dayOneFiled = [
+      "---",
+      "family: log",
+      'title: "Mapping Date"',
+      'summary: "Mapping Date"',
+      'created: "2026-06-10"',
+      "tags: [example-wiki]",
+      "status: seed",
+      `audit: {run: "${fixedTestDay}"}`,
+      "---",
+      "",
+      "## Notes",
+      "",
+      "Check mapping-valued default recovery.",
+      "",
+    ].join("\n");
+
+    const wiki = familyWikiFixture({
+      table: mappingTable,
+      notes: {
+        "wiki/inbox/mapping-date.md": unfiledNote,
+        "wiki/logs/mapping-date.md": dayOneFiled,
+      },
+    });
+    const laterCli = createNoteCli(
+      newStateHome(),
+      () => new Date("2026-06-16T12:00:00Z"),
+    );
+
+    const repeat = await laterCli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/mapping-date.md", "log"),
+    );
+    expect(repeat.kind).toBe("envelope");
+    if (repeat.kind !== "envelope") return;
+    expect(repeat.exitCode, repeat.envelope.message).toBe(0);
+    expect(repeat.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(existsSync(join(wiki, "wiki/inbox/mapping-date.md"))).toBe(false);
+    expect(readFileSync(join(wiki, "wiki/logs/mapping-date.md"), "utf8")).toBe(
+      dayOneFiled,
+    );
+    await expectCleanWikiChecks(laterCli, wiki);
+
+    const changedTarget = dayOneFiled.replace(
+      "Check mapping-valued default recovery.",
+      "Different body on disk.",
+    );
+    const changedWiki = familyWikiFixture({
+      table: mappingTable,
+      notes: {
+        "wiki/inbox/mapping-date.md": unfiledNote,
+        "wiki/logs/mapping-date.md": changedTarget,
+      },
+    });
+    const beforeChanged = snapshotWikiFiles(changedWiki);
+
+    const refused = await laterCli.inProcess(
+      noteFileArgs(changedWiki, "wiki/inbox/mapping-date.md", "log"),
+    );
+    expect(refused.kind).toBe("envelope");
+    if (refused.kind !== "envelope") return;
+    expect(refused.exitCode).toBe(3);
+    expect(refused.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(refused.envelope.message).toBe(
+      "Note already exists at wiki/logs/mapping-date.md. Repair: edit the existing note or change the note title and run note file again.",
+    );
+    expect(snapshotWikiFiles(changedWiki)).toEqual(beforeChanged);
+  });
 });
