@@ -20,7 +20,6 @@ FIXTURE_WIKI_INGESTION=on \
 FIXTURE_WIKI_RELATIONSHIP=on \
 FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
 FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
-XDG_STATE_HOME="$RUN/scratch/state" \
   bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts launch "$RUN" tests/fixtures/consumer-cli.ts
 
 FIXTURE_WIKI_INGESTION=on \
@@ -40,5 +39,5 @@ XDG_STATE_HOME="$RUN/scratch/state" \
 
 ## Gotchas
 
-- `verify-cli` inherits one environment for the whole `drive`, so `FIXTURE_WIKI_INGESTION`, `FIXTURE_WIKI_RELATIONSHIP`, `FIXTURE_WIKI_INGESTION_CLOCK`, `FIXTURE_WIKI_CLOCK` and `XDG_STATE_HOME` must be set on the command line that runs `launch`, `drive` and `report`.
+- `verify-cli` inherits one environment for the whole `drive`, so `FIXTURE_WIKI_INGESTION`, `FIXTURE_WIKI_RELATIONSHIP`, `FIXTURE_WIKI_INGESTION_CLOCK` and `FIXTURE_WIKI_CLOCK` must be set on `launch`, `drive` and `report`, while `XDG_STATE_HOME` is set only on `drive` and `report` so `launch` sees a new, empty run folder.
 - The target is `tests/fixtures/consumer-cli.ts` because `src/cli.ts` mounts no ingestion or relationship commands.
