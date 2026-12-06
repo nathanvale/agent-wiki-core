@@ -10,15 +10,12 @@ import {
   stringOption,
   wikiOption,
 } from "../shared/wiki-command.ts";
-import {
-  WikiReadRefusal,
-  readRootedTextOptional,
-} from "../shared/wiki-read.ts";
+import { WikiReadRefusal } from "../shared/wiki-read.ts";
 import {
   WikiWriteRefusal,
-  checkRootedPlainFile,
   hasRootedBytes,
   hasRootedEntry,
+  readRootedPlainFile,
   removeRootedPlainFile,
   resolveRootedRelativePath,
   writeRootedBytes,
@@ -102,8 +99,7 @@ function readUnfiledNoteText(
   if (placementRefusal !== null) {
     return { ok: false, message: placementRefusal };
   }
-  checkRootedPlainFile(wikiRoot, sourcePath);
-  const text = readRootedTextOptional(wikiRoot, sourcePath);
+  const text = readRootedPlainFile(wikiRoot, sourcePath);
   if (text === null) {
     const folder = table.unfiledFolder ?? "the unfiled folder";
     return {

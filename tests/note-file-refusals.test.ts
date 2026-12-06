@@ -424,6 +424,45 @@ describe("note file refusals break one condition alone and write nothing", () =>
       'Title "!!! ---" forms an empty file name. Repair: give the note a title containing at least one letter or digit and run note file again.',
     );
 
+    const unexpectedVariant = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/draft.md", "project", "field"),
+    );
+    expect(unexpectedVariant.kind).toBe("envelope");
+    if (unexpectedVariant.kind !== "envelope") return;
+    expect(unexpectedVariant.exitCode).toBe(3);
+    expect(unexpectedVariant.envelope.message).toBe(
+      'Family "project" has no variants, so --variant "field" cannot be used. Repair: run note file --record wiki/inbox/draft.md --family project without --variant.',
+    );
+
+    const badCreatedWiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/bad-created.md":
+          '---\ntitle: "Bad Created"\ncreated: "not-a-date"\n---\n\nBody.\n',
+        "wiki/inbox/bad-summary.md":
+          '---\ntitle: "Bad Summary"\nsummary: "line 1\\nline 2"\n---\n\nBody.\n',
+      },
+    });
+    const badCreated = await cli.inProcess(
+      noteFileArgs(badCreatedWiki, "wiki/inbox/bad-created.md", "project"),
+    );
+    expect(badCreated.kind).toBe("envelope");
+    if (badCreated.kind !== "envelope") return;
+    expect(badCreated.exitCode).toBe(3);
+    expect(badCreated.envelope.message).toBe(
+      'Unfiled note "wiki/inbox/bad-created.md" has an invalid created header field. Repair: set created to a real ISO date (YYYY-MM-DD) or remove it in wiki/inbox/bad-created.md, then run note file again.',
+    );
+
+    const badSummary = await cli.inProcess(
+      noteFileArgs(badCreatedWiki, "wiki/inbox/bad-summary.md", "project"),
+    );
+    expect(badSummary.kind).toBe("envelope");
+    if (badSummary.kind !== "envelope") return;
+    expect(badSummary.exitCode).toBe(3);
+    expect(badSummary.envelope.message).toBe(
+      'Unfiled note "wiki/inbox/bad-summary.md" has an invalid summary header field. Repair: set summary to non-empty single-line text or remove it in wiki/inbox/bad-summary.md, then run note file again.',
+    );
+
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
 });

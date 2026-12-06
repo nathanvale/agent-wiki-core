@@ -13,6 +13,7 @@ import type { Stats } from "node:fs";
 import { join } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
+import { readRootedTextOptional } from "./wiki-read.ts";
 import { moveRootedFiles } from "./wiki-write-move.ts";
 import {
   WikiWriteRefusal,
@@ -38,10 +39,10 @@ export function resolveRootedRelativePath(
   return pathStepsInsideRoot(resolveRootPair(wikiRoot), relativePath).join("/");
 }
 
-export function checkRootedPlainFile(
+export function readRootedPlainFile(
   wikiRoot: string,
   relativePath: string,
-): void {
+): string | null {
   const root = resolveRootPair(wikiRoot);
   const segments = pathStepsInsideRoot(root, relativePath);
   walkParentFolders(
@@ -55,6 +56,7 @@ export function checkRootedPlainFile(
     root.realRoot,
     relativePath,
   );
+  return readRootedTextOptional(wikiRoot, relativePath);
 }
 
 export function removeRootedPlainFile(

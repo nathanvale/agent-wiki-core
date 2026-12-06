@@ -127,7 +127,7 @@ describe("note file happy paths and independent read-back", () => {
       "record_id: person_ada_lovelace",
       'aliases: ["Augusta Ada King"]',
       "status: active",
-      'updated: "2026-03-10"',
+      `updated: "${fixedTestDay}"`,
       "---",
       "",
       "## My notes",

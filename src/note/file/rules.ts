@@ -213,11 +213,11 @@ function collectExtraHeaderKeys(
 
 function renderFiledHeaderLines(input: {
   readonly family: Family;
-  readonly table: FamilyTable;
   readonly note: ParsedUnfiledNote;
   readonly title: string;
   readonly summary: string;
   readonly created: string;
+  readonly fillDate: string;
   readonly tags: readonly string[];
   readonly variantName: string | undefined;
   readonly recordId: RecordId | undefined;
@@ -237,7 +237,7 @@ function renderFiledHeaderLines(input: {
       : ([["record_id", input.recordId]] as const)),
   ]);
   applyFamilyFields(rendered, input.family, input.note.headerFields, {
-    date: input.created,
+    date: input.fillDate,
     title: input.title,
   });
   const fixedKeys = headerKeyOrderFor(input.family);
@@ -282,6 +282,52 @@ export function checkUnfiledPlacement(
   return null;
 }
 
+function resolveUnfiledCreated(
+  note: ParsedUnfiledNote,
+  fallbackDate: string,
+):
+  | { readonly ok: true; readonly created: string }
+  | { readonly ok: false; readonly message: string } {
+  if (
+    Object.hasOwn(note.headerFields, "created") &&
+    note.headerFields["created"] !== null &&
+    note.headerFields["created"] !== undefined &&
+    note.created === null
+  ) {
+    return {
+      ok: false,
+      message: `Unfiled note "${note.sourcePath}" has an invalid created header field. Repair: set created to a real ISO date (YYYY-MM-DD) or remove it in ${note.sourcePath}, then run note file again.`,
+    };
+  }
+  return { ok: true, created: note.created ?? fallbackDate };
+}
+
+function resolveUnfiledSummary(
+  note: ParsedUnfiledNote,
+  title: string,
+  path: string,
+  family: Family,
+  table: FamilyTable,
+):
+  | { readonly ok: true; readonly summary: string }
+  | { readonly ok: false; readonly message: string } {
+  if (
+    Object.hasOwn(note.headerFields, "summary") &&
+    note.headerFields["summary"] !== null &&
+    note.headerFields["summary"] !== undefined
+  ) {
+    const raw = singleLineText(note.headerFields["summary"]);
+    if (raw === null) {
+      return {
+        ok: false,
+        message: `Unfiled note "${note.sourcePath}" has an invalid summary header field. Repair: set summary to non-empty single-line text or remove it in ${note.sourcePath}, then run note file again.`,
+      };
+    }
+    return { ok: true, summary: raw };
+  }
+  return { ok: true, summary: initialSummaryFor(title, path, family, table) };
+}
+
 export function planNoteFile(
   table: FamilyTable,
   request: NoteFileRequest,
@@ -298,6 +344,12 @@ export function planNoteFile(
     return selectedFamily;
   }
   const { family } = selectedFamily;
+  if (family.variants === undefined && request.variant !== undefined) {
+    return {
+      ok: false,
+      message: `Family "${family.family}" has no variants, so --variant "${request.variant}" cannot be used. Repair: run note file --record ${request.note.sourcePath} --family ${family.family} without --variant.`,
+    };
+  }
   const chosenVariant =
     request.variant ??
     (family.variants === undefined
@@ -305,17 +357,18 @@ export function planNoteFile(
       : (request.note.variant ?? undefined));
   const selectedVariant = selectFamilyVariant(family, chosenVariant);
   if (!selectedVariant.ok) {
-    return {
-      ok: false,
-      message: selectedVariant.message.replace("family render", "note file"),
-    };
+    return selectedVariant;
   }
   const titleOutcome = resolveUnfiledTitle(request.note);
   if (!titleOutcome.ok) {
     return titleOutcome;
   }
   const { title } = titleOutcome;
-  const created = request.note.created ?? request.date;
+  const createdOutcome = resolveUnfiledCreated(request.note, request.date);
+  if (!createdOutcome.ok) {
+    return createdOutcome;
+  }
+  const { created } = createdOutcome;
   const path = expectedNotePath(
     { family: family.family, title, created },
     table,
@@ -330,17 +383,24 @@ export function planNoteFile(
   if (!recordIdOutcome.ok) {
     return recordIdOutcome;
   }
-  const summary =
-    singleLineText(request.note.headerFields["summary"]) ??
-    initialSummaryFor(title, path, family, table);
+  const summaryOutcome = resolveUnfiledSummary(
+    request.note,
+    title,
+    path,
+    family,
+    table,
+  );
+  if (!summaryOutcome.ok) {
+    return summaryOutcome;
+  }
   const tags = mergedTags(request.note.tags, table.baseTag);
   const headerLines = renderFiledHeaderLines({
     family,
-    table,
     note: request.note,
     title,
-    summary,
+    summary: summaryOutcome.summary,
     created,
+    fillDate: request.date,
     tags,
     variantName: selectedVariant.variant?.name,
     recordId: recordIdOutcome.recordId,
