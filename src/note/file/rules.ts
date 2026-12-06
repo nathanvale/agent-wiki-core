@@ -17,6 +17,8 @@ import {
   recordIdFromTitle,
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
+import { localDayOf } from "../../shared/local-day/rules.ts";
+import { isRealIsoDay } from "../../shared/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 
 type ParsedUnfiledNote = {
@@ -32,7 +34,7 @@ type ParsedUnfiledNote = {
   readonly headerFields: Readonly<Record<string, unknown>>;
 };
 
-type NoteFileRequest = {
+export type NoteFileRequest = {
   readonly note: ParsedUnfiledNote;
   readonly family: string;
   readonly variant?: string;
@@ -105,16 +107,23 @@ function titleFromFileName(sourcePath: string): string {
   return fileName.replace(/\.md$/i, "").replaceAll(/[-_]+/g, " ").trim();
 }
 
+function hasHeaderValue(
+  headerFields: Readonly<Record<string, unknown>>,
+  key: string,
+): boolean {
+  return (
+    Object.hasOwn(headerFields, key) &&
+    headerFields[key] !== null &&
+    headerFields[key] !== undefined
+  );
+}
+
 function resolveUnfiledTitle(
   note: ParsedUnfiledNote,
 ):
   | { readonly ok: true; readonly title: string }
   | { readonly ok: false; readonly message: string } {
-  if (
-    Object.hasOwn(note.headerFields, "title") &&
-    note.headerFields["title"] !== null &&
-    note.headerFields["title"] !== undefined
-  ) {
+  if (hasHeaderValue(note.headerFields, "title")) {
     const raw = singleLineText(note.headerFields["title"]);
     if (raw === null) {
       return {
@@ -180,13 +189,8 @@ function applyFamilyFields(
   fill: { readonly date: string; readonly title: string },
 ): void {
   for (const field of family.familyFields) {
-    const existing = headerFields[field.name];
-    if (
-      Object.hasOwn(headerFields, field.name) &&
-      existing !== null &&
-      existing !== undefined
-    ) {
-      rendered.set(field.name, formatHeaderValue(existing));
+    if (hasHeaderValue(headerFields, field.name)) {
+      rendered.set(field.name, formatHeaderValue(headerFields[field.name]));
     } else if (field.required !== false && field.value !== undefined) {
       rendered.set(field.name, renderFamilyFieldValue(field.value, fill));
     }
@@ -288,12 +292,7 @@ function resolveUnfiledCreated(
 ):
   | { readonly ok: true; readonly created: string }
   | { readonly ok: false; readonly message: string } {
-  if (
-    Object.hasOwn(note.headerFields, "created") &&
-    note.headerFields["created"] !== null &&
-    note.headerFields["created"] !== undefined &&
-    note.created === null
-  ) {
+  if (hasHeaderValue(note.headerFields, "created") && note.created === null) {
     return {
       ok: false,
       message: `Unfiled note "${note.sourcePath}" has an invalid created header field. Repair: set created to a real ISO date (YYYY-MM-DD) or remove it in ${note.sourcePath}, then run note file again.`,
@@ -311,11 +310,7 @@ function resolveUnfiledSummary(
 ):
   | { readonly ok: true; readonly summary: string }
   | { readonly ok: false; readonly message: string } {
-  if (
-    Object.hasOwn(note.headerFields, "summary") &&
-    note.headerFields["summary"] !== null &&
-    note.headerFields["summary"] !== undefined
-  ) {
+  if (hasHeaderValue(note.headerFields, "summary")) {
     const raw = singleLineText(note.headerFields["summary"]);
     if (raw === null) {
       return {
@@ -421,6 +416,70 @@ export function planNoteFile(
       content: renderFiledContent(headerLines, request.note.body),
     },
   };
+}
+
+function existingNoteDate(
+  table: FamilyTable,
+  request: NoteFileRequest,
+  existingCreated: string | null,
+  existingHeaderFields: Readonly<Record<string, unknown>>,
+): string | null {
+  if (request.note.created === null && existingCreated !== null) {
+    return existingCreated;
+  }
+  const selectedFamily = selectFamily(table, request.family);
+  if (!selectedFamily.ok) return null;
+  for (const field of selectedFamily.family.familyFields) {
+    if (
+      hasHeaderValue(request.note.headerFields, field.name) ||
+      field.required === false ||
+      field.value === undefined ||
+      !field.value.includes("{{date}}")
+    ) {
+      continue;
+    }
+    const raw = existingHeaderFields[field.name];
+    if (typeof raw === "string" && isRealIsoDay(raw)) return raw;
+    if (raw instanceof Date && Number.isFinite(raw.getTime())) {
+      return localDayOf(raw, "UTC");
+    }
+  }
+  return null;
+}
+
+export function matchExistingNoteFilePlan(input: {
+  readonly table: FamilyTable;
+  readonly request: NoteFileRequest;
+  readonly plan: NoteFilePlan;
+  readonly existingText: string;
+  readonly existingCreated: string | null;
+  readonly existingHeaderFields: Readonly<Record<string, unknown>>;
+}): NoteFilePlan {
+  const existingDate = existingNoteDate(
+    input.table,
+    input.request,
+    input.existingCreated,
+    input.existingHeaderFields,
+  );
+  if (
+    existingDate === null ||
+    existingDate >= input.request.date ||
+    !isRealIsoDay(existingDate)
+  ) {
+    return input.plan;
+  }
+  const earlierPlanned = planNoteFile(input.table, {
+    ...input.request,
+    date: existingDate,
+  });
+  if (
+    earlierPlanned.ok &&
+    earlierPlanned.plan.path === input.plan.path &&
+    earlierPlanned.plan.content === input.existingText
+  ) {
+    return earlierPlanned.plan;
+  }
+  return input.plan;
 }
 
 export function noteFilePlainLines(envelope: {

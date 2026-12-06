@@ -22,10 +22,11 @@ import {
 } from "../shared/wiki-write.ts";
 import {
   checkUnfiledPlacement,
+  matchExistingNoteFilePlan,
   noteFilePlainLines,
   planNoteFile,
 } from "./file/rules.ts";
-import type { NoteFilePlan } from "./file/rules.ts";
+import type { NoteFilePlan, NoteFileRequest } from "./file/rules.ts";
 import { noteFileStations } from "./file/stations.ts";
 import {
   checkNoteWritePlan,
@@ -110,6 +111,51 @@ function readUnfiledNoteText(
   return { ok: true, sourcePath, text };
 }
 
+function matchExistingTargetPlan(
+  wikiRoot: string,
+  table: Parameters<typeof checkUnfiledPlacement>[1],
+  request: NoteFileRequest,
+  plan: NoteFilePlan,
+):
+  | { readonly ok: true; readonly plan: NoteFilePlan }
+  | { readonly ok: false; readonly message: string } {
+  try {
+    if (
+      hasRootedEntry(wikiRoot, plan.path) !== true ||
+      hasRootedBytes(wikiRoot, plan.path, Buffer.from(plan.content, "utf8"))
+    ) {
+      return { ok: true, plan };
+    }
+    const existingText = readRootedPlainFile(wikiRoot, plan.path);
+    if (existingText === null) return { ok: true, plan };
+    const existingHeader = parseHeaderOutcome(existingText);
+    if (existingHeader.kind !== "ok") return { ok: true, plan };
+    const existingNote = parseNote(plan.path, existingText);
+    return {
+      ok: true,
+      plan: matchExistingNoteFilePlan({
+        table,
+        request,
+        plan,
+        existingText,
+        existingCreated: existingNote.created,
+        existingHeaderFields: existingNote.headerFields,
+      }),
+    };
+  } catch (error) {
+    if (error instanceof WikiWriteRefusal || error instanceof WikiReadRefusal) {
+      return {
+        ok: false,
+        message: withRepair(
+          error.message,
+          "replace any symbolic link or invalid path under the wiki root and run note file again.",
+        ),
+      };
+    }
+    throw error;
+  }
+}
+
 async function prepareNoteFile(
   wikiRoot: string,
   parsed: {
@@ -156,28 +202,33 @@ async function prepareNoteFile(
     };
   }
   const parsedNote = parseNote(unfiled.sourcePath, unfiled.text);
+  const request: NoteFileRequest = {
+    note: {
+      sourcePath: unfiled.sourcePath,
+      text: parsedNote.text,
+      body: headerOutcome.body,
+      title: parsedNote.title,
+      summary: parsedNote.summary,
+      created: parsedNote.created,
+      tags: parsedNote.tags,
+      recordId: parsedNote.recordId,
+      variant: parsedNote.variant,
+      headerFields: parsedNote.headerFields,
+    },
+    family: parsed["--family"],
+    ...(parsed["--variant"] === undefined
+      ? {}
+      : { variant: parsed["--variant"] }),
+    date: clockOutcome.now.toISOString().slice(0, 10),
+  };
+  const initialPlan = planNoteFile(loaded.table, request);
+  const planned = initialPlan.ok
+    ? matchExistingTargetPlan(wikiRoot, loaded.table, request, initialPlan.plan)
+    : initialPlan;
   return checkNoteWritePlan({
     wikiRoot,
     table: loaded.table,
-    planned: planNoteFile(loaded.table, {
-      note: {
-        sourcePath: unfiled.sourcePath,
-        text: parsedNote.text,
-        body: headerOutcome.body,
-        title: parsedNote.title,
-        summary: parsedNote.summary,
-        created: parsedNote.created,
-        tags: parsedNote.tags,
-        recordId: parsedNote.recordId,
-        variant: parsedNote.variant,
-        headerFields: parsedNote.headerFields,
-      },
-      family: parsed["--family"],
-      ...(parsed["--variant"] === undefined
-        ? {}
-        : { variant: parsed["--variant"] }),
-      date: clockOutcome.now.toISOString().slice(0, 10),
-    }),
+    planned,
     options,
     route: routeName,
     titleRepair: "change the note title",
