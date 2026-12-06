@@ -496,4 +496,45 @@ describe("section publish written_at clock", () => {
       assertNoWrite(fixture, 1, noteBefore, entry.label);
     }
   });
+
+  test("fixture-block put reads a one-shot ingestion.clock once across generated instants and stamps the first instant", async () => {
+    const oneShotInstants: readonly string[] = [
+      "1970-01-01T00:00:00.000Z",
+      "2024-02-29T23:59:59.999Z",
+      "2026-06-15T12:34:56.789Z",
+      "2026-12-31T23:59:59.000Z",
+      "2030-01-01T00:00:00.001Z",
+    ];
+
+    for (const [index, expectedInstant] of oneShotInstants.entries()) {
+      const fixture = createSectionWiki();
+      let clockCalls = 0;
+      const oneShotClock = (): Date => {
+        clockCalls += 1;
+        if (clockCalls === 1) {
+          return new Date(expectedInstant);
+        }
+        throw new Error(`clock read twice (${String(clockCalls)})`);
+      };
+      const cli = fixtureWiki(clockSettings(fixture.stateHome, oneShotClock));
+      const key = `One-shot ${String(index + 1)}`;
+      const run = await cli.inProcess(
+        fixturePutArgs(
+          fixture.wikiRoot,
+          key,
+          `### ${key}\n\nStamped from a single ingestion.clock read.`,
+        ),
+      );
+      expect(run.kind, expectedInstant).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode, expectedInstant).toBe(0);
+      expect(run.envelope.result.causeCode, expectedInstant).toBe(
+        "SUCCESS_COMPLETED",
+      );
+      expect(clockCalls, expectedInstant).toBe(1);
+      expect(readBlockEntryTimes(fixture.storePath), expectedInstant).toEqual([
+        { block_key: key, written_at: expectedInstant },
+      ]);
+    }
+  });
 });
