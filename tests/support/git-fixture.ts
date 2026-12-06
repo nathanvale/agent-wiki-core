@@ -51,10 +51,23 @@ export function gitFixtureEnv(
   };
 }
 
-export function git(root: string, ...args: string[]): string {
+type GitCommandResult = {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+};
+
+const gitReadHardening: Readonly<Record<string, string>> = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_NO_REPLACE_OBJECTS: "1",
+};
+
+export function runGit(root: string, ...args: string[]): GitCommandResult {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: gitFixtureEnv(),
+    env: gitFixtureEnv({ overrides: gitReadHardening }),
     stdout: "pipe",
     stderr: "pipe",
     timeout: gitTimeoutMilliseconds,
@@ -64,9 +77,18 @@ export function git(root: string, ...args: string[]): string {
     throw new Error(
       `git ${args.join(" ")} did not exit within ${gitTimeoutMilliseconds} ms.`,
     );
+  return {
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+    exitCode: result.exitCode,
+  };
+}
+
+export function git(root: string, ...args: string[]): string {
+  const result = runGit(root, ...args);
   if (result.exitCode !== 0)
-    throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
-  return result.stdout.toString().trim();
+    throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  return result.stdout.trim();
 }
 
 export function gitFixture(prefix: string): string {

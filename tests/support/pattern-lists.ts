@@ -1,0 +1,379 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
+import ts from "typescript";
+import { runGit } from "./git-fixture.ts";
+
+export const patternListsFile = "tests/pattern-lists.test.ts";
+
+type PatternScope = "src" | "tests";
+
+export type PatternRule = {
+  readonly id: string;
+  readonly listName: string;
+  readonly permanentListName?: string;
+  readonly scope: PatternScope;
+  readonly pattern: RegExp;
+  readonly permanentEntries: readonly string[];
+  readonly allowedEntries: readonly string[];
+  readonly rule: string;
+  readonly repair: string;
+};
+
+type ParsedEntry = {
+  readonly value: string;
+  readonly line: number;
+};
+
+type ParsedListsMap = ReadonlyMap<string, readonly ParsedEntry[]>;
+
+type ParsedListsOutcome =
+  | { readonly ok: true; readonly lists: ParsedListsMap }
+  | { readonly ok: false; readonly message: string };
+
+type BaseListsOutcome =
+  | {
+      readonly ok: true;
+      readonly mergeBase: string;
+      readonly lists: ParsedListsMap | null;
+    }
+  | { readonly ok: false; readonly message: string };
+
+const byCodeUnit = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+function collectFiles(
+  root: string,
+  folder: string,
+  recursive: boolean,
+  suffix: string,
+): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(root, folder), {
+    withFileTypes: true,
+  })) {
+    const child = posix.join(folder, entry.name);
+    if (recursive && entry.isDirectory()) {
+      found.push(...collectFiles(root, child, true, suffix));
+    } else if (entry.isFile() && entry.name.endsWith(suffix)) {
+      found.push(child);
+    }
+  }
+  return found.toSorted(byCodeUnit);
+}
+
+export function matchingLineNumbers(text: string, pattern: RegExp): number[] {
+  return text
+    .split(/\r?\n/)
+    .flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
+}
+
+function listOrderProblems(
+  rule: PatternRule,
+  entryLines: ReadonlyMap<string, number>,
+): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  let previous: string | undefined;
+  for (const entry of rule.allowedEntries) {
+    const line = entryLines.get(entry) ?? 1;
+    if (seen.has(entry)) {
+      problems.push(
+        `${patternListsFile}:${line} duplicates "${entry}" in ${rule.listName}. Rule: each shrink-only pattern list holds one entry per file. Repair: delete the duplicate "${entry}" from ${rule.listName} in ${patternListsFile}.`,
+      );
+    }
+    if (previous !== undefined && byCodeUnit(previous, entry) > 0) {
+      problems.push(
+        `${patternListsFile}:${line} places "${entry}" after "${previous}" in ${rule.listName}. Rule: each shrink-only pattern list stays sorted. Repair: sort ${rule.listName} in ${patternListsFile}.`,
+      );
+    }
+    seen.add(entry);
+    previous = entry;
+  }
+  return problems;
+}
+
+function scanRuleMatches(
+  rule: PatternRule,
+  fileContents: ReadonlyMap<string, string>,
+): {
+  readonly matchedFiles: ReadonlySet<string>;
+  readonly unlistedProblems: readonly string[];
+} {
+  const allowed = new Set([...rule.permanentEntries, ...rule.allowedEntries]);
+  const matchedFiles = new Set<string>();
+  const unlistedProblems: string[] = [];
+  for (const file of [...fileContents.keys()].toSorted(byCodeUnit)) {
+    const hits = matchingLineNumbers(
+      fileContents.get(file) ?? "",
+      rule.pattern,
+    );
+    if (hits.length === 0) continue;
+    matchedFiles.add(file);
+    if (allowed.has(file)) continue;
+    for (const line of hits) {
+      unlistedProblems.push(
+        `${file}:${line} breaks the ${rule.id} rule: ${rule.rule} Repair: ${rule.repair}`,
+      );
+    }
+  }
+  return { matchedFiles, unlistedProblems };
+}
+
+function staleEntryProblems(
+  rule: PatternRule,
+  matchedFiles: ReadonlySet<string>,
+  entryLines: ReadonlyMap<string, number>,
+): string[] {
+  const staleAllowed = rule.allowedEntries
+    .filter((entry) => !matchedFiles.has(entry))
+    .map(
+      (entry) =>
+        `${patternListsFile}:${entryLines.get(entry) ?? 1} lists stale entry "${entry}" in ${rule.listName}, which no longer matches the ${rule.id} rule. Rule: ${rule.rule} Repair: delete "${entry}" from ${rule.listName} in ${patternListsFile}.`,
+    );
+  const stalePermanent = rule.permanentEntries
+    .filter((entry) => !matchedFiles.has(entry))
+    .map(
+      (entry) =>
+        `${patternListsFile}:1 lists permanent entry "${entry}" for ${rule.id}, which no longer matches the ${rule.id} pattern. Rule: ${rule.rule} Repair: update the permanent owner list in ${patternListsFile}.`,
+    );
+  return [...staleAllowed, ...stalePermanent];
+}
+
+export function patternRuleProblems(
+  rule: PatternRule,
+  fileContents: ReadonlyMap<string, string>,
+  entryLines: ReadonlyMap<string, number>,
+): string[] {
+  const { matchedFiles, unlistedProblems } = scanRuleMatches(
+    rule,
+    fileContents,
+  );
+  return [
+    ...listOrderProblems(rule, entryLines),
+    ...unlistedProblems,
+    ...staleEntryProblems(rule, matchedFiles, entryLines),
+  ];
+}
+
+function unwrapArrayExpression(
+  node: ts.Expression,
+): ts.ArrayLiteralExpression | null {
+  if (ts.isArrayLiteralExpression(node)) return node;
+  if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+    return unwrapArrayExpression(node.expression);
+  }
+  return null;
+}
+
+function lineOf(sourceFile: ts.SourceFile, node: ts.Node): number {
+  return (
+    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+  );
+}
+
+function readStringArrayLiteral(
+  sourceFile: ts.SourceFile,
+  listName: string,
+  initializer: ts.Expression | undefined,
+  fileLabel: string,
+):
+  | { readonly ok: true; readonly entries: readonly ParsedEntry[] }
+  | { readonly ok: false; readonly message: string } {
+  const arrayLiteral =
+    initializer === undefined ? null : unwrapArrayExpression(initializer);
+  if (arrayLiteral === null) {
+    return {
+      ok: false,
+      message: `${fileLabel}: "${listName}" must be a literal string array. Repair: declare ${listName} as a literal array of file path strings in ${patternListsFile}.`,
+    };
+  }
+  const entries: ParsedEntry[] = [];
+  for (const element of arrayLiteral.elements) {
+    if (
+      !ts.isStringLiteral(element) &&
+      !ts.isNoSubstitutionTemplateLiteral(element)
+    ) {
+      return {
+        ok: false,
+        message: `${fileLabel}:${lineOf(sourceFile, element)} has a non-literal element in "${listName}". Repair: use plain string literals in ${listName} in ${patternListsFile}.`,
+      };
+    }
+    entries.push({ value: element.text, line: lineOf(sourceFile, element) });
+  }
+  return { ok: true, entries };
+}
+
+export function parsePatternListsFile(
+  sourceText: string,
+  expectedNames: readonly string[],
+  fileLabel: string,
+): ParsedListsOutcome {
+  const sourceFile = ts.createSourceFile(
+    patternListsFile,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const wanted = new Set(expectedNames);
+  const found = new Map<string, readonly ParsedEntry[]>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (
+        !ts.isIdentifier(declaration.name) ||
+        !wanted.has(declaration.name.text)
+      ) {
+        continue;
+      }
+      const parsed = readStringArrayLiteral(
+        sourceFile,
+        declaration.name.text,
+        declaration.initializer,
+        fileLabel,
+      );
+      if (!parsed.ok) return parsed;
+      found.set(declaration.name.text, parsed.entries);
+    }
+  }
+  const missing = expectedNames.find((name) => !found.has(name));
+  if (missing !== undefined) {
+    return {
+      ok: false,
+      message: `${fileLabel} is missing "${missing}". Repair: keep ${missing} declared at top level in ${patternListsFile}.`,
+    };
+  }
+  return { ok: true, lists: found };
+}
+
+function baseFail(
+  detail: string,
+  repair = "run git fetch origin main, then run the check again.",
+): BaseListsOutcome {
+  return {
+    ok: false,
+    message: `${patternListsFile}:1 ${detail} Repair: ${repair}`,
+  };
+}
+
+export function readBasePatternLists(
+  root: string,
+  baseRef: string,
+  listNames: readonly string[],
+): BaseListsOutcome {
+  if (
+    runGit(root, "rev-parse", "--verify", "--quiet", `${baseRef}^{commit}`)
+      .exitCode !== 0
+  ) {
+    return baseFail(
+      `cannot resolve base ref "${baseRef}" for the shrink-only list check.`,
+    );
+  }
+  const mergeBaseResult = runGit(root, "merge-base", baseRef, "HEAD");
+  const mergeBase = mergeBaseResult.stdout.trim();
+  if (mergeBaseResult.exitCode !== 0 || mergeBase === "") {
+    return baseFail(
+      `cannot find merge base between "${baseRef}" and HEAD.`,
+      "run git fetch --unshallow origin main (or git fetch origin main), then run the check again.",
+    );
+  }
+  const listed = runGit(root, "ls-tree", mergeBase, "--", patternListsFile);
+  if (listed.exitCode !== 0) {
+    return baseFail(
+      `git ls-tree failed at ${mergeBase}: ${listed.stderr.trim()}.`,
+    );
+  }
+  if (listed.stdout.trim() === "") return { ok: true, mergeBase, lists: null };
+  const shown = runGit(root, "show", `${mergeBase}:${patternListsFile}`);
+  if (shown.exitCode !== 0) {
+    return baseFail(
+      `git show failed for ${mergeBase}:${patternListsFile}: ${shown.stderr.trim()}.`,
+    );
+  }
+  const parsed = parsePatternListsFile(
+    shown.stdout,
+    listNames,
+    `${mergeBase}:${patternListsFile}`,
+  );
+  return parsed.ok ? { ok: true, mergeBase, lists: parsed.lists } : parsed;
+}
+
+function trackedListsForRule(rule: PatternRule): readonly {
+  readonly listName: string;
+  readonly entries: readonly string[];
+}[] {
+  const lists: {
+    readonly listName: string;
+    readonly entries: readonly string[];
+  }[] = [{ listName: rule.listName, entries: rule.allowedEntries }];
+  if (rule.permanentListName !== undefined) {
+    lists.push({
+      listName: rule.permanentListName,
+      entries: rule.permanentEntries,
+    });
+  } else if (rule.permanentEntries.length > 0) {
+    throw new Error(
+      `Pattern rule "${rule.id}" declares permanent entries without permanentListName.`,
+    );
+  }
+  return lists;
+}
+
+export function trackedListNames(rules: readonly PatternRule[]): string[] {
+  return rules.flatMap((rule) =>
+    trackedListsForRule(rule).map((list) => list.listName),
+  );
+}
+
+export function listGrowthProblems(
+  rules: readonly PatternRule[],
+  baseLists: ParsedListsMap,
+  currentLines: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  mergeBase: string,
+): string[] {
+  return rules.flatMap((rule) =>
+    trackedListsForRule(rule).flatMap(({ listName, entries }) => {
+      const baseEntries = new Set(
+        (baseLists.get(listName) ?? []).map((entry) => entry.value),
+      );
+      const lines = currentLines.get(listName) ?? new Map<string, number>();
+      return entries
+        .filter((entry) => !baseEntries.has(entry))
+        .map(
+          (entry) =>
+            `${patternListsFile}:${lines.get(entry) ?? 1} adds "${entry}" to ${listName}, which is not in ${listName} at merge base ${mergeBase}. Rule: ${rule.rule} Shrink-only lists never grow. Repair: remove "${entry}" from ${listName} in ${patternListsFile} and ${rule.repair}`,
+        );
+    }),
+  );
+}
+
+export function readScopeContents(
+  root: string,
+  scope: PatternScope,
+): ReadonlyMap<string, string> {
+  const files =
+    scope === "src"
+      ? collectFiles(root, "src", true, ".ts")
+      : collectFiles(root, "tests", false, ".test.ts");
+  return new Map(
+    files.map((file) => [file, readFileSync(join(root, file), "utf8")]),
+  );
+}
+
+export function currentEntryLines(
+  root: string,
+  listNames: readonly string[],
+): ReadonlyMap<string, ReadonlyMap<string, number>> {
+  const parsed = parsePatternListsFile(
+    readFileSync(join(root, patternListsFile), "utf8"),
+    listNames,
+    patternListsFile,
+  );
+  if (!parsed.ok) throw new Error(parsed.message);
+  return new Map(
+    [...parsed.lists.entries()].map(([name, entries]) => [
+      name,
+      new Map(entries.map((entry) => [entry.value, entry.line])),
+    ]),
+  );
+}
