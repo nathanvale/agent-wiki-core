@@ -199,6 +199,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       plain,
       appearance: "command",
       writtenOn: fixedTestDay,
+      writtenAt: `${fixedTestDay}T12:00:00.000Z`,
       fields: "counted=1",
     });
 
