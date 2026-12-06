@@ -6,6 +6,7 @@ import {
   chatItem,
   exampleDeclarationsOracle,
 } from "./support/ingestion.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   ingestionWiki,
   newStateHome,
@@ -24,7 +25,6 @@ import {
 import { readObject } from "./support/json.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
-const formatFourVersionOracle = 4;
 const arrivalClassSeed = 233_001;
 
 function nextInteger(state: { value: number }): number {
@@ -87,7 +87,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
       );
 
       const storePath = storePathIn(stateHome);
-      expect(readPragmaUserVersion(storePath)).toBe(formatFourVersionOracle);
+      expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
       const receipts = readSqlReceipts(storePath);
       expect(receipts).toHaveLength(2);
       expect(receipts[0]).toMatchObject({

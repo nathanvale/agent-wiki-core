@@ -1,3 +1,5 @@
+type ClockSettingKey = "ingestion.clock" | "relationship.clock";
+
 type ClockOutcome =
   | { readonly ok: true; readonly now: Date }
   | { readonly ok: false; readonly message: string };
@@ -10,7 +12,7 @@ export function clockFault(clock: unknown): string | null {
 
 export function readClock(
   clock: (() => Date) | undefined,
-  settingKey: string,
+  settingKey: ClockSettingKey,
 ): ClockOutcome {
   const now = clock === undefined ? new Date() : clock();
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {

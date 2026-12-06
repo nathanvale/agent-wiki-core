@@ -76,27 +76,10 @@ function readLatestPush(
   database: Database,
   formatVersion: number,
 ): StoredSummaryLatestPush | null {
-  if (formatVersion < 4) {
-    const receipt = database
-      .query<
-        {
-          added: number;
-          revised: number;
-          unchanged: number;
-        },
-        []
-      >(
-        "SELECT added, revised, unchanged FROM receipts ORDER BY sequence DESC LIMIT 1",
-      )
-      .get();
-    if (receipt === null) return null;
-    return {
-      arrivedAt: null,
-      added: receipt.added,
-      revised: receipt.revised,
-      unchanged: receipt.unchanged,
-    };
-  }
+  const selectColumns =
+    formatVersion < 4
+      ? "NULL AS arrived_at, added, revised, unchanged"
+      : "arrived_at, added, revised, unchanged";
   const receipt = database
     .query<
       {
@@ -106,9 +89,7 @@ function readLatestPush(
         unchanged: number;
       },
       []
-    >(
-      "SELECT arrived_at, added, revised, unchanged FROM receipts ORDER BY sequence DESC LIMIT 1",
-    )
+    >(`SELECT ${selectColumns} FROM receipts ORDER BY sequence DESC LIMIT 1`)
     .get();
   if (receipt === null) return null;
   const arrivedAt =

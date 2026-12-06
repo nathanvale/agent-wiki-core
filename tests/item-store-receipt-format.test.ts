@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { upgradeItemStore } from "../src/shared/item-store/database.ts";
 import { missingStoreLayoutProblem } from "../src/shared/item-store/layout.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -20,8 +21,6 @@ import {
 } from "./support/ingestion-wiki.ts";
 import { readSummaryData } from "./support/item-store-summary.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
-
-const formatFourVersionOracle = 4;
 
 const formatOneFixturePath = join(
   root,
@@ -128,7 +127,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
         fixture.label,
       ).toBe(true);
       expect(readPragmaUserVersion(storePath), fixture.label).toBe(
-        formatFourVersionOracle,
+        expectedStoreFormatVersion,
       );
 
       const receipts = readSqlReceipts(storePath);
@@ -164,9 +163,9 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
       const upgraded = upgradeItemStore(storeSelectionIn(stateHome));
       expect(upgraded).toEqual({
         kind: "ok",
-        value: { formatVersion: formatFourVersionOracle },
+        value: { formatVersion: expectedStoreFormatVersion },
       });
-      expect(readPragmaUserVersion(storePath)).toBe(formatFourVersionOracle);
+      expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
       const receipts = readSqlReceipts(storePath);
       expect(receipts).toHaveLength(2);
@@ -195,7 +194,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
       expect(summary.kind).toBe("envelope");
       if (summary.kind !== "envelope") return;
       const summaryData = readSummaryData(summary.envelope.result.data);
-      expect(summaryData.formatVersion).toBe(formatFourVersionOracle);
+      expect(summaryData.formatVersion).toBe(expectedStoreFormatVersion);
       expect(summaryData.latestPush).toEqual({
         arrivedAt: null,
         added: 0,
@@ -227,15 +226,15 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
     );
     expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
     const storePath = storePathIn(stateHome);
-    expect(readPragmaUserVersion(storePath)).toBe(formatFourVersionOracle);
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     dropReceiptArrivedAtColumn(storePath);
 
     const database = new Database(storePath, { readonly: true });
     try {
-      expect(
-        missingStoreLayoutProblem(database, formatFourVersionOracle),
-      ).toContain('missing required column "arrived_at"');
+      expect(missingStoreLayoutProblem(database, 4)).toContain(
+        'missing required column "arrived_at"',
+      );
     } finally {
       database.close();
     }
