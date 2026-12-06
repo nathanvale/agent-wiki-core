@@ -147,17 +147,18 @@ export const variantFamilyTable = {
   ],
 };
 
-export const expectedFieldVariantTemplate = `---
+export function expectedFieldVariantTemplateFor(title: string, date: string) {
+  return `---
 family: study
-title: "{{title}}"
+title: "${title}"
 summary: ""
-created: "{{date}}"
+created: "${date}"
 tags: [example-wiki]
 variant: field
 status: seed
 ---
 
-# {{title}}
+# ${title}
 
 ## Summary
 
@@ -177,6 +178,12 @@ status: seed
 
 ## Sources
 `;
+}
+
+export const expectedFieldVariantTemplate = expectedFieldVariantTemplateFor(
+  "{{title}}",
+  "{{date}}",
+);
 
 export const expectedDeskVariantTemplate = `---
 family: study
@@ -267,37 +274,4 @@ export function singleHeadingHintTable(hint: string) {
       },
     ],
   };
-}
-
-export function expectedFieldVariantTemplateFor(title: string, date: string) {
-  return `---
-family: study
-title: "${title}"
-summary: ""
-created: "${date}"
-tags: [example-wiki]
-variant: field
-status: seed
----
-
-# ${title}
-
-## Summary
-
-<!-- Short overview. -->
-
-## Context
-
-## Site
-
-<!-- Where observations happened. -->
-
-## Observations
-
-## Notes
-
-<!-- Closing notes. -->
-
-## Sources
-`;
 }

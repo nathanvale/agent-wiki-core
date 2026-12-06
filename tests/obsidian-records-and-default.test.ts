@@ -52,7 +52,7 @@ const expectedCoreHelpLines = [
   "  family drift (agent-wiki-core.family.drift)  Compare installed family templates against the wiki's family table.",
   "  family example (agent-wiki-core.family.example)  Print a shipped example family entry with its fingerprint, ready to paste into family-table.json.",
   "  family list (agent-wiki-core.family.list)  List the families, reserved families, tags, folders and renames in the wiki's family table.",
-  "  family render (agent-wiki-core.family.render)  Render one family template per defined family from the wiki's family table.",
+  "  family render (agent-wiki-core.family.render)  Render templates or one: --family, --variant, --title.",
   "  note check (agent-wiki-core.note.check)  Check Markdown in the wiki folder and family templates with pinned rumdl, reporting findings with repairs. It writes nothing.",
   "  status (agent-wiki-core.status)  Report that this command-line tool runs.",
   "",
