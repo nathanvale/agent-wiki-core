@@ -9,6 +9,12 @@ import type {
   IngestionOption,
   RelationshipSettings,
 } from "agent-wiki-core/commands";
+import { assertCalendars } from "../src/shared/calendar/rules.ts";
+import type {
+  CalendarRead,
+  DefaultUtcCalendar,
+} from "../src/shared/calendar/rules.ts";
+import { isLocalDay, isTimeZoneName } from "../src/shared/local-day/rules.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
@@ -356,5 +362,39 @@ describe("wiki calendar mount accept controls at wikiCoreFor and sectionAccessFo
         `section relationship ${String(bad)}`,
       ).toThrow(/relationship\.timeZone.*Repair:/);
     }
+  });
+
+  test("local-day guards and default-utc calendar shape match the contract", () => {
+    expect(isTimeZoneName("UTC")).toBe(true);
+    expect(isTimeZoneName("Australia/Melbourne")).toBe(true);
+    expect(isTimeZoneName("Melbourne")).toBe(false);
+    expect(isTimeZoneName("GMT+10")).toBe(false);
+    expect(isTimeZoneName("+01:00")).toBe(false);
+    expect(isTimeZoneName("Mars/Olympus")).toBe(false);
+
+    expect(isLocalDay("2026-12-06")).toBe(true);
+    expect(isLocalDay("2024-02-29")).toBe(true);
+    expect(isLocalDay("2026-02-29")).toBe(false);
+    expect(isLocalDay("2026-13-01")).toBe(false);
+
+    const calendars = assertCalendars({
+      calendarTimeZone: undefined,
+      relationshipTimeZone: undefined,
+      calendarClock: () => new Date("2026-12-06T13:00:00Z"),
+      familyClock: undefined,
+      ingestionClock: undefined,
+      relationshipClock: undefined,
+      zone: "optional",
+    });
+    expect(calendars.zone).toBe("default-utc");
+    if (calendars.zone !== "default-utc") return;
+    const utcCalendar: DefaultUtcCalendar = calendars.family;
+    const read: CalendarRead = utcCalendar.read();
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect<string>(read.day).toBe("2026-12-06");
+    expect<string>(utcCalendar.dayOf(new Date("2026-12-06T23:59:59Z"))).toBe(
+      "2026-12-06",
+    );
   });
 });

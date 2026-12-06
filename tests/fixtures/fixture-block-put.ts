@@ -11,7 +11,7 @@ import {
   sectionAccessFor,
 } from "agent-wiki-core/commands";
 import type { WikiCoreOptions } from "agent-wiki-core/commands";
-import { readClock } from "../../src/shared/clock/rules.ts";
+import { assertCalendars } from "../../src/shared/calendar/rules.ts";
 import { selectItemStore } from "../../src/shared/item-store/identity.ts";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type {
@@ -190,15 +190,18 @@ function resolveCommitWrittenAt(
   coreOptions: WikiCoreOptions,
   writtenAt: string | undefined,
 ): ResolvedWrittenAt {
-  if (writtenAt !== undefined) {
-    return { ok: true, writtenAt };
-  }
-  const clockOutcome = readClock(
-    coreOptions.ingestion?.clock,
-    "ingestion.clock",
-  );
+  if (writtenAt !== undefined) return { ok: true, writtenAt };
+  const clockOutcome = assertCalendars({
+    calendarTimeZone: coreOptions.calendar?.timeZone,
+    relationshipTimeZone: coreOptions.relationship?.timeZone,
+    calendarClock: coreOptions.calendar?.clock,
+    familyClock: coreOptions.family?.clock,
+    ingestionClock: coreOptions.ingestion?.clock,
+    relationshipClock: coreOptions.relationship?.clock,
+    zone: "optional",
+  }).ingestion.read();
   return clockOutcome.ok
-    ? { ok: true, writtenAt: clockOutcome.now.toISOString() }
+    ? { ok: true, writtenAt: clockOutcome.instant.toISOString() }
     : { ok: false, message: `unavailable: ${clockOutcome.message}` };
 }
 
@@ -321,7 +324,8 @@ export function fixtureBlockPutFor<const Cli extends string>(
         rawWrittenOn: parsed["--written-on"],
         rawWrittenAt: parsed["--written-at"],
         fallback:
-          coreOptions.ingestion?.clock === undefined
+          coreOptions.ingestion?.clock === undefined &&
+          coreOptions.calendar?.clock === undefined
             ? "default-instant"
             : "ingestion-clock",
       });

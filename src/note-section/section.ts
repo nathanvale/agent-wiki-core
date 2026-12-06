@@ -296,7 +296,7 @@ export function publishSection(
   if (resolved.kind === "refused") {
     return resolved;
   }
-  if (resolved.kind === "none") {
+  if (resolved.kind === "none" || context.store === null) {
     return {
       kind: "refused",
       fault: {
@@ -306,6 +306,7 @@ export function publishSection(
       },
     };
   }
+  const storeCalendar = context.store.calendar;
   const stored = readSectionStoreState(
     resolved.selection,
     write.base.note.recordId,
@@ -401,9 +402,7 @@ export function publishSection(
               write.edit,
               entries,
             ).leftNoteEntryKeys,
-            ...(context.store?.clock === undefined
-              ? {}
-              : { clock: context.store.clock }),
+            calendar: storeCalendar,
           },
           run,
         ),

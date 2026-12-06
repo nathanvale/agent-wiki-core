@@ -1,3 +1,4 @@
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
@@ -18,6 +19,7 @@ const stateReportSuffix = ".state.report";
 
 type SectionAccessOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly calendar: WikiCalendar;
   readonly ingestion?: {
     readonly families: readonly string[];
     readonly state: {
@@ -30,7 +32,6 @@ type SectionAccessOptions = {
         };
       };
     };
-    readonly clock?: () => Date;
   };
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
@@ -39,7 +40,7 @@ type SectionAccessOptions = {
 type SectionStoreConfig = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly clock?: () => Date;
+  readonly calendar: WikiCalendar;
 };
 
 type SectionAccessContext = {
@@ -158,9 +159,7 @@ export function createSectionAccessFor(
       : {
           cli: cliNameFromIngestion(options.ingestion),
           environment: options.environment,
-          ...(options.ingestion.clock === undefined
-            ? {}
-            : { clock: options.ingestion.clock }),
+          calendar: options.calendar,
         };
   accessContextMap.set(access, {
     wikiRoot,

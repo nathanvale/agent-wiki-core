@@ -70,7 +70,6 @@ const catchBindingPatternList: readonly string[] = [
 const refusalRepairPatternList: readonly string[] = ["src/shared/wiki-read.ts"];
 
 const zoneFreeDatesPatternList: readonly string[] = [
-  "src/family/render.ts",
   "src/family/surface-seal-check.ts",
   "src/note-surface/obsidian-callout.ts",
   "src/shared/rules.ts",
@@ -131,6 +130,24 @@ const docCommandsPatternList: readonly string[] = [
   "skills/wiki/references/table-settings.md",
 ];
 
+const calendarClockOwnerEntries: readonly string[] = [
+  "src/commands/mount.ts",
+  "src/shared/calendar/rules.ts",
+];
+
+const calendarClockPatternList: readonly string[] = [];
+
+const calendarBrandPatternList: readonly string[] = [];
+
+const calendarTimeZoneOwnerEntries: readonly string[] = [
+  "src/shared/calendar/rules.ts",
+  "src/shared/local-day/rules.ts",
+];
+
+const calendarTimeZonePatternList: readonly string[] = [
+  "src/relationship/section/provenance/fields/rules.ts",
+];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -152,6 +169,11 @@ const patternRules = buildPatternRules({
   scriptProcessesOwnerEntries,
   scriptProcessesPatternList,
   docCommandsPatternList,
+  calendarClockOwnerEntries,
+  calendarClockPatternList,
+  calendarBrandPatternList,
+  calendarTimeZoneOwnerEntries,
+  calendarTimeZonePatternList,
 });
 
 const listNames = trackedListNames(patternRules);

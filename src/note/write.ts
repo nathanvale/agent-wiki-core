@@ -7,6 +7,7 @@ import type {
   RecordId,
   SurfaceFault,
 } from "../note-surface/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import type { SurfaceRootProfile } from "../shared/surface-profile.ts";
@@ -43,7 +44,7 @@ type RecordIdCheckOutcome =
 
 export type NoteWriteOptions = {
   readonly state: NoteWriteStateHandle;
-  readonly clock?: () => Date;
+  readonly calendar: WikiCalendar;
   readonly noteSurface: NoteSurfaceFactory;
   readonly checkRecordId: (input: {
     readonly wikiRoot: string;

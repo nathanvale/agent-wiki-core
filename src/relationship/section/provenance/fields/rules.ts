@@ -1,5 +1,5 @@
 import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
-import { isValidTimeZone } from "../../../../shared/local-day/rules.ts";
+import { isTimeZoneName } from "../../../../shared/local-day/rules.ts";
 import { isRealIsoDay } from "../../../../shared/rules.ts";
 import { hasControlCharacter } from "../../claim-evidence/rules.ts";
 import {
@@ -46,7 +46,7 @@ export function parseProvenanceWindow(
   return isRealIsoDay(firstLocalDate) &&
     isRealIsoDay(lastLocalDate) &&
     firstLocalDate <= lastLocalDate &&
-    isValidTimeZone(timeZone)
+    isTimeZoneName(timeZone)
     ? { firstLocalDate, lastLocalDate, timeZone }
     : null;
 }

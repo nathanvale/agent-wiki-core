@@ -62,11 +62,10 @@ export function calendarCli(settings: CalendarCliSettings) {
     root: folders.state,
     report: stateReportIdentity(calendarCliName),
   });
-  const calendarField =
-    settings.calendar === undefined ? {} : { calendar: settings.calendar };
   const sharedOptions = {
     repoRoot: root,
     environment,
+    ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
     ...(settings.familyClock === undefined
       ? {}
       : { family: { clock: settings.familyClock } }),
@@ -76,7 +75,6 @@ export function calendarCli(settings: CalendarCliSettings) {
     ...(settings.commandOwnedSections === undefined
       ? {}
       : { commandOwnedSections: settings.commandOwnedSections }),
-    ...calendarField,
   };
   const runnersFrom = (
     contract: Parameters<typeof runInProcess>[0] & {

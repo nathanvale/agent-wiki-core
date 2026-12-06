@@ -55,8 +55,6 @@ describe("wiki calendar UTC day preservation and clock precedence", () => {
       fixture.wikiRoot,
       "--family",
       "person",
-      "--title",
-      "Render Melbourne",
     ]);
     expect(renderRun.kind).toBe("envelope");
     if (renderRun.kind !== "envelope") return;
@@ -70,7 +68,7 @@ describe("wiki calendar UTC day preservation and clock precedence", () => {
       renderData["template"],
       "family render template",
     );
-    expect(renderedTemplate).toContain("created: 2026-12-06");
+    expect(renderedTemplate).toContain('created: "2026-12-06"');
 
     const fileRun = await cli.inProcess(
       noteFileArgs(fixture.wikiRoot, "wiki/inbox/draft-note.md", "person"),

@@ -217,6 +217,12 @@ When none is declared, the wiki calendar defaults to UTC; when both ingestion
 and relationship are enabled, a declared time zone is required.
 _Avoid_: timezone (one word), local timezone, system timezone
 
+**Default UTC calendar**:
+The wiki calendar variant returned when a consumer wiki declares no time zone
+and no enabled capability requires one. Its `dayOf` and `read().day` use UTC
+and it carries no `timeZone` field.
+_Avoid_: fallback clock, implicit timezone
+
 ### Families
 
 **Record family**:

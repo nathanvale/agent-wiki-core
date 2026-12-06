@@ -117,18 +117,19 @@ describe("spec D check 1: public surface and local-day helpers on ./notes", () =
       expect(first.toISOString(), entry.name).toBe(
         entry.expectedFirstInstantIso,
       );
-      expect(localDayOf(first, entry.timeZone), `${entry.name} Date`).toBe(
-        entry.localDay,
-      );
-      expect(
+      expect<string>(
+        localDayOf(first, entry.timeZone),
+        `${entry.name} Date`,
+      ).toBe(entry.localDay);
+      expect<string>(
         localDayOf(first.toISOString(), entry.timeZone),
         `${entry.name} ISO string`,
       ).toBe(entry.localDay);
-      expect(
+      expect<string>(
         localDayOf(first.getTime(), entry.timeZone),
         `${entry.name} epoch ms`,
       ).toBe(entry.localDay);
-      expect(
+      expect<string>(
         localDayOf(new Date(first.getTime() - 1), entry.timeZone),
         `${entry.name} one ms before`,
       ).toBe(addDaysUtc(entry.localDay, -1));
@@ -167,18 +168,19 @@ describe("spec D check 1: public surface and local-day helpers on ./notes", () =
         const previousDay = addDaysUtc(day, -1);
         const nextStart = firstInstantOfLocalDay(nextDay, timeZone);
 
-        expect(localDayOf(start, timeZone), `${timeZone} ${day} start`).toBe(
-          day,
-        );
-        expect(
+        expect<string>(
+          localDayOf(start, timeZone),
+          `${timeZone} ${day} start`,
+        ).toBe(day);
+        expect<string>(
           localDayOf(new Date(start.getTime() - 1), timeZone),
           `${timeZone} ${day} -1ms`,
         ).toBe(previousDay);
-        expect(
+        expect<string>(
           localDayOf(new Date(start.getTime() - 60_000), timeZone),
           `${timeZone} ${day} -1min`,
         ).toBe(previousDay);
-        expect(
+        expect<string>(
           localDayOf(new Date(start.getTime() + 60_000), timeZone),
           `${timeZone} ${day} +1min`,
         ).toBe(day);

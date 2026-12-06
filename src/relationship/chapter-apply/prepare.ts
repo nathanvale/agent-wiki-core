@@ -13,7 +13,7 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../../note-surface/rules.ts";
-import { readClock } from "../../shared/clock/rules.ts";
+import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
@@ -54,6 +54,7 @@ export type ChapterApplyCommandOptions = {
   readonly families: readonly string[];
   readonly state: StateHandle;
   readonly relationship: RelationshipSettings;
+  readonly calendar: DeclaredCalendar;
   readonly noteSurface: NoteSurfaceFactory;
   readonly sectionAccessFor: (wikiRoot: string) => SectionAccess;
   readonly readSection: (
@@ -240,17 +241,7 @@ function validateApplyInputs(
       outcome: { kind: "precondition", message: draftRead.message },
     };
   }
-  const timeZone = options.relationship.timeZone;
-  if (timeZone === undefined) {
-    return {
-      ok: false,
-      outcome: {
-        kind: "precondition",
-        message:
-          "Relationship timeZone is missing. Repair: set relationship.timeZone and run the command again.",
-      },
-    };
-  }
+  const timeZone = options.calendar.timeZone;
   const reflectionSource = options.relationship.reflectionSource;
   if (reflectionSource === undefined) {
     return {
@@ -262,10 +253,7 @@ function validateApplyInputs(
       },
     };
   }
-  const clockOutcome = readClock(
-    options.relationship.clock,
-    "relationship.clock",
-  );
+  const clockOutcome = options.calendar.read();
   if (!clockOutcome.ok) {
     return {
       ok: false,
@@ -286,7 +274,7 @@ function validateApplyInputs(
       draftText: draftRead.text,
       timeZone,
       reflectionSource,
-      now: clockOutcome.now,
+      now: clockOutcome.instant,
       store: storeOutcome,
     },
   };

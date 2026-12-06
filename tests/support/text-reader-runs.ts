@@ -8,6 +8,7 @@ import { loadCoreExamples } from "../../src/family/examples.ts";
 import { renderFamilyTemplateFor } from "../../src/family/template/rules.ts";
 import type { IngestionOption } from "../../src/ingestion/option.ts";
 import { preparePush } from "../../src/ingestion/prepare.ts";
+import { assertCalendars } from "../../src/shared/calendar/rules.ts";
 import { renderHeaderField } from "../../src/note-surface/obsidian-header-renderings.ts";
 import { headerParseRefusal } from "../../src/note-surface/obsidian-header.ts";
 import type { PublishOutcome } from "../../src/note-surface/rules.ts";
@@ -174,11 +175,22 @@ export async function prepareHostilePush(
       { recordId: "person_ada_example", family: "person", sections: {} },
     ],
   });
+  const ingestion = ingestionOptionFor(stateHome);
+  const calendars = assertCalendars({
+    calendarTimeZone: undefined,
+    relationshipTimeZone: undefined,
+    calendarClock: undefined,
+    familyClock: undefined,
+    ingestionClock: ingestion.clock,
+    relationshipClock: undefined,
+    zone: "optional",
+  });
   return await preparePush({
     cli: "wiki",
     wikiRoot,
     batchPath,
-    ingestion: ingestionOptionFor(stateHome),
+    ingestion,
+    calendar: calendars.ingestion,
     environment: { XDG_STATE_HOME: stateHome },
     surface,
   });

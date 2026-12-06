@@ -1,6 +1,5 @@
 import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
-import { readClock } from "../shared/clock/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { localDayOf } from "../shared/local-day/rules.ts";
 import { parseHeaderOutcome, parseNote } from "../shared/markdown-sections.ts";
@@ -253,7 +252,7 @@ async function prepareNoteFile(
       message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run note file again.`,
     };
   }
-  const clockOutcome = readClock(options.clock, "family.clock");
+  const clockOutcome = options.calendar.read();
   if (!clockOutcome.ok) {
     return { kind: "precondition", message: clockOutcome.message };
   }
@@ -299,7 +298,7 @@ async function prepareNoteFile(
     ...(parsed["--variant"] === undefined
       ? {}
       : { variant: parsed["--variant"] }),
-    date: localDayOf(clockOutcome.now, "UTC"),
+    date: localDayOf(clockOutcome.instant, "UTC"),
   };
   const initialPlan = planNoteFile(loaded.table, request);
   const planned = initialPlan.ok
