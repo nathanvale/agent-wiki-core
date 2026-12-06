@@ -8,6 +8,12 @@ import type { NoteFilePlan, NoteFileRequest } from "../rules.ts";
 
 const isoDayPattern = /\d{4}-\d{2}-\d{2}/g;
 
+function addEarlierDay(day: string, runDate: string, days: Set<string>): void {
+  if (day < runDate && isRealIsoDay(day)) {
+    days.add(day);
+  }
+}
+
 function collectEarlierDaysFromValue(
   value: unknown,
   runDate: string,
@@ -15,22 +21,22 @@ function collectEarlierDaysFromValue(
 ): void {
   if (typeof value === "string") {
     for (const match of value.matchAll(isoDayPattern)) {
-      const day = match[0];
-      if (day < runDate && isRealIsoDay(day)) {
-        days.add(day);
-      }
+      addEarlierDay(match[0], runDate, days);
     }
     return;
   }
   if (value instanceof Date && Number.isFinite(value.getTime())) {
-    const day = localDayOf(value, "UTC");
-    if (day < runDate && isRealIsoDay(day)) {
-      days.add(day);
-    }
+    addEarlierDay(localDayOf(value, "UTC"), runDate, days);
     return;
   }
   if (Array.isArray(value)) {
     for (const item of value) {
+      collectEarlierDaysFromValue(item, runDate, days);
+    }
+    return;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const item of Object.values(value)) {
       collectEarlierDaysFromValue(item, runDate, days);
     }
   }
