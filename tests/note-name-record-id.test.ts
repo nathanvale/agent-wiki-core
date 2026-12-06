@@ -303,6 +303,17 @@ describe("checkRecordId", () => {
     });
   });
 
+  test("never reports free when a record is held in a family the caller did not list", async () => {
+    const surface = obsidianNoteSurface({
+      wikiRoot: personNoteWikiRoot,
+      families: [],
+    });
+
+    expect(await checkRecordId(surface, "person_ada_mercer")).not.toEqual({
+      kind: "free",
+    });
+  });
+
   test("reports shared when two notes in a wiki carry the same record_id through obsidianNoteSurface", async () => {
     const tempRoot = testFolder("wcore-247.");
     try {
