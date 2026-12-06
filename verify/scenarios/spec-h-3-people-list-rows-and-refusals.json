@@ -158,7 +158,7 @@
       "expect": {
         "exitCode": 3,
         "stdout": "",
-        "stderr": "people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again.\n"
+        "stderr": "fixture-wiki: people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again. [DOMAIN_PRECONDITION_UNMET]\n"
       }
     },
     {
@@ -180,7 +180,7 @@
       "expect": {
         "exitCode": 3,
         "stdout": "",
-        "stderr": "people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again.\n"
+        "stderr": "fixture-wiki: people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again. [DOMAIN_PRECONDITION_UNMET]\n"
       }
     },
     {
@@ -202,7 +202,7 @@
       "expect": {
         "exitCode": 3,
         "stdout": "",
-        "stderr": "people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again.\n"
+        "stderr": "fixture-wiki: people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again. [DOMAIN_PRECONDITION_UNMET]\n"
       }
     }
   ]
