@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture } from "./support/family-wiki.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
   createNoteCli,
   createWikiTable,
@@ -144,5 +145,63 @@ describe("note file unterminated header refusal", () => {
       readFileSync(join(wiki, "wiki/projects/plain-field-guide.md"), "utf8"),
     ).toContain("Body without front matter.");
     await expectCleanWikiChecks(cli, wiki);
+  });
+});
+
+describe("note file dated-title leading ISO day recovery", () => {
+  test("recovers on a later day when a dated-title note title begins with an ISO day and matches the non-repeated file name", async () => {
+    const unfiledNote =
+      "# 2026-06-15 Field Guide\n\n## Site\n\nNorth crossing.\n";
+    const dayOneFiled = [
+      "---",
+      "family: study",
+      'title: "2026-06-15 Field Guide"',
+      'summary: "2026-06-15 Field Guide"',
+      `created: "${fixedTestDay}"`,
+      "tags: [example-wiki]",
+      "variant: field",
+      "status: seed",
+      "---",
+      "",
+      "# 2026-06-15 Field Guide",
+      "",
+      "## Site",
+      "",
+      "North crossing.",
+      "",
+    ].join("\n");
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/field-guide.md": unfiledNote,
+        "wiki/studies/2026-06-15-field-guide.md": dayOneFiled,
+      },
+    });
+    const laterCli = createNoteCli(
+      newStateHome(),
+      () => new Date("2026-06-16T12:00:00Z"),
+    );
+
+    const repeat = await laterCli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/field-guide.md", "study", "field"),
+    );
+
+    expect(repeat.kind).toBe("envelope");
+    if (repeat.kind !== "envelope") return;
+    expect(repeat.exitCode, repeat.envelope.message).toBe(0);
+    expect(repeat.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(existsSync(join(wiki, "wiki/inbox/field-guide.md"))).toBe(false);
+    expect(
+      existsSync(
+        join(wiki, "wiki/studies/2026-06-16-2026-06-15-field-guide.md"),
+      ),
+    ).toBe(false);
+    expect(
+      readFileSync(
+        join(wiki, "wiki/studies/2026-06-15-field-guide.md"),
+        "utf8",
+      ),
+    ).toBe(dayOneFiled);
+    await expectCleanWikiChecks(laterCli, wiki);
   });
 });
