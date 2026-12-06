@@ -2,18 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownedMarkdownFiles } from "../src/shared/markdown-files.ts";
+import { git } from "./support/git-fixture.ts";
 import {
   pathsGivenToRumdl,
   recordingRumdl,
   rumdlCheckRuns,
   runNoteCheck,
 } from "./support/note-check.ts";
-import {
-  commandTimeoutMilliseconds,
-  root,
-  testTimeoutForCommands,
-  wikiFixture,
-} from "./support/wiki.ts";
+import { root, testTimeoutForCommands, wikiFixture } from "./support/wiki.ts";
 
 const fourIgnoreFilesGitAndCheckTimeout = testTimeoutForCommands(8);
 const gitCommitAndNoteCheckTimeout = testTimeoutForCommands(4);
@@ -22,38 +18,6 @@ const threeSymlinkPlacementsTimeout = testTimeoutForCommands(3);
 
 const cleanNote = "# Clean\n\nNothing to fix here.\n";
 const brokenNote = "# Broken\n\nSee [the record](./missing.md).\n";
-
-function git(folder: string, ...args: string[]): void {
-  const run = Bun.spawnSync(
-    [
-      "git",
-      "-C",
-      folder,
-      "-c",
-      "user.name=Note Check Test",
-      "-c",
-      "user.email=note-check@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    {
-      env: process.env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `git ${args.join(" ")} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
-    );
-  }
-  if (run.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString()}`);
-  }
-}
 
 function gitWiki(files: Record<string, string>): string {
   const folder = wikiFixture(files);

@@ -32,11 +32,9 @@ const clockPatternList: readonly string[] = [
 const storeSetupPatternList: readonly string[] = [];
 
 const processPatternList: readonly string[] = [
-  "tests/agent-guard-pre-commit.test.ts",
   "tests/agent-guard.test.ts",
   "tests/cli.test.ts",
   "tests/eval-person-note.test.ts",
-  "tests/note-check-owned-files.test.ts",
   "tests/note-check-runtime.test.ts",
   "tests/note-check.test.ts",
   "tests/obsidian-publish-saved-name.test.ts",

@@ -64,10 +64,18 @@ const gitReadHardening: Readonly<Record<string, string>> = {
   GIT_NO_REPLACE_OBJECTS: "1",
 };
 
-export function runGit(root: string, ...args: string[]): GitCommandResult {
+type GitCommandOptions = {
+  readonly env?: Readonly<Record<string, string | undefined>>;
+};
+
+export function runGitCommand(
+  root: string,
+  args: readonly string[],
+  options: GitCommandOptions = {},
+): GitCommandResult {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: gitFixtureEnv({ overrides: gitReadHardening }),
+    env: options.env ?? gitFixtureEnv({ overrides: gitReadHardening }),
     stdout: "pipe",
     stderr: "pipe",
     timeout: gitTimeoutMilliseconds,
@@ -82,6 +90,10 @@ export function runGit(root: string, ...args: string[]): GitCommandResult {
     stderr: result.stderr.toString(),
     exitCode: result.exitCode,
   };
+}
+
+export function runGit(root: string, ...args: string[]): GitCommandResult {
+  return runGitCommand(root, args);
 }
 
 export function git(root: string, ...args: string[]): string {
