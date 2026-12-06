@@ -11,8 +11,10 @@ import {
 import type { PushWriteOutcome } from "../shared/item-store/push.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import {
+  noEffects,
   noInput,
   preconditionUnmet,
+  stationWords,
   stringOption,
   wikiOption,
   withWikiRoot,
@@ -33,19 +35,6 @@ import { preparePush } from "./prepare.ts";
 import type { PreparedBatchPush } from "./prepare.ts";
 
 const causes = { ...commonCauses, ...ingestionCauses } as const;
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
 
 const batchOption = stringOption(
   "--batch",
@@ -391,7 +380,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
               "correct the file or folder named above and run the command again.",
             ),
             data: null,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -414,7 +403,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
           {
             message: batchRefusedMessage(findings),
             data: { findings, accepts: batchContract },
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -436,7 +425,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
           {
             message: pushStateRefusalMessage(causeCode),
             data: null,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -452,7 +441,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
           {
             message: reply.message,
             data: null,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }

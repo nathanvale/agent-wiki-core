@@ -83,7 +83,9 @@ export async function writeHeaderFields(
   const published = await outcome.publication.commit({
     operationId: `header-${String(Date.now())}`,
   });
-  return { kind: published.kind, text: text() };
+  return published.kind === "refused"
+    ? { kind: "refused", fault: published.fault, text: text() }
+    : { kind: published.kind, text: text() };
 }
 
 function parsedHeaderOf(text: string): unknown {
