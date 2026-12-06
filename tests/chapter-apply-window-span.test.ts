@@ -19,6 +19,7 @@ import {
 } from "./support/draft-audit.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
+import { expectPlainCovers } from "./support/output-checks.ts";
 import {
   approvedChapterPlainWith,
   chapterFields,
@@ -313,6 +314,24 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
       expect(plainRun.stdout).toContain(
         "Provenance stem: window 2026-02-01 to 2026-06-30 Europe/Lisbon;",
       );
+      expectPlainCovers(planData, plainRun.stdout, {
+        omit: [
+          "dueOn",
+          "skippedSpan",
+          "counted",
+          "items",
+          "contactEpisodes",
+          "reflections",
+          "rememberedLater",
+          "readThrough",
+          "evidenceBasis",
+          "summaryNow",
+        ],
+        allowPlainLines: [/^Chapter plan for person_ada:/],
+        format: {
+          due: (value) => (value === true ? "Status: due" : "Status: not due"),
+        },
+      });
 
       const stems = await readPlanStems(cli, base.wiki);
       const wrongMonthDraft = writeDraftFile(

@@ -17,6 +17,7 @@ import {
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
+import { expectNoLeak } from "./support/output-checks.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function parseObservedFindings(raw: unknown): readonly ObservedFinding[] {
@@ -211,8 +212,12 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
             'Record "person_lifecycle" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again.',
         },
       ]);
-      expect(realRun.stdout).not.toContain(secretText);
-      expect(realRun.stdout).not.toContain(secretLocator);
+      expect(realRun.stderr).toBe("");
+      expect(realRun.stdout).toContain("orphaned-items");
+      expectNoLeak(realRun.stdout, [
+        { label: "item text", value: secretText },
+        { label: "locator", value: secretLocator },
+      ]);
       expect(readFileSync(storePath)).toEqual(bytesBeforeSecondCheck);
 
       writeFileSync(

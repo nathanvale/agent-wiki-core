@@ -25,6 +25,7 @@ import {
   pushGeneratedBatches,
   readStoreBytes,
 } from "./support/orphan-batches.ts";
+import { expectNoLeak } from "./support/output-checks.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec F check 5: three-month bulk push, deletion and refiling proof", () => {
@@ -121,12 +122,16 @@ describe("spec F check 5: three-month bulk push, deletion and refiling proof", (
       ).toEqual([expectedFixtureRuleFinding]);
       expect(generated.sampleTexts.length).toBeGreaterThan(0);
       expect(generated.sampleLocators.length).toBeGreaterThan(0);
-      for (const text of generated.sampleTexts) {
-        expect(deletedRealProcess.stdout).not.toContain(text);
-      }
-      for (const locator of generated.sampleLocators) {
-        expect(deletedRealProcess.stdout).not.toContain(locator);
-      }
+      expectNoLeak(deletedRealProcess.stdout, [
+        ...generated.sampleTexts.map((value, index) => ({
+          label: `sampleText[${String(index)}]`,
+          value,
+        })),
+        ...generated.sampleLocators.map((value, index) => ({
+          label: `sampleLocator[${String(index)}]`,
+          value,
+        })),
+      ]);
       assertStoreBytesUnchanged(storePath, bytesAfterPushes);
 
       const refiledRecord = primaryBulkRecords[1];

@@ -36,6 +36,7 @@ import {
   writeBatchFile,
 } from "./support/ingestion-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { expectNoLeak } from "./support/output-checks.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function allTextUnder(folder: string): string {
@@ -364,13 +365,16 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
           pushArguments(wiki, batch),
         );
         expect(plainRun.exitCode).toBe(3);
+        expect(plainRun.stderr).toContain("Repair:");
 
         const jsonRun = runFixtureProcess(stateHome, [
           ...pushArguments(wiki, batch),
           "--json",
         ]);
         expect(jsonRun.exitCode).toBe(3);
+        expect(jsonRun.stderr).toBe("");
         const envelope = parseProcessEnvelope(jsonRun);
+        expect(envelope["message"]).toContain("Repair:");
         expect(envelope["result"]).toMatchObject({
           causeCode: "DOMAIN_INGESTION_BATCH_REFUSED",
         });
@@ -382,9 +386,11 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
           jsonRun.stderr,
           allTextUnder(stateHome),
         ].join("\n");
-        expect(combined).not.toContain(secretText);
-        expect(combined).not.toContain(fictionalPhone.replaceAll(" ", ""));
-        expect(combined).not.toContain(fictionalEmail);
+        expectNoLeak(combined, [
+          { label: "item text", value: secretText },
+          { label: "phone", value: fictionalPhone.replaceAll(" ", "") },
+          { label: "email", value: fictionalEmail },
+        ]);
       }
     },
     testTimeoutForCommands(6),

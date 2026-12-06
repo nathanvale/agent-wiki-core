@@ -19,6 +19,7 @@ import {
   readSummaryData,
 } from "./support/item-store-summary.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
+import { expectNoLeak, expectPlainCovers } from "./support/output-checks.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
 const expectedBatchContractOracle = { version: 1, addition: 1 } as const;
@@ -222,6 +223,8 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         wiki,
       ]);
       expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.stderr).toBe("");
+      expect(jsonRun.stderr).toBe("");
       expect(plainRun.stdout).toContain(`Store ID: ${firstStoreId}`);
       expect(plainRun.stdout).toContain(
         `Format version: ${String(expectedStoreFormatVersion)}`,
@@ -238,18 +241,40 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       expect(plainRun.stdout).toContain(
         "2026-11-05T00:00:00 UTC to 2026-11-10T00:00:00 UTC",
       );
+      const utcInstant = (value: unknown): string =>
+        typeof value === "string" && value.endsWith("Z")
+          ? `${value.slice(0, -1)} UTC`
+          : String(value);
+
+      expectPlainCovers(summary, plainRun.stdout, {
+        omit: ["storeExists"],
+        allowPlainLines: [inProcessOutcome.envelope.message],
+        format: {
+          "latestPush.arrivedAt": utcInstant,
+          "coverage[].coveredTo": utcInstant,
+          "coverage[].coverageGaps[].from": utcInstant,
+          "coverage[].coverageGaps[].through": utcInstant,
+        },
+        context: "item-store summary plain",
+      });
       assertEveryPlainInstantLabelledUtc(plainRun.stdout);
 
-      for (const output of [
-        JSON.stringify(inProcessOutcome.envelope),
-        jsonRun.stdout,
-        plainRun.stdout,
-      ]) {
-        expect(output).not.toContain(secretText);
-        expect(output).not.toContain(secretChatLocator);
-        expect(output).not.toContain(secretReflectionLocator);
-        expect(output).not.toContain("chat:orphan-locator-1");
-        expect(output).not.toContain("chat:waiting-locator-1");
+      for (const [context, output] of [
+        ["in-process JSON", JSON.stringify(inProcessOutcome.envelope)],
+        ["real-process JSON", jsonRun.stdout],
+        ["plain stdout", plainRun.stdout],
+      ] as const) {
+        expectNoLeak(
+          output,
+          [
+            { label: "item text", value: secretText },
+            { label: "chat locator", value: secretChatLocator },
+            { label: "reflection locator", value: secretReflectionLocator },
+            { label: "orphan locator", value: "chat:orphan-locator-1" },
+            { label: "waiting locator", value: "chat:waiting-locator-1" },
+          ],
+          { context },
+        );
       }
 
       expect(readFileSync(storePath)).toEqual(bytesBefore);
@@ -298,8 +323,31 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         wiki,
       ]);
       expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toMatch(/no .*store exists yet/i);
       expect(plainRun.stdout).toContain(`Store ID: ${firstStoreId}`);
+      expect(plainRun.stdout).toContain("Format version: none");
+      expect(plainRun.stdout).toContain("Read-through: 0");
+      expectPlainCovers(summary, plainRun.stdout, {
+        format: {
+          storeExists: (value) =>
+            value === false ? "Store: none (no store exists yet)" : "",
+          formatVersion: (value) =>
+            value === null
+              ? "Format version: none"
+              : typeof value === "number"
+                ? String(value)
+                : "",
+          latestPush: (value) => (value === null ? "Latest push: none" : ""),
+        },
+        allowPlainLines: [
+          inProcessOutcome.envelope.message,
+          "Waiting records: none",
+          "Orphaned records: none",
+          "Coverage: none",
+        ],
+        context: "empty item-store summary plain",
+      });
       expect(existsSync(storePathIn(stateHome, firstStoreId))).toBe(false);
     },
     testTimeoutForCommands(1),

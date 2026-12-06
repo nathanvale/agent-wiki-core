@@ -28,6 +28,8 @@ import {
   storePathIn,
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
+import { readObject } from "./support/json.ts";
+import { expectPlainCovers } from "./support/output-checks.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 async function unfinishedCountIn(stateHome: string): Promise<number> {
@@ -274,6 +276,10 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         data: {
           nowFiled: ["person_ada_example", "person_ben_example"],
         },
+      });
+      const result = readObject(envelope["result"], "nowFiled", (r) => r);
+      expectPlainCovers(result["data"], nowFiledPlain.stdout, {
+        omit: ["window", "accepts", "readThrough"],
       });
       expect(storedIn(stateHome).recordMarks).toEqual({
         person_ada_example: "filed",

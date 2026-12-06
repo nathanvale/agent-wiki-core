@@ -8,6 +8,7 @@ import {
   recordedChapter,
 } from "./support/chapter-plan.ts";
 import { readObject, readString } from "./support/json.ts";
+import { expectPlainCovers } from "./support/output-checks.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
@@ -472,7 +473,26 @@ describe("spec D check 7: chapter plan plain output", () => {
     expect(combinations.length).toBe(48);
     for (const combo of combinations) {
       const { envelope, expected } = buildPlainCombinationCase(combo);
-      expect(chapterPlanPlainLines(envelope)).toEqual(expected);
+      const rendered = chapterPlanPlainLines(envelope);
+      expect(rendered).toEqual(expected);
+      expectPlainCovers(envelope.result.data, rendered.join("\n"), {
+        omit: [
+          ...(combo.due ? ["dueOn"] : []),
+          ...(combo.hasSkipped ? [] : ["skippedSpan"]),
+        ],
+        format: {
+          due: (value) => (value === true ? "Status: due" : "Status: not due"),
+          "coverageGaps[]": (value) => {
+            const gap = readObject(value, "gap", (r) => r);
+            const source = readString(gap["source"], "source");
+            const first = readString(gap["firstLocalDate"], "first");
+            const last = readString(gap["lastLocalDate"], "last");
+            return first === last
+              ? `- ${source}: ${first}`
+              : `- ${source}: ${first} to ${last}`;
+          },
+        },
+      });
     }
   });
 });
