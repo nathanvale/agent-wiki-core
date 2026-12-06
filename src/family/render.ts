@@ -83,7 +83,7 @@ export function familyRenderFor<const Cli extends string>(
       identity,
       route: ["family", "render"],
       summary:
-        "Render one family template per defined family, or one filled template for a named family, from the wiki's family table.",
+        "Render one family template per defined family from the wiki's family table.",
       ...(options?.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),

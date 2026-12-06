@@ -2,7 +2,7 @@
   "public-surface.json": {
     "lifetime": "temporary",
     "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, ticket #219's --repair mode and exclusive constraint, ticket #167's item-store summary command in fixtureDiscovery, ticket #247's recordIdFromTitle and checkRecordId exports on ./note-name, and ticket #246's --family, --variant, --title options on family render and FamilyOptions on ./commands",
-    "tokens": 26305,
+    "tokens": 26285,
     "approved": "ticket #246, which adds --family, --variant and --title options to family render and exports FamilyOptions through ./commands, recorded in public-surface.json"
   }
 }
