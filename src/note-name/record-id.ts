@@ -8,12 +8,18 @@ import {
   filedRecords,
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
+import { isRecordId } from "./rules.ts";
 
 export type RecordIdCheckOutcome =
   | { readonly kind: "free" }
   | { readonly kind: "held"; readonly path: string }
   | { readonly kind: "shared" }
-  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+  | {
+      readonly kind: "refused";
+      readonly fault:
+        | SurfaceFault
+        | { readonly kind: "invalid-record-id"; readonly repair: string };
+    };
 
 export async function checkRecordId(input: {
   readonly wikiRoot: string;
@@ -28,6 +34,15 @@ export async function checkRecordId(input: {
         kind: "unavailable",
         repair:
           "Record ID check was aborted. Repair: retry checking the record ID without an aborted signal.",
+      },
+    };
+  }
+  if (!isRecordId(input.recordId)) {
+    return {
+      kind: "refused",
+      fault: {
+        kind: "invalid-record-id",
+        repair: `Record ID ${JSON.stringify(input.recordId)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: form the ID with recordIdFromTitle.`,
       },
     };
   }

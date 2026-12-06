@@ -89,6 +89,12 @@ export function noteNameFromTitle(title: string): string {
   return normalisedTokensFrom(title).join("-");
 }
 
+const recordIdPattern = /^[a-z0-9]+(?:_[a-z0-9]+)+$/;
+
+export function isRecordId(value: string): boolean {
+  return recordIdPattern.test(value);
+}
+
 export function recordIdFromTitle(input: {
   readonly family: string;
   readonly title: string;
@@ -111,9 +117,15 @@ export function recordIdFromTitle(input: {
         "Title holds no letter or digit after normalisation. Repair: pass a title containing at least one letter or digit.",
     };
   }
+  const recordId = `${familyTokens.join("_")}_${titleTokens.join("_")}`;
+  if (!isRecordId(recordId)) {
+    throw new Error(
+      `Formed record ID ${JSON.stringify(recordId)} does not match the record ID shape.`,
+    );
+  }
   return {
     ok: true,
-    recordId: `${familyTokens.join("_")}_${titleTokens.join("_")}`,
+    recordId,
   };
 }
 
