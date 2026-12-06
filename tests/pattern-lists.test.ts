@@ -407,6 +407,12 @@ describe("pattern list rules class checks", () => {
         expect(baseOutcome.ok).toBe(true);
         if (!baseOutcome.ok || baseOutcome.lists === null) return;
 
+        const basePermanentEntries: Readonly<
+          Record<string, readonly string[]>
+        > = {
+          clock: ["src/shared/clock/rules.ts"],
+          "station-words": ["src/shared/wiki-command.ts"],
+        };
         const cases: readonly {
           readonly ruleId: string;
           readonly listName: string;
@@ -442,18 +448,17 @@ describe("pattern list rules class checks", () => {
           if (rule === undefined) continue;
           writeFileSync(join(fixture, patternListsFile), item.grownSource);
           const lines = currentEntryLines(fixture, listNames);
-          const grownRules = patternRules.map((entry) =>
-            entry.id === item.ruleId
-              ? {
-                  ...entry,
-                  allowedEntries: [],
-                  permanentEntries: [
-                    ...entry.permanentEntries,
-                    item.addedEntry,
-                  ],
-                }
-              : { ...entry, allowedEntries: [] },
-          );
+          const grownRules = patternRules.map((entry) => {
+            const basePermanent = basePermanentEntries[entry.id] ?? [];
+            return {
+              ...entry,
+              allowedEntries: [],
+              permanentEntries:
+                entry.id === item.ruleId
+                  ? [...basePermanent, item.addedEntry]
+                  : basePermanent,
+            };
+          });
           const problems = listGrowthProblems(
             grownRules,
             baseOutcome.lists,
@@ -470,11 +475,14 @@ describe("pattern list rules class checks", () => {
           );
           expect(problems[0]).toContain(rule.repair);
 
-          const shrunkRules = patternRules.map((entry) =>
-            entry.id === item.ruleId
-              ? { ...entry, allowedEntries: [], permanentEntries: [] }
-              : { ...entry, allowedEntries: [] },
-          );
+          const shrunkRules = patternRules.map((entry) => ({
+            ...entry,
+            allowedEntries: [],
+            permanentEntries:
+              entry.id === item.ruleId
+                ? []
+                : (basePermanentEntries[entry.id] ?? []),
+          }));
           expect(
             listGrowthProblems(
               shrunkRules,
