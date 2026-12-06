@@ -276,6 +276,18 @@ describe("spec H check 1: partyKey canonical forms, HMAC-SHA-256 oracle, bounds 
       }
     }
   });
+
+  test("unknown kind from an untyped caller is refused as unusable handle", () => {
+    const unknownKindInput: unknown = {
+      kind: "fax",
+      handle: "ada_example",
+      secret: fixedSecret,
+    };
+    const outcome: unknown = Reflect.apply(partyKey, undefined, [
+      unknownKindInput,
+    ]);
+    expect(outcome).toEqual({ ok: false, unusable: "handle" });
+  });
 });
 
 describe("spec H check 10: public surface, PartyKey brand and synchronous types", () => {
