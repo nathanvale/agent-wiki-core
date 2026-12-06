@@ -369,4 +369,28 @@ describe("note file linked wiki root and unlink fault seam", () => {
     expect(readFileSync(targetPath, "utf8")).toBe(filedBytes);
     expect(await readUnfinishedCases(cli)).toEqual(["fixture-wiki.note.file"]);
   });
+
+  test("refuses the unfiled folder itself as a folder rather than outside the unfiled folder", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/garden-shed.md": "# Garden Shed\n\n## Notes\n\nBody.\n",
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox", "project"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toBe(
+      '"wiki/inbox" is the unfiled folder, not a note file. Repair: pass --record a note file inside wiki/inbox/ and run note file again.',
+    );
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
 });
