@@ -259,14 +259,14 @@ function renderFiledHeaderLines(input: {
 }): readonly string[] {
   const omitTitle = familyOmitsTitle(input.family);
   const rendered = new Map<string, string>([
-    ["family", input.family.family],
+    ["family", formatHeaderValue(input.family.family)],
     ...(omitTitle ? [] : ([["title", JSON.stringify(input.title)]] as const)),
     ["summary", JSON.stringify(input.summary)],
     ["created", JSON.stringify(input.created)],
     ["tags", `[${input.tags.map(formatFlowItem).join(", ")}]`],
     ...(input.variantName === undefined
       ? []
-      : ([["variant", input.variantName]] as const)),
+      : ([["variant", formatHeaderValue(input.variantName)]] as const)),
     ...(input.recordId === undefined
       ? []
       : ([["record_id", input.recordId]] as const)),
