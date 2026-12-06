@@ -77,6 +77,10 @@ function formatFlowItem(value: string): string {
   return isPlainToken(value) ? value : JSON.stringify(value);
 }
 
+function formatHeaderKey(key: string): string {
+  return isPlainToken(key) ? key : JSON.stringify(key);
+}
+
 function formatHeaderValue(value: unknown): string {
   if (typeof value === "string") {
     return isPlainToken(value) ? value : JSON.stringify(value);
@@ -254,7 +258,7 @@ function renderFiledHeaderLines(input: {
     "---",
     ...[...fixedKeys, ...extraKeys].flatMap((key) => {
       const value = rendered.get(key);
-      return value === undefined ? [] : [`${key}: ${value}`];
+      return value === undefined ? [] : [`${formatHeaderKey(key)}: ${value}`];
     }),
     "---",
   ];
