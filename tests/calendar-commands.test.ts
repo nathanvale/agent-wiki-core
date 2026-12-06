@@ -458,16 +458,26 @@ describe("wiki calendar positive controls", () => {
     expect(plan.kind).toBe("envelope");
     if (plan.kind !== "envelope") return;
     expect(plan.exitCode, plan.envelope.message).toBe(0);
-    expect(plan.envelope.ok).toBe(true);
-    expect(plan.envelope.cause).toBeNull();
+    expect(plan.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     const data = readObject(
       plan.envelope.result.data,
       "chapter plan data",
       (record) => record,
     );
+    const window = readObject(
+      data["window"],
+      "chapter plan window",
+      (record) => record,
+    );
+    expect(readString(window["firstLocalDate"], "firstLocalDate")).toBe(
+      "2026-07-01",
+    );
+    expect(readString(window["lastLocalDate"], "lastLocalDate")).toBe(
+      "2026-09-30",
+    );
     expect(data["items"]).toEqual([]);
-    expect(data["forEarlier"]).toEqual([]);
-    expect(data["counts"]).toEqual([]);
+    expect(data["forEarlierChapters"]).toEqual([]);
+    expect(data["counted"]).toEqual([]);
     expect(data["readThrough"]).toBe(1);
   });
 });
