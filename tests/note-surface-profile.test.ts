@@ -12,6 +12,7 @@ import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { newStateHome, pushArguments } from "./support/ingestion-wiki.ts";
 import {
   currentUtcDay,
+  fixedTestDay,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -243,7 +244,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
         "--appearance",
         "command",
         "--written-on",
-        currentUtcDay(),
+        fixedTestDay,
         "--fields",
         "counted=1",
       ],
