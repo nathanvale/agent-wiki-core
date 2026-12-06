@@ -143,6 +143,21 @@ function resolveUnfiledTags(
   return { ok: true, tags: mergedTags(existing, baseTag) };
 }
 
+function checkRecordIdText(
+  raw: string,
+  sourcePath: string,
+):
+  | { readonly ok: true; readonly recordId: RecordId }
+  | { readonly ok: false; readonly message: string } {
+  if (!isRecordId(raw)) {
+    return {
+      ok: false,
+      message: `Record ID ${JSON.stringify(raw)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in ${sourcePath} and run note file again.`,
+    };
+  }
+  return { ok: true, recordId: raw };
+}
+
 function resolveRecordId(
   note: ParsedUnfiledNote,
   family: Family,
@@ -151,13 +166,17 @@ function resolveRecordId(
   | { readonly ok: true; readonly recordId: RecordId | undefined }
   | { readonly ok: false; readonly message: string } {
   if (note.recordId !== null) {
-    if (!isRecordId(note.recordId)) {
+    return checkRecordIdText(note.recordId, note.sourcePath);
+  }
+  if (hasHeaderValue(note.headerFields, "record_id")) {
+    const raw = note.headerFields["record_id"];
+    if (typeof raw !== "string") {
       return {
         ok: false,
-        message: `Record ID ${JSON.stringify(note.recordId)} is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in ${note.sourcePath} and run note file again.`,
+        message: `Unfiled note "${note.sourcePath}" has a non-string record_id header field. Repair: set record_id to a valid record ID string or remove it in ${note.sourcePath} and run note file again.`,
       };
     }
-    return { ok: true, recordId: note.recordId };
+    return checkRecordIdText(raw, note.sourcePath);
   }
   if (family.recordIdRequired === true) {
     const derived = recordIdFromTitle({ family: family.family, title });
