@@ -371,6 +371,37 @@ function overlappingPaths(
   return [...paths];
 }
 
+type OverlapMiss = {
+  readonly entry: ExpectedPlainValue;
+  readonly blockers: readonly string[];
+};
+
+function formatOverlapMisses(
+  misses: readonly OverlapMiss[],
+  entriesByText: ReadonlyMap<string, readonly ExpectedPlainValue[]>,
+  allocatedByText: ReadonlyMap<string, number>,
+): readonly string[] {
+  const reportedTexts = new Set<string>();
+  const issues: string[] = [];
+  for (const { entry, blockers } of misses) {
+    const sameText = entriesByText.get(entry.text) ?? [entry];
+    if (sameText.length <= 1) {
+      issues.push(
+        `${entry.path}=${JSON.stringify(entry.text)} had no unconsumed occurrence (overlapped by: ${blockers.join(", ")})`,
+      );
+      continue;
+    }
+    if (reportedTexts.has(entry.text)) continue;
+    reportedTexts.add(entry.text);
+    const found = allocatedByText.get(entry.text) ?? 0;
+    const paths = sameText.map((item) => item.path).join(", ");
+    issues.push(
+      `${JSON.stringify(entry.text)} appeared ${String(found)} of ${String(sameText.length)} expected distinct times for: ${paths}`,
+    );
+  }
+  return issues;
+}
+
 function findMissingExpectedIssues(
   plain: string,
   expected: readonly ExpectedPlainValue[],
@@ -387,10 +418,7 @@ function findMissingExpectedIssues(
   const entriesByText = new Map<string, ExpectedPlainValue[]>();
   const allocatedByText = new Map<string, number>();
   const missing: string[] = [];
-  const overlapMisses: {
-    readonly entry: ExpectedPlainValue;
-    readonly blockers: readonly string[];
-  }[] = [];
+  const overlapMisses: OverlapMiss[] = [];
 
   for (const { entry, spans } of candidates) {
     const sameText = entriesByText.get(entry.text);
@@ -414,25 +442,10 @@ function findMissingExpectedIssues(
     }
     overlapMisses.push({ entry, blockers: overlappingPaths(spans, consumed) });
   }
-
-  const reportedTexts = new Set<string>();
-  for (const { entry, blockers } of overlapMisses) {
-    const sameText = entriesByText.get(entry.text) ?? [entry];
-    if (sameText.length > 1) {
-      if (reportedTexts.has(entry.text)) continue;
-      reportedTexts.add(entry.text);
-      const found = allocatedByText.get(entry.text) ?? 0;
-      const paths = sameText.map((item) => item.path).join(", ");
-      missing.push(
-        `${JSON.stringify(entry.text)} appeared ${String(found)} of ${String(sameText.length)} expected distinct times for: ${paths}`,
-      );
-      continue;
-    }
-    missing.push(
-      `${entry.path}=${JSON.stringify(entry.text)} had no unconsumed occurrence (overlapped by: ${blockers.join(", ")})`,
-    );
-  }
-  return missing;
+  return [
+    ...missing,
+    ...formatOverlapMisses(overlapMisses, entriesByText, allocatedByText),
+  ];
 }
 
 export function expectPlainCovers(
@@ -471,21 +484,16 @@ export function expectPlainCovers(
   }
 
   const missing = findMissingExpectedIssues(plain, expected);
-
   const extra = findUngroundedPlainIssues(plain, expected, options);
+  if (missing.length === 0 && extra.length === 0) return;
 
-  if (missing.length > 0 || extra.length > 0) {
-    const sections: string[] = [];
-    if (missing.length > 0) {
-      sections.push(
-        `Missing JSON fields in plain output:\n- ${missing.join("\n- ")}`,
-      );
-    }
-    if (extra.length > 0) {
-      sections.push(
-        `Plain output shows values absent from JSON:\n- ${extra.join("\n- ")}`,
-      );
-    }
-    throw new Error(`${prefix}${sections.join("\n")}`);
-  }
+  const sections = [
+    ...(missing.length > 0
+      ? [`Missing JSON fields in plain output:\n- ${missing.join("\n- ")}`]
+      : []),
+    ...(extra.length > 0
+      ? [`Plain output shows values absent from JSON:\n- ${extra.join("\n- ")}`]
+      : []),
+  ];
+  throw new Error(`${prefix}${sections.join("\n")}`);
 }
