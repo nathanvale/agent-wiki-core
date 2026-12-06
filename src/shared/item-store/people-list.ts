@@ -135,8 +135,11 @@ export function readPeopleList(wikiRoot: string): PeopleListOutcome {
   let raw: unknown;
   try {
     raw = JSON.parse(read.text);
-  } catch {
-    return refused([{ position: "$", kind: "json" }]);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return refused([{ position: "$", kind: "json" }]);
+    }
+    throw error;
   }
   const parsed = peopleListSchema.safeParse(raw);
   if (!parsed.success) {

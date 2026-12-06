@@ -5,6 +5,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { batchContract, checkBatch } from "agent-wiki-core/ingestion";
 import { batchJsonSchemaFile } from "../scripts/generate-batch-json-schema.ts";
 import { itemFingerprint } from "../src/shared/item-store/fingerprints.ts";
+import { oracleItemFingerprint } from "./support/chapter-plan.ts";
 import {
   chatBatch,
   chatItem,
@@ -162,7 +163,23 @@ describe("spec H check 2: batch contract addition 2, party keys, schema loosenin
   test("two items differing only in party have different fingerprints and re-send reports revised", async () => {
     const itemA = partyItem("fp-msg-1", partyA);
     const itemB = partyItem("fp-msg-1", partyB);
-    expect(itemFingerprint(itemA)).not.toBe(itemFingerprint(itemB));
+    const oracleA = oracleItemFingerprint({
+      kind: "interaction",
+      party: partyA,
+      locator: "chat:fp-msg-1",
+      occurred: "2026-11-01T22:00:00.000Z",
+      channel: "direct",
+    });
+    const oracleB = oracleItemFingerprint({
+      kind: "interaction",
+      party: partyB,
+      locator: "chat:fp-msg-1",
+      occurred: "2026-11-01T22:00:00.000Z",
+      channel: "direct",
+    });
+    expect(oracleA).not.toBe(oracleB);
+    expect(itemFingerprint(itemA)).toBe(oracleA);
+    expect(itemFingerprint(itemB)).toBe(oracleB);
 
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
