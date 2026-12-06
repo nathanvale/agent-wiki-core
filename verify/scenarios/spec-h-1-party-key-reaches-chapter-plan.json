@@ -70,6 +70,56 @@
       }
     },
     {
+      "name": "chapter-plan-draft-with-row",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--draft",
+        "{scratch}/draft.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.draft.status": "awaiting-approval",
+          "data.draft.findings.length": 0
+        }
+      }
+    },
+    {
+      "name": "chapter-apply-with-row",
+      "argv": [
+        "chapter",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--draft",
+        "{scratch}/draft.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.apply",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.status": "written",
+          "data.record": "person_ada_example",
+          "data.chapterKey": "2025-10",
+          "data.location": "wiki/people/ada-example.md"
+        }
+      }
+    },
+    {
       "name": "remove-people-list",
       "runner": "bun",
       "argv": [
