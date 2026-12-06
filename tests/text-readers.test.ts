@@ -46,6 +46,11 @@ const syntaxFailureRows = new Set<HostileTextRow["id"]>([
   "malformed-file",
 ]);
 
+const invalidYamlFieldRows = new Set<HostileTextRow["id"]>([
+  "cyclic-yaml-alias",
+  "malformed-file",
+]);
+
 const fixedClock = (): Date => new Date("2026-12-06T00:00:00Z");
 
 function ingestionOptionFor(stateHome: string): IngestionOption {
@@ -135,10 +140,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "renderFamilyTemplateFor",
     sourceFile: "src/family/template/rules.ts",
-    expectedFailures: new Set<HostileTextRow["id"]>([
-      "cyclic-yaml-alias",
-      "malformed-file",
-    ]),
+    expectedFailures: invalidYamlFieldRows,
     run: (row) => {
       const outcome = renderFamilyTemplateFor(
         hostileFamilyTable(row.familyFieldValue),
@@ -148,7 +150,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
           date: fixedTestDay,
         },
       );
-      if (row.id === "cyclic-yaml-alias" || row.id === "malformed-file") {
+      if (invalidYamlFieldRows.has(row.id)) {
         expect(outcome.ok).toBe(false);
         if (!outcome.ok) {
           expect(outcome.message).toContain(hostileFamilyFieldName);
@@ -157,9 +159,13 @@ const textReaderChecks: readonly ReaderCheck[] = [
       } else {
         expect(outcome.ok).toBe(true);
         if (outcome.ok) {
-          const fieldLine = outcome.rendered.template
-            .split("\n")
-            .find((line) => line.startsWith(`${hostileFamilyFieldName}:`));
+          const lines = outcome.rendered.template.split("\n");
+          const closeFenceIndex = lines.indexOf("---", 1);
+          const headerLines = lines.slice(1, closeFenceIndex);
+          expect(headerLines).toHaveLength(6);
+          const fieldLine = headerLines.find((line) =>
+            line.startsWith(`${hostileFamilyFieldName}:`),
+          );
           expect(fieldLine).toBeDefined();
           expect(fieldLine).not.toContain("\r");
           if (row.id !== "empty-file") {
