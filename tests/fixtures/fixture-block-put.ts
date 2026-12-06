@@ -334,10 +334,17 @@ export function fixtureBlockPutFor<const Cli extends string>(
         parsed["--written-on"],
         parsed["--written-at"],
       );
+      if (!writeTimes.ok) {
+        return context.result(preconditionUnmet(identity), {
+          message: writeTimes.message,
+          data: null,
+          effects: nothingChanged,
+        });
+      }
       const appearance = buildAppearance(
         parsed["--appearance"],
-        writeTimes.writtenOn,
-        writeTimes.rebuiltAt,
+        writeTimes.times.writtenOn,
+        writeTimes.times.rebuiltAt,
       );
       const fields = parsed["--fields"];
       const parsedHeaderFields = parseHeaderFieldWrites(
@@ -402,7 +409,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
             async () => {
               stateHolder.outcome = await prepared.publication.commit({
                 operationId: published.operationId,
-                writtenAt: writeTimes.writtenAt,
+                writtenAt: writeTimes.times.writtenAt,
               });
             },
             () =>
