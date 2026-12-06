@@ -263,4 +263,62 @@ describe("note file source path and header field refusals", () => {
     }
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
+
+  test("refuses non-list tags and lists containing non-string, blank, or multiline items and leaves every file unchanged", async () => {
+    const cases: readonly {
+      readonly record: string;
+      readonly text: string;
+      readonly expectedMessage: string;
+    }[] = [
+      {
+        record: "wiki/inbox/tags-string.md",
+        text: '---\ntitle: "String Tags"\ntags: people\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/tags-string.md" has an invalid tags header field: expected a list of non-empty single-line strings. Repair: set tags to a list of non-empty strings or remove it in wiki/inbox/tags-string.md, then run note file again.',
+      },
+      {
+        record: "wiki/inbox/tags-number.md",
+        text: '---\ntitle: "Number Tags"\ntags: 7\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/tags-number.md" has an invalid tags header field: expected a list of non-empty single-line strings. Repair: set tags to a list of non-empty strings or remove it in wiki/inbox/tags-number.md, then run note file again.',
+      },
+      {
+        record: "wiki/inbox/tags-non-string-item.md",
+        text: '---\ntitle: "Mixed Tags"\ntags: [people, 7]\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/tags-non-string-item.md" has an invalid tags header field: every item must be a non-empty single-line string. Repair: fix or remove tags in wiki/inbox/tags-non-string-item.md, then run note file again.',
+      },
+      {
+        record: "wiki/inbox/tags-blank-item.md",
+        text: '---\ntitle: "Blank Tag"\ntags: [people, "   "]\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/tags-blank-item.md" has an invalid tags header field: every item must be a non-empty single-line string. Repair: fix or remove tags in wiki/inbox/tags-blank-item.md, then run note file again.',
+      },
+      {
+        record: "wiki/inbox/tags-multiline-item.md",
+        text: '---\ntitle: "Multiline Tag"\ntags: [people, "line 1\\nline 2"]\n---\n\n## Notes\n\nBody.\n',
+        expectedMessage:
+          'Unfiled note "wiki/inbox/tags-multiline-item.md" has an invalid tags header field: every item must be a non-empty single-line string. Repair: fix or remove tags in wiki/inbox/tags-multiline-item.md, then run note file again.',
+      },
+    ];
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: Object.fromEntries(
+        cases.map((entry) => [entry.record, entry.text]),
+      ),
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+    for (const entry of cases) {
+      const run = await cli.inProcess(
+        noteFileArgs(wiki, entry.record, "project"),
+      );
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toBe(entry.expectedMessage);
+    }
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
 });
