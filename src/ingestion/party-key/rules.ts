@@ -85,7 +85,8 @@ function canonicalHandle(options: PartyKeyOptions): string | null {
       return canonicalName(options.handle);
     default: {
       const unhandled: never = options;
-      return unhandled;
+      void unhandled;
+      return null;
     }
   }
 }
