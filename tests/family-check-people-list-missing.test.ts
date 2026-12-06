@@ -23,8 +23,6 @@ import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const secretText = "fictional-secret-for-spec-h-check-7-family-check-test";
 const secretBytes = new TextEncoder().encode(secretText);
-const secretHex = Buffer.from(secretBytes).toString("hex");
-const secretBase64 = Buffer.from(secretBytes).toString("base64");
 const handleDeleted = "+15550192837";
 const handleOutOfRange = "out-of-range@example.test";
 const handleDated = "dated-missing@example.test";
@@ -55,65 +53,45 @@ const partyOutOfRange = mustPartyKey(handleOutOfRange, "email");
 const partyDated = mustPartyKey(handleDated, "email");
 const partyNoItems = mustPartyKey(handleNoItems, "email");
 
-const secretLeakValues: readonly LeakValue[] = [
+const secretLeaks: readonly LeakValue[] = [
   { label: "secretText", value: secretText },
-  { label: "secretHex", value: secretHex },
-  { label: "secretBase64", value: secretBase64 },
+  { label: "secretHex", value: Buffer.from(secretBytes).toString("hex") },
+  { label: "secretBase64", value: Buffer.from(secretBytes).toString("base64") },
+];
+const checkSevenLeaks: readonly LeakValue[] = [
+  partyDeleted,
+  partyOutOfRange,
+  partyNoItems,
+  handleDeleted,
+  handleOutOfRange,
+  handleNoItems,
+  ...secretLeaks,
+];
+const datedRowLeaks: readonly LeakValue[] = [
+  partyDated,
+  handleDated,
+  ...secretLeaks,
 ];
 
-const checkSevenLeakValues: readonly LeakValue[] = [
-  { label: "partyDeleted", value: partyDeleted },
-  { label: "partyOutOfRange", value: partyOutOfRange },
-  { label: "partyNoItems", value: partyNoItems },
-  { label: "handleDeleted", value: handleDeleted },
-  { label: "handleOutOfRange", value: handleOutOfRange },
-  { label: "handleNoItems", value: handleNoItems },
-  ...secretLeakValues,
-];
-
-const datedRowLeakValues: readonly LeakValue[] = [
-  { label: "partyDated", value: partyDated },
-  { label: "handleDated", value: handleDated },
-  ...secretLeakValues,
-];
-
-type FamilyCheckOutput =
-  | { readonly kind: "in-process"; readonly envelope: unknown }
-  | {
-      readonly kind: "process";
-      readonly stdout: string;
-      readonly stderr: string;
-      readonly envelope?: unknown;
-    };
-
-function scanFamilyCheckOutput(input: {
-  readonly output: FamilyCheckOutput;
-  readonly leakValues: readonly LeakValue[];
-  readonly context: string;
-}): void {
-  switch (input.output.kind) {
-    case "in-process":
-      expectNoLeak(JSON.stringify(input.output.envelope), input.leakValues, {
-        context: `${input.context} envelope`,
-      });
-      return;
-    case "process":
-      expectNoLeak(input.output.stdout, input.leakValues, {
-        context: `${input.context} stdout`,
-      });
-      expectNoLeak(input.output.stderr, input.leakValues, {
-        context: `${input.context} stderr`,
-      });
-      if (input.output.envelope !== undefined) {
-        expectNoLeak(JSON.stringify(input.output.envelope), input.leakValues, {
-          context: `${input.context} envelope`,
-        });
-      }
-      return;
-    default: {
-      const unhandled: never = input.output;
-      return unhandled;
-    }
+function scanNoLeak(
+  context: string,
+  leaks: readonly LeakValue[],
+  output: {
+    readonly stdout?: string;
+    readonly stderr?: string;
+    readonly envelope?: unknown;
+  },
+): void {
+  if (output.stdout !== undefined) {
+    expectNoLeak(output.stdout, leaks, { context: `${context} stdout` });
+  }
+  if (output.stderr !== undefined) {
+    expectNoLeak(output.stderr, leaks, { context: `${context} stderr` });
+  }
+  if (output.envelope !== undefined) {
+    expectNoLeak(JSON.stringify(output.envelope), leaks, {
+      context: `${context} envelope`,
+    });
   }
 }
 
@@ -283,11 +261,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
       ]);
       expect(inProcess.kind).toBe("envelope");
       if (inProcess.kind !== "envelope") return;
-      scanFamilyCheckOutput({
-        output: { kind: "in-process", envelope: inProcess.envelope },
-        leakValues: checkSevenLeakValues,
-        context: "spec H check 7 in-process",
-      });
+      scanNoLeak("check 7 in-process", checkSevenLeaks, inProcess);
       expect(inProcess.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
 
       const checkData = readFamilyCheckData(inProcess.envelope.result.data);
@@ -321,15 +295,9 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
       ]);
       expect(jsonRun.exitCode).toBe(0);
       const processEnvelope = parseProcessEnvelope(jsonRun);
-      scanFamilyCheckOutput({
-        output: {
-          kind: "process",
-          stdout: jsonRun.stdout,
-          stderr: jsonRun.stderr,
-          envelope: processEnvelope,
-        },
-        leakValues: checkSevenLeakValues,
-        context: "spec H check 7 json",
+      scanNoLeak("check 7 json", checkSevenLeaks, {
+        ...jsonRun,
+        envelope: processEnvelope,
       });
       expect(jsonRun.stderr).toBe("");
       const processResult = readObject(
@@ -346,15 +314,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
         wiki,
       ]);
       expect(plainRun.exitCode).toBe(0);
-      scanFamilyCheckOutput({
-        output: {
-          kind: "process",
-          stdout: plainRun.stdout,
-          stderr: plainRun.stderr,
-        },
-        leakValues: checkSevenLeakValues,
-        context: "spec H check 7 plain",
-      });
+      scanNoLeak("check 7 plain", checkSevenLeaks, plainRun);
       expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toContain("people-list-record-missing");
       expect(plainRun.stdout).toContain("orphaned-items");
@@ -377,11 +337,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
       ]);
       expect(afterRefile.kind).toBe("envelope");
       if (afterRefile.kind !== "envelope") return;
-      scanFamilyCheckOutput({
-        output: { kind: "in-process", envelope: afterRefile.envelope },
-        leakValues: checkSevenLeakValues,
-        context: "spec H check 7 after-refile",
-      });
+      scanNoLeak("check 7 after-refile", checkSevenLeaks, afterRefile);
       expect(afterRefile.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       const refiledData = readFamilyCheckData(afterRefile.envelope.result.data);
       expect(
@@ -440,11 +396,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
     ]);
     expect(coveredOutcome.kind).toBe("envelope");
     if (coveredOutcome.kind !== "envelope") return;
-    scanFamilyCheckOutput({
-      output: { kind: "in-process", envelope: coveredOutcome.envelope },
-      leakValues: datedRowLeakValues,
-      context: "spec H check 7 dated-row covered",
-    });
+    scanNoLeak("check 7 dated-row covered", datedRowLeaks, coveredOutcome);
     const coveredFindings = readFamilyCheckData(
       coveredOutcome.envelope.result.data,
     ).findings.filter((finding) => finding.check === "item-store");
@@ -474,11 +426,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
     ]);
     expect(excludedOutcome.kind).toBe("envelope");
     if (excludedOutcome.kind !== "envelope") return;
-    scanFamilyCheckOutput({
-      output: { kind: "in-process", envelope: excludedOutcome.envelope },
-      leakValues: datedRowLeakValues,
-      context: "spec H check 7 dated-row excluded",
-    });
+    scanNoLeak("check 7 dated-row excluded", datedRowLeaks, excludedOutcome);
     const excludedFindings = readFamilyCheckData(
       excludedOutcome.envelope.result.data,
     ).findings.filter((finding) => finding.check === "item-store");
