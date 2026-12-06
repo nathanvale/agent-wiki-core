@@ -28,10 +28,9 @@ const gitEnv = {
 type GitFixtureEnvOptions = {
   readonly omit?: readonly string[];
   readonly omitGitPrefix?: boolean;
-  readonly overrides?: Readonly<Record<string, string>>;
 };
 
-export function gitFixtureEnv(
+function gitFixtureEnv(
   options: GitFixtureEnvOptions = {},
 ): Record<string, string | undefined> {
   const omit = options.omit ?? [];
@@ -47,7 +46,6 @@ export function gitFixtureEnv(
   return {
     ...base,
     ...gitEnv,
-    ...options.overrides,
   };
 }
 
@@ -66,7 +64,29 @@ const gitReadHardening: Readonly<Record<string, string>> = {
 
 type GitCommandOptions = {
   readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly omit?: readonly string[];
+  readonly omitGitPrefix?: boolean;
 };
+
+function gitCommandEnv(
+  options: GitCommandOptions,
+): Record<string, string | undefined> {
+  const merged = gitFixtureEnv(options);
+  for (const [key, value] of Object.entries(options.env ?? {})) {
+    if (value === undefined) {
+      delete merged[key];
+    } else {
+      merged[key] = value;
+    }
+  }
+  for (const key of repositoryLocation) {
+    delete merged[key];
+  }
+  return {
+    ...merged,
+    ...gitReadHardening,
+  };
+}
 
 export function runGitCommand(
   root: string,
@@ -75,7 +95,7 @@ export function runGitCommand(
 ): GitCommandResult {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: options.env ?? gitFixtureEnv({ overrides: gitReadHardening }),
+    env: gitCommandEnv(options),
     stdout: "pipe",
     stderr: "pipe",
     timeout: gitTimeoutMilliseconds,

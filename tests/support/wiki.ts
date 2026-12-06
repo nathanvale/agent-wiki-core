@@ -179,45 +179,57 @@ export function runBunScript(
     timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `Script timed out after ${String(timeoutMilliseconds)} ms: ${scriptPath}`,
-    );
-  }
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),
-    exitedDueToTimeout: false,
+    exitedDueToTimeout: run.exitedDueToTimeout === true,
   };
 }
 
+type RunBunEvalOptions = {
+  readonly extraEnv?: Readonly<Record<string, string>>;
+  readonly timeoutMilliseconds?: number;
+};
+
 export async function runBunEvalAsync(
   script: string,
-  options: {
-    readonly extraEnv?: Readonly<Record<string, string>>;
-  } = {},
+  options: RunBunEvalOptions = {},
 ): Promise<{
   readonly exitCode: number | null;
   readonly signalCode: NodeJS.Signals | number | null;
   readonly stdout: string;
   readonly stderr: string;
 }> {
+  const timeoutMilliseconds =
+    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
   const child = Bun.spawn([process.execPath, "-e", script], {
     cwd: root,
     env: { ...process.env, ...options.extraEnv },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
   });
+  let exitedDueToTimeout = false;
+  const timeoutHandle = setTimeout(
+    () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      exitedDueToTimeout = true;
+      child.kill("SIGKILL");
+    },
+    Math.min(timeoutMilliseconds, 2_147_483_647),
+  );
   try {
     const [stdout, stderr] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
       child.exited,
     ]);
+    if (exitedDueToTimeout) {
+      throw new Error(
+        `Bun eval timed out after ${String(timeoutMilliseconds)} ms`,
+      );
+    }
     return {
       exitCode: child.exitCode,
       signalCode: child.signalCode,
@@ -225,6 +237,7 @@ export async function runBunEvalAsync(
       stderr,
     };
   } finally {
+    clearTimeout(timeoutHandle);
     if (child.exitCode === null && child.signalCode === null) {
       child.kill("SIGKILL");
       await child.exited;

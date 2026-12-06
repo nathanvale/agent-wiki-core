@@ -22,7 +22,6 @@ import {
 import {
   git,
   gitFixture,
-  gitFixtureEnv,
   gitTimeoutMilliseconds,
   runGitCommand,
 } from "./support/git-fixture.ts";
@@ -58,11 +57,9 @@ function runGitCommit(
   readonly stderr: string;
 } {
   return runGitCommand(repoRoot, ["commit", "--quiet", "-m", message], {
-    env: gitFixtureEnv({
-      omit: [...expectedHarnessMarkersOracle, expectedWikiCommandMarkerOracle],
-      omitGitPrefix: true,
-      overrides: envOverrides,
-    }),
+    omit: [...expectedHarnessMarkersOracle, expectedWikiCommandMarkerOracle],
+    omitGitPrefix: true,
+    env: envOverrides,
   });
 }
 
