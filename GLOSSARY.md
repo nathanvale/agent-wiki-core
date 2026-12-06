@@ -204,6 +204,19 @@ _Avoid_: research page, living note
 An Obsidian Base file that lists notes matching a filter.
 _Avoid_: base (unqualified: the base tag is something else), query
 
+**Wiki calendar**:
+The one module that owns a consumer wiki's clock and declared time zone. It
+checks time zone and clock settings at mount and supplies each subject's
+calendar (`family`, `ingestion`, `relationship`) with one `read()` per run.
+_Avoid_: clock service, timezone manager
+
+**Declared time zone**:
+The one IANA time zone name containing `/` or `UTC` that a consumer wiki
+declares for its wiki calendar (`calendar.timeZone` or `relationship.timeZone`).
+When none is declared, the wiki calendar defaults to UTC; when both ingestion
+and relationship are enabled, a declared time zone is required.
+_Avoid_: timezone (one word), local timezone, system timezone
+
 ### Families
 
 **Record family**:
