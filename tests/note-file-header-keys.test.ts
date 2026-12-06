@@ -321,4 +321,62 @@ describe("note file source path and header field refusals", () => {
     }
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
+
+  test("drops an undeclared variant header when filing to a family without variants, and keeps it when the family declares variants", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/ada.md": [
+          "---",
+          'title: "Ada Lovelace"',
+          "variant: field",
+          "---",
+          "",
+          "## Context",
+          "",
+          "Person note carrying an old variant header.",
+          "",
+        ].join("\n"),
+        "wiki/inbox/river-survey.md": [
+          "---",
+          'title: "River Survey"',
+          "variant: field",
+          "---",
+          "",
+          "## Site",
+          "",
+          "Study note with declared variant.",
+          "",
+        ].join("\n"),
+      },
+    });
+    const cli = createNoteCli();
+
+    const personRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/ada.md", "person"),
+    );
+    expect(personRun.kind).toBe("envelope");
+    if (personRun.kind !== "envelope") return;
+    expect(personRun.exitCode, personRun.envelope.message).toBe(0);
+    const personParsed = parseFrontmatterBlock(
+      readFileSync(join(wiki, "wiki/people/ada-lovelace.md"), "utf8"),
+    );
+    expect(Object.hasOwn(personParsed, "variant")).toBe(false);
+
+    const studyRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/river-survey.md", "study"),
+    );
+    expect(studyRun.kind).toBe("envelope");
+    if (studyRun.kind !== "envelope") return;
+    expect(studyRun.exitCode, studyRun.envelope.message).toBe(0);
+    const studyParsed = parseFrontmatterBlock(
+      readFileSync(
+        join(wiki, `wiki/studies/${fixedTestDay}-river-survey.md`),
+        "utf8",
+      ),
+    );
+    expect(studyParsed["variant"]).toBe("field");
+
+    await expectCleanWikiChecks(cli, wiki);
+  });
 });
