@@ -385,5 +385,21 @@ describe("spec C check 8: malformed relationship settings", () => {
         ]);
       }, testCase.name).toThrow(testCase.expectedPattern);
     }
+
+    expect(() => {
+      Reflect.apply(wikiCoreFor, undefined, [
+        "example-wiki",
+        {
+          repoRoot: root,
+          environment: {},
+          relationship: {
+            ...defaultRelationshipSettings,
+            sectionHeading: " Relationship ",
+          },
+        },
+      ]);
+    }).toThrow(
+      'Invalid relationship settings: sectionHeading must not carry surrounding whitespace. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.',
+    );
   });
 });

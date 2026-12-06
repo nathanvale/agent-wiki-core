@@ -141,7 +141,7 @@ export function assertRelationshipSettings(
   );
   if (fault !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), a valid timeZone ("UTC" or an Intl name with "/"), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
+      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
     );
   }
 }
