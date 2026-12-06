@@ -14,7 +14,21 @@ export function readClock(
   clock: (() => Date) | undefined,
   settingKey: ClockSettingKey,
 ): ClockOutcome {
-  const now = clock === undefined ? new Date() : clock();
+  let now: unknown;
+  if (clock === undefined) {
+    now = new Date();
+  } else {
+    try {
+      now = clock();
+    } catch (thrown: unknown) {
+      const detail = thrown instanceof Error ? thrown.message : String(thrown);
+      const reason = detail === "" ? "" : ` (${detail})`;
+      return {
+        ok: false,
+        message: `The configured clock threw while reading the current instant${reason}. Repair: return a valid Date from ${settingKey} without throwing and run the command again.`,
+      };
+    }
+  }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
     return {
       ok: false,
