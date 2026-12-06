@@ -1,3 +1,5 @@
+import type { FamilyTable } from "../../src/family-table/rules.ts";
+
 type HostileInputId =
   | "proto-key"
   | "constructor-key"
@@ -15,6 +17,7 @@ export type HostileTextRow = {
   readonly rawNoteText: string;
   readonly scalarValue: string;
   readonly cutOutputText: string;
+  readonly familyFieldValue: string;
 };
 
 export const hostileTextInputs: readonly HostileTextRow[] = [
@@ -25,6 +28,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: '---\n__proto__:\n  polluted: "yes"\n---\nBody\n',
     scalarValue: "__proto__",
     cutOutputText: '{"__proto__":{"polluted":"yes"},"file":"notes/a.md"}',
+    familyFieldValue: '{"__proto__":{"polluted":"{{title}}"}}',
   },
   {
     id: "constructor-key",
@@ -35,6 +39,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     scalarValue: "constructor",
     cutOutputText:
       '{"constructor":{"prototype":{"polluted":"yes"}},"file":"notes/a.md"}',
+    familyFieldValue: '{"constructor":{"prototype":{"polluted":"{{title}}"}}}',
   },
   {
     id: "lone-surrogate",
@@ -43,6 +48,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: '---\ntitle: "\uD800"\n---\nBody\n',
     scalarValue: "bad\uD800value",
     cutOutputText: '{"file":"\\uD800"}',
+    familyFieldValue: '"{{title}}\uD800"',
   },
   {
     id: "cyclic-yaml-alias",
@@ -51,6 +57,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: "---\na: &a\n  self: *a\n---\nBody\n",
     scalarValue: "&a [*a]",
     cutOutputText: "&a [*a]",
+    familyFieldValue: '&a [*a, "{{title}}"]',
   },
   {
     id: "crlf-line-ends",
@@ -59,6 +66,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: "---\r\ntitle: Hello\r\n---\r\nBody\r\n",
     scalarValue: "first\r\nsecond",
     cutOutputText: '{\r\n  "file": "notes/a.md"\r\n}\r\n',
+    familyFieldValue: "first\r\n{{title}}\r\n",
   },
   {
     id: "empty-file",
@@ -67,6 +75,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: "",
     scalarValue: "",
     cutOutputText: "",
+    familyFieldValue: "",
   },
   {
     id: "malformed-file",
@@ -75,6 +84,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: "---\ntitle: [unclosed\n---\nBody\n",
     scalarValue: ": [unclosed",
     cutOutputText: '{"file":"\\q"}',
+    familyFieldValue: '[unclosed, "{{title}}"',
   },
   {
     id: "missing-field",
@@ -83,6 +93,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     rawNoteText: "---\nother: value\n---\nBody\n",
     scalarValue: "null",
     cutOutputText: "{}",
+    familyFieldValue: '{"other":"{{title}}"}',
   },
 ];
 
@@ -92,6 +103,7 @@ type GeneratedHostileCase = {
   readonly rawNoteText: string;
   readonly scalarValue: string;
   readonly cutOutputText: string;
+  readonly familyFieldValue: string;
 };
 
 const generatedSurrogates: readonly string[] = [
@@ -131,6 +143,7 @@ export function generatedHostileCases(): readonly GeneratedHostileCase[] {
       rawNoteText: `---\nouter:\n  ${key}:\n    polluted: "yes"\n---\nBody\n`,
       scalarValue: `${key}: value`,
       cutOutputText: `{"${key}":1,"file":"notes/a.md"}`,
+      familyFieldValue: `{"outer":{"${key}":{"polluted":"{{title}}"}}}`,
     });
   }
   for (const [index, surrogate] of generatedSurrogates.entries()) {
@@ -141,6 +154,7 @@ export function generatedHostileCases(): readonly GeneratedHostileCase[] {
       rawNoteText: `---\ntitle: "${surrogate}"\n---\nBody\n`,
       scalarValue: `prefix${surrogate}suffix`,
       cutOutputText: `{"file":"\\u${hex}"}`,
+      familyFieldValue: `"{{title}}${surrogate}"`,
     });
   }
   for (const [index, badJson] of generatedMalformedJson.entries()) {
@@ -153,13 +167,50 @@ export function generatedHostileCases(): readonly GeneratedHostileCase[] {
       rawNoteText: `---\n${badYaml}\n---\nBody\n`,
       scalarValue: `${badJson}\r\n${badYaml}`,
       cutOutputText: `{"file":"\\x${String(index)}"}`,
+      familyFieldValue: `${badYaml} {{title}}`,
     });
   }
   return cases;
 }
 
+export const hostileFamilyFieldName = "custom_field";
+
+export function hostileFamilyTable(fieldValue: string): FamilyTable {
+  return {
+    familyHeader: "required",
+    undeclaredFolders: "finding",
+    summaryRequired: true,
+    createdRequired: true,
+    noteNames: "title",
+    uniqueNoteNames: true,
+    baseTag: null,
+    discoveryTags: null,
+    tagLimit: 2,
+    summaryMaxLength: 200,
+    unfiledFolder: "wiki/inbox/",
+    familyFreeFolders: [],
+    reservedFamilies: {},
+    renames: [],
+    families: [
+      {
+        family: "note",
+        folder: "wiki/notes/",
+        familyFields: [
+          {
+            name: hostileFamilyFieldName,
+            value: fieldValue,
+            required: true,
+          },
+        ],
+        headings: [{ name: "Notes", optional: false }],
+      },
+    ],
+  };
+}
+
 export const coveredTextReaderFiles: readonly string[] = [
   "src/family/examples.ts",
+  "src/family/template/rules.ts",
   "src/ingestion/prepare.ts",
   "src/note-surface-kit/memory-publish.ts",
   "src/note-surface/obsidian-header-renderings.ts",

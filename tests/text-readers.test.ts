@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { loadCoreExamples } from "../src/family/examples.ts";
+import { renderFamilyTemplateFor } from "../src/family/template/rules.ts";
 import { preparePush } from "../src/ingestion/prepare.ts";
 import type { IngestionOption } from "../src/ingestion/option.ts";
 import { renderHeaderField } from "../src/note-surface/obsidian-header-renderings.ts";
@@ -21,10 +22,13 @@ import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
 import { readPendingTargets } from "../src/shared/section-settle.ts";
 import { stateReportIdentity } from "../src/shared/state-folders.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
+import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
   coveredTextReaderFiles,
   generatedHostileCases,
+  hostileFamilyFieldName,
+  hostileFamilyTable,
   hostileTextInputs,
 } from "./support/text-reader-inputs.ts";
 import type { HostileTextRow } from "./support/text-reader-inputs.ts";
@@ -123,6 +127,44 @@ const textReaderChecks: readonly ReaderCheck[] = [
         expect(result.message.length).toBeGreaterThan(filePath.length + 2);
         if (syntaxFailureRows.has(row.id)) {
           expect(result.message).toContain("Invalid JSON");
+        }
+      }
+      return Promise.resolve();
+    },
+  },
+  {
+    id: "renderFamilyTemplateFor",
+    sourceFile: "src/family/template/rules.ts",
+    expectedFailures: new Set<HostileTextRow["id"]>([
+      "cyclic-yaml-alias",
+      "malformed-file",
+    ]),
+    run: (row) => {
+      const outcome = renderFamilyTemplateFor(
+        hostileFamilyTable(row.familyFieldValue),
+        {
+          family: "note",
+          title: "Hostile Title",
+          date: fixedTestDay,
+        },
+      );
+      if (row.id === "cyclic-yaml-alias" || row.id === "malformed-file") {
+        expect(outcome.ok).toBe(false);
+        if (!outcome.ok) {
+          expect(outcome.message).toContain(hostileFamilyFieldName);
+          expect(outcome.message).toContain("Repair:");
+        }
+      } else {
+        expect(outcome.ok).toBe(true);
+        if (outcome.ok) {
+          const fieldLine = outcome.rendered.template
+            .split("\n")
+            .find((line) => line.startsWith(`${hostileFamilyFieldName}:`));
+          expect(fieldLine).toBeDefined();
+          expect(fieldLine).not.toContain("\r");
+          if (row.id !== "empty-file") {
+            expect(fieldLine).toContain("Hostile Title");
+          }
         }
       }
       return Promise.resolve();
@@ -438,6 +480,11 @@ describe("text readers hostile input table", () => {
 
         parseHeaderOutcome(sample.rawNoteText);
         expect(readPendingTargets(sample.jsonText)).toBeNull();
+        renderFamilyTemplateFor(hostileFamilyTable(sample.familyFieldValue), {
+          family: "note",
+          title: "Hostile Title",
+          date: fixedTestDay,
+        });
         assertNoPrototypePollution();
       }
     } finally {
