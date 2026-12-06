@@ -1,11 +1,13 @@
 import ts from "typescript";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 
-const markdownReaderRegexPatterns: readonly RegExp[] = [
-  /^\/\^(?: ?\{0,3\}|\\s\*|\[ \\t\]\*)?#(?:#|\{|\[| |\+)/,
-  /^\/\^(?: ?\{0,3\}|\\s\*|\[ \\t\]\*)?(?:\(?`\{3|\(?~\{3|```|~~~)/,
-  /^\/\^(?:\\s\*)?---/,
-  /^\/\^(?:\\s\*)?>(?:\\s|\[ \\t\])*\*?\\\[!/,
+const leadingGroupOrSpacePattern =
+  /^(?:\(\?:|\(|(?:\\s|\[ \\t\]|\[\\t \]| )(?:[*+?]|\{\d+(?:,\d*)?\})?)+/;
+
+const markdownReaderBodyPatterns: readonly RegExp[] = [
+  /^#(?:#|\{|\[| |\+|\\s)/,
+  /^(?:`\{3|~\{3|```|~~~)/,
+  /^---/,
 ];
 
 const zoneFreeDateMethodNames = new Set<string>([
@@ -92,6 +94,46 @@ export function sortedUnique(lines: Iterable<number>): number[] {
   return [...new Set(lines)].toSorted((left, right) => left - right);
 }
 
+function stripLeadingGroupsAndSpace(text: string): string {
+  return text.replace(leadingGroupOrSpacePattern, "");
+}
+
+function regexPatternBody(
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+): string | null {
+  if (ts.isRegularExpressionLiteral(node)) {
+    const literal = node.getText(sourceFile);
+    const lastSlash = literal.lastIndexOf("/");
+    return lastSlash > 0 ? literal.slice(1, lastSlash) : null;
+  }
+  if (
+    (ts.isNewExpression(node) || ts.isCallExpression(node)) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "RegExp"
+  ) {
+    const firstArg = node.arguments?.[0];
+    if (
+      firstArg !== undefined &&
+      (ts.isStringLiteral(firstArg) ||
+        ts.isNoSubstitutionTemplateLiteral(firstArg))
+    ) {
+      return firstArg.text;
+    }
+  }
+  return null;
+}
+
+function isMarkdownReaderPattern(body: string): boolean {
+  if (!body.startsWith("^")) return false;
+  const normalized = stripLeadingGroupsAndSpace(body.slice(1));
+  if (markdownReaderBodyPatterns.some((pattern) => pattern.test(normalized))) {
+    return true;
+  }
+  if (!normalized.startsWith(">")) return false;
+  return stripLeadingGroupsAndSpace(normalized.slice(1)).startsWith("\\[!");
+}
+
 export function findMarkdownReaderLines(
   file: string,
   text: string,
@@ -99,13 +141,9 @@ export function findMarkdownReaderLines(
   const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isRegularExpressionLiteral(node)) {
-      const literal = node.getText(sourceFile);
-      if (
-        markdownReaderRegexPatterns.some((pattern) => pattern.test(literal))
-      ) {
-        lines.push(lineNumberOf(sourceFile, node));
-      }
+    const body = regexPatternBody(node, sourceFile);
+    if (body !== null && isMarkdownReaderPattern(body)) {
+      lines.push(lineNumberOf(sourceFile, node));
     }
     ts.forEachChild(node, visit);
   };

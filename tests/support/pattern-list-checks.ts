@@ -42,6 +42,8 @@ const externalCommandTools = new Set<string>([
 
 const lowercaseWordPattern = /^[a-z][a-z0-9-]*$/;
 const expectedVariablePattern = /^expected(?:$|[A-Z0-9_])/;
+const srcImportSpecifierPattern =
+  /^(?:(?:\.\.\/)+src\/|agent-wiki-core(?:\/|$))/;
 
 export function collectCommandRoutes(
   srcContents: ReadonlyMap<string, string>,
@@ -84,7 +86,7 @@ function recordSrcImportStatement(
   if (
     !ts.isImportDeclaration(statement) ||
     !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !/^(?:\.\.\/)+src\//.test(statement.moduleSpecifier.text)
+    !srcImportSpecifierPattern.test(statement.moduleSpecifier.text)
   ) {
     return;
   }
@@ -190,6 +192,49 @@ export function findNonIndependentOracleLines(
   return sortedUnique(lines);
 }
 
+function importsBunShell(statement: ts.ImportDeclaration): boolean {
+  if (
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    statement.moduleSpecifier.text !== "bun"
+  ) {
+    return false;
+  }
+  const clause = statement.importClause;
+  if (clause === undefined || clause.isTypeOnly) return false;
+  const bindings = clause.namedBindings;
+  if (bindings === undefined || !ts.isNamedImports(bindings)) return false;
+  return bindings.elements.some(
+    (element) =>
+      !element.isTypeOnly &&
+      (element.propertyName?.text ?? element.name.text) === "$",
+  );
+}
+
+function exportsProcessModule(statement: ts.ExportDeclaration): boolean {
+  if (
+    statement.isTypeOnly ||
+    statement.moduleSpecifier === undefined ||
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    !processModules.has(statement.moduleSpecifier.text)
+  ) {
+    return false;
+  }
+  const clause = statement.exportClause;
+  if (clause === undefined || !ts.isNamedExports(clause)) return true;
+  return clause.elements.some((element) => !element.isTypeOnly);
+}
+
+function isDynamicProcessImport(node: ts.CallExpression): boolean {
+  if (node.expression.kind !== ts.SyntaxKind.ImportKeyword) return false;
+  const specifier = node.arguments[0];
+  return (
+    specifier !== undefined &&
+    (ts.isStringLiteral(specifier) ||
+      ts.isNoSubstitutionTemplateLiteral(specifier)) &&
+    processModules.has(specifier.text)
+  );
+}
+
 export function findDirectScriptProcessLines(
   file: string,
   text: string,
@@ -199,17 +244,26 @@ export function findDirectScriptProcessLines(
   const visit = (node: ts.Node): void => {
     if (
       ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      processModules.has(node.moduleSpecifier.text) &&
-      node.importClause?.isTypeOnly !== true
+      ((ts.isStringLiteral(node.moduleSpecifier) &&
+        processModules.has(node.moduleSpecifier.text) &&
+        node.importClause?.isTypeOnly !== true) ||
+        importsBunShell(node))
     ) {
+      lines.push(lineNumberOf(sourceFile, node));
+    }
+    if (ts.isExportDeclaration(node) && exportsProcessModule(node)) {
+      lines.push(lineNumberOf(sourceFile, node));
+    }
+    if (ts.isCallExpression(node) && isDynamicProcessImport(node)) {
       lines.push(lineNumberOf(sourceFile, node));
     }
     if (
       ts.isPropertyAccessExpression(node) &&
       ts.isIdentifier(node.expression) &&
       node.expression.text === "Bun" &&
-      (node.name.text === "spawn" || node.name.text === "spawnSync")
+      (node.name.text === "spawn" ||
+        node.name.text === "spawnSync" ||
+        node.name.text === "$")
     ) {
       lines.push(lineNumberOf(sourceFile, node));
     }

@@ -102,6 +102,7 @@ const rootedWritesPatternList: readonly string[] = [
 
 const independentOraclePatternList: readonly string[] = [
   "tests/ingestion-unfiled-batch.test.ts",
+  "tests/note-name-record-id.test.ts",
 ];
 
 const scriptProcessesOwnerEntries: readonly string[] = [
