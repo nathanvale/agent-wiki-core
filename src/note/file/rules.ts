@@ -290,6 +290,9 @@ export function checkUnfiledPlacement(
   if (placement.kind !== "unfiled") {
     return `Note "${sourcePath}" is outside the unfiled folder "${table.unfiledFolder}". Repair: move the note into ${table.unfiledFolder} or pass --record a note inside ${table.unfiledFolder}, then run note file again.`;
   }
+  if (!sourcePath.endsWith(".md")) {
+    return `Unfiled note "${sourcePath}" is not a Markdown (.md) file. Repair: pass --record a .md note inside ${table.unfiledFolder} and run note file again.`;
+  }
   return null;
 }
 
