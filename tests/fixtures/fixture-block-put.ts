@@ -309,10 +309,14 @@ export function fixtureBlockPutFor<const Cli extends string>(
       const section = parsed["--section"] ?? defaultSection;
       const key = parsed["--key"];
       const plain = parsed["--plain"];
-      const writeTimes = resolveBlockWriteTimes(
-        parsed["--written-on"],
-        parsed["--written-at"],
-      );
+      const writeTimes = resolveBlockWriteTimes({
+        rawWrittenOn: parsed["--written-on"],
+        rawWrittenAt: parsed["--written-at"],
+        fallback:
+          coreOptions.ingestion?.clock === undefined
+            ? "default-instant"
+            : "ingestion-clock",
+      });
       if (!writeTimes.ok) {
         return context.result(preconditionUnmet(identity), {
           message: writeTimes.message,

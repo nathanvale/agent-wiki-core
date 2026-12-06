@@ -253,10 +253,14 @@ function parseBlockWriteTime(
   return invalidWriteTime(flag, raw, cause);
 }
 
-export function resolveBlockWriteTimes(
-  rawWrittenOn: string | undefined,
-  rawWrittenAt: string | undefined,
-): ResolveBlockWriteTimesOutcome {
+type BlockWriteTimeFallback = "default-instant" | "ingestion-clock";
+
+export function resolveBlockWriteTimes(options: {
+  readonly rawWrittenOn: string | undefined;
+  readonly rawWrittenAt: string | undefined;
+  readonly fallback: BlockWriteTimeFallback;
+}): ResolveBlockWriteTimesOutcome {
+  const { rawWrittenOn, rawWrittenAt, fallback } = options;
   const parsedWrittenOn =
     rawWrittenOn === undefined
       ? null
@@ -276,6 +280,10 @@ export function resolveBlockWriteTimes(
     (parsedWrittenAt === null
       ? defaultWrittenOn
       : parsedWrittenAt.value.utcDay);
+  const defaultWrittenAt =
+    fallback === "ingestion-clock"
+      ? undefined
+      : `${defaultWrittenOn}T00:00:00.000Z`;
   const writtenAt =
     parsedWrittenAt !== null
       ? parsedWrittenAt.value.hasExplicitOffset
@@ -283,7 +291,7 @@ export function resolveBlockWriteTimes(
         : parsedWrittenAt.value.utcInstant
       : parsedWrittenOn !== null
         ? parsedWrittenOn.value.utcInstant
-        : undefined;
+        : defaultWrittenAt;
   const rebuiltAt = rawWrittenAt ?? writtenOn;
   return { ok: true, times: { writtenOn, writtenAt, rebuiltAt } };
 }
