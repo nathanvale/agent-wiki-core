@@ -117,3 +117,18 @@ export function resolveItemSubjects<Item extends ResolvableItem>(
     }
   });
 }
+
+export function unlinkedPartyKeys(
+  parties: readonly PartyKey[],
+  rows: readonly PeopleListRow[],
+): readonly PartyKey[] {
+  const linked = new Set(rows.map((row) => row.party));
+  const seen = new Set<PartyKey>();
+  const unlinked: PartyKey[] = [];
+  for (const party of parties) {
+    if (linked.has(party) || seen.has(party)) continue;
+    seen.add(party);
+    unlinked.push(party);
+  }
+  return unlinked;
+}

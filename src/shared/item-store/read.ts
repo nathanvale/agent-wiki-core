@@ -10,6 +10,8 @@ import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { equalItemSubjects, itemSubjectFromColumns } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
+import type { PartyKey } from "../../ingestion/party-key/rules.ts";
+import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PeopleListRow } from "./people-list.ts";
 
 type StoredItemRevision = {
@@ -37,6 +39,13 @@ export type StoredCoverageClaim = {
   readonly through: string;
   readonly fromMilliseconds: number;
   readonly throughMilliseconds: number;
+};
+
+export type StoredPartyKeyItem = {
+  readonly source: string;
+  readonly id: string;
+  readonly subject: { readonly kind: "party"; readonly party: PartyKey };
+  readonly occurredMilliseconds: number;
 };
 
 type CurrentItemRevision = StoredItemRevision & {
@@ -178,6 +187,39 @@ export function coverageClaimsIn(
       fromMilliseconds: row.from_ms,
       throughMilliseconds: row.through_ms,
     }));
+}
+
+type PartyKeyItemRow = {
+  readonly source: string;
+  readonly id: string;
+  readonly party: string;
+  readonly occurred_ms: number;
+};
+
+export function partyKeyItemsIn(
+  itemStore: Database,
+  formatVersion: number = storeFormatVersionOf(itemStore),
+): readonly StoredPartyKeyItem[] {
+  if (formatVersion < 5) return [];
+  return itemStore
+    .query<PartyKeyItemRow, []>(
+      "SELECT source, id, party, occurred_ms FROM revisions WHERE party IS NOT NULL AND arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) ORDER BY source, id",
+    )
+    .all()
+    .map((row) => {
+      const party = parsePartyKey(row.party);
+      if (party === null) {
+        refuseStoreLayout(
+          'the store table "revisions" holds an invalid item subject',
+        );
+      }
+      return {
+        source: row.source,
+        id: row.id,
+        subject: { kind: "party" as const, party },
+        occurredMilliseconds: row.occurred_ms,
+      };
+    });
 }
 
 function recordMarksIn(database: Database): Record<string, string> {

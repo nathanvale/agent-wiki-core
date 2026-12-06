@@ -82,11 +82,11 @@ const refusalCases: readonly RefusalCase[] = [
     name: "bad record shape",
     content: JSON.stringify({
       version: 1,
-      rows: [{ party: partyA, record: "BAD RECORD SHAPE!" }],
+      rows: [{ party: partyA, record: "  BAD_RECORD_SHAPE  " }],
     }),
     position: "rows.0.record",
     kind: "shape",
-    leakValues: ["BAD RECORD SHAPE!", partyA],
+    leakValues: ["BAD_RECORD_SHAPE", partyA],
   },
   {
     name: "bad instant",
@@ -143,10 +143,10 @@ const refusalCases: readonly RefusalCase[] = [
     leakValues: [partyA, "person_ada_example", "person_grace_example"],
   },
   {
-    name: "email contact value in record",
+    name: "email contact value in record that also fails shape",
     content: JSON.stringify({
       version: 1,
-      rows: [{ party: partyA, record: fictionalEmail }],
+      rows: [{ party: partyA, record: `  ${fictionalEmail}  ` }],
     }),
     position: "rows.0.record",
     kind: "contact-value",

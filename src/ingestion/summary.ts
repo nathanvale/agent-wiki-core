@@ -1,6 +1,12 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import {
+  resolveItemSubjects,
+  unlinkedPartyKeys,
+} from "../shared/item-store/item-subject.ts";
+import { readPeopleList } from "../shared/item-store/people-list.ts";
+import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import { waitingAndOrphanedRecordMarks } from "../shared/item-store/record-marks.ts";
 import { readItemStoreSummary } from "../shared/item-store/summary.ts";
 import { listSurfaceRecords } from "../shared/note-surface.ts";
@@ -13,13 +19,43 @@ import {
   storeSummaryLine,
   storeSummaryPlainLines,
 } from "./summary/rules.ts";
-import type { StoreSummaryData } from "./summary/rules.ts";
+import type {
+  StoreSummaryData,
+  StoreSummaryPartiesBySource,
+} from "./summary/rules.ts";
 
 type ItemStoreSummaryOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion: IngestionOption;
   readonly noteSurface: NoteSurfaceFactory;
 };
+
+function summarizePartiesBySource(
+  summary: Extract<
+    ReturnType<typeof readItemStoreSummary>,
+    { readonly kind: "summary" }
+  >["summary"],
+  peopleListRows: readonly PeopleListRow[],
+): readonly StoreSummaryPartiesBySource[] {
+  const unlinkedItemsBySource = new Map<string, number>();
+  for (const resolved of resolveItemSubjects(
+    summary.partyKeyItems,
+    peopleListRows,
+  )) {
+    if (resolved.resolution.kind !== "unlinked") continue;
+    unlinkedItemsBySource.set(
+      resolved.item.source,
+      (unlinkedItemsBySource.get(resolved.item.source) ?? 0) + 1,
+    );
+  }
+  return summary.partyKeysBySource.map((entry) => ({
+    source: entry.source,
+    partyKeys: entry.partyKeys.length,
+    unlinkedPartyKeys: unlinkedPartyKeys(entry.partyKeys, peopleListRows)
+      .length,
+    unlinkedItems: unlinkedItemsBySource.get(entry.source) ?? 0,
+  }));
+}
 
 async function runItemStoreSummary(
   cli: string,
@@ -40,6 +76,10 @@ async function runItemStoreSummary(
           ? resolved.message
           : "item-store-id.json cannot be used (missing). Repair: create item-store-id.json beside family-table.json.",
     };
+  }
+  const peopleListOutcome = readPeopleList(wikiRoot);
+  if (!peopleListOutcome.ok) {
+    return { kind: "refused", message: peopleListOutcome.message };
   }
   const storeOutcome = readItemStoreSummary(resolved.selection);
   switch (storeOutcome.kind) {
@@ -88,6 +128,10 @@ async function runItemStoreSummary(
     waiting: recordState.waiting,
     orphaned: recordState.orphaned,
     coverage: storeOutcome.summary.coverage,
+    parties: summarizePartiesBySource(
+      storeOutcome.summary,
+      peopleListOutcome.rows,
+    ),
   };
   return { kind: "ok", message: storeSummaryLine(data), data };
 }

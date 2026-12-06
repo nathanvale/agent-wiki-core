@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { readingStore, storeFormatVersionOf } from "./database.ts";
 import type { StoreRefusalReason } from "./database.ts";
 import {
@@ -11,9 +12,10 @@ import {
   coverageClaimsIn,
   coverageGapsBetween,
   coveredSpans,
+  partyKeyItemsIn,
   readRecordMarksInStore,
 } from "./read.ts";
-import type { StoredRecordMark } from "./read.ts";
+import type { StoredPartyKeyItem, StoredRecordMark } from "./read.ts";
 
 type StoredSummaryLatestPush = {
   readonly arrivedAt: string | null;
@@ -32,6 +34,11 @@ type StoredSummaryCoverage = {
   }[];
 };
 
+type StoredSummarySourcePartyKeys = {
+  readonly source: string;
+  readonly partyKeys: readonly PartyKey[];
+};
+
 type StoredItemStoreSummary = {
   readonly formatVersion: number;
   readonly counts: {
@@ -43,6 +50,8 @@ type StoredItemStoreSummary = {
   readonly latestPush: StoredSummaryLatestPush | null;
   readonly recordMarks: readonly StoredRecordMark[];
   readonly coverage: readonly StoredSummaryCoverage[];
+  readonly partyKeyItems: readonly StoredPartyKeyItem[];
+  readonly partyKeysBySource: readonly StoredSummarySourcePartyKeys[];
 };
 
 type ItemStoreSummaryOutcome =
@@ -104,10 +113,30 @@ function readLatestPush(
   };
 }
 
+function collectPartyKeysBySource(
+  claims: ReturnType<typeof coverageClaimsIn>,
+  partyKeyItems: readonly StoredPartyKeyItem[],
+): readonly StoredSummarySourcePartyKeys[] {
+  const bySource = new Map<string, Set<PartyKey>>();
+  for (const claim of claims) {
+    if (claim.subject.kind !== "party") continue;
+    const keys = bySource.get(claim.source) ?? new Set<PartyKey>();
+    keys.add(claim.subject.party);
+    bySource.set(claim.source, keys);
+  }
+  for (const item of partyKeyItems) {
+    const keys = bySource.get(item.source) ?? new Set<PartyKey>();
+    keys.add(item.subject.party);
+    bySource.set(item.source, keys);
+  }
+  return [...bySource.entries()]
+    .toSorted(([left], [right]) => textOrder(left, right))
+    .map(([source, keys]) => ({ source, partyKeys: [...keys] }));
+}
+
 function readCoverageSummary(
-  database: Database,
+  claims: ReturnType<typeof coverageClaimsIn>,
 ): readonly StoredSummaryCoverage[] {
-  const claims = coverageClaimsIn(database);
   const pairs = new Map<
     string,
     { readonly source: string; readonly record: string }
@@ -176,6 +205,8 @@ export function readItemStoreSummary(
         );
         const readThrough = queryReadThrough(database);
         options.afterReadThrough?.();
+        const claims = coverageClaimsIn(database, formatVersion);
+        const partyKeyItems = partyKeyItemsIn(database, formatVersion);
         return {
           kind: "summary",
           summary: {
@@ -184,7 +215,9 @@ export function readItemStoreSummary(
             readThrough,
             latestPush: readLatestPush(database, formatVersion),
             recordMarks,
-            coverage: readCoverageSummary(database),
+            coverage: readCoverageSummary(claims),
+            partyKeyItems,
+            partyKeysBySource: collectPartyKeysBySource(claims, partyKeyItems),
           },
         };
       });

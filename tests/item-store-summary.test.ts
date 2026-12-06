@@ -248,7 +248,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
 
       expectPlainCovers(summary, plainRun.stdout, {
         omit: ["storeExists"],
-        allowPlainLines: [inProcessOutcome.envelope.message],
+        allowPlainLines: [inProcessOutcome.envelope.message, "Parties: none"],
         format: {
           "latestPush.arrivedAt": utcInstant,
           "coverage[].coveredTo": utcInstant,
@@ -314,6 +314,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         waiting: [],
         orphaned: [],
         coverage: [],
+        parties: [],
       });
 
       const plainRun = runFixtureProcess(stateHome, [
@@ -345,6 +346,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
           "Waiting records: none",
           "Orphaned records: none",
           "Coverage: none",
+          "Parties: none",
         ],
         context: "empty item-store summary plain",
       });
