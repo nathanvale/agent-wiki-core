@@ -64,14 +64,14 @@ function canonicalPhone(
 }
 
 function canonicalEmail(handle: string): string | null {
-  if (hasControlCharacter(handle)) return null;
   const normalized = handle.trim().toLowerCase();
+  if (hasControlCharacter(normalized)) return null;
   return emailPattern.test(normalized) ? normalized : null;
 }
 
 function canonicalName(handle: string): string | null {
-  if (hasControlCharacter(handle)) return null;
   const normalized = handle.trim().toLowerCase();
+  if (hasControlCharacter(normalized)) return null;
   return normalized.length > 0 ? normalized : null;
 }
 
