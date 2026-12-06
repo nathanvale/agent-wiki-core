@@ -385,7 +385,7 @@ describe("family render with --family, --variant and --title", () => {
       ]);
       expect(untitled.exitCode, untitled.envelope.message).toBe(0);
       const untitledTemplate = readRenderedTemplate(
-        untitled,
+        untitled.envelope.result.data,
         "untitled render data",
       );
       expect(untitledTemplate).toContain(

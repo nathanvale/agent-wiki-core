@@ -1,14 +1,16 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { clockFault, readClock } from "../shared/clock/rules.ts";
-import { readFamilyTable } from "../shared/family-table.ts";
 import {
   noInput,
   stringOption,
   wikiOption,
   wikiReadCommand,
 } from "../shared/wiki-command.ts";
-import { renderFamilyTemplateFor } from "./rules.ts";
-import { loadRenderedFamilyTemplates } from "./templates.ts";
+import { renderFamilyTemplateFor } from "./template/rules.ts";
+import {
+  loadRenderedFamilyTemplates,
+  readFamilyTableWithRepair,
+} from "./templates.ts";
 
 export type FamilyOptions = {
   readonly clock?: () => Date;
@@ -102,9 +104,9 @@ export function familyRenderFor<const Cli extends string>(
           data: { familyTemplates: rendered.familyTemplates },
         };
       }
-      const loaded = readFamilyTable(wikiRoot);
+      const loaded = readFamilyTableWithRepair(wikiRoot);
       if (!loaded.ok) {
-        return { kind: "refused", message: `${loaded.path}: ${loaded.detail}` };
+        return { kind: "refused", message: loaded.message };
       }
       const clockOutcome = readClock(options?.clock, "family.clock");
       if (!clockOutcome.ok) {
