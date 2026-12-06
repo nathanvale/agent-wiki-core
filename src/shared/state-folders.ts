@@ -169,3 +169,22 @@ export function stateReportIdentity<const Cli extends string>(
 ): `${Cli}.state.report` {
   return `${cli}.state.report`;
 }
+
+export function wikiStateStep<const Cli extends string>(
+  cli: Cli,
+  reason: string,
+) {
+  return {
+    handoff: {
+      owner: "human",
+      reason,
+      inspect: [
+        {
+          kind: "command",
+          command: stateReportIdentity(cli),
+          args: [],
+        },
+      ],
+    },
+  } as const;
+}

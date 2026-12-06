@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
@@ -221,6 +222,7 @@ describe("note create happy paths and independent read-back", () => {
     const stateHome = newStateHome();
     const env = {
       XDG_STATE_HOME: stateHome,
+      FIXTURE_WIKI_INGESTION: "on",
       FIXTURE_WIKI_FAMILY_CLOCK: `${fixedTestDay}T12:00:00Z`,
     };
     const plainRun = spawnCliPlain(
@@ -288,6 +290,71 @@ describe("note create repeat after write and generated title class", () => {
     expect(snapshotWikiFiles(wiki)).toEqual(afterFirst);
     expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
       "garden-shed.md",
+    ]);
+  });
+
+  test("repeating after an unconfirmed write leaves one note and refuses rather than writing a copy", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    const stateHome = newStateHome();
+    const args = [
+      "note",
+      "create",
+      "--wiki",
+      wiki,
+      "--family",
+      "project",
+      "--title",
+      "Crash Recovery",
+    ];
+    const unconfirmedCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      familyClock: () => new Date(`${fixedTestDay}T12:00:00Z`),
+      stateHandle: (state) => ({
+        descriptor: state.descriptor,
+        report: state.report,
+        history: state.history,
+        transaction: (context, declaration, work) =>
+          state.transaction(context, declaration, (transaction, published) =>
+            work(
+              {
+                record: (effect, operation) =>
+                  transaction.record(effect, operation, () =>
+                    Promise.resolve(false),
+                  ),
+              },
+              published,
+            ),
+          ),
+      }),
+    });
+
+    const first = await unconfirmedCli.inProcess(args);
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.exitCode).toBe(3);
+    expect(first.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_CREATE_UNCONFIRMED",
+    );
+
+    const afterCrash = snapshotWikiFiles(wiki);
+    expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
+      "crash-recovery.md",
+    ]);
+
+    const repeatCli = createNoteCli(stateHome);
+    const second = await repeatCli.inProcess(args);
+    expect(second.kind).toBe("envelope");
+    if (second.kind !== "envelope") return;
+    expect(second.exitCode).toBe(3);
+    expect(second.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(second.envelope.message).toContain(
+      "wiki/projects/crash-recovery.md",
+    );
+    expect(second.envelope.message).toContain("Repair:");
+    expect(snapshotWikiFiles(wiki)).toEqual(afterCrash);
+    expect(readdirSync(join(wiki, "wiki/projects"))).toEqual([
+      "crash-recovery.md",
     ]);
   });
 

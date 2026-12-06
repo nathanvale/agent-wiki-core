@@ -72,7 +72,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
-| Note check | `src/note/` | route `note check`, `noteCheckFor`, `DOMAIN_NOTES_*` |
+| Note check | `src/note/` | routes `note check`, `note create`, `noteCheckFor`, `noteCreateFor`, `DOMAIN_NOTES_*`, `DOMAIN_NOTE_CREATE_*` |
 | Consumer guard | `src/consumer-guard/` | `installFindings` |
 | Install finding | inside `src/consumer-guard/` | type `InstallFinding`, kind `nested-kernel` |
 | Wiki skill | `skills/wiki/` | skill name `wiki` |

@@ -21,7 +21,7 @@ const nothingChanged = {
 } as const;
 
 async function storePathOf(
-  ingestion: IngestionOption,
+  ingestion: Pick<IngestionOption, "state">,
   operationId: string,
 ): Promise<string | null> {
   const result = await ingestion.state.history(operationId);
@@ -35,7 +35,7 @@ async function storePathOf(
 
 export function stateReportFor<const Cli extends string>(
   cli: Cli,
-  ingestion: IngestionOption,
+  ingestion: Pick<IngestionOption, "state">,
   environment: Readonly<Record<string, string | undefined>>,
 ) {
   const identity = stateReportIdentity(cli);
