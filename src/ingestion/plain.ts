@@ -197,42 +197,54 @@ export function pushPlainLines(envelope: {
   return lines;
 }
 
+type UnfinishedLine = {
+  readonly category: "store" | "note" | "other";
+  readonly line: string;
+};
+
+function formatUnfinishedEntry(entry: unknown): UnfinishedLine | null {
+  const operationId = stringField(entry, "operationId");
+  if (operationId === null) return null;
+  const store = stringField(entry, "store");
+  if (store !== null) {
+    return { category: "store", line: `  ${operationId}: store ${store}` };
+  }
+  const resource = fieldOf(entry, "resource");
+  const kind = stringField(resource, "kind");
+  const path = stringField(resource, "path");
+  if (kind !== null && path !== null) {
+    return {
+      category: kind === "note" ? "note" : "other",
+      line: `  ${operationId}: ${kind} ${path}`,
+    };
+  }
+  return { category: "other", line: `  ${operationId}: unknown resource` };
+}
+
 export function stateReportPlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
   const unfinished = fieldOf(envelope.result.data, "unfinished");
   if (!Array.isArray(unfinished) || unfinished.length === 0) return [];
-  const lines: string[] = [];
-  let hasStore = false;
-  let hasOther = false;
-  for (const entry of unfinished) {
-    const operationId = stringField(entry, "operationId");
-    if (operationId === null) continue;
-    const store = stringField(entry, "store");
-    if (store !== null) {
-      hasStore = true;
-      lines.push(`  ${operationId}: store ${store}`);
-      continue;
-    }
-    const resource = fieldOf(entry, "resource");
-    const kind = stringField(resource, "kind");
-    const path = stringField(resource, "path");
-    if (kind !== null && path !== null) {
-      hasOther = true;
-      lines.push(`  ${operationId}: ${kind} ${path}`);
-      continue;
-    }
-    hasOther = true;
-    lines.push(`  ${operationId}: unknown resource`);
-  }
-  if (hasStore) {
+  const formatted = unfinished.flatMap((entry) => {
+    const item = formatUnfinishedEntry(entry);
+    return item === null ? [] : [item];
+  });
+  const lines = formatted.map((item) => item.line);
+  const categories = new Set(formatted.map((item) => item.category));
+  if (categories.has("store")) {
     lines.push(
       "Next step: push the same batch again to heal each unfinished push.",
     );
   }
-  if (hasOther) {
+  if (categories.has("note")) {
     lines.push(
-      "Next step: inspect each listed resource on disk by hand; rerunning the same note create supersedes it when the bytes match, otherwise it stays blocked until a qualified close exists.",
+      "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, otherwise it stays blocked until a qualified close exists.",
+    );
+  }
+  if (categories.has("other")) {
+    lines.push(
+      "Next step: inspect each listed resource by hand before retrying.",
     );
   }
   return lines;

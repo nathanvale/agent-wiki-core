@@ -49,7 +49,8 @@ function initialSummaryFor(
         lower.startsWith(expected) &&
         /^[-_]/.test(summary.slice(expected.length))
       ) {
-        summary = `${summary.slice(0, expected.length)} ${summary.slice(expected.length).replace(/^[-_]+/, "")}`;
+        summary =
+          `${summary.slice(0, expected.length)} ${summary.slice(expected.length).replace(/^[-_]+/, "")}`.trimEnd();
       } else {
         summary = `${expected}: ${summary}`;
       }

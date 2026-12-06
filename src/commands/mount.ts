@@ -18,7 +18,7 @@ import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
-import { checkRecordId } from "../note-name/record-id.ts";
+import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
 import type {
   NoteSurfaceFactory,
   SectionAccess,
@@ -166,6 +166,7 @@ function noteWriteCommandsFor<const Cli extends string>(
       state,
       noteSurface: options.noteSurface,
       checkRecordId,
+      checkSharedNoteName,
       ...(options.family?.clock === undefined
         ? {}
         : { clock: options.family.clock }),

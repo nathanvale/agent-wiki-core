@@ -2,7 +2,7 @@ import { join, resolve } from "node:path";
 import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { sharedNoteNamePath } from "../note-name/rules.ts";
+import type { FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteSurfaceFactory,
   RecordId,
@@ -10,7 +10,6 @@ import type {
 } from "../note-surface/rules.ts";
 import { readClock } from "../shared/clock/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
-import { readRecords } from "../shared/markdown-files.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import type { SurfaceRootProfile } from "../shared/surface-profile.ts";
@@ -62,6 +61,11 @@ type NoteCreateOptions = {
     readonly noteSurface: NoteSurfaceFactory;
     readonly signal?: AbortSignal;
   }) => Promise<RecordIdCheckResult>;
+  readonly checkSharedNoteName: (input: {
+    readonly wikiRoot: string;
+    readonly table: FamilyTable;
+    readonly plannedPath: string;
+  }) => string | null;
   readonly fileSeam?: WikiWriteSeam;
 };
 
@@ -227,11 +231,11 @@ async function prepareNoteCreate(
         message: existingPathRefusal(plan.path),
       };
     }
-    const sharedPath = sharedNoteNamePath(
-      readRecords(wikiRoot),
-      loaded.table,
-      plan.path,
-    );
+    const sharedPath = options.checkSharedNoteName({
+      wikiRoot,
+      table: loaded.table,
+      plannedPath: plan.path,
+    });
     if (sharedPath !== null) {
       return {
         kind: "precondition",
