@@ -1,7 +1,10 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  expectedStoreFormatVersion,
+  writeNewerFormatStore,
+} from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -33,15 +36,6 @@ function copyFixtureStore(fixturePath: string, stateHome: string): string {
   const target = storePathIn(stateHome, firstStoreId);
   copyFileSync(fixturePath, target);
   return target;
-}
-
-function writeNewerFormatStore(storePath: string, version: number): void {
-  const database = new Database(storePath, { create: true, readwrite: true });
-  try {
-    database.run(`PRAGMA user_version = ${String(version)}`);
-  } finally {
-    database.close();
-  }
 }
 
 describe("spec F check 10: item-store summary reads format 1/2 stores and refuses newer store format", () => {
@@ -87,7 +81,11 @@ describe("spec F check 10: item-store summary reads format 1/2 stores and refuse
   test(
     "store above this core's format version is refused by item-store summary with repair naming the core pin",
     async () => {
-      for (const newerVersion of [4, 7, 99]) {
+      for (const newerVersion of [
+        expectedStoreFormatVersion + 1,
+        expectedStoreFormatVersion + 4,
+        99,
+      ]) {
         const stateHome = newStateHome();
         const wiki = ingestionWiki();
         mkdirSync(storeFolderIn(stateHome), { recursive: true });
@@ -113,7 +111,7 @@ describe("spec F check 10: item-store summary reads format 1/2 stores and refuse
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
       mkdirSync(storeFolderIn(stateHome), { recursive: true });
-      writeNewerFormatStore(storePathIn(stateHome), 4);
+      writeNewerFormatStore(storePathIn(stateHome));
       const run = runFixtureProcess(stateHome, [
         "item-store",
         "summary",

@@ -15,12 +15,14 @@ import type {
   StoredRecordMark,
 } from "../src/shared/item-store/read.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { writeNewerFormatStore } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
   newStateHome,
   personNote,
   pushArguments,
+  readPragmaUserVersion,
   runFixtureInProcess,
   secondStoreId,
   storeFolderIn,
@@ -54,18 +56,6 @@ function copyFixtureStore(fixturePath: string, stateHome: string): string {
   const target = storePathIn(stateHome, firstStoreId);
   copyFileSync(fixturePath, target);
   return target;
-}
-
-function readPragmaUserVersion(storePath: string): number {
-  const database = new Database(storePath, { readonly: true });
-  try {
-    const row = database
-      .query<{ user_version: number }, []>("PRAGMA user_version")
-      .get();
-    return row?.user_version ?? -1;
-  } finally {
-    database.close();
-  }
 }
 
 describe("spec F check 10: readRecordMarks outcomes, current item revision counts and byte-unchanged reads", () => {
@@ -234,12 +224,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
   test("returns refused with its repair for newer format, corrupt bytes, wrong store ID, busy store, missing mark column and invalid mark value", () => {
     const newerHome = newStateHome();
     const newerPath = copyFixtureStore(formatTwoFixturePath, newerHome);
-    const newerDb = new Database(newerPath, { create: false, readwrite: true });
-    try {
-      newerDb.run("PRAGMA user_version = 4");
-    } finally {
-      newerDb.close();
-    }
+    writeNewerFormatStore(newerPath);
     const newerOutcome = readRecordMarks(storeSelectionIn(newerHome));
     expect(newerOutcome.kind).toBe("refused");
     if (newerOutcome.kind === "refused") {

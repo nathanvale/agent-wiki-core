@@ -12,12 +12,18 @@ import { join } from "node:path";
 import type { ObservedFinding } from "./support/family-wiki.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
+  expectedStoreFormatVersion,
+  writeNewerFormatStore,
+  writeWrongIdentityStore,
+} from "./support/ingestion-store-faults.ts";
+import {
   firstStoreId,
   ingestionWiki,
   newStateHome,
   parseProcessEnvelope,
   personNote,
   pushArguments,
+  readPragmaUserVersion,
   runFixtureInProcess,
   runFixtureProcess,
   secondStoreId,
@@ -61,18 +67,6 @@ function copyFixtureStore(fixturePath: string, stateHome: string): string {
   const target = storePathIn(stateHome, firstStoreId);
   copyFileSync(fixturePath, target);
   return target;
-}
-
-function readPragmaUserVersion(storePath: string): number {
-  const database = new Database(storePath, { readonly: true });
-  try {
-    const row = database
-      .query<{ user_version: number }, []>("PRAGMA user_version")
-      .get();
-    return row?.user_version ?? -1;
-  } finally {
-    database.close();
-  }
 }
 
 function readInProcessFindings(
@@ -129,33 +123,6 @@ function expectProcessRefusal(
     expect(Reflect.get(result, "data")).toBeNull();
   }
   return message;
-}
-
-function writeMismatchedStore(storePath: string, wrongId: string): void {
-  const database = new Database(storePath, { create: true, readwrite: true });
-  try {
-    database.run(
-      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    database
-      .query("INSERT INTO meta (key, value) VALUES (?, ?)")
-      .run("store_id", wrongId);
-    database
-      .query("INSERT INTO meta (key, value) VALUES (?, ?)")
-      .run("fingerprint_algorithm", "1");
-    database.run("PRAGMA user_version = 3");
-  } finally {
-    database.close();
-  }
-}
-
-function writeNewerFormatStore(storePath: string, version: number): void {
-  const database = new Database(storePath, { create: true, readwrite: true });
-  try {
-    database.run(`PRAGMA user_version = ${String(version)}`);
-  } finally {
-    database.close();
-  }
 }
 
 describe("spec F check 7: family check store cases and ingestion off", () => {
@@ -272,7 +239,7 @@ describe("spec F check 7: family check store cases and ingestion off", () => {
       const mismatchState = newStateHome();
       const mismatchWiki = ingestionWiki({ storeId: firstStoreId });
       mkdirSync(storeFolderIn(mismatchState), { recursive: true });
-      writeMismatchedStore(storePathIn(mismatchState), secondStoreId);
+      writeWrongIdentityStore(storePathIn(mismatchState), secondStoreId);
       expectInProcessRefusal(
         await runFixtureInProcess(mismatchState, [
           "family",
@@ -460,7 +427,11 @@ describe("spec F check 10: family check reads format 1/2 stores and refuses newe
   test(
     "store above this core's format version makes family check refuse with repair naming the core pin",
     async () => {
-      for (const newerVersion of [4, 7, 99]) {
+      for (const newerVersion of [
+        expectedStoreFormatVersion + 1,
+        expectedStoreFormatVersion + 4,
+        99,
+      ]) {
         const stateHome = newStateHome();
         const wiki = ingestionWiki();
         mkdirSync(storeFolderIn(stateHome), { recursive: true });
@@ -481,7 +452,7 @@ describe("spec F check 10: family check reads format 1/2 stores and refuses newe
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
       mkdirSync(storeFolderIn(stateHome), { recursive: true });
-      writeNewerFormatStore(storePathIn(stateHome), 4);
+      writeNewerFormatStore(storePathIn(stateHome));
       expectProcessRefusal(
         runFixtureProcess(stateHome, [
           "family",

@@ -17,6 +17,7 @@ import {
   fictionalPhone,
   ownWordsBatch,
 } from "./support/ingestion.ts";
+import { writeWrongIdentityStore } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -233,14 +234,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
     mkdirSync(storeFolderIn(stateHome), { recursive: true });
     const dbPath = storePathIn(stateHome, firstStoreId);
 
-    const wrongIdDb = new Database(dbPath, { create: true, readwrite: true });
-    wrongIdDb.run("PRAGMA user_version = 1");
-    wrongIdDb.run(
-      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    wrongIdDb.run("INSERT INTO meta VALUES ('store_id', ?)", [secondStoreId]);
-    wrongIdDb.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-    wrongIdDb.close();
+    writeWrongIdentityStore(dbPath, secondStoreId);
     const wrongBytes = readFileSync(dbPath);
     const wrongRes = await runFixtureInProcess(
       stateHome,

@@ -5,6 +5,7 @@ import type { BatchV1 } from "../src/ingestion/batch/rules.ts";
 import { writeBatchToItemStore } from "../src/shared/item-store/push.ts";
 import { readItemStoreSummary } from "../src/shared/item-store/summary.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { writeWrongIdentityStore } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -24,24 +25,6 @@ import {
   readSummaryData,
 } from "./support/item-store-summary.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
-
-function writeMismatchedStore(storePath: string, wrongId: string): void {
-  const database = new Database(storePath, { create: true, readwrite: true });
-  try {
-    database.run(
-      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    database
-      .query("INSERT INTO meta (key, value) VALUES (?, ?)")
-      .run("store_id", wrongId);
-    database
-      .query("INSERT INTO meta (key, value) VALUES (?, ?)")
-      .run("fingerprint_algorithm", "1");
-    database.run("PRAGMA user_version = 3");
-  } finally {
-    database.close();
-  }
-}
 
 function assertExclusiveLockAvailable(storePath: string): void {
   const probe = new Database(storePath, { create: false, readwrite: true });
@@ -141,7 +124,7 @@ describe("spec F check 9: item-store summary refusals and span class properties"
       const mismatchState = newStateHome();
       const mismatchWiki = ingestionWiki({ storeId: firstStoreId });
       mkdirSync(storeFolderIn(mismatchState), { recursive: true });
-      writeMismatchedStore(storePathIn(mismatchState), secondStoreId);
+      writeWrongIdentityStore(storePathIn(mismatchState), secondStoreId);
       expectInProcessSummaryRefusal(
         await runFixtureInProcess(mismatchState, [
           "item-store",

@@ -17,9 +17,12 @@ function randomUuid(state: { value: number }): string {
   return `${part(8)}-${part(4)}-4${part(3)}-a${part(3)}-${part(12)}`;
 }
 
-function writeWrongIdentityStore(
+export const expectedStoreFormatVersion = 3;
+
+export function writeWrongIdentityStore(
   storePath: string,
   wrongStoreId: string,
+  formatVersion = expectedStoreFormatVersion,
 ): void {
   const db = new Database(storePath, { create: true, readwrite: true });
   try {
@@ -32,13 +35,16 @@ function writeWrongIdentityStore(
       "fingerprint_algorithm",
       "1",
     );
-    db.run("PRAGMA user_version = 2");
+    db.run(`PRAGMA user_version = ${String(formatVersion)}`);
   } finally {
     db.close();
   }
 }
 
-function writeNewerFormatStore(storePath: string, formatVersion: number): void {
+export function writeNewerFormatStore(
+  storePath: string,
+  formatVersion = expectedStoreFormatVersion + 1,
+): void {
   const db = new Database(storePath, { create: true, readwrite: true });
   try {
     db.run(`PRAGMA user_version = ${String(formatVersion)}`);
@@ -107,7 +113,8 @@ export function generateInTransactionFaultCases(
 
   for (let round = 0; round < 3; round += 1) {
     const wrongId = randomUuid(rng);
-    const newerVersion = 4 + (nextInteger(rng) % 50);
+    const newerVersion =
+      expectedStoreFormatVersion + 1 + (nextInteger(rng) % 50);
     const corruptText = `corrupt-bytes-${String(nextInteger(rng))}`;
     const missingTable =
       droppableTables[nextInteger(rng) % droppableTables.length] ?? "revisions";

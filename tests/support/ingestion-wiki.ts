@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
@@ -162,6 +163,18 @@ export function storedIn(
   if (read.kind !== "ok")
     throw new Error(`Expected readable item store, got ${read.kind}.`);
   return read.value;
+}
+
+export function readPragmaUserVersion(storePath: string): number {
+  const database = new Database(storePath, { readonly: true });
+  try {
+    const row = database
+      .query<{ user_version: number }, []>("PRAGMA user_version")
+      .get();
+    return row?.user_version ?? -1;
+  } finally {
+    database.close();
+  }
 }
 
 export function runFixtureInProcess(

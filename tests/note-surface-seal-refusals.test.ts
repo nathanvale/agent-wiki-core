@@ -3,6 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  writeNewerFormatStore,
+  writeWrongIdentityStore,
+} from "./support/ingestion-store-faults.ts";
+import {
   firstStoreId,
   ingestionWiki,
   newStateHome,
@@ -101,14 +105,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const wiki = ingestionWiki({ storeId: firstStoreId });
     mkdirSync(storeFolderIn(stateHome), { recursive: true });
     const dbPath = storePathIn(stateHome, firstStoreId);
-    const newerDb = new Database(dbPath, { create: true, readwrite: true });
-    newerDb.run("PRAGMA user_version = 99");
-    newerDb.run(
-      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    newerDb.run("INSERT INTO meta VALUES ('store_id', ?)", [firstStoreId]);
-    newerDb.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-    newerDb.close();
+    writeNewerFormatStore(dbPath);
 
     const surface = surfaceForSinglePerson(true);
     const cli = fixtureWiki({
@@ -133,14 +130,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const wiki = ingestionWiki({ storeId: firstStoreId });
     mkdirSync(storeFolderIn(stateHome), { recursive: true });
     const dbPath = storePathIn(stateHome, firstStoreId);
-    const wrongIdDb = new Database(dbPath, { create: true, readwrite: true });
-    wrongIdDb.run("PRAGMA user_version = 2");
-    wrongIdDb.run(
-      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    wrongIdDb.run("INSERT INTO meta VALUES ('store_id', ?)", [secondStoreId]);
-    wrongIdDb.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-    wrongIdDb.close();
+    writeWrongIdentityStore(dbPath, secondStoreId);
 
     const surface = surfaceForSinglePerson(true);
     const cli = fixtureWiki({

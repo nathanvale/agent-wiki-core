@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { missingStoreLayoutProblem } from "../src/shared/item-store/layout.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { writeNewerFormatStore } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
   newStateHome,
   parseProcessEnvelope,
   pushArguments,
+  readPragmaUserVersion,
   runFixtureInProcess,
   runFixtureProcess,
   storeFolderIn,
@@ -37,18 +39,6 @@ const markConstraintSeed = 163_001;
 function nextInteger(state: { value: number }): number {
   state.value = (Math.imul(state.value, 1_664_525) + 1_013_904_223) >>> 0;
   return state.value;
-}
-
-function readPragmaUserVersion(storePath: string): number {
-  const database = new Database(storePath, { readonly: true });
-  try {
-    const row = database
-      .query<{ user_version: number }, []>("PRAGMA user_version")
-      .get();
-    return row?.user_version ?? -1;
-  } finally {
-    database.close();
-  }
 }
 
 function copyFixtureStore(fixturePath: string, stateHome: string): string {
@@ -210,12 +200,7 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
       const storePath = copyFixtureStore(formatTwoFixturePath, stateHome);
-      const bump = new Database(storePath, { create: false, readwrite: true });
-      try {
-        bump.run("PRAGMA user_version = 4");
-      } finally {
-        bump.close();
-      }
+      writeNewerFormatStore(storePath);
       const bytesBeforePush = readFileSync(storePath);
 
       const inProcess = await runFixtureInProcess(
