@@ -29,6 +29,7 @@ export type PartyKeyOutcome =
 const minimumSecretBytes = 32;
 const canonicalPhonePattern = /^\+[0-9]{8,15}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const loneSurrogatePattern = /\p{Cs}/u;
 
 export function parsePartyKey(value: unknown): PartyKey | null {
   const parsed = partyKeyShape.safeParse(value);
@@ -76,6 +77,7 @@ function canonicalName(handle: string): string | null {
 }
 
 function canonicalHandle(options: PartyKeyOptions): string | null {
+  if (loneSurrogatePattern.test(options.handle)) return null;
   switch (options.kind) {
     case "phone":
       return canonicalPhone(options.handle, options.defaultCallingCode);
