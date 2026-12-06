@@ -102,6 +102,37 @@ function withRepair(message: string, fallback: string): string {
     : `${message} Repair: ${fallback}`;
 }
 
+async function checkPlannedRecordId(
+  wikiRoot: string,
+  plan: NoteCreatePlan,
+  plannedBytes: Uint8Array,
+  options: NoteCreateOptions,
+): Promise<string | null> {
+  if (plan.recordId === undefined) return null;
+  const idCheck = await options.checkRecordId({
+    wikiRoot,
+    recordId: plan.recordId,
+    noteSurface: options.noteSurface,
+  });
+  if (
+    idCheck.kind === "held" &&
+    (idCheck.path !== plan.path ||
+      !hasRootedBytes(wikiRoot, plan.path, plannedBytes))
+  ) {
+    return `Record ID "${plan.recordId}" is already held by ${idCheck.path}. Repair: edit ${idCheck.path} or pass a different --title and run note create again.`;
+  }
+  if (idCheck.kind === "shared") {
+    return `Record ID "${plan.recordId}" is already held by multiple notes. Repair: resolve the duplicate record_id in the wiki or pass a different --title and run note create again.`;
+  }
+  if (idCheck.kind === "refused") {
+    return withRepair(
+      idCheck.fault.repair,
+      "check the wiki and run note create again.",
+    );
+  }
+  return null;
+}
+
 async function prepareNoteCreate(
   wikiRoot: string,
   parsed: {
@@ -134,36 +165,21 @@ async function prepareNoteCreate(
     return { kind: "precondition", message: planned.message };
   }
   const { plan } = planned;
-  if (plan.recordId !== undefined) {
-    const idCheck = await options.checkRecordId({
-      wikiRoot,
-      recordId: plan.recordId,
-      noteSurface: options.noteSurface,
-    });
-    if (idCheck.kind === "held") {
-      return {
-        kind: "precondition",
-        message: `Record ID "${plan.recordId}" is already held by ${idCheck.path}. Repair: edit ${idCheck.path} or pass a different --title and run note create again.`,
-      };
-    }
-    if (idCheck.kind === "shared") {
-      return {
-        kind: "precondition",
-        message: `Record ID "${plan.recordId}" is already held by multiple notes. Repair: resolve the duplicate record_id in the wiki or pass a different --title and run note create again.`,
-      };
-    }
-    if (idCheck.kind === "refused") {
-      return {
-        kind: "precondition",
-        message: withRepair(
-          idCheck.fault.repair,
-          "check the wiki and run note create again.",
-        ),
-      };
-    }
+  const plannedBytes = Buffer.from(plan.content, "utf8");
+  const recordIdRefusal = await checkPlannedRecordId(
+    wikiRoot,
+    plan,
+    plannedBytes,
+    options,
+  );
+  if (recordIdRefusal !== null) {
+    return { kind: "precondition", message: recordIdRefusal };
   }
   try {
-    if (hasRootedEntry(wikiRoot, plan.path)) {
+    if (
+      hasRootedEntry(wikiRoot, plan.path) &&
+      !hasRootedBytes(wikiRoot, plan.path, plannedBytes)
+    ) {
       return {
         kind: "precondition",
         message: existingPathRefusal(plan.path),
@@ -189,15 +205,34 @@ async function prepareNoteCreate(
   return { kind: "ready", wikiRoot, plan };
 }
 
-function nonRanCauseCode(
-  kind: string,
-):
+type NonRanCauseCode =
   | "DOMAIN_NOTE_CREATE_HELD"
   | "DOMAIN_NOTE_CREATE_UNRESOLVED"
-  | "DOMAIN_NOTE_CREATE_UNAVAILABLE" {
+  | "DOMAIN_NOTE_CREATE_UNAVAILABLE";
+
+function nonRanCauseCode(kind: string): NonRanCauseCode {
   if (kind === "held-lock" || kind === "busy") return "DOMAIN_NOTE_CREATE_HELD";
   if (kind === "unresolved-case") return "DOMAIN_NOTE_CREATE_UNRESOLVED";
   return "DOMAIN_NOTE_CREATE_UNAVAILABLE";
+}
+
+function nonRanMessage(
+  causeCode: NonRanCauseCode,
+  kind: string,
+  path: string,
+): string {
+  switch (causeCode) {
+    case "DOMAIN_NOTE_CREATE_UNRESOLVED":
+      return `Note create refused (${kind}) for ${path}. Repair: run state report to see the note path and operation id, then check ${path} on disk by hand. That note stays blocked until a qualified close exists.`;
+    case "DOMAIN_NOTE_CREATE_HELD":
+      return `Note create refused (${kind}) for ${path}. Repair: wait for the running write to finish, or run state report to inspect it.`;
+    case "DOMAIN_NOTE_CREATE_UNAVAILABLE":
+      return `Note create refused (${kind}) for ${path}. Repair: inspect the state folder and note surface, then run note create again.`;
+    default: {
+      const unhandled: never = causeCode;
+      return unhandled;
+    }
+  }
 }
 
 type WriteHolder = {
@@ -219,10 +254,7 @@ async function runCreateTransaction(
     {
       command: identity,
       scope: {
-        resources: [
-          { resource: "wiki", path: wikiRoot },
-          { resource: "note", path: join(wikiRoot, plan.path) },
-        ],
+        resources: [{ resource: "note", path: join(wikiRoot, plan.path) }],
       },
       supersedeUnresolved: true,
     },
@@ -310,7 +342,11 @@ export function noteCreateFor<const Cli extends string>(
         return context.result(
           { commandIdentity: identity, causeCode },
           {
-            message: `Note create refused (${txOutcome.kind}). Repair: run state report and retry.`,
+            message: nonRanMessage(
+              causeCode,
+              txOutcome.kind,
+              prepared.plan.path,
+            ),
             data: null,
             effects: noEffects,
           },
@@ -344,7 +380,7 @@ export function noteCreateFor<const Cli extends string>(
             causeCode: "DOMAIN_NOTE_CREATE_UNCONFIRMED",
           },
           {
-            message: `Note create started for ${prepared.plan.path} and did not confirm. Repair: run state report, inspect ${prepared.plan.path}, and run note create again if the note is absent.`,
+            message: `Note create started for ${prepared.plan.path} and did not confirm. Repair: run state report to see the note path and operation id, then check ${prepared.plan.path} on disk by hand. That note stays blocked until a qualified close exists or the same note create supersedes it.`,
             data: null,
             transaction: txOutcome.proof,
           },

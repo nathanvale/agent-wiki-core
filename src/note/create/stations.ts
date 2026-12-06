@@ -41,13 +41,10 @@ export function noteCreateStations<const Cli extends string>(
       ...stationWords,
       commandIdentity: identity,
       causeCode: "DOMAIN_NOTE_CREATE_HELD",
-      trigger: "Another write to this note or wiki is running.",
+      trigger: "Another write to this note is running.",
       repairAction:
         "Wait for the running write to finish, or run state report to inspect it.",
-      guidance: wikiStateStep(
-        cli,
-        "Another write to this note or wiki is running.",
-      ),
+      guidance: wikiStateStep(cli, "Another write to this note is running."),
       independentObservable: `${identity}:held`,
     }),
     station(causes, {
@@ -57,7 +54,7 @@ export function noteCreateStations<const Cli extends string>(
       trigger:
         "An earlier write to this note did not finish and could not be closed.",
       repairAction:
-        "Run state report to inspect the unfinished write before retrying.",
+        "Run state report to see the note path and operation id, then check the note on disk by hand. That note stays blocked until a qualified close exists.",
       guidance: wikiStateStep(
         cli,
         "An earlier write to this note did not finish.",
@@ -83,7 +80,7 @@ export function noteCreateStations<const Cli extends string>(
       causeCode: "DOMAIN_NOTE_CREATE_UNCONFIRMED",
       trigger: "The note write started and its read-back did not confirm.",
       repairAction:
-        "Run state report to inspect the unfinished write, check the target path on disk, and run note create again if the note is absent.",
+        "Run state report to see the note path and operation id, then check the target path on disk by hand. That note stays blocked until a qualified close exists or the same note create supersedes it.",
       guidance: wikiStateStep(
         cli,
         "The note write started and is not confirmed.",
