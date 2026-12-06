@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 const partyA =
   "pk1_a873f72d1f1a3d55acf3e43245f212956e431f95e01bc9a48598af6472ed68f2";
+const partyB =
+  "pk1_ef415f7950033fb6dfd17f790bd003f5803d12f88c22153d7c4d460d5bfbe853";
 const storeId = "11111111-1111-4111-8111-111111111111";
 
 const familyTable = {
@@ -211,6 +213,113 @@ if (action === "init-one") {
     join(scratch, "wiki", "people-list.json"),
     `${JSON.stringify(
       { version: 1, rows: [{ party: partyA, record: "person_grace_example" }] },
+      null,
+      2,
+    )}\n`,
+  );
+} else if (action === "init-three") {
+  const wiki = writeBaseWiki(scratch);
+  writeFileSync(
+    join(wiki, "wiki", "people", "grace-example.md"),
+    personNote("person_grace_example", "Grace Example"),
+  );
+  writeFileSync(
+    join(wiki, "people-list.json"),
+    `${JSON.stringify(
+      {
+        version: 1,
+        rows: [
+          {
+            party: partyA,
+            record: "person_ada_example",
+            through: "2025-11-15T00:00:00Z",
+          },
+          {
+            party: partyA,
+            record: "person_grace_example",
+            from: "2025-11-15T00:00:00Z",
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  const batch = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-10-01T00:00:00+01:00",
+      through: "2026-01-01T00:00:00Z",
+    },
+    records: [],
+    parties: [partyA, partyB],
+    items: [
+      {
+        id: "verify-h3-before-1",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h3-before-1",
+        occurred: "2025-10-10T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h3-exact-2",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h3-exact-2",
+        occurred: "2025-11-15T00:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h3-after-3",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h3-after-3",
+        occurred: "2025-12-05T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h3-unlinked-1",
+        kind: "interaction",
+        party: partyB,
+        locator: "chat:verify-h3-unlinked-1",
+        occurred: "2025-10-20T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h3-unlinked-2",
+        kind: "interaction",
+        party: partyB,
+        locator: "chat:verify-h3-unlinked-2",
+        occurred: "2025-12-10T09:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  writeFileSync(
+    join(scratch, "batch.json"),
+    `${JSON.stringify(batch, null, 2)}\n`,
+  );
+} else if (action === "write-overlapping-people-list") {
+  writeFileSync(
+    join(scratch, "wiki", "people-list.json"),
+    `${JSON.stringify(
+      {
+        version: 1,
+        rows: [
+          {
+            party: partyA,
+            record: "person_ada_example",
+            through: "2025-11-20T00:00:00Z",
+          },
+          {
+            party: partyA,
+            record: "person_grace_example",
+            from: "2025-11-15T00:00:00Z",
+          },
+        ],
+      },
       null,
       2,
     )}\n`,

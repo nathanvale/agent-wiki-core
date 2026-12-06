@@ -1,0 +1,209 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "spec-h-3-people-list-rows-and-refusals",
+  "steps": [
+    {
+      "name": "init-dated-rows-wiki",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "init-three",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "push-dated-and-unlinked-batch",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 5,
+          "data.revised": 0,
+          "data.unchanged": 0,
+          "data.parties.length": 2
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-before-change-date",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.items.length": 1,
+          "data.items.0.locator": "chat:verify-h3-before-1",
+          "data.coverageGaps.length": 2,
+          "data.coverageGaps.0.source": "chat",
+          "data.coverageGaps.0.firstLocalDate": "2025-11-15",
+          "data.coverageGaps.0.lastLocalDate": "2025-12-31"
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-on-and-after-change-date",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_grace_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.items.length": 2,
+          "data.items.0.locator": "chat:verify-h3-exact-2",
+          "data.items.1.locator": "chat:verify-h3-after-3",
+          "data.coverageGaps.length": 2,
+          "data.coverageGaps.0.source": "chat",
+          "data.coverageGaps.0.firstLocalDate": "2025-10-01",
+          "data.coverageGaps.0.lastLocalDate": "2025-11-14"
+        }
+      }
+    },
+    {
+      "name": "item-store-summary-counts-unlinked",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.parties.length": 1,
+          "data.parties.0.source": "chat",
+          "data.parties.0.partyKeys": 2,
+          "data.parties.0.unlinkedPartyKeys": 1,
+          "data.parties.0.unlinkedItems": 2
+        }
+      }
+    },
+    {
+      "name": "write-overlapping-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "write-overlapping-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "chapter-plan-refuses-overlap-json",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-refuses-overlap-message",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stdout": "",
+        "stderr": "people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again.\n"
+      }
+    },
+    {
+      "name": "item-store-summary-refuses-overlap-json",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "item-store-summary-refuses-overlap-message",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki"],
+      "expect": {
+        "exitCode": 3,
+        "stdout": "",
+        "stderr": "people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again.\n"
+      }
+    },
+    {
+      "name": "family-check-refuses-overlap-json",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "family-check-refuses-overlap-message",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki"],
+      "expect": {
+        "exitCode": 3,
+        "stdout": "",
+        "stderr": "people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again.\n"
+      }
+    }
+  ]
+}
