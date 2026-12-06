@@ -1,11 +1,23 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { contractFor, runInProcess } from "agent-cli-kernel";
+import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import {
+  stateReportIdentity,
+  wikiCoreCauses,
+  wikiCoreFor,
+  wikiStateFolders,
+} from "agent-wiki-core/commands";
+import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { collectFilesRecursively } from "./files.ts";
 import { newStateHome } from "./ingestion-wiki.ts";
 import { readObject, readRecordArray, readString } from "./json.ts";
 import { fixedTestDay, readFamilyCheckFindings } from "./seal-check.ts";
+import { root } from "./wiki.ts";
 
 const fixedCreateClock = (): Date => new Date(`${fixedTestDay}T12:00:00Z`);
 
@@ -239,4 +251,45 @@ export async function expectCleanWikiChecks(
   if (noteRun.kind !== "envelope") return;
   expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
   expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+}
+
+export function runNoteFileWithSeam(input: {
+  readonly stateHome: string;
+  readonly argv: readonly string[];
+  readonly fileSeam: WikiWriteSeam;
+  readonly day?: string;
+}) {
+  const environment = { XDG_STATE_HOME: input.stateHome };
+  const folders = wikiStateFolders("fixture-wiki", environment);
+  const state = stateAddon({
+    root: folders.state,
+    report: stateReportIdentity("fixture-wiki"),
+  });
+  const commands = wikiCoreFor("fixture-wiki", {
+    repoRoot: root,
+    environment,
+    state,
+    family: {
+      clock: () => new Date(`${input.day ?? fixedTestDay}T12:00:00Z`),
+    },
+    noteFileFileSeam: input.fileSeam,
+  });
+  const contract = contractFor({
+    cli: "fixture-wiki",
+    commands,
+    causes: wikiCoreCauses,
+    installedAddons: ["programs", "diagnostics", "state"],
+    state: state.descriptor,
+  });
+  return runInProcess(contract, {
+    addons: {
+      programs: programsAddon(),
+      diagnostics: diagnosticsAddon({
+        cli: "fixture-wiki",
+        environment,
+        argv: input.argv,
+      }),
+    },
+    emergencyRecord: state.emergencyRecord,
+  })(input.argv);
 }

@@ -1,17 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { contractFor, runInProcess } from "agent-cli-kernel";
-import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
-import { programsAddon } from "agent-cli-kernel/addons/programs";
-import { stateAddon } from "agent-cli-kernel/addons/state";
-import {
-  stateReportIdentity,
-  wikiCoreCauses,
-  wikiCoreFor,
-  wikiStateFolders,
-} from "agent-wiki-core/commands";
-import type { WikiWriteSeam } from "../src/shared/wiki-write.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
@@ -20,54 +9,13 @@ import {
   expectCleanWikiChecks,
   noteFileArgs,
   readUnfinishedCases,
+  runNoteFileWithSeam,
   snapshotWikiFiles,
 } from "./support/note-create.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { root } from "./support/wiki.ts";
 
 const laterTestDay = "2026-06-16";
-
-function runNoteFileWithSeam(input: {
-  readonly stateHome: string;
-  readonly argv: readonly string[];
-  readonly fileSeam: WikiWriteSeam;
-  readonly day?: string;
-}) {
-  const environment = { XDG_STATE_HOME: input.stateHome };
-  const folders = wikiStateFolders("fixture-wiki", environment);
-  const state = stateAddon({
-    root: folders.state,
-    report: stateReportIdentity("fixture-wiki"),
-  });
-  const commands = wikiCoreFor("fixture-wiki", {
-    repoRoot: root,
-    environment,
-    state,
-    family: {
-      clock: () => new Date(`${input.day ?? fixedTestDay}T12:00:00Z`),
-    },
-    noteFileFileSeam: input.fileSeam,
-  });
-  const contract = contractFor({
-    cli: "fixture-wiki",
-    commands,
-    causes: wikiCoreCauses,
-    installedAddons: ["programs", "diagnostics", "state"],
-    state: state.descriptor,
-  });
-  return runInProcess(contract, {
-    addons: {
-      programs: programsAddon(),
-      diagnostics: diagnosticsAddon({
-        cli: "fixture-wiki",
-        environment,
-        argv: input.argv,
-      }),
-    },
-    emergencyRecord: state.emergencyRecord,
-  })(input.argv);
-}
 
 describe("note file linked wiki root and unlink fault seam", () => {
   test("files an unfiled note cleanly when the wiki root is reached through a symbolic link", async () => {
