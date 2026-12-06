@@ -157,11 +157,14 @@ describe("test support process helpers", () => {
   test(
     "runBunEvalAsync rejects with a timeout message on a hung child instead of returning SIGKILL",
     async () => {
-      await expect(
-        runBunEvalAsync("await Bun.sleep(30_000);", {
-          timeoutMilliseconds: 150,
-        }),
-      ).rejects.toThrow("timed out");
+      const failure = await runBunEvalAsync("await Bun.sleep(30_000);", {
+        timeoutMilliseconds: 150,
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(String(failure)).toContain("timed out");
     },
     testTimeoutForCommands(2),
   );
