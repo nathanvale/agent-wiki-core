@@ -141,7 +141,7 @@ if (action === "init-one") {
     version: 1,
     source: "chat",
     window: {
-      from: "2025-10-01T00:00:00Z",
+      from: "2025-10-01T00:00:00+01:00",
       through: "2025-11-15T00:00:00Z",
     },
     records: [],

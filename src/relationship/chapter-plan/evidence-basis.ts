@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
-import { coveredSpans } from "../../shared/item-store/read.ts";
+import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
+import { coveredSpansForRecord } from "../../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../shared/item-store/read.ts";
 import {
   addLocalDays,
@@ -40,13 +41,16 @@ function gapsInRangeForSource(
   coverage: ItemStoreContents["coverage"],
   source: string,
   recordId: string,
+  peopleListRows: readonly PeopleListRow[],
   rangeStartMilliseconds: number,
   rangeEndMilliseconds: number,
 ): readonly CoverageGapInstantSpan[] {
-  const spans = coveredSpans(coverage, source, {
-    kind: "record",
-    record: recordId,
-  });
+  const spans = coveredSpansForRecord(
+    coverage,
+    source,
+    recordId,
+    peopleListRows,
+  );
   const gaps: CoverageGapInstantSpan[] = [];
   let cursor = rangeStartMilliseconds;
 
@@ -80,6 +84,7 @@ export function coverageGapsForPlan(input: {
   readonly sources: IngestionDeclarations["sources"];
   readonly reflectionSource: string;
   readonly recordId: string;
+  readonly peopleListRows?: readonly PeopleListRow[];
   readonly window: ParsedProvenanceWindow;
   readonly today: string;
 }): PlanCoverageGaps {
@@ -115,6 +120,7 @@ export function coverageGapsForPlan(input: {
       input.coverage,
       source,
       input.recordId,
+      input.peopleListRows ?? [],
       rangeStartMilliseconds,
       rangeEndMilliseconds,
     );

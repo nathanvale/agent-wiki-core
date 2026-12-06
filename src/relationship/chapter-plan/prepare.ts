@@ -202,6 +202,7 @@ export function buildChapterPlan(input: {
     sources: input.sources,
     reflectionSource: input.reflectionSource,
     recordId: input.recordId,
+    peopleListRows: input.peopleListRows ?? [],
     window: plan.window,
     today,
   });
