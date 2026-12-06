@@ -279,6 +279,10 @@ export function checkUnfiledPlacement(
   if (table.unfiledFolder === null) {
     return "This wiki has no unfiled folder configured in family-table.json. Repair: set unfiledFolder in family-table.json and run note file again.";
   }
+  const unfiledFolderPath = table.unfiledFolder.replace(/\/+$/, "");
+  if (sourcePath === unfiledFolderPath || sourcePath === table.unfiledFolder) {
+    return `"${sourcePath}" is the unfiled folder, not a note file. Repair: pass --record a note file inside ${table.unfiledFolder} and run note file again.`;
+  }
   const placement = placementOf({ path: sourcePath, family: null }, table);
   if (placement.kind !== "unfiled") {
     return `Note "${sourcePath}" is outside the unfiled folder "${table.unfiledFolder}". Repair: move the note into ${table.unfiledFolder} or pass --record a note inside ${table.unfiledFolder}, then run note file again.`;
