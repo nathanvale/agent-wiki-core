@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fieldsOf } from "../findings/rules.ts";
 
 export const unfiledParserOnlyRules = [
   "no phone number or email address in an unfiled entry's record ID",
@@ -36,12 +37,6 @@ type UnfiledCheckInput = {
   readonly familySchema: z.ZodType<string>;
   readonly holdsContactValue: (value: unknown) => boolean;
 };
-
-function fieldsOf(value: unknown): ReadonlyMap<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? new Map(Object.entries(value))
-    : new Map();
-}
 
 function valid(value: unknown, schema: z.ZodType<string>): string | null {
   const parsed = schema.safeParse(value);

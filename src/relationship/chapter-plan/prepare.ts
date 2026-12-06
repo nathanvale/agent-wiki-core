@@ -7,6 +7,8 @@ import type {
 } from "../../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../../shared/bounded-file.ts";
 import { selectItemStore } from "../../shared/item-store/identity.ts";
+import { resolveItemSubjects } from "../../shared/item-store/item-subject.ts";
+import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
 import { readItemStore } from "../../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../shared/item-store/read.ts";
 import { localDayOf } from "../../shared/local-day/rules.ts";
@@ -158,6 +160,7 @@ export function buildChapterPlan(input: {
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
   readonly store: Extract<StoreReadOutcome, { readonly ok: true }>;
+  readonly peopleListRows?: readonly PeopleListRow[];
 }): ChapterPlanProjection {
   const parsed = parseRelationshipSection(
     input.section,
@@ -173,8 +176,16 @@ export function buildChapterPlan(input: {
     chapterLength: input.relationship.chapterLength ?? "quarterly",
     latestApprovedWindow: latestApproved?.window ?? null,
   });
+  const resolvedItems = resolveItemSubjects(
+    input.store.items,
+    input.peopleListRows ?? [],
+  ).flatMap(({ item, resolution }) =>
+    resolution.kind === "unlinked"
+      ? []
+      : [{ ...item, record: resolution.record }],
+  );
   const selectedEvidence = selectChapterPlanEvidenceMix({
-    items: input.store.items,
+    items: resolvedItems,
     recordId: input.recordId,
     window: plan.window,
     timeZone: input.timeZone,

@@ -23,7 +23,7 @@ import { parserOnlyCases } from "./support/ingestion-cases.ts";
 import { parseJsonRecord } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
 
-const acceptsOracle = { version: 1, addition: 1 };
+const acceptsOracle = { version: 1, addition: 2 };
 const publishedSchema = parseJsonRecord(
   readFileSync(join(root, batchJsonSchemaFile), "utf8"),
   batchJsonSchemaFile,
@@ -134,9 +134,19 @@ describe("spec A check 3: each invalid batch gives exactly its expected findings
   test("records that are not a usable list skip the listed-record finding", () => {
     expect(
       positionsAndKinds(
-        findingsOf(chatBatch([chatItem("message-1")], { records: [] })),
+        findingsOf(
+          chatBatch([chatItem("message-1")], { records: "not-a-list" }),
+        ),
       ),
     ).toEqual(["records shape"]);
+  });
+
+  test("empty records with no parties gives no-subject and no shape finding", () => {
+    expect(
+      positionsAndKinds(
+        findingsOf(chatBatch([chatItem("message-1")], { records: [] })),
+      ),
+    ).toEqual(["records no-subject"]);
   });
 
   test("a contact value in a string that also fails its shape gives both findings", () => {

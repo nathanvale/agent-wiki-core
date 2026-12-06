@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { expect } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
@@ -366,6 +367,23 @@ export function runCrashFixtureProcess(
 
 export function parseProcessEnvelope(run: ProcessRun): Record<string, unknown> {
   return parseJsonRecord(run.stdout, "fixture CLI stdout");
+}
+
+export function recordOfSubject(subject: {
+  readonly kind: string;
+  readonly record?: string;
+}): string | null {
+  return subject.kind === "record" ? (subject.record ?? null) : null;
+}
+
+export async function unfinishedCountIn(stateHome: string): Promise<number> {
+  const report = await runFixtureInProcess(stateHome, ["state", "report"]);
+  expect(report.kind).toBe("envelope");
+  if (report.kind !== "envelope") return -1;
+  const data = report.envelope.result.data;
+  if (typeof data !== "object" || data === null) return -1;
+  const unfinished: unknown = Reflect.get(data, "unfinished");
+  return Array.isArray(unfinished) ? unfinished.length : -1;
 }
 
 export function storeExists(

@@ -112,7 +112,7 @@ _Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
 | Event time |  | item field `occurred`, kinds `instant`, `outside-window` |
 | Covered window |  | batch field `window` with `from` and `through`, kind `window-order` |
 | Coverage claim, Covered-to, Coverage gap | `src/shared/item-store/read.ts` | type `StoredCoverageClaim`, `coveredSpans`, `coverageGapsBetween`, reply fields `coveredTo`, `coverageGaps` |
-| Record resolution | `src/shared/record-resolution.ts` | `filedRecords`, `resolveFiledRecord`, types `FiledRecords`, `RecordResolution`, kinds `record-not-filed`, `record-shared` |
+| Record resolution | `src/shared/record-resolution.ts`, `src/shared/item-store/item-subject.ts` | `filedRecords`, `resolveFiledRecord`, `resolveItemSubjects`, `itemSubjectOf`, `itemSubjectFromColumns`, `equalItemSubjects`, types `FiledRecords`, `RecordResolution`, `ItemSubject`, `ItemSubjectResolution`, `ResolvableItem`, `ResolvedItemSubject`, kinds `record-not-filed`, `record-shared` |
 | Unfiled record ID | `src/ingestion/batch/rules.ts`, `src/ingestion/batch/unfiled/rules.ts`, `src/ingestion/prepare.ts` | batch field `unfiled`, reply field `nowFiled`, kind `undeclared-family` |
 | Record mark | `src/shared/item-store/database.ts`, `src/shared/item-store/read.ts`, `src/shared/item-store/record-marks.ts` | table `record_marks`, types `RecordMark` (`filed`, `unfiled`), `StoredRecordMark`, `RecordMarksOutcome`, `readRecordMarks`, `waitingAndOrphanedRecordMarks` |
 | Orphan check | `src/family/orphan-check.ts` | `orphanedItemFindings`, `orphanCheckFindings`; check name `item-store`, kind `orphaned-items` |

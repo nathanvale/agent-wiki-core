@@ -7,6 +7,7 @@ import type {
   SectionHeading,
   SectionReadOutcome,
 } from "../note-surface/rules.ts";
+import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
@@ -143,6 +144,10 @@ async function runChapterPlan(
   if (!storeOutcome.ok) {
     return { kind: "refused", message: storeOutcome.message };
   }
+  const peopleListOutcome = readPeopleList(wikiRoot);
+  if (!peopleListOutcome.ok) {
+    return { kind: "refused", message: peopleListOutcome.message };
+  }
   const access = options.sectionAccessFor(wikiRoot);
   const recordOutcome = await resolveRecordForPlan(
     access,
@@ -178,6 +183,7 @@ async function runChapterPlan(
     relationship: options.relationship,
     sources: options.sources,
     store: storeOutcome,
+    peopleListRows: peopleListOutcome.rows,
   });
   const draft =
     draftText === undefined

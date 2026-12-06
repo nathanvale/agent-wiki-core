@@ -131,7 +131,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
         { position: "records.0", kind: "record-shared" },
         { position: "records.1", kind: "record-not-filed" },
       ],
-      accepts: { version: 1, addition: 1 },
+      accepts: { version: 1, addition: 2 },
     });
   });
 

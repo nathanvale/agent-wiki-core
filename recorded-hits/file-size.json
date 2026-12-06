@@ -1,8 +1,8 @@
 {
   "public-surface.json": {
     "lifetime": "temporary",
-    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, ticket #219's --repair mode and exclusive constraint, ticket #167's item-store summary command in fixtureDiscovery, ticket #247's recordIdFromTitle and checkRecordId exports on ./note-name, ticket #246's --family, --variant, --title options on family render and FamilyOptions on ./commands, ticket #248's note create command, state report on the core CLI, DOMAIN_NOTE_CREATE_* causes and WikiStateHandle on ./commands, and ticket #249's note file command and DOMAIN_NOTE_FILE_* causes",
-    "tokens": 30696,
-    "approved": "ticket #249, which adds the note file write command, mounts note file beside note create on the core CLI and consumers, and adds DOMAIN_NOTE_FILE_* causes, recorded in public-surface.json"
+    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, ticket #219's --repair mode and exclusive constraint, ticket #167's item-store summary command in fixtureDiscovery, ticket #247's recordIdFromTitle and checkRecordId exports on ./note-name, ticket #246's --family, --variant, --title options on family render and FamilyOptions on ./commands, ticket #248's note create command, state report on the core CLI, DOMAIN_NOTE_CREATE_* causes and WikiStateHandle on ./commands, ticket #249's note file command and DOMAIN_NOTE_FILE_* causes, and ticket #271's partyKey export and types on ./ingestion",
+    "tokens": 30730,
+    "approved": "ticket #271, which exports partyKey, PartyKey, PartyKeyOptions and PartyKeyOutcome on ./ingestion, recorded in public-surface.json"
   }
 }

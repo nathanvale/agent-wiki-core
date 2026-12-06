@@ -101,4 +101,22 @@ export const parserOnlyCases: readonly {
     ]),
     expected: ["items.0.locator contact-value"],
   },
+  {
+    title: "empty records with no parties gives no-subject",
+    batch: chatBatch([], { records: [] }),
+    expected: ["records no-subject"],
+  },
+  {
+    title: "an item with neither record nor party gives item-subject",
+    batch: chatBatch([
+      {
+        id: "message-no-subject",
+        kind: "interaction",
+        locator: "chat:message-no-subject",
+        occurred: "2026-11-02T09:00:00+11:00",
+        channel: "direct",
+      },
+    ]),
+    expected: ["items.0 item-subject"],
+  },
 ];

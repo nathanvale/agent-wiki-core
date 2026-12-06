@@ -1,9 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { blockEntriesIn, pendingPublicationsIn } from "./blocks.ts";
 import type { StoredBlockEntry, StoredPendingPublication } from "./blocks.ts";
-import { readingStore, storeFormatVersionOf } from "./database.ts";
+import {
+  readingStore,
+  refuseStoreLayout,
+  storeFormatVersionOf,
+} from "./database.ts";
 import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
+import { equalItemSubjects, itemSubjectFromColumns } from "./item-subject.ts";
+import type { ItemSubject } from "./item-subject.ts";
 
 type StoredItemRevision = {
   readonly arrival: number;
@@ -11,7 +17,7 @@ type StoredItemRevision = {
   readonly id: string;
   readonly fingerprint: string;
   readonly kind: string;
-  readonly record: string;
+  readonly subject: ItemSubject;
   readonly locator: string;
   readonly occurred: string;
   readonly occurredMilliseconds: number;
@@ -22,10 +28,10 @@ type StoredItemRevision = {
   readonly operationId: string;
 };
 
-type StoredCoverageClaim = {
+export type StoredCoverageClaim = {
   readonly operationId: string;
   readonly source: string;
-  readonly record: string;
+  readonly subject: ItemSubject;
   readonly from: string;
   readonly through: string;
   readonly fromMilliseconds: number;
@@ -81,7 +87,8 @@ type RevisionRow = {
   readonly id: string;
   readonly fingerprint: string;
   readonly kind: string;
-  readonly record: string;
+  readonly record: string | null;
+  readonly party: string | null;
   readonly locator: string;
   readonly occurred: string;
   readonly occurred_ms: number;
@@ -96,16 +103,38 @@ type RevisionRow = {
 type CoverageRow = {
   readonly operation_id: string;
   readonly source: string;
-  readonly record: string;
+  readonly record: string | null;
+  readonly party: string | null;
   readonly from_instant: string;
   readonly through_instant: string;
   readonly from_ms: number;
   readonly through_ms: number;
 };
 
-function revisionsIn(database: Database): StoredItemRevision[] {
+function requireSubject(
+  record: string | null,
+  party: string | null,
+  table: "revisions" | "coverage",
+): ItemSubject {
+  const subject = itemSubjectFromColumns(record, party);
+  if (subject === null) {
+    refuseStoreLayout(
+      `the store table "${table}" holds an invalid item subject`,
+    );
+  }
+  return subject;
+}
+
+function revisionsIn(
+  database: Database,
+  formatVersion: number,
+): StoredItemRevision[] {
+  const subjectColumns =
+    formatVersion < 5 ? "record, NULL AS party" : "record, party";
   return database
-    .query<RevisionRow, []>("SELECT * FROM revisions ORDER BY arrival")
+    .query<RevisionRow, []>(
+      `SELECT arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id FROM revisions ORDER BY arrival`,
+    )
     .all()
     .map((row) => ({
       arrival: row.arrival,
@@ -113,7 +142,7 @@ function revisionsIn(database: Database): StoredItemRevision[] {
       id: row.id,
       fingerprint: row.fingerprint,
       kind: row.kind,
-      record: row.record,
+      subject: requireSubject(row.record, row.party, "revisions"),
       locator: row.locator,
       occurred: row.occurred,
       occurredMilliseconds: row.occurred_ms,
@@ -128,14 +157,21 @@ function revisionsIn(database: Database): StoredItemRevision[] {
     }));
 }
 
-export function coverageClaimsIn(database: Database): StoredCoverageClaim[] {
+export function coverageClaimsIn(
+  database: Database,
+  formatVersion: number = storeFormatVersionOf(database),
+): StoredCoverageClaim[] {
+  const subjectColumns =
+    formatVersion < 5 ? "record, NULL AS party" : "record, party";
   return database
-    .query<CoverageRow, []>("SELECT * FROM coverage ORDER BY claim")
+    .query<CoverageRow, []>(
+      `SELECT operation_id, source, ${subjectColumns}, from_instant, through_instant, from_ms, through_ms FROM coverage ORDER BY claim`,
+    )
     .all()
     .map((row) => ({
       operationId: row.operation_id,
       source: row.source,
-      record: row.record,
+      subject: requireSubject(row.record, row.party, "coverage"),
       from: row.from_instant,
       through: row.through_instant,
       fromMilliseconds: row.from_ms,
@@ -171,7 +207,7 @@ function covers(
 ): boolean {
   return (
     claim.source === first.source &&
-    claim.record === first.record &&
+    equalItemSubjects(claim.subject, first.subject) &&
     claim.fromMilliseconds <= first.occurredMilliseconds &&
     first.occurredMilliseconds < claim.throughMilliseconds
   );
@@ -226,7 +262,7 @@ function currentItemCountsByRecord(database: Database): Map<string, number> {
   return new Map(
     database
       .query<{ record: string; item_count: number }, []>(
-        "SELECT record, COUNT(*) AS item_count FROM revisions WHERE arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) GROUP BY record",
+        "SELECT record, COUNT(*) AS item_count FROM revisions WHERE record IS NOT NULL AND arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) GROUP BY record",
       )
       .all()
       .map((row) => [row.record, row.item_count]),
@@ -286,8 +322,8 @@ export function readItemStore(
 ): StoreOutcome<ItemStoreContents> {
   return readingStore(selection, (database) => {
     const formatVersion = storeFormatVersionOf(database);
-    const revisions = revisionsIn(database);
-    const coverage = coverageClaimsIn(database);
+    const revisions = revisionsIn(database, formatVersion);
+    const coverage = coverageClaimsIn(database, formatVersion);
     const recordMarks = recordMarksIn(database);
     const sequences = sequencesIn(database);
     const blockEntries = blockEntriesIn(database);
@@ -312,10 +348,13 @@ export function readItemStore(
 export function coveredSpans(
   coverage: readonly StoredCoverageClaim[],
   source: string,
-  record: string,
+  subject: ItemSubject,
 ): CoverageSpan[] {
   const claims = coverage
-    .filter((claim) => claim.source === source && claim.record === record)
+    .filter(
+      (claim) =>
+        claim.source === source && equalItemSubjects(claim.subject, subject),
+    )
     .toSorted((left, right) => left.fromMilliseconds - right.fromMilliseconds);
   const spans: CoverageSpan[] = [];
   for (const claim of claims) {

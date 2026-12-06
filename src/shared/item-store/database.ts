@@ -5,7 +5,7 @@ import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
 import { applyStoreFormatVersion } from "./store-format.ts";
 
-const currentStoreFormatVersion = 4;
+const currentStoreFormatVersion = 5;
 const fingerprintAlgorithmVersion = 1;
 const busyTimeoutMilliseconds = 2000;
 
@@ -19,6 +19,7 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   { version: 2, apply: (store) => applyStoreFormatVersion(store, 2) },
   { version: 3, apply: (store) => applyStoreFormatVersion(store, 3) },
   { version: 4, apply: (store) => applyStoreFormatVersion(store, 4) },
+  { version: 5, apply: (store) => applyStoreFormatVersion(store, 5) },
 ];
 
 export type StoreRefusalReason =
@@ -52,6 +53,10 @@ class ItemStoreProblem extends Error {
     this.reason = reason;
     this.repair = repair;
   }
+}
+
+export function refuseStoreLayout(message: string): never {
+  throw new ItemStoreProblem(message, "corrupt");
 }
 
 export type StoreOutcome<T> =

@@ -106,6 +106,16 @@
     "tests/template/names-check/recorded-unused-terms.json",
     "tsconfig.base.json",
     "tsconfig.json",
-    "turbo.json"
+    "turbo.json",
+    "verify/features/README.md",
+    "verify/features/approval-without-state.md",
+    "verify/features/changing-command.md",
+    "verify/features/check-command.md",
+    "verify/features/forensics.md",
+    "verify/features/help-and-usage.md",
+    "verify/features/party-key.md",
+    "verify/features/read-only-command.md",
+    "verify/scenarios/spec-h-1-party-key-reaches-chapter-plan.json",
+    "verify/scenarios/spec-h-2-fixing-a-match.json"
   ]
 }

@@ -1,0 +1,199 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const partyA =
+  "pk1_a873f72d1f1a3d55acf3e43245f212956e431f95e01bc9a48598af6472ed68f2";
+const storeId = "11111111-1111-4111-8111-111111111111";
+
+const familyTable = {
+  baseTag: "example-wiki",
+  discoveryTags: ["general"],
+  tagLimit: 2,
+  summaryMaxLength: 200,
+  unfiledFolder: "wiki/inbox/",
+  familyFreeFolders: ["wiki/notes/"],
+  families: [
+    {
+      family: "person",
+      folder: "wiki/people/",
+      familyFields: [],
+      headings: [{ name: "Overview", optional: false }],
+    },
+  ],
+};
+
+function personNote(recordId: string, title: string): string {
+  return [
+    "---",
+    "family: person",
+    `title: "${title}"`,
+    'summary: "Fictional person record."',
+    'created: "2026-06-15"',
+    "tags: [example-wiki]",
+    `record_id: "${recordId}"`,
+    "---",
+    "",
+    `# ${title}`,
+    "",
+    "## Overview",
+    "",
+    "Fictional overview.",
+    "",
+  ].join("\n");
+}
+
+function writeBaseWiki(scratch: string): string {
+  const wiki = join(scratch, "wiki");
+  mkdirSync(join(wiki, "wiki", "people"), { recursive: true });
+  mkdirSync(join(wiki, "wiki", "inbox"), { recursive: true });
+  mkdirSync(join(wiki, "wiki", "notes"), { recursive: true });
+  writeFileSync(
+    join(wiki, "family-table.json"),
+    `${JSON.stringify(familyTable, null, 2)}\n`,
+  );
+  writeFileSync(
+    join(wiki, "item-store-id.json"),
+    `${JSON.stringify({ version: 1, storeId }, null, 2)}\n`,
+  );
+  writeFileSync(
+    join(wiki, "wiki", "people", "ada-example.md"),
+    personNote("person_ada_example", "Ada Example"),
+  );
+  return wiki;
+}
+
+const [action, scratch] = process.argv.slice(2);
+if (action === undefined || scratch === undefined) {
+  throw new Error("Usage: verify-party-key-fixture.ts <action> <scratch>");
+}
+
+if (action === "init-one") {
+  const wiki = writeBaseWiki(scratch);
+  writeFileSync(
+    join(wiki, "people-list.json"),
+    `${JSON.stringify(
+      { version: 1, rows: [{ party: partyA, record: "person_ada_example" }] },
+      null,
+      2,
+    )}\n`,
+  );
+  const batch = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-12-01T00:00:00Z",
+      through: "2025-12-08T00:00:00Z",
+    },
+    records: [],
+    parties: [partyA],
+    items: [
+      {
+        id: "verify-h1-msg-1",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h1-msg-1",
+        occurred: "2025-12-02T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h1-msg-2",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h1-msg-2",
+        occurred: "2025-12-04T15:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  writeFileSync(
+    join(scratch, "batch.json"),
+    `${JSON.stringify(batch, null, 2)}\n`,
+  );
+} else if (action === "remove-people-list") {
+  rmSync(join(scratch, "wiki", "people-list.json"), { force: true });
+} else if (action === "write-invalid-people-list") {
+  writeFileSync(
+    join(scratch, "wiki", "people-list.json"),
+    `${JSON.stringify(
+      {
+        version: 1,
+        rows: [{ party: "not-a-party-key", record: "person_ada_example" }],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+} else if (action === "init-two") {
+  const wiki = writeBaseWiki(scratch);
+  writeFileSync(
+    join(wiki, "wiki", "people", "grace-example.md"),
+    personNote("person_grace_example", "Grace Example"),
+  );
+  writeFileSync(
+    join(wiki, "people-list.json"),
+    `${JSON.stringify(
+      { version: 1, rows: [{ party: partyA, record: "person_ada_example" }] },
+      null,
+      2,
+    )}\n`,
+  );
+  const batchOne = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-10-01T00:00:00Z",
+      through: "2025-11-15T00:00:00Z",
+    },
+    records: [],
+    parties: [partyA],
+    items: [
+      {
+        id: "verify-h2-msg-1",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h2-msg-1",
+        occurred: "2025-10-10T09:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  const batchTwo = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-11-15T00:00:00Z",
+      through: "2026-01-01T00:00:00Z",
+    },
+    records: [],
+    parties: [partyA],
+    items: [
+      {
+        id: "verify-h2-msg-2",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h2-msg-2",
+        occurred: "2025-12-05T09:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  writeFileSync(
+    join(scratch, "batch-1.json"),
+    `${JSON.stringify(batchOne, null, 2)}\n`,
+  );
+  writeFileSync(
+    join(scratch, "batch-2.json"),
+    `${JSON.stringify(batchTwo, null, 2)}\n`,
+  );
+} else if (action === "repoint-people-list") {
+  writeFileSync(
+    join(scratch, "wiki", "people-list.json"),
+    `${JSON.stringify(
+      { version: 1, rows: [{ party: partyA, record: "person_grace_example" }] },
+      null,
+      2,
+    )}\n`,
+  );
+} else {
+  throw new Error(`Unknown action: ${action}`);
+}

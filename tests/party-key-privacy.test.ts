@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { partyKey } from "agent-wiki-core/ingestion";
 import {
   ingestionWiki,
   newStateHome,
@@ -47,8 +48,15 @@ function findByteNeedle(buffer: Buffer, needles: readonly Buffer[]): number {
 
 describe("spec H check 9: no handle or secret in store, state home, journal or output; no party key in diagnostics", () => {
   test("pushes built from fictional handles leak no handle or secret bytes and put no party key in diagnostics, with positive controls", () => {
-    const key =
-      "pk1_a873f72d1f1a3d55acf3e43245f212956e431f95e01bc9a48598af6472ed68f2";
+    const derived = partyKey({
+      kind: "phone",
+      handle: handleSpellings[0] ?? "",
+      defaultCallingCode: "+61",
+      secret: fixedSecret,
+    });
+    expect(derived.ok).toBe(true);
+    if (!derived.ok) return;
+    const key = derived.key;
 
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
@@ -143,16 +151,19 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
     const walkedFiles = walkFiles(stateHome);
     expect(walkedFiles).toContain(storePath);
     const journalFiles = walkedFiles.filter(
-      (filePath) => filePath.endsWith(".jsonl") || filePath.includes("journal"),
+      (filePath) =>
+        filePath.includes("/state/operations/") &&
+        (filePath.endsWith("/events") || filePath.endsWith("/intent")),
     );
     expect(journalFiles.length).toBeGreaterThan(0);
 
     for (const filePath of walkedFiles) {
       const bytes = readFileSync(filePath);
       expect(findByteNeedle(bytes, byteNeedles), filePath).toBe(-1);
-      if (filePath.includes("diagnostics") || filePath.endsWith(".jsonl")) {
-        expect(bytes.indexOf(Buffer.from(key, "utf8")), filePath).toBe(-1);
-      }
+    }
+    for (const journalFile of journalFiles) {
+      const bytes = readFileSync(journalFile);
+      expect(bytes.indexOf(Buffer.from(key, "utf8")), journalFile).toBe(-1);
     }
 
     const controlHome = newStateHome();
@@ -183,7 +194,24 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       { extraEnv: pushEnv },
     );
     expect(controlPush.exitCode, controlPush.stderr).toBe(0);
-    const controlStoreBytes = readFileSync(storePathIn(controlHome));
+    const controlStorePath = storePathIn(controlHome);
+    const controlStoreBytes = readFileSync(controlStorePath);
     expect(findByteNeedle(controlStoreBytes, byteNeedles)).not.toBe(-1);
+    const controlWalked = walkFiles(controlHome);
+    expect(controlWalked).toContain(controlStorePath);
+    expect(
+      controlWalked.some(
+        (filePath) =>
+          findByteNeedle(readFileSync(filePath), byteNeedles) !== -1,
+      ),
+    ).toBe(true);
+    const syntheticJournalWithLeak = Buffer.from(
+      `{"event":"planted","key":"${key}","handle":"${handleSpellings[0] ?? ""}"}`,
+      "utf8",
+    );
+    expect(findByteNeedle(syntheticJournalWithLeak, byteNeedles)).not.toBe(-1);
+    expect(syntheticJournalWithLeak.indexOf(Buffer.from(key, "utf8"))).not.toBe(
+      -1,
+    );
   });
 });

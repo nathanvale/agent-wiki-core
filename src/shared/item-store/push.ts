@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { batchContract } from "../../ingestion/batch/rules.ts";
 import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
-import { readingStore, writingStore } from "./database.ts";
+import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
+import type { PartyKey } from "../../ingestion/party-key/rules.ts";
+import { readingStore, refuseStoreLayout, writingStore } from "./database.ts";
 import type {
   OpenItemStore,
   StoreOutcome,
@@ -14,7 +16,9 @@ import {
   itemFingerprint,
 } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
+import { itemSubjectOf } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
+import type { StoredCoverageClaim } from "./read.ts";
 
 type PushReceipt = {
   readonly operationId: string;
@@ -36,6 +40,15 @@ type RecordCoverageReply = {
   }[];
 };
 
+type PartyCoverageReply = {
+  readonly party: PartyKey;
+  readonly coveredTo: string | null;
+  readonly coverageGaps: readonly {
+    readonly from: string;
+    readonly through: string;
+  }[];
+};
+
 export type PushReplyData = {
   readonly added: number;
   readonly revised: number;
@@ -44,6 +57,7 @@ export type PushReplyData = {
   readonly readThrough: number;
   readonly accepts: typeof batchContract;
   readonly records: readonly RecordCoverageReply[];
+  readonly parties: readonly PartyCoverageReply[];
   readonly nowFiled?: readonly string[];
 };
 
@@ -98,6 +112,10 @@ type Push = {
 };
 
 function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
+  const subject = itemSubjectOf(item);
+  if (subject === null) {
+    refuseStoreLayout("cannot store an item without exactly one item subject");
+  }
   const fingerprint = itemFingerprint(item);
   const current = currentFingerprint(push.database, push.batch.source, item.id);
   if (current === fingerprint) {
@@ -108,14 +126,15 @@ function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
   else counts.revised += 1;
   push.database
     .query(
-      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES ((SELECT COALESCE(MAX(arrival), 0) + 1 FROM revisions), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES ((SELECT COALESCE(MAX(arrival), 0) + 1 FROM revisions), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       push.batch.source,
       item.id,
       fingerprint,
       item.kind,
-      item.record,
+      subject.kind === "record" ? subject.record : null,
+      subject.kind === "party" ? subject.party : null,
       item.locator,
       item.occurred,
       instantMilliseconds(item.occurred),
@@ -130,19 +149,39 @@ function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
 
 function storeCoverage(push: Push): number {
   const insert = push.database.query(
-    "INSERT OR IGNORE INTO coverage (operation_id, source, record, from_instant, through_instant, from_ms, through_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT OR IGNORE INTO coverage (operation_id, source, record, party, from_instant, through_instant, from_ms, through_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const { from, through } = push.batch.window;
+  const fromMs = instantMilliseconds(from);
+  const throughMs = instantMilliseconds(through);
   let added = 0;
   for (const record of push.batch.records) {
     const result = insert.run(
       push.operationId,
       push.batch.source,
       record,
+      null,
       from,
       through,
-      instantMilliseconds(from),
-      instantMilliseconds(through),
+      fromMs,
+      throughMs,
+    );
+    added += result.changes;
+  }
+  for (const rawParty of push.batch.parties ?? []) {
+    const party = parsePartyKey(rawParty);
+    if (party === null) {
+      refuseStoreLayout("cannot store coverage for an invalid party key");
+    }
+    const result = insert.run(
+      push.operationId,
+      push.batch.source,
+      null,
+      party,
+      from,
+      through,
+      fromMs,
+      throughMs,
     );
     added += result.changes;
   }
@@ -185,6 +224,28 @@ function storeReceipt(push: Push, counts: Counts): number {
   return readThrough;
 }
 
+function subjectCoverageReply(
+  coverage: readonly StoredCoverageClaim[],
+  source: string,
+  subject:
+    | { readonly kind: "record"; readonly record: string }
+    | { readonly kind: "party"; readonly party: PartyKey },
+  referenceInstant: string,
+) {
+  const spans = coveredSpans(coverage, source, subject);
+  const latest = spans.at(-1);
+  return {
+    coveredTo:
+      latest === undefined
+        ? null
+        : formatInstantInOffset(latest.throughMilliseconds, referenceInstant),
+    coverageGaps: coverageGapsBetween(spans).map((gap) => ({
+      from: formatInstantInOffset(gap.fromMilliseconds, referenceInstant),
+      through: formatInstantInOffset(gap.throughMilliseconds, referenceInstant),
+    })),
+  };
+}
+
 function buildReplyInTransaction(
   database: Database,
   batch: BatchV1,
@@ -194,6 +255,20 @@ function buildReplyInTransaction(
 ): PushReplyData {
   const coverage = coverageClaimsIn(database);
   const referenceInstant = batch.window.from;
+  const parties: PartyCoverageReply[] = [];
+  for (const rawParty of batch.parties ?? []) {
+    const party = parsePartyKey(rawParty);
+    if (party === null) continue;
+    parties.push({
+      party,
+      ...subjectCoverageReply(
+        coverage,
+        batch.source,
+        { kind: "party", party },
+        referenceInstant,
+      ),
+    });
+  }
   return {
     added: counts.added,
     revised: counts.revised,
@@ -207,27 +282,16 @@ function buildReplyInTransaction(
     },
     readThrough,
     accepts: batchContract,
-    records: batch.records.map((record) => {
-      const spans = coveredSpans(coverage, batch.source, record);
-      const latest = spans.at(-1);
-      return {
-        record,
-        coveredTo:
-          latest === undefined
-            ? null
-            : formatInstantInOffset(
-                latest.throughMilliseconds,
-                referenceInstant,
-              ),
-        coverageGaps: coverageGapsBetween(spans).map((gap) => ({
-          from: formatInstantInOffset(gap.fromMilliseconds, referenceInstant),
-          through: formatInstantInOffset(
-            gap.throughMilliseconds,
-            referenceInstant,
-          ),
-        })),
-      };
-    }),
+    records: batch.records.map((record) => ({
+      record,
+      ...subjectCoverageReply(
+        coverage,
+        batch.source,
+        { kind: "record", record },
+        referenceInstant,
+      ),
+    })),
+    parties,
     ...(nowFiled.length === 0 ? {} : { nowFiled }),
   };
 }

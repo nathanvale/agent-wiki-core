@@ -43,7 +43,10 @@ function gapsInRangeForSource(
   rangeStartMilliseconds: number,
   rangeEndMilliseconds: number,
 ): readonly CoverageGapInstantSpan[] {
-  const spans = coveredSpans(coverage, source, recordId);
+  const spans = coveredSpans(coverage, source, {
+    kind: "record",
+    record: recordId,
+  });
   const gaps: CoverageGapInstantSpan[] = [];
   let cursor = rangeStartMilliseconds;
 
