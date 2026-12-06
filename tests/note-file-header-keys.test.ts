@@ -8,6 +8,7 @@ import {
   createWikiTable,
   expectCleanWikiChecks,
   noteFileArgs,
+  snapshotWikiFiles,
 } from "./support/note-create.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 
@@ -135,5 +136,38 @@ describe("note file preserved header keys", () => {
     }
 
     await expectCleanWikiChecks(cli, wiki);
+  });
+});
+
+describe("note file source path and header field refusals", () => {
+  test("refuses non-Markdown files inside the unfiled folder before planning and leaves every file unchanged", async () => {
+    const cases = [
+      "wiki/inbox/draft.txt",
+      "wiki/inbox/photo.png",
+      "wiki/inbox/draft.MD",
+      "wiki/inbox/plain-name",
+    ] as const;
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/draft.txt": "# Draft Text\n\nBody.\n",
+        "wiki/inbox/photo.png": "\u0089PNG\r\n\u001a\nraw-bytes",
+        "wiki/inbox/draft.MD": "# Uppercase Extension\n\nBody.\n",
+        "wiki/inbox/plain-name": "# No Extension\n\nBody.\n",
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+    for (const record of cases) {
+      const run = await cli.inProcess(noteFileArgs(wiki, record, "project"));
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toBe(
+        `Unfiled note "${record}" is not a Markdown (.md) file. Repair: pass --record a .md note inside wiki/inbox/ and run note file again.`,
+      );
+    }
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
 });
