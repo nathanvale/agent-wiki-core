@@ -367,4 +367,138 @@ describe("pattern list rules class checks", () => {
     },
     gitTestTimeout,
   );
+
+  test(
+    "permanent owner lists cannot grow past the merge base",
+    () => {
+      const fixture = gitFixture("pattern-lists-");
+      try {
+        mkdirSync(join(fixture, "tests"), { recursive: true });
+        const baseListsSource = [
+          'const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];',
+          "const clockPatternList: readonly string[] = [];",
+          "const storeSetupPatternList: readonly string[] = [];",
+          "const processPatternList: readonly string[] = [];",
+          'const stationWordsOwnerEntries: readonly string[] = ["src/shared/wiki-command.ts"];',
+          "const stationWordsPatternList: readonly string[] = [];",
+          "",
+        ].join("\n");
+        writeFileSync(join(fixture, patternListsFile), baseListsSource);
+        git(fixture, "add", "--", patternListsFile);
+        git(fixture, "commit", "--quiet", "-m", "seed permanent lists");
+        const baseCommit = git(fixture, "rev-parse", "HEAD");
+        const checkedListNames = [
+          ...new Set([
+            ...listNames,
+            "realClockOwnerEntries",
+            "stationWordsOwnerEntries",
+          ]),
+        ];
+        const baseOutcome = readBasePatternLists(
+          fixture,
+          baseCommit,
+          checkedListNames,
+        );
+        expect(baseOutcome.ok).toBe(true);
+        if (!baseOutcome.ok || baseOutcome.lists === null) return;
+
+        const cases: readonly {
+          readonly ruleId: string;
+          readonly listName: string;
+          readonly addedEntry: string;
+          readonly grownSource: string;
+          readonly addedLine: number;
+        }[] = [
+          {
+            ruleId: "clock",
+            listName: "realClockOwnerEntries",
+            addedEntry: "src/sample-clock.ts",
+            grownSource: [
+              "const realClockOwnerEntries: readonly string[] = [",
+              '  "src/sample-clock.ts",',
+              '  "src/shared/clock/rules.ts",',
+              "];",
+              "const clockPatternList: readonly string[] = [];",
+              "const storeSetupPatternList: readonly string[] = [];",
+              "const processPatternList: readonly string[] = [];",
+              'const stationWordsOwnerEntries: readonly string[] = ["src/shared/wiki-command.ts"];',
+              "const stationWordsPatternList: readonly string[] = [];",
+              "",
+            ].join("\n"),
+            addedLine: 2,
+          },
+          {
+            ruleId: "station-words",
+            listName: "stationWordsOwnerEntries",
+            addedEntry: "src/sample-stations.ts",
+            grownSource: [
+              'const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];',
+              "const clockPatternList: readonly string[] = [];",
+              "const storeSetupPatternList: readonly string[] = [];",
+              "const processPatternList: readonly string[] = [];",
+              "const stationWordsOwnerEntries: readonly string[] = [",
+              '  "src/sample-stations.ts",',
+              '  "src/shared/wiki-command.ts",',
+              "];",
+              "const stationWordsPatternList: readonly string[] = [];",
+              "",
+            ].join("\n"),
+            addedLine: 6,
+          },
+        ];
+
+        for (const item of cases) {
+          const rule = patternRules.find((entry) => entry.id === item.ruleId);
+          expect(rule).toBeDefined();
+          if (rule === undefined) continue;
+          writeFileSync(join(fixture, patternListsFile), item.grownSource);
+          const lines = currentEntryLines(fixture, checkedListNames);
+          const grownRules = patternRules.map((entry) =>
+            entry.id === item.ruleId
+              ? {
+                  ...entry,
+                  allowedEntries: [],
+                  permanentEntries: [
+                    ...entry.permanentEntries,
+                    item.addedEntry,
+                  ],
+                }
+              : { ...entry, allowedEntries: [] },
+          );
+          const problems = listGrowthProblems(
+            grownRules,
+            baseOutcome.lists,
+            lines,
+            baseOutcome.mergeBase,
+          );
+          expect(problems).toHaveLength(1);
+          expect(problems[0]).toContain(
+            `${patternListsFile}:${String(item.addedLine)} adds "${item.addedEntry}" to ${item.listName}`,
+          );
+          expect(problems[0]).toContain(baseCommit);
+          expect(problems[0]).toContain(
+            `remove "${item.addedEntry}" from ${item.listName} in ${patternListsFile}`,
+          );
+          expect(problems[0]).toContain(rule.repair);
+
+          const shrunkRules = patternRules.map((entry) =>
+            entry.id === item.ruleId
+              ? { ...entry, allowedEntries: [], permanentEntries: [] }
+              : { ...entry, allowedEntries: [] },
+          );
+          expect(
+            listGrowthProblems(
+              shrunkRules,
+              baseOutcome.lists,
+              lines,
+              baseOutcome.mergeBase,
+            ),
+          ).toEqual([]);
+        }
+      } finally {
+        rmSync(fixture, { recursive: true, force: true });
+      }
+    },
+    testTimeoutForCommands(8, gitTimeoutMilliseconds),
+  );
 });
