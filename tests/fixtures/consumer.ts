@@ -386,13 +386,15 @@ function runnersFor(
   };
 }
 
-function plainFixture(settings: FixtureSettings) {
-  const environment = settings.environment;
-  const coreOptions = {
-    repoRoot,
-    environment,
-    noteRules,
-    crossRecordRules,
+export function calendarCoreOptions(settings: {
+  readonly calendar?: {
+    readonly timeZone?: string;
+    readonly clock?: () => Date;
+  };
+  readonly familyClock?: () => Date;
+  readonly relationship?: RelationshipSettings;
+}) {
+  return {
     ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
     ...(settings.familyClock === undefined
       ? {}
@@ -400,9 +402,26 @@ function plainFixture(settings: FixtureSettings) {
     ...(settings.relationship === undefined
       ? {}
       : { relationship: settings.relationship }),
+  };
+}
+
+function baseCoreOptions(settings: FixtureSettings) {
+  return {
+    repoRoot,
+    environment: settings.environment,
+    noteRules,
+    crossRecordRules,
     ...(settings.noteSurface === undefined
       ? {}
       : { noteSurface: settings.noteSurface }),
+    ...calendarCoreOptions(settings),
+  };
+}
+
+function plainFixture(settings: FixtureSettings) {
+  const environment = settings.environment;
+  const coreOptions = {
+    ...baseCoreOptions(settings),
     ...(settings.commandOwnedSections === undefined
       ? {}
       : { commandOwnedSections: settings.commandOwnedSections }),
@@ -443,14 +462,7 @@ function ingestionFixture(settings: FixtureSettings) {
     defaultFixtureSection,
   ];
   const coreOptions = {
-    repoRoot,
-    environment,
-    noteRules,
-    crossRecordRules,
-    ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
-    ...(settings.familyClock === undefined
-      ? {}
-      : { family: { clock: settings.familyClock } }),
+    ...baseCoreOptions(settings),
     ingestion: {
       ...exampleDeclarationsOracle,
       ...(settings.ingestionSources === undefined
@@ -464,12 +476,6 @@ function ingestionFixture(settings: FixtureSettings) {
         : { clock: settings.ingestionClock }),
       state: stateHandle,
     },
-    ...(settings.relationship === undefined
-      ? {}
-      : { relationship: settings.relationship }),
-    ...(settings.noteSurface === undefined
-      ? {}
-      : { noteSurface: settings.noteSurface }),
     commandOwnedSections,
   };
   const coreCommands = wikiCoreFor(cliName, coreOptions);

@@ -15,6 +15,7 @@ import {
 } from "agent-wiki-core/commands";
 import type { RelationshipSettings } from "agent-wiki-core/commands";
 import { publishSection, readSection } from "agent-wiki-core/notes";
+import { calendarCoreOptions } from "../fixtures/consumer.ts";
 import { chatBatch, chatItem, exampleDeclarationsOracle } from "./ingestion.ts";
 import {
   ingestionWiki,
@@ -65,13 +66,7 @@ export function calendarCli(settings: CalendarCliSettings) {
   const sharedOptions = {
     repoRoot: root,
     environment,
-    ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
-    ...(settings.familyClock === undefined
-      ? {}
-      : { family: { clock: settings.familyClock } }),
-    ...(settings.relationship === undefined
-      ? {}
-      : { relationship: settings.relationship }),
+    ...calendarCoreOptions(settings),
     ...(settings.commandOwnedSections === undefined
       ? {}
       : { commandOwnedSections: settings.commandOwnedSections }),
