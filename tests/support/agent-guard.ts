@@ -88,6 +88,29 @@ export function runClaudeHook(
   );
 }
 
+export function mountPointOf(folder: string): string {
+  const run = Bun.spawnSync(["df", "-P", folder], {
+    cwd: root,
+    env: { ...process.env },
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: commandTimeoutMilliseconds,
+    killSignal: "SIGKILL",
+  });
+  if (run.exitedDueToTimeout) {
+    throw new Error(
+      `df -P ${folder} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
+    );
+  }
+  if (run.exitCode !== 0) {
+    throw new Error(
+      `df -P ${folder} failed (exit=${String(run.exitCode)}): ${run.stderr.toString()}`,
+    );
+  }
+  const lastLine = run.stdout.toString().trim().split("\n").at(-1) ?? "";
+  return lastLine.split(/\s+/).slice(5).join(" ");
+}
+
 export const expectedAgentGuardRefusalMessageOracle =
   "Refused by agent guard: this file is a wiki note or the weekly log and is written only through the wiki's command-line tool. Run the tool with --help and use the route for this change. If no route fits, stop and report the missing route. Do not write the file another way.";
 
