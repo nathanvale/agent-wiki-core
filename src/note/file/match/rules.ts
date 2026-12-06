@@ -149,11 +149,24 @@ export function earlierDayNoteFileFolder(
   return { folder, noteName };
 }
 
+function leadingEarlierDay(noteName: string, runDate: string): string | null {
+  const day =
+    noteName.length === 10
+      ? noteName
+      : noteName[10] === "-"
+        ? noteName.slice(0, 10)
+        : null;
+  return day !== null && isRealIsoDay(day) && day < runDate ? day : null;
+}
+
 export function earlierNoteFileDay(
   fileName: string,
   noteName: string,
   runDate: string,
 ): string | null {
+  if (fileName === `${noteName}.md`) {
+    return leadingEarlierDay(noteName, runDate);
+  }
   const suffix = `-${noteName}.md`;
   if (!fileName.endsWith(suffix)) return null;
   const day = fileName.slice(0, fileName.length - suffix.length);
