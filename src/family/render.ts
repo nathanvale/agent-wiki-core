@@ -68,9 +68,8 @@ function familyRenderPlainLines(envelope: {
     if (typeof template === "string") {
       return ["", ...template.replace(/\n$/, "").split("\n")];
     }
-    return JSON.stringify(data, null, 2).split("\n");
   }
-  return [];
+  throw new Error("Fall back to default kernel plain output.");
 }
 
 export function familyRenderFor<const Cli extends string>(
@@ -82,8 +81,7 @@ export function familyRenderFor<const Cli extends string>(
     {
       identity,
       route: ["family", "render"],
-      summary:
-        "Render one family template per defined family from the wiki's family table.",
+      summary: "Render templates or one: --family, --variant, --title.",
       ...(options?.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),

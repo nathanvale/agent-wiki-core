@@ -777,7 +777,7 @@
             "command": {
               "commandIdentity": "agent-wiki-core.family.render",
               "route": ["family", "render"],
-              "summary": "Render one family template per defined family from the wiki's family table.",
+              "summary": "Render templates or one: --family, --variant, --title.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",
@@ -2507,7 +2507,7 @@
             "command": {
               "commandIdentity": "fixture-wiki.family.render",
               "route": ["family", "render"],
-              "summary": "Render one family template per defined family from the wiki's family table.",
+              "summary": "Render templates or one: --family, --variant, --title.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",
