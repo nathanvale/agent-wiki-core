@@ -317,4 +317,56 @@ describe("note file linked wiki root and unlink fault seam", () => {
     );
     expect(snapshotWikiFiles(wiki)).toEqual(before);
   });
+
+  test("stopping between unlink and confirmation via fsyncFolder gives a truthful repair and repeating refuses because the unfiled note is gone", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/post-unlink.md":
+          "# Post Unlink\n\n## Notes\n\nStopped after unlink.\n",
+      },
+    });
+    const stateHome = newStateHome();
+    const argv = noteFileArgs(wiki, "wiki/inbox/post-unlink.md", "project");
+    const stopped = await runNoteFileWithSeam({
+      stateHome,
+      argv,
+      fileSeam: {
+        fsyncFolder: (folderPath) => {
+          if (folderPath.endsWith("/inbox")) {
+            throw new Error("simulated crash after unlink");
+          }
+        },
+      },
+    });
+
+    expect(stopped.kind).toBe("envelope");
+    if (stopped.kind !== "envelope") return;
+    expect(stopped.exitCode).toBe(3);
+    expect(stopped.envelope.result.causeCode).toBe(
+      "DOMAIN_NOTE_FILE_UNCONFIRMED",
+    );
+    expect(stopped.envelope.message).toBe(
+      "Note file started for wiki/projects/post-unlink.md and did not confirm. Repair: run state report to see the note path and operation id, then check wiki/projects/post-unlink.md and wiki/inbox/post-unlink.md on disk by hand. If wiki/inbox/post-unlink.md is still present, run the same note file command again to finish and supersede it; if wiki/inbox/post-unlink.md is already gone and wiki/projects/post-unlink.md is filed, that note stays blocked until a qualified close exists.",
+    );
+    const targetPath = join(wiki, "wiki/projects/post-unlink.md");
+    const unfiledPath = join(wiki, "wiki/inbox/post-unlink.md");
+    expect(existsSync(targetPath)).toBe(true);
+    expect(existsSync(unfiledPath)).toBe(false);
+    const filedBytes = readFileSync(targetPath, "utf8");
+
+    const cli = createNoteCli(stateHome);
+    expect(await readUnfinishedCases(cli)).toEqual(["fixture-wiki.note.file"]);
+
+    const repeat = await cli.inProcess(argv);
+    expect(repeat.kind).toBe("envelope");
+    if (repeat.kind !== "envelope") return;
+    expect(repeat.exitCode).toBe(3);
+    expect(repeat.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(repeat.envelope.message).toBe(
+      'Unfiled note "wiki/inbox/post-unlink.md" does not exist. Repair: pass --record an existing note inside wiki/inbox/ and run note file again.',
+    );
+    expect(readFileSync(targetPath, "utf8")).toBe(filedBytes);
+    expect(await readUnfinishedCases(cli)).toEqual(["fixture-wiki.note.file"]);
+  });
 });
