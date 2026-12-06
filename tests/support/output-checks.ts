@@ -37,6 +37,23 @@ type CollectionState = {
   readonly formatters: Readonly<Record<string, PlainValueFormatter>>;
   readonly target: ExpectedPlainValue[];
   readonly unhandled: string[];
+  readonly nonFinite: string[];
+};
+
+type MatchSpan = { readonly start: number; readonly end: number };
+type ConsumedSpan = MatchSpan & { readonly path: string };
+type ExpectedCandidate = {
+  readonly entry: ExpectedPlainValue;
+  readonly kind: ExpectedMatchKind;
+  readonly spans: readonly MatchSpan[];
+};
+
+const kindPriority: Readonly<Record<ExpectedMatchKind, number>> = {
+  number: 0,
+  "iso-date": 1,
+  "year-month": 2,
+  identifier: 3,
+  text: 4,
 };
 
 const numericTokenPattern = /^\d+(?:\.\d+)?$/;
@@ -44,29 +61,26 @@ const yearMonthTokenPattern = /^\d{4}-\d{2}$/;
 const isoDateTokenPattern = /^\d{4}-\d{2}-\d{2}$/;
 const identifierTokenPattern = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
 const dataTokenPattern =
-  /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}| UTC)|\d{4}-\d{2}-\d{2}|\d{4}-\d{2}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[a-z][a-z0-9-]*:[A-Za-z0-9._/@+-]+|\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|(?<![0-9A-Za-z_:-])\d+(?:\.\d+)?(?![0-9A-Za-z_:-])/g;
+  /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}| UTC)|\d{4}-\d{2}-\d{2}|\d{4}-\d{2}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[a-z][a-z0-9-]*:[A-Za-z0-9._/@+-]+|\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|(?<![0-9A-Za-z_:-]|\.(?=\d))\d+(?:\.\d+)?(?![0-9A-Za-z_:-]|\.\d)/g;
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function redactLeakValue(value: string): string {
-  const length = value.length;
-  if (length <= 2) return `[redacted ${String(length)} chars]`;
-  if (length <= 7) {
-    return `${value.slice(0, 1)}[redacted ${String(length - 1)} chars]`;
-  }
-  return `${value.slice(0, 2)}[redacted ${String(length - 4)} chars]${value.slice(-2)}`;
+  const n = value.length;
+  if (n <= 2) return `[redacted ${String(n)} chars]`;
+  if (n <= 7) return `${value.slice(0, 1)}[redacted ${String(n - 1)} chars]`;
+  return `${value.slice(0, 2)}[redacted ${String(n - 4)} chars]${value.slice(-2)}`;
 }
 
 function normalizeLeakEntry(
   entry: LeakValue,
   index: number,
 ): { readonly label: string; readonly value: string } {
-  if (typeof entry === "string") {
-    return { label: `values[${String(index)}]`, value: entry };
-  }
-  return entry;
+  return typeof entry === "string"
+    ? { label: `values[${String(index)}]`, value: entry }
+    : entry;
 }
 
 export function expectNoLeak(
@@ -80,7 +94,6 @@ export function expectNoLeak(
       `${prefix}expectNoLeak requires at least one private value to check.`,
     );
   }
-
   const normalized = values.map(normalizeLeakEntry);
   for (const entry of normalized) {
     if (entry.value.length === 0) {
@@ -89,17 +102,14 @@ export function expectNoLeak(
       );
     }
   }
-
-  const leaks: string[] = [];
-  for (const entry of normalized) {
+  const leaks = normalized.flatMap((entry) => {
     const offset = output.indexOf(entry.value);
-    if (offset !== -1) {
-      leaks.push(
-        `${entry.label} (${redactLeakValue(entry.value)}) at offset ${String(offset)} of ${String(output.length)} chars`,
-      );
-    }
-  }
-
+    return offset === -1
+      ? []
+      : [
+          `${entry.label} (${redactLeakValue(entry.value)}) at offset ${String(offset)} of ${String(output.length)} chars`,
+        ];
+  });
   if (leaks.length > 0) {
     throw new Error(
       `${prefix}Private value leaked into output:\n- ${leaks.join("\n- ")}`,
@@ -107,40 +117,33 @@ export function expectNoLeak(
   }
 }
 
-function countPatternOccurrences(haystack: string, source: string): number {
-  const pattern = new RegExp(source, "g");
-  return (haystack.match(pattern) ?? []).length;
+function numericBoundarySource(escaped: string): string {
+  return `(?<![0-9A-Za-z_:-]|\\.(?=\\d))${escaped}(?![0-9A-Za-z_:-]|\\.\\d)`;
 }
 
-function countTextOccurrences(haystack: string, needle: string): number {
-  if (needle.length === 0) return 0;
-  let count = 0;
-  let offset = 0;
-  while (offset <= haystack.length - needle.length) {
+function findPatternSpans(
+  haystack: string,
+  source: string,
+): readonly MatchSpan[] {
+  const spans: MatchSpan[] = [];
+  for (const match of haystack.matchAll(new RegExp(source, "g"))) {
+    if (match[0].length > 0) {
+      spans.push({ start: match.index, end: match.index + match[0].length });
+    }
+  }
+  return spans;
+}
+
+function findTextSpans(haystack: string, needle: string): readonly MatchSpan[] {
+  if (needle.length === 0) return [];
+  const spans: MatchSpan[] = [];
+  for (let offset = 0; offset <= haystack.length - needle.length; ) {
     const found = haystack.indexOf(needle, offset);
     if (found === -1) break;
-    count += 1;
-    offset = found + needle.length;
+    spans.push({ start: found, end: found + needle.length });
+    offset = found + 1;
   }
-  return count;
-}
-
-function textContainsNumericToken(haystack: string, token: string): boolean {
-  return (
-    countPatternOccurrences(
-      haystack,
-      `(?<![0-9A-Za-z_:-])${escapeRegExp(token)}(?![0-9A-Za-z_:-])`,
-    ) > 0
-  );
-}
-
-function textContainsIdentifier(haystack: string, token: string): boolean {
-  return (
-    countPatternOccurrences(
-      haystack,
-      `(?<![A-Za-z0-9_])${escapeRegExp(token)}(?![A-Za-z0-9_])`,
-    ) > 0
-  );
+  return spans;
 }
 
 function expectedMatchKind(entry: ExpectedPlainValue): ExpectedMatchKind {
@@ -151,47 +154,37 @@ function expectedMatchKind(entry: ExpectedPlainValue): ExpectedMatchKind {
   return "text";
 }
 
-function countPlainOccurrences(
+function findPlainSpans(
   plain: string,
   entry: ExpectedPlainValue,
-): number {
+): readonly MatchSpan[] {
   const escaped = escapeRegExp(entry.text);
   const kind = expectedMatchKind(entry);
   switch (kind) {
     case "number":
-      return countPatternOccurrences(
-        plain,
-        `(?<![0-9A-Za-z_:-])${escaped}(?![0-9A-Za-z_:-])`,
-      );
+      return findPatternSpans(plain, numericBoundarySource(escaped));
     case "year-month":
-      return countPatternOccurrences(
+      return findPatternSpans(
         plain,
         `(?<![0-9A-Za-z_-])${escaped}(?![0-9A-Za-z_-])`,
       );
     case "iso-date":
-      return countPatternOccurrences(
+      return findPatternSpans(
         plain,
         `(?<![0-9A-Za-z_-])${escaped}(?![0-9A-Za-z_T-])`,
       );
     case "identifier":
-      return countPatternOccurrences(
+      return findPatternSpans(
         plain,
         `(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`,
       );
     case "text":
-      return countTextOccurrences(plain, entry.text);
+      return findTextSpans(plain, entry.text);
     default: {
       const unhandled: never = kind;
       return unhandled;
     }
   }
-}
-
-function plainContainsExpected(
-  plain: string,
-  entry: ExpectedPlainValue,
-): boolean {
-  return countPlainOccurrences(plain, entry) > 0;
 }
 
 function appendFormattedValues(
@@ -201,11 +194,8 @@ function appendFormattedValues(
   target: ExpectedPlainValue[],
 ): void {
   const formatted = formatter(value);
-  const items = typeof formatted === "string" ? [formatted] : formatted;
-  for (const text of items) {
-    if (text.length > 0) {
-      target.push({ path, text, isNumber: false });
-    }
+  for (const text of typeof formatted === "string" ? [formatted] : formatted) {
+    if (text.length > 0) target.push({ path, text, isNumber: false });
   }
 }
 
@@ -214,20 +204,20 @@ function appendScalarValue(
   path: string,
   state: CollectionState,
 ): boolean {
+  const displayPath = path === "" ? "(root)" : path;
   if (typeof value === "string") {
-    if (value.length > 0) {
+    if (value.length > 0)
       state.target.push({ path, text: value, isNumber: false });
-    }
+    else state.unhandled.push(`${displayPath} (empty string)`);
     return true;
   }
   if (typeof value === "number") {
-    if (Number.isFinite(value)) {
+    if (Number.isFinite(value))
       state.target.push({ path, text: String(value), isNumber: true });
-    }
+    else state.nonFinite.push(`${displayPath} (${String(value)})`);
     return true;
   }
   if (value === null || typeof value === "boolean") {
-    const displayPath = path === "" ? "(root)" : path;
     state.unhandled.push(
       `${displayPath} (${value === null ? "null" : "boolean"})`,
     );
@@ -272,24 +262,21 @@ function collectExpectedValues(
   collectContainerValues(value, path, state);
 }
 
-function isAllowedPlainLine(
-  line: string,
-  allowed: readonly (string | RegExp)[],
-): boolean {
-  return allowed.some((matcher) =>
-    typeof matcher === "string" ? line === matcher : matcher.test(line),
-  );
-}
-
 function isTokenGrounded(
   token: string,
   knownValues: readonly string[],
 ): boolean {
   if (numericTokenPattern.test(token)) {
-    return knownValues.some((known) => textContainsNumericToken(known, token));
+    const source = numericBoundarySource(escapeRegExp(token));
+    return knownValues.some(
+      (known) => findPatternSpans(known, source).length > 0,
+    );
   }
   if (identifierTokenPattern.test(token)) {
-    return knownValues.some((known) => textContainsIdentifier(known, token));
+    const source = `(?<![A-Za-z0-9_])${escapeRegExp(token)}(?![A-Za-z0-9_])`;
+    return knownValues.some(
+      (known) => findPatternSpans(known, source).length > 0,
+    );
   }
   return knownValues.some((known) => known === token || known.includes(token));
 }
@@ -301,11 +288,9 @@ function findUngroundedLineIssues(
   knownValues: readonly string[],
 ): readonly string[] {
   const lineGrounded =
-    expected.some((entry) => plainContainsExpected(line, entry)) ||
+    expected.some((entry) => findPlainSpans(line, entry).length > 0) ||
     allowedValues.some((allowed) => line.includes(allowed));
-  if (!lineGrounded) {
-    return [`ungrounded plain line "${line}"`];
-  }
+  if (!lineGrounded) return [`ungrounded plain line "${line}"`];
 
   const tokens = line.match(dataTokenPattern) ?? [];
   return tokens
@@ -334,7 +319,14 @@ function findUngroundedPlainIssues(
   const issues: string[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    if (line === undefined || isAllowedPlainLine(line, allowedLines)) continue;
+    if (
+      line === undefined ||
+      allowedLines.some((m) =>
+        typeof m === "string" ? line === m : m.test(line),
+      )
+    ) {
+      continue;
+    }
 
     if (line.endsWith(":")) {
       const next = lines[index + 1];
@@ -351,36 +343,93 @@ function findUngroundedPlainIssues(
   return issues;
 }
 
+function spansOverlap(left: MatchSpan, right: MatchSpan): boolean {
+  return left.start < right.end && right.start < left.end;
+}
+
+function compareCandidates(
+  left: ExpectedCandidate,
+  right: ExpectedCandidate,
+): number {
+  return (
+    left.spans.length - right.spans.length ||
+    right.entry.text.length - left.entry.text.length ||
+    kindPriority[left.kind] - kindPriority[right.kind]
+  );
+}
+
+function overlappingPaths(
+  spans: readonly MatchSpan[],
+  consumed: readonly ConsumedSpan[],
+): readonly string[] {
+  const paths = new Set<string>();
+  for (const span of spans) {
+    for (const taken of consumed) {
+      if (spansOverlap(span, taken)) paths.add(taken.path);
+    }
+  }
+  return [...paths];
+}
+
 function findMissingExpectedIssues(
   plain: string,
   expected: readonly ExpectedPlainValue[],
 ): readonly string[] {
-  const groups = new Map<string, ExpectedPlainValue[]>();
-  for (const entry of expected) {
-    const key = `${expectedMatchKind(entry)}\0${entry.text}`;
-    const existing = groups.get(key);
-    if (existing === undefined) {
-      groups.set(key, [entry]);
-    } else {
-      existing.push(entry);
-    }
-  }
+  const candidates: ExpectedCandidate[] = expected
+    .map((entry) => ({
+      entry,
+      kind: expectedMatchKind(entry),
+      spans: findPlainSpans(plain, entry),
+    }))
+    .sort(compareCandidates);
 
+  const consumed: ConsumedSpan[] = [];
+  const entriesByText = new Map<string, ExpectedPlainValue[]>();
+  const allocatedByText = new Map<string, number>();
   const missing: string[] = [];
-  for (const entries of groups.values()) {
-    const first = entries[0];
-    if (first === undefined) continue;
-    const found = countPlainOccurrences(plain, first);
-    if (found >= entries.length) continue;
-    if (found === 0) {
-      for (const entry of entries) {
-        missing.push(`${entry.path}=${JSON.stringify(entry.text)}`);
-      }
+  const overlapMisses: {
+    readonly entry: ExpectedPlainValue;
+    readonly blockers: readonly string[];
+  }[] = [];
+
+  for (const { entry, spans } of candidates) {
+    const sameText = entriesByText.get(entry.text);
+    if (sameText === undefined) entriesByText.set(entry.text, [entry]);
+    else sameText.push(entry);
+
+    if (spans.length === 0) {
+      missing.push(`${entry.path}=${JSON.stringify(entry.text)}`);
       continue;
     }
-    const paths = entries.map((entry) => entry.path).join(", ");
+    const freeSpan = spans.find(
+      (span) => !consumed.some((taken) => spansOverlap(span, taken)),
+    );
+    if (freeSpan !== undefined) {
+      consumed.push({ ...freeSpan, path: entry.path });
+      allocatedByText.set(
+        entry.text,
+        (allocatedByText.get(entry.text) ?? 0) + 1,
+      );
+      continue;
+    }
+    overlapMisses.push({ entry, blockers: overlappingPaths(spans, consumed) });
+  }
+
+  const reportedTexts = new Set<string>();
+  for (const { entry, blockers } of overlapMisses) {
+    const sameText = entriesByText.get(entry.text) ?? [entry];
+    if (sameText.length > 1) {
+      if (reportedTexts.has(entry.text)) continue;
+      reportedTexts.add(entry.text);
+      const found = allocatedByText.get(entry.text) ?? 0;
+      const paths = sameText.map((item) => item.path).join(", ");
+      missing.push(
+        `${JSON.stringify(entry.text)} appeared ${String(found)} of ${String(sameText.length)} expected distinct times for: ${paths}`,
+      );
+      continue;
+    }
     missing.push(
-      `${JSON.stringify(first.text)} appeared ${String(found)} of ${String(entries.length)} expected times for: ${paths}`,
+      `${entry.path}=${JSON.stringify(entry.text)} had no unconsumed occurrence (overlapped by: ${blockers.join(", ")})`,
     );
   }
   return missing;
@@ -394,16 +443,24 @@ export function expectPlainCovers(
   const prefix = options.context ? `${options.context}: ` : "";
   const expected: ExpectedPlainValue[] = [];
   const unhandled: string[] = [];
+  const nonFinite: string[] = [];
   collectExpectedValues(json, "", {
     omitSet: new Set(options.omit ?? []),
     formatters: options.format ?? {},
     target: expected,
     unhandled,
+    nonFinite,
   });
+
+  if (nonFinite.length > 0) {
+    throw new Error(
+      `${prefix}expectPlainCovers refuses non-finite number fields:\n- ${nonFinite.join("\n- ")}\nRepair: pass finite JSON numbers, or handle the field with format or omit.`,
+    );
+  }
 
   if (unhandled.length > 0) {
     throw new Error(
-      `${prefix}expectPlainCovers refuses unformatted boolean or null fields:\n- ${unhandled.join("\n- ")}\nRepair: pass a format entry for each rendered field or add it to omit.`,
+      `${prefix}expectPlainCovers refuses unformatted boolean, null, or empty string fields:\n- ${unhandled.join("\n- ")}\nRepair: pass a format entry for each rendered field or add it to omit.`,
     );
   }
 
