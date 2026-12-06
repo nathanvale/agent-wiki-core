@@ -401,6 +401,9 @@ export function publishSection(
               write.edit,
               entries,
             ).leftNoteEntryKeys,
+            ...(context.store?.clock === undefined
+              ? {}
+              : { clock: context.store.clock }),
           },
           run,
         ),

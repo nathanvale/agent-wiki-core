@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -5,6 +6,7 @@ import { readObject, readString } from "./support/json.ts";
 import {
   ingestionWiki,
   newStateHome,
+  storePathIn,
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import {
@@ -300,5 +302,50 @@ describe("fixture-block put --written-at", () => {
     expect(writtenOnEntry?.summary).toContain(
       "--written-at overrides it for a generated appearance",
     );
+  });
+
+  test("defaults block_entries.written_at to 2027-03-01T00:00:00.000Z when no time flag or ingestion clock is set", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const surface = surfaceForSinglePerson(true);
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      noteSurface: () => surface,
+      commandOwnedSections: ["Fixture blocks"],
+    });
+
+    const putRun = await cli.inProcess([
+      "fixture-block",
+      "put",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada_example",
+      "--key",
+      "Default instant",
+      "--plain",
+      "### Default instant\nStamped without time flags or an ingestion clock.",
+    ]);
+    expect(putRun.kind).toBe("envelope");
+    if (putRun.kind !== "envelope") return;
+    expect(putRun.exitCode).toBe(0);
+
+    const database = new Database(storePathIn(stateHome), { readonly: true });
+    try {
+      const rows = database
+        .query<{ readonly block_key: string; readonly written_at: string }, []>(
+          "SELECT block_key, written_at FROM block_entries ORDER BY block_key",
+        )
+        .all();
+      expect(rows).toEqual([
+        {
+          block_key: "Default instant",
+          written_at: "2027-03-01T00:00:00.000Z",
+        },
+      ]);
+    } finally {
+      database.close();
+    }
   });
 });

@@ -30,6 +30,7 @@ type SectionAccessOptions = {
         };
       };
     };
+    readonly clock?: () => Date;
   };
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
@@ -38,6 +39,7 @@ type SectionAccessOptions = {
 type SectionStoreConfig = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly clock?: () => Date;
 };
 
 type SectionAccessContext = {
@@ -156,6 +158,9 @@ export function createSectionAccessFor(
       : {
           cli: cliNameFromIngestion(options.ingestion),
           environment: options.environment,
+          ...(options.ingestion.clock === undefined
+            ? {}
+            : { clock: options.ingestion.clock }),
         };
   accessContextMap.set(access, {
     wikiRoot,

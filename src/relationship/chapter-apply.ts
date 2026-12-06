@@ -1,7 +1,10 @@
 import { resolve } from "node:path";
 import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
-import type { PublishOutcome, SurfaceFault } from "../note-surface/rules.ts";
+import type {
+  SectionCommitOutcome,
+  SurfaceFault,
+} from "../note-surface/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
@@ -66,7 +69,7 @@ type ChapterApplyData =
 
 type TransactionHolder = {
   preflightFault: SurfaceFault | null;
-  publishOutcome: PublishOutcome | null;
+  publishOutcome: SectionCommitOutcome | null;
 };
 
 function nonRanCauseCode(
@@ -117,6 +120,16 @@ type UnchangedFaultReply =
       readonly message: string;
       readonly data: { readonly fault: SurfaceFault };
     };
+
+function unconfirmedCommit(
+  prepared: ReadyApplyOutcome,
+  outcome: SectionCommitOutcome | null,
+): boolean {
+  if (prepared.kind !== "ready" && prepared.kind !== "ready-repair") {
+    return false;
+  }
+  return outcome === null || outcome.kind === "unconfirmed";
+}
 
 function unchangedFaultResult(fault: SurfaceFault | null): UnchangedFaultReply {
   if (fault === null) {
@@ -270,7 +283,8 @@ async function runApplyTransaction(
           if (
             willPublish &&
             (holder.publishOutcome === null ||
-              holder.publishOutcome.kind === "unconfirmed")
+              (holder.publishOutcome.kind !== "written" &&
+                holder.publishOutcome.kind !== "unchanged"))
           ) {
             return false;
           }
@@ -404,8 +418,15 @@ export function chapterApplyFor<const Cli extends string>(
           },
         );
       }
-      if (txOutcome.proof.transactionState === "unchanged") {
-        const refused = unchangedFaultResult(holder.preflightFault);
+      if (
+        txOutcome.proof.transactionState === "unchanged" ||
+        holder.publishOutcome?.kind === "refused"
+      ) {
+        const fault =
+          holder.publishOutcome?.kind === "refused"
+            ? holder.publishOutcome.fault
+            : holder.preflightFault;
+        const refused = unchangedFaultResult(fault);
         return context.result(
           { commandIdentity: identity, causeCode: refused.causeCode },
           {
@@ -417,9 +438,7 @@ export function chapterApplyFor<const Cli extends string>(
       }
       if (
         txOutcome.proof.transactionState !== "completed" ||
-        ((prepared.kind === "ready" || prepared.kind === "ready-repair") &&
-          (holder.publishOutcome === null ||
-            holder.publishOutcome.kind === "unconfirmed"))
+        unconfirmedCommit(prepared, holder.publishOutcome)
       ) {
         return context.result(
           {
