@@ -265,6 +265,141 @@ describe("expectPlainCovers", () => {
     expect(emptyJsonError.message).toContain("no checkable");
   });
 
+  test("fails when two fields share a value that appears only once in plain output", () => {
+    const duplicateNumberError = captureError(() => {
+      expectPlainCovers(
+        {
+          counts: { items: 0, itemRevisions: 0, pushReceipts: 0 },
+          readThrough: 0,
+        },
+        "Read-through: 0",
+      );
+    });
+    expect(duplicateNumberError.message).toContain("counts.items");
+    expect(duplicateNumberError.message).toContain("counts.itemRevisions");
+    expect(duplicateNumberError.message).toContain("counts.pushReceipts");
+    expect(duplicateNumberError.message).toContain("readThrough");
+
+    const duplicateIdentifierError = captureError(() => {
+      expectPlainCovers(
+        {
+          nowFiled: ["person_ada_example"],
+          records: [{ record: "person_ada_example" }],
+        },
+        "Now filed: person_ada_example.",
+      );
+    });
+    expect(duplicateIdentifierError.message).toContain("records[].record");
+    expect(duplicateIdentifierError.message).toContain("nowFiled[]");
+
+    expectPlainCovers(
+      {
+        counts: { items: 0, itemRevisions: 0 },
+        nowFiled: ["person_ada_example"],
+        records: [{ record: "person_ada_example" }],
+      },
+      [
+        "Counts: 0 items, 0 item revisions",
+        "Now filed: person_ada_example.",
+        "  person_ada_example: filed",
+      ].join("\n"),
+    );
+  });
+
+  test("refuses boolean and null fields that are neither formatted nor omitted", () => {
+    const booleanError = captureError(() => {
+      expectPlainCovers(
+        { storeId: "store-1", storeExists: true },
+        "Store ID: store-1",
+      );
+    });
+    expect(booleanError.message).toContain("storeExists");
+    expect(booleanError.message).toContain("format");
+    expect(booleanError.message).toContain("omit");
+
+    const nullError = captureError(() => {
+      expectPlainCovers(
+        { storeId: "store-1", latestPush: null },
+        "Store ID: store-1",
+      );
+    });
+    expect(nullError.message).toContain("latestPush");
+    expect(nullError.message).toContain("format");
+    expect(nullError.message).toContain("omit");
+
+    const nestedError = captureError(() => {
+      expectPlainCovers(
+        {
+          storeId: "store-1",
+          details: { active: false, closedAt: null },
+        },
+        "Store ID: store-1",
+      );
+    });
+    expect(nestedError.message).toContain("details.active");
+    expect(nestedError.message).toContain("details.closedAt");
+
+    expectPlainCovers(
+      {
+        storeId: "store-1",
+        storeExists: false,
+        latestPush: null,
+        hiddenFlag: true,
+      },
+      ["Store ID: store-1", "Store: none", "Latest push: none"].join("\n"),
+      {
+        omit: ["hiddenFlag"],
+        format: {
+          storeExists: (value) => (value === false ? "Store: none" : ""),
+          latestPush: (value) => (value === null ? "Latest push: none" : ""),
+        },
+      },
+    );
+  });
+
+  test("property check: duplicate-value fields require distinct occurrences and unformatted booleans or nulls are refused", () => {
+    for (let count = 2; count <= 5; count += 1) {
+      const value = count * 11;
+      const numericJson: Record<string, number> = {};
+      const allLines: string[] = [];
+      const paths: string[] = [];
+      for (let fieldIndex = 0; fieldIndex < count; fieldIndex += 1) {
+        const key = `metric_${String(fieldIndex)}`;
+        numericJson[key] = value;
+        paths.push(key);
+        allLines.push(`Metric ${String(fieldIndex)}: ${String(value)}`);
+      }
+
+      expectPlainCovers(numericJson, allLines.join("\n"));
+
+      const shortError = captureError(() => {
+        expectPlainCovers(numericJson, allLines.slice(0, count - 1).join("\n"));
+      });
+      for (const path of paths) {
+        expect(shortError.message).toContain(path);
+      }
+    }
+
+    const unhandledCases: readonly {
+      readonly path: string;
+      readonly json: Record<string, unknown>;
+    }[] = [
+      { path: "flag", json: { label: "ok", flag: true } },
+      { path: "flag", json: { label: "ok", flag: false } },
+      { path: "empty", json: { label: "ok", empty: null } },
+      { path: "nested.flag", json: { label: "ok", nested: { flag: true } } },
+      { path: "nested.empty", json: { label: "ok", nested: { empty: null } } },
+    ];
+    for (const entry of unhandledCases) {
+      const error = captureError(() => {
+        expectPlainCovers(entry.json, "Label: ok");
+      });
+      expect(error.message).toContain(entry.path);
+      expect(error.message).toContain("format");
+      expect(error.message).toContain("omit");
+    }
+  });
+
   test("property check: dropping any rendered field or inventing any extra field turns the helper red", () => {
     for (let index = 1; index <= 12; index += 1) {
       const day = String(index).padStart(2, "0");
