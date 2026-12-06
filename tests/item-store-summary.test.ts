@@ -230,7 +230,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         `Format version: ${String(expectedStoreFormatVersion)}`,
       );
       expect(plainRun.stdout).toContain(
-        "Accepted contract: version 1, addition 1",
+        "Accepted contract: version 1, addition 2",
       );
       expect(plainRun.stdout).toContain(
         "Counts: 4 items, 5 item revisions, 3 push receipts",

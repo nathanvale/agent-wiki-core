@@ -327,7 +327,7 @@ describe("spec F check 4: JSON Schema, compatibility and empty-unfiled fingerpri
     expect(committedSchema).toEqual(generatedBatchJsonSchema());
     expect(committedSchema["$id"]).toBe(batchJsonSchemaIdOracle);
     expect(committedSchema["title"]).toBe(
-      "Ingestion batch, contract version 1, addition 1",
+      "Ingestion batch, contract version 1, addition 2",
     );
     const description =
       typeof committedSchema["description"] === "string"
