@@ -386,14 +386,9 @@ function runnersFor(
   };
 }
 
-export function calendarCoreOptions(settings: {
-  readonly calendar?: {
-    readonly timeZone?: string;
-    readonly clock?: () => Date;
-  };
-  readonly familyClock?: () => Date;
-  readonly relationship?: RelationshipSettings;
-}) {
+export function calendarCoreOptions(
+  settings: Pick<FixtureSettings, "calendar" | "familyClock" | "relationship">,
+) {
   return {
     ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
     ...(settings.familyClock === undefined
