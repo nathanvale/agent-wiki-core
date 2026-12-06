@@ -1,3 +1,4 @@
+import { textRefusal } from "../shared/text/rules.ts";
 import { checkFamilyExample } from "./example/rules.ts";
 import type { FamilyExample } from "./example/rules.ts";
 import {
@@ -5,6 +6,7 @@ import {
   checkFamilyFields,
   checkOptionalBoolean,
   fail,
+  nonBlankString,
   ok,
   toRecord,
 } from "./fields/rules.ts";
@@ -105,18 +107,13 @@ function checkAllowedKeys(
 ): string | null {
   for (const key of Object.keys(record)) {
     if (!allowed.has(key)) {
+      const refusal = textRefusal(key, prefix === "" ? "family-table" : prefix);
+      if (refusal !== null) return refusal;
       const qualified = prefix === "" ? key : `${prefix}.${key}`;
       return `Unknown key "${qualified}".`;
     }
   }
   return null;
-}
-
-function nonBlankString(value: unknown, key: string): Check<string> {
-  if (typeof value !== "string" || value.trim() === "") {
-    return fail(`Key "${key}" must be a non-empty string.`);
-  }
-  return ok(value);
 }
 
 function nullableString(
@@ -192,6 +189,8 @@ function checkReservedFamilies(
   }
   const result: Record<string, string> = {};
   for (const [folder, familyName] of Object.entries(record)) {
+    const folderRefusal = textRefusal(folder, "reservedFamilies");
+    if (folderRefusal !== null) return fail(folderRefusal);
     if (folder.trim() === "") {
       return fail('Key "reservedFamilies" cannot contain an empty folder key.');
     }
@@ -208,6 +207,10 @@ function checkRenameKind(
 ): Check<"family" | "folder" | "heading"> {
   if (value === "family" || value === "folder" || value === "heading") {
     return ok(value);
+  }
+  if (typeof value === "string") {
+    const refusal = textRefusal(value, key);
+    if (refusal !== null) return fail(refusal);
   }
   return fail(`Key "${key}" must be "family", "folder", or "heading".`);
 }
@@ -243,8 +246,12 @@ function checkHeading(value: unknown, prefix: string): Check<Heading> {
     return fail(`Key "${prefix}.optional" must be a boolean.`);
   }
   const hint = record["hint"];
-  if (hint !== undefined && typeof hint !== "string") {
-    return fail(`Key "${prefix}.hint" must be a string when present.`);
+  if (hint !== undefined) {
+    if (typeof hint !== "string") {
+      return fail(`Key "${prefix}.hint" must be a string when present.`);
+    }
+    const hintRefusal = textRefusal(hint, `${prefix}.hint`);
+    if (hintRefusal !== null) return fail(hintRefusal);
   }
   const afterVariants = checkAfterVariants(record["afterVariants"], prefix);
   if (!afterVariants.ok) return afterVariants;

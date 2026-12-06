@@ -1,3 +1,4 @@
+import { textRefusal } from "../../shared/text/rules.ts";
 import type { Check } from "../settings/rules.ts";
 
 export type VariantHeading = {
@@ -50,6 +51,8 @@ function checkVariantHeading(
       detail: `Key "${prefix}.hint" must be a string when present.`,
     };
   }
+  const hintRefusal = textRefusal(hint, `${prefix}.hint`);
+  if (hintRefusal !== null) return { ok: false, detail: hintRefusal };
   return { ok: true, value: { name: name.value, hint } };
 }
 
@@ -65,6 +68,10 @@ function checkVariant(
   const unknown = helpers.checkAllowedKeys(record, variantKeys, prefix);
   if (unknown !== null) return { ok: false, detail: unknown };
   const rawName = record["name"];
+  if (typeof rawName === "string") {
+    const nameRefusal = textRefusal(rawName, `${prefix}.name`);
+    if (nameRefusal !== null) return { ok: false, detail: nameRefusal };
+  }
   if (typeof rawName !== "string" || !variantNamePattern.test(rawName)) {
     return {
       ok: false,

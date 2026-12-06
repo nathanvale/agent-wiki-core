@@ -69,20 +69,24 @@ const familyTableExpectedRefusals: Readonly<
 > = {
   "proto-key": 'Unknown key "__proto__".',
   "constructor-key": 'Unknown key "constructor".',
+  "lone-surrogate": "lone surrogate",
   "cyclic-yaml-alias": "Invalid JSON",
   "empty-file": "Invalid JSON",
   "malformed-file": "Invalid JSON",
   "missing-field": 'Key "families" is required and must be an array.',
 };
 
+function assertFamilyTableLoneSurrogateRefusal(detail: string): void {
+  expect(detail).toContain("families[0].headings[0].name");
+  expect(detail).toContain("Repair:");
+  expect(detail).not.toContain("Notes\uD800");
+  expect(detail).not.toContain("\uD800");
+}
+
 const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "loadCoreExamples",
     sourceFile: "src/family/examples.ts",
-    knownDefectNotes: {
-      "lone-surrogate":
-        "accepts lone surrogate in heading name; change this assertion to expect refusal when fixed",
-    },
     run: (row, workspace) => {
       const filePath = join(workspace, `examples-${row.id}.json`);
       writeFileSync(filePath, row.familyTableText, "utf8");
@@ -93,14 +97,14 @@ const textReaderChecks: readonly ReaderCheck[] = [
         if (!result.ok) {
           expect(result.message).toContain(filePath);
           expect(result.message).toContain(expectedRefusal);
+          if (row.id === "lone-surrogate") {
+            assertFamilyTableLoneSurrogateRefusal(result.message);
+          }
         }
       } else {
         expect(result.ok).toBe(true);
         if (result.ok) {
           expect(result.families[0]?.family).toBe("note");
-          if (row.id === "lone-surrogate") {
-            expect(result.families[0]?.headings[0]?.name).toBe("Notes\uD800");
-          }
         }
       }
       return Promise.resolve();
@@ -277,10 +281,6 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "readFamilyTable",
     sourceFile: "src/shared/family-table.ts",
-    knownDefectNotes: {
-      "lone-surrogate":
-        "accepts lone surrogate in heading name; change this assertion to expect refusal when fixed",
-    },
     run: (row, workspace) => {
       writeFileSync(
         join(workspace, "family-table.json"),
@@ -293,16 +293,14 @@ const textReaderChecks: readonly ReaderCheck[] = [
         expect(result.ok).toBe(false);
         if (!result.ok) {
           expect(result.detail).toContain(expectedRefusal);
+          if (row.id === "lone-surrogate") {
+            assertFamilyTableLoneSurrogateRefusal(result.detail);
+          }
         }
       } else {
         expect(result.ok).toBe(true);
         if (result.ok) {
           expect(result.table.families[0]?.family).toBe("note");
-          if (row.id === "lone-surrogate") {
-            expect(result.table.families[0]?.headings[0]?.name).toBe(
-              "Notes\uD800",
-            );
-          }
         }
       }
       return Promise.resolve();
