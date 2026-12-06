@@ -15,6 +15,7 @@ import {
   patternRuleProblems,
   readBasePatternLists,
   readScopeContents,
+  trackedListNames,
 } from "./support/pattern-lists.ts";
 import type { PatternRule } from "./support/pattern-lists.ts";
 import {
@@ -60,6 +61,7 @@ const patternRules: readonly PatternRule[] = [
   {
     id: "clock",
     listName: "clockPatternList",
+    permanentListName: "realClockOwnerEntries",
     scope: "src",
     pattern: /new Date\(\)|Date\.now\(\)/,
     permanentEntries: realClockOwnerEntries,
@@ -94,6 +96,7 @@ const patternRules: readonly PatternRule[] = [
   {
     id: "station-words",
     listName: "stationWordsPatternList",
+    permanentListName: "stationWordsOwnerEntries",
     scope: "src",
     pattern: /\bretryDelayPolicy\b/,
     permanentEntries: stationWordsOwnerEntries,
@@ -104,11 +107,10 @@ const patternRules: readonly PatternRule[] = [
   },
 ];
 
-const listNames = patternRules.map((rule) => rule.listName);
+const listNames = trackedListNames(patternRules);
 const repoEntryLines = currentEntryLines(repositoryRoot, listNames);
 const srcContents = readScopeContents(repositoryRoot, "src");
 const testContents = readScopeContents(repositoryRoot, "tests");
-const gitTestTimeout = testTimeoutForCommands(6, gitTimeoutMilliseconds);
 
 for (const rule of patternRules) {
   test(`${rule.id} pattern list holds only real hits in ${rule.scope === "src" ? "src/**/*.ts" : "tests/*.test.ts"}`, () => {
@@ -146,7 +148,7 @@ test(
       ),
     ).toEqual([]);
   },
-  gitTestTimeout,
+  testTimeoutForCommands(4, gitTimeoutMilliseconds),
 );
 
 const patternCases: readonly {
@@ -365,39 +367,42 @@ describe("pattern list rules class checks", () => {
         rmSync(fixture, { recursive: true, force: true });
       }
     },
-    gitTestTimeout,
+    testTimeoutForCommands(15, gitTimeoutMilliseconds),
   );
 
   test(
     "permanent owner lists cannot grow past the merge base",
     () => {
-      const fixture = gitFixture("pattern-lists-");
-      try {
-        mkdirSync(join(fixture, "tests"), { recursive: true });
-        const baseListsSource = [
-          'const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];',
+      const formatFixtureLists = (
+        clockOwners: readonly string[],
+        stationOwners: readonly string[],
+      ): string =>
+        [
+          `const realClockOwnerEntries: readonly string[] = [${clockOwners.map((entry) => `\n  "${entry}",`).join("")}\n];`,
           "const clockPatternList: readonly string[] = [];",
           "const storeSetupPatternList: readonly string[] = [];",
           "const processPatternList: readonly string[] = [];",
-          'const stationWordsOwnerEntries: readonly string[] = ["src/shared/wiki-command.ts"];',
+          `const stationWordsOwnerEntries: readonly string[] = [${stationOwners.map((entry) => `\n  "${entry}",`).join("")}\n];`,
           "const stationWordsPatternList: readonly string[] = [];",
           "",
         ].join("\n");
-        writeFileSync(join(fixture, patternListsFile), baseListsSource);
+      const fixture = gitFixture("pattern-lists-");
+      try {
+        mkdirSync(join(fixture, "tests"), { recursive: true });
+        writeFileSync(
+          join(fixture, patternListsFile),
+          formatFixtureLists(
+            ["src/shared/clock/rules.ts"],
+            ["src/shared/wiki-command.ts"],
+          ),
+        );
         git(fixture, "add", "--", patternListsFile);
         git(fixture, "commit", "--quiet", "-m", "seed permanent lists");
         const baseCommit = git(fixture, "rev-parse", "HEAD");
-        const checkedListNames = [
-          ...new Set([
-            ...listNames,
-            "realClockOwnerEntries",
-            "stationWordsOwnerEntries",
-          ]),
-        ];
         const baseOutcome = readBasePatternLists(
           fixture,
           baseCommit,
-          checkedListNames,
+          listNames,
         );
         expect(baseOutcome.ok).toBe(true);
         if (!baseOutcome.ok || baseOutcome.lists === null) return;
@@ -413,37 +418,21 @@ describe("pattern list rules class checks", () => {
             ruleId: "clock",
             listName: "realClockOwnerEntries",
             addedEntry: "src/sample-clock.ts",
-            grownSource: [
-              "const realClockOwnerEntries: readonly string[] = [",
-              '  "src/sample-clock.ts",',
-              '  "src/shared/clock/rules.ts",',
-              "];",
-              "const clockPatternList: readonly string[] = [];",
-              "const storeSetupPatternList: readonly string[] = [];",
-              "const processPatternList: readonly string[] = [];",
-              'const stationWordsOwnerEntries: readonly string[] = ["src/shared/wiki-command.ts"];',
-              "const stationWordsPatternList: readonly string[] = [];",
-              "",
-            ].join("\n"),
+            grownSource: formatFixtureLists(
+              ["src/sample-clock.ts", "src/shared/clock/rules.ts"],
+              ["src/shared/wiki-command.ts"],
+            ),
             addedLine: 2,
           },
           {
             ruleId: "station-words",
             listName: "stationWordsOwnerEntries",
             addedEntry: "src/sample-stations.ts",
-            grownSource: [
-              'const realClockOwnerEntries: readonly string[] = ["src/shared/clock/rules.ts"];',
-              "const clockPatternList: readonly string[] = [];",
-              "const storeSetupPatternList: readonly string[] = [];",
-              "const processPatternList: readonly string[] = [];",
-              "const stationWordsOwnerEntries: readonly string[] = [",
-              '  "src/sample-stations.ts",',
-              '  "src/shared/wiki-command.ts",',
-              "];",
-              "const stationWordsPatternList: readonly string[] = [];",
-              "",
-            ].join("\n"),
-            addedLine: 6,
+            grownSource: formatFixtureLists(
+              ["src/shared/clock/rules.ts"],
+              ["src/sample-stations.ts", "src/shared/wiki-command.ts"],
+            ),
+            addedLine: 8,
           },
         ];
 
@@ -452,7 +441,7 @@ describe("pattern list rules class checks", () => {
           expect(rule).toBeDefined();
           if (rule === undefined) continue;
           writeFileSync(join(fixture, patternListsFile), item.grownSource);
-          const lines = currentEntryLines(fixture, checkedListNames);
+          const lines = currentEntryLines(fixture, listNames);
           const grownRules = patternRules.map((entry) =>
             entry.id === item.ruleId
               ? {

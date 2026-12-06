@@ -10,6 +10,7 @@ type PatternScope = "src" | "tests";
 export type PatternRule = {
   readonly id: string;
   readonly listName: string;
+  readonly permanentListName?: string;
   readonly scope: PatternScope;
   readonly pattern: RegExp;
   readonly permanentEntries: readonly string[];
@@ -297,24 +298,53 @@ export function readBasePatternLists(
   return parsed.ok ? { ok: true, mergeBase, lists: parsed.lists } : parsed;
 }
 
+function trackedListsForRule(rule: PatternRule): readonly {
+  readonly listName: string;
+  readonly entries: readonly string[];
+}[] {
+  const lists: {
+    readonly listName: string;
+    readonly entries: readonly string[];
+  }[] = [{ listName: rule.listName, entries: rule.allowedEntries }];
+  if (rule.permanentListName !== undefined) {
+    lists.push({
+      listName: rule.permanentListName,
+      entries: rule.permanentEntries,
+    });
+  } else if (rule.permanentEntries.length > 0) {
+    throw new Error(
+      `Pattern rule "${rule.id}" declares permanent entries without permanentListName.`,
+    );
+  }
+  return lists;
+}
+
+export function trackedListNames(rules: readonly PatternRule[]): string[] {
+  return rules.flatMap((rule) =>
+    trackedListsForRule(rule).map((list) => list.listName),
+  );
+}
+
 export function listGrowthProblems(
   rules: readonly PatternRule[],
   baseLists: ParsedListsMap,
   currentLines: ReadonlyMap<string, ReadonlyMap<string, number>>,
   mergeBase: string,
 ): string[] {
-  return rules.flatMap((rule) => {
-    const baseEntries = new Set(
-      (baseLists.get(rule.listName) ?? []).map((entry) => entry.value),
-    );
-    const lines = currentLines.get(rule.listName) ?? new Map<string, number>();
-    return rule.allowedEntries
-      .filter((entry) => !baseEntries.has(entry))
-      .map(
-        (entry) =>
-          `${patternListsFile}:${lines.get(entry) ?? 1} adds "${entry}" to ${rule.listName}, which is not in ${rule.listName} at merge base ${mergeBase}. Rule: ${rule.rule} Shrink-only lists never grow. Repair: remove "${entry}" from ${rule.listName} in ${patternListsFile} and ${rule.repair}`,
+  return rules.flatMap((rule) =>
+    trackedListsForRule(rule).flatMap(({ listName, entries }) => {
+      const baseEntries = new Set(
+        (baseLists.get(listName) ?? []).map((entry) => entry.value),
       );
-  });
+      const lines = currentLines.get(listName) ?? new Map<string, number>();
+      return entries
+        .filter((entry) => !baseEntries.has(entry))
+        .map(
+          (entry) =>
+            `${patternListsFile}:${lines.get(entry) ?? 1} adds "${entry}" to ${listName}, which is not in ${listName} at merge base ${mergeBase}. Rule: ${rule.rule} Shrink-only lists never grow. Repair: remove "${entry}" from ${listName} in ${patternListsFile} and ${rule.repair}`,
+        );
+    }),
+  );
 }
 
 export function readScopeContents(
