@@ -231,19 +231,14 @@ describe("spec H check 5: dated people list rows move items and clip coverage at
     testTimeoutForCommands(2),
   );
 
-  test("generated class of half-open interval pairs distinguishes touching rows from overlapping rows and routes every event time", () => {
-    const instants = [
-      "2025-10-01T00:00:00Z",
-      "2025-11-01T00:00:00Z",
-      "2025-12-01T00:00:00Z",
-      "2026-01-01T00:00:00Z",
-    ] as const;
-    type IntervalSpec = {
-      readonly from: string | null;
-      readonly through: string | null;
-      readonly fromMs: number;
-      readonly throughMs: number;
-    };
+  type IntervalSpec = {
+    readonly from: string | null;
+    readonly through: string | null;
+    readonly fromMs: number;
+    readonly throughMs: number;
+  };
+
+  function buildHalfOpenIntervals(instants: readonly string[]): IntervalSpec[] {
     const intervals: IntervalSpec[] = [
       {
         from: null,
@@ -286,7 +281,76 @@ describe("spec H check 5: dated people list rows move items and clip coverage at
         });
       }
     }
+    return intervals;
+  }
 
+  function rowJson(record: string, spec: IntervalSpec) {
+    return {
+      party: partyA,
+      record,
+      ...(spec.from === null ? {} : { from: spec.from }),
+      ...(spec.through === null ? {} : { through: spec.through }),
+    };
+  }
+
+  function assertIntervalPair(
+    wiki: string,
+    peopleListPath: string,
+    first: IntervalSpec,
+    second: IntervalSpec,
+    probeTimes: readonly number[],
+  ): void {
+    const expectedOverlap =
+      first.fromMs < second.throughMs && second.fromMs < first.throughMs;
+    writeFileSync(
+      peopleListPath,
+      JSON.stringify({
+        version: 1,
+        rows: [
+          rowJson("person_ada_example", first),
+          rowJson("person_grace_example", second),
+        ],
+      }),
+    );
+    const outcome = readPeopleList(wiki);
+    expect(outcome.ok).toBe(!expectedOverlap);
+    if (!outcome.ok) {
+      expect(outcome.findings).toEqual([
+        { position: "rows.1", kind: "overlap" },
+      ]);
+      return;
+    }
+    const resolved = resolveItemSubjects(
+      probeTimes.map((occurredMilliseconds) => ({
+        subject: { kind: "party", party: partyA } as const,
+        occurredMilliseconds,
+      })),
+      outcome.rows,
+    );
+    for (const entry of resolved) {
+      const t = entry.item.occurredMilliseconds;
+      const inFirst = first.fromMs <= t && t < first.throughMs;
+      const inSecond = second.fromMs <= t && t < second.throughMs;
+      const expectedRecord = inFirst
+        ? "person_ada_example"
+        : inSecond
+          ? "person_grace_example"
+          : null;
+      expect(entry.resolution).toEqual(
+        expectedRecord === null
+          ? { kind: "unlinked", party: partyA }
+          : { kind: "linked", party: partyA, record: expectedRecord },
+      );
+    }
+  }
+
+  test("generated class of half-open interval pairs distinguishes touching rows from overlapping rows and routes every event time", () => {
+    const intervals = buildHalfOpenIntervals([
+      "2025-10-01T00:00:00Z",
+      "2025-11-01T00:00:00Z",
+      "2025-12-01T00:00:00Z",
+      "2026-01-01T00:00:00Z",
+    ]);
     const wiki = ingestionWiki();
     const peopleListPath = join(wiki, "people-list.json");
     const probeTimes = [
@@ -300,68 +364,9 @@ describe("spec H check 5: dated people list rows move items and clip coverage at
       Date.parse("2026-01-01T00:00:00Z"),
       Date.parse("2026-01-15T00:00:00Z"),
     ];
-
     for (const first of intervals) {
       for (const second of intervals) {
-        const expectedOverlap =
-          first.fromMs < second.throughMs && second.fromMs < first.throughMs;
-        writeFileSync(
-          peopleListPath,
-          JSON.stringify({
-            version: 1,
-            rows: [
-              {
-                party: partyA,
-                record: "person_ada_example",
-                ...(first.from === null ? {} : { from: first.from }),
-                ...(first.through === null ? {} : { through: first.through }),
-              },
-              {
-                party: partyA,
-                record: "person_grace_example",
-                ...(second.from === null ? {} : { from: second.from }),
-                ...(second.through === null ? {} : { through: second.through }),
-              },
-            ],
-          }),
-        );
-        const outcome = readPeopleList(wiki);
-        expect(outcome.ok).toBe(!expectedOverlap);
-        if (!outcome.ok) {
-          expect(outcome.findings).toEqual([
-            { position: "rows.1", kind: "overlap" },
-          ]);
-          continue;
-        }
-        const resolved = resolveItemSubjects(
-          probeTimes.map((occurredMilliseconds) => ({
-            subject: { kind: "party", party: partyA } as const,
-            occurredMilliseconds,
-          })),
-          outcome.rows,
-        );
-        for (const entry of resolved) {
-          const t = entry.item.occurredMilliseconds;
-          const inFirst = first.fromMs <= t && t < first.throughMs;
-          const inSecond = second.fromMs <= t && t < second.throughMs;
-          const expectedRecord = inFirst
-            ? "person_ada_example"
-            : inSecond
-              ? "person_grace_example"
-              : null;
-          if (expectedRecord === null) {
-            expect(entry.resolution).toEqual({
-              kind: "unlinked",
-              party: partyA,
-            });
-          } else {
-            expect(entry.resolution).toEqual({
-              kind: "linked",
-              party: partyA,
-              record: expectedRecord,
-            });
-          }
-        }
+        assertIntervalPair(wiki, peopleListPath, first, second, probeTimes);
       }
     }
   });

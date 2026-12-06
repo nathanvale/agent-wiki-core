@@ -64,6 +64,19 @@ function writeBaseWiki(scratch: string): string {
   return wiki;
 }
 
+function writeTwoRecordWiki(scratch: string, rows: readonly unknown[]): string {
+  const wiki = writeBaseWiki(scratch);
+  writeFileSync(
+    join(wiki, "wiki", "people", "grace-example.md"),
+    personNote("person_grace_example", "Grace Example"),
+  );
+  writeFileSync(
+    join(wiki, "people-list.json"),
+    `${JSON.stringify({ version: 1, rows }, null, 2)}\n`,
+  );
+  return wiki;
+}
+
 const [action, scratch] = process.argv.slice(2);
 if (action === undefined || scratch === undefined) {
   throw new Error("Usage: verify-party-key-fixture.ts <action> <scratch>");
@@ -147,19 +160,9 @@ if (action === "init-one") {
     )}\n`,
   );
 } else if (action === "init-two") {
-  const wiki = writeBaseWiki(scratch);
-  writeFileSync(
-    join(wiki, "wiki", "people", "grace-example.md"),
-    personNote("person_grace_example", "Grace Example"),
-  );
-  writeFileSync(
-    join(wiki, "people-list.json"),
-    `${JSON.stringify(
-      { version: 1, rows: [{ party: partyA, record: "person_ada_example" }] },
-      null,
-      2,
-    )}\n`,
-  );
+  writeTwoRecordWiki(scratch, [
+    { party: partyA, record: "person_ada_example" },
+  ]);
   const batchOne = {
     version: 1,
     source: "chat",
@@ -218,33 +221,18 @@ if (action === "init-one") {
     )}\n`,
   );
 } else if (action === "init-three") {
-  const wiki = writeBaseWiki(scratch);
-  writeFileSync(
-    join(wiki, "wiki", "people", "grace-example.md"),
-    personNote("person_grace_example", "Grace Example"),
-  );
-  writeFileSync(
-    join(wiki, "people-list.json"),
-    `${JSON.stringify(
-      {
-        version: 1,
-        rows: [
-          {
-            party: partyA,
-            record: "person_ada_example",
-            through: "2025-11-15T00:00:00Z",
-          },
-          {
-            party: partyA,
-            record: "person_grace_example",
-            from: "2025-11-15T00:00:00Z",
-          },
-        ],
-      },
-      null,
-      2,
-    )}\n`,
-  );
+  writeTwoRecordWiki(scratch, [
+    {
+      party: partyA,
+      record: "person_ada_example",
+      through: "2025-11-15T00:00:00Z",
+    },
+    {
+      party: partyA,
+      record: "person_grace_example",
+      from: "2025-11-15T00:00:00Z",
+    },
+  ]);
   const batch = {
     version: 1,
     source: "chat",
