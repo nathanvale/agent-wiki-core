@@ -26,6 +26,68 @@ import { testFolder } from "./support/test-folder.ts";
 
 const fixturesRoot = join(import.meta.dir, "fixtures");
 
+type LiteralRecordIdCase = readonly [string, string, string, string];
+
+const literalRecordIdCases: readonly LiteralRecordIdCase[] = [
+  ["plain two-word name", "person", "Ada Mercer", "person_ada_mercer"],
+  ["single-word name", "person", "Bea", "person_bea"],
+  [
+    "accents and punctuation",
+    "project",
+    "Café — 2026 Plan!",
+    "project_cafe_2026_plan",
+  ],
+  [
+    "composed and decomposed accents",
+    "person",
+    "Jose\u0301 Garc\u00eda",
+    "person_jose_garcia",
+  ],
+  [
+    "ampersand and straight apostrophe",
+    "project",
+    "Ada & Charles's Engine",
+    "project_ada_charles_s_engine",
+  ],
+  [
+    "hyphenated name with curly apostrophe",
+    "person",
+    "Anne-Marie O\u2019Connor",
+    "person_anne_marie_o_connor",
+  ],
+  ["digits only title", "research", "2026 Q4", "research_2026_q4"],
+  [
+    "leading and trailing spaces and punctuation",
+    "person",
+    "   ...Sam Okafor!!!   ",
+    "person_sam_okafor",
+  ],
+  [
+    "consecutive separators collapse to one underscore",
+    "project",
+    "Alpha --- Beta___Gamma / Delta",
+    "project_alpha_beta_gamma_delta",
+  ],
+  [
+    "hyphenated family name normalises to snake case",
+    "research-note",
+    "API v2",
+    "research_note_api_v2",
+  ],
+  [
+    "plain family name collides with hyphenated family when tokens match",
+    "research",
+    "Note API v2",
+    "research_note_api_v2",
+  ],
+  [
+    "mixed-case accented family name with spaces normalises",
+    "  Book Note (Café) ",
+    "Deep Modules",
+    "book_note_cafe_deep_modules",
+  ],
+];
+
 function collectMarkdownFiles(directory: string): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -73,67 +135,7 @@ function surfaceFactoryFromEntries(
 
 describe("recordIdFromTitle", () => {
   test("forms literal record IDs across accents, punctuation, digits, spaces and family forms", () => {
-    const cases: readonly (readonly [string, string, string, string])[] = [
-      ["plain two-word name", "person", "Ada Mercer", "person_ada_mercer"],
-      ["single-word name", "person", "Bea", "person_bea"],
-      [
-        "accents and punctuation",
-        "project",
-        "Café — 2026 Plan!",
-        "project_cafe_2026_plan",
-      ],
-      [
-        "composed and decomposed accents",
-        "person",
-        "Jose\u0301 Garc\u00eda",
-        "person_jose_garcia",
-      ],
-      [
-        "ampersand and straight apostrophe",
-        "project",
-        "Ada & Charles's Engine",
-        "project_ada_charles_s_engine",
-      ],
-      [
-        "hyphenated name with curly apostrophe",
-        "person",
-        "Anne-Marie O\u2019Connor",
-        "person_anne_marie_o_connor",
-      ],
-      ["digits only title", "research", "2026 Q4", "research_2026_q4"],
-      [
-        "leading and trailing spaces and punctuation",
-        "person",
-        "   ...Sam Okafor!!!   ",
-        "person_sam_okafor",
-      ],
-      [
-        "consecutive separators collapse to one underscore",
-        "project",
-        "Alpha --- Beta___Gamma / Delta",
-        "project_alpha_beta_gamma_delta",
-      ],
-      [
-        "hyphenated family name normalises to snake case",
-        "research-note",
-        "API v2",
-        "research_note_api_v2",
-      ],
-      [
-        "plain family name collides with hyphenated family when tokens match",
-        "research",
-        "Note API v2",
-        "research_note_api_v2",
-      ],
-      [
-        "mixed-case accented family name with spaces normalises",
-        "  Book Note (Café) ",
-        "Deep Modules",
-        "book_note_cafe_deep_modules",
-      ],
-    ];
-
-    for (const [label, family, title, expected] of cases) {
+    for (const [label, family, title, expected] of literalRecordIdCases) {
       expect(recordIdFromTitle({ family, title }), label).toEqual({
         ok: true,
         recordId: expected,
@@ -174,26 +176,9 @@ describe("recordIdFromTitle", () => {
   });
 
   test("generated property test: every formed ID is valid snake_case and agrees with noteNameFromTitle", () => {
-    const alphabet = [
-      "a",
-      "Z",
-      "0",
-      "9",
-      "é",
-      "e\u0301",
-      "ñ",
-      " ",
-      "-",
-      "_",
-      "'",
-      "\u2019",
-      "&",
-      "/",
-      "!",
-      "—",
-    ];
+    const alphabet = [..."aZ09éñ -_'\u2019&/!—", "e\u0301"];
     const state = { value: 2472026 };
-    const snakePattern = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
+    const snakePattern = /^[a-z0-9]+(?:_[a-z0-9]+)+$/;
     let formedCount = 0;
     let refusedCount = 0;
 
@@ -265,26 +250,81 @@ describe("recordIdFromTitle", () => {
 });
 
 describe("checkRecordId", () => {
+  async function expectMalformedRecordIdRefused(
+    recordId: string,
+  ): Promise<void> {
+    let mountCount = 0;
+    const trackingSurface: NoteSurfaceFactory = (mount) => {
+      mountCount += 1;
+      return obsidianNoteSurface(mount);
+    };
+    const onWiki = await checkRecordId({
+      wikiRoot: personNoteWikiRoot,
+      recordId,
+      noteSurface: trackingSurface,
+    });
+    expect(onWiki.kind).toBe("refused");
+    if (onWiki.kind === "refused") {
+      expect(onWiki.fault.kind).toBe("invalid-record-id");
+      expect(onWiki.fault.repair).toContain("Repair:");
+      expect(onWiki.fault.repair).toContain("recordIdFromTitle");
+    }
+    expect(mountCount).toBe(0);
+
+    const onMissingRoot = await checkRecordId({
+      wikiRoot: join(personNoteWikiRoot, "missing-wiki-root"),
+      recordId,
+      noteSurface: trackingSurface,
+    });
+    expect(onMissingRoot.kind).toBe("refused");
+    if (onMissingRoot.kind === "refused") {
+      expect(onMissingRoot.fault.kind).toBe("invalid-record-id");
+    }
+    expect(mountCount).toBe(0);
+  }
+
+  test("refuses an empty proposed record ID", () =>
+    expectMalformedRecordIdRefused(""));
+
+  test("refuses a whitespace-only proposed record ID", () =>
+    expectMalformedRecordIdRefused("   "));
+
+  test("refuses an upper-case proposed record ID", () =>
+    expectMalformedRecordIdRefused("Person_ada_mercer"));
+
+  test("refuses a spaced proposed record ID", () =>
+    expectMalformedRecordIdRefused("person ada mercer"));
+
+  test("refuses a single-run proposed record ID with no underscore", () =>
+    expectMalformedRecordIdRefused("person"));
+
+  test("accepts every record ID produced by recordIdFromTitle in the literal table", async () => {
+    let checkedCount = 0;
+    for (const [label, family, title] of literalRecordIdCases) {
+      const formed = recordIdFromTitle({ family, title });
+      expect(formed.ok, label).toBe(true);
+      if (!formed.ok) continue;
+      const outcome = await checkRecordId({
+        wikiRoot: personNoteWikiRoot,
+        recordId: formed.recordId,
+      });
+      expect(outcome.kind, `${label} (${formed.recordId})`).not.toBe("refused");
+      checkedCount += 1;
+    }
+    expect(checkedCount).toBe(literalRecordIdCases.length);
+  });
+
   test("reports held with the holder path and free for an unused ID across the fixture wiki", async () => {
-    const held: readonly {
-      readonly recordId: string;
-      readonly path: string;
-    }[] = [
-      { recordId: "person_ada_mercer", path: "wiki/people/ada-mercer.md" },
-      {
-        recordId: "person_clara_holloway",
-        path: "wiki/people/clara-holloway.md",
-      },
-      { recordId: "person_sam_okafor", path: "wiki/people/sam-okafor.md" },
-      { recordId: "person_bea", path: "wiki/people/bea.md" },
+    const held: readonly (readonly [string, string])[] = [
+      ["person_ada_mercer", "wiki/people/ada-mercer.md"],
+      ["person_clara_holloway", "wiki/people/clara-holloway.md"],
+      ["person_sam_okafor", "wiki/people/sam-okafor.md"],
+      ["person_bea", "wiki/people/bea.md"],
     ];
-    for (const row of held) {
+    for (const [recordId, path] of held) {
       expect(
-        await checkRecordId({
-          wikiRoot: personNoteWikiRoot,
-          recordId: row.recordId,
-        }),
-      ).toEqual({ kind: "held", path: row.path });
+        await checkRecordId({ wikiRoot: personNoteWikiRoot, recordId }),
+      ).toEqual({ kind: "held", path });
     }
     expect(
       await checkRecordId({
@@ -326,18 +366,7 @@ describe("checkRecordId", () => {
       mkdirSync(join(wikiCopy, "wiki/projects"), { recursive: true });
       writeFileSync(
         join(wikiCopy, "wiki/projects/engine.md"),
-        [
-          "---",
-          "tags: [wiki]",
-          "family: project",
-          "record_id: project_engine",
-          "summary: Engine project.",
-          "created: 2026-01-01",
-          "---",
-          "",
-          "# Engine",
-          "",
-        ].join("\n"),
+        "---\ntags: [wiki]\nfamily: project\nrecord_id: project_engine\nsummary: Engine project.\ncreated: 2026-01-01\n---\n\n# Engine\n",
       );
 
       const seenMounts: SurfaceMount[] = [];
@@ -346,35 +375,23 @@ describe("checkRecordId", () => {
         return obsidianNoteSurface(mount);
       };
 
-      expect(
-        await checkRecordId({
-          wikiRoot: wikiCopy,
-          recordId: "project_engine",
-          noteSurface: trackingSurface,
-        }),
-      ).toEqual({
-        kind: "held",
-        path: "wiki/projects/engine.md",
-      });
-      expect(
-        await checkRecordId({
-          wikiRoot: wikiCopy,
-          recordId: "person_ada_mercer",
-          noteSurface: trackingSurface,
-        }),
-      ).toEqual({
-        kind: "held",
-        path: "wiki/people/ada-mercer.md",
-      });
-      expect(
-        await checkRecordId({
-          wikiRoot: wikiCopy,
-          recordId: "project_unused",
-          noteSurface: trackingSurface,
-        }),
-      ).toEqual({
-        kind: "free",
-      });
+      const checks: readonly (readonly [string, unknown])[] = [
+        ["project_engine", { kind: "held", path: "wiki/projects/engine.md" }],
+        [
+          "person_ada_mercer",
+          { kind: "held", path: "wiki/people/ada-mercer.md" },
+        ],
+        ["project_unused", { kind: "free" }],
+      ];
+      for (const [recordId, expected] of checks) {
+        expect(
+          await checkRecordId({
+            wikiRoot: wikiCopy,
+            recordId,
+            noteSurface: trackingSurface,
+          }),
+        ).toEqual(expected);
+      }
       expect(seenMounts.map((mount) => mount.families)).toEqual([
         ["person", "project"],
         ["person", "project"],
@@ -399,18 +416,10 @@ describe("checkRecordId", () => {
           wikiRoot: wikiCopy,
           recordId: "person_ada_mercer",
         }),
-      ).toEqual({
-        kind: "shared",
-      });
+      ).toEqual({ kind: "shared" });
       expect(
-        await checkRecordId({
-          wikiRoot: wikiCopy,
-          recordId: "person_bea",
-        }),
-      ).toEqual({
-        kind: "held",
-        path: "wiki/people/bea.md",
-      });
+        await checkRecordId({ wikiRoot: wikiCopy, recordId: "person_bea" }),
+      ).toEqual({ kind: "held", path: "wiki/people/bea.md" });
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
     }
@@ -460,10 +469,7 @@ describe("checkRecordId", () => {
         recordId: "person_ada_mercer",
         noteSurface: unavailableSurface,
       }),
-    ).toEqual({
-      kind: "refused",
-      fault: surfaceFault,
-    });
+    ).toEqual({ kind: "refused", fault: surfaceFault });
 
     const recordFault = {
       kind: "privacy-refused" as const,
@@ -478,9 +484,6 @@ describe("checkRecordId", () => {
         recordId: "person_ada_mercer",
         noteSurface: perRecordRefusedSurface,
       }),
-    ).toEqual({
-      kind: "refused",
-      fault: recordFault,
-    });
+    ).toEqual({ kind: "refused", fault: recordFault });
   });
 });
