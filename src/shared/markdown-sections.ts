@@ -59,10 +59,21 @@ type HeaderParseOutcome =
       readonly body: string;
     };
 
+const openingHeaderLine = /^---[ \t]*(?:\n|$)/;
+
 export function parseHeaderOutcome(text: string): HeaderParseOutcome {
   const content = unixLineEndings(text.replace(/^\uFEFF/, ""));
   const matched = headerPattern.exec(content);
   if (matched === null) {
+    const opening = openingHeaderLine.exec(content);
+    if (opening !== null) {
+      return {
+        kind: "invalid",
+        block: content.slice(opening[0].length),
+        detail: "front matter starts with --- without a closing --- line",
+        body: "",
+      };
+    }
     return { kind: "none", body: content };
   }
   const block = matched[1] ?? "";
