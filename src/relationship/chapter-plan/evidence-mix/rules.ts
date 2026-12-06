@@ -347,7 +347,7 @@ function countContactEpisodes(
     );
     if (identity === null || seenKeys.has(identity.key)) continue;
     seenKeys.add(identity.key);
-    if (identity.class === "written") {
+    if (identity.class !== "written") {
       written += 1;
     } else {
       other += 1;
