@@ -2,6 +2,7 @@ import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import { readClock } from "../shared/clock/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
+import { localDayOf } from "../shared/local-day/rules.ts";
 import { parseHeaderOutcome, parseNote } from "../shared/markdown-sections.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
 import {
@@ -219,7 +220,7 @@ async function prepareNoteFile(
     ...(parsed["--variant"] === undefined
       ? {}
       : { variant: parsed["--variant"] }),
-    date: clockOutcome.now.toISOString().slice(0, 10),
+    date: localDayOf(clockOutcome.now, "UTC"),
   };
   const initialPlan = planNoteFile(loaded.table, request);
   const planned = initialPlan.ok

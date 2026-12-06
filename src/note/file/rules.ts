@@ -83,7 +83,7 @@ function formatHeaderValue(value: unknown): string {
     return isPlainToken(value) ? value : JSON.stringify(value);
   }
   if (value instanceof Date) {
-    return JSON.stringify(value.toISOString().slice(0, 10));
+    return JSON.stringify(localDayOf(value, "UTC"));
   }
   if (Array.isArray(value)) {
     const stringItems: string[] = [];
