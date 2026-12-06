@@ -1,18 +1,37 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
 import { runGit } from "./git-fixture.ts";
 
 export const patternListsFile = "tests/pattern-lists.test.ts";
 
-type PatternScope = "src" | "tests";
+export type PatternScope = "src" | "tests" | "scripts" | "docs";
+
+export type PatternScanContext = {
+  readonly commandRoutes: ReadonlySet<string>;
+};
+
+const emptyScanContext: PatternScanContext = {
+  commandRoutes: new Set<string>(),
+};
+
+type PatternMatch =
+  | { readonly kind: "line"; readonly pattern: RegExp }
+  | {
+      readonly kind: "file";
+      readonly findLines: (
+        file: string,
+        text: string,
+        context: PatternScanContext,
+      ) => readonly number[];
+    };
 
 export type PatternRule = {
   readonly id: string;
   readonly listName: string;
   readonly permanentListName?: string;
   readonly scope: PatternScope;
-  readonly pattern: RegExp;
+  readonly match: PatternMatch;
   readonly permanentEntries: readonly string[];
   readonly coveredEntries?: readonly string[];
   readonly coveredSource?: string;
@@ -49,11 +68,13 @@ function collectFiles(
   recursive: boolean,
   suffix: string,
 ): string[] {
+  const fullFolder = folder === "" ? root : join(root, folder);
+  if (!existsSync(fullFolder)) return [];
   const found: string[] = [];
-  for (const entry of readdirSync(join(root, folder), {
+  for (const entry of readdirSync(fullFolder, {
     withFileTypes: true,
   })) {
-    const child = posix.join(folder, entry.name);
+    const child = folder === "" ? entry.name : posix.join(folder, entry.name);
     if (recursive && entry.isDirectory()) {
       found.push(...collectFiles(root, child, true, suffix));
     } else if (entry.isFile() && entry.name.endsWith(suffix)) {
@@ -63,10 +84,28 @@ function collectFiles(
   return found.toSorted(byCodeUnit);
 }
 
-export function matchingLineNumbers(text: string, pattern: RegExp): number[] {
+function matchingLineNumbers(text: string, pattern: RegExp): number[] {
   return text
     .split(/\r?\n/)
     .flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
+}
+
+export function matchingLinesForRule(
+  rule: PatternRule,
+  file: string,
+  text: string,
+  context: PatternScanContext = emptyScanContext,
+): readonly number[] {
+  switch (rule.match.kind) {
+    case "line":
+      return matchingLineNumbers(text, rule.match.pattern);
+    case "file":
+      return rule.match.findLines(file, text, context);
+    default: {
+      const unhandled: never = rule.match;
+      return unhandled;
+    }
+  }
 }
 
 function listOrderProblems(
@@ -97,6 +136,7 @@ function listOrderProblems(
 function scanRuleMatches(
   rule: PatternRule,
   fileContents: ReadonlyMap<string, string>,
+  context: PatternScanContext,
 ): {
   readonly matchedFiles: ReadonlySet<string>;
   readonly unlistedProblems: readonly string[];
@@ -109,9 +149,11 @@ function scanRuleMatches(
   const matchedFiles = new Set<string>();
   const unlistedProblems: string[] = [];
   for (const file of [...fileContents.keys()].toSorted(byCodeUnit)) {
-    const hits = matchingLineNumbers(
+    const hits = matchingLinesForRule(
+      rule,
+      file,
       fileContents.get(file) ?? "",
-      rule.pattern,
+      context,
     );
     if (hits.length === 0) continue;
     matchedFiles.add(file);
@@ -155,10 +197,12 @@ export function patternRuleProblems(
   rule: PatternRule,
   fileContents: ReadonlyMap<string, string>,
   entryLines: ReadonlyMap<string, number>,
+  context: PatternScanContext = emptyScanContext,
 ): string[] {
   const { matchedFiles, unlistedProblems } = scanRuleMatches(
     rule,
     fileContents,
+    context,
   );
   return [
     ...listOrderProblems(rule, entryLines),
@@ -349,9 +393,9 @@ export function listGrowthProblems(
 ): string[] {
   return rules.flatMap((rule) =>
     trackedListsForRule(rule).flatMap(({ listName, entries }) => {
-      const baseEntries = new Set(
-        (baseLists.get(listName) ?? []).map((entry) => entry.value),
-      );
+      const baseList = baseLists.get(listName);
+      if (baseList === undefined) return [];
+      const baseEntries = new Set(baseList.map((entry) => entry.value));
       const lines = currentLines.get(listName) ?? new Map<string, number>();
       return entries
         .filter((entry) => !baseEntries.has(entry))
@@ -363,14 +407,33 @@ export function listGrowthProblems(
   );
 }
 
+function filesForScope(root: string, scope: PatternScope): string[] {
+  switch (scope) {
+    case "src":
+      return collectFiles(root, "src", true, ".ts");
+    case "tests":
+      return collectFiles(root, "tests", false, ".test.ts");
+    case "scripts":
+      return collectFiles(root, "scripts", true, ".ts");
+    case "docs":
+      return [
+        ...collectFiles(root, "", false, ".md"),
+        ...collectFiles(root, "skills", true, ".md"),
+        ...collectFiles(root, "docs", true, ".md"),
+        ...collectFiles(root, "examples", true, ".md"),
+      ].toSorted(byCodeUnit);
+    default: {
+      const unhandled: never = scope;
+      return unhandled;
+    }
+  }
+}
+
 export function readScopeContents(
   root: string,
   scope: PatternScope,
 ): ReadonlyMap<string, string> {
-  const files =
-    scope === "src"
-      ? collectFiles(root, "src", true, ".ts")
-      : collectFiles(root, "tests", false, ".test.ts");
+  const files = filesForScope(root, scope);
   return new Map(
     files.map((file) => [file, readFileSync(join(root, file), "utf8")]),
   );
@@ -393,75 +456,3 @@ export function currentEntryLines(
     ]),
   );
 }
-
-type PatternSampleCase = {
-  readonly ruleId: string;
-  readonly mustMatch: readonly string[];
-  readonly mustAllow: readonly string[];
-};
-
-export const patternRuleSamples: readonly PatternSampleCase[] = [
-  {
-    ruleId: "clock",
-    mustMatch: [
-      "const now = new Date();",
-      "const stamp = Date.now();",
-      "writtenAt: new Date().toISOString(),",
-    ],
-    mustAllow: [
-      'const d = new Date("2026-12-06T00:00:00Z");',
-      "const ms = new Date(1_700_000_000_000);",
-      "const t = performance.now();",
-    ],
-  },
-  {
-    ruleId: "store-setup",
-    mustMatch: [
-      `db.run("${["PRAGMA", "user_version = 4"].join(" ")}");`,
-      `db.run("${["pragma", "user_version=1"].join(" ")}");`,
-      `db.run("${["CREATE", "TABLE", "meta (key TEXT)"].join(" ")}");`,
-      `db.run("${["create", "table", "if not exists meta (key text)"].join(" ")}");`,
-    ],
-    mustAllow: [
-      'db.query("PRAGMA user_version").get();',
-      'db.run("PRAGMA busy_timeout = 50");',
-      'db.run("CREATE TABLE receipts (id TEXT)");',
-      'db.run("CREATE TABLE metadata (key TEXT)");',
-    ],
-  },
-  {
-    ruleId: "processes",
-    mustMatch: [
-      `const child = ${["Bun", "spawn"].join(".")}(["git", "status"]);`,
-      `const run = ${["Bun", "spawnSync"].join(".")}(["git", "status"]);`,
-      `import { execSync } from "${["node", "child_process"].join(":")}";`,
-    ],
-    mustAllow: [
-      'runFixtureProcess(["status"]);',
-      'git(root, "status");',
-      "spawnWorker();",
-    ],
-  },
-  {
-    ruleId: "station-words",
-    mustMatch: [
-      'retryDelayPolicy: { kind: "none" },',
-      "const policy = { retryDelayPolicy: custom };",
-    ],
-    mustAllow: [
-      'stations: wikiStations("wiki.check"),',
-      "const words = stationWords;",
-    ],
-  },
-  {
-    ruleId: "text-parsers",
-    mustMatch: [
-      `const parsed = ${["JSON", "parse"].join(".")}(raw);`,
-      `const yaml = ${["Bun", "YAML", "parse"].join(".")}(block);`,
-    ],
-    mustAllow: [
-      "const encoded = JSON.stringify(value);",
-      "const header = parseHeaderOutcome(text);",
-    ],
-  },
-];
