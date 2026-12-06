@@ -317,6 +317,7 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
       expectPlainCovers(planData, plainRun.stdout, {
         omit: [
           "dueOn",
+          "skippedSpan",
           "items",
           "contactEpisodes",
           "reflections",

@@ -244,6 +244,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
           : String(value);
 
       expectPlainCovers(summary, plainRun.stdout, {
+        omit: ["storeExists"],
         allowPlainLines: [inProcessOutcome.envelope.message],
         format: {
           "latestPush.arrivedAt": utcInstant,
@@ -325,11 +326,19 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       expect(plainRun.stdout).toContain("Format version: none");
       expect(plainRun.stdout).toContain("Read-through: 0");
       expectPlainCovers(summary, plainRun.stdout, {
+        format: {
+          storeExists: (value) =>
+            value === false ? "Store: none (no store exists yet)" : "",
+          formatVersion: (value) =>
+            value === null
+              ? "Format version: none"
+              : typeof value === "number"
+                ? String(value)
+                : "",
+          latestPush: (value) => (value === null ? "Latest push: none" : ""),
+        },
         allowPlainLines: [
           inProcessOutcome.envelope.message,
-          "Store: none (no store exists yet)",
-          "Format version: none",
-          "Latest push: none",
           "Waiting records: none",
           "Orphaned records: none",
           "Coverage: none",

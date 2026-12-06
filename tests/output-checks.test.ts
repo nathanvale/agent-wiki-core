@@ -165,7 +165,7 @@ describe("expectPlainCovers", () => {
     ].join("\n");
 
     const options: PlainCoverageOptions = {
-      omit: ["hiddenInternalNote"],
+      omit: ["hiddenInternalNote", "storeExists"],
       format: {
         "coverage[].coveredTo": (value) =>
           typeof value === "string" && value.endsWith("Z")
@@ -260,7 +260,9 @@ describe("expectPlainCovers", () => {
     expect(omittedLeakError.message).toContain("omitted_record_id");
 
     const emptyJsonError = captureError(() => {
-      expectPlainCovers({ flag: true, empty: null }, "Status: ok");
+      expectPlainCovers({ flag: true, empty: null }, "Status: ok", {
+        omit: ["flag", "empty"],
+      });
     });
     expect(emptyJsonError.message).toContain("no checkable");
   });

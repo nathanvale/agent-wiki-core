@@ -476,9 +476,21 @@ describe("spec D check 7: chapter plan plain output", () => {
       const rendered = chapterPlanPlainLines(envelope);
       expect(rendered).toEqual(expected);
       expectPlainCovers(envelope.result.data, rendered.join("\n"), {
-        omit: combo.due ? ["dueOn"] : [],
+        omit: [
+          ...(combo.due ? ["dueOn"] : []),
+          ...(combo.hasSkipped ? [] : ["skippedSpan"]),
+        ],
         format: {
           due: (value) => (value === true ? "Status: due" : "Status: not due"),
+          "coverageGaps[]": (value) => {
+            const gap = readObject(value, "gap", (r) => r);
+            const source = readString(gap["source"], "source");
+            const first = readString(gap["firstLocalDate"], "first");
+            const last = readString(gap["lastLocalDate"], "last");
+            return first === last
+              ? `- ${source}: ${first}`
+              : `- ${source}: ${first} to ${last}`;
+          },
         },
       });
     }
