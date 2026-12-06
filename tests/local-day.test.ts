@@ -136,6 +136,51 @@ describe("spec D check 1: public surface and local-day helpers on ./notes", () =
     }
   });
 
+  test("localDayOf pads four-digit years for valid instants before year 1000", () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly instant: string;
+      readonly timeZone: string;
+      readonly expectedDay: string;
+    }[] = [
+      {
+        name: "year 99 in UTC",
+        instant: "0099-01-01T00:00:00Z",
+        timeZone: "UTC",
+        expectedDay: "0099-01-01",
+      },
+      {
+        name: "year 26 in UTC",
+        instant: "0026-03-01T00:00:00Z",
+        timeZone: "UTC",
+        expectedDay: "0026-03-01",
+      },
+      {
+        name: "year 1 in UTC",
+        instant: "0001-01-01T00:00:00Z",
+        timeZone: "UTC",
+        expectedDay: "0001-01-01",
+      },
+      {
+        name: "year 99 UTC midnight in America/Los_Angeles (LMT GMT-07:52:58)",
+        instant: "0099-01-01T00:00:00Z",
+        timeZone: "America/Los_Angeles",
+        expectedDay: "0098-12-31",
+      },
+    ];
+
+    for (const entry of cases) {
+      expect<string>(
+        localDayOf(entry.instant, entry.timeZone),
+        `${entry.name} ISO string`,
+      ).toBe(entry.expectedDay);
+      expect<string>(
+        localDayOf(new Date(entry.instant), entry.timeZone),
+        `${entry.name} Date`,
+      ).toBe(entry.expectedDay);
+    }
+  });
+
   test("generated matrix across zones and calendar boundaries preserves local-day boundary invariants", () => {
     const zones = [
       "UTC",

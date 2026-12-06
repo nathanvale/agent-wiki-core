@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   calendarCli,
@@ -13,6 +14,7 @@ import {
   relationshipWithZoneSettings,
   relationshipWithoutZoneSettings,
 } from "./support/calendar-fixtures.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { pushArguments } from "./support/ingestion-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
 import { noteCreateArgs, noteFileArgs } from "./support/note-create.ts";
@@ -405,5 +407,67 @@ describe("wiki calendar positive controls", () => {
         written_at: "2026-12-06T12:00:00.000Z",
       },
     ]);
+  });
+
+  test("chapter plan handles a stored item whose event time is before year 1000 without throwing", async () => {
+    const fixture = createIngestionCalendarWiki();
+    writeFileSync(
+      fixture.batchPath,
+      `${JSON.stringify(
+        chatBatch(
+          [
+            chatItem("msg-early", {
+              occurred: "0026-03-01T00:00:00Z",
+            }),
+          ],
+          {
+            window: {
+              from: "0026-03-01T00:00:00Z",
+              through: "0026-03-02T00:00:00Z",
+            },
+          },
+        ),
+        null,
+        2,
+      )}\n`,
+    );
+    const cli = calendarCli({
+      stateHome: fixture.stateHome,
+      calendar: {
+        timeZone: "Australia/Melbourne",
+        clock: () => new Date("2026-12-31T13:00:00Z"),
+      },
+      ingestion: true,
+      relationship: relationshipWithoutZoneSettings(),
+    });
+    const pushed = await cli.inProcess(
+      pushArguments(fixture.wikiRoot, fixture.batchPath),
+    );
+    expect(pushed.kind).toBe("envelope");
+    if (pushed.kind !== "envelope") return;
+    expect(pushed.exitCode, pushed.envelope.message).toBe(0);
+
+    const plan = await cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      fixture.wikiRoot,
+      "--record",
+      calendarRecordId,
+    ]);
+    expect(plan.kind).toBe("envelope");
+    if (plan.kind !== "envelope") return;
+    expect(plan.exitCode, plan.envelope.message).toBe(0);
+    expect(plan.envelope.ok).toBe(true);
+    expect(plan.envelope.cause).toBeNull();
+    const data = readObject(
+      plan.envelope.result.data,
+      "chapter plan data",
+      (record) => record,
+    );
+    expect(data["items"]).toEqual([]);
+    expect(data["forEarlier"]).toEqual([]);
+    expect(data["counts"]).toEqual([]);
+    expect(data["readThrough"]).toBe(1);
   });
 });
