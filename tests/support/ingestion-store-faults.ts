@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { storeUpgradeSteps } from "../../src/shared/item-store/database.ts";
 
 function nextInteger(state: { value: number }): number {
   state.value = (Math.imul(state.value, 1_664_525) + 1_013_904_223) >>> 0;
@@ -18,6 +19,31 @@ function randomUuid(state: { value: number }): string {
 }
 
 export const expectedStoreFormatVersion = 3;
+
+export function writeEmptyItemStore(
+  storePath: string,
+  storeId: string,
+  formatVersion = expectedStoreFormatVersion,
+): void {
+  const db = new Database(storePath, { create: true, readwrite: true });
+  try {
+    for (const step of storeUpgradeSteps) {
+      if (step.version > formatVersion) break;
+      step.apply(db);
+    }
+    db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(
+      "store_id",
+      storeId,
+    );
+    db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(
+      "fingerprint_algorithm",
+      "1",
+    );
+    db.run(`PRAGMA user_version = ${String(formatVersion)}`);
+  } finally {
+    db.close();
+  }
+}
 
 export function writeWrongIdentityStore(
   storePath: string,

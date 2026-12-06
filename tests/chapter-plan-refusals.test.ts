@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture, runConsumerCli } from "./support/family-wiki.ts";
 import {
+  writeEmptyItemStore,
   writeNewerFormatStore,
   writeWrongIdentityStore,
 } from "./support/ingestion-store-faults.ts";
@@ -254,14 +255,10 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       const busyState = newStateHome();
       mkdirSync(storeFolderIn(busyState), { recursive: true });
       const busyPath = storePathIn(busyState, firstStoreId);
-      const locker = new Database(busyPath, { create: true, readwrite: true });
-      locker.run(
-        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-      );
-      locker.run("INSERT INTO meta VALUES ('store_id', ?)", [firstStoreId]);
-      locker.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-      locker.run("BEGIN EXCLUSIVE");
+      writeEmptyItemStore(busyPath, firstStoreId);
+      const locker = new Database(busyPath, { create: false, readwrite: true });
       try {
+        locker.run("BEGIN EXCLUSIVE");
         await expectRefusedBothWays({
           label: "busy store",
           argv: ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
@@ -270,7 +267,9 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
           expectedPattern: /busy.*Repair:/is,
         });
       } finally {
-        locker.run("ROLLBACK");
+        if (locker.inTransaction) {
+          locker.run("ROLLBACK");
+        }
         locker.close();
       }
     },

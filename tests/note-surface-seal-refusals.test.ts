@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  writeEmptyItemStore,
   writeNewerFormatStore,
   writeWrongIdentityStore,
 } from "./support/ingestion-store-faults.ts";
@@ -71,13 +72,10 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const wiki = ingestionWiki({ storeId: firstStoreId });
     mkdirSync(storeFolderIn(stateHome), { recursive: true });
     const dbPath = storePathIn(stateHome, firstStoreId);
-    const locker = new Database(dbPath, { create: true, readwrite: true });
-    locker.run("PRAGMA user_version = 2");
-    locker.run("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-    locker.run("INSERT INTO meta VALUES ('store_id', ?)", [firstStoreId]);
-    locker.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-    locker.run("BEGIN EXCLUSIVE");
+    writeEmptyItemStore(dbPath, firstStoreId);
+    const locker = new Database(dbPath, { create: false, readwrite: true });
     try {
+      locker.run("BEGIN EXCLUSIVE");
       const surface = surfaceForSinglePerson(true);
       const cli = fixtureWiki({
         environment: { XDG_STATE_HOME: stateHome },
@@ -95,7 +93,9 @@ describe("spec X check 4: store and identity refusals in family check", () => {
       expect(run.envelope.message).toContain("busy");
       expect(run.envelope.message).toContain("Repair:");
     } finally {
-      locker.run("ROLLBACK");
+      if (locker.inTransaction) {
+        locker.run("ROLLBACK");
+      }
       locker.close();
     }
   });
