@@ -312,6 +312,73 @@ if (action === "init-one") {
       2,
     )}\n`,
   );
+} else if (action === "init-five") {
+  writeTwoRecordWiki(scratch, [
+    { party: partyA, record: "person_ada_example" },
+  ]);
+  const validBatch = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-12-01T00:00:00Z",
+      through: "2025-12-08T00:00:00Z",
+    },
+    records: ["person_ada_example"],
+    parties: [partyA, partyB],
+    items: [
+      {
+        id: "verify-h5-rec-1",
+        kind: "interaction",
+        record: "person_ada_example",
+        locator: "chat:verify-h5-rec-1",
+        occurred: "2025-12-02T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h5-party-a-1",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h5-party-a-1",
+        occurred: "2025-12-03T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h5-party-b-1",
+        kind: "interaction",
+        party: partyB,
+        locator: "chat:verify-h5-party-b-1",
+        occurred: "2025-12-04T09:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  const unknownRecordBatch = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-12-01T00:00:00Z",
+      through: "2025-12-08T00:00:00Z",
+    },
+    records: ["person_unknown_example"],
+    items: [
+      {
+        id: "verify-h5-unknown-1",
+        kind: "interaction",
+        record: "person_unknown_example",
+        locator: "chat:verify-h5-unknown-1",
+        occurred: "2025-12-02T09:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  writeFileSync(
+    join(scratch, "batch.json"),
+    `${JSON.stringify(validBatch, null, 2)}\n`,
+  );
+  writeFileSync(
+    join(scratch, "unknown-record-batch.json"),
+    `${JSON.stringify(unknownRecordBatch, null, 2)}\n`,
+  );
 } else {
   throw new Error(`Unknown action: ${action}`);
 }

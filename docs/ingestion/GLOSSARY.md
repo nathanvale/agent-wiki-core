@@ -304,7 +304,7 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Item subject | `src/ingestion/batch/item-subject/rules.ts` | item fields `record` and `party`, kinds `item-subject`, `no-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
 | Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
-| Push plan |  | route `ingestion-batch plan` |
+| Push plan | `src/ingestion/plan.ts`, `src/ingestion/plan/rules.ts`, `src/shared/item-store/plan.ts` | route `ingestion-batch plan`, `ingestionBatchPlanFor`, `planBatchInItemStore`, `pushPlanLine`, `pushPlanPlainLines`, `refusedPushPlan`, `PushPlan` |
 | Push receipt | `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
 | Store epoch |  | batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
 | Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |

@@ -6,6 +6,11 @@
       "approved": "#184: its acceptance criteria require ADR 0018; the owner confirms this entry in the pull request"
     },
     {
+      "word": "5",
+      "reason": "the sequence number in the fifth Spec H scenario file name (verify/scenarios/spec-h-5-push-plan.json), required by ticket #275",
+      "approved": "#275: its acceptance criteria require verify/scenarios/spec-h-5-push-plan.json; the owner confirms this entry in the pull request"
+    },
+    {
       "word": "license",
       "reason": "Standard root file name for the repository's open source licence (LICENSE); a fixed convention, not a domain term.",
       "approved": "PR #189: Owner, 3 December 2026 09:10: allow license now and queue the template fix (rules v101)"

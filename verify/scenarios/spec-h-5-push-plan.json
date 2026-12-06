@@ -1,0 +1,178 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "spec-h-5-push-plan",
+  "steps": [
+    {
+      "name": "init-push-plan-wiki",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "init-five",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "plan-on-empty-store",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.wouldRefuse": false,
+          "data.wouldAdd": 3,
+          "data.wouldRevise": 0,
+          "data.unchanged": 0,
+          "data.wouldBeLate": 0,
+          "data.unlinkedPartyKeys": 1,
+          "data.records.length": 1,
+          "data.records.0.record": "person_ada_example",
+          "data.records.0.coveredTo": "2025-12-08T00:00:00Z",
+          "data.parties.length": 2
+        }
+      }
+    },
+    {
+      "name": "push-same-batch",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 3,
+          "data.revised": 0,
+          "data.unchanged": 0,
+          "data.records.length": 1,
+          "data.records.0.record": "person_ada_example",
+          "data.records.0.coveredTo": "2025-12-08T00:00:00Z",
+          "data.parties.length": 2
+        }
+      }
+    },
+    {
+      "name": "plan-after-push-all-unchanged",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.wouldRefuse": false,
+          "data.wouldAdd": 0,
+          "data.wouldRevise": 0,
+          "data.unchanged": 3,
+          "data.wouldBeLate": 0,
+          "data.unlinkedPartyKeys": 1
+        }
+      }
+    },
+    {
+      "name": "plan-unknown-record-would-refuse",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/unknown-record-batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.wouldRefuse": true,
+          "data.findings.length": 1,
+          "data.findings.0.position": "records.0",
+          "data.findings.0.kind": "record-not-filed"
+        }
+      }
+    },
+    {
+      "name": "write-overlapping-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "write-overlapping-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "plan-refuses-overlapping-people-list",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "plan-refuses-overlapping-people-list-message",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stdout": "",
+        "stderr": "fixture-wiki: people-list.json cannot be used (rows.1 (overlap)). Repair: fix every finding in people-list.json by position and kind and run the command again. [DOMAIN_PRECONDITION_UNMET]\n"
+      }
+    }
+  ]
+}

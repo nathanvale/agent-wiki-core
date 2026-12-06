@@ -125,7 +125,6 @@ const docCommandsPatternList: readonly string[] = [
   "docs/adr/0005-relative-markdown-links-only.md",
   "docs/adr/0013-only-commands-write-notes.md",
   "docs/contributing.md",
-  "docs/ingestion/GLOSSARY.md",
   "skills/wiki/references/obsidian-and-views.md",
   "skills/wiki/references/table-settings.md",
 ];

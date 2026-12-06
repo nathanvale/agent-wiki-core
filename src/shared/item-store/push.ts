@@ -17,6 +17,7 @@ import {
 } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { itemSubjectOf } from "./item-subject.ts";
+import type { ItemSubject } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
 import type { StoredCoverageClaim } from "./read.ts";
 
@@ -89,6 +90,23 @@ type ReceiptRow = {
 
 type Counts = { added: number; revised: number; unchanged: number };
 
+type ItemComparisonVerdict = {
+  readonly item: IngestedItemV1;
+  readonly subject: ItemSubject;
+  readonly fingerprint: string;
+  readonly status: "add" | "revise" | "unchanged";
+};
+
+type BatchComparison = {
+  readonly verdicts: readonly ItemComparisonVerdict[];
+  readonly counts: Counts;
+};
+
+type BatchCoverageReplies = {
+  readonly records: readonly RecordCoverageReply[];
+  readonly parties: readonly PartyCoverageReply[];
+};
+
 function currentFingerprint(
   database: Database,
   source: string,
@@ -103,6 +121,35 @@ function currentFingerprint(
   );
 }
 
+export function planBatchItems(
+  itemStore: Database,
+  batch: BatchV1,
+): BatchComparison {
+  const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
+  const verdicts: ItemComparisonVerdict[] = [];
+  for (const item of batch.items) {
+    const subject = itemSubjectOf(item);
+    if (subject === null) {
+      refuseStoreLayout(
+        "cannot store an item without exactly one item subject",
+      );
+    }
+    const fingerprint = itemFingerprint(item);
+    const current = currentFingerprint(itemStore, batch.source, item.id);
+    if (current === fingerprint) {
+      counts.unchanged += 1;
+      verdicts.push({ item, subject, fingerprint, status: "unchanged" });
+    } else if (current === null) {
+      counts.added += 1;
+      verdicts.push({ item, subject, fingerprint, status: "add" });
+    } else {
+      counts.revised += 1;
+      verdicts.push({ item, subject, fingerprint, status: "revise" });
+    }
+  }
+  return { verdicts, counts };
+}
+
 type Push = {
   readonly database: Database;
   readonly batch: BatchV1;
@@ -111,19 +158,8 @@ type Push = {
   readonly waitingRecords: ReadonlySet<string>;
 };
 
-function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
-  const subject = itemSubjectOf(item);
-  if (subject === null) {
-    refuseStoreLayout("cannot store an item without exactly one item subject");
-  }
-  const fingerprint = itemFingerprint(item);
-  const current = currentFingerprint(push.database, push.batch.source, item.id);
-  if (current === fingerprint) {
-    counts.unchanged += 1;
-    return;
-  }
-  if (current === null) counts.added += 1;
-  else counts.revised += 1;
+function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
+  const { item, subject, fingerprint } = verdict;
   push.database
     .query(
       "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES ((SELECT COALESCE(MAX(arrival), 0) + 1 FROM revisions), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -147,41 +183,58 @@ function storeItem(push: Push, item: IngestedItemV1, counts: Counts): void {
     );
 }
 
-function storeCoverage(push: Push): number {
-  const insert = push.database.query(
-    "INSERT OR IGNORE INTO coverage (operation_id, source, record, party, from_instant, through_instant, from_ms, through_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  );
-  const { from, through } = push.batch.window;
-  const fromMs = instantMilliseconds(from);
-  const throughMs = instantMilliseconds(through);
-  let added = 0;
-  for (const record of push.batch.records) {
-    const result = insert.run(
-      push.operationId,
-      push.batch.source,
-      record,
-      null,
+export function batchCoverageClaims(
+  batch: BatchV1,
+  operationId: string,
+): readonly StoredCoverageClaim[] {
+  const { from, through } = batch.window;
+  const fromMilliseconds = instantMilliseconds(from);
+  const throughMilliseconds = instantMilliseconds(through);
+  const claims: StoredCoverageClaim[] = [];
+  for (const record of batch.records) {
+    claims.push({
+      operationId,
+      source: batch.source,
+      subject: { kind: "record", record },
       from,
       through,
-      fromMs,
-      throughMs,
-    );
-    added += result.changes;
+      fromMilliseconds,
+      throughMilliseconds,
+    });
   }
-  for (const rawParty of push.batch.parties ?? []) {
+  for (const rawParty of batch.parties ?? []) {
     const party = parsePartyKey(rawParty);
     if (party === null) {
       refuseStoreLayout("cannot store coverage for an invalid party key");
     }
-    const result = insert.run(
-      push.operationId,
-      push.batch.source,
-      null,
-      party,
+    claims.push({
+      operationId,
+      source: batch.source,
+      subject: { kind: "party", party },
       from,
       through,
-      fromMs,
-      throughMs,
+      fromMilliseconds,
+      throughMilliseconds,
+    });
+  }
+  return claims;
+}
+
+function storeCoverage(push: Push): number {
+  const insert = push.database.query(
+    "INSERT OR IGNORE INTO coverage (operation_id, source, record, party, from_instant, through_instant, from_ms, through_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  let added = 0;
+  for (const claim of batchCoverageClaims(push.batch, push.operationId)) {
+    const result = insert.run(
+      claim.operationId,
+      claim.source,
+      claim.subject.kind === "record" ? claim.subject.record : null,
+      claim.subject.kind === "party" ? claim.subject.party : null,
+      claim.from,
+      claim.through,
+      claim.fromMilliseconds,
+      claim.throughMilliseconds,
     );
     added += result.changes;
   }
@@ -246,14 +299,10 @@ function subjectCoverageReply(
   };
 }
 
-function buildReplyInTransaction(
-  database: Database,
+export function batchCoverageData(
+  coverage: readonly StoredCoverageClaim[],
   batch: BatchV1,
-  counts: Counts,
-  readThrough: number,
-  nowFiled: readonly string[],
-): PushReplyData {
-  const coverage = coverageClaimsIn(database);
+): BatchCoverageReplies {
   const referenceInstant = batch.window.from;
   const parties: PartyCoverageReply[] = [];
   for (const rawParty of batch.parties ?? []) {
@@ -270,6 +319,30 @@ function buildReplyInTransaction(
     });
   }
   return {
+    records: batch.records.map((record) => ({
+      record,
+      ...subjectCoverageReply(
+        coverage,
+        batch.source,
+        { kind: "record", record },
+        referenceInstant,
+      ),
+    })),
+    parties,
+  };
+}
+
+function buildReplyInTransaction(
+  database: Database,
+  batch: BatchV1,
+  counts: Counts,
+  readThrough: number,
+  nowFiled: readonly string[],
+): PushReplyData {
+  const coverage = coverageClaimsIn(database);
+  const referenceInstant = batch.window.from;
+  const { records, parties } = batchCoverageData(coverage, batch);
+  return {
     added: counts.added,
     revised: counts.revised,
     unchanged: counts.unchanged,
@@ -282,15 +355,7 @@ function buildReplyInTransaction(
     },
     readThrough,
     accepts: batchContract,
-    records: batch.records.map((record) => ({
-      record,
-      ...subjectCoverageReply(
-        coverage,
-        batch.source,
-        { kind: "record", record },
-        referenceInstant,
-      ),
-    })),
+    records,
     parties,
     ...(nowFiled.length === 0 ? {} : { nowFiled }),
   };
@@ -310,8 +375,10 @@ function writeBatchOnStore(
     arrivedAt,
     waitingRecords: recordState.waitingRecords,
   };
-  const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
-  for (const item of batch.items) storeItem(push, item, counts);
+  const { verdicts, counts } = planBatchItems(database, batch);
+  for (const verdict of verdicts) {
+    if (verdict.status !== "unchanged") insertItemRevision(push, verdict);
+  }
   const coverageAdded = storeCoverage(push);
   storeRecordMarks(push);
   const readThrough = storeReceipt(push, counts);
