@@ -123,6 +123,15 @@ if (action === "init-one") {
   writeFileSync(join(scratch, "draft.md"), draft);
 } else if (action === "remove-people-list") {
   rmSync(join(scratch, "wiki", "people-list.json"), { force: true });
+} else if (action === "restore-people-list") {
+  writeFileSync(
+    join(scratch, "wiki", "people-list.json"),
+    `${JSON.stringify(
+      { version: 1, rows: [{ party: partyA, record: "person_ada_example" }] },
+      null,
+      2,
+    )}\n`,
+  );
 } else if (action === "write-invalid-people-list") {
   writeFileSync(
     join(scratch, "wiki", "people-list.json"),

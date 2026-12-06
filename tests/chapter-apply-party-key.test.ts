@@ -35,6 +35,11 @@ if (!derivedKey.ok) {
 }
 const partyA = derivedKey.key;
 
+function chapterHeadingFor(chapterKey: string): string {
+  const month = chapterKey === "2025-11" ? "November" : "April";
+  return `${chapterKey} ${month} · Seedlings planted`;
+}
+
 async function setupPartyLinkedChapterWiki() {
   const stateHome = newStateHome();
   const wiki = createChapterApplyWiki();
@@ -76,9 +81,8 @@ async function setupPartyLinkedChapterWiki() {
     }),
   );
   const stems = await readPlanStems(cli, wiki, "person_ada");
-  const chapterMonth = stems.chapterKey === "2025-11" ? "November" : "April";
   const chapterBlock = buildChapterBlock({
-    heading: `${stems.chapterKey} ${chapterMonth} · Seedlings planted`,
+    heading: chapterHeadingFor(stems.chapterKey),
     summaryLine: `${stems.summaryStem} · approved by Ada`,
     claims: ["- Observed: We traded tomato seedlings on Saturday morning."],
     provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:party-1; approved ${draftAuditClosingDay} by Ada`,
@@ -134,10 +138,8 @@ describe("spec H check 4: chapter apply resolves linked party keys through peopl
     });
 
     const noteText = readFileSync(fixture.notePath, "utf8");
-    const chapterMonth =
-      fixture.stems.chapterKey === "2025-11" ? "November" : "April";
     expect(noteText).toContain(
-      `> [!success]- ${fixture.stems.chapterKey} ${chapterMonth} · Seedlings planted`,
+      `> [!success]- ${chapterHeadingFor(fixture.stems.chapterKey)}`,
     );
     expect(noteText).toContain(`^c-${fixture.stems.chapterKey}`);
   });
@@ -206,10 +208,8 @@ describe("spec H check 4: chapter apply resolves linked party keys through peopl
     expect(outcome.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
 
     const noteText = readFileSync(fixture.notePath, "utf8");
-    const chapterMonth =
-      fixture.stems.chapterKey === "2025-11" ? "November" : "April";
     expect(noteText).toContain(
-      `> [!success]- ${fixture.stems.chapterKey} ${chapterMonth} · Seedlings planted`,
+      `> [!success]- ${chapterHeadingFor(fixture.stems.chapterKey)}`,
     );
     expect(noteText).toContain(`^c-${fixture.stems.chapterKey}`);
   });

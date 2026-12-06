@@ -30,6 +30,8 @@ const expectedOtherPhoneKey =
   "pk1_f45ae0047c6e9360c91cdc6319c56484d43497684fa115446a9217741a94c7b2";
 const expectedEmailKey =
   "pk1_ef415f7950033fb6dfd17f790bd003f5803d12f88c22153d7c4d460d5bfbe853";
+const expectedShortEmailKey =
+  "pk1_2041394ff91c5a145c57fdf513340172ef55e2ea367dbb60f52edee1d34aad59";
 const expectedNameKey =
   "pk1_18d56bbf734efc36b07833aa6b1e8739e7c73caf0e16f4008823618229db8e74";
 
@@ -102,46 +104,57 @@ describe("spec H check 1: partyKey canonical forms, HMAC-SHA-256 oracle, bounds 
   });
 
   test("surrounding whitespace including trailing newlines is trimmed before control-character checks, while interior control characters are refused with no echo", () => {
-    const baseEmail = partyKey({
-      kind: "email",
-      handle: "ada@example.com",
-      secret: fixedSecret,
-    });
-    expect(baseEmail.ok).toBe(true);
-    for (const handle of ["ada@example.com\n", "  Ada@Example.com "]) {
-      expect(partyKey({ kind: "email", handle, secret: fixedSecret })).toEqual(
-        baseEmail,
-      );
+    for (const handle of [
+      "ada@example.com",
+      "ada@example.com\n",
+      "  Ada@Example.com ",
+      "\tAda@Example.com\r\n",
+    ]) {
+      expect<unknown>(
+        partyKey({ kind: "email", handle, secret: fixedSecret }),
+      ).toEqual({ ok: true, key: expectedShortEmailKey });
     }
-    expect<unknown>(
-      partyKey({
-        kind: "name",
-        handle: "ada_example\n",
+    for (const handle of [
+      "ada_example\n",
+      "\tAda_Example\r\n",
+      "  ada_example\r",
+    ]) {
+      expect<unknown>(
+        partyKey({ kind: "name", handle, secret: fixedSecret }),
+      ).toEqual({ ok: true, key: expectedNameKey });
+    }
+
+    for (const control of [
+      "\u0000",
+      "\u0007",
+      "\t",
+      "\n",
+      "\r",
+      "\u001f",
+      "\u007f",
+    ]) {
+      const interiorEmail = `ada${control}@example.com`;
+      const emailRefusal = partyKey({
+        kind: "email",
+        handle: interiorEmail,
         secret: fixedSecret,
-      }),
-    ).toEqual({ ok: true, key: expectedNameKey });
+      });
+      expect(emailRefusal).toEqual({ ok: false, unusable: "handle" });
+      expectNoLeak(JSON.stringify(emailRefusal), [
+        interiorEmail,
+        "ada",
+        "example.com",
+      ]);
 
-    const interiorEmail = "ada\u0007@example.com";
-    const emailRefusal = partyKey({
-      kind: "email",
-      handle: interiorEmail,
-      secret: fixedSecret,
-    });
-    expect(emailRefusal).toEqual({ ok: false, unusable: "handle" });
-    expectNoLeak(JSON.stringify(emailRefusal), [
-      interiorEmail,
-      "ada",
-      "example.com",
-    ]);
-
-    const interiorName = "ada\u0007example";
-    const nameRefusal = partyKey({
-      kind: "name",
-      handle: interiorName,
-      secret: fixedSecret,
-    });
-    expect(nameRefusal).toEqual({ ok: false, unusable: "handle" });
-    expectNoLeak(JSON.stringify(nameRefusal), [interiorName, "ada"]);
+      const interiorName = `ada${control}example`;
+      const nameRefusal = partyKey({
+        kind: "name",
+        handle: interiorName,
+        secret: fixedSecret,
+      });
+      expect(nameRefusal).toEqual({ ok: false, unusable: "handle" });
+      expectNoLeak(JSON.stringify(nameRefusal), [interiorName, "ada"]);
+    }
   });
 
   test("phone digit bounds (7 vs 8 and 15 vs 16) and secret byte bound (31 vs 32)", () => {

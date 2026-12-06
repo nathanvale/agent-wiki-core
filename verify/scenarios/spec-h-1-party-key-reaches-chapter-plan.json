@@ -70,6 +70,58 @@
       }
     },
     {
+      "name": "remove-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "remove-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "chapter-plan-without-row",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.chapterKey": "2025-10",
+          "data.items.length": 0,
+          "data.contactEpisodes.written": 0,
+          "data.contactEpisodes.other": 0
+        }
+      }
+    },
+    {
+      "name": "restore-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "restore-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
       "name": "chapter-plan-draft-with-row",
       "argv": [
         "chapter",
@@ -116,43 +168,6 @@
           "data.record": "person_ada_example",
           "data.chapterKey": "2025-10",
           "data.location": "wiki/people/ada-example.md"
-        }
-      }
-    },
-    {
-      "name": "remove-people-list",
-      "runner": "bun",
-      "argv": [
-        "run",
-        "{repository}/scripts/verify-party-key-fixture.ts",
-        "remove-people-list",
-        "{scratch}"
-      ],
-      "expect": {
-        "exitCode": 0,
-        "stderr": ""
-      }
-    },
-    {
-      "name": "chapter-plan-without-row",
-      "argv": [
-        "chapter",
-        "plan",
-        "--wiki",
-        "{scratch}/wiki",
-        "--record",
-        "person_ada_example",
-        "--json"
-      ],
-      "expect": {
-        "exitCode": 0,
-        "stderr": "",
-        "result": {
-          "commandIdentity": "fixture-wiki.chapter.plan",
-          "causeCode": "SUCCESS_UNCHANGED",
-          "data.items.length": 0,
-          "data.contactEpisodes.written": 0,
-          "data.contactEpisodes.other": 0
         }
       }
     },
