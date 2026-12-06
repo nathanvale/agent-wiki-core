@@ -244,9 +244,16 @@ function sequencesIn(database: Database): Map<string, number> {
   );
 }
 
+type FirstArrivalSubject = {
+  readonly source: string;
+  readonly subject: ItemSubject;
+  readonly occurredMilliseconds: number;
+  readonly operationId: string;
+};
+
 function covers(
   claim: StoredCoverageClaim,
-  first: StoredItemRevision,
+  first: FirstArrivalSubject,
 ): boolean {
   return (
     claim.source === first.source &&
@@ -257,7 +264,7 @@ function covers(
 }
 
 function arrivedLate(
-  first: StoredItemRevision,
+  first: FirstArrivalSubject,
   coverage: readonly StoredCoverageClaim[],
   sequences: ReadonlyMap<string, number>,
 ): boolean {
