@@ -230,7 +230,13 @@ function collectExtraHeaderKeys(
 ): readonly string[] {
   const extraKeys: string[] = [];
   for (const [key, value] of Object.entries(headerFields)) {
-    if ((key === "title" && omitTitle) || rendered.has(key)) continue;
+    if (
+      (key === "title" && omitTitle) ||
+      (key === "variant" && !fixedSet.has("variant")) ||
+      rendered.has(key)
+    ) {
+      continue;
+    }
     if (value === null || value === undefined) continue;
     rendered.set(key, formatHeaderValue(value));
     if (!fixedSet.has(key)) extraKeys.push(key);
