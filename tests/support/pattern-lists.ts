@@ -14,6 +14,8 @@ export type PatternRule = {
   readonly scope: PatternScope;
   readonly pattern: RegExp;
   readonly permanentEntries: readonly string[];
+  readonly coveredEntries?: readonly string[];
+  readonly coveredSource?: string;
   readonly allowedEntries: readonly string[];
   readonly rule: string;
   readonly repair: string;
@@ -99,7 +101,11 @@ function scanRuleMatches(
   readonly matchedFiles: ReadonlySet<string>;
   readonly unlistedProblems: readonly string[];
 } {
-  const allowed = new Set([...rule.permanentEntries, ...rule.allowedEntries]);
+  const allowed = new Set([
+    ...rule.permanentEntries,
+    ...(rule.coveredEntries ?? []),
+    ...rule.allowedEntries,
+  ]);
   const matchedFiles = new Set<string>();
   const unlistedProblems: string[] = [];
   for (const file of [...fileContents.keys()].toSorted(byCodeUnit)) {
@@ -136,7 +142,13 @@ function staleEntryProblems(
       (entry) =>
         `${patternListsFile}:1 lists permanent entry "${entry}" for ${rule.id}, which no longer matches the ${rule.id} pattern. Rule: ${rule.rule} Repair: update the permanent owner list in ${patternListsFile}.`,
     );
-  return [...staleAllowed, ...stalePermanent];
+  const staleCovered = (rule.coveredEntries ?? [])
+    .filter((entry) => !matchedFiles.has(entry))
+    .map(
+      (entry) =>
+        `${rule.coveredSource ?? patternListsFile}:1 lists stale covered entry "${entry}" for ${rule.id}, which no longer matches the ${rule.id} pattern. Rule: ${rule.rule} Repair: delete "${entry}" from ${rule.coveredSource ?? patternListsFile}.`,
+    );
+  return [...staleAllowed, ...stalePermanent, ...staleCovered];
 }
 
 export function patternRuleProblems(
@@ -207,6 +219,7 @@ export function parsePatternListsFile(
   sourceText: string,
   expectedNames: readonly string[],
   fileLabel: string,
+  options?: { readonly allowMissing?: boolean },
 ): ParsedListsOutcome {
   const sourceFile = ts.createSourceFile(
     patternListsFile,
@@ -236,12 +249,14 @@ export function parsePatternListsFile(
       found.set(declaration.name.text, parsed.entries);
     }
   }
-  const missing = expectedNames.find((name) => !found.has(name));
-  if (missing !== undefined) {
-    return {
-      ok: false,
-      message: `${fileLabel} is missing "${missing}". Repair: keep ${missing} declared at top level in ${patternListsFile}.`,
-    };
+  if (options?.allowMissing !== true) {
+    const missing = expectedNames.find((name) => !found.has(name));
+    if (missing !== undefined) {
+      return {
+        ok: false,
+        message: `${fileLabel} is missing "${missing}". Repair: keep ${missing} declared at top level in ${patternListsFile}.`,
+      };
+    }
   }
   return { ok: true, lists: found };
 }
@@ -294,6 +309,7 @@ export function readBasePatternLists(
     shown.stdout,
     listNames,
     `${mergeBase}:${patternListsFile}`,
+    { allowMissing: true },
   );
   return parsed.ok ? { ok: true, mergeBase, lists: parsed.lists } : parsed;
 }
@@ -377,3 +393,75 @@ export function currentEntryLines(
     ]),
   );
 }
+
+type PatternSampleCase = {
+  readonly ruleId: string;
+  readonly mustMatch: readonly string[];
+  readonly mustAllow: readonly string[];
+};
+
+export const patternRuleSamples: readonly PatternSampleCase[] = [
+  {
+    ruleId: "clock",
+    mustMatch: [
+      "const now = new Date();",
+      "const stamp = Date.now();",
+      "writtenAt: new Date().toISOString(),",
+    ],
+    mustAllow: [
+      'const d = new Date("2026-12-06T00:00:00Z");',
+      "const ms = new Date(1_700_000_000_000);",
+      "const t = performance.now();",
+    ],
+  },
+  {
+    ruleId: "store-setup",
+    mustMatch: [
+      `db.run("${["PRAGMA", "user_version = 4"].join(" ")}");`,
+      `db.run("${["pragma", "user_version=1"].join(" ")}");`,
+      `db.run("${["CREATE", "TABLE", "meta (key TEXT)"].join(" ")}");`,
+      `db.run("${["create", "table", "if not exists meta (key text)"].join(" ")}");`,
+    ],
+    mustAllow: [
+      'db.query("PRAGMA user_version").get();',
+      'db.run("PRAGMA busy_timeout = 50");',
+      'db.run("CREATE TABLE receipts (id TEXT)");',
+      'db.run("CREATE TABLE metadata (key TEXT)");',
+    ],
+  },
+  {
+    ruleId: "processes",
+    mustMatch: [
+      `const child = ${["Bun", "spawn"].join(".")}(["git", "status"]);`,
+      `const run = ${["Bun", "spawnSync"].join(".")}(["git", "status"]);`,
+      `import { execSync } from "${["node", "child_process"].join(":")}";`,
+    ],
+    mustAllow: [
+      'runFixtureProcess(["status"]);',
+      'git(root, "status");',
+      "spawnWorker();",
+    ],
+  },
+  {
+    ruleId: "station-words",
+    mustMatch: [
+      'retryDelayPolicy: { kind: "none" },',
+      "const policy = { retryDelayPolicy: custom };",
+    ],
+    mustAllow: [
+      'stations: wikiStations("wiki.check"),',
+      "const words = stationWords;",
+    ],
+  },
+  {
+    ruleId: "text-parsers",
+    mustMatch: [
+      `const parsed = ${["JSON", "parse"].join(".")}(raw);`,
+      `const yaml = ${["Bun", "YAML", "parse"].join(".")}(block);`,
+    ],
+    mustAllow: [
+      "const encoded = JSON.stringify(value);",
+      "const header = parseHeaderOutcome(text);",
+    ],
+  },
+];
