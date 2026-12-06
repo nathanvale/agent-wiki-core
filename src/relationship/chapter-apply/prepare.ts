@@ -13,6 +13,7 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../../note-surface/rules.ts";
+import { readClock } from "../../shared/clock/rules.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
@@ -23,7 +24,6 @@ import {
 } from "../../shared/section-seals.ts";
 import {
   buildChapterPlan,
-  readClock,
   readDraftFile,
   readItemStoreForPlan,
   resolveRecordForPlan,
@@ -262,7 +262,10 @@ function validateApplyInputs(
       },
     };
   }
-  const clockOutcome = readClock(options.relationship.clock);
+  const clockOutcome = readClock(
+    options.relationship.clock,
+    "relationship.clock",
+  );
   if (!clockOutcome.ok) {
     return {
       ok: false,
