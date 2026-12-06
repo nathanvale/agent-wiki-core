@@ -138,6 +138,8 @@ export function createNoteCli(stateHome = newStateHome()) {
   });
 }
 
+const unconfirmedReadBack = (): Promise<boolean> => Promise.resolve(false);
+
 export function unconfirmedNoteCli(
   stateHome: string,
   options?: { readonly unknownScope?: boolean },
@@ -147,30 +149,29 @@ export function unconfirmedNoteCli(
     ingestion: true,
     familyClock: fixedCreateClock,
     stateHandle: (state) => ({
-      descriptor: state.descriptor,
-      report: state.report,
-      history: state.history,
-      transaction: (context, declaration, work) =>
-        state.transaction(
-          context,
+      ...state,
+      transaction: (context, declaration, work) => {
+        const activeDeclaration =
           options?.unknownScope === true
             ? {
                 ...declaration,
-                scope: { unknown: true },
+                scope: { unknown: true as const },
                 supersedeUnresolved: false,
               }
-            : declaration,
+            : declaration;
+        return state.transaction(
+          context,
+          activeDeclaration,
           (transaction, published) =>
             work(
               {
                 record: (effect, operation) =>
-                  transaction.record(effect, operation, () =>
-                    Promise.resolve(false),
-                  ),
+                  transaction.record(effect, operation, unconfirmedReadBack),
               },
               published,
             ),
-        ),
+        );
+      },
     }),
   });
 }
