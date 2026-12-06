@@ -90,10 +90,13 @@ function studyRenderArgs(wikiRoot: string): readonly string[] {
 function assertDatedStudyOnDisk(
   wikiRoot: string,
   expectedDay: string,
-  slug: string,
+  noteName: string,
   label?: string,
 ): string {
-  const expectedPath = join(wikiRoot, `wiki/studies/${expectedDay}-${slug}.md`);
+  const expectedPath = join(
+    wikiRoot,
+    `wiki/studies/${expectedDay}-${noteName}.md`,
+  );
   expect(existsSync(expectedPath), label ?? expectedPath).toBe(true);
   expect(readCreatedField(expectedPath), label ?? expectedPath).toBe(
     expectedDay,
@@ -289,11 +292,8 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
     expect(readCreatedField(earlierPath)).toBe("2026-12-06");
   });
 
-  test("note create, note file and family render with no declared zone at 2026-12-06T13:00:00Z use UTC day 2026-12-06", async () => {
-    const fixture = createStudyCalendarWiki({
-      "wiki/inbox/default-utc-study.md":
-        "# Default Utc Study\n\n## Site\n\nNo declared zone.\n",
-    });
+  test("note create with no declared zone at 2026-12-06T13:00:00Z uses UTC day 2026-12-06", async () => {
+    const fixture = createStudyCalendarWiki();
     const cli = calendarCli({
       stateHome: fixture.stateHome,
       calendar: { clock: () => new Date("2026-12-06T13:00:00Z") },
@@ -305,7 +305,17 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
     if (created.kind !== "envelope") return;
     expect(created.exitCode, created.envelope.message).toBe(0);
     assertDatedStudyOnDisk(fixture.wikiRoot, "2026-12-06", "created-utc-study");
+  });
 
+  test("note file with no declared zone at 2026-12-06T13:00:00Z uses UTC day 2026-12-06", async () => {
+    const fixture = createStudyCalendarWiki({
+      "wiki/inbox/default-utc-study.md":
+        "# Default Utc Study\n\n## Site\n\nNo declared zone.\n",
+    });
+    const cli = calendarCli({
+      stateHome: fixture.stateHome,
+      calendar: { clock: () => new Date("2026-12-06T13:00:00Z") },
+    });
     const filed = await cli.inProcess(
       noteFileArgs(
         fixture.wikiRoot,
@@ -318,7 +328,14 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
     if (filed.kind !== "envelope") return;
     expect(filed.exitCode, filed.envelope.message).toBe(0);
     assertDatedStudyOnDisk(fixture.wikiRoot, "2026-12-06", "default-utc-study");
+  });
 
+  test("family render with no declared zone at 2026-12-06T13:00:00Z uses UTC day 2026-12-06", async () => {
+    const fixture = createStudyCalendarWiki();
+    const cli = calendarCli({
+      stateHome: fixture.stateHome,
+      calendar: { clock: () => new Date("2026-12-06T13:00:00Z") },
+    });
     const rendered = await cli.inProcess(studyRenderArgs(fixture.wikiRoot));
     expect(rendered.kind).toBe("envelope");
     if (rendered.kind !== "envelope") return;
@@ -353,10 +370,10 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
       index,
       [timeZone, instant, expectedDay],
     ] of zoneMatrixCases.entries()) {
-      const slug = `matrix-study-${String(index + 1)}`;
+      const noteName = `matrix-study-${String(index + 1)}`;
       const title = `Matrix Study ${String(index + 1)}`;
       const fixture = createStudyCalendarWiki({
-        [`wiki/inbox/${slug}.md`]: `# ${title}\n\n## Site\n\nMatrix case.\n`,
+        [`wiki/inbox/${noteName}.md`]: `# ${title}\n\n## Site\n\nMatrix case.\n`,
       });
       const cli = calendarCli({
         stateHome: fixture.stateHome,
@@ -373,14 +390,14 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
       assertDatedStudyOnDisk(
         fixture.wikiRoot,
         expectedDay,
-        `created-${slug}`,
+        `created-${noteName}`,
         label,
       );
 
       const filed = await cli.inProcess(
         noteFileArgs(
           fixture.wikiRoot,
-          `wiki/inbox/${slug}.md`,
+          `wiki/inbox/${noteName}.md`,
           "study",
           "field",
         ),
@@ -388,7 +405,7 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
       expect(filed.kind, label).toBe("envelope");
       if (filed.kind !== "envelope") continue;
       expect(filed.exitCode, label).toBe(0);
-      assertDatedStudyOnDisk(fixture.wikiRoot, expectedDay, slug, label);
+      assertDatedStudyOnDisk(fixture.wikiRoot, expectedDay, noteName, label);
 
       const rendered = await cli.inProcess(studyRenderArgs(fixture.wikiRoot));
       expect(rendered.kind, label).toBe("envelope");

@@ -339,10 +339,7 @@ export type FixtureStateHandle = Pick<
 
 type FixtureSettings = {
   readonly environment: FixtureEnvironment;
-  readonly calendar?: {
-    readonly timeZone?: string;
-    readonly clock?: () => Date;
-  };
+  readonly calendar?: WikiCoreOptions["calendar"];
   readonly familyClock?: () => Date;
   readonly ingestion?: boolean;
   readonly ingestionFamilies?: readonly string[];

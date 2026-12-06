@@ -11,6 +11,7 @@ import {
   wikiCoreFor,
   wikiStateFolders,
 } from "agent-wiki-core/commands";
+import type { WikiCoreOptions } from "agent-wiki-core/commands";
 import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { collectFilesRecursively } from "./files.ts";
@@ -258,10 +259,7 @@ export function runNoteFileWithSeam(input: {
   readonly argv: readonly string[];
   readonly fileSeam: WikiWriteSeam;
   readonly day?: string;
-  readonly calendar?: {
-    readonly timeZone?: string;
-    readonly clock?: () => Date;
-  };
+  readonly calendar?: WikiCoreOptions["calendar"];
 }) {
   const environment = { XDG_STATE_HOME: input.stateHome };
   const folders = wikiStateFolders("fixture-wiki", environment);

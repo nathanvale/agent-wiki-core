@@ -13,7 +13,10 @@ import {
   wikiCoreFor,
   wikiStateFolders,
 } from "agent-wiki-core/commands";
-import type { RelationshipSettings } from "agent-wiki-core/commands";
+import type {
+  RelationshipSettings,
+  WikiCoreOptions,
+} from "agent-wiki-core/commands";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import { calendarCoreOptions } from "../fixtures/consumer.ts";
 import { chatBatch, chatItem, exampleDeclarationsOracle } from "./ingestion.ts";
@@ -45,10 +48,7 @@ const causes = {
 
 type CalendarCliSettings = {
   readonly stateHome: string;
-  readonly calendar?: {
-    readonly timeZone?: string;
-    readonly clock?: () => Date;
-  };
+  readonly calendar?: WikiCoreOptions["calendar"];
   readonly familyClock?: () => Date;
   readonly ingestion?: boolean;
   readonly ingestionClock?: () => Date;
