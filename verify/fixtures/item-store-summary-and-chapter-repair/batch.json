@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "source": "chat",
+  "window": {
+    "from": "2026-11-02T00:00:00Z",
+    "through": "2026-11-04T00:00:00Z"
+  },
+  "records": ["person_ada_example"],
+  "items": [
+    {
+      "id": "msg-first",
+      "kind": "interaction",
+      "record": "person_ada_example",
+      "locator": "chat:msg-first",
+      "occurred": "2026-11-02T09:00:00Z",
+      "channel": "direct"
+    },
+    {
+      "id": "msg-second",
+      "kind": "interaction",
+      "record": "person_ada_example",
+      "locator": "chat:msg-second",
+      "occurred": "2026-11-03T09:00:00Z",
+      "channel": "direct"
+    }
+  ]
+}

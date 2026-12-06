@@ -9,6 +9,61 @@
         "FIXTURE_WIKI_CLOCK": "2026-12-31T13:00:00Z"
       }
     },
+    "commands-refuse-unusable-input": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on"
+      }
+    },
+    "family-setup-from-shipped-example": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "FIXTURE_WIKI_FAMILY_CLOCK": "2026-06-15T12:00:00Z"
+      }
+    },
+    "item-store-summary-and-chapter-repair": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "FIXTURE_WIKI_INGESTION_CLOCK": "2026-12-01T00:00:00Z",
+        "FIXTURE_WIKI_CLOCK": "2026-12-01T01:00:00Z"
+      }
+    },
+    "note-check-budget": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "WIKI_NOTES_CHECK_BUDGET_MS": "1"
+      }
+    },
+    "note-check-rule-groups": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on"
+      }
+    },
+    "note-check-rule-without-repair": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "WIKI_RUMDL_PATH": "verify/fixtures/note-check-rule-without-repair/rumdl"
+      }
+    },
+    "note-check-settings-refused": {
+      "target": "tests/fixtures/consumer-cli.ts",
+      "environment": {
+        "FIXTURE_WIKI_INGESTION": "on",
+        "FIXTURE_WIKI_RELATIONSHIP": "on",
+        "WIKI_RUMDL_CONFIG_PATH": "verify/fixtures/note-check-settings-refused/unknown-key.toml"
+      }
+    },
     "note-file-later-day-retry": {
       "target": "tests/fixtures/consumer-cli.ts",
       "environment": {

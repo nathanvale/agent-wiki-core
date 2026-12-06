@@ -1,0 +1,34 @@
+{
+  "baseTag": "example-wiki",
+  "families": [
+    {
+      "family": "project",
+      "folder": "wiki/projects/",
+      "familyFields": [
+        { "name": "status", "value": "seed" },
+        { "name": "updated", "value": "\"{{date}}\"" }
+      ],
+      "headings": [
+        {
+          "name": "Purpose",
+          "hint": "State why this project matters and what done looks like.",
+          "optional": false
+        },
+        {
+          "name": "Plan",
+          "hint": "Keep planned and confirmed details apart.",
+          "optional": false
+        },
+        {
+          "name": "Evidence",
+          "hint": "Link the source for each retained detail.",
+          "optional": false
+        }
+      ],
+      "example": {
+        "name": "project",
+        "fingerprint": "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491"
+      }
+    }
+  ]
+}

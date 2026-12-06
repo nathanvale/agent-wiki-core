@@ -1,0 +1,167 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "family-setup-from-shipped-example",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/family-setup-from-shipped-example",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "print-shipped-project-example",
+      "argv": ["family", "example", "project", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.example",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.entry.family": "project",
+          "data.entry.folder": "wiki/projects/",
+          "data.entry.familyFields.length": 2,
+          "data.entry.headings.length": 3,
+          "data.entry.headings.0.name": "Purpose",
+          "data.entry.headings.1.name": "Plan",
+          "data.entry.headings.2.name": "Evidence",
+          "data.entry.example.name": "project",
+          "data.entry.example.fingerprint": "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491"
+        }
+      }
+    },
+    {
+      "name": "list-pasted-family",
+      "argv": ["family", "list", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.list",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.baseTag": "example-wiki",
+          "data.unfiledFolder": "wiki/inbox/",
+          "data.families.length": 1,
+          "data.families.0.family": "project",
+          "data.families.0.folder": "wiki/projects/",
+          "data.families.0.example.fingerprint": "sha256:7adfd4e50acfc1358207f05a5d63bd84a465602f9b46d267cbf256dfedbea491"
+        }
+      }
+    },
+    {
+      "name": "render-project-template-with-title",
+      "argv": [
+        "family",
+        "render",
+        "--wiki",
+        "{scratch}/wiki",
+        "--family",
+        "project",
+        "--title",
+        "Garden Shed",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.render",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.family": "project",
+          "data.path": "templates/project.md",
+          "data.template": "---\nfamily: project\ntitle: \"Garden Shed\"\nsummary: \"\"\ncreated: \"2026-06-15\"\ntags: [example-wiki]\nstatus: seed\nupdated: \"2026-06-15\"\n---\n\n# Garden Shed\n\n## Purpose\n\n<!-- State why this project matters and what done looks like. -->\n\n## Plan\n\n<!-- Keep planned and confirmed details apart. -->\n\n## Evidence\n\n<!-- Link the source for each retained detail. -->\n"
+        }
+      }
+    },
+    {
+      "name": "installed-template-has-no-drift",
+      "argv": ["family", "drift", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.drift",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data": {
+            "findings": []
+          }
+        }
+      }
+    },
+    {
+      "name": "create-project-note",
+      "argv": [
+        "note",
+        "create",
+        "--wiki",
+        "{scratch}/wiki",
+        "--family",
+        "project",
+        "--title",
+        "Garden Shed",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.create",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.status": "created",
+          "data.family": "project",
+          "data.title": "Garden Shed",
+          "data.path": "wiki/projects/garden-shed.md"
+        },
+        "files": [
+          {
+            "path": "{scratch}/wiki/wiki/projects/garden-shed.md",
+            "content": "---\nfamily: project\ntitle: \"Garden Shed\"\nsummary: \"Garden Shed\"\ncreated: \"2026-06-15\"\ntags: [example-wiki]\nstatus: seed\nupdated: \"2026-06-15\"\n---\n\n# Garden Shed\n\n## Purpose\n\n<!-- State why this project matters and what done looks like. -->\n\n## Plan\n\n<!-- Keep planned and confirmed details apart. -->\n\n## Evidence\n\n<!-- Link the source for each retained detail. -->\n"
+          },
+          {
+            "path": "{scratch}/wiki/wiki/projects/first-project.md",
+            "content": "---\nfamily: project\ntitle: \"First Project\"\nsummary: \"Build a box for the back fence.\"\ncreated: \"2026-06-01\"\ntags: [example-wiki]\nstatus: seed\nupdated: \"2026-06-01\"\n---\n\n# First Project\n\n## Purpose\n\nDone when the box is on the fence.\n\n## Plan\n\nCut the panels from one board.\n\n## Evidence\n\nPlan sketched by hand.\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "family-check-asks-for-required-sections",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.notes": 2,
+          "data.findings.length": 3,
+          "data.findings.0.path": "wiki/projects/garden-shed.md",
+          "data.findings.0.kind": "required-section-empty",
+          "data.findings.1.kind": "required-section-empty",
+          "data.findings.2.kind": "required-section-empty"
+        }
+      }
+    },
+    {
+      "name": "note-check-passes-created-note",
+      "argv": ["note", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.filesChecked": 3,
+          "data.findingCount": 0
+        }
+      }
+    }
+  ]
+}
