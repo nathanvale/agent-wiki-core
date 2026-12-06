@@ -140,6 +140,17 @@ export function pushArguments(wiki: string, batch: unknown): readonly string[] {
   ];
 }
 
+export function planArguments(wiki: string, batch: unknown): readonly string[] {
+  return [
+    "ingestion-batch",
+    "plan",
+    "--wiki",
+    wiki,
+    "--batch",
+    typeof batch === "string" ? batch : writeBatchFile(batch),
+  ];
+}
+
 export function storeFolderIn(stateHome: string): string {
   return join(stateHome, "fixture-wiki", "item-store");
 }
