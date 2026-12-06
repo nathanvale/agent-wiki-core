@@ -165,6 +165,28 @@ export function storedIn(
   return read.value;
 }
 
+type SqlReceiptRow = {
+  readonly operation_id: string;
+  readonly sequence: number;
+  readonly added: number;
+  readonly revised: number;
+  readonly unchanged: number;
+  readonly arrived_at: string | null;
+};
+
+export function readSqlReceipts(storePath: string): readonly SqlReceiptRow[] {
+  const database = new Database(storePath, { readonly: true });
+  try {
+    return database
+      .query<SqlReceiptRow, []>(
+        "SELECT operation_id, sequence, added, revised, unchanged, arrived_at FROM receipts ORDER BY sequence",
+      )
+      .all();
+  } finally {
+    database.close();
+  }
+}
+
 export function readPragmaUserVersion(storePath: string): number {
   const database = new Database(storePath, { readonly: true });
   try {
@@ -182,6 +204,7 @@ export function runFixtureInProcess(
   argv: readonly string[],
   options: {
     readonly ingestion?: boolean;
+    readonly ingestionClock?: () => Date;
     readonly stateHandle?: (
       state: Parameters<
         NonNullable<Parameters<typeof fixtureWiki>[0]["stateHandle"]>
@@ -193,6 +216,9 @@ export function runFixtureInProcess(
   return fixtureWiki({
     environment,
     ingestion: options.ingestion ?? true,
+    ...(options.ingestionClock === undefined
+      ? {}
+      : { ingestionClock: options.ingestionClock }),
     ...(options.stateHandle === undefined
       ? {}
       : { stateHandle: options.stateHandle }),
