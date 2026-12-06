@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { partyKey } from "agent-wiki-core/ingestion";
 import {
@@ -44,6 +50,24 @@ function findByteNeedle(buffer: Buffer, needles: readonly Buffer[]): number {
     if (offset !== -1) return offset;
   }
   return -1;
+}
+
+function scanDiagnosticsForKey(
+  stateHome: string,
+  key: string,
+): {
+  readonly diagnosticsFiles: readonly string[];
+  readonly leakedFiles: readonly string[];
+} {
+  const keyBytes = Buffer.from(key, "utf8");
+  const diagnosticsFiles = walkFiles(stateHome).filter(
+    (filePath) =>
+      filePath.includes("/diagnostics/") && filePath.endsWith(".jsonl"),
+  );
+  const leakedFiles = diagnosticsFiles.filter(
+    (filePath) => readFileSync(filePath).indexOf(keyBytes) !== -1,
+  );
+  return { diagnosticsFiles, leakedFiles };
 }
 
 describe("spec H check 9: no handle or secret in store, state home, journal or output; no party key in diagnostics", () => {
@@ -129,6 +153,33 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
     );
     expect(planPlain.exitCode, planPlain.stderr).toBe(0);
 
+    const refusedBatch = {
+      version: 1,
+      source: "chat",
+      window: {
+        from: "2025-12-01T00:00:00Z",
+        through: "2025-12-08T00:00:00Z",
+      },
+      records: [],
+      parties: [],
+      items: [
+        {
+          id: "noleak-refused-1",
+          kind: "interaction",
+          party: key,
+          locator: "chat:noleak-refused-1",
+          occurred: "2025-12-03T09:00:00Z",
+          channel: "direct",
+        },
+      ],
+    };
+    const refusedPush = runFixtureProcess(
+      stateHome,
+      [...pushArguments(wiki, refusedBatch), "--json"],
+      { extraEnv: pushEnv },
+    );
+    expect(refusedPush.exitCode).toBe(3);
+
     const textLeaks = [...handleSpellings, secretHex, secretBase64];
     for (const [label, output] of [
       ["push json stdout", pushJson.stdout],
@@ -139,6 +190,8 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       ["plan json stderr", planJson.stderr],
       ["plan plain stdout", planPlain.stdout],
       ["plan plain stderr", planPlain.stderr],
+      ["refused push json stdout", refusedPush.stdout],
+      ["refused push json stderr", refusedPush.stderr],
     ] as const) {
       expectNoLeak(output, textLeaks, { context: label });
     }
@@ -165,6 +218,10 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       const bytes = readFileSync(journalFile);
       expect(bytes.indexOf(Buffer.from(key, "utf8")), journalFile).toBe(-1);
     }
+
+    const diagnosticsScan = scanDiagnosticsForKey(stateHome, key);
+    expect(diagnosticsScan.diagnosticsFiles.length).toBeGreaterThan(0);
+    expect(diagnosticsScan.leakedFiles).toEqual([]);
 
     const controlHome = newStateHome();
     const controlWiki = ingestionWiki();
@@ -213,5 +270,22 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
     expect(syntheticJournalWithLeak.indexOf(Buffer.from(key, "utf8"))).not.toBe(
       -1,
     );
+
+    const plantedDiagnosticsDir = join(
+      controlHome,
+      "fixture-wiki",
+      "fixture-wiki",
+      "diagnostics",
+    );
+    mkdirSync(plantedDiagnosticsDir, { recursive: true });
+    const plantedDiagnosticsFile = join(plantedDiagnosticsDir, "planted.jsonl");
+    writeFileSync(
+      plantedDiagnosticsFile,
+      `{"event":"planted","party":"${key}"}\n`,
+      "utf8",
+    );
+    const plantedScan = scanDiagnosticsForKey(controlHome, key);
+    expect(plantedScan.diagnosticsFiles).toContain(plantedDiagnosticsFile);
+    expect(plantedScan.leakedFiles).toContain(plantedDiagnosticsFile);
   });
 });
