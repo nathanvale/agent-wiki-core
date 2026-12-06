@@ -4,8 +4,23 @@ import {
   readRootedTextRequired,
   walkWikiOrThrow,
 } from "../shared/wiki-read.ts";
-import { renderFamilyTemplates } from "./rules.ts";
 import type { InstalledFamilyTemplate } from "./rules.ts";
+import { renderFamilyTemplates } from "./template/rules.ts";
+
+export function readFamilyTableWithRepair(
+  wikiRoot: string,
+):
+  | { readonly ok: true; readonly table: FamilyTable }
+  | { readonly ok: false; readonly message: string } {
+  const loaded = readFamilyTable(wikiRoot);
+  if (!loaded.ok) {
+    return {
+      ok: false,
+      message: `${loaded.path}: ${loaded.detail} Repair: create or correct ${loaded.path} and run the command again.`,
+    };
+  }
+  return { ok: true, table: loaded.table };
+}
 
 export function loadRenderedFamilyTemplates(wikiRoot: string):
   | {
@@ -14,9 +29,9 @@ export function loadRenderedFamilyTemplates(wikiRoot: string):
       readonly familyTemplates: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly message: string } {
-  const loaded = readFamilyTable(wikiRoot);
+  const loaded = readFamilyTableWithRepair(wikiRoot);
   if (!loaded.ok) {
-    return { ok: false, message: `${loaded.path}: ${loaded.detail}` };
+    return loaded;
   }
   return {
     ok: true,

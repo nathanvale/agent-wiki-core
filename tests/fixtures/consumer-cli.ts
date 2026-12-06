@@ -312,12 +312,14 @@ function fixtureRelationshipSettings(): RelationshipSettings {
 }
 
 const memorySeedPath = process.env["FIXTURE_WIKI_MEMORY_SEED"];
+const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
 const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
 const unconfirmedReadBack =
   process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
 
 await fixtureWiki({
   environment: process.env,
+  ...(familyClock === undefined ? {} : { familyClock }),
   ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
   ...(ingestionClock === undefined ? {} : { ingestionClock }),
   ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
