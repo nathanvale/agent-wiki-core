@@ -96,6 +96,7 @@ export function calendarCli(settings: CalendarCliSettings) {
               argv,
             }),
           },
+          emergencyRecord: state.emergencyRecord,
         })(argv),
       sectionAccessFor: (wikiRoot: string) =>
         sectionAccessFor(options, wikiRoot),
