@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
@@ -203,5 +204,64 @@ describe("note file dated-title leading ISO day recovery", () => {
       ),
     ).toBe(dayOneFiled);
     await expectCleanWikiChecks(laterCli, wiki);
+  });
+});
+
+describe("note file non-finite header numbers", () => {
+  test("preserves .inf, -.inf and .nan at top level, in lists and in nested mappings across filing", async () => {
+    const unfiledNote = [
+      "---",
+      'title: "Limit Probe"',
+      "hi: .inf",
+      "lo: -.inf",
+      "missing_num: .nan",
+      "bounds: [.inf, -.inf, .nan]",
+      "metrics: {upper: .inf, lower: -.inf, sample: .nan}",
+      "---",
+      "",
+      "## Notes",
+      "",
+      "Check non-finite YAML numbers.",
+      "",
+    ].join("\n");
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: { "wiki/inbox/limit-probe.md": unfiledNote },
+    });
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/limit-probe.md", "project"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    expect(run.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(existsSync(join(wiki, "wiki/inbox/limit-probe.md"))).toBe(false);
+
+    const content = readFileSync(
+      join(wiki, "wiki/projects/limit-probe.md"),
+      "utf8",
+    );
+    const parsed = parseFrontmatterBlock(content);
+    expect(parsed["hi"]).toBe(Number.POSITIVE_INFINITY);
+    expect(parsed["lo"]).toBe(Number.NEGATIVE_INFINITY);
+    expect(Number.isNaN(parsed["missing_num"])).toBe(true);
+    expect(Array.isArray(parsed["bounds"])).toBe(true);
+    if (Array.isArray(parsed["bounds"])) {
+      expect(parsed["bounds"][0]).toBe(Number.POSITIVE_INFINITY);
+      expect(parsed["bounds"][1]).toBe(Number.NEGATIVE_INFINITY);
+      expect(Number.isNaN(parsed["bounds"][2])).toBe(true);
+    }
+    const metrics = parsed["metrics"];
+    expect(typeof metrics === "object" && metrics !== null).toBe(true);
+    if (typeof metrics === "object" && metrics !== null) {
+      const entries = new Map<string, unknown>(Object.entries(metrics));
+      expect(entries.get("upper")).toBe(Number.POSITIVE_INFINITY);
+      expect(entries.get("lower")).toBe(Number.NEGATIVE_INFINITY);
+      expect(Number.isNaN(entries.get("sample"))).toBe(true);
+    }
+    await expectCleanWikiChecks(cli, wiki);
   });
 });
