@@ -360,11 +360,11 @@ describe("family table lone surrogate refusal", () => {
       );
     }
 
-    const workspace = testFolder("family-table-surrogate-positive-");
+    const wikiRoot = testFolder("family-table-surrogate-positive-");
     try {
       const rawJson = JSON.stringify(withEmoji);
-      writeFileSync(join(workspace, "family-table.json"), rawJson, "utf8");
-      const fromReader = readFamilyTable(workspace);
+      writeFileSync(join(wikiRoot, "family-table.json"), rawJson, "utf8");
+      const fromReader = readFamilyTable(wikiRoot);
       expect(fromReader.ok).toBe(true);
       if (fromReader.ok) {
         expect(fromReader.table.families[0]?.headings[0]?.name).toBe(
@@ -372,7 +372,7 @@ describe("family table lone surrogate refusal", () => {
         );
       }
 
-      const examplesPath = join(workspace, "examples.json");
+      const examplesPath = join(wikiRoot, "examples.json");
       writeFileSync(examplesPath, rawJson, "utf8");
       const fromExamples = loadCoreExamples(examplesPath);
       expect(fromExamples.ok).toBe(true);
@@ -382,7 +382,7 @@ describe("family table lone surrogate refusal", () => {
         );
       }
     } finally {
-      rmSync(workspace, { recursive: true, force: true });
+      rmSync(wikiRoot, { recursive: true, force: true });
     }
   });
 
@@ -411,11 +411,11 @@ describe("family table lone surrogate refusal", () => {
         heading.name = badValue;
       }
 
-      const workspace = testFolder("family-table-surrogate-readers-");
+      const wikiRoot = testFolder("family-table-surrogate-readers-");
       try {
         const rawJson = JSON.stringify(table);
-        writeFileSync(join(workspace, "family-table.json"), rawJson, "utf8");
-        const fromReader = readFamilyTable(workspace);
+        writeFileSync(join(wikiRoot, "family-table.json"), rawJson, "utf8");
+        const fromReader = readFamilyTable(wikiRoot);
         expect(fromReader.ok).toBe(false);
         if (!fromReader.ok) {
           assertLoneSurrogateRefusal(
@@ -425,7 +425,7 @@ describe("family table lone surrogate refusal", () => {
           );
         }
 
-        const examplesPath = join(workspace, "examples.json");
+        const examplesPath = join(wikiRoot, "examples.json");
         writeFileSync(examplesPath, rawJson, "utf8");
         const fromExamples = loadCoreExamples(examplesPath);
         expect(fromExamples.ok).toBe(false);
@@ -438,7 +438,7 @@ describe("family table lone surrogate refusal", () => {
           );
         }
       } finally {
-        rmSync(workspace, { recursive: true, force: true });
+        rmSync(wikiRoot, { recursive: true, force: true });
       }
     },
   );

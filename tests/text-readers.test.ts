@@ -74,6 +74,13 @@ const familyTableExpectedRefusals: Readonly<
   "missing-field": 'Key "families" is required and must be an array.',
 };
 
+function assertFamilyTableLoneSurrogateRefusal(detail: string): void {
+  expect(detail).toContain("families[0].headings[0].name");
+  expect(detail).toContain("Repair:");
+  expect(detail).not.toContain("Notes\uD800");
+  expect(detail).not.toContain("\uD800");
+}
+
 const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "loadCoreExamples",
@@ -89,10 +96,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
           expect(result.message).toContain(filePath);
           expect(result.message).toContain(expectedRefusal);
           if (row.id === "lone-surrogate") {
-            expect(result.message).toContain("families[0].headings[0].name");
-            expect(result.message).toContain("Repair:");
-            expect(result.message).not.toContain("Notes\uD800");
-            expect(result.message).not.toContain("\uD800");
+            assertFamilyTableLoneSurrogateRefusal(result.message);
           }
         }
       } else {
@@ -289,10 +293,7 @@ const textReaderChecks: readonly ReaderCheck[] = [
         if (!result.ok) {
           expect(result.detail).toContain(expectedRefusal);
           if (row.id === "lone-surrogate") {
-            expect(result.detail).toContain("families[0].headings[0].name");
-            expect(result.detail).toContain("Repair:");
-            expect(result.detail).not.toContain("Notes\uD800");
-            expect(result.detail).not.toContain("\uD800");
+            assertFamilyTableLoneSurrogateRefusal(result.detail);
           }
         }
       } else {
