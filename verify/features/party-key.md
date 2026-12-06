@@ -98,3 +98,29 @@ XDG_STATE_HOME="$RUN_H3/scratch/state" \
 
 - `verify-cli` inherits one environment for the whole `drive`, so `FIXTURE_WIKI_INGESTION`, `FIXTURE_WIKI_RELATIONSHIP`, `FIXTURE_WIKI_INGESTION_CLOCK` and `FIXTURE_WIKI_CLOCK` must be set on `launch`, `drive` and `report`, while `XDG_STATE_HOME` is set only on `drive` and `report` so `launch` sees a new, empty run folder.
 - The target is `tests/fixtures/consumer-cli.ts` because `src/cli.ts` mounts no ingestion or relationship commands.
+
+### spec-h-5
+
+```sh
+RUN_H5="$(mktemp -d -t wcore-275.XXXXXX)/run"
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts launch "$RUN_H5" tests/fixtures/consumer-cli.ts
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+XDG_STATE_HOME="$RUN_H5/scratch/state" \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts drive "$RUN_H5" verify/scenarios/spec-h-5-push-plan.json
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+XDG_STATE_HOME="$RUN_H5/scratch/state" \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts report "$RUN_H5"
+```
