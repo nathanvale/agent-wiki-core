@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  baselineDataFromMainF470c77,
+  baselinePlainFromMainF470c77,
+  expectedFieldVariantTemplateFor,
+  longFamilyTable,
   multiFamilyTable,
+  personOmitsTitleTable,
+  singleHeadingHintTable,
   variantFamilyTable,
 } from "./support/family-render-fixtures.ts";
 import {
@@ -18,67 +25,10 @@ const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const coreCliPath = join(root, "src/cli.ts");
 const fixedClockIso = `${fixedTestDay}T23:59:59Z`;
 const familyClockEnv = { FIXTURE_WIKI_FAMILY_CLOCK: fixedClockIso } as const;
-
-const baselinePlainFromMainF470c77 = [
-  "Rendered 2 family templates from family-table.json.",
-  "{",
-  '  "familyTemplates": {',
-  '    "templates/project.md": "---\\nfamily: project\\ntitle: \\"{{title}}\\"\\nsummary: \\"\\"\\ncreated: \\"{{date}}\\"\\ntags: [example-wiki]\\nstatus: seed\\nupdated: \\"{{date}}\\"\\n---\\n\\n# {{title}}\\n\\n## Purpose\\n\\n<!-- Why this project matters. -->\\n\\n## Notes\\n",',
-  '    "templates/topic.md": "---\\nfamily: topic\\ntitle: \\"{{title}}\\"\\nsummary: \\"\\"\\ncreated: \\"{{date}}\\"\\ntags: [example-wiki]\\nscope: general\\n---\\n\\n# {{title}}\\n\\n## Summary\\n\\n<!-- Key points for this topic. -->\\n"',
-  "  }",
-  "}",
-  "",
-].join("\n");
-
-const baselineDataFromMainF470c77 = {
-  familyTemplates: {
-    "templates/project.md": `---
-family: project
-title: "{{title}}"
-summary: ""
-created: "{{date}}"
-tags: [example-wiki]
-status: seed
-updated: "{{date}}"
----
-
-# {{title}}
-
-## Purpose
-
-<!-- Why this project matters. -->
-
-## Notes
-`,
-    "templates/topic.md": `---
-family: topic
-title: "{{title}}"
-summary: ""
-created: "{{date}}"
-tags: [example-wiki]
-scope: general
----
-
-# {{title}}
-
-## Summary
-
-<!-- Key points for this topic. -->
-`,
-  },
-} as const;
-
-const personOmitsTitleTable = {
-  baseTag: "example-wiki",
-  families: [
-    {
-      family: "person",
-      folder: "wiki/people/",
-      recordIdRequired: true,
-      headings: [{ name: "Overview", optional: false }],
-    },
-  ],
-};
+const baselineLongPlainFromMainF470c77 = readFileSync(
+  join(root, "tests/fixtures/family-render-template-plain.txt"),
+  "utf8",
+);
 
 function templateLinesForPlainCoverage(value: unknown): readonly string[] {
   return typeof value === "string" ? value.split("\n") : [];
@@ -129,6 +79,38 @@ describe("family render without new options (byte-equal to main f470c77)", () =>
     );
     expect(jsonRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(jsonRun.envelope.result.data).toEqual(baselineDataFromMainF470c77);
+  });
+
+  test("plain and JSON replies stay byte-equal to main f470c77 for a long template over 2,000 characters", () => {
+    const wiki = familyWikiFixture({ table: longFamilyTable });
+
+    const plainRun = spawnCliPlain(coreCliPath, [
+      "family",
+      "render",
+      "--wiki",
+      wiki,
+    ]);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+    expect(plainRun.stdout).toBe(baselineLongPlainFromMainF470c77);
+
+    const jsonRun = runCoreCli(["family", "render", "--wiki", wiki]);
+    expect(jsonRun.exitCode).toBe(0);
+    const data = readObject(
+      jsonRun.envelope.result.data,
+      "long render data",
+      (record) => record,
+    );
+    const templates = readObject(
+      data["familyTemplates"],
+      "familyTemplates",
+      (record) => record,
+    );
+    const rendered = readString(
+      templates["templates/project.md"],
+      "templates/project.md",
+    );
+    expect(rendered.length).toBeGreaterThan(2000);
+    expect(rendered).toContain("## Section 40");
   });
 });
 
@@ -236,36 +218,10 @@ updated: "${fixedTestDay}"
       "--title",
       "River Survey",
     ];
-    const expectedTemplate = `---
-family: study
-title: "River Survey"
-summary: ""
-created: "${fixedTestDay}"
-tags: [example-wiki]
-variant: field
-status: seed
----
-
-# River Survey
-
-## Summary
-
-<!-- Short overview. -->
-
-## Context
-
-## Site
-
-<!-- Where observations happened. -->
-
-## Observations
-
-## Notes
-
-<!-- Closing notes. -->
-
-## Sources
-`;
+    const expectedTemplate = expectedFieldVariantTemplateFor(
+      "River Survey",
+      fixedTestDay,
+    );
 
     const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
     expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
@@ -357,6 +313,60 @@ record_id: ""
     expect(refusedRun.envelope.message).toContain("person");
     expect(refusedRun.envelope.message).toContain("--title");
     expect(refusedRun.envelope.message).toContain("Repair:");
+  });
+
+  test("renders a long multi-heading template in full in single-template plain output", () => {
+    const wiki = familyWikiFixture({ table: longFamilyTable });
+    const args = ["family", "render", "--wiki", wiki, "--family", "project"];
+
+    const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
+    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
+
+    const plainRun = spawnCliPlain(consumerCliPath, args, {
+      extraEnv: familyClockEnv,
+    });
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+    expect(plainRun.stdout).toContain("## Section 40");
+    expectPlainCovers(jsonRun.envelope.result.data, plainRun.stdout, {
+      format: { template: templateLinesForPlainCoverage },
+    });
+  });
+
+  test("bounds an overlong single template line at the kernel 2,000-character plain limit while --json keeps it verbatim", () => {
+    const tailMarker = "END_OF_LONG_HINT";
+    const overlongHint = `${"a".repeat(2050)} ${tailMarker}`;
+    const wiki = familyWikiFixture({
+      table: singleHeadingHintTable(overlongHint),
+    });
+    const args = ["family", "render", "--wiki", wiki, "--family", "project"];
+
+    const jsonRun = runConsumerCli(args, undefined, familyClockEnv);
+    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
+    const data = readObject(
+      jsonRun.envelope.result.data,
+      "render data",
+      (record) => record,
+    );
+    expect(readString(data["template"], "template")).toContain(tailMarker);
+
+    const plainRun = spawnCliPlain(consumerCliPath, args, {
+      extraEnv: familyClockEnv,
+    });
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+    expect(plainRun.stdout).not.toContain(tailMarker);
+    const commentLine = plainRun.stdout
+      .split("\n")
+      .find((line) => line.startsWith("<!-- "));
+    expect(commentLine?.length).toBe(2000);
+  });
+
+  test("describes the single-template options in family render --help summary", () => {
+    const helpRun = spawnCliPlain(coreCliPath, ["family", "render", "--help"]);
+    expect(helpRun.exitCode, helpRun.stderr).toBe(0);
+    const summaryLine = helpRun.stdout.split("\n")[1] ?? "";
+    expect(summaryLine).toContain("--family");
+    expect(summaryLine).toContain("--variant");
+    expect(summaryLine).toContain("--title");
   });
 });
 
