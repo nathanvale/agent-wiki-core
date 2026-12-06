@@ -1,9 +1,13 @@
-import type { FamilyTable } from "../../family-table/rules.ts";
+import type { Family, FamilyTable } from "../../family-table/rules.ts";
 import {
   renderFamilyTemplateFor,
   selectFamily,
 } from "../../family/template/rules.ts";
-import { singleLineText } from "../../note-contract/header/rules.ts";
+import {
+  checkPersonSummaryFirstWord,
+  firstWordOfPath,
+  singleLineText,
+} from "../../note-contract/header/rules.ts";
 import { expectedNotePath, recordIdFromTitle } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
 
@@ -27,15 +31,37 @@ type NoteCreatePlanOutcome =
   | { readonly ok: true; readonly plan: NoteCreatePlan }
   | { readonly ok: false; readonly message: string };
 
-function initialSummaryFor(title: string, table: FamilyTable): string {
-  const trimmed = title.trim();
+function initialSummaryFor(
+  title: string,
+  path: string,
+  family: Family,
+  table: FamilyTable,
+): string {
+  let summary = title.trim();
+  if (
+    checkPersonSummaryFirstWord({ path, headerFields: { summary } }, family)
+      .length > 0
+  ) {
+    const expected = firstWordOfPath(path);
+    if (expected !== "") {
+      const lower = summary.toLowerCase();
+      if (
+        lower.startsWith(expected) &&
+        /^[-_]/.test(summary.slice(expected.length))
+      ) {
+        summary = `${summary.slice(0, expected.length)} ${summary.slice(expected.length).replace(/^[-_]+/, "")}`;
+      } else {
+        summary = `${expected}: ${summary}`;
+      }
+    }
+  }
   if (
     table.summaryMaxLength !== null &&
-    trimmed.length > table.summaryMaxLength
+    summary.length > table.summaryMaxLength
   ) {
-    return trimmed.slice(0, table.summaryMaxLength).trimEnd();
+    return summary.slice(0, table.summaryMaxLength).trimEnd();
   }
-  return trimmed;
+  return summary;
 }
 
 export function planNoteCreate(
@@ -79,7 +105,7 @@ export function planNoteCreate(
     }
     recordId = derived.recordId;
   }
-  const summary = initialSummaryFor(request.title, table);
+  const summary = initialSummaryFor(request.title, path, family, table);
   const rendered = renderFamilyTemplateFor(table, {
     family: family.family,
     ...(request.variant === undefined ? {} : { variant: request.variant }),
