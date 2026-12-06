@@ -9,6 +9,7 @@ import type {
   PartyKeyOptions,
   PartyKeyOutcome,
 } from "agent-wiki-core/ingestion";
+import type { BatchFindingKind } from "../src/ingestion/batch/findings/rules.ts";
 import type {
   ItemSubject,
   itemSubjectOf,
@@ -275,7 +276,12 @@ describe("spec H check 10: public surface, PartyKey brand and synchronous types"
     >();
     expectTypeOf<IngestedItemV1["party"]>().toEqualTypeOf<string | undefined>();
 
-    const findingKinds: readonly BatchFinding["kind"][] = [
+    expectTypeOf<string>().not.toExtend<BatchFindingKind>();
+    expectTypeOf<
+      "item-subject" | "no-subject" | "party-not-listed" | "duplicate-party"
+    >().toExtend<BatchFindingKind>();
+    expectTypeOf<BatchFindingKind>().toExtend<BatchFinding["kind"]>();
+    const findingKinds: readonly BatchFindingKind[] = [
       "item-subject",
       "no-subject",
       "party-not-listed",
