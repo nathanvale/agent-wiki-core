@@ -6,18 +6,21 @@ import {
   fsyncSync,
   openSync,
   renameSync,
+  unlinkSync,
   writeSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
 import { join } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
+import { readRootedTextOptional } from "./wiki-read.ts";
 import { moveRootedFiles } from "./wiki-write-move.ts";
 import {
   WikiWriteRefusal,
   assertPlainFileEntry,
   commitFolderOnDisk,
   hasRootedEntry,
+  listRootedFolderFiles,
   removePlainRootedFile,
   removeRootedPath,
   removeRootedFile,
@@ -27,8 +30,61 @@ import {
 } from "./wiki-write-paths.ts";
 import type { WikiWriteSeam } from "./wiki-write-paths.ts";
 
-export { WikiWriteRefusal, hasRootedEntry, moveRootedFiles, removeRootedPath };
+export {
+  WikiWriteRefusal,
+  hasRootedEntry,
+  listRootedFolderFiles,
+  moveRootedFiles,
+  removeRootedPath,
+};
 export type { WikiWriteSeam };
+
+export function resolveRootedRelativePath(
+  wikiRoot: string,
+  relativePath: string,
+): string {
+  return pathStepsInsideRoot(resolveRootPair(wikiRoot), relativePath).join("/");
+}
+
+export function readRootedPlainFile(
+  wikiRoot: string,
+  relativePath: string,
+): string | null {
+  const root = resolveRootPair(wikiRoot);
+  const segments = pathStepsInsideRoot(root, relativePath);
+  walkParentFolders(
+    root.realRoot,
+    segments.slice(0, -1),
+    relativePath,
+    "allow-missing",
+  );
+  assertPlainFileEntry(
+    join(root.realRoot, ...segments),
+    root.realRoot,
+    relativePath,
+  );
+  return readRootedTextOptional(wikiRoot, relativePath);
+}
+
+export function removeRootedPlainFile(
+  wikiRoot: string,
+  relativePath: string,
+  fileSeam?: WikiWriteSeam,
+): void {
+  const root = resolveRootPair(wikiRoot);
+  const segments = pathStepsInsideRoot(root, relativePath);
+  const parentPath = walkParentFolders(
+    root.realRoot,
+    segments.slice(0, -1),
+    relativePath,
+    "allow-missing",
+  );
+  const targetPath = join(root.realRoot, ...segments);
+  const entry = assertPlainFileEntry(targetPath, root.realRoot, relativePath);
+  if (entry === undefined) return;
+  (fileSeam?.unlink ?? unlinkSync)(targetPath);
+  commitFolderOnDisk(parentPath, fileSeam);
+}
 
 function writeAllBytes(
   fd: number,

@@ -18,6 +18,7 @@ import { notesCauses } from "../note/causes.ts";
 import { noteCheckFor } from "../note/check.ts";
 import type { NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
+import { noteFileFor } from "../note/file.ts";
 import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
 import type {
   NoteSurfaceFactory,
@@ -48,6 +49,7 @@ export type WikiCoreOptions = NoteCheckOptions &
     readonly family?: FamilyOptions;
     readonly state?: WikiStateHandle;
     readonly noteCreateFileSeam?: WikiWriteSeam;
+    readonly noteFileFileSeam?: WikiWriteSeam;
     readonly ingestion?: IngestionOption;
     readonly relationship?: RelationshipSettings;
     readonly noteSurface?: NoteSurfaceFactory;
@@ -161,18 +163,27 @@ function noteWriteCommandsFor<const Cli extends string>(
   state: WikiStateHandle,
 ) {
   assertStateHandle(cli, state);
+  const shared = {
+    state,
+    noteSurface: options.noteSurface,
+    checkRecordId,
+    checkSharedNoteName,
+    ...(options.family?.clock === undefined
+      ? {}
+      : { clock: options.family.clock }),
+  };
   return [
     noteCreateFor(cli, {
-      state,
-      noteSurface: options.noteSurface,
-      checkRecordId,
-      checkSharedNoteName,
-      ...(options.family?.clock === undefined
-        ? {}
-        : { clock: options.family.clock }),
+      ...shared,
       ...(options.noteCreateFileSeam === undefined
         ? {}
         : { fileSeam: options.noteCreateFileSeam }),
+    }),
+    noteFileFor(cli, {
+      ...shared,
+      ...(options.noteFileFileSeam === undefined
+        ? {}
+        : { fileSeam: options.noteFileFileSeam }),
     }),
   ] as const;
 }

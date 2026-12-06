@@ -39,6 +39,7 @@ export type MarkdownSection = {
 };
 
 export const headerPattern = /^---\n([\s\S]*?)\n---(?:\n|$)/;
+export const headerStartPattern = /^---[ \t]*(?:\n|$)/;
 
 export function bodyStartLineAfterHeader(normalized: string): number {
   const matched = headerPattern.exec(normalized);

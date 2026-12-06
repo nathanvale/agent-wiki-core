@@ -10,6 +10,10 @@ Run `family list --wiki <root>` to learn a consumer wiki's defined families, res
 
 Run `note create --wiki <root> --family <name> [--variant <name>] --title <text>` to start a new record. It renders the family template, fills `title`, `created`, any date-templated family fields such as `updated` that the family declares, and `record_id` where the family requires one, places the note at its expected path, and writes it once. Then fill any required sections and run `family check` and `note check` before treating the note as filed.
 
+## Filing an unfiled note
+
+Run `note file --wiki <root> --record <unfiled note> --family <name> [--variant <name>]` to file a note waiting in the unfiled folder. It fills the required header fields the family needs (deriving `record_id` by the core rule when missing), writes the filed note to its expected path, and removes the unfiled copy. Run `family check` and `note check` afterward to confirm the filed note meets the note contract.
+
 ## Base fields
 
 Every family template carries five base fields in order:

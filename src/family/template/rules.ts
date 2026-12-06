@@ -73,7 +73,10 @@ function renderStringListYaml(
   return `[${rendered.join(", ")}]`;
 }
 
-function renderFamilyFieldValue(rawValue: string, fill: TemplateFill): string {
+export function renderFamilyFieldValue(
+  rawValue: string,
+  fill: TemplateFill,
+): string {
   if (fill.title === undefined || !rawValue.includes("{{title}}")) {
     return rawValue.replaceAll("{{date}}", fill.date);
   }
@@ -184,7 +187,7 @@ function renderFamilyTemplate(
   return `${headerLines.join("\n")}\n\n${body}\n`;
 }
 
-function selectFamilyVariant(
+export function selectFamilyVariant(
   family: Family,
   variantName: string | undefined,
 ):

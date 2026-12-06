@@ -55,6 +55,7 @@ const expectedCoreHelpLines = [
   "  family render (agent-wiki-core.family.render)  Render templates or one: --family, --variant, --title.",
   "  note check (agent-wiki-core.note.check)  Check Markdown in the wiki folder and family templates with pinned rumdl, reporting findings with repairs. It writes nothing.",
   "  note create (agent-wiki-core.note.create)  Create a new record from its family template at its expected path.",
+  "  note file (agent-wiki-core.note.file)  Fill required header fields on an unfiled note and move it to its family folder.",
   "  state report (agent-wiki-core.state.report)  List the changes that never finished.",
   "  status (agent-wiki-core.status)  Report that this command-line tool runs.",
   "",

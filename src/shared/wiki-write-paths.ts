@@ -18,6 +18,7 @@ import { errorCode } from "./rumdl-config.ts";
 export type WikiWriteSeam = {
   readonly fsyncFile?: (fd: number, path: string) => void;
   readonly rename?: (fromPath: string, toPath: string) => void;
+  readonly unlink?: (path: string) => void;
   readonly fsyncFolder?: (folderPath: string) => void;
 };
 
@@ -466,4 +467,33 @@ export function removeRootedFile(
   } catch {
     void 0;
   }
+}
+
+export function listRootedFolderFiles(
+  wikiRoot: string,
+  folderPath: string,
+): readonly string[] {
+  const root = resolveRootPair(wikiRoot);
+  const segments = pathStepsInsideRoot(root, folderPath);
+  const targetFolder = walkParentFolders(
+    root.realRoot,
+    segments,
+    folderPath,
+    "allow-missing",
+  );
+  const info = readEntryInfoOptional(targetFolder);
+  if (info === undefined) return [];
+  const files: string[] = [];
+  for (const name of readdirSync(targetFolder).toSorted((left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  )) {
+    const entryPath = join(targetFolder, name);
+    const entry = readEntryInfoOptional(entryPath);
+    if (entry === undefined || entry.isDirectory()) continue;
+    const entryRelativePath = [...segments, name].join("/");
+    if (assertPlainFileEntry(entryPath, root.realRoot, entryRelativePath)) {
+      files.push(name);
+    }
+  }
+  return files;
 }

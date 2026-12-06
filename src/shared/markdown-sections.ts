@@ -1,4 +1,9 @@
-import { headerPattern, markdownSectionSpans, nextFence } from "./rules.ts";
+import {
+  headerPattern,
+  markdownSectionSpans,
+  nextFence,
+  headerStartPattern,
+} from "./rules.ts";
 import type { baseFields, Note } from "./rules.ts";
 import {
   dateProperty,
@@ -63,6 +68,15 @@ export function parseHeaderOutcome(text: string): HeaderParseOutcome {
   const content = unixLineEndings(text.replace(/^\uFEFF/, ""));
   const matched = headerPattern.exec(content);
   if (matched === null) {
+    const opening = headerStartPattern.exec(content);
+    if (opening !== null) {
+      return {
+        kind: "invalid",
+        block: content.slice(opening[0].length),
+        detail: "front matter starts with --- without a closing --- line",
+        body: "",
+      };
+    }
     return { kind: "none", body: content };
   }
   const block = matched[1] ?? "";
