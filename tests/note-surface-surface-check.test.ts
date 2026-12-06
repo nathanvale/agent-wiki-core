@@ -3,7 +3,7 @@ import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
-  currentUtcDay,
+  fixedTestDay,
   putFixtureBlock,
   readFamilyCheckFindings,
 } from "./support/seal-check.ts";
@@ -90,12 +90,11 @@ describe("spec X check 5: surface check findings and section read scope", () => 
       commandOwnedSections: ["Fixture blocks"],
     });
 
-    const today = currentUtcDay();
     await putFixtureBlock(cli, wiki, {
       key: "2027-03 March",
       plain: "### 2027-03 March\nCommand block body.",
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
     await putFixtureBlock(cli, wiki, {
       key: "2027-04 April",
@@ -106,13 +105,13 @@ describe("spec X check 5: surface check findings and section read scope", () => 
       key: "2027-05 May",
       plain: "### 2027-05 May\nSibling block that will be hand-edited.",
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
     await putFixtureBlock(cli, wiki, {
       key: "2027-06 June",
       plain: "### 2027-06 June\nGenerated block body.",
       appearance: "generated",
-      writtenOn: `${today}T00:00`,
+      writtenAt: `${fixedTestDay}T00:00:00Z`,
     });
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
@@ -316,19 +315,18 @@ describe("spec X check 5: surface check findings and section read scope", () => 
       commandOwnedSections: ["Fixture blocks"],
     });
 
-    const today = currentUtcDay();
     await putFixtureBlock(cli, wiki, {
       key: "2027-07 July",
       plain: "### 2027-07 July\nGenerated block body.",
       appearance: "generated",
-      writtenOn: `${today}T00:00`,
+      writtenAt: `${fixedTestDay}T00:00:00Z`,
     });
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-07 July", {
       appearance: {
         kind: "callout",
         callout: "generated",
-        titleNote: today,
+        titleNote: fixedTestDay,
         folded: false,
         hasClosingLine: false,
       },
@@ -344,7 +342,7 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     expect(surfaceFindings).toHaveLength(1);
     expect(surfaceFindings[0]?.kind).toBe("presentation");
     expect(surfaceFindings[0]?.detail).toContain("2027-07 July");
-    expect(surfaceFindings[0]?.detail).toContain(today);
+    expect(surfaceFindings[0]?.detail).toContain(fixedTestDay);
     expect(surfaceFindings[0]?.detail).toContain("fixture-block put");
     expect(findings.filter((item) => item.check === "seal")).toEqual([]);
   });

@@ -9,7 +9,7 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import {
-  currentUtcDay,
+  fixedTestDay,
   putFixtureBlock,
   readFamilyCheckFindings,
   surfaceForSinglePerson,
@@ -271,7 +271,6 @@ async function applyStep(
   surface: MemoryNoteSurface,
   cli: ReturnType<typeof fixtureWiki>,
   wiki: string,
-  today: string,
   activeAdapterKeyByEntryKey: Map<string, string>,
   seenApprovedTexts: Set<string>,
 ): Promise<void> {
@@ -280,7 +279,7 @@ async function applyStep(
       key: step.key,
       plain: step.plain,
       appearance: step.appearance,
-      ...(step.appearance === "command" ? { writtenOn: today } : {}),
+      ...(step.appearance === "command" ? { writtenOn: fixedTestDay } : {}),
       fields: step.fields,
       ...(step.omit === undefined ? {} : { omit: step.omit }),
       ...(step.refusedKey === undefined ? {} : { refusedKey: step.refusedKey }),
@@ -433,7 +432,6 @@ describe("spec X check 6: handle-resolved commit invariants", () => {
       noteSurface: () => surface,
       commandOwnedSections: [sectionHeading],
     });
-    const today = currentUtcDay();
     const activeAdapterKeyByEntryKey = new Map<string, string>();
     const seenApprovedTexts = new Set<string>();
 
@@ -443,7 +441,6 @@ describe("spec X check 6: handle-resolved commit invariants", () => {
         surface,
         cli,
         wiki,
-        today,
         activeAdapterKeyByEntryKey,
         seenApprovedTexts,
       );

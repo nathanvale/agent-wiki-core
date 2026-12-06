@@ -10,11 +10,7 @@ import {
 } from "./support/header-writes.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { newStateHome, pushArguments } from "./support/ingestion-wiki.ts";
-import {
-  currentUtcDay,
-  fixedTestDay,
-  readFamilyCheckFindings,
-} from "./support/seal-check.ts";
+import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const remoteSurfaceName = "remote-memory";
@@ -86,7 +82,7 @@ async function putAdaBlock(
     "--appearance",
     "command",
     "--written-on",
-    currentUtcDay(),
+    fixedTestDay,
     "--fields",
     "counted=1",
   ]);

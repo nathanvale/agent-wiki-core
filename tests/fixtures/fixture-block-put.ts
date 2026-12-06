@@ -26,11 +26,15 @@ import type {
 } from "agent-wiki-core/notes";
 import type { FixtureStateHandle } from "./consumer.ts";
 import {
+  buildAppearance,
+  parsePrivacyLevel,
+  resolveBlockWriteTimes,
   recordOption,
   sectionOption,
   keyOption,
   plainOption,
   writtenOnOption,
+  writtenAtOption,
   fieldsOption,
   omitOption,
   headerFieldsOption,
@@ -52,27 +56,6 @@ const nothingChanged = {
   uncertain: [],
   inventoryComplete: true,
 } as const;
-
-function buildAppearance(
-  rawKind: string | undefined,
-  writtenOn: string,
-): BlockAppearance {
-  switch (rawKind ?? "command") {
-    case "approved":
-      return { kind: "approved", folded: true };
-    case "draft":
-      return { kind: "draft" };
-    case "generated":
-      return { kind: "generated", rebuiltAt: writtenOn };
-    default:
-      return { kind: "command", writtenOn };
-  }
-}
-
-function parsePrivacyLevel(raw: string | undefined): PrivacyLevel {
-  if (raw === "high" || raw === "strictest") return raw;
-  return "normal";
-}
 
 function buildSectionEdit(
   baseBlocks: readonly ObservedBlock[],
@@ -262,6 +245,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
         plainOption,
         appearanceOption,
         writtenOnOption,
+        writtenAtOption,
         fieldsOption,
         headerFieldsOption,
         privacyOption,
@@ -346,9 +330,14 @@ export function fixtureBlockPutFor<const Cli extends string>(
       const section = parsed["--section"] ?? defaultSection;
       const key = parsed["--key"];
       const plain = parsed["--plain"];
+      const writeTimes = resolveBlockWriteTimes(
+        parsed["--written-on"],
+        parsed["--written-at"],
+      );
       const appearance = buildAppearance(
         parsed["--appearance"],
-        parsed["--written-on"] ?? "2027-03-01",
+        writeTimes.writtenOn,
+        writeTimes.rebuiltAt,
       );
       const fields = parsed["--fields"];
       const parsedHeaderFields = parseHeaderFieldWrites(
@@ -413,6 +402,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
             async () => {
               stateHolder.outcome = await prepared.publication.commit({
                 operationId: published.operationId,
+                writtenAt: writeTimes.writtenAt,
               });
             },
             () =>
