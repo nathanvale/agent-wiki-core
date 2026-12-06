@@ -21,15 +21,24 @@ import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
   coveredTextReaderFiles,
+  hostileTextInputs,
+  validArchetypeExtrasEntry,
+  validArchetypesText,
+  validPendingTargets,
+  validPendingTargetsText,
+  validRumdlFinding,
+  validRumdlFindingsText,
+} from "./support/text-reader-inputs.ts";
+import type { HostileTextRow } from "./support/text-reader-inputs.ts";
+import {
+  assertGeneratedHostileSample,
+  assertMemoryPublishResume,
+  assertNoPrototypePollution,
   generatedHostileCases,
   hostileFamilyFieldName,
   hostileFamilyTable,
-  hostileResumeIntentKey,
-  hostileTextInputs,
   prepareHostilePush,
-  publishHostileResume,
-} from "./support/text-reader-inputs.ts";
-import type { HostileTextRow } from "./support/text-reader-inputs.ts";
+} from "./support/text-reader-runs.ts";
 
 type ReaderCheck = {
   readonly id: string;
@@ -63,31 +72,6 @@ const familyTableExpectedRefusals: Readonly<
   "malformed-file": "Invalid JSON",
   "missing-field": 'Key "families" is required and must be an array.',
 };
-
-function assertNoPrototypePollution(): void {
-  expect(Object.hasOwn(Object.prototype, "polluted")).toBe(false);
-}
-
-async function assertMemoryPublishResume(
-  resume: string,
-  expectedCheckpoints?: number,
-): Promise<void> {
-  const { outcome, checkpoints } = await publishHostileResume(resume);
-  expect(outcome.kind).toBe("written");
-  if (outcome.kind === "written") {
-    expect(outcome.after.blocks[1]?.plain).toContain("Updated second.");
-  }
-  if (expectedCheckpoints !== undefined) {
-    expect(checkpoints).toHaveLength(expectedCheckpoints);
-    expect(checkpoints.at(-1)).toBe(
-      JSON.stringify({
-        intentKey: hostileResumeIntentKey,
-        completedBlocks: 2,
-        headerWritten: false,
-      }),
-    );
-  }
-}
 
 const textReaderChecks: readonly ReaderCheck[] = [
   {
@@ -257,7 +241,16 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "parseRumdlFindings",
     sourceFile: "src/note/rules.ts",
     run: (row) => {
-      expect(parseRumdlFindings(row.jsonText)).toBeNull();
+      const findings = parseRumdlFindings(row.rumdlFindingsText);
+      if (row.id === "lone-surrogate") {
+        expect(findings).toEqual([
+          { ...validRumdlFinding, message: "bad\uD800value" },
+        ]);
+      } else if (resumableRows.has(row.id)) {
+        expect(findings).toEqual([validRumdlFinding]);
+      } else {
+        expect(findings).toBeNull();
+      }
       return Promise.resolve();
     },
   },
@@ -318,7 +311,11 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "readArchetypeExtras",
     sourceFile: "src/shared/family-table.ts",
     run: (row, workspace) => {
-      writeFileSync(join(workspace, "archetypes.json"), row.jsonText, "utf8");
+      writeFileSync(
+        join(workspace, "archetypes.json"),
+        row.archetypesText,
+        "utf8",
+      );
       const result = readArchetypeExtras(workspace);
       if (syntaxFailureRows.has(row.id)) {
         expect(result.ok).toBe(false);
@@ -327,9 +324,21 @@ const textReaderChecks: readonly ReaderCheck[] = [
         }
       } else {
         expect(result.ok).toBe(true);
-        if (result.ok && result.table !== null) {
-          expect(result.table.archetypes.size).toBe(0);
-          expect(result.table.relationshipDefaults.size).toBe(0);
+        if (result.ok) {
+          expect(result.table).not.toBeNull();
+          if (row.id === "missing-field") {
+            expect(result.table?.archetypes.size).toBe(0);
+            expect(result.table?.relationshipDefaults.size).toBe(0);
+          } else {
+            const expectedDefault =
+              row.id === "lone-surrogate" ? "mentor\uD800" : "mentor";
+            expect(result.table?.relationshipDefaults.get("friend")).toEqual([
+              expectedDefault,
+            ]);
+            expect(result.table?.archetypes.get("mentor")).toEqual(
+              validArchetypeExtrasEntry,
+            );
+          }
         }
       }
       return Promise.resolve();
@@ -390,7 +399,19 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "readPendingTargets",
     sourceFile: "src/shared/section-settle.ts",
     run: (row) => {
-      expect(readPendingTargets(row.jsonText)).toBeNull();
+      const targets = readPendingTargets(row.pendingTargetsText);
+      if (row.id === "lone-surrogate") {
+        expect(targets).toEqual({
+          ...validPendingTargets,
+          puts: [
+            { ...validPendingTargets.puts[0], plainText: "bad\uD800value" },
+          ],
+        });
+      } else if (resumableRows.has(row.id)) {
+        expect(targets).toEqual(validPendingTargets);
+      } else {
+        expect(targets).toBeNull();
+      }
       return Promise.resolve();
     },
   },
@@ -402,6 +423,42 @@ describe("text readers hostile input table", () => {
       ...new Set(textReaderChecks.map((reader) => reader.sourceFile)),
     ].toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0));
     expect(coveredTextReaderFiles).toEqual(testedFiles);
+  });
+
+  test("parseRumdlFindings positive control parses a valid findings array", () => {
+    expect(parseRumdlFindings(validRumdlFindingsText)).toEqual([
+      validRumdlFinding,
+    ]);
+  });
+
+  test("readPendingTargets positive control parses a valid pending targets document", () => {
+    expect(readPendingTargets(validPendingTargetsText)).toEqual(
+      validPendingTargets,
+    );
+  });
+
+  test("readArchetypeExtras positive control parses a valid archetypes table", () => {
+    const workspace = testFolder("text-reader-archetypes-positive-");
+    try {
+      writeFileSync(
+        join(workspace, "archetypes.json"),
+        validArchetypesText,
+        "utf8",
+      );
+      const result = readArchetypeExtras(workspace);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.table).not.toBeNull();
+        expect(result.table?.relationshipDefaults.get("friend")).toEqual([
+          "mentor",
+        ]);
+        expect(result.table?.archetypes.get("mentor")).toEqual(
+          validArchetypeExtrasEntry,
+        );
+      }
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   for (const reader of textReaderChecks) {
@@ -427,63 +484,7 @@ describe("text readers hostile input table", () => {
     const workspace = testFolder("text-reader-generated-");
     try {
       for (const sample of generatedHostileCases()) {
-        const examplesPath = join(workspace, "examples.json");
-        writeFileSync(examplesPath, sample.jsonText, "utf8");
-        expect(loadCoreExamples(examplesPath).ok).toBe(false);
-
-        const pushOutcome = await prepareHostilePush(
-          sample.jsonText,
-          workspace,
-          "batch.json",
-        );
-        expect(pushOutcome.kind).not.toBe("ready");
-
-        await assertMemoryPublishResume(sample.jsonText);
-
-        const renderedLines = renderHeaderField(
-          "title",
-          sample.scalarValue,
-          false,
-        );
-        expect(renderedLines).toHaveLength(1);
-        expect(renderedLines[0]).not.toContain("\n");
-        expect(renderedLines[0]).not.toContain("\r");
-
-        headerParseRefusal(sample.rawNoteText);
-        expect(parseRumdlFindings(sample.jsonText)).toBeNull();
-        expect(
-          Array.isArray(extractCutOutputFiles(sample.cutOutputText, workspace)),
-        ).toBe(true);
-
-        writeFileSync(
-          join(workspace, "family-table.json"),
-          sample.jsonText,
-          "utf8",
-        );
-        expect(readFamilyTable(workspace).ok).toBe(false);
-
-        writeFileSync(
-          join(workspace, "archetypes.json"),
-          sample.jsonText,
-          "utf8",
-        );
-        readArchetypeExtras(workspace);
-
-        writeFileSync(
-          join(workspace, "item-store-id.json"),
-          sample.jsonText,
-          "utf8",
-        );
-        expect(readItemStoreId(workspace).ok).toBe(false);
-
-        parseHeaderOutcome(sample.rawNoteText);
-        expect(readPendingTargets(sample.jsonText)).toBeNull();
-        renderFamilyTemplateFor(hostileFamilyTable(sample.familyFieldValue), {
-          family: "note",
-          title: "Hostile Title",
-          date: fixedTestDay,
-        });
-        assertNoPrototypePollution();
+        await assertGeneratedHostileSample(sample, workspace);
       }
     } finally {
       rmSync(workspace, { recursive: true, force: true });

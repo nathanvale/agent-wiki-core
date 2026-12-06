@@ -1,0 +1,320 @@
+import { expect } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import type { FamilyTable } from "../../src/family-table/rules.ts";
+import { loadCoreExamples } from "../../src/family/examples.ts";
+import { renderFamilyTemplateFor } from "../../src/family/template/rules.ts";
+import type { IngestionOption } from "../../src/ingestion/option.ts";
+import { preparePush } from "../../src/ingestion/prepare.ts";
+import { renderHeaderField } from "../../src/note-surface/obsidian-header-renderings.ts";
+import { headerParseRefusal } from "../../src/note-surface/obsidian-header.ts";
+import type { PublishOutcome } from "../../src/note-surface/rules.ts";
+import {
+  extractCutOutputFiles,
+  parseRumdlFindings,
+} from "../../src/note/rules.ts";
+import {
+  readArchetypeExtras,
+  readFamilyTable,
+} from "../../src/shared/family-table.ts";
+import { readItemStoreId } from "../../src/shared/item-store/identity.ts";
+import { parseHeaderOutcome } from "../../src/shared/markdown-sections.ts";
+import { readPendingTargets } from "../../src/shared/section-settle.ts";
+import { stateReportIdentity } from "../../src/shared/state-folders.ts";
+import { exampleDeclarationsOracle } from "./ingestion.ts";
+import { firstStoreId } from "./ingestion-wiki.ts";
+import { fixedTestDay } from "./seal-check.ts";
+
+export const hostileResumeIntentKey = "intent-hostile";
+
+export const hostileFamilyFieldName = "custom_field";
+
+type GeneratedHostileCase = {
+  readonly name: string;
+  readonly jsonText: string;
+  readonly rawNoteText: string;
+  readonly scalarValue: string;
+  readonly cutOutputText: string;
+  readonly familyFieldValue: string;
+};
+
+const generatedSurrogates: readonly string[] = [
+  "\uD800",
+  "\uDBFF",
+  "\uDC00",
+  "\uDFFF",
+];
+
+const generatedProtoKeys: readonly string[] = [
+  "__proto__",
+  "constructor",
+  "prototype",
+];
+
+const generatedMalformedJson: readonly string[] = [
+  "{",
+  "[",
+  '{"a":',
+  '{"a": undefined}',
+  "\u0000",
+];
+
+const generatedMalformedYaml: readonly string[] = [
+  "title: [unclosed",
+  "title: {a: 1",
+  "a: &loop [*loop]",
+  ":\n  - : [",
+];
+
+export function generatedHostileCases(): readonly GeneratedHostileCase[] {
+  const cases: GeneratedHostileCase[] = [];
+  for (const key of generatedProtoKeys) {
+    cases.push({
+      name: `nested prototype key ${key}`,
+      jsonText: `{"outer":{"${key}":{"polluted":"yes"}}}`,
+      rawNoteText: `---\nouter:\n  ${key}:\n    polluted: "yes"\n---\nBody\n`,
+      scalarValue: `${key}: value`,
+      cutOutputText: `{"${key}":1,"file":"notes/a.md"}`,
+      familyFieldValue: `{"outer":{"${key}":{"polluted":"{{title}}"}}}`,
+    });
+  }
+  for (const [index, surrogate] of generatedSurrogates.entries()) {
+    const hex = surrogate.charCodeAt(0).toString(16).toUpperCase();
+    cases.push({
+      name: `surrogate U+${hex} (${String(index)})`,
+      jsonText: `{"value":"\\u${hex}"}`,
+      rawNoteText: `---\ntitle: "${surrogate}"\n---\nBody\n`,
+      scalarValue: `prefix${surrogate}suffix`,
+      cutOutputText: `{"file":"\\u${hex}"}`,
+      familyFieldValue: `"{{title}}${surrogate}"`,
+    });
+  }
+  for (const [index, badJson] of generatedMalformedJson.entries()) {
+    const badYaml =
+      generatedMalformedYaml[index % generatedMalformedYaml.length] ??
+      "title: [unclosed";
+    cases.push({
+      name: `malformed variant ${String(index)}`,
+      jsonText: badJson,
+      rawNoteText: `---\n${badYaml}\n---\nBody\n`,
+      scalarValue: `${badJson}\r\n${badYaml}`,
+      cutOutputText: `{"file":"\\x${String(index)}"}`,
+      familyFieldValue: `${badYaml} {{title}}`,
+    });
+  }
+  return cases;
+}
+
+export function hostileFamilyTable(fieldValue: string): FamilyTable {
+  return {
+    familyHeader: "required",
+    undeclaredFolders: "finding",
+    summaryRequired: true,
+    createdRequired: true,
+    noteNames: "title",
+    uniqueNoteNames: true,
+    baseTag: null,
+    discoveryTags: null,
+    tagLimit: 2,
+    summaryMaxLength: 200,
+    unfiledFolder: "wiki/inbox/",
+    familyFreeFolders: [],
+    reservedFamilies: {},
+    renames: [],
+    families: [
+      {
+        family: "note",
+        folder: "wiki/notes/",
+        familyFields: [
+          {
+            name: hostileFamilyFieldName,
+            value: fieldValue,
+            required: true,
+          },
+        ],
+        headings: [{ name: "Notes", optional: false }],
+      },
+    ],
+  };
+}
+
+const fixedClock = (): Date => new Date("2026-12-06T00:00:00Z");
+
+function ingestionOptionFor(stateHome: string): IngestionOption {
+  return {
+    ...exampleDeclarationsOracle,
+    state: stateAddon({
+      root: stateHome,
+      report: stateReportIdentity("wiki"),
+    }),
+    clock: fixedClock,
+  };
+}
+
+export async function prepareHostilePush(
+  batchText: string,
+  workspace: string,
+  fileName: string,
+): Promise<Awaited<ReturnType<typeof preparePush>>> {
+  const wikiRoot = join(workspace, "wiki");
+  const stateHome = join(workspace, "state");
+  mkdirSync(wikiRoot, { recursive: true });
+  mkdirSync(stateHome, { recursive: true });
+  writeFileSync(
+    join(wikiRoot, "item-store-id.json"),
+    JSON.stringify({ version: 1, storeId: firstStoreId }),
+    "utf8",
+  );
+  const batchPath = join(workspace, fileName);
+  writeFileSync(batchPath, batchText, "utf8");
+  const surface = memoryNoteSurface({
+    records: [
+      { recordId: "person_ada_example", family: "person", sections: {} },
+    ],
+  });
+  return await preparePush({
+    cli: "wiki",
+    wikiRoot,
+    batchPath,
+    ingestion: ingestionOptionFor(stateHome),
+    environment: { XDG_STATE_HOME: stateHome },
+    surface,
+  });
+}
+
+async function publishHostileResume(resume: string): Promise<{
+  readonly outcome: PublishOutcome;
+  readonly checkpoints: readonly string[];
+}> {
+  const surface = memoryNoteSurface({
+    profile: { publication: "recoverable-steps" },
+    records: [
+      {
+        recordId: "rec-1",
+        family: "people",
+        sections: {
+          Relationship:
+            "### 2026-01 January\n\nExisting line.\n\n### 2026-02 February\n\nSecond line.\n",
+        },
+      },
+    ],
+  });
+  const readOutcome = await surface.read("rec-1", "Relationship");
+  if (readOutcome.kind !== "read") {
+    throw new Error("Expected seeded memory record to read.");
+  }
+  const prepared = surface.prepare({
+    base: readOutcome.note,
+    edit: [
+      {
+        kind: "put",
+        block: {
+          key: "2026-01 January",
+          plain: "### 2026-01 January\n\nUpdated first.",
+          appearance: { kind: "draft" },
+        },
+      },
+      {
+        kind: "put",
+        block: {
+          key: "2026-02 February",
+          plain: "### 2026-02 February\n\nUpdated second.",
+          appearance: { kind: "draft" },
+        },
+      },
+    ],
+    headerFields: [],
+    privacy: "normal",
+    intentKey: hostileResumeIntentKey,
+    commandIdentity: "chapter.apply",
+  });
+  if (prepared.kind !== "ok") {
+    throw new Error("Expected seeded memory edit to prepare.");
+  }
+  const checkpoints: string[] = [];
+  const outcome = await surface.publish(prepared.prepared, {
+    operationId: "op-hostile",
+    commandIdentity: "chapter.apply",
+    signal: new AbortController().signal,
+    resume,
+    checkpoint: async (saved) => {
+      checkpoints.push(saved);
+      await Promise.resolve();
+    },
+  });
+  return { outcome, checkpoints };
+}
+
+export function assertNoPrototypePollution(): void {
+  expect(Object.hasOwn(Object.prototype, "polluted")).toBe(false);
+}
+
+export async function assertMemoryPublishResume(
+  resume: string,
+  expectedCheckpoints?: number,
+): Promise<void> {
+  const { outcome, checkpoints } = await publishHostileResume(resume);
+  expect(outcome.kind).toBe("written");
+  if (outcome.kind === "written") {
+    expect(outcome.after.blocks[1]?.plain).toContain("Updated second.");
+  }
+  if (expectedCheckpoints !== undefined) {
+    expect(checkpoints).toHaveLength(expectedCheckpoints);
+    expect(checkpoints.at(-1)).toBe(
+      JSON.stringify({
+        intentKey: hostileResumeIntentKey,
+        completedBlocks: 2,
+        headerWritten: false,
+      }),
+    );
+  }
+}
+
+export async function assertGeneratedHostileSample(
+  sample: GeneratedHostileCase,
+  workspace: string,
+): Promise<void> {
+  const examplesPath = join(workspace, "examples.json");
+  writeFileSync(examplesPath, sample.jsonText, "utf8");
+  expect(loadCoreExamples(examplesPath).ok).toBe(false);
+
+  const pushOutcome = await prepareHostilePush(
+    sample.jsonText,
+    workspace,
+    "batch.json",
+  );
+  expect(pushOutcome.kind).not.toBe("ready");
+
+  await assertMemoryPublishResume(sample.jsonText);
+
+  const renderedLines = renderHeaderField("title", sample.scalarValue, false);
+  expect(renderedLines).toHaveLength(1);
+  expect(renderedLines[0]).not.toContain("\n");
+  expect(renderedLines[0]).not.toContain("\r");
+
+  headerParseRefusal(sample.rawNoteText);
+  expect(parseRumdlFindings(sample.jsonText)).toBeNull();
+  expect(
+    Array.isArray(extractCutOutputFiles(sample.cutOutputText, workspace)),
+  ).toBe(true);
+
+  writeFileSync(join(workspace, "family-table.json"), sample.jsonText, "utf8");
+  expect(readFamilyTable(workspace).ok).toBe(false);
+
+  writeFileSync(join(workspace, "archetypes.json"), sample.jsonText, "utf8");
+  readArchetypeExtras(workspace);
+
+  writeFileSync(join(workspace, "item-store-id.json"), sample.jsonText, "utf8");
+  expect(readItemStoreId(workspace).ok).toBe(false);
+
+  parseHeaderOutcome(sample.rawNoteText);
+  expect(readPendingTargets(sample.jsonText)).toBeNull();
+  renderFamilyTemplateFor(hostileFamilyTable(sample.familyFieldValue), {
+    family: "note",
+    title: "Hostile Title",
+    date: fixedTestDay,
+  });
+  assertNoPrototypePollution();
+}
