@@ -265,3 +265,144 @@ describe("note file non-finite header numbers", () => {
     await expectCleanWikiChecks(cli, wiki);
   });
 });
+
+describe("note file quoted record_id key", () => {
+  test("keeps a valid quoted record_id on families that require or allow it, and derives when quoted record_id is null", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/ada.md": [
+          "---",
+          'title: "Ada Lovelace"',
+          '"record_id": person_ada_custom',
+          "---",
+          "",
+          "## Context",
+          "",
+          "Analytical engine notes.",
+          "",
+        ].join("\n"),
+        "wiki/inbox/field-guide.md": [
+          "---",
+          'title: "Field Guide"',
+          '"record_id": project_custom_one',
+          "---",
+          "",
+          "## Purpose",
+          "",
+          "Keep quoted record_id on project.",
+          "",
+        ].join("\n"),
+        "wiki/inbox/grace.md": [
+          "---",
+          'title: "Grace Hopper"',
+          '"record_id": null',
+          "---",
+          "",
+          "## Context",
+          "",
+          "Compiler notes.",
+          "",
+        ].join("\n"),
+      },
+    });
+    const cli = createNoteCli();
+
+    const personRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/ada.md", "person"),
+    );
+    expect(personRun.kind).toBe("envelope");
+    if (personRun.kind !== "envelope") return;
+    expect(personRun.exitCode, personRun.envelope.message).toBe(0);
+    expect(
+      parseFrontmatterBlock(
+        readFileSync(join(wiki, "wiki/people/ada-lovelace.md"), "utf8"),
+      )["record_id"],
+    ).toBe("person_ada_custom");
+
+    const projectRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/field-guide.md", "project"),
+    );
+    expect(projectRun.kind).toBe("envelope");
+    if (projectRun.kind !== "envelope") return;
+    expect(projectRun.exitCode, projectRun.envelope.message).toBe(0);
+    expect(
+      parseFrontmatterBlock(
+        readFileSync(join(wiki, "wiki/projects/field-guide.md"), "utf8"),
+      )["record_id"],
+    ).toBe("project_custom_one");
+
+    const nullIdRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/grace.md", "person"),
+    );
+    expect(nullIdRun.kind).toBe("envelope");
+    if (nullIdRun.kind !== "envelope") return;
+    expect(nullIdRun.exitCode, nullIdRun.envelope.message).toBe(0);
+    expect(
+      parseFrontmatterBlock(
+        readFileSync(join(wiki, "wiki/people/grace-hopper.md"), "utf8"),
+      )["record_id"],
+    ).toBe("person_grace_hopper");
+
+    await expectCleanWikiChecks(cli, wiki);
+  });
+
+  test("refuses non-string and malformed quoted record_id values and leaves all files unchanged", async () => {
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/non-string-id.md": [
+          "---",
+          'title: "Ada Lovelace"',
+          '"record_id": 12345',
+          "---",
+          "",
+          "## Context",
+          "",
+          "Numeric record_id.",
+          "",
+        ].join("\n"),
+        "wiki/inbox/malformed-id.md": [
+          "---",
+          'title: "Ada Lovelace"',
+          '"record_id": "BAD_ID"',
+          "---",
+          "",
+          "## Context",
+          "",
+          "Malformed record_id.",
+          "",
+        ].join("\n"),
+      },
+    });
+    const before = snapshotWikiFiles(wiki);
+    const cli = createNoteCli();
+
+    const nonStringRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/non-string-id.md", "person"),
+    );
+    expect(nonStringRun.kind).toBe("envelope");
+    if (nonStringRun.kind !== "envelope") return;
+    expect(nonStringRun.exitCode).toBe(3);
+    expect(nonStringRun.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+    expect(nonStringRun.envelope.message).toBe(
+      'Unfiled note "wiki/inbox/non-string-id.md" has a non-string record_id header field. Repair: set record_id to a valid record ID string or remove it in wiki/inbox/non-string-id.md and run note file again.',
+    );
+
+    const malformedRun = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/malformed-id.md", "person"),
+    );
+    expect(malformedRun.kind).toBe("envelope");
+    if (malformedRun.kind !== "envelope") return;
+    expect(malformedRun.exitCode).toBe(3);
+    expect(malformedRun.envelope.result.causeCode).toBe(
+      "DOMAIN_PRECONDITION_UNMET",
+    );
+    expect(malformedRun.envelope.message).toBe(
+      'Record ID "BAD_ID" is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in wiki/inbox/malformed-id.md and run note file again.',
+    );
+    expect(snapshotWikiFiles(wiki)).toEqual(before);
+  });
+});
