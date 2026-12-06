@@ -14,7 +14,12 @@ import type {
   CalendarRead,
   DefaultUtcCalendar,
 } from "../src/shared/calendar/rules.ts";
-import { isLocalDay, isTimeZoneName } from "../src/shared/local-day/rules.ts";
+import {
+  isLocalDay,
+  isTimeZoneName,
+  parseLocalDay,
+} from "../src/shared/local-day/rules.ts";
+import type { LocalDay } from "../src/shared/local-day/rules.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import {
@@ -376,6 +381,10 @@ describe("wiki calendar mount accept controls at wikiCoreFor and sectionAccessFo
     expect(isLocalDay("2024-02-29")).toBe(true);
     expect(isLocalDay("2026-02-29")).toBe(false);
     expect(isLocalDay("2026-13-01")).toBe(false);
+
+    const parsedDay: LocalDay | null = parseLocalDay("2026-12-06");
+    expect<string | null>(parsedDay).toBe("2026-12-06");
+    expect(parseLocalDay("2026-02-29")).toBeNull();
 
     const calendars = assertCalendars({
       calendarTimeZone: undefined,

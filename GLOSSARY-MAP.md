@@ -97,7 +97,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Contact value | `src/contact-values/rules.ts` | `contactValues`, types `ContactValue`, `ContactValueKind`, `ContactValueOptions` on `./notes`; batch finding kind `contact-value` |
 | Adapter prefix | `src/contact-values/rules.ts` | option `adapterPrefixes` on `ContactValueOptions` (`./notes`) |
 | Relationship capability |  | option `relationship`; check name `relationship` |
-| Local day | `src/shared/local-day/rules.ts` | `LocalDay`, `TimeZoneName`, `isLocalDay`, `isTimeZoneName`, `parseTimeZoneName`; `localDayOf`, `firstInstantOfLocalDay` on `./notes` |
+| Local day | `src/shared/local-day/rules.ts` | `LocalDay`, `TimeZoneName`, `isLocalDay`, `isTimeZoneName`, `parseLocalDay`, `parseTimeZoneName`; `localDayOf`, `firstInstantOfLocalDay` on `./notes` |
 | Wiki calendar, Declared time zone | `src/shared/calendar/rules.ts` | `WikiCalendar`, `DeclaredCalendar`, `DefaultUtcCalendar`, `Calendars`, `CalendarRead`, `CalendarSettings`, `assertCalendars`, option `calendar` on `WikiCoreOptions` |
 | Label word, Tone word | `examples/relationship/label-words.json`, `examples/relationship/tone-words.json` |  |
 | Relationship type |  | person family field `relationship_types` |

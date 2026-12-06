@@ -94,6 +94,11 @@ export function parseTimeZoneName(value: string): TimeZoneName | null {
   return parsed.success ? parsed.data : null;
 }
 
+export function parseLocalDay(value: string): LocalDay | null {
+  const parsed = localDaySchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 function assertValidTimeZone(timeZone: string): void {
   if (typeof timeZone !== "string" || !isTimeZoneName(timeZone)) {
     throw new Error(

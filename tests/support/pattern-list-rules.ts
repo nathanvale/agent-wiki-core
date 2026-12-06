@@ -236,9 +236,9 @@ export function buildPatternRules(
       match: { kind: "file", findLines: findCalendarBrandAssertionLines },
       permanentEntries: [],
       allowedEntries: lists.calendarBrandPatternList,
-      rule: "TimeZoneName and LocalDay brands come only from isTimeZoneName and isLocalDay, never from as assertions.",
+      rule: "TimeZoneName and LocalDay brands come only from parseTimeZoneName, parseLocalDay, or localDayOf, never from as assertions.",
       repair:
-        "narrow with isTimeZoneName or isLocalDay in src/shared/local-day/rules.ts instead of asserting.",
+        "parse with parseTimeZoneName (for TimeZoneName) or parseLocalDay (for LocalDay) in src/shared/local-day/rules.ts instead of asserting.",
     },
     {
       id: "calendar-time-zone-checks",
