@@ -1,9 +1,17 @@
 import type { FamilyTable } from "../family-table/rules.ts";
 import type { RecordListEntry } from "../note-surface/rules.ts";
+import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
+import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import { readRecordMarks } from "../shared/item-store/read.ts";
-import type { StoredRecordMark } from "../shared/item-store/read.ts";
-import { waitingAndOrphanedRecordMarks } from "../shared/item-store/record-marks.ts";
+import type {
+  StoredPartyKeyItem,
+  StoredRecordMark,
+} from "../shared/item-store/read.ts";
+import {
+  missingPeopleListRecords,
+  waitingAndOrphanedRecordMarks,
+} from "../shared/item-store/record-marks.ts";
 import { listSurfaceRecords } from "../shared/note-surface.ts";
 import type { Finding } from "./rules.ts";
 import { resolveFamilyItemStore } from "./surface-check.ts";
@@ -32,6 +40,31 @@ export function orphanedItemFindings(
       check: "item-store",
       kind: "orphaned-items",
       detail: `Record "${entry.record}" has ${String(entry.itemCount)} orphaned ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID again.`,
+    };
+  });
+}
+
+export function peopleListMissingRecordFindings(
+  records: readonly RecordListEntry[],
+  table: FamilyTable,
+  enabledFamilies: readonly string[],
+  partyKeyItems: readonly StoredPartyKeyItem[],
+  peopleListRows: readonly PeopleListRow[],
+): readonly Finding[] {
+  const resolvedItems = resolveItemSubjects(partyKeyItems, peopleListRows);
+  const missing = missingPeopleListRecords(
+    records,
+    table,
+    enabledFamilies,
+    resolvedItems,
+  );
+  return missing.map((entry) => {
+    const itemNoun = entry.itemCount === 1 ? "item" : "items";
+    return {
+      path: "wiki/",
+      check: "item-store",
+      kind: "people-list-record-missing",
+      detail: `People list row points to record "${entry.record}", which has ${String(entry.itemCount)} party-keyed ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID or update people-list.json.`,
     };
   });
 }
@@ -85,11 +118,20 @@ export async function orphanCheckFindings(
   }
   return {
     kind: "ok",
-    findings: orphanedItemFindings(
-      listed.entries,
-      table,
-      options.ingestion.families,
-      marksOutcome.marks,
-    ),
+    findings: [
+      ...orphanedItemFindings(
+        listed.entries,
+        table,
+        options.ingestion.families,
+        marksOutcome.marks,
+      ),
+      ...peopleListMissingRecordFindings(
+        listed.entries,
+        table,
+        options.ingestion.families,
+        marksOutcome.partyKeyItems,
+        peopleListOutcome.rows,
+      ),
+    ],
   };
 }

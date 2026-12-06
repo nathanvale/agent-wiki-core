@@ -312,6 +312,75 @@ if (action === "init-one") {
       2,
     )}\n`,
   );
+} else if (action === "init-four") {
+  writeTwoRecordWiki(scratch, [
+    { party: partyA, record: "person_grace_example" },
+  ]);
+  const batch = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-10-01T00:00:00Z",
+      through: "2025-12-01T00:00:00Z",
+    },
+    records: ["person_grace_example"],
+    parties: [partyA],
+    items: [
+      {
+        id: "verify-h4-rec-1",
+        kind: "interaction",
+        record: "person_grace_example",
+        locator: "chat:verify-h4-rec-1",
+        occurred: "2025-10-10T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h4-rec-2",
+        kind: "interaction",
+        record: "person_grace_example",
+        locator: "chat:verify-h4-rec-2",
+        occurred: "2025-10-12T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h4-party-1",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h4-party-1",
+        occurred: "2025-10-15T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h4-party-2",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h4-party-2",
+        occurred: "2025-10-18T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h4-party-3",
+        kind: "interaction",
+        party: partyA,
+        locator: "chat:verify-h4-party-3",
+        occurred: "2025-10-20T09:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  writeFileSync(
+    join(scratch, "batch.json"),
+    `${JSON.stringify(batch, null, 2)}\n`,
+  );
+} else if (action === "delete-grace-note") {
+  rmSync(join(scratch, "wiki", "wiki", "people", "grace-example.md"), {
+    force: true,
+  });
+} else if (action === "file-grace-note") {
+  writeFileSync(
+    join(scratch, "wiki", "wiki", "people", "grace-example.md"),
+    personNote("person_grace_example", "Grace Example"),
+  );
 } else {
   throw new Error(`Unknown action: ${action}`);
 }

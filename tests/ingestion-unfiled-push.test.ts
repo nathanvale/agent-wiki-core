@@ -94,6 +94,7 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
           { record: "person_waiting_ada", mark: "unfiled", itemCount: 1 },
           { record: "research_waiting_topic", mark: "unfiled", itemCount: 1 },
         ],
+        partyKeyItems: [],
       });
       expect(await unfinishedCountIn(stateHome)).toBe(0);
     },
