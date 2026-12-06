@@ -3,7 +3,8 @@
 How outside evidence about records reaches a wiki: connectors push batches, and
 the core checks each one and keeps every item in a private item store outside
 the wiki. Words that `GLOSSARY.md` owns (record, record ID, filed, finding,
-fingerprint, contact rule, item store, store ID) keep their meaning here.
+fingerprint, item store, store ID) and that `docs/contacts/GLOSSARY.md` owns
+(contact rule) keep their meaning here.
 
 ## Language
 

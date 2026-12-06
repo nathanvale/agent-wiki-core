@@ -1,10 +1,8 @@
-import type { FamilyTable } from "../family-table/rules.ts";
-import { readFamilyTable } from "../shared/family-table.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   asyncIterableFrom,
-  readErrorSurfaceFault,
+  familyTableOrFault,
 } from "../shared/note-surface.ts";
 import { createBrandedSectionAccess } from "../note-surface/rules.ts";
 import type {
@@ -80,32 +78,6 @@ function cliNameFromIngestion(
 type MountFamiliesResult =
   | { readonly ok: true; readonly families: readonly string[] }
   | { readonly ok: false; readonly fault: SurfaceFault };
-
-export function familyTableOrFault(
-  wikiRoot: string,
-):
-  | { readonly ok: true; readonly table: FamilyTable }
-  | { readonly ok: false; readonly fault: SurfaceFault } {
-  let loaded: ReturnType<typeof readFamilyTable>;
-  try {
-    loaded = readFamilyTable(wikiRoot);
-  } catch (error) {
-    return {
-      ok: false,
-      fault: readErrorSurfaceFault(error, "Could not read family-table.json."),
-    };
-  }
-  if (!loaded.ok) {
-    return {
-      ok: false,
-      fault: {
-        kind: "unavailable",
-        repair: `${loaded.path}: ${loaded.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
-      },
-    };
-  }
-  return { ok: true, table: loaded.table };
-}
 
 function familiesForMount(
   wikiRoot: string,

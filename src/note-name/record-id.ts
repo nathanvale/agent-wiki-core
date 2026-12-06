@@ -1,9 +1,9 @@
 import type {
-  NoteSurface,
-  ReadOptions,
+  NoteSurfaceFactory,
   RecordId,
   SurfaceFault,
 } from "../note-surface/rules.ts";
+import { familyTableOrFault } from "../shared/note-surface.ts";
 import {
   filedRecords,
   resolveFiledRecord,
@@ -12,37 +12,48 @@ import {
 export type RecordIdCheckOutcome =
   | { readonly kind: "free" }
   | { readonly kind: "held"; readonly path: string }
-  | { readonly kind: "shared"; readonly paths: readonly string[] }
+  | { readonly kind: "shared" }
   | { readonly kind: "refused"; readonly fault: SurfaceFault };
 
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
-export async function checkRecordId(
-  surface: Pick<NoteSurface, "list">,
-  recordId: RecordId,
-  options?: ReadOptions,
-): Promise<RecordIdCheckOutcome> {
-  const listed = await filedRecords(surface, options);
+export async function checkRecordId(input: {
+  readonly wikiRoot: string;
+  readonly recordId: RecordId;
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly signal?: AbortSignal;
+}): Promise<RecordIdCheckOutcome> {
+  if (input.signal?.aborted === true) {
+    return {
+      kind: "refused",
+      fault: {
+        kind: "unavailable",
+        repair:
+          "Record ID check was aborted. Repair: retry checking the record ID without an aborted signal.",
+      },
+    };
+  }
+  const declared = familyTableOrFault(input.wikiRoot);
+  if (!declared.ok) {
+    return { kind: "refused", fault: declared.fault };
+  }
+  const surface = input.noteSurface({
+    wikiRoot: input.wikiRoot,
+    families: declared.table.families.map((entry) => entry.family),
+  });
+  const listed = await filedRecords(
+    surface,
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
   if (!listed.ok) {
     return { kind: "refused", fault: listed.fault };
   }
-  const resolution = resolveFiledRecord(listed.filed, recordId);
+  const resolution = resolveFiledRecord(listed.filed, input.recordId);
   switch (resolution.kind) {
     case "none":
       return { kind: "free" };
     case "one":
       return { kind: "held", path: resolution.record.location.label };
     case "shared":
-      return {
-        kind: "shared",
-        paths: resolution.records
-          .map((entry) => entry.location.label)
-          .toSorted(compareCodeUnits),
-      };
+      return { kind: "shared" };
     case "refused":
       return { kind: "refused", fault: resolution.fault };
     default: {

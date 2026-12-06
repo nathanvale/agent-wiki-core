@@ -174,9 +174,10 @@ _Avoid_: entity; item (an ingested item is evidence about a record)
 
 **Record ID**:
 The stable identity of a record. A new record ID is formed as
-`<family>_<snake_case title>` from the record's family and title, and does not
-change when the record's title, path or spelling does. Evidence may name a
-record ID before its record is filed and after it is gone. Code may say key.
+`<family>_<snake_case title>` from the record's family and title (both
+snake-cased), and does not change when the record's title, path or spelling
+does. Evidence may name a record ID before its record is filed and after it is
+gone. Code may say key.
 _Avoid_: slug
 
 **Alias**:

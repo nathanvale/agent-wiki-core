@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   cpSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -14,7 +15,12 @@ import {
   recordIdFromTitle,
 } from "agent-wiki-core/note-name";
 import { obsidianNoteSurface, parseNote } from "agent-wiki-core/notes";
-import type { NoteSurface, RecordListEntry } from "agent-wiki-core/notes";
+import type {
+  NoteSurfaceFactory,
+  RecordListEntry,
+  SurfaceMount,
+} from "agent-wiki-core/notes";
+import { parseJsonRecord } from "./support/json.ts";
 import { personNoteWikiRoot } from "./support/person-note.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -51,103 +57,86 @@ function randomText(
   return text;
 }
 
-function surfaceFromEntries(
+function surfaceFactoryFromEntries(
   entries: readonly RecordListEntry[],
-): Pick<NoteSurface, "list"> {
-  return {
+): NoteSurfaceFactory {
+  return (mount) => ({
+    ...obsidianNoteSurface(mount),
     async *list() {
       await Promise.resolve();
       for (const entry of entries) {
         yield entry;
       }
     },
-  };
+  });
 }
 
 describe("recordIdFromTitle", () => {
   test("forms literal record IDs across accents, punctuation, digits, spaces and family forms", () => {
-    const cases: readonly {
-      readonly label: string;
-      readonly family: string;
-      readonly title: string;
-      readonly expected: string;
-    }[] = [
-      {
-        label: "plain two-word name",
-        family: "person",
-        title: "Ada Mercer",
-        expected: "person_ada_mercer",
-      },
-      {
-        label: "single-word name",
-        family: "person",
-        title: "Bea",
-        expected: "person_bea",
-      },
-      {
-        label: "accents and punctuation",
-        family: "project",
-        title: "Café — 2026 Plan!",
-        expected: "project_cafe_2026_plan",
-      },
-      {
-        label: "composed and decomposed accents",
-        family: "person",
-        title: "Jose\u0301 Garc\u00eda",
-        expected: "person_jose_garcia",
-      },
-      {
-        label: "ampersand and straight apostrophe",
-        family: "project",
-        title: "Ada & Charles's Engine",
-        expected: "project_ada_charles_s_engine",
-      },
-      {
-        label: "hyphenated name with curly apostrophe",
-        family: "person",
-        title: "Anne-Marie O\u2019Connor",
-        expected: "person_anne_marie_o_connor",
-      },
-      {
-        label: "digits only title",
-        family: "research",
-        title: "2026 Q4",
-        expected: "research_2026_q4",
-      },
-      {
-        label: "leading and trailing spaces and punctuation",
-        family: "person",
-        title: "   ...Sam Okafor!!!   ",
-        expected: "person_sam_okafor",
-      },
-      {
-        label: "consecutive separators collapse to one underscore",
-        family: "project",
-        title: "Alpha --- Beta___Gamma / Delta",
-        expected: "project_alpha_beta_gamma_delta",
-      },
-      {
-        label: "hyphenated family name normalises to snake case",
-        family: "research-note",
-        title: "API v2",
-        expected: "research_note_api_v2",
-      },
-      {
-        label: "mixed-case accented family name with spaces normalises",
-        family: "  Book Note (Café) ",
-        title: "Deep Modules",
-        expected: "book_note_cafe_deep_modules",
-      },
+    const cases: readonly (readonly [string, string, string, string])[] = [
+      ["plain two-word name", "person", "Ada Mercer", "person_ada_mercer"],
+      ["single-word name", "person", "Bea", "person_bea"],
+      [
+        "accents and punctuation",
+        "project",
+        "Café — 2026 Plan!",
+        "project_cafe_2026_plan",
+      ],
+      [
+        "composed and decomposed accents",
+        "person",
+        "Jose\u0301 Garc\u00eda",
+        "person_jose_garcia",
+      ],
+      [
+        "ampersand and straight apostrophe",
+        "project",
+        "Ada & Charles's Engine",
+        "project_ada_charles_s_engine",
+      ],
+      [
+        "hyphenated name with curly apostrophe",
+        "person",
+        "Anne-Marie O\u2019Connor",
+        "person_anne_marie_o_connor",
+      ],
+      ["digits only title", "research", "2026 Q4", "research_2026_q4"],
+      [
+        "leading and trailing spaces and punctuation",
+        "person",
+        "   ...Sam Okafor!!!   ",
+        "person_sam_okafor",
+      ],
+      [
+        "consecutive separators collapse to one underscore",
+        "project",
+        "Alpha --- Beta___Gamma / Delta",
+        "project_alpha_beta_gamma_delta",
+      ],
+      [
+        "hyphenated family name normalises to snake case",
+        "research-note",
+        "API v2",
+        "research_note_api_v2",
+      ],
+      [
+        "plain family name collides with hyphenated family when tokens match",
+        "research",
+        "Note API v2",
+        "research_note_api_v2",
+      ],
+      [
+        "mixed-case accented family name with spaces normalises",
+        "  Book Note (Café) ",
+        "Deep Modules",
+        "book_note_cafe_deep_modules",
+      ],
     ];
 
-    for (const row of cases) {
-      const outcome = recordIdFromTitle({
-        family: row.family,
-        title: row.title,
-      });
-      expect(outcome, row.label).toEqual({
+    for (const [label, family, title, expected] of cases) {
+      expect(recordIdFromTitle({ family, title }), label).toEqual({
         ok: true,
-        recordId: row.expected,
+        recordId: expected,
       });
     }
   });
@@ -276,46 +265,128 @@ describe("recordIdFromTitle", () => {
 });
 
 describe("checkRecordId", () => {
-  test("reports held with the holder path and free for an unused ID through the fixture wiki surface", async () => {
-    const surface = obsidianNoteSurface({
-      wikiRoot: personNoteWikiRoot,
-      families: ["person"],
-    });
-
-    expect(await checkRecordId(surface, "person_ada_mercer")).toEqual({
-      kind: "held",
-      path: "wiki/people/ada-mercer.md",
-    });
-    expect(await checkRecordId(surface, "person_clara_holloway")).toEqual({
-      kind: "held",
-      path: "wiki/people/clara-holloway.md",
-    });
-    expect(await checkRecordId(surface, "person_sam_okafor")).toEqual({
-      kind: "held",
-      path: "wiki/people/sam-okafor.md",
-    });
-    expect(await checkRecordId(surface, "person_bea")).toEqual({
-      kind: "held",
-      path: "wiki/people/bea.md",
-    });
-    expect(await checkRecordId(surface, "person_grace_hopper")).toEqual({
-      kind: "free",
-    });
+  test("reports held with the holder path and free for an unused ID across the fixture wiki", async () => {
+    const held: readonly {
+      readonly recordId: string;
+      readonly path: string;
+    }[] = [
+      { recordId: "person_ada_mercer", path: "wiki/people/ada-mercer.md" },
+      {
+        recordId: "person_clara_holloway",
+        path: "wiki/people/clara-holloway.md",
+      },
+      { recordId: "person_sam_okafor", path: "wiki/people/sam-okafor.md" },
+      { recordId: "person_bea", path: "wiki/people/bea.md" },
+    ];
+    for (const row of held) {
+      expect(
+        await checkRecordId({
+          wikiRoot: personNoteWikiRoot,
+          recordId: row.recordId,
+        }),
+      ).toEqual({ kind: "held", path: row.path });
+    }
+    expect(
+      await checkRecordId({
+        wikiRoot: personNoteWikiRoot,
+        recordId: "person_grace_hopper",
+      }),
+    ).toEqual({ kind: "free" });
   });
 
-  test("never reports free when a record is held in a family the caller did not list", async () => {
-    const surface = obsidianNoteSurface({
-      wikiRoot: personNoteWikiRoot,
-      families: [],
-    });
+  test("finds a record held in every family declared in family-table.json without a caller family list", async () => {
+    const tempRoot = testFolder("wcore-247f.");
+    try {
+      const wikiCopy = join(tempRoot, "wiki");
+      cpSync(personNoteWikiRoot, wikiCopy, { recursive: true });
+      const tablePath = join(wikiCopy, "family-table.json");
+      const rawTable = parseJsonRecord(
+        readFileSync(tablePath, "utf8"),
+        tablePath,
+      );
+      const rawFamilies = rawTable["families"];
+      if (!Array.isArray(rawFamilies)) {
+        throw new Error("Expected fixture family-table.json to have families.");
+      }
+      const existingFamilies: readonly unknown[] = rawFamilies;
+      const extendedTable = {
+        ...rawTable,
+        families: [
+          ...existingFamilies,
+          {
+            family: "project",
+            folder: "wiki/projects/",
+            recordIdRequired: true,
+            familyFields: [],
+            headings: [],
+          },
+        ],
+      };
+      writeFileSync(tablePath, `${JSON.stringify(extendedTable, null, 2)}\n`);
+      mkdirSync(join(wikiCopy, "wiki/projects"), { recursive: true });
+      writeFileSync(
+        join(wikiCopy, "wiki/projects/engine.md"),
+        [
+          "---",
+          "tags: [wiki]",
+          "family: project",
+          "record_id: project_engine",
+          "summary: Engine project.",
+          "created: 2026-01-01",
+          "---",
+          "",
+          "# Engine",
+          "",
+        ].join("\n"),
+      );
 
-    expect(await checkRecordId(surface, "person_ada_mercer")).not.toEqual({
-      kind: "free",
-    });
+      const seenMounts: SurfaceMount[] = [];
+      const trackingSurface: NoteSurfaceFactory = (mount) => {
+        seenMounts.push(mount);
+        return obsidianNoteSurface(mount);
+      };
+
+      expect(
+        await checkRecordId({
+          wikiRoot: wikiCopy,
+          recordId: "project_engine",
+          noteSurface: trackingSurface,
+        }),
+      ).toEqual({
+        kind: "held",
+        path: "wiki/projects/engine.md",
+      });
+      expect(
+        await checkRecordId({
+          wikiRoot: wikiCopy,
+          recordId: "person_ada_mercer",
+          noteSurface: trackingSurface,
+        }),
+      ).toEqual({
+        kind: "held",
+        path: "wiki/people/ada-mercer.md",
+      });
+      expect(
+        await checkRecordId({
+          wikiRoot: wikiCopy,
+          recordId: "project_unused",
+          noteSurface: trackingSurface,
+        }),
+      ).toEqual({
+        kind: "free",
+      });
+      expect(seenMounts.map((mount) => mount.families)).toEqual([
+        ["person", "project"],
+        ["person", "project"],
+        ["person", "project"],
+      ]);
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 
-  test("reports shared when two notes in a wiki carry the same record_id through obsidianNoteSurface", async () => {
-    const tempRoot = testFolder("wcore-247.");
+  test("reports shared without paths when two notes in a wiki carry the same record_id", async () => {
+    const tempRoot = testFolder("wcore-247f.");
     try {
       const wikiCopy = join(tempRoot, "wiki");
       cpSync(personNoteWikiRoot, wikiCopy, { recursive: true });
@@ -323,16 +394,20 @@ describe("checkRecordId", () => {
       const duplicatePath = join(wikiCopy, "wiki/people/ada-duplicate.md");
       writeFileSync(duplicatePath, readFileSync(adaPath, "utf8"));
 
-      const surface = obsidianNoteSurface({
-        wikiRoot: wikiCopy,
-        families: ["person"],
-      });
-
-      expect(await checkRecordId(surface, "person_ada_mercer")).toEqual({
+      expect(
+        await checkRecordId({
+          wikiRoot: wikiCopy,
+          recordId: "person_ada_mercer",
+        }),
+      ).toEqual({
         kind: "shared",
-        paths: [],
       });
-      expect(await checkRecordId(surface, "person_bea")).toEqual({
+      expect(
+        await checkRecordId({
+          wikiRoot: wikiCopy,
+          recordId: "person_bea",
+        }),
+      ).toEqual({
         kind: "held",
         path: "wiki/people/bea.md",
       });
@@ -341,26 +416,34 @@ describe("checkRecordId", () => {
     }
   });
 
-  test("reports shared with both paths sorted when the surface yields duplicate record entries", async () => {
-    const surface = surfaceFromEntries([
-      {
-        kind: "record",
+  test("refuses with a Repair sentence when family-table.json is missing or the signal is aborted", async () => {
+    const tempRoot = testFolder("wcore-247f.");
+    try {
+      const missingTable = await checkRecordId({
+        wikiRoot: tempRoot,
         recordId: "person_ada_mercer",
-        family: "person",
-        location: { label: "wiki/people/ada-second.md", href: null },
-      },
-      {
-        kind: "record",
-        recordId: "person_ada_mercer",
-        family: "person",
-        location: { label: "wiki/people/ada-first.md", href: null },
-      },
-    ]);
+      });
+      expect(missingTable.kind).toBe("refused");
+      if (missingTable.kind === "refused") {
+        expect(missingTable.fault.kind).toBe("unavailable");
+        expect(missingTable.fault.repair).toContain("Repair:");
+      }
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
 
-    expect(await checkRecordId(surface, "person_ada_mercer")).toEqual({
-      kind: "shared",
-      paths: ["wiki/people/ada-first.md", "wiki/people/ada-second.md"],
+    const controller = new AbortController();
+    controller.abort();
+    const aborted = await checkRecordId({
+      wikiRoot: personNoteWikiRoot,
+      recordId: "person_ada_mercer",
+      signal: controller.signal,
     });
+    expect(aborted.kind).toBe("refused");
+    if (aborted.kind === "refused") {
+      expect(aborted.fault.kind).toBe("unavailable");
+      expect(aborted.fault.repair).toContain("Repair:");
+    }
   });
 
   test("surfaces a surface-wide fault and a per-record refusal fault", async () => {
@@ -368,11 +451,15 @@ describe("checkRecordId", () => {
       kind: "unavailable" as const,
       repair: "Check the wiki root and try again.",
     };
-    const unavailableSurface = surfaceFromEntries([
+    const unavailableSurface = surfaceFactoryFromEntries([
       { kind: "refused", recordId: null, fault: surfaceFault },
     ]);
     expect(
-      await checkRecordId(unavailableSurface, "person_ada_mercer"),
+      await checkRecordId({
+        wikiRoot: personNoteWikiRoot,
+        recordId: "person_ada_mercer",
+        noteSurface: unavailableSurface,
+      }),
     ).toEqual({
       kind: "refused",
       fault: surfaceFault,
@@ -382,11 +469,15 @@ describe("checkRecordId", () => {
       kind: "privacy-refused" as const,
       repair: "Move the strictest note to locked storage.",
     };
-    const perRecordRefusedSurface = surfaceFromEntries([
+    const perRecordRefusedSurface = surfaceFactoryFromEntries([
       { kind: "refused", recordId: "person_ada_mercer", fault: recordFault },
     ]);
     expect(
-      await checkRecordId(perRecordRefusedSurface, "person_ada_mercer"),
+      await checkRecordId({
+        wikiRoot: personNoteWikiRoot,
+        recordId: "person_ada_mercer",
+        noteSurface: perRecordRefusedSurface,
+      }),
     ).toEqual({
       kind: "refused",
       fault: recordFault,
