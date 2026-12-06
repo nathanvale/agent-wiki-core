@@ -140,13 +140,10 @@ const calendarClockPatternList: readonly string[] = [];
 const calendarBrandPatternList: readonly string[] = [];
 
 const calendarTimeZoneOwnerEntries: readonly string[] = [
-  "src/shared/calendar/rules.ts",
   "src/shared/local-day/rules.ts",
 ];
 
-const calendarTimeZonePatternList: readonly string[] = [
-  "src/relationship/section/provenance/fields/rules.ts",
-];
+const calendarTimeZonePatternList: readonly string[] = [];
 
 const patternRules = buildPatternRules({
   realClockOwnerEntries,

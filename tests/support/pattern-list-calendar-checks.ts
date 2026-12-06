@@ -58,11 +58,7 @@ function isCallTo(node: ts.Node, names: ReadonlySet<string>): boolean {
 }
 
 const readClockCalls = new Set<string>(["readClock"]);
-const timeZoneCheckCalls = new Set<string>([
-  "isTimeZoneName",
-  "parseTimeZoneName",
-  "timeZoneFault",
-]);
+const timeZoneCheckCalls = new Set<string>(["isTimeZoneName", "timeZoneFault"]);
 
 export function findCalendarClockReadLines(
   file: string,
@@ -151,7 +147,8 @@ export const calendarPatternRuleSamples = [
       'const tz2 = <TimeZoneName>"UTC";',
     ],
     mustAllow: [
-      'const ok = isTimeZoneName("UTC");',
+      'const tz = parseTimeZoneName("UTC");',
+      'const day = parseLocalDay("2026-12-06");',
       'const d: LocalDay = localDayOf(now, "UTC");',
       'const s = "UTC" as const;',
     ],
@@ -165,6 +162,7 @@ export const calendarPatternRuleSamples = [
       "function timeZoneFault(value: unknown) { return value; }",
     ],
     mustAllow: [
+      'const tz = parseTimeZoneName("UTC");',
       'const day = localDayOf(now, "UTC");',
       "const calendars = assertCalendars(settings);",
     ],
