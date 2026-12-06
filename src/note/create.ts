@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
+import { sharedNoteNamePath } from "../note-name/rules.ts";
 import type {
   NoteSurfaceFactory,
   RecordId,
@@ -9,8 +10,11 @@ import type {
 } from "../note-surface/rules.ts";
 import { readClock } from "../shared/clock/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
+import { readRecords } from "../shared/markdown-files.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
+import type { SurfaceRootProfile } from "../shared/surface-profile.ts";
+import { WikiReadRefusal } from "../shared/wiki-read.ts";
 import {
   noEffects,
   noInput,
@@ -96,6 +100,32 @@ function existingPathRefusal(path: string): string {
   return `Note already exists at ${path}. Repair: edit the existing note or pass a different --title and run note create again.`;
 }
 
+function unknownPathRefusal(path: string): string {
+  return `Cannot verify whether ${path} already exists. Repair: check permissions and path layout under the wiki root, then run note create again.`;
+}
+
+function sharedNoteNameRefusal(
+  plannedPath: string,
+  existingPath: string,
+): string {
+  const slash = plannedPath.lastIndexOf("/");
+  const fileName = slash === -1 ? plannedPath : plannedPath.slice(slash + 1);
+  return `Note name "${fileName}" is already used by ${existingPath}. Repair: pass a different --title or rename ${existingPath} and run note create again.`;
+}
+
+function remoteSurfaceRefusal(profile: SurfaceRootProfile): string | null {
+  switch (profile.notes) {
+    case "files":
+      return null;
+    case "remote":
+      return `note create writes local note files and cannot run on the "${profile.surface}" surface, whose notes are not files. Repair: Run note create on a wiki whose note surface stores notes as files, or create the record directly on "${profile.surface}".`;
+    default: {
+      const unhandled: never = profile.notes;
+      return unhandled;
+    }
+  }
+}
+
 function withRepair(message: string, fallback: string): string {
   return message.includes("Repair:")
     ? message
@@ -176,8 +206,20 @@ async function prepareNoteCreate(
     return { kind: "precondition", message: recordIdRefusal };
   }
   try {
+    checkRootedWritePath(
+      wikiRoot,
+      plan.path,
+      savedNameFor(plan.path, "preflight"),
+    );
+    const entryState = hasRootedEntry(wikiRoot, plan.path);
+    if (entryState === null) {
+      return {
+        kind: "precondition",
+        message: unknownPathRefusal(plan.path),
+      };
+    }
     if (
-      hasRootedEntry(wikiRoot, plan.path) &&
+      entryState !== false &&
       !hasRootedBytes(wikiRoot, plan.path, plannedBytes)
     ) {
       return {
@@ -185,13 +227,19 @@ async function prepareNoteCreate(
         message: existingPathRefusal(plan.path),
       };
     }
-    checkRootedWritePath(
-      wikiRoot,
+    const sharedPath = sharedNoteNamePath(
+      readRecords(wikiRoot),
+      loaded.table,
       plan.path,
-      savedNameFor(plan.path, "preflight"),
     );
+    if (sharedPath !== null) {
+      return {
+        kind: "precondition",
+        message: sharedNoteNameRefusal(plan.path, sharedPath),
+      };
+    }
   } catch (error) {
-    if (error instanceof WikiWriteRefusal) {
+    if (error instanceof WikiWriteRefusal || error instanceof WikiReadRefusal) {
       return {
         kind: "precondition",
         message: withRepair(
@@ -259,8 +307,12 @@ async function runCreateTransaction(
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
-      if (hasRootedEntry(wikiRoot, plan.path)) {
-        holder.preconditionMessage = existingPathRefusal(plan.path);
+      const entryState = hasRootedEntry(wikiRoot, plan.path);
+      if (entryState !== false) {
+        holder.preconditionMessage =
+          entryState === true
+            ? existingPathRefusal(plan.path)
+            : unknownPathRefusal(plan.path);
         return;
       }
       const tempRelativePath = savedNameFor(plan.path, published.operationId);
@@ -315,6 +367,13 @@ export function noteCreateFor<const Cli extends string>(
         options.noteSurface,
         resolve(parsed["--wiki"]),
       );
+      const remoteRefusal = remoteSurfaceRefusal(profile);
+      if (remoteRefusal !== null) {
+        return context.result(
+          preconditionUnmet(identity),
+          refused(remoteRefusal),
+        );
+      }
       const rootOutcome = await withWikiRoot(
         parsed["--wiki"],
         (wikiRoot) => prepareNoteCreate(wikiRoot, parsed, options),
