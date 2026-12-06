@@ -14,6 +14,7 @@ import {
   noteTitle,
   recordIdFromTitle,
 } from "agent-wiki-core/note-name";
+import type { RecordIdCheckOutcome } from "agent-wiki-core/note-name";
 import { obsidianNoteSurface, parseNote } from "agent-wiki-core/notes";
 import type {
   NoteSurfaceFactory,
@@ -375,7 +376,7 @@ describe("checkRecordId", () => {
         return obsidianNoteSurface(mount);
       };
 
-      const checks: readonly (readonly [string, unknown])[] = [
+      const checks: readonly (readonly [string, RecordIdCheckOutcome])[] = [
         ["project_engine", { kind: "held", path: "wiki/projects/engine.md" }],
         [
           "person_ada_mercer",
