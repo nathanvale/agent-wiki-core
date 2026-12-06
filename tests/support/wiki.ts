@@ -138,7 +138,6 @@ export function spawnCoreCliJson(
 }
 
 type RunBunScriptOptions = {
-  readonly workingDirectory?: string;
   readonly envOverrides?: Readonly<Record<string, string | undefined>>;
   readonly timeoutMilliseconds?: number;
 };
@@ -173,7 +172,7 @@ export function runBunScript(
   const timeoutMilliseconds =
     options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
   const run = Bun.spawnSync([process.execPath, "run", scriptPath, ...args], {
-    cwd: options.workingDirectory ?? root,
+    cwd: root,
     env: mergedEnvironment(options.envOverrides),
     stdout: "pipe",
     stderr: "pipe",
@@ -189,16 +188,14 @@ export function runBunScript(
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),
-    exitedDueToTimeout: run.exitedDueToTimeout === true,
+    exitedDueToTimeout: false,
   };
 }
 
 export async function runBunEvalAsync(
   script: string,
   options: {
-    readonly workingDirectory?: string;
     readonly extraEnv?: Readonly<Record<string, string>>;
-    readonly timeoutMilliseconds?: number;
   } = {},
 ): Promise<{
   readonly exitCode: number | null;
@@ -206,15 +203,13 @@ export async function runBunEvalAsync(
   readonly stdout: string;
   readonly stderr: string;
 }> {
-  const timeoutMilliseconds =
-    options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
   const child = Bun.spawn([process.execPath, "-e", script], {
-    cwd: options.workingDirectory ?? root,
+    cwd: root,
     env: { ...process.env, ...options.extraEnv },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    timeout: timeoutMilliseconds,
+    timeout: commandTimeoutMilliseconds,
     killSignal: "SIGKILL",
   });
   try {

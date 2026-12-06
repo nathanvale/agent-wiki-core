@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mountPointOf } from "./support/agent-guard.ts";
+import { seededRandom } from "./support/block-marker-notes.ts";
 import {
   gitFixture,
   gitFixtureEnv,
@@ -15,6 +16,25 @@ import {
   spawnCoreCliPlain,
   testTimeoutForCommands,
 } from "./support/wiki.ts";
+
+const valueAlphabet = ["a", "z", "0", "9", "-", "_"] as const;
+
+function generatedEnvCases(count: number): readonly {
+  readonly value: string | undefined;
+  readonly exitCode: number;
+}[] {
+  const random = seededRandom(242);
+  return Array.from({ length: count }, (_, index) => {
+    const exitCode = index % 4;
+    if (index === 0) return { value: undefined, exitCode };
+    const length = 3 + Math.floor(random() * 6);
+    const value = Array.from(
+      { length },
+      () => valueAlphabet[Math.floor(random() * valueAlphabet.length)] ?? "a",
+    ).join("");
+    return { value, exitCode };
+  });
+}
 
 describe("test support process helpers", () => {
   test("mountPointOf returns the absolute mount point for any existing folder", () => {
@@ -44,13 +64,7 @@ describe("test support process helpers", () => {
           ].join("\n"),
         );
 
-        const cases = [
-          { value: "alpha", exitCode: 0 },
-          { value: "beta-42", exitCode: 3 },
-          { value: undefined, exitCode: 0 },
-        ] as const;
-
-        for (const item of cases) {
+        for (const item of generatedEnvCases(4)) {
           const scriptRun = runBunScript(probeScript, [String(item.exitCode)], {
             envOverrides: { PROBE_VALUE: item.value },
           });
