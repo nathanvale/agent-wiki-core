@@ -18,7 +18,11 @@ type ScenarioSettings = {
   readonly environment: Readonly<Record<string, string>>;
 };
 
-type StationRow = { readonly command: string; readonly state: string };
+type StationRow = {
+  readonly command: string;
+  readonly cause: string;
+  readonly state: string;
+};
 
 type ScenarioOutcome = {
   readonly scenario: string;
@@ -99,8 +103,9 @@ function stationRows(text: string): readonly StationRow[] {
   return stations.flatMap((row: unknown) =>
     isRecord(row) &&
     typeof row["command"] === "string" &&
+    typeof row["cause"] === "string" &&
     typeof row["state"] === "string"
-      ? [{ command: row["command"], state: row["state"] }]
+      ? [{ command: row["command"], cause: row["cause"], state: row["state"] }]
       : [],
   );
 }
