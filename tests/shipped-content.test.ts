@@ -257,11 +257,41 @@ test("shipped content in this repository contains no personal email, home path o
   expect(result.files).toContain("README.md");
   expect(result.files).toContain("AGENTS.md");
   expect(result.files).toContain("examples/families.json");
+  expect(result.files).toContain("examples/ingestion/people-list.json");
+  expect(result.files).toContain("examples/ingestion/party-key-secret.ts");
+  expect(result.files).toContain("examples/ingestion/party-key-prompt.ts");
   expect(result.files).toContain("examples/relationship/label-words.json");
   expect(result.files).toContain("examples/relationship/tone-words.json");
   expect(result.files.some((file) => file.startsWith("skills/"))).toBe(true);
   expect(result.files.some((file) => file.startsWith("docs/"))).toBe(true);
   expect(result.findings.map(formatFinding)).toEqual([]);
+});
+
+test("shipped content scan refuses a non-reserved email address planted in the party key prompt snippet", () => {
+  const snippetPath = join(
+    repoRoot,
+    "examples",
+    "ingestion",
+    "party-key-prompt.ts",
+  );
+  const original = readFileSync(snippetPath, "utf8");
+  withShippedFixture(
+    {
+      "examples/ingestion/party-key-prompt.ts": `${original}\nconst leaked = "person@personal-domain.org";\n`,
+    },
+    (root) => {
+      const result = scanShippedContent(root, []);
+      expect(result.files).toEqual(["examples/ingestion/party-key-prompt.ts"]);
+      expect(result.findings).toEqual([
+        {
+          file: "examples/ingestion/party-key-prompt.ts",
+          line: original.split(/\r?\n/).length + 1,
+          kind: "email",
+          match: "person@personal-domain.org",
+        },
+      ]);
+    },
+  );
 });
 
 test("refuses a planted non-reserved email, home paths and a commit author's first name with file and line", () => {
