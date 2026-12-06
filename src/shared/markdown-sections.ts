@@ -1,4 +1,9 @@
-import { headerPattern, markdownSectionSpans, nextFence } from "./rules.ts";
+import {
+  headerPattern,
+  markdownSectionSpans,
+  nextFence,
+  headerStartPattern,
+} from "./rules.ts";
 import type { baseFields, Note } from "./rules.ts";
 import {
   dateProperty,
@@ -59,13 +64,11 @@ type HeaderParseOutcome =
       readonly body: string;
     };
 
-const openingHeaderLine = /^---[ \t]*(?:\n|$)/;
-
 export function parseHeaderOutcome(text: string): HeaderParseOutcome {
   const content = unixLineEndings(text.replace(/^\uFEFF/, ""));
   const matched = headerPattern.exec(content);
   if (matched === null) {
-    const opening = openingHeaderLine.exec(content);
+    const opening = headerStartPattern.exec(content);
     if (opening !== null) {
       return {
         kind: "invalid",
