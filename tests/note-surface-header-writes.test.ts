@@ -12,7 +12,7 @@ import {
 } from "./support/header-writes.ts";
 import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
-import { currentUtcDay } from "./support/seal-check.ts";
+import { fixedTestDay } from "./support/seal-check.ts";
 import { personNoteFiles } from "./support/person-note.ts";
 
 describe("spec X check 3: header field writes through the surface", () => {
@@ -46,7 +46,7 @@ describe("spec X check 3: header field writes through the surface", () => {
       "--appearance",
       "command",
       "--written-on",
-      currentUtcDay(),
+      fixedTestDay,
       "--fields",
       "counted=1",
       "--header-fields",

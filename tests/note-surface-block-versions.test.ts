@@ -8,7 +8,7 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import {
-  currentUtcDay,
+  fixedTestDay,
   independentSha256Seal,
   putFixtureBlock,
   readFamilyCheckFindings,
@@ -26,7 +26,6 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       noteSurface: () => surface,
       commandOwnedSections: ["Fixture blocks"],
     });
-    const today = currentUtcDay();
 
     const commandV1 = "### 2027-03 March\nFirst command version.";
     const commandV2 = "### 2027-03 March\nSecond command version.";
@@ -34,14 +33,14 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       key: "2027-03 March",
       plain: commandV1,
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       fields: "counted=1",
     });
     await putFixtureBlock(cli, wiki, {
       key: "2027-03 March",
       plain: commandV2,
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       fields: "counted=2",
     });
 
@@ -105,7 +104,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       key: "2027-05 May",
       plain: keeperPlain,
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       fields: "counted=5",
       omit: ["2027-03 March", "2027-04 April"],
     });
@@ -173,14 +172,13 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       noteSurface: () => surface,
       commandOwnedSections: ["Fixture blocks"],
     });
-    const today = currentUtcDay();
     const plain = "### 2027-03 March\nStable block body.";
 
     await putFixtureBlock(cli, wiki, {
       key: "2027-03 March",
       plain,
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       fields: "counted=1",
     });
 
@@ -200,7 +198,8 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       key: "2027-03 March",
       plain,
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
+      writtenAt: `${fixedTestDay}T12:00:00.000Z`,
       fields: "counted=1",
     });
 
@@ -248,7 +247,6 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       noteSurface: () => surface,
       commandOwnedSections: ["Fixture blocks"],
     });
-    const today = currentUtcDay();
 
     const draftPlain = "### 2027-03 March · Working title\nDraft chapter text.";
     const approvedPlain =
@@ -303,7 +301,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       key: "2027-04 April",
       plain: "### 2027-04 April\nNext month block.",
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       fields: "counted=1",
       omit: ["2027-03 March"],
     });
@@ -349,7 +347,6 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       noteSurface: () => surface,
       commandOwnedSections: ["Fixture blocks"],
     });
-    const today = currentUtcDay();
 
     const approvedPlain =
       "### 2027-03 March · Original chapter\nApproved text that must not be lost.";
@@ -370,7 +367,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
       key: "2027-03 March",
       plain: "### 2027-03 March\nRecreated command block.",
       appearance: "command",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       fields: "counted=2",
       refusedKey: "2027-03 March",
     });

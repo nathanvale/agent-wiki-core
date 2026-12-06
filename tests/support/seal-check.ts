@@ -19,10 +19,6 @@ export function independentSha256Seal(plain: string): string {
 
 export const fixedTestDay = "2026-06-15";
 
-export function currentUtcDay(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function readFamilyCheckFindings(
   data: unknown,
 ): readonly FamilyCheckFinding[] {
@@ -66,6 +62,7 @@ export async function putFixtureBlock(
     readonly plain: string;
     readonly appearance?: "command" | "approved" | "draft" | "generated";
     readonly writtenOn?: string;
+    readonly writtenAt?: string;
     readonly fields?: string;
     readonly section?: string;
     readonly omit?: readonly string[];
@@ -85,11 +82,17 @@ export async function putFixtureBlock(
     options.plain,
     "--appearance",
     options.appearance ?? "command",
-    "--written-on",
-    options.writtenOn ?? fixedTestDay,
     "--fields",
     options.fields ?? "counted=1",
   ];
+  if (options.writtenAt !== undefined) {
+    argv.push("--written-at", options.writtenAt);
+    if (options.writtenOn !== undefined) {
+      argv.push("--written-on", options.writtenOn);
+    }
+  } else {
+    argv.push("--written-on", options.writtenOn ?? fixedTestDay);
+  }
   if (options.section !== undefined) {
     argv.push("--section", options.section);
   }

@@ -8,7 +8,7 @@ import {
   newStateHome,
 } from "./support/ingestion-wiki.ts";
 import {
-  currentUtcDay,
+  fixedTestDay,
   independentSha256Seal,
   putFixtureBlock,
   readFamilyCheckFindings,
@@ -28,11 +28,10 @@ describe("spec X check 4: seal check findings", () => {
     });
 
     const originalPlain = "### 2027-03 March\nMet for coffee at the park.";
-    const today = currentUtcDay();
     await putFixtureBlock(cli, wiki, {
       key: "2027-03 March",
       plain: originalPlain,
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
     surface.addBlock("person_ada_example", "Fixture blocks", {
       key: "Hand note",
@@ -81,7 +80,7 @@ describe("spec X check 4: seal check findings", () => {
     expect(editFindings[0]?.kind).toBe("seal-broken");
     expect(editFindings[0]?.path).toBe("wiki/people/ada.md");
     expect(editFindings[0]?.detail).toContain("2027-03 March");
-    expect(editFindings[0]?.detail).toContain(today);
+    expect(editFindings[0]?.detail).toContain(fixedTestDay);
     expect(editFindings[0]?.detail).toContain("fixture-block put");
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
@@ -136,11 +135,10 @@ describe("spec X check 4: seal check findings", () => {
     });
 
     const originalPlain = "### 2027-03 March\nMet for coffee at the park.";
-    const today = currentUtcDay();
     await putFixtureBlock(cli, wiki, {
       key: "2027-03 March",
       plain: originalPlain,
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
@@ -211,11 +209,10 @@ describe("spec X check 4: seal check findings", () => {
       commandOwnedSections: ["Fixture blocks"],
     });
 
-    const today = currentUtcDay();
     await putFixtureBlock(cli, wiki, {
       key: "2027-05 May",
       plain: "### 2027-05 May\nOriginal May text.",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-05 May", {
       key: "2027-04 April",
@@ -224,7 +221,7 @@ describe("spec X check 4: seal check findings", () => {
     await putFixtureBlock(cli, wiki, {
       key: "2027-04 April",
       plain: "### 2027-04 April\nUpdated April text.",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
       refusedKey: "2027-04 April",
     });
 
@@ -326,18 +323,17 @@ describe("spec X check 4: seal check findings", () => {
       commandOwnedSections: ["Fixture blocks"],
     });
 
-    const today = currentUtcDay();
     await putFixtureBlock(cli, wiki, {
       section: "Fixture blocks",
       key: "2027-03 March",
       plain: "### 2027-03 March\nCommand-owned sealed body.",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
     await putFixtureBlock(cli, wiki, {
       section: "Extra section",
       key: "2027-06 June",
       plain: "### 2027-06 June\nNon-command-owned sealed body.",
-      writtenOn: today,
+      writtenOn: fixedTestDay,
     });
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
@@ -364,7 +360,7 @@ describe("spec X check 4: seal check findings", () => {
           item.path === "wiki/people/ada.md" &&
           item.detail.includes("2027-03 March") &&
           item.detail.includes("Fixture blocks") &&
-          item.detail.includes(today) &&
+          item.detail.includes(fixedTestDay) &&
           item.detail.includes("fixture-block put"),
       ),
     ).toBe(true);
@@ -375,7 +371,7 @@ describe("spec X check 4: seal check findings", () => {
           item.path === "wiki/people/ada.md" &&
           item.detail.includes("2027-06 June") &&
           item.detail.includes("Extra section") &&
-          item.detail.includes(today) &&
+          item.detail.includes(fixedTestDay) &&
           item.detail.includes("fixture-block put"),
       ),
     ).toBe(true);
