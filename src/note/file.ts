@@ -176,6 +176,16 @@ function matchSamePathEarlierPlan(
   });
 }
 
+function sameRootedPathRefusal(
+  wikiRoot: string,
+  plan: NoteFilePlan,
+): string | null {
+  const resolvedSource = resolveRootedRelativePath(wikiRoot, plan.sourcePath);
+  const resolvedTarget = resolveRootedRelativePath(wikiRoot, plan.path);
+  if (resolvedTarget !== resolvedSource) return null;
+  return `Planned target "${resolvedTarget}" is the same file as unfiled note "${resolvedSource}". Repair: set family "${plan.family}" folder in family-table.json to a folder outside the unfiled folder or change the note title, then run note file again.`;
+}
+
 function matchExistingTargetPlan(
   wikiRoot: string,
   table: Parameters<typeof checkUnfiledPlacement>[1],
@@ -185,6 +195,10 @@ function matchExistingTargetPlan(
   | { readonly ok: true; readonly plan: NoteFilePlan }
   | { readonly ok: false; readonly message: string } {
   try {
+    const initialSamePath = sameRootedPathRefusal(wikiRoot, plan);
+    if (initialSamePath !== null) {
+      return { ok: false, message: initialSamePath };
+    }
     const targetExists = hasRootedEntry(wikiRoot, plan.path);
     if (
       targetExists === true &&
@@ -198,10 +212,17 @@ function matchExistingTargetPlan(
         return { ok: true, plan: matched };
       }
     }
-    return {
-      ok: true,
-      plan: matchEarlierDayTargetPlan(wikiRoot, table, request, plan),
-    };
+    const matchedPlan = matchEarlierDayTargetPlan(
+      wikiRoot,
+      table,
+      request,
+      plan,
+    );
+    const matchedSamePath = sameRootedPathRefusal(wikiRoot, matchedPlan);
+    if (matchedSamePath !== null) {
+      return { ok: false, message: matchedSamePath };
+    }
+    return { ok: true, plan: matchedPlan };
   } catch (error) {
     if (error instanceof WikiWriteRefusal || error instanceof WikiReadRefusal) {
       return {
