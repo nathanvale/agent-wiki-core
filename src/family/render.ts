@@ -1,7 +1,6 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { clockFault } from "../shared/clock/rules.ts";
-import { localDayOf } from "../shared/local-day/rules.ts";
 import {
   noInput,
   stringOption,
@@ -117,7 +116,7 @@ export function familyRenderFor<const Cli extends string>(
       }
       const outcome = renderFamilyTemplateFor(loaded.table, {
         family: familyName,
-        date: localDayOf(clockOutcome.instant, "UTC"),
+        date: clockOutcome.day,
         ...(parsed["--variant"] === undefined
           ? {}
           : { variant: parsed["--variant"] }),
