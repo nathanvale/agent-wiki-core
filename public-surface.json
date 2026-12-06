@@ -3425,10 +3425,15 @@
       "checkBatch": "value"
     },
     "./note-name": {
+      "RecordIdCheckOutcome": "type",
+      "RecordIdOutcome": "type",
+      "RecordIdRefusalKind": "type",
+      "checkRecordId": "value",
       "expectedNotePath": "value",
       "firstHeading": "value",
       "noteNameFromTitle": "value",
-      "noteTitle": "value"
+      "noteTitle": "value",
+      "recordIdFromTitle": "value"
     },
     "./note-surface-kit": {
       "ConformanceExpectedRecord": "type",

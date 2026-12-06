@@ -1,11 +1,22 @@
 import { familyFolderFor, placementOf } from "../family-table/rules.ts";
 import type { FamilyTable } from "../family-table/rules.ts";
+import type { RecordId } from "../note-surface/rules.ts";
 import {
   decodeEntities,
   headerPattern,
   unixLineEndings,
 } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
+
+export type RecordIdRefusalKind = "empty-family" | "empty-title";
+
+export type RecordIdOutcome =
+  | { readonly ok: true; readonly recordId: RecordId }
+  | {
+      readonly ok: false;
+      readonly kind: RecordIdRefusalKind;
+      readonly detail: string;
+    };
 
 type NoteNameFindingKind =
   | "name-mismatch"
@@ -64,13 +75,58 @@ export function noteTitle(note: Pick<Note, "title" | "text">): string | null {
   return firstHeading(note.text);
 }
 
-export function noteNameFromTitle(title: string): string {
-  return title
+function normalisedTokensFrom(text: string): readonly string[] {
+  const cleaned = text
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return cleaned === "" ? [] : cleaned.split(" ");
+}
+
+export function noteNameFromTitle(title: string): string {
+  return normalisedTokensFrom(title).join("-");
+}
+
+const recordIdPattern = /^[a-z0-9]+(?:_[a-z0-9]+)+$/;
+
+export function isRecordId(value: string): boolean {
+  return recordIdPattern.test(value);
+}
+
+export function recordIdFromTitle(input: {
+  readonly family: string;
+  readonly title: string;
+}): RecordIdOutcome {
+  const familyTokens = normalisedTokensFrom(input.family);
+  if (familyTokens.length === 0) {
+    return {
+      ok: false,
+      kind: "empty-family",
+      detail:
+        "Family name holds no letter or digit after normalisation. Repair: pass a family name containing at least one letter or digit.",
+    };
+  }
+  const titleTokens = normalisedTokensFrom(input.title);
+  if (titleTokens.length === 0) {
+    return {
+      ok: false,
+      kind: "empty-title",
+      detail:
+        "Title holds no letter or digit after normalisation. Repair: pass a title containing at least one letter or digit.",
+    };
+  }
+  const recordId = `${familyTokens.join("_")}_${titleTokens.join("_")}`;
+  if (!isRecordId(recordId)) {
+    throw new Error(
+      `Formed record ID ${JSON.stringify(recordId)} does not match the record ID shape.`,
+    );
+  }
+  return {
+    ok: true,
+    recordId,
+  };
 }
 
 function targetFolderFor(

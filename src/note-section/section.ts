@@ -35,11 +35,8 @@ import {
   preparedSealFor,
   runSectionCommit,
 } from "./section-commit.ts";
-import {
-  familyTableOrFault,
-  resolveSectionStore,
-  sectionContextOf,
-} from "./access.ts";
+import { familyTableOrFault } from "../shared/note-surface.ts";
+import { resolveSectionStore, sectionContextOf } from "./access.ts";
 
 function compareCodeUnits(left: string, right: string): number {
   if (left < right) return -1;

@@ -1,4 +1,5 @@
 import { basename, dirname, isAbsolute } from "node:path";
+import type { FamilyTable } from "../family-table/rules.ts";
 import { cloneHeaderFields } from "../note-contract/header-values/rules.ts";
 import { planHeaderFieldWrites } from "../note-contract/header-write/rules.ts";
 import type {
@@ -86,6 +87,32 @@ export function readErrorSurfaceFault(
     kind: "unavailable",
     repair: `${cause} Repair: ${wikiReadRepairText}`,
   };
+}
+
+export function familyTableOrFault(
+  wikiRoot: string,
+):
+  | { readonly ok: true; readonly table: FamilyTable }
+  | { readonly ok: false; readonly fault: SurfaceFault } {
+  let loaded: ReturnType<typeof readFamilyTable>;
+  try {
+    loaded = readFamilyTable(wikiRoot);
+  } catch (error) {
+    return {
+      ok: false,
+      fault: readErrorSurfaceFault(error, "Could not read family-table.json."),
+    };
+  }
+  if (!loaded.ok) {
+    return {
+      ok: false,
+      fault: {
+        kind: "unavailable",
+        repair: `${loaded.path}: ${loaded.detail} Repair: create or fix family-table.json at the wiki root and run the command again.`,
+      },
+    };
+  }
+  return { ok: true, table: loaded.table };
 }
 
 type HandleBindingRevision = {
