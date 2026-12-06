@@ -147,7 +147,7 @@ function referencedFiles(body: string): string[] {
   return [...found];
 }
 
-test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings and obsidian-and-views, and names only note check and family list --wiki", () => {
+test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings and obsidian-and-views, and names only note check, note create and family list --wiki", () => {
   const fullSkill = readSkill(fullSkillPath);
   const steps = numberedSteps(fullSkill.body);
 
@@ -156,11 +156,13 @@ test("the full wiki skill has three numbered steps, routes to notes-and-families
   expect(steps.map((step) => step.slice(0, 2))).toEqual(["1.", "2.", "3."]);
   expect(steps[0]).toContain("--help");
   expect(steps[1]).toContain("route");
+  expect(steps[1]).toContain("note create");
   expect(steps[1]).toMatch(/stop and report.*missing route/i);
   expect(steps[2]).toContain("note check");
   expect(namedRoutes(fullSkill.body).toSorted()).toEqual([
     "family list --wiki",
     "note check",
+    "note create",
   ]);
   expect(referencedFiles(fullSkill.body)).toEqual([
     "references/notes-and-families.md",
@@ -173,6 +175,10 @@ test("the notes-and-families reference covers base fields, required headings, ta
   const reference = readFileSync(notesAndFamiliesPath, "utf8");
 
   expect(reference).toContain("family list --wiki");
+  expect(reference).toContain(
+    "note create --wiki <root> --family <name> [--variant <name>] --title <text>",
+  );
+  expect(reference).toMatch(/`updated`[^.\n]*family declares/i);
   expect(reference).toMatch(/base fields?/i);
   expect(reference).toMatch(/required headings?/i);
   expect(reference).toContain("family-table.json");

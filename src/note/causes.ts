@@ -9,6 +9,15 @@ const domainRefusal = {
   guidance: "next",
 } as const;
 
+const handoffRefusal = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "handoff",
+} as const;
+
 export const notesCauses = {
   DOMAIN_NOTES_LINTER_MISSING: domainRefusal,
   DOMAIN_NOTES_LINTER_VERSION_MISMATCH: domainRefusal,
@@ -20,4 +29,12 @@ export const notesCauses = {
   DOMAIN_NOTES_CODE_AND_INLINE_SYNTAX: domainRefusal,
   DOMAIN_NOTES_WHITESPACE_AND_ENCODING: domainRefusal,
   DOMAIN_NOTES_UNMAPPED_RULE: domainRefusal,
+  DOMAIN_NOTE_CREATE_HELD: handoffRefusal,
+  DOMAIN_NOTE_CREATE_UNRESOLVED: handoffRefusal,
+  DOMAIN_NOTE_CREATE_UNAVAILABLE: handoffRefusal,
+  DOMAIN_NOTE_CREATE_UNCONFIRMED: {
+    ...handoffRefusal,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
 } as const satisfies CauseTable;

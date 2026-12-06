@@ -6,6 +6,10 @@ Each consumer wiki owns its family table in `family-table.json` at its wiki root
 
 Run `family list --wiki <root>` to learn a consumer wiki's defined families, reserved families, base tag, discovery tags, tag limit, and accepted renames from its table.
 
+## Starting a record
+
+Run `note create --wiki <root> --family <name> [--variant <name>] --title <text>` to start a new record. It renders the family template, fills `title`, `created`, any date-templated family fields such as `updated` that the family declares, and `record_id` where the family requires one, places the note at its expected path, and writes it once. Then fill any required sections and run `family check` and `note check` before treating the note as filed.
+
 ## Base fields
 
 Every family template carries five base fields in order:

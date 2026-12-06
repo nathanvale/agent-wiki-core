@@ -1,7 +1,12 @@
 import { resolve } from "node:path";
 import type { commonCauses } from "agent-cli-kernel";
 import { command } from "agent-cli-kernel";
-import { wikiCoreFor } from "./commands/mount.ts";
+import { stateAddon } from "agent-cli-kernel/addons/state";
+import {
+  stateReportIdentity,
+  wikiCoreFor,
+  wikiStateFolders,
+} from "./commands/mount.ts";
 import { noEffects, noInput } from "./shared/wiki-command.ts";
 
 const succeeded = "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
@@ -27,11 +32,18 @@ const status = command({
 });
 
 const repoRoot = resolve(import.meta.dirname, "..");
+const stateFolders = wikiStateFolders("agent-wiki-core", process.env);
+
+export const coreState = stateAddon({
+  root: stateFolders.state,
+  report: stateReportIdentity("agent-wiki-core"),
+});
 
 export const commands = [
   status,
   ...wikiCoreFor("agent-wiki-core", {
     repoRoot,
     environment: process.env,
+    state: coreState,
   }),
 ] as const;
