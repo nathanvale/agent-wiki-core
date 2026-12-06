@@ -38,6 +38,19 @@ function nextRandom(state: { value: number }): number {
   return state.value;
 }
 
+function randomText(
+  state: { value: number },
+  alphabet: readonly string[],
+  maxLength: number,
+): string {
+  const length = nextRandom(state) % maxLength;
+  let text = "";
+  for (let index = 0; index < length; index += 1) {
+    text += alphabet[nextRandom(state) % alphabet.length] ?? "";
+  }
+  return text;
+}
+
 function surfaceFromEntries(
   entries: readonly RecordListEntry[],
 ): Pick<NoteSurface, "list"> {
@@ -196,43 +209,31 @@ describe("recordIdFromTitle", () => {
     let refusedCount = 0;
 
     for (let trial = 0; trial < 200; trial += 1) {
-      const familyLength = nextRandom(state) % 10;
-      const titleLength = nextRandom(state) % 24;
-      let family = "";
-      for (let index = 0; index < familyLength; index += 1) {
-        family += alphabet[nextRandom(state) % alphabet.length] ?? "";
-      }
-      let title = "";
-      for (let index = 0; index < titleLength; index += 1) {
-        title += alphabet[nextRandom(state) % alphabet.length] ?? "";
-      }
-
+      const family = randomText(state, alphabet, 10);
+      const title = randomText(state, alphabet, 24);
       const expectedFamily = noteNameFromTitle(family).replaceAll("-", "_");
       const expectedTitle = noteNameFromTitle(title).replaceAll("-", "_");
       const outcome = recordIdFromTitle({ family, title });
 
-      if (expectedFamily === "") {
+      if (expectedFamily === "" || expectedTitle === "") {
         refusedCount += 1;
         expect(outcome.ok).toBe(false);
-        if (!outcome.ok) expect(outcome.kind).toBe("empty-family");
-        continue;
-      }
-      if (expectedTitle === "") {
-        refusedCount += 1;
-        expect(outcome.ok).toBe(false);
-        if (!outcome.ok) expect(outcome.kind).toBe("empty-title");
+        if (!outcome.ok) {
+          expect(outcome.kind).toBe(
+            expectedFamily === "" ? "empty-family" : "empty-title",
+          );
+        }
         continue;
       }
 
       formedCount += 1;
-      expect(outcome.ok).toBe(true);
-      if (!outcome.ok) continue;
-      expect(outcome.recordId).toMatch(snakePattern);
-      expect(outcome.recordId).toBe(`${expectedFamily}_${expectedTitle}`);
-      expect(outcome.recordId.startsWith(`${expectedFamily}_`)).toBe(true);
-      expect(outcome.recordId.length).toBeGreaterThan(
-        expectedFamily.length + 1,
-      );
+      expect(outcome).toEqual({
+        ok: true,
+        recordId: `${expectedFamily}_${expectedTitle}`,
+      });
+      if (outcome.ok) {
+        expect(outcome.recordId).toMatch(snakePattern);
+      }
     }
 
     expect(formedCount).toBeGreaterThan(50);

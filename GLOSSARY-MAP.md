@@ -9,7 +9,8 @@ them, [GLOSSARY.md](GLOSSARY.md) is right.
 
 | Glossary | Owns | Where |
 | --- | --- | --- |
-| This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, contacts, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
+| This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
+| Contacts | The contacts capability's words: contact base, contact sources, the contact rule, contact values, contact adapters, adapter prefixes, resolution and the contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
 | Ingestion | The ingestion capability's words: connectors, sources, the batch contract, batches and items, item subjects, pushes, the store epoch and the item store's layout, store summary, pending publications and block markers, handles, party keys and the people list, and conformance kits | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
 | Item store | The item store's time, coverage, record resolution, unfiled and orphaned item, record mark, retraction, and erasure words | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
 | Relationship | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, archetypes and their composition, standing facts and the weekly log, cross-note links, the link guard and locked storage, the drafting flow, the chapter plan, the draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
@@ -79,6 +80,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Maintainer skill | `.agents/skills/` | never under `skills/` |
 | Note contract | `src/note-contract/`, `src/note-contract/header/rules.ts` | `BaseField`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
 | Note name | `src/note-name/` | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
+| Record ID | `src/note-name/rules.ts`, `src/note-name/record-id.ts` | `recordIdFromTitle`, `checkRecordId`, types `RecordIdOutcome`, `RecordIdRefusalKind`, `RecordIdCheckOutcome` on `./note-name` |
 | Family table | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable` |
 | Table setting | `src/family-table/settings/` | `TableSettings`, `tableSettingKeys`, `checkTableSettings` |
 | Record family | `src/family/` | routes `family check`, `family drift`, `family list`, `family render` |

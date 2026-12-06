@@ -75,20 +75,46 @@ export function noteTitle(note: Pick<Note, "title" | "text">): string | null {
   return firstHeading(note.text);
 }
 
-export function noteNameFromTitle(title: string): string {
-  return title
+function normalisedTokensFrom(text: string): readonly string[] {
+  const cleaned = text
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return cleaned === "" ? [] : cleaned.split(" ");
 }
 
-export function recordIdFromTitle(_input: {
+export function noteNameFromTitle(title: string): string {
+  return normalisedTokensFrom(title).join("-");
+}
+
+export function recordIdFromTitle(input: {
   readonly family: string;
   readonly title: string;
 }): RecordIdOutcome {
-  return { ok: true, recordId: "" };
+  const familyTokens = normalisedTokensFrom(input.family);
+  if (familyTokens.length === 0) {
+    return {
+      ok: false,
+      kind: "empty-family",
+      detail:
+        "Family name holds no letter or digit after normalisation. Repair: pass a family name containing at least one letter or digit.",
+    };
+  }
+  const titleTokens = normalisedTokensFrom(input.title);
+  if (titleTokens.length === 0) {
+    return {
+      ok: false,
+      kind: "empty-title",
+      detail:
+        "Title holds no letter or digit after normalisation. Repair: pass a title containing at least one letter or digit.",
+    };
+  }
+  return {
+    ok: true,
+    recordId: `${familyTokens.join("_")}_${titleTokens.join("_")}`,
+  };
 }
 
 function targetFolderFor(

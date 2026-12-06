@@ -1,8 +1,8 @@
 {
   "public-surface.json": {
     "lifetime": "temporary",
-    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, ticket #219's --repair mode and exclusive constraint, and ticket #167's item-store summary command in fixtureDiscovery",
-    "tokens": 25588,
-    "approved": "ticket #167, whose spec F check 9 requires public-surface.json to record item-store summary in fixtureDiscovery"
+    "reason": "over the limit before the template upgrade to 4f7d059; cap grew with ticket #158's chapter plan command, ticket #198's --draft option, ticket #199's chapter apply command, ticket #219's --repair mode and exclusive constraint, ticket #167's item-store summary command in fixtureDiscovery, and ticket #247's recordIdFromTitle and checkRecordId exports on ./note-name",
+    "tokens": 25637,
+    "approved": "ticket #247, which exports recordIdFromTitle and checkRecordId through ./note-name and records them in public-surface.json"
   }
 }
