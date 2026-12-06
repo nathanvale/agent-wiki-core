@@ -10,6 +10,7 @@ import type { SectionEditEntry } from "agent-wiki-core/notes";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { readFamilyCheckRun, runCoreCli } from "./support/family-wiki.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -255,7 +256,7 @@ describe("spec X check 10: format 1 upgrade on first write, read stays format 1,
     const afterWrite = readItemStore(selection);
     expect(afterWrite.kind).toBe("ok");
     if (afterWrite.kind !== "ok") return;
-    expect(afterWrite.value.formatVersion).toBe(3);
+    expect(afterWrite.value.formatVersion).toBe(expectedStoreFormatVersion);
     expect(afterWrite.value.revisions).toEqual(beforeRead.value.revisions);
     expect(afterWrite.value.coverage).toEqual(beforeRead.value.coverage);
     expect(afterWrite.value.recordMarks).toEqual(beforeRead.value.recordMarks);

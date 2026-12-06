@@ -4,6 +4,7 @@ import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { readSection } from "agent-wiki-core/notes";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   ingestionWiki,
   newStateHome,
@@ -89,7 +90,9 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
     const afterCommandStore = readItemStore(storeSelectionIn(stateHome));
     expect(afterCommandStore.kind).toBe("ok");
     if (afterCommandStore.kind !== "ok") return;
-    expect(afterCommandStore.value.formatVersion).toBe(3);
+    expect(afterCommandStore.value.formatVersion).toBe(
+      expectedStoreFormatVersion,
+    );
     expect(afterCommandStore.value.pendingPublications).toEqual([]);
     expect(afterCommandStore.value.blockEntries).toHaveLength(1);
     const commandEntry = afterCommandStore.value.blockEntries[0];

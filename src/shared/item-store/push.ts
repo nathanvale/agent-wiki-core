@@ -24,6 +24,7 @@ type PushReceipt = {
   readonly revised: number;
   readonly unchanged: number;
   readonly readThrough: number;
+  readonly arrivedAt: string | null;
 };
 
 type RecordCoverageReply = {
@@ -69,6 +70,7 @@ type ReceiptRow = {
   readonly revised: number;
   readonly unchanged: number;
   readonly highest_arrival: number;
+  readonly arrived_at: string | null;
 };
 
 type Counts = { added: number; revised: number; unchanged: number };
@@ -169,7 +171,7 @@ function storeReceipt(push: Push, counts: Counts): number {
       .get()?.read_through ?? 0;
   push.database
     .query(
-      "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival) VALUES (?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM receipts), ?, ?, ?, ?, ?)",
+      "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival, arrived_at) VALUES (?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM receipts), ?, ?, ?, ?, ?, ?)",
     )
     .run(
       push.operationId,
@@ -178,6 +180,7 @@ function storeReceipt(push: Push, counts: Counts): number {
       counts.revised,
       counts.unchanged,
       readThrough,
+      push.arrivedAt,
     );
   return readThrough;
 }
@@ -293,6 +296,7 @@ function receiptFrom(row: ReceiptRow): PushReceipt {
     revised: row.revised,
     unchanged: row.unchanged,
     readThrough: row.highest_arrival,
+    arrivedAt: row.arrived_at,
   };
 }
 
@@ -303,7 +307,7 @@ export function readPushReceipt(
   return readingStore(selection, (database) => {
     const row = database
       .query<ReceiptRow, [string]>(
-        "SELECT operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival FROM receipts WHERE operation_id = ?",
+        "SELECT operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival, arrived_at FROM receipts WHERE operation_id = ?",
       )
       .get(operationId);
     return row === null ? null : receiptFrom(row);

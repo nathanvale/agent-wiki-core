@@ -72,30 +72,49 @@ function queryReadThrough(database: Database): number {
   return row?.read_through ?? 0;
 }
 
-function readLatestPush(database: Database): StoredSummaryLatestPush | null {
+function readLatestPush(
+  database: Database,
+  formatVersion: number,
+): StoredSummaryLatestPush | null {
+  if (formatVersion < 4) {
+    const receipt = database
+      .query<
+        {
+          added: number;
+          revised: number;
+          unchanged: number;
+        },
+        []
+      >(
+        "SELECT added, revised, unchanged FROM receipts ORDER BY sequence DESC LIMIT 1",
+      )
+      .get();
+    if (receipt === null) return null;
+    return {
+      arrivedAt: null,
+      added: receipt.added,
+      revised: receipt.revised,
+      unchanged: receipt.unchanged,
+    };
+  }
   const receipt = database
     .query<
       {
-        operation_id: string;
+        arrived_at: string | null;
         added: number;
         revised: number;
         unchanged: number;
       },
       []
     >(
-      "SELECT operation_id, added, revised, unchanged FROM receipts ORDER BY sequence DESC LIMIT 1",
+      "SELECT arrived_at, added, revised, unchanged FROM receipts ORDER BY sequence DESC LIMIT 1",
     )
     .get();
   if (receipt === null) return null;
-  const arrivalRow = database
-    .query<{ arrived_at: string }, [string]>(
-      "SELECT arrived_at FROM revisions WHERE operation_id = ? ORDER BY arrival DESC LIMIT 1",
-    )
-    .get(receipt.operation_id);
   const arrivedAt =
-    arrivalRow === null
+    receipt.arrived_at === null
       ? null
-      : formatUtcIso(instantMilliseconds(arrivalRow.arrived_at));
+      : formatUtcIso(instantMilliseconds(receipt.arrived_at));
   return {
     arrivedAt,
     added: receipt.added,
@@ -178,7 +197,7 @@ export function readItemStoreSummary(
             formatVersion,
             counts: { items, itemRevisions, pushReceipts },
             readThrough,
-            latestPush: readLatestPush(database),
+            latestPush: readLatestPush(database, formatVersion),
             recordMarks,
             coverage: readCoverageSummary(database),
           },

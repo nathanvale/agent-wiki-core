@@ -1,6 +1,7 @@
 import { basename, dirname, resolve } from "node:path";
 import type { NoteSurface, SurfaceFault } from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
+import { readClock } from "../shared/clock/rules.ts";
 import { readingStore } from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
@@ -27,6 +28,7 @@ export type PreparedBatchPush = {
   readonly kind: "ready";
   readonly batch: BatchV1;
   readonly selection: ItemStoreSelection;
+  readonly arrivedAt: string;
   readonly waitingRecords: ReadonlySet<string>;
   readonly nowFiled: readonly string[];
 };
@@ -199,10 +201,14 @@ export async function preparePush(
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(request.wikiRoot, folders.itemStore);
   if (!store.ok) return store.refusal;
+  const clockOutcome = readClock(request.ingestion.clock, "ingestion.clock");
+  if (!clockOutcome.ok)
+    return { kind: "refused", message: clockOutcome.message };
   return {
     kind: "ready",
     batch: checked.value,
     selection: store.value,
+    arrivedAt: clockOutcome.now.toISOString(),
     waitingRecords: resolved.value.waitingRecords,
     nowFiled: resolved.value.nowFiled,
   };

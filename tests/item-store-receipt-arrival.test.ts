@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { assertIngestionOption } from "../src/ingestion/option.ts";
+import {
+  chatBatch,
+  chatItem,
+  exampleDeclarationsOracle,
+} from "./support/ingestion.ts";
 import {
   ingestionWiki,
   newStateHome,
@@ -279,4 +284,29 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
     },
     testTimeoutForCommands(2),
   );
+
+  test("non-function ingestion.clock is refused by assertIngestionOption with a repair naming ingestion.clock", () => {
+    const stateStub = {
+      descriptor: {
+        ifNoResult: {
+          step: {
+            kind: "command",
+            command: "fixture-wiki.state.report",
+            args: [],
+          },
+        },
+      },
+    };
+    const invalidOption: unknown = {
+      ...exampleDeclarationsOracle,
+      state: stateStub,
+      clock: "2026-12-06T09:00:00Z",
+    };
+    expect(() => {
+      Reflect.apply(assertIngestionOption, undefined, [
+        "fixture-wiki",
+        invalidOption,
+      ]);
+    }).toThrow(/Repair:.*ingestion\.clock/);
+  });
 });

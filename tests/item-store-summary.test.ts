@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chatBatch, chatItem, ownWordsBatch } from "./support/ingestion.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -145,7 +146,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       const summary = readSummaryData(inProcessOutcome.envelope.result.data);
       expect(summary.storeId).toBe(firstStoreId);
       expect(summary.storeExists).toBe(true);
-      expect(summary.formatVersion).toBe(3);
+      expect(summary.formatVersion).toBe(expectedStoreFormatVersion);
       expect(summary.accepts).toEqual(expectedBatchContractOracle);
       expect(summary.counts).toEqual({
         items: 4,
@@ -222,7 +223,9 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       ]);
       expect(plainRun.exitCode).toBe(0);
       expect(plainRun.stdout).toContain(`Store ID: ${firstStoreId}`);
-      expect(plainRun.stdout).toContain("Format version: 3");
+      expect(plainRun.stdout).toContain(
+        `Format version: ${String(expectedStoreFormatVersion)}`,
+      );
       expect(plainRun.stdout).toContain(
         "Accepted contract: version 1, addition 1",
       );

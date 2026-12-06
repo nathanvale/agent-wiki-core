@@ -16,6 +16,7 @@ import {
 import type { StoreUpgradeStep } from "../src/shared/item-store/database.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -45,10 +46,11 @@ describe("spec B check 10 and first-ticket probes", () => {
     expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
     const selection = storeSelectionIn(stateHome);
 
+    const nextFormatVersion = expectedStoreFormatVersion + 1;
     const failingStep: StoreUpgradeStep = {
-      version: 4,
+      version: nextFormatVersion,
       apply: (database) => {
-        database.run("CREATE TABLE trial_v4 (k TEXT PRIMARY KEY)");
+        database.run("CREATE TABLE trial_next (k TEXT PRIMARY KEY)");
         throw new Error("Simulated upgrade failure.");
       },
     };
@@ -60,14 +62,14 @@ describe("spec B check 10 and first-ticket probes", () => {
     const afterFailed = readItemStore(selection);
     expect(afterFailed.kind).toBe("ok");
     if (afterFailed.kind === "ok") {
-      expect(afterFailed.value.formatVersion).toBe(3);
+      expect(afterFailed.value.formatVersion).toBe(expectedStoreFormatVersion);
       expect(afterFailed.value.items.map((item) => item.id)).toEqual(["u-1"]);
     }
 
     const passingStep: StoreUpgradeStep = {
-      version: 4,
+      version: nextFormatVersion,
       apply: (database) => {
-        database.run("CREATE TABLE trial_v4 (k TEXT PRIMARY KEY)");
+        database.run("CREATE TABLE trial_next (k TEXT PRIMARY KEY)");
       },
     };
     const upgraded = upgradeItemStore(selection, [
@@ -76,7 +78,7 @@ describe("spec B check 10 and first-ticket probes", () => {
     ]);
     expect(upgraded).toEqual({
       kind: "ok",
-      value: { formatVersion: 4 },
+      value: { formatVersion: nextFormatVersion },
     });
 
     const refusedRead = readItemStore(selection);
@@ -110,7 +112,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       ),
     );
     expect(badPush.kind === "envelope" && badPush.exitCode === 3).toBe(true);
-    expect(storedIn(cleanHome).formatVersion).toBe(3);
+    expect(storedIn(cleanHome).formatVersion).toBe(expectedStoreFormatVersion);
   });
 
   test(
