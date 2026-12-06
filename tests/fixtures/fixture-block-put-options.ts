@@ -1,5 +1,12 @@
 import { stringOption } from "agent-wiki-core/commands";
-import type { BlockAppearance, PrivacyLevel } from "agent-wiki-core/notes";
+import type {
+  BlockAppearance,
+  HeaderFieldWrite,
+  HeaderValue,
+  ObservedBlock,
+  PrivacyLevel,
+  SectionEditEntry,
+} from "agent-wiki-core/notes";
 
 export const recordOption = stringOption(
   "--record",
@@ -109,7 +116,7 @@ type ParseWriteTimeOutcome =
 
 type BlockWriteTimes = {
   readonly writtenOn: string;
-  readonly writtenAt: string;
+  readonly writtenAt: string | undefined;
   readonly rebuiltAt: string;
 };
 
@@ -276,7 +283,7 @@ export function resolveBlockWriteTimes(
         : parsedWrittenAt.value.utcInstant
       : parsedWrittenOn !== null
         ? parsedWrittenOn.value.utcInstant
-        : `${defaultWrittenOn}T00:00:00.000Z`;
+        : undefined;
   const rebuiltAt = rawWrittenAt ?? writtenOn;
   return { ok: true, times: { writtenOn, writtenAt, rebuiltAt } };
 }
@@ -301,4 +308,73 @@ export function buildAppearance(
 export function parsePrivacyLevel(raw: string | undefined): PrivacyLevel {
   if (raw === "high" || raw === "strictest") return raw;
   return "normal";
+}
+
+export function buildSectionEdit(
+  baseBlocks: readonly ObservedBlock[],
+  key: string,
+  plain: string,
+  appearance: BlockAppearance,
+  omitKeys: ReadonlySet<string>,
+): readonly SectionEditEntry[] {
+  const edit: SectionEditEntry[] = [];
+  let replaced = false;
+  for (const block of baseBlocks) {
+    if (block.key === key) {
+      if (!replaced) {
+        edit.push({ kind: "put", block: { key, plain, appearance } });
+        replaced = true;
+      }
+    } else if (!omitKeys.has(block.key)) {
+      edit.push({ kind: "keep", block });
+    }
+  }
+  if (!replaced) {
+    edit.push({ kind: "put", block: { key, plain, appearance } });
+  }
+  return edit;
+}
+
+export function parseHeaderFieldWrites(
+  raw: string | undefined,
+):
+  | { readonly ok: true; readonly writes: readonly HeaderFieldWrite[] }
+  | { readonly ok: false; readonly message: string } {
+  if (raw === undefined) return { ok: true, writes: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, message: "Invalid JSON for --header-fields." };
+  }
+  if (!Array.isArray(parsed)) {
+    return { ok: false, message: "--header-fields must be a JSON array." };
+  }
+  const writes: HeaderFieldWrite[] = [];
+  for (const rawItem of parsed) {
+    const item: unknown = rawItem;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return {
+        ok: false,
+        message: "Each entry in --header-fields must be an object.",
+      };
+    }
+    const record = new Map<string, unknown>(Object.entries(item));
+    const name = record.get("name");
+    if (typeof name !== "string") {
+      return {
+        ok: false,
+        message: "Each entry in --header-fields must have a string name.",
+      };
+    }
+    const entry: { name: string; value: HeaderValue } = { name, value: null };
+    Object.defineProperty(entry, "value", {
+      value: record.get("value"),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+    writes.push(entry);
+  }
+  return { ok: true, writes };
 }

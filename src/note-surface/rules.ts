@@ -213,7 +213,6 @@ export type PublishRun = {
 export type PublishOutcome =
   | { readonly kind: "written"; readonly after: NoteRead }
   | { readonly kind: "unchanged"; readonly after: NoteRead }
-  | { readonly kind: "refused"; readonly fault: SurfaceFault }
   | {
       readonly kind: "unconfirmed";
       readonly repair: string;
@@ -298,12 +297,18 @@ export type SectionPublishRunInput = {
   readonly writtenAt?: string;
 };
 
+export type SectionCommitOutcome =
+  | PublishOutcome
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
 export type PreparedSectionPublication = {
   readonly intentKey: string;
   readonly warnings: readonly string[];
   readonly prepared: PreparedPublication;
   readonly preflight: (signal?: AbortSignal) => Promise<PreflightOutcome>;
-  readonly commit: (run: SectionPublishRunInput) => Promise<PublishOutcome>;
+  readonly commit: (
+    run: SectionPublishRunInput,
+  ) => Promise<SectionCommitOutcome>;
 };
 
 export type PublishSectionOutcome =

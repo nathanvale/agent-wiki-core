@@ -11,22 +11,22 @@ import {
   sectionAccessFor,
 } from "agent-wiki-core/commands";
 import type { WikiCoreOptions } from "agent-wiki-core/commands";
+import { readClock } from "../../src/shared/clock/rules.ts";
 import { selectItemStore } from "../../src/shared/item-store/identity.ts";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type {
   BlockAppearance,
   HeaderFieldWrite,
-  HeaderValue,
-  ObservedBlock,
+  PreparedSectionPublication,
   PrivacyLevel,
-  PublishOutcome,
-  SectionEditEntry,
   SectionHeading,
   SurfaceFault,
 } from "agent-wiki-core/notes";
 import type { FixtureStateHandle } from "./consumer.ts";
 import {
   buildAppearance,
+  buildSectionEdit,
+  parseHeaderFieldWrites,
   parsePrivacyLevel,
   resolveBlockWriteTimes,
   recordOption,
@@ -57,31 +57,6 @@ const nothingChanged = {
   inventoryComplete: true,
 } as const;
 
-function buildSectionEdit(
-  baseBlocks: readonly ObservedBlock[],
-  key: string,
-  plain: string,
-  appearance: BlockAppearance,
-  omitKeys: ReadonlySet<string>,
-): readonly SectionEditEntry[] {
-  const edit: SectionEditEntry[] = [];
-  let replaced = false;
-  for (const block of baseBlocks) {
-    if (block.key === key) {
-      if (!replaced) {
-        edit.push({ kind: "put", block: { key, plain, appearance } });
-        replaced = true;
-      }
-    } else if (!omitKeys.has(block.key)) {
-      edit.push({ kind: "keep", block });
-    }
-  }
-  if (!replaced) {
-    edit.push({ kind: "put", block: { key, plain, appearance } });
-  }
-  return edit;
-}
-
 function nonRanCauseCode(
   kind: string,
 ):
@@ -91,50 +66,6 @@ function nonRanCauseCode(
   if (kind === "held-lock" || kind === "busy") return "DOMAIN_INGESTION_HELD";
   if (kind === "unresolved-case") return "DOMAIN_INGESTION_UNRESOLVED";
   return "DOMAIN_INGESTION_UNAVAILABLE";
-}
-
-function parseHeaderFieldWrites(
-  raw: string | undefined,
-):
-  | { readonly ok: true; readonly writes: readonly HeaderFieldWrite[] }
-  | { readonly ok: false; readonly message: string } {
-  if (raw === undefined) return { ok: true, writes: [] };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { ok: false, message: "Invalid JSON for --header-fields." };
-  }
-  if (!Array.isArray(parsed)) {
-    return { ok: false, message: "--header-fields must be a JSON array." };
-  }
-  const writes: HeaderFieldWrite[] = [];
-  for (const rawItem of parsed) {
-    const item: unknown = rawItem;
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      return {
-        ok: false,
-        message: "Each entry in --header-fields must be an object.",
-      };
-    }
-    const record = new Map<string, unknown>(Object.entries(item));
-    const name = record.get("name");
-    if (typeof name !== "string") {
-      return {
-        ok: false,
-        message: "Each entry in --header-fields must have a string name.",
-      };
-    }
-    const entry: { name: string; value: HeaderValue } = { name, value: null };
-    Object.defineProperty(entry, "value", {
-      value: record.get("value"),
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-    writes.push(entry);
-  }
-  return { ok: true, writes };
 }
 
 async function prepareBlockPut(
@@ -215,17 +146,52 @@ function resolveFixtureRoot(coreOptions: WikiCoreOptions, rawWiki: string) {
   return withWikiRoot(rawWiki, (root) => root, profile);
 }
 
-function classifyPublishOutcome(outcome: PublishOutcome | null) {
-  if (outcome?.kind === "written" || outcome?.kind === "unchanged")
-    return { ok: true as const, kind: outcome.kind };
-  if (outcome?.kind === "unconfirmed")
-    return { ok: false as const, message: outcome.repair };
-  if (outcome?.kind === "refused")
-    return {
-      ok: false as const,
-      message: `${outcome.fault.kind}: ${outcome.fault.repair}`,
-    };
-  return { ok: false as const, message: "Section write did not confirm." };
+type SectionCommitOutcome = Awaited<
+  ReturnType<PreparedSectionPublication["commit"]>
+>;
+
+function isLandedOutcome(outcome: SectionCommitOutcome | null): boolean {
+  return (
+    outcome !== null &&
+    (outcome.kind === "written" || outcome.kind === "unchanged")
+  );
+}
+
+function preflightStopMessage(fault: SurfaceFault | null): string {
+  return fault === null
+    ? "Section write stopped before recording."
+    : `${fault.kind}: ${fault.repair}`;
+}
+
+function unconfirmedCommitMessage(
+  outcome: SectionCommitOutcome | null,
+): string {
+  return outcome?.kind === "unconfirmed"
+    ? outcome.repair
+    : "Section write did not confirm.";
+}
+
+function isUnconfirmedCommit(
+  transactionState: string,
+  outcome: SectionCommitOutcome | null,
+): boolean {
+  return (
+    transactionState !== "completed" ||
+    outcome === null ||
+    outcome.kind === "unconfirmed"
+  );
+}
+
+function clockPreconditionMessage(
+  coreOptions: WikiCoreOptions,
+  writtenAt: string | undefined,
+): string | null {
+  if (writtenAt !== undefined) return null;
+  const clockOutcome = readClock(
+    coreOptions.ingestion?.clock,
+    "ingestion.clock",
+  );
+  return clockOutcome.ok ? null : `unavailable: ${clockOutcome.message}`;
 }
 
 export function fixtureBlockPutFor<const Cli extends string>(
@@ -373,6 +339,18 @@ export function fixtureBlockPutFor<const Cli extends string>(
       const privacy = parsePrivacyLevel(parsed["--privacy"]);
       const omitKeys = new Set<string>(parsed["--omit"] ?? []);
 
+      const clockRefusal = clockPreconditionMessage(
+        coreOptions,
+        writeTimes.times.writtenAt,
+      );
+      if (clockRefusal !== null) {
+        return context.result(preconditionUnmet(identity), {
+          message: clockRefusal,
+          data: null,
+          effects: nothingChanged,
+        });
+      }
+
       const prepared = await prepareBlockPut(coreOptions, wikiRoot, {
         identity,
         recordId,
@@ -395,7 +373,7 @@ export function fixtureBlockPutFor<const Cli extends string>(
 
       const stateHolder: {
         preflightFault: SurfaceFault | null;
-        outcome: PublishOutcome | null;
+        outcome: SectionCommitOutcome | null;
       } = { preflightFault: null, outcome: null };
 
       const scopeResources = sectionScopeResources(
@@ -422,11 +400,12 @@ export function fixtureBlockPutFor<const Cli extends string>(
             async () => {
               stateHolder.outcome = await prepared.publication.commit({
                 operationId: published.operationId,
-                writtenAt: writeTimes.times.writtenAt,
+                ...(writeTimes.times.writtenAt === undefined
+                  ? {}
+                  : { writtenAt: writeTimes.times.writtenAt }),
               });
             },
-            () =>
-              Promise.resolve(classifyPublishOutcome(stateHolder.outcome).ok),
+            () => Promise.resolve(isLandedOutcome(stateHolder.outcome)),
           );
         },
       );
@@ -445,35 +424,43 @@ export function fixtureBlockPutFor<const Cli extends string>(
         );
       }
       if (txOutcome.proof.transactionState === "unchanged") {
-        const fault = stateHolder.preflightFault;
-        const message =
-          fault === null
-            ? "Section write stopped before recording."
-            : `${fault.kind}: ${fault.repair}`;
         return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
           },
-          { message, data: null, effects: nothingChanged },
+          {
+            message: preflightStopMessage(stateHolder.preflightFault),
+            data: null,
+            effects: nothingChanged,
+          },
         );
       }
-      const classified = classifyPublishOutcome(stateHolder.outcome);
-      if (txOutcome.proof.transactionState !== "completed" || !classified.ok) {
+      const commitOutcome = stateHolder.outcome;
+      if (commitOutcome?.kind === "refused") {
+        return context.result(preconditionUnmet(identity), {
+          message: `${commitOutcome.fault.kind}: ${commitOutcome.fault.repair}`,
+          data: null,
+          effects: nothingChanged,
+        });
+      }
+      if (
+        isUnconfirmedCommit(txOutcome.proof.transactionState, commitOutcome)
+      ) {
         return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
           },
           {
-            message: classified.ok
-              ? "Section write did not confirm."
-              : classified.message,
+            message: unconfirmedCommitMessage(commitOutcome),
             data: null,
             transaction: txOutcome.proof,
           },
         );
       }
+      const landedKind =
+        commitOutcome?.kind === "unchanged" ? "unchanged" : "written";
       for (const warning of prepared.publication.warnings) {
         process.stderr.write(`${warning}\n`);
       }
@@ -483,9 +470,9 @@ export function fixtureBlockPutFor<const Cli extends string>(
           causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `Section block "${key}" ${classified.kind}.`,
+          message: `Section block "${key}" ${landedKind}.`,
           data: {
-            outcome: classified.kind,
+            outcome: landedKind,
             recordId,
             section,
             key,

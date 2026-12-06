@@ -2,4 +2,4 @@
 "agent-wiki-core": patch
 ---
 
-Read the section publish written_at timestamp from ingestion.clock through readClock when writtenAt is omitted, keep an explicit writtenAt ahead of the clock, and refuse an invalid or throwing ingestion.clock with a SurfaceFault naming ingestion.clock before writing.
+A section publish without a written time reads `ingestion.clock`, and a throwing or invalid clock is refused before any write with a `SurfaceFault` naming `ingestion.clock`.

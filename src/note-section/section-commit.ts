@@ -27,7 +27,7 @@ import type {
   NoteSurface,
   ObservedBlock,
   PreparedPublication,
-  PublishOutcome,
+  SectionCommitOutcome,
   SectionPublishRunInput,
   SectionWrite,
   SurfaceFault,
@@ -204,7 +204,7 @@ function resolveWrittenAt(
 export async function runSectionCommit(
   commit: SectionCommit,
   run: SectionPublishRunInput,
-): Promise<PublishOutcome> {
+): Promise<SectionCommitOutcome> {
   const writtenAtOutcome = resolveWrittenAt(commit, run);
   if (!writtenAtOutcome.ok) {
     return { kind: "refused", fault: writtenAtOutcome.fault };
@@ -230,10 +230,7 @@ export async function runSectionCommit(
     resume: null,
     checkpoint: checkpointFor(commit, run.operationId),
   });
-  if (
-    publishOutcome.kind === "unconfirmed" ||
-    publishOutcome.kind === "refused"
-  ) {
+  if (publishOutcome.kind === "unconfirmed") {
     return publishOutcome;
   }
   commitBlockEntries(commit.selection, {

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishSection, readSection } from "agent-wiki-core/notes";
-import type { PublishOutcome } from "agent-wiki-core/notes";
+import type { PreparedSectionPublication } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   ingestionWiki,
@@ -109,7 +109,7 @@ async function commitSectionWithSettings(
   key: string,
   operationId: string,
   writtenAt?: string,
-): Promise<PublishOutcome> {
+): Promise<Awaited<ReturnType<PreparedSectionPublication["commit"]>>> {
   const cli = fixtureWiki(settings);
   const access = cli.sectionAccessFor(wikiRoot);
   const read = await readSection(access, recordId, sectionHeading);
