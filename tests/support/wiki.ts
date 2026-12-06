@@ -189,7 +189,7 @@ export function runBunScript(
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),
-    exitedDueToTimeout: run.exitedDueToTimeout,
+    exitedDueToTimeout: run.exitedDueToTimeout === true,
   };
 }
 
