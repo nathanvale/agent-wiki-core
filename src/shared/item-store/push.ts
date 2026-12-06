@@ -121,8 +121,8 @@ function currentFingerprint(
   );
 }
 
-function compareBatchItems(
-  database: Database,
+export function planBatchItems(
+  itemStore: Database,
   batch: BatchV1,
 ): BatchComparison {
   const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
@@ -135,7 +135,7 @@ function compareBatchItems(
       );
     }
     const fingerprint = itemFingerprint(item);
-    const current = currentFingerprint(database, batch.source, item.id);
+    const current = currentFingerprint(itemStore, batch.source, item.id);
     if (current === fingerprint) {
       counts.unchanged += 1;
       verdicts.push({ item, subject, fingerprint, status: "unchanged" });
@@ -183,7 +183,7 @@ function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
     );
 }
 
-function batchCoverageClaims(
+export function batchCoverageClaims(
   batch: BatchV1,
   operationId: string,
 ): readonly StoredCoverageClaim[] {
@@ -299,7 +299,7 @@ function subjectCoverageReply(
   };
 }
 
-function batchCoverageReplies(
+export function batchCoverageData(
   coverage: readonly StoredCoverageClaim[],
   batch: BatchV1,
 ): BatchCoverageReplies {
@@ -341,7 +341,7 @@ function buildReplyInTransaction(
 ): PushReplyData {
   const coverage = coverageClaimsIn(database);
   const referenceInstant = batch.window.from;
-  const { records, parties } = batchCoverageReplies(coverage, batch);
+  const { records, parties } = batchCoverageData(coverage, batch);
   return {
     added: counts.added,
     revised: counts.revised,
@@ -375,7 +375,7 @@ function writeBatchOnStore(
     arrivedAt,
     waitingRecords: recordState.waitingRecords,
   };
-  const { verdicts, counts } = compareBatchItems(database, batch);
+  const { verdicts, counts } = planBatchItems(database, batch);
   for (const verdict of verdicts) {
     if (verdict.status !== "unchanged") insertItemRevision(push, verdict);
   }

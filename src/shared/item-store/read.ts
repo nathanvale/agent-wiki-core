@@ -233,9 +233,9 @@ function recordMarksIn(database: Database): Record<string, string> {
   );
 }
 
-function sequencesIn(database: Database): Map<string, number> {
+export function pushReceiptOrderIn(itemStore: Database): Map<string, number> {
   return new Map(
-    database
+    itemStore
       .query<{ operation_id: string; sequence: number }, []>(
         "SELECT operation_id, sequence FROM receipts",
       )
@@ -263,7 +263,7 @@ function covers(
   );
 }
 
-function arrivedLate(
+export function arrivedLate(
   first: FirstArrivalSubject,
   coverage: readonly StoredCoverageClaim[],
   sequences: ReadonlyMap<string, number>,
@@ -375,7 +375,7 @@ export function readItemStore(
     const revisions = revisionsIn(database, formatVersion);
     const coverage = coverageClaimsIn(database, formatVersion);
     const recordMarks = recordMarksIn(database);
-    const sequences = sequencesIn(database);
+    const sequences = pushReceiptOrderIn(database);
     const blockEntries = blockEntriesIn(database);
     const pendingPublications = pendingPublicationsIn(database);
     return {

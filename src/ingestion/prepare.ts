@@ -12,11 +12,18 @@ import {
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
+import { stringOption } from "../shared/wiki-command.ts";
 import { checkBatch } from "./batch/rules.ts";
 import type { BatchV1 } from "./batch/rules.ts";
 import type { IngestionOption } from "./option.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
+
+export const batchOption = stringOption(
+  "--batch",
+  "Path to one version 1 ingestion batch file, at most 4 MiB of UTF-8 JSON.",
+  true,
+);
 
 export type PushFinding = {
   readonly position: string;
@@ -192,7 +199,7 @@ type PrepareRequest = PrepareBatchRequest & {
   readonly calendar: WikiCalendar;
 };
 
-async function prepareBatch(
+export async function prepareBatch(
   request: PrepareBatchRequest,
 ): Promise<PreparedBatch> {
   const folders = wikiStateFolders(

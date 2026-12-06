@@ -76,13 +76,13 @@ export function storeSummaryLine(data: StoreSummaryData): string {
   return `Item store ${data.storeId}: ${plural(data.counts.items, "item", "items")}, ${plural(data.counts.itemRevisions, "item revision", "item revisions")}, ${plural(data.counts.pushReceipts, "push receipt", "push receipts")}.`;
 }
 
-function fieldsOf(value: unknown): ReadonlyMap<string, unknown> | null {
+export function fieldsOf(value: unknown): ReadonlyMap<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? new Map(Object.entries(value))
     : null;
 }
 
-function textField(
+export function textField(
   fields: ReadonlyMap<string, unknown>,
   key: string,
 ): string | null {
@@ -90,7 +90,7 @@ function textField(
   return typeof candidate === "string" ? candidate : null;
 }
 
-function numberField(
+export function numberField(
   fields: ReadonlyMap<string, unknown>,
   key: string,
 ): number | null {

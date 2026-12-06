@@ -58,7 +58,7 @@ function parityBatch(offset: string, textSuffix: string) {
       through: `2025-11-15T00:00:00${offset}`,
     },
     records: ["person_ada_example"],
-    unfiled: [{ record: "person_ada_example", reason: "awaiting filing" }],
+    unfiled: [{ record: "person_ada_example", family: "person" }],
     parties: [partyA, partyB],
     items: [
       {
