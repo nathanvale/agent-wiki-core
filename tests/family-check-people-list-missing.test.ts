@@ -28,12 +28,19 @@ const handleDated = "dated-missing@example.test";
 const handleNoItems = "no-items@example.test";
 
 function mustPartyKey(handle: string, kind: "phone" | "email"): string {
-  const outcome = partyKey({
-    handle,
-    kind,
-    secret: secretBytes,
-    ...(kind === "phone" ? { defaultCallingCode: "+1" } : {}),
-  });
+  const outcome =
+    kind === "phone"
+      ? partyKey({
+          handle,
+          kind: "phone",
+          defaultCallingCode: "+1",
+          secret: secretBytes,
+        })
+      : partyKey({
+          handle,
+          kind: "email",
+          secret: secretBytes,
+        });
   if (!outcome.ok) {
     throw new Error(`Expected valid party key for ${kind}.`);
   }
@@ -195,7 +202,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
       const noClockCli = fixtureWiki({
         environment: { XDG_STATE_HOME: stateHome },
         ingestion: true,
-        clock: () => {
+        familyClock: () => {
           throw new Error("family check must not read a clock");
         },
         ingestionClock: () => {
