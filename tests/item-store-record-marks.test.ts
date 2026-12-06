@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { missingStoreLayoutProblem } from "../src/shared/item-store/layout.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
-import { writeNewerFormatStore } from "./support/ingestion-store-faults.ts";
+import {
+  expectedStoreFormatVersion,
+  writeNewerFormatStore,
+} from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -85,8 +88,8 @@ function generateInvalidRecordMarks(seed: number): readonly string[] {
   return values;
 }
 
-describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, format 4 is refused, and format 3 layout is enforced", () => {
-  test("committed format 1 store fixture is read as all filed with bytes unchanged and next push upgrades to format 3 keeping every row", async () => {
+describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${String(expectedStoreFormatVersion)}, format ${String(expectedStoreFormatVersion + 1)} is refused, and format ${String(expectedStoreFormatVersion)} layout is enforced`, () => {
+  test(`committed format 1 store fixture is read as all filed with bytes unchanged and next push upgrades to format ${String(expectedStoreFormatVersion)} keeping every row`, async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const storePath = copyFixtureStore(formatOneFixturePath, stateHome);
@@ -114,12 +117,12 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
       pushArguments(wiki, chatBatch([chatItem("fmt3-after-fmt1")])),
     );
     expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
-    expect(readPragmaUserVersion(storePath)).toBe(3);
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const after = readItemStore(selection);
     expect(after.kind).toBe("ok");
     if (after.kind !== "ok") return;
-    expect(after.value.formatVersion).toBe(3);
+    expect(after.value.formatVersion).toBe(expectedStoreFormatVersion);
     expect(
       after.value.revisions.slice(0, before.value.revisions.length),
     ).toEqual([...before.value.revisions]);
@@ -139,7 +142,7 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
     });
   });
 
-  test("committed format 2 store fixture is read as all filed with bytes unchanged and next push upgrades to format 3 keeping every row", async () => {
+  test(`committed format 2 store fixture is read as all filed with bytes unchanged and next push upgrades to format ${String(expectedStoreFormatVersion)} keeping every row`, async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const storePath = copyFixtureStore(formatTwoFixturePath, stateHome);
@@ -168,12 +171,12 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
       pushArguments(wiki, chatBatch([chatItem("fmt3-after-fmt2")])),
     );
     expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
-    expect(readPragmaUserVersion(storePath)).toBe(3);
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const after = readItemStore(selection);
     expect(after.kind).toBe("ok");
     if (after.kind !== "ok") return;
-    expect(after.value.formatVersion).toBe(3);
+    expect(after.value.formatVersion).toBe(expectedStoreFormatVersion);
     expect(
       after.value.revisions.slice(0, before.value.revisions.length),
     ).toEqual([...before.value.revisions]);
@@ -195,7 +198,7 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
   });
 
   test(
-    "store at format 4 (above core format 3) is refused by push in process and as a real process with repair naming the core pin",
+    `store at format ${String(expectedStoreFormatVersion + 1)} (above core format ${String(expectedStoreFormatVersion)}) is refused by push in process and as a real process with repair naming the core pin`,
     async () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
@@ -233,7 +236,7 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
   );
 
   test(
-    "format 3 store passes layout check and a format 3 store missing record_marks.mark is refused before write with no unfinished push",
+    `format ${String(expectedStoreFormatVersion)} store passes layout check and a format ${String(expectedStoreFormatVersion)} store missing record_marks.mark is refused before write with no unfinished push`,
     () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
@@ -243,11 +246,13 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
       );
       expect(seed.exitCode).toBe(0);
       const storePath = storePathIn(stateHome, firstStoreId);
-      expect(readPragmaUserVersion(storePath)).toBe(3);
+      expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
       const cleanDatabase = new Database(storePath, { readonly: true });
       try {
-        expect(missingStoreLayoutProblem(cleanDatabase, 3)).toBeNull();
+        expect(
+          missingStoreLayoutProblem(cleanDatabase, expectedStoreFormatVersion),
+        ).toBeNull();
       } finally {
         cleanDatabase.close();
       }
@@ -286,7 +291,7 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
     testTimeoutForCommands(4),
   );
 
-  test(`generated mark constraint class (seed ${String(markConstraintSeed)}): format 3 record_marks accepts filed and unfiled and refuses every invalid mark`, async () => {
+  test(`generated mark constraint class (seed ${String(markConstraintSeed)}): format ${String(expectedStoreFormatVersion)} record_marks accepts filed and unfiled and refuses every invalid mark`, async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const seeded = await runFixtureInProcess(
@@ -295,7 +300,7 @@ describe("spec F check 10: format 1 and format 2 fixtures upgrade to format 3, f
     );
     expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
     const storePath = storePathIn(stateHome, firstStoreId);
-    expect(readPragmaUserVersion(storePath)).toBe(3);
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const database = new Database(storePath, {
       create: false,
