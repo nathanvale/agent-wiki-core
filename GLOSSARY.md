@@ -156,6 +156,19 @@ The identity a wiki gives its item store. A moved or cloned wiki that keeps it
 uses the same item store; an independent wiki has its own.
 _Avoid_: wiki ID, database name; root path (a path is not an identity)
 
+**Store format**:
+The numbered layout of an item store, recorded inside the store. A core reads
+a store at its own store format or an older one, and refuses a newer one,
+naming the core pin as the repair.
+_Avoid_: schema version, database version, store version
+
+**Store upgrade step**:
+One numbered change that moves an item store from one store format to the
+next, keeping every row. A store moves through each step in order and skips
+none. Code may say migration.
+_Avoid_: migration (in prose), upgrade (unqualified: a core pin move is not a
+store upgrade)
+
 **Note**:
 One Markdown file inside the wiki folder, or its counterpart on a note surface
 that is not files. A family template, a design doc and an instruction file such
