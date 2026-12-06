@@ -15,6 +15,10 @@ import type {
 } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
+import {
+  readPeopleList,
+  type PeopleListRow,
+} from "../../shared/item-store/people-list.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import {
@@ -212,6 +216,7 @@ type ValidatedApplyInputs = {
     ReturnType<typeof readItemStoreForPlan>,
     { readonly ok: true }
   >;
+  readonly peopleListRows: readonly PeopleListRow[];
 };
 
 function validateApplyInputs(
@@ -267,6 +272,13 @@ function validateApplyInputs(
       outcome: { kind: "precondition", message: storeOutcome.message },
     };
   }
+  const peopleListOutcome = readPeopleList(wikiRoot);
+  if (!peopleListOutcome.ok) {
+    return {
+      ok: false,
+      outcome: { kind: "precondition", message: peopleListOutcome.message },
+    };
+  }
   return {
     ok: true,
     value: {
@@ -276,6 +288,7 @@ function validateApplyInputs(
       reflectionSource,
       now: clockOutcome.instant,
       store: storeOutcome,
+      peopleListRows: peopleListOutcome.rows,
     },
   };
 }
@@ -362,6 +375,7 @@ function auditAndPlanApply(
     relationship: options.relationship,
     sources: options.sources,
     store: inputs.store,
+    peopleListRows: inputs.peopleListRows,
   });
   const audit = auditChapterDraft({
     draftText: inputs.draftText,

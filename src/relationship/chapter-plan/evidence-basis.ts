@@ -84,7 +84,7 @@ export function coverageGapsForPlan(input: {
   readonly sources: IngestionDeclarations["sources"];
   readonly reflectionSource: string;
   readonly recordId: string;
-  readonly peopleListRows?: readonly PeopleListRow[];
+  readonly peopleListRows: readonly PeopleListRow[];
   readonly window: ParsedProvenanceWindow;
   readonly today: string;
 }): PlanCoverageGaps {
@@ -120,7 +120,7 @@ export function coverageGapsForPlan(input: {
       input.coverage,
       source,
       input.recordId,
-      input.peopleListRows ?? [],
+      input.peopleListRows,
       rangeStartMilliseconds,
       rangeEndMilliseconds,
     );

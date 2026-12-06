@@ -160,7 +160,7 @@ export function buildChapterPlan(input: {
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
   readonly store: Extract<StoreReadOutcome, { readonly ok: true }>;
-  readonly peopleListRows?: readonly PeopleListRow[];
+  readonly peopleListRows: readonly PeopleListRow[];
 }): ChapterPlanProjection {
   const parsed = parseRelationshipSection(
     input.section,
@@ -178,7 +178,7 @@ export function buildChapterPlan(input: {
   });
   const resolvedItems = resolveItemSubjects(
     input.store.items,
-    input.peopleListRows ?? [],
+    input.peopleListRows,
   ).flatMap(({ item, resolution }) =>
     resolution.kind === "unlinked"
       ? []
@@ -202,7 +202,7 @@ export function buildChapterPlan(input: {
     sources: input.sources,
     reflectionSource: input.reflectionSource,
     recordId: input.recordId,
-    peopleListRows: input.peopleListRows ?? [],
+    peopleListRows: input.peopleListRows,
     window: plan.window,
     today,
   });

@@ -185,9 +185,7 @@ describe("spec H check 4: chapter apply resolves linked party keys through peopl
       "person_ada",
     );
     expect(outcome.exitCode).toBe(3);
-    expect(outcome.envelope.result.causeCode).toBe(
-      "DOMAIN_WIKI_PRECONDITION_UNMET",
-    );
+    expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("rows.0.party");
     expect(outcome.envelope.message).toContain("shape");
     expectNoLeak(outcome.envelope.message, [badKey], {
