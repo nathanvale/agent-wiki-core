@@ -5,6 +5,7 @@ import {
   preconditionUnmet,
   refused,
   report,
+  stationWords,
   succeeded,
 } from "../shared/wiki-command.ts";
 import {
@@ -13,12 +14,6 @@ import {
   loadCoreExamples,
   selectVariants,
 } from "./examples.ts";
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
 
 const familyExampleInput = {
   ...noInput,

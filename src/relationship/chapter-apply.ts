@@ -5,6 +5,7 @@ import type { PublishOutcome, SurfaceFault } from "../note-surface/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
+  noEffects,
   noInput,
   preconditionUnmet,
   stringOption,
@@ -22,13 +23,6 @@ import { prepareChapterRepair } from "./chapter-apply/repair/prepare.ts";
 import type { ChapterRepairSummary } from "./chapter-apply/repair/rules.ts";
 import { chapterApplyPlainLines } from "./chapter-apply/rules.ts";
 import { chapterApplyStations } from "./chapter-apply/stations.ts";
-
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
 
 const recordOption = stringOption(
   "--record",
@@ -327,7 +321,7 @@ export function chapterApplyFor<const Cli extends string>(
           message:
             "Chapter apply needs either --draft <path> or --repair. Repair: pass --draft <path> to audit and write a section, or --repair to restore approved chapters.",
           data: null,
-          effects: nothingChanged,
+          effects: noEffects,
         });
       }
       const profile = surfaceProfileFor(
@@ -363,7 +357,7 @@ export function chapterApplyFor<const Cli extends string>(
         return context.result(preconditionUnmet(identity), {
           message: prepared.message,
           data: null,
-          effects: nothingChanged,
+          effects: noEffects,
         });
       }
       if (prepared.kind === "unavailable") {
@@ -375,7 +369,7 @@ export function chapterApplyFor<const Cli extends string>(
           {
             message: prepared.message,
             data: { retryAfterMs: prepared.retryAfterMs },
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -385,7 +379,7 @@ export function chapterApplyFor<const Cli extends string>(
           {
             message: prepared.message,
             data: prepared.data,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -406,7 +400,7 @@ export function chapterApplyFor<const Cli extends string>(
               causeCode === "DOMAIN_WIKI_WRITE_UNAVAILABLE"
                 ? { retryAfterMs: null }
                 : null,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
@@ -417,7 +411,7 @@ export function chapterApplyFor<const Cli extends string>(
           {
             message: refused.message,
             data: refused.data,
-            effects: nothingChanged,
+            effects: noEffects,
           },
         );
       }
