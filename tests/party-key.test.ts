@@ -288,6 +288,36 @@ describe("spec H check 1: partyKey canonical forms, HMAC-SHA-256 oracle, bounds 
     ]);
     expect(outcome).toEqual({ ok: false, unusable: "handle" });
   });
+
+  test("lone surrogates are refused as unusable handle while a valid surrogate pair still gives a key", () => {
+    const loneHigh = String.fromCharCode(0xd800);
+    const loneLow = String.fromCharCode(0xdc00);
+    for (const bad of [
+      `ada${loneHigh}`,
+      `ada${loneLow}`,
+      `${loneLow}${loneHigh}`,
+    ]) {
+      expect(
+        partyKey({ kind: "name", handle: bad, secret: fixedSecret }),
+      ).toEqual({ ok: false, unusable: "handle" });
+      expect(
+        partyKey({
+          kind: "email",
+          handle: `${bad}@example.com`,
+          secret: fixedSecret,
+        }),
+      ).toEqual({ ok: false, unusable: "handle" });
+    }
+    const withEmoji = partyKey({
+      kind: "name",
+      handle: "ada_\u{1F642}",
+      secret: fixedSecret,
+    });
+    expect(withEmoji.ok).toBe(true);
+    if (withEmoji.ok) {
+      expect(withEmoji.key).toMatch(/^pk1_[0-9a-f]{64}$/);
+    }
+  });
 });
 
 describe("spec H check 10: public surface, PartyKey brand and synchronous types", () => {
