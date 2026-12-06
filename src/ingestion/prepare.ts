@@ -12,11 +12,18 @@ import {
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
+import { stringOption } from "../shared/wiki-command.ts";
 import { checkBatch } from "./batch/rules.ts";
 import type { BatchV1 } from "./batch/rules.ts";
 import type { IngestionOption } from "./option.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
+
+export const batchOption = stringOption(
+  "--batch",
+  "Path to one version 1 ingestion batch file, at most 4 MiB of UTF-8 JSON.",
+  true,
+);
 
 export type PushFinding = {
   readonly position: string;
@@ -24,17 +31,19 @@ export type PushFinding = {
   readonly id?: string;
 };
 
-export type PreparedBatchPush = {
+type PreparedBatchReady = {
   readonly kind: "ready";
   readonly batch: BatchV1;
   readonly selection: ItemStoreSelection;
-  readonly arrivedAt: string;
   readonly waitingRecords: ReadonlySet<string>;
   readonly nowFiled: readonly string[];
 };
 
-type PreparedPush =
-  | PreparedBatchPush
+export type PreparedBatchPush = PreparedBatchReady & {
+  readonly arrivedAt: string;
+};
+
+type PreparedBatchRefusal =
   | {
       readonly kind: "refused";
       readonly message: string;
@@ -46,11 +55,18 @@ type PreparedPush =
       readonly findings: readonly PushFinding[];
     };
 
+type PreparedBatch = PreparedBatchReady | PreparedBatchRefusal;
+
+type PreparedPush = PreparedBatchPush | PreparedBatchRefusal;
+
 type Step<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly refusal: PreparedPush };
+  | { readonly ok: false; readonly refusal: PreparedBatchRefusal };
 
-function refusal(message: string): { ok: false; refusal: PreparedPush } {
+function refusal(message: string): {
+  ok: false;
+  refusal: PreparedBatchRefusal;
+} {
   return { ok: false, refusal: { kind: "refused", message } };
 }
 
@@ -74,7 +90,7 @@ function readBatchFile(batchPath: string): Step<unknown> {
 
 function surfaceRefusal(fault: SurfaceFault): {
   ok: false;
-  refusal: PreparedPush;
+  refusal: PreparedBatchRefusal;
 } {
   return refusal(surfaceRefusalMessage(fault));
 }
@@ -170,19 +186,22 @@ function selectStore(
     : { ok: true, value: selected.selection };
 }
 
-type PrepareRequest = {
+type PrepareBatchRequest = {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly batchPath: string;
   readonly ingestion: IngestionOption;
-  readonly calendar: WikiCalendar;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly surface: NoteSurface;
 };
 
-export async function preparePush(
-  request: PrepareRequest,
-): Promise<PreparedPush> {
+type PrepareRequest = PrepareBatchRequest & {
+  readonly calendar: WikiCalendar;
+};
+
+export async function prepareBatch(
+  request: PrepareBatchRequest,
+): Promise<PreparedBatch> {
   const folders = wikiStateFolders(
     request.cli,
     request.environment,
@@ -202,15 +221,25 @@ export async function preparePush(
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(request.wikiRoot, folders.itemStore);
   if (!store.ok) return store.refusal;
-  const clockOutcome = request.calendar.read();
-  if (!clockOutcome.ok)
-    return { kind: "refused", message: clockOutcome.message };
   return {
     kind: "ready",
     batch: checked.value,
     selection: store.value,
-    arrivedAt: clockOutcome.instant.toISOString(),
     waitingRecords: resolved.value.waitingRecords,
     nowFiled: resolved.value.nowFiled,
+  };
+}
+
+export async function preparePush(
+  request: PrepareRequest,
+): Promise<PreparedPush> {
+  const prepared = await prepareBatch(request);
+  if (prepared.kind !== "ready") return prepared;
+  const clockOutcome = request.calendar.read();
+  if (!clockOutcome.ok)
+    return { kind: "refused", message: clockOutcome.message };
+  return {
+    ...prepared,
+    arrivedAt: clockOutcome.instant.toISOString(),
   };
 }

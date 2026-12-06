@@ -9,6 +9,7 @@ import type { FamilyCheckOptions } from "../family/rules.ts";
 import { ingestionCauses } from "../ingestion/causes.ts";
 import { assertIngestionOption } from "../ingestion/option.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
+import { ingestionBatchPlanFor } from "../ingestion/plan.ts";
 import { ingestionBatchPushFor } from "../ingestion/push.ts";
 import { assertIngestionDeclarations } from "../ingestion/rules.ts";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
@@ -245,6 +246,11 @@ function ingestionCommandsFor<const Cli extends string>(
   assertIngestionOption(cli, ingestion);
   return [
     ...noteWriteCommandsFor(cli, options, ingestion.state),
+    ingestionBatchPlanFor(cli, {
+      environment: options.environment,
+      ingestion,
+      noteSurface: options.noteSurface,
+    }),
     ingestionBatchPushFor(cli, {
       environment: options.environment,
       ingestion,

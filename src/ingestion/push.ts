@@ -16,7 +16,6 @@ import {
   noInput,
   preconditionUnmet,
   stationWords,
-  stringOption,
   wikiOption,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
@@ -32,16 +31,10 @@ import {
   pushSuccessMessage,
   pushUnconfirmedRefusalMessage,
 } from "./plain.ts";
-import { preparePush } from "./prepare.ts";
+import { batchOption, preparePush } from "./prepare.ts";
 import type { PreparedBatchPush } from "./prepare.ts";
 
 const causes = { ...commonCauses, ...ingestionCauses } as const;
-
-const batchOption = stringOption(
-  "--batch",
-  "Path to one version 1 ingestion batch file, at most 4 MiB of UTF-8 JSON.",
-  true,
-);
 
 const writeEffect = "item-store.write";
 
