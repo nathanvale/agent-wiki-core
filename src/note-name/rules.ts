@@ -1,11 +1,22 @@
 import { familyFolderFor, placementOf } from "../family-table/rules.ts";
 import type { FamilyTable } from "../family-table/rules.ts";
+import type { RecordId } from "../note-surface/rules.ts";
 import {
   decodeEntities,
   headerPattern,
   unixLineEndings,
 } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
+
+export type RecordIdRefusalKind = "empty-family" | "empty-title";
+
+export type RecordIdOutcome =
+  | { readonly ok: true; readonly recordId: RecordId }
+  | {
+      readonly ok: false;
+      readonly kind: RecordIdRefusalKind;
+      readonly detail: string;
+    };
 
 type NoteNameFindingKind =
   | "name-mismatch"
@@ -71,6 +82,13 @@ export function noteNameFromTitle(title: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+export function recordIdFromTitle(_input: {
+  readonly family: string;
+  readonly title: string;
+}): RecordIdOutcome {
+  return { ok: true, recordId: "" };
 }
 
 function targetFolderFor(
