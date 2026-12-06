@@ -140,7 +140,9 @@ function formatLocalDayFromFormatter(
   epochMilliseconds: number,
 ): string {
   const parts = partsMapFor(formatter, epochMilliseconds);
-  return `${parts.get("year") ?? ""}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}`;
+  const year = parts.get("year");
+  const paddedYear = year === undefined ? "" : year.padStart(4, "0");
+  return `${paddedYear}-${parts.get("month") ?? ""}-${parts.get("day") ?? ""}`;
 }
 
 export function localDayOf(
