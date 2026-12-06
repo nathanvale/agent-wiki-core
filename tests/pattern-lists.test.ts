@@ -35,8 +35,6 @@ const processPatternList: readonly string[] = [
   "tests/agent-guard.test.ts",
   "tests/cli.test.ts",
   "tests/eval-person-note.test.ts",
-  "tests/note-check-runtime.test.ts",
-  "tests/note-check.test.ts",
   "tests/obsidian-publish-saved-name.test.ts",
   "tests/obsidian-records-and-default.test.ts",
   "tests/obsidian-wiki.test.ts",
