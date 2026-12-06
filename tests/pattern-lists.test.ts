@@ -31,13 +31,7 @@ const clockPatternList: readonly string[] = [
 
 const storeSetupPatternList: readonly string[] = [];
 
-const processPatternList: readonly string[] = [
-  "tests/cli.test.ts",
-  "tests/eval-person-note.test.ts",
-  "tests/obsidian-publish-saved-name.test.ts",
-  "tests/obsidian-records-and-default.test.ts",
-  "tests/obsidian-wiki.test.ts",
-];
+const processPatternList: readonly string[] = [];
 
 const stationWordsOwnerEntries: readonly string[] = [
   "src/shared/wiki-command.ts",

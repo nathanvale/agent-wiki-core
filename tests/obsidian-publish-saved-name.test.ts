@@ -14,11 +14,7 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
-import {
-  commandTimeoutMilliseconds,
-  root,
-  testTimeoutForCommands,
-} from "./support/wiki.ts";
+import { runBunEvalAsync, testTimeoutForCommands } from "./support/wiki.ts";
 
 const recordId = "person_ada_example";
 const noteRelativePath = "wiki/people/ada-example.md";
@@ -202,39 +198,20 @@ await published.publication.commit({
   writtenAt: "2026-12-01T00:00:00Z",
 });
 `;
-  const child = Bun.spawn([process.execPath, "-e", script], {
-    cwd: root,
-    env: {
-      ...process.env,
+  const run = await runBunEvalAsync(script, {
+    extraEnv: {
       KILL_WIKI_ROOT: wikiRoot,
       KILL_STATE_HOME: stateHome,
       KILL_SECTION: section,
       KILL_OPERATION_ID: operationId,
     },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: commandTimeoutMilliseconds,
-    killSignal: "SIGKILL",
   });
-  try {
-    const [, stderr] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (child.signalCode !== "SIGKILL") {
-      throw new Error(
-        `Expected SIGKILL, got signal=${String(child.signalCode)} exit=${String(child.exitCode)} stderr=${stderr}`,
-      );
-    }
-    return child.signalCode;
-  } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGKILL");
-      await child.exited;
-    }
+  if (run.signalCode !== "SIGKILL") {
+    throw new Error(
+      `Expected SIGKILL, got signal=${String(run.signalCode)} exit=${String(run.exitCode)} stderr=${run.stderr}`,
+    );
   }
+  return run.signalCode;
 }
 
 const operationIdAlphabet = ["a", "Z", "0", "-", "_", "/", " ", ".", "é", ".."];
