@@ -34,14 +34,10 @@ function templatePathFor(family: Family, variant?: Variant): string {
     : `templates/${family.family}-${variant.name}.md`;
 }
 
-function replacePlaceholders(
-  text: string,
-  fill: TemplateFill,
-  formatTitle: (title: string) => string = (title) => title,
-): string {
+function replacePlaceholders(text: string, fill: TemplateFill): string {
   return text.replace(/\{\{(date|title)\}\}/g, (match, token: string) => {
     if (token === "date") return fill.date;
-    return fill.title === undefined ? match : formatTitle(fill.title);
+    return fill.title === undefined ? match : fill.title;
   });
 }
 
@@ -92,7 +88,7 @@ function renderHeadingHint(
   fill: TemplateFill | undefined,
 ): string {
   if (fill === undefined) return hint;
-  return replacePlaceholders(hint, fill, escapeHtmlCommentText);
+  return escapeHtmlCommentText(replacePlaceholders(hint, fill));
 }
 
 function renderedHeaderLines(

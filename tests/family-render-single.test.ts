@@ -317,6 +317,7 @@ describe("family render with --family, --variant and --title", () => {
         expect(header["caption"]).toBe(`${title} (${fixedTestDay})`);
         expect(header["plain_title"]).toBe(title);
         expect(header["single_quoted"]).toBe(title);
+        expect(header["labels"]).toEqual([title, fixedTestDay]);
       }
 
       const untitled = renderSingle(wiki, [
@@ -335,7 +336,7 @@ describe("family render with --family, --variant and --title", () => {
       expect(untitledHeader["display_title"]).toBe("{{title}}");
       expect(untitledHeader["caption"]).toBe(`{{title}} (${fixedTestDay})`);
     },
-    testTimeoutForCommands(6),
+    testTimeoutForCommands(7),
   );
 
   test(
@@ -356,7 +357,7 @@ describe("family render with --family, --variant and --title", () => {
         const commentLines = readRenderedTemplate(run.envelope.result.data)
           .split("\n")
           .filter((line) => line.startsWith("<!-- "));
-        expect(commentLines).toHaveLength(3);
+        expect(commentLines).toHaveLength(4);
         for (const line of commentLines) {
           expect(line.endsWith(" -->")).toBe(true);
           const inner = line.slice(5, -4);
@@ -372,6 +373,7 @@ describe("family render with --family, --variant and --title", () => {
           expect(commentLines).toEqual([
             `<!-- Overview of River Survey on ${fixedTestDay}. -->`,
             `<!-- Site log for River Survey recorded ${fixedTestDay}. -->`,
+            `<!-- Check River Survey> on ${fixedTestDay}. -->`,
             `<!-- Follow-up for River Survey (${fixedTestDay}). -->`,
           ]);
         }
@@ -398,7 +400,7 @@ describe("family render with --family, --variant and --title", () => {
         `<!-- Follow-up for {{title}} (${fixedTestDay}). -->`,
       );
     },
-    testTimeoutForCommands(6),
+    testTimeoutForCommands(7),
   );
 });
 

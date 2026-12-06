@@ -352,6 +352,7 @@ export const placeholderFamilyTable = {
         { name: "caption", value: '"{{title}} ({{date}})"' },
         { name: "plain_title", value: "{{title}}" },
         { name: "single_quoted", value: "'{{title}}'" },
+        { name: "labels", value: '["{{title}}", "{{date}}"]' },
       ],
       headings: [
         {
@@ -373,6 +374,10 @@ export const placeholderFamilyTable = {
             {
               name: "Site",
               hint: "Site log for {{title}} recorded {{date}}.",
+            },
+            {
+              name: "Boundary",
+              hint: "Check {{title}}> on {{date}}.",
             },
           ],
         },
@@ -405,4 +410,5 @@ export const specialHintTitles = [
   "Bang --!> and <!-- open",
   "Nested <!----> arrows --->",
   "Report for {{date}} --> {{title}}",
+  "Tail --",
 ] as const;
