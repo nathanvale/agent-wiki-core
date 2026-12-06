@@ -11,11 +11,12 @@ import {
   stringOption,
   wikiOption,
 } from "../shared/wiki-command.ts";
-import { WikiReadRefusal, walkWikiOrThrow } from "../shared/wiki-read.ts";
+import { WikiReadRefusal } from "../shared/wiki-read.ts";
 import {
   WikiWriteRefusal,
   hasRootedBytes,
   hasRootedEntry,
+  listRootedFolderFiles,
   readRootedPlainFile,
   removeRootedPlainFile,
   resolveRootedRelativePath,
@@ -124,26 +125,22 @@ function matchEarlierDayTargetPlan(
   plan: NoteFilePlan,
 ): NoteFilePlan {
   const folderSpec = earlierDayNoteFileFolder(table, request, plan);
-  if (folderSpec === null) return plan;
-  const candidates = walkWikiOrThrow(wikiRoot, {
-    folders: [folderSpec.folder],
-    handleDirectory: () => "stop",
-    includeEntry: (name) =>
-      earlierNoteFileDay(name, folderSpec.noteName, request.date) !== null,
-  });
-  const ordered = candidates.toSorted((left, right) =>
-    left > right ? -1 : left < right ? 1 : 0,
-  );
-  for (const candidatePath of ordered) {
-    const slash = candidatePath.lastIndexOf("/");
-    const fileName =
-      slash === -1 ? candidatePath : candidatePath.slice(slash + 1);
+  if (folderSpec === null || folderSpec.folder === "") return plan;
+  const ordered = listRootedFolderFiles(wikiRoot, folderSpec.folder)
+    .filter(
+      (fileName) =>
+        earlierNoteFileDay(fileName, folderSpec.noteName, request.date) !==
+        null,
+    )
+    .toSorted((left, right) => (left > right ? -1 : left < right ? 1 : 0));
+  for (const fileName of ordered) {
     const candidateDay = earlierNoteFileDay(
       fileName,
       folderSpec.noteName,
       request.date,
     );
     if (candidateDay === null) continue;
+    const candidatePath = `${folderSpec.folder}${fileName}`;
     const existingText = readRootedPlainFile(wikiRoot, candidatePath);
     if (existingText === null) continue;
     const matched = matchEarlierDayNoteFilePlan({

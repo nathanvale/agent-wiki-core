@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
@@ -13,6 +19,7 @@ import {
   snapshotWikiFiles,
 } from "./support/note-create.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 const laterTestDay = "2026-06-16";
 
@@ -240,5 +247,71 @@ describe("note file dated-title later-day recovery", () => {
       ),
     );
     await expectCleanWikiChecks(laterCli, wiki);
+  });
+
+  test("refuses when the dated-title target folder contains a symbolic link entry and writes nothing", async () => {
+    const outside = testFolder("note-file-linked-entry");
+    const externalNote = join(outside, "external.md");
+    writeFileSync(externalNote, "# External\n", "utf8");
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/river-survey.md":
+          "# River Survey\n\n## Site\n\nNorth crossing.\n",
+      },
+    });
+    mkdirSync(join(wiki, "wiki/studies"), { recursive: true });
+    symlinkSync(
+      externalNote,
+      join(wiki, "wiki/studies/2026-06-15-river-survey.md"),
+    );
+    const laterCli = createNoteCli(
+      newStateHome(),
+      () => new Date(`${laterTestDay}T12:00:00Z`),
+    );
+
+    const run = await laterCli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/river-survey.md", "study", "field"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toContain("symbolic link");
+    expect(run.envelope.message).toContain("Repair:");
+    expect(existsSync(join(wiki, "wiki/inbox/river-survey.md"))).toBe(true);
+    expect(
+      existsSync(join(wiki, "wiki/studies/2026-06-16-river-survey.md")),
+    ).toBe(false);
+  });
+
+  test("refuses when the dated-title target folder itself is a symbolic link and writes nothing", async () => {
+    const outside = testFolder("note-file-linked-folder");
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: {
+        "wiki/inbox/river-survey.md":
+          "# River Survey\n\n## Site\n\nNorth crossing.\n",
+      },
+    });
+    symlinkSync(outside, join(wiki, "wiki/studies"));
+    const laterCli = createNoteCli(
+      newStateHome(),
+      () => new Date(`${laterTestDay}T12:00:00Z`),
+    );
+
+    const run = await laterCli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/river-survey.md", "study", "field"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(run.envelope.message).toContain("linked folder");
+    expect(run.envelope.message).toContain("Repair:");
+    expect(existsSync(join(wiki, "wiki/inbox/river-survey.md"))).toBe(true);
+    expect(existsSync(join(outside, "2026-06-16-river-survey.md"))).toBe(false);
   });
 });

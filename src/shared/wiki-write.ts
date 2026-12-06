@@ -20,6 +20,7 @@ import {
   assertPlainFileEntry,
   commitFolderOnDisk,
   hasRootedEntry,
+  listRootedFolderFiles,
   removePlainRootedFile,
   removeRootedPath,
   removeRootedFile,
@@ -29,7 +30,13 @@ import {
 } from "./wiki-write-paths.ts";
 import type { WikiWriteSeam } from "./wiki-write-paths.ts";
 
-export { WikiWriteRefusal, hasRootedEntry, moveRootedFiles, removeRootedPath };
+export {
+  WikiWriteRefusal,
+  hasRootedEntry,
+  listRootedFolderFiles,
+  moveRootedFiles,
+  removeRootedPath,
+};
 export type { WikiWriteSeam };
 
 export function resolveRootedRelativePath(
