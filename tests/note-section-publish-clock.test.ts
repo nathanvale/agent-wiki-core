@@ -91,6 +91,18 @@ function readTableRowCount(
   }
 }
 
+function clockSettings(
+  stateHome: string,
+  ingestionClock: () => Date,
+): Parameters<typeof fixtureWiki>[0] {
+  return {
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    commandOwnedSections: [sectionHeading],
+    ingestionClock,
+  };
+}
+
 async function commitSectionWithSettings(
   settings: Parameters<typeof fixtureWiki>[0],
   wikiRoot: string,
@@ -154,6 +166,56 @@ function commitWithRawClock(
   return Promise.resolve(raw);
 }
 
+function fixturePutArgs(
+  wikiRoot: string,
+  key: string,
+  plain: string,
+): readonly string[] {
+  return [
+    "fixture-block",
+    "put",
+    "--wiki",
+    wikiRoot,
+    "--record",
+    recordId,
+    "--key",
+    key,
+    "--plain",
+    plain,
+  ];
+}
+
+async function seedSectionWiki(instant: string, operationId: string) {
+  const seeded = createSectionWiki();
+  const seedOutcome = await commitSectionWithSettings(
+    clockSettings(seeded.stateHome, () => new Date(instant)),
+    seeded.wikiRoot,
+    "Seeded block",
+    operationId,
+  );
+  expect(seedOutcome.kind).toBe("written");
+  const noteBefore = readFileSync(seeded.notePath, "utf8");
+  const entriesBefore = readTableRowCount(seeded.storePath, "block_entries");
+  expect(entriesBefore).toBe(1);
+  return { ...seeded, noteBefore, entriesBefore };
+}
+
+function assertNoWrite(
+  fixture: { readonly storePath: string; readonly notePath: string },
+  expectedEntries: number,
+  noteBefore: string,
+  label: string,
+): void {
+  expect(readTableRowCount(fixture.storePath, "block_entries"), label).toBe(
+    expectedEntries,
+  );
+  expect(
+    readTableRowCount(fixture.storePath, "pending_publications"),
+    label,
+  ).toBe(0);
+  expect(readFileSync(fixture.notePath, "utf8"), label).toBe(noteBefore);
+}
+
 function assertClockRefusalOutcome(
   rawOutcome: unknown,
   label: string,
@@ -186,12 +248,7 @@ describe("section publish written_at clock", () => {
       const fixture = createSectionWiki();
       const key = `Block ${String(index + 1)}`;
       const outcome = await commitSectionWithSettings(
-        {
-          environment: { XDG_STATE_HOME: fixture.stateHome },
-          ingestion: true,
-          commandOwnedSections: [sectionHeading],
-          ingestionClock: () => new Date(expectedInstant),
-        },
+        clockSettings(fixture.stateHome, () => new Date(expectedInstant)),
         fixture.wikiRoot,
         key,
         `op-fixed-${String(index)}`,
@@ -208,12 +265,7 @@ describe("section publish written_at clock", () => {
     const clockInstant = "2026-06-15T08:00:00.000Z";
     const explicitInstant = "2025-01-02T03:04:05.000Z";
     const controlOutcome = await commitSectionWithSettings(
-      {
-        environment: { XDG_STATE_HOME: fixture.stateHome },
-        ingestion: true,
-        commandOwnedSections: [sectionHeading],
-        ingestionClock: () => new Date(clockInstant),
-      },
+      clockSettings(fixture.stateHome, () => new Date(clockInstant)),
       fixture.wikiRoot,
       "Clock control",
       "op-clock-control",
@@ -224,12 +276,7 @@ describe("section publish written_at clock", () => {
     ]);
 
     const overrideOutcome = await commitSectionWithSettings(
-      {
-        environment: { XDG_STATE_HOME: fixture.stateHome },
-        ingestion: true,
-        commandOwnedSections: [sectionHeading],
-        ingestionClock: () => new Date(clockInstant),
-      },
+      clockSettings(fixture.stateHome, () => new Date(clockInstant)),
       fixture.wikiRoot,
       "Explicit time",
       "op-explicit-time",
@@ -239,15 +286,10 @@ describe("section publish written_at clock", () => {
 
     let throwingClockCalls = 0;
     const throwingOverrideOutcome = await commitSectionWithSettings(
-      {
-        environment: { XDG_STATE_HOME: fixture.stateHome },
-        ingestion: true,
-        commandOwnedSections: [sectionHeading],
-        ingestionClock: () => {
-          throwingClockCalls += 1;
-          throw new Error("should not be called when writtenAt is given");
-        },
-      },
+      clockSettings(fixture.stateHome, () => {
+        throwingClockCalls += 1;
+        throw new Error("should not be called when writtenAt is given");
+      }),
       fixture.wikiRoot,
       "Explicit over throw",
       "op-explicit-over-throw",
@@ -296,60 +338,25 @@ describe("section publish written_at clock", () => {
       },
     ];
 
-    const seeded = createSectionWiki();
-    const seedOutcome = await commitSectionWithSettings(
-      {
-        environment: { XDG_STATE_HOME: seeded.stateHome },
-        ingestion: true,
-        commandOwnedSections: [sectionHeading],
-        ingestionClock: () => new Date("2026-06-15T09:00:00.000Z"),
-      },
-      seeded.wikiRoot,
-      "Seeded block",
+    const seeded = await seedSectionWiki(
+      "2026-06-15T09:00:00.000Z",
       "op-seed-throw",
     );
-    expect(seedOutcome.kind).toBe("written");
-    const seededNoteBefore = readFileSync(seeded.notePath, "utf8");
-    const seededEntriesBefore = readTableRowCount(
-      seeded.storePath,
-      "block_entries",
-    );
-    expect(seededEntriesBefore).toBe(1);
 
     for (const [index, entry] of throwingCases.entries()) {
       const fresh = createSectionWiki();
       const freshNoteBefore = readFileSync(fresh.notePath, "utf8");
       const freshOutcome = await commitSectionWithSettings(
-        {
-          environment: { XDG_STATE_HOME: fresh.stateHome },
-          ingestion: true,
-          commandOwnedSections: [sectionHeading],
-          ingestionClock: entry.clock,
-        },
+        clockSettings(fresh.stateHome, entry.clock),
         fresh.wikiRoot,
         "Refused fresh",
         `op-throw-fresh-${String(index)}`,
       );
       assertClockRefusalOutcome(freshOutcome, entry.label, entry.expectedCause);
-      expect(
-        readTableRowCount(fresh.storePath, "block_entries"),
-        entry.label,
-      ).toBe(0);
-      expect(
-        readTableRowCount(fresh.storePath, "pending_publications"),
-        entry.label,
-      ).toBe(0);
-      expect(readFileSync(fresh.notePath, "utf8"), entry.label).toBe(
-        freshNoteBefore,
-      );
+      assertNoWrite(fresh, 0, freshNoteBefore, entry.label);
 
       const seededOutcome = await commitSectionWithSettings(
-        {
-          environment: { XDG_STATE_HOME: seeded.stateHome },
-          ingestion: true,
-          commandOwnedSections: [sectionHeading],
-          ingestionClock: entry.clock,
-        },
+        clockSettings(seeded.stateHome, entry.clock),
         seeded.wikiRoot,
         "Refused seeded",
         `op-throw-seeded-${String(index)}`,
@@ -359,18 +366,12 @@ describe("section publish written_at clock", () => {
         `${entry.label} (seeded)`,
         entry.expectedCause,
       );
-      expect(
-        readTableRowCount(seeded.storePath, "block_entries"),
+      assertNoWrite(
+        seeded,
+        seeded.entriesBefore,
+        seeded.noteBefore,
         `${entry.label} (seeded)`,
-      ).toBe(seededEntriesBefore);
-      expect(
-        readTableRowCount(seeded.storePath, "pending_publications"),
-        `${entry.label} (seeded)`,
-      ).toBe(0);
-      expect(
-        readFileSync(seeded.notePath, "utf8"),
-        `${entry.label} (seeded)`,
-      ).toBe(seededNoteBefore);
+      );
     }
   });
 
@@ -396,25 +397,10 @@ describe("section publish written_at clock", () => {
       { label: "plain object", clock: () => ({ toISOString: () => "2026" }) },
     ];
 
-    const seeded = createSectionWiki();
-    const seedOutcome = await commitSectionWithSettings(
-      {
-        environment: { XDG_STATE_HOME: seeded.stateHome },
-        ingestion: true,
-        commandOwnedSections: [sectionHeading],
-        ingestionClock: () => new Date("2026-06-15T10:00:00.000Z"),
-      },
-      seeded.wikiRoot,
-      "Seeded block",
+    const seeded = await seedSectionWiki(
+      "2026-06-15T10:00:00.000Z",
       "op-seed-invalid",
     );
-    expect(seedOutcome.kind).toBe("written");
-    const seededNoteBefore = readFileSync(seeded.notePath, "utf8");
-    const seededEntriesBefore = readTableRowCount(
-      seeded.storePath,
-      "block_entries",
-    );
-    expect(seededEntriesBefore).toBe(1);
 
     for (const [index, entry] of invalidCases.entries()) {
       const fresh = createSectionWiki();
@@ -431,17 +417,7 @@ describe("section publish written_at clock", () => {
         entry.label,
         "returned an invalid instant",
       );
-      expect(
-        readTableRowCount(fresh.storePath, "block_entries"),
-        entry.label,
-      ).toBe(0);
-      expect(
-        readTableRowCount(fresh.storePath, "pending_publications"),
-        entry.label,
-      ).toBe(0);
-      expect(readFileSync(fresh.notePath, "utf8"), entry.label).toBe(
-        freshNoteBefore,
-      );
+      assertNoWrite(fresh, 0, freshNoteBefore, entry.label);
 
       const seededOutcome = await commitWithRawClock(
         seeded.wikiRoot,
@@ -455,18 +431,69 @@ describe("section publish written_at clock", () => {
         `${entry.label} (seeded)`,
         "returned an invalid instant",
       );
-      expect(
-        readTableRowCount(seeded.storePath, "block_entries"),
+      assertNoWrite(
+        seeded,
+        seeded.entriesBefore,
+        seeded.noteBefore,
         `${entry.label} (seeded)`,
-      ).toBe(seededEntriesBefore);
-      expect(
-        readTableRowCount(seeded.storePath, "pending_publications"),
-        `${entry.label} (seeded)`,
-      ).toBe(0);
-      expect(
-        readFileSync(seeded.notePath, "utf8"),
-        `${entry.label} (seeded)`,
-      ).toBe(seededNoteBefore);
+      );
+    }
+  });
+
+  test("fixture-block put without time flags uses ingestion.clock and refuses a bad clock with DOMAIN_PRECONDITION_UNMET", async () => {
+    const fixture = createSectionWiki();
+    const fixedInstant = "2026-06-15T11:22:33.000Z";
+    const okCli = fixtureWiki(
+      clockSettings(fixture.stateHome, () => new Date(fixedInstant)),
+    );
+    const okRun = await okCli.inProcess(
+      fixturePutArgs(
+        fixture.wikiRoot,
+        "CLI seeded",
+        "### CLI seeded\n\nStamped from ingestion.clock.",
+      ),
+    );
+    expect(okRun.kind).toBe("envelope");
+    if (okRun.kind !== "envelope") return;
+    expect(okRun.exitCode).toBe(0);
+    expect(readBlockEntryTimes(fixture.storePath)).toEqual([
+      { block_key: "CLI seeded", written_at: fixedInstant },
+    ]);
+
+    const noteBefore = readFileSync(fixture.notePath, "utf8");
+    const badClocks: readonly {
+      readonly label: string;
+      readonly clock: () => Date;
+    }[] = [
+      {
+        label: "throwing clock",
+        clock: () => {
+          throw new Error("clock offline");
+        },
+      },
+      {
+        label: "NaN Date clock",
+        clock: () => new Date(Number.NaN),
+      },
+    ];
+    for (const entry of badClocks) {
+      const badCli = fixtureWiki(clockSettings(fixture.stateHome, entry.clock));
+      const run = await badCli.inProcess(
+        fixturePutArgs(
+          fixture.wikiRoot,
+          "CLI refused",
+          "### CLI refused\n\nMust not write.",
+        ),
+      );
+      expect(run.kind, entry.label).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode, entry.label).not.toBe(0);
+      expect(run.envelope.result.causeCode, entry.label).toBe(
+        "DOMAIN_PRECONDITION_UNMET",
+      );
+      expect(run.envelope.message, entry.label).toContain("Repair:");
+      expect(run.envelope.message, entry.label).toContain("ingestion.clock");
+      assertNoWrite(fixture, 1, noteBefore, entry.label);
     }
   });
 });
