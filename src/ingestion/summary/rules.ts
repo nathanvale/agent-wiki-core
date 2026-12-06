@@ -24,6 +24,13 @@ type StoreSummaryLatestPush = {
   readonly unchanged: number;
 };
 
+export type StoreSummaryPartiesBySource = {
+  readonly source: string;
+  readonly partyKeys: number;
+  readonly unlinkedPartyKeys: number;
+  readonly unlinkedItems: number;
+};
+
 export type StoreSummaryData = {
   readonly storeId: string;
   readonly storeExists: boolean;
@@ -39,6 +46,7 @@ export type StoreSummaryData = {
   readonly waiting: readonly StoreSummaryRecordCount[];
   readonly orphaned: readonly StoreSummaryRecordCount[];
   readonly coverage: readonly StoreSummaryCoverage[];
+  readonly parties: readonly StoreSummaryPartiesBySource[];
 };
 
 export function emptyStoreSummaryData(storeId: string): StoreSummaryData {
@@ -53,6 +61,7 @@ export function emptyStoreSummaryData(storeId: string): StoreSummaryData {
     waiting: [],
     orphaned: [],
     coverage: [],
+    parties: [],
   };
 }
 
@@ -175,6 +184,33 @@ function formatCoverageSection(value: unknown): readonly string[] {
   return lines.length === 0 ? ["Coverage: none"] : ["Coverage:", ...lines];
 }
 
+function formatPartiesSection(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    return ["Parties: none"];
+  }
+  const lines: string[] = [];
+  for (const raw of value) {
+    const entry = fieldsOf(raw);
+    if (entry === null) continue;
+    const source = textField(entry, "source");
+    const partyKeys = numberField(entry, "partyKeys");
+    const unlinkedPartyKeys = numberField(entry, "unlinkedPartyKeys");
+    const unlinkedItems = numberField(entry, "unlinkedItems");
+    if (
+      source === null ||
+      partyKeys === null ||
+      unlinkedPartyKeys === null ||
+      unlinkedItems === null
+    ) {
+      continue;
+    }
+    lines.push(
+      `  ${source}: ${plural(partyKeys, "party key", "party keys")} (${plural(unlinkedPartyKeys, "unlinked party key", "unlinked party keys")}, ${plural(unlinkedItems, "unlinked item", "unlinked items")})`,
+    );
+  }
+  return lines.length === 0 ? ["Parties: none"] : ["Parties:", ...lines];
+}
+
 function formatContractLine(value: unknown): string {
   const accepts = fieldsOf(value);
   if (accepts === null) return "Accepted contract: unknown";
@@ -219,6 +255,7 @@ export function storeSummaryPlainLines(envelope: {
     ...formatRecordCountSection("Waiting records", data.get("waiting")),
     ...formatRecordCountSection("Orphaned records", data.get("orphaned")),
     ...formatCoverageSection(data.get("coverage")),
+    ...formatPartiesSection(data.get("parties")),
   );
   return lines;
 }

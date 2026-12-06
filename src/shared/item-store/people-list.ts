@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contactValues } from "../../contact-values/rules.ts";
 import { partyKeyShape } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { ingestionStringShapes } from "../../ingestion/rules.ts";
@@ -33,7 +34,9 @@ type PeopleListFindingKind =
   | "unknown-key"
   | "instant"
   | "shape"
-  | "date-order";
+  | "date-order"
+  | "overlap"
+  | "contact-value";
 
 type PeopleListFinding = {
   readonly position: string;
@@ -89,25 +92,108 @@ function issuePosition(issue: z.core.$ZodIssue): string {
   return issue.path.map((step) => String(step)).join(".");
 }
 
+function holdsContactValue(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    contactValues(value, { mode: "strict" }).length > 0
+  );
+}
+
+function rawRecordContactPositions(raw: unknown): ReadonlySet<string> {
+  const positions = new Set<string>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return positions;
+  }
+  const rows: unknown = new Map(Object.entries(raw)).get("rows");
+  if (!Array.isArray(rows)) return positions;
+  for (let index = 0; index < rows.length; index += 1) {
+    const entry: unknown = rows[index];
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const record: unknown = new Map(Object.entries(entry)).get("record");
+    if (holdsContactValue(record)) {
+      positions.add(`rows.${String(index)}.record`);
+    }
+  }
+  return positions;
+}
+
+type RowInterval = {
+  readonly fromMs: number;
+  readonly throughMs: number;
+};
+
+function rowsOverlap(left: RowInterval, right: RowInterval): boolean {
+  return left.fromMs < right.throughMs && right.fromMs < left.throughMs;
+}
+
+function rowDateFindings(
+  index: number,
+  fromMilliseconds: number | null,
+  throughMilliseconds: number | null,
+): readonly PeopleListFinding[] {
+  const issues: PeopleListFinding[] = [];
+  if (fromMilliseconds !== null && Number.isNaN(fromMilliseconds)) {
+    issues.push({ position: `rows.${String(index)}.from`, kind: "instant" });
+  }
+  if (throughMilliseconds !== null && Number.isNaN(throughMilliseconds)) {
+    issues.push({ position: `rows.${String(index)}.through`, kind: "instant" });
+  }
+  if (
+    issues.length === 0 &&
+    fromMilliseconds !== null &&
+    throughMilliseconds !== null &&
+    fromMilliseconds >= throughMilliseconds
+  ) {
+    issues.push({ position: `rows.${String(index)}`, kind: "date-order" });
+  }
+  return issues;
+}
+
+function recordRowOverlap(
+  intervalsByParty: Map<PartyKey, RowInterval[]>,
+  party: PartyKey,
+  interval: RowInterval,
+): boolean {
+  const existing = intervalsByParty.get(party) ?? [];
+  const overlaps = existing.some((earlier) => rowsOverlap(earlier, interval));
+  existing.push(interval);
+  intervalsByParty.set(party, existing);
+  return overlaps;
+}
+
 function parsePeopleListRows(
   parsedRows: readonly z.infer<typeof peopleListRowSchema>[],
 ): PeopleListOutcome {
-  const dateFindings: PeopleListFinding[] = [];
+  const findings: PeopleListFinding[] = [];
   const rows: PeopleListRow[] = [];
+  const intervalsByParty = new Map<PartyKey, RowInterval[]>();
   for (const [index, row] of parsedRows.entries()) {
+    if (holdsContactValue(row.record)) {
+      findings.push({
+        position: `rows.${String(index)}.record`,
+        kind: "contact-value",
+      });
+    }
     const fromMilliseconds =
       row.from === undefined ? null : Date.parse(row.from);
     const throughMilliseconds =
       row.through === undefined ? null : Date.parse(row.through);
-    if (
-      fromMilliseconds !== null &&
-      throughMilliseconds !== null &&
-      fromMilliseconds >= throughMilliseconds
+    const dateIssues = rowDateFindings(
+      index,
+      fromMilliseconds,
+      throughMilliseconds,
+    );
+    if (dateIssues.length > 0) {
+      findings.push(...dateIssues);
+    } else if (
+      recordRowOverlap(intervalsByParty, row.party, {
+        fromMs: fromMilliseconds ?? Number.NEGATIVE_INFINITY,
+        throughMs: throughMilliseconds ?? Number.POSITIVE_INFINITY,
+      })
     ) {
-      dateFindings.push({
-        position: `rows.${String(index)}`,
-        kind: "date-order",
-      });
+      findings.push({ position: `rows.${String(index)}`, kind: "overlap" });
     }
     rows.push({
       party: row.party,
@@ -118,7 +204,7 @@ function parsePeopleListRows(
       throughMilliseconds,
     });
   }
-  return dateFindings.length > 0 ? refused(dateFindings) : { ok: true, rows };
+  return findings.length > 0 ? refused(findings) : { ok: true, rows };
 }
 
 export function readPeopleList(wikiRoot: string): PeopleListOutcome {
@@ -141,14 +227,25 @@ export function readPeopleList(wikiRoot: string): PeopleListOutcome {
     }
     throw error;
   }
+  const contactPositions = rawRecordContactPositions(raw);
   const parsed = peopleListSchema.safeParse(raw);
   if (!parsed.success) {
-    return refused(
-      parsed.error.issues.map((issue) => ({
-        position: issuePosition(issue),
-        kind: issueKind(issue),
-      })),
+    const schemaFindings: PeopleListFinding[] = parsed.error.issues.map(
+      (issue) => {
+        const position = issuePosition(issue);
+        const kind = contactPositions.has(position)
+          ? "contact-value"
+          : issueKind(issue);
+        return { position, kind };
+      },
     );
+    const covered = new Set(schemaFindings.map((finding) => finding.position));
+    for (const position of contactPositions) {
+      if (!covered.has(position)) {
+        schemaFindings.push({ position, kind: "contact-value" });
+      }
+    }
+    return refused(schemaFindings);
   }
   return parsePeopleListRows(parsed.data.rows);
 }

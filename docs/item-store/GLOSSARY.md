@@ -77,6 +77,14 @@ record of an enabled family.
 _Avoid_: stranded evidence, detached item, unattached item; dangling (a
 dangling locator is in a note)
 
+**Unlinked**:
+Said of a party key that no people list row names, whatever any row's dates, or
+of a party-keyed item whose event time no people list row covers. Both are
+judged against the people list as it stands when the command runs, with no
+clock read.
+_Avoid_: unmatched, unresolved, pending party; orphaned (an orphaned item has a
+record ID with no filed note)
+
 **Orphan check**:
 The read-only check, run beside the record checks, that reports each record ID
 with orphaned items, with a count and nothing private.
@@ -116,5 +124,6 @@ _Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
 | Unfiled record ID | `src/ingestion/batch/rules.ts`, `src/ingestion/batch/unfiled/rules.ts`, `src/ingestion/prepare.ts` | batch field `unfiled`, reply field `nowFiled`, kind `undeclared-family` |
 | Record mark | `src/shared/item-store/database.ts`, `src/shared/item-store/read.ts`, `src/shared/item-store/record-marks.ts` | table `record_marks`, types `RecordMark` (`filed`, `unfiled`), `StoredRecordMark`, `RecordMarksOutcome`, `readRecordMarks`, `waitingAndOrphanedRecordMarks` |
 | Orphan check | `src/family/orphan-check.ts` | `orphanedItemFindings`, `orphanCheckFindings`; check name `item-store`, kind `orphaned-items` |
+| Unlinked | `src/shared/item-store/item-subject.ts`, `src/shared/item-store/read.ts`, `src/ingestion/summary/rules.ts` | `unlinkedPartyKeys`, `resolveItemSubjects` kind `unlinked`, `partyKeyItemsIn`, type `StoredPartyKeyItem`, summary field `parties` (`partyKeys`, `unlinkedPartyKeys`, `unlinkedItems`), type `StoreSummaryPartiesBySource` |
 | Erasure |  | modes `--erase`, `--resume-erase` on the push route; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |
 | Retraction |  | batch field `retractions`, kind `retraction-subject` |

@@ -1,5 +1,6 @@
 import type { FamilyTable } from "../family-table/rules.ts";
 import type { RecordListEntry } from "../note-surface/rules.ts";
+import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { readRecordMarks } from "../shared/item-store/read.ts";
 import type { StoredRecordMark } from "../shared/item-store/read.ts";
 import { waitingAndOrphanedRecordMarks } from "../shared/item-store/record-marks.ts";
@@ -56,6 +57,10 @@ export async function orphanCheckFindings(
       const unhandled: never = resolved;
       return unhandled;
     }
+  }
+  const peopleListOutcome = readPeopleList(wikiRoot);
+  if (!peopleListOutcome.ok) {
+    return { kind: "refused", message: peopleListOutcome.message };
   }
   const marksOutcome = readRecordMarks(resolved.selection);
   switch (marksOutcome.kind) {
