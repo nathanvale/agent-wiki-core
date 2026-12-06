@@ -15,10 +15,7 @@ import {
 } from "./support/header-writes.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { newStateHome, pushArguments } from "./support/ingestion-wiki.ts";
-import {
-  currentUtcDay,
-  readFamilyCheckFindings,
-} from "./support/seal-check.ts";
+import { fixedTestDay, readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const remoteSurfaceName = "remote-memory";
@@ -298,7 +295,7 @@ describe("spec Z check 7: remote surface guards", () => {
         "--appearance",
         "command",
         "--written-on",
-        currentUtcDay(),
+        fixedTestDay,
         "--fields",
         "counted=1",
       ]);
@@ -376,7 +373,7 @@ describe("spec Z check 7: remote surface guards", () => {
         "--appearance",
         "command",
         "--written-on",
-        currentUtcDay(),
+        fixedTestDay,
         "--fields",
         "counted=1",
       ],

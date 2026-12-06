@@ -15,7 +15,7 @@ import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import type { FamilyCheckFinding } from "./support/seal-check.ts";
 import {
-  currentUtcDay,
+  fixedTestDay,
   independentSha256Seal,
   putFixtureBlock,
   readFamilyCheckFindings,
@@ -133,7 +133,7 @@ describe("spec Z check 2 (block markers check 9): callout rendering, fixture rou
       key: "Standing facts",
       plain: commandPlain,
       appearance: "command",
-      writtenOn: currentUtcDay(),
+      writtenOn: fixedTestDay,
       fields: "counted=2",
     });
 

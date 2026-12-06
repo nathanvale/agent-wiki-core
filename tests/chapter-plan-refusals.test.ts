@@ -11,6 +11,11 @@ import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture, runConsumerCli } from "./support/family-wiki.ts";
 import {
+  writeEmptyItemStore,
+  writeNewerFormatStore,
+  writeWrongIdentityStore,
+} from "./support/ingestion-store-faults.ts";
+import {
   firstStoreId,
   newStateHome,
   secondStoreId,
@@ -77,28 +82,6 @@ async function expectRefusedBothWays(options: {
     expect(realRun.envelope.result.causeCode).toBe(options.expectedCauseCode);
   }
   expect(realRun.envelope.message).toMatch(options.expectedPattern);
-}
-
-function seedStoreMeta(
-  stateHome: string,
-  fileStoreId: string,
-  metaStoreId: string,
-  formatVersion: number,
-): string {
-  mkdirSync(storeFolderIn(stateHome), { recursive: true });
-  const path = storePathIn(stateHome, fileStoreId);
-  const database = new Database(path, { create: true, readwrite: true });
-  try {
-    database.run(
-      "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    database.run("INSERT INTO meta VALUES ('store_id', ?)", [metaStoreId]);
-    database.run("INSERT INTO meta VALUES ('fingerprint_algorithm', '1')");
-    database.run(`PRAGMA user_version = ${String(formatVersion)}`);
-  } finally {
-    database.close();
-  }
-  return path;
 }
 
 describe("spec D check 7: chapter plan refusals, empty missing store and plain output", () => {
@@ -245,7 +228,8 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       });
 
       const newerState = newStateHome();
-      seedStoreMeta(newerState, firstStoreId, firstStoreId, 99);
+      mkdirSync(storeFolderIn(newerState), { recursive: true });
+      writeNewerFormatStore(storePathIn(newerState, firstStoreId));
       await expectRefusedBothWays({
         label: "newer store format version",
         argv: ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
@@ -255,7 +239,11 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       });
 
       const mismatchedState = newStateHome();
-      seedStoreMeta(mismatchedState, firstStoreId, secondStoreId, 2);
+      mkdirSync(storeFolderIn(mismatchedState), { recursive: true });
+      writeWrongIdentityStore(
+        storePathIn(mismatchedState, firstStoreId),
+        secondStoreId,
+      );
       await expectRefusedBothWays({
         label: "mismatched store ID",
         argv: ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
@@ -265,10 +253,12 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
       });
 
       const busyState = newStateHome();
-      const busyPath = seedStoreMeta(busyState, firstStoreId, firstStoreId, 2);
+      mkdirSync(storeFolderIn(busyState), { recursive: true });
+      const busyPath = storePathIn(busyState, firstStoreId);
+      writeEmptyItemStore(busyPath, firstStoreId);
       const locker = new Database(busyPath, { create: false, readwrite: true });
-      locker.run("BEGIN EXCLUSIVE");
       try {
+        locker.run("BEGIN EXCLUSIVE");
         await expectRefusedBothWays({
           label: "busy store",
           argv: ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
@@ -277,7 +267,9 @@ describe("spec D check 7: chapter plan refusals, empty missing store and plain o
           expectedPattern: /busy.*Repair:/is,
         });
       } finally {
-        locker.run("ROLLBACK");
+        if (locker.inTransaction) {
+          locker.run("ROLLBACK");
+        }
         locker.close();
       }
     },

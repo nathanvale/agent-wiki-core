@@ -17,6 +17,8 @@ export function independentSha256Seal(plain: string): string {
   return `v1:sha256:${hex}`;
 }
 
+export const fixedTestDay = "2026-06-15";
+
 export function currentUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -84,7 +86,7 @@ export async function putFixtureBlock(
     "--appearance",
     options.appearance ?? "command",
     "--written-on",
-    options.writtenOn ?? currentUtcDay(),
+    options.writtenOn ?? fixedTestDay,
     "--fields",
     options.fields ?? "counted=1",
   ];
