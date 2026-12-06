@@ -379,4 +379,43 @@ describe("note file source path and header field refusals", () => {
 
     await expectCleanWikiChecks(cli, wiki);
   });
+
+  test("quotes a YAML-reserved family name such as null so it parses back as a string", async () => {
+    const reservedFamilyTable = {
+      ...createWikiTable,
+      families: [
+        ...createWikiTable.families,
+        {
+          family: "null",
+          folder: "wiki/null-family/",
+          familyFields: [{ name: "status", value: "seed" }],
+          headings: [{ name: "Notes", optional: true }],
+        },
+      ],
+    };
+    const wiki = familyWikiFixture({
+      table: reservedFamilyTable,
+      notes: {
+        "wiki/inbox/reserved-family.md":
+          "# Reserved Family\n\n## Notes\n\nBody.\n",
+      },
+    });
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/reserved-family.md", "null"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    expect(run.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    const content = readFileSync(
+      join(wiki, "wiki/null-family/reserved-family.md"),
+      "utf8",
+    );
+    expect(content).toContain('family: "null"\n');
+    expect(parseFrontmatterBlock(content)["family"]).toBe("null");
+    await expectCleanWikiChecks(cli, wiki);
+  });
 });
