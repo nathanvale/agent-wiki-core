@@ -22,7 +22,7 @@ import {
   assertEveryPlainInstantLabelledUtc,
   readSummaryData,
 } from "./support/item-store-summary.ts";
-import { readObject } from "./support/json.ts";
+import { readObject, readString } from "./support/json.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const arrivalClassSeed = 233_001;
@@ -210,47 +210,88 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
   });
 
   test(
-    "invalid instant from ingestion.clock refuses the push naming ingestion.clock and writes nothing",
+    "invalid or throwing ingestion.clock refuses the push naming ingestion.clock and writes nothing",
     async () => {
-      const invalidInstants: readonly {
+      const pushWithRawClock = (
+        stateHome: string,
+        argv: readonly string[],
+        clock: () => unknown,
+      ): Promise<unknown> => {
+        const raw: unknown = Reflect.apply(runFixtureInProcess, undefined, [
+          stateHome,
+          argv,
+          { ingestionClock: clock },
+        ]);
+        return Promise.resolve(raw);
+      };
+      const assertClockRefusal = (
+        rawOutcome: unknown,
+        label: string,
+        expectedCause: string,
+      ): void => {
+        const outcome = readObject(rawOutcome, label, (record) => record);
+        expect(outcome["kind"], label).toBe("envelope");
+        expect(outcome["exitCode"], label).toBe(3);
+        const envelope = readObject(
+          outcome["envelope"],
+          `${label}.envelope`,
+          (record) => record,
+        );
+        const result = readObject(
+          envelope["result"],
+          `${label}.envelope.result`,
+          (record) => record,
+        );
+        expect(result["causeCode"], label).toBe("DOMAIN_PRECONDITION_UNMET");
+        expect(result["transactionState"], label).toBe("unchanged");
+        const message = readString(envelope["message"], `${label}.message`);
+        expect(message, label).toContain(expectedCause);
+        expect(message, label).toContain("Repair:");
+        expect(message, label).toContain("ingestion.clock");
+      };
+      const invalidClocks: readonly {
         readonly label: string;
-        readonly clock: () => Date;
+        readonly expectedCause: string;
+        readonly clock: () => unknown;
       }[] = [
-        { label: "NaN Date", clock: () => new Date(Number.NaN) },
-        { label: "unparseable Date", clock: () => new Date("not-a-date") },
+        {
+          label: "NaN Date",
+          expectedCause: "invalid instant",
+          clock: () => new Date(Number.NaN),
+        },
+        {
+          label: "unparseable Date",
+          expectedCause: "invalid instant",
+          clock: () => new Date("not-a-date"),
+        },
         {
           label: "positive Infinity Date",
+          expectedCause: "invalid instant",
           clock: () => new Date(Number.POSITIVE_INFINITY),
         },
         {
           label: "negative Infinity Date",
+          expectedCause: "invalid instant",
           clock: () => new Date(Number.NEGATIVE_INFINITY),
         },
+        {
+          label: "throwing clock",
+          expectedCause: "threw",
+          clock: () => {
+            throw new Error("clock unavailable");
+          },
+        },
+        {
+          label: "string-returning clock",
+          expectedCause: "invalid instant",
+          clock: () => "2026-12-06T09:00:00Z",
+        },
+        {
+          label: "number-returning clock",
+          expectedCause: "invalid instant",
+          clock: () => 1_765_011_600_000,
+        },
       ];
-
-      for (const entry of invalidInstants) {
-        const stateHome = newStateHome();
-        const wiki = ingestionWiki();
-        const outcome = await runFixtureInProcess(
-          stateHome,
-          pushArguments(wiki, chatBatch([chatItem("invalid-clock-item")])),
-          { ingestionClock: entry.clock },
-        );
-        expect(outcome.kind, entry.label).toBe("envelope");
-        if (outcome.kind !== "envelope") continue;
-        expect(outcome.exitCode, entry.label).toBe(3);
-        expect(outcome.envelope.result.causeCode, entry.label).toBe(
-          "DOMAIN_PRECONDITION_UNMET",
-        );
-        expect(outcome.envelope.result.transactionState, entry.label).toBe(
-          "unchanged",
-        );
-        expect(outcome.envelope.message, entry.label).toContain("Repair:");
-        expect(outcome.envelope.message, entry.label).toContain(
-          "ingestion.clock",
-        );
-        expect(existsSync(storePathIn(stateHome)), entry.label).toBe(false);
-      }
 
       const seededHome = newStateHome();
       const wiki = ingestionWiki();
@@ -262,6 +303,32 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
       expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
       const storePath = storePathIn(seededHome);
       const bytesBefore = readFileSync(storePath);
+
+      for (const entry of invalidClocks) {
+        const freshHome = newStateHome();
+        const freshWiki = ingestionWiki();
+        const freshOutcome = await pushWithRawClock(
+          freshHome,
+          pushArguments(freshWiki, chatBatch([chatItem("invalid-clock-item")])),
+          entry.clock,
+        );
+        assertClockRefusal(freshOutcome, entry.label, entry.expectedCause);
+        expect(existsSync(storePathIn(freshHome)), entry.label).toBe(false);
+
+        const seededOutcome = await pushWithRawClock(
+          seededHome,
+          pushArguments(wiki, chatBatch([chatItem("after-bad-clock")])),
+          entry.clock,
+        );
+        assertClockRefusal(
+          seededOutcome,
+          `${entry.label} (seeded)`,
+          entry.expectedCause,
+        );
+        expect(readFileSync(storePath), `${entry.label} (seeded)`).toEqual(
+          bytesBefore,
+        );
+      }
 
       const realProcessRefusal = runFixtureProcess(
         seededHome,
