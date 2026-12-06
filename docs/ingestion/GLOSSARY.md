@@ -301,7 +301,7 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
 | Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
-| Item subject |  | item fields `record` and `party`, kind `item-subject` |
+| Item subject | `src/ingestion/batch/item-subject/rules.ts` | item fields `record` and `party`, kinds `item-subject`, `no-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
 | Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
 | Push plan |  | route `ingestion-batch plan` |
@@ -315,6 +315,6 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
 | Read-through |  | `readThrough` |
-| Party key |  | `partyKey` on `./ingestion`, batch field `parties` |
-| People list | `people-list.json` | kind `people-list-record-missing` |
+| Party key | `src/ingestion/party-key/rules.ts` | `partyKey`, `parsePartyKey`, `partyKeyShape`, types `PartyKey`, `PartyKeyOptions`, `PartyKeyOutcome` on `./ingestion`, batch field `parties`, kinds `party-not-listed`, `duplicate-party` |
+| People list | `people-list.json`, `src/shared/item-store/people-list.ts` | `readPeopleList`, types `PeopleListRow`, `PeopleListOutcome`, `PeopleListFinding`, `PeopleListFindingKind`, kind `people-list-record-missing` |
 | Evidence basis |  | `evidenceBasis` |

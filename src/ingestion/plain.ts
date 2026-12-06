@@ -171,6 +171,22 @@ export function batchRefusedMessage(findings: readonly PushFinding[]): string {
   return `${prefix}${included.join("; ")}; and ${String(omitted)} more (use --json for all). ${repair}`;
 }
 
+function coveragePlainLines(
+  entries: unknown,
+  subjectField: "record" | "party",
+): readonly string[] {
+  if (!Array.isArray(entries)) return [];
+  const lines: string[] = [];
+  for (const entry of entries) {
+    const label = stringField(entry, subjectField);
+    if (label === null) continue;
+    const coveredTo = stringField(entry, "coveredTo") ?? "none";
+    const gaps = formatGaps(fieldOf(entry, "coverageGaps"));
+    lines.push(`  ${label}: covered to ${coveredTo} (${gaps})`);
+  }
+  return lines;
+}
+
 export function pushPlainLines(envelope: {
   readonly result: {
     readonly data: unknown;
@@ -185,15 +201,10 @@ export function pushPlainLines(envelope: {
     );
   const nowFiled = stringArray(fieldOf(envelope.result.data, "nowFiled"));
   if (nowFiled.length > 0) lines.push(`Now filed: ${nowFiled.join(", ")}.`);
-  const records = fieldOf(envelope.result.data, "records");
-  if (!Array.isArray(records)) return lines;
-  for (const entry of records) {
-    const record = stringField(entry, "record");
-    if (record === null) continue;
-    const coveredTo = stringField(entry, "coveredTo") ?? "none";
-    const gaps = formatGaps(fieldOf(entry, "coverageGaps"));
-    lines.push(`  ${record}: covered to ${coveredTo} (${gaps})`);
-  }
+  lines.push(
+    ...coveragePlainLines(fieldOf(envelope.result.data, "records"), "record"),
+    ...coveragePlainLines(fieldOf(envelope.result.data, "parties"), "party"),
+  );
   return lines;
 }
 

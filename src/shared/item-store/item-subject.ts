@@ -1,0 +1,119 @@
+import type { IngestedItemV1 } from "../../ingestion/batch/rules.ts";
+import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
+import type { PartyKey } from "../../ingestion/party-key/rules.ts";
+import type { PeopleListRow } from "./people-list.ts";
+
+export type ItemSubject =
+  | { readonly kind: "record"; readonly record: string }
+  | { readonly kind: "party"; readonly party: PartyKey };
+
+type ItemSubjectResolution =
+  | { readonly kind: "named"; readonly record: string }
+  | {
+      readonly kind: "linked";
+      readonly party: PartyKey;
+      readonly record: string;
+    }
+  | { readonly kind: "unlinked"; readonly party: PartyKey };
+
+type ResolvableItem = {
+  readonly subject: ItemSubject;
+  readonly occurredMilliseconds: number;
+};
+
+type ResolvedItemSubject<Item extends ResolvableItem> = {
+  readonly item: Item;
+  readonly resolution: ItemSubjectResolution;
+};
+
+export function itemSubjectOf(item: IngestedItemV1): ItemSubject | null {
+  if (item.record !== undefined && item.party === undefined) {
+    return { kind: "record", record: item.record };
+  }
+  if (item.record === undefined && item.party !== undefined) {
+    const party = parsePartyKey(item.party);
+    return party === null ? null : { kind: "party", party };
+  }
+  return null;
+}
+
+export function itemSubjectFromColumns(
+  record: string | null,
+  party: string | null,
+): ItemSubject | null {
+  if (record !== null && party === null) {
+    return { kind: "record", record };
+  }
+  if (record === null && party !== null) {
+    const parsedParty = parsePartyKey(party);
+    return parsedParty === null ? null : { kind: "party", party: parsedParty };
+  }
+  return null;
+}
+
+export function equalItemSubjects(
+  left: ItemSubject,
+  right: ItemSubject,
+): boolean {
+  if (left.kind !== right.kind) return false;
+  if (left.kind === "record" && right.kind === "record") {
+    return left.record === right.record;
+  }
+  if (left.kind === "party" && right.kind === "party") {
+    return left.party === right.party;
+  }
+  return false;
+}
+
+function rowCoversEventTime(
+  row: PeopleListRow,
+  occurredMilliseconds: number,
+): boolean {
+  if (
+    row.fromMilliseconds !== null &&
+    occurredMilliseconds < row.fromMilliseconds
+  ) {
+    return false;
+  }
+  if (
+    row.throughMilliseconds !== null &&
+    occurredMilliseconds >= row.throughMilliseconds
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function resolveItemSubjects<Item extends ResolvableItem>(
+  items: readonly Item[],
+  rows: readonly PeopleListRow[],
+): readonly ResolvedItemSubject<Item>[] {
+  return items.map((item) => {
+    switch (item.subject.kind) {
+      case "record":
+        return {
+          item,
+          resolution: { kind: "named", record: item.subject.record },
+        };
+      case "party": {
+        const party = item.subject.party;
+        const matched = rows.find(
+          (row) =>
+            row.party === party &&
+            rowCoversEventTime(row, item.occurredMilliseconds),
+        );
+        return {
+          item,
+          resolution:
+            matched === undefined
+              ? { kind: "unlinked", party }
+              : { kind: "linked", party, record: matched.record },
+        };
+      }
+      default: {
+        const unhandled: never = item.subject;
+        return unhandled;
+      }
+    }
+  });
+}

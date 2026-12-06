@@ -38,7 +38,8 @@ function utcInstant(instant: string): string {
 function canonicalItemFields(item: IngestedItemV1): Record<string, unknown> {
   return {
     kind: item.kind,
-    record: item.record,
+    ...(item.record === undefined ? {} : { record: item.record }),
+    ...(item.party === undefined ? {} : { party: item.party }),
     locator: item.locator,
     occurred: utcInstant(item.occurred),
     ...(item.channel === undefined ? {} : { channel: item.channel }),
@@ -59,6 +60,10 @@ export function itemFingerprint(item: IngestedItemV1): string {
 }
 
 export function batchFingerprint(batch: BatchV1): string {
+  const parties =
+    batch.parties === undefined || batch.parties.length === 0
+      ? undefined
+      : batch.parties.toSorted(textOrder);
   const unfiled =
     batch.unfiled === undefined || batch.unfiled.length === 0
       ? undefined
@@ -73,6 +78,7 @@ export function batchFingerprint(batch: BatchV1): string {
       through: utcInstant(batch.window.through),
     },
     records: batch.records.toSorted(textOrder),
+    ...(parties === undefined ? {} : { parties }),
     ...(unfiled === undefined ? {} : { unfiled }),
     items: batch.items
       .toSorted((left, right) => textOrder(left.id, right.id))

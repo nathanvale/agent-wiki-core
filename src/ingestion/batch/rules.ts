@@ -6,13 +6,39 @@ import {
   ingestionStringShapes,
 } from "../rules.ts";
 import type { IngestionDeclarations } from "../rules.ts";
+import type { PartyKey } from "../party-key/rules.ts";
+import {
+  batchFindingEntryFrom,
+  fieldsOf,
+  findingOf,
+  listOf,
+  orderFindingPaths,
+  parserOnlyKind,
+  selectBatchFindings,
+} from "./findings/rules.ts";
+import type {
+  BatchFinding,
+  BatchFindingEntry,
+  BatchFindingKind,
+  Path,
+} from "./findings/rules.ts";
+export type { BatchFinding } from "./findings/rules.ts";
+import {
+  batchHasNoSubject,
+  itemSubjectFindings,
+  itemSubjectParserOnlyRules,
+  noSubjectFindings,
+  partyKeySetOf,
+  partyListFindings,
+  recordIdSetOf,
+} from "./item-subject/rules.ts";
 import {
   unfiledParserOnlyRules,
   unfiledRecordFindings,
   unfiledRecordShape,
 } from "./unfiled/rules.ts";
 
-export const batchContract = { version: 1, addition: 1 } as const;
+export const batchContract = { version: 1, addition: 2 } as const;
 
 type BatchContract = typeof batchContract;
 
@@ -24,6 +50,7 @@ function shaped(pattern: string) {
 
 const nameSchema = shaped(ingestionStringShapes.name);
 const recordIdSchema = shaped(ingestionStringShapes.recordId);
+const partyKeySchema = shaped(ingestionStringShapes.partyKey);
 const itemIdSchema = shaped(ingestionStringShapes.itemId);
 const familySchema = shaped(ingestionStringShapes.family);
 const locatorSchema = shaped(ingestionStringShapes.locator);
@@ -41,7 +68,8 @@ const refersToSchema = z.strictObject({
 const ingestedItemV1Schema = z.strictObject({
   id: itemIdSchema,
   kind: nameSchema,
-  record: recordIdSchema,
+  record: recordIdSchema.optional(),
+  party: partyKeySchema.optional(),
   locator: locatorSchema,
   occurred: instantSchema,
   channel: nameSchema.optional(),
@@ -62,6 +90,7 @@ const parserOnlyRules = [
   "each item's text fits its kind's rule",
   "a refersTo span's from is not after its through",
   ...unfiledParserOnlyRules,
+  ...itemSubjectParserOnlyRules,
 ];
 
 export const batchV1Schema = z
@@ -69,7 +98,8 @@ export const batchV1Schema = z
     version: z.literal(batchContract.version),
     source: nameSchema,
     window: z.strictObject({ from: instantSchema, through: instantSchema }),
-    records: z.array(recordIdSchema).min(1),
+    records: z.array(recordIdSchema),
+    parties: z.array(partyKeySchema).optional(),
     unfiled: z
       .array(unfiledRecordShape(recordIdSchema, familySchema))
       .optional(),
@@ -84,38 +114,6 @@ export const batchV1Schema = z
 export type BatchV1 = z.infer<typeof batchV1Schema>;
 export type IngestedItemV1 = z.infer<typeof ingestedItemV1Schema>;
 
-const knownBatchFindingKinds = [
-  "version",
-  "shape",
-  "unknown-key",
-  "undeclared-source",
-  "undeclared-kind",
-  "undeclared-channel",
-  "undeclared-family",
-  "text-not-allowed",
-  "text-too-long",
-  "too-many-items",
-  "window-order",
-  "record-not-listed",
-  "locator-prefix",
-  "outside-window",
-  "duplicate-id",
-  "duplicate-record",
-  "contact-value",
-  "instant",
-  "refers-to-order",
-] as const;
-
-type KnownBatchFindingKind = (typeof knownBatchFindingKinds)[number];
-
-type LaterBatchFindingKind = string & Record<never, never>;
-
-export type BatchFinding = {
-  readonly position: string;
-  readonly kind: KnownBatchFindingKind | LaterBatchFindingKind;
-  readonly id?: string;
-};
-
 type CheckedBatch =
   | { readonly ok: true; readonly value: BatchV1 }
   | {
@@ -124,21 +122,7 @@ type CheckedBatch =
       readonly accepts: BatchContract;
     };
 
-type Path = readonly (string | number)[];
-
-type Found = { readonly path: Path; readonly kind: KnownBatchFindingKind };
-
 type Fields = ReadonlyMap<string, unknown>;
-
-function fieldsOf(value: unknown): Fields {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? new Map(Object.entries(value))
-    : new Map();
-}
-
-function listOf(value: unknown): readonly unknown[] | null {
-  return Array.isArray(value) ? value : null;
-}
 
 function valid(value: unknown, schema: z.ZodType<string>): string | null {
   const parsed = schema.safeParse(value);
@@ -152,7 +136,7 @@ function holdsContactValue(value: unknown): boolean {
   );
 }
 
-function contactFinding(raw: unknown, path: Path): Found[] {
+function contactFinding(raw: unknown, path: Path): BatchFindingEntry[] {
   return holdsContactValue(raw) ? [{ path, kind: "contact-value" }] : [];
 }
 
@@ -168,6 +152,7 @@ type BatchFacts = {
   readonly source: string | null;
   readonly window: Window | null;
   readonly listedRecords: ReadonlySet<string> | null;
+  readonly listedParties: ReadonlySet<PartyKey> | null;
   readonly seenIds: Set<string>;
 };
 
@@ -182,16 +167,11 @@ function orderedWindow(window: Window | null): Window | null {
   return window !== null && window.from < window.through ? window : null;
 }
 
-function listedRecordsOf(records: readonly unknown[] | null) {
-  if (records === null || records.length === 0) return null;
-  return new Set(
-    records.flatMap((record) => valid(record, recordIdSchema) ?? []),
-  );
-}
-
-function recordFindings(records: readonly unknown[] | null): Found[] {
+function recordFindings(
+  records: readonly unknown[] | null,
+): BatchFindingEntry[] {
   const seen = new Set<string>();
-  return (records ?? []).flatMap((raw, index): Found[] => {
+  return (records ?? []).flatMap((raw, index): BatchFindingEntry[] => {
     const path = ["records", index];
     const contact = contactFinding(raw, path);
     const record = valid(raw, recordIdSchema);
@@ -204,10 +184,7 @@ function recordFindings(records: readonly unknown[] | null): Found[] {
   });
 }
 
-function idFinding(
-  item: Fields,
-  facts: BatchFacts,
-): KnownBatchFindingKind | null {
+function idFinding(item: Fields, facts: BatchFacts): BatchFindingKind | null {
   const id = valid(item.get("id"), itemIdSchema);
   if (id === null) return null;
   const repeated = facts.seenIds.has(id);
@@ -218,7 +195,7 @@ function idFinding(
 function recordFinding(
   item: Fields,
   facts: BatchFacts,
-): KnownBatchFindingKind | null {
+): BatchFindingKind | null {
   const record = valid(item.get("record"), recordIdSchema);
   if (record === null || facts.listedRecords === null) return null;
   return facts.listedRecords.has(record) ? null : "record-not-listed";
@@ -227,7 +204,7 @@ function recordFinding(
 function locatorFinding(
   item: Fields,
   facts: BatchFacts,
-): KnownBatchFindingKind | null {
+): BatchFindingKind | null {
   const locator = valid(item.get("locator"), locatorSchema);
   if (locator === null || facts.source === null) return null;
   return locator.startsWith(`${facts.source}:`) ? null : "locator-prefix";
@@ -236,7 +213,7 @@ function locatorFinding(
 function occurredFinding(
   item: Fields,
   facts: BatchFacts,
-): KnownBatchFindingKind | null {
+): BatchFindingKind | null {
   const occurred = instantMilliseconds(item.get("occurred"));
   const window = orderedWindow(facts.window);
   if (occurred === null || window === null) return null;
@@ -253,10 +230,7 @@ function declared<Value>(
   return new Map(Object.entries(declarations)).get(name) ?? null;
 }
 
-function kindFinding(
-  item: Fields,
-  facts: BatchFacts,
-): KnownBatchFindingKind | null {
+function kindFinding(item: Fields, facts: BatchFacts): BatchFindingKind | null {
   const kind = valid(item.get("kind"), nameSchema);
   if (kind === null) return null;
   return declared(facts.declarations.kinds, kind) === null
@@ -267,17 +241,14 @@ function kindFinding(
 function channelFinding(
   item: Fields,
   facts: BatchFacts,
-): KnownBatchFindingKind | null {
+): BatchFindingKind | null {
   const channel = valid(item.get("channel"), nameSchema);
   const source = declared(facts.declarations.sources, facts.source);
   if (channel === null || source === null) return null;
   return source.channels.includes(channel) ? null : "undeclared-channel";
 }
 
-function textFinding(
-  item: Fields,
-  facts: BatchFacts,
-): KnownBatchFindingKind | null {
+function textFinding(item: Fields, facts: BatchFacts): BatchFindingKind | null {
   const raw = item.get("text");
   const rule = declared(
     facts.declarations.kinds,
@@ -290,7 +261,7 @@ function textFinding(
   return [...text].length > rule.text.maxCharacters ? "text-too-long" : null;
 }
 
-function refersToFinding(item: Fields): KnownBatchFindingKind | null {
+function refersToFinding(item: Fields): BatchFindingKind | null {
   const span = fieldsOf(item.get("refersTo"));
   const from = valid(span.get("from"), localDateSchema);
   const through = valid(span.get("through"), localDateSchema);
@@ -300,7 +271,7 @@ function refersToFinding(item: Fields): KnownBatchFindingKind | null {
 
 const itemRules: readonly (readonly [
   string,
-  (item: Fields, facts: BatchFacts) => KnownBatchFindingKind | null,
+  (item: Fields, facts: BatchFacts) => BatchFindingKind | null,
 ])[] = [
   ["id", idFinding],
   ["kind", kindFinding],
@@ -314,21 +285,29 @@ const itemRules: readonly (readonly [
 
 const contactCheckedItemFields = ["id", "record", "locator"] as const;
 
-function itemFindings(raw: unknown, index: number, facts: BatchFacts): Found[] {
+function itemFindings(
+  raw: unknown,
+  index: number,
+  facts: BatchFacts,
+): BatchFindingEntry[] {
   const item = fieldsOf(raw);
   const contacts = contactCheckedItemFields.flatMap((field) =>
     contactFinding(item.get(field), ["items", index, field]),
   );
   return [
     ...contacts,
-    ...itemRules.flatMap(([field, rule]): Found[] => {
+    ...itemSubjectFindings(item, index, facts.listedParties),
+    ...itemRules.flatMap(([field, rule]): BatchFindingEntry[] => {
       const kind = rule(item, facts);
       return kind === null ? [] : [{ path: ["items", index, field], kind }];
     }),
   ];
 }
 
-function sourceFindings(source: string | null, facts: BatchFacts): Found[] {
+function sourceFindings(
+  source: string | null,
+  facts: BatchFacts,
+): BatchFindingEntry[] {
   return source !== null &&
     declared(facts.declarations.sources, source) === null
     ? [{ path: ["source"], kind: "undeclared-source" }]
@@ -338,19 +317,23 @@ function sourceFindings(source: string | null, facts: BatchFacts): Found[] {
 function parserOnlyFindings(
   raw: unknown,
   declarations: IngestionDeclarations,
-): Found[] {
+): BatchFindingEntry[] {
   const batch = fieldsOf(raw);
   const records = listOf(batch.get("records"));
+  const rawParties = batch.get("parties");
+  const parties = listOf(rawParties);
+  const noSubject = batchHasNoSubject(records, rawParties, parties);
   const unfiled = listOf(batch.get("unfiled"));
   const items = listOf(batch.get("items")) ?? [];
   const facts: BatchFacts = {
     declarations,
     source: valid(batch.get("source"), nameSchema),
     window: windowOf(batch),
-    listedRecords: listedRecordsOf(records),
+    listedRecords: recordIdSetOf(records, noSubject, recordIdSchema),
+    listedParties: partyKeySetOf(rawParties, parties, noSubject),
     seenIds: new Set(),
   };
-  const windowOrder: Found[] =
+  const windowOrder: BatchFindingEntry[] =
     facts.window !== null && orderedWindow(facts.window) === null
       ? [{ path: ["window"], kind: "window-order" }]
       : [];
@@ -358,7 +341,9 @@ function parserOnlyFindings(
   return [
     ...windowOrder,
     ...sourceFindings(facts.source, facts),
+    ...noSubjectFindings(noSubject),
     ...recordFindings(records),
+    ...partyListFindings(parties),
     ...unfiledRecordFindings({
       unfiled,
       listedRecords: facts.listedRecords,
@@ -370,8 +355,6 @@ function parserOnlyFindings(
     ...examined.flatMap((item, index) => itemFindings(item, index, facts)),
   ];
 }
-
-const parserOnlyKind = "parserOnlyKind";
 
 function narrowedSchema(declarations: IngestionDeclarations, raw: unknown) {
   return batchV1Schema.superRefine(
@@ -388,92 +371,11 @@ function narrowedSchema(declarations: IngestionDeclarations, raw: unknown) {
   );
 }
 
-type Issue = z.core.$ZodIssue;
-
-function isInstantPath(path: Path): boolean {
-  const [first, second, third] = path;
-  if (path.length === 2 && first === "window")
-    return second === "from" || second === "through";
-  return path.length === 3 && first === "items" && third === "occurred";
-}
-
-function structuralKind(issue: Issue, path: Path): KnownBatchFindingKind {
-  const [first] = path;
-  const last = path.at(-1);
-  if (issue.code === "unrecognized_keys") return "unknown-key";
-  if (first === "version") return "version";
-  if (isInstantPath(path)) return "instant";
-  if (issue.code === "too_big" && path.length === 1 && last === "items")
-    return "too-many-items";
-  if (issue.code === "too_big" && last === "text") return "text-too-long";
-  return "shape";
-}
-
-const knownKindSchema = z.enum(knownBatchFindingKinds);
-
-function pathOf(issue: Issue): Path {
-  return issue.path.map((step) =>
-    typeof step === "number" ? step : String(step),
-  );
-}
-
-function foundFrom(issue: Issue): Found {
-  const path = pathOf(issue);
-  if (issue.code !== "custom")
-    return { path, kind: structuralKind(issue, path) };
-  const kind = knownKindSchema.safeParse(issue.params?.[parserOnlyKind]);
-  return { path, kind: kind.success ? kind.data : "shape" };
-}
-
-function itemIndexOf(path: Path): number | null {
-  const [first, second] = path;
-  return first === "items" && typeof second === "number" ? second : null;
-}
-
-function samePlace(left: Found, right: Found): boolean {
-  return left.path.join(".") === right.path.join(".");
-}
-
-function oneFindingPerFault(found: readonly Found[], raw: unknown): Found[] {
-  const items = listOf(fieldsOf(raw).get("items")) ?? [];
-  const examineItems = items.length <= ingestionLimits.items;
-  const refusedText = found.filter((each) => each.kind === "text-not-allowed");
-  return found.filter((each) => {
-    if (!examineItems && itemIndexOf(each.path) !== null) return false;
-    return !(
-      each.kind === "text-too-long" &&
-      refusedText.some((refused) => samePlace(refused, each))
-    );
-  });
-}
-
-function comparePaths(left: Path, right: Path): number {
-  for (let step = 0; step < Math.min(left.length, right.length); step += 1) {
-    const a = left[step] ?? "";
-    const b = right[step] ?? "";
-    if (a === b) continue;
-    if (typeof a === "number" && typeof b === "number") return a - b;
-    return String(a) < String(b) ? -1 : 1;
-  }
-  return left.length - right.length;
-}
-
-function cleanItemId(raw: unknown, path: Path): string | null {
-  const index = itemIndexOf(path);
-  if (index === null) return null;
+function cleanItemId(raw: unknown, index: number): string | null {
   const item = fieldsOf(listOf(fieldsOf(raw).get("items"))?.[index]);
   const id = item.get("id");
   if (holdsContactValue(id)) return null;
   return valid(id, itemIdSchema);
-}
-
-function findingOf(found: Found, raw: unknown): BatchFinding {
-  const id = cleanItemId(raw, found.path);
-  return {
-    position: found.path.length === 0 ? "$" : found.path.join("."),
-    kind: found.kind,
-    ...(id === null ? {} : { id }),
-  };
 }
 
 export function checkBatch(
@@ -483,16 +385,17 @@ export function checkBatch(
   assertIngestionDeclarations(declarations);
   const parsed = narrowedSchema(declarations, raw).safeParse(raw);
   if (parsed.success) return { ok: true, value: parsed.data };
-  const found = oneFindingPerFault(
-    parsed.error.issues.map(foundFrom),
+  const found = selectBatchFindings(
+    parsed.error.issues.map(batchFindingEntryFrom),
     raw,
   ).toSorted(
     (left, right) =>
-      comparePaths(left.path, right.path) || (left.kind < right.kind ? -1 : 1),
+      orderFindingPaths(left.path, right.path) ||
+      (left.kind < right.kind ? -1 : 1),
   );
   return {
     ok: false,
-    findings: found.map((each) => findingOf(each, raw)),
+    findings: found.map((each) => findingOf(each, raw, cleanItemId)),
     accepts: batchContract,
   };
 }

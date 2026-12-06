@@ -4149,8 +4149,12 @@
       "BatchV1": "type",
       "IngestedItemV1": "type",
       "IngestionDeclarations": "type",
+      "PartyKey": "type",
+      "PartyKeyOptions": "type",
+      "PartyKeyOutcome": "type",
       "batchContract": "value",
-      "checkBatch": "value"
+      "checkBatch": "value",
+      "partyKey": "value"
     },
     "./note-name": {
       "RecordIdCheckOutcome": "type",

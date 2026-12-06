@@ -1,0 +1,212 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "spec-h-1-party-key-reaches-chapter-plan",
+  "steps": [
+    {
+      "name": "init-wiki-and-batch",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "init-one",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "push-party-key-batch",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 2,
+          "data.revised": 0,
+          "data.unchanged": 0,
+          "data.records.length": 0,
+          "data.parties.length": 1,
+          "data.parties.0.party": "pk1_a873f72d1f1a3d55acf3e43245f212956e431f95e01bc9a48598af6472ed68f2",
+          "data.parties.0.coveredTo": "2025-12-08T00:00:00Z",
+          "data.parties.0.coverageGaps.length": 0
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-with-row",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.items.length": 2,
+          "data.items.0.locator": "chat:verify-h1-msg-1",
+          "data.items.1.locator": "chat:verify-h1-msg-2",
+          "data.contactEpisodes.written": 2,
+          "data.contactEpisodes.other": 0
+        }
+      }
+    },
+    {
+      "name": "remove-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "remove-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "chapter-plan-without-row",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.chapterKey": "2025-10",
+          "data.items.length": 0,
+          "data.contactEpisodes.written": 0,
+          "data.contactEpisodes.other": 0
+        }
+      }
+    },
+    {
+      "name": "restore-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "restore-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "chapter-plan-draft-with-row",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--draft",
+        "{scratch}/draft.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.draft.status": "awaiting-approval",
+          "data.draft.findings.length": 0
+        }
+      }
+    },
+    {
+      "name": "chapter-apply-with-row",
+      "argv": [
+        "chapter",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--draft",
+        "{scratch}/draft.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.apply",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.status": "written",
+          "data.record": "person_ada_example",
+          "data.chapterKey": "2025-10",
+          "data.location": "wiki/people/ada-example.md"
+        }
+      }
+    },
+    {
+      "name": "write-invalid-people-list",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "write-invalid-people-list",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "push-again-with-invalid-people-list",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 0,
+          "data.revised": 0,
+          "data.unchanged": 2
+        }
+      }
+    }
+  ]
+}

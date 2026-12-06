@@ -18,7 +18,7 @@ function randomUuid(state: { value: number }): string {
   return `${part(8)}-${part(4)}-4${part(3)}-a${part(3)}-${part(12)}`;
 }
 
-export const expectedStoreFormatVersion = 4;
+export const expectedStoreFormatVersion = 5;
 
 export function writeEmptyItemStore(
   storePath: string,

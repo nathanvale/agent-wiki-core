@@ -13,10 +13,8 @@ import {
   readArchetypeExtras,
   readFamilyTable,
 } from "../src/shared/family-table.ts";
-import { readItemStoreId } from "../src/shared/item-store/identity.ts";
 import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
 import { readPendingTargets } from "../src/shared/section-settle.ts";
-import { firstStoreId } from "./support/ingestion-wiki.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
@@ -40,6 +38,8 @@ import {
   hostileFamilyFieldName,
   hostileFamilyTable,
   prepareHostilePush,
+  runItemStoreIdHostileCheck,
+  runPeopleListHostileCheck,
 } from "./support/text-reader-runs.ts";
 
 type ReaderCheck = {
@@ -346,24 +346,12 @@ const textReaderChecks: readonly ReaderCheck[] = [
   {
     id: "readItemStoreId",
     sourceFile: "src/shared/item-store/identity.ts",
-    run: (row, workspace) => {
-      writeFileSync(
-        join(workspace, "item-store-id.json"),
-        row.itemStoreIdText,
-        "utf8",
-      );
-      const result = readItemStoreId(workspace);
-      if (row.id === "crlf-line-ends") {
-        expect(result).toEqual({ ok: true, storeId: firstStoreId });
-      } else {
-        expect(result.ok).toBe(false);
-        if (!result.ok) {
-          expect(result.reason).toBe("invalid");
-          expect(result.message).toContain("Repair:");
-        }
-      }
-      return Promise.resolve();
-    },
+    run: runItemStoreIdHostileCheck,
+  },
+  {
+    id: "readPeopleList",
+    sourceFile: "src/shared/item-store/people-list.ts",
+    run: runPeopleListHostileCheck,
   },
   {
     id: "parseHeaderOutcome",

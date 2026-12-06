@@ -178,7 +178,11 @@ describe("spec F check 5: three-month bulk push, deletion and refiling proof", (
 
       const storeContents = storedIn(stateHome, firstStoreId);
       const refiledStoredIds = storeContents.items
-        .filter((item) => item.record === refiledRecord.recordId)
+        .filter(
+          (item) =>
+            item.subject.kind === "record" &&
+            item.subject.record === refiledRecord.recordId,
+        )
         .map((item) => item.id)
         .sort(compareCodeUnits);
       const expectedRefiledIds = [

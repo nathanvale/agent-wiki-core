@@ -26,11 +26,17 @@
       "additionalProperties": false
     },
     "records": {
-      "minItems": 1,
       "type": "array",
       "items": {
         "type": "string",
         "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
+      }
+    },
+    "parties": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^pk1_[0-9a-f]{64}$"
       }
     },
     "unfiled": {
@@ -69,6 +75,10 @@
             "type": "string",
             "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
           },
+          "party": {
+            "type": "string",
+            "pattern": "^pk1_[0-9a-f]{64}$"
+          },
           "locator": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]*:(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])+$"
@@ -102,14 +112,14 @@
             "additionalProperties": false
           }
         },
-        "required": ["id", "kind", "record", "locator", "occurred"],
+        "required": ["id", "kind", "locator", "occurred"],
         "additionalProperties": false
       }
     }
   },
   "required": ["version", "source", "window", "records", "items"],
   "additionalProperties": false,
-  "$id": "urn:agent-wiki-core:ingestion-batch:version-1:addition-1",
-  "title": "Ingestion batch, contract version 1, addition 1",
-  "description": "The structure of an ingestion batch. It checks names by shape and text by the 2000-character ceiling, and holds no wiki's declared names. checkBatch alone checks these 15 rules: from is strictly before through; each item's record is listed in records; each locator starts with the batch's source name and a colon; each item's occurred lies in the window, equal to from inside and equal to through outside; item IDs and record IDs are unique; no phone number or email address in an item ID, a locator or a record ID; the batch's source is declared; each item's kind is declared; each item's channel is declared for the batch's source; each item's text fits its kind's rule; a refersTo span's from is not after its through; no phone number or email address in an unfiled entry's record ID; each record ID in unfiled is unique; each unfiled entry's record is listed in records; each unfiled entry's family is declared."
+  "$id": "urn:agent-wiki-core:ingestion-batch:version-1:addition-2",
+  "title": "Ingestion batch, contract version 1, addition 2",
+  "description": "The structure of an ingestion batch. It checks names by shape and text by the 2000-character ceiling, and holds no wiki's declared names. checkBatch alone checks these 19 rules: from is strictly before through; each item's record is listed in records; each locator starts with the batch's source name and a colon; each item's occurred lies in the window, equal to from inside and equal to through outside; item IDs and record IDs are unique; no phone number or email address in an item ID, a locator or a record ID; the batch's source is declared; each item's kind is declared; each item's channel is declared for the batch's source; each item's text fits its kind's rule; a refersTo span's from is not after its through; no phone number or email address in an unfiled entry's record ID; each record ID in unfiled is unique; each unfiled entry's record is listed in records; each unfiled entry's family is declared; a batch lists at least one record ID or party key; each item names either record or party, never both or neither; each item's party is listed in parties; party keys are unique."
 }

@@ -19,6 +19,7 @@ export const ingestionStringShapes = {
   reference: `^${referenceShape}$`,
   locator: `^${nameShape}:${referenceShape}$`,
   recordId: idShape,
+  partyKey: "^pk1_[0-9a-f]{64}$",
   itemId: idShape,
   family: idShape,
   text: `^${scalarCharacter}*$`,

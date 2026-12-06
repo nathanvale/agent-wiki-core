@@ -335,6 +335,7 @@ export const coveredTextReaderFiles: readonly string[] = [
   "src/note/rules.ts",
   "src/shared/family-table.ts",
   "src/shared/item-store/identity.ts",
+  "src/shared/item-store/people-list.ts",
   "src/shared/markdown-sections.ts",
   "src/shared/section-settle.ts",
 ];

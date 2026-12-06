@@ -21,6 +21,7 @@ import {
   readFamilyTable,
 } from "../../src/shared/family-table.ts";
 import { readItemStoreId } from "../../src/shared/item-store/identity.ts";
+import { readPeopleList } from "../../src/shared/item-store/people-list.ts";
 import { parseHeaderOutcome } from "../../src/shared/markdown-sections.ts";
 import { readPendingTargets } from "../../src/shared/section-settle.ts";
 import { stateReportIdentity } from "../../src/shared/state-folders.ts";
@@ -282,6 +283,49 @@ export async function assertMemoryPublishResume(
       }),
     );
   }
+}
+
+export function runPeopleListHostileCheck(
+  row: { readonly id: string; readonly jsonText: string },
+  workspace: string,
+): Promise<void> {
+  const content =
+    row.id === "crlf-line-ends"
+      ? '{"version":1,\r\n"rows":[]}\r\n'
+      : row.jsonText;
+  writeFileSync(join(workspace, "people-list.json"), content, "utf8");
+  const result = readPeopleList(workspace);
+  if (row.id === "crlf-line-ends") {
+    expect(result).toEqual({ ok: true, rows: [] });
+  } else {
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.message).toContain("Repair:");
+    }
+  }
+  return Promise.resolve();
+}
+
+export function runItemStoreIdHostileCheck(
+  row: { readonly id: string; readonly itemStoreIdText: string },
+  workspace: string,
+): Promise<void> {
+  writeFileSync(
+    join(workspace, "item-store-id.json"),
+    row.itemStoreIdText,
+    "utf8",
+  );
+  const result = readItemStoreId(workspace);
+  if (row.id === "crlf-line-ends") {
+    expect(result.ok).toBe(true);
+  } else {
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe("invalid");
+      expect(result.message).toContain("Repair:");
+    }
+  }
+  return Promise.resolve();
 }
 
 export async function assertGeneratedHostileSample(

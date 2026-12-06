@@ -21,26 +21,18 @@ import {
   parseProcessEnvelope,
   personNote,
   pushArguments,
+  recordOfSubject,
   runFixtureInProcess,
   runFixtureProcess,
   storeExists,
   storedIn,
   storePathIn,
   storeSelectionIn,
+  unfinishedCountIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { expectPlainCovers } from "./support/output-checks.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
-
-async function unfinishedCountIn(stateHome: string): Promise<number> {
-  const report = await runFixtureInProcess(stateHome, ["state", "report"]);
-  expect(report.kind).toBe("envelope");
-  if (report.kind !== "envelope") return -1;
-  const data = report.envelope.result.data;
-  if (typeof data !== "object" || data === null) return -1;
-  const unfinished: unknown = Reflect.get(data, "unfinished");
-  return Array.isArray(unfinished) ? unfinished.length : -1;
-}
 
 describe("spec F check 1: push evidence for unfiled records and empty items", () => {
   test(
@@ -76,19 +68,20 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
           added: 2,
           revised: 0,
           unchanged: 0,
-          accepts: { version: 1, addition: 1 },
+          accepts: { version: 1, addition: 2 },
         },
       });
 
       const stored = storedIn(stateHome);
-      expect(stored.items.map((item) => [item.id, item.record])).toEqual([
+      expect(
+        stored.items.map((item) => [item.id, recordOfSubject(item.subject)]),
+      ).toEqual([
         ["m-unfiled-1", "person_waiting_ada"],
         ["m-unfiled-2", "research_waiting_topic"],
       ]);
-      expect(stored.coverage.map((claim) => claim.record)).toEqual([
-        "person_waiting_ada",
-        "research_waiting_topic",
-      ]);
+      expect(
+        stored.coverage.map((claim) => recordOfSubject(claim.subject)),
+      ).toEqual(["person_waiting_ada", "research_waiting_topic"]);
       expect(stored.recordMarks).toEqual({
         person_waiting_ada: "unfiled",
         research_waiting_topic: "unfiled",
@@ -133,7 +126,9 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
     const stored = storedIn(stateHome);
     expect(stored.items).toEqual([]);
     expect(stored.coverage).toHaveLength(1);
-    expect(stored.coverage[0]?.record).toBe("research_waiting_empty");
+    expect(
+      recordOfSubject(stored.coverage[0]?.subject ?? { kind: "party" }),
+    ).toBe("research_waiting_empty");
     expect(stored.recordMarks).toEqual({
       research_waiting_empty: "unfiled",
     });
@@ -203,7 +198,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       );
       expect(ran.envelope.result.data).toEqual({
         findings: [...expectedFindings],
-        accepts: { version: 1, addition: 1 },
+        accepts: { version: 1, addition: 2 },
       });
       expect(storeExists(stateHome)).toBe(false);
       expect(await unfinishedCountIn(stateHome)).toBe(0);
@@ -337,7 +332,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       );
       expect(sharedRes.envelope.result.data).toEqual({
         findings: [{ position: "records.0", kind: "record-shared" }],
-        accepts: { version: 1, addition: 1 },
+        accepts: { version: 1, addition: 2 },
       });
     }
     expect(storeExists(stateHome)).toBe(false);
@@ -356,7 +351,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       expect(unknownRes.exitCode).toBe(3);
       expect(unknownRes.envelope.result.data).toEqual({
         findings: [{ position: "records.0", kind: "record-not-filed" }],
-        accepts: { version: 1, addition: 1 },
+        accepts: { version: 1, addition: 2 },
       });
     }
     expect(storeExists(stateHome)).toBe(false);
@@ -455,11 +450,13 @@ describe("spec F check 3: filing, deleting and refiling a note leaves store byte
     const storedAfterFile = storedIn(stateHome);
     expect(
       storedAfterFile.items
-        .filter((item) => item.record === recordId)
-        .map((item) => item.id),
+        .filter((i) => recordOfSubject(i.subject) === recordId)
+        .map((i) => i.id),
     ).toEqual(["m-coast-1", "m-coast-2"]);
     expect(
-      storedAfterFile.coverage.filter((claim) => claim.record === recordId),
+      storedAfterFile.coverage.filter(
+        (c) => recordOfSubject(c.subject) === recordId,
+      ),
     ).toHaveLength(1);
     expect(storedAfterFile.recordMarks[recordId]).toBe("unfiled");
     expect(readFileSync(storePath)).toEqual(bytesAfterPush);
@@ -488,8 +485,8 @@ describe("spec F check 3: filing, deleting and refiling a note leaves store byte
     const storedAfterRefile = storedIn(stateHome);
     expect(
       storedAfterRefile.items
-        .filter((item) => item.record === recordId)
-        .map((item) => item.id),
+        .filter((i) => recordOfSubject(i.subject) === recordId)
+        .map((i) => i.id),
     ).toEqual(["m-coast-1", "m-coast-2"]);
     expect(readFileSync(storePath)).toEqual(bytesAfterPush);
   });

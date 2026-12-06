@@ -1,0 +1,144 @@
+import { z } from "zod";
+import { ingestionLimits } from "../../rules.ts";
+
+const knownBatchFindingKinds = [
+  "version",
+  "shape",
+  "unknown-key",
+  "undeclared-source",
+  "undeclared-kind",
+  "undeclared-channel",
+  "undeclared-family",
+  "text-not-allowed",
+  "text-too-long",
+  "too-many-items",
+  "window-order",
+  "record-not-listed",
+  "locator-prefix",
+  "outside-window",
+  "duplicate-id",
+  "duplicate-record",
+  "duplicate-party",
+  "item-subject",
+  "no-subject",
+  "party-not-listed",
+  "contact-value",
+  "instant",
+  "refers-to-order",
+] as const;
+
+export type BatchFindingKind = (typeof knownBatchFindingKinds)[number];
+
+type LaterBatchFindingKind = string & Record<never, never>;
+
+export type BatchFinding = {
+  readonly position: string;
+  readonly kind: BatchFindingKind | LaterBatchFindingKind;
+  readonly id?: string;
+};
+
+export type Path = readonly (string | number)[];
+
+export type BatchFindingEntry = {
+  readonly path: Path;
+  readonly kind: BatchFindingKind;
+};
+
+export const parserOnlyKind = "parserOnlyKind";
+
+type Issue = z.core.$ZodIssue;
+
+const knownKindSchema = z.enum(knownBatchFindingKinds);
+
+function isInstantPath(path: Path): boolean {
+  const [first, second, third] = path;
+  if (path.length === 2 && first === "window")
+    return second === "from" || second === "through";
+  return path.length === 3 && first === "items" && third === "occurred";
+}
+
+function structuralKind(issue: Issue, path: Path): BatchFindingKind {
+  const [first] = path;
+  const last = path.at(-1);
+  if (issue.code === "unrecognized_keys") return "unknown-key";
+  if (first === "version") return "version";
+  if (isInstantPath(path)) return "instant";
+  if (issue.code === "too_big" && path.length === 1 && last === "items")
+    return "too-many-items";
+  if (issue.code === "too_big" && last === "text") return "text-too-long";
+  return "shape";
+}
+
+function pathOf(issue: Issue): Path {
+  return issue.path.map((step) =>
+    typeof step === "number" ? step : String(step),
+  );
+}
+
+export function batchFindingEntryFrom(zodFinding: Issue): BatchFindingEntry {
+  const path = pathOf(zodFinding);
+  if (zodFinding.code !== "custom")
+    return { path, kind: structuralKind(zodFinding, path) };
+  const kind = knownKindSchema.safeParse(zodFinding.params?.[parserOnlyKind]);
+  return { path, kind: kind.success ? kind.data : "shape" };
+}
+
+function itemIndexOf(path: Path): number | null {
+  const [first, second] = path;
+  return first === "items" && typeof second === "number" ? second : null;
+}
+
+function samePlace(left: BatchFindingEntry, right: BatchFindingEntry): boolean {
+  return left.path.join(".") === right.path.join(".");
+}
+
+export function fieldsOf(value: unknown): ReadonlyMap<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? new Map(Object.entries(value))
+    : new Map();
+}
+
+export function listOf(value: unknown): readonly unknown[] | null {
+  return Array.isArray(value) ? value : null;
+}
+
+export function selectBatchFindings(
+  found: readonly BatchFindingEntry[],
+  raw: unknown,
+): BatchFindingEntry[] {
+  const items = listOf(fieldsOf(raw).get("items")) ?? [];
+  const examineItems = items.length <= ingestionLimits.items;
+  const refusedText = found.filter((each) => each.kind === "text-not-allowed");
+  return found.filter((each) => {
+    if (!examineItems && itemIndexOf(each.path) !== null) return false;
+    return !(
+      each.kind === "text-too-long" &&
+      refusedText.some((refused) => samePlace(refused, each))
+    );
+  });
+}
+
+export function orderFindingPaths(left: Path, right: Path): number {
+  for (let step = 0; step < Math.min(left.length, right.length); step += 1) {
+    const a = left[step] ?? "";
+    const b = right[step] ?? "";
+    if (a === b) continue;
+    if (typeof a === "number" && typeof b === "number") return a - b;
+    return String(a) < String(b) ? -1 : 1;
+  }
+  return left.length - right.length;
+}
+
+export function findingOf(
+  found: BatchFindingEntry,
+  raw: unknown,
+  cleanItemId: (raw: unknown, index: number) => string | null,
+): BatchFinding {
+  const index = itemIndexOf(found.path);
+  const id = index === null ? null : cleanItemId(raw, index);
+  return {
+    position: found.path.length === 0 ? "$" : found.path.join("."),
+    kind: found.kind,
+    ...(id === null ? {} : { id }),
+  };
+}

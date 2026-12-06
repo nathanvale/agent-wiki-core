@@ -113,9 +113,10 @@ function readCoverageSummary(
     { readonly source: string; readonly record: string }
   >();
   for (const claim of claims) {
-    const key = `${claim.source}\0${claim.record}`;
+    if (claim.subject.kind !== "record") continue;
+    const key = `${claim.source}\0${claim.subject.record}`;
     if (!pairs.has(key)) {
-      pairs.set(key, { source: claim.source, record: claim.record });
+      pairs.set(key, { source: claim.source, record: claim.subject.record });
     }
   }
   const sortedPairs = [...pairs.values()].toSorted(
@@ -125,7 +126,10 @@ function readCoverageSummary(
   );
   const entries: StoredSummaryCoverage[] = [];
   for (const pair of sortedPairs) {
-    const spans = coveredSpans(claims, pair.source, pair.record);
+    const spans = coveredSpans(claims, pair.source, {
+      kind: "record",
+      record: pair.record,
+    });
     const latest = spans.at(-1);
     if (latest === undefined) continue;
     entries.push({
