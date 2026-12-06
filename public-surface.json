@@ -777,7 +777,7 @@
             "command": {
               "commandIdentity": "agent-wiki-core.family.render",
               "route": ["family", "render"],
-              "summary": "Render one family template per defined family from the wiki's family table.",
+              "summary": "Render one family template per defined family, or one filled template for a named family, from the wiki's family table.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",
@@ -798,9 +798,62 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--family",
+                  "aliases": [],
+                  "summary": "Render only this defined family's template.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--variant",
+                  "aliases": [],
+                  "summary": "Pick a variant for a family that declares variants (requires --family).",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--title",
+                  "aliases": [],
+                  "summary": "Fill {{title}} in the rendered template (requires --family).",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "choices": null,
+                    "pattern": null
+                  }
                 }
               ],
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "requires",
+                  "ifPresent": "--variant",
+                  "thenPresent": "--family"
+                },
+                {
+                  "kind": "requires",
+                  "ifPresent": "--title",
+                  "thenPresent": "--family"
+                }
+              ],
               "deadlineSupported": false,
               "additionalArguments": false,
               "additionalOptions": false
@@ -2454,7 +2507,7 @@
             "command": {
               "commandIdentity": "fixture-wiki.family.render",
               "route": ["family", "render"],
-              "summary": "Render one family template per defined family from the wiki's family table.",
+              "summary": "Render one family template per defined family, or one filled template for a named family, from the wiki's family table.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",
@@ -2475,9 +2528,62 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--family",
+                  "aliases": [],
+                  "summary": "Render only this defined family's template.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--variant",
+                  "aliases": [],
+                  "summary": "Pick a variant for a family that declares variants (requires --family).",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--title",
+                  "aliases": [],
+                  "summary": "Fill {{title}} in the rendered template (requires --family).",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "choices": null,
+                    "pattern": null
+                  }
                 }
               ],
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "requires",
+                  "ifPresent": "--variant",
+                  "thenPresent": "--family"
+                },
+                {
+                  "kind": "requires",
+                  "ifPresent": "--title",
+                  "thenPresent": "--family"
+                }
+              ],
               "deadlineSupported": false,
               "additionalArguments": false,
               "additionalOptions": false
@@ -3370,6 +3476,7 @@
     },
     "./commands": {
       "CrossRecordRules": "type",
+      "FamilyOptions": "type",
       "IngestionOption": "type",
       "NoteRules": "type",
       "RelationshipSettings": "type",
