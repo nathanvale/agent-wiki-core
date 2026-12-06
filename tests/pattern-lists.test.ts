@@ -13,11 +13,13 @@ import {
   parsePatternListsFile,
   patternListsFile,
   patternRuleProblems,
+  patternRuleSamples,
   readBasePatternLists,
   readScopeContents,
   trackedListNames,
 } from "./support/pattern-lists.ts";
 import type { PatternRule } from "./support/pattern-lists.ts";
+import { coveredTextReaderFiles } from "./support/text-reader-inputs.ts";
 import {
   root as repositoryRoot,
   testTimeoutForCommands,
@@ -36,6 +38,8 @@ const stationWordsOwnerEntries: readonly string[] = [
 ];
 
 const stationWordsPatternList: readonly string[] = [];
+
+const textParserPatternList: readonly string[] = [];
 
 const patternRules: readonly PatternRule[] = [
   {
@@ -85,6 +89,19 @@ const patternRules: readonly PatternRule[] = [
     repair:
       "use wikiStations or wikiReadCommand in src/shared/wiki-command.ts instead of repeating retryDelayPolicy.",
   },
+  {
+    id: "text-parsers",
+    listName: "textParserPatternList",
+    scope: "src",
+    pattern: /JSON\.parse\(|Bun\.YAML\.parse\(/,
+    permanentEntries: [],
+    coveredEntries: coveredTextReaderFiles,
+    coveredSource: "tests/support/text-reader-inputs.ts",
+    allowedEntries: textParserPatternList,
+    rule: "Every src/ file that parses text with JSON.parse or Bun.YAML.parse is proven against the hostile input table in tests/text-readers.test.ts.",
+    repair:
+      "add the reader through its public seam to tests/text-readers.test.ts and list its file in coveredTextReaderFiles in tests/support/text-reader-inputs.ts.",
+  },
 ];
 
 const listNames = trackedListNames(patternRules);
@@ -131,68 +148,9 @@ test(
   testTimeoutForCommands(4, gitTimeoutMilliseconds),
 );
 
-const patternCases: readonly {
-  readonly ruleId: string;
-  readonly mustMatch: readonly string[];
-  readonly mustAllow: readonly string[];
-}[] = [
-  {
-    ruleId: "clock",
-    mustMatch: [
-      "const now = new Date();",
-      "const stamp = Date.now();",
-      "writtenAt: new Date().toISOString(),",
-    ],
-    mustAllow: [
-      'const d = new Date("2026-12-06T00:00:00Z");',
-      "const ms = new Date(1_700_000_000_000);",
-      "const t = performance.now();",
-    ],
-  },
-  {
-    ruleId: "store-setup",
-    mustMatch: [
-      `db.run("${["PRAGMA", "user_version = 4"].join(" ")}");`,
-      `db.run("${["pragma", "user_version=1"].join(" ")}");`,
-      `db.run("${["CREATE", "TABLE", "meta (key TEXT)"].join(" ")}");`,
-      `db.run("${["create", "table", "if not exists meta (key text)"].join(" ")}");`,
-    ],
-    mustAllow: [
-      'db.query("PRAGMA user_version").get();',
-      'db.run("PRAGMA busy_timeout = 50");',
-      'db.run("CREATE TABLE receipts (id TEXT)");',
-      'db.run("CREATE TABLE metadata (key TEXT)");',
-    ],
-  },
-  {
-    ruleId: "processes",
-    mustMatch: [
-      `const child = ${["Bun", "spawn"].join(".")}(["git", "status"]);`,
-      `const run = ${["Bun", "spawnSync"].join(".")}(["git", "status"]);`,
-      `import { execSync } from "${["node", "child_process"].join(":")}";`,
-    ],
-    mustAllow: [
-      'runFixtureProcess(["status"]);',
-      'git(root, "status");',
-      "spawnWorker();",
-    ],
-  },
-  {
-    ruleId: "station-words",
-    mustMatch: [
-      'retryDelayPolicy: { kind: "none" },',
-      "const policy = { retryDelayPolicy: custom };",
-    ],
-    mustAllow: [
-      'stations: wikiStations("wiki.check"),',
-      "const words = stationWords;",
-    ],
-  },
-];
-
 describe("pattern list rules class checks", () => {
   test("each pattern matches every forbidden form and allows safe forms", () => {
-    for (const sample of patternCases) {
+    for (const sample of patternRuleSamples) {
       const rule = patternRules.find((item) => item.id === sample.ruleId);
       expect(rule).toBeDefined();
       if (rule === undefined) continue;
@@ -207,7 +165,7 @@ describe("pattern list rules class checks", () => {
 
   test("generated shrink-only evaluations catch unlisted breaks, stale entries, growth, duplicates and bad order", () => {
     for (const rule of patternRules) {
-      const sample = patternCases.find((item) => item.ruleId === rule.id);
+      const sample = patternRuleSamples.find((item) => item.ruleId === rule.id);
       if (sample === undefined) continue;
       const [forbiddenLine = "", safeLine = ""] = [
         sample.mustMatch[0],
@@ -220,6 +178,7 @@ describe("pattern list rules class checks", () => {
       const emptyRule: PatternRule = {
         ...rule,
         permanentEntries: [],
+        coveredEntries: [],
         allowedEntries: [],
       };
       const singleRule: PatternRule = {
@@ -364,6 +323,7 @@ describe("pattern list rules class checks", () => {
           "const processPatternList: readonly string[] = [];",
           `const stationWordsOwnerEntries: readonly string[] = [${stationOwners.map((entry) => `\n  "${entry}",`).join("")}\n];`,
           "const stationWordsPatternList: readonly string[] = [];",
+          "const textParserPatternList: readonly string[] = [];",
           "",
         ].join("\n");
       const fixture = gitFixture("pattern-lists-");
