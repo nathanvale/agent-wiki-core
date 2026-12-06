@@ -62,6 +62,25 @@ export function noteCreateArgs(
   ];
 }
 
+export function noteFileArgs(
+  wiki: string,
+  record: string,
+  family: string,
+  variant?: string,
+): readonly string[] {
+  return [
+    "note",
+    "file",
+    "--wiki",
+    wiki,
+    "--record",
+    record,
+    "--family",
+    family,
+    ...(variant === undefined ? [] : ["--variant", variant]),
+  ];
+}
+
 export const createWikiTable = {
   baseTag: "example-wiki",
   discoveryTags: ["operations", "people"],
