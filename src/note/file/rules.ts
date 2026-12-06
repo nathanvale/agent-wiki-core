@@ -6,6 +6,7 @@ import {
   selectFamilyVariant,
 } from "../../family/template/rules.ts";
 import {
+  checkDescriptorValue,
   familyOmitsTitle,
   headerKeyOrderFor,
   singleLineText,
@@ -183,6 +184,25 @@ function resolveRecordId(
     return { ok: true, recordId: derived.recordId };
   }
   return { ok: true, recordId: undefined };
+}
+
+function checkKeptFamilyFields(
+  note: ParsedUnfiledNote,
+  family: Family,
+): string | null {
+  for (const field of family.familyFields) {
+    if (!hasHeaderValue(note.headerFields, field.name)) continue;
+    const findings = checkDescriptorValue(
+      note.sourcePath,
+      field,
+      note.headerFields[field.name],
+    );
+    const first = findings[0];
+    if (first !== undefined) {
+      return `Unfiled note "${note.sourcePath}" has an invalid family field "${field.name}": ${first.detail} Repair: fix or remove ${field.name} in ${note.sourcePath} and run note file again.`;
+    }
+  }
+  return null;
 }
 
 function applyFamilyFields(
@@ -397,6 +417,10 @@ export function planNoteFile(
   );
   if (!summaryOutcome.ok) {
     return summaryOutcome;
+  }
+  const familyFieldRefusal = checkKeptFamilyFields(request.note, family);
+  if (familyFieldRefusal !== null) {
+    return { ok: false, message: familyFieldRefusal };
   }
   const tags = mergedTags(request.note.tags, table.baseTag);
   const headerLines = renderFiledHeaderLines({
