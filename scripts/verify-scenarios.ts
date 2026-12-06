@@ -7,8 +7,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { startChild } from "./process-runner.ts";
 
 const repository = resolve(import.meta.dirname, "..");
+const helperLimitMilliseconds = 240_000;
 const helper = "node_modules/agent-cli-kernel/skills/verify-cli/verify.ts";
 const scenarioFolder = "verify/scenarios";
 const settingsPath = "verify/scenario-settings.json";
@@ -69,18 +71,15 @@ async function helperRun(
   argv: readonly string[],
   environment: Readonly<Record<string, string>>,
 ): Promise<{ readonly exitCode: number; readonly stdout: string }> {
-  const child = Bun.spawn(["bun", "--no-env-file", helper, ...argv], {
-    cwd: repository,
-    env: { ...process.env, ...environment },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { exitCode, stdout: exitCode === 0 ? stdout : stderr };
+  const { stdout, stderr, exitCode } = await startChild(
+    ["bun", "--no-env-file", helper, ...argv],
+    {
+      cwd: repository,
+      env: { ...process.env, ...environment },
+      limitMilliseconds: helperLimitMilliseconds,
+    },
+  ).finished;
+  return { exitCode, stdout: stdout.trim() === "" ? stderr : stdout };
 }
 
 function envelopeMessage(text: string): string {
