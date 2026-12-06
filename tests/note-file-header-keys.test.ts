@@ -1,0 +1,139 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseFrontmatterBlock } from "./support/family-render-fixtures.ts";
+import { familyWikiFixture } from "./support/family-wiki.ts";
+import {
+  createNoteCli,
+  createWikiTable,
+  expectCleanWikiChecks,
+  noteFileArgs,
+} from "./support/note-create.ts";
+import { fixedTestDay } from "./support/seal-check.ts";
+
+const nonPlainHeaderKeyCases: readonly {
+  readonly key: string;
+  readonly value: string;
+}[] = [
+  { key: "source: url", value: "https://example.com/guide" },
+  { key: "note#tag", value: "alpha" },
+  { key: "note #1", value: "numbered" },
+  { key: "-leading-dash", value: "beta" },
+  { key: "2026-ref", value: "ref-01" },
+  { key: "true", value: "literal-true" },
+  { key: "null", value: "literal-null" },
+  { key: "yes", value: "literal-yes" },
+  { key: 'quoted "key"', value: "quoted-value" },
+  { key: "back\\slash", value: "slash-value" },
+  { key: "source link", value: "https://example.com/space" },
+];
+
+describe("note file preserved header keys", () => {
+  test("quotes preserved non-plain header keys, keeps plain keys unquoted, parses back identically, and passes family check and note check", async () => {
+    const unfiledText = [
+      "---",
+      'title: "Field Guide"',
+      'owner: "Ada"',
+      '"source: url": "https://example.com/guide"',
+      '"note#tag": "alpha"',
+      '"-leading-dash": "beta"',
+      "---",
+      "",
+      "## Purpose",
+      "",
+      "Check preserved header keys.",
+      "",
+    ].join("\n");
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes: { "wiki/inbox/field-guide.md": unfiledText },
+    });
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/field-guide.md", "project"),
+    );
+
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode, run.envelope.message).toBe(0);
+    expect(run.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(existsSync(join(wiki, "wiki/inbox/field-guide.md"))).toBe(false);
+
+    const targetPath = join(wiki, "wiki/projects/field-guide.md");
+    const content = readFileSync(targetPath, "utf8");
+    const expectedText = [
+      "---",
+      "family: project",
+      'title: "Field Guide"',
+      'summary: "Field Guide"',
+      `created: "${fixedTestDay}"`,
+      "tags: [example-wiki]",
+      "status: seed",
+      `updated: "${fixedTestDay}"`,
+      '"-leading-dash": beta',
+      '"note#tag": alpha',
+      "owner: Ada",
+      '"source: url": "https://example.com/guide"',
+      "---",
+      "",
+      "## Purpose",
+      "",
+      "Check preserved header keys.",
+      "",
+    ].join("\n");
+    expect(content).toBe(expectedText);
+
+    const parsed = parseFrontmatterBlock(content);
+    expect(parsed["source: url"]).toBe("https://example.com/guide");
+    expect(parsed["note#tag"]).toBe("alpha");
+    expect(parsed["-leading-dash"]).toBe("beta");
+    expect(parsed["owner"]).toBe("Ada");
+
+    await expectCleanWikiChecks(cli, wiki);
+  });
+
+  test("round-trips a class of non-plain YAML header keys through note file and passes family check and note check", async () => {
+    const notes: Record<string, string> = {};
+    for (const [index, entry] of nonPlainHeaderKeyCases.entries()) {
+      const slug = `key-case-${String(index + 1)}`;
+      notes[`wiki/inbox/${slug}.md`] = [
+        "---",
+        `title: "Key Case ${String(index + 1)}"`,
+        `${JSON.stringify(entry.key)}: ${JSON.stringify(entry.value)}`,
+        "---",
+        "",
+        "## Notes",
+        "",
+        `Body for ${slug}.`,
+        "",
+      ].join("\n");
+    }
+    const wiki = familyWikiFixture({
+      table: createWikiTable,
+      notes,
+    });
+    const cli = createNoteCli();
+
+    for (const [index, entry] of nonPlainHeaderKeyCases.entries()) {
+      const slug = `key-case-${String(index + 1)}`;
+      const sourcePath = `wiki/inbox/${slug}.md`;
+      const run = await cli.inProcess(
+        noteFileArgs(wiki, sourcePath, "project"),
+      );
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode, run.envelope.message).toBe(0);
+      expect(existsSync(join(wiki, sourcePath))).toBe(false);
+
+      const content = readFileSync(
+        join(wiki, `wiki/projects/${slug}.md`),
+        "utf8",
+      );
+      const parsed = parseFrontmatterBlock(content);
+      expect(parsed[entry.key]).toBe(entry.value);
+    }
+
+    await expectCleanWikiChecks(cli, wiki);
+  });
+});
