@@ -18,8 +18,12 @@ import {
   recordIdFromTitle,
 } from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
-import { localDayOf } from "../../shared/local-day/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
+import {
+  formatFlowItem,
+  formatHeaderKey,
+  formatHeaderValue,
+} from "./header/rules.ts";
 
 type ParsedUnfiledNote = {
   readonly sourcePath: string;
@@ -53,56 +57,6 @@ export type NoteFilePlan = {
 type NoteFilePlanOutcome =
   | { readonly ok: true; readonly plan: NoteFilePlan }
   | { readonly ok: false; readonly message: string };
-
-const yamlReservedWords: ReadonlySet<string> = new Set([
-  "yes",
-  "no",
-  "on",
-  "off",
-  "y",
-  "n",
-  "true",
-  "false",
-  "null",
-]);
-
-function isPlainToken(value: string): boolean {
-  return (
-    /^[a-z][a-z0-9_-]*$/i.test(value) &&
-    !yamlReservedWords.has(value.toLowerCase())
-  );
-}
-
-function formatFlowItem(value: string): string {
-  return isPlainToken(value) ? value : JSON.stringify(value);
-}
-
-function formatHeaderKey(key: string): string {
-  return isPlainToken(key) ? key : JSON.stringify(key);
-}
-
-function formatHeaderValue(value: unknown): string {
-  if (typeof value === "string") {
-    return isPlainToken(value) ? value : JSON.stringify(value);
-  }
-  if (value instanceof Date) {
-    return JSON.stringify(localDayOf(value, "UTC"));
-  }
-  if (Array.isArray(value)) {
-    const stringItems: string[] = [];
-    for (const item of value) {
-      if (typeof item !== "string") {
-        return JSON.stringify(value);
-      }
-      stringItems.push(item);
-    }
-    return `[${stringItems.map(formatFlowItem).join(", ")}]`;
-  }
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value);
-  }
-  return JSON.stringify(value);
-}
 
 function titleFromFileName(sourcePath: string): string {
   const slash = sourcePath.lastIndexOf("/");
