@@ -24,10 +24,10 @@ import {
   wikiStations,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
+import { readClock } from "../shared/clock/rules.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import {
   buildChapterPlan,
-  readClock,
   readDraftFile,
   readItemStoreForPlan,
   resolveRecordForPlan,
@@ -140,7 +140,10 @@ async function runChapterPlan(
         "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
     };
   }
-  const clockOutcome = readClock(options.relationship.clock);
+  const clockOutcome = readClock(
+    options.relationship.clock,
+    "relationship.clock",
+  );
   if (!clockOutcome.ok) {
     return { kind: "refused", message: clockOutcome.message };
   }

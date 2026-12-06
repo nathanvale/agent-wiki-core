@@ -279,6 +279,13 @@ function persistedMemorySurfaceFactory(seedPath: string): NoteSurfaceFactory {
   return () => wrapped;
 }
 
+function clockFromEnv(variableName: string): (() => Date) | undefined {
+  const rawClock = process.env[variableName];
+  return rawClock !== undefined && rawClock !== ""
+    ? () => new Date(rawClock)
+    : undefined;
+}
+
 function fixtureRelationshipSettings(): RelationshipSettings {
   const repoRoot = resolve(import.meta.dirname, "../..");
   const rawLength = process.env["FIXTURE_WIKI_CHAPTER_LENGTH"];
@@ -286,11 +293,7 @@ function fixtureRelationshipSettings(): RelationshipSettings {
     rawLength === "monthly" || rawLength === "quarterly"
       ? rawLength
       : undefined;
-  const rawClock = process.env["FIXTURE_WIKI_CLOCK"];
-  const clock =
-    rawClock !== undefined && rawClock !== ""
-      ? () => new Date(rawClock)
-      : undefined;
+  const clock = clockFromEnv("FIXTURE_WIKI_CLOCK");
   return {
     sectionHeading: "Relationship",
     labelWords: readWordList(
@@ -309,12 +312,14 @@ function fixtureRelationshipSettings(): RelationshipSettings {
 }
 
 const memorySeedPath = process.env["FIXTURE_WIKI_MEMORY_SEED"];
+const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
 const unconfirmedReadBack =
   process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
 
 await fixtureWiki({
   environment: process.env,
   ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
+  ...(ingestionClock === undefined ? {} : { ingestionClock }),
   ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
     ? { relationship: fixtureRelationshipSettings() }
     : {}),

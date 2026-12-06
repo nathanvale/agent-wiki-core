@@ -3,6 +3,7 @@ import {
   isCountNameWord,
 } from "../../ingestion/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
+import { clockFault } from "../../shared/clock/rules.ts";
 import { isValidTimeZone } from "../../shared/local-day/rules.ts";
 
 type DeclaredSourceMap = ReadonlyMap<
@@ -118,12 +119,6 @@ function chapterLengthFault(chapterLength: unknown): string | null {
   return chapterLength === "monthly" || chapterLength === "quarterly"
     ? null
     : `chapterLength "${chapterLength}" must be "monthly" or "quarterly"`;
-}
-
-function clockFault(clock: unknown): string | null {
-  return clock === undefined || typeof clock === "function"
-    ? null
-    : "clock must be a function returning a Date";
 }
 
 function settingsFault(

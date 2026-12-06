@@ -134,7 +134,7 @@ async function runPushTransaction(
               opened.store,
               ready.batch,
               published.operationId,
-              new Date().toISOString(),
+              ready.arrivedAt,
               {
                 waitingRecords: ready.waitingRecords,
                 nowFiled: ready.nowFiled,

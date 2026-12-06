@@ -36,22 +36,6 @@ import {
 
 const draftLimitBytes = 4 * 1024 * 1024;
 
-export function readClock(
-  clock: (() => Date) | undefined,
-):
-  | { readonly ok: true; readonly now: Date }
-  | { readonly ok: false; readonly message: string } {
-  const now = clock === undefined ? new Date() : clock();
-  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
-    return {
-      ok: false,
-      message:
-        "The configured clock returned an invalid instant. Repair: return a valid Date from relationship.clock and run the command again.",
-    };
-  }
-  return { ok: true, now };
-}
-
 type StoreReadOutcome =
   | {
       readonly ok: true;

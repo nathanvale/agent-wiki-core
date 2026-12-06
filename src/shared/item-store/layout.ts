@@ -102,6 +102,20 @@ const requiredStoreTables: readonly RequiredTableLayout[] = [
     name: "record_marks",
     columns: ["record", "mark"],
   },
+  {
+    version: 4,
+    name: "receipts",
+    columns: [
+      "operation_id",
+      "sequence",
+      "batch_fingerprint",
+      "added",
+      "revised",
+      "unchanged",
+      "highest_arrival",
+      "arrived_at",
+    ],
+  },
 ];
 
 function tableExists(database: Database, name: string): boolean {
