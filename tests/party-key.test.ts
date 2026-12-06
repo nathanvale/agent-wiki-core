@@ -101,6 +101,49 @@ describe("spec H check 1: partyKey canonical forms, HMAC-SHA-256 oracle, bounds 
     }
   });
 
+  test("surrounding whitespace including trailing newlines is trimmed before control-character checks, while interior control characters are refused with no echo", () => {
+    const baseEmail = partyKey({
+      kind: "email",
+      handle: "ada@example.com",
+      secret: fixedSecret,
+    });
+    expect(baseEmail.ok).toBe(true);
+    for (const handle of ["ada@example.com\n", "  Ada@Example.com "]) {
+      expect(partyKey({ kind: "email", handle, secret: fixedSecret })).toEqual(
+        baseEmail,
+      );
+    }
+    expect<unknown>(
+      partyKey({
+        kind: "name",
+        handle: "ada_example\n",
+        secret: fixedSecret,
+      }),
+    ).toEqual({ ok: true, key: expectedNameKey });
+
+    const interiorEmail = "ada\u0007@example.com";
+    const emailRefusal = partyKey({
+      kind: "email",
+      handle: interiorEmail,
+      secret: fixedSecret,
+    });
+    expect(emailRefusal).toEqual({ ok: false, unusable: "handle" });
+    expectNoLeak(JSON.stringify(emailRefusal), [
+      interiorEmail,
+      "ada",
+      "example.com",
+    ]);
+
+    const interiorName = "ada\u0007example";
+    const nameRefusal = partyKey({
+      kind: "name",
+      handle: interiorName,
+      secret: fixedSecret,
+    });
+    expect(nameRefusal).toEqual({ ok: false, unusable: "handle" });
+    expectNoLeak(JSON.stringify(nameRefusal), [interiorName, "ada"]);
+  });
+
   test("phone digit bounds (7 vs 8 and 15 vs 16) and secret byte bound (31 vs 32)", () => {
     const sevenDigits = partyKey({
       kind: "phone",
