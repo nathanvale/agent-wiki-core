@@ -239,7 +239,7 @@ export function stateReportPlainLines(envelope: {
   }
   if (categories.has("note")) {
     lines.push(
-      "Next step: check each listed note on disk by hand; rerunning the same note create or note file supersedes it when the bytes match, otherwise it stays blocked until a qualified close exists.",
+      "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
     );
   }
   if (categories.has("other")) {
