@@ -17,72 +17,9 @@ import {
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { pushArguments } from "./support/ingestion-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
-import { noteCreateArgs, noteFileArgs } from "./support/note-create.ts";
+import { noteCreateArgs } from "./support/note-create.ts";
 
-describe("wiki calendar UTC day preservation and clock precedence", () => {
-  test("note create keeps the UTC day when a zone is declared", async () => {
-    const fixture = createNoteCalendarWiki();
-    const cli = calendarCli({
-      stateHome: fixture.stateHome,
-      calendar: {
-        timeZone: "Australia/Melbourne",
-        clock: () => new Date("2026-12-06T13:00:00Z"),
-      },
-    });
-    const run = await cli.inProcess(
-      noteCreateArgs(fixture.wikiRoot, "person", "Ada Melbourne"),
-    );
-    expect(run.kind).toBe("envelope");
-    if (run.kind !== "envelope") return;
-    expect(run.exitCode, run.envelope.message).toBe(0);
-    expect(
-      readCreatedField(join(fixture.wikiRoot, "wiki/people/ada-melbourne.md")),
-    ).toBe("2026-12-06");
-  });
-
-  test("note file and family render keep the UTC day when a zone is declared", async () => {
-    const fixture = createNoteCalendarWiki();
-    const cli = calendarCli({
-      stateHome: fixture.stateHome,
-      calendar: {
-        timeZone: "Australia/Melbourne",
-        clock: () => new Date("2026-12-06T13:00:00Z"),
-      },
-    });
-
-    const renderRun = await cli.inProcess([
-      "family",
-      "render",
-      "--wiki",
-      fixture.wikiRoot,
-      "--family",
-      "person",
-    ]);
-    expect(renderRun.kind).toBe("envelope");
-    if (renderRun.kind !== "envelope") return;
-    expect(renderRun.exitCode, renderRun.envelope.message).toBe(0);
-    const renderData = readObject(
-      renderRun.envelope.result.data,
-      "family render data",
-      (record) => record,
-    );
-    const renderedTemplate = readString(
-      renderData["template"],
-      "family render template",
-    );
-    expect(renderedTemplate).toContain('created: "2026-12-06"');
-
-    const fileRun = await cli.inProcess(
-      noteFileArgs(fixture.wikiRoot, "wiki/inbox/draft-note.md", "person"),
-    );
-    expect(fileRun.kind).toBe("envelope");
-    if (fileRun.kind !== "envelope") return;
-    expect(fileRun.exitCode, fileRun.envelope.message).toBe(0);
-    expect(
-      readCreatedField(join(fixture.wikiRoot, "wiki/people/draft-note.md")),
-    ).toBe("2026-12-06");
-  });
-
+describe("wiki calendar clock precedence", () => {
   test("clock precedence uses family.clock for note create and falls back to calendar.clock for ingestion push", async () => {
     const noteFixture = createNoteCalendarWiki();
     const ingestionFixture = createIngestionCalendarWiki();

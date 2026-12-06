@@ -339,6 +339,7 @@ export type FixtureStateHandle = Pick<
 
 type FixtureSettings = {
   readonly environment: FixtureEnvironment;
+  readonly calendar?: WikiCoreOptions["calendar"];
   readonly familyClock?: () => Date;
   readonly ingestion?: boolean;
   readonly ingestionFamilies?: readonly string[];
@@ -382,22 +383,37 @@ function runnersFor(
   };
 }
 
-function plainFixture(settings: FixtureSettings) {
-  const environment = settings.environment;
-  const coreOptions = {
-    repoRoot,
-    environment,
-    noteRules,
-    crossRecordRules,
+export function calendarCoreOptions(
+  settings: Pick<FixtureSettings, "calendar" | "familyClock" | "relationship">,
+) {
+  return {
+    ...(settings.calendar === undefined ? {} : { calendar: settings.calendar }),
     ...(settings.familyClock === undefined
       ? {}
       : { family: { clock: settings.familyClock } }),
     ...(settings.relationship === undefined
       ? {}
       : { relationship: settings.relationship }),
+  };
+}
+
+function baseCoreOptions(settings: FixtureSettings) {
+  return {
+    repoRoot,
+    environment: settings.environment,
+    noteRules,
+    crossRecordRules,
     ...(settings.noteSurface === undefined
       ? {}
       : { noteSurface: settings.noteSurface }),
+    ...calendarCoreOptions(settings),
+  };
+}
+
+function plainFixture(settings: FixtureSettings) {
+  const environment = settings.environment;
+  const coreOptions = {
+    ...baseCoreOptions(settings),
     ...(settings.commandOwnedSections === undefined
       ? {}
       : { commandOwnedSections: settings.commandOwnedSections }),
@@ -438,13 +454,7 @@ function ingestionFixture(settings: FixtureSettings) {
     defaultFixtureSection,
   ];
   const coreOptions = {
-    repoRoot,
-    environment,
-    noteRules,
-    crossRecordRules,
-    ...(settings.familyClock === undefined
-      ? {}
-      : { family: { clock: settings.familyClock } }),
+    ...baseCoreOptions(settings),
     ingestion: {
       ...exampleDeclarationsOracle,
       ...(settings.ingestionSources === undefined
@@ -458,12 +468,6 @@ function ingestionFixture(settings: FixtureSettings) {
         : { clock: settings.ingestionClock }),
       state: stateHandle,
     },
-    ...(settings.relationship === undefined
-      ? {}
-      : { relationship: settings.relationship }),
-    ...(settings.noteSurface === undefined
-      ? {}
-      : { noteSurface: settings.noteSurface }),
     commandOwnedSections,
   };
   const coreCommands = wikiCoreFor(cliName, coreOptions);

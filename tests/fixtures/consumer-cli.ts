@@ -312,6 +312,7 @@ function fixtureRelationshipSettings(): RelationshipSettings {
 }
 
 const memorySeedPath = process.env["FIXTURE_WIKI_MEMORY_SEED"];
+const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
 const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
 const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
 const unconfirmedReadBack =
@@ -319,6 +320,9 @@ const unconfirmedReadBack =
 
 await fixtureWiki({
   environment: process.env,
+  ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
+    ? { calendar: { timeZone: calendarTimeZone } }
+    : {}),
   ...(familyClock === undefined ? {} : { familyClock }),
   ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
   ...(ingestionClock === undefined ? {} : { ingestionClock }),
