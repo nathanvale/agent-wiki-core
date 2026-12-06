@@ -1,10 +1,78 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
-import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
-import { loadRenderedFamilyTemplates } from "./templates.ts";
+import { clockFault, readClock } from "../shared/clock/rules.ts";
+import {
+  noInput,
+  stringOption,
+  wikiOption,
+  wikiReadCommand,
+} from "../shared/wiki-command.ts";
+import { renderFamilyTemplateFor } from "./template/rules.ts";
+import {
+  loadRenderedFamilyTemplates,
+  readFamilyTableWithRepair,
+} from "./templates.ts";
 
-type FamilyRenderOptions = {
+export type FamilyOptions = {
+  readonly clock?: () => Date;
+};
+
+type FamilyRenderOptions = FamilyOptions & {
   readonly noteSurface?: NoteSurfaceFactory;
 };
+
+export function assertFamilyOptions(family: FamilyOptions): void {
+  const fault = clockFault(family.clock);
+  if (fault !== null) {
+    throw new Error(
+      `Invalid family option: ${fault}. Repair: pass a function returning a valid Date as family.clock or omit it.`,
+    );
+  }
+}
+
+const familyOption = stringOption(
+  "--family",
+  "Render only this defined family's template.",
+  false,
+  128,
+);
+
+const variantOption = stringOption(
+  "--variant",
+  "Pick a variant for a family that declares variants (requires --family).",
+  false,
+  128,
+);
+
+const titleOption = stringOption(
+  "--title",
+  "Fill {{title}} in the rendered template (requires --family).",
+  false,
+  512,
+);
+
+const familyRenderInput = {
+  ...noInput,
+  options: [wikiOption, familyOption, variantOption, titleOption],
+  constraints: [
+    { kind: "requires", ifPresent: "--variant", thenPresent: "--family" },
+    { kind: "requires", ifPresent: "--title", thenPresent: "--family" },
+  ],
+} as const;
+
+function familyRenderPlainLines(envelope: {
+  readonly result: { readonly data: unknown };
+}): readonly string[] {
+  const data = envelope.result.data;
+  if (typeof data === "object" && data !== null) {
+    const template: unknown = Object.hasOwn(data, "template")
+      ? Reflect.get(data, "template")
+      : undefined;
+    if (typeof template === "string") {
+      return ["", ...template.replace(/\n$/, "").split("\n")];
+    }
+  }
+  throw new Error("Fall back to default kernel plain output.");
+}
 
 export function familyRenderFor<const Cli extends string>(
   cli: Cli,
@@ -15,23 +83,56 @@ export function familyRenderFor<const Cli extends string>(
     {
       identity,
       route: ["family", "render"],
-      summary:
-        "Render one family template per defined family from the wiki's family table.",
+      summary: "Render templates or one: --family, --variant, --title.",
       ...(options?.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),
+      plain: familyRenderPlainLines,
     },
-    wikiInput,
-    (wikiRoot) => {
-      const rendered = loadRenderedFamilyTemplates(wikiRoot);
-      if (!rendered.ok) {
-        return { kind: "refused", message: rendered.message };
+    familyRenderInput,
+    (wikiRoot, parsed) => {
+      const familyName = parsed["--family"];
+      if (familyName === undefined) {
+        const rendered = loadRenderedFamilyTemplates(wikiRoot);
+        if (!rendered.ok) {
+          return { kind: "refused", message: rendered.message };
+        }
+        const count = Object.keys(rendered.familyTemplates).length;
+        const noun = count === 1 ? "template" : "templates";
+        return {
+          message: `Rendered ${String(count)} family ${noun} from family-table.json.`,
+          data: { familyTemplates: rendered.familyTemplates },
+        };
       }
-      const count = Object.keys(rendered.familyTemplates).length;
-      const noun = count === 1 ? "template" : "templates";
+      const loaded = readFamilyTableWithRepair(wikiRoot);
+      if (!loaded.ok) {
+        return { kind: "refused", message: loaded.message };
+      }
+      const clockOutcome = readClock(options?.clock, "family.clock");
+      if (!clockOutcome.ok) {
+        return { kind: "refused", message: clockOutcome.message };
+      }
+      const outcome = renderFamilyTemplateFor(loaded.table, {
+        family: familyName,
+        date: clockOutcome.now.toISOString().slice(0, 10),
+        ...(parsed["--variant"] === undefined
+          ? {}
+          : { variant: parsed["--variant"] }),
+        ...(parsed["--title"] === undefined
+          ? {}
+          : { title: parsed["--title"] }),
+      });
+      if (!outcome.ok) {
+        return { kind: "refused", message: outcome.message };
+      }
+      const { rendered } = outcome;
+      const variantNote =
+        rendered.variant === undefined
+          ? ""
+          : ` (variant "${rendered.variant}")`;
       return {
-        message: `Rendered ${String(count)} family ${noun} from family-table.json.`,
-        data: { familyTemplates: rendered.familyTemplates },
+        message: `Rendered ${rendered.path} for family "${rendered.family}"${variantNote}.`,
+        data: rendered,
       };
     },
   );

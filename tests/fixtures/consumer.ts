@@ -339,6 +339,7 @@ export type FixtureStateHandle = Pick<
 
 type FixtureSettings = {
   readonly environment: FixtureEnvironment;
+  readonly familyClock?: () => Date;
   readonly ingestion?: boolean;
   readonly ingestionFamilies?: readonly string[];
   readonly ingestionSources?: IngestionDeclarations["sources"];
@@ -388,6 +389,9 @@ function plainFixture(settings: FixtureSettings) {
     environment,
     noteRules,
     crossRecordRules,
+    ...(settings.familyClock === undefined
+      ? {}
+      : { family: { clock: settings.familyClock } }),
     ...(settings.relationship === undefined
       ? {}
       : { relationship: settings.relationship }),
@@ -438,6 +442,9 @@ function ingestionFixture(settings: FixtureSettings) {
     environment,
     noteRules,
     crossRecordRules,
+    ...(settings.familyClock === undefined
+      ? {}
+      : { family: { clock: settings.familyClock } }),
     ingestion: {
       ...exampleDeclarationsOracle,
       ...(settings.ingestionSources === undefined

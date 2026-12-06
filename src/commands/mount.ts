@@ -3,7 +3,8 @@ import { familyDriftFor } from "../family/drift.ts";
 import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
 import { sealFindingsForSection } from "../family/surface-seal-check.ts";
-import { familyRenderFor } from "../family/render.ts";
+import { assertFamilyOptions, familyRenderFor } from "../family/render.ts";
+import type { FamilyOptions } from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
 import { ingestionCauses } from "../ingestion/causes.ts";
 import { assertIngestionOption } from "../ingestion/option.ts";
@@ -38,6 +39,7 @@ import { sealOfBlock } from "../shared/section-seals.ts";
 
 export type WikiCoreOptions = NoteCheckOptions &
   FamilyCheckOptions & {
+    readonly family?: FamilyOptions;
     readonly ingestion?: IngestionOption;
     readonly relationship?: RelationshipSettings;
     readonly noteSurface?: NoteSurfaceFactory;
@@ -69,6 +71,9 @@ function declaredSourcesFor(
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
 ): ResolvedWikiCoreOptions {
+  if (options.family !== undefined) {
+    assertFamilyOptions(options.family);
+  }
   if (options.relationship !== undefined) {
     assertRelationshipSettings(
       options.relationship,
@@ -120,7 +125,12 @@ function baseCommandsFor<const Cli extends string>(
     familyDriftFor(cli, { noteSurface: options.noteSurface }),
     familyExampleFor(cli),
     familyListFor(cli, { noteSurface: options.noteSurface }),
-    familyRenderFor(cli, { noteSurface: options.noteSurface }),
+    familyRenderFor(cli, {
+      noteSurface: options.noteSurface,
+      ...(options.family?.clock === undefined
+        ? {}
+        : { clock: options.family.clock }),
+    }),
   ] as const;
 }
 
@@ -255,6 +265,7 @@ export function wikiCoreFor<const Cli extends string>(
   ] as const;
 }
 
+export type { FamilyOptions } from "../family/render.ts";
 export type {
   CrossRecordRules,
   NoteRules,
