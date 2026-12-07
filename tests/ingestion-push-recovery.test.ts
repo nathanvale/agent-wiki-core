@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import type { FixtureStateHandle } from "./fixtures/consumer.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -8,6 +9,7 @@ import {
   newStateHome,
   parseProcessEnvelope,
   pushArguments,
+  readSqlReceipts,
   runCrashFixtureProcess,
   runFixtureInProcess,
   runFixtureProcess,
@@ -19,6 +21,20 @@ import {
 import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
+
+async function readOperationScopeKeys(
+  readHistory: FixtureStateHandle["history"],
+  operationId: string,
+): Promise<readonly string[]> {
+  const record = await readHistory(operationId);
+  expect(record.ok).toBe(true);
+  if (!record.ok) {
+    throw new Error(
+      `Expected state history for ${operationId}, got ${record.reason}.`,
+    );
+  }
+  return record.history.scope.resources.flatMap((resource) => resource.keys);
+}
 
 async function runFirstPushRaceRound(
   batchAArgs: readonly string[],
@@ -299,37 +315,37 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         const batchBArgs = pushArguments(wiki, chatBatch([chatItem("from-b")]));
 
         let secondPush: ReturnType<typeof runFixtureProcess> | null = null;
+        const capturedState: {
+          history: FixtureStateHandle["history"] | null;
+        } = { history: null };
         const firstPush = await runFixtureInProcess(stateHome, batchAArgs, {
-          stateHandle: (state) => ({
-            descriptor: state.descriptor,
-            report: state.report,
-            history: state.history,
-            transaction: (context, declaration, work) =>
-              state.transaction(context, declaration, async (tx, published) => {
-                await work(tx, published);
-                secondPush = runFixtureProcess(
-                  stateHome,
-                  [...batchBArgs, "--json"],
-                  { extraEnv: { HOME: stateHome } },
-                );
-              }),
-          }),
+          stateHandle: (state) => {
+            capturedState.history = state.history;
+            return {
+              descriptor: state.descriptor,
+              report: state.report,
+              history: state.history,
+              transaction: (context, declaration, work) =>
+                state.transaction(
+                  context,
+                  declaration,
+                  async (tx, published) => {
+                    await work(tx, published);
+                    secondPush = runFixtureProcess(
+                      stateHome,
+                      [...batchBArgs, "--json"],
+                      { extraEnv: { HOME: stateHome } },
+                    );
+                  },
+                ),
+            };
+          },
         });
 
         expect(firstPush.kind).toBe("envelope");
         if (firstPush.kind === "envelope") {
           expect(firstPush.exitCode).toBe(0);
           expect(firstPush.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
-        }
-        expect(secondPush).not.toBeNull();
-        if (secondPush !== null) {
-          const observedSecond: ReturnType<typeof runFixtureProcess> =
-            secondPush;
-          expect(observedSecond.exitCode).toBe(3);
-          expect(parseProcessEnvelope(observedSecond)["result"]).toMatchObject({
-            causeCode: "DOMAIN_INGESTION_HELD",
-            transactionState: "unchanged",
-          });
         }
 
         const retry = runFixtureProcess(stateHome, [...batchBArgs, "--json"], {
@@ -341,6 +357,42 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
             .items.map((item) => item.id)
             .toSorted(),
         ).toEqual(["from-a", "from-b"]);
+
+        const receipts = readSqlReceipts(storePathIn(stateHome, storeId));
+        expect(receipts).toHaveLength(2);
+        const firstReceipt = receipts[0];
+        const retryReceipt = receipts[1];
+        expect(firstReceipt).toBeDefined();
+        expect(retryReceipt).toBeDefined();
+        expect(capturedState.history).not.toBeNull();
+        if (
+          firstReceipt !== undefined &&
+          retryReceipt !== undefined &&
+          capturedState.history !== null
+        ) {
+          const firstKeys = await readOperationScopeKeys(
+            capturedState.history,
+            firstReceipt.operation_id,
+          );
+          const retryKeys = await readOperationScopeKeys(
+            capturedState.history,
+            retryReceipt.operation_id,
+          );
+          const sharedKeys = firstKeys.filter((key) => retryKeys.includes(key));
+          expect(sharedKeys.length).toBeGreaterThan(0);
+          expect(sharedKeys).toContain(`key:${storeId}`);
+        }
+
+        expect(secondPush).not.toBeNull();
+        if (secondPush !== null) {
+          const observedSecond: ReturnType<typeof runFixtureProcess> =
+            secondPush;
+          expect(observedSecond.exitCode).toBe(3);
+          expect(parseProcessEnvelope(observedSecond)["result"]).toMatchObject({
+            causeCode: "DOMAIN_INGESTION_HELD",
+            transactionState: "unchanged",
+          });
+        }
       }
     },
     testTimeoutForCommands(8),
