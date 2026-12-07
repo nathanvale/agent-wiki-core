@@ -334,6 +334,7 @@ export function publishSection(
     entries,
     write.fields,
     write.repairApprovedKeys,
+    write.replaceBrokenSealKeys,
   );
   if (preconditionFault !== null) {
     return { kind: "refused", fault: preconditionFault };

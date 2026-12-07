@@ -277,6 +277,7 @@ export type SectionWrite = {
   readonly privacy: PrivacyLevel;
   readonly commandIdentity: string;
   readonly repairApprovedKeys?: readonly BlockKey[];
+  readonly replaceBrokenSealKeys?: readonly BlockKey[];
 };
 
 export type SectionAccess = {

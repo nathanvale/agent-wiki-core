@@ -306,11 +306,14 @@ _Avoid_: sign-off; grant (the kernel's approval add-on grants effects)
 The changing command `chapter apply` that audits a drafted relationship section
 through the draft audit and writes it through the note surface under effect
 `relationship-section.write`, sealing each written block in the item store and
-updating `summary`, `last_chapter` and `updated` at closing. It declares causes
-`DOMAIN_WIKI_WRITE_REFUSED`, `DOMAIN_WIKI_WRITE_UNAVAILABLE`,
-`DOMAIN_WIKI_WRITE_HELD`, `DOMAIN_WIKI_WRITE_UNRESOLVED` and
-`DOMAIN_WIKI_WRITE_UNCONFIRMED`, and replies with `status` (`written` or
-`unchanged`), `record`, `headingsWritten`, `chapterKey` and `location`.
+updating `summary`, `last_chapter` and `updated` at closing; with `--repair`,
+it restores approved chapters whose block is missing or no longer matches its
+seal. It declares causes `DOMAIN_WIKI_WRITE_REFUSED`,
+`DOMAIN_WIKI_WRITE_UNAVAILABLE`, `DOMAIN_WIKI_WRITE_HELD`,
+`DOMAIN_WIKI_WRITE_UNRESOLVED` and `DOMAIN_WIKI_WRITE_UNCONFIRMED`, and replies
+with `status` (`written`, `unchanged` or `repaired`), `record`,
+`headingsWritten`, `chapterKey` and `location` (or `chapterKeys` and
+`repairedChapters` on `repaired`).
 _Avoid_: note writer, section saver, chapter saver
 
 **Voice rule**:
