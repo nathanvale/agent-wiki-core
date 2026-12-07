@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
 import { coveredSpansForRecord } from "../../shared/item-store/read.ts";
@@ -139,6 +140,7 @@ export function coverageGapsForPlan(input: {
 
 export function evidenceBasisForPlan(input: {
   readonly storeId: string;
+  readonly storeEpoch: StoreEpoch;
   readonly recordId: string;
   readonly window: ParsedProvenanceWindow;
   readonly readThrough: number;
@@ -174,8 +176,9 @@ export function evidenceBasisForPlan(input: {
         ] as const,
     );
   const tuple = [
-    "chapter-evidence/v1",
+    "chapter-evidence/v2",
     input.storeId,
+    decimalString(input.storeEpoch),
     input.recordId,
     input.window.timeZone,
     input.window.firstLocalDate,
@@ -188,5 +191,5 @@ export function evidenceBasisForPlan(input: {
   const digest = createHash("sha256")
     .update(JSON.stringify(tuple), "utf8")
     .digest("hex");
-  return `v1:sha256:${digest}`;
+  return `v2:sha256:${digest}`;
 }

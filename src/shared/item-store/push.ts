@@ -27,6 +27,7 @@ import type { StoredCoverageClaim } from "./read.ts";
 import {
   allocateArrival,
   assertHighestArrivalLimit,
+  assertMatchingStoreEpoch,
   countNewRetractionsIn,
   readHighestArrival,
   readStoreEpoch,
@@ -117,10 +118,7 @@ function currentFingerprint(
   );
 }
 
-export function planBatchItems(
-  itemStore: Database,
-  batch: BatchV1,
-): BatchComparison {
+function planBatchItems(itemStore: Database, batch: BatchV1): BatchComparison {
   const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
   const verdicts: ItemComparisonVerdict[] = [];
   for (const item of batch.items) {
@@ -374,6 +372,7 @@ function writeBatchOnStore(
   arrivedAt: string,
   recordState: PushRecordState,
 ): PushWriteOutcome {
+  assertMatchingStoreEpoch(database, 6, batch);
   const subjectFindings = retractionSubjectFindingsIn(database, batch, 6);
   if (subjectFindings.length > 0) {
     throw new ItemStoreBatchFindings(subjectFindings);
@@ -417,6 +416,7 @@ export function checkBatchRetractionsInOpenStore(
   batch: BatchV1,
 ): StoreWriteOutcome<null> {
   return store.check((database, formatVersion) => {
+    assertMatchingStoreEpoch(database, formatVersion, batch);
     const findings = retractionSubjectFindingsIn(
       database,
       batch,

@@ -154,7 +154,7 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
     );
     const expectedOneSummary = "1 Apr to 30 Apr 2026 · 6 texts · no gaps";
     const expectedOneProvenance =
-      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts; written episodes 1; other episodes 0; reflections 0; coverage gaps none; read-through 6; evidence basis v1:sha256:3dced34ed2af636d763bb1b7aaad860e5662c67cb54b4a2b0ea9d4c7ae5dbdd3";
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts; written episodes 1; other episodes 0; reflections 0; coverage gaps none; read-through 6; evidence basis v2:sha256:2678b56fba4f22ae55e6ab6b5b0de83c76504594b53eb7448bf94d09db4ff5f9";
     expect(oneKindPlan["summaryStem"]).toBe(expectedOneSummary);
     expect(oneKindPlan["provenanceStem"]).toBe(expectedOneProvenance);
 
@@ -181,7 +181,7 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
     const expectedThreeSummary =
       "1 Apr to 30 Apr 2026 · 6 texts, 4 emails, 3 voice notes · no gaps";
     const expectedThreeProvenance =
-      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes; written episodes 2; other episodes 1; reflections 0; coverage gaps none; read-through 13; evidence basis v1:sha256:b09da3a1bb48fef27af2ba947c5af8824daec539ebdd0db05cd4715ac471a3a8";
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes; written episodes 2; other episodes 1; reflections 0; coverage gaps none; read-through 13; evidence basis v2:sha256:fc6d0321ebc09b855811e94635be2ee7dfadbcdb07ee6efb7d982e7521df4f3c";
     expect(threeKindPlan["summaryStem"]).toBe(expectedThreeSummary);
     expect(threeKindPlan["provenanceStem"]).toBe(expectedThreeProvenance);
 
@@ -208,7 +208,7 @@ describe("spec D check 3: summaryStem and provenanceStem for one, three and five
     const expectedFiveSummary =
       "1 Apr to 30 Apr 2026 · 6 texts, 4 emails, 3 voice notes and 3 other · no gaps";
     const expectedFiveProvenance =
-      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes, 2 calls, 1 letter; written episodes 2; other episodes 3; reflections 0; coverage gaps none; read-through 16; evidence basis v1:sha256:35551e6f58af220a2b11913d9cd108c3d2ea297002ae619ba79289da64d1c204";
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 6 texts, 4 emails, 3 voice notes, 2 calls, 1 letter; written episodes 2; other episodes 3; reflections 0; coverage gaps none; read-through 16; evidence basis v2:sha256:bb3acec11609a508f5c75270417e9d6343d179cdf4c0b3dc886b3b651359d7bf";
     expect(fiveKindPlan["summaryStem"]).toBe(expectedFiveSummary);
     expect(fiveKindPlan["provenanceStem"]).toBe(expectedFiveProvenance);
 
@@ -257,7 +257,7 @@ describe("spec D check 2: skipped provenance stem and draft so-far summary stem"
     const expectedSkippedSummary =
       "1 Nov to 30 Nov 2025 · no messages · 2 gaps";
     const expectedSkippedProvenance =
-      "window 2025-11-01 to 2025-11-30 Europe/Lisbon; skipped 2025-10-01 to 2025-10-31; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2025-11-01 to 2025-11-30, mail 2025-11-01 to 2025-11-30; read-through 0; evidence basis v1:sha256:039c9d5861f070a5ed3734dbdae9a68ea555408405b8683b97c96928d029ae19";
+      "window 2025-11-01 to 2025-11-30 Europe/Lisbon; skipped 2025-10-01 to 2025-10-31; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2025-11-01 to 2025-11-30, mail 2025-11-01 to 2025-11-30; read-through 0; evidence basis v2:sha256:7296ef530fdb0de8c0301b36ea9dedf4a6ccad49a598646bdfb30b70a3586648";
     expect(skippedPlan["summaryStem"]).toBe(expectedSkippedSummary);
     expect(skippedPlan["provenanceStem"]).toBe(expectedSkippedProvenance);
 
@@ -304,7 +304,7 @@ describe("spec D check 2: skipped provenance stem and draft so-far summary stem"
     const expectedDraftSummary =
       "1 May to 15 May 2026 so far · no messages · 2 gaps";
     const expectedDraftProvenance =
-      "window 2026-05-01 to 2026-05-15 Europe/Lisbon; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2026-05-01 to 2026-05-14, mail 2026-05-01 to 2026-05-14; read-through 0; evidence basis v1:sha256:392978fb28f251238e1ad54da43967a549292d43d86ae110c8e024c31fad97d0";
+      "window 2026-05-01 to 2026-05-15 Europe/Lisbon; counted none; written episodes 0; other episodes 0; reflections 0; coverage gaps chat 2026-05-01 to 2026-05-14, mail 2026-05-01 to 2026-05-14; read-through 0; evidence basis v2:sha256:3ed2d4c893acf1f46c6f2f706e119dfe3d116a9142208c14e513d74541aada8d";
     expect(notDuePlan["due"]).toBe(false);
     expect(notDuePlan["summaryStem"]).toBe(expectedDraftSummary);
     expect(notDuePlan["provenanceStem"]).toBe(expectedDraftProvenance);

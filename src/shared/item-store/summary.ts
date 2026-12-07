@@ -1,10 +1,12 @@
 import type { Database } from "bun:sqlite";
+import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import type { StoreSummaryLatestPush } from "../../ingestion/summary/rules.ts";
 import {
   readingStore,
   refuseStoreLayout,
   storeFormatVersionOf,
+  optionalStoreReadOutcome,
 } from "./database.ts";
 import type { StoreRefusalReason } from "./database.ts";
 import {
@@ -21,7 +23,7 @@ import {
   readRecordMarksInStore,
 } from "./read.ts";
 import type { StoredPartyKeyItem, StoredRecordMark } from "./read.ts";
-import { readHighestArrival } from "./retractions.ts";
+import { readHighestArrival, readStoreEpoch } from "./retractions.ts";
 
 type StoredSummaryCoverage = {
   readonly source: string;
@@ -40,9 +42,11 @@ type StoredSummarySourcePartyKeys = {
 
 type StoredItemStoreSummary = {
   readonly formatVersion: number;
+  readonly storeEpoch: StoreEpoch;
   readonly counts: {
     readonly items: number;
     readonly itemRevisions: number;
+    readonly retractions: number;
     readonly pushReceipts: number;
   };
   readonly readThrough: number;
@@ -198,6 +202,7 @@ export function readItemStoreSummary(
         const recordMarks =
           marksOutcome.kind === "marks" ? marksOutcome.marks : [];
         const formatVersion = storeFormatVersionOf(database);
+        const storeEpoch = readStoreEpoch(database, formatVersion);
         const items = querySingleCount(
           database,
           "SELECT COUNT(*) AS count FROM (SELECT 1 FROM revisions GROUP BY source, id)",
@@ -206,6 +211,13 @@ export function readItemStoreSummary(
           database,
           "SELECT COUNT(*) AS count FROM revisions",
         );
+        const retractions =
+          formatVersion < 6
+            ? 0
+            : querySingleCount(
+                database,
+                "SELECT COUNT(*) AS count FROM retractions",
+              );
         const pushReceipts = querySingleCount(
           database,
           "SELECT COUNT(*) AS count FROM receipts",
@@ -218,7 +230,8 @@ export function readItemStoreSummary(
           kind: "summary",
           summary: {
             formatVersion,
-            counts: { items, itemRevisions, pushReceipts },
+            storeEpoch,
+            counts: { items, itemRevisions, retractions, pushReceipts },
             readThrough,
             latestPush: readLatestPush(database, formatVersion),
             recordMarks,
@@ -231,16 +244,5 @@ export function readItemStoreSummary(
       return readSummary.deferred();
     },
   );
-  switch (outcome.kind) {
-    case "ok":
-      return outcome.value;
-    case "missing":
-      return { kind: "no-store" };
-    case "refused":
-      return outcome;
-    default: {
-      const unhandled: never = outcome;
-      return unhandled;
-    }
-  }
+  return optionalStoreReadOutcome(outcome);
 }

@@ -109,6 +109,20 @@ export function dropReceiptsColumn(storePath: string): void {
   }
 }
 
+export function setStoreEpochForTest(storePath: string, epoch: number): void {
+  if (!Number.isInteger(epoch) || epoch < 0) {
+    throw new Error(`Invalid test storeEpoch: ${String(epoch)}`);
+  }
+  const db = new Database(storePath, { create: false, readwrite: true });
+  try {
+    db.query(
+      "INSERT INTO meta (key, value) VALUES ('store_epoch', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    ).run(String(epoch));
+  } finally {
+    db.close();
+  }
+}
+
 type GeneratedFaultCase = {
   readonly label: string;
   readonly expectedCauseCode:

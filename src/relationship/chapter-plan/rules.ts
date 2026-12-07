@@ -8,6 +8,7 @@ import type {
   ChapterWindowSpan,
   ParsedProvenanceWindow,
 } from "../section/provenance/fields/rules.ts";
+import { recordedClaimEvidenceOf } from "../section/rules.ts";
 import type {
   ParsedChapterBlock,
   ParsedRelationshipSection,
@@ -101,6 +102,53 @@ export function approvedChaptersOf(
     }
   }
   return chapters;
+}
+
+export type DanglingLocatorChapter = {
+  readonly chapterKey: string;
+  readonly count: number;
+};
+
+function addDanglingLocatorsFromBlock(
+  block: ParsedChapterBlock,
+  eligibleLocators: ReadonlySet<string>,
+  byChapter: Map<string, Set<string>>,
+): void {
+  if (block.isDraft || block.entry === null) return;
+  if (block.provenance?.approved !== true) return;
+  const chapterKey =
+    block.title.key ?? block.provenance.window?.firstLocalDate.slice(0, 7);
+  const claimEvidence = recordedClaimEvidenceOf(block);
+  if (chapterKey === undefined || claimEvidence === null) return;
+  for (const entries of claimEvidence.values()) {
+    for (const entry of entries) {
+      if (entry.kind !== "locator" || eligibleLocators.has(entry.raw)) continue;
+      const set = byChapter.get(chapterKey) ?? new Set<string>();
+      set.add(entry.raw);
+      byChapter.set(chapterKey, set);
+    }
+  }
+}
+
+export function danglingLocatorsFor(
+  parsed: ParsedRelationshipSection,
+  eligibleLocators: ReadonlySet<string>,
+): readonly DanglingLocatorChapter[] {
+  const byChapter = new Map<string, Set<string>>();
+  for (const block of parsed.blocks) {
+    if (block.kind === "chapter") {
+      addDanglingLocatorsFromBlock(block, eligibleLocators, byChapter);
+    }
+  }
+  return [...byChapter.entries()]
+    .map(([chapterKey, locators]) => ({ chapterKey, count: locators.size }))
+    .toSorted((left, right) =>
+      left.chapterKey < right.chapterKey
+        ? -1
+        : left.chapterKey > right.chapterKey
+          ? 1
+          : 0,
+    );
 }
 
 export function lastApprovedChapter(
@@ -243,6 +291,18 @@ function earlierChapterPlainLines(value: unknown): readonly string[] {
       return `- ${entryKey} (${entryDay}): ${entryLocator}`;
     },
   );
+}
+
+function danglingLocatorPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Dangling locators:", value, (entry) => {
+    const chapterKey = readStringField(entry, "chapterKey");
+    const count =
+      typeof entry["count"] === "number" && Number.isInteger(entry["count"])
+        ? entry["count"]
+        : null;
+    if (chapterKey === null || count === null) return null;
+    return `- ${chapterKey}: ${String(count)} dangling locator${count === 1 ? "" : "s"}`;
+  });
 }
 
 function questionPlainLines(value: unknown): readonly string[] {
@@ -409,6 +469,7 @@ export function chapterPlanPlainLines(envelope: {
   lines.push(
     ...skippedSpanPlainLines(data["skippedSpan"]),
     ...coverageGapPlainLines(data["coverageGaps"]),
+    ...danglingLocatorPlainLines(data["danglingLocators"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
     ...draftPlainLines(data["draft"], header),

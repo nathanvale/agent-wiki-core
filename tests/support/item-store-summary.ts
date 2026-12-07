@@ -10,10 +10,12 @@ type ObservedSummary = {
   readonly storeId: string;
   readonly storeExists: boolean;
   readonly formatVersion: number | null;
+  readonly storeEpoch: number;
   readonly accepts: { readonly version: number; readonly addition: number };
   readonly counts: {
     readonly items: number;
     readonly itemRevisions: number;
+    readonly retractions: number;
     readonly pushReceipts: number;
   };
   readonly readThrough: number;
@@ -161,6 +163,10 @@ export function readSummaryData(data: unknown): ObservedSummary {
           fields["itemRevisions"],
           `${countsPath}.itemRevisions`,
         ),
+        retractions: readNumberField(
+          fields["retractions"],
+          `${countsPath}.retractions`,
+        ),
         pushReceipts: readNumberField(
           fields["pushReceipts"],
           `${countsPath}.pushReceipts`,
@@ -204,6 +210,7 @@ export function readSummaryData(data: unknown): ObservedSummary {
         `${path}.storeExists`,
       ),
       formatVersion,
+      storeEpoch: readNumberField(record["storeEpoch"], `${path}.storeEpoch`),
       accepts,
       counts,
       readThrough: readNumberField(

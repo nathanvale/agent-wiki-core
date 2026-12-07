@@ -148,10 +148,12 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       expect(summary.storeId).toBe(firstStoreId);
       expect(summary.storeExists).toBe(true);
       expect(summary.formatVersion).toBe(expectedStoreFormatVersion);
+      expect(summary.storeEpoch).toBe(0);
       expect(summary.accepts).toEqual(expectedBatchContractOracle);
       expect(summary.counts).toEqual({
         items: 4,
         itemRevisions: 5,
+        retractions: 0,
         pushReceipts: 3,
       });
       expect(summary.readThrough).toBe(5);
@@ -236,7 +238,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         "Accepted contract: version 1, addition 3",
       );
       expect(plainRun.stdout).toContain(
-        "Counts: 4 items, 5 item revisions, 3 push receipts",
+        "Counts: 4 items, 5 item revisions, 0 retractions, 3 push receipts",
       );
       expect(plainRun.stdout).toContain("Read-through: 5");
       expect(plainRun.stdout).toContain("person_waiting_example: 1 item");
@@ -310,8 +312,9 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         storeId: firstStoreId,
         storeExists: false,
         formatVersion: null,
+        storeEpoch: 0,
         accepts: expectedBatchContractOracle,
-        counts: { items: 0, itemRevisions: 0, pushReceipts: 0 },
+        counts: { items: 0, itemRevisions: 0, retractions: 0, pushReceipts: 0 },
         readThrough: 0,
         latestPush: null,
         waiting: [],

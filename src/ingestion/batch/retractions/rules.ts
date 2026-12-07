@@ -9,9 +9,17 @@ export const storeEpochShape = z.int().min(0).brand<"StoreEpoch">();
 
 export type StoreEpoch = z.infer<typeof storeEpochShape>;
 
+export const initialStoreEpoch: StoreEpoch = storeEpochShape.parse(0);
+
 export function parseStoreEpoch(value: unknown): StoreEpoch | null {
   const parsed = storeEpochShape.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+export function batchStoreEpoch(batch: {
+  readonly storeEpoch?: StoreEpoch | undefined;
+}): StoreEpoch {
+  return batch.storeEpoch ?? initialStoreEpoch;
 }
 
 export const retractionParserOnlyRules = [

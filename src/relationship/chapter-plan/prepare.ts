@@ -1,5 +1,7 @@
 import { basename, dirname, resolve } from "node:path";
 import { placementOf } from "../../family-table/rules.ts";
+import { initialStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
+import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type {
   SectionAccess,
@@ -13,6 +15,10 @@ import { resolveItemSubjects } from "../../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
 import { readItemStore } from "../../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../shared/item-store/read.ts";
+import {
+  locatorEligibleStateOf,
+  recordLocatorStatesOf,
+} from "../../shared/item-store/retractions.ts";
 import { localDayOf } from "../../shared/local-day/rules.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
@@ -36,9 +42,10 @@ import type { RelationshipSettings } from "../settings/rules.ts";
 import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
-import type { ChapterPlanWindow } from "./rules.ts";
+import type { ChapterPlanWindow, DanglingLocatorChapter } from "./rules.ts";
 import {
   approvedChaptersOf,
+  danglingLocatorsFor,
   lastApprovedChapter,
   planChapterWindow,
 } from "./rules.ts";
@@ -87,6 +94,7 @@ type StoreReadOutcome =
       readonly ok: true;
       readonly storeId: string;
       readonly storePath: string;
+      readonly storeEpoch: StoreEpoch;
       readonly items: ItemStoreContents["items"];
       readonly coverage: ItemStoreContents["coverage"];
       readonly readThrough: number;
@@ -106,10 +114,18 @@ export function readItemStoreForPlan(
   if (stored.kind === "refused") {
     return { ok: false, message: stored.message };
   }
+  if (stored.kind === "epoch-stale") {
+    return {
+      ok: false,
+      message: `The item store epoch is ${String(stored.storeEpoch)}.`,
+    };
+  }
   return {
     ok: true,
     storeId: selected.selection.storeId,
     storePath: selected.selection.path,
+    storeEpoch:
+      stored.kind === "ok" ? stored.value.storeEpoch : initialStoreEpoch,
     items: stored.kind === "ok" ? stored.value.items : [],
     coverage: stored.kind === "ok" ? stored.value.coverage : [],
     readThrough: stored.kind === "ok" ? stored.value.readThrough : 0,
@@ -190,6 +206,7 @@ type ChapterPlanProjection = {
   readonly plan: ChapterPlanWindow;
   readonly evidenceMix: ChapterPlanEvidenceMix;
   readonly localGaps: readonly ProvenanceCoverageGap[];
+  readonly danglingLocators: readonly DanglingLocatorChapter[];
   readonly evidenceBasis: string;
   readonly summaryStem: string;
   readonly provenanceStem: string;
@@ -228,15 +245,11 @@ export function buildChapterPlan(input: {
   const resolvedItems: (ItemStoreContents["items"][number] & {
     readonly record: string;
   })[] = [];
-  const heldSourceLocators = new Set<string>();
   for (const { item, resolution } of resolvedSubjects) {
     switch (resolution.kind) {
       case "named":
       case "linked":
         resolvedItems.push({ ...item, record: resolution.record });
-        if (resolution.record === input.recordId) {
-          heldSourceLocators.add(item.locator);
-        }
         break;
       case "unlinked":
         break;
@@ -246,8 +259,22 @@ export function buildChapterPlan(input: {
       }
     }
   }
+  const recordLocatorStates = recordLocatorStatesOf(
+    resolvedItems,
+    input.recordId,
+  );
+  const heldSourceLocators = new Set<string>();
+  for (const locator of recordLocatorStates.keys()) {
+    if (locatorEligibleStateOf(recordLocatorStates, locator) === "eligible") {
+      heldSourceLocators.add(locator);
+    }
+  }
+  const eligibleItems = resolvedItems.filter(
+    (item) => item.eligibility === "eligible",
+  );
+  const danglingLocators = danglingLocatorsFor(parsed, heldSourceLocators);
   const selectedEvidence = selectChapterPlanEvidenceMix({
-    items: resolvedItems,
+    items: eligibleItems,
     recordId: input.recordId,
     window: plan.window,
     timeZone: input.timeZone,
@@ -270,6 +297,7 @@ export function buildChapterPlan(input: {
   });
   const evidenceBasis = evidenceBasisForPlan({
     storeId: input.store.storeId,
+    storeEpoch: input.store.storeEpoch,
     recordId: input.recordId,
     window: plan.window,
     readThrough: input.store.readThrough,
@@ -303,6 +331,7 @@ export function buildChapterPlan(input: {
     plan,
     evidenceMix: selectedEvidence.evidenceMix,
     localGaps: gaps.localGaps,
+    danglingLocators,
     evidenceBasis,
     summaryStem,
     provenanceStem,

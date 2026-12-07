@@ -206,6 +206,7 @@ describe("spec D check 2: chapter plan window rule", () => {
         gapFromIso: "2025-12-01T00:00:00Z",
         gapThroughIso: "2026-01-01T00:00:00Z",
         summaryDates: "1 Dec to 31 Dec 2025",
+        danglingLocators: [{ chapterKey: "2025-11", count: 1 }],
       }),
     });
 
@@ -249,6 +250,7 @@ describe("spec D check 2: chapter plan window rule", () => {
         gapFromIso: "2026-04-01T00:00:00+01:00",
         gapThroughIso: "2026-05-01T00:00:00+01:00",
         summaryDates: "1 Apr to 30 Apr 2026",
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
       }),
     });
 
@@ -292,6 +294,7 @@ describe("spec D check 2: chapter plan window rule", () => {
         gapFromIso: "2026-05-01T00:00:00+01:00",
         gapThroughIso: "2026-05-15T00:00:00+01:00",
         summaryDates: "1 May to 15 May 2026 so far",
+        danglingLocators: [{ chapterKey: "2026-04", count: 1 }],
       }),
     });
 
@@ -324,6 +327,7 @@ describe("spec D check 2: chapter plan window rule", () => {
         gapFromIso: "2026-05-01T00:00:00+01:00",
         gapThroughIso: "2026-06-01T00:00:00+01:00",
         summaryDates: "1 May to 31 May 2026",
+        danglingLocators: [{ chapterKey: "2026-04", count: 1 }],
       }),
     });
   });
@@ -378,6 +382,7 @@ describe("spec D check 2: chapter plan window rule", () => {
         gapFromIso: "2026-04-01T00:00:00+01:00",
         gapThroughIso: "2026-05-01T00:00:00+01:00",
         summaryDates: "1 Apr to 30 Apr 2026",
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
       }),
     });
 
@@ -475,6 +480,7 @@ describe("spec D check 2: chapter plan window rule", () => {
         gapFromIso: "2026-04-01T00:00:00+01:00",
         gapThroughIso: "2026-05-01T00:00:00+01:00",
         summaryDates: "1 Apr to 30 Apr 2026",
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
       }),
     });
   });

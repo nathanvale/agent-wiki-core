@@ -97,8 +97,9 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
     const mailGapFromMs = String(Date.parse("2026-02-01T00:00:00Z"));
     const mailGapThroughMs = String(Date.parse("2026-05-15T00:00:00+01:00"));
     const evidenceBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "Europe/Lisbon",
       "2026-02-01",
@@ -139,6 +140,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
           lastLocalDate: "2026-05-14",
         },
       ],
+      danglingLocators: [{ chapterKey: "2026-01", count: 1 }],
       items: [
         planChatItem("2026-02-10", "feb-1"),
         planChatItem("2026-03-18", "mar-1"),
@@ -193,8 +195,9 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
     const mailGapFromMs = String(Date.parse("2026-04-21T00:00:00+01:00"));
     const mailGapThroughMs = String(Date.parse("2026-06-01T00:00:00+01:00"));
     const evidenceBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "Europe/Lisbon",
       "2026-04-21",
@@ -235,6 +238,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
           lastLocalDate: "2026-05-31",
         },
       ],
+      danglingLocators: [],
       items: [
         planChatItem("2026-04-24", "apr-24"),
         planChatItem("2026-05-10", "may-10"),
@@ -292,6 +296,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         gapFromIso: "2026-03-15T00:00:00Z",
         gapThroughIso: "2026-05-01T00:00:00+01:00",
         summaryDates: "15 Mar to 30 Apr 2026",
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
       }),
     });
 
@@ -335,6 +340,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         gapFromIso: "2026-04-01T00:00:00+01:00",
         gapThroughIso: "2026-05-01T00:00:00+01:00",
         summaryDates: "1 Apr to 30 Apr 2026",
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
       }),
     });
 

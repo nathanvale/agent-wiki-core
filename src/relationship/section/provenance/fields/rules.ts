@@ -25,7 +25,7 @@ const skippedPattern = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
 const coverageGapRangePattern =
   /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
 const coverageGapSingleDayPattern = /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2})$/;
-const evidenceBasisPattern = /^v1:sha256:[0-9a-f]{64}$/;
+const evidenceBasisPattern = /^v[12]:sha256:[0-9a-f]{64}$/;
 const recalledIdeasItemPattern = /^([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
 const approvedPattern = /^(\d{4}-\d{2}-\d{2}) by (.+)$/;
 
