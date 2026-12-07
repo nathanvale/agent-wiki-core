@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import type { FixtureStateHandle } from "./fixtures/consumer.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   firstStoreId,
@@ -8,16 +9,74 @@ import {
   newStateHome,
   parseProcessEnvelope,
   pushArguments,
+  readSqlReceipts,
   runCrashFixtureProcess,
   runFixtureInProcess,
   runFixtureProcess,
   runFixtureProcessAsync,
+  secondStoreId,
   storedIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
+
+async function readOperationScopeKeys(
+  readHistory: FixtureStateHandle["history"],
+  operationId: string,
+): Promise<readonly string[]> {
+  const record = await readHistory(operationId);
+  expect(record.ok).toBe(true);
+  if (!record.ok) {
+    throw new Error(
+      `Expected state history for ${operationId}, got ${record.reason}.`,
+    );
+  }
+  return record.history.scope.resources.flatMap((resource) => resource.keys);
+}
+
+async function runFirstPushRaceRound(
+  batchAArgs: readonly string[],
+  batchBArgs: readonly string[],
+): Promise<void> {
+  const freshHome = newStateHome();
+  const [run1, run2] = await Promise.all([
+    runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
+      extraEnv: { HOME: freshHome },
+    }),
+    runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
+      extraEnv: { HOME: freshHome },
+    }),
+  ]);
+  for (const [run, args] of [
+    [run1, batchAArgs],
+    [run2, batchBArgs],
+  ] as const) {
+    const result = parseProcessEnvelope(run)["result"];
+    if (run.exitCode === 0) {
+      expect(result).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+      });
+    } else {
+      expect(run.exitCode).toBe(3);
+      expect(result).toMatchObject({
+        causeCode: "DOMAIN_INGESTION_HELD",
+        transactionState: "unchanged",
+      });
+      expect(
+        runFixtureProcess(freshHome, [...args, "--json"], {
+          extraEnv: { HOME: freshHome },
+        }).exitCode,
+      ).toBe(0);
+    }
+  }
+  expect(
+    storedIn(freshHome)
+      .items.map((item) => item.id)
+      .toSorted(),
+  ).toEqual(["from-a", "from-b"]);
+}
 
 describe("spec B checks 4 and 7: concurrent races, read-only store recovery, state report and unresolvable state", () => {
   test(
@@ -59,36 +118,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         .toSorted();
       expect(ids).toEqual(["from-a", "from-b"]);
 
-      const freshHome = newStateHome();
-      const [run1, run2] = await Promise.all([
-        runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
-          extraEnv: { HOME: freshHome },
-        }),
-        runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
-          extraEnv: { HOME: freshHome },
-        }),
-      ]);
-      for (const [run, args] of [
-        [run1, batchAArgs],
-        [run2, batchBArgs],
-      ] as const) {
-        if (run.exitCode === 0) {
-          expect(parseProcessEnvelope(run)["result"]).toMatchObject({
-            causeCode: "SUCCESS_COMPLETED",
-          });
-        } else {
-          expect(run.exitCode).toBe(3);
-          expect(parseProcessEnvelope(run)["result"]).toMatchObject({
-            causeCode: "DOMAIN_INGESTION_HELD",
-          });
-          expect(runFixtureProcess(freshHome, args).exitCode).toBe(0);
-        }
-      }
-      expect(
-        storedIn(freshHome)
-          .items.map((item) => item.id)
-          .toSorted(),
-      ).toEqual(["from-a", "from-b"]);
+      await runFirstPushRaceRound(batchAArgs, batchBArgs);
     },
     testTimeoutForCommands(6),
   );
@@ -266,5 +296,120 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       }
     },
     testTimeoutForCommands(5),
+  );
+
+  test(
+    "first push creating the item store folder holds a racing second push across store IDs without reporting unresolved",
+    async () => {
+      const storeIds = [
+        firstStoreId,
+        secondStoreId,
+        "33333333-3333-4333-a333-333333333333",
+        "44444444-4444-4444-b444-444444444444",
+      ] as const;
+
+      for (const storeId of storeIds) {
+        const stateHome = newStateHome();
+        const wiki = ingestionWiki({ storeId });
+        const batchAArgs = pushArguments(wiki, chatBatch([chatItem("from-a")]));
+        const batchBArgs = pushArguments(wiki, chatBatch([chatItem("from-b")]));
+
+        let secondPush: ReturnType<typeof runFixtureProcess> | null = null;
+        const capturedState: {
+          history: FixtureStateHandle["history"] | null;
+        } = { history: null };
+        const firstPush = await runFixtureInProcess(stateHome, batchAArgs, {
+          stateHandle: (state) => {
+            capturedState.history = state.history;
+            return {
+              descriptor: state.descriptor,
+              report: state.report,
+              history: state.history,
+              transaction: (context, declaration, work) =>
+                state.transaction(
+                  context,
+                  declaration,
+                  async (tx, published) => {
+                    await work(tx, published);
+                    secondPush = runFixtureProcess(
+                      stateHome,
+                      [...batchBArgs, "--json"],
+                      { extraEnv: { HOME: stateHome } },
+                    );
+                  },
+                ),
+            };
+          },
+        });
+
+        expect(firstPush.kind).toBe("envelope");
+        if (firstPush.kind === "envelope") {
+          expect(firstPush.exitCode).toBe(0);
+          expect(firstPush.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+        }
+
+        const retry = runFixtureProcess(stateHome, [...batchBArgs, "--json"], {
+          extraEnv: { HOME: stateHome },
+        });
+        expect(retry.exitCode).toBe(0);
+        expect(
+          storedIn(stateHome, storeId)
+            .items.map((item) => item.id)
+            .toSorted(),
+        ).toEqual(["from-a", "from-b"]);
+
+        const receipts = readSqlReceipts(storePathIn(stateHome, storeId));
+        expect(receipts).toHaveLength(2);
+        const firstReceipt = receipts[0];
+        const retryReceipt = receipts[1];
+        expect(firstReceipt).toBeDefined();
+        expect(retryReceipt).toBeDefined();
+        expect(capturedState.history).not.toBeNull();
+        if (
+          firstReceipt !== undefined &&
+          retryReceipt !== undefined &&
+          capturedState.history !== null
+        ) {
+          const firstKeys = await readOperationScopeKeys(
+            capturedState.history,
+            firstReceipt.operation_id,
+          );
+          const retryKeys = await readOperationScopeKeys(
+            capturedState.history,
+            retryReceipt.operation_id,
+          );
+          const sharedKeys = firstKeys.filter((key) => retryKeys.includes(key));
+          expect(sharedKeys.length).toBeGreaterThan(0);
+          expect(sharedKeys).toContain(`key:${storeId}`);
+        }
+
+        expect(secondPush).not.toBeNull();
+        if (secondPush !== null) {
+          const observedSecond: ReturnType<typeof runFixtureProcess> =
+            secondPush;
+          expect(observedSecond.exitCode).toBe(3);
+          expect(parseProcessEnvelope(observedSecond)["result"]).toMatchObject({
+            causeCode: "DOMAIN_INGESTION_HELD",
+            transactionState: "unchanged",
+          });
+        }
+      }
+    },
+    testTimeoutForCommands(8),
+  );
+
+  test(
+    "two first pushes racing on a new item store never report DOMAIN_INGESTION_UNRESOLVED across repeated runs",
+    async () => {
+      const rounds = 20;
+      const wiki = ingestionWiki();
+      const batchAArgs = pushArguments(wiki, chatBatch([chatItem("from-a")]));
+      const batchBArgs = pushArguments(wiki, chatBatch([chatItem("from-b")]));
+
+      for (let round = 0; round < rounds; round += 1) {
+        await runFirstPushRaceRound(batchAArgs, batchBArgs);
+      }
+    },
+    testTimeoutForCommands(60),
   );
 });
