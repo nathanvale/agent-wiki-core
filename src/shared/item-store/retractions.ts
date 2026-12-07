@@ -160,6 +160,7 @@ function storedItemSubjectOf(
   source: string,
   id: string,
 ): ItemSubject | null {
+  if (formatVersion < 1) return null;
   const subjectColumns =
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
   const row = database
@@ -195,7 +196,12 @@ export function retractionSubjectFindingsIn(
   formatVersion: number,
 ): readonly BatchFinding[] {
   const retractions = batch.retractions;
-  if (retractions === undefined || retractions.length === 0) return [];
+  if (
+    formatVersion < 1 ||
+    retractions === undefined ||
+    retractions.length === 0
+  )
+    return [];
   const findings: BatchFinding[] = [];
   for (let index = 0; index < retractions.length; index += 1) {
     const entry = retractions[index];

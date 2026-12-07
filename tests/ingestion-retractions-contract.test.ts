@@ -13,6 +13,8 @@ import {
 
 const samplePartyKey = `pk1_${"a".repeat(64)}`;
 const secondPartyKey = `pk1_${"b".repeat(64)}`;
+const priorBatchFingerprintOracle =
+  "f96c643f28d6b72a114b51a9f3c9ab88350fc344654dd5a5b3cd727c0857de2f";
 const contractSeed = 297_001;
 
 function nextInteger(state: { value: number }): number {
@@ -251,6 +253,7 @@ describe("spec G check 1: batch contract", () => {
     expect(baseChecked.ok).toBe(true);
     if (!baseChecked.ok) return;
     const baseHash = batchFingerprint(baseChecked.value);
+    expect(baseHash).toBe(priorBatchFingerprintOracle);
 
     const emptyRetractions = checkBatch(
       chatBatch([chatItem("m-1")], { retractions: [] }),
