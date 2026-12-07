@@ -26,7 +26,12 @@ type CliSettings = {
   readonly name: string;
 };
 
+type CliSettingsOutcome =
+  | { readonly ok: true; readonly settings: CliSettings }
+  | { readonly ok: false; readonly cause: string };
+
 const callingCodePattern = /^\+[0-9]+$/;
+const safeFlagPattern = /^--[a-z][a-z0-9-]*$/;
 
 function isHandleKind(value: string): value is HandleKind {
   return value === "phone" || value === "email" || value === "name";
@@ -124,27 +129,59 @@ export async function runPartyKeyPrompt(
   return 0;
 }
 
-function parseCliSettings(argv: readonly string[]): CliSettings | null {
+type CliFlag = "--calling-code" | "--secret-file" | "--service" | "--name";
+
+function isCliFlag(token: string | undefined): token is CliFlag {
+  return (
+    token === "--calling-code" ||
+    token === "--secret-file" ||
+    token === "--service" ||
+    token === "--name"
+  );
+}
+
+function unknownArgumentCause(token: string | undefined): string {
+  if (token !== undefined && safeFlagPattern.test(token)) {
+    return `Unknown flag ${token}.`;
+  }
+  if (token !== undefined && token.startsWith("-")) {
+    return "Unknown flag.";
+  }
+  return "Unexpected positional argument.";
+}
+
+function parseCliSettings(argv: readonly string[]): CliSettingsOutcome {
   const [rawKind, ...rest] = argv;
-  if (rawKind === undefined || !isHandleKind(rawKind)) return null;
-
-  let defaultCallingCode: string | undefined;
-  let secretFile: string | undefined;
-  let service = "example-wiki";
-  let name = "party-key-secret";
-
-  for (let index = 0; index < rest.length; index += 2) {
-    const flag = rest[index];
-    const value = rest[index + 1];
-    if (value === undefined) return null;
-    if (flag === "--calling-code") defaultCallingCode = value;
-    else if (flag === "--secret-file") secretFile = value;
-    else if (flag === "--service") service = value;
-    else if (flag === "--name") name = value;
-    else return null;
+  if (rawKind === undefined) {
+    return { ok: false, cause: "Missing handle kind argument." };
+  }
+  if (!isHandleKind(rawKind)) {
+    return { ok: false, cause: "Invalid handle kind argument." };
   }
 
-  return { kind: rawKind, defaultCallingCode, secretFile, service, name };
+  const values: Partial<Record<CliFlag, string>> = {};
+  for (let index = 0; index < rest.length; index += 2) {
+    const flag = rest[index];
+    if (!isCliFlag(flag)) {
+      return { ok: false, cause: unknownArgumentCause(flag) };
+    }
+    const value = rest[index + 1];
+    if (value === undefined) {
+      return { ok: false, cause: `Missing value for ${flag}.` };
+    }
+    values[flag] = value;
+  }
+
+  return {
+    ok: true,
+    settings: {
+      kind: rawKind,
+      defaultCallingCode: values["--calling-code"],
+      secretFile: values["--secret-file"],
+      service: values["--service"] ?? "example-wiki",
+      name: values["--name"] ?? "party-key-secret",
+    },
+  };
 }
 
 function errorCodeOf(error: unknown): string | null {
@@ -187,19 +224,19 @@ async function promptForHandle(): Promise<string | null> {
 }
 
 async function main(): Promise<void> {
-  const settings = parseCliSettings(process.argv.slice(2));
-  if (settings === null) {
+  const parsed = parseCliSettings(process.argv.slice(2));
+  if (!parsed.ok) {
     process.stderr.write(
-      "Usage: party-key-prompt.ts <phone|email|name> [--calling-code <code: +61>] [--secret-file <path>] [--service <name>] [--name <name>]\n",
+      `${parsed.cause} Repair: pass a handle kind (phone, email or name) and supported flags with values.\nUsage: party-key-prompt.ts <phone|email|name> [--calling-code <code: +61>] [--secret-file <path>] [--service <name>] [--name <name>]\n`,
     );
     process.exitCode = 2;
     return;
   }
 
-  const { secretFile, service, name } = settings;
+  const { secretFile, service, name } = parsed.settings;
   const code = await runPartyKeyPrompt({
-    kind: settings.kind,
-    defaultCallingCode: settings.defaultCallingCode,
+    kind: parsed.settings.kind,
+    defaultCallingCode: parsed.settings.defaultCallingCode,
     readSecret: () =>
       secretFile === undefined
         ? readPartyKeySecretFromKeychain({ service, name })
