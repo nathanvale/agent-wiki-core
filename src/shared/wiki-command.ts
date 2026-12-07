@@ -223,10 +223,10 @@ export type WikiReadAnswer =
 
 export type WikiStoreReadAnswer = WikiReadAnswer | StoreRefusalAnswer;
 
-async function runWikiReadBody<
+async function runWikiReadAnswer<
   const Identity extends string,
   const I extends InputSchema,
-  Answer,
+  Answer extends WikiStoreReadAnswer,
 >(
   spec: CommandSpec<Identity>,
   parsed: ParsedInput<I>,
@@ -234,22 +234,22 @@ async function runWikiReadBody<
     wikiRoot: string,
     parsed: ParsedInput<I>,
   ) => Answer | Promise<Answer>,
-): Promise<
-  | { readonly ok: true; readonly value: Answer }
-  | { readonly ok: false; readonly refusal: WikiRefusalBody }
-> {
+): Promise<Answer | { readonly kind: "refused"; readonly message: string }> {
   const rawWiki: unknown = Object.hasOwn(parsed, "--wiki")
     ? Reflect.get(parsed, "--wiki")
     : undefined;
   if (typeof rawWiki !== "string") {
-    return { ok: false, refusal: missingWikiRootOption };
+    return { kind: "refused", message: missingWikiRootOption.message };
   }
   const profile = surfaceProfileFor(spec.noteSurface, resolve(rawWiki));
-  return withWikiRoot(
+  const outcome = await withWikiRoot(
     rawWiki,
     async (wikiRoot) => answer(wikiRoot, parsed),
     profile,
   );
+  return outcome.ok
+    ? outcome.value
+    : { kind: "refused", message: outcome.refusal.message };
 }
 
 function wikiCommandHeader<const Identity extends string>(
@@ -280,22 +280,16 @@ export function wikiReadCommand<
     input,
     stations: wikiStations(spec.identity),
     run: async (parsed, context) => {
-      const outcome = await runWikiReadBody(spec, parsed, answer);
-      if (!outcome.ok) {
+      const value = await runWikiReadAnswer(spec, parsed, answer);
+      if (value.kind === "refused") {
         return context.result(
           preconditionUnmet(spec.identity),
-          outcome.refusal,
-        );
-      }
-      if (outcome.value.kind === "refused") {
-        return context.result(
-          preconditionUnmet(spec.identity),
-          refused(outcome.value.message),
+          refused(value.message),
         );
       }
       return context.result(
         succeeded(spec.identity),
-        report(outcome.value.message, outcome.value.data),
+        report(value.message, value.data),
       );
     },
   });
@@ -332,14 +326,7 @@ export function wikiStoreReadCommand<
     input,
     stations,
     run: async (parsed, context) => {
-      const outcome = await runWikiReadBody(spec, parsed, answer);
-      if (!outcome.ok) {
-        return context.result(
-          preconditionUnmet(spec.identity),
-          outcome.refusal,
-        );
-      }
-      const value = outcome.value;
+      const value = await runWikiReadAnswer(spec, parsed, answer);
       switch (value.kind) {
         case "erasure-pending":
           return context.result(
