@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { stateReportPlainLines } from "../src/ingestion/plain.ts";
 import {
   firstErasureRequestId,
   pushBatchOk,
@@ -30,8 +29,10 @@ import {
 } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
+  ingestionWiki,
   newStateHome,
   parseProcessEnvelope,
+  personNote,
   runCrashFixtureProcess,
   runFixtureProcess,
   secondStoreId,
@@ -396,59 +397,60 @@ describe("spec G check 7: crash replay and state report", () => {
     testTimeoutForCommands(4),
   );
 
-  test("stateReportPlainLines emits separate recovery steps for distinct stores sharing a requestId and deduplicates the same store across unfinished and pendingErasures", () => {
-    const cases: readonly (readonly [
-      string,
-      string,
-      string,
-      string | null,
-      Record<string, unknown> | undefined,
-    ])[] = [
-      [
-        firstStoreId,
-        secondStoreId,
-        firstErasureRequestId,
-        join("item-stores", `${firstStoreId}.sqlite`),
-        undefined,
-      ],
-      [
-        "wiki_alpha",
-        "wiki_beta",
-        "req-shared-alpha-beta",
-        null,
-        { storeId: "wiki_alpha" },
-      ],
-      ["store-1", "store-2", "req-shared-1-2", "store-1", undefined],
-    ];
-
-    for (const [storeA, storeB, requestId, storeField, scopeField] of cases) {
-      const lines = stateReportPlainLines({
-        result: {
-          data: {
-            unfinished: [
-              {
-                operationId: `op-${storeA}`,
-                commandIdentity: "agent-wiki.ingestion-batch.push",
-                store: storeField,
-                ...(scopeField === undefined ? {} : { scope: scopeField }),
-                erasure: { requestId, phase: "removing" },
-              },
-            ],
-            pendingErasures: [
-              { storeId: storeA, requestId, phase: "removing" },
-              { storeId: storeB, requestId, phase: "removing" },
-            ],
-            storeConditions: [],
-          },
-        },
+  test(
+    "state report plain output emits separate recovery steps for distinct stores sharing a requestId and deduplicates the same store across unfinished and pendingErasures",
+    async () => {
+      const stateHome = newStateHome();
+      const firstRecord = "person_shared_req_first";
+      const secondRecord = "person_shared_req_second";
+      const firstWiki = ingestionWiki({
+        storeId: firstStoreId,
+        notes: { "wiki/people/first.md": personNote(firstRecord) },
       });
-      const prefix = `Next step: run ingestion-batch push --resume-erase ${requestId}`;
-      expect(lines.filter((line) => line.startsWith(prefix))).toEqual([
-        `${prefix} with --wiki for the wiki that owns store ${storeA}.`,
-        `${prefix} with --wiki for the wiki that owns store ${storeB}.`,
+      const secondWiki = ingestionWiki({
+        storeId: secondStoreId,
+        notes: { "wiki/people/second.md": personNote(secondRecord) },
+      });
+      for (const [wiki, record, storeId, seed] of [
+        [firstWiki, firstRecord, firstStoreId, "shared-req-seed-1"],
+        [secondWiki, secondRecord, secondStoreId, "shared-req-seed-2"],
+      ] as const) {
+        await pushBatchOk(stateHome, wiki, seedRecordBatch(record, seed));
+        stopErasureAtStep({
+          stateHome,
+          requestIdText: firstErasureRequestId,
+          record,
+          stopAt: "after-remove",
+          storeId,
+        });
+      }
+      const killed = runCrashFixtureProcess(
+        stateHome,
+        [...resumeEraseArguments(firstWiki, firstErasureRequestId), "--json"],
+        "case-open-nothing-saved",
+        combinedFixtureEnv,
+      );
+      expect(killed.killed).toBe(true);
+
+      const reportJson = readStateReportJson(stateHome);
+      expect(reportJson.unfinished).toHaveLength(1);
+      expect(reportJson.pendingErasures).toHaveLength(2);
+
+      const reportPlain = runFixtureProcess(stateHome, ["state", "report"], {
+        extraEnv: combinedFixtureEnv,
+      });
+      expect(reportPlain.exitCode).toBe(0);
+      const prefix = `Next step: run ingestion-batch push --resume-erase ${firstErasureRequestId}`;
+      const resumeLines = reportPlain.stdout
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith(prefix));
+      expect(resumeLines).toEqual([
+        `${prefix} with --wiki for the wiki that owns store ${firstStoreId}.`,
+        `${prefix} with --wiki for the wiki that owns store ${secondStoreId}.`,
       ]);
-    }
-  });
+    },
+    testTimeoutForCommands(8),
+  );
 
   test(
     "state report surfaces corrupt or positive epoch-floor beside a zero-byte sqlite store as below-floor while keeping floorless zero-byte stores empty",

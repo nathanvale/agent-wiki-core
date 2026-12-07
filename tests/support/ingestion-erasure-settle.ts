@@ -77,12 +77,16 @@ export function stopErasureAtStep(input: {
   readonly record: string;
   readonly stopAt: Parameters<OnErasureStep>[0];
   readonly operationId?: string;
+  readonly storeId?: string;
 }): void {
   const requestId = parseErasureRequestId(input.requestIdText);
   if (requestId === null) throw new Error("Invalid test requestId");
   try {
     runItemStoreErasure({
-      selection: storeSelectionIn(input.stateHome, firstStoreId),
+      selection: storeSelectionIn(
+        input.stateHome,
+        input.storeId ?? firstStoreId,
+      ),
       operationId: input.operationId ?? `op-stop-${input.stopAt}`,
       mode: {
         kind: "erase",
