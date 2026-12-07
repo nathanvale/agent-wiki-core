@@ -280,7 +280,7 @@ const lineCases: readonly LineCase[] = [
           heading: "2026-04 April · Seedlings planted",
           summaryLine: `${f.stems.summaryStem} · approved by Ada`,
           claims: ["- Observed: We met twice at the allotment."],
-          provenanceLine: `${f.stems.provenanceStem.replace("read-through 1", "read-through 99")}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
+          provenanceLine: `${f.stems.provenanceStem.replace(/read-through \d+/, "read-through 99")}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
         }),
         f.marchPlain,
         f.febPlain,

@@ -54,6 +54,7 @@ export type ParsedDraftBlock = {
   readonly key: BlockKey;
   readonly heading: string;
   readonly headingLine: number;
+  readonly bodyLines: readonly SectionBodyLine[];
   readonly plain: PlainBlock;
   readonly isChapter: boolean;
   readonly chapterTitle: ChapterTitle | null;
@@ -208,6 +209,7 @@ function buildDraftBlock(
     key: blockKeyFromPlainBlock(plain),
     heading,
     headingLine: headingEntry.line,
+    bodyLines,
     plain,
     isChapter,
     chapterTitle: parsed?.kind === "chapter" ? parsed.title : null,

@@ -1,8 +1,4 @@
-import type {
-  BlockKey,
-  ObservedBlock,
-  SectionRead,
-} from "../../note-surface/rules.ts";
+import type { ObservedBlock, SectionRead } from "../../note-surface/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
 import { relationshipAuditRulesFor, wordsPattern } from "../rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
@@ -13,6 +9,7 @@ import {
 } from "../section/provenance/rules.ts";
 import { summaryLineStemMatch } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
+import { earlierChapterFindings } from "./earlier-chapters/rules.ts";
 import { evidenceLocatorFindings } from "./evidence/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type {
@@ -21,8 +18,12 @@ import type {
   ValidParsedDraftHeader,
 } from "./parse/rules.ts";
 import { draftAuditSection } from "./section/rules.ts";
-import type { DraftAuditSection } from "./section/rules.ts";
-import { newChapterThroughLineFindings } from "./through-line/rules.ts";
+import type { DraftAuditSection, DraftChangedLine } from "./section/rules.ts";
+import {
+  draftThroughLineChangeForSection,
+  newChapterThroughLineFindings,
+  type DraftThroughLineChange,
+} from "./through-line/rules.ts";
 
 type DraftAuditFindingKind =
   | "draft-without-section"
@@ -31,6 +32,7 @@ type DraftAuditFindingKind =
   | "earlier-chapter-missing"
   | "earlier-chapter-out-of-order"
   | "new-chapter-count"
+  | "new-chapter-too-soon"
   | "new-chapter-key"
   | "summary-differs"
   | "provenance-missing"
@@ -62,6 +64,8 @@ type DraftAuditStatus = "awaiting-approval" | "findings";
 export type DraftAuditAnswer = {
   readonly status: DraftAuditStatus;
   readonly findings: readonly DraftAuditFinding[];
+  readonly changedLines: readonly DraftChangedLine[];
+  readonly proposedSummary: DraftThroughLineChange;
 };
 
 type AuditChapterDraftInput = {
@@ -95,6 +99,7 @@ export function isHeaderFieldInvalidFinding(
     case "earlier-chapter-missing":
     case "earlier-chapter-out-of-order":
     case "new-chapter-count":
+    case "new-chapter-too-soon":
     case "new-chapter-key":
     case "summary-differs":
     case "provenance-missing":
@@ -120,88 +125,6 @@ function auditFinding(
   detail: string,
 ): DraftAuditFinding {
   return { check: "draft-audit", kind, line, detail };
-}
-
-function earlierChapterContentFindings(
-  spliced: DraftAuditSection,
-  sectionHeadingLine: number,
-): DraftAuditFinding[] {
-  const findings: DraftAuditFinding[] = [];
-  for (const chapter of spliced.earlierApproved) {
-    const matched = spliced.earlierMatchByNoteKey.get(chapter.blockKey);
-    if (matched === undefined) {
-      findings.push(
-        auditFinding(
-          "earlier-chapter-missing",
-          sectionHeadingLine,
-          `Earlier approved chapter "${chapter.blockKey}" is missing from the draft. Repair: include every earlier approved chapter unchanged.`,
-        ),
-      );
-      continue;
-    }
-    if (matched.plain !== chapter.plain) {
-      findings.push(
-        auditFinding(
-          "earlier-chapter-changed",
-          matched.headingLine,
-          `Earlier approved chapter "${chapter.blockKey}" differs from the note's plain form. Repair: keep earlier approved chapters byte for byte unchanged.`,
-        ),
-      );
-      continue;
-    }
-    if (
-      matched.provenanceRaw !== null &&
-      chapter.entry !== null &&
-      matched.provenanceRaw !== chapter.entry.fields
-    ) {
-      findings.push(
-        auditFinding(
-          "earlier-chapter-changed",
-          matched.provenanceLine ?? matched.headingLine,
-          `Earlier approved chapter "${chapter.blockKey}" carries a provenance line that differs from its recorded block entry. Repair: omit the provenance line on unchanged earlier chapters or match its recorded fields.`,
-        ),
-      );
-    }
-  }
-  return findings;
-}
-
-function earlierChapterOrderFindings(
-  spliced: DraftAuditSection,
-  sectionHeadingLine: number,
-): DraftAuditFinding[] {
-  const findings: DraftAuditFinding[] = [];
-  const noteOrderByKey = new Map<BlockKey, number>(
-    spliced.earlierApproved.map((chapter, index) => [chapter.blockKey, index]),
-  );
-  let maxSeenIndex = -1;
-  for (const blockKey of spliced.draftEarlierKeysInOrder) {
-    const noteIndex = noteOrderByKey.get(blockKey);
-    if (noteIndex === undefined) continue;
-    if (noteIndex < maxSeenIndex) {
-      const draftBlock = spliced.earlierMatchByNoteKey.get(blockKey);
-      findings.push(
-        auditFinding(
-          "earlier-chapter-out-of-order",
-          draftBlock?.headingLine ?? sectionHeadingLine,
-          `Earlier approved chapter "${blockKey}" appears out of order compared with the note. Repair: keep earlier approved chapters in the same order as the note.`,
-        ),
-      );
-    } else {
-      maxSeenIndex = noteIndex;
-    }
-  }
-  return findings;
-}
-
-function historyFindings(
-  spliced: DraftAuditSection,
-  sectionHeadingLine: number,
-): DraftAuditFinding[] {
-  return [
-    ...earlierChapterContentFindings(spliced, sectionHeadingLine),
-    ...earlierChapterOrderFindings(spliced, sectionHeadingLine),
-  ];
 }
 
 function newChapterKeyFindings(
@@ -349,6 +272,19 @@ function newChapterFindings(input: {
   readonly noteName: string | null;
 }): DraftAuditFinding[] {
   const { spliced, sectionHeadingLine, plan } = input;
+  if (!plan.due) {
+    if (spliced.newChapters.length > 0) {
+      const first = spliced.newChapters[0];
+      return [
+        auditFinding(
+          "new-chapter-too-soon",
+          first?.headingLine ?? sectionHeadingLine,
+          `Chapter "${plan.chapterKey}" is not due until ${plan.dueOn}; a draft cannot add a chapter before the first due day. Repair: remove the new chapter from the draft or wait until ${plan.dueOn}.`,
+        ),
+      ];
+    }
+    return [];
+  }
   if (spliced.newChapters.length > 1) {
     const second = spliced.newChapters[1];
     return [
@@ -405,6 +341,8 @@ export function auditChapterDraft(
           `Draft front matter could not be parsed: ${parsedDraft.detail}. Repair: fix the YAML front matter at the top of the draft file.`,
         ),
       ],
+      changedLines: [],
+      proposedSummary: draftThroughLineChangeForSection(input.section, null),
     };
   }
   if (parsedDraft.kind === "missing-section") {
@@ -417,6 +355,11 @@ export function auditChapterDraft(
           `Draft file is missing the "## ${input.relationship.sectionHeading}" heading line. Repair: start the draft section with "## ${input.relationship.sectionHeading}" after any front matter.`,
         ),
       ],
+      changedLines: [],
+      proposedSummary: draftThroughLineChangeForSection(
+        input.section,
+        parsedDraft.header,
+      ),
     };
   }
 
@@ -426,11 +369,13 @@ export function auditChapterDraft(
     sectionHeadingLine: parsedDraft.sectionHeadingLine,
     draftBlocks: parsedDraft.blocks,
     unmarkedBlocks: parsedDraft.unmarkedBlocks,
+    due: input.plan.due,
     sealForText: input.sealForText,
   });
 
-  const auditedChapterKey =
-    spliced.singleNewChapter?.chapterTitle?.key ?? undefined;
+  const auditedChapterKey = input.plan.due
+    ? (spliced.singleNewChapter?.chapterTitle?.key ?? undefined)
+    : undefined;
   const relationshipRules = relationshipAuditRulesFor(input.relationship, {
     sealOf: input.sealOf,
     declaredSources: input.declaredSources,
@@ -448,7 +393,7 @@ export function auditChapterDraft(
 
   const findings: DraftAuditFinding[] = [
     ...relationshipFindings,
-    ...historyFindings(spliced, parsedDraft.sectionHeadingLine),
+    ...earlierChapterFindings(spliced, parsedDraft.sectionHeadingLine),
     ...newChapterFindings({
       spliced,
       header: parsedDraft.header,
@@ -463,7 +408,7 @@ export function auditChapterDraft(
       noteName: input.noteName,
     }),
     ...evidenceLocatorFindings({
-      singleNewChapter: spliced.singleNewChapter,
+      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief:
         parsedDraft.blocks.find(
@@ -476,5 +421,10 @@ export function auditChapterDraft(
   return {
     status: findings.length === 0 ? "awaiting-approval" : "findings",
     findings,
+    changedLines: spliced.changedLines,
+    proposedSummary: draftThroughLineChangeForSection(
+      input.section,
+      parsedDraft.header,
+    ),
   };
 }

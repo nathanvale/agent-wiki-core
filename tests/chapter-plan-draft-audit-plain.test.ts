@@ -247,7 +247,7 @@ describe("spec I check 8: plain output", () => {
           (line) =>
             line.includes("not due") &&
             line.includes("2026-05-01") &&
-            line.includes("only other blocks"),
+            line.toLowerCase().includes("only other blocks"),
         ),
       ).toBe(true);
       expect(notDueLines).toContain("Summary: summary unchanged");

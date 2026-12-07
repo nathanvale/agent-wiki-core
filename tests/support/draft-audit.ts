@@ -264,23 +264,13 @@ export async function runChapterPlanDraftInProcess(
   draftPath: string,
   record = "person_ada",
 ): Promise<DraftAuditView> {
-  const outcome = await cli.inProcess([
-    "chapter",
-    "plan",
-    "--wiki",
+  const envelope = await runChapterPlanDraftEnvelopeInProcess(
+    cli,
     wiki,
-    "--record",
-    record,
-    "--draft",
     draftPath,
-  ]);
-  expect(outcome.kind).toBe("envelope");
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope from chapter plan --draft.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  expect(outcome.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-  return readDraftAudit(outcome.envelope.result.data);
+    record,
+  );
+  return readDraftAudit(envelope.result.data);
 }
 
 export const draftAuditClock = "2026-05-15T12:00:00Z";

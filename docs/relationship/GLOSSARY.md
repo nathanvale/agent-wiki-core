@@ -261,13 +261,20 @@ the item store and the record's earlier chapters, before the owner
 reads it. A clean audit reports `awaiting-approval`; otherwise it reports
 `findings` with `draft-audit` kinds (`draft-without-section`,
 `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`,
-`earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-key`,
-`summary-differs`, `provenance-missing`, `provenance-malformed`,
-`provenance-differs`, `approval-date`, `inferred-health`,
-`through-line-missing`, `through-line-too-long`, `through-line-name`,
-`locator-not-held`) and `relationship` findings, each naming a line of the draft
-file.
+`earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`,
+`new-chapter-key`, `summary-differs`, `provenance-missing`,
+`provenance-malformed`, `provenance-differs`, `approval-date`,
+`inferred-health`, `through-line-missing`, `through-line-too-long`,
+`through-line-name`, `locator-not-held`) and `relationship` findings, each
+naming a line of the draft file.
 _Avoid_: validation, review, dry run
+
+**Changed line**:
+One line added to or removed from a block other than a chapter in a proposed
+relationship section: either added, with its draft line and text, or removed,
+with the note's text and no draft line. An edited line is one removal and one
+addition.
+_Avoid_: diff line, hunk, patch line
 
 **Awaiting approval**:
 The status a clean draft audit reports when a proposed relationship section has
@@ -360,5 +367,6 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
 | Health word | `examples/relationship/health-words.json`, `src/relationship/settings/rules.ts` | option `healthWords` on `RelationshipSettings`; kind `inferred-health` |
-| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `locator-not-held` |
+| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `locator-not-held` |
+| Changed line | `src/relationship/draft-audit/section/changed-lines/rules.ts` | `changedLinesForOtherBlocks`, type `DraftChangedLine`, field `changedLines` |
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |
