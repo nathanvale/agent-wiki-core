@@ -202,6 +202,31 @@ function coveragePlainLines(
   return lines;
 }
 
+function erasurePlainLines(data: unknown): readonly string[] {
+  const phases = stringArray(fieldOf(data, "phasesCompleted"));
+  const steps = stringArray(fieldOf(data, "remainingOwnerSteps"));
+  if (phases.length === 0 && steps.length === 0) return [];
+  const lines: string[] = [];
+  if (phases.length > 0) {
+    lines.push(`Phases completed: ${phases.join(", ")}.`);
+  }
+  const noteCounts = fieldOf(data, "noteCounts");
+  const chapters = fieldOf(noteCounts, "chapters");
+  const claims = fieldOf(noteCounts, "claims");
+  if (typeof chapters === "number" && typeof claims === "number") {
+    lines.push(
+      `Note left untouched: ${String(chapters)} chapter${chapters === 1 ? "" : "s"}, ${String(claims)} claim${claims === 1 ? "" : "s"}.`,
+    );
+  }
+  if (steps.length > 0) {
+    lines.push("Remaining owner steps:");
+    for (const step of steps) {
+      lines.push(`  - ${step}`);
+    }
+  }
+  return lines;
+}
+
 export function pushPlainLines(envelope: {
   readonly result: {
     readonly data: unknown;
@@ -214,6 +239,10 @@ export function pushPlainLines(envelope: {
     lines.push(
       `Closed earlier unfinished push${superseded.length === 1 ? "" : "es"}: ${superseded.join(", ")}.`,
     );
+  const erasureLines = erasurePlainLines(envelope.result.data);
+  if (erasureLines.length > 0) {
+    return [...lines, ...erasureLines];
+  }
   const nowFiled = stringArray(fieldOf(envelope.result.data, "nowFiled"));
   if (nowFiled.length > 0) lines.push(`Now filed: ${nowFiled.join(", ")}.`);
   lines.push(

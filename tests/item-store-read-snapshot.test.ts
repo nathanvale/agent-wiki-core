@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
+import { initialStoreEpoch } from "../src/ingestion/batch/retractions/rules.ts";
 import {
   openItemStoreForPush,
   readingStore,
@@ -107,7 +108,10 @@ describe("readingStore SQLite read snapshot transaction", () => {
       );
 
       const concurrentRead = readingStore(selection, () => "unexpected");
-      expect(concurrentRead).toEqual({ kind: "missing" });
+      expect(concurrentRead).toEqual({
+        kind: "missing",
+        storeEpoch: initialStoreEpoch,
+      });
 
       firstPushWriter.run("ROLLBACK");
     } finally {

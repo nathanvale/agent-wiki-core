@@ -1,7 +1,5 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   commitBlockEntries,
   recordPendingPublication,
@@ -9,13 +7,16 @@ import {
 import { readPushReceipt } from "../src/shared/item-store/receipts.ts";
 import { readItemStoreSummary } from "../src/shared/item-store/summary.ts";
 import {
+  chatBatch,
   collectFilesUnder,
   countNeedleOccurrencesInFiles,
   eraseArguments,
   expectZeroRecordLeak,
   firstErasureRequestId,
   makePartyKey,
+  ownWordsBatch,
   secondErasureRequestId,
+  writePeopleListFile,
 } from "./support/ingestion-erasure.ts";
 import {
   firstStoreId,
@@ -55,70 +56,55 @@ describe("spec G check 5: erasure byte scan", () => {
         ),
       },
     });
-    writeFileSync(
-      join(wiki, "people-list.json"),
-      JSON.stringify({
-        version: 1,
-        rows: [{ party: unsharedParty, record: targetRecord }],
-      }),
-    );
+    writePeopleListFile(wiki, [{ party: unsharedParty, record: targetRecord }]);
 
     const pushOne = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "reflection",
-        window: {
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-04-10T00:00:00Z",
-        },
-        records: [targetRecord, keeperRecord],
-        items: [
+      pushArguments(
+        wiki,
+        ownWordsBatch(
+          [targetRecord, keeperRecord],
+          [
+            {
+              id: "sentinel-item-1",
+              record: targetRecord,
+              locator: sentinelLocator,
+              occurred: "2026-04-02T10:00:00Z",
+              text: sentinelText,
+            },
+            {
+              id: "keeper-item-1",
+              record: keeperRecord,
+              locator: "reflection:keeper-1",
+              occurred: "2026-04-03T10:00:00Z",
+              text: "Keeper reflection stays.",
+            },
+          ],
           {
-            id: "sentinel-item-1",
-            kind: "own-words",
-            record: targetRecord,
-            locator: sentinelLocator,
-            occurred: "2026-04-02T10:00:00Z",
-            text: sentinelText,
+            retractions: [{ id: "never-held-direct-1", record: targetRecord }],
           },
-          {
-            id: "keeper-item-1",
-            kind: "own-words",
-            record: keeperRecord,
-            locator: "reflection:keeper-1",
-            occurred: "2026-04-03T10:00:00Z",
-            text: "Keeper reflection stays.",
-          },
-        ],
-        retractions: [{ id: "never-held-direct-1", record: targetRecord }],
-      }),
+        ),
+      ),
     );
     expect(pushOne.kind === "envelope" && pushOne.exitCode === 0).toBe(true);
 
     const pushTwo = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "chat",
-        window: {
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-04-10T00:00:00Z",
-        },
-        records: [],
-        parties: [unsharedParty],
-        items: [
-          {
-            id: "sentinel-party-item-1",
-            kind: "interaction",
-            party: unsharedParty,
-            locator: sentinelPartyLocator,
-            occurred: "2026-04-04T10:00:00Z",
-            channel: "direct",
-          },
-        ],
-        retractions: [{ id: "never-held-party-1", party: unsharedParty }],
-      }),
+      pushArguments(
+        wiki,
+        chatBatch({
+          parties: [unsharedParty],
+          items: [
+            {
+              id: "sentinel-party-item-1",
+              party: unsharedParty,
+              locator: sentinelPartyLocator,
+              occurred: "2026-04-04T10:00:00Z",
+            },
+          ],
+          retractions: [{ id: "never-held-party-1", party: unsharedParty }],
+        }),
+      ),
     );
     expect(pushTwo.kind === "envelope" && pushTwo.exitCode === 0).toBe(true);
 
@@ -236,7 +222,7 @@ describe("spec G check 5: erasure byte scan", () => {
     const summaryAfter = readItemStoreSummary(selection);
     expect(summaryAfter.kind).toBe("summary");
     if (summaryAfter.kind !== "summary") return;
-    expect(summaryAfter.summary.storeEpoch).toBe(1);
+    expect(Number(summaryAfter.summary.storeEpoch)).toBe(1);
     expect(summaryAfter.summary.latestPush?.kind).toBe("cleared");
 
     const summaryCommand = await runFixtureInProcess(stateHome, [
@@ -250,7 +236,7 @@ describe("spec G check 5: erasure byte scan", () => {
     ).toBe(true);
 
     const afterSnapshot = storedIn(stateHome, firstStoreId);
-    expect(afterSnapshot.storeEpoch).toBe(1);
+    expect(Number(afterSnapshot.storeEpoch)).toBe(1);
     expect(afterSnapshot.revisions.length).toBe(1);
     expect(afterSnapshot.retractions.length).toBe(0);
     expect(afterSnapshot.blockEntries.length).toBe(0);
@@ -287,76 +273,61 @@ describe("spec G check 5: erasure byte scan", () => {
         "wiki/people/shared-other.md": personNote(otherRecord, "Shared Other"),
       },
     });
-    writeFileSync(
-      join(wiki, "people-list.json"),
-      JSON.stringify({
-        version: 1,
-        rows: [
-          {
-            party: sharedParty,
-            record: targetRecord,
-            from: "2026-01-01T00:00:00Z",
-            through: "2026-04-01T00:00:00Z",
-          },
-          {
-            party: sharedParty,
-            record: otherRecord,
-            from: "2026-04-01T00:00:00Z",
-          },
-        ],
-      }),
-    );
+    writePeopleListFile(wiki, [
+      {
+        party: sharedParty,
+        record: targetRecord,
+        from: "2026-01-01T00:00:00Z",
+        through: "2026-04-01T00:00:00Z",
+      },
+      {
+        party: sharedParty,
+        record: otherRecord,
+        from: "2026-04-01T00:00:00Z",
+      },
+    ]);
 
     const pushed = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "chat",
-        window: {
+      pushArguments(
+        wiki,
+        chatBatch({
           from: "2026-01-01T00:00:00Z",
           through: "2026-05-01T00:00:00Z",
-        },
-        records: [],
-        parties: [sharedParty],
-        items: [
-          {
-            id: "shared-target-msg",
-            kind: "interaction",
-            party: sharedParty,
-            locator: "chat:shared-target-msg",
-            occurred: "2026-02-15T10:00:00Z",
-            channel: "direct",
-          },
-          {
-            id: "shared-other-msg",
-            kind: "interaction",
-            party: sharedParty,
-            locator: "chat:shared-other-msg",
-            occurred: "2026-04-15T10:00:00Z",
-            channel: "direct",
-          },
-        ],
-      }),
+          parties: [sharedParty],
+          items: [
+            {
+              id: "shared-target-msg",
+              party: sharedParty,
+              locator: "chat:shared-target-msg",
+              occurred: "2026-02-15T10:00:00Z",
+            },
+            {
+              id: "shared-other-msg",
+              party: sharedParty,
+              locator: "chat:shared-other-msg",
+              occurred: "2026-04-15T10:00:00Z",
+            },
+          ],
+        }),
+      ),
     );
     expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
 
     const retracted = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "chat",
-        window: {
+      pushArguments(
+        wiki,
+        chatBatch({
           from: "2026-04-01T00:00:00Z",
           through: "2026-05-01T00:00:00Z",
-        },
-        records: [],
-        parties: [sharedParty],
-        items: [],
-        retractions: [
-          { id: "shared-other-msg", party: sharedParty },
-          { id: "never-held-shared-party", party: sharedParty },
-        ],
-      }),
+          parties: [sharedParty],
+          retractions: [
+            { id: "shared-other-msg", party: sharedParty },
+            { id: "never-held-shared-party", party: sharedParty },
+          ],
+        }),
+      ),
     );
     expect(retracted.kind === "envelope" && retracted.exitCode === 0).toBe(
       true,
@@ -394,17 +365,13 @@ describe("spec G check 5: erasure byte scan", () => {
 
     const pushed = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "chat",
-        window: {
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-04-10T00:00:00Z",
-        },
-        records: [targetRecord],
-        items: [],
-        retractions: [{ id: "never-held-only-1", record: targetRecord }],
-      }),
+      pushArguments(
+        wiki,
+        chatBatch({
+          records: [targetRecord],
+          retractions: [{ id: "never-held-only-1", record: targetRecord }],
+        }),
+      ),
     );
     expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
 
@@ -429,7 +396,7 @@ describe("spec G check 5: erasure byte scan", () => {
 
     const after = storedIn(stateHome, firstStoreId);
     expect(after.retractions.length).toBe(0);
-    expect(after.storeEpoch).toBe(1);
+    expect(Number(after.storeEpoch)).toBe(1);
   });
 
   test("meta.highest_arrival and push sequence continue monotonically on the next push after erasure", async () => {
@@ -445,33 +412,28 @@ describe("spec G check 5: erasure byte scan", () => {
 
     const firstPush = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "reflection",
-        window: {
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-04-10T00:00:00Z",
-        },
-        records: [targetRecord],
-        items: [
-          {
-            id: "mono-item-1",
-            kind: "own-words",
-            record: targetRecord,
-            locator: "reflection:mono-1",
-            occurred: "2026-04-02T10:00:00Z",
-            text: "Item one.",
-          },
-          {
-            id: "mono-item-2",
-            kind: "own-words",
-            record: targetRecord,
-            locator: "reflection:mono-2",
-            occurred: "2026-04-03T10:00:00Z",
-            text: "Item two.",
-          },
-        ],
-      }),
+      pushArguments(
+        wiki,
+        ownWordsBatch(
+          [targetRecord],
+          [
+            {
+              id: "mono-item-1",
+              record: targetRecord,
+              locator: "reflection:mono-1",
+              occurred: "2026-04-02T10:00:00Z",
+              text: "Item one.",
+            },
+            {
+              id: "mono-item-2",
+              record: targetRecord,
+              locator: "reflection:mono-2",
+              occurred: "2026-04-03T10:00:00Z",
+              text: "Item two.",
+            },
+          ],
+        ),
+      ),
     );
     expect(firstPush.kind === "envelope" && firstPush.exitCode === 0).toBe(
       true,
@@ -493,26 +455,26 @@ describe("spec G check 5: erasure byte scan", () => {
 
     const nextPush = await runFixtureInProcess(
       stateHome,
-      pushArguments(wiki, {
-        version: 1,
-        source: "reflection",
-        storeEpoch: 1,
-        window: {
-          from: "2026-04-10T00:00:00Z",
-          through: "2026-04-20T00:00:00Z",
-        },
-        records: [keeperRecord],
-        items: [
+      pushArguments(
+        wiki,
+        ownWordsBatch(
+          [keeperRecord],
+          [
+            {
+              id: "mono-keeper-1",
+              record: keeperRecord,
+              locator: "reflection:mono-keeper-1",
+              occurred: "2026-04-12T10:00:00Z",
+              text: "Keeper item.",
+            },
+          ],
           {
-            id: "mono-keeper-1",
-            kind: "own-words",
-            record: keeperRecord,
-            locator: "reflection:mono-keeper-1",
-            occurred: "2026-04-12T10:00:00Z",
-            text: "Keeper item.",
+            storeEpoch: 1,
+            from: "2026-04-10T00:00:00Z",
+            through: "2026-04-20T00:00:00Z",
           },
-        ],
-      }),
+        ),
+      ),
     );
     expect(nextPush.kind === "envelope" && nextPush.exitCode === 0).toBe(true);
 

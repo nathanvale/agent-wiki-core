@@ -75,7 +75,7 @@ export type RecordMarksOutcome =
       readonly marks: readonly StoredRecordMark[];
       readonly partyKeyItems: readonly StoredPartyKeyItem[];
     }
-  | { readonly kind: "no-store" }
+  | { readonly kind: "no-store"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;

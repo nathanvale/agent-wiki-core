@@ -119,10 +119,7 @@ export function runCombinedInProcess(
   return fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
-    calendar: {
-      timeZone: defaultCombinedRelationshipSettings.timeZone,
-      clock,
-    },
+    calendar: { clock },
     relationship: defaultCombinedRelationshipSettings,
   }).inProcess(argv);
 }
@@ -144,4 +141,92 @@ export function pushCombinedBatch(
 
 export function expectZeroRecordLeak(value: unknown, recordId: string): void {
   expect(JSON.stringify(value)).not.toContain(recordId);
+}
+
+export function writePeopleListFile(
+  wiki: string,
+  rows: readonly {
+    readonly party: PartyKey;
+    readonly record: string;
+    readonly from?: string;
+    readonly through?: string;
+  }[],
+): void {
+  writeFileSync(
+    join(wiki, "people-list.json"),
+    JSON.stringify({ version: 1, rows }),
+  );
+}
+
+export function chatBatch(input: {
+  readonly from?: string;
+  readonly through?: string;
+  readonly records?: readonly string[];
+  readonly parties?: readonly PartyKey[];
+  readonly items?: readonly {
+    readonly id: string;
+    readonly party: PartyKey;
+    readonly locator: string;
+    readonly occurred: string;
+  }[];
+  readonly retractions?: readonly (
+    | { readonly id: string; readonly record: string }
+    | { readonly id: string; readonly party: PartyKey }
+  )[];
+}) {
+  return {
+    version: 1,
+    source: "chat",
+    window: {
+      from: input.from ?? "2026-04-01T00:00:00Z",
+      through: input.through ?? "2026-04-10T00:00:00Z",
+    },
+    records: input.records ?? [],
+    ...(input.parties === undefined ? {} : { parties: input.parties }),
+    items: (input.items ?? []).map((item) => ({
+      ...item,
+      kind: "interaction",
+      channel: "direct",
+    })),
+    ...(input.retractions === undefined
+      ? {}
+      : { retractions: input.retractions }),
+  };
+}
+
+export function ownWordsBatch(
+  records: readonly string[],
+  items: readonly {
+    readonly id: string;
+    readonly record: string;
+    readonly locator: string;
+    readonly occurred: string;
+    readonly text: string;
+  }[],
+  options: {
+    readonly storeEpoch?: number;
+    readonly from?: string;
+    readonly through?: string;
+    readonly retractions?: readonly {
+      readonly id: string;
+      readonly record: string;
+    }[];
+  } = {},
+) {
+  return {
+    version: 1,
+    source: "reflection",
+    ...(options.storeEpoch === undefined
+      ? {}
+      : { storeEpoch: options.storeEpoch }),
+    window: {
+      from: options.from ?? "2026-04-01T00:00:00Z",
+      through: options.through ?? "2026-04-10T00:00:00Z",
+    },
+    records,
+    items: items.map((item) => ({ ...item, kind: "own-words" })),
+    ...(options.retractions === undefined
+      ? {}
+      : { retractions: options.retractions }),
+  };
 }

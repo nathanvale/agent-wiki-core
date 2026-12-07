@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { initialStoreEpoch } from "../src/ingestion/batch/retractions/rules.ts";
 import { readRecordMarks } from "../src/shared/item-store/read.ts";
 import type {
   RecordMark,
@@ -206,7 +207,10 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
     const missingHome = newStateHome();
     const missingSelection = storeSelectionIn(missingHome);
     expect(existsSync(missingSelection.path)).toBe(false);
-    expect(readRecordMarks(missingSelection)).toEqual({ kind: "no-store" });
+    expect(readRecordMarks(missingSelection)).toEqual({
+      kind: "no-store",
+      storeEpoch: initialStoreEpoch,
+    });
     expect(existsSync(missingSelection.path)).toBe(false);
 
     const emptyHome = newStateHome();
@@ -222,6 +226,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
 
     expect(readRecordMarks(storeSelectionIn(emptyHome))).toEqual({
       kind: "no-store",
+      storeEpoch: initialStoreEpoch,
     });
     expect(readFileSync(emptyPath)).toEqual(bytesBefore);
   });

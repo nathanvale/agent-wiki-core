@@ -94,7 +94,7 @@ describe("spec G check 8: epoch floor", () => {
     expect(freshPush.kind === "envelope" && freshPush.exitCode === 0).toBe(
       true,
     );
-    expect(storedIn(stateHome, firstStoreId).storeEpoch).toBe(1);
+    expect(Number(storedIn(stateHome, firstStoreId).storeEpoch)).toBe(1);
   });
 
   test("copying a pre-erasure DB back is refused with DOMAIN_INGESTION_STORE_BELOW_FLOOR by readItemStore and all three push modes with zero byte changes", async () => {

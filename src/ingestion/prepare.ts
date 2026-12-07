@@ -23,6 +23,7 @@ import {
 } from "./batch/retractions/rules.ts";
 import { checkBatch } from "./batch/rules.ts";
 import type { BatchV1, StoreEpoch } from "./batch/rules.ts";
+import type { ErasureRequestId } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
@@ -57,6 +58,7 @@ type PreparedBatchRefusal =
       readonly kind: "refused";
       readonly message: string;
       readonly reason?: StoreRefusalReason;
+      readonly pendingRequestId?: ErasureRequestId;
       readonly stateFolderUnresolved?: true;
     }
   | {
@@ -208,7 +210,10 @@ function selectStore(
     case "missing":
       return {
         ok: true,
-        value: { selection: selected.selection, storeEpoch: initialStoreEpoch },
+        value: {
+          selection: selected.selection,
+          storeEpoch: verified.storeEpoch ?? initialStoreEpoch,
+        },
       };
     case "epoch-stale":
       return {
@@ -222,6 +227,9 @@ function selectStore(
           kind: "refused",
           message: verified.message,
           reason: verified.reason,
+          ...(verified.pendingRequestId === undefined
+            ? {}
+            : { pendingRequestId: verified.pendingRequestId }),
         },
       };
     default: {

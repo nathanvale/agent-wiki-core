@@ -1,9 +1,14 @@
 import { Database } from "bun:sqlite";
 import { accessSync, constants, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { initialStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
 import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
+import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
+import {
+  assertOpenStoreEpochAndErasure,
+  requireEpochFloor,
+} from "./epoch-floor.ts";
 import type { ItemStoreSelection } from "./identity.ts";
-import { missingStoreLayoutProblem } from "./layout.ts";
 import {
   ItemStoreBatchFindings,
   ItemStoreEpochStale,
@@ -13,12 +18,15 @@ import {
   storeRefusalFrom,
 } from "./refusals.ts";
 import type { StoreRefusalReason } from "./refusals.ts";
-export { ItemStoreBatchFindings, ItemStoreEpochStale, refuseStoreLayout };
+export { ItemStoreBatchFindings, refuseStoreLayout };
 export type { StoreRefusalReason };
-import { applyStoreFormatVersion } from "./store-format.ts";
+import {
+  applyStoreFormatVersion,
+  runStoreFormatSteps,
+  verifyStoreFormatAndIdentity,
+} from "./store-format.ts";
+export { verifyStoreFormatAndIdentity };
 
-const currentStoreFormatVersion = 6;
-const fingerprintAlgorithmVersion = 1;
 const busyTimeoutMilliseconds = 2000;
 
 export type StoreUpgradeStep = {
@@ -35,14 +43,32 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   { version: 6, apply: (store) => applyStoreFormatVersion(store, 6) },
 ];
 
+export function storeFormatVersionOf(database: Database): number {
+  const row = database
+    .query<{ user_version: number }, []>("PRAGMA user_version")
+    .get();
+  return row?.user_version ?? 0;
+}
+
+export function hasTable(database: Database, name: string): boolean {
+  return (
+    database
+      .query<{ name: string }, [string]>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      )
+      .get(name) !== null
+  );
+}
+
 export type StoreOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
-  | { readonly kind: "missing" }
+  | { readonly kind: "missing"; readonly storeEpoch?: StoreEpoch }
   | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
       readonly message: string;
+      readonly pendingRequestId?: ErasureRequestId;
     };
 
 export type StoreWriteOutcome<T> =
@@ -56,6 +82,7 @@ export type StoreWriteOutcome<T> =
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
       readonly message: string;
+      readonly pendingRequestId?: ErasureRequestId;
     };
 
 export type OpenItemStore = {
@@ -75,6 +102,7 @@ type StoreOpenOutcome =
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
       readonly message: string;
+      readonly pendingRequestId?: ErasureRequestId;
     };
 
 function storeFileIsMissing(selection: ItemStoreSelection): boolean {
@@ -101,131 +129,6 @@ function openForRead(selection: ItemStoreSelection): Database {
   return database;
 }
 
-export function storeFormatVersionOf(database: Database): number {
-  const row = database
-    .query<{ user_version: number }, []>("PRAGMA user_version")
-    .get();
-  return row?.user_version ?? 0;
-}
-
-function setStoreFormatVersion(database: Database, version: number): void {
-  if (!Number.isInteger(version) || version < 0)
-    throw new ItemStoreProblem("invalid store format version", "corrupt");
-  database.run(`PRAGMA user_version = ${String(version)}`);
-}
-
-function metaValue(database: Database, key: string): string | null {
-  const row = database
-    .query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
-    .get(key);
-  return row?.value ?? null;
-}
-
-export function hasTable(database: Database, name: string): boolean {
-  return (
-    database
-      .query<{ name: string }, [string]>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-      )
-      .get(name) !== null
-  );
-}
-
-function hasAnyTable(database: Database): boolean {
-  return (
-    database
-      .query<{ name: string }, []>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 1",
-      )
-      .get() !== null
-  );
-}
-
-function assertFormatNotNewer(formatVersion: number, maxVersion: number): void {
-  if (formatVersion <= maxVersion) return;
-  throw new ItemStoreProblem(
-    `the store format version (${String(formatVersion)}) is newer than this core (${String(maxVersion)})`,
-    "newer-format",
-    `move the core pin forward to a release that reads store format version ${String(formatVersion)}.`,
-  );
-}
-
-function assertIdentity(
-  database: Database,
-  selection: ItemStoreSelection,
-): void {
-  if (!hasTable(database, "meta"))
-    throw new ItemStoreProblem(
-      "the database holds no store identity",
-      "identity",
-    );
-  if (metaValue(database, "store_id") !== selection.storeId)
-    throw new ItemStoreProblem(
-      "the database names another store ID",
-      "identity",
-    );
-  const algorithm = Number(metaValue(database, "fingerprint_algorithm"));
-  if (!Number.isInteger(algorithm) || algorithm !== fingerprintAlgorithmVersion)
-    throw new ItemStoreProblem(
-      "the database has an unsupported fingerprint algorithm",
-      "identity",
-    );
-}
-
-function assertStoreLayout(database: Database, formatVersion: number): void {
-  const problem = missingStoreLayoutProblem(database, formatVersion);
-  if (problem !== null) throw new ItemStoreProblem(problem, "corrupt");
-}
-
-function initializeNewStore(
-  database: Database,
-  selection: ItemStoreSelection,
-  steps: readonly StoreUpgradeStep[],
-): number {
-  let version = 0;
-  for (const step of steps) {
-    step.apply(database);
-    if (step.version === 1) {
-      const insert = database.query(
-        "INSERT INTO meta (key, value) VALUES (?, ?)",
-      );
-      insert.run("store_id", selection.storeId);
-      insert.run("fingerprint_algorithm", String(fingerprintAlgorithmVersion));
-    }
-    setStoreFormatVersion(database, step.version);
-    version = step.version;
-  }
-  return version;
-}
-
-function runStoreUpgrades(
-  database: Database,
-  selection: ItemStoreSelection,
-  steps: readonly StoreUpgradeStep[] = storeUpgradeSteps,
-): number {
-  const maxVersion = steps.at(-1)?.version ?? 0;
-  const current = storeFormatVersionOf(database);
-  assertFormatNotNewer(current, maxVersion);
-  if (current === 0) {
-    if (hasAnyTable(database))
-      throw new ItemStoreProblem(
-        "the database holds no store identity",
-        "identity",
-      );
-    return initializeNewStore(database, selection, steps);
-  }
-  assertIdentity(database, selection);
-  assertStoreLayout(database, current);
-  let version = current;
-  for (const step of steps) {
-    if (step.version <= version) continue;
-    step.apply(database);
-    setStoreFormatVersion(database, step.version);
-    version = step.version;
-  }
-  return version;
-}
-
 function assertWritableFolder(folder: string): void {
   let current = folder;
   while (lstatSync(current, { throwIfNoEntry: false }) === undefined) {
@@ -248,32 +151,12 @@ function rollbackIfActive(database: Database): void {
   database.run("ROLLBACK");
 }
 
-function verifyStoreFormatAndIdentity(
-  database: Database,
-  selection: ItemStoreSelection,
-): "empty" | "ready" {
-  const formatVersion = storeFormatVersionOf(database);
-  if (formatVersion < 0)
-    throw new ItemStoreProblem("invalid store format version", "corrupt");
-  assertFormatNotNewer(formatVersion, currentStoreFormatVersion);
-  if (formatVersion === 0) {
-    if (hasAnyTable(database))
-      throw new ItemStoreProblem(
-        "the database holds no store identity",
-        "identity",
-      );
-    return "empty";
-  }
-  assertIdentity(database, selection);
-  assertStoreLayout(database, formatVersion);
-  return "ready";
-}
-
 export function openItemStoreForPush(
   selection: ItemStoreSelection,
 ): StoreOpenOutcome {
   let database: Database | null = null;
   try {
+    const floorState = requireEpochFloor(selection);
     assertWritableFolder(selection.folder);
     if (storeFileIsMissing(selection)) {
       return {
@@ -289,7 +172,14 @@ export function openItemStoreForPush(
     accessSync(selection.path, constants.R_OK | constants.W_OK);
     database = openForPush(selection);
     database.run("BEGIN IMMEDIATE");
-    verifyStoreFormatAndIdentity(database, selection);
+    const state = verifyStoreFormatAndIdentity(database, selection);
+    if (state === "ready") {
+      assertOpenStoreEpochAndErasure(
+        database,
+        storeFormatVersionOf(database),
+        floorState,
+      );
+    }
     const opened = database;
     database = null;
     let closed = false;
@@ -317,7 +207,12 @@ export function openItemStoreForPush(
         },
         commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> => {
           try {
-            runStoreUpgrades(opened, selection);
+            runStoreFormatSteps(
+              opened,
+              selection,
+              storeUpgradeSteps,
+              floorState.floor,
+            );
             const value = write(opened);
             opened.run("COMMIT");
             return { kind: "ok", value };
@@ -348,17 +243,21 @@ export function openItemStoreForPush(
 
 export function optionalStoreReadOutcome<T>(outcome: StoreOutcome<T>):
   | T
-  | { readonly kind: "no-store" }
+  | { readonly kind: "no-store"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
       readonly message: string;
+      readonly pendingRequestId?: ErasureRequestId;
     } {
   switch (outcome.kind) {
     case "ok":
       return outcome.value;
     case "missing":
-      return { kind: "no-store" };
+      return {
+        kind: "no-store",
+        storeEpoch: outcome.storeEpoch ?? initialStoreEpoch,
+      };
     case "epoch-stale":
       return {
         kind: "refused",
@@ -380,11 +279,20 @@ export function readingStore<T>(
 ): StoreOutcome<T> {
   let database: Database | null = null;
   try {
-    if (storeFileIsMissing(selection)) return { kind: "missing" };
+    const floorState = requireEpochFloor(selection);
+    if (storeFileIsMissing(selection)) {
+      return { kind: "missing", storeEpoch: floorState.floor };
+    }
     database = openForRead(selection);
     database.run("BEGIN");
-    if (verifyStoreFormatAndIdentity(database, selection) === "empty")
-      return { kind: "missing" };
+    if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
+      return { kind: "missing", storeEpoch: floorState.floor };
+    }
+    assertOpenStoreEpochAndErasure(
+      database,
+      storeFormatVersionOf(database),
+      floorState,
+    );
     return { kind: "ok", value: read(database) };
   } catch (error) {
     if (error instanceof ItemStoreEpochStale) {
@@ -405,6 +313,7 @@ export function writingStore<T>(
 ): StoreWriteOutcome<T> {
   let database: Database | null = null;
   try {
+    const floorState = requireEpochFloor(selection);
     const opened = openForPush(selection);
     database = opened;
     const holder: {
@@ -414,7 +323,20 @@ export function writingStore<T>(
     } = { outcome: { ok: false } };
     opened
       .transaction(() => {
-        runStoreUpgrades(opened, selection);
+        const state = verifyStoreFormatAndIdentity(opened, selection);
+        if (state === "ready") {
+          assertOpenStoreEpochAndErasure(
+            opened,
+            storeFormatVersionOf(opened),
+            floorState,
+          );
+        }
+        runStoreFormatSteps(
+          opened,
+          selection,
+          storeUpgradeSteps,
+          floorState.floor,
+        );
         holder.outcome = { ok: true, value: write(opened) };
       })
       .immediate();
@@ -442,13 +364,29 @@ export function upgradeItemStore(
 ): StoreOutcome<{ readonly formatVersion: number }> {
   let database: Database | null = null;
   try {
-    if (storeFileIsMissing(selection)) return { kind: "missing" };
+    const floorState = requireEpochFloor(selection);
+    if (storeFileIsMissing(selection)) {
+      return { kind: "missing", storeEpoch: floorState.floor };
+    }
     const opened = openForPush(selection);
     database = opened;
     let formatVersion = 0;
     opened
       .transaction(() => {
-        formatVersion = runStoreUpgrades(opened, selection, steps);
+        const state = verifyStoreFormatAndIdentity(opened, selection);
+        if (state === "ready") {
+          assertOpenStoreEpochAndErasure(
+            opened,
+            storeFormatVersionOf(opened),
+            floorState,
+          );
+        }
+        formatVersion = runStoreFormatSteps(
+          opened,
+          selection,
+          steps,
+          floorState.floor,
+        );
       })
       .immediate();
     return { kind: "ok", value: { formatVersion } };

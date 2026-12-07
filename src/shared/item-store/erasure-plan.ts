@@ -1,0 +1,426 @@
+import type { Database } from "bun:sqlite";
+import { parseStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
+import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
+import {
+  parseErasureRequestId,
+  parseStoredErasureItemKeys,
+  parseStoredErasurePartyKeys,
+  parseStoredOperationIds,
+} from "../../ingestion/erasure/rules.ts";
+import type {
+  ErasureRequestId,
+  ErasureStep,
+  StoredErasureItemKeys,
+  StoredErasurePartyKeys,
+} from "../../ingestion/erasure/rules.ts";
+import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
+import type { PartyKey } from "../../ingestion/party-key/rules.ts";
+import { hasTable } from "./database.ts";
+import { resolveItemSubjects } from "./item-subject.ts";
+import type { PeopleListRow } from "./people-list.ts";
+import { refuseStoreLayout } from "./refusals.ts";
+
+type ErasurePlan = {
+  readonly record: string;
+  readonly erasedItemParties: readonly string[];
+  readonly linkedParties: readonly string[];
+  readonly items: readonly (readonly [string, string])[];
+  readonly retractions: readonly (readonly [string, string])[];
+  readonly hasStoredHistory: boolean;
+};
+
+export type StoredErasureRun = {
+  readonly requestId: ErasureRequestId;
+  readonly firstOperationId: string;
+  readonly operationIds: readonly string[];
+  readonly storeFormatVersion: number;
+  readonly storeEpoch: StoreEpoch;
+  readonly phase: ErasureStep;
+};
+
+type RevisionKeyRow = {
+  readonly source: string;
+  readonly id: string;
+  readonly record: string | null;
+  readonly party: string | null;
+  readonly occurred_ms: number;
+};
+
+type RetractionKeyRow = {
+  readonly source: string;
+  readonly id: string;
+  readonly record: string | null;
+  readonly party: string | null;
+};
+
+type ErasureRunRow = {
+  readonly request_id: string;
+  readonly first_operation_id: string;
+  readonly operation_ids: string;
+  readonly store_format_version: number;
+  readonly store_epoch: number;
+  readonly phase: string;
+};
+
+type ErasurePlanRow = {
+  readonly request_id: string;
+  readonly record: string;
+  readonly party_keys: string;
+  readonly item_keys: string;
+};
+
+function pairKey(source: string, id: string): string {
+  return `${source}\0${id}`;
+}
+
+function parsePhase(value: string): ErasureStep | null {
+  switch (value) {
+    case "prepared":
+    case "removed":
+    case "cleaned":
+    case "completed":
+      return value;
+    default:
+      return null;
+  }
+}
+
+export function addOperationId(
+  operationIds: readonly string[],
+  operationId: string,
+): readonly string[] {
+  return operationIds.includes(operationId)
+    ? operationIds
+    : [...operationIds, operationId];
+}
+
+export function readErasureRunIn(
+  itemStore: Database,
+  formatVersion: number,
+  requestId: ErasureRequestId,
+): StoredErasureRun | null {
+  if (formatVersion < 6) return null;
+  const row = itemStore
+    .query<ErasureRunRow, [string]>(
+      "SELECT request_id, first_operation_id, operation_ids, store_format_version, store_epoch, phase FROM erasure_runs WHERE request_id = ?",
+    )
+    .get(requestId);
+  if (row === null) return null;
+  const parsedId = parseErasureRequestId(row.request_id);
+  const storeEpoch = parseStoreEpoch(row.store_epoch);
+  const phase = parsePhase(row.phase);
+  const operationIds = parseStoredOperationIds(row.operation_ids);
+  if (
+    parsedId === null ||
+    storeEpoch === null ||
+    phase === null ||
+    operationIds === null
+  ) {
+    refuseStoreLayout('the store table "erasure_runs" holds an invalid row');
+  }
+  return {
+    requestId: parsedId,
+    firstOperationId: row.first_operation_id,
+    operationIds,
+    storeFormatVersion: row.store_format_version,
+    storeEpoch,
+    phase,
+  };
+}
+
+export function readErasurePlanIn(
+  itemStore: Database,
+  requestId: ErasureRequestId,
+): ErasurePlan | null {
+  const row = itemStore
+    .query<ErasurePlanRow, [string]>(
+      "SELECT request_id, record, party_keys, item_keys FROM erasure_plan WHERE request_id = ?",
+    )
+    .get(requestId);
+  if (row === null) return null;
+  const partyKeys: StoredErasurePartyKeys | null = parseStoredErasurePartyKeys(
+    row.party_keys,
+  );
+  const itemKeys: StoredErasureItemKeys | null = parseStoredErasureItemKeys(
+    row.item_keys,
+  );
+  if (partyKeys === null || itemKeys === null) {
+    refuseStoreLayout('the store table "erasure_plan" holds an invalid row');
+  }
+  return {
+    record: row.record,
+    erasedItemParties: partyKeys.erasedItemParties,
+    linkedParties: partyKeys.linkedParties,
+    items: itemKeys.items,
+    retractions: itemKeys.retractions,
+    hasStoredHistory: true,
+  };
+}
+
+export function removeErasurePlanRowsIn(
+  itemStore: Database,
+  plan: ErasurePlan,
+): void {
+  const removeRevision = itemStore.query(
+    "DELETE FROM revisions WHERE source = ? AND id = ?",
+  );
+  for (const [source, id] of plan.items) {
+    removeRevision.run(source, id);
+  }
+  const removeRetraction = itemStore.query(
+    "DELETE FROM retractions WHERE source = ? AND id = ?",
+  );
+  for (const [source, id] of plan.items) {
+    removeRetraction.run(source, id);
+  }
+  for (const [source, id] of plan.retractions) {
+    removeRetraction.run(source, id);
+  }
+  itemStore.query("DELETE FROM coverage WHERE record = ?").run(plan.record);
+  const removePartyCoverage = itemStore.query(
+    "DELETE FROM coverage WHERE party = ?",
+  );
+  for (const party of plan.erasedItemParties) {
+    removePartyCoverage.run(party);
+  }
+  itemStore.query("DELETE FROM record_marks WHERE record = ?").run(plan.record);
+  itemStore
+    .query("DELETE FROM block_entries WHERE record_id = ?")
+    .run(plan.record);
+  itemStore
+    .query("DELETE FROM pending_publications WHERE record_id = ?")
+    .run(plan.record);
+  itemStore.run(
+    "UPDATE receipts SET batch_fingerprint = NULL, added = NULL, revised = NULL, unchanged = NULL, retracted = NULL, retractions_unchanged = NULL",
+  );
+}
+
+export function writeErasurePlanIn(
+  itemStore: Database,
+  requestId: ErasureRequestId,
+  plan: ErasurePlan,
+): void {
+  const partyKeys: StoredErasurePartyKeys = {
+    erasedItemParties: [...plan.erasedItemParties],
+    linkedParties: [...plan.linkedParties],
+  };
+  const itemKeys: StoredErasureItemKeys = {
+    items: plan.items.map(([source, id]) => [source, id]),
+    retractions: plan.retractions.map(([source, id]) => [source, id]),
+  };
+  itemStore
+    .query(
+      "INSERT INTO erasure_plan (request_id, record, party_keys, item_keys) VALUES (?, ?, ?, ?)",
+    )
+    .run(
+      requestId,
+      plan.record,
+      JSON.stringify(partyKeys),
+      JSON.stringify(itemKeys),
+    );
+}
+
+function rowExists(itemStore: Database, sql: string, value: string): boolean {
+  return itemStore.query<{ found: number }, [string]>(sql).get(value) !== null;
+}
+
+type PartyRevisionInput = {
+  readonly source: string;
+  readonly id: string;
+  readonly subject: { readonly kind: "party"; readonly party: PartyKey };
+  readonly occurredMilliseconds: number;
+};
+
+function partitionRevisionRows(
+  allRevisions: readonly RevisionKeyRow[],
+  recordId: string,
+): {
+  readonly allRevisionKeys: Set<string>;
+  readonly targetedItems: Map<string, readonly [string, string]>;
+  readonly partyRevisions: PartyRevisionInput[];
+} {
+  const allRevisionKeys = new Set<string>();
+  const targetedItems = new Map<string, readonly [string, string]>();
+  const partyRevisions: PartyRevisionInput[] = [];
+
+  for (const row of allRevisions) {
+    const key = pairKey(row.source, row.id);
+    allRevisionKeys.add(key);
+    if (row.record === recordId) {
+      targetedItems.set(key, [row.source, row.id]);
+      continue;
+    }
+    const party = row.party === null ? null : parsePartyKey(row.party);
+    if (party !== null) {
+      partyRevisions.push({
+        source: row.source,
+        id: row.id,
+        subject: { kind: "party", party },
+        occurredMilliseconds: row.occurred_ms,
+      });
+    }
+  }
+  return { allRevisionKeys, targetedItems, partyRevisions };
+}
+
+function addPartyTargetedItems(
+  targetedItems: Map<string, readonly [string, string]>,
+  partyRevisions: readonly PartyRevisionInput[],
+  peopleListRows: readonly PeopleListRow[],
+  recordId: string,
+): void {
+  for (const resolved of resolveItemSubjects(partyRevisions, peopleListRows)) {
+    if (
+      resolved.resolution.kind === "linked" &&
+      resolved.resolution.record === recordId
+    ) {
+      const key = pairKey(resolved.item.source, resolved.item.id);
+      targetedItems.set(key, [resolved.item.source, resolved.item.id]);
+    }
+  }
+}
+
+function collectErasedItemParties(
+  allRevisions: readonly RevisionKeyRow[],
+  targetedItems: ReadonlyMap<string, readonly [string, string]>,
+): readonly string[] {
+  const erasedItemParties = new Set<string>();
+  for (const row of allRevisions) {
+    if (row.party !== null && targetedItems.has(pairKey(row.source, row.id))) {
+      erasedItemParties.add(row.party);
+    }
+  }
+  return [...erasedItemParties];
+}
+
+function collectTargetedItemsIn(
+  itemStore: Database,
+  formatVersion: number,
+  recordId: string,
+  peopleListRows: readonly PeopleListRow[],
+): {
+  readonly allRevisionKeys: ReadonlySet<string>;
+  readonly targetedItems: ReadonlyMap<string, readonly [string, string]>;
+  readonly erasedItemParties: readonly string[];
+} {
+  const subjectColumns =
+    formatVersion < 5 ? "record, NULL AS party" : "record, party";
+  const allRevisions = itemStore
+    .query<RevisionKeyRow, []>(
+      `SELECT source, id, ${subjectColumns}, occurred_ms FROM revisions`,
+    )
+    .all();
+
+  const { allRevisionKeys, targetedItems, partyRevisions } =
+    partitionRevisionRows(allRevisions, recordId);
+  addPartyTargetedItems(
+    targetedItems,
+    partyRevisions,
+    peopleListRows,
+    recordId,
+  );
+  const erasedItemParties = collectErasedItemParties(
+    allRevisions,
+    targetedItems,
+  );
+  return { allRevisionKeys, targetedItems, erasedItemParties };
+}
+
+function collectTargetedRetractionsIn(
+  itemStore: Database,
+  formatVersion: number,
+  recordId: string,
+  allRevisionKeys: ReadonlySet<string>,
+  targetedItems: ReadonlyMap<string, readonly [string, string]>,
+  linkedParties: ReadonlySet<string>,
+): readonly (readonly [string, string])[] {
+  if (formatVersion < 6) return [];
+  const targeted = new Map<string, readonly [string, string]>();
+  const rows = itemStore
+    .query<RetractionKeyRow, []>(
+      "SELECT source, id, record, party FROM retractions",
+    )
+    .all();
+  for (const row of rows) {
+    const key = pairKey(row.source, row.id);
+    const isNeverHeldParty =
+      !allRevisionKeys.has(key) &&
+      row.party !== null &&
+      linkedParties.has(row.party);
+    if (targetedItems.has(key) || row.record === recordId || isNeverHeldParty) {
+      targeted.set(key, [row.source, row.id]);
+    }
+  }
+  return [...targeted.values()];
+}
+
+function hasNonItemHistoryIn(itemStore: Database, recordId: string): boolean {
+  if (
+    rowExists(
+      itemStore,
+      "SELECT 1 AS found FROM coverage WHERE record = ? LIMIT 1",
+      recordId,
+    ) ||
+    rowExists(
+      itemStore,
+      "SELECT 1 AS found FROM record_marks WHERE record = ? LIMIT 1",
+      recordId,
+    )
+  ) {
+    return true;
+  }
+  if (
+    hasTable(itemStore, "block_entries") &&
+    rowExists(
+      itemStore,
+      "SELECT 1 AS found FROM block_entries WHERE record_id = ? LIMIT 1",
+      recordId,
+    )
+  ) {
+    return true;
+  }
+  return (
+    hasTable(itemStore, "pending_publications") &&
+    rowExists(
+      itemStore,
+      "SELECT 1 AS found FROM pending_publications WHERE record_id = ? LIMIT 1",
+      recordId,
+    )
+  );
+}
+
+export function buildErasurePlanIn(
+  itemStore: Database,
+  formatVersion: number,
+  recordId: string,
+  peopleListRows: readonly PeopleListRow[],
+): ErasurePlan {
+  const linkedParties = new Set<string>(
+    peopleListRows
+      .filter((row) => row.record === recordId)
+      .map((row) => row.party),
+  );
+  const { allRevisionKeys, targetedItems, erasedItemParties } =
+    collectTargetedItemsIn(itemStore, formatVersion, recordId, peopleListRows);
+  const retractions = collectTargetedRetractionsIn(
+    itemStore,
+    formatVersion,
+    recordId,
+    allRevisionKeys,
+    targetedItems,
+    linkedParties,
+  );
+  const items = [...targetedItems.values()];
+  const hasStoredHistory =
+    items.length > 0 ||
+    retractions.length > 0 ||
+    hasNonItemHistoryIn(itemStore, recordId);
+  return {
+    record: recordId,
+    erasedItemParties,
+    linkedParties: [...linkedParties],
+    items,
+    retractions,
+    hasStoredHistory,
+  };
+}

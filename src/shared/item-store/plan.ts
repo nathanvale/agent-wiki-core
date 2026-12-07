@@ -3,7 +3,11 @@ import {
   initialStoreEpoch,
 } from "../../ingestion/batch/retractions/rules.ts";
 import { batchContract } from "../../ingestion/batch/rules.ts";
-import type { BatchFinding, BatchV1 } from "../../ingestion/batch/rules.ts";
+import type {
+  BatchFinding,
+  BatchV1,
+  StoreEpoch,
+} from "../../ingestion/batch/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import {
@@ -101,15 +105,16 @@ function emptyStorePlan(
   batch: BatchV1,
   nowFiled: readonly string[],
   unlinkedCount: number,
+  storeEpoch: StoreEpoch = initialStoreEpoch,
 ): PushPlanData {
-  if (batchStoreEpoch(batch) !== initialStoreEpoch) {
-    return epochStalePushPlan(initialStoreEpoch);
+  if (batchStoreEpoch(batch) !== storeEpoch) {
+    return epochStalePushPlan(storeEpoch);
   }
   const claims = batchCoverageClaims(batch, "plan");
   const { records, parties } = batchCoverageData(claims, batch);
   return {
     wouldRefuse: false,
-    storeEpoch: initialStoreEpoch,
+    storeEpoch,
     wouldAdd: batch.items.length,
     wouldRevise: 0,
     unchanged: 0,
@@ -226,13 +231,14 @@ export function planBatchFromSnapshot(
   batch: BatchV1,
   peopleListRows: readonly PeopleListRow[],
   nowFiled: readonly string[],
+  missingStoreEpoch: StoreEpoch = initialStoreEpoch,
 ): PushPlanData {
   const unlinkedCount = unlinkedPartyKeys(
     listedPartyKeysOf(batch),
     peopleListRows,
   ).length;
   if (snapshot === null) {
-    return emptyStorePlan(batch, nowFiled, unlinkedCount);
+    return emptyStorePlan(batch, nowFiled, unlinkedCount, missingStoreEpoch);
   }
   if (batchStoreEpoch(batch) !== snapshot.storeEpoch) {
     return epochStalePushPlan(snapshot.storeEpoch);

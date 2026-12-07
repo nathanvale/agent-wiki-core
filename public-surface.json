@@ -3445,7 +3445,7 @@
             "command": {
               "commandIdentity": "fixture-wiki.ingestion-batch.push",
               "route": ["ingestion-batch", "push"],
-              "summary": "Check one version 1 ingestion batch and store its items in the wiki's item store.",
+              "summary": "Check one version 1 ingestion batch and store its items in the wiki's item store, or run an erasure.",
               "effectClass": "external"
             },
             "semantics": "possible-outcomes",
@@ -3475,7 +3475,35 @@
                   "name": "--batch",
                   "aliases": [],
                   "summary": "Path to one version 1 ingestion batch file, at most 4 MiB of UTF-8 JSON.",
-                  "required": true,
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--erase",
+                  "aliases": [],
+                  "summary": "Path to one version 1 erasure request file (UTF-8 JSON).",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--resume-erase",
+                  "aliases": [],
+                  "summary": "Request ID (lower-case UUID v4) of an erasure to resume or confirm.",
+                  "required": false,
                   "repeatable": false,
                   "value": {
                     "kind": "string",
@@ -3486,7 +3514,12 @@
                   }
                 }
               ],
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "exclusive",
+                  "members": ["--batch", "--erase", "--resume-erase"]
+                }
+              ],
               "deadlineSupported": false,
               "additionalArguments": false,
               "additionalOptions": false
@@ -3552,6 +3585,53 @@
                 "exitCode": 3,
                 "retryable": false,
                 "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.push",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.push",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_REFUSED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.push",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
                 "effectClass": "external"
               },
               {

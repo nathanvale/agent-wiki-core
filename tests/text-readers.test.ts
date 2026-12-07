@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCoreExamples } from "../src/family/examples.ts";
 import { renderFamilyTemplateFor } from "../src/family/template/rules.ts";
+import { parseErasureRequestText } from "../src/ingestion/erasure/rules.ts";
 import { renderHeaderField } from "../src/note-surface/obsidian-header-renderings.ts";
 import { headerParseRefusal } from "../src/note-surface/obsidian-header.ts";
 import {
@@ -347,6 +348,15 @@ const textReaderChecks: readonly ReaderCheck[] = [
     id: "readItemStoreId",
     sourceFile: "src/shared/item-store/identity.ts",
     run: runItemStoreIdHostileCheck,
+  },
+  {
+    id: "parseErasureRequestText",
+    sourceFile: "src/ingestion/erasure/rules.ts",
+    run: (row) => {
+      const outcome = parseErasureRequestText(row.jsonText);
+      expect(outcome.ok).toBe(false);
+      return Promise.resolve();
+    },
   },
   {
     id: "readPeopleList",

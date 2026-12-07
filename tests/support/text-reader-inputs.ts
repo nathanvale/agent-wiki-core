@@ -328,6 +328,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
 export const coveredTextReaderFiles: readonly string[] = [
   "src/family/examples.ts",
   "src/family/template/rules.ts",
+  "src/ingestion/erasure/rules.ts",
   "src/ingestion/prepare.ts",
   "src/note-surface-kit/memory-publish.ts",
   "src/note-surface/obsidian-header-renderings.ts",

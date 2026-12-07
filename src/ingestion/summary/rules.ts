@@ -59,12 +59,15 @@ export type StoreSummaryData = {
   readonly parties: readonly StoreSummaryPartiesBySource[];
 };
 
-export function emptyStoreSummaryData(storeId: string): StoreSummaryData {
+export function emptyStoreSummaryData(
+  storeId: string,
+  storeEpoch: StoreEpoch = initialStoreEpoch,
+): StoreSummaryData {
   return {
     storeId,
     storeExists: false,
     formatVersion: null,
-    storeEpoch: initialStoreEpoch,
+    storeEpoch,
     accepts: batchContract,
     counts: { items: 0, itemRevisions: 0, retractions: 0, pushReceipts: 0 },
     readThrough: 0,
