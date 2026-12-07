@@ -15,11 +15,11 @@ import { chapterClaimsOf, parseBlockLines } from "../../section/rules.ts";
 import type { ChapterClaimItem } from "../../section/rules.ts";
 import type { ParsedSummaryLine } from "../../section/summary-line/rules.ts";
 import type { ChapterTitle } from "../../section/title/rules.ts";
+import { readSummaryHeaderSpan } from "./header-span/rules.ts";
 
 const sectionHeadingPattern = /^##[ \t]+(.+?)[ \t]*$/;
 const provenanceLinePattern = /^[ \t]*provenance:(.*)$/i;
 const headingBreakPattern = /^#{1,2}[ \t]+/;
-const summaryKeyPattern = /^summary[ \t]*:/;
 
 export type DraftHeaderParseOutcome =
   | { readonly kind: "none" }
@@ -80,38 +80,6 @@ type ParsedDraftSection =
       readonly blocks: readonly ParsedDraftBlock[];
       readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
     };
-
-function summaryContentLineCount(
-  lines: readonly string[],
-  startIndex: number,
-): number {
-  const firstValue = (lines[startIndex] ?? "")
-    .replace(summaryKeyPattern, "")
-    .trim();
-  let count = firstValue !== "" && !/^[|>][-+]?\d*$/.test(firstValue) ? 1 : 0;
-  for (let next = startIndex + 1; next < lines.length; next += 1) {
-    const line = lines[next] ?? "";
-    if (line.trim() === "") continue;
-    if (!/^[ \t]+/.test(line)) break;
-    count += 1;
-  }
-  return count;
-}
-
-function findSummaryHeaderInfo(block: string): {
-  readonly summaryLine: number | null;
-  readonly summarySpansMultipleLines: boolean;
-} {
-  const lines = block.split("\n");
-  const index = lines.findIndex((line) => summaryKeyPattern.test(line));
-  if (index === -1) {
-    return { summaryLine: null, summarySpansMultipleLines: false };
-  }
-  return {
-    summaryLine: index + 2,
-    summarySpansMultipleLines: summaryContentLineCount(lines, index) > 1,
-  };
-}
 
 export function draftSummaryFromHeader(
   header: ValidParsedDraftHeader,
@@ -255,7 +223,7 @@ export function parseDraftSection(
   }
   const summaryInfo =
     headerOutcome.kind === "ok"
-      ? findSummaryHeaderInfo(headerOutcome.block)
+      ? readSummaryHeaderSpan(headerOutcome.block)
       : { summaryLine: null, summarySpansMultipleLines: false };
   const header: ValidParsedDraftHeader =
     headerOutcome.kind === "none"

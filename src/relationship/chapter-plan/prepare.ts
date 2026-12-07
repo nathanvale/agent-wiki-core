@@ -1,4 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
+import { placementOf } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type {
   SectionAccess,
@@ -42,6 +43,28 @@ const draftLimitBytes = 4 * 1024 * 1024;
 export function summaryMaxLengthForWiki(wikiRoot: string): number | null {
   const loaded = readFamilyTable(wikiRoot);
   return loaded.ok ? loaded.table.summaryMaxLength : null;
+}
+
+export function effectiveFamilyForSection(
+  wikiRoot: string,
+  section: SectionRead,
+): string | null {
+  const rawFamily = section.note.context.headerFields["family"];
+  const explicitFamily =
+    typeof rawFamily === "string" && rawFamily.trim() !== ""
+      ? rawFamily.trim()
+      : null;
+  const loaded = readFamilyTable(wikiRoot);
+  if (!loaded.ok) return explicitFamily;
+  const placement = placementOf(
+    { path: section.note.location.label, family: explicitFamily },
+    loaded.table,
+  );
+  return (
+    placement.effectiveFamily?.family ??
+    placement.expectedFamily ??
+    explicitFamily
+  );
 }
 
 export function noteNameForSection(section: SectionRead): string | null {

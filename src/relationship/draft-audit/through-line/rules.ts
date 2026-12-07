@@ -93,20 +93,19 @@ export function newChapterThroughLineFindings(
       ),
     ];
   }
-  const summary = raw.trim();
   const findings: ThroughLineFinding[] = [];
-  if (summaryMaxLength !== null && summary.length > summaryMaxLength) {
+  if (summaryMaxLength !== null && raw.length > summaryMaxLength) {
     findings.push(
       throughLineFinding(
         "through-line-too-long",
         line,
-        `Proposed summary is ${String(summary.length)} characters; the limit is ${String(summaryMaxLength)}. Repair: shorten the draft summary to at most ${String(summaryMaxLength)} characters.`,
+        `Proposed summary is ${String(raw.length)} characters; the limit is ${String(summaryMaxLength)}. Repair: shorten the draft summary to at most ${String(summaryMaxLength)} characters.`,
       ),
     );
   }
   if (isPersonRecord) {
     const firstWord = firstWordOfNoteName(noteName);
-    if (firstWord !== null && !startsWithFirstName(summary, firstWord)) {
+    if (firstWord !== null && !startsWithFirstName(raw, firstWord)) {
       findings.push(
         throughLineFinding(
           "through-line-name",

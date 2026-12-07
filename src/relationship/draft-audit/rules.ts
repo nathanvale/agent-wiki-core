@@ -71,6 +71,7 @@ type AuditChapterDraftInput = {
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
   readonly summaryMaxLength: number | null;
+  readonly isPersonRecord: boolean;
   readonly noteName: string | null;
   readonly parseHeader: (text: string) => DraftHeaderParseOutcome;
   readonly sealOf: (block: ObservedBlock) => string | null;
@@ -440,9 +441,6 @@ export function auditChapterDraft(
     detail: finding.detail,
   }));
 
-  const isPersonRecord =
-    input.section.note.context.headerFields["family"] === "person";
-
   const findings: DraftAuditFinding[] = [
     ...relationshipFindings,
     ...historyFindings(spliced, parsedDraft.sectionHeadingLine),
@@ -456,7 +454,7 @@ export function auditChapterDraft(
       today: input.today,
       healthWords: input.relationship.healthWords,
       summaryMaxLength: input.summaryMaxLength,
-      isPersonRecord,
+      isPersonRecord: input.isPersonRecord,
       noteName: input.noteName,
     }),
   ];

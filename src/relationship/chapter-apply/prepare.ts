@@ -28,6 +28,7 @@ import {
 } from "../../shared/section-seals.ts";
 import {
   buildChapterPlan,
+  effectiveFamilyForSection,
   noteNameForSection,
   readDraftFile,
   readItemStoreForPlan,
@@ -142,8 +143,8 @@ function declaredFamilyHeaderKeys(
   wikiRoot: string,
   section: SectionRead,
 ): ReadonlySet<string> | null {
-  const familyName = section.note.context.headerFields["family"];
-  if (typeof familyName !== "string" || familyName === "") return null;
+  const familyName = effectiveFamilyForSection(wikiRoot, section);
+  if (familyName === null) return null;
   const loaded = readFamilyTable(wikiRoot);
   if (!loaded.ok) return null;
   const family = loaded.table.families.find(
@@ -360,6 +361,7 @@ function auditAndPlanApply(
     relationship: options.relationship,
     declaredSources: new Set(Object.keys(options.sources)),
     summaryMaxLength: summaryMaxLengthForWiki(wikiRoot),
+    isPersonRecord: effectiveFamilyForSection(wikiRoot, section) === "person",
     noteName: noteNameForSection(section),
     parseHeader: parseHeaderOutcome,
     sealOf: sealOfBlock,

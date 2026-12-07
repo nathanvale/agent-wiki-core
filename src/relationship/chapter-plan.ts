@@ -22,6 +22,7 @@ import {
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import {
   buildChapterPlan,
+  effectiveFamilyForSection,
   noteNameForSection,
   readDraftFile,
   readItemStoreForPlan,
@@ -192,6 +193,9 @@ async function runChapterPlan(
           relationship: options.relationship,
           declaredSources: new Set(Object.keys(options.sources)),
           summaryMaxLength: summaryMaxLengthForWiki(wikiRoot),
+          isPersonRecord:
+            effectiveFamilyForSection(wikiRoot, sectionOutcome.section) ===
+            "person",
           noteName: noteNameForSection(sectionOutcome.section),
           parseHeader: parseHeaderOutcome,
           sealOf: sealOfBlock,
