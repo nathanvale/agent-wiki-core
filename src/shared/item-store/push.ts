@@ -26,6 +26,8 @@ import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
 import type { StoredCoverageClaim } from "./read.ts";
 import {
   allocateArrival,
+  assertHighestArrivalLimit,
+  countNewRetractionsIn,
   readHighestArrival,
   readStoreEpoch,
   retractionSubjectFindingsIn,
@@ -414,9 +416,23 @@ export function checkBatchRetractionsInOpenStore(
   store: OpenItemStore,
   batch: BatchV1,
 ): StoreWriteOutcome<null> {
-  return store.check((database, formatVersion) =>
-    retractionSubjectFindingsIn(database, batch, formatVersion),
-  );
+  return store.check((database, formatVersion) => {
+    const findings = retractionSubjectFindingsIn(
+      database,
+      batch,
+      formatVersion,
+    );
+    if (findings.length > 0) return findings;
+    if (formatVersion >= 6) {
+      const { counts } = planBatchItems(database, batch);
+      const neededArrivals =
+        counts.added +
+        counts.revised +
+        countNewRetractionsIn(database, batch, formatVersion);
+      assertHighestArrivalLimit(database, formatVersion, neededArrivals);
+    }
+    return [];
+  });
 }
 
 export function writeBatchToItemStore(

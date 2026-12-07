@@ -63,6 +63,15 @@ function parseNonNegativeMetaInteger(
   return parsed;
 }
 
+function highestStoredArrivalIn(itemStore: Database): number {
+  const row = itemStore
+    .query<{ floor_arrival: number }, []>(
+      "SELECT MAX(max_arrival) AS floor_arrival FROM (SELECT COALESCE(MAX(arrival), 0) AS max_arrival FROM revisions UNION ALL SELECT COALESCE(MAX(arrival), 0) AS max_arrival FROM retractions)",
+    )
+    .get();
+  return row?.floor_arrival ?? 0;
+}
+
 export function readHighestArrival(
   itemStore: Database,
   formatVersion: number,
@@ -76,15 +85,62 @@ export function readHighestArrival(
         .get()?.read_through ?? 0
     );
   }
-  return parseNonNegativeMetaInteger(itemStore, "highest_arrival");
+  const parsed = parseNonNegativeMetaInteger(itemStore, "highest_arrival");
+  if (parsed < highestStoredArrivalIn(itemStore)) {
+    refuseStoreLayout(
+      'the store meta key "highest_arrival" is lower than stored arrivals',
+    );
+  }
+  return parsed;
 }
 
 export function allocateArrival(itemStore: Database): number {
-  const next = readHighestArrival(itemStore, 6) + 1;
+  const current = readHighestArrival(itemStore, 6);
+  if (current >= Number.MAX_SAFE_INTEGER) {
+    refuseStoreLayout(
+      'the store meta key "highest_arrival" cannot advance past the safe integer limit',
+    );
+  }
+  const next = current + 1;
   itemStore
     .query("UPDATE meta SET value = ? WHERE key = 'highest_arrival'")
     .run(String(next));
   return next;
+}
+
+export function countNewRetractionsIn(
+  itemStore: Database,
+  batch: BatchV1,
+  formatVersion: number,
+): number {
+  const retractions = batch.retractions;
+  if (retractions === undefined || retractions.length === 0) return 0;
+  if (formatVersion < 6) return retractions.length;
+  const existingQuery = itemStore.query<{ id: string }, [string, string]>(
+    "SELECT id FROM retractions WHERE source = ? AND id = ?",
+  );
+  let count = 0;
+  for (const entry of retractions) {
+    if (existingQuery.get(batch.source, entry.id) === null) count += 1;
+  }
+  return count;
+}
+
+export function assertHighestArrivalLimit(
+  itemStore: Database,
+  formatVersion: number,
+  neededArrivals: number,
+): void {
+  if (formatVersion < 6) return;
+  const current = readHighestArrival(itemStore, formatVersion);
+  if (
+    neededArrivals > 0 &&
+    current > Number.MAX_SAFE_INTEGER - neededArrivals
+  ) {
+    refuseStoreLayout(
+      'the store meta key "highest_arrival" cannot advance past the safe integer limit',
+    );
+  }
 }
 
 export function readStoreEpoch(

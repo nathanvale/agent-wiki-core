@@ -45,8 +45,8 @@ const formatStatementsByVersion = {
     "CREATE TABLE IF NOT EXISTS retractions (source TEXT NOT NULL, id TEXT NOT NULL, record TEXT, party TEXT, operation_id TEXT NOT NULL, arrival INTEGER NOT NULL UNIQUE, arrived_at TEXT NOT NULL, PRIMARY KEY (source, id), CHECK ((record IS NOT NULL AND party IS NULL) OR (record IS NULL AND party IS NOT NULL)))",
     "CREATE TABLE IF NOT EXISTS erasure_runs (request_id TEXT PRIMARY KEY, first_operation_id TEXT NOT NULL, operation_ids TEXT NOT NULL, store_format_version INTEGER NOT NULL, store_epoch INTEGER NOT NULL, phase TEXT NOT NULL CHECK (phase IN ('prepared', 'removed', 'cleaned', 'completed')))",
     "CREATE TABLE IF NOT EXISTS erasure_plan (request_id TEXT PRIMARY KEY, record TEXT NOT NULL, party_keys TEXT NOT NULL, item_keys TEXT NOT NULL)",
-    "INSERT OR IGNORE INTO meta (key, value) VALUES ('store_epoch', '0')",
-    "INSERT OR IGNORE INTO meta (key, value) VALUES ('highest_arrival', CAST(COALESCE((SELECT MAX(arrival) FROM revisions), 0) AS TEXT))",
+    "INSERT OR REPLACE INTO meta (key, value) VALUES ('store_epoch', '0')",
+    "INSERT OR REPLACE INTO meta (key, value) VALUES ('highest_arrival', CAST(COALESCE((SELECT MAX(arrival) FROM revisions), 0) AS TEXT))",
   ],
 } as const;
 
