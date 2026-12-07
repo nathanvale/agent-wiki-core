@@ -5,6 +5,7 @@ import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
+import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { pushBatchInProcess } from "./chapter-plan.ts";
 import {
   buildChapterBlock,
@@ -143,6 +144,11 @@ export function createChapterApplyCli(options: {
   readonly clock?: string;
   readonly chapterLength?: "monthly" | "quarterly";
   readonly noteSurface?: NoteSurfaceFactory;
+  readonly stateHandle?: (
+    state: Parameters<
+      NonNullable<Parameters<typeof fixtureWiki>[0]["stateHandle"]>
+    >[0],
+  ) => FixtureStateHandle;
 }) {
   const clock = options.clock ?? draftAuditClock;
   return fixtureWiki({
@@ -156,6 +162,9 @@ export function createChapterApplyCli(options: {
     ...(options.noteSurface === undefined
       ? {}
       : { noteSurface: options.noteSurface }),
+    ...(options.stateHandle === undefined
+      ? {}
+      : { stateHandle: options.stateHandle }),
   });
 }
 

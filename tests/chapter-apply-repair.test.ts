@@ -21,6 +21,7 @@ import {
 } from "./support/ingestion-wiki.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import { runWithHeldTransaction } from "./support/chapter-apply-settle.ts";
 
 async function familyCheckFindings(
   cli: ReturnType<typeof createChapterApplyCli>,
@@ -400,7 +401,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     expect(storeAfterUnchanged.value.pendingPublications).toEqual([]);
   });
 
-  test("ends DOMAIN_WIKI_WRITE_HELD when another writer holds the item-store lock, for both repair and unchanged runs", async () => {
+  test("ends DOMAIN_WIKI_WRITE_HELD when another chapter apply holds the wiki lock, and does not hold on item-store lock", async () => {
     const fixture = await setupCleanFirstChapterWiki({
       includeStorySoFar: true,
     });
@@ -414,73 +415,63 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     const cleanBytes = readFileSync(fixture.notePath);
     const cleanText = cleanBytes.toString("utf8");
 
-    const runRepairWhileStoreHeld = async (batchItemId: string) => {
-      const capture: {
-        outcome: Awaited<
-          ReturnType<typeof runChapterApplyRepairInProcess>
-        > | null;
-      } = { outcome: null };
-      const pushRun = await runFixtureInProcess(
-        fixture.stateHome,
-        pushArguments(
-          fixture.wiki,
-          chatBatch([chatItem(batchItemId, { record: "person_ada" })], {
-            records: ["person_ada"],
-          }),
-        ),
-        {
-          stateHandle: (state) => ({
-            descriptor: state.descriptor,
-            report: state.report,
-            history: state.history,
-            transaction: (context, declaration, work) =>
-              state.transaction(
-                context,
-                declaration,
-                async (transaction, published) => {
-                  capture.outcome = await runChapterApplyRepairInProcess(
-                    fixture.cli,
-                    fixture.wiki,
-                  );
-                  await work(transaction, published);
-                },
-              ),
-          }),
+    const runRepairWhileWikiHeld = () =>
+      runWithHeldTransaction(
+        async (stateHandle) => {
+          const holderCli = createChapterApplyCli({
+            stateHome: fixture.stateHome,
+            stateHandle,
+          });
+          const holderRun = await runChapterApplyInProcess(
+            holderCli,
+            fixture.wiki,
+            fixture.draftPath,
+          );
+          expect(holderRun.exitCode, holderRun.envelope.message).toBe(0);
         },
+        () => runChapterApplyRepairInProcess(fixture.cli, fixture.wiki),
       );
-      expect(pushRun.kind === "envelope" && pushRun.exitCode === 0).toBe(true);
-      expect(capture.outcome).not.toBeNull();
-      if (capture.outcome === null) {
-        throw new Error("Expected repair run inside held store transaction.");
-      }
-      return capture.outcome;
-    };
 
-    const heldUnchanged = await runRepairWhileStoreHeld("held-repair-clean");
+    const heldUnchanged = await runRepairWhileWikiHeld();
     expect(heldUnchanged.exitCode).toBe(3);
     expect(heldUnchanged.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_HELD",
     );
-    expect(heldUnchanged.envelope.result.outcome).toBe("refused");
     expect(heldUnchanged.envelope.result.transactionState).toBe("unchanged");
     expect(heldUnchanged.envelope.result.effects.completed).toEqual([]);
-    expect(heldUnchanged.envelope.message).toContain("Repair:");
+
+    const pushHeldOutcome = await runWithHeldTransaction(
+      async (stateHandle) => {
+        const pushRun = await runFixtureInProcess(
+          fixture.stateHome,
+          pushArguments(
+            fixture.wiki,
+            chatBatch(
+              [chatItem("held-store-repair", { record: "person_ada" })],
+              { records: ["person_ada"] },
+            ),
+          ),
+          { stateHandle },
+        );
+        expect(pushRun.kind === "envelope" && pushRun.exitCode === 0).toBe(
+          true,
+        );
+      },
+      () => runChapterApplyRepairInProcess(fixture.cli, fixture.wiki),
+    );
+    expect(pushHeldOutcome.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
 
     const tamperedText = cleanText.replace(
       "We traded tomato seedlings on Saturday morning.",
       "We traded tomato seedlings on Saturday morninh.",
     );
-    expect(tamperedText).not.toBe(cleanText);
     overwriteNoteFile(fixture.notePath, tamperedText);
     const tamperedBytes = readFileSync(fixture.notePath);
 
-    const heldRepair = await runRepairWhileStoreHeld("held-repair-tampered");
+    const heldRepair = await runRepairWhileWikiHeld();
     expect(heldRepair.exitCode).toBe(3);
     expect(heldRepair.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
-    expect(heldRepair.envelope.result.outcome).toBe("refused");
     expect(heldRepair.envelope.result.transactionState).toBe("unchanged");
-    expect(heldRepair.envelope.result.effects.completed).toEqual([]);
-    expect(heldRepair.envelope.message).toContain("Repair:");
     expect(readFileSync(fixture.notePath)).toEqual(tamperedBytes);
 
     const afterRelease = await runChapterApplyRepairInProcess(

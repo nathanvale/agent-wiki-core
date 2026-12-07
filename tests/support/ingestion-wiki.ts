@@ -344,6 +344,7 @@ export function runCrashFixtureProcess(
   stateHome: string,
   argv: readonly string[],
   crashAt: string | null,
+  extraEnv: Readonly<Record<string, string>> = {},
 ): ProcessRun & { readonly killed: boolean } {
   const run = Bun.spawnSync(
     [
@@ -359,6 +360,7 @@ export function runCrashFixtureProcess(
         XDG_STATE_HOME: stateHome,
         HOME: stateHome,
         FIXTURE_CRASH_AT: crashAt ?? "never",
+        ...extraEnv,
       },
       stdout: "pipe",
       stderr: "pipe",
