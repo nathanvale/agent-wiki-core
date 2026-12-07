@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chapterApplyPlainLines } from "../src/relationship/chapter-apply/plain/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
@@ -13,8 +13,13 @@ import {
   runChapterApplyRepairInProcess,
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
-import { buildChapterBlock, writeDraftFile } from "./support/draft-audit.ts";
+import {
+  buildChapterBlock,
+  setupTwoChapterDraftAuditWiki,
+  writeDraftFile,
+} from "./support/draft-audit.ts";
 import { storeSelectionIn } from "./support/ingestion-wiki.ts";
+import { readObject } from "./support/json.ts";
 import { expectNoLeak, expectPlainCovers } from "./support/output-checks.ts";
 import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -41,6 +46,29 @@ function readAllSeals(stateHome: string): readonly string[] {
   return store.value.blockEntries.map((entry) => entry.seal);
 }
 
+function leakValues(stateHome: string) {
+  return [
+    { label: "locator", value: "chat:1" },
+    ...readAllSeals(stateHome).map((seal, index) => ({
+      label: `seal[${String(index)}]`,
+      value: seal,
+    })),
+  ];
+}
+
+function applyDraftArgv(wiki: string, draftPath: string): readonly string[] {
+  return [
+    "chapter",
+    "apply",
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada",
+    "--draft",
+    draftPath,
+  ];
+}
+
 describe("spec O plain output", () => {
   test(
     "covers written with chapter, written without chapter (Chapter: none), unchanged, repaired, and refused (audit, seal, fault) in process and as a real process with stream, coverage and leak checks",
@@ -49,49 +77,45 @@ describe("spec O plain output", () => {
         includeStorySoFar: true,
       });
 
-      const writtenJson = await runChapterApplyInProcess(
-        fixture.cli,
-        fixture.wiki,
-        fixture.draftPath,
+      const chapterHeading = `${fixture.stems.chapterKey} ${fixture.stems.chapterKey === "2025-11" ? "November" : "April"} · Seedlings planted`;
+      const writtenReal = spawnCliPlain(
+        consumerCliPath,
+        applyDraftArgv(fixture.wiki, fixture.draftPath),
+        { extraEnv: realProcessEnv(fixture.stateHome) },
       );
-      expect(writtenJson.exitCode, writtenJson.envelope.message).toBe(0);
-      const writtenInProcess = [
-        writtenJson.envelope.message,
-        ...chapterApplyPlainLines(writtenJson.envelope),
-      ].join("\n");
-      expect(writtenInProcess).toContain("  written: The story so far");
-      expect(writtenInProcess).toContain(
+      expect(writtenReal.exitCode, writtenReal.stderr).toBe(0);
+      expect(writtenReal.stderr).toBe("");
+      expect(writtenReal.stdout).toContain("  written: The story so far");
+      expect(writtenReal.stdout).toContain(`  written: ${chapterHeading}`);
+      expect(writtenReal.stdout).toContain(
         `Chapter: ${fixture.stems.chapterKey} (wiki/people/ada-mercer.md)`,
       );
-      expectPlainCovers(writtenJson.envelope.result.data, writtenInProcess, {
-        allowPlainValues: ["2"],
-        context: "written with chapter in process",
-      });
-      const sealsAfterFirst = readAllSeals(fixture.stateHome);
+      expectPlainCovers(
+        {
+          status: "written",
+          record: "person_ada",
+          headingsWritten: ["The story so far", chapterHeading],
+          chapterKey: fixture.stems.chapterKey,
+          location: "wiki/people/ada-mercer.md",
+        },
+        writtenReal.stdout,
+        {
+          allowPlainValues: ["2"],
+          context: "written with chapter real process",
+        },
+      );
+      const leaksAfterFirst = leakValues(fixture.stateHome);
       expectNoLeak(
-        writtenInProcess,
-        [
-          { label: "locator", value: "chat:1" },
-          ...sealsAfterFirst.map((seal, index) => ({
-            label: `seal[${String(index)}]`,
-            value: seal,
-          })),
-        ],
-        { context: "written with chapter in process" },
+        `${writtenReal.stdout}\n${writtenReal.stderr}`,
+        leaksAfterFirst,
+        {
+          context: "written with chapter real process",
+        },
       );
 
       const unchangedReal = spawnCliPlain(
         consumerCliPath,
-        [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          fixture.draftPath,
-        ],
+        applyDraftArgv(fixture.wiki, fixture.draftPath),
         { extraEnv: realProcessEnv(fixture.stateHome) },
       );
       expect(unchangedReal.exitCode).toBe(0);
@@ -114,13 +138,7 @@ describe("spec O plain output", () => {
       );
       expectNoLeak(
         `${unchangedReal.stdout}\n${unchangedReal.stderr}`,
-        [
-          { label: "locator", value: "chat:1" },
-          ...sealsAfterFirst.map((seal, index) => ({
-            label: `seal[${String(index)}]`,
-            value: seal,
-          })),
-        ],
+        leaksAfterFirst,
         { context: "unchanged real process" },
       );
 
@@ -145,16 +163,7 @@ describe("spec O plain output", () => {
 
       const briefOnlyReal = spawnCliPlain(
         consumerCliPath,
-        [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          briefOnlyDraftPath,
-        ],
+        applyDraftArgv(fixture.wiki, briefOnlyDraftPath),
         { extraEnv: realProcessEnv(fixture.stateHome, notDueClock) },
       );
       expect(briefOnlyReal.exitCode).toBe(0);
@@ -181,13 +190,7 @@ describe("spec O plain output", () => {
       );
       expectNoLeak(
         `${briefOnlyReal.stdout}\n${briefOnlyReal.stderr}`,
-        [
-          { label: "locator", value: "chat:1" },
-          ...readAllSeals(fixture.stateHome).map((seal, index) => ({
-            label: `seal[${String(index)}]`,
-            value: seal,
-          })),
-        ],
+        leakValues(fixture.stateHome),
         { context: "written without chapter real process" },
       );
 
@@ -204,22 +207,15 @@ describe("spec O plain output", () => {
       );
       const auditRefusedReal = spawnCliPlain(
         consumerCliPath,
-        [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          badBriefDraftPath,
-        ],
+        applyDraftArgv(fixture.wiki, badBriefDraftPath),
         { extraEnv: realProcessEnv(fixture.stateHome, notDueClock) },
       );
       expect(auditRefusedReal.exitCode).toBe(3);
       expect(auditRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(auditRefusedReal.stderr).toContain("Draft audit refused");
+      expect(auditRefusedReal.stderr).toContain("- line 9 (label-word):");
       expect(auditRefusedReal.stderr).toContain("Repair:");
+      expect(auditRefusedReal.stderr).not.toContain("  ");
       expect(auditRefusedReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       const notDueCli = createChapterApplyCli({
         stateHome: fixture.stateHome,
@@ -229,6 +225,15 @@ describe("spec O plain output", () => {
         notDueCli,
         fixture.wiki,
         badBriefDraftPath,
+      );
+      expectPlainCovers(
+        auditRefusedJson.envelope.result.data,
+        auditRefusedReal.stderr,
+        {
+          omit: ["findings[].check"],
+          allowPlainValues: ["1"],
+          context: "audit refusal real process",
+        },
       );
       const auditRefusedPlainLines = chapterApplyPlainLines(
         auditRefusedJson.envelope,
@@ -247,13 +252,7 @@ describe("spec O plain output", () => {
       );
       expectNoLeak(
         `${auditRefusedReal.stdout}\n${auditRefusedReal.stderr}\n${auditRefusedPlain}`,
-        [
-          { label: "locator", value: "chat:1" },
-          ...readAllSeals(fixture.stateHome).map((seal, index) => ({
-            label: `seal[${String(index)}]`,
-            value: seal,
-          })),
-        ],
+        leakValues(fixture.stateHome),
         { context: "audit refusal" },
       );
 
@@ -267,27 +266,29 @@ describe("spec O plain output", () => {
 
       const sealRefusedReal = spawnCliPlain(
         consumerCliPath,
-        [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          briefOnlyDraftPath,
-        ],
+        applyDraftArgv(fixture.wiki, briefOnlyDraftPath),
         { extraEnv: realProcessEnv(fixture.stateHome, notDueClock) },
       );
       expect(sealRefusedReal.exitCode).toBe(3);
       expect(sealRefusedReal.stdout).toBe("Diagnostics: no log file\n");
+      expect(sealRefusedReal.stderr).toContain("- (seal-broken):");
       expect(sealRefusedReal.stderr).toContain("--repair");
       expect(sealRefusedReal.stderr).toContain("Repair:");
+      expect(sealRefusedReal.stderr).not.toContain("  ");
       expect(sealRefusedReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       const sealRefusedJson = await runChapterApplyInProcess(
         notDueCli,
         fixture.wiki,
         briefOnlyDraftPath,
+      );
+      expectPlainCovers(
+        sealRefusedJson.envelope.result.data,
+        sealRefusedReal.stderr,
+        {
+          omit: ["findings[].check", "findings[].path"],
+          allowPlainValues: ["1"],
+          context: "seal refusal real process",
+        },
       );
       const sealRefusedPlain = chapterApplyPlainLines(
         sealRefusedJson.envelope,
@@ -305,13 +306,7 @@ describe("spec O plain output", () => {
       );
       expectNoLeak(
         `${sealRefusedReal.stdout}\n${sealRefusedReal.stderr}\n${sealRefusedPlain}`,
-        [
-          { label: "locator", value: "chat:1" },
-          ...readAllSeals(fixture.stateHome).map((seal, index) => ({
-            label: `seal[${String(index)}]`,
-            value: seal,
-          })),
-        ],
+        leakValues(fixture.stateHome),
         { context: "seal refusal" },
       );
 
@@ -362,13 +357,7 @@ describe("spec O plain output", () => {
       );
       expectNoLeak(
         `${repairedReal.stdout}\n${repairedReal.stderr}`,
-        [
-          { label: "locator", value: "chat:1" },
-          ...readAllSeals(fixture.stateHome).map((seal, index) => ({
-            label: `seal[${String(index)}]`,
-            value: seal,
-          })),
-        ],
+        leakValues(fixture.stateHome),
         { context: "repaired real process" },
       );
 
@@ -380,6 +369,117 @@ describe("spec O plain output", () => {
       expect(repairedAgain.envelope.result.data).toMatchObject({
         status: "unchanged",
       });
+    },
+    realProcessTimeout,
+  );
+
+  test(
+    "prints every finding on real-process stderr for multi-chapter seal refusals and real { fault } refusals through chapter apply",
+    async () => {
+      const multi = await setupTwoChapterDraftAuditWiki();
+      const notePath = join(multi.wiki, "wiki/people/ada-mercer.md");
+      const originalNote = readFileSync(notePath, "utf8");
+      const tamperedBoth = originalNote.replaceAll(
+        "We met twice for coffee after the August mix-up.",
+        "We met three times for coffee after the August mix-up.",
+      );
+      expect(tamperedBoth).not.toBe(originalNote);
+      overwriteNoteFile(notePath, tamperedBoth);
+
+      const multiDraftPath = writeDraftFile(
+        buildDraftWithFrontMatter(
+          "Ada is a friend from the allotment garden.",
+          [multi.validNewBlock, multi.marchPlain, multi.febPlain],
+        ),
+      );
+      const multiSealJson = await runChapterApplyInProcess(
+        multi.cli,
+        multi.wiki,
+        multiDraftPath,
+      );
+      expect(multiSealJson.exitCode).toBe(3);
+      expect(multiSealJson.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
+      );
+      const multiSealReal = spawnCliPlain(
+        consumerCliPath,
+        applyDraftArgv(multi.wiki, multiDraftPath),
+        { extraEnv: realProcessEnv(multi.stateHome) },
+      );
+      expect(multiSealReal.exitCode).toBe(3);
+      expect(multiSealReal.stdout).toBe("Diagnostics: no log file\n");
+      expect(multiSealReal.stderr).toContain("- (seal-broken):");
+      expect(multiSealReal.stderr).toContain("2026-03");
+      expect(multiSealReal.stderr).toContain("2026-02");
+      expect(multiSealReal.stderr).toContain("Repair:");
+      expect(multiSealReal.stderr).not.toContain("  ");
+      expect(multiSealReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
+      expectPlainCovers(
+        multiSealJson.envelope.result.data,
+        multiSealReal.stderr,
+        {
+          omit: ["findings[].check", "findings[].path"],
+          allowPlainValues: ["2"],
+          context: "multi-chapter seal refusal real process",
+        },
+      );
+      expectNoLeak(
+        `${multiSealReal.stdout}\n${multiSealReal.stderr}`,
+        leakValues(multi.stateHome),
+        { context: "multi-chapter seal refusal real process" },
+      );
+
+      const faultFixture = await setupCleanFirstChapterWiki({
+        includeStorySoFar: true,
+      });
+      const tablePath = join(faultFixture.wiki, "family-table.json");
+      const rawTable = readFileSync(tablePath, "utf8");
+      const ownerTable = rawTable.replace(
+        '"name": "last_chapter",\n          "valueType": "text",\n          "required": false,\n          "pattern": "^\\\\d{4}-(0[1-9]|1[0-2])$",\n          "writer": "chapter apply"',
+        '"name": "last_chapter",\n          "valueType": "text",\n          "required": false,\n          "pattern": "^\\\\d{4}-(0[1-9]|1[0-2])$",\n          "writer": "owner"',
+      );
+      expect(ownerTable).not.toBe(rawTable);
+      writeFileSync(tablePath, ownerTable, "utf8");
+
+      const faultJson = await runChapterApplyInProcess(
+        faultFixture.cli,
+        faultFixture.wiki,
+        faultFixture.draftPath,
+      );
+      expect(faultJson.exitCode).toBe(3);
+      expect(faultJson.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
+      );
+      const faultData = readObject(
+        faultJson.envelope.result.data,
+        "fault refusal data",
+        (record) => record,
+      );
+      const faultEntry = readObject(
+        faultData["fault"],
+        "fault entry",
+        (record) => record,
+      );
+      expect(faultEntry["kind"]).toBe("invalid-edit");
+
+      const faultReal = spawnCliPlain(
+        consumerCliPath,
+        applyDraftArgv(faultFixture.wiki, faultFixture.draftPath),
+        { extraEnv: realProcessEnv(faultFixture.stateHome) },
+      );
+      expect(faultReal.exitCode).toBe(3);
+      expect(faultReal.stdout).toBe("Diagnostics: no log file\n");
+      expect(faultReal.stderr).toContain("(invalid-edit)");
+      expect(faultReal.stderr).toContain("Repair:");
+      expect(faultReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
+      expectPlainCovers(faultJson.envelope.result.data, faultReal.stderr, {
+        context: "fault refusal real process",
+      });
+      expectNoLeak(
+        `${faultReal.stdout}\n${faultReal.stderr}`,
+        [{ label: "locator", value: "chat:1" }],
+        { context: "fault refusal real process" },
+      );
     },
     realProcessTimeout,
   );

@@ -8,13 +8,22 @@ import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
+  createChapterApplyWiki,
+  draftAuditClock,
+  draftAuditClosingDay,
   overwriteNoteFile,
+  pushAprilChatBatch,
   runChapterApplyInProcess,
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
-import { buildChapterBlock, writeDraftFile } from "./support/draft-audit.ts";
-import { storeSelectionIn } from "./support/ingestion-wiki.ts";
+import {
+  buildChapterBlock,
+  readPlanStems,
+  writeDraftFile,
+} from "./support/draft-audit.ts";
+import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
+import { blockPutArgv } from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 const notDueClock = "2025-12-20T12:00:00Z";
@@ -101,6 +110,18 @@ async function readObsidianSection(wiki: string) {
   return read.note;
 }
 
+async function familyCheckFindings(
+  cli: ReturnType<typeof createChapterApplyCli>,
+  wiki: string,
+) {
+  const checked = await cli.inProcess(["family", "check", "--wiki", wiki]);
+  expect(checked.kind).toBe("envelope");
+  if (checked.kind !== "envelope") {
+    throw new Error("Expected envelope from family check.");
+  }
+  return readFamilyCheckFindings(checked.envelope.result.data);
+}
+
 describe("spec O check 6: hand edits", () => {
   test("after a hand edit to sealed The story so far on a not-due plan, family check reports seal-broken and chapter apply --draft seals it again with today's local date and version 2", async () => {
     const fixture = await setupNotDueSeededWiki();
@@ -112,16 +133,8 @@ describe("spec O check 6: hand edits", () => {
     expect(handEditedNote).not.toBe(noteBefore);
     overwriteNoteFile(fixture.notePath, handEditedNote);
 
-    const beforeCheck = await fixture.notDueCli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      fixture.wiki,
-    ]);
-    expect(beforeCheck.kind).toBe("envelope");
-    if (beforeCheck.kind !== "envelope") return;
-    const beforeSealFindings = readFamilyCheckFindings(
-      beforeCheck.envelope.result.data,
+    const beforeSealFindings = (
+      await familyCheckFindings(fixture.notDueCli, fixture.wiki)
     ).filter((finding) => finding.check === "seal");
     expect(beforeSealFindings).toHaveLength(1);
     expect(beforeSealFindings[0]?.kind).toBe("seal-broken");
@@ -178,17 +191,117 @@ describe("spec O check 6: hand edits", () => {
       plainText: null,
     });
 
-    const afterCheck = await fixture.notDueCli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      fixture.wiki,
-    ]);
-    expect(afterCheck.kind).toBe("envelope");
-    if (afterCheck.kind !== "envelope") return;
-    expect(readFamilyCheckFindings(afterCheck.envelope.result.data)).toEqual(
+    expect(await familyCheckFindings(fixture.notDueCli, fixture.wiki)).toEqual(
       [],
     );
+  });
+
+  test("after a hand edit to a sealed draft chapter, chapter apply --draft closes it under the same block key, seals the approved chapter, and stores its plainText", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki();
+    const cli = createChapterApplyCli({
+      stateHome,
+      clock: draftAuditClock,
+    });
+    await pushAprilChatBatch(cli, wiki);
+    const stems = await readPlanStems(cli, wiki);
+    const chapterBlockKey = `${stems.chapterKey} ${stems.chapterKey === "2025-11" ? "November" : "April"}`;
+    const draftPlain = [
+      `### ${chapterBlockKey} · draft, closes 1 May`,
+      "",
+      "1 Apr to 20 Apr 2026 so far · 2 texts · no gaps · not yet approved",
+      "Suggested moment: Planning the spring seed swap",
+      "",
+      "- Observed: We checked in twice about the winter roster.",
+    ].join("\n");
+    const seededDraft = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: chapterBlockKey,
+        plain: draftPlain,
+        appearance: "command",
+        fields: "claim evidence 1: chat:1",
+      }),
+    );
+    expect(seededDraft.kind).toBe("envelope");
+    if (seededDraft.kind !== "envelope") return;
+    expect(seededDraft.exitCode, seededDraft.envelope.message).toBe(0);
+
+    const beforeEntries = readLatestBlockEntries(stateHome).filter(
+      (entry) => entry.blockKey === chapterBlockKey,
+    );
+    expect(beforeEntries).toHaveLength(1);
+    expect(beforeEntries[0]?.plainText).toBeNull();
+
+    const notePath = `${wiki}/wiki/people/ada-mercer.md`;
+    const noteBefore = readFileSync(notePath, "utf8");
+    const handEditedNote = noteBefore.replace(
+      "We checked in twice about the winter roster.",
+      "We checked in twice about the spring seed swap.",
+    );
+    expect(handEditedNote).not.toBe(noteBefore);
+    overwriteNoteFile(notePath, handEditedNote);
+
+    const beforeSealFindings = (await familyCheckFindings(cli, wiki)).filter(
+      (finding) => finding.check === "seal",
+    );
+    expect(beforeSealFindings).toHaveLength(1);
+    expect(beforeSealFindings[0]?.kind).toBe("seal-broken");
+
+    const closingDraftPath = writeDraftFile(
+      buildDraftWithFrontMatter(
+        "Ada is a friend from the allotment who traded tomato seedlings in spring.",
+        [
+          buildChapterBlock({
+            heading: `${chapterBlockKey} · Seedlings planted`,
+            summaryLine: `${stems.summaryStem} · approved by Ada`,
+            claims: [
+              "- Observed: We traded tomato seedlings on Saturday morning.",
+            ],
+            provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
+          }),
+        ],
+      ),
+    );
+
+    const applied = await runChapterApplyInProcess(cli, wiki, closingDraftPath);
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+    expect(applied.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(applied.envelope.result.data).toEqual({
+      status: "written",
+      record: "person_ada",
+      headingsWritten: [`${chapterBlockKey} · Seedlings planted`],
+      chapterKey: stems.chapterKey,
+      location: "wiki/people/ada-mercer.md",
+    });
+
+    const sectionAfter = await readObsidianSection(wiki);
+    const closedBlock = sectionAfter.blocks.find(
+      (block) => block.key === chapterBlockKey,
+    );
+    expect(closedBlock?.appearance).toEqual({
+      kind: "callout",
+      callout: "success",
+      titleNote: null,
+      folded: true,
+      hasClosingLine: false,
+    });
+
+    const latestApproved = readLatestBlockEntries(stateHome)
+      .filter((entry) => entry.blockKey === chapterBlockKey)
+      .toSorted((left, right) => right.version - left.version)[0];
+    expect(latestApproved).toMatchObject({
+      blockKey: chapterBlockKey,
+      version: 2,
+      state: "in-note",
+    });
+    expect(latestApproved?.plainText).toContain(
+      `${chapterBlockKey} · Seedlings planted`,
+    );
+    expect(latestApproved?.plainText).toContain(
+      "- Observed: We traded tomato seedlings on Saturday morning.",
+    );
+
+    expect(await familyCheckFindings(cli, wiki)).toEqual([]);
   });
 
   test("after a hand edit to an approved chapter, chapter apply --draft refuses at step 1 with seal-broken and zero draft-audit findings for both edited and original drafts, leaving note bytes and store unchanged", async () => {
