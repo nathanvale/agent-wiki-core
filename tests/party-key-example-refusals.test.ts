@@ -334,4 +334,49 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
       }
     });
   });
+
+  test("refuses missing arguments in verify helper with cause, repair, usage and exit 2", async () => {
+    const cases: readonly {
+      readonly label: string;
+      readonly argv: readonly string[];
+      readonly expectedCause: string;
+    }[] = [
+      {
+        label: "no arguments",
+        argv: [],
+        expectedCause: "missing required arguments",
+      },
+      {
+        label: "missing kind and handle",
+        argv: ["secret.hex"],
+        expectedCause: "handle kind",
+      },
+      {
+        label: "missing handle",
+        argv: ["secret.hex", "email"],
+        expectedCause: "handle",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const run = await runScriptClosedStdin(
+        verifyHelperScriptPath,
+        testCase.argv,
+        2_000,
+      );
+
+      expect(run.signalCode).toBeNull();
+      expect(run.exitCode).toBe(2);
+      expect(run.stdout).toBe("");
+      expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
+      expect(run.stderr).toContain("Repair:");
+      expect(run.stderr).toContain("Usage: verify-party-key-example.ts");
+      expectNoLeak(run.stdout, ["ada@example.com", fixedSecretHex], {
+        context: `verify helper missing args stdout (${testCase.label})`,
+      });
+      expectNoLeak(run.stderr, ["ada@example.com", fixedSecretHex], {
+        context: `verify helper missing args stderr (${testCase.label})`,
+      });
+    }
+  });
 });
