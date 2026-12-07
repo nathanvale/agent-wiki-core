@@ -180,10 +180,55 @@ function belowFloorProblem(
   };
 }
 
+function checkEpochFloorAfterOpen(input: {
+  readonly selection: ItemStoreSelection;
+  readonly initialFloor: ReturnType<typeof readEpochFloor>;
+  readonly storeEpoch: StoreEpoch;
+  readonly hasPending: boolean;
+  readonly readFloor: typeof readEpochFloor;
+}): ItemStoreErasureRead | null {
+  const { selection, initialFloor, storeEpoch, hasPending, readFloor } = input;
+  let effectiveFloor = initialFloor;
+  if (effectiveFloor.kind === "missing" && storeEpoch > 0 && !hasPending) {
+    effectiveFloor = readFloor(selection);
+  }
+  if (effectiveFloor.kind === "invalid") {
+    return belowFloorProblem(
+      selection.storeId,
+      `the epoch floor file cannot be used (${effectiveFloor.reason})`,
+    );
+  }
+  if (effectiveFloor.kind === "present" && storeEpoch < effectiveFloor.floor) {
+    return belowFloorProblem(
+      selection.storeId,
+      "the item store epoch is below its epoch floor",
+    );
+  }
+  if (
+    initialFloor.kind === "missing" &&
+    effectiveFloor.kind === "present" &&
+    effectiveFloor.floor < storeEpoch &&
+    !hasPending
+  ) {
+    return belowFloorProblem(
+      selection.storeId,
+      "the epoch floor file is below the item store epoch",
+    );
+  }
+  if (effectiveFloor.kind === "missing" && storeEpoch > 0 && !hasPending) {
+    return belowFloorProblem(
+      selection.storeId,
+      "the epoch floor file is missing beside an item store above epoch 0",
+    );
+  }
+  return null;
+}
+
 function inspectOpenedStore(
   database: Database,
   selection: ItemStoreSelection,
   floorOutcome: ReturnType<typeof readEpochFloor>,
+  readFloor: typeof readEpochFloor,
 ): ItemStoreErasureRead {
   const { storeId } = selection;
   if (floorOutcome.kind === "invalid") {
@@ -215,17 +260,15 @@ function inspectOpenedStore(
     );
   }
   const pending = pendingRuns[0] ?? null;
-  if (floorOutcome.kind === "present" && storeEpoch < floorOutcome.floor) {
-    return belowFloorProblem(
-      storeId,
-      "the item store epoch is below its epoch floor",
-    );
-  }
-  if (floorOutcome.kind === "missing" && storeEpoch > 0 && pending === null) {
-    return belowFloorProblem(
-      storeId,
-      "the epoch floor file is missing beside an item store above epoch 0",
-    );
+  const floorProblem = checkEpochFloorAfterOpen({
+    selection,
+    initialFloor: floorOutcome,
+    storeEpoch,
+    hasPending: pending !== null,
+    readFloor,
+  });
+  if (floorProblem !== null) {
+    return floorProblem;
   }
   if (pending !== null) {
     return {
@@ -270,7 +313,7 @@ export function inspectItemStoreErasure(
     const readFloor = options.readFloor ?? readEpochFloor;
     const floorOutcome = readFloor(selection);
     database = openItemStoreReadOnly(storePath);
-    return inspectOpenedStore(database, selection, floorOutcome);
+    return inspectOpenedStore(database, selection, floorOutcome, readFloor);
   } catch (error) {
     const refusal = storeRefusalFrom(error);
     return {

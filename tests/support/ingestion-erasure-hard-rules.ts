@@ -175,7 +175,11 @@ export async function assertForgetHardRules(input: {
   const label = input.label ?? "ItemStoreForget hard rules";
   const state = openFixtureStateAddon(input.stateHome);
   const report = state.report();
-  const unfinished = report.ok ? report.unfinished : [];
+  expect(report.ok, `${label}: state.report() ok`).toBe(true);
+  if (!report.ok) {
+    throw new Error(`${label}: state.report() failed (${report.reason})`);
+  }
+  const { unfinished } = report;
   expect(unfinished.length, `${label}: AtMostOneOpenCase`).toBeLessThanOrEqual(
     1,
   );
