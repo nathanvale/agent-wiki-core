@@ -27,7 +27,7 @@ import {
 } from "./ingestion-wiki.ts";
 import { readObject, readString } from "./json.ts";
 import { readFamilyCheckFindings } from "./seal-check.ts";
-import { commandTimeoutMilliseconds, root, spawnCliPlain } from "./wiki.ts";
+import { root, spawnCliPlain, testTimeoutForCommands } from "./wiki.ts";
 
 const maxCapturedBytes = 256 * 1024;
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
@@ -356,7 +356,7 @@ export function parsePausedChildOutput(input: {
       ...(input.stderr.truncated ? ["stderr"] : []),
     ];
     throw new Error(
-      `Paused chapter apply exceeded ${String(maxCapturedBytes)}-byte capture cap on ${streams.join(" and ")}.`,
+      `Paused chapter apply exceeded ${String(maxCapturedBytes)}-byte capture cap on ${streams.join(" and ")}. Repair: reduce command output or raise maxCapturedBytes in tests/support/chapter-apply-settle.ts.`,
     );
   }
   const envelope = parseProcessEnvelope({
@@ -411,7 +411,7 @@ export async function startPausedChapterApply(
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
+      timeout: testTimeoutForCommands(6),
       killSignal: "SIGKILL",
     },
   );

@@ -100,7 +100,7 @@ describe("obsidian saved name settle cleanup and checkpoint validation", () => {
     testTimeoutForCommands(2),
   );
 
-  test("settling an unlanded pending publication removes the saved temporary file before deleting the pending row", async () => {
+  test("settling an unlanded pending publication deletes the pending row before removing the saved temporary file", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki({
       notes: {
@@ -216,7 +216,7 @@ describe("obsidian saved name settle cleanup and checkpoint validation", () => {
       writtenAt: "2026-12-01T00:00:01Z",
     });
     expect(secondOutcome.kind).toBe("written");
-    expect(pendingOperationIdsDuringRemove).toEqual(["op-first-stopped"]);
+    expect(pendingOperationIdsDuringRemove).toEqual([]);
     expect(temporaryFilesInFolder(noteFolder)).toEqual([]);
     const storeAfter = readItemStore(selection);
     expect(storeAfter.kind).toBe("ok");

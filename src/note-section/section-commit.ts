@@ -118,7 +118,15 @@ async function settleBeforeWriting(
   if (decision === null) return { kind: "ok", value: undefined };
   const { row } = decision;
   const targets = readPendingTargets(row.targetBlocksJson);
-  if (decision.landed && targets !== null) {
+  if (decision.landed) {
+    if (targets === null) {
+      return {
+        kind: "refused",
+        reason: "corrupt",
+        message:
+          "The pending publication row holds unreadable target blocks. Repair: inspect the item store and restore or clear the pending publication before retrying.",
+      };
+    }
     return commitBlockEntries(commit.selection, {
       recordId: row.recordId,
       section: row.section,
@@ -129,16 +137,18 @@ async function settleBeforeWriting(
       resolveLeftNoteKeys: () => targets.leftNoteKeys,
     });
   }
-  const savedName = row.stepState ?? targets?.savedName ?? null;
-  if (savedName !== null) {
-    await commit.surface.removeSavedFile(savedName);
-  }
-  return deletePendingPublication(
+  const deleted = deletePendingPublication(
     commit.selection,
     row.recordId,
     row.section,
     row.operationId,
   );
+  if (deleted.kind !== "ok") return deleted;
+  const savedName = row.stepState ?? targets?.savedName ?? null;
+  if (savedName !== null) {
+    await commit.surface.removeSavedFile(savedName);
+  }
+  return deleted;
 }
 
 type StoreWriteRefusal = Exclude<
