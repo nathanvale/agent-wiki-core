@@ -10,6 +10,7 @@ import type {
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
+import { parseHeaderOutcome } from "../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
 import {
@@ -21,9 +22,12 @@ import {
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import {
   buildChapterPlan,
+  effectiveFamilyForSection,
+  noteNameForSection,
   readDraftFile,
   readItemStoreForPlan,
   resolveRecordForPlan,
+  summaryMaxLengthForWiki,
 } from "./chapter-plan/prepare.ts";
 import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
 import { chapterPlanPlainLines } from "./chapter-plan/rules.ts";
@@ -188,6 +192,12 @@ async function runChapterPlan(
           today: projection.today,
           relationship: options.relationship,
           declaredSources: new Set(Object.keys(options.sources)),
+          summaryMaxLength: summaryMaxLengthForWiki(wikiRoot),
+          isPersonRecord:
+            effectiveFamilyForSection(wikiRoot, sectionOutcome.section) ===
+            "person",
+          noteName: noteNameForSection(sectionOutcome.section),
+          parseHeader: parseHeaderOutcome,
           sealOf: sealOfBlock,
           sealForText: sealForSealedText,
         });

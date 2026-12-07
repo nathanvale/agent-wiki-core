@@ -92,7 +92,7 @@ describe("spec I check 5: provenance stem field comparisons, missing and malform
         })),
         mutation.field,
       ).toEqual([
-        { check: "draft-audit", kind: "provenance-differs", line: 8 },
+        { check: "draft-audit", kind: "provenance-differs", line: 12 },
       ]);
       expect(draftAuditFindings[0]?.detail, mutation.field).toContain(
         mutation.field,
@@ -126,7 +126,7 @@ describe("spec I check 5: provenance stem field comparisons, missing and malform
           kind: finding.kind,
           line: finding.line,
         })),
-    ).toEqual([{ check: "draft-audit", kind: "provenance-missing", line: 3 }]);
+    ).toEqual([{ check: "draft-audit", kind: "provenance-missing", line: 7 }]);
 
     const malformedProvBlock = buildChapterBlock({
       heading: "2026-04 April · Seedlings planted",
@@ -156,7 +156,7 @@ describe("spec I check 5: provenance stem field comparisons, missing and malform
           line: finding.line,
         })),
     ).toEqual([
-      { check: "draft-audit", kind: "provenance-malformed", line: 8 },
+      { check: "draft-audit", kind: "provenance-malformed", line: 12 },
     ]);
 
     const wrongDateBlock = buildChapterBlock({
@@ -182,6 +182,6 @@ describe("spec I check 5: provenance stem field comparisons, missing and malform
           kind: finding.kind,
           line: finding.line,
         })),
-    ).toEqual([{ check: "draft-audit", kind: "approval-date", line: 8 }]);
+    ).toEqual([{ check: "draft-audit", kind: "approval-date", line: 12 }]);
   });
 });

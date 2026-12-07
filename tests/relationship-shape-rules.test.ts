@@ -348,6 +348,12 @@ describe("spec C check 8: malformed relationship settings", () => {
         expectedPattern: /Invalid relationship settings:.*toneWords.*Repair:/s,
       },
       {
+        name: "null healthWords",
+        settings: { ...defaultRelationshipSettings, healthWords: null },
+        expectedPattern:
+          /Invalid relationship settings:.*healthWords.*Repair:/s,
+      },
+      {
         name: "non-string writtenSources entry",
         settings: { ...defaultRelationshipSettings, writtenSources: [123] },
         expectedPattern:

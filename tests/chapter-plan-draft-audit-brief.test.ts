@@ -96,11 +96,10 @@ describe("spec I check 4: brief provenance and brief removal", () => {
 
     const unchangedBriefWithProvenance = `${fixture.noteBriefPlain}\nprovenance: ${fixture.briefFields}`;
     const unchangedDraftPath = writeDraftFile(
-      buildDraftSection([
-        unchangedBriefWithProvenance,
-        fixture.marchPlain,
-        fixture.febPlain,
-      ]),
+      buildDraftSection(
+        [unchangedBriefWithProvenance, fixture.marchPlain, fixture.febPlain],
+        { summary: null },
+      ),
     );
     expect(
       await runChapterPlanDraftInProcess(
@@ -123,11 +122,10 @@ describe("spec I check 4: brief provenance and brief removal", () => {
 
     const changedBriefWithProvenance = `${fixture.noteBriefPlain}\nprovenance: claim evidence 1: chapter 2026-03; read 2026-05-15`;
     const changedDraftPath = writeDraftFile(
-      buildDraftSection([
-        changedBriefWithProvenance,
-        fixture.marchPlain,
-        fixture.febPlain,
-      ]),
+      buildDraftSection(
+        [changedBriefWithProvenance, fixture.marchPlain, fixture.febPlain],
+        { summary: null },
+      ),
     );
     expect(
       await runChapterPlanDraftInProcess(
@@ -145,7 +143,9 @@ describe("spec I check 4: brief provenance and brief removal", () => {
     const fixture = await setupBriefDraftAuditWiki();
 
     const removedBriefDraftPath = writeDraftFile(
-      buildDraftSection([fixture.marchPlain, fixture.febPlain]),
+      buildDraftSection([fixture.marchPlain, fixture.febPlain], {
+        summary: null,
+      }),
     );
     expect(
       await runChapterPlanDraftInProcess(
@@ -159,11 +159,10 @@ describe("spec I check 4: brief provenance and brief removal", () => {
     });
 
     const keptBriefDraftPath = writeDraftFile(
-      buildDraftSection([
-        fixture.noteBriefPlain,
-        fixture.marchPlain,
-        fixture.febPlain,
-      ]),
+      buildDraftSection(
+        [fixture.noteBriefPlain, fixture.marchPlain, fixture.febPlain],
+        { summary: null },
+      ),
     );
     expect(
       await runChapterPlanDraftInProcess(

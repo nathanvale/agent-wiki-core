@@ -19,6 +19,7 @@ import {
 import { recordedChapter } from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
+  defaultDraftThroughLine,
   readPlanStems,
   writeDraftFile,
 } from "./support/draft-audit.ts";
@@ -408,7 +409,7 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
     await pushAprilChatBatch(memoryCli, memoryWiki);
     const stems = await readPlanStems(memoryCli, memoryWiki);
     const spanDraftPath = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,

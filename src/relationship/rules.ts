@@ -63,7 +63,7 @@ function escapePattern(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function wordsPattern(words: readonly string[]): RegExp | null {
+export function wordsPattern(words: readonly string[]): RegExp | null {
   const spelled = words
     .map((word) => word.trim())
     .filter((word) => word !== "")

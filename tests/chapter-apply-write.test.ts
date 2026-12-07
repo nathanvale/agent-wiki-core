@@ -16,6 +16,7 @@ import {
 import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
+  defaultDraftThroughLine,
   readPlanStems,
   writeDraftFile,
 } from "./support/draft-audit.ts";
@@ -205,7 +206,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     const recalledIdeas =
       "Friend lens: notice reciprocity / keep commitments visible / name small repairs";
     const draftPath = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 April · Seedlings planted",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -418,7 +419,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     const stems = await readPlanStems(cli, base.wiki);
     const aprilHeading = `${stems.chapterKey} ${stems.chapterKey === "2025-11" ? "November" : "April"} · Seedlings planted`;
     const draftPath = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: aprilHeading,
           summaryLine: `${stems.summaryStem} · approved by Ada`,
