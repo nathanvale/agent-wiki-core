@@ -154,14 +154,26 @@ export function assertOpenStoreEpochAndErasure(
   itemStore: Database,
   formatVersion: number,
   floorState: ValidEpochFloor,
-  options: { readonly allowPendingRequestId?: ErasureRequestId } = {},
+  options: {
+    readonly selection?: ItemStoreSelection;
+    readonly allowPendingRequestId?: ErasureRequestId;
+  } = {},
 ): {
   readonly dbEpoch: StoreEpoch;
   readonly pendingRequestId: ErasureRequestId | null;
 } {
   const dbEpoch = readStoreEpoch(itemStore, formatVersion);
   const pendingRequestId = readPendingErasureIdIn(itemStore, formatVersion);
-  if (floorState.kind === "present" && dbEpoch < floorState.floor) {
+  let effectiveFloor = floorState;
+  if (
+    effectiveFloor.kind === "missing" &&
+    dbEpoch > 0 &&
+    pendingRequestId === null &&
+    options.selection !== undefined
+  ) {
+    effectiveFloor = requireEpochFloor(options.selection);
+  }
+  if (effectiveFloor.kind === "present" && dbEpoch < effectiveFloor.floor) {
     throw new ItemStoreProblem(
       "the item store epoch is below its epoch floor",
       "below-floor",
@@ -170,6 +182,18 @@ export function assertOpenStoreEpochAndErasure(
   }
   if (
     floorState.kind === "missing" &&
+    effectiveFloor.kind === "present" &&
+    effectiveFloor.floor < dbEpoch &&
+    pendingRequestId === null
+  ) {
+    throw new ItemStoreProblem(
+      "the epoch floor file is below the item store epoch",
+      "below-floor",
+      epochFloorRepair,
+    );
+  }
+  if (
+    effectiveFloor.kind === "missing" &&
     dbEpoch > 0 &&
     pendingRequestId === null
   ) {

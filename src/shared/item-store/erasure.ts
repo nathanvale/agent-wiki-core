@@ -36,6 +36,7 @@ import {
   ItemStoreProblem,
   refuseStoreLayout,
   storeRefusalFrom,
+  unknownErasureRequestIdText,
 } from "./refusals.ts";
 import { readStoreEpoch } from "./retractions.ts";
 
@@ -57,6 +58,7 @@ export type ErasureRunOutcome =
       readonly reason: StoreRefusalReason;
       readonly message: string;
       readonly pendingRequestId?: ErasureRequestId;
+      readonly requestPersisted?: boolean;
     };
 
 function upgradeToFormatSixInTransaction(
@@ -95,6 +97,7 @@ function executePhaseOnePrepare(input: {
   readonly recordId: string;
   readonly operationId: string;
   readonly peopleListRows: readonly PeopleListRow[];
+  readonly onPrepared: () => void;
   readonly onStep: OnErasureStep | undefined;
 }):
   | { readonly kind: "ok"; readonly run: StoredErasureRun }
@@ -111,6 +114,7 @@ function executePhaseOnePrepare(input: {
     recordId,
     operationId,
     peopleListRows,
+    onPrepared,
     onStep,
   } = input;
   database.run("BEGIN IMMEDIATE");
@@ -125,7 +129,9 @@ function executePhaseOnePrepare(input: {
     };
   }
   const initialVersion = storeFormatVersionOf(database);
-  assertOpenStoreEpochAndErasure(database, initialVersion, floorState);
+  assertOpenStoreEpochAndErasure(database, initialVersion, floorState, {
+    selection,
+  });
   if (readErasureRunIn(database, initialVersion, requestId) !== null) {
     closeOpenStoreWrite(database);
     return {
@@ -174,6 +180,7 @@ function executePhaseOnePrepare(input: {
   writeErasurePlanIn(database, requestId, plan);
   onStep?.("before-prepare-commit");
   database.run("COMMIT");
+  onPrepared();
   onStep?.("after-prepare-commit");
   raiseEpochFloor(selection, nextEpoch);
   onStep?.("after-floor-write");
@@ -251,7 +258,11 @@ function executePhaseFourComplete(input: {
   readonly onStep: OnErasureStep | undefined;
 }): StoredErasureRun {
   const { database, selection, run, operationId, onStep } = input;
-  raiseEpochFloor(selection, run.storeEpoch);
+  const liveEpoch = readStoreEpoch(database, storeFormatVersionOf(database));
+  raiseEpochFloor(
+    selection,
+    liveEpoch > run.storeEpoch ? liveEpoch : run.storeEpoch,
+  );
   database.run("BEGIN IMMEDIATE");
   const updatedIds = addOperationId(run.operationIds, operationId);
   database
@@ -290,6 +301,7 @@ function loadResumeRun(
   }
   const formatVersion = storeFormatVersionOf(database);
   assertOpenStoreEpochAndErasure(database, formatVersion, floorState, {
+    selection,
     allowPendingRequestId: requestId,
   });
   const existing = readErasureRunIn(database, formatVersion, requestId);
@@ -297,8 +309,7 @@ function loadResumeRun(
     return {
       kind: "erasure-refused",
       findings: [{ position: "requestId", kind: "unknown-request-id" }],
-      message:
-        "The item store holds no erasure for that request ID. Repair: check the request ID from state report and run --resume-erase again.",
+      message: unknownErasureRequestIdText,
     };
   }
   const plannedRecord =
@@ -376,6 +387,7 @@ export function runItemStoreErasure(input: {
   readonly onStep?: OnErasureStep;
 }): ErasureRunOutcome {
   let database: Database | null = null;
+  let requestPersisted = false;
   const observer = wrapStepObserver(input.onStep);
   const onStep = observer.notify;
   try {
@@ -403,6 +415,9 @@ export function runItemStoreErasure(input: {
         recordId: input.mode.record,
         operationId: input.operationId,
         peopleListRows: input.mode.peopleListRows,
+        onPrepared: () => {
+          requestPersisted = true;
+        },
         onStep,
       });
       if (prepared.kind !== "ok") return prepared;
@@ -416,6 +431,7 @@ export function runItemStoreErasure(input: {
         input.mode.requestId,
       );
       if (resumed.kind !== "ok") return resumed;
+      requestPersisted = true;
       currentRun = resumed.run;
       plannedRecord = resumed.plannedRecord;
     }
@@ -444,16 +460,20 @@ export function runItemStoreErasure(input: {
       phasesCompleted,
       onStep,
     });
+    const liveStoreEpoch = readStoreEpoch(
+      database,
+      storeFormatVersionOf(database),
+    );
     return {
       kind: "ok",
       requestId: currentRun.requestId,
-      storeEpoch: currentRun.storeEpoch,
+      storeEpoch: liveStoreEpoch,
       phasesCompleted,
       plannedRecord,
     };
   } catch (error) {
     if (observer.didThrow()) throw error;
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error), requestPersisted };
   } finally {
     if (database !== null) {
       closeOpenStoreWrite(database);

@@ -114,11 +114,11 @@ export function pushStationsFor<const Cli extends string>(
       trigger:
         "The item store's epoch is below its epoch floor, or the epoch floor file is missing, corrupt, or linked.",
       repairAction:
-        "Discard the restored item store copy and re-export from the sources at the current store epoch.",
+        "Discard the restored item store copy and re-export from the sources at the current store epoch; if <storeId>.epoch-floor is missing, corrupt, or linked, replace it with a trusted epoch value instead of deleting it.",
       guidance: {
         next: {
           kind: "instruction",
-          text: "Discard the restored item store copy and re-export from the sources.",
+          text: "Discard the restored item store copy and re-export from the sources, or replace an invalid <storeId>.epoch-floor with a trusted epoch value.",
         },
       },
       independentObservable: `${identity}:store-below-floor`,

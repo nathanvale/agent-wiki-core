@@ -12,7 +12,10 @@ export type StoreRefusalReason =
   | "store-error";
 
 export const epochFloorRepair =
-  "discard the restored item store copy and re-export from the sources at the current store epoch.";
+  "discard the restored item store copy and re-export from the sources at the current store epoch; if <storeId>.epoch-floor is missing, corrupt, or linked, replace it with a trusted epoch value instead of deleting it.";
+
+export const unknownErasureRequestIdText =
+  "The item store holds no erasure for that request ID. Repair: check the request ID from your original erasure request file or earlier command output (note: state report lists only unfinished operations) and run --resume-erase again.";
 
 function erasurePendingRepair(requestId: ErasureRequestId): string {
   return `run ingestion-batch push --resume-erase ${requestId} to finish the pending erasure.`;

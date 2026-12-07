@@ -24,7 +24,7 @@ import {
 import type { StoredErasureRun } from "./erasure-plan.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import type { PeopleListRow } from "./people-list.ts";
-import { storeRefusalFrom } from "./refusals.ts";
+import { storeRefusalFrom, unknownErasureRequestIdText } from "./refusals.ts";
 import { readStoreEpoch } from "./retractions.ts";
 
 type StoreFloorPendingCheck =
@@ -85,7 +85,9 @@ export function checkStoreFloorAndPending(
       database,
       storeFormatVersionOf(database),
       floorState,
-      allowPendingRequestId === undefined ? {} : { allowPendingRequestId },
+      allowPendingRequestId === undefined
+        ? { selection }
+        : { selection, allowPendingRequestId },
     );
     return { kind: "ok" };
   } catch (error) {
@@ -138,8 +140,8 @@ export function checkStoreForErasure(
       formatVersion,
       floorState,
       mode.kind === "resume-erase"
-        ? { allowPendingRequestId: mode.requestId }
-        : {},
+        ? { selection, allowPendingRequestId: mode.requestId }
+        : { selection },
     );
     const existing = readErasureRunIn(database, formatVersion, mode.requestId);
     if (mode.kind === "erase") {
@@ -171,8 +173,7 @@ export function checkStoreForErasure(
       return {
         kind: "erasure-refused",
         findings: [{ position: "requestId", kind: "unknown-request-id" }],
-        message:
-          "The item store holds no erasure for that request ID. Repair: check the request ID from state report and run --resume-erase again.",
+        message: unknownErasureRequestIdText,
       };
     }
     const plannedRecord =

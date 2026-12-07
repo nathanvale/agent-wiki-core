@@ -177,23 +177,37 @@ export function removeErasurePlanRowsIn(
   for (const [source, id] of plan.items) {
     removeRetraction.run(source, id);
   }
+  const survivingRevision = itemStore.query<
+    { readonly record: string | null; readonly party: string | null },
+    [string, string]
+  >(
+    "SELECT record, party FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
+  );
+  const rewriteRetraction = itemStore.query(
+    "UPDATE retractions SET record = ?, party = ? WHERE source = ? AND id = ?",
+  );
   for (const [source, id] of plan.retractions) {
-    removeRetraction.run(source, id);
+    const surviving = survivingRevision.get(source, id);
+    if (surviving === null) {
+      removeRetraction.run(source, id);
+    } else {
+      rewriteRetraction.run(surviving.record, surviving.party, source, id);
+    }
   }
-  itemStore.query("DELETE FROM coverage WHERE record = ?").run(plan.record);
+  for (const sql of [
+    "DELETE FROM coverage WHERE record = ?",
+    "DELETE FROM record_marks WHERE record = ?",
+    "DELETE FROM block_entries WHERE record_id = ?",
+    "DELETE FROM pending_publications WHERE record_id = ?",
+  ]) {
+    itemStore.query(sql).run(plan.record);
+  }
   const removePartyCoverage = itemStore.query(
     "DELETE FROM coverage WHERE party = ?",
   );
   for (const party of plan.erasedItemParties) {
     removePartyCoverage.run(party);
   }
-  itemStore.query("DELETE FROM record_marks WHERE record = ?").run(plan.record);
-  itemStore
-    .query("DELETE FROM block_entries WHERE record_id = ?")
-    .run(plan.record);
-  itemStore
-    .query("DELETE FROM pending_publications WHERE record_id = ?")
-    .run(plan.record);
   itemStore.run(
     "UPDATE receipts SET batch_fingerprint = NULL, added = NULL, revised = NULL, unchanged = NULL, retracted = NULL, retractions_unchanged = NULL",
   );
@@ -253,15 +267,19 @@ function partitionRevisionRows(
       targetedItems.set(key, [row.source, row.id]);
       continue;
     }
-    const party = row.party === null ? null : parsePartyKey(row.party);
-    if (party !== null) {
-      partyRevisions.push({
-        source: row.source,
-        id: row.id,
-        subject: { kind: "party", party },
-        occurredMilliseconds: row.occurred_ms,
-      });
+    if (row.party === null) continue;
+    const party = parsePartyKey(row.party);
+    if (party === null) {
+      refuseStoreLayout(
+        'the store table "revisions" holds an invalid item subject',
+      );
     }
+    partyRevisions.push({
+      source: row.source,
+      id: row.id,
+      subject: { kind: "party", party },
+      occurredMilliseconds: row.occurred_ms,
+    });
   }
   return { allRevisionKeys, targetedItems, partyRevisions };
 }
@@ -287,16 +305,14 @@ function collectErasedItemParties(
   allRevisions: readonly RevisionKeyRow[],
   targetedItems: ReadonlyMap<string, readonly [string, string]>,
 ): readonly PartyKey[] {
-  const erasedItemParties = new Set<PartyKey>();
+  const parties = new Set<PartyKey>();
   for (const row of allRevisions) {
-    if (row.party !== null && targetedItems.has(pairKey(row.source, row.id))) {
-      const party = parsePartyKey(row.party);
-      if (party !== null) {
-        erasedItemParties.add(party);
-      }
-    }
+    if (row.party === null || !targetedItems.has(pairKey(row.source, row.id)))
+      continue;
+    const party = parsePartyKey(row.party);
+    if (party !== null) parties.add(party);
   }
-  return [...erasedItemParties];
+  return [...parties];
 }
 
 function collectTargetedItemsIn(
@@ -353,20 +369,31 @@ function collectTargetedRetractionsIn(input: {
       "SELECT source, id, record, party FROM retractions",
     )
     .all();
+  const survivingPartyQuery = input.itemStore.query<
+    { readonly party: string | null },
+    [string, string]
+  >(
+    "SELECT party FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
+  );
   for (const row of rows) {
     const key = pairKey(row.source, row.id);
     const parsedParty = row.party === null ? null : parsePartyKey(row.party);
-    const isNeverHeldParty =
-      !input.allRevisionKeys.has(key) &&
-      parsedParty !== null &&
-      input.linkedParties.has(parsedParty);
+    const isLinkedParty =
+      parsedParty !== null && input.linkedParties.has(parsedParty);
+    const isNeverHeldParty = isLinkedParty && !input.allRevisionKeys.has(key);
     if (isNeverHeldParty && parsedParty !== null) {
       neverHeldParties.add(parsedParty);
     }
+    const isMismatchedSurvivingParty =
+      isLinkedParty &&
+      input.allRevisionKeys.has(key) &&
+      !input.targetedItems.has(key) &&
+      survivingPartyQuery.get(row.source, row.id)?.party !== parsedParty;
     if (
       input.targetedItems.has(key) ||
       row.record === input.recordId ||
-      isNeverHeldParty
+      isNeverHeldParty ||
+      isMismatchedSurvivingParty
     ) {
       targeted.set(key, [row.source, row.id]);
     }
@@ -382,9 +409,7 @@ function collectLinkedCoveragePartiesIn(
   formatVersion: number,
   linkedParties: ReadonlySet<PartyKey>,
 ): readonly PartyKey[] {
-  if (formatVersion < 5 || linkedParties.size === 0) {
-    return [];
-  }
+  if (formatVersion < 5 || linkedParties.size === 0) return [];
   const matched = new Set<PartyKey>();
   const rows = itemStore
     .query<{ party: string }, []>(
@@ -393,45 +418,33 @@ function collectLinkedCoveragePartiesIn(
     .all();
   for (const row of rows) {
     const party = parsePartyKey(row.party);
-    if (party !== null && linkedParties.has(party)) {
-      matched.add(party);
-    }
+    if (party !== null && linkedParties.has(party)) matched.add(party);
   }
   return [...matched];
 }
 
+const nonItemHistoryChecks: readonly {
+  readonly sql: string;
+  readonly optionalTable?: string;
+}[] = [
+  { sql: "SELECT 1 AS found FROM coverage WHERE record = ? LIMIT 1" },
+  { sql: "SELECT 1 AS found FROM record_marks WHERE record = ? LIMIT 1" },
+  {
+    sql: "SELECT 1 AS found FROM block_entries WHERE record_id = ? LIMIT 1",
+    optionalTable: "block_entries",
+  },
+  {
+    sql: "SELECT 1 AS found FROM pending_publications WHERE record_id = ? LIMIT 1",
+    optionalTable: "pending_publications",
+  },
+];
+
 function hasNonItemHistoryIn(itemStore: Database, recordId: string): boolean {
-  if (
-    rowExists(
-      itemStore,
-      "SELECT 1 AS found FROM coverage WHERE record = ? LIMIT 1",
-      recordId,
-    ) ||
-    rowExists(
-      itemStore,
-      "SELECT 1 AS found FROM record_marks WHERE record = ? LIMIT 1",
-      recordId,
-    )
-  ) {
-    return true;
-  }
-  if (
-    hasTable(itemStore, "block_entries") &&
-    rowExists(
-      itemStore,
-      "SELECT 1 AS found FROM block_entries WHERE record_id = ? LIMIT 1",
-      recordId,
-    )
-  ) {
-    return true;
-  }
-  return (
-    hasTable(itemStore, "pending_publications") &&
-    rowExists(
-      itemStore,
-      "SELECT 1 AS found FROM pending_publications WHERE record_id = ? LIMIT 1",
-      recordId,
-    )
+  return nonItemHistoryChecks.some(
+    (check) =>
+      (check.optionalTable === undefined ||
+        hasTable(itemStore, check.optionalTable)) &&
+      rowExists(itemStore, check.sql, recordId),
   );
 }
 

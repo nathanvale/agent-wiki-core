@@ -22,6 +22,7 @@ import { remainingErasureSteps } from "./erasure/rules.ts";
 import type { ErasureNoteCounts, ErasureReplyData } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
 import {
+  erasurePrePrepareRefusalText,
   erasureUnconfirmedRefusalText,
   pushStateRefusalMessage,
   pushStoppedRefusalMessage,
@@ -60,6 +61,45 @@ async function readNoteCountsBeforeRemove(
     claims += chapterClaimsOf(block).length;
   }
   return { chapters, claims };
+}
+
+function unconfirmedErasureOutcome(input: {
+  readonly finalResult: ErasureRunOutcome | null;
+  readonly mode: "erase" | "resume-erase";
+  readonly requestId: ErasureReplyData["requestId"];
+  readonly transaction: Extract<
+    ErasureCommandOutcome,
+    { readonly kind: "unconfirmed" }
+  >["transaction"];
+}): ErasureCommandOutcome {
+  const { finalResult, mode, requestId, transaction } = input;
+  if (
+    finalResult !== null &&
+    finalResult.kind === "refused" &&
+    finalResult.requestPersisted === false
+  ) {
+    return {
+      kind: "unconfirmed",
+      message: erasurePrePrepareRefusalText(finalResult.message, mode),
+      diagnosticReason: finalResult.reason,
+      transaction,
+    };
+  }
+  if (finalResult !== null && finalResult.kind === "erasure-refused") {
+    return {
+      kind: "unconfirmed",
+      message: finalResult.message,
+      diagnosticReason: "erasure-refused",
+      transaction,
+    };
+  }
+  return {
+    kind: "unconfirmed",
+    message: erasureUnconfirmedRefusalText(requestId),
+    diagnosticReason:
+      finalResult?.kind === "refused" ? finalResult.reason : "unconfirmed",
+    transaction,
+  };
 }
 
 export async function runErasureCommand(input: {
@@ -190,12 +230,12 @@ export async function runErasureCommand(input: {
     finalResult === null ||
     finalResult.kind !== "ok"
   ) {
-    return {
-      kind: "unconfirmed",
-      message: erasureUnconfirmedRefusalText(ready.requestId),
-      diagnosticReason: "unconfirmed",
+    return unconfirmedErasureOutcome({
+      finalResult,
+      mode: ready.kind,
+      requestId: ready.requestId,
       transaction: txOutcome.proof,
-    };
+    });
   }
   const replyData: ErasureReplyData = {
     requestId: finalResult.requestId,

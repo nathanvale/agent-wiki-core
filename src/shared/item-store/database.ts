@@ -233,6 +233,7 @@ export function openItemStoreForPush(
         database,
         storeFormatVersionOf(database),
         floorState,
+        { selection },
       );
     }
     const opened = database;
@@ -343,6 +344,7 @@ export function readingStore<T>(
       database,
       storeFormatVersionOf(database),
       floorState,
+      { selection },
     );
     return { kind: "ok", value: read(database) };
   } catch (error) {
@@ -380,6 +382,7 @@ export function writingStore<T>(
             opened,
             storeFormatVersionOf(opened),
             floorState,
+            { selection },
           );
         }
         runStoreFormatSteps(
@@ -430,6 +433,7 @@ export function upgradeItemStore(
             opened,
             storeFormatVersionOf(opened),
             floorState,
+            { selection },
           );
         }
         formatVersion = runStoreFormatSteps(

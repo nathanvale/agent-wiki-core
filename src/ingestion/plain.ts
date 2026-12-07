@@ -90,6 +90,22 @@ export function erasureUnconfirmedRefusalText(
   );
 }
 
+export function erasurePrePrepareRefusalText(
+  storeMessage: string,
+  mode: "erase" | "resume-erase",
+): string {
+  const normalized = ensureRefusalLine(
+    storeMessage,
+    mode === "erase"
+      ? "correct the item store problem named above and retry the original --erase command."
+      : "correct the item store problem named above and retry the --resume-erase command.",
+  );
+  if (mode !== "erase" || normalized.includes("--erase")) {
+    return normalized;
+  }
+  return `${normalized} Retry the original --erase command once resolved.`;
+}
+
 export function epochStaleRefusalText(storeEpoch: StoreEpoch): string {
   return refusalLine(
     `The batch's storeEpoch does not match the item store's current store epoch (${String(storeEpoch)}) because the store was changed by an erasure.`,

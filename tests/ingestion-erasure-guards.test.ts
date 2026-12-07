@@ -37,10 +37,12 @@ function withStoreDatabase<T>(
   options: { readonly readonly?: boolean },
   run: (database: Database) => T,
 ): T {
-  const database =
+  const database = new Database(
+    storePath,
     options.readonly === true
-      ? new Database(storePath, { readonly: true })
-      : new Database(storePath, { create: false, readwrite: true });
+      ? { readonly: true }
+      : { create: false, readwrite: true },
+  );
   try {
     return run(database);
   } finally {
@@ -424,9 +426,8 @@ describe("spec G ticket 3: erasure edge guards", () => {
     expect(refused.envelope.message).toMatch(/trusted epoch value/i);
 
     const discovered = await runFixtureInProcess(stateHome, [
-      "ingestion-batch",
-      "push",
       "--discover-command",
+      "fixture-wiki.ingestion-batch.push",
     ]);
     expect(discovered.kind).toBe("envelope");
     if (discovered.kind !== "envelope") return;
