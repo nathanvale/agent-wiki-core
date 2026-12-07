@@ -48,7 +48,12 @@ export async function readPartyKeySecretFromKeychain(
     options.get ??
     ((request: { readonly service: string; readonly name: string }) =>
       Bun.secrets.get(request));
-  const value = await get({ service: options.service, name: options.name });
+  let value: string | null;
+  try {
+    value = await get({ service: options.service, name: options.name });
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
   if (value === null) return { ok: false, reason: "missing" };
   return decodePartyKeySecret(value);
 }
