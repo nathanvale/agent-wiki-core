@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
@@ -19,7 +20,10 @@ import {
 } from "./support/draft-audit.ts";
 import { storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 
 describe("spec O check 3: audit refusal leaves note, store and journal unchanged", () => {
   test("a draft with findings from rules, history and the new chapter is refused with DOMAIN_WIKI_WRITE_REFUSED carrying the same findings as chapter plan --draft", async () => {
@@ -276,5 +280,118 @@ describe("spec O check 3: draft audit parity", () => {
         (entry) => entry.blockKey === "2026-04 April",
       ),
     ).toBe(true);
+  });
+
+  test("from-folder person note without family header reports through-line-name in both plan --draft and chapter apply", async () => {
+    const fixture = await setupTwoChapterDraftAuditWiki();
+    writeFileSync(
+      join(fixture.wiki, "family-table.json"),
+      JSON.stringify(
+        { ...relationshipPersonTable, familyHeader: "from-folder" },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+    const notePath = join(fixture.wiki, "wiki/people/ada-mercer.md");
+    const noteWithoutFamily = readFileSync(notePath, "utf8").replace(
+      "family: person\n",
+      "",
+    );
+    expect(noteWithoutFamily).not.toContain("family: person");
+    writeFileSync(notePath, noteWithoutFamily, "utf8");
+
+    const draftPath = writeDraftFile(
+      buildDraftWithFrontMatter("I keep the shared tool shed key with her.", [
+        fixture.validNewBlock,
+        fixture.marchPlain,
+        fixture.febPlain,
+      ]),
+    );
+    const planAudit = await runChapterPlanDraftInProcess(
+      fixture.cli,
+      fixture.wiki,
+      draftPath,
+    );
+    expect(planAudit.status).toBe("findings");
+    expect(
+      planAudit.findings.map(({ check, kind, line }) => ({
+        check,
+        kind,
+        line,
+      })),
+    ).toEqual([{ check: "draft-audit", kind: "through-line-name", line: 2 }]);
+
+    const applyRun = await runChapterApplyInProcess(
+      fixture.cli,
+      fixture.wiki,
+      draftPath,
+    );
+    expect(applyRun.exitCode).toBe(3);
+    expect(applyRun.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_REFUSED",
+    );
+    expect(applyRun.envelope.result.data).toEqual({
+      findings: planAudit.findings,
+    });
+  });
+
+  test("leading and trailing whitespace on summary produces matching findings in plan --draft and chapter apply", async () => {
+    const fixture = await setupTwoChapterDraftAuditWiki();
+    const cases: readonly {
+      readonly label: string;
+      readonly summary: string;
+      readonly expectedKind: "through-line-name" | "through-line-too-long";
+    }[] = [
+      {
+        label: "leading space before first name",
+        summary: " Ada is a friend from the allotment garden.",
+        expectedKind: "through-line-name",
+      },
+      {
+        label: "201-char trailing-space summary",
+        summary: `Ada ${"a".repeat(196)} `,
+        expectedKind: "through-line-too-long",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const draftPath = writeDraftFile(
+        buildDraftWithFrontMatter(testCase.summary, [
+          fixture.validNewBlock,
+          fixture.marchPlain,
+          fixture.febPlain,
+        ]),
+      );
+      const planAudit = await runChapterPlanDraftInProcess(
+        fixture.cli,
+        fixture.wiki,
+        draftPath,
+      );
+      expect(planAudit.status, testCase.label).toBe("findings");
+      expect(
+        planAudit.findings.map(({ check, kind, line }) => ({
+          check,
+          kind,
+          line,
+        })),
+        testCase.label,
+      ).toEqual([
+        { check: "draft-audit", kind: testCase.expectedKind, line: 2 },
+      ]);
+
+      const applyRun = await runChapterApplyInProcess(
+        fixture.cli,
+        fixture.wiki,
+        draftPath,
+      );
+      expect(applyRun.exitCode, testCase.label).toBe(3);
+      expect(applyRun.envelope.result.causeCode, testCase.label).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
+      );
+      expect(applyRun.envelope.result.data, testCase.label).toEqual({
+        findings: planAudit.findings,
+      });
+    }
   });
 });

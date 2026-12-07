@@ -1,13 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fixtureWiki } from "./fixtures/consumer.ts";
+import { pushAprilChatBatch } from "./support/chapter-apply.ts";
 import {
+  buildChapterBlock,
   buildDraftSection,
+  draftAuditClock,
+  draftAuditClosingDay,
+  readPlanStems,
   runChapterPlanDraftInProcess,
   setupTwoChapterDraftAuditWiki,
   writeDraftFile,
 } from "./support/draft-audit.ts";
-import { relationshipPersonTable } from "./support/relationship.ts";
+import { familyWikiFixture } from "./support/family-wiki.ts";
+import { firstStoreId, newStateHome } from "./support/ingestion-wiki.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 
 function draftWithHeader(header: string | null, blocks: readonly string[]) {
   const body = buildDraftSection(blocks, { summary: null });
@@ -226,6 +237,183 @@ describe("spec I check 7: through-line", () => {
           })),
         );
       }
+    }
+  });
+
+  test("negative control: non-person project record does not require first-name prefix", async () => {
+    const projectStateHome = newStateHome();
+    const projectWiki = familyWikiFixture({
+      table: {
+        ...relationshipPersonTable,
+        familyHeader: "from-folder",
+        families: [
+          ...relationshipPersonTable.families,
+          {
+            family: "project",
+            folder: "wiki/projects/",
+            headings: [
+              { name: "Context", hint: "Say what this is.", optional: false },
+              { name: "Relationship", hint: "Log.", optional: true },
+              { name: "Evidence", hint: "Evidence.", optional: false },
+            ],
+          },
+        ],
+      },
+      notes: {
+        "wiki/projects/allotment-shed.md": [
+          "---",
+          'title: "Allotment Shed"',
+          'summary: "Shared tool shed at the north gate."',
+          'created: "2026-01-10"',
+          "tags: [example-wiki]",
+          'record_id: "project_shed"',
+          "---",
+          "",
+          "# Allotment Shed",
+          "",
+          "## Context",
+          "",
+          "Shared timber shed.",
+          "",
+          "## Evidence",
+          "",
+          "- None yet.",
+          "",
+        ].join("\n"),
+      },
+      extraFiles: {
+        "item-store-id.json": `${JSON.stringify({ version: 1, storeId: firstStoreId })}\n`,
+      },
+    });
+    const projectCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: projectStateHome },
+      ingestion: true,
+      ingestionFamilies: ["person", "project"],
+      relationship: {
+        ...defaultCombinedRelationshipSettings,
+        chapterLength: "monthly",
+        clock: () => new Date(draftAuditClock),
+      },
+    });
+    await pushAprilChatBatch(projectCli, projectWiki, "project_shed");
+    const projectStems = await readPlanStems(
+      projectCli,
+      projectWiki,
+      "project_shed",
+    );
+    const projectChapter = buildChapterBlock({
+      heading: `${projectStems.chapterKey} ${projectStems.chapterKey === "2025-11" ? "November" : "April"} · Roof repaired`,
+      summaryLine: `${projectStems.summaryStem} · approved by Ada`,
+      claims: ["- Observed: We replaced two roof panels."],
+      provenanceLine: `${projectStems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
+    });
+    const projectDraftPath = writeDraftFile(
+      draftWithHeader(
+        validHeader("I keep the shared tool shed key on the porch hook."),
+        [projectChapter],
+      ),
+    );
+    const projectAudit = await runChapterPlanDraftInProcess(
+      projectCli,
+      projectWiki,
+      projectDraftPath,
+      "project_shed",
+    );
+    expect(projectAudit).toEqual({
+      status: "awaiting-approval",
+      findings: [],
+    });
+  });
+
+  test("YAML front matter forms: multi-line quoted keys and flow mappings are refused; valid single-line block scalars and comments pass", async () => {
+    const fixture = await setupTwoChapterDraftAuditWiki();
+    const multiLineCases: readonly {
+      readonly label: string;
+      readonly header: string;
+      readonly expectedLine: number;
+    }[] = [
+      {
+        label: "double-quoted key folded two lines",
+        header:
+          '---\n"summary": >-\n  Ada is a friend.\n  We share tools.\n---',
+        expectedLine: 2,
+      },
+      {
+        label: "single-quoted key folded two lines",
+        header:
+          "---\n'summary': >-\n  Ada is a friend.\n  We share tools.\n---",
+        expectedLine: 2,
+      },
+      {
+        label: "flow mapping spanning two lines",
+        header:
+          '---\n{\n  summary: "Ada is a friend\n  from the allotment."\n}\n---',
+        expectedLine: 3,
+      },
+    ];
+
+    for (const testCase of multiLineCases) {
+      const draftPath = writeDraftFile(
+        draftWithHeader(testCase.header, [
+          fixture.validNewBlock,
+          fixture.marchPlain,
+          fixture.febPlain,
+        ]),
+      );
+      const audit = await runChapterPlanDraftInProcess(
+        fixture.cli,
+        fixture.wiki,
+        draftPath,
+      );
+      expect(audit.status, testCase.label).toBe("findings");
+      expect(
+        audit.findings.map(({ check, kind, line }) => ({ check, kind, line })),
+        testCase.label,
+      ).toEqual([
+        {
+          check: "draft-audit",
+          kind: "through-line-missing",
+          line: testCase.expectedLine,
+        },
+      ]);
+      expect(audit.findings[0]?.detail, testCase.label).toContain("Repair:");
+    }
+
+    const validSingleLineCases: readonly {
+      readonly label: string;
+      readonly header: string;
+    }[] = [
+      {
+        label: "indent-before-chomp block scalar",
+        header: "---\nsummary: >2-\n  Ada is a friend.\n---",
+      },
+      {
+        label: "block scalar with trailing comment",
+        header: "---\nsummary: >- # note\n  Ada is a friend.\n---",
+      },
+      {
+        label: "indented YAML comment after single-line summary",
+        header: '---\nsummary: "Ada is a friend."\n  # comment\n---',
+      },
+    ];
+
+    for (const testCase of validSingleLineCases) {
+      const draftPath = writeDraftFile(
+        draftWithHeader(testCase.header, [
+          fixture.validNewBlock,
+          fixture.marchPlain,
+          fixture.febPlain,
+        ]),
+      );
+      const audit = await runChapterPlanDraftInProcess(
+        fixture.cli,
+        fixture.wiki,
+        draftPath,
+      );
+      expect(audit, testCase.label).toEqual({
+        status: "awaiting-approval",
+        findings: [],
+      });
     }
   });
 });
