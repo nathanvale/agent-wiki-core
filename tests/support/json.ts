@@ -38,6 +38,11 @@ export function readString(value: unknown, path: string): string {
   return value;
 }
 
+export function readNumber(value: unknown, path: string): number {
+  if (typeof value !== "number") wrongShape(path, "number", value);
+  return value;
+}
+
 export function readNullableString(
   value: unknown,
   path: string,
