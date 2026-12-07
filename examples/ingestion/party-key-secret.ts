@@ -90,7 +90,10 @@ export function readPartyKeySecretFromFile(
 ): SecretReadOutcome {
   let fd: number;
   try {
-    fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(
+      filePath,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
   } catch (error) {
     return errorCodeOf(error) === "ENOENT"
       ? { ok: false, reason: "missing" }
