@@ -144,9 +144,14 @@ export function markdownTableUnder(
 export function handEditInstructionFindings(text: string): string[] {
   const findings: string[] = [];
   for (const line of text.split("\n")) {
-    if (/\b(?:never|do not|don't)\b/i.test(line)) continue;
-    for (const pattern of handEditInstructionPatterns) {
-      if (pattern.test(line)) findings.push(line.trim());
+    for (const clause of line.split(/[.;!?]+/)) {
+      if (/\b(?:never|do not|don't)\b/i.test(clause)) continue;
+      for (const pattern of handEditInstructionPatterns) {
+        if (pattern.test(clause)) {
+          findings.push(clause.trim());
+          break;
+        }
+      }
     }
   }
   return findings;
