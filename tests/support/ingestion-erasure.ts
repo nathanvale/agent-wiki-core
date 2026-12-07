@@ -3,10 +3,14 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { partyKey } from "agent-wiki-core/ingestion";
 import type { PartyKey } from "agent-wiki-core/ingestion";
+import type { ItemStoreSelection } from "../../src/shared/item-store/identity.ts";
+import { readPushReceipt } from "../../src/shared/item-store/receipts.ts";
+import { readItemStoreSummary } from "../../src/shared/item-store/summary.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import {
   firstStoreId,
   pushArguments,
+  readSqlReceipts,
   runFixtureInProcess,
   storeFolderIn,
   writeBatchFile,
@@ -175,6 +179,39 @@ export function pushCombinedBatch(
 
 export function expectZeroRecordLeak(value: unknown, recordId: string): void {
   expect(JSON.stringify(value)).not.toContain(recordId);
+}
+
+export async function expectClearedReceiptsAndSummary(input: {
+  readonly selection: ItemStoreSelection;
+  readonly receiptsBefore: ReturnType<typeof readSqlReceipts>;
+  readonly stateHome: string;
+  readonly wiki: string;
+}): Promise<void> {
+  const { selection, receiptsBefore, stateHome, wiki } = input;
+  for (const receiptRow of receiptsBefore) {
+    const receiptAfter = readPushReceipt(selection, receiptRow.operation_id);
+    expect(receiptAfter.kind).toBe("ok");
+    if (receiptAfter.kind !== "ok" || receiptAfter.value === null) {
+      throw new Error("Expected cleared push receipt after erasure.");
+    }
+    expect(receiptAfter.value.kind).toBe("cleared");
+    expect(receiptAfter.value.operationId).toBe(receiptRow.operation_id);
+    expect(receiptAfter.value.sequence).toBe(receiptRow.sequence);
+  }
+  const summaryAfter = readItemStoreSummary(selection);
+  expect(summaryAfter.kind).toBe("summary");
+  if (summaryAfter.kind !== "summary") return;
+  expect(Number(summaryAfter.summary.storeEpoch)).toBe(1);
+  expect(summaryAfter.summary.latestPush?.kind).toBe("cleared");
+  const summaryCommand = await runFixtureInProcess(stateHome, [
+    "item-store",
+    "summary",
+    "--wiki",
+    wiki,
+  ]);
+  expect(
+    summaryCommand.kind === "envelope" && summaryCommand.exitCode === 0,
+  ).toBe(true);
 }
 
 export function writePeopleListFile(

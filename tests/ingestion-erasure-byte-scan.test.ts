@@ -5,13 +5,13 @@ import {
   recordPendingPublication,
 } from "../src/shared/item-store/blocks.ts";
 import { readPushReceipt } from "../src/shared/item-store/receipts.ts";
-import { readItemStoreSummary } from "../src/shared/item-store/summary.ts";
 import {
   erasureChatBatch,
   collectFilesUnder,
   countNeedleOccurrencesInFiles,
   eraseArguments,
   eraseRecordOk,
+  expectClearedReceiptsAndSummary,
   expectZeroRecordLeak,
   firstErasureRequestId,
   makePartyKey,
@@ -25,13 +25,42 @@ import {
   ingestionWiki,
   newStateHome,
   personNote,
-  pushArguments,
   readSqlReceipts,
   runFixtureInProcess,
   storePathIn,
   storeSelectionIn,
   storedIn,
 } from "./support/ingestion-wiki.ts";
+
+function expectErasedStoreTablesEmpty(input: {
+  readonly stateHome: string;
+  readonly storePath: string;
+  readonly targetRecord: string;
+  readonly keeperRecord: string;
+}): void {
+  const { stateHome, storePath, targetRecord, keeperRecord } = input;
+  const afterSnapshot = storedIn(stateHome, firstStoreId);
+  expect(Number(afterSnapshot.storeEpoch)).toBe(1);
+  expect(afterSnapshot.revisions.length).toBe(1);
+  expect(afterSnapshot.retractions.length).toBe(0);
+  expect(afterSnapshot.blockEntries.length).toBe(0);
+  expect(afterSnapshot.pendingPublications.length).toBe(0);
+  expect(afterSnapshot.recordMarks[targetRecord]).toBeUndefined();
+  expect(afterSnapshot.recordMarks[keeperRecord]).toBe("filed");
+
+  const db = new Database(storePath, { readonly: true });
+  try {
+    const planCount =
+      db
+        .query<{ count: number }, []>(
+          "SELECT COUNT(*) AS count FROM erasure_plan",
+        )
+        .get()?.count ?? -1;
+    expect(planCount).toBe(0);
+  } finally {
+    db.close();
+  }
+}
 
 describe("spec G check 5: erasure byte scan", () => {
   test("positive control then byte-clean erasure removes all 7 tables, clears receipts, and leaves zero sentinel bytes in DB, journal, and state home", async () => {
@@ -60,55 +89,49 @@ describe("spec G check 5: erasure byte scan", () => {
     });
     writePeopleListFile(wiki, [{ party: unsharedParty, record: targetRecord }]);
 
-    const pushOne = await runFixtureInProcess(
+    await pushBatchOk(
       stateHome,
-      pushArguments(
-        wiki,
-        erasureOwnWordsBatch(
-          [targetRecord, keeperRecord],
-          [
-            {
-              id: "sentinel-item-1",
-              record: targetRecord,
-              locator: sentinelLocator,
-              occurred: "2026-04-02T10:00:00Z",
-              text: sentinelText,
-            },
-            {
-              id: "keeper-item-1",
-              record: keeperRecord,
-              locator: "reflection:keeper-1",
-              occurred: "2026-04-03T10:00:00Z",
-              text: "Keeper reflection stays.",
-            },
-          ],
+      wiki,
+      erasureOwnWordsBatch(
+        [targetRecord, keeperRecord],
+        [
           {
-            retractions: [{ id: "never-held-direct-1", record: targetRecord }],
+            id: "sentinel-item-1",
+            record: targetRecord,
+            locator: sentinelLocator,
+            occurred: "2026-04-02T10:00:00Z",
+            text: sentinelText,
           },
-        ),
+          {
+            id: "keeper-item-1",
+            record: keeperRecord,
+            locator: "reflection:keeper-1",
+            occurred: "2026-04-03T10:00:00Z",
+            text: "Keeper reflection stays.",
+          },
+        ],
+        {
+          retractions: [{ id: "never-held-direct-1", record: targetRecord }],
+        },
       ),
     );
-    expect(pushOne.kind === "envelope" && pushOne.exitCode === 0).toBe(true);
 
-    const pushTwo = await runFixtureInProcess(
+    await pushBatchOk(
       stateHome,
-      pushArguments(
-        wiki,
-        erasureChatBatch({
-          parties: [unsharedParty],
-          items: [
-            {
-              id: "sentinel-party-item-1",
-              party: unsharedParty,
-              locator: sentinelPartyLocator,
-              occurred: "2026-04-04T10:00:00Z",
-            },
-          ],
-          retractions: [{ id: "never-held-party-1", party: unsharedParty }],
-        }),
-      ),
+      wiki,
+      erasureChatBatch({
+        parties: [unsharedParty],
+        items: [
+          {
+            id: "sentinel-party-item-1",
+            party: unsharedParty,
+            locator: sentinelPartyLocator,
+            occurred: "2026-04-04T10:00:00Z",
+          },
+        ],
+        retractions: [{ id: "never-held-party-1", party: unsharedParty }],
+      }),
     );
-    expect(pushTwo.kind === "envelope" && pushTwo.exitCode === 0).toBe(true);
 
     const selection = storeSelectionIn(stateHome, firstStoreId);
     const blockCommit = commitBlockEntries(selection, {
@@ -210,54 +233,18 @@ describe("spec G check 5: erasure byte scan", () => {
       expect(countNeedleOccurrencesInFiles(filesAfter, needle)).toBe(0);
     }
 
-    for (const receiptRow of receiptsBefore) {
-      const receiptAfter = readPushReceipt(selection, receiptRow.operation_id);
-      expect(receiptAfter.kind).toBe("ok");
-      if (receiptAfter.kind !== "ok" || receiptAfter.value === null) {
-        throw new Error("Expected cleared push receipt after erasure.");
-      }
-      expect(receiptAfter.value.kind).toBe("cleared");
-      expect(receiptAfter.value.operationId).toBe(receiptRow.operation_id);
-      expect(receiptAfter.value.sequence).toBe(receiptRow.sequence);
-    }
-
-    const summaryAfter = readItemStoreSummary(selection);
-    expect(summaryAfter.kind).toBe("summary");
-    if (summaryAfter.kind !== "summary") return;
-    expect(Number(summaryAfter.summary.storeEpoch)).toBe(1);
-    expect(summaryAfter.summary.latestPush?.kind).toBe("cleared");
-
-    const summaryCommand = await runFixtureInProcess(stateHome, [
-      "item-store",
-      "summary",
-      "--wiki",
+    await expectClearedReceiptsAndSummary({
+      selection,
+      receiptsBefore,
+      stateHome,
       wiki,
-    ]);
-    expect(
-      summaryCommand.kind === "envelope" && summaryCommand.exitCode === 0,
-    ).toBe(true);
-
-    const afterSnapshot = storedIn(stateHome, firstStoreId);
-    expect(Number(afterSnapshot.storeEpoch)).toBe(1);
-    expect(afterSnapshot.revisions.length).toBe(1);
-    expect(afterSnapshot.retractions.length).toBe(0);
-    expect(afterSnapshot.blockEntries.length).toBe(0);
-    expect(afterSnapshot.pendingPublications.length).toBe(0);
-    expect(afterSnapshot.recordMarks[targetRecord]).toBeUndefined();
-    expect(afterSnapshot.recordMarks[keeperRecord]).toBe("filed");
-
-    const db = new Database(storePath, { readonly: true });
-    try {
-      const planCount =
-        db
-          .query<{ count: number }, []>(
-            "SELECT COUNT(*) AS count FROM erasure_plan",
-          )
-          .get()?.count ?? -1;
-      expect(planCount).toBe(0);
-    } finally {
-      db.close();
-    }
+    });
+    expectErasedStoreTablesEmpty({
+      stateHome,
+      storePath,
+      targetRecord,
+      keeperRecord,
+    });
   });
 
   test("shared party key stays only on the other record's items and its retractions are kept while never-held retractions are removed", async () => {

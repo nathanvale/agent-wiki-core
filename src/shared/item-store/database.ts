@@ -130,6 +130,36 @@ function openForRead(selection: ItemStoreSelection): Database {
   return database;
 }
 
+type ExistingItemStoreOpenMode = "read-transaction" | "erasure";
+
+export function openExistingItemStore(
+  selection: ItemStoreSelection,
+  options: { readonly mode?: ExistingItemStoreOpenMode } = {},
+): Database {
+  const mode = options.mode ?? "read-transaction";
+  if (mode === "erasure") {
+    accessSync(selection.path, constants.R_OK | constants.W_OK);
+  }
+  const database = new Database(selection.path, {
+    create: false,
+    readwrite: true,
+  });
+  try {
+    database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
+    if (mode === "erasure") {
+      database.run("PRAGMA journal_mode = DELETE");
+      database.run("PRAGMA secure_delete = ON");
+      database.query("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    } else {
+      database.run("BEGIN");
+    }
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
 function assertWritableFolder(folder: string): void {
   let current = folder;
   while (lstatSync(current, { throwIfNoEntry: false }) === undefined) {

@@ -1,5 +1,4 @@
-import { Database } from "bun:sqlite";
-import { accessSync, constants } from "node:fs";
+import type { Database } from "bun:sqlite";
 import { parseStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
 import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type {
@@ -9,6 +8,7 @@ import type {
   OnErasureStep,
 } from "../../ingestion/erasure/rules.ts";
 import {
+  openExistingItemStore,
   storeFormatVersionOf,
   storeUpgradeSteps,
   verifyStoreFormatAndIdentity,
@@ -39,8 +39,6 @@ import {
 } from "./refusals.ts";
 import { readStoreEpoch } from "./retractions.ts";
 
-const busyTimeoutMilliseconds = 2000;
-
 export type ErasureRunOutcome =
   | {
       readonly kind: "ok";
@@ -60,24 +58,6 @@ export type ErasureRunOutcome =
       readonly message: string;
       readonly pendingRequestId?: ErasureRequestId;
     };
-
-function openForErasure(selection: ItemStoreSelection): Database {
-  accessSync(selection.path, constants.R_OK | constants.W_OK);
-  const database = new Database(selection.path, {
-    create: false,
-    readwrite: true,
-  });
-  try {
-    database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
-    database.run("PRAGMA journal_mode = DELETE");
-    database.run("PRAGMA secure_delete = ON");
-    database.query("SELECT 1 FROM sqlite_master LIMIT 1").get();
-    return database;
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-}
 
 function upgradeToFormatSixInTransaction(
   database: Database,
@@ -107,22 +87,32 @@ function nextStoreEpochOf(current: StoreEpoch): StoreEpoch {
   return next;
 }
 
-function executePhaseOnePrepare(
-  database: Database,
-  selection: ItemStoreSelection,
-  floorState: ValidEpochFloor,
-  requestId: ErasureRequestId,
-  recordId: string,
-  operationId: string,
-  peopleListRows: readonly PeopleListRow[],
-  onStep?: OnErasureStep,
-):
+function executePhaseOnePrepare(input: {
+  readonly database: Database;
+  readonly selection: ItemStoreSelection;
+  readonly floorState: ValidEpochFloor;
+  readonly requestId: ErasureRequestId;
+  readonly recordId: string;
+  readonly operationId: string;
+  readonly peopleListRows: readonly PeopleListRow[];
+  readonly onStep: OnErasureStep | undefined;
+}):
   | { readonly kind: "ok"; readonly run: StoredErasureRun }
   | {
       readonly kind: "erasure-refused";
       readonly findings: readonly ErasureRefusalFinding[];
       readonly message: string;
     } {
+  const {
+    database,
+    selection,
+    floorState,
+    requestId,
+    recordId,
+    operationId,
+    peopleListRows,
+    onStep,
+  } = input;
   database.run("BEGIN IMMEDIATE");
   const state = verifyStoreFormatAndIdentity(database, selection);
   if (state === "empty") {
@@ -253,13 +243,14 @@ function executePhaseThreeClean(
   return { ...run, operationIds: updatedIds, phase: "cleaned" };
 }
 
-function executePhaseFourComplete(
-  database: Database,
-  selection: ItemStoreSelection,
-  run: StoredErasureRun,
-  operationId: string,
-  onStep?: OnErasureStep,
-): StoredErasureRun {
+function executePhaseFourComplete(input: {
+  readonly database: Database;
+  readonly selection: ItemStoreSelection;
+  readonly run: StoredErasureRun;
+  readonly operationId: string;
+  readonly onStep: OnErasureStep | undefined;
+}): StoredErasureRun {
+  const { database, selection, run, operationId, onStep } = input;
   raiseEpochFloor(selection, run.storeEpoch);
   database.run("BEGIN IMMEDIATE");
   const updatedIds = addOperationId(run.operationIds, operationId);
@@ -341,27 +332,28 @@ function wrapStepObserver(onStep: OnErasureStep | undefined): {
   };
 }
 
-function runCleanAndCompletePhases(
-  database: Database,
-  selection: ItemStoreSelection,
-  run: StoredErasureRun,
-  operationId: string,
-  phasesCompleted: ErasureStep[],
-  onStep?: OnErasureStep,
-): StoredErasureRun {
-  let current = run;
+function runCleanAndCompletePhases(input: {
+  readonly database: Database;
+  readonly selection: ItemStoreSelection;
+  readonly run: StoredErasureRun;
+  readonly operationId: string;
+  readonly phasesCompleted: ErasureStep[];
+  readonly onStep: OnErasureStep | undefined;
+}): StoredErasureRun {
+  const { database, selection, operationId, phasesCompleted, onStep } = input;
+  let current = input.run;
   if (current.phase === "removed") {
     current = executePhaseThreeClean(database, current, operationId, onStep);
     phasesCompleted.push("cleaned");
   }
   if (current.phase === "cleaned" || current.phase === "completed") {
-    current = executePhaseFourComplete(
+    current = executePhaseFourComplete({
       database,
       selection,
-      current,
+      run: current,
       operationId,
       onStep,
-    );
+    });
     phasesCompleted.push("completed");
   }
   return current;
@@ -400,19 +392,19 @@ export function runItemStoreErasure(input: {
     let currentRun: StoredErasureRun;
     let plannedRecord: string | null = null;
 
-    database = openForErasure(input.selection);
+    database = openExistingItemStore(input.selection, { mode: "erasure" });
     if (input.mode.kind === "erase") {
       plannedRecord = input.mode.record;
-      const prepared = executePhaseOnePrepare(
+      const prepared = executePhaseOnePrepare({
         database,
-        input.selection,
+        selection: input.selection,
         floorState,
-        input.mode.requestId,
-        input.mode.record,
-        input.operationId,
-        input.mode.peopleListRows,
+        requestId: input.mode.requestId,
+        recordId: input.mode.record,
+        operationId: input.operationId,
+        peopleListRows: input.mode.peopleListRows,
         onStep,
-      );
+      });
       if (prepared.kind !== "ok") return prepared;
       currentRun = prepared.run;
       phasesCompleted.push("prepared");
@@ -443,15 +435,15 @@ export function runItemStoreErasure(input: {
       onStep?.("after-remove");
     }
 
-    database = openForErasure(input.selection);
-    currentRun = runCleanAndCompletePhases(
+    database = openExistingItemStore(input.selection, { mode: "erasure" });
+    currentRun = runCleanAndCompletePhases({
       database,
-      input.selection,
-      currentRun,
-      input.operationId,
+      selection: input.selection,
+      run: currentRun,
+      operationId: input.operationId,
       phasesCompleted,
       onStep,
-    );
+    });
     return {
       kind: "ok",
       requestId: currentRun.requestId,

@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type {
@@ -6,6 +6,7 @@ import type {
   ErasureRequestId,
 } from "../../ingestion/erasure/rules.ts";
 import {
+  openExistingItemStore,
   storeFormatVersionOf,
   verifyStoreFormatAndIdentity,
 } from "./database.ts";
@@ -25,8 +26,6 @@ import type { ItemStoreSelection } from "./identity.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { storeRefusalFrom } from "./refusals.ts";
 import { readStoreEpoch } from "./retractions.ts";
-
-const busyTimeoutMilliseconds = 2000;
 
 type StoreFloorPendingCheck =
   | { readonly kind: "ok" }
@@ -68,21 +67,6 @@ export function closeOpenStoreWrite(itemStore: Database): void {
   itemStore.run("ROLLBACK");
 }
 
-function openReadTransaction(selection: ItemStoreSelection): Database {
-  const itemStore = new Database(selection.path, {
-    create: false,
-    readwrite: true,
-  });
-  try {
-    itemStore.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
-    itemStore.run("BEGIN");
-    return itemStore;
-  } catch (error) {
-    itemStore.close();
-    throw error;
-  }
-}
-
 export function checkStoreFloorAndPending(
   selection: ItemStoreSelection,
   allowPendingRequestId?: ErasureRequestId,
@@ -93,7 +77,7 @@ export function checkStoreFloorAndPending(
     if (!storeFileExists(selection)) {
       return { kind: "ok" };
     }
-    database = openReadTransaction(selection);
+    database = openExistingItemStore(selection, { mode: "read-transaction" });
     if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
       return { kind: "ok" };
     }
@@ -139,7 +123,7 @@ export function checkStoreForErasure(
           "The item store does not exist yet. Repair: push at least one batch before erasing.",
       };
     }
-    database = openReadTransaction(selection);
+    database = openExistingItemStore(selection, { mode: "read-transaction" });
     if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
       return {
         kind: "erasure-refused",
@@ -215,9 +199,7 @@ export function checkErasureStored(
   try {
     const floor = readEpochFloor(selection);
     if (floor.kind !== "present" || !storeFileExists(selection)) return false;
-    database = new Database(selection.path, { create: false, readwrite: true });
-    database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
-    database.run("BEGIN");
+    database = openExistingItemStore(selection, { mode: "read-transaction" });
     const formatVersion = storeFormatVersionOf(database);
     const run = readErasureRunIn(database, formatVersion, requestId);
     if (run === null || run.phase !== "completed") return false;
