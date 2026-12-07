@@ -3,8 +3,12 @@ import { parseStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
 import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import {
   parseErasureRequestId,
+  parseErasureStep,
+  parseStoredErasureFormatVersion,
   parseStoredErasureItemKeys,
   parseStoredErasurePartyKeys,
+  parseStoredErasureRecordId,
+  parseStoredOperationId,
   parseStoredOperationIds,
 } from "../../ingestion/erasure/rules.ts";
 import type {
@@ -22,7 +26,7 @@ import { refuseStoreLayout } from "./refusals.ts";
 
 type ErasurePlan = {
   readonly record: string;
-  readonly erasedItemParties: readonly string[];
+  readonly erasedItemParties: readonly PartyKey[];
   readonly items: readonly (readonly [string, string])[];
   readonly retractions: readonly (readonly [string, string])[];
   readonly hasStoredHistory: boolean;
@@ -72,18 +76,6 @@ function pairKey(source: string, id: string): string {
   return `${source}\0${id}`;
 }
 
-function parsePhase(value: string): ErasureStep | null {
-  switch (value) {
-    case "prepared":
-    case "removed":
-    case "cleaned":
-    case "completed":
-      return value;
-    default:
-      return null;
-  }
-}
-
 export function addOperationId(
   operationIds: readonly string[],
   operationId: string,
@@ -106,11 +98,18 @@ export function readErasureRunIn(
     .get(requestId);
   if (row === null) return null;
   const parsedId = parseErasureRequestId(row.request_id);
+  const firstOperationId = parseStoredOperationId(row.first_operation_id);
+  const storeFormatVersion = parseStoredErasureFormatVersion(
+    row.store_format_version,
+    formatVersion,
+  );
   const storeEpoch = parseStoreEpoch(row.store_epoch);
-  const phase = parsePhase(row.phase);
+  const phase = parseErasureStep(row.phase);
   const operationIds = parseStoredOperationIds(row.operation_ids);
   if (
     parsedId === null ||
+    firstOperationId === null ||
+    storeFormatVersion === null ||
     storeEpoch === null ||
     phase === null ||
     operationIds === null
@@ -119,9 +118,9 @@ export function readErasureRunIn(
   }
   return {
     requestId: parsedId,
-    firstOperationId: row.first_operation_id,
+    firstOperationId,
     operationIds,
-    storeFormatVersion: row.store_format_version,
+    storeFormatVersion,
     storeEpoch,
     phase,
   };
@@ -137,17 +136,24 @@ export function readErasurePlanIn(
     )
     .get(requestId);
   if (row === null) return null;
+  const parsedId = parseErasureRequestId(row.request_id);
+  const record = parseStoredErasureRecordId(row.record);
   const partyKeys: StoredErasurePartyKeys | null = parseStoredErasurePartyKeys(
     row.party_keys,
   );
   const itemKeys: StoredErasureItemKeys | null = parseStoredErasureItemKeys(
     row.item_keys,
   );
-  if (partyKeys === null || itemKeys === null) {
+  if (
+    parsedId === null ||
+    record === null ||
+    partyKeys === null ||
+    itemKeys === null
+  ) {
     refuseStoreLayout('the store table "erasure_plan" holds an invalid row');
   }
   return {
-    record: row.record,
+    record,
     erasedItemParties: partyKeys.erasedItemParties,
     items: itemKeys.items,
     retractions: itemKeys.retractions,
@@ -280,11 +286,14 @@ function addPartyTargetedItems(
 function collectErasedItemParties(
   allRevisions: readonly RevisionKeyRow[],
   targetedItems: ReadonlyMap<string, readonly [string, string]>,
-): readonly string[] {
-  const erasedItemParties = new Set<string>();
+): readonly PartyKey[] {
+  const erasedItemParties = new Set<PartyKey>();
   for (const row of allRevisions) {
     if (row.party !== null && targetedItems.has(pairKey(row.source, row.id))) {
-      erasedItemParties.add(row.party);
+      const party = parsePartyKey(row.party);
+      if (party !== null) {
+        erasedItemParties.add(party);
+      }
     }
   }
   return [...erasedItemParties];
@@ -298,7 +307,7 @@ function collectTargetedItemsIn(
 ): {
   readonly allRevisionKeys: ReadonlySet<string>;
   readonly targetedItems: ReadonlyMap<string, readonly [string, string]>;
-  readonly erasedItemParties: readonly string[];
+  readonly erasedItemParties: readonly PartyKey[];
 } {
   const subjectColumns =
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
@@ -329,16 +338,16 @@ function collectTargetedRetractionsIn(input: {
   readonly recordId: string;
   readonly allRevisionKeys: ReadonlySet<string>;
   readonly targetedItems: ReadonlyMap<string, readonly [string, string]>;
-  readonly linkedParties: ReadonlySet<string>;
+  readonly linkedParties: ReadonlySet<PartyKey>;
 }): {
   readonly retractions: readonly (readonly [string, string])[];
-  readonly neverHeldParties: readonly string[];
+  readonly neverHeldParties: readonly PartyKey[];
 } {
   if (input.formatVersion < 6) {
     return { retractions: [], neverHeldParties: [] };
   }
   const targeted = new Map<string, readonly [string, string]>();
-  const neverHeldParties = new Set<string>();
+  const neverHeldParties = new Set<PartyKey>();
   const rows = input.itemStore
     .query<RetractionKeyRow, []>(
       "SELECT source, id, record, party FROM retractions",
@@ -346,12 +355,13 @@ function collectTargetedRetractionsIn(input: {
     .all();
   for (const row of rows) {
     const key = pairKey(row.source, row.id);
+    const parsedParty = row.party === null ? null : parsePartyKey(row.party);
     const isNeverHeldParty =
       !input.allRevisionKeys.has(key) &&
-      row.party !== null &&
-      input.linkedParties.has(row.party);
-    if (isNeverHeldParty && row.party !== null) {
-      neverHeldParties.add(row.party);
+      parsedParty !== null &&
+      input.linkedParties.has(parsedParty);
+    if (isNeverHeldParty && parsedParty !== null) {
+      neverHeldParties.add(parsedParty);
     }
     if (
       input.targetedItems.has(key) ||
@@ -365,6 +375,29 @@ function collectTargetedRetractionsIn(input: {
     retractions: [...targeted.values()],
     neverHeldParties: [...neverHeldParties],
   };
+}
+
+function collectLinkedCoveragePartiesIn(
+  itemStore: Database,
+  formatVersion: number,
+  linkedParties: ReadonlySet<PartyKey>,
+): readonly PartyKey[] {
+  if (formatVersion < 5 || linkedParties.size === 0) {
+    return [];
+  }
+  const matched = new Set<PartyKey>();
+  const rows = itemStore
+    .query<{ party: string }, []>(
+      "SELECT DISTINCT party FROM coverage WHERE party IS NOT NULL",
+    )
+    .all();
+  for (const row of rows) {
+    const party = parsePartyKey(row.party);
+    if (party !== null && linkedParties.has(party)) {
+      matched.add(party);
+    }
+  }
+  return [...matched];
 }
 
 function hasNonItemHistoryIn(itemStore: Database, recordId: string): boolean {
@@ -408,7 +441,7 @@ export function buildErasurePlanIn(
   recordId: string,
   peopleListRows: readonly PeopleListRow[],
 ): ErasurePlan {
-  const linkedParties = new Set<string>(
+  const linkedParties = new Set<PartyKey>(
     peopleListRows
       .filter((row) => row.record === recordId)
       .map((row) => row.party),
@@ -423,13 +456,23 @@ export function buildErasurePlanIn(
     targetedItems,
     linkedParties,
   });
+  const linkedCoverageParties = collectLinkedCoveragePartiesIn(
+    itemStore,
+    formatVersion,
+    linkedParties,
+  );
   const coverageParties = [
-    ...new Set([...erasedItemParties, ...neverHeldParties]),
+    ...new Set([
+      ...erasedItemParties,
+      ...neverHeldParties,
+      ...linkedCoverageParties,
+    ]),
   ];
   const items = [...targetedItems.values()];
   const hasStoredHistory =
     items.length > 0 ||
     retractions.length > 0 ||
+    linkedCoverageParties.length > 0 ||
     hasNonItemHistoryIn(itemStore, recordId);
   return {
     record: recordId,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { contactValues } from "../../contact-values/rules.ts";
 import type { StoreEpoch } from "../batch/rules.ts";
+import { partyKeyShape } from "../party-key/rules.ts";
 import { ingestionStringShapes } from "../rules.ts";
 
 const lowerCaseUuidVersion4 =
@@ -156,10 +157,20 @@ export function parseErasureRequestText(
   };
 }
 
-const stringListSchema = z.array(z.string());
-const itemKeyPairSchema = z.tuple([z.string(), z.string()]);
+const sourceNamePattern = new RegExp(ingestionStringShapes.name);
+const itemIdPattern = new RegExp(ingestionStringShapes.itemId);
+const nonEmptyTrimmedStringSchema = z
+  .string()
+  .min(1)
+  .refine((value) => value.trim() === value);
+const storedRecordIdSchema = z.string().regex(recordIdPattern);
+const storedOperationIdsSchema = z.array(nonEmptyTrimmedStringSchema).min(1);
+const itemKeyPairSchema = z.tuple([
+  z.string().regex(sourceNamePattern),
+  z.string().regex(itemIdPattern),
+]);
 const storedPartyKeysSchema = z.strictObject({
-  erasedItemParties: z.array(z.string()),
+  erasedItemParties: z.array(partyKeyShape),
 });
 const storedItemKeysSchema = z.strictObject({
   items: z.array(itemKeyPairSchema),
@@ -178,10 +189,47 @@ function parseJsonStrict(text: string): unknown {
   }
 }
 
+export function parseErasureStep(value: unknown): ErasureStep | null {
+  switch (value) {
+    case "prepared":
+    case "removed":
+    case "cleaned":
+    case "completed":
+      return value;
+    default:
+      return null;
+  }
+}
+
+export function parseStoredErasureFormatVersion(
+  storedVersion: unknown,
+  storeFormatVersion: number,
+): number | null {
+  if (
+    typeof storedVersion !== "number" ||
+    !Number.isInteger(storedVersion) ||
+    storedVersion < 6 ||
+    storedVersion > storeFormatVersion
+  ) {
+    return null;
+  }
+  return storedVersion;
+}
+
+export function parseStoredOperationId(value: unknown): string | null {
+  const parsed = nonEmptyTrimmedStringSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseStoredErasureRecordId(value: unknown): string | null {
+  const parsed = storedRecordIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 export function parseStoredOperationIds(
   text: string,
 ): readonly string[] | null {
-  const parsed = stringListSchema.safeParse(parseJsonStrict(text));
+  const parsed = storedOperationIdsSchema.safeParse(parseJsonStrict(text));
   return parsed.success ? parsed.data : null;
 }
 
