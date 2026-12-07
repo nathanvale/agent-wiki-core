@@ -103,7 +103,7 @@ export function stopErasureAtStep(input: {
   }
 }
 
-export function storeReadingCommands(input: {
+function storeReadingCommands(input: {
   readonly wiki: string;
   readonly record: string;
   readonly draftPath: string;
@@ -273,7 +273,7 @@ export function assertAllPendingRefusals(input: {
   }
 }
 
-export function assertBelowFloorRoute(input: {
+function assertBelowFloorRoute(input: {
   readonly stateHome: string;
   readonly argv: readonly string[];
   readonly label: string;
@@ -292,6 +292,64 @@ export function assertBelowFloorRoute(input: {
       : { forbiddenRecordId: input.forbiddenRecordId }),
   });
   expect(readFileSync(input.storePath).equals(input.beforeBytes)).toBe(true);
+}
+
+export function assertAllBelowFloorRefusals(input: {
+  readonly stateHome: string;
+  readonly wiki: string;
+  readonly record: string;
+  readonly draftPath: string;
+  readonly batchPath: string;
+  readonly storePath: string;
+  readonly beforeBytes: Buffer;
+  readonly requestId: string;
+}): void {
+  for (const route of storeReadingCommands(input)) {
+    assertBelowFloorRoute({
+      stateHome: input.stateHome,
+      argv: route.argv,
+      label: route.label,
+      storePath: input.storePath,
+      beforeBytes: input.beforeBytes,
+    });
+  }
+  const pushModes = [
+    {
+      label: "push --batch",
+      argv: [
+        ...pushArguments(
+          input.wiki,
+          seedRecordBatch(input.record, "floor-batch", 1),
+        ),
+        "--json",
+      ],
+    },
+    {
+      label: "push --erase",
+      argv: [
+        ...eraseArguments(input.wiki, {
+          version: 1,
+          requestId: input.requestId,
+          record: input.record,
+        }),
+        "--json",
+      ],
+    },
+    {
+      label: "push --resume-erase",
+      argv: [...resumeEraseArguments(input.wiki, input.requestId), "--json"],
+    },
+  ];
+  for (const mode of pushModes) {
+    assertBelowFloorRoute({
+      stateHome: input.stateHome,
+      argv: mode.argv,
+      label: mode.label,
+      storePath: input.storePath,
+      beforeBytes: input.beforeBytes,
+      forbiddenRecordId: input.record,
+    });
+  }
 }
 
 export function readStateReportJson(stateHome: string): {

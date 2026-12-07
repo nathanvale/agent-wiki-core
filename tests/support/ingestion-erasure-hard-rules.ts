@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
+import type { StateOptions } from "agent-cli-kernel/addons/state";
 import {
   stateReportIdentity,
   wikiStateFolders,
@@ -61,11 +62,7 @@ function readStoreHardRuleSnapshot(storePath: string): StoreHardRuleSnapshot {
           )
           .get()
       : null;
-    return {
-      storeEpoch,
-      runs,
-      planCount: planRow?.count ?? 0,
-    };
+    return { storeEpoch, runs, planCount: planRow?.count ?? 0 };
   } finally {
     database.close();
   }
@@ -88,6 +85,81 @@ function readFloorValueIfPresent(floorPath: string): number | null {
   return parsed;
 }
 
+async function assertKernelHistoryRules(input: {
+  readonly state: ReturnType<typeof stateAddon>;
+  readonly snapshot: StoreHardRuleSnapshot;
+  readonly unfinishedOperationIds: readonly string[];
+  readonly floorValue: number | null;
+  readonly label: string;
+}): Promise<void> {
+  for (const run of input.snapshot.runs) {
+    for (const operationId of parseOperationIdsJson(run.operation_ids)) {
+      const history = await input.state.history(operationId);
+      if (history.ok && history.history.status === "completed") {
+        expect(
+          run.phase,
+          `${input.label}: ForgetConfirmedAfterCleanup phase`,
+        ).toBe("completed");
+        expect(
+          input.snapshot.planCount,
+          `${input.label}: ForgetConfirmedAfterCleanup empty plan`,
+        ).toBe(0);
+        expect(
+          input.floorValue,
+          `${input.label}: ForgetConfirmedAfterCleanup floor`,
+        ).toBe(input.snapshot.storeEpoch);
+      }
+    }
+  }
+  for (const operationId of input.unfinishedOperationIds) {
+    const history = await input.state.history(operationId);
+    expect(history.ok, `${input.label}: unfinished case history readable`).toBe(
+      true,
+    );
+    if (history.ok) {
+      expect(
+        history.history.status,
+        `${input.label}: ConfirmedMeansStored unfinished not completed`,
+      ).not.toBe("completed");
+    }
+  }
+}
+
+function assertByteCleanStore(input: {
+  readonly storePath: string;
+  readonly targetRecord: string;
+  readonly sentinelText?: string;
+  readonly label: string;
+}): void {
+  const storeFiles = [input.storePath, `${input.storePath}-journal`].filter(
+    (path) => existsSync(path),
+  );
+  expect(
+    countNeedleOccurrencesInFiles(storeFiles, input.targetRecord),
+    `${input.label}: byte-clean record ID`,
+  ).toBe(0);
+  if (input.sentinelText !== undefined) {
+    expect(
+      countNeedleOccurrencesInFiles(storeFiles, input.sentinelText),
+      `${input.label}: byte-clean sentinel text`,
+    ).toBe(0);
+  }
+}
+
+function openFixtureStateAddon(
+  stateHome: string,
+): ReturnType<typeof stateAddon> {
+  const folders = wikiStateFolders("fixture-wiki", {
+    XDG_STATE_HOME: stateHome,
+  });
+  expect(folders.resolved, "state folders resolved").toBe(true);
+  const options: StateOptions = {
+    root: folders.resolved ? folders.state : stateHome,
+    report: stateReportIdentity("fixture-wiki"),
+  };
+  return stateAddon(options);
+}
+
 export async function assertForgetHardRules(input: {
   readonly stateHome: string;
   readonly storeId?: string;
@@ -101,25 +173,12 @@ export async function assertForgetHardRules(input: {
 }): Promise<void> {
   const storeId = input.storeId ?? firstStoreId;
   const label = input.label ?? "ItemStoreForget hard rules";
-  const folders = wikiStateFolders("fixture-wiki", {
-    XDG_STATE_HOME: input.stateHome,
-  });
-  expect(folders.resolved, `${label}: state folders resolved`).toBe(true);
-  if (!folders.resolved) return;
-
-  const state = stateAddon({
-    root: folders.state,
-    report: stateReportIdentity("fixture-wiki"),
-  });
+  const state = openFixtureStateAddon(input.stateHome);
   const report = state.report();
   const unfinished = report.ok ? report.unfinished : [];
   expect(unfinished.length, `${label}: AtMostOneOpenCase`).toBeLessThanOrEqual(
     1,
   );
-  if (input.expectFinished) {
-    expect(unfinished, `${label}: FinishedCleanly open cases`).toEqual([]);
-  }
-
   const storePath = storePathIn(input.stateHome, storeId);
   const snapshot = readStoreHardRuleSnapshot(storePath);
   const pendingRuns = snapshot.runs.filter((run) => run.phase !== "completed");
@@ -127,7 +186,6 @@ export async function assertForgetHardRules(input: {
     pendingRuns.length,
     `${label}: at most one pending erasure`,
   ).toBeLessThanOrEqual(1);
-
   if (input.expectedStoreEpoch !== undefined) {
     expect(snapshot.storeEpoch, `${label}: store_epoch`).toBe(
       input.expectedStoreEpoch,
@@ -141,63 +199,52 @@ export async function assertForgetHardRules(input: {
       input.expectedPendingPhase,
     );
   }
-
-  const floorPath = epochFloorPathIn(input.stateHome, storeId);
-  const floorValue = readFloorValueIfPresent(floorPath);
+  const floorValue = readFloorValueIfPresent(
+    epochFloorPathIn(input.stateHome, storeId),
+  );
   if (input.expectedFloorPresent === false) {
     expect(floorValue, `${label}: floor absent`).toBeNull();
   } else if (input.expectedFloorPresent === true) {
     expect(floorValue, `${label}: floor present`).not.toBeNull();
   }
-
-  for (const run of snapshot.runs) {
-    const operationIds = parseOperationIdsJson(run.operation_ids);
-    for (const operationId of operationIds) {
-      const history = await state.history(operationId);
-      if (history.ok && history.history.status === "completed") {
-        expect(run.phase, `${label}: ForgetConfirmedAfterCleanup phase`).toBe(
-          "completed",
-        );
-        expect(
-          snapshot.planCount,
-          `${label}: ForgetConfirmedAfterCleanup empty plan`,
-        ).toBe(0);
-        expect(floorValue, `${label}: ForgetConfirmedAfterCleanup floor`).toBe(
-          snapshot.storeEpoch,
-        );
-      }
-    }
-  }
-
-  for (const entry of unfinished) {
-    const history = await state.history(entry.operationId);
-    expect(history.ok, `${label}: unfinished case history readable`).toBe(true);
-    if (history.ok) {
-      expect(
-        history.history.status,
-        `${label}: ConfirmedMeansStored unfinished not completed`,
-      ).not.toBe("completed");
-    }
-  }
-
+  await assertKernelHistoryRules({
+    state,
+    snapshot,
+    unfinishedOperationIds: unfinished.map((entry) => entry.operationId),
+    floorValue,
+    label,
+  });
   if (input.expectFinished) {
+    expect(unfinished, `${label}: FinishedCleanly open cases`).toEqual([]);
     expect(pendingRuns, `${label}: FinishedCleanly no pending`).toEqual([]);
     expect(snapshot.planCount, `${label}: FinishedCleanly empty plan`).toBe(0);
     expect(floorValue, `${label}: FinishedCleanly floor === epoch`).toBe(
       snapshot.storeEpoch,
     );
-    const storeFiles = [storePath, `${storePath}-journal`].filter((path) =>
-      existsSync(path),
-    );
-    expect(
-      countNeedleOccurrencesInFiles(storeFiles, input.targetRecord),
-      `${label}: byte-clean record ID`,
-    ).toBe(0);
-    if (input.sentinelText !== undefined) {
-      expect(
-        countNeedleOccurrencesInFiles(storeFiles, input.sentinelText),
-        `${label}: byte-clean sentinel text`,
-      ).toBe(0);
-    }
+    assertByteCleanStore({
+      storePath,
+      targetRecord: input.targetRecord,
+      ...(input.sentinelText === undefined
+        ? {}
+        : { sentinelText: input.sentinelText }),
+      label,
+    });
   }
+}
+
+export function assertFinishedErasureHardRules(input: {
+  readonly stateHome: string;
+  readonly targetRecord: string;
+  readonly label: string;
+}): Promise<void> {
+  return assertForgetHardRules({
+    stateHome: input.stateHome,
+    targetRecord: input.targetRecord,
+    sentinelText: "Spec G check 7 item.",
+    expectFinished: true,
+    expectedStoreEpoch: 1,
+    expectedFloorPresent: true,
+    expectedPendingPhase: null,
+    label: input.label,
+  });
 }

@@ -1,5 +1,5 @@
-import { lstatSync, readdirSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
 import { inspectItemStoreErasure } from "../shared/item-store/erasure-inspect.ts";
 import type {
@@ -7,6 +7,7 @@ import type {
   ItemStoreProblemKind,
   PendingErasureStep,
 } from "../shared/item-store/erasure-inspect.ts";
+import { storeFolderRepair } from "../shared/item-store/refusals.ts";
 import {
   stateReportIdentity,
   wikiStateFolders,
@@ -32,6 +33,7 @@ type UnfinishedResource = {
 
 type UnfinishedScopeSummary = {
   readonly store: string | null;
+  readonly storePath?: string;
   readonly storeId?: string;
   readonly resource?: UnfinishedResource;
 };
@@ -71,6 +73,16 @@ function targetOf(entry: HistoryResource | undefined): string | undefined {
 function storeIdFromPath(storePath: string): string {
   const file = basename(storePath);
   return file.endsWith(".sqlite") ? file.slice(0, -".sqlite".length) : file;
+}
+
+function canonicalStorePath(storePath: string): string {
+  const folder = dirname(storePath);
+  try {
+    return join(realpathSync(folder), basename(storePath));
+  } catch (error) {
+    void error;
+    return join(resolve(folder), basename(storePath));
+  }
 }
 
 function namedResourceSummary(
@@ -117,7 +129,11 @@ async function scopeSummaryOf(
       const store = storePath ?? storeKey ?? null;
       return store === null
         ? { store: null }
-        : { store, storeId: storeKey ?? storeIdFromPath(store) };
+        : {
+            store,
+            ...(storePath === undefined ? {} : { storePath }),
+            storeId: storeKey ?? storeIdFromPath(store),
+          };
     }
     case "chapter-apply":
       return namedResourceSummary(resources, "wiki");
@@ -158,30 +174,71 @@ function erasureForPushCase(
   return undefined;
 }
 
-function listSqliteStoreFiles(
-  itemStoreFolder: string,
-): readonly { readonly storeId: string; readonly storePath: string }[] {
-  const linkStat = lstatSync(itemStoreFolder, { throwIfNoEntry: false });
-  if (linkStat === undefined) return [];
-  const folderStat = statSync(itemStoreFolder, { throwIfNoEntry: false });
-  if (folderStat === undefined || !folderStat.isDirectory()) return [];
+const sqliteExtension = ".sqlite";
+
+type StoreFolderFile = {
+  readonly storeId: string;
+  readonly storePath: string;
+};
+
+type StoreFolderScanOutcome =
+  | { readonly kind: "missing" }
+  | { readonly kind: "ok"; readonly files: readonly StoreFolderFile[] }
+  | {
+      readonly kind: "unreadable";
+      readonly message: string;
+      readonly repair: string;
+    };
+
+function errorCodeLabel(error: unknown): string {
+  const code: unknown = Reflect.get(Object(error), "code");
+  return typeof code === "string" && code.length > 0 ? code : "unreadable";
+}
+
+function listSqliteStoreFiles(itemStoreFolder: string): StoreFolderScanOutcome {
   try {
-    return readdirSync(itemStoreFolder, { withFileTypes: true })
+    const linkStat = lstatSync(itemStoreFolder, { throwIfNoEntry: false });
+    if (linkStat === undefined) return { kind: "missing" };
+    const folderStat = statSync(itemStoreFolder, { throwIfNoEntry: false });
+    if (folderStat === undefined) {
+      return {
+        kind: "unreadable",
+        message: `The item store folder is a broken symlink. Repair: ${storeFolderRepair}`,
+        repair: storeFolderRepair,
+      };
+    }
+    if (!folderStat.isDirectory()) {
+      return {
+        kind: "unreadable",
+        message: `The item store folder path is not a directory. Repair: ${storeFolderRepair}`,
+        repair: storeFolderRepair,
+      };
+    }
+    const resolvedFolder = realpathSync(itemStoreFolder);
+    const files = readdirSync(resolvedFolder, { withFileTypes: true })
       .map((entry) => entry.name)
-      .filter((name) => name.endsWith(".sqlite") && name.length > 7)
+      .filter(
+        (name) =>
+          name.endsWith(sqliteExtension) &&
+          name.length > sqliteExtension.length,
+      )
       .toSorted()
       .map((name) => ({
-        storeId: name.slice(0, -".sqlite".length),
-        storePath: join(itemStoreFolder, name),
+        storeId: name.slice(0, -sqliteExtension.length),
+        storePath: join(resolvedFolder, name),
       }));
+    return { kind: "ok", files };
   } catch (error) {
-    void error;
-    return [];
+    return {
+      kind: "unreadable",
+      message: `The item store folder cannot be read (${errorCodeLabel(error)}). Repair: ${storeFolderRepair}`,
+      repair: storeFolderRepair,
+    };
   }
 }
 
 function collectStoreFindings(
-  itemStoreFolder: string,
+  scannedFiles: readonly StoreFolderFile[],
   inspected: ReadonlyMap<
     string,
     {
@@ -194,11 +251,12 @@ function collectStoreFindings(
   readonly storeConditions: readonly StoreConditionEntry[];
 } {
   const all = new Map(inspected);
-  for (const file of listSqliteStoreFiles(itemStoreFolder)) {
-    if (all.has(file.storePath)) continue;
-    all.set(file.storePath, {
+  for (const file of scannedFiles) {
+    const key = canonicalStorePath(file.storePath);
+    if (all.has(key)) continue;
+    all.set(key, {
       storeId: file.storeId,
-      inspection: inspectItemStoreErasure(file.storePath, file.storeId),
+      inspection: inspectItemStoreErasure(key, file.storeId),
     });
   }
   const pendingErasures: PendingErasureEntry[] = [];
@@ -310,6 +368,13 @@ export function stateReportFor<const Cli extends string>(
           data: null,
           effects: noEffects,
         });
+      const folderScan = listSqliteStoreFiles(folders.itemStore);
+      if (folderScan.kind === "unreadable")
+        return context.result(preconditionUnmet(identity), {
+          message: folderScan.message,
+          data: null,
+          effects: noEffects,
+        });
       const inspected = new Map<
         string,
         {
@@ -321,10 +386,11 @@ export function stateReportFor<const Cli extends string>(
         storePath: string,
         storeId: string,
       ): ItemStoreErasureRead => {
-        const cached = inspected.get(storePath);
+        const key = canonicalStorePath(storePath);
+        const cached = inspected.get(key);
         if (cached !== undefined) return cached.inspection;
-        const inspection = inspectItemStoreErasure(storePath, storeId);
-        inspected.set(storePath, { storeId, inspection });
+        const inspection = inspectItemStoreErasure(key, storeId);
+        inspected.set(key, { storeId, inspection });
         return inspection;
       };
       const unfinished = report.ok
@@ -337,11 +403,11 @@ export function stateReportFor<const Cli extends string>(
               );
               const kind = stateCommandKind(entry.commandIdentity);
               const erasure =
-                kind === "push" && scope.store !== null
+                kind === "push" && scope.storePath !== undefined
                   ? erasureForPushCase(
                       inspectStoreOnce(
-                        scope.store,
-                        scope.storeId ?? storeIdFromPath(scope.store),
+                        scope.storePath,
+                        scope.storeId ?? storeIdFromPath(scope.storePath),
                       ),
                       entry.operationId,
                     )
@@ -360,7 +426,7 @@ export function stateReportFor<const Cli extends string>(
           )
         : [];
       const { pendingErasures, storeConditions } = collectStoreFindings(
-        folders.itemStore,
+        folderScan.kind === "ok" ? folderScan.files : [],
         inspected,
       );
       return context.result(

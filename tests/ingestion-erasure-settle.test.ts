@@ -9,24 +9,25 @@ import {
   resumeEraseArguments,
   unknownErasureRequestId,
 } from "./support/ingestion-erasure.ts";
-import { assertForgetHardRules } from "./support/ingestion-erasure-hard-rules.ts";
 import {
+  assertFinishedErasureHardRules,
+  assertForgetHardRules,
+} from "./support/ingestion-erasure-hard-rules.ts";
+import {
+  assertAllBelowFloorRefusals,
   assertAllFiveStoreReadersSucceed,
   assertAllPendingRefusals,
-  assertBelowFloorRoute,
   combinedFixtureEnv,
   createStoreReaderWiki,
   expectNoLeak,
   readStateReportJson,
   seedRecordBatch,
   stopErasureAtStep,
-  storeReadingCommands,
 } from "./support/ingestion-erasure-settle.ts";
 import {
   firstStoreId,
   newStateHome,
   parseProcessEnvelope,
-  pushArguments,
   runCrashFixtureProcess,
   runFixtureProcess,
   storePathIn,
@@ -122,14 +123,9 @@ describe("spec G check 7: crash replay and state report", () => {
         const reportAfter = readStateReportJson(stateHome);
         expect(reportAfter.unfinished).toEqual([]);
         expect(reportAfter.pendingErasures).toEqual([]);
-        await assertForgetHardRules({
+        await assertFinishedErasureHardRules({
           stateHome,
           targetRecord,
-          sentinelText: "Spec G check 7 item.",
-          expectFinished: true,
-          expectedStoreEpoch: 1,
-          expectedFloorPresent: true,
-          expectedPendingPhase: null,
           label: `after resuming ${stopAt}`,
         });
         expectNoLeak({
@@ -198,14 +194,9 @@ describe("spec G check 7: crash replay and state report", () => {
         record: targetComplete,
         stopAt: "after-complete",
       });
-      await assertForgetHardRules({
+      await assertFinishedErasureHardRules({
         stateHome: stateHomeComplete,
         targetRecord: targetComplete,
-        sentinelText: "Spec G check 7 item.",
-        expectFinished: true,
-        expectedStoreEpoch: 1,
-        expectedFloorPresent: true,
-        expectedPendingPhase: null,
         label: "at after-complete",
       });
       assertAllFiveStoreReadersSucceed({
@@ -236,14 +227,9 @@ describe("spec G check 7: crash replay and state report", () => {
         const data = readObject(result["data"], "resume data", (v) => v);
         expect(data["requestId"]).toBe(firstErasureRequestId);
         expect(data["noteCounts"]).toBeUndefined();
-        await assertForgetHardRules({
+        await assertFinishedErasureHardRules({
           stateHome: stateHomeComplete,
           targetRecord: targetComplete,
-          sentinelText: "Spec G check 7 item.",
-          expectFinished: true,
-          expectedStoreEpoch: 1,
-          expectedFloorPresent: true,
-          expectedPendingPhase: null,
           label: `after-complete resume ${String(attempt)}`,
         });
         expectNoLeak({
@@ -346,14 +332,9 @@ describe("spec G check 7: crash replay and state report", () => {
       const finalReport = readStateReportJson(stateHome);
       expect(finalReport.unfinished).toEqual([]);
       expect(finalReport.pendingErasures).toEqual([]);
-      await assertForgetHardRules({
+      await assertFinishedErasureHardRules({
         stateHome,
         targetRecord,
-        sentinelText: "Spec G check 7 item.",
-        expectFinished: true,
-        expectedStoreEpoch: 1,
-        expectedFloorPresent: true,
-        expectedPendingPhase: null,
         label: "after SIGKILL final resume",
       });
       expectNoLeak({
@@ -399,60 +380,16 @@ describe("spec G check 7: crash replay and state report", () => {
       writeFileSync(storePath, readFileSync(backupPath));
       const beforeBytes = readFileSync(storePath);
 
-      for (const route of storeReadingCommands({
+      assertAllBelowFloorRefusals({
+        stateHome,
         wiki,
         record: targetRecord,
         draftPath,
         batchPath,
-      })) {
-        assertBelowFloorRoute({
-          stateHome,
-          argv: route.argv,
-          label: route.label,
-          storePath,
-          beforeBytes,
-        });
-      }
-      const pushModes = [
-        {
-          label: "push --batch",
-          argv: [
-            ...pushArguments(
-              wiki,
-              seedRecordBatch(targetRecord, "floor-batch", 1),
-            ),
-            "--json",
-          ],
-        },
-        {
-          label: "push --erase",
-          argv: [
-            ...eraseArguments(wiki, {
-              version: 1,
-              requestId: firstErasureRequestId,
-              record: targetRecord,
-            }),
-            "--json",
-          ],
-        },
-        {
-          label: "push --resume-erase",
-          argv: [
-            ...resumeEraseArguments(wiki, firstErasureRequestId),
-            "--json",
-          ],
-        },
-      ];
-      for (const mode of pushModes) {
-        assertBelowFloorRoute({
-          stateHome,
-          argv: mode.argv,
-          label: mode.label,
-          storePath,
-          beforeBytes,
-          forbiddenRecordId: targetRecord,
-        });
-      }
+        storePath,
+        beforeBytes,
+        requestId: firstErasureRequestId,
+      });
       expectNoLeak({
         texts: [erased.stdout, erased.stderr],
         stateHome,

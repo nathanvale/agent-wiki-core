@@ -186,6 +186,12 @@ function inspectOpenedStore(
   floorOutcome: ReturnType<typeof readEpochFloor>,
 ): ItemStoreErasureRead {
   const { storeId } = selection;
+  if (floorOutcome.kind === "invalid") {
+    return belowFloorProblem(
+      storeId,
+      `the epoch floor file cannot be used (${floorOutcome.reason})`,
+    );
+  }
   if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
     return { kind: "empty" };
   }
@@ -209,12 +215,6 @@ function inspectOpenedStore(
     );
   }
   const pending = pendingRuns[0] ?? null;
-  if (floorOutcome.kind === "invalid") {
-    return belowFloorProblem(
-      storeId,
-      `the epoch floor file cannot be used (${floorOutcome.reason})`,
-    );
-  }
   if (floorOutcome.kind === "present" && storeEpoch < floorOutcome.floor) {
     return belowFloorProblem(
       storeId,
