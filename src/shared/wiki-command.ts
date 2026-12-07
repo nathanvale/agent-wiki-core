@@ -252,6 +252,18 @@ async function runWikiReadBody<
   );
 }
 
+function wikiCommandHeader<const Identity extends string>(
+  spec: CommandSpec<Identity>,
+) {
+  return {
+    identity: spec.identity,
+    route: spec.route,
+    summary: spec.summary,
+    capabilities: {},
+    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
+  };
+}
+
 export function wikiReadCommand<
   const Identity extends string,
   const I extends InputSchema,
@@ -264,13 +276,9 @@ export function wikiReadCommand<
   ) => WikiReadAnswer | Promise<WikiReadAnswer>,
 ) {
   return command({
-    identity: spec.identity,
-    route: spec.route,
-    summary: spec.summary,
+    ...wikiCommandHeader(spec),
     input,
-    capabilities: {},
     stations: wikiStations(spec.identity),
-    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
     run: async (parsed, context) => {
       const outcome = await runWikiReadBody(spec, parsed, answer);
       if (!outcome.ok)
@@ -314,16 +322,12 @@ export function wikiStoreReadCommand<
   ) => WikiStoreReadAnswer | Promise<WikiStoreReadAnswer>,
 ) {
   return command({
-    identity: spec.identity,
-    route: spec.route,
-    summary: spec.summary,
+    ...wikiCommandHeader(spec),
     input,
-    capabilities: {},
     stations: [
       ...wikiStations(spec.identity),
       ...wikiStoreRefusalStations(spec.identity),
     ],
-    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
     run: async (parsed, context) => {
       const outcome = await runWikiReadBody(spec, parsed, answer);
       if (!outcome.ok)
