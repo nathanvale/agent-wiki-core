@@ -281,7 +281,7 @@ function preparedRefusalPayload(prepared: PreparedRefusal) {
     case "precondition":
       return {
         causeCode:
-          "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+          "DOMAIN_PRECONDITION_UNMET" as const satisfies keyof typeof commonCauses,
         message: prepared.message,
         data: null,
       };
