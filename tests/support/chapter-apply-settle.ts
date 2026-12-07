@@ -350,6 +350,15 @@ export function parsePausedChildOutput(input: {
       `Paused chapter apply terminated by signal ${input.signalCode}: ${input.stderr.text}`,
     );
   }
+  if (input.stdout.truncated || input.stderr.truncated) {
+    const streams = [
+      ...(input.stdout.truncated ? ["stdout"] : []),
+      ...(input.stderr.truncated ? ["stderr"] : []),
+    ];
+    throw new Error(
+      `Paused chapter apply exceeded ${String(maxCapturedBytes)}-byte capture cap on ${streams.join(" and ")}.`,
+    );
+  }
   const envelope = parseProcessEnvelope({
     exitCode: input.exitCode,
     stdout: input.stdout.text,

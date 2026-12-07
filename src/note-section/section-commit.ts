@@ -28,6 +28,7 @@ import type {
   NoteSurface,
   ObservedBlock,
   PreparedPublication,
+  PublishOutcome,
   SectionCommitOutcome,
   SectionPublishRunInput,
   SectionWrite,
@@ -140,18 +141,35 @@ async function settleBeforeWriting(
   );
 }
 
+type StoreWriteRefusal = Exclude<
+  StoreWriteOutcome<void>,
+  { readonly kind: "ok" }
+>;
+
+function storeWriteRefusalMessage(outcome: StoreWriteRefusal): string {
+  switch (outcome.kind) {
+    case "refused":
+      return outcome.message;
+    case "batch-refused":
+      return "Item store refused the block-entry write with batch findings. Repair: inspect the item store and retry publish.";
+    default: {
+      const unhandled: never = outcome;
+      return String(unhandled);
+    }
+  }
+}
+
 function checkpointFor(
   commit: SectionCommit,
   operationId: string,
+  onRefusal: (repair: string) => void,
 ): (stepState: string) => Promise<void> {
   const { recordId, section } = commit.write.base.note;
   return (stepState) => {
     if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
-      return Promise.reject(
-        new Error(
-          `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`,
-        ),
-      );
+      const message = `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`;
+      onRefusal(message);
+      return Promise.reject(new Error(message));
     }
     const outcome = checkpointPendingPublication(
       commit.selection,
@@ -160,8 +178,10 @@ function checkpointFor(
       operationId,
       stepState,
     );
-    if (outcome.kind === "refused") {
-      return Promise.reject(new Error(outcome.message));
+    if (outcome.kind !== "ok") {
+      const message = storeWriteRefusalMessage(outcome);
+      onRefusal(message);
+      return Promise.reject(new Error(message));
     }
     return Promise.resolve();
   };
@@ -215,8 +235,8 @@ export async function runSectionCommit(
     return { kind: "refused", fault: writtenAtOutcome.fault };
   }
   const settled = await settleBeforeWriting(commit);
-  if (settled.kind === "refused") {
-    return { kind: "unconfirmed", repair: settled.message };
+  if (settled.kind !== "ok") {
+    return { kind: "unconfirmed", repair: storeWriteRefusalMessage(settled) };
   }
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
@@ -232,17 +252,31 @@ export async function runSectionCommit(
   };
   if (prepared.changed) {
     const recorded = recordRow(commit, run, targets);
-    if (recorded.kind === "refused") {
-      return { kind: "unconfirmed", repair: recorded.message };
+    if (recorded.kind !== "ok") {
+      return {
+        kind: "unconfirmed",
+        repair: storeWriteRefusalMessage(recorded),
+      };
     }
   }
-  const publishOutcome = await commit.surface.publish(prepared, {
-    operationId: run.operationId,
-    commandIdentity: write.commandIdentity,
-    signal: run.signal ?? new AbortController().signal,
-    resume: null,
-    checkpoint: checkpointFor(commit, run.operationId),
-  });
+  let checkpointRefusal: string | null = null;
+  let publishOutcome: PublishOutcome;
+  try {
+    publishOutcome = await commit.surface.publish(prepared, {
+      operationId: run.operationId,
+      commandIdentity: write.commandIdentity,
+      signal: run.signal ?? new AbortController().signal,
+      resume: null,
+      checkpoint: checkpointFor(commit, run.operationId, (repair) => {
+        checkpointRefusal = repair;
+      }),
+    });
+  } catch (error) {
+    if (checkpointRefusal !== null) {
+      return { kind: "unconfirmed", repair: checkpointRefusal };
+    }
+    throw error;
+  }
   if (publishOutcome.kind === "unconfirmed") {
     return publishOutcome;
   }
@@ -257,8 +291,8 @@ export async function runSectionCommit(
       resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
         .leftNoteEntryKeys,
   });
-  if (committed.kind === "refused") {
-    return { kind: "unconfirmed", repair: committed.message };
+  if (committed.kind !== "ok") {
+    return { kind: "unconfirmed", repair: storeWriteRefusalMessage(committed) };
   }
   return publishOutcome;
 }
