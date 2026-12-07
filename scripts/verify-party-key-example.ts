@@ -93,8 +93,14 @@ function runPartyKeyExample(argv: readonly string[]): number {
   }
   const [secretFile, kind, handle, defaultCallingCode] = argv;
   if (secretFile === undefined || kind === undefined || handle === undefined) {
+    const missing =
+      secretFile === undefined
+        ? "secret file, handle kind and handle"
+        : kind === undefined
+          ? "handle kind and handle"
+          : "handle";
     process.stderr.write(
-      "Usage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n",
+      `Missing required arguments (${missing}). Repair: pass secret file, handle kind, handle and optional default calling code.\nUsage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n`,
     );
     return 2;
   }
