@@ -13,7 +13,7 @@ type PartyKeyPromptOptions = {
   readonly kind: HandleKind;
   readonly defaultCallingCode?: string | undefined;
   readonly readSecret: () => Promise<SecretReadOutcome> | SecretReadOutcome;
-  readonly readHandle: () => Promise<string>;
+  readonly readHandle: () => Promise<string | null>;
   readonly writeStdout: (text: string) => void;
   readonly writeStderr: (text: string) => void;
 };
@@ -93,6 +93,12 @@ export async function runPartyKeyPrompt(
   }
 
   const handle = await options.readHandle();
+  if (handle === null) {
+    options.writeStderr(
+      "Handle input closed before an answer arrived. Repair: provide one handle line on standard input and run again.\n",
+    );
+    return 1;
+  }
   const input = buildPartyKeyOptions(
     options.kind,
     handle,
@@ -141,14 +147,41 @@ function parseCliSettings(argv: readonly string[]): CliSettings | null {
   return { kind: rawKind, defaultCallingCode, secretFile, service, name };
 }
 
-async function promptForHandle(): Promise<string> {
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const code: unknown = Reflect.get(error, "code");
+  return typeof code === "string" ? code : null;
+}
+
+async function promptForHandle(): Promise<string | null> {
   const rl = createInterface({
     input: process.stdin,
     output: process.stderr,
   });
+  const controller = new AbortController();
+  let answered = false;
+  const onClose = (): void => {
+    if (!answered) controller.abort();
+  };
+  rl.once("close", onClose);
   try {
-    return await rl.question("Handle: ");
+    const answer = await rl.question("Handle: ", {
+      signal: controller.signal,
+    });
+    answered = true;
+    return answer;
+  } catch (error) {
+    const code = errorCodeOf(error);
+    if (
+      controller.signal.aborted ||
+      code === "ABORT_ERR" ||
+      code === "ERR_USE_AFTER_CLOSE"
+    ) {
+      return null;
+    }
+    throw error;
   } finally {
+    rl.off("close", onClose);
     rl.close();
   }
 }
