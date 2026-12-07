@@ -11,7 +11,13 @@ import {
   runChapterPlanDraftDetailsInProcess,
   writeDraftFile,
 } from "./support/draft-audit.ts";
+import { familyWikiFixture } from "./support/family-wiki.ts";
+import { firstStoreId, newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
+import {
+  relationshipPersonNote,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import {
   approvedChapterPlainWith,
   chapterFields,
@@ -276,5 +282,92 @@ describe("spec I check 7: not due", () => {
     expect(
       readDraftAuditDetails(reAudit.envelope.result.data).changedLines,
     ).toEqual([]);
+  });
+
+  test("unmarked brief reports empty changedLines when unchanged and exact removed plus added when one line changes", async () => {
+    const marchHeading = "2026-03 March · Spring beds cleared";
+    const marchSummary =
+      "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada";
+    const marchPlain = approvedChapterPlainWith(marchHeading, marchSummary);
+    const unmarkedBrief = [
+      "### The story so far",
+      "",
+      "- **Next:** Saturday coffee at the allotment gate.",
+      "- **Open loop:** Return the pruning shears.",
+    ].join("\n");
+
+    const wiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada",
+          relationship: [unmarkedBrief, marchPlain].join("\n\n"),
+        }),
+      },
+      extraFiles: {
+        "item-store-id.json": `${JSON.stringify({ version: 1, storeId: firstStoreId })}\n`,
+      },
+    });
+    const stateHome = newStateHome();
+    const notDueCli = createDraftAuditCli(stateHome, lastDayClock);
+    await pushBatchInProcess(notDueCli, wiki, {
+      version: 1,
+      source: "chat",
+      window: {
+        from: "2026-04-01T00:00:00+01:00",
+        through: "2026-05-01T00:00:00+01:00",
+      },
+      records: ["person_ada"],
+      items: [
+        {
+          id: "chat-1",
+          kind: "interaction",
+          record: "person_ada",
+          channel: "direct",
+          locator: "chat:1",
+          occurred: "2026-04-10T10:00:00+01:00",
+        },
+      ],
+    });
+
+    const unchangedDraftPath = writeDraftFile(
+      buildDraftSection([unmarkedBrief, marchPlain], { summary: null }),
+    );
+    const unchangedAudit = await runChapterPlanDraftDetailsInProcess(
+      notDueCli,
+      wiki,
+      unchangedDraftPath,
+    );
+    expect(unchangedAudit.status).toBe("awaiting-approval");
+    expect(unchangedAudit.findings).toEqual([]);
+    expect(unchangedAudit.changedLines).toEqual([]);
+
+    const editedBrief = [
+      "### The story so far",
+      "",
+      "- **Next:** Saturday coffee at the allotment gate.",
+      "- **Open loop:** Return the pruning shears and seed packets.",
+    ].join("\n");
+    const editedDraftPath = writeDraftFile(
+      buildDraftSection([editedBrief, marchPlain], { summary: null }),
+    );
+    const editedAudit = await runChapterPlanDraftDetailsInProcess(
+      notDueCli,
+      wiki,
+      editedDraftPath,
+    );
+    expect(editedAudit.status).toBe("awaiting-approval");
+    expect(editedAudit.findings).toEqual([]);
+    expect(editedAudit.changedLines).toEqual([
+      {
+        kind: "removed",
+        text: "- **Open loop:** Return the pruning shears.",
+      },
+      {
+        kind: "added",
+        line: 6,
+        text: "- **Open loop:** Return the pruning shears and seed packets.",
+      },
+    ]);
   });
 });

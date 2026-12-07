@@ -22,12 +22,16 @@ import { readFamilyCheckFindings } from "./support/seal-check.ts";
 async function setupHeadingAuditWiki(options: {
   readonly currentContext?: string;
   readonly omitCreated?: boolean;
+  readonly relationship?: string;
 }) {
   let noteText = relationshipPersonNote({
     recordId: "person_ada",
     ...(options.currentContext === undefined
       ? {}
       : { currentContext: options.currentContext }),
+    ...(options.relationship === undefined
+      ? {}
+      : { relationship: options.relationship }),
   });
   if (options.omitCreated === true) {
     noteText = noteText.replace('created: "2026-10-01"\n', "");
@@ -168,6 +172,7 @@ describe("spec I check 3: empty heading", () => {
     const fixture = await setupHeadingAuditWiki({
       currentContext: "",
       omitCreated: false,
+      relationship: "### The story so far\n\n- **Next:** Saturday coffee.",
     });
 
     const checkRun = await fixture.cli.inProcess([
