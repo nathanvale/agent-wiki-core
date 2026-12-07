@@ -58,24 +58,6 @@ async function runFamilyCheck(
 function twoApprovedChapters() {
   return [
     {
-      key: "2026-02 February",
-      plain: approvedChapterPlainWith(
-        "2026-02 February · Winter check-in",
-        "1 Feb to 28 Feb 2026 · 1 text · no gaps · approved by Ada",
-      ),
-      appearance: "approved" as const,
-      fields: chapterFields({
-        window: "2026-02-01 to 2026-02-28 Europe/Lisbon",
-        counted: "1 text",
-        writtenEpisodes: "1",
-        otherEpisodes: "0",
-        reflections: "0",
-        claimEvidence: "1: chat:feb-retracted-1, chat:feb-retracted-2",
-        readThrough: "2",
-        approved: "2026-03-02 by Ada",
-      }),
-    },
-    {
       key: "2026-03 March",
       plain: approvedChapterPlainWith(
         "2026-03 March · Spring catch-up",
@@ -91,6 +73,25 @@ function twoApprovedChapters() {
         claimEvidence: "1: chat:mar-party-1, chat:mar-kept-1",
         readThrough: "4",
         approved: "2026-04-02 by Ada",
+      }),
+    },
+    {
+      key: "2026-02 February",
+      plain: approvedChapterPlainWith(
+        "2026-02 February · Winter check-in",
+        "1 Feb to 28 Feb 2026 · 1 text · no gaps · approved by Ada",
+      ),
+      appearance: "approved" as const,
+      fields: chapterFields({
+        window: "2026-02-01 to 2026-02-28 Europe/Lisbon",
+        counted: "1 text",
+        writtenEpisodes: "1",
+        otherEpisodes: "0",
+        reflections: "0",
+        claimEvidence:
+          "1: chat:feb-retracted-1, chat:feb-retracted-2 | 2: chat:feb-retracted-1",
+        readThrough: "2",
+        approved: "2026-03-02 by Ada",
       }),
     },
   ];
