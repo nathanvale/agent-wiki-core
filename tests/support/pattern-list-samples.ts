@@ -220,3 +220,87 @@ export const extraPatternRuleSamples: readonly PatternSampleCase[] = [
     ],
   },
 ];
+
+function repeatedExpects(count: number): string {
+  return Array.from(
+    { length: count },
+    (_, index) => `expect(value).toBe(${String(index)});`,
+  ).join("\n  ");
+}
+
+export const codePatternRuleSamples: readonly PatternSampleCase[] = [
+  {
+    ruleId: "sqlite-finally-close",
+    sampleFile: "tests/sample-sqlite.test.ts",
+    mustMatch: [
+      'const db = new Database(path);\ndb.run("SELECT 1");\ndb.close();',
+      'const db = new Database(path);\ntry { db.run("SELECT 1"); } catch (e) { db.close(); }',
+      'new Database(path).run("SELECT 1");',
+      'const db = new Database(path);\nconst other = new Database(otherPath);\ntry { other.run("SELECT 1"); } finally { other.close(); }',
+      "try { const db = new Database(path); } finally { const cleanup = () => db.close(); }",
+      "let db: Database | null = null;\nafterEach(() => { const cleanup = () => db?.close(); });\ndb = new Database(path);",
+      "try { work(); } finally { const db = new Database(path); db.close(); }",
+      "let db: Database | null = null;\ntry { work(); } catch (error) { db = new Database(path); } finally { db?.close(); }",
+      'import { Database as SqliteDatabase } from "bun:sqlite";\nconst db = new SqliteDatabase(path);\ndb.run("SELECT 1");\ndb.close();',
+      'import * as sqlite from "bun:sqlite";\nconst db = new sqlite.Database(path);\ndb.run("SELECT 1");\ndb.close();',
+    ],
+    mustAllow: [
+      'const db = new Database(path);\ntry { db.run("SELECT 1"); } finally { db.close(); }',
+      "let db: Database | null = null;\ntry { db = new Database(path); } finally { if (db !== null) { db.close(); } }",
+      "let db: Database | null = null;\ntry { db = new Database(path); } finally { if (db !== null) { const handle: Database = db; handle.close(); } }",
+      "let db: Database | null = null;\nafterEach(() => { db?.close(); });\ndb = new Database(path);",
+      'import { Database as SqliteDatabase } from "bun:sqlite";\nconst db = new SqliteDatabase(path);\ntry { db.run("SELECT 1"); } finally { db.close(); }',
+      'import * as sqlite from "bun:sqlite";\nconst db = new sqlite.Database(path);\ntry { db.run("SELECT 1"); } finally { db.close(); }',
+    ],
+  },
+  {
+    ruleId: "positional-param-clumps",
+    sampleFile: "src/sample/clumps.ts",
+    mustMatch: [
+      "export function tooMany(a: string, b: string, c: string, d: string, e: string): void {}",
+      "function internalTooMany(a: number, b: number, c: number, d: number, e: number, f: number): void {}",
+      "const arrowTooMany = (a: string, b: string, c: string, d: string, e: string): string => a;",
+    ],
+    mustAllow: [
+      "export function fine(a: string, b: string, c: string, d: string): void {}",
+      "export function optionsObject(input: { readonly a: string; readonly b: string; readonly c: string; readonly d: string; readonly e: string }): void {}",
+    ],
+  },
+  {
+    ruleId: "no-proxy-plain-tests",
+    sampleFile: "tests/sample-plain.test.ts",
+    mustMatch: [
+      'import { stateReportPlainLines } from "../src/ingestion/plain.ts";',
+      'import { chapterPlanPlainLines } from "../src/relationship/chapter-plan/plain/rules.ts";',
+      'import { findingsRefusalText } from "../src/relationship/chapter-apply/helpers.ts";',
+      'import { stateReportRefusalMessage } from "../src/ingestion/messages.ts";',
+      'import * as plain from "../src/relationship/chapter-apply/plain/rules.ts";',
+      'import * as helpers from "../src/relationship/chapter-apply/helpers.ts";\nhelpers.findingsRefusalText([]);',
+    ],
+    mustAllow: [
+      'import type { ChapterPlanWindow } from "../src/relationship/chapter-plan/rules.ts";',
+      'import { readItemStore } from "../src/shared/item-store/read.ts";',
+      'import * as read from "../src/shared/item-store/read.ts";\nread.readItemStore(db);',
+      'import { runStateReportPlain } from "./support/chapter-apply-settle.ts";',
+    ],
+  },
+  {
+    ruleId: "test-body-claims",
+    sampleFile: "tests/sample-claims.test.ts",
+    mustMatch: [
+      `test("too many expects", () => {\n  ${repeatedExpects(21)}\n});`,
+      `test.each([1, 2])("table too many", () => {\n  ${repeatedExpects(21)}\n});`,
+      `test("options too many", { timeout: 5000 }, () => {\n  ${repeatedExpects(21)}\n});`,
+      `test.skipIf(flag)("skipIf too many", () => {\n  ${repeatedExpects(21)}\n});`,
+      `test.if(flag)("if too many", () => {\n  ${repeatedExpects(21)}\n});`,
+      `test.failing("failing too many", () => {\n  ${repeatedExpects(21)}\n});`,
+      `test.serial("serial too many", () => {\n  ${repeatedExpects(21)}\n});`,
+    ],
+    mustAllow: [
+      `test("at boundary", () => {\n  ${repeatedExpects(20)}\n});`,
+      `test("options at boundary", { timeout: 5000 }, () => {\n  ${repeatedExpects(20)}\n});`,
+      `test.skipIf(flag)("skipIf at boundary", () => {\n  ${repeatedExpects(20)}\n});`,
+      `test("first", () => {\n  ${repeatedExpects(12)}\n});\ntest("second", () => {\n  ${repeatedExpects(12)}\n});`,
+    ],
+  },
+];

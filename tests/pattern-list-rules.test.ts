@@ -3,9 +3,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
-import { codePatternRuleSamples } from "./support/pattern-list-code-checks.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import {
+  codePatternRuleSamples,
   corePatternRuleSamples,
   extraPatternRuleSamples,
 } from "./support/pattern-list-samples.ts";
@@ -168,6 +168,44 @@ describe("pattern list gate rules", () => {
         sampleContext,
       );
       expect(hits).toEqual(arity >= 5 ? [1] : []);
+    }
+  });
+
+  test("test-body-claims catches every Bun modifier and 3-arg options form above 20 expects", () => {
+    const claimsRule = allRules.find((item) => item.id === "test-body-claims");
+    expect(claimsRule).toBeDefined();
+    if (claimsRule === undefined) return;
+    const expects = (count: number): string =>
+      Array.from(
+        { length: count },
+        (_, i) => `expect(v).toBe(${String(i)});`,
+      ).join("\n");
+    for (const base of ["test", "it"]) {
+      for (const mod of [
+        "",
+        ".only",
+        ".skip",
+        ".concurrent",
+        ".failing",
+        ".serial",
+        ".skipIf(c)",
+        ".if(c)",
+        ".each([1])",
+      ]) {
+        for (const args of ['"t", ', '"t", { timeout: 5000 }, ']) {
+          for (const count of [20, 21]) {
+            const src = `${base}${mod}(${args}() => {\n${expects(count)}\n});`;
+            expect(
+              matchingLinesForRule(
+                claimsRule,
+                "tests/s.test.ts",
+                src,
+                sampleContext,
+              ),
+            ).toEqual(count > 20 ? [1] : []);
+          }
+        }
+      }
     }
   });
 
