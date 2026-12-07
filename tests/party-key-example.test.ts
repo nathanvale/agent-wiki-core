@@ -228,6 +228,49 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
       });
     });
   });
+
+  test("refuses a rejecting keychain read as unreadable without leaking the error text", async () => {
+    const errorMessage = "keychain denied for example-wiki/party-key-secret";
+    const failingGet = () => Promise.reject(new Error(errorMessage));
+
+    const outcome = await readPartyKeySecretFromKeychain({
+      service: "example-wiki",
+      name: "party-key-secret",
+      get: failingGet,
+    });
+
+    expect(outcome).toEqual({ ok: false, reason: "unreadable" });
+    expectNoLeak(JSON.stringify(outcome), [errorMessage, "keychain denied"], {
+      context: "keychain refusal outcome",
+    });
+
+    let stdout = "";
+    let stderr = "";
+    const exitCode = await runPartyKeyPrompt({
+      kind: "email",
+      readSecret: () =>
+        readPartyKeySecretFromKeychain({
+          service: "example-wiki",
+          name: "party-key-secret",
+          get: failingGet,
+        }),
+      readHandle: () => Promise.resolve("ada@example.com"),
+      writeStdout: (text) => {
+        stdout += text;
+      },
+      writeStderr: (text) => {
+        stderr += text;
+      },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("unreadable");
+    expect(stderr).toContain("Repair:");
+    expectNoLeak(stderr, [errorMessage, "keychain denied", "ada@example.com"], {
+      context: "keychain prompt refusal stderr",
+    });
+  });
 });
 
 describe("spec H check 9: example party key prompt snippet prints only the party key with no leaks", () => {
