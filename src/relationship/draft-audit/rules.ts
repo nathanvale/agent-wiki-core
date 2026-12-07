@@ -5,6 +5,7 @@ import type {
 } from "../../note-surface/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
 import { relationshipAuditRulesFor, wordsPattern } from "../rules.ts";
+import { relationshipSectionWords } from "../section/body/rules.ts";
 import {
   parseChapterProvenance,
   parseProvenanceStemFields,
@@ -12,6 +13,7 @@ import {
 } from "../section/provenance/rules.ts";
 import { summaryLineStemMatch } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
+import { evidenceLocatorFindings } from "./evidence/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type {
   DraftHeaderParseOutcome,
@@ -38,7 +40,8 @@ type DraftAuditFindingKind =
   | "inferred-health"
   | "through-line-missing"
   | "through-line-too-long"
-  | "through-line-name";
+  | "through-line-name"
+  | "locator-not-held";
 
 type DraftAuditFinding =
   | {
@@ -70,6 +73,7 @@ type AuditChapterDraftInput = {
   readonly today: string;
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
+  readonly heldSourceLocators: ReadonlySet<string>;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
   readonly noteName: string | null;
@@ -101,6 +105,7 @@ export function isHeaderFieldInvalidFinding(
     case "through-line-missing":
     case "through-line-too-long":
     case "through-line-name":
+    case "locator-not-held":
       return false;
     default: {
       const unhandled: never = kind;
@@ -456,6 +461,15 @@ export function auditChapterDraft(
       summaryMaxLength: input.summaryMaxLength,
       isPersonRecord: input.isPersonRecord,
       noteName: input.noteName,
+    }),
+    ...evidenceLocatorFindings({
+      singleNewChapter: spliced.singleNewChapter,
+      noteBriefPlain: spliced.noteBriefPlain,
+      draftBrief:
+        parsedDraft.blocks.find(
+          (block) => block.heading === relationshipSectionWords.briefHeading,
+        ) ?? null,
+      heldSourceLocators: input.heldSourceLocators,
     }),
   ];
 

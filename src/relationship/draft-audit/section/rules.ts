@@ -56,6 +56,7 @@ export type DraftAuditSection = {
   readonly draftEarlierKeysInOrder: readonly BlockKey[];
   readonly newChapters: readonly ParsedDraftBlock[];
   readonly singleNewChapter: ParsedDraftBlock | null;
+  readonly noteBriefPlain: PlainBlock | null;
   readonly otherBlockChanged: boolean;
   readonly resolveLine: (location: RelationshipAuditFindingLocation) => number;
 };
@@ -487,6 +488,7 @@ export function draftAuditSection(input: {
     draftEarlierKeysInOrder: acc.draftEarlierKeysInOrder,
     newChapters: acc.newChapters,
     singleNewChapter,
+    noteBriefPlain: acc.noteState.brief?.plain ?? null,
     otherBlockChanged:
       acc.otherBlockChanged ||
       (acc.noteState.brief !== null && !acc.briefKeptUnchanged),
