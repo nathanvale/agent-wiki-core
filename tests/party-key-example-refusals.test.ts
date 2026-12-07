@@ -13,6 +13,11 @@ const promptScriptPath = join(
   "ingestion",
   "party-key-prompt.ts",
 );
+const verifyHelperScriptPath = join(
+  repoRoot,
+  "scripts",
+  "verify-party-key-example.ts",
+);
 const fixedSecretHex =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const expectedPhoneKey =
@@ -291,6 +296,42 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
       expectNoLeak(stderr, ["ada@example.com", errorMessage, fixedSecretHex], {
         context: "post-open EIO prompt stderr",
       });
+    });
+  });
+
+  test("refuses excess arguments in verify helper before reading the secret", async () => {
+    await withSecretFolder(async (folder) => {
+      const secretPath = join(folder, "secret.hex");
+      writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
+      chmodSync(secretPath, 0o600);
+      const missingPath = join(folder, "absent.hex");
+
+      for (const [label, path] of [
+        ["valid secret", secretPath],
+        ["missing secret", missingPath],
+      ] as const) {
+        const run = await runScriptClosedStdin(
+          verifyHelperScriptPath,
+          [path, "phone", "0400000001", "+61", "extra-arg-token"],
+          2_000,
+        );
+
+        expect(run.signalCode).toBeNull();
+        expect(run.exitCode).toBe(2);
+        expect(run.stdout).toBe("");
+        expect(run.stderr.toLowerCase()).toContain("too many arguments");
+        expect(run.stderr).toContain("Repair:");
+        expectNoLeak(
+          run.stdout,
+          ["0400000001", fixedSecretHex, "extra-arg-token"],
+          { context: `verify helper excess args stdout (${label})` },
+        );
+        expectNoLeak(
+          run.stderr,
+          ["0400000001", fixedSecretHex, "extra-arg-token"],
+          { context: `verify helper excess args stderr (${label})` },
+        );
+      }
     });
   });
 });
