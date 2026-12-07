@@ -18,6 +18,7 @@ import {
 import { readPeopleList } from "../src/shared/item-store/people-list.ts";
 import { expectNoLeak } from "./support/output-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { makeNamedPipe, runBunEvalAsync } from "./support/wiki.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 const examplePeopleListPath = join(
@@ -269,6 +270,30 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
     expect(stderr).toContain("Repair:");
     expectNoLeak(stderr, [errorMessage, "keychain denied", "ada@example.com"], {
       context: "keychain prompt refusal stderr",
+    });
+  });
+
+  test("refuses a FIFO secret path with no writer within a 2000 ms timeout instead of blocking", async () => {
+    await withSecretFolder(async (folder) => {
+      const pipePath = join(folder, "secret.fifo");
+      makeNamedPipe(pipePath);
+
+      const readerModulePath = join(
+        repoRoot,
+        "examples",
+        "ingestion",
+        "party-key-secret.ts",
+      );
+      const script = `import { readPartyKeySecretFromFile } from ${JSON.stringify(readerModulePath)}; process.stdout.write(JSON.stringify(readPartyKeySecretFromFile(${JSON.stringify(pipePath)})));`;
+      const run = await runBunEvalAsync(script, {
+        timeoutMilliseconds: 2_000,
+      });
+
+      expect(run.signalCode).toBeNull();
+      expect(run.exitCode).toBe(0);
+      expect(run.stderr).toBe("");
+      const parsed: unknown = JSON.parse(run.stdout);
+      expect(parsed).toEqual({ ok: false, reason: "unreadable" });
     });
   });
 });
