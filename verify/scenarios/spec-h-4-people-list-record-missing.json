@@ -1,0 +1,109 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "spec-h-4-people-list-record-missing",
+  "steps": [
+    {
+      "name": "init-missing-record-wiki",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "init-four",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "push-record-and-party-keyed-items",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 5,
+          "data.revised": 0,
+          "data.unchanged": 0,
+          "data.records.length": 1,
+          "data.parties.length": 1
+        }
+      }
+    },
+    {
+      "name": "delete-grace-note",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "delete-grace-note",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "family-check-reports-both-findings",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.notes": 1,
+          "data.findings.length": 2,
+          "data.findings.0.path": "wiki/",
+          "data.findings.0.check": "item-store",
+          "data.findings.0.kind": "orphaned-items",
+          "data.findings.0.detail": "Record \"person_grace_example\" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again.",
+          "data.findings.1.path": "wiki/",
+          "data.findings.1.check": "item-store",
+          "data.findings.1.kind": "people-list-record-missing",
+          "data.findings.1.detail": "People list row points to record \"person_grace_example\", which has 3 party-keyed items and no filed note of an enabled family. Repair: file a note with that record ID or update people-list.json."
+        }
+      }
+    },
+    {
+      "name": "file-grace-note",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "file-grace-note",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "family-check-clears-both-findings",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.notes": 2,
+          "data.findings.length": 0
+        }
+      }
+    }
+  ]
+}

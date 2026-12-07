@@ -13,6 +13,7 @@ import type { ItemSubject } from "./item-subject.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PeopleListRow } from "./people-list.ts";
+import { readStoredRecordMarks } from "./record-marks.ts";
 
 type StoredItemRevision = {
   readonly arrival: number;
@@ -67,7 +68,11 @@ export type StoredRecordMark = {
 };
 
 export type RecordMarksOutcome =
-  | { readonly kind: "marks"; readonly marks: readonly StoredRecordMark[] }
+  | {
+      readonly kind: "marks";
+      readonly marks: readonly StoredRecordMark[];
+      readonly partyKeyItems: readonly StoredPartyKeyItem[];
+    }
   | { readonly kind: "no-store" }
   | {
       readonly kind: "refused";
@@ -300,58 +305,25 @@ function currentItemRevisions(
   });
 }
 
-const invalidRecordMarkMessage =
-  "The item store cannot be used: the store holds an invalid record mark. Repair: restore a clean store file or run a store upgrade from a valid store. A broken store is never read as an empty one.";
-
-function parseRecordMark(value: string): RecordMark | null {
-  if (value === "filed" || value === "unfiled") return value;
-  return null;
-}
-
-function currentItemCountsByRecord(database: Database): Map<string, number> {
-  return new Map(
-    database
-      .query<{ record: string; item_count: number }, []>(
-        "SELECT record, COUNT(*) AS item_count FROM revisions WHERE record IS NOT NULL AND arrival IN (SELECT MAX(arrival) FROM revisions GROUP BY source, id) GROUP BY record",
-      )
-      .all()
-      .map((row) => [row.record, row.item_count]),
-  );
-}
-
 export function readRecordMarksInStore(
   itemStore: Database,
-): RecordMarksOutcome {
-  const counts = currentItemCountsByRecord(itemStore);
-  const rows = itemStore
-    .query<{ record: string; mark: string }, []>(
-      "SELECT record, mark FROM record_marks ORDER BY record",
-    )
-    .all();
-  const marks: StoredRecordMark[] = [];
-  for (const row of rows) {
-    const mark = parseRecordMark(row.mark);
-    if (mark === null) {
-      return {
-        kind: "refused",
-        reason: "corrupt",
-        message: invalidRecordMarkMessage,
-      };
-    }
-    marks.push({
-      record: row.record,
-      mark,
-      itemCount: counts.get(row.record) ?? 0,
-    });
-  }
-  return { kind: "marks", marks };
+): ReturnType<typeof readStoredRecordMarks> {
+  return readStoredRecordMarks(itemStore);
 }
 
 export function readRecordMarks(
   selection: ItemStoreSelection,
 ): RecordMarksOutcome {
   const outcome = readingStore<RecordMarksOutcome>(selection, (itemStore) =>
-    readRecordMarksInStore(itemStore),
+    itemStore.transaction((): RecordMarksOutcome => {
+      const marksOutcome = readRecordMarksInStore(itemStore);
+      if (marksOutcome.kind === "refused") return marksOutcome;
+      return {
+        kind: "marks",
+        marks: marksOutcome.marks,
+        partyKeyItems: partyKeyItemsIn(itemStore),
+      };
+    })(),
   );
   switch (outcome.kind) {
     case "ok":

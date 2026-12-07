@@ -169,6 +169,44 @@ async function answerFamilyCheck(
   }
 }
 
+function findingField(
+  fields: ReadonlyMap<string, unknown>,
+  key: string,
+): string | null {
+  const candidate = fields.get(key);
+  return typeof candidate === "string" ? candidate : null;
+}
+
+function familyCheckPlainLines(envelope: {
+  readonly result: { readonly data: unknown };
+}): readonly string[] {
+  const data = envelope.result.data;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return [];
+  }
+  const findings: unknown = Reflect.get(data, "findings");
+  if (!Array.isArray(findings) || findings.length === 0) {
+    return [];
+  }
+  const items: readonly unknown[] = findings;
+  const lines: string[] = [];
+  for (const raw of items) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      continue;
+    }
+    const fields = new Map(Object.entries(raw));
+    const path = findingField(fields, "path");
+    const check = findingField(fields, "check");
+    const kind = findingField(fields, "kind");
+    const detail = findingField(fields, "detail");
+    if (path === null || check === null || kind === null || detail === null) {
+      continue;
+    }
+    lines.push(`  ${path} [${check}] ${kind}: ${detail}`);
+  }
+  return lines;
+}
+
 export function familyCheckFor<const Cli extends string>(
   cli: Cli,
   options: FamilyCheckCommandOptions = {},
@@ -183,6 +221,7 @@ export function familyCheckFor<const Cli extends string>(
       ...(options.noteSurface === undefined
         ? {}
         : { noteSurface: options.noteSurface }),
+      plain: familyCheckPlainLines,
     },
     wikiInput,
     (wikiRoot) => answerFamilyCheck(cli, wikiRoot, options),

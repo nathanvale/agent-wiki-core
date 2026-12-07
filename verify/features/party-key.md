@@ -7,6 +7,7 @@ Party-keyed ingestion batches reach the item store without reading `people-list.
 - `spec-h-1`: Push a party-keyed batch, list items in `chapter plan` with an undated row, see zero items when the row is removed, and re-push with an invalid `people-list.json`.
 - `spec-h-2`: Push two party-keyed batches linked to X, verify `chapter plan` coverage for X, re-point the row to Y, verify X loses and Y gains items and coverage, and re-send both batches unchanged.
 - `spec-h-3`: Push items on both sides of a change date for one party key with two dated rows plus items for an unlinked party key, verify `chapter plan` splits items and clips coverage at the change date, verify `item-store summary` counts unlinked party keys and items, then write two overlapping rows and verify `chapter plan`, `item-store summary` and `family check` each refuse with position and kind.
+- `spec-h-4`: Push party-keyed items and record-keyed items for one record, delete its note, verify `family check` reports both `orphaned-items` and `people-list-record-missing` with separate counts, then re-file the note and verify both findings clear.
 
 ## How to get to it (user POV)
 
@@ -92,6 +93,32 @@ FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
 FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
 XDG_STATE_HOME="$RUN_H3/scratch/state" \
   bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts report "$RUN_H3"
+```
+
+### spec-h-4
+
+```sh
+RUN_H4="$(mktemp -d -t wcore-274.XXXXXX)/run"
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts launch "$RUN_H4" tests/fixtures/consumer-cli.ts
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+XDG_STATE_HOME="$RUN_H4/scratch/state" \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts drive "$RUN_H4" verify/scenarios/spec-h-4-people-list-record-missing.json
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+XDG_STATE_HOME="$RUN_H4/scratch/state" \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts report "$RUN_H4"
 ```
 
 ## Gotchas

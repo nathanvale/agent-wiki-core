@@ -7,7 +7,7 @@ export type ItemSubject =
   | { readonly kind: "record"; readonly record: string }
   | { readonly kind: "party"; readonly party: PartyKey };
 
-type ItemSubjectResolution =
+export type ItemSubjectResolution =
   | { readonly kind: "named"; readonly record: string }
   | {
       readonly kind: "linked";

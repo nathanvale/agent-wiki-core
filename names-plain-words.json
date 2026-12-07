@@ -6,6 +6,11 @@
       "approved": "#184: its acceptance criteria require ADR 0018; the owner confirms this entry in the pull request"
     },
     {
+      "word": "4",
+      "reason": "the scenario sequence number 4 in verify/scenarios/spec-h-4-people-list-record-missing.json, required by ticket #274's acceptance criteria",
+      "approved": "#274: its acceptance criteria require verify/scenarios/spec-h-4-people-list-record-missing.json; the owner confirms this entry in the pull request"
+    },
+    {
       "word": "5",
       "reason": "the sequence number in the fifth Spec H scenario file name (verify/scenarios/spec-h-5-push-plan.json), required by ticket #275",
       "approved": "#275: its acceptance criteria require verify/scenarios/spec-h-5-push-plan.json; the owner confirms this entry in the pull request"

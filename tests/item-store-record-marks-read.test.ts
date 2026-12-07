@@ -76,6 +76,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
       expect(outcome, fixture.label).toEqual({
         kind: "marks",
         marks: [{ record: "person_ada_example", mark: "filed", itemCount: 2 }],
+        partyKeyItems: [],
       });
       expect(readFileSync(storePath), fixture.label).toEqual(bytesBefore);
       expect(readPragmaUserVersion(storePath), fixture.label).toBe(
@@ -193,7 +194,11 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
       { record: "person_empty_example", mark: "filed", itemCount: 0 },
       { record: "person_waiting_example", mark: "unfiled", itemCount: 1 },
     ];
-    expect(outcome).toEqual({ kind: "marks", marks: expected });
+    expect(outcome).toEqual({
+      kind: "marks",
+      marks: expected,
+      partyKeyItems: [],
+    });
     expect(readFileSync(storePath)).toEqual(bytesBefore);
   });
 
@@ -427,6 +432,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
       expect(outcome, `trial ${String(trial)}`).toEqual({
         kind: "marks",
         marks: expected,
+        partyKeyItems: [],
       });
       expect(readFileSync(storePath), `trial ${String(trial)}`).toEqual(
         bytesBefore,
