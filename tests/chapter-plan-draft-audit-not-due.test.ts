@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { BlockEntry, SectionRead } from "../src/note-surface/rules.ts";
+import { parseDraftSection } from "../src/relationship/draft-audit/parse/rules.ts";
+import { draftAuditSection } from "../src/relationship/draft-audit/section/rules.ts";
 import { runChapterApplyInProcess } from "./support/chapter-apply.ts";
 import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import {
@@ -369,5 +372,103 @@ describe("spec I check 7: not due", () => {
         text: "- **Open loop:** Return the pruning shears and seed packets.",
       },
     ]);
+  });
+
+  test("not-due splice keeps the note draft chapter when a too-soon chapter shares its block key", async () => {
+    const fixture = await setupNotDueWiki();
+    const surface = obsidianNoteSurface({
+      wikiRoot: fixture.wiki,
+      families: ["person"],
+    });
+    const noteOutcome = await surface.read("person_ada", "Relationship");
+    expect(noteOutcome.kind).toBe("read");
+    if (noteOutcome.kind !== "read") {
+      throw new Error("Expected note surface read to succeed.");
+    }
+    const existingDraftEntry: BlockEntry = {
+      seal: "draft-seal",
+      fields: chapterFields({
+        window: "2026-04-01 to 2026-04-20 Europe/Lisbon",
+        counted: "2 texts",
+        writtenEpisodes: "2",
+        otherEpisodes: "0",
+        reflections: "0",
+        approved: null,
+      }),
+      writtenAt: "2026-04-20T00:00:00Z",
+      route: "nightly",
+      version: 1,
+    };
+    const section: SectionRead = {
+      note: noteOutcome.note,
+      entries: new Map([["2026-04 April", existingDraftEntry]]),
+      leftNote: [],
+      pending: null,
+    };
+
+    const proposedHeadings = [
+      "2026-04 April · Seedlings planted",
+      "2026-04 April · Garden check-in",
+    ];
+    for (const proposedHeading of proposedHeadings) {
+      const proposedChapter = buildChapterBlock({
+        heading: proposedHeading,
+        summaryLine:
+          "1 Apr to 30 Apr 2026 · 2 texts · no gaps · approved by Ada",
+        claims: ["- Observed: We checked in about the seed trays."],
+        provenanceLine: chapterFields({
+          window: "2026-04-01 to 2026-04-30 Europe/Lisbon",
+          counted: "2 texts",
+          writtenEpisodes: "2",
+          otherEpisodes: "0",
+          reflections: "0",
+          approved: `${dueDay} by Ada`,
+        }),
+      });
+      const parsed = parseDraftSection(
+        buildDraftSection(
+          [fixture.briefPlain, proposedChapter, fixture.marchPlain],
+          { summary: null },
+        ),
+        "Relationship",
+        () => ({ kind: "none" }),
+      );
+      expect(parsed.kind).toBe("ok");
+      if (parsed.kind !== "ok") {
+        throw new Error("Expected draft section to parse.");
+      }
+
+      const notDueSplice = draftAuditSection({
+        section,
+        sectionHeading: "Relationship",
+        sectionHeadingLine: parsed.sectionHeadingLine,
+        draftBlocks: parsed.blocks,
+        unmarkedBlocks: parsed.unmarkedBlocks,
+        due: false,
+        sealForText: (text) => `seal:${text.length}`,
+      });
+      const keptDraft = notDueSplice.splicedSection.note.blocks.find(
+        (block) => block.key === "2026-04 April",
+      );
+      expect(keptDraft?.plain).toBe(fixture.aprilDraftPlain);
+      expect(notDueSplice.splicedSection.entries.get("2026-04 April")).toEqual(
+        existingDraftEntry,
+      );
+
+      const dueSplice = draftAuditSection({
+        section,
+        sectionHeading: "Relationship",
+        sectionHeadingLine: parsed.sectionHeadingLine,
+        draftBlocks: parsed.blocks,
+        unmarkedBlocks: parsed.unmarkedBlocks,
+        due: true,
+        sealForText: (text) => `seal:${text.length}`,
+      });
+      const replacedDraft = dueSplice.splicedSection.note.blocks.find(
+        (block) => block.key === "2026-04 April",
+      );
+      expect(replacedDraft?.plain).toContain(`### ${proposedHeading}`);
+      expect(replacedDraft?.plain).not.toBe(fixture.aprilDraftPlain);
+    }
   });
 });
