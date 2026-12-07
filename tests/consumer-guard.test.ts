@@ -1,10 +1,17 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type InstallFinding,
   installFindings,
 } from "../src/consumer-guard/index.ts";
+import { WikiReadRefusal } from "../src/shared/wiki-read.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const pinnedCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -328,5 +335,146 @@ test("nested-kernel check returns a finding with cause and repair when nested no
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+});
+
+const installedPackageFiles = [
+  "node_modules/agent-wiki-core/.bun-tag",
+  "node_modules/agent-wiki-core/skills/wiki/SKILL.md",
+  "node_modules/agent-wiki-core/skills/wiki/pointer/SKILL.md",
+] as const;
+
+const consumerRepositoryFiles = [
+  "package.json",
+  "bun.lock",
+  ".agents/skills/wiki/SKILL.md",
+] as const;
+
+const installedPackageSymlinkTargets = [
+  { path: "node_modules", isFolder: true },
+  { path: "node_modules/agent-wiki-core", isFolder: true },
+  { path: "node_modules/agent-wiki-core/.bun-tag", isFolder: false },
+  { path: "node_modules/agent-wiki-core/skills", isFolder: true },
+  { path: "node_modules/agent-wiki-core/skills/wiki", isFolder: true },
+  {
+    path: "node_modules/agent-wiki-core/skills/wiki/SKILL.md",
+    isFolder: false,
+  },
+  {
+    path: "node_modules/agent-wiki-core/skills/wiki/pointer",
+    isFolder: true,
+  },
+  {
+    path: "node_modules/agent-wiki-core/skills/wiki/pointer/SKILL.md",
+    isFolder: false,
+  },
+] as const;
+
+function hardLinkFromSiblingCache(
+  wikiRoot: string,
+  cacheRoot: string,
+  relativePath: string,
+): void {
+  const targetPath = join(wikiRoot, relativePath);
+  const cachePath = join(cacheRoot, relativePath);
+  mkdirSync(dirname(cachePath), { recursive: true });
+  linkSync(targetPath, cachePath);
+}
+
+function captureWikiReadRefusal(run: () => void): WikiReadRefusal {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof WikiReadRefusal) return error;
+    throw error;
+  }
+  throw new Error("Expected WikiReadRefusal, but no error was thrown.");
+}
+
+test("consumer guard accepts hard-linked installed package files for every non-empty subset", () => {
+  const totalMasks = 1 << installedPackageFiles.length;
+  for (let mask = 1; mask < totalMasks; mask += 1) {
+    withConsumerWiki({}, (wikiRoot) => {
+      const cacheRoot = testFolder("wcore-cguard-hl-cache-");
+      try {
+        for (let index = 0; index < installedPackageFiles.length; index += 1) {
+          if ((mask & (1 << index)) === 0) continue;
+          const relativePath = installedPackageFiles[index];
+          if (relativePath === undefined) continue;
+          hardLinkFromSiblingCache(wikiRoot, cacheRoot, relativePath);
+        }
+        expect(installFindings(wikiRoot)).toEqual([]);
+      } finally {
+        rmSync(cacheRoot, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+test("consumer guard refuses hard-linked consumer repository files with hard-link reason and repair", () => {
+  for (const relativePath of consumerRepositoryFiles) {
+    withConsumerWiki({}, (wikiRoot) => {
+      const outsideRoot = testFolder("wcore-cguard-hl-consumer-");
+      try {
+        hardLinkFromSiblingCache(wikiRoot, outsideRoot, relativePath);
+        const refusal = captureWikiReadRefusal(() => {
+          installFindings(wikiRoot);
+        });
+        expect(refusal.reason).toBe("hard-link");
+        expect(refusal.message).toContain("Repair:");
+      } finally {
+        rmSync(outsideRoot, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+test("consumer guard refuses symbolic links at every folder and file level under installed wiki core", () => {
+  for (const target of installedPackageSymlinkTargets) {
+    withConsumerWiki({}, (wikiRoot) => {
+      const outsideRoot = testFolder("wcore-cguard-hl-symlink-");
+      try {
+        const outsideTarget = join(outsideRoot, "target");
+        if (target.isFolder) {
+          mkdirSync(outsideTarget, { recursive: true });
+        } else {
+          writeFileSync(outsideTarget, "outside content\n");
+        }
+        const plantedPath = join(wikiRoot, target.path);
+        rmSync(plantedPath, { recursive: true, force: true });
+        symlinkSync(outsideTarget, plantedPath);
+        const refusal = captureWikiReadRefusal(() => {
+          installFindings(wikiRoot);
+        });
+        expect(refusal.message).toContain("Repair:");
+        expect(
+          refusal.reason === "symbolic-link" ||
+            refusal.reason === "linked-folder",
+        ).toBe(true);
+      } finally {
+        rmSync(outsideRoot, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+test("consumer guard refuses a directory or invalid UTF-8 at an installed package file path", () => {
+  withConsumerWiki({}, (wikiRoot) => {
+    const tagPath = join(wikiRoot, "node_modules/agent-wiki-core/.bun-tag");
+    rmSync(tagPath);
+    mkdirSync(tagPath);
+    const dirRefusal = captureWikiReadRefusal(() => {
+      installFindings(wikiRoot);
+    });
+    expect(dirRefusal.reason).toBe("not-regular");
+    expect(dirRefusal.message).toContain("Repair:");
+
+    rmSync(tagPath, { recursive: true, force: true });
+    writeFileSync(tagPath, new Uint8Array([0xff, 0xfe]));
+    const utf8Refusal = captureWikiReadRefusal(() => {
+      installFindings(wikiRoot);
+    });
+    expect(utf8Refusal.reason).toBe("not-utf8");
+    expect(utf8Refusal.message).toContain("Repair:");
   });
 });
