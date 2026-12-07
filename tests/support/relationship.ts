@@ -1,7 +1,8 @@
 import { expect } from "bun:test";
 import type { RelationshipSettings } from "agent-wiki-core/commands";
 import { fixtureWiki } from "../fixtures/consumer.ts";
-import { readFamilyCheckFindings } from "./seal-check.ts";
+import type { FamilyCheckOutcome } from "./seal-check.ts";
+import { readFamilyCheckOutcome } from "./seal-check.ts";
 
 export const relationshipPersonTable = {
   baseTag: "example-wiki",
@@ -95,10 +96,10 @@ export function relationshipPersonNote(options: {
   return `${lines.join("\n")}\n`;
 }
 
-export async function runInProcessFamilyCheck(
+export async function runInProcessFamilyCheckOutcome(
   wiki: string,
   relationship?: RelationshipSettings,
-) {
+): Promise<FamilyCheckOutcome> {
   const cli = fixtureWiki({
     environment: {},
     ingestion: false,
@@ -110,5 +111,12 @@ export async function runInProcessFamilyCheck(
     throw new Error("Expected envelope from in-process family check.");
   }
   expect(run.exitCode).toBe(0);
-  return readFamilyCheckFindings(run.envelope.result.data);
+  return readFamilyCheckOutcome(run.envelope.result.data);
+}
+
+export async function runInProcessFamilyCheck(
+  wiki: string,
+  relationship?: RelationshipSettings,
+) {
+  return (await runInProcessFamilyCheckOutcome(wiki, relationship)).findings;
 }

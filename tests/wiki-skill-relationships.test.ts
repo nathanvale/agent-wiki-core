@@ -6,6 +6,7 @@ import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
   parseJsonRecord,
+  readNumber,
   readObject,
   readStringArray,
 } from "./support/json.ts";
@@ -14,9 +15,9 @@ import {
   defaultRelationshipSettings,
   relationshipPersonNote,
   relationshipPersonTable,
-  runInProcessFamilyCheck,
+  runInProcessFamilyCheckOutcome,
 } from "./support/relationship.ts";
-import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import { readFamilyCheckOutcome } from "./support/seal-check.ts";
 import { root } from "./support/wiki.ts";
 import {
   formatReferenceDriftFindings,
@@ -53,10 +54,13 @@ describe("spec E check 1: relationships page", () => {
       expect(page.toLowerCase()).toContain(rule);
     }
 
-    const stepsSection = sectionLinesUnder(page, "Five steps").join("\n");
-    for (const stepPrefix of ["1.", "2.", "3.", "4.", "5."]) {
-      expect(stepsSection).toContain(stepPrefix);
-    }
+    const stepNumbers = sectionLinesUnder(page, "Five steps").flatMap(
+      (line) => {
+        const match = /^(\d+)\.\s+/.exec(line);
+        return match?.[1] === undefined ? [] : [match[1]];
+      },
+    );
+    expect(stepNumbers).toEqual(["1", "2", "3", "4", "5"]);
     for (const token of requiredPageTokensOracle) {
       expect(page).toContain(token);
     }
@@ -110,9 +114,12 @@ describe("spec E check 1: relationships page", () => {
       },
     });
 
-    expect(
-      await runInProcessFamilyCheck(wiki, defaultRelationshipSettings),
-    ).toEqual([]);
+    const aloneOutcome = await runInProcessFamilyCheckOutcome(
+      wiki,
+      defaultRelationshipSettings,
+    );
+    expect(aloneOutcome.notes).toBe(1);
+    expect(aloneOutcome.findings).toEqual([]);
 
     const combinedCli = fixtureWiki({
       environment: {},
@@ -129,9 +136,11 @@ describe("spec E check 1: relationships page", () => {
     expect(combinedRun.kind).toBe("envelope");
     if (combinedRun.kind === "envelope") {
       expect(combinedRun.exitCode).toBe(0);
-      expect(readFamilyCheckFindings(combinedRun.envelope.result.data)).toEqual(
-        [],
+      const combinedOutcome = readFamilyCheckOutcome(
+        combinedRun.envelope.result.data,
       );
+      expect(combinedOutcome.notes).toBe(1);
+      expect(combinedOutcome.findings).toEqual([]);
     }
 
     const noteCheckRun = await combinedCli.inProcess([
@@ -146,9 +155,16 @@ describe("spec E check 1: relationships page", () => {
       const data = readObject(
         noteCheckRun.envelope.result.data,
         "note check data",
-        (record) => record,
+        (record) => ({
+          filesChecked: readNumber(
+            record["filesChecked"],
+            "note check data.filesChecked",
+          ),
+          findings: record["findings"],
+        }),
       );
-      expect(data["findings"]).toEqual([]);
+      expect(data.filesChecked).toBeGreaterThanOrEqual(1);
+      expect(data.findings).toEqual([]);
     }
   });
 });
@@ -162,17 +178,30 @@ describe("spec E check 2: no hand edit and skill pointer", () => {
     const step5Text = step5Match?.[1] ?? "";
     expect(step5Text).toContain("chapter apply");
     expect(step5Text).toMatch(/never edit the note/i);
+    expect(step5Text).toMatch(/when a chapter is due/i);
+    expect(step5Text).toMatch(/when no chapter is due/i);
     expect(handEditInstructionFindings(page)).toEqual([]);
+  });
 
+  test("hand-edit detector catches single-clause and mixed-clause instructions while allowing negated clauses", () => {
     for (const planted of [
       "Open the note directly and add the chapter.",
       "Edit the note file by hand to fix the finding.",
       "Append the chapter directly to the note file.",
       "Write the section directly into the note by hand.",
       "Paste the chapter directly into the note.",
+      "Never edit the note; open the note directly and add the chapter.",
+      "Do not edit the note. Edit the note file by hand to fix the finding.",
+      "Don't touch the note! Append the chapter directly to the note file.",
+      "Never change the note? Paste the chapter directly into the note.",
     ]) {
       expect(handEditInstructionFindings(planted).length).toBeGreaterThan(0);
     }
+    expect(
+      handEditInstructionFindings(
+        "Never open the note directly; run chapter apply instead.",
+      ),
+    ).toEqual([]);
   });
 
   test("wiki SKILL.md keeps its three steps unchanged, adds one relationships reference line, and ships no second skill folder or pointer", () => {
