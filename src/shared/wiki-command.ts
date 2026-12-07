@@ -264,16 +264,6 @@ function wikiCommandHeader<const Identity extends string>(
   };
 }
 
-function baseReadResult<const Identity extends string>(
-  identity: Identity,
-  value: WikiReadAnswer,
-) {
-  if (value.kind === "refused") {
-    return [preconditionUnmet(identity), refused(value.message)] as const;
-  }
-  return [succeeded(identity), report(value.message, value.data)] as const;
-}
-
 export function wikiReadCommand<
   const Identity extends string,
   const I extends InputSchema,
@@ -291,13 +281,22 @@ export function wikiReadCommand<
     stations: wikiStations(spec.identity),
     run: async (parsed, context) => {
       const outcome = await runWikiReadBody(spec, parsed, answer);
-      if (!outcome.ok)
+      if (!outcome.ok) {
         return context.result(
           preconditionUnmet(spec.identity),
           outcome.refusal,
         );
-      const [stationKey, body] = baseReadResult(spec.identity, outcome.value);
-      return context.result(stationKey, body);
+      }
+      if (outcome.value.kind === "refused") {
+        return context.result(
+          preconditionUnmet(spec.identity),
+          refused(outcome.value.message),
+        );
+      }
+      return context.result(
+        succeeded(spec.identity),
+        report(outcome.value.message, outcome.value.data),
+      );
     },
   });
 }
@@ -324,47 +323,64 @@ export function wikiStoreReadCommand<
     parsed: ParsedInput<I>,
   ) => WikiStoreReadAnswer | Promise<WikiStoreReadAnswer>,
 ) {
+  const stations = [
+    ...wikiStations(spec.identity),
+    ...wikiStoreRefusalStations(spec.identity),
+  ] as const;
   return command({
     ...wikiCommandHeader(spec),
     input,
-    stations: [
-      ...wikiStations(spec.identity),
-      ...wikiStoreRefusalStations(spec.identity),
-    ],
+    stations,
     run: async (parsed, context) => {
       const outcome = await runWikiReadBody(spec, parsed, answer);
-      if (!outcome.ok)
+      if (!outcome.ok) {
         return context.result(
           preconditionUnmet(spec.identity),
           outcome.refusal,
         );
+      }
       const value = outcome.value;
-      if (value.kind === "erasure-pending")
-        return context.result(
-          {
-            commandIdentity: spec.identity,
-            causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
-          },
-          {
-            message: value.message,
-            data: { requestId: value.requestId },
-            effects: noEffects,
-          },
-        );
-      if (value.kind === "below-floor")
-        return context.result(
-          {
-            commandIdentity: spec.identity,
-            causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
-          },
-          {
-            message: value.message,
-            data: null,
-            effects: noEffects,
-          },
-        );
-      const [stationKey, body] = baseReadResult(spec.identity, value);
-      return context.result(stationKey, body);
+      switch (value.kind) {
+        case "erasure-pending":
+          return context.result(
+            {
+              commandIdentity: spec.identity,
+              causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
+            },
+            {
+              message: value.message,
+              data: { requestId: value.requestId },
+              effects: noEffects,
+            },
+          );
+        case "below-floor":
+          return context.result(
+            {
+              commandIdentity: spec.identity,
+              causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+            },
+            {
+              message: value.message,
+              data: null,
+              effects: noEffects,
+            },
+          );
+        case "refused":
+          return context.result(
+            preconditionUnmet(spec.identity),
+            refused(value.message),
+          );
+        case "ok":
+        case undefined:
+          return context.result(
+            succeeded(spec.identity),
+            report(value.message, value.data),
+          );
+        default: {
+          const unhandled: never = value;
+          return unhandled;
+        }
+      }
     },
   });
 }

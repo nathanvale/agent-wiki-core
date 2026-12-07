@@ -366,7 +366,7 @@ function formatUnfinishedEntry(entry: unknown): UnfinishedLine | null {
 function appendPendingErasureLines(
   pendingErasures: unknown,
   lines: string[],
-  resumeSteps: Set<string>,
+  resumeStepsById: Map<string, string>,
 ): void {
   if (!Array.isArray(pendingErasures)) return;
   for (const entry of pendingErasures) {
@@ -377,7 +377,8 @@ function appendPendingErasureLines(
     lines.push(
       `  store ${storeId}: pending erasure (${phaseText}, request ${requestId})`,
     );
-    resumeSteps.add(
+    resumeStepsById.set(
+      requestId,
       `Next step: run ingestion-batch push --resume-erase ${requestId} with --wiki for the wiki that owns store ${storeId}.`,
     );
   }
@@ -402,12 +403,12 @@ function appendStoreConditionLines(
 function appendStoreScanLines(
   data: unknown,
   lines: string[],
-  resumeSteps: Set<string>,
+  resumeStepsById: Map<string, string>,
 ): void {
   appendPendingErasureLines(
     fieldOf(data, "pendingErasures"),
     lines,
-    resumeSteps,
+    resumeStepsById,
   );
   appendStoreConditionLines(fieldOf(data, "storeConditions"), lines);
 }
@@ -424,24 +425,25 @@ export function stateReportPlainLines(envelope: {
       })
     : [];
   const lines = formatted.map((item) => item.line);
-  const resumeSteps = new Set<string>();
+  const resumeStepsById = new Map<string, string>();
   const nonErasureCategories = new Set<UnfinishedCommandKind>();
   for (const item of formatted) {
     if (item.erasureRequestId !== null) {
-      resumeSteps.add(
+      resumeStepsById.set(
+        item.erasureRequestId,
         `Next step: run ingestion-batch push --resume-erase ${item.erasureRequestId} with --wiki for the wiki that owns that store.`,
       );
     } else {
       nonErasureCategories.add(item.category);
     }
   }
-  appendStoreScanLines(data, lines, resumeSteps);
+  appendStoreScanLines(data, lines, resumeStepsById);
   if (nonErasureCategories.has("push")) {
     lines.push(
       "Next step: push the same batch again to heal each unfinished push.",
     );
   }
-  for (const step of resumeSteps) {
+  for (const step of resumeStepsById.values()) {
     lines.push(step);
   }
   if (nonErasureCategories.has("chapter-apply")) {

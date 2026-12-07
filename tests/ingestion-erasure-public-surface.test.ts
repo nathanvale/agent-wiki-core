@@ -148,16 +148,18 @@ describe("spec G check 10: surface and leak scan", () => {
     const pushCodes = stationCauseCodesOf(
       findDiscoveryRoute(fixtureDiscovery, ["ingestion-batch", "push"]),
     );
-    const handoffCount = pushCodes.filter((code) => {
-      if (!Object.hasOwn(wikiCoreCauses, code)) return false;
-      const entry: unknown = Reflect.get(wikiCoreCauses, code);
-      return (
-        typeof entry === "object" &&
-        entry !== null &&
-        Reflect.get(entry, "guidance") === "handoff"
-      );
-    }).length;
-    expect(handoffCount).toBe(4);
+    const expectedHandoffCauses = [
+      "DOMAIN_INGESTION_HELD",
+      "DOMAIN_INGESTION_UNRESOLVED",
+      "DOMAIN_INGESTION_UNAVAILABLE",
+      "DOMAIN_INGESTION_UNCONFIRMED",
+    ];
+    for (const causeCode of expectedHandoffCauses) {
+      expect(pushCodes).toContain(causeCode);
+    }
+    expect(
+      pushCodes.filter((code) => expectedHandoffCauses.includes(code)),
+    ).toHaveLength(4);
 
     expect(wikiCoreCauses.DOMAIN_INGESTION_EPOCH_STALE).toMatchObject({
       guidance: "next",

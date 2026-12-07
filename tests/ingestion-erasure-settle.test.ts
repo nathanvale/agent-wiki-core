@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  epochFloorPathIn,
   eraseArguments,
   firstErasureRequestId,
   pushBatchOk,
@@ -85,6 +86,9 @@ describe("spec G check 7: crash replay and state report", () => {
         const reportAfter = readStateReportJson(stateHome);
         expect(reportAfter.unfinished).toEqual([]);
         expect(reportAfter.pendingErasures).toEqual([]);
+        expect(readFileSync(epochFloorPathIn(stateHome), "utf8").trim()).toBe(
+          "1",
+        );
         assertAllFiveStoreReadersSucceed({
           stateHome,
           wiki,
@@ -116,6 +120,7 @@ describe("spec G check 7: crash replay and state report", () => {
       });
       const beforeReport = readStateReportJson(stateHomeBefore);
       expect(beforeReport.pendingErasures).toEqual([]);
+      expect(existsSync(epochFloorPathIn(stateHomeBefore))).toBe(false);
       assertAllFiveStoreReadersSucceed({
         stateHome: stateHomeBefore,
         ...beforeFixture,
@@ -230,7 +235,11 @@ describe("spec G check 7: crash replay and state report", () => {
         );
         expect(killed.killed).toBe(true);
         const midReport = readStateReportJson(stateHome);
-        expect(midReport.unfinished.length).toBeLessThanOrEqual(1);
+        expect(midReport.unfinished).toHaveLength(1);
+        expect(midReport.unfinished[0]?.["erasure"]).toMatchObject({
+          requestId: firstErasureRequestId,
+          phase: "completed",
+        });
       }
 
       const finalResume = runFixtureProcess(
@@ -242,6 +251,9 @@ describe("spec G check 7: crash replay and state report", () => {
       const finalReport = readStateReportJson(stateHome);
       expect(finalReport.unfinished).toEqual([]);
       expect(finalReport.pendingErasures).toEqual([]);
+      expect(readFileSync(epochFloorPathIn(stateHome), "utf8").trim()).toBe(
+        "1",
+      );
       expectNoLeak({
         texts: [finalResume.stdout, finalResume.stderr],
         stateHome,
