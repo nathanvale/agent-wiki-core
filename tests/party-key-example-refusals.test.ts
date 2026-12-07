@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runPartyKeyPrompt } from "../examples/ingestion/party-key-prompt.ts";
+import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secret.ts";
 import { expectNoLeak } from "./support/output-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -231,5 +232,65 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         context: `prompt usage stderr (${testCase.label})`,
       });
     }
+  });
+
+  test("catches post-open filesystem read errors as unreadable and closes the descriptor", async () => {
+    await withSecretFolder(async (folder) => {
+      const secretPath = join(folder, "secret.hex");
+      writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
+      chmodSync(secretPath, 0o600);
+
+      const errorMessage = `EIO reading ${secretPath} (${fixedSecretHex})`;
+      const failingRead = (): number => {
+        const error: NodeJS.ErrnoException = new Error(errorMessage);
+        error.code = "EIO";
+        throw error;
+      };
+      let closedFd: number | null = null;
+      const trackingClose = (fd: number): void => {
+        closedFd = fd;
+        closeSync(fd);
+      };
+
+      const outcome = readPartyKeySecretFromFile(secretPath, {
+        readSync: failingRead,
+        closeSync: trackingClose,
+      });
+
+      expect(outcome).toEqual({ ok: false, reason: "unreadable" });
+      expect(closedFd).not.toBeNull();
+      expectNoLeak(JSON.stringify(outcome), [errorMessage, fixedSecretHex], {
+        context: "post-open EIO outcome",
+      });
+
+      let stdout = "";
+      let stderr = "";
+      const exitCode = await runPartyKeyPrompt({
+        kind: "email",
+        readSecret: () =>
+          readPartyKeySecretFromFile(secretPath, {
+            readSync: failingRead,
+            closeSync: trackingClose,
+          }),
+        readHandle: () => Promise.resolve("ada@example.com"),
+        writeStdout: (text) => {
+          stdout += text;
+        },
+        writeStderr: (text) => {
+          stderr += text;
+        },
+      });
+
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe("");
+      expect(stderr).toContain("unreadable");
+      expect(stderr).toContain("Repair:");
+      expectNoLeak(stdout, ["ada@example.com", fixedSecretHex], {
+        context: "post-open EIO prompt stdout",
+      });
+      expectNoLeak(stderr, ["ada@example.com", errorMessage, fixedSecretHex], {
+        context: "post-open EIO prompt stderr",
+      });
+    });
   });
 });

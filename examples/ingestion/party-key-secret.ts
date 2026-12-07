@@ -17,6 +17,13 @@ type KeychainSecretOptions = {
   readonly get?: KeychainSecretGet;
 };
 
+type SecretFileOps = {
+  readonly openSync?: typeof openSync;
+  readonly fstatSync?: typeof fstatSync;
+  readonly readSync?: typeof readSync;
+  readonly closeSync?: typeof closeSync;
+};
+
 const lowerHex64Pattern = /^[0-9a-f]{64}$/;
 const maxSecretFileBytes = 65;
 
@@ -58,8 +65,12 @@ export async function readPartyKeySecretFromKeychain(
   return decodePartyKeySecret(value);
 }
 
-function readBoundedSecretFd(fd: number): SecretReadOutcome {
-  const stats = fstatSync(fd);
+function readBoundedSecretFd(
+  fd: number,
+  fstat: typeof fstatSync,
+  readFromFd: typeof readSync,
+): SecretReadOutcome {
+  const stats = fstat(fd);
   if (!stats.isFile()) return { ok: false, reason: "unreadable" };
   if ((stats.mode & 0o077) !== 0) return { ok: false, reason: "permissions" };
   if (stats.size > maxSecretFileBytes) return { ok: false, reason: "format" };
@@ -67,7 +78,13 @@ function readBoundedSecretFd(fd: number): SecretReadOutcome {
   const buffer = new Uint8Array(maxSecretFileBytes + 1);
   let offset = 0;
   while (offset < buffer.byteLength) {
-    const read = readSync(fd, buffer, offset, buffer.byteLength - offset, null);
+    const read = readFromFd(
+      fd,
+      buffer,
+      offset,
+      buffer.byteLength - offset,
+      null,
+    );
     if (read === 0) break;
     offset += read;
   }
@@ -87,10 +104,15 @@ function readBoundedSecretFd(fd: number): SecretReadOutcome {
 
 export function readPartyKeySecretFromFile(
   filePath: string,
+  ops?: SecretFileOps,
 ): SecretReadOutcome {
+  const open = ops?.openSync ?? openSync;
+  const fstat = ops?.fstatSync ?? fstatSync;
+  const readFromFd = ops?.readSync ?? readSync;
+  const close = ops?.closeSync ?? closeSync;
   let fd: number;
   try {
-    fd = openSync(
+    fd = open(
       filePath,
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
@@ -100,8 +122,8 @@ export function readPartyKeySecretFromFile(
       : { ok: false, reason: "unreadable" };
   }
   try {
-    return readBoundedSecretFd(fd);
+    return readBoundedSecretFd(fd, fstat, readFromFd);
   } finally {
-    closeSync(fd);
+    close(fd);
   }
 }
