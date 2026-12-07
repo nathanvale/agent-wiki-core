@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync, realpathSync } from "node:fs";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface } from "agent-wiki-core/notes";
-import { stateReportPlainLines } from "../src/ingestion/plain.ts";
 import {
   createChapterApplyCli,
   overwriteNoteFile,
@@ -24,6 +23,7 @@ import {
   stateHandleFor,
 } from "./support/chapter-apply-settle.ts";
 import {
+  newStateHome,
   pushArguments,
   readSqlReceipts,
   runFixtureInProcess,
@@ -33,7 +33,7 @@ import {
 } from "./support/ingestion-wiki.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { readObject } from "./support/json.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import { runBunEvalAsync, testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec O check 7: wiki scope", () => {
   test(
@@ -257,72 +257,108 @@ describe("spec O check 7: interrupted settle", () => {
     testTimeoutForCommands(6),
   );
 
-  test("classifies generated command identities across all four state report categories", () => {
-    const prefixes = ["alpha-wiki", "beta", "my.tool", "fixture-wiki"];
-    const cases = [
-      {
-        suffix: ".ingestion-batch.push",
-        expectedNextStep:
-          "Next step: push the same batch again to heal each unfinished push.",
-        entryFields: { store: "fixture-state/store.sqlite" },
-      },
-      {
-        suffix: ".chapter.apply",
-        expectedNextStep:
-          "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
-        entryFields: {
-          store: null,
-          resource: { kind: "wiki", path: "fixture-wiki" },
+  test(
+    "classifies generated command identities across all four state report categories via real state report CLI",
+    async () => {
+      const stateHome = newStateHome();
+      const script = [
+        'import { fixtureWiki } from "./tests/fixtures/consumer.ts";',
+        'const stateHome = process.env["TEST_STATE_HOME"] ?? "";',
+        'const suffix = process.env["TEST_SUFFIX"] ?? "";',
+        'const resourceKind = process.env["TEST_RESOURCE_KIND"] ?? "";',
+        'const resourcePath = process.env["TEST_RESOURCE_PATH"] ?? "";',
+        'const prefixes = ["alpha-wiki", "beta", "my.tool", "fixture-wiki"];',
+        "const unfinished = prefixes.map((prefix, index) => ({",
+        '  operationId: "op-" + String(index),',
+        "  commandIdentity: prefix + suffix,",
+        "  effects: [],",
+        '  startedAt: "2026-05-15T12:00:00.000Z",',
+        "}));",
+        "const cli = fixtureWiki({",
+        "  environment: { XDG_STATE_HOME: stateHome },",
+        "  ingestion: true,",
+        "  stateHandle: (real) => ({",
+        "    ...real,",
+        "    report: () => ({ ok: true, unfinished }),",
+        "    history: async (operationId) => ({",
+        "      ok: true,",
+        "      history: {",
+        "        operationId,",
+        '        commandIdentity: unfinished.find((entry) => entry.operationId === operationId)?.commandIdentity ?? "",',
+        '        status: "started",',
+        "        scope: { resources: [{ resource: resourceKind, path: resourcePath }] },",
+        "        effects: [],",
+        "        events: [],",
+        "      },",
+        "    }),",
+        "  }),",
+        "});",
+        'process.exitCode = await cli.process(["state", "report"]);',
+      ].join("\n");
+      const cases = [
+        {
+          suffix: ".ingestion-batch.push",
+          resourceKind: "item-store",
+          resourcePath: "fixture-state/store.sqlite",
+          expectedTarget: "store fixture-state/store.sqlite",
+          expectedNextStep:
+            "Next step: push the same batch again to heal each unfinished push.",
         },
-      },
-      {
-        suffix: ".note.create",
-        expectedNextStep: "Next step: check each listed note on disk by hand;",
-        entryFields: {
-          store: null,
-          resource: { kind: "note", path: "fixture-wiki/n.md" },
+        {
+          suffix: ".chapter.apply",
+          resourceKind: "wiki",
+          resourcePath: "fixture-wiki",
+          expectedTarget: "wiki fixture-wiki",
+          expectedNextStep:
+            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
         },
-      },
-      {
-        suffix: ".note.file",
-        expectedNextStep: "Next step: check each listed note on disk by hand;",
-        entryFields: {
-          store: null,
-          resource: { kind: "note", path: "fixture-wiki/n.md" },
+        {
+          suffix: ".note.create",
+          resourceKind: "note",
+          resourcePath: "fixture-wiki/n.md",
+          expectedTarget: "note fixture-wiki/n.md",
+          expectedNextStep:
+            "Next step: check each listed note on disk by hand;",
         },
-      },
-      {
-        suffix: ".chapter.apply.extra",
-        expectedNextStep:
-          "Next step: inspect each listed resource by hand before retrying.",
-        entryFields: {
-          store: null,
-          resource: { kind: "wiki", path: "fixture-wiki" },
+        {
+          suffix: ".note.file",
+          resourceKind: "note",
+          resourcePath: "fixture-wiki/n.md",
+          expectedTarget: "note fixture-wiki/n.md",
+          expectedNextStep:
+            "Next step: check each listed note on disk by hand;",
         },
-      },
-    ];
-    for (const prefix of prefixes) {
+        {
+          suffix: ".chapter.apply.extra",
+          resourceKind: "wiki",
+          resourcePath: "fixture-wiki",
+          expectedTarget: "wiki fixture-wiki",
+          expectedNextStep:
+            "Next step: inspect each listed resource by hand before retrying.",
+        },
+      ] as const;
       for (const item of cases) {
-        const lines = stateReportPlainLines({
-          result: {
-            data: {
-              unfinished: [
-                {
-                  operationId: "op-1",
-                  commandIdentity: `${prefix}${item.suffix}`,
-                  effects: [],
-                  ...item.entryFields,
-                },
-              ],
-            },
+        const ran = await runBunEvalAsync(script, {
+          extraEnv: {
+            TEST_STATE_HOME: stateHome,
+            TEST_SUFFIX: item.suffix,
+            TEST_RESOURCE_KIND: item.resourceKind,
+            TEST_RESOURCE_PATH: item.resourcePath,
           },
         });
+        expect(ran.exitCode, ran.stderr).toBe(0);
+        expect(ran.stderr).toBe("");
+        const lines = ran.stdout.split(/\r?\n/);
+        for (const opId of ["op-0", "op-1", "op-2", "op-3"]) {
+          expect(lines).toContain(`  ${opId}: ${item.expectedTarget}`);
+        }
         const nextSteps = lines.filter((line) => line.startsWith("Next step:"));
         expect(nextSteps).toHaveLength(1);
         expect(nextSteps[0]).toContain(item.expectedNextStep);
       }
-    }
-  });
+    },
+    testTimeoutForCommands(6),
+  );
 });
 
 describe("spec O check 7: preflight conflict", () => {

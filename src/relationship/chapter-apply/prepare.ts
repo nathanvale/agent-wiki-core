@@ -278,15 +278,21 @@ function auditRefusalMessage(findings: DraftAuditAnswer["findings"]): string {
   return findingsRefusalText(head, findings, fallback);
 }
 
+type PublishPlannedApplyInput = {
+  readonly identity: string;
+  readonly wikiRoot: string;
+  readonly access: SectionAccess;
+  readonly section: SectionRead;
+  readonly inputs: ValidatedApplyInputs;
+  readonly editPlan: ChapterApplySectionPlan;
+  readonly options: ChapterApplyCommandOptions;
+};
+
 function publishPlannedApply(
-  identity: string,
-  wikiRoot: string,
-  access: SectionAccess,
-  section: SectionRead,
-  inputs: ValidatedApplyInputs,
-  editPlan: ChapterApplySectionPlan,
-  options: ChapterApplyCommandOptions,
+  input: PublishPlannedApplyInput,
 ): PrepareApplyOutcome {
+  const { identity, wikiRoot, access, section, inputs, editPlan, options } =
+    input;
   const published = options.publishSection(access, {
     base: section,
     edit: editPlan.edit,
@@ -313,14 +319,17 @@ function publishPlannedApply(
   };
 }
 
-function auditAndPlanApply(
-  identity: string,
-  wikiRoot: string,
-  access: SectionAccess,
-  section: SectionRead,
-  inputs: ValidatedApplyInputs,
-  options: ChapterApplyCommandOptions,
-): PrepareApplyOutcome {
+type AuditAndPlanApplyInput = {
+  readonly identity: string;
+  readonly wikiRoot: string;
+  readonly access: SectionAccess;
+  readonly section: SectionRead;
+  readonly inputs: ValidatedApplyInputs;
+  readonly options: ChapterApplyCommandOptions;
+};
+
+function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
+  const { identity, wikiRoot, access, section, inputs, options } = input;
   const approvedSealFaults = approvedChapterSealFindings(section, options);
   if (approvedSealFaults.length > 0) {
     const label = `${String(approvedSealFaults.length)} finding${approvedSealFaults.length === 1 ? "" : "s"}`;
@@ -364,16 +373,16 @@ function auditAndPlanApply(
       declaredHeaderKeys,
     })
   ) {
-    return unchangedApplyOutcome(
-      "draft",
+    return unchangedApplyOutcome({
+      mode: "draft",
       identity,
       wikiRoot,
       access,
       section,
-      inputs.recordId,
-      inputs.now,
+      recordId: inputs.recordId,
+      now: inputs.now,
       options,
-    );
+    });
   }
   const projection = buildChapterPlan({
     section,
@@ -409,7 +418,7 @@ function auditAndPlanApply(
     sealOf: sealOfBlock,
     declaredHeaderKeys,
   });
-  return publishPlannedApply(
+  return publishPlannedApply({
     identity,
     wikiRoot,
     access,
@@ -417,7 +426,7 @@ function auditAndPlanApply(
     inputs,
     editPlan,
     options,
-  );
+  });
 }
 
 export async function readSectionForApply(
@@ -477,12 +486,12 @@ export async function prepareChapterApply(
   const inputs = validated.value;
   const loaded = await readSectionForApply(wikiRoot, inputs.recordId, options);
   if (!loaded.ok) return loaded.outcome;
-  return auditAndPlanApply(
+  return auditAndPlanApply({
     identity,
     wikiRoot,
-    loaded.access,
-    loaded.section,
+    access: loaded.access,
+    section: loaded.section,
     inputs,
     options,
-  );
+  });
 }

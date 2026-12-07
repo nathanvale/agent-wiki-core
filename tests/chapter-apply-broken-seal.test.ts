@@ -347,14 +347,14 @@ describe("spec O check 6: hand edits", () => {
               },
             ]
           : [];
-      const fault = editPreconditionFault(
-        [baseBlock],
+      const fault = editPreconditionFault({
+        baseBlocks: [baseBlock],
         edit,
-        [storedEntry],
-        { [key]: "claim evidence none" },
-        [],
-        inReplaceList ? [key] : [],
-      );
+        storedEntries: [storedEntry],
+        fields: { [key]: "claim evidence none" },
+        repairApprovedKeys: [],
+        replaceBrokenSealKeys: inReplaceList ? [key] : [],
+      });
       if (expectedAllowed) {
         expect(fault).toBeNull();
       } else {

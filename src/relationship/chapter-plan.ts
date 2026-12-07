@@ -29,7 +29,7 @@ import type {
   ChapterPlanWindow,
   DanglingLocatorChapter,
 } from "./chapter-plan/rules.ts";
-import { chapterPlanPlainLines } from "./chapter-plan/rules.ts";
+import { chapterPlanPlainLines } from "./chapter-plan/plain/rules.ts";
 import type { DraftAuditAnswer } from "./draft-audit/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";

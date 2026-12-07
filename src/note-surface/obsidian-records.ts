@@ -332,16 +332,28 @@ function unmarkedBlocksOf(
   return blocks;
 }
 
-export function buildObsidianNoteRead(
-  recordId: RecordId,
-  section: SectionHeading,
-  relativePath: string,
-  filePath: string,
-  fileBytes: Buffer,
-  parsedNote: Note,
-  revisionMap: WeakMap<SurfaceRevision, ObsidianRevisionInfo>,
-  handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
-): NoteRead {
+type ObsidianNoteReadInput = {
+  readonly recordId: RecordId;
+  readonly section: SectionHeading;
+  readonly relativePath: string;
+  readonly filePath: string;
+  readonly fileBytes: Buffer;
+  readonly parsedNote: Note;
+  readonly revisionMap: WeakMap<SurfaceRevision, ObsidianRevisionInfo>;
+  readonly handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>;
+};
+
+export function buildObsidianNoteRead(input: ObsidianNoteReadInput): NoteRead {
+  const {
+    recordId,
+    section,
+    relativePath,
+    filePath,
+    fileBytes,
+    parsedNote,
+    revisionMap,
+    handleMap,
+  } = input;
   const fileText = fileBytes.toString("utf8");
   const layout = parseObsidianNoteLayout(fileText, section);
   const { markedBlocks, faultedKeys, findings } = sealedBlocksOf(

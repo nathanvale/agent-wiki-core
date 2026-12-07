@@ -103,6 +103,23 @@ function databaseBindingName(node: ts.NewExpression): string | null {
   return null;
 }
 
+function blockListClosesBinding(
+  statements: ts.NodeArray<ts.Statement>,
+  node: ts.NewExpression,
+  bindingName: string,
+): boolean {
+  const statementIndex = enclosingStatementIn(statements, node);
+  return statements.some(
+    (statement, index) =>
+      statementIsAfterEachClosing(statement, bindingName) ||
+      (statementIndex >= 0 &&
+        index > statementIndex &&
+        ts.isTryStatement(statement) &&
+        statement.finallyBlock !== undefined &&
+        blockClosesBinding(statement.finallyBlock, bindingName)),
+  );
+}
+
 function isDatabaseClosedInFinallyOrAfterEach(
   node: ts.NewExpression,
   bindingName: string,
@@ -116,28 +133,30 @@ function isDatabaseClosedInFinallyOrAfterEach(
     ) {
       return true;
     }
-    if (ts.isBlock(current) || ts.isSourceFile(current)) {
-      const statementIndex = enclosingStatementIn(current.statements, node);
-      for (let index = 0; index < current.statements.length; index += 1) {
-        const statement = current.statements[index];
-        if (statement === undefined) continue;
-        if (statementIsAfterEachClosing(statement, bindingName)) {
-          return true;
-        }
-        if (
-          statementIndex >= 0 &&
-          index > statementIndex &&
-          ts.isTryStatement(statement) &&
-          statement.finallyBlock !== undefined &&
-          blockClosesBinding(statement.finallyBlock, bindingName)
-        ) {
-          return true;
-        }
-      }
+    if (
+      (ts.isBlock(current) || ts.isSourceFile(current)) &&
+      blockListClosesBinding(current.statements, node, bindingName)
+    ) {
+      return true;
     }
     current = current.parent;
   }
   return false;
+}
+
+function isUnclosedDatabaseExpression(node: ts.Node): boolean {
+  if (
+    !ts.isNewExpression(node) ||
+    !ts.isIdentifier(node.expression) ||
+    node.expression.text !== "Database"
+  ) {
+    return false;
+  }
+  const bindingName = databaseBindingName(node);
+  return (
+    bindingName === null ||
+    !isDatabaseClosedInFinallyOrAfterEach(node, bindingName)
+  );
 }
 
 function findUnclosedSqliteDatabaseLines(
@@ -146,28 +165,43 @@ function findUnclosedSqliteDatabaseLines(
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "Database"
-    ) {
-      const bindingName = databaseBindingName(node);
-      if (
-        bindingName === null ||
-        !isDatabaseClosedInFinallyOrAfterEach(node, bindingName)
-      ) {
-        lines.push(lineNumberOf(sourceFile, node));
-      }
+  const collect = (node: ts.Node): void => {
+    if (isUnclosedDatabaseExpression(node)) {
+      lines.push(lineNumberOf(sourceFile, node));
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, collect);
   };
-  visit(sourceFile);
+  collect(sourceFile);
   return sortedUnique(lines);
 }
 
 function isAllowlistedPositionalClump(file: string, name: string): boolean {
   return file === "src/note-section/section.ts" && name === "intentKeyFor";
+}
+
+function variableDeclarationClumpLines(
+  sourceFile: ts.SourceFile,
+  file: string,
+  statement: ts.VariableStatement,
+): readonly number[] {
+  const lines: number[] = [];
+  for (const declaration of statement.declarationList.declarations) {
+    const init = declaration.initializer;
+    if (
+      init === undefined ||
+      (!ts.isArrowFunction(init) && !ts.isFunctionExpression(init))
+    ) {
+      continue;
+    }
+    const name = ts.isIdentifier(declaration.name) ? declaration.name.text : "";
+    if (
+      !isAllowlistedPositionalClump(file, name) &&
+      init.parameters.length > maxPositionalParams
+    ) {
+      lines.push(lineNumberOf(sourceFile, declaration));
+    }
+  }
+  return lines;
 }
 
 function findPositionalParamClumpLines(
@@ -185,29 +219,34 @@ function findPositionalParamClumpLines(
       ) {
         lines.push(lineNumberOf(sourceFile, statement));
       }
-      continue;
-    }
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (
-        declaration.initializer === undefined ||
-        (!ts.isArrowFunction(declaration.initializer) &&
-          !ts.isFunctionExpression(declaration.initializer))
-      ) {
-        continue;
-      }
-      const name = ts.isIdentifier(declaration.name)
-        ? declaration.name.text
-        : "";
-      if (
-        !isAllowlistedPositionalClump(file, name) &&
-        declaration.initializer.parameters.length > maxPositionalParams
-      ) {
-        lines.push(lineNumberOf(sourceFile, declaration));
-      }
+    } else if (ts.isVariableStatement(statement)) {
+      lines.push(...variableDeclarationClumpLines(sourceFile, file, statement));
     }
   }
   return sortedUnique(lines);
+}
+
+function proxyPlainImportLinesFor(
+  sourceFile: ts.SourceFile,
+  statement: ts.ImportDeclaration,
+): readonly number[] {
+  if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
+  const specifier = statement.moduleSpecifier.text;
+  if (!srcRelativeImportPattern.test(specifier)) return [];
+  const clause = statement.importClause;
+  if (clause === undefined || clause.isTypeOnly) return [];
+  if (plainModuleSpecifierPattern.test(specifier)) {
+    return [lineNumberOf(sourceFile, statement)];
+  }
+  const bindings = clause.namedBindings;
+  if (bindings === undefined || !ts.isNamedImports(bindings)) return [];
+  return bindings.elements.flatMap((element) => {
+    if (element.isTypeOnly) return [];
+    const importedName = element.propertyName?.text ?? element.name.text;
+    return plainFormatterImportPattern.test(importedName)
+      ? [lineNumberOf(sourceFile, element)]
+      : [];
+  });
 }
 
 function findProxyPlainTestImportLines(
@@ -215,32 +254,11 @@ function findProxyPlainTestImportLines(
   text: string,
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
-  const lines: number[] = [];
-  for (const statement of sourceFile.statements) {
-    if (
-      !ts.isImportDeclaration(statement) ||
-      !ts.isStringLiteral(statement.moduleSpecifier)
-    ) {
-      continue;
-    }
-    const specifier = statement.moduleSpecifier.text;
-    if (!srcRelativeImportPattern.test(specifier)) continue;
-    const clause = statement.importClause;
-    if (clause === undefined || clause.isTypeOnly) continue;
-    if (plainModuleSpecifierPattern.test(specifier)) {
-      lines.push(lineNumberOf(sourceFile, statement));
-      continue;
-    }
-    const bindings = clause.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
-    for (const element of bindings.elements) {
-      if (element.isTypeOnly) continue;
-      const importedName = element.propertyName?.text ?? element.name.text;
-      if (plainFormatterImportPattern.test(importedName)) {
-        lines.push(lineNumberOf(sourceFile, element));
-      }
-    }
-  }
+  const lines = sourceFile.statements.flatMap((statement) =>
+    ts.isImportDeclaration(statement)
+      ? proxyPlainImportLinesFor(sourceFile, statement)
+      : [],
+  );
   return sortedUnique(lines);
 }
 

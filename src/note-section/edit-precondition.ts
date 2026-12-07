@@ -99,14 +99,26 @@ function deletedApprovedFault(
   return null;
 }
 
+type EditPreconditionInput = {
+  readonly baseBlocks: readonly ObservedBlock[];
+  readonly edit: readonly SectionEditEntry[];
+  readonly storedEntries: readonly StoredBlockEntry[];
+  readonly fields?: Readonly<Record<BlockKey, string>> | undefined;
+  readonly repairApprovedKeys?: readonly BlockKey[] | undefined;
+  readonly replaceBrokenSealKeys?: readonly BlockKey[] | undefined;
+};
+
 export function editPreconditionFault(
-  baseBlocks: readonly ObservedBlock[],
-  edit: readonly SectionEditEntry[],
-  storedEntries: readonly StoredBlockEntry[],
-  fields: Readonly<Record<BlockKey, string>> = {},
-  repairApprovedKeys: readonly BlockKey[] = [],
-  replaceBrokenSealKeys: readonly BlockKey[] = [],
+  input: EditPreconditionInput,
 ): SurfaceFault | null {
+  const {
+    baseBlocks,
+    edit,
+    storedEntries,
+    fields = {},
+    repairApprovedKeys = [],
+    replaceBrokenSealKeys = [],
+  } = input;
   const putByKey = new Map<BlockKey, PutBlock>();
   const keptHandles = new Set<NativeBlockHandle>();
   for (const entry of edit) {

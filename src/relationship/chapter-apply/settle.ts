@@ -27,16 +27,22 @@ export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
   };
 }
 
+type UnchangedApplyInput = {
+  readonly mode: "draft" | "repair";
+  readonly identity: string;
+  readonly wikiRoot: string;
+  readonly access: SectionAccess;
+  readonly section: SectionRead;
+  readonly recordId: string;
+  readonly now: Date;
+  readonly options: ChapterApplyCommandOptions;
+};
+
 export function unchangedApplyOutcome(
-  mode: "draft" | "repair",
-  identity: string,
-  wikiRoot: string,
-  access: SectionAccess,
-  section: SectionRead,
-  recordId: string,
-  now: Date,
-  options: ChapterApplyCommandOptions,
+  input: UnchangedApplyInput,
 ): PrepareApplyOutcome {
+  const { mode, identity, wikiRoot, access, section, recordId, now, options } =
+    input;
   if (section.pending === null) {
     return {
       kind: "unchanged",
