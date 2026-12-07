@@ -44,16 +44,16 @@ export async function prepareChapterRepair(
   }
   const matched = options.matchedEntriesOf(section);
   if (matched === null) {
-    return unchangedApplyOutcome(
-      "repair",
+    return unchangedApplyOutcome({
+      mode: "repair",
       identity,
       wikiRoot,
       access,
       section,
       recordId,
-      clockOutcome.instant,
+      now: clockOutcome.instant,
       options,
-    );
+    });
   }
 
   const approvedMatched: RepairMatchedApproved[] = [];
@@ -87,16 +87,16 @@ export async function prepareChapterRepair(
     sealOf: sealOfBlock,
   });
   if (repairPlan === null) {
-    return unchangedApplyOutcome(
-      "repair",
+    return unchangedApplyOutcome({
+      mode: "repair",
       identity,
       wikiRoot,
       access,
       section,
       recordId,
-      clockOutcome.instant,
+      now: clockOutcome.instant,
       options,
-    );
+    });
   }
 
   const published = options.publishSection(access, {

@@ -221,7 +221,11 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
       create: true,
       readwrite: true,
     });
-    emptyDatabase.close();
+    try {
+      expect(emptyDatabase.filename).toBe(emptyPath);
+    } finally {
+      emptyDatabase.close();
+    }
     const bytesBefore = readFileSync(emptyPath);
 
     expect(readRecordMarks(storeSelectionIn(emptyHome))).toEqual({

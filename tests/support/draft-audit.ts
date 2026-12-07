@@ -7,7 +7,7 @@ import {
   recordedChapter,
   runChapterPlanInProcess,
 } from "./chapter-plan.ts";
-import { readObject, readString } from "./json.ts";
+import { readNullableString, readObject, readString } from "./json.ts";
 import {
   approvedChapterPlainWith,
   writeRecordedBlocks,
@@ -56,11 +56,6 @@ type DraftAuditDetailsView = DraftAuditView & {
   readonly changedLines: readonly DraftChangedLineView[];
   readonly proposedSummary: ProposedSummaryView;
 };
-
-function readNullableString(value: unknown, label: string): string | null {
-  if (value === null) return null;
-  return readString(value, label);
-}
 
 function readChangedLine(value: unknown, label: string): DraftChangedLineView {
   return readObject(value, label, (fields): DraftChangedLineView => {

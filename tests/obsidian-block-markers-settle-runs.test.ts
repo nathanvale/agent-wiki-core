@@ -103,8 +103,11 @@ describe("block markers check 6: generated settle", () => {
     const copyPath = join(testFolder("store-copy-"), "store.sqlite");
     copyFileSync(storePath, copyPath);
     const copy = new Database(copyPath);
-    copy.run("DELETE FROM pending_publications");
-    copy.close();
+    try {
+      copy.run("DELETE FROM pending_publications");
+    } finally {
+      copy.close();
+    }
     expect(
       independentApprovedTextFailures(copyPath, wiki.wiki, landed),
     ).toEqual([

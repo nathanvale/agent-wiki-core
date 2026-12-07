@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { chapterPlanPlainLines } from "../src/relationship/chapter-plan/rules.ts";
+import { chapterPlanPlainLines } from "../src/relationship/chapter-plan/plain/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   expectedThreeQuestions,

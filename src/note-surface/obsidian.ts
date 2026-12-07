@@ -176,16 +176,16 @@ export function createObsidianNoteSurface(
     }
     return {
       kind: "read",
-      note: buildObsidianNoteRead(
+      note: buildObsidianNoteRead({
         recordId,
         section,
         relativePath,
         filePath,
-        fileBytes.bytes,
+        fileBytes: fileBytes.bytes,
         parsedNote,
         revisionMap,
         handleMap,
-      ),
+      }),
     };
   }
 

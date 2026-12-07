@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import type { MemoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import type { fixtureWiki } from "../fixtures/consumer.ts";
-import { readObject, readString } from "./json.ts";
+import { readNumber, readObject, readString } from "./json.ts";
 
 export type FamilyCheckFinding = {
   readonly path: string;
@@ -19,15 +19,19 @@ export function independentSha256Seal(plain: string): string {
 
 export const fixedTestDay = "2026-06-15";
 
-export function readFamilyCheckFindings(
-  data: unknown,
-): readonly FamilyCheckFinding[] {
+export type FamilyCheckOutcome = {
+  readonly notes: number;
+  readonly findings: readonly FamilyCheckFinding[];
+};
+
+export function readFamilyCheckOutcome(data: unknown): FamilyCheckOutcome {
   const record = readObject(data, "family check data", (value) => value);
+  const notes = readNumber(record["notes"], "family check data.notes");
   const rawFindings = record["findings"];
   if (!Array.isArray(rawFindings)) {
     throw new Error("Expected findings array in family check data.");
   }
-  return rawFindings.map((entry: unknown, index) =>
+  const findings = rawFindings.map((entry: unknown, index) =>
     readObject(entry, `family check findings[${String(index)}]`, (fields) => ({
       path: readString(fields["path"], "finding.path"),
       check: readString(fields["check"], "finding.check"),
@@ -35,6 +39,13 @@ export function readFamilyCheckFindings(
       detail: readString(fields["detail"], "finding.detail"),
     })),
   );
+  return { notes, findings };
+}
+
+export function readFamilyCheckFindings(
+  data: unknown,
+): readonly FamilyCheckFinding[] {
+  return readFamilyCheckOutcome(data).findings;
 }
 
 export function surfaceForSinglePerson(

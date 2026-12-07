@@ -144,6 +144,69 @@ const calendarTimeZoneOwnerEntries: readonly string[] = [
 
 const calendarTimeZonePatternList: readonly string[] = [];
 
+const sqliteFinallyCloseOwnerEntries: readonly string[] = [
+  "src/shared/item-store/database.ts",
+  "tests/fixtures/crash-consumer-cli.ts",
+];
+
+const sqliteFinallyClosePatternList: readonly string[] = [];
+
+const positionalParamClumpsPatternList: readonly string[] = [
+  "src/commands/mount.ts",
+  "src/family/orphan-check.ts",
+  "src/family/surface-check.ts",
+  "src/note-contract/header-write/rules.ts",
+  "src/note-surface-kit/memory-publish.ts",
+  "src/note-surface/obsidian-edit-plan.ts",
+  "src/note-surface/obsidian-file.ts",
+  "src/note-surface/obsidian-section-edit.ts",
+  "src/note/create.ts",
+  "src/note/file.ts",
+  "src/note/file/rules.ts",
+  "src/relationship/chapter-apply/prepare.ts",
+  "src/relationship/chapter-apply/read-back.ts",
+  "src/relationship/chapter-apply/rules.ts",
+  "src/relationship/chapter-plan.ts",
+  "src/relationship/chapter-plan/evidence-basis.ts",
+  "src/relationship/evidence/rules.ts",
+  "src/relationship/pattern/rules.ts",
+  "src/relationship/section/body/rules.ts",
+  "src/relationship/section/rules.ts",
+  "src/relationship/summary-match/window/rules.ts",
+  "src/shared/item-store/blocks.ts",
+  "src/shared/item-store/plan.ts",
+  "src/shared/item-store/push.ts",
+  "src/shared/wiki-command.ts",
+  "src/shared/wiki-read.ts",
+  "src/shared/wiki-write-paths.ts",
+  "src/shared/wiki-write.ts",
+];
+
+const noProxyPlainTestsPatternList: readonly string[] = [
+  "tests/chapter-apply-plain-refusals.test.ts",
+  "tests/chapter-apply-plain.test.ts",
+  "tests/chapter-plan-draft-audit-plain.test.ts",
+  "tests/chapter-plan-plain-output.test.ts",
+];
+
+const testBodyClaimsPatternList: readonly string[] = [
+  "tests/chapter-apply-plain.test.ts",
+  "tests/chapter-apply-repair.test.ts",
+  "tests/chapter-apply-seal-check.test.ts",
+  "tests/chapter-apply-write.test.ts",
+  "tests/chapter-plan-draft-audit-plain.test.ts",
+  "tests/ingestion-store-epoch.test.ts",
+  "tests/item-store-record-marks-read.test.ts",
+  "tests/item-store-summary.test.ts",
+  "tests/note-file-refusals.test.ts",
+  "tests/note-surface-profile.test.ts",
+  "tests/note-surface-seal-check.test.ts",
+  "tests/note-surface-upgrade-and-compat.test.ts",
+  "tests/note-surface-write.test.ts",
+  "tests/person-note-header-contract.test.ts",
+  "tests/wiki-skill.test.ts",
+];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -170,6 +233,11 @@ const patternRules = buildPatternRules({
   calendarBrandPatternList,
   calendarTimeZoneOwnerEntries,
   calendarTimeZonePatternList,
+  sqliteFinallyCloseOwnerEntries,
+  sqliteFinallyClosePatternList,
+  positionalParamClumpsPatternList,
+  noProxyPlainTestsPatternList,
+  testBodyClaimsPatternList,
 });
 
 const listNames = trackedListNames(patternRules);
@@ -179,6 +247,7 @@ const scopeContents: Readonly<
 > = {
   src: readScopeContents(repositoryRoot, "src"),
   tests: readScopeContents(repositoryRoot, "tests"),
+  code: readScopeContents(repositoryRoot, "code"),
   scripts: readScopeContents(repositoryRoot, "scripts"),
   docs: readScopeContents(repositoryRoot, "docs"),
 };
@@ -189,6 +258,7 @@ const repoScanContext: PatternScanContext = {
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
+  code: "src/**/*.ts and tests/**/*.ts",
   scripts: "scripts/**/*.ts",
   docs: "skills/, docs/, examples/ and root guides",
 };

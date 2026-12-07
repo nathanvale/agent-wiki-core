@@ -27,20 +27,26 @@ const skippedFileChecks = [
 
 type FamilyCheckCommandOptions = FamilyCheckOptions & SurfaceCheckOptions;
 
-async function answerFileFamilyCheck(
-  cli: string,
-  wikiRoot: string,
-  table: Extract<
+type FileFamilyCheckInput = {
+  readonly cli: string;
+  readonly wikiRoot: string;
+  readonly table: Extract<
     ReturnType<typeof readFamilyTable>,
     { readonly ok: true }
-  >["table"],
-  archetypeTable: Extract<
+  >["table"];
+  readonly archetypeTable: Extract<
     ReturnType<typeof readArchetypeExtras>,
     { readonly ok: true }
-  >["table"],
-  options: FamilyCheckCommandOptions,
-  orphanFindings: readonly Finding[],
+  >["table"];
+  readonly options: FamilyCheckCommandOptions;
+  readonly orphanFindings: readonly Finding[];
+};
+
+async function answerFileFamilyCheck(
+  input: FileFamilyCheckInput,
 ): Promise<WikiReadAnswer> {
+  const { cli, wikiRoot, table, archetypeTable, options, orphanFindings } =
+    input;
   const records = readRecords(wikiRoot);
   const recordFindings = checkRecords(records, table, options, archetypeTable);
   const surfaceOutcome = await surfaceCheckFindings(
@@ -74,21 +80,22 @@ async function answerFileFamilyCheck(
   };
 }
 
+type SurfaceFamilyCheckInput = FileFamilyCheckInput & {
+  readonly surfaceName: string;
+};
+
 async function answerSurfaceFamilyCheck(
-  cli: string,
-  wikiRoot: string,
-  surfaceName: string,
-  table: Extract<
-    ReturnType<typeof readFamilyTable>,
-    { readonly ok: true }
-  >["table"],
-  archetypeTable: Extract<
-    ReturnType<typeof readArchetypeExtras>,
-    { readonly ok: true }
-  >["table"],
-  options: FamilyCheckCommandOptions,
-  orphanFindings: readonly Finding[],
+  input: SurfaceFamilyCheckInput,
 ): Promise<WikiReadAnswer> {
+  const {
+    cli,
+    wikiRoot,
+    surfaceName,
+    table,
+    archetypeTable,
+    options,
+    orphanFindings,
+  } = input;
   const surfaceOutcome = await surfaceRecordsCheckFindings(
     cli,
     wikiRoot,
@@ -144,24 +151,24 @@ async function answerFamilyCheck(
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {
     case "files":
-      return answerFileFamilyCheck(
+      return answerFileFamilyCheck({
         cli,
         wikiRoot,
-        loaded.table,
-        archetypeExtras.table,
+        table: loaded.table,
+        archetypeTable: archetypeExtras.table,
         options,
-        orphanOutcome.findings,
-      );
+        orphanFindings: orphanOutcome.findings,
+      });
     case "remote":
-      return answerSurfaceFamilyCheck(
+      return answerSurfaceFamilyCheck({
         cli,
         wikiRoot,
-        profile.surface,
-        loaded.table,
-        archetypeExtras.table,
+        surfaceName: profile.surface,
+        table: loaded.table,
+        archetypeTable: archetypeExtras.table,
         options,
-        orphanOutcome.findings,
-      );
+        orphanFindings: orphanOutcome.findings,
+      });
     default: {
       const unhandled: never = profile.notes;
       return unhandled;
