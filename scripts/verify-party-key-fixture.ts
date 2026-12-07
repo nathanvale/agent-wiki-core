@@ -126,6 +126,10 @@ if (action === "init-one") {
     `${JSON.stringify(batch, null, 2)}\n`,
   );
   const draft = [
+    "---",
+    'summary: "Ada is a friend from the allotment garden."',
+    "---",
+    "",
     "## Relationship",
     "",
     "### 2025-10 Q4 Oct to Dec · Winter messages",
