@@ -19,16 +19,20 @@ import {
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { root } from "./support/wiki.ts";
 import {
+  formatReferenceDriftFindings,
+  formatReferenceProse,
+  liveFormatReferenceLabels,
+  removeFormatReferenceCodeSpan,
+} from "./support/wiki-skill-format-reference.ts";
+import {
   expectedLensWordingOracle,
   expectedRelationalAnglesOracle,
   expectedThreeStepsOracle,
   expectedVoiceRulesOracle,
   extractWorkedExampleMarkdown,
   fixtureLensBookTitles,
-  formatReferenceDriftFindings,
   fullSkillPath,
   handEditInstructionFindings,
-  liveFormatReferenceLabels,
   markdownTableUnder,
   publicSurfacePath,
   readRelationshipsReference,
@@ -240,22 +244,26 @@ describe("spec E check 3: flow table and memo marks", () => {
 });
 
 describe("spec E check 4: format reference matches code", () => {
-  test("every label in the format reference matches live constants from src/relationship/section/ and fails when any label drifts", () => {
+  test("every label in the format reference matches live constants from src/relationship/section/ and fails when any single backticked label drifts", () => {
     const page = readRelationshipsReference();
-    const formatSection = sectionLinesUnder(page, "Format reference").join(
-      "\n",
-    );
+    const prose = formatReferenceProse(page);
+    const workedExample = extractWorkedExampleMarkdown(page);
+    expect(prose).not.toContain("### Worked example");
+    expect(prose).not.toContain(workedExample);
+
     const expectedLabels = liveFormatReferenceLabels();
-    expect(formatReferenceDriftFindings(formatSection, expectedLabels)).toEqual(
-      [],
-    );
+    expect(formatReferenceDriftFindings(page, expectedLabels)).toEqual([]);
 
     for (const label of expectedLabels) {
-      const mutated = formatSection.replaceAll(label, "__drifted_label__");
+      const mutatedPage = removeFormatReferenceCodeSpan({
+        markdown: page,
+        label,
+      });
+      expect(extractWorkedExampleMarkdown(mutatedPage)).toBe(workedExample);
       expect(
-        formatReferenceDriftFindings(mutated, expectedLabels),
-        `perturbation for label: ${label}`,
-      ).toContain(label);
+        formatReferenceDriftFindings(mutatedPage, expectedLabels),
+        `perturbation for ${label.scope} label: ${label.span}`,
+      ).toContain(label.span);
     }
   });
 
