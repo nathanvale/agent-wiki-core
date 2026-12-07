@@ -9,13 +9,18 @@ import type {
 } from "../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
+import {
+  storeReadRefusalAnswer,
+  storeRefusalFromFault,
+} from "../shared/item-store/store-refusals.ts";
+import type { StoreRefusalAnswer } from "../shared/item-store/store-refusals.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   noInput,
   stringOption,
   wikiOption,
-  wikiReadCommand,
+  wikiStoreReadCommand,
 } from "../shared/wiki-command.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import {
@@ -81,7 +86,8 @@ type ChapterPlanAnswer =
       readonly message: string;
       readonly data: ChapterPlanData;
     }
-  | { readonly kind: "refused"; readonly message: string };
+  | { readonly kind: "refused"; readonly message: string }
+  | StoreRefusalAnswer;
 
 function readSummaryNow(
   headerFields: Readonly<Record<string, unknown>>,
@@ -96,6 +102,53 @@ function planMessageFor(recordId: string, plan: ChapterPlanWindow): string {
   const span = `${plan.window.firstLocalDate} to ${plan.window.lastLocalDate}`;
   const status = plan.due ? "due" : `not due; due on ${plan.dueOn}`;
   return `Chapter plan for ${recordId}: ${plan.chapterKey} (${span}, ${status}).`;
+}
+
+async function loadSectionForPlan(
+  wikiRoot: string,
+  recordId: string,
+  options: ChapterPlanCommandOptions,
+): Promise<
+  | {
+      readonly kind: "ok";
+      readonly section: Extract<
+        SectionReadOutcome,
+        { readonly kind: "read" }
+      >["section"];
+    }
+  | Exclude<ChapterPlanAnswer, { readonly kind: "ok" }>
+> {
+  const access = options.sectionAccessFor(wikiRoot);
+  const recordOutcome = await resolveRecordForPlan(
+    access,
+    recordId,
+    options.families,
+  );
+  if (recordOutcome.kind === "refused") {
+    return { kind: "refused", message: recordOutcome.message };
+  }
+  if (recordOutcome.kind === "unavailable") {
+    return {
+      kind: "refused",
+      message: surfaceRefusalMessage(recordOutcome.fault),
+    };
+  }
+  const sectionOutcome = await options.readSection(
+    access,
+    recordId,
+    options.relationship.sectionHeading,
+  );
+  if (sectionOutcome.kind === "refused") {
+    const storeRefusal = storeRefusalFromFault(sectionOutcome.fault);
+    if (storeRefusal !== null) {
+      return storeReadRefusalAnswer(storeRefusal);
+    }
+    return {
+      kind: "refused",
+      message: surfaceRefusalMessage(sectionOutcome.fault),
+    };
+  }
+  return { kind: "ok", section: sectionOutcome.section };
 }
 
 async function runChapterPlan(
@@ -136,40 +189,21 @@ async function runChapterPlan(
   }
   const storeOutcome = readItemStoreForPlan(cli, options.environment, wikiRoot);
   if (!storeOutcome.ok) {
-    return { kind: "refused", message: storeOutcome.message };
+    return storeOutcome.storeRefusal === undefined
+      ? { kind: "refused", message: storeOutcome.message }
+      : storeReadRefusalAnswer(storeOutcome.storeRefusal);
   }
   const peopleListOutcome = readPeopleList(wikiRoot);
   if (!peopleListOutcome.ok) {
     return { kind: "refused", message: peopleListOutcome.message };
   }
-  const access = options.sectionAccessFor(wikiRoot);
-  const recordOutcome = await resolveRecordForPlan(
-    access,
-    recordId,
-    options.families,
-  );
-  if (recordOutcome.kind === "refused") {
-    return { kind: "refused", message: recordOutcome.message };
+  const loadedSection = await loadSectionForPlan(wikiRoot, recordId, options);
+  if (loadedSection.kind !== "ok") {
+    return loadedSection;
   }
-  if (recordOutcome.kind === "unavailable") {
-    return {
-      kind: "refused",
-      message: surfaceRefusalMessage(recordOutcome.fault),
-    };
-  }
-  const sectionOutcome = await options.readSection(
-    access,
-    recordId,
-    options.relationship.sectionHeading,
-  );
-  if (sectionOutcome.kind === "refused") {
-    return {
-      kind: "refused",
-      message: surfaceRefusalMessage(sectionOutcome.fault),
-    };
-  }
+  const section = loadedSection.section;
   const projection = buildChapterPlan({
-    section: sectionOutcome.section,
+    section,
     recordId,
     now: clockOutcome.instant,
     timeZone,
@@ -185,7 +219,7 @@ async function runChapterPlan(
       : auditDraftForPlan({
           wikiRoot,
           draftText,
-          section: sectionOutcome.section,
+          section,
           projection,
           relationship: options.relationship,
           sources: options.sources,
@@ -193,9 +227,7 @@ async function runChapterPlan(
   const data: ChapterPlanData = {
     ...projection.plan,
     ...projection.evidenceMix,
-    summaryNow: readSummaryNow(
-      sectionOutcome.section.note.context.headerFields,
-    ),
+    summaryNow: readSummaryNow(section.note.context.headerFields),
     cutoff: formatInstantInTimeZone(clockOutcome.instant, timeZone),
     coverageGaps: projection.localGaps,
     danglingLocators: projection.danglingLocators,
@@ -217,7 +249,7 @@ export function chapterPlanFor<const Cli extends string>(
   options: ChapterPlanCommandOptions,
 ) {
   const identity: `${Cli}.chapter.plan` = `${cli}.chapter.plan`;
-  return wikiReadCommand(
+  return wikiStoreReadCommand(
     {
       identity,
       route: ["chapter", "plan"],

@@ -1,10 +1,15 @@
 import { resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
 import type { InputSchema, JsonValue, ParsedInput } from "agent-cli-kernel";
+import { ingestionCauses } from "../ingestion/causes/rules.ts";
 import type {
   NoteSurfaceFactory,
   SurfaceProfile,
 } from "../note-surface/rules.ts";
+import {
+  storeRefusalStationEntries,
+  type StoreRefusalAnswer,
+} from "./item-store/store-refusals.ts";
 import { surfaceProfileFor, wikiRootRefusalFor } from "./surface-profile.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 
@@ -216,6 +221,49 @@ export type WikiReadAnswer =
   | { readonly kind?: "ok"; readonly message: string; readonly data: unknown }
   | { readonly kind: "refused"; readonly message: string };
 
+export type WikiStoreReadAnswer = WikiReadAnswer | StoreRefusalAnswer;
+
+async function runWikiReadAnswer<
+  const Identity extends string,
+  const I extends InputSchema,
+  Answer extends WikiStoreReadAnswer,
+>(
+  spec: CommandSpec<Identity>,
+  parsed: ParsedInput<I>,
+  answer: (
+    wikiRoot: string,
+    parsed: ParsedInput<I>,
+  ) => Answer | Promise<Answer>,
+): Promise<Answer | { readonly kind: "refused"; readonly message: string }> {
+  const rawWiki: unknown = Object.hasOwn(parsed, "--wiki")
+    ? Reflect.get(parsed, "--wiki")
+    : undefined;
+  if (typeof rawWiki !== "string") {
+    return { kind: "refused", message: missingWikiRootOption.message };
+  }
+  const profile = surfaceProfileFor(spec.noteSurface, resolve(rawWiki));
+  const outcome = await withWikiRoot(
+    rawWiki,
+    async (wikiRoot) => answer(wikiRoot, parsed),
+    profile,
+  );
+  return outcome.ok
+    ? outcome.value
+    : { kind: "refused", message: outcome.refusal.message };
+}
+
+function wikiCommandHeader<const Identity extends string>(
+  spec: CommandSpec<Identity>,
+) {
+  return {
+    identity: spec.identity,
+    route: spec.route,
+    summary: spec.summary,
+    capabilities: {},
+    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
+  };
+}
+
 export function wikiReadCommand<
   const Identity extends string,
   const I extends InputSchema,
@@ -228,42 +276,98 @@ export function wikiReadCommand<
   ) => WikiReadAnswer | Promise<WikiReadAnswer>,
 ) {
   return command({
-    identity: spec.identity,
-    route: spec.route,
-    summary: spec.summary,
+    ...wikiCommandHeader(spec),
     input,
-    capabilities: {},
     stations: wikiStations(spec.identity),
-    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
     run: async (parsed, context) => {
-      const rawWiki: unknown = Object.hasOwn(parsed, "--wiki")
-        ? Reflect.get(parsed, "--wiki")
-        : undefined;
-      if (typeof rawWiki !== "string")
+      const value = await runWikiReadAnswer(spec, parsed, answer);
+      if (value.kind === "refused") {
         return context.result(
           preconditionUnmet(spec.identity),
-          missingWikiRootOption,
+          refused(value.message),
         );
-      const profile = surfaceProfileFor(spec.noteSurface, resolve(rawWiki));
-      const outcome = await withWikiRoot(
-        rawWiki,
-        async (wikiRoot) => answer(wikiRoot, parsed),
-        profile,
-      );
-      if (!outcome.ok)
-        return context.result(
-          preconditionUnmet(spec.identity),
-          outcome.refusal,
-        );
-      if (outcome.value.kind === "refused")
-        return context.result(
-          preconditionUnmet(spec.identity),
-          refused(outcome.value.message),
-        );
+      }
       return context.result(
         succeeded(spec.identity),
-        report(outcome.value.message, outcome.value.data),
+        report(value.message, value.data),
       );
+    },
+  });
+}
+
+export function wikiStoreRefusalStations<const Identity extends string>(
+  commandIdentity: Identity,
+) {
+  const [pendingEntry, belowFloorEntry] =
+    storeRefusalStationEntries(commandIdentity);
+  return [
+    station(ingestionCauses, { ...stationWords, ...pendingEntry }),
+    station(ingestionCauses, { ...stationWords, ...belowFloorEntry }),
+  ] as const;
+}
+
+export function wikiStoreReadCommand<
+  const Identity extends string,
+  const I extends InputSchema,
+>(
+  spec: CommandSpec<Identity>,
+  input: I,
+  answer: (
+    wikiRoot: string,
+    parsed: ParsedInput<I>,
+  ) => WikiStoreReadAnswer | Promise<WikiStoreReadAnswer>,
+) {
+  const stations = [
+    ...wikiStations(spec.identity),
+    ...wikiStoreRefusalStations(spec.identity),
+  ] as const;
+  return command({
+    ...wikiCommandHeader(spec),
+    input,
+    stations,
+    run: async (parsed, context) => {
+      const value = await runWikiReadAnswer(spec, parsed, answer);
+      switch (value.kind) {
+        case "erasure-pending":
+          return context.result(
+            {
+              commandIdentity: spec.identity,
+              causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
+            },
+            {
+              message: value.message,
+              data: { requestId: value.requestId },
+              effects: noEffects,
+            },
+          );
+        case "below-floor":
+          return context.result(
+            {
+              commandIdentity: spec.identity,
+              causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+            },
+            {
+              message: value.message,
+              data: null,
+              effects: noEffects,
+            },
+          );
+        case "refused":
+          return context.result(
+            preconditionUnmet(spec.identity),
+            refused(value.message),
+          );
+        case "ok":
+        case undefined:
+          return context.result(
+            succeeded(spec.identity),
+            report(value.message, value.data),
+          );
+        default: {
+          const unhandled: never = value;
+          return unhandled;
+        }
+      }
     },
   });
 }

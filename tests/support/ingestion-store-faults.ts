@@ -20,6 +20,16 @@ function randomUuid(state: { value: number }): string {
 
 export const expectedStoreFormatVersion = 6;
 
+export function writeEmptySqliteFile(storePath: string): void {
+  const db = new Database(storePath, { create: true, readwrite: true });
+  try {
+    db.run("CREATE TABLE temp_init (id INTEGER PRIMARY KEY)");
+    db.run("DROP TABLE temp_init");
+  } finally {
+    db.close();
+  }
+}
+
 export function writeEmptyItemStore(
   storePath: string,
   storeId: string,

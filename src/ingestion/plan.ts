@@ -3,12 +3,13 @@ import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { planBatchFromSnapshot } from "../shared/item-store/plan.ts";
 import { readItemStore } from "../shared/item-store/read.ts";
+import { storeReadRefusalAnswer } from "../shared/item-store/store-refusals.ts";
 import {
   noInput,
   wikiOption,
-  wikiReadCommand,
+  wikiStoreReadCommand,
 } from "../shared/wiki-command.ts";
-import type { WikiReadAnswer } from "../shared/wiki-command.ts";
+import type { WikiStoreReadAnswer } from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
 import { ensureRefusalLine } from "./plain.ts";
 import {
@@ -31,7 +32,7 @@ async function runIngestionBatchPlan(
   wikiRoot: string,
   batchPath: string,
   options: IngestionBatchPlanOptions,
-): Promise<WikiReadAnswer> {
+): Promise<WikiStoreReadAnswer> {
   const resolvedStore = resolveOptionalItemStore(
     cli,
     options.environment,
@@ -53,7 +54,7 @@ async function runIngestionBatchPlan(
   }
   const storeSnapshot = readItemStore(resolvedStore.selection);
   if (storeSnapshot.kind === "refused") {
-    return { kind: "refused", message: storeSnapshot.message };
+    return storeReadRefusalAnswer(storeSnapshot);
   }
   if (storeSnapshot.kind === "epoch-stale") {
     return {
@@ -119,7 +120,7 @@ export function ingestionBatchPlanFor<const Cli extends string>(
   options: IngestionBatchPlanOptions,
 ) {
   const identity: `${Cli}.ingestion-batch.plan` = `${cli}.ingestion-batch.plan`;
-  return wikiReadCommand(
+  return wikiStoreReadCommand(
     {
       identity,
       route: ["ingestion-batch", "plan"],

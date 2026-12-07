@@ -294,10 +294,31 @@ export function stateCommandKind(
   return "other";
 }
 
+type UnfinishedErasure = {
+  readonly requestId: string;
+  readonly storeId: string | null;
+};
+
 type UnfinishedLine = {
   readonly category: UnfinishedCommandKind;
   readonly line: string;
+  readonly erasure: UnfinishedErasure | null;
 };
+
+function storeIdFromStoreText(store: string | null): string | null {
+  if (store === null || store.length === 0) return null;
+  const slashIndex = Math.max(store.lastIndexOf("/"), store.lastIndexOf("\\"));
+  const file = slashIndex >= 0 ? store.slice(slashIndex + 1) : store;
+  if (file.length === 0) return null;
+  const suffix = ".sqlite";
+  return file.endsWith(suffix) && file.length > suffix.length
+    ? file.slice(0, -suffix.length)
+    : file;
+}
+
+function resumeStepKey(storeId: string | null, requestId: string): string {
+  return JSON.stringify([storeId, requestId]);
+}
 
 function resourceOrFallbackLabel(
   kind: string | null,
@@ -344,36 +365,127 @@ function formatUnfinishedEntry(entry: unknown): UnfinishedLine | null {
     stringField(resource, "kind"),
     stringField(resource, "path"),
   );
-  return { category, line: `  ${operationId}: ${target}` };
+  const erasure = fieldOf(entry, "erasure");
+  const erasureRequestId = stringField(erasure, "requestId");
+  const erasurePhase = stringField(erasure, "phase");
+  if (erasureRequestId !== null) {
+    const scope = fieldOf(entry, "scope");
+    const erasureStoreId =
+      stringField(entry, "storeId") ??
+      stringField(scope, "storeId") ??
+      storeIdFromStoreText(store);
+    const phaseNote = erasurePhase === null ? "" : ` (erasure ${erasurePhase})`;
+    return {
+      category,
+      line: `  ${operationId}: ${target}${phaseNote}`,
+      erasure: { requestId: erasureRequestId, storeId: erasureStoreId },
+    };
+  }
+  return {
+    category,
+    line: `  ${operationId}: ${target}`,
+    erasure: null,
+  };
+}
+
+function appendPendingErasureLines(
+  pendingErasures: unknown,
+  lines: string[],
+  resumeStepsById: Map<string, string>,
+): void {
+  if (!Array.isArray(pendingErasures)) return;
+  for (const entry of pendingErasures) {
+    const storeId = stringField(entry, "storeId");
+    const requestId = stringField(entry, "requestId");
+    if (storeId === null || requestId === null) continue;
+    const phaseText = stringField(entry, "phase") ?? "pending";
+    lines.push(
+      `  store ${storeId}: pending erasure (${phaseText}, request ${requestId})`,
+    );
+    resumeStepsById.set(
+      resumeStepKey(storeId, requestId),
+      `Next step: run ingestion-batch push --resume-erase ${requestId} with --wiki for the wiki that owns store ${storeId}.`,
+    );
+  }
+}
+
+function appendStoreConditionLines(
+  storeConditions: unknown,
+  lines: string[],
+): void {
+  if (!Array.isArray(storeConditions)) return;
+  for (const entry of storeConditions) {
+    const storeId = stringField(entry, "storeId");
+    const condition = stringField(entry, "condition");
+    if (storeId === null || condition === null) continue;
+    const message = stringField(entry, "message");
+    lines.push(
+      `  store ${storeId}: ${condition}${message === null ? "" : ` (${message})`}`,
+    );
+  }
+}
+
+function appendStoreScanLines(
+  data: unknown,
+  lines: string[],
+  resumeStepsById: Map<string, string>,
+): void {
+  appendPendingErasureLines(
+    fieldOf(data, "pendingErasures"),
+    lines,
+    resumeStepsById,
+  );
+  appendStoreConditionLines(fieldOf(data, "storeConditions"), lines);
 }
 
 export function stateReportPlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
-  const unfinished = fieldOf(envelope.result.data, "unfinished");
-  if (!Array.isArray(unfinished) || unfinished.length === 0) return [];
-  const formatted = unfinished.flatMap((entry) => {
-    const item = formatUnfinishedEntry(entry);
-    return item === null ? [] : [item];
-  });
+  const data = envelope.result.data;
+  const unfinished = fieldOf(data, "unfinished");
+  const formatted = Array.isArray(unfinished)
+    ? unfinished.flatMap((entry) => {
+        const item = formatUnfinishedEntry(entry);
+        return item === null ? [] : [item];
+      })
+    : [];
   const lines = formatted.map((item) => item.line);
-  const categories = new Set(formatted.map((item) => item.category));
-  if (categories.has("push")) {
+  const resumeStepsById = new Map<string, string>();
+  const nonErasureCategories = new Set<UnfinishedCommandKind>();
+  for (const item of formatted) {
+    if (item.erasure !== null) {
+      const ownerTarget =
+        item.erasure.storeId === null
+          ? "that store"
+          : `store ${item.erasure.storeId}`;
+      resumeStepsById.set(
+        resumeStepKey(item.erasure.storeId, item.erasure.requestId),
+        `Next step: run ingestion-batch push --resume-erase ${item.erasure.requestId} with --wiki for the wiki that owns ${ownerTarget}.`,
+      );
+    } else {
+      nonErasureCategories.add(item.category);
+    }
+  }
+  appendStoreScanLines(data, lines, resumeStepsById);
+  if (nonErasureCategories.has("push")) {
     lines.push(
       "Next step: push the same batch again to heal each unfinished push.",
     );
   }
-  if (categories.has("chapter-apply")) {
+  for (const step of resumeStepsById.values()) {
+    lines.push(step);
+  }
+  if (nonErasureCategories.has("chapter-apply")) {
     lines.push(
       "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
     );
   }
-  if (categories.has("note")) {
+  if (nonErasureCategories.has("note")) {
     lines.push(
       "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
     );
   }
-  if (categories.has("other")) {
+  if (nonErasureCategories.has("other")) {
     lines.push(
       "Next step: inspect each listed resource by hand before retrying.",
     );

@@ -132,6 +132,17 @@ function openForRead(selection: ItemStoreSelection): Database {
 
 type ExistingItemStoreOpenMode = "read-transaction" | "erasure";
 
+export function openItemStoreReadOnly(storePath: string): Database {
+  const database = new Database(storePath, { readonly: true });
+  try {
+    database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
 export function openExistingItemStore(
   selection: ItemStoreSelection,
   options: { readonly mode?: ExistingItemStoreOpenMode } = {},

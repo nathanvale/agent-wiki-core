@@ -1,4 +1,5 @@
 import { commonCauses, station } from "agent-cli-kernel";
+import { storeRefusalStationEntries } from "../shared/item-store/store-refusals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import { stationWords } from "../shared/wiki-command.ts";
 import { ingestionCauses } from "./causes.ts";
@@ -16,6 +17,8 @@ export function pushStationsFor<const Cli extends string>(
   } as const;
   const handoff = (reason: string) =>
     ({ handoff: { owner: "human", reason, inspect: [reportStep] } }) as const;
+
+  const [pendingEntry, belowFloorEntry] = storeRefusalStationEntries(identity);
 
   return [
     station(causes, {
@@ -78,18 +81,7 @@ export function pushStationsFor<const Cli extends string>(
     }),
     station(causes, {
       ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
-      trigger: "An earlier erasure on this item store is still pending.",
-      repairAction:
-        "Run ingestion-batch push --resume-erase <requestId> with the pending request ID.",
-      guidance: {
-        next: {
-          kind: "instruction",
-          text: "Run ingestion-batch push --resume-erase <requestId> to finish the pending erasure.",
-        },
-      },
-      independentObservable: `${identity}:erasure-pending`,
+      ...pendingEntry,
     }),
     station(causes, {
       ...stationWords,
@@ -109,19 +101,7 @@ export function pushStationsFor<const Cli extends string>(
     }),
     station(causes, {
       ...stationWords,
-      commandIdentity: identity,
-      causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
-      trigger:
-        "The item store's epoch is below its epoch floor, or the epoch floor file is missing, corrupt, or linked.",
-      repairAction:
-        "Discard the restored item store copy and re-export from the sources at the current store epoch; if <storeId>.epoch-floor is missing, corrupt, or linked, replace it with a trusted epoch value instead of deleting it.",
-      guidance: {
-        next: {
-          kind: "instruction",
-          text: "Discard the restored item store copy and re-export from the sources, or replace an invalid <storeId>.epoch-floor with a trusted epoch value.",
-        },
-      },
-      independentObservable: `${identity}:store-below-floor`,
+      ...belowFloorEntry,
     }),
     station(causes, {
       ...stationWords,

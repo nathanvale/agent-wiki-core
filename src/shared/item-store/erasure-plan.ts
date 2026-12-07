@@ -1,25 +1,21 @@
 import type { Database } from "bun:sqlite";
-import { parseStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
-import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import {
   parseErasureRequestId,
-  parseErasureStep,
-  parseStoredErasureFormatVersion,
   parseStoredErasureItemKeys,
   parseStoredErasurePartyKeys,
   parseStoredErasureRecordId,
-  parseStoredOperationId,
-  parseStoredOperationIds,
 } from "../../ingestion/erasure/rules.ts";
 import type {
   ErasureRequestId,
-  ErasureStep,
   StoredErasureItemKeys,
   StoredErasurePartyKeys,
 } from "../../ingestion/erasure/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { hasTable } from "./database.ts";
+import { parseErasureRunRow } from "./erasure-inspect.ts";
+import type { ErasureRunRow, StoredErasureRun } from "./erasure-inspect.ts";
+export type { StoredErasureRun };
 import { resolveItemSubjects } from "./item-subject.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { refuseStoreLayout } from "./refusals.ts";
@@ -30,15 +26,6 @@ type ErasurePlan = {
   readonly items: readonly (readonly [string, string])[];
   readonly retractions: readonly (readonly [string, string])[];
   readonly hasStoredHistory: boolean;
-};
-
-export type StoredErasureRun = {
-  readonly requestId: ErasureRequestId;
-  readonly firstOperationId: string;
-  readonly operationIds: readonly string[];
-  readonly storeFormatVersion: number;
-  readonly storeEpoch: StoreEpoch;
-  readonly phase: ErasureStep;
 };
 
 type RevisionKeyRow = {
@@ -54,15 +41,6 @@ type RetractionKeyRow = {
   readonly id: string;
   readonly record: string | null;
   readonly party: string | null;
-};
-
-type ErasureRunRow = {
-  readonly request_id: string;
-  readonly first_operation_id: string;
-  readonly operation_ids: string;
-  readonly store_format_version: number;
-  readonly store_epoch: number;
-  readonly phase: string;
 };
 
 type ErasurePlanRow = {
@@ -96,34 +74,7 @@ export function readErasureRunIn(
       "SELECT request_id, first_operation_id, operation_ids, store_format_version, store_epoch, phase FROM erasure_runs WHERE request_id = ?",
     )
     .get(requestId);
-  if (row === null) return null;
-  const parsedId = parseErasureRequestId(row.request_id);
-  const firstOperationId = parseStoredOperationId(row.first_operation_id);
-  const storeFormatVersion = parseStoredErasureFormatVersion(
-    row.store_format_version,
-    formatVersion,
-  );
-  const storeEpoch = parseStoreEpoch(row.store_epoch);
-  const phase = parseErasureStep(row.phase);
-  const operationIds = parseStoredOperationIds(row.operation_ids);
-  if (
-    parsedId === null ||
-    firstOperationId === null ||
-    storeFormatVersion === null ||
-    storeEpoch === null ||
-    phase === null ||
-    operationIds === null
-  ) {
-    refuseStoreLayout('the store table "erasure_runs" holds an invalid row');
-  }
-  return {
-    requestId: parsedId,
-    firstOperationId,
-    operationIds,
-    storeFormatVersion,
-    storeEpoch,
-    phase,
-  };
+  return row === null ? null : parseErasureRunRow(row, formatVersion);
 }
 
 export function readErasurePlanIn(

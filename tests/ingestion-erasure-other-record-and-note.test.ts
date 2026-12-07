@@ -9,6 +9,7 @@ import {
   runCombinedInProcess,
   secondErasureRequestId,
 } from "./support/ingestion-erasure.ts";
+import { expectNoLeak } from "./support/ingestion-erasure-settle.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -183,6 +184,11 @@ describe("spec G check 6: other record and note kept", () => {
     expect(erased.exitCode).toBe(0);
     expectZeroRecordLeak(erased.envelope, targetRecord);
     expect(JSON.stringify(erased.envelope)).not.toContain("Ada Erased");
+    expectNoLeak({
+      texts: [JSON.stringify(erased.envelope)],
+      stateHome,
+      recordId: targetRecord,
+    });
 
     const data = readObject(
       erased.envelope.result.data,
@@ -305,6 +311,11 @@ describe("spec G check 6: other record and note kept", () => {
     if (erased.kind !== "envelope") return;
     expect(erased.exitCode).toBe(0);
     expectZeroRecordLeak(erased.envelope, deletedNoteRecord);
+    expectNoLeak({
+      texts: [JSON.stringify(erased.envelope)],
+      stateHome,
+      recordId: deletedNoteRecord,
+    });
     const data = readObject(
       erased.envelope.result.data,
       "erasure data",

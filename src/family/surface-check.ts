@@ -19,6 +19,7 @@ import type {
   StoredBlockEntry,
   StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
+import type { StoreRefusalInfo } from "../shared/item-store/store-refusals.ts";
 import { settleFor, entriesAfterSettle } from "../shared/section-settle.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
@@ -42,12 +43,15 @@ export type SurfaceCheckOptions = {
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
+type SurfaceRefusal = {
+  readonly kind: "refused";
+  readonly message: string;
+  readonly storeRefusal?: StoreRefusalInfo;
+};
+
 type SurfaceCheckOutcome =
-  | {
-      readonly kind: "ok";
-      readonly findings: readonly Finding[];
-    }
-  | { readonly kind: "refused"; readonly message: string };
+  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | SurfaceRefusal;
 
 type RemoteSurfaceCheckOutcome =
   | {
@@ -55,7 +59,7 @@ type RemoteSurfaceCheckOutcome =
       readonly notes: number;
       readonly findings: readonly Finding[];
     }
-  | { readonly kind: "refused"; readonly message: string };
+  | SurfaceRefusal;
 
 type StoreSectionIndex = {
   readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
@@ -115,9 +119,7 @@ function loadStoreIndex(
   cli: string,
   wikiRoot: string,
   options: SurfaceCheckOptions,
-):
-  | { readonly kind: "ok"; readonly index: StoreSectionIndex }
-  | { readonly kind: "refused"; readonly message: string } {
+): { readonly kind: "ok"; readonly index: StoreSectionIndex } | SurfaceRefusal {
   const empty: StoreSectionIndex = {
     entriesBySection: new Map(),
     pendingBySection: new Map(),
@@ -127,16 +129,16 @@ function loadStoreIndex(
   if (resolved.kind === "refused") {
     return { kind: "refused", message: resolved.message };
   }
-  if (resolved.kind === "none") {
-    return { kind: "ok", index: empty };
-  }
+  if (resolved.kind === "none") return { kind: "ok", index: empty };
   const storeOutcome = readAllSectionStoreState(resolved.selection);
   if (storeOutcome.kind === "refused") {
-    return { kind: "refused", message: storeOutcome.message };
+    return {
+      kind: "refused",
+      message: storeOutcome.message,
+      storeRefusal: storeOutcome,
+    };
   }
-  if (storeOutcome.kind === "missing") {
-    return { kind: "ok", index: empty };
-  }
+  if (storeOutcome.kind === "missing") return { kind: "ok", index: empty };
   if (storeOutcome.kind === "epoch-stale") {
     return {
       kind: "refused",

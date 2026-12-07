@@ -10,6 +10,8 @@ import {
 import { join } from "node:path";
 import { checkBatch } from "../src/ingestion/batch/rules.ts";
 import { openItemStoreForPush } from "../src/shared/item-store/database.ts";
+import { readEpochFloor } from "../src/shared/item-store/epoch-floor.ts";
+import { inspectItemStoreErasure } from "../src/shared/item-store/erasure-inspect.ts";
 import { checkBatchRetractionsInOpenStore } from "../src/shared/item-store/push.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
@@ -19,6 +21,7 @@ import {
   resumeEraseArguments,
   secondErasureRequestId,
 } from "./support/ingestion-erasure.ts";
+import { expectNoLeak } from "./support/ingestion-erasure-settle.ts";
 import { setStoreEpochForTest } from "./support/ingestion-store-faults.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import {
@@ -92,6 +95,14 @@ describe("spec G check 8: epoch floor", () => {
     expect(stalePush.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_EPOCH_STALE",
     );
+    expectNoLeak({
+      texts: [
+        erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+        JSON.stringify(stalePush.envelope),
+      ],
+      stateHome,
+      recordId: record,
+    });
 
     const freshPush = await runFixtureInProcess(
       stateHome,
@@ -129,6 +140,13 @@ describe("spec G check 8: epoch floor", () => {
       }),
     );
     expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expectNoLeak({
+      texts: [
+        erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+      ],
+      stateHome,
+      recordId: record,
+    });
 
     copyFileSync(backupPath, storePath);
     const restoredBytes = readFileSync(storePath);
@@ -160,6 +178,12 @@ describe("spec G check 8: epoch floor", () => {
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
       expect(readFileSync(storePath).equals(restoredBytes)).toBe(true);
+      expectNoLeak({
+        texts: [JSON.stringify(outcome.envelope)],
+        stateHome,
+        recordId: record,
+        excludePaths: [storePath],
+      });
     }
   });
 
@@ -239,6 +263,14 @@ describe("spec G check 8: epoch floor", () => {
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
+      expectNoLeak({
+        texts: [
+          erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+          JSON.stringify(pushed.envelope),
+        ],
+        stateHome,
+        recordId: record,
+      });
     }
 
     const validStateHome = newStateHome();
@@ -346,5 +378,113 @@ describe("spec G check 8: epoch floor", () => {
       "DOMAIN_INGESTION_EPOCH_STALE",
     );
     expect(await unfinishedCountIn(stateHome)).toBe(0);
+    expectNoLeak({
+      texts: [
+        erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+        JSON.stringify(cliStale.envelope),
+      ],
+      stateHome,
+      recordId: record,
+    });
+  });
+
+  test("inspectItemStoreErasure re-reads a missing floor file after opening and refuses still-missing, invalid, higher, or lower refreshed floors", async () => {
+    const stateHome = newStateHome();
+    const record = "person_floor_inspect_race";
+    const wiki = ingestionWiki({
+      notes: { "wiki/people/floor-inspect-race.md": personNote(record) },
+    });
+    const seed = await runFixtureInProcess(
+      stateHome,
+      pushArguments(wiki, sampleBatch("inspect-race-seed", record)),
+    );
+    expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+    const erased = await runFixtureInProcess(
+      stateHome,
+      eraseArguments(wiki, {
+        version: 1,
+        requestId: firstErasureRequestId,
+        record,
+      }),
+    );
+    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+
+    const storePath = storePathIn(stateHome, firstStoreId);
+    const floorPath = epochFloorPathIn(stateHome, firstStoreId);
+    const readWithInitialMiss = (): typeof readEpochFloor => {
+      let calls = 0;
+      return (selection) => {
+        calls += 1;
+        if (calls === 1) return { kind: "missing" };
+        return readEpochFloor(selection);
+      };
+    };
+
+    for (const epoch of [1, 2, 5]) {
+      setStoreEpochForTest(storePath, epoch);
+      writeFileSync(floorPath, `${String(epoch)}\n`);
+
+      const cleanRead = inspectItemStoreErasure(storePath, firstStoreId, {
+        readFloor: readWithInitialMiss(),
+      });
+      expect(cleanRead.kind, `epoch ${String(epoch)} clean after re-read`).toBe(
+        "clean",
+      );
+      if (cleanRead.kind === "clean") {
+        expect(Number(cleanRead.storeEpoch)).toBe(epoch);
+      }
+
+      const failureCases: readonly {
+        readonly label: string;
+        readonly setup: () => void;
+        readonly messageFragment: string;
+      }[] = [
+        {
+          label: "still missing",
+          setup: () => {
+            if (existsSync(floorPath)) unlinkSync(floorPath);
+          },
+          messageFragment: "missing beside an item store above epoch 0",
+        },
+        {
+          label: "invalid on re-read",
+          setup: () => {
+            writeFileSync(floorPath, "not-an-epoch\n");
+          },
+          messageFragment: "cannot be used",
+        },
+        {
+          label: "higher than store epoch",
+          setup: () => {
+            writeFileSync(floorPath, `${String(epoch + 1)}\n`);
+          },
+          messageFragment: "below its epoch floor",
+        },
+        {
+          label: "lower than store epoch",
+          setup: () => {
+            writeFileSync(floorPath, `${String(epoch - 1)}\n`);
+          },
+          messageFragment: "below the item store epoch",
+        },
+      ];
+
+      for (const failure of failureCases) {
+        failure.setup();
+        const inspected = inspectItemStoreErasure(storePath, firstStoreId, {
+          readFloor: readWithInitialMiss(),
+        });
+        expect(inspected.kind, `epoch ${String(epoch)} ${failure.label}`).toBe(
+          "problem",
+        );
+        if (inspected.kind === "problem") {
+          expect(
+            inspected.condition,
+            `epoch ${String(epoch)} ${failure.label} condition`,
+          ).toBe("below-floor");
+          expect(inspected.message).toContain(failure.messageFragment);
+        }
+      }
+    }
   });
 });

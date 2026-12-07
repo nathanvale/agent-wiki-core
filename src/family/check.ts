@@ -3,10 +3,18 @@ import {
   readArchetypeExtras,
   readFamilyTable,
 } from "../shared/family-table.ts";
+import { storeReadRefusalAnswer } from "../shared/item-store/store-refusals.ts";
 import { readRecords } from "../shared/markdown-files.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
-import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
-import type { WikiReadAnswer } from "../shared/wiki-command.ts";
+import {
+  wikiInput,
+  wikiReadCommand,
+  wikiStoreReadCommand,
+} from "../shared/wiki-command.ts";
+import type {
+  WikiReadAnswer,
+  WikiStoreReadAnswer,
+} from "../shared/wiki-command.ts";
 import { orphanCheckFindings } from "./orphan-check.ts";
 import { checkRecords } from "./rules.ts";
 import type { FamilyCheckOptions, Finding } from "./rules.ts";
@@ -44,7 +52,7 @@ type FileFamilyCheckInput = {
 
 async function answerFileFamilyCheck(
   input: FileFamilyCheckInput,
-): Promise<WikiReadAnswer> {
+): Promise<WikiStoreReadAnswer> {
   const { cli, wikiRoot, table, archetypeTable, options, orphanFindings } =
     input;
   const records = readRecords(wikiRoot);
@@ -56,7 +64,9 @@ async function answerFileFamilyCheck(
     options,
   );
   if (surfaceOutcome.kind === "refused") {
-    return { kind: "refused", message: surfaceOutcome.message };
+    return surfaceOutcome.storeRefusal === undefined
+      ? { kind: "refused", message: surfaceOutcome.message }
+      : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
   }
   const findings = [
     ...recordFindings,
@@ -86,7 +96,7 @@ type SurfaceFamilyCheckInput = FileFamilyCheckInput & {
 
 async function answerSurfaceFamilyCheck(
   input: SurfaceFamilyCheckInput,
-): Promise<WikiReadAnswer> {
+): Promise<WikiStoreReadAnswer> {
   const {
     cli,
     wikiRoot,
@@ -104,7 +114,9 @@ async function answerSurfaceFamilyCheck(
     options,
   );
   if (surfaceOutcome.kind === "refused") {
-    return { kind: "refused", message: surfaceOutcome.message };
+    return surfaceOutcome.storeRefusal === undefined
+      ? { kind: "refused", message: surfaceOutcome.message }
+      : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
   }
   const findings = [...surfaceOutcome.findings, ...orphanFindings];
   const noteNoun = surfaceOutcome.notes === 1 ? "note" : "notes";
@@ -124,7 +136,7 @@ async function answerFamilyCheck(
   cli: string,
   wikiRoot: string,
   options: FamilyCheckCommandOptions,
-): Promise<WikiReadAnswer> {
+): Promise<WikiStoreReadAnswer> {
   const loaded = readFamilyTable(wikiRoot);
   if (!loaded.ok) {
     return {
@@ -146,7 +158,9 @@ async function answerFamilyCheck(
     options,
   );
   if (orphanOutcome.kind === "refused") {
-    return { kind: "refused", message: orphanOutcome.message };
+    return orphanOutcome.storeRefusal === undefined
+      ? { kind: "refused", message: orphanOutcome.message }
+      : storeReadRefusalAnswer(orphanOutcome.storeRefusal);
   }
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {
@@ -214,23 +228,39 @@ function familyCheckPlainLines(envelope: {
   return lines;
 }
 
+async function answerPlainFamilyCheck(
+  cli: string,
+  wikiRoot: string,
+  options: FamilyCheckCommandOptions,
+): Promise<WikiReadAnswer> {
+  const answer = await answerFamilyCheck(cli, wikiRoot, options);
+  if (answer.kind === "erasure-pending" || answer.kind === "below-floor") {
+    return { kind: "refused", message: answer.message };
+  }
+  return answer;
+}
+
 export function familyCheckFor<const Cli extends string>(
   cli: Cli,
   options: FamilyCheckCommandOptions = {},
 ) {
   const identity: `${Cli}.family.check` = `${cli}.family.check`;
-  return wikiReadCommand(
-    {
-      identity,
-      route: ["family", "check"],
-      summary:
-        "Check every record in the wiki against the note contract and its family's heading rule.",
-      ...(options.noteSurface === undefined
-        ? {}
-        : { noteSurface: options.noteSurface }),
-      plain: familyCheckPlainLines,
-    },
-    wikiInput,
-    (wikiRoot) => answerFamilyCheck(cli, wikiRoot, options),
+  const spec = {
+    identity,
+    route: ["family", "check"],
+    summary:
+      "Check every record in the wiki against the note contract and its family's heading rule.",
+    ...(options.noteSurface === undefined
+      ? {}
+      : { noteSurface: options.noteSurface }),
+    plain: familyCheckPlainLines,
+  };
+  if (options.ingestion !== undefined) {
+    return wikiStoreReadCommand(spec, wikiInput, (wikiRoot) =>
+      answerFamilyCheck(cli, wikiRoot, options),
+    );
+  }
+  return wikiReadCommand(spec, wikiInput, (wikiRoot) =>
+    answerPlainFamilyCheck(cli, wikiRoot, options),
   );
 }
