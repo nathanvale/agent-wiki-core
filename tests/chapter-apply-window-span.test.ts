@@ -13,6 +13,7 @@ import {
 } from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
+  defaultDraftThroughLine,
   readPlanStems,
   runChapterPlanDraftInProcess,
   writeDraftFile,
@@ -78,7 +79,7 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     );
 
     const draftPath = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -153,7 +154,7 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     expect(stems.summaryStem).toBe("1 Feb to 30 Jun 2026 · 1 text · 1 gap");
 
     const draftPath = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-02 Feb to Jun · Spring transition",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -335,7 +336,7 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
 
       const stems = await readPlanStems(cli, base.wiki);
       const wrongMonthDraft = writeDraftFile(
-        buildDraftWithFrontMatter(null, [
+        buildDraftWithFrontMatter(defaultDraftThroughLine, [
           buildChapterBlock({
             heading: "2026-02 February · Wrong month guess",
             summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -359,7 +360,7 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
       ]);
 
       const wrongQuarterDraft = writeDraftFile(
-        buildDraftWithFrontMatter(null, [
+        buildDraftWithFrontMatter(defaultDraftThroughLine, [
           buildChapterBlock({
             heading: "2026-02 Q1 Jan to Mar · Wrong quarter guess",
             summaryLine: `${stems.summaryStem} · approved by Ada`,

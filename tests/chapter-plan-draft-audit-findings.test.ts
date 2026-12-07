@@ -84,7 +84,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
           })),
         editCase.label,
       ).toEqual([
-        { check: "draft-audit", kind: "earlier-chapter-changed", line: 10 },
+        { check: "draft-audit", kind: "earlier-chapter-changed", line: 14 },
       ]);
     }
   });
@@ -108,7 +108,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
         line: finding.line,
       })),
     ).toEqual([
-      { check: "draft-audit", kind: "earlier-chapter-missing", line: 1 },
+      { check: "draft-audit", kind: "earlier-chapter-missing", line: 5 },
     ]);
 
     const swappedPath = writeDraftFile(
@@ -133,7 +133,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
           line: finding.line,
         })),
     ).toEqual([
-      { check: "draft-audit", kind: "earlier-chapter-out-of-order", line: 16 },
+      { check: "draft-audit", kind: "earlier-chapter-out-of-order", line: 20 },
     ]);
 
     const secondNewBlock = buildChapterBlock({
@@ -164,7 +164,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
           kind: finding.kind,
           line: finding.line,
         })),
-    ).toEqual([{ check: "draft-audit", kind: "new-chapter-count", line: 10 }]);
+    ).toEqual([{ check: "draft-audit", kind: "new-chapter-count", line: 14 }]);
 
     const wrongKeyBlock = buildChapterBlock({
       heading: "2026-05 May · Wrong month key",
@@ -189,7 +189,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
           kind: finding.kind,
           line: finding.line,
         })),
-    ).toEqual([{ check: "draft-audit", kind: "new-chapter-key", line: 3 }]);
+    ).toEqual([{ check: "draft-audit", kind: "new-chapter-key", line: 7 }]);
 
     const wrongCountedBlock = buildChapterBlock({
       heading: "2026-04 April · Seedlings planted",
@@ -218,7 +218,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
           kind: finding.kind,
           line: finding.line,
         })),
-    ).toEqual([{ check: "draft-audit", kind: "summary-differs", line: 5 }]);
+    ).toEqual([{ check: "draft-audit", kind: "summary-differs", line: 9 }]);
 
     const wrongGapsBlock = buildChapterBlock({
       heading: "2026-04 April · Seedlings planted",
@@ -243,7 +243,7 @@ describe("spec I check 4: history immutability, chapter count, chapter key and s
           kind: finding.kind,
           line: finding.line,
         })),
-    ).toEqual([{ check: "draft-audit", kind: "summary-differs", line: 5 }]);
+    ).toEqual([{ check: "draft-audit", kind: "summary-differs", line: 9 }]);
 
     const missingHeadingPath = writeDraftFile(
       "### 2026-04 April · Missing section heading\n",

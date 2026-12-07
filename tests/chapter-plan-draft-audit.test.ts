@@ -341,8 +341,8 @@ describe("spec I check 2: relationship rules on new chapter vs earlier approved 
         line: finding.line,
       })),
     ).toEqual([
-      { check: "relationship", kind: "label-word", line: 7 },
-      { check: "relationship", kind: "tone-unmarked", line: 8 },
+      { check: "relationship", kind: "label-word", line: 11 },
+      { check: "relationship", kind: "tone-unmarked", line: 12 },
     ]);
 
     const draftBlockPlain = draftChapterPlainWith(
@@ -420,7 +420,7 @@ describe("spec I check 2: relationship rules on new chapter vs earlier approved 
         {
           check: "relationship",
           kind: "shape-prose-line",
-          line: 3,
+          line: 7,
           detail:
             "Every line in a relationship block must be a single-line bullet.",
         },

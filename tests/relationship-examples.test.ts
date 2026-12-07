@@ -373,14 +373,17 @@ describe("spec C check 1: person example Relationship and My notes headings", ()
 });
 
 describe("spec C check 7: relationship example word lists", () => {
-  test("ships non-empty sorted lowercase label-words.json and tone-words.json lists", () => {
+  test("ships non-empty sorted lowercase label-words.json, tone-words.json and health-words.json lists", () => {
     const labelWords = readWordList("examples/relationship/label-words.json");
     const toneWords = readWordList("examples/relationship/tone-words.json");
+    const healthWords = readWordList("examples/relationship/health-words.json");
 
     expect(labelWords.length).toBeGreaterThan(0);
     expect(toneWords.length).toBeGreaterThan(0);
+    expect(healthWords.length).toBeGreaterThanOrEqual(12);
+    expect(healthWords.length).toBeLessThanOrEqual(20);
 
-    for (const list of [labelWords, toneWords]) {
+    for (const list of [labelWords, toneWords, healthWords]) {
       for (const word of list) {
         expect(word).toBe(word.trim().toLowerCase());
         expect(word.length).toBeGreaterThan(0);
@@ -390,8 +393,21 @@ describe("spec C check 7: relationship example word lists", () => {
     }
 
     const labelSet = new Set(labelWords);
+    const toneSet = new Set(toneWords);
     expect(toneWords.filter((word) => labelSet.has(word))).toEqual([]);
+    expect(healthWords.filter((word) => labelSet.has(word))).toEqual([]);
+    expect(healthWords.filter((word) => toneSet.has(word))).toEqual([]);
     expect(labelWords).toContain("toxic");
     expect(toneWords).toContain("curt");
+    for (const expected of [
+      "anxiety",
+      "depression",
+      "diagnosis",
+      "illness",
+      "medication",
+      "surgery",
+    ]) {
+      expect(healthWords).toContain(expected);
+    }
   });
 });
