@@ -117,8 +117,22 @@ describe("spec G check 4: readers and dangling locators", () => {
       expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toContain("Store epoch: 0");
       expect(plainRun.stdout).toContain("2 retractions");
+      const utcInstant = (value: unknown): string =>
+        typeof value === "string" && value.endsWith("Z")
+          ? `${value.slice(0, -1)} UTC`
+          : String(value);
       expectPlainCovers(summary, plainRun.stdout, {
         omit: ["storeExists", "latestPush.kind"],
+        allowPlainLines: [
+          /^Item store /,
+          "Waiting records: none",
+          "Orphaned records: none",
+          "Parties: none",
+        ],
+        format: {
+          "latestPush.arrivedAt": utcInstant,
+          "coverage[].coveredTo": utcInstant,
+        },
         context: "item-store summary with retractions plain",
       });
     },

@@ -16,6 +16,23 @@ import {
 } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 
+const mayGaps = [
+  { source: "chat", firstLocalDate: "2026-05-01", lastLocalDate: "2026-05-14" },
+  { source: "mail", firstLocalDate: "2026-05-01", lastLocalDate: "2026-05-14" },
+] as const;
+
+function monthlyPlanCli(stateHome: string) {
+  return fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    relationship: {
+      ...defaultCombinedRelationshipSettings,
+      chapterLength: "monthly",
+      clock: () => new Date("2026-05-15T12:00:00Z"),
+    },
+  });
+}
+
 function chatBasisRow(id: string, locator: string, occurred: string) {
   return [
     "chat",
@@ -45,15 +62,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         readThrough: "0",
       }),
     ]);
-    const cli = fixtureWiki({
-      environment: { XDG_STATE_HOME: afterApril.stateHome },
-      ingestion: true,
-      relationship: {
-        ...defaultCombinedRelationshipSettings,
-        chapterLength: "monthly",
-        clock: () => new Date("2026-05-15T12:00:00Z"),
-      },
-    });
+    const cli = monthlyPlanCli(afterApril.stateHome);
 
     await pushBatchInProcess(cli, afterApril.wiki, {
       version: 1,
@@ -78,8 +87,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
     const mayStartMs = String(Date.parse("2026-05-01T00:00:00+01:00"));
     const may15StartMs = String(Date.parse("2026-05-15T00:00:00+01:00"));
     const tomorrowBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "Europe/Lisbon",
       "2026-05-01",
@@ -108,18 +118,8 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       summaryNow: "Ada coordinates community garden plots.",
       cutoff: "2026-05-15T13:00:00+01:00",
       ...emptyEvidenceMix,
-      coverageGaps: [
-        {
-          source: "chat",
-          firstLocalDate: "2026-05-01",
-          lastLocalDate: "2026-05-14",
-        },
-        {
-          source: "mail",
-          firstLocalDate: "2026-05-01",
-          lastLocalDate: "2026-05-14",
-        },
-      ],
+      coverageGaps: [...mayGaps],
+      danglingLocators: [{ chapterKey: "2026-04", count: 1 }],
       readThrough: 1,
       evidenceBasis: tomorrowBasis,
       summaryStem: "1 May to 15 May 2026 so far · no messages · 2 gaps",
@@ -147,8 +147,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
     });
 
     const atCutoffBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "Europe/Lisbon",
       "2026-05-01",
@@ -204,18 +205,8 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         },
       ],
       questions: [...expectedThreeQuestions],
-      coverageGaps: [
-        {
-          source: "chat",
-          firstLocalDate: "2026-05-01",
-          lastLocalDate: "2026-05-14",
-        },
-        {
-          source: "mail",
-          firstLocalDate: "2026-05-01",
-          lastLocalDate: "2026-05-14",
-        },
-      ],
+      coverageGaps: [...mayGaps],
+      danglingLocators: [{ chapterKey: "2026-04", count: 1 }],
       readThrough: 2,
       evidenceBasis: atCutoffBasis,
       summaryStem: "1 May to 15 May 2026 so far · 1 text · 2 gaps",
@@ -288,8 +279,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
     const aprStartMs = String(Date.parse("2026-04-01T00:00:00+01:00"));
     const aprEndMs = String(Date.parse("2026-05-01T00:00:00+01:00"));
     const withDraftBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "Europe/Lisbon",
       "2026-04-01",
@@ -370,6 +362,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           lastLocalDate: "2026-04-30",
         },
       ],
+      danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
       readThrough: 2,
       evidenceBasis: withDraftBasis,
       summaryStem: "1 Apr to 30 Apr 2026 · 2 texts · 3 gaps",
@@ -415,8 +408,9 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
     });
 
     const handKeptBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "Europe/Lisbon",
       "2026-04-01",
@@ -490,6 +484,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
           lastLocalDate: "2026-04-30",
         },
       ],
+      danglingLocators: [],
       readThrough: 1,
       evidenceBasis: handKeptBasis,
       summaryStem: "1 Apr to 30 Apr 2026 · 1 text · 3 gaps",

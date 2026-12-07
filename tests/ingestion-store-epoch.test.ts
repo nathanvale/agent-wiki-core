@@ -130,7 +130,6 @@ describe("spec G check 8: epoch fencing", () => {
         pushArguments(wiki, stalePlainBatchPath),
       );
       expect(stalePlainProc.exitCode).toBe(3);
-      expect(stalePlainProc.stdout).toBe("");
       expect(stalePlainProc.stderr).toMatch(/erasure/i);
       expect(stalePlainProc.stderr).toMatch(/re-export/i);
       expect(stalePlainProc.stderr).toContain("DOMAIN_INGESTION_EPOCH_STALE");

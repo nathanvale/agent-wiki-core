@@ -74,6 +74,7 @@ describe("spec D check 2: skipped spans, provenance parser and lookback invarian
           gapThroughIso: "2025-12-01T00:00:00Z",
           summaryDates: "1 Nov to 30 Nov 2025",
           skipped: "2025-10-01 to 2025-10-31",
+          danglingLocators: [{ chapterKey: "2025-09", count: 1 }],
         }),
       };
 

@@ -63,6 +63,22 @@ export function pushStationsFor<const Cli extends string>(
     station(causes, {
       ...stationWords,
       commandIdentity: identity,
+      causeCode: "DOMAIN_INGESTION_EPOCH_STALE",
+      trigger:
+        "The batch's storeEpoch does not match the item store's current store epoch after an erasure.",
+      repairAction:
+        "Re-export the batch from the source at the store's current epoch and run the command again.",
+      guidance: {
+        next: {
+          kind: "instruction",
+          text: "Re-export the batch from the source at the store's current epoch, then run the command again.",
+        },
+      },
+      independentObservable: `${identity}:epoch-stale`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
       causeCode: "DOMAIN_INGESTION_HELD",
       trigger: "Another push to this item store is running.",
       repairAction:

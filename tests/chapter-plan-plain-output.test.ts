@@ -16,14 +16,12 @@ import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 const realProcessTimeout = testTimeoutForCommands(6);
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const fixedClock = "2026-05-15T12:00:00Z";
+type PlainCliOptions = {
+  readonly clock?: string;
+  readonly chapterLength?: "monthly" | "quarterly";
+};
 
-function mountedPlanCli(
-  stateHome: string,
-  options: {
-    readonly clock?: string;
-    readonly chapterLength?: "monthly" | "quarterly";
-  } = {},
-) {
+function mountedPlanCli(stateHome: string, options: PlainCliOptions = {}) {
   return fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
@@ -37,10 +35,7 @@ function mountedPlanCli(
 
 function realProcessEnv(
   stateHome: string,
-  options: {
-    readonly clock?: string;
-    readonly chapterLength?: "monthly" | "quarterly";
-  } = {},
+  options: PlainCliOptions = {},
 ): Readonly<Record<string, string>> {
   return {
     XDG_STATE_HOME: stateHome,
@@ -256,6 +251,8 @@ describe("spec D check 7: chapter plan plain output", () => {
         "Coverage gaps:",
         "- chat: 2025-11-20 to 2025-11-30",
         "- mail: 2025-11-01 to 2025-11-30",
+        "Dangling locators:",
+        "- 2025-09: 1 dangling locator",
         "Reflections for earlier chapters:",
         "- 2025-09 (2025-09-12): reflection:sep-note",
         "Questions:",
@@ -341,6 +338,8 @@ describe("spec D check 7: chapter plan plain output", () => {
         "Window label: 2026-05 May",
         "Summary stem: 1 May to 15 May 2026 so far · no messages · no gaps",
         `Provenance stem: ${notDueProvenance}`,
+        "Dangling locators:",
+        "- 2026-04: 1 dangling locator",
       ];
 
       expect(chapterPlanPlainLines(notDueInProcess.envelope)).toEqual(

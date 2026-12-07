@@ -4,7 +4,6 @@ import type { StateCapability } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
-import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import {
   checkBatchRetractionsInOpenStore,
   readPushReceipt,
@@ -19,74 +18,33 @@ import {
   withWikiRoot,
 } from "../shared/wiki-command.ts";
 import { batchContract } from "./batch/rules.ts";
-import type { BatchFinding } from "./batch/rules.ts";
-import type { ingestionCauses } from "./causes.ts";
 import type { IngestionOption } from "./option.ts";
 import {
   batchRefusedMessage,
   ensureRefusalLine,
+  epochStaleRefusalText,
   pushPlainLines,
   pushStateRefusalMessage,
-  pushStoppedRefusalMessage,
   pushSuccessMessage,
-  pushUnconfirmedRefusalMessage,
 } from "./plain.ts";
 import { batchOption, preparePush } from "./prepare.ts";
 import type { PreparedBatchPush } from "./prepare.ts";
+import {
+  pushStateCauseCode,
+  storeRefusalCauseCode,
+  unchangedPushReply,
+  unconfirmedPushReply,
+} from "./push-outcomes.ts";
+import type { StoreWriteRefusal } from "./push-outcomes.ts";
 import { pushStationsFor } from "./push-stations.ts";
 
 const writeEffect = "item-store.write";
-
-type StoreWriteRefusal =
-  | {
-      readonly kind: "store";
-      readonly reason: StoreRefusalReason;
-      readonly message: string;
-    }
-  | {
-      readonly kind: "batch-refused";
-      readonly findings: readonly BatchFinding[];
-    };
-
-function storeRefusalCauseCode(
-  reason: StoreRefusalReason,
-): "DOMAIN_INGESTION_HELD" | "DOMAIN_PRECONDITION_UNMET" {
-  switch (reason) {
-    case "busy":
-      return "DOMAIN_INGESTION_HELD" satisfies keyof typeof ingestionCauses;
-    case "not-writable":
-    case "newer-format":
-    case "identity":
-    case "corrupt":
-    case "store-error":
-      return "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
-    default: {
-      const unhandled: never = reason;
-      return unhandled;
-    }
-  }
-}
 
 type PushTransactionState = {
   result: PushWriteOutcome | null;
   refusal: StoreWriteRefusal | null;
   confirmed: boolean;
 };
-
-function nonRanPushCauseCode(
-  kind: string,
-):
-  | "DOMAIN_INGESTION_HELD"
-  | "DOMAIN_INGESTION_UNRESOLVED"
-  | "DOMAIN_INGESTION_UNAVAILABLE" {
-  if (kind === "held-lock" || kind === "busy") {
-    return "DOMAIN_INGESTION_HELD" satisfies keyof typeof ingestionCauses;
-  }
-  if (kind === "unresolved-case") {
-    return "DOMAIN_INGESTION_UNRESOLVED" satisfies keyof typeof ingestionCauses;
-  }
-  return "DOMAIN_INGESTION_UNAVAILABLE" satisfies keyof typeof ingestionCauses;
-}
 
 async function runPushTransaction(
   state: IngestionOption["state"],
@@ -130,11 +88,13 @@ async function runPushTransaction(
           written.refusal =
             checked.kind === "batch-refused"
               ? { kind: "batch-refused", findings: checked.findings }
-              : {
-                  kind: "store",
-                  reason: checked.reason,
-                  message: checked.message,
-                };
+              : checked.kind === "epoch-stale"
+                ? { kind: "epoch-stale", storeEpoch: checked.storeEpoch }
+                : {
+                    kind: "store",
+                    reason: checked.reason,
+                    message: checked.message,
+                  };
           return;
         }
         await transaction.record(
@@ -158,6 +118,12 @@ async function runPushTransaction(
                 written.refusal = {
                   kind: "batch-refused",
                   findings: writeOutcome.findings,
+                };
+                break;
+              case "epoch-stale":
+                written.refusal = {
+                  kind: "epoch-stale",
+                  storeEpoch: writeOutcome.storeEpoch,
                 };
                 break;
               case "refused":
@@ -193,78 +159,6 @@ async function runPushTransaction(
     },
   );
   return { outcome, written };
-}
-
-type UnchangedPushReply = {
-  readonly causeCode:
-    | "DOMAIN_INGESTION_BATCH_REFUSED"
-    | "DOMAIN_INGESTION_HELD"
-    | "DOMAIN_PRECONDITION_UNMET"
-    | "DOMAIN_INGESTION_UNAVAILABLE";
-  readonly diagnosticReason: string;
-  readonly message: string;
-  readonly data: {
-    readonly findings: readonly BatchFinding[];
-    readonly accepts: typeof batchContract;
-  } | null;
-};
-
-function unchangedPushReply(
-  refusal: StoreWriteRefusal | null,
-): UnchangedPushReply {
-  if (refusal === null) {
-    return {
-      causeCode:
-        "DOMAIN_INGESTION_UNAVAILABLE" satisfies keyof typeof ingestionCauses,
-      diagnosticReason: "unchanged",
-      message: pushStoppedRefusalMessage(),
-      data: null,
-    };
-  }
-  switch (refusal.kind) {
-    case "batch-refused": {
-      const findings = refusal.findings.map((finding) => ({ ...finding }));
-      return {
-        causeCode: "DOMAIN_INGESTION_BATCH_REFUSED",
-        diagnosticReason: "findings",
-        message: batchRefusedMessage(findings),
-        data: { findings, accepts: batchContract },
-      };
-    }
-    case "store":
-      return {
-        causeCode: storeRefusalCauseCode(refusal.reason),
-        diagnosticReason: refusal.reason,
-        message: ensureRefusalLine(
-          refusal.message,
-          "correct the item store problem named above and run the command again.",
-        ),
-        data: null,
-      };
-    default: {
-      const unhandled: never = refusal;
-      return unhandled;
-    }
-  }
-}
-
-function unconfirmedPushReply(refusal: StoreWriteRefusal | null): {
-  readonly diagnosticReason: string;
-  readonly message: string;
-} {
-  if (refusal !== null && refusal.kind === "store") {
-    return {
-      diagnosticReason: refusal.reason,
-      message: ensureRefusalLine(
-        refusal.message,
-        "correct the item store problem named above and run the command again.",
-      ),
-    };
-  }
-  return {
-    diagnosticReason: "unconfirmed",
-    message: pushUnconfirmedRefusalMessage(),
-  };
 }
 
 type IngestionBatchPushOptions = {
@@ -353,6 +247,24 @@ export function ingestionBatchPushFor<const Cli extends string>(
           },
         );
       }
+      if (push.kind === "epoch-stale") {
+        context.diagnostics.record(
+          "ingestion.batch.refused",
+          { reason: "epoch-stale", storeEpoch: push.storeEpoch },
+          "info",
+        );
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_INGESTION_EPOCH_STALE",
+          },
+          {
+            message: epochStaleRefusalText(push.storeEpoch),
+            data: { storeEpoch: push.storeEpoch },
+            effects: noEffects,
+          },
+        );
+      }
       if (push.kind === "batch-refused") {
         const findings = push.findings.map((finding) => ({ ...finding }));
         context.diagnostics.record(
@@ -383,7 +295,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
         push,
       );
       if (outcome.kind !== "ran") {
-        const causeCode = nonRanPushCauseCode(outcome.kind);
+        const causeCode = pushStateCauseCode(outcome.kind);
         context.diagnostics.record(
           "ingestion.batch.refused",
           { reason: outcome.kind },

@@ -3540,6 +3540,22 @@
               },
               {
                 "commandIdentity": "fixture-wiki.ingestion-batch.push",
+                "causeCode": "DOMAIN_INGESTION_EPOCH_STALE",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.push",
                 "causeCode": "DOMAIN_INGESTION_HELD",
                 "retryDelayPolicy": {
                   "kind": "none"

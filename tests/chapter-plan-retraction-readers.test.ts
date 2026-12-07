@@ -215,7 +215,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           (item) => item["locator"],
         ),
       ).toEqual(["chat:apr-kept-1"]);
-      expect(planAfter["counted"]).toEqual([{ kind: "texts", count: 1 }]);
+      expect(planAfter["counted"]).toEqual([{ name: "text", count: 1 }]);
       expect(planAfter["danglingLocators"]).toEqual([
         { chapterKey: "2026-02", count: 2 },
         { chapterKey: "2026-03", count: 1 },
@@ -225,10 +225,10 @@ describe("spec G check 4: readers and dangling locators", () => {
         stateHome,
         ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
         {
-          relationship: true,
           extraEnv: {
+            FIXTURE_WIKI_RELATIONSHIP: "on",
             FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
-            FIXTURE_WIKI_RELATIONSHIP_CLOCK: "2026-05-05T10:00:00Z",
+            FIXTURE_WIKI_CLOCK: "2026-05-05T10:00:00Z",
           },
         },
       );
@@ -313,8 +313,8 @@ describe("spec G check 4: readers and dangling locators", () => {
       );
       expect(plan["danglingLocators"]).toEqual([]);
       expect(
-        readRecordsArray(plan["items"], "items").map((item) => item["id"]),
-      ).toEqual(["fresh-id"]);
+        readRecordsArray(plan["items"], "items").map((item) => item["locator"]),
+      ).toEqual(["chat:shared-locator-1"]);
     },
     testTimeoutForCommands(3),
   );

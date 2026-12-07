@@ -1,4 +1,4 @@
-import type { BatchFinding } from "../../ingestion/batch/rules.ts";
+import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
 
 export type StoreRefusalReason =
   | "busy"
@@ -40,6 +40,16 @@ export class ItemStoreBatchFindings extends Error {
     super("batch refused inside item store transaction");
     this.name = "ItemStoreBatchFindings";
     this.findings = findings;
+  }
+}
+
+export class ItemStoreEpochStale extends Error {
+  readonly storeEpoch: StoreEpoch;
+
+  constructor(storeEpoch: StoreEpoch) {
+    super(`item store epoch is ${String(storeEpoch)}`);
+    this.name = "ItemStoreEpochStale";
+    this.storeEpoch = storeEpoch;
   }
 }
 

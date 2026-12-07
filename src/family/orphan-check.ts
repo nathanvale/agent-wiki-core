@@ -39,7 +39,7 @@ export function orphanedItemFindings(
       path: "wiki/",
       check: "item-store",
       kind: "orphaned-items",
-      detail: `Record "${entry.record}" has ${String(entry.itemCount)} orphaned ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID again.`,
+      detail: `Record "${entry.record}" has ${String(entry.itemCount)} orphaned ${itemNoun} and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --erase.`,
     };
   });
 }

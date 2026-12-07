@@ -89,8 +89,8 @@ describe("spec G check 9: v2 evidence basis", () => {
         version: 1,
         source: "chat",
         window: {
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-05-01T00:00:00Z",
+          from: "2026-04-01T00:00:00+01:00",
+          through: "2026-05-01T00:00:00+01:00",
         },
         records: ["person_ada"],
         items: [item],
@@ -99,8 +99,8 @@ describe("spec G check 9: v2 evidence basis", () => {
         version: 1,
         source: "mail",
         window: {
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-05-01T00:00:00Z",
+          from: "2026-04-01T00:00:00+01:00",
+          through: "2026-05-01T00:00:00+01:00",
         },
         records: ["person_ada"],
         items: [],
@@ -110,7 +110,7 @@ describe("spec G check 9: v2 evidence basis", () => {
         kind: item.kind,
         record: item.record,
         locator: item.locator,
-        occurred: item.occurred,
+        occurred: "2026-04-10T10:00:00.000Z",
         channel: item.channel,
       });
       const expectedEpoch0 = independentV2Oracle([

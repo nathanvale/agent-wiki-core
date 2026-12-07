@@ -79,6 +79,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     expect(noteText).not.toContain("%%");
     expect(noteText).not.toContain("provenance:");
     expect(noteText).not.toContain("v1:sha256:");
+    expect(noteText).not.toContain("v2:sha256:");
     expect(noteText).not.toContain("chat:1");
 
     const { properties } = parseHeader(noteText);

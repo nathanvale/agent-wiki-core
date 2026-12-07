@@ -99,8 +99,9 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
           ] as const,
       );
       const sixInProcessBasis = oracleBasis([
-        "chapter-evidence/v1",
+        "chapter-evidence/v2",
         firstStoreId,
+        "0",
         "person_ada",
         "Europe/Lisbon",
         "2026-04-01",
@@ -120,8 +121,9 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
         ],
       ]);
       const sixRealProcessBasis = oracleBasis([
-        "chapter-evidence/v1",
+        "chapter-evidence/v2",
         firstStoreId,
+        "0",
         "person_ada",
         "Europe/Lisbon",
         "2026-04-01",
@@ -169,6 +171,7 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
           rememberedLater: false,
         })),
         questions: [...expectedThreeQuestions],
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
         readThrough: 6,
       };
 
@@ -298,8 +301,9 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
       });
 
       const fullBasis = oracleBasis([
-        "chapter-evidence/v1",
+        "chapter-evidence/v2",
         firstStoreId,
+        "0",
         "person_ada",
         "Europe/Lisbon",
         "2026-04-01",
@@ -465,6 +469,7 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
           localGap("mail", "2026-04-01", "2026-04-14"),
           localGap("mail", "2026-04-15", "2026-04-30"),
         ],
+        danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
         readThrough: 11,
         evidenceBasis: fullBasis,
         summaryStem: "1 Apr to 30 Apr 2026 · 8 texts, 1 email · 7 gaps",

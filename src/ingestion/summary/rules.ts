@@ -1,4 +1,6 @@
+import { initialStoreEpoch } from "../batch/retractions/rules.ts";
 import { batchContract } from "../batch/rules.ts";
+import type { StoreEpoch } from "../batch/rules.ts";
 
 type StoreSummaryRecordCount = {
   readonly record: string;
@@ -41,10 +43,12 @@ export type StoreSummaryData = {
   readonly storeId: string;
   readonly storeExists: boolean;
   readonly formatVersion: number | null;
+  readonly storeEpoch: StoreEpoch;
   readonly accepts: typeof batchContract;
   readonly counts: {
     readonly items: number;
     readonly itemRevisions: number;
+    readonly retractions: number;
     readonly pushReceipts: number;
   };
   readonly readThrough: number;
@@ -60,8 +64,9 @@ export function emptyStoreSummaryData(storeId: string): StoreSummaryData {
     storeId,
     storeExists: false,
     formatVersion: null,
+    storeEpoch: initialStoreEpoch,
     accepts: batchContract,
-    counts: { items: 0, itemRevisions: 0, pushReceipts: 0 },
+    counts: { items: 0, itemRevisions: 0, retractions: 0, pushReceipts: 0 },
     readThrough: 0,
     latestPush: null,
     waiting: [],
@@ -234,11 +239,12 @@ function formatContractLine(value: unknown): string {
 function formatCountsLine(value: unknown): string {
   const counts = fieldsOf(value);
   if (counts === null)
-    return "Counts: 0 items, 0 item revisions, 0 push receipts";
+    return "Counts: 0 items, 0 item revisions, 0 retractions, 0 push receipts";
   const items = numberField(counts, "items") ?? 0;
   const itemRevisions = numberField(counts, "itemRevisions") ?? 0;
+  const retractions = numberField(counts, "retractions") ?? 0;
   const pushReceipts = numberField(counts, "pushReceipts") ?? 0;
-  return `Counts: ${plural(items, "item", "items")}, ${plural(itemRevisions, "item revision", "item revisions")}, ${plural(pushReceipts, "push receipt", "push receipts")}`;
+  return `Counts: ${plural(items, "item", "items")}, ${plural(itemRevisions, "item revision", "item revisions")}, ${plural(retractions, "retraction", "retractions")}, ${plural(pushReceipts, "push receipt", "push receipts")}`;
 }
 
 export function storeSummaryPlainLines(envelope: {
@@ -250,6 +256,7 @@ export function storeSummaryPlainLines(envelope: {
   if (storeId === null) return [];
   const storeExists = data.get("storeExists") === true;
   const formatVersion = numberField(data, "formatVersion");
+  const storeEpoch = numberField(data, "storeEpoch") ?? 0;
   const readThrough = numberField(data, "readThrough") ?? 0;
   const lines: string[] = [`Store ID: ${storeId}`];
   if (!storeExists) {
@@ -257,6 +264,7 @@ export function storeSummaryPlainLines(envelope: {
   }
   lines.push(
     `Format version: ${formatVersion === null ? "none" : String(formatVersion)}`,
+    `Store epoch: ${String(storeEpoch)}`,
     formatContractLine(data.get("accepts")),
     formatCountsLine(data.get("counts")),
     `Read-through: ${String(readThrough)}`,

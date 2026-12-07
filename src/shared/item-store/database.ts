@@ -1,18 +1,19 @@
 import { Database } from "bun:sqlite";
 import { accessSync, constants, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import type { BatchFinding } from "../../ingestion/batch/rules.ts";
+import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
 import {
   ItemStoreBatchFindings,
+  ItemStoreEpochStale,
   ItemStoreProblem,
   storeFolderRepair,
   refuseStoreLayout,
   storeRefusalFrom,
 } from "./refusals.ts";
 import type { StoreRefusalReason } from "./refusals.ts";
-export { ItemStoreBatchFindings, refuseStoreLayout };
+export { ItemStoreBatchFindings, ItemStoreEpochStale, refuseStoreLayout };
 export type { StoreRefusalReason };
 import { applyStoreFormatVersion } from "./store-format.ts";
 
@@ -37,6 +38,7 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
 export type StoreOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
   | { readonly kind: "missing" }
+  | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
@@ -49,6 +51,7 @@ export type StoreWriteOutcome<T> =
       readonly kind: "batch-refused";
       readonly findings: readonly BatchFinding[];
     }
+  | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
@@ -306,6 +309,9 @@ export function openItemStoreForPush(
               ? { kind: "ok", value: null }
               : { kind: "batch-refused", findings };
           } catch (error) {
+            if (error instanceof ItemStoreEpochStale) {
+              return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
+            }
             return { kind: "refused", ...storeRefusalFrom(error) };
           }
         },
@@ -319,6 +325,9 @@ export function openItemStoreForPush(
             rollbackIfActive(opened);
             if (error instanceof ItemStoreBatchFindings)
               return { kind: "batch-refused", findings: error.findings };
+            if (error instanceof ItemStoreEpochStale) {
+              return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
+            }
             return { kind: "refused", ...storeRefusalFrom(error) };
           } finally {
             close();
@@ -337,6 +346,34 @@ export function openItemStoreForPush(
   }
 }
 
+export function optionalStoreReadOutcome<T>(outcome: StoreOutcome<T>):
+  | T
+  | { readonly kind: "no-store" }
+  | {
+      readonly kind: "refused";
+      readonly reason: StoreRefusalReason;
+      readonly message: string;
+    } {
+  switch (outcome.kind) {
+    case "ok":
+      return outcome.value;
+    case "missing":
+      return { kind: "no-store" };
+    case "epoch-stale":
+      return {
+        kind: "refused",
+        reason: "store-error",
+        message: `The item store epoch is ${String(outcome.storeEpoch)}.`,
+      };
+    case "refused":
+      return outcome;
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
 export function readingStore<T>(
   selection: ItemStoreSelection,
   read: (database: Database) => T,
@@ -350,6 +387,9 @@ export function readingStore<T>(
       return { kind: "missing" };
     return { kind: "ok", value: read(database) };
   } catch (error) {
+    if (error instanceof ItemStoreEpochStale) {
+      return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
+    }
     return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     if (database !== null) {
@@ -387,6 +427,9 @@ export function writingStore<T>(
   } catch (error) {
     if (error instanceof ItemStoreBatchFindings)
       return { kind: "batch-refused", findings: error.findings };
+    if (error instanceof ItemStoreEpochStale) {
+      return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
+    }
     return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     database?.close();

@@ -91,8 +91,9 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
     const novStartMs = String(Date.parse("2025-11-01T00:00:00.000Z"));
     const novEndMs = String(Date.parse("2025-12-01T00:00:00.000Z"));
     const expectedMissingBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "UTC",
       "2025-11-01",
@@ -106,7 +107,7 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
       ],
     ]);
     const recordedMissingBasis =
-      "v1:sha256:1ad7bda31d9604a7650328bbae9f009226ba31f83f14e5b966f6b5ec35bbbd79";
+      "v2:sha256:95f35842fe5bec1774d8a94d2ccfc1150a2f189a6ece530df6c72f5497d1a7fb";
     expect(expectedMissingBasis).toBe(recordedMissingBasis);
     expect(missingPlan["readThrough"]).toBe(0);
     expect(missingPlan["evidenceBasis"]).toBe(recordedMissingBasis);
@@ -169,8 +170,9 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
       channel: "inbox",
     });
     const expectedFixedBasis = oracleBasis([
-      "chapter-evidence/v1",
+      "chapter-evidence/v2",
       firstStoreId,
+      "0",
       "person_ada",
       "UTC",
       "2026-04-01",
@@ -184,7 +186,7 @@ describe("spec D check 8: readThrough, evidenceBasis, push-order invariance and 
       [],
     ]);
     const recordedFixedBasis =
-      "v1:sha256:91c363a2afbe6e4f3fe7303f1b9a06a64dc82d3c7c3c804b7694232f2920fb93";
+      "v2:sha256:edd2875b50720f2bd45a3d93983a123a495938e4fcd9858e1ce1c9cf8e885108";
     expect(expectedFixedBasis).toBe(recordedFixedBasis);
     const morningPlan = readObject(
       await runChapterPlanInProcess(cli, base.wiki),

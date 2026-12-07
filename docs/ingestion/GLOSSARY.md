@@ -306,10 +306,10 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
 | Item subject | `src/ingestion/batch/item-subject/rules.ts` | item fields `record` and `party`, kinds `item-subject`, `no-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
-| Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
-| Push plan | `src/ingestion/plan.ts`, `src/ingestion/plan/rules.ts`, `src/shared/item-store/plan.ts` | route `ingestion-batch plan`, `ingestionBatchPlanFor`, `planBatchInItemStore`, `pushPlanLine`, `pushPlanPlainLines`, `refusedPushPlan`, `PushPlan` |
+| Push | `src/ingestion/push.ts`, `src/ingestion/push-outcomes.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, `StoreWriteRefusal`, `storeRefusalCauseCode`, `pushStateCauseCode`, `unchangedPushReply`, `unconfirmedPushReply`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_EPOCH_STALE`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
+| Push plan | `src/ingestion/plan.ts`, `src/ingestion/plan/rules.ts`, `src/shared/item-store/plan.ts` | route `ingestion-batch plan`, `ingestionBatchPlanFor`, `planBatchFromSnapshot`, `pushPlanLine`, `pushPlanPlainLines`, `refusedPushPlan`, `epochStalePushPlan`, `PushPlan`, `PushPlanData`, fields `wouldRetract`, `retractionsUnchanged` |
 | Push receipt | `src/shared/item-store/receipts.ts`, `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
-| Store epoch | `src/ingestion/batch/retractions/rules.ts`, `src/shared/item-store/retractions.ts` | type `StoreEpoch`, `storeEpochShape`, `parseStoreEpoch`, `readStoreEpoch`, batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
+| Store epoch | `src/ingestion/batch/retractions/rules.ts`, `src/ingestion/causes/rules.ts`, `src/shared/item-store/retractions.ts`, `src/shared/item-store/refusals.ts` | type `StoreEpoch`, `storeEpochShape`, `initialStoreEpoch`, `parseStoreEpoch`, `batchStoreEpoch`, `readStoreEpoch`, `assertMatchingStoreEpoch`, `ItemStoreEpochStale`, `epochStaleRefusalText`, batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
 | Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
 | Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
 | Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
@@ -317,7 +317,7 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Store upgrade step | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | type `StoreUpgradeStep`, `storeUpgradeSteps`, `applyStoreFormatVersion` |
 | Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData`, `StoreSummaryLatestPush` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
-| Eligible item | `src/shared/item-store/retractions.ts`, `src/shared/item-store/read.ts` | type `ItemEligibleState`, `itemEligibleStateOf`, field `eligibility` |
+| Eligible item | `src/shared/item-store/retractions.ts`, `src/shared/item-store/read.ts` | type `ItemEligibleState`, `itemEligibleStateOf`, `recordLocatorStatesOf`, `locatorEligibleStateOf`, field `eligibility` |
 | Arrival number, Read-through | `src/shared/item-store/retractions.ts` | `allocateArrival`, `readHighestArrival`, `readThrough` |
 | Party key | `src/ingestion/party-key/rules.ts` | `partyKey`, `parsePartyKey`, `partyKeyShape`, types `PartyKey`, `PartyKeyOptions`, `PartyKeyOutcome` on `./ingestion`, batch field `parties`, kinds `party-not-listed`, `duplicate-party` |
 | People list | `people-list.json`, `src/shared/item-store/people-list.ts` | `readPeopleList`, types `PeopleListRow`, `PeopleListOutcome`, `PeopleListFinding`, `PeopleListFindingKind`, kind `people-list-record-missing` |

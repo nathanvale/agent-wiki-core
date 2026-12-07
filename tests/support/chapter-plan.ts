@@ -43,7 +43,7 @@ export function oracleBasis(tuple: readonly unknown[]): string {
   const digest = createHash("sha256")
     .update(JSON.stringify(tuple), "utf8")
     .digest("hex");
-  return `v1:sha256:${digest}`;
+  return `v2:sha256:${digest}`;
 }
 
 export function oracleItemFingerprint(fields: Record<string, unknown>): string {
@@ -84,12 +84,17 @@ export function oracleEmptyPlanFields(options: {
   readonly gapThroughIso: string;
   readonly summaryDates: string;
   readonly skipped?: string;
+  readonly danglingLocators?: readonly {
+    readonly chapterKey: string;
+    readonly count: number;
+  }[];
 }) {
   const fromMs = String(Date.parse(options.gapFromIso));
   const throughMs = String(Date.parse(options.gapThroughIso));
   const evidenceBasis = oracleBasis([
-    "chapter-evidence/v1",
+    "chapter-evidence/v2",
     firstStoreId,
+    "0",
     "person_ada",
     options.timeZone,
     options.firstLocalDate,
@@ -122,6 +127,7 @@ export function oracleEmptyPlanFields(options: {
         lastLocalDate: options.gapLastLocalDate,
       },
     ],
+    danglingLocators: options.danglingLocators ?? [],
     readThrough: 0,
     evidenceBasis,
     summaryStem: `${options.summaryDates} · no messages · 2 gaps`,
