@@ -162,6 +162,8 @@ function storeWriteRefusalMessage(outcome: StoreWriteRefusal): string {
       return outcome.message;
     case "batch-refused":
       return "Item store refused the block-entry write with batch findings. Repair: inspect the item store and retry publish.";
+    case "epoch-stale":
+      return `Item store epoch is now ${String(outcome.storeEpoch)} after an erasure. Repair: run chapter plan again and retry publish.`;
     default: {
       const unhandled: never = outcome;
       return String(unhandled);
