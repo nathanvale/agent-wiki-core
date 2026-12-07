@@ -123,6 +123,11 @@ export function readPartyKeySecretFromFile(
   }
   try {
     return readBoundedSecretFd(fd, fstat, readFromFd);
+  } catch (error) {
+    if (errorCodeOf(error) !== null) {
+      return { ok: false, reason: "unreadable" };
+    }
+    throw error;
   } finally {
     close(fd);
   }
