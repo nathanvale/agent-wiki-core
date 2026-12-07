@@ -9,7 +9,6 @@ import {
   readObject,
   readStringArray,
 } from "./support/json.ts";
-import { loadArchetypeTable } from "./support/person-note.ts";
 import {
   defaultCombinedRelationshipSettings,
   defaultRelationshipSettings,
@@ -25,6 +24,7 @@ import {
   expectedThreeStepsOracle,
   expectedVoiceRulesOracle,
   extractWorkedExampleMarkdown,
+  fixtureLensBookTitles,
   formatReferenceDriftFindings,
   fullSkillPath,
   handEditInstructionFindings,
@@ -64,11 +64,10 @@ describe("spec E check 1: relationships page", () => {
   test("repeats neither the archetype table lens wording nor any real lens book title", () => {
     const page = readRelationshipsReference();
     expect(page).not.toContain(expectedLensWordingOracle);
-    const archetypeTable = loadArchetypeTable();
-    for (const entry of Object.values(archetypeTable.archetypes)) {
-      if (entry.lens !== undefined) {
-        expect(page).not.toContain(entry.lens.book);
-      }
+    const lensBooks = fixtureLensBookTitles();
+    expect(lensBooks.length).toBeGreaterThan(0);
+    for (const book of lensBooks) {
+      expect(page).not.toContain(book);
     }
   });
 

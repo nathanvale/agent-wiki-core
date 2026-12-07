@@ -19,6 +19,7 @@ import {
   parseChapterTitle,
   windowLabelForWindow,
 } from "../../src/relationship/section/title/rules.ts";
+import { parseJsonRecord, readObject, readString } from "./json.ts";
 import { root } from "./wiki.ts";
 
 const relationshipsReferencePath = join(
@@ -287,4 +288,26 @@ export function formatReferenceDriftFindings(
   expectedLabels: readonly string[],
 ): string[] {
   return expectedLabels.filter((label) => !formatSectionText.includes(label));
+}
+
+export function fixtureLensBookTitles(): readonly string[] {
+  const raw = readFileSync(
+    join(root, "tests", "fixtures", "person-note-wiki", "archetypes.json"),
+    "utf8",
+  );
+  const parsed = parseJsonRecord(raw, "archetypes.json");
+  const archetypes = readObject(
+    parsed["archetypes"],
+    "archetypes.json.archetypes",
+    (record) => record,
+  );
+  const titles: string[] = [];
+  for (const [name, entry] of Object.entries(archetypes)) {
+    const entryRecord = readObject(entry, `archetype ${name}`, (r) => r);
+    const lens = entryRecord["lens"];
+    if (lens === undefined) continue;
+    const lensRecord = readObject(lens, `archetype ${name}.lens`, (r) => r);
+    titles.push(readString(lensRecord["book"], `archetype ${name}.lens.book`));
+  }
+  return titles;
 }
