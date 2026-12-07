@@ -1,0 +1,105 @@
+import { commonCauses, station } from "agent-cli-kernel";
+import { stateReportIdentity } from "../shared/state-folders.ts";
+import { stationWords } from "../shared/wiki-command.ts";
+import { ingestionCauses } from "./causes.ts";
+
+const causes = { ...commonCauses, ...ingestionCauses } as const;
+
+export function pushStationsFor<const Cli extends string>(
+  cli: Cli,
+  identity: `${Cli}.ingestion-batch.push`,
+) {
+  const reportStep = {
+    kind: "command",
+    command: stateReportIdentity(cli),
+    args: [],
+  } as const;
+  const handoff = (reason: string) =>
+    ({ handoff: { owner: "human", reason, inspect: [reportStep] } }) as const;
+
+  return [
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
+      trigger: "The batch was checked and its push receipt was read back.",
+      repairAction: null,
+      guidance: { next: { kind: "done" } },
+      independentObservable: `${identity}:stored`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode:
+        "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+      trigger:
+        "The wiki, the batch file, the store identity file or the item store cannot be used as given.",
+      repairAction:
+        "Read the message, correct the file or folder it names, and run the command again.",
+      guidance: {
+        next: {
+          kind: "instruction",
+          text: "Correct what the message names, then run the command again.",
+        },
+      },
+      independentObservable: `${identity}:precondition`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_INGESTION_BATCH_REFUSED",
+      trigger:
+        "The batch broke the version 1 contract, or names a record ID that is not exactly one filed record of an enabled family.",
+      repairAction:
+        "Fix every finding in the data, by position and kind, and run the command again.",
+      guidance: {
+        next: {
+          kind: "instruction",
+          text: "Fix every finding in the data, then run the command again.",
+        },
+      },
+      independentObservable: `${identity}:batch-refused`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_INGESTION_HELD",
+      trigger: "Another push to this item store is running.",
+      repairAction:
+        "Wait for the running push to finish, or run the state report to inspect it.",
+      guidance: handoff("Another push to this item store is running."),
+      independentObservable: `${identity}:held`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_INGESTION_UNRESOLVED",
+      trigger:
+        "An earlier push to this item store never finished and could not be healed.",
+      repairAction:
+        "Run the state report to inspect the earlier unfinished push that could not be healed.",
+      guidance: handoff("An earlier push to this item store never finished."),
+      independentObservable: `${identity}:unresolved`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
+      trigger: "The state folder cannot take a change.",
+      repairAction:
+        "Read the message and repair the tool's state folder before retrying.",
+      guidance: handoff("The state folder cannot take a change."),
+      independentObservable: `${identity}:unavailable`,
+    }),
+    station(causes, {
+      ...stationWords,
+      commandIdentity: identity,
+      causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
+      trigger: "The push started and its receipt could not be read back.",
+      repairAction:
+        "Run the state report to see the unfinished push, then push the same batch again: an identical re-send is harmless and heals the earlier push.",
+      guidance: handoff("The push started and is not confirmed."),
+      independentObservable: `${identity}:unconfirmed`,
+    }),
+  ];
+}

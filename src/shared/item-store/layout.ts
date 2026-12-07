@@ -153,6 +153,53 @@ const requiredStoreTables: readonly RequiredTableLayout[] = [
       "through_ms",
     ],
   },
+  {
+    version: 6,
+    name: "receipts",
+    columns: [
+      "operation_id",
+      "sequence",
+      "batch_fingerprint",
+      "added",
+      "revised",
+      "unchanged",
+      "retracted",
+      "retractions_unchanged",
+      "highest_arrival",
+      "arrived_at",
+      "store_epoch",
+    ],
+  },
+  {
+    version: 6,
+    name: "retractions",
+    columns: [
+      "source",
+      "id",
+      "record",
+      "party",
+      "operation_id",
+      "arrival",
+      "arrived_at",
+    ],
+  },
+  {
+    version: 6,
+    name: "erasure_runs",
+    columns: [
+      "request_id",
+      "first_operation_id",
+      "operation_ids",
+      "store_format_version",
+      "store_epoch",
+      "phase",
+    ],
+  },
+  {
+    version: 6,
+    name: "erasure_plan",
+    columns: ["request_id", "record", "party_keys", "item_keys"],
+  },
 ];
 
 function tableExists(database: Database, name: string): boolean {

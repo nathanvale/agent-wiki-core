@@ -184,9 +184,12 @@ An item that has a current item revision and no retraction. Only eligible items
 count as evidence.
 _Avoid_: live item, active item, valid item; current item
 
+**Retraction**:
+A source's statement in a batch that an item no longer exists at the source; defined in [docs/item-store/GLOSSARY.md](../item-store/GLOSSARY.md).
+
 **Arrival number**:
-The number the item store gives each added or revised item. It rises with
-every arrival, across the whole store.
+The number the item store gives each added or revised item and each first
+retraction. It rises with every arrival, across the whole store.
 _Avoid_: sequence, offset, cursor, revision number
 
 **Read-through**:
@@ -305,16 +308,17 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
 | Push | `src/ingestion/push.ts`, `src/shared/item-store/push.ts` | route `ingestion-batch push`, `ingestionBatchPushFor`, `writeBatchToItemStore`, causes `DOMAIN_INGESTION_BATCH_REFUSED`, `DOMAIN_INGESTION_HELD`, `DOMAIN_INGESTION_UNRESOLVED`, `DOMAIN_INGESTION_UNAVAILABLE`, `DOMAIN_INGESTION_UNCONFIRMED` |
 | Push plan | `src/ingestion/plan.ts`, `src/ingestion/plan/rules.ts`, `src/shared/item-store/plan.ts` | route `ingestion-batch plan`, `ingestionBatchPlanFor`, `planBatchInItemStore`, `pushPlanLine`, `pushPlanPlainLines`, `refusedPushPlan`, `PushPlan` |
-| Push receipt | `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
-| Store epoch |  | batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
+| Push receipt | `src/shared/item-store/receipts.ts`, `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
+| Store epoch | `src/ingestion/batch/retractions/rules.ts`, `src/shared/item-store/retractions.ts` | type `StoreEpoch`, `storeEpochShape`, `parseStoreEpoch`, `readStoreEpoch`, batch field `storeEpoch`, cause `DOMAIN_INGESTION_EPOCH_STALE` |
 | Epoch floor |  | cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
 | Item store | `src/shared/item-store/` | effect `item-store.write`, `readItemStore`, `wikiStateFolders`, `stateReportIdentity` on `./commands` |
 | Store ID | `item-store-id.json`, `src/shared/item-store/identity.ts` | `selectItemStore`, type `ItemStoreSelection` |
 | Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `runStoreUpgrades`, `upgradeItemStore` |
 | Store upgrade step | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | type `StoreUpgradeStep`, `storeUpgradeSteps`, `applyStoreFormatVersion` |
-| Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData` |
+| Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData`, `StoreSummaryLatestPush` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
-| Read-through |  | `readThrough` |
+| Eligible item | `src/shared/item-store/retractions.ts`, `src/shared/item-store/read.ts` | type `ItemEligibleState`, `itemEligibleStateOf`, field `eligibility` |
+| Arrival number, Read-through | `src/shared/item-store/retractions.ts` | `allocateArrival`, `readHighestArrival`, `readThrough` |
 | Party key | `src/ingestion/party-key/rules.ts` | `partyKey`, `parsePartyKey`, `partyKeyShape`, types `PartyKey`, `PartyKeyOptions`, `PartyKeyOutcome` on `./ingestion`, batch field `parties`, kinds `party-not-listed`, `duplicate-party` |
 | People list | `people-list.json`, `src/shared/item-store/people-list.ts` | `readPeopleList`, types `PeopleListRow`, `PeopleListOutcome`, `PeopleListFinding`, `PeopleListFindingKind`, kind `people-list-record-missing` |
 | Evidence basis |  | `evidenceBasis` |

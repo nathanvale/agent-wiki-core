@@ -1,4 +1,3 @@
-import type { IngestedItemV1 } from "../../ingestion/batch/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PeopleListRow } from "./people-list.ts";
@@ -26,7 +25,10 @@ type ResolvedItemSubject<Item extends ResolvableItem> = {
   readonly resolution: ItemSubjectResolution;
 };
 
-export function itemSubjectOf(item: IngestedItemV1): ItemSubject | null {
+export function itemSubjectOf(item: {
+  readonly record?: string | undefined;
+  readonly party?: string | undefined;
+}): ItemSubject | null {
   if (item.record !== undefined && item.party === undefined) {
     return { kind: "record", record: item.record };
   }

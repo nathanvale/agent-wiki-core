@@ -129,12 +129,19 @@ export function pushSuccessMessage(
   reply: PushReplyData,
   coverageAdded: number,
 ): string {
-  if (reply.added === 0 && reply.revised === 0 && coverageAdded === 0) {
+  if (
+    reply.added === 0 &&
+    reply.revised === 0 &&
+    reply.retracted === 0 &&
+    coverageAdded === 0
+  ) {
     if (reply.unchanged > 0)
       return `Nothing new: all ${String(reply.unchanged)} item${reply.unchanged === 1 ? " was" : "s were"} already stored.`;
     return "Nothing new: the batch was already stored.";
   }
-  return `Stored the batch: ${String(reply.added)} added, ${String(reply.revised)} revised, ${String(reply.unchanged)} unchanged.`;
+  const retractionPart =
+    reply.retracted > 0 ? `, ${String(reply.retracted)} retracted` : "";
+  return `Stored the batch: ${String(reply.added)} added, ${String(reply.revised)} revised, ${String(reply.unchanged)} unchanged${retractionPart}.`;
 }
 
 export function batchRefusedMessage(findings: readonly PushFinding[]): string {

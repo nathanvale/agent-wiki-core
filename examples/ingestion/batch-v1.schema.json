@@ -115,11 +115,39 @@
         "required": ["id", "kind", "locator", "occurred"],
         "additionalProperties": false
       }
+    },
+    "retractions": {
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
+          },
+          "record": {
+            "type": "string",
+            "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])(?:(?:[^\\x00-\\x1f\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff]))?$"
+          },
+          "party": {
+            "type": "string",
+            "pattern": "^pk1_[0-9a-f]{64}$"
+          }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      }
+    },
+    "storeEpoch": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
     }
   },
   "required": ["version", "source", "window", "records", "items"],
   "additionalProperties": false,
-  "$id": "urn:agent-wiki-core:ingestion-batch:version-1:addition-2",
-  "title": "Ingestion batch, contract version 1, addition 2",
-  "description": "The structure of an ingestion batch. It checks names by shape and text by the 2000-character ceiling, and holds no wiki's declared names. checkBatch alone checks these 19 rules: from is strictly before through; each item's record is listed in records; each locator starts with the batch's source name and a colon; each item's occurred lies in the window, equal to from inside and equal to through outside; item IDs and record IDs are unique; no phone number or email address in an item ID, a locator or a record ID; the batch's source is declared; each item's kind is declared; each item's channel is declared for the batch's source; each item's text fits its kind's rule; a refersTo span's from is not after its through; no phone number or email address in an unfiled entry's record ID; each record ID in unfiled is unique; each unfiled entry's record is listed in records; each unfiled entry's family is declared; a batch lists at least one record ID or party key; each item names either record or party, never both or neither; each item's party is listed in parties; party keys are unique."
+  "$id": "urn:agent-wiki-core:ingestion-batch:version-1:addition-3",
+  "title": "Ingestion batch, contract version 1, addition 3",
+  "description": "The structure of an ingestion batch. It checks names by shape and text by the 2000-character ceiling, and holds no wiki's declared names. checkBatch alone checks these 24 rules: from is strictly before through; each item's record is listed in records; each locator starts with the batch's source name and a colon; each item's occurred lies in the window, equal to from inside and equal to through outside; item IDs and record IDs are unique; no phone number or email address in an item ID, a locator or a record ID; the batch's source is declared; each item's kind is declared; each item's channel is declared for the batch's source; each item's text fits its kind's rule; a refersTo span's from is not after its through; no phone number or email address in an unfiled entry's record ID; each record ID in unfiled is unique; each unfiled entry's record is listed in records; each unfiled entry's family is declared; a batch lists at least one record ID or party key; each item names either record or party, never both or neither; each item's party is listed in parties; party keys are unique; items and retractions together hold at most 5,000 entries; retraction IDs are unique across items and retractions; each retraction names either record or party, never both or neither; each retraction's record is listed in records and its party is listed in parties; no phone number or email address in a retraction ID or record ID."
 }

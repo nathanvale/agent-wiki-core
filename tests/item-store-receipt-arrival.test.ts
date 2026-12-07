@@ -117,6 +117,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         inProcessSummary.envelope.result.data,
       );
       expect(summaryData.latestPush).toEqual({
+        kind: "recorded",
         arrivedAt: "2026-12-06T10:45:12.250Z",
         added: 0,
         revised: 0,
@@ -137,6 +138,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         (record) => record,
       );
       expect(readSummaryData(jsonResult["data"]).latestPush).toEqual({
+        kind: "recorded",
         arrivedAt: "2026-12-06T10:45:12.250Z",
         added: 0,
         revised: 0,
@@ -181,11 +183,14 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
       expect(summary.kind).toBe("envelope");
       if (summary.kind !== "envelope") return;
       const summaryData = readSummaryData(summary.envelope.result.data);
-      expect(summaryData.latestPush?.arrivedAt).toBe(
-        formatExpectedUtcJson(instant),
-      );
-      expect(summaryData.latestPush?.added).toBe(index === 0 ? 1 : 0);
-      expect(summaryData.latestPush?.unchanged).toBe(index === 0 ? 0 : 1);
+      expect(summaryData.latestPush?.kind).toBe("recorded");
+      if (summaryData.latestPush?.kind === "recorded") {
+        expect(summaryData.latestPush.arrivedAt).toBe(
+          formatExpectedUtcJson(instant),
+        );
+        expect(summaryData.latestPush.added).toBe(index === 0 ? 1 : 0);
+        expect(summaryData.latestPush.unchanged).toBe(index === 0 ? 0 : 1);
+      }
     }
 
     const receipts = readSqlReceipts(storePathIn(stateHome));

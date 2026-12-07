@@ -68,17 +68,18 @@ export function itemSubjectFindings(
   item: ReadonlyMap<string, unknown>,
   index: number,
   listedParties: ReadonlySet<PartyKey> | null,
+  section: "items" | "retractions" = "items",
 ): SubjectFound[] {
   const hasRecord = item.has("record") && item.get("record") !== undefined;
   const hasParty = item.has("party") && item.get("party") !== undefined;
   const findings: SubjectFound[] =
     hasRecord === hasParty
-      ? [{ path: ["items", index], kind: "item-subject" }]
+      ? [{ path: [section, index], kind: "item-subject" }]
       : [];
   const party = validPartyKey(item.get("party"));
   if (party !== null && listedParties !== null && !listedParties.has(party)) {
     findings.push({
-      path: ["items", index, "party"],
+      path: [section, index, "party"],
       kind: "party-not-listed",
     });
   }

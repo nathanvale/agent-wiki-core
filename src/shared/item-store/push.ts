@@ -1,14 +1,18 @@
 import type { Database } from "bun:sqlite";
 import { batchContract } from "../../ingestion/batch/rules.ts";
-import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
+import type {
+  BatchV1,
+  IngestedItemV1,
+  StoreEpoch,
+} from "../../ingestion/batch/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
-import { readingStore, refuseStoreLayout, writingStore } from "./database.ts";
-import type {
-  OpenItemStore,
-  StoreOutcome,
-  StoreWriteOutcome,
+import {
+  ItemStoreBatchFindings,
+  refuseStoreLayout,
+  writingStore,
 } from "./database.ts";
+import type { OpenItemStore, StoreWriteOutcome } from "./database.ts";
 import {
   batchFingerprint,
   formatInstantInOffset,
@@ -20,17 +24,17 @@ import { itemSubjectOf } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
 import type { StoredCoverageClaim } from "./read.ts";
-
-type PushReceipt = {
-  readonly operationId: string;
-  readonly sequence: number;
-  readonly batchFingerprint: string;
-  readonly added: number;
-  readonly revised: number;
-  readonly unchanged: number;
-  readonly readThrough: number;
-  readonly arrivedAt: string | null;
-};
+import {
+  allocateArrival,
+  assertHighestArrivalLimit,
+  countNewRetractionsIn,
+  readHighestArrival,
+  readStoreEpoch,
+  retractionSubjectFindingsIn,
+  storeBatchRetractions,
+} from "./retractions.ts";
+import type { RetractionCounts } from "./retractions.ts";
+export { readPushReceipt } from "./receipts.ts";
 
 type RecordCoverageReply = {
   readonly record: string;
@@ -54,6 +58,9 @@ export type PushReplyData = {
   readonly added: number;
   readonly revised: number;
   readonly unchanged: number;
+  readonly retracted: number;
+  readonly retractionsUnchanged: number;
+  readonly storeEpoch: StoreEpoch;
   readonly window: { readonly from: string; readonly through: string };
   readonly readThrough: number;
   readonly accepts: typeof batchContract;
@@ -75,17 +82,6 @@ const defaultPushRecordState: PushRecordState = {
 export type PushWriteOutcome = {
   readonly reply: PushReplyData;
   readonly coverageAdded: number;
-};
-
-type ReceiptRow = {
-  readonly operation_id: string;
-  readonly sequence: number;
-  readonly batch_fingerprint: string;
-  readonly added: number;
-  readonly revised: number;
-  readonly unchanged: number;
-  readonly highest_arrival: number;
-  readonly arrived_at: string | null;
 };
 
 type Counts = { added: number; revised: number; unchanged: number };
@@ -160,11 +156,13 @@ type Push = {
 
 function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
   const { item, subject, fingerprint } = verdict;
+  const arrival = allocateArrival(push.database);
   push.database
     .query(
-      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES ((SELECT COALESCE(MAX(arrival), 0) + 1 FROM revisions), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
+      arrival,
       push.batch.source,
       item.id,
       fingerprint,
@@ -254,16 +252,16 @@ function storeRecordMarks(push: Push): void {
   }
 }
 
-function storeReceipt(push: Push, counts: Counts): number {
-  const readThrough =
-    push.database
-      .query<{ read_through: number }, []>(
-        "SELECT COALESCE(MAX(arrival), 0) AS read_through FROM revisions",
-      )
-      .get()?.read_through ?? 0;
+function storeReceipt(
+  push: Push,
+  counts: Counts,
+  retractions: RetractionCounts,
+): { readonly readThrough: number; readonly storeEpoch: StoreEpoch } {
+  const readThrough = readHighestArrival(push.database, 6);
+  const storeEpoch = readStoreEpoch(push.database, 6);
   push.database
     .query(
-      "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival, arrived_at) VALUES (?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM receipts), ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO receipts (operation_id, sequence, batch_fingerprint, added, revised, unchanged, retracted, retractions_unchanged, highest_arrival, arrived_at, store_epoch) VALUES (?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM receipts), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       push.operationId,
@@ -271,10 +269,13 @@ function storeReceipt(push: Push, counts: Counts): number {
       counts.added,
       counts.revised,
       counts.unchanged,
+      retractions.retracted,
+      retractions.retractionsUnchanged,
       readThrough,
       push.arrivedAt,
+      storeEpoch,
     );
-  return readThrough;
+  return { readThrough, storeEpoch };
 }
 
 function subjectCoverageReply(
@@ -336,7 +337,9 @@ function buildReplyInTransaction(
   database: Database,
   batch: BatchV1,
   counts: Counts,
+  retractions: RetractionCounts,
   readThrough: number,
+  storeEpoch: StoreEpoch,
   nowFiled: readonly string[],
 ): PushReplyData {
   const coverage = coverageClaimsIn(database);
@@ -346,6 +349,9 @@ function buildReplyInTransaction(
     added: counts.added,
     revised: counts.revised,
     unchanged: counts.unchanged,
+    retracted: retractions.retracted,
+    retractionsUnchanged: retractions.retractionsUnchanged,
+    storeEpoch,
     window: {
       from: batch.window.from,
       through: formatInstantInOffset(
@@ -368,6 +374,10 @@ function writeBatchOnStore(
   arrivedAt: string,
   recordState: PushRecordState,
 ): PushWriteOutcome {
+  const subjectFindings = retractionSubjectFindingsIn(database, batch, 6);
+  if (subjectFindings.length > 0) {
+    throw new ItemStoreBatchFindings(subjectFindings);
+  }
   const push: Push = {
     database,
     batch,
@@ -379,19 +389,50 @@ function writeBatchOnStore(
   for (const verdict of verdicts) {
     if (verdict.status !== "unchanged") insertItemRevision(push, verdict);
   }
+  const retractions = storeBatchRetractions(
+    database,
+    batch,
+    operationId,
+    arrivedAt,
+  );
   const coverageAdded = storeCoverage(push);
   storeRecordMarks(push);
-  const readThrough = storeReceipt(push, counts);
+  const { readThrough, storeEpoch } = storeReceipt(push, counts, retractions);
   return {
     reply: buildReplyInTransaction(
       database,
       batch,
       counts,
+      retractions,
       readThrough,
+      storeEpoch,
       recordState.nowFiled,
     ),
     coverageAdded,
   };
+}
+
+export function checkBatchRetractionsInOpenStore(
+  store: OpenItemStore,
+  batch: BatchV1,
+): StoreWriteOutcome<null> {
+  return store.check((database, formatVersion) => {
+    const findings = retractionSubjectFindingsIn(
+      database,
+      batch,
+      formatVersion,
+    );
+    if (findings.length > 0) return findings;
+    if (formatVersion >= 6) {
+      const { counts } = planBatchItems(database, batch);
+      const neededArrivals =
+        counts.added +
+        counts.revised +
+        countNewRetractionsIn(database, batch, formatVersion);
+      assertHighestArrivalLimit(database, formatVersion, neededArrivals);
+    }
+    return [];
+  });
 }
 
 export function writeBatchToItemStore(
@@ -416,31 +457,4 @@ export function writeBatchToOpenItemStore(
   return store.commit((opened) =>
     writeBatchOnStore(opened, batch, operationId, arrivedAt, recordState),
   );
-}
-
-function receiptFrom(row: ReceiptRow): PushReceipt {
-  return {
-    operationId: row.operation_id,
-    sequence: row.sequence,
-    batchFingerprint: row.batch_fingerprint,
-    added: row.added,
-    revised: row.revised,
-    unchanged: row.unchanged,
-    readThrough: row.highest_arrival,
-    arrivedAt: row.arrived_at,
-  };
-}
-
-export function readPushReceipt(
-  selection: ItemStoreSelection,
-  operationId: string,
-): StoreOutcome<PushReceipt | null> {
-  return readingStore(selection, (database) => {
-    const row = database
-      .query<ReceiptRow, [string]>(
-        "SELECT operation_id, sequence, batch_fingerprint, added, revised, unchanged, highest_arrival, arrived_at FROM receipts WHERE operation_id = ?",
-      )
-      .get(operationId);
-    return row === null ? null : receiptFrom(row);
-  });
 }

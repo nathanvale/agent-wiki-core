@@ -25,10 +25,13 @@ const approvedText = "We walked the harbour every Sunday.";
 export const storeTables: readonly string[] = [
   "block_entries",
   "coverage",
+  "erasure_plan",
+  "erasure_runs",
   "meta",
   "pending_publications",
   "receipts",
   "record_marks",
+  "retractions",
   "revisions",
 ];
 

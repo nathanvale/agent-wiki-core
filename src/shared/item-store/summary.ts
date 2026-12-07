@@ -1,6 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
-import { readingStore, storeFormatVersionOf } from "./database.ts";
+import type { StoreSummaryLatestPush } from "../../ingestion/summary/rules.ts";
+import {
+  readingStore,
+  refuseStoreLayout,
+  storeFormatVersionOf,
+} from "./database.ts";
 import type { StoreRefusalReason } from "./database.ts";
 import {
   formatInstantInOffset,
@@ -16,13 +21,7 @@ import {
   readRecordMarksInStore,
 } from "./read.ts";
 import type { StoredPartyKeyItem, StoredRecordMark } from "./read.ts";
-
-type StoredSummaryLatestPush = {
-  readonly arrivedAt: string | null;
-  readonly added: number;
-  readonly revised: number;
-  readonly unchanged: number;
-};
+import { readHighestArrival } from "./retractions.ts";
 
 type StoredSummaryCoverage = {
   readonly source: string;
@@ -47,7 +46,7 @@ type StoredItemStoreSummary = {
     readonly pushReceipts: number;
   };
   readonly readThrough: number;
-  readonly latestPush: StoredSummaryLatestPush | null;
+  readonly latestPush: StoreSummaryLatestPush | null;
   readonly recordMarks: readonly StoredRecordMark[];
   readonly coverage: readonly StoredSummaryCoverage[];
   readonly partyKeyItems: readonly StoredPartyKeyItem[];
@@ -72,19 +71,10 @@ function querySingleCount(database: Database, sql: string): number {
   return row?.count ?? 0;
 }
 
-function queryReadThrough(database: Database): number {
-  const row = database
-    .query<{ read_through: number }, []>(
-      "SELECT COALESCE(MAX(arrival), 0) AS read_through FROM revisions",
-    )
-    .get();
-  return row?.read_through ?? 0;
-}
-
 function readLatestPush(
   database: Database,
   formatVersion: number,
-): StoredSummaryLatestPush | null {
+): StoreSummaryLatestPush | null {
   const selectColumns =
     formatVersion < 4
       ? "NULL AS arrived_at, added, revised, unchanged"
@@ -93,9 +83,9 @@ function readLatestPush(
     .query<
       {
         arrived_at: string | null;
-        added: number;
-        revised: number;
-        unchanged: number;
+        added: number | null;
+        revised: number | null;
+        unchanged: number | null;
       },
       []
     >(`SELECT ${selectColumns} FROM receipts ORDER BY sequence DESC LIMIT 1`)
@@ -105,7 +95,24 @@ function readLatestPush(
     receipt.arrived_at === null
       ? null
       : formatUtcIso(instantMilliseconds(receipt.arrived_at));
+  if (
+    receipt.added === null &&
+    receipt.revised === null &&
+    receipt.unchanged === null
+  ) {
+    return { kind: "cleared", arrivedAt };
+  }
+  if (
+    receipt.added === null ||
+    receipt.revised === null ||
+    receipt.unchanged === null
+  ) {
+    refuseStoreLayout(
+      'the store table "receipts" holds a partially cleared receipt',
+    );
+  }
   return {
+    kind: "recorded",
     arrivedAt,
     added: receipt.added,
     revised: receipt.revised,
@@ -203,7 +210,7 @@ export function readItemStoreSummary(
           database,
           "SELECT COUNT(*) AS count FROM receipts",
         );
-        const readThrough = queryReadThrough(database);
+        const readThrough = readHighestArrival(database, formatVersion);
         options.afterReadThrough?.();
         const claims = coverageClaimsIn(database, formatVersion);
         const partyKeyItems = partyKeyItemsIn(database, formatVersion);

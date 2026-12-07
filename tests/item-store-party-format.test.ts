@@ -4,7 +4,10 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { runChapterPlanInProcess } from "./support/chapter-plan.ts";
-import { writeNewerFormatStore } from "./support/ingestion-store-faults.ts";
+import {
+  expectedStoreFormatVersion,
+  writeNewerFormatStore,
+} from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -128,7 +131,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
     });
 
     const storePath = storePathIn(stateHome);
-    expect(readPragmaUserVersion(storePath)).toBe(5);
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
     const indexes = readStoreIndexes(storePath);
     expect(indexes).toContain("revisions_by_item");
     expect(indexes).toContain("coverage_unique_span");
@@ -205,7 +208,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
       { ingestionClock: fixedPushClock },
     );
     expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
-    expect(readPragmaUserVersion(storePath)).toBe(5);
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const afterRows = readProjectedRows(storePath);
     expect(afterRows.revisions.slice(0, beforeRows.revisions.length)).toEqual(
@@ -298,12 +301,15 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
     expect(countCoverage()).toBe(2);
   });
 
-  test("format 6 store is refused with the core pin repair", async () => {
+  test("newer format store is refused with the core pin repair", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const folder = storeFolderIn(stateHome);
     mkdirSync(folder, { recursive: true });
-    writeNewerFormatStore(storePathIn(stateHome), 6);
+    writeNewerFormatStore(
+      storePathIn(stateHome),
+      expectedStoreFormatVersion + 1,
+    );
 
     const planCli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },

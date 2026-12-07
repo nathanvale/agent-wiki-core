@@ -56,13 +56,14 @@ if (written.kind === "ok") {
   );
   process.exit(0);
 }
-const busy = written.reason === "busy";
+const busy = written.kind === "refused" && written.reason === "busy";
+const code = written.kind === "refused" ? written.reason : written.kind;
 process.stdout.write(
   `${JSON.stringify({
     ok: false,
     operationId: request.operationId,
     busy,
-    code: written.reason,
+    code,
     durationMilliseconds,
   })}\n`,
 );
