@@ -57,7 +57,7 @@
     "quality:fallow:prune-check": "node_modules/.bin/fallow baselines prune --check --format json --quiet"
   },
   "dependencies": {
-    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#efcd61187982f96af9abf128fb84ff2f9f66eb3e",
+    "agent-cli-kernel": "github:nathanvale/agent-cli-kernel#b63c10189618768aab5afcd3fac05f1b0100ef55",
     "rumdl": "0.3.5",
     "zod": "4.6.7"
   },
