@@ -26,14 +26,14 @@ import {
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery", () => {
-  test("kernel pin carries efcd611 (multi-line plain output and state history)", () => {
+  test("kernel pin carries b63c1018 (local-filesystem guard on state supersede and relaxed typescript-eslint peer range)", () => {
     const manifest = parseJsonRecord(
       readFileSync(join(root, "package.json"), "utf8"),
       "package.json",
     );
     const deps = readObject(manifest["dependencies"], "dependencies", (r) => r);
     expect(deps["agent-cli-kernel"]).toBe(
-      "github:nathanvale/agent-cli-kernel#efcd61187982f96af9abf128fb84ff2f9f66eb3e",
+      "github:nathanvale/agent-cli-kernel#b63c10189618768aab5afcd3fac05f1b0100ef55",
     );
   });
 
