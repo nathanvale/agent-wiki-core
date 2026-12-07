@@ -399,6 +399,7 @@ describe("paused child output truncation guard", () => {
       expect(thrown).toBeInstanceOf(Error);
       const message = thrown instanceof Error ? thrown.message : "";
       expect(message).toContain(item.mustInclude);
+      expect(message).toContain("Repair:");
       if (item.mustExclude !== null) {
         expect(message).not.toContain(item.mustExclude);
       }
