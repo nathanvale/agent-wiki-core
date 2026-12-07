@@ -125,7 +125,7 @@ function unconfirmedCommit(
   prepared: ReadyApplyOutcome,
   outcome: SectionCommitOutcome | null,
 ): boolean {
-  if (prepared.kind !== "ready" && prepared.kind !== "ready-repair") {
+  if (prepared.kind === "unchanged") {
     return false;
   }
   return outcome === null || outcome.kind === "unconfirmed";
@@ -156,12 +156,13 @@ function unchangedFaultResult(fault: SurfaceFault | null): UnchangedFaultReply {
 
 type ReadyApplyOutcome = Extract<
   PrepareApplyOutcome,
-  { readonly kind: "unchanged" | "ready" | "ready-repair" }
+  { readonly kind: "unchanged" | "unchanged-settle" | "ready" | "ready-repair" }
 >;
 
 function applyModeOf(prepared: ReadyApplyOutcome): ChapterApplyMode {
   switch (prepared.kind) {
     case "unchanged":
+    case "unchanged-settle":
       return prepared.mode;
     case "ready":
       return "draft";
@@ -177,6 +178,7 @@ function applyModeOf(prepared: ReadyApplyOutcome): ChapterApplyMode {
 function readBackPlanOf(prepared: ReadyApplyOutcome): ChapterApplyReadBackPlan {
   switch (prepared.kind) {
     case "unchanged":
+    case "unchanged-settle":
       return prepared.mode === "repair"
         ? { kind: "unchanged-repair" }
         : { kind: "unchanged-draft" };
@@ -195,7 +197,7 @@ function buildSuccessReply(prepared: ReadyApplyOutcome): {
   readonly message: string;
   readonly data: ChapterApplyData;
 } {
-  if (prepared.kind === "unchanged") {
+  if (prepared.kind === "unchanged" || prepared.kind === "unchanged-settle") {
     return {
       message: `Chapter apply for ${prepared.recordId}: unchanged (${prepared.location}).`,
       data: {
@@ -245,15 +247,8 @@ async function runApplyTransaction(
     preflightFault: null,
     publishOutcome: null,
   };
-  const willPublish =
-    prepared.kind === "ready" || prepared.kind === "ready-repair";
-  const resources =
-    prepared.storePath === null
-      ? [{ resource: "wiki", path: prepared.wikiRoot }]
-      : [
-          { resource: "wiki", path: prepared.wikiRoot },
-          { resource: "item-store", path: prepared.storePath },
-        ];
+  const willPublish = prepared.kind !== "unchanged";
+  const resources = [{ resource: "wiki", path: prepared.wikiRoot }];
   const txOutcome = await options.state.transaction(
     stateContext,
     {
@@ -262,7 +257,7 @@ async function runApplyTransaction(
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
-      if (willPublish) {
+      if (prepared.kind !== "unchanged") {
         const preflight = await prepared.publication.preflight();
         if (preflight.kind === "refused") {
           holder.preflightFault = preflight.fault;
@@ -272,7 +267,7 @@ async function runApplyTransaction(
       await transaction.record(
         writeEffect,
         async () => {
-          if (willPublish) {
+          if (prepared.kind !== "unchanged") {
             holder.publishOutcome = await prepared.publication.commit({
               operationId: published.operationId,
               writtenAt: prepared.now.toISOString(),
@@ -347,7 +342,6 @@ export function chapterApplyFor<const Cli extends string>(
         async (wikiRoot) =>
           isRepair
             ? prepareChapterRepair(
-                cli,
                 identity,
                 wikiRoot,
                 parsed["--record"],
@@ -418,10 +412,7 @@ export function chapterApplyFor<const Cli extends string>(
           },
         );
       }
-      if (
-        txOutcome.proof.transactionState === "unchanged" ||
-        holder.publishOutcome?.kind === "refused"
-      ) {
+      if (txOutcome.proof.transactionState === "unchanged") {
         const fault =
           holder.publishOutcome?.kind === "refused"
             ? holder.publishOutcome.fault

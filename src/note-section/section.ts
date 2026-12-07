@@ -149,7 +149,17 @@ export async function readSection(
     note: noteOutcome.note,
     entries: matched.entriesByKey,
     leftNote: matched.leftNote,
-    pending: null,
+    pending:
+      decision === null
+        ? null
+        : {
+            intentKey: decision.row.intentKey,
+            commandIdentity: decision.row.commandIdentity,
+            state: decision.landed ? "landed" : "never-started",
+            repair: decision.landed
+              ? `An earlier write to "${section}" landed on the note before its block entries were recorded; run the same command again to settle it.`
+              : `An earlier write to "${section}" stopped before changing the note; run the same command again to settle it.`,
+          },
   };
   settledReads.set(sectionRead, decision);
   matchedReads.set(sectionRead, matched);

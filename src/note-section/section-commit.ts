@@ -6,6 +6,7 @@ import {
   recordPendingPublication,
 } from "../shared/item-store/blocks.ts";
 import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
+import type { StoreWriteOutcome } from "../shared/item-store/database.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   resolveSectionCommit,
@@ -27,6 +28,7 @@ import type {
   NoteSurface,
   ObservedBlock,
   PreparedPublication,
+  PublishOutcome,
   SectionCommitOutcome,
   SectionPublishRunInput,
   SectionWrite,
@@ -109,13 +111,23 @@ function buildEntryWrites(
   return puts;
 }
 
-async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
+async function settleBeforeWriting(
+  commit: SectionCommit,
+): Promise<StoreWriteOutcome<void>> {
   const decision = commit.settle;
-  if (decision === null) return;
+  if (decision === null) return { kind: "ok", value: undefined };
   const { row } = decision;
   const targets = readPendingTargets(row.targetBlocksJson);
-  if (decision.landed && targets !== null) {
-    commitBlockEntries(commit.selection, {
+  if (decision.landed) {
+    if (targets === null) {
+      return {
+        kind: "refused",
+        reason: "corrupt",
+        message:
+          "The pending publication row holds unreadable target blocks. Repair: inspect the item store and restore or clear the pending publication before retrying.",
+      };
+    }
+    return commitBlockEntries(commit.selection, {
       recordId: row.recordId,
       section: row.section,
       operationId: row.operationId,
@@ -124,40 +136,65 @@ async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
       puts: targets.puts,
       resolveLeftNoteKeys: () => targets.leftNoteKeys,
     });
-    return;
   }
-  const savedName = row.stepState ?? targets?.savedName ?? null;
-  if (savedName !== null) {
-    await commit.surface.removeSavedFile(savedName);
-  }
-  deletePendingPublication(
+  const deleted = deletePendingPublication(
     commit.selection,
     row.recordId,
     row.section,
     row.operationId,
   );
+  if (deleted.kind !== "ok") return deleted;
+  const savedName = row.stepState ?? targets?.savedName ?? null;
+  if (savedName !== null) {
+    await commit.surface.removeSavedFile(savedName);
+  }
+  return deleted;
+}
+
+type StoreWriteRefusal = Exclude<
+  StoreWriteOutcome<void>,
+  { readonly kind: "ok" }
+>;
+
+function storeWriteRefusalMessage(outcome: StoreWriteRefusal): string {
+  switch (outcome.kind) {
+    case "refused":
+      return outcome.message;
+    case "batch-refused":
+      return "Item store refused the block-entry write with batch findings. Repair: inspect the item store and retry publish.";
+    case "epoch-stale":
+      return `Item store epoch is now ${String(outcome.storeEpoch)} after an erasure. Repair: run chapter plan again and retry publish.`;
+    default: {
+      const unhandled: never = outcome;
+      return String(unhandled);
+    }
+  }
 }
 
 function checkpointFor(
   commit: SectionCommit,
   operationId: string,
+  onRefusal: (repair: string) => void,
 ): (stepState: string) => Promise<void> {
   const { recordId, section } = commit.write.base.note;
   return (stepState) => {
     if (Buffer.byteLength(stepState, "utf8") > maxSingleLineBytes) {
-      return Promise.reject(
-        new Error(
-          `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`,
-        ),
-      );
+      const message = `Step state exceeds ${String(maxSingleLineBytes)} bytes for "${recordId}" / "${section}". Repair: shorten the operation ID or note path so the saved name fits within ${String(maxSingleLineBytes)} bytes, then retry publish.`;
+      onRefusal(message);
+      return Promise.reject(new Error(message));
     }
-    checkpointPendingPublication(
+    const outcome = checkpointPendingPublication(
       commit.selection,
       recordId,
       section,
       operationId,
       stepState,
     );
+    if (outcome.kind !== "ok") {
+      const message = storeWriteRefusalMessage(outcome);
+      onRefusal(message);
+      return Promise.reject(new Error(message));
+    }
     return Promise.resolve();
   };
 }
@@ -166,9 +203,9 @@ function recordRow(
   commit: SectionCommit,
   run: SectionPublishRunInput,
   targets: PendingTargets,
-): void {
+): StoreWriteOutcome<void> {
   const { write } = commit;
-  recordPendingPublication(commit.selection, {
+  return recordPendingPublication(commit.selection, {
     recordId: write.base.note.recordId,
     section: write.base.note.section,
     intentKey: commit.intentKey,
@@ -209,7 +246,10 @@ export async function runSectionCommit(
   if (!writtenAtOutcome.ok) {
     return { kind: "refused", fault: writtenAtOutcome.fault };
   }
-  await settleBeforeWriting(commit);
+  const settled = await settleBeforeWriting(commit);
+  if (settled.kind !== "ok") {
+    return { kind: "unconfirmed", repair: storeWriteRefusalMessage(settled) };
+  }
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
   const savedName =
@@ -222,18 +262,37 @@ export async function runSectionCommit(
     headerValues: targetHeaderValues(write.headerFields),
     ...(savedName === null ? {} : { savedName }),
   };
-  if (prepared.changed) recordRow(commit, run, targets);
-  const publishOutcome = await commit.surface.publish(prepared, {
-    operationId: run.operationId,
-    commandIdentity: write.commandIdentity,
-    signal: run.signal ?? new AbortController().signal,
-    resume: null,
-    checkpoint: checkpointFor(commit, run.operationId),
-  });
+  if (prepared.changed) {
+    const recorded = recordRow(commit, run, targets);
+    if (recorded.kind !== "ok") {
+      return {
+        kind: "unconfirmed",
+        repair: storeWriteRefusalMessage(recorded),
+      };
+    }
+  }
+  let checkpointRefusal: string | null = null;
+  let publishOutcome: PublishOutcome;
+  try {
+    publishOutcome = await commit.surface.publish(prepared, {
+      operationId: run.operationId,
+      commandIdentity: write.commandIdentity,
+      signal: run.signal ?? new AbortController().signal,
+      resume: null,
+      checkpoint: checkpointFor(commit, run.operationId, (repair) => {
+        checkpointRefusal = repair;
+      }),
+    });
+  } catch (error) {
+    if (checkpointRefusal !== null) {
+      return { kind: "unconfirmed", repair: checkpointRefusal };
+    }
+    throw error;
+  }
   if (publishOutcome.kind === "unconfirmed") {
     return publishOutcome;
   }
-  commitBlockEntries(commit.selection, {
+  const committed = commitBlockEntries(commit.selection, {
     recordId,
     section,
     operationId: run.operationId,
@@ -244,5 +303,8 @@ export async function runSectionCommit(
       resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
         .leftNoteEntryKeys,
   });
+  if (committed.kind !== "ok") {
+    return { kind: "unconfirmed", repair: storeWriteRefusalMessage(committed) };
+  }
   return publishOutcome;
 }

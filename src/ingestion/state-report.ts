@@ -10,7 +10,11 @@ import {
   stationWords,
 } from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
-import { stateReportPlainLines, stateReportRefusalMessage } from "./plain.ts";
+import {
+  stateCommandKind,
+  stateReportPlainLines,
+  stateReportRefusalMessage,
+} from "./plain.ts";
 
 type UnfinishedResource = {
   readonly kind: string;
@@ -22,26 +26,67 @@ type UnfinishedScopeSummary = {
   readonly resource?: UnfinishedResource;
 };
 
+type HistoryResource = {
+  readonly resource: string;
+  readonly path?: string;
+  readonly key?: string;
+};
+
+function targetOf(entry: HistoryResource | undefined): string | undefined {
+  return entry?.path ?? entry?.key;
+}
+
+function namedResourceSummary(
+  resources: readonly HistoryResource[],
+  kind: "wiki" | "note",
+): UnfinishedScopeSummary {
+  const target = targetOf(resources.find((entry) => entry.resource === kind));
+  return target === undefined
+    ? { store: null }
+    : { store: null, resource: { kind, path: target } };
+}
+
+function otherScopeSummary(
+  resources: readonly HistoryResource[],
+): UnfinishedScopeSummary {
+  const itemStore = resources.find((entry) => entry.resource === "item-store");
+  if (itemStore !== undefined) {
+    return { store: targetOf(itemStore) ?? null };
+  }
+  const other = resources.find((entry) => targetOf(entry) !== undefined);
+  const target = targetOf(other);
+  return other === undefined || target === undefined
+    ? { store: null }
+    : { store: null, resource: { kind: other.resource, path: target } };
+}
+
 async function scopeSummaryOf(
   ingestion: Pick<IngestionOption, "state">,
   operationId: string,
+  commandIdentity: string,
 ): Promise<UnfinishedScopeSummary> {
   const result = await ingestion.state.history(operationId);
   if (!result.ok) return { store: null };
   const resources = result.history.scope.resources;
-  const itemStore = resources.find((entry) => entry.resource === "item-store");
-  if (itemStore !== undefined) {
-    return { store: itemStore.path ?? itemStore.key ?? null };
+  const kind = stateCommandKind(commandIdentity);
+  switch (kind) {
+    case "push": {
+      const itemStore = resources.find(
+        (entry) => entry.resource === "item-store",
+      );
+      return { store: targetOf(itemStore) ?? null };
+    }
+    case "chapter-apply":
+      return namedResourceSummary(resources, "wiki");
+    case "note":
+      return namedResourceSummary(resources, "note");
+    case "other":
+      return otherScopeSummary(resources);
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
   }
-  const other = resources.find(
-    (entry) => (entry.path ?? entry.key) !== undefined,
-  );
-  const target = other?.path ?? other?.key;
-  if (other === undefined || target === undefined) return { store: null };
-  return {
-    store: null,
-    resource: { kind: other.resource, path: target },
-  };
 }
 
 export function stateReportFor<const Cli extends string>(
@@ -66,7 +111,7 @@ export function stateReportFor<const Cli extends string>(
         guidance: {
           next: {
             kind: "instruction",
-            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
+            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
           },
         },
         independentObservable: `${identity}:read`,
@@ -107,7 +152,11 @@ export function stateReportFor<const Cli extends string>(
       const unfinished = report.ok
         ? await Promise.all(
             report.unfinished.map(async (entry) => {
-              const scope = await scopeSummaryOf(ingestion, entry.operationId);
+              const scope = await scopeSummaryOf(
+                ingestion,
+                entry.operationId,
+                entry.commandIdentity,
+              );
               return {
                 operationId: entry.operationId,
                 commandIdentity: entry.commandIdentity,
