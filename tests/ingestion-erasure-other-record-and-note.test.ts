@@ -192,11 +192,23 @@ describe("spec G check 6: other record and note kept", () => {
     expect(data["requestId"]).toBe(firstErasureRequestId);
     expect(data["storeEpoch"]).toBe(1);
     expect(data["noteCounts"]).toEqual({ chapters: 2, claims: 3 });
-    const remainingSteps = data["remainingOwnerSteps"];
-    expect(Array.isArray(remainingSteps)).toBe(true);
-    if (Array.isArray(remainingSteps)) {
-      expect(remainingSteps.length).toBeGreaterThanOrEqual(4);
-    }
+    const remainingSteps = Array.isArray(data["remainingOwnerSteps"])
+      ? data["remainingOwnerSteps"].flatMap((entry) =>
+          typeof entry === "string" ? [entry] : [],
+        )
+      : [];
+    const expectedOwnerStepTopics = [
+      /people-list\.json/i,
+      /relationship section/i,
+      /re-export.*store epoch/i,
+      /other machine/i,
+    ];
+    expect(remainingSteps.length).toBe(4);
+    expect(
+      expectedOwnerStepTopics.map((pattern) =>
+        remainingSteps.findIndex((step) => pattern.test(step)),
+      ),
+    ).toEqual([0, 1, 2, 3]);
 
     expect(readFileSync(secondStorePath).equals(secondStoreBytesBefore)).toBe(
       true,
