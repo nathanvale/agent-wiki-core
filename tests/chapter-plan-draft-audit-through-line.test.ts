@@ -46,6 +46,12 @@ describe("spec I check 7: through-line", () => {
         expectedLine: 2,
       },
       {
+        label: "folded two-line summary",
+        header:
+          "---\nsummary: >-\n  Ada is a friend from the allotment.\n  We share tools.\n---",
+        expectedLine: 2,
+      },
+      {
         label: "summary beside another key",
         header:
           '---\ntitle: "Ada Mercer"\nsummary: "Ada is a friend from the allotment."\n---',

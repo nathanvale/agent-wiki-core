@@ -191,7 +191,7 @@ describe("spec I check 5: late closing", () => {
 });
 
 describe("spec I check 4: quarter title", () => {
-  test("on a monthly plan, a quarter title gives exactly new-chapter-key and the monthly title gives none", async () => {
+  test("on a monthly plan, a quarter title gives new-chapter-key alongside relationship summary-mismatch and the monthly title gives none", async () => {
     const fixture = await setupTwoChapterDraftAuditWiki();
     const quarterBlock = buildChapterBlock({
       heading: "2026-04 Q2 Apr to Jun · Seedlings planted",

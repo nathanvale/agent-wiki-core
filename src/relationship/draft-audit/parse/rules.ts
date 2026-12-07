@@ -37,6 +37,7 @@ type ParsedDraftHeader =
       readonly kind: "fields";
       readonly properties: Readonly<Record<string, unknown>>;
       readonly summaryLine: number | null;
+      readonly summarySpansMultipleLines: boolean;
     };
 
 export type ValidParsedDraftHeader = Exclude<
@@ -80,14 +81,36 @@ type ParsedDraftSection =
       readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
     };
 
-function findSummaryHeaderLine(block: string): number | null {
-  const lines = block.split("\n");
-  for (let index = 0; index < lines.length; index += 1) {
-    if (summaryKeyPattern.test(lines[index] ?? "")) {
-      return index + 2;
-    }
+function summaryContentLineCount(
+  lines: readonly string[],
+  startIndex: number,
+): number {
+  const firstValue = (lines[startIndex] ?? "")
+    .replace(summaryKeyPattern, "")
+    .trim();
+  let count = firstValue !== "" && !/^[|>][-+]?\d*$/.test(firstValue) ? 1 : 0;
+  for (let next = startIndex + 1; next < lines.length; next += 1) {
+    const line = lines[next] ?? "";
+    if (line.trim() === "") continue;
+    if (!/^[ \t]+/.test(line)) break;
+    count += 1;
   }
-  return null;
+  return count;
+}
+
+function findSummaryHeaderInfo(block: string): {
+  readonly summaryLine: number | null;
+  readonly summarySpansMultipleLines: boolean;
+} {
+  const lines = block.split("\n");
+  const index = lines.findIndex((line) => summaryKeyPattern.test(line));
+  if (index === -1) {
+    return { summaryLine: null, summarySpansMultipleLines: false };
+  }
+  return {
+    summaryLine: index + 2,
+    summarySpansMultipleLines: summaryContentLineCount(lines, index) > 1,
+  };
 }
 
 export function draftSummaryFromHeader(
@@ -230,13 +253,18 @@ export function parseDraftSection(
   if (headerOutcome.kind === "invalid") {
     return { kind: "invalid-header", detail: headerOutcome.detail };
   }
+  const summaryInfo =
+    headerOutcome.kind === "ok"
+      ? findSummaryHeaderInfo(headerOutcome.block)
+      : { summaryLine: null, summarySpansMultipleLines: false };
   const header: ValidParsedDraftHeader =
     headerOutcome.kind === "none"
       ? { kind: "none" }
       : {
           kind: "fields",
           properties: headerOutcome.properties,
-          summaryLine: findSummaryHeaderLine(headerOutcome.block),
+          summaryLine: summaryInfo.summaryLine,
+          summarySpansMultipleLines: summaryInfo.summarySpansMultipleLines,
         };
   const allLines: SectionBodyLine[] = normalized
     .split("\n")

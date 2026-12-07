@@ -28,9 +28,12 @@ function firstWordOfNoteName(noteName: string | null): string | null {
   return matched?.[0] ?? null;
 }
 
+const wordCharacterPattern = /[\p{L}\p{N}]/u;
+
 function startsWithFirstName(summary: string, firstWord: string): boolean {
-  const escaped = firstWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^${escaped}(?![\\p{L}\\p{N}])`, "iu").test(summary);
+  if (!summary.toLowerCase().startsWith(firstWord.toLowerCase())) return false;
+  const next = summary.slice(firstWord.length, firstWord.length + 1);
+  return next === "" || !wordCharacterPattern.test(next);
 }
 
 export function newChapterThroughLineFindings(
@@ -77,7 +80,11 @@ export function newChapterThroughLineFindings(
       ),
     ];
   }
-  if (raw.includes("\n") || raw.includes("\r")) {
+  if (
+    header.summarySpansMultipleLines ||
+    raw.includes("\n") ||
+    raw.includes("\r")
+  ) {
     return [
       throughLineFinding(
         "through-line-missing",
