@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { chapterApplyPlainLines } from "../src/relationship/chapter-apply/rules.ts";
+import { chapterApplyPlainLines } from "../src/relationship/chapter-apply/plain/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   buildDraftWithFrontMatter,
@@ -217,11 +217,10 @@ describe("spec O plain output", () => {
         { extraEnv: realProcessEnv(fixture.stateHome, notDueClock) },
       );
       expect(auditRefusedReal.exitCode).toBe(3);
-      expect(auditRefusedReal.stdout).toBe("");
-      expect(auditRefusedReal.stderr).toContain("line 9");
-      expect(auditRefusedReal.stderr).toContain("(label-word):");
+      expect(auditRefusedReal.stdout).toBe("Diagnostics: no log file\n");
+      expect(auditRefusedReal.stderr).toContain("Draft audit refused");
       expect(auditRefusedReal.stderr).toContain("Repair:");
-      expect(auditRefusedReal.stderr).not.toContain("  (");
+      expect(auditRefusedReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       const notDueCli = createChapterApplyCli({
         stateHome: fixture.stateHome,
         clock: notDueClock,
@@ -231,16 +230,23 @@ describe("spec O plain output", () => {
         fixture.wiki,
         badBriefDraftPath,
       );
+      const auditRefusedPlainLines = chapterApplyPlainLines(
+        auditRefusedJson.envelope,
+      );
+      const auditRefusedPlain = auditRefusedPlainLines.join("\n");
+      expect(auditRefusedPlain).toContain("- line 9 (label-word):");
+      expect(auditRefusedPlain).toContain("Repair:");
+      expect(auditRefusedPlain).not.toContain("  ");
       expectPlainCovers(
         auditRefusedJson.envelope.result.data,
-        auditRefusedReal.stderr,
+        auditRefusedPlain,
         {
           omit: ["findings[].check"],
-          context: "audit refusal real process",
+          context: "audit refusal in process",
         },
       );
       expectNoLeak(
-        `${auditRefusedReal.stdout}\n${auditRefusedReal.stderr}`,
+        `${auditRefusedReal.stdout}\n${auditRefusedReal.stderr}\n${auditRefusedPlain}`,
         [
           { label: "locator", value: "chat:1" },
           ...readAllSeals(fixture.stateHome).map((seal, index) => ({
@@ -248,7 +254,7 @@ describe("spec O plain output", () => {
             value: seal,
           })),
         ],
-        { context: "audit refusal real process" },
+        { context: "audit refusal" },
       );
 
       const cleanNote = readFileSync(fixture.notePath, "utf8");
@@ -274,22 +280,39 @@ describe("spec O plain output", () => {
         { extraEnv: realProcessEnv(fixture.stateHome, notDueClock) },
       );
       expect(sealRefusedReal.exitCode).toBe(3);
-      expect(sealRefusedReal.stdout).toBe("");
-      expect(sealRefusedReal.stderr).toContain("(seal-broken):");
-      expect(sealRefusedReal.stderr).not.toContain("  (seal-broken):");
+      expect(sealRefusedReal.stdout).toBe("Diagnostics: no log file\n");
+      expect(sealRefusedReal.stderr).toContain("--repair");
       expect(sealRefusedReal.stderr).toContain("Repair:");
+      expect(sealRefusedReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       const sealRefusedJson = await runChapterApplyInProcess(
         notDueCli,
         fixture.wiki,
         briefOnlyDraftPath,
       );
+      const sealRefusedPlain = chapterApplyPlainLines(
+        sealRefusedJson.envelope,
+      ).join("\n");
+      expect(sealRefusedPlain).toContain("- (seal-broken):");
+      expect(sealRefusedPlain).not.toContain("  ");
+      expect(sealRefusedPlain).toContain("Repair:");
       expectPlainCovers(
         sealRefusedJson.envelope.result.data,
-        sealRefusedReal.stderr,
+        sealRefusedPlain,
         {
           omit: ["findings[].check", "findings[].path"],
-          context: "seal refusal real process",
+          context: "seal refusal in process",
         },
+      );
+      expectNoLeak(
+        `${sealRefusedReal.stdout}\n${sealRefusedReal.stderr}\n${sealRefusedPlain}`,
+        [
+          { label: "locator", value: "chat:1" },
+          ...readAllSeals(fixture.stateHome).map((seal, index) => ({
+            label: `seal[${String(index)}]`,
+            value: seal,
+          })),
+        ],
+        { context: "seal refusal" },
       );
 
       const repairedReal = spawnCliPlain(
@@ -315,6 +338,38 @@ describe("spec O plain output", () => {
       );
       expect(repairedReal.stdout).toContain(
         "Location: wiki/people/ada-mercer.md",
+      );
+      expectPlainCovers(
+        {
+          status: "repaired",
+          record: "person_ada",
+          chapterKeys: [fixture.stems.chapterKey],
+          repairedChapters: [
+            {
+              chapterKey: fixture.stems.chapterKey,
+              blockKey: `${fixture.stems.chapterKey} November`,
+              noteOnlyLines: ["- Added hand note line."],
+            },
+          ],
+          location: "wiki/people/ada-mercer.md",
+        },
+        repairedReal.stdout,
+        {
+          omit: ["chapterKeys", "repairedChapters[].blockKey"],
+          allowPlainValues: ["1"],
+          context: "repaired real process",
+        },
+      );
+      expectNoLeak(
+        `${repairedReal.stdout}\n${repairedReal.stderr}`,
+        [
+          { label: "locator", value: "chat:1" },
+          ...readAllSeals(fixture.stateHome).map((seal, index) => ({
+            label: `seal[${String(index)}]`,
+            value: seal,
+          })),
+        ],
+        { context: "repaired real process" },
       );
 
       const repairedAgain = await runChapterApplyRepairInProcess(

@@ -16,6 +16,7 @@ type RepairCheckContext = {
   readonly putByKey: ReadonlyMap<BlockKey, PutBlock>;
   readonly fields: Readonly<Record<BlockKey, string>>;
   readonly repairKeys: ReadonlySet<BlockKey>;
+  readonly replaceBrokenSealKeys: ReadonlySet<BlockKey>;
 };
 
 function entriesInForce(
@@ -51,6 +52,16 @@ function isInvitedApprovedRepair(
   return putFields === stored.fields;
 }
 
+function isInvitedBrokenSealReplacement(
+  blockKey: BlockKey,
+  context: RepairCheckContext,
+): boolean {
+  if (!context.replaceBrokenSealKeys.has(blockKey)) return false;
+  const stored = context.inForce.get(blockKey);
+  if (stored === undefined || stored.plainText !== null) return false;
+  return context.putByKey.has(blockKey);
+}
+
 function uncheckedBaseBlockFault(
   block: ObservedBlock,
   context: RepairCheckContext,
@@ -63,6 +74,7 @@ function uncheckedBaseBlockFault(
   }
   if (entry.seal !== sealForSealedText(block.sealedText)) {
     if (isInvitedApprovedRepair(block.key, context)) return null;
+    if (isInvitedBrokenSealReplacement(block.key, context)) return null;
     return invalidEdit(
       `Block "${block.key}" no longer matches its seal, so the text between its markers is the owner's; keep it in the edit, or put back what the command wrote, or remove the block and its markers by hand.`,
     );
@@ -93,6 +105,7 @@ export function editPreconditionFault(
   storedEntries: readonly StoredBlockEntry[],
   fields: Readonly<Record<BlockKey, string>> = {},
   repairApprovedKeys: readonly BlockKey[] = [],
+  replaceBrokenSealKeys: readonly BlockKey[] = [],
 ): SurfaceFault | null {
   const putByKey = new Map<BlockKey, PutBlock>();
   const keptHandles = new Set<NativeBlockHandle>();
@@ -108,6 +121,7 @@ export function editPreconditionFault(
     putByKey,
     fields,
     repairKeys: new Set(repairApprovedKeys),
+    replaceBrokenSealKeys: new Set(replaceBrokenSealKeys),
   };
   for (const block of baseBlocks) {
     if (keptHandles.has(block.handle)) continue;

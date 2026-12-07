@@ -24,7 +24,7 @@ import { verifyChapterApplyReadBack } from "./chapter-apply/read-back.ts";
 import type { ChapterApplyReadBackPlan } from "./chapter-apply/read-back.ts";
 import { prepareChapterRepair } from "./chapter-apply/repair/prepare.ts";
 import type { ChapterRepairSummary } from "./chapter-apply/repair/rules.ts";
-import { chapterApplyPlainLines } from "./chapter-apply/rules.ts";
+import { chapterApplyPlainLines } from "./chapter-apply/plain/rules.ts";
 import { chapterApplyStations } from "./chapter-apply/stations.ts";
 
 const recordOption = stringOption(

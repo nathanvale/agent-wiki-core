@@ -14,7 +14,6 @@ import type { ParsedDraftBlock } from "../draft-audit/parse/rules.ts";
 import { orderKeptDraftChapters } from "../draft-audit/section/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "../section/title/rules.ts";
-import { chapterRepairPlainLines } from "./repair/rules.ts";
 
 export type ChapterApplySectionPlan = {
   readonly edit: readonly SectionEditEntry[];
@@ -24,6 +23,7 @@ export type ChapterApplySectionPlan = {
   readonly chapterKey: string | null;
   readonly newChapterBlockKey: BlockKey | null;
   readonly newChapterPlain: PlainBlock | null;
+  readonly replaceBrokenSealKeys: readonly BlockKey[];
 };
 
 function blockHeadingOf(block: ObservedBlock): string | null {
@@ -235,6 +235,7 @@ type EditAccumulator = {
   readonly edit: SectionEditEntry[];
   readonly fields: Record<BlockKey, string>;
   readonly headingsWritten: string[];
+  readonly replaceBrokenSealKeys: BlockKey[];
   readonly claimedKeys: Set<BlockKey>;
   readonly draftBlockKeys: ReadonlySet<BlockKey>;
   readonly noteBlocksByKey: ReadonlyMap<BlockKey, ObservedBlock>;
@@ -336,6 +337,12 @@ function applyDraftOtherBlock(
     acc.edit.push({ kind: "keep", block: existing });
     return;
   }
+  if (existing !== undefined) {
+    const entry = section.entries.get(existing.key);
+    if (entry !== undefined && sealOf(existing) !== entry.seal) {
+      acc.replaceBrokenSealKeys.push(existing.key);
+    }
+  }
   acc.claimedKeys.add(draftBlock.key);
   acc.edit.push({
     kind: "put",
@@ -385,6 +392,7 @@ export function planChapterApplySection(input: {
     edit: [],
     fields: {},
     headingsWritten: [],
+    replaceBrokenSealKeys: [],
     claimedKeys: new Set<BlockKey>(),
     draftBlockKeys: new Set(input.draftBlocks.map((block) => block.key)),
     noteBlocksByKey: new Map<BlockKey, ObservedBlock>(
@@ -432,67 +440,6 @@ export function planChapterApplySection(input: {
     chapterKey: acc.chapterKey,
     newChapterBlockKey: acc.newChapterBlockKey,
     newChapterPlain: acc.newChapterPlain,
+    replaceBrokenSealKeys: acc.replaceBrokenSealKeys,
   };
-}
-
-function readStringField(
-  record: ReadonlyMap<string, unknown>,
-  key: string,
-): string | null {
-  const field = record.get(key);
-  return typeof field === "string" ? field : null;
-}
-
-function writtenPlainLines(
-  record: ReadonlyMap<string, unknown>,
-): readonly string[] {
-  const rawHeadings = record.get("headingsWritten");
-  const lines = Array.isArray(rawHeadings)
-    ? rawHeadings.flatMap((h) =>
-        typeof h === "string" ? [`  written: ${h}`] : [],
-      )
-    : [];
-  const chapterKey = readStringField(record, "chapterKey");
-  const location = readStringField(record, "location") ?? "note";
-  return [
-    ...lines,
-    chapterKey === null
-      ? `Location: ${location}`
-      : `Chapter: ${chapterKey} (${location})`,
-  ];
-}
-
-function findingPlainLines(findings: readonly unknown[]): readonly string[] {
-  return findings.flatMap((entry) => {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-      return [];
-    }
-    const finding = new Map<string, unknown>(Object.entries(entry));
-    const kind = readStringField(finding, "kind");
-    const detail = readStringField(finding, "detail");
-    const line = finding.get("line");
-    if (kind === null || detail === null) return [];
-    const prefix = typeof line === "number" ? `  line ${String(line)}` : " ";
-    return [`${prefix} (${kind}): ${detail}`];
-  });
-}
-
-export function chapterApplyPlainLines(envelope: {
-  readonly result: { readonly data: unknown };
-}): readonly string[] {
-  const data = envelope.result.data;
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    return [];
-  }
-  const record = new Map<string, unknown>(Object.entries(data));
-  const status = record.get("status");
-  if (status === "unchanged") {
-    return [
-      `No changes written (${readStringField(record, "location") ?? "note"}).`,
-    ];
-  }
-  if (status === "written") return writtenPlainLines(record);
-  if (status === "repaired") return chapterRepairPlainLines(record);
-  const findings = record.get("findings");
-  return Array.isArray(findings) ? findingPlainLines(findings) : [];
 }

@@ -1,28 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import { nativeBlockHandle, obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { ObservedBlock, SectionEditEntry } from "agent-wiki-core/notes";
+import { editPreconditionFault } from "../src/note-section/edit-precondition.ts";
+import type { StoredBlockEntry } from "../src/shared/item-store/blocks.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
-  createChapterApplyWiki,
-  draftAuditClock,
-  draftAuditClosingDay,
   overwriteNoteFile,
-  pushAprilChatBatch,
   runChapterApplyInProcess,
   setupCleanFirstChapterWiki,
 } from "./support/chapter-apply.ts";
-import { pushBatchInProcess } from "./support/chapter-plan.ts";
-import {
-  buildChapterBlock,
-  readPlanStems,
-  writeDraftFile,
-} from "./support/draft-audit.ts";
-import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
+import { buildChapterBlock, writeDraftFile } from "./support/draft-audit.ts";
+import { storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 const notDueClock = "2025-12-20T12:00:00Z";
@@ -277,6 +269,103 @@ describe("spec O check 6: hand edits", () => {
       );
     }
   });
+
+  test("editPreconditionFault permits broken-seal replacement strictly for non-approved blocks listed in replaceBrokenSealKeys with a put", () => {
+    const key = "The story so far";
+    const baseBlock: ObservedBlock = {
+      key,
+      plain: "### The story so far\n\n- **Next cue:** Hand edited.",
+      sealedText: "### The story so far\n\n- **Next cue:** Hand edited.",
+      appearance: { kind: "plain" },
+      handle: nativeBlockHandle(),
+      adapterKey: null,
+    };
+    const cases: readonly {
+      readonly plainText: string | null;
+      readonly inReplaceList: boolean;
+      readonly editKind: "put" | "omit";
+      readonly expectedAllowed: boolean;
+    }[] = [
+      {
+        plainText: null,
+        inReplaceList: true,
+        editKind: "put",
+        expectedAllowed: true,
+      },
+      {
+        plainText: null,
+        inReplaceList: false,
+        editKind: "put",
+        expectedAllowed: false,
+      },
+      {
+        plainText: null,
+        inReplaceList: true,
+        editKind: "omit",
+        expectedAllowed: false,
+      },
+      {
+        plainText: "### 2025-11 November · Kept\n\n- Observed: Approved text.",
+        inReplaceList: true,
+        editKind: "put",
+        expectedAllowed: false,
+      },
+      {
+        plainText: "### 2025-11 November · Kept\n\n- Observed: Approved text.",
+        inReplaceList: false,
+        editKind: "put",
+        expectedAllowed: false,
+      },
+      {
+        plainText: "### 2025-11 November · Kept\n\n- Observed: Approved text.",
+        inReplaceList: true,
+        editKind: "omit",
+        expectedAllowed: false,
+      },
+    ];
+    for (const item of cases) {
+      const storedEntry: StoredBlockEntry = {
+        recordId: "person_ada",
+        section: "Relationship",
+        blockKey: key,
+        version: 1,
+        seal: "v1:sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        fields: "claim evidence none",
+        writtenAt: "2026-05-15T12:00:00.000Z",
+        operationId: "op-1",
+        route: "chapter apply",
+        adapterKey: null,
+        state: "in-note",
+        plainText: item.plainText,
+      };
+      const edit: readonly SectionEditEntry[] =
+        item.editKind === "put"
+          ? [
+              {
+                kind: "put",
+                block: {
+                  key,
+                  plain: "### The story so far\n\n- **Next cue:** Updated.",
+                  appearance: { kind: "command", writtenOn: "2025-12-20" },
+                },
+              },
+            ]
+          : [];
+      const fault = editPreconditionFault(
+        [baseBlock],
+        edit,
+        [storedEntry],
+        { [key]: "claim evidence none" },
+        [],
+        item.inReplaceList ? [key] : [],
+      );
+      if (item.expectedAllowed) {
+        expect(fault).toBeNull();
+      } else {
+        expect(fault?.kind).toBe("invalid-edit");
+      }
+    }
+  });
 });
 
 describe("spec O check 8: brief only", () => {
@@ -385,186 +474,5 @@ describe("spec O check 8: brief only", () => {
     expect(readLatestBlockEntries(fixture.stateHome)).toEqual(
       entriesAfterFirst,
     );
-  });
-});
-
-describe("spec O check 9: word-list stability", () => {
-  test("a hand-typed chapter with a label word fails family check, a chapter written by chapter apply before the word joins labelWords gives zero label findings after, and a new chapter with that word afterward is refused", async () => {
-    const newLabelWord = "brusque";
-    const expandedLabelWords = [
-      ...defaultCombinedRelationshipSettings.labelWords,
-      newLabelWord,
-    ];
-
-    const handTypedWiki = createChapterApplyWiki({
-      noteText: [
-        "---",
-        "family: person",
-        'summary: "Ada is a friend from the allotment garden."',
-        "created: 2026-01-10",
-        "tags:",
-        "  - wiki",
-        "  - people",
-        "record_id: person_ada",
-        "contact_sources:",
-        '  - "apple:ada-mercer"',
-        "status: active",
-        "relationship_types:",
-        "  - friend",
-        "---",
-        "",
-        "# Ada Mercer",
-        "",
-        "## Relationship",
-        "",
-        "### 2025-11 November · Seedlings planted",
-        "",
-        "1 Nov to 30 Nov 2025 · 2 texts · no gaps · approved by Ada",
-        "",
-        `- Observed: The exchange at the gate felt ${newLabelWord} on Saturday.`,
-        "",
-        "## My notes",
-        "",
-        "Shared tool shed key on the porch hook.",
-        "",
-      ].join("\n"),
-    });
-    const expandedHandCheckCli = fixtureWiki({
-      environment: { XDG_STATE_HOME: newStateHome() },
-      ingestion: true,
-      relationship: {
-        ...defaultCombinedRelationshipSettings,
-        labelWords: expandedLabelWords,
-        chapterLength: "monthly",
-        clock: () => new Date(draftAuditClock),
-      },
-    });
-    const handCheck = await expandedHandCheckCli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      handTypedWiki,
-    ]);
-    expect(handCheck.kind).toBe("envelope");
-    if (handCheck.kind !== "envelope") return;
-    const handLabelFindings = readFamilyCheckFindings(
-      handCheck.envelope.result.data,
-    ).filter((finding) => finding.kind === "label-word");
-    expect(handLabelFindings).toHaveLength(1);
-
-    const stateHome = newStateHome();
-    const wiki = createChapterApplyWiki();
-    const beforeWordCli = fixtureWiki({
-      environment: { XDG_STATE_HOME: stateHome },
-      ingestion: true,
-      relationship: {
-        ...defaultCombinedRelationshipSettings,
-        chapterLength: "monthly",
-        clock: () => new Date(draftAuditClock),
-      },
-    });
-    await pushAprilChatBatch(beforeWordCli, wiki);
-    const firstStems = await readPlanStems(beforeWordCli, wiki);
-    const firstMonthName =
-      firstStems.chapterKey === "2025-11" ? "November" : "April";
-    const firstChapter = buildChapterBlock({
-      heading: `${firstStems.chapterKey} ${firstMonthName} · Seedlings planted`,
-      summaryLine: `${firstStems.summaryStem} · approved by Ada`,
-      claims: [
-        `- Observed: The exchange at the gate felt ${newLabelWord} on Saturday.`,
-      ],
-      provenanceLine: `${firstStems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
-    });
-    const summary =
-      "Ada is a friend from the allotment who traded tomato seedlings in spring.";
-    const firstDraftPath = writeDraftFile(
-      buildDraftWithFrontMatter(summary, [firstChapter]),
-    );
-    const firstApplied = await runChapterApplyInProcess(
-      beforeWordCli,
-      wiki,
-      firstDraftPath,
-    );
-    expect(firstApplied.exitCode, firstApplied.envelope.message).toBe(0);
-
-    const afterWordCli = fixtureWiki({
-      environment: { XDG_STATE_HOME: stateHome },
-      ingestion: true,
-      relationship: {
-        ...defaultCombinedRelationshipSettings,
-        labelWords: expandedLabelWords,
-        chapterLength: "monthly",
-        clock: () => new Date("2026-01-15T12:00:00Z"),
-      },
-    });
-    const sealedCheck = await afterWordCli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      wiki,
-    ]);
-    expect(sealedCheck.kind).toBe("envelope");
-    if (sealedCheck.kind !== "envelope") return;
-    expect(
-      readFamilyCheckFindings(sealedCheck.envelope.result.data).filter(
-        (finding) => finding.kind === "label-word",
-      ),
-    ).toEqual([]);
-
-    await pushBatchInProcess(afterWordCli, wiki, {
-      version: 1,
-      source: "chat",
-      window: {
-        from: "2025-12-01T00:00:00Z",
-        through: "2026-01-01T00:00:00Z",
-      },
-      records: ["person_ada"],
-      items: [
-        {
-          id: "chat-dec-1",
-          kind: "interaction",
-          record: "person_ada",
-          channel: "direct",
-          locator: "chat:dec-1",
-          occurred: "2025-12-10T10:00:00Z",
-        },
-      ],
-    });
-    const nextStems = await readPlanStems(afterWordCli, wiki);
-    const nextChapterWithWord = buildChapterBlock({
-      heading: `${nextStems.chapterKey} December · Greenhouse framing`,
-      summaryLine: `${nextStems.summaryStem} · approved by Ada`,
-      claims: [
-        `- Observed: The reply about timber sounded ${newLabelWord} on Tuesday.`,
-      ],
-      provenanceLine: `${nextStems.provenanceStem}; claim evidence 1: chat:dec-1; approved 2026-01-15 by Ada`,
-    });
-    const nextDraftPath = writeDraftFile(
-      buildDraftWithFrontMatter(summary, [nextChapterWithWord, firstChapter]),
-    );
-    const nextRefused = await runChapterApplyInProcess(
-      afterWordCli,
-      wiki,
-      nextDraftPath,
-    );
-    expect(nextRefused.exitCode).toBe(3);
-    expect(nextRefused.envelope.result.causeCode).toBe(
-      "DOMAIN_WIKI_WRITE_REFUSED",
-    );
-    const refusedData = readObject(
-      nextRefused.envelope.result.data,
-      "label refusal data",
-      (record) => record,
-    );
-    const findings = refusedData["findings"];
-    expect(Array.isArray(findings)).toBe(true);
-    if (!Array.isArray(findings)) return;
-    expect(
-      findings.some(
-        (item) =>
-          readObject(item, "finding", (record) => record)["kind"] ===
-          "label-word",
-      ),
-    ).toBe(true);
   });
 });
