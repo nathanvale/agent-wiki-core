@@ -5,6 +5,7 @@ import { runPartyKeyPrompt } from "../examples/ingestion/party-key-prompt.ts";
 import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secret.ts";
 import { expectNoLeak } from "./support/output-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
+import { runBunScriptAsync } from "./support/wiki.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 const promptScriptPath = join(
@@ -40,58 +41,6 @@ function withSecretFolder(
     .finally(() => {
       rmSync(folder, { recursive: true, force: true });
     });
-}
-
-async function runScriptClosedStdin(
-  scriptPath: string,
-  args: readonly string[],
-  timeoutMilliseconds = 2_000,
-): Promise<{
-  readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}> {
-  const child = Bun.spawn([process.execPath, "run", scriptPath, ...args], {
-    cwd: repoRoot,
-    env: { ...process.env },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  let timedOut = false;
-  const timeoutHandle = setTimeout(
-    () => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
-      timedOut = true;
-      child.kill("SIGKILL");
-    },
-    Math.min(timeoutMilliseconds, 2_147_483_647),
-  );
-  try {
-    const [stdout, stderr] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (timedOut) {
-      throw new Error(
-        `Script timed out after ${String(timeoutMilliseconds)} ms: ${scriptPath}`,
-      );
-    }
-    return {
-      exitCode: child.exitCode,
-      signalCode: child.signalCode,
-      stdout,
-      stderr,
-    };
-  } finally {
-    clearTimeout(timeoutHandle);
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGKILL");
-      await child.exited;
-    }
-  }
 }
 
 describe("spec H check 9: example party key refusals fail closed with cause and repair", () => {
@@ -158,10 +107,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
       writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
       chmodSync(secretPath, 0o600);
 
-      const run = await runScriptClosedStdin(
+      const run = await runBunScriptAsync(
         promptScriptPath,
         ["email", "--secret-file", secretPath],
-        2_000,
+        { timeoutMilliseconds: 2_000 },
       );
 
       expect(run.signalCode).toBeNull();
@@ -218,11 +167,9 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
     ];
 
     for (const testCase of cases) {
-      const run = await runScriptClosedStdin(
-        promptScriptPath,
-        testCase.argv,
-        2_000,
-      );
+      const run = await runBunScriptAsync(promptScriptPath, testCase.argv, {
+        timeoutMilliseconds: 2_000,
+      });
 
       expect(run.signalCode).toBeNull();
       expect(run.exitCode).toBe(2);
@@ -310,10 +257,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         ["valid secret", secretPath],
         ["missing secret", missingPath],
       ] as const) {
-        const run = await runScriptClosedStdin(
+        const run = await runBunScriptAsync(
           verifyHelperScriptPath,
           [path, "phone", "0400000001", "+61", "extra-arg-token"],
-          2_000,
+          { timeoutMilliseconds: 2_000 },
         );
 
         expect(run.signalCode).toBeNull();
@@ -359,10 +306,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
     ];
 
     for (const testCase of cases) {
-      const run = await runScriptClosedStdin(
+      const run = await runBunScriptAsync(
         verifyHelperScriptPath,
         testCase.argv,
-        2_000,
+        { timeoutMilliseconds: 2_000 },
       );
 
       expect(run.signalCode).toBeNull();
