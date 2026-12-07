@@ -99,7 +99,10 @@ async function runPushTransaction(
     {
       command: identity,
       scope: {
-        resources: [{ resource: "item-store", path: ready.selection.path }],
+        resources: [
+          { resource: "item-store", path: ready.selection.path },
+          { resource: "item-store", key: ready.selection.storeId },
+        ],
       },
       supersedeUnresolved: true,
     },
