@@ -373,9 +373,8 @@ export function auditChapterDraft(
     sealForText: input.sealForText,
   });
 
-  const auditedChapterKey = input.plan.due
-    ? (spliced.singleNewChapter?.chapterTitle?.key ?? undefined)
-    : undefined;
+  const auditedChapterKey =
+    spliced.singleNewChapter?.chapterTitle?.key ?? undefined;
   const relationshipRules = relationshipAuditRulesFor(input.relationship, {
     sealOf: input.sealOf,
     declaredSources: input.declaredSources,
