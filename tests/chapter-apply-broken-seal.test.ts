@@ -1,114 +1,34 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { nativeBlockHandle, obsidianNoteSurface } from "agent-wiki-core/notes";
+import { nativeBlockHandle } from "agent-wiki-core/notes";
 import type { ObservedBlock, SectionEditEntry } from "agent-wiki-core/notes";
 import { editPreconditionFault } from "../src/note-section/edit-precondition.ts";
 import type { StoredBlockEntry } from "../src/shared/item-store/blocks.ts";
-import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
   createChapterApplyWiki,
   draftAuditClock,
   draftAuditClosingDay,
+  notDueLocalTitleNote,
+  notDueWrittenAt,
   overwriteNoteFile,
   pushAprilChatBatch,
+  readLatestBlockEntries,
+  readObsidianSection,
   runChapterApplyInProcess,
-  setupCleanFirstChapterWiki,
+  setupNotDueSeededWiki,
+  storySoFarBlock,
 } from "./support/chapter-apply.ts";
 import {
   buildChapterBlock,
   readPlanStems,
   writeDraftFile,
 } from "./support/draft-audit.ts";
-import { newStateHome, storeSelectionIn } from "./support/ingestion-wiki.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { blockPutArgv } from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
-
-const notDueClock = "2025-12-20T12:00:00Z";
-const notDueWrittenAt = "2025-12-20T12:00:00.000Z";
-const notDueLocalTitleNote = "written 20 Dec 2025";
-
-async function setupNotDueSeededWiki() {
-  const base = await setupCleanFirstChapterWiki({
-    includeStorySoFar: true,
-  });
-  const firstApply = await runChapterApplyInProcess(
-    base.cli,
-    base.wiki,
-    base.draftPath,
-  );
-  expect(firstApply.exitCode, firstApply.envelope.message).toBe(0);
-
-  const notDueCli = createChapterApplyCli({
-    stateHome: base.stateHome,
-    clock: notDueClock,
-  });
-  const planCheck = await notDueCli.inProcess([
-    "chapter",
-    "plan",
-    "--wiki",
-    base.wiki,
-    "--record",
-    "person_ada",
-  ]);
-  expect(planCheck.kind).toBe("envelope");
-  if (planCheck.kind !== "envelope") {
-    throw new Error("Expected envelope from chapter plan.");
-  }
-  const planData = readObject(
-    planCheck.envelope.result.data,
-    "chapter plan data",
-    (record) => record,
-  );
-  expect(planData["due"]).toBe(false);
-
-  const chapterKey = base.stems.chapterKey;
-  const monthName = chapterKey === "2025-11" ? "November" : "April";
-  const chapterBlockKey = `${chapterKey} ${monthName}`;
-  const chapterHeading = `${chapterBlockKey} · Seedlings planted`;
-  const chapterBlock = buildChapterBlock({
-    heading: chapterHeading,
-    summaryLine: `${base.stems.summaryStem} · approved by Ada`,
-    claims: ["- Observed: We traded tomato seedlings on Saturday morning."],
-    provenanceLine: `${base.stems.provenanceStem}; claim evidence 1: chat:1; approved ${base.closingDay} by Ada`,
-  });
-
-  return {
-    stateHome: base.stateHome,
-    wiki: base.wiki,
-    notDueCli,
-    summary: base.draftSummary,
-    chapterKey,
-    chapterHeading,
-    chapterBlockKey,
-    chapterBlock,
-    notePath: base.notePath,
-  };
-}
-
-function readLatestBlockEntries(stateHome: string) {
-  const store = readItemStore(storeSelectionIn(stateHome));
-  expect(store.kind).toBe("ok");
-  if (store.kind !== "ok") {
-    throw new Error("Expected readable item store.");
-  }
-  return store.value.blockEntries;
-}
-
-async function readObsidianSection(wiki: string) {
-  const surface = obsidianNoteSurface({
-    wikiRoot: wiki,
-    families: ["person"],
-  });
-  const read = await surface.read("person_ada", "Relationship");
-  expect(read.kind).toBe("read");
-  if (read.kind !== "read") {
-    throw new Error("Expected readable note section.");
-  }
-  return read.note;
-}
 
 async function familyCheckFindings(
   cli: ReturnType<typeof createChapterApplyCli>,
@@ -139,15 +59,9 @@ describe("spec O check 6: hand edits", () => {
     expect(beforeSealFindings).toHaveLength(1);
     expect(beforeSealFindings[0]?.kind).toBe("seal-broken");
 
-    const updatedBriefBlock = [
-      "### The story so far",
-      "",
-      "- **Next cue:** Sunday afternoon by the greenhouse.",
-      "provenance: claim evidence 1: chat:1",
-    ].join("\n");
     const editedDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(fixture.summary, [
-        updatedBriefBlock,
+        storySoFarBlock("Sunday afternoon by the greenhouse."),
         fixture.chapterBlock,
       ]),
     );
@@ -317,12 +231,9 @@ describe("spec O check 6: hand edits", () => {
     const noteBytesTampered = readFileSync(fixture.notePath);
     const storeEntriesBefore = readLatestBlockEntries(fixture.stateHome);
 
-    const briefBlock = [
-      "### The story so far",
-      "",
-      "- **Next cue:** Saturday morning at the allotment gate.",
-      "provenance: claim evidence 1: chat:1",
-    ].join("\n");
+    const briefBlock = storySoFarBlock(
+      "Saturday morning at the allotment gate.",
+    );
     const editedChapterBlock = fixture.chapterBlock.replace(
       "We traded tomato seedlings on Saturday morning.",
       "We traded tomato seedlings on Sunday morning.",
@@ -393,50 +304,22 @@ describe("spec O check 6: hand edits", () => {
       handle: nativeBlockHandle(),
       adapterKey: null,
     };
-    const cases: readonly {
-      readonly plainText: string | null;
-      readonly inReplaceList: boolean;
-      readonly editKind: "put" | "omit";
-      readonly expectedAllowed: boolean;
-    }[] = [
-      {
-        plainText: null,
-        inReplaceList: true,
-        editKind: "put",
-        expectedAllowed: true,
-      },
-      {
-        plainText: null,
-        inReplaceList: false,
-        editKind: "put",
-        expectedAllowed: false,
-      },
-      {
-        plainText: null,
-        inReplaceList: true,
-        editKind: "omit",
-        expectedAllowed: false,
-      },
-      {
-        plainText: "### 2025-11 November · Kept\n\n- Observed: Approved text.",
-        inReplaceList: true,
-        editKind: "put",
-        expectedAllowed: false,
-      },
-      {
-        plainText: "### 2025-11 November · Kept\n\n- Observed: Approved text.",
-        inReplaceList: false,
-        editKind: "put",
-        expectedAllowed: false,
-      },
-      {
-        plainText: "### 2025-11 November · Kept\n\n- Observed: Approved text.",
-        inReplaceList: true,
-        editKind: "omit",
-        expectedAllowed: false,
-      },
+    const approvedPlain =
+      "### 2025-11 November · Kept\n\n- Observed: Approved text.";
+    const cases: readonly (readonly [
+      string | null,
+      boolean,
+      "put" | "omit",
+      boolean,
+    ])[] = [
+      [null, true, "put", true],
+      [null, false, "put", false],
+      [null, true, "omit", false],
+      [approvedPlain, true, "put", false],
+      [approvedPlain, false, "put", false],
+      [approvedPlain, true, "omit", false],
     ];
-    for (const item of cases) {
+    for (const [plainText, inReplaceList, editKind, expectedAllowed] of cases) {
       const storedEntry: StoredBlockEntry = {
         recordId: "person_ada",
         section: "Relationship",
@@ -449,10 +332,10 @@ describe("spec O check 6: hand edits", () => {
         route: "chapter apply",
         adapterKey: null,
         state: "in-note",
-        plainText: item.plainText,
+        plainText,
       };
       const edit: readonly SectionEditEntry[] =
-        item.editKind === "put"
+        editKind === "put"
           ? [
               {
                 kind: "put",
@@ -470,122 +353,13 @@ describe("spec O check 6: hand edits", () => {
         [storedEntry],
         { [key]: "claim evidence none" },
         [],
-        item.inReplaceList ? [key] : [],
+        inReplaceList ? [key] : [],
       );
-      if (item.expectedAllowed) {
+      if (expectedAllowed) {
         expect(fault).toBeNull();
       } else {
         expect(fault?.kind).toBe("invalid-edit");
       }
     }
-  });
-});
-
-describe("spec O check 8: brief only", () => {
-  test("on a not-due plan, a brief-only draft updates The story so far to today's local date and version 2 while keeping other blocks unchanged, and rerunning replies unchanged", async () => {
-    const fixture = await setupNotDueSeededWiki();
-    const sectionBefore = await readObsidianSection(fixture.wiki);
-    const chapterBlockBefore = sectionBefore.blocks.find(
-      (block) => block.key === fixture.chapterBlockKey,
-    );
-    expect(chapterBlockBefore).toBeDefined();
-    const chapterEntriesBefore = readLatestBlockEntries(
-      fixture.stateHome,
-    ).filter((entry) => entry.blockKey === fixture.chapterBlockKey);
-    expect(chapterEntriesBefore).toHaveLength(1);
-
-    const updatedBriefBlock = [
-      "### The story so far",
-      "",
-      "- **Next cue:** Wednesday tea at the allotment shed.",
-      "provenance: claim evidence 1: chat:1",
-    ].join("\n");
-    const briefOnlyDraftPath = writeDraftFile(
-      buildDraftWithFrontMatter(fixture.summary, [
-        updatedBriefBlock,
-        fixture.chapterBlock,
-      ]),
-    );
-
-    const first = await runChapterApplyInProcess(
-      fixture.notDueCli,
-      fixture.wiki,
-      briefOnlyDraftPath,
-    );
-    expect(first.exitCode, first.envelope.message).toBe(0);
-    expect(first.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
-    expect(first.envelope.result.effects).toEqual({
-      completed: ["relationship-section.write"],
-      remaining: [],
-      uncertain: [],
-      inventoryComplete: true,
-    });
-    expect(first.envelope.result.data).toEqual({
-      status: "written",
-      record: "person_ada",
-      headingsWritten: ["The story so far"],
-      chapterKey: null,
-      location: "wiki/people/ada-mercer.md",
-    });
-
-    const sectionAfterFirst = await readObsidianSection(fixture.wiki);
-    const briefBlockAfter = sectionAfterFirst.blocks.find(
-      (block) => block.key === "The story so far",
-    );
-    expect(briefBlockAfter?.appearance).toEqual({
-      kind: "callout",
-      callout: "info",
-      titleNote: notDueLocalTitleNote,
-      folded: false,
-      hasClosingLine: false,
-    });
-    const chapterBlockAfter = sectionAfterFirst.blocks.find(
-      (block) => block.key === fixture.chapterBlockKey,
-    );
-    expect(chapterBlockAfter?.sealedText).toBe(chapterBlockBefore?.sealedText);
-    expect(chapterBlockAfter?.plain).toBe(chapterBlockBefore?.plain);
-
-    const entriesAfterFirst = readLatestBlockEntries(fixture.stateHome);
-    const briefLatest = entriesAfterFirst
-      .filter((entry) => entry.blockKey === "The story so far")
-      .toSorted((left, right) => right.version - left.version)[0];
-    expect(briefLatest).toMatchObject({
-      blockKey: "The story so far",
-      version: 2,
-      writtenAt: notDueWrittenAt,
-      state: "in-note",
-      plainText: null,
-    });
-    const chapterEntriesAfter = entriesAfterFirst.filter(
-      (entry) => entry.blockKey === fixture.chapterBlockKey,
-    );
-    expect(chapterEntriesAfter).toEqual(chapterEntriesBefore);
-
-    const noteBytesAfterFirst = readFileSync(fixture.notePath);
-
-    const second = await runChapterApplyInProcess(
-      fixture.notDueCli,
-      fixture.wiki,
-      briefOnlyDraftPath,
-    );
-    expect(second.exitCode, second.envelope.message).toBe(0);
-    expect(second.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
-    expect(second.envelope.result.effects).toEqual({
-      completed: ["relationship-section.write"],
-      remaining: [],
-      uncertain: [],
-      inventoryComplete: true,
-    });
-    expect(second.envelope.result.data).toEqual({
-      status: "unchanged",
-      record: "person_ada",
-      headingsWritten: [],
-      chapterKey: null,
-      location: "wiki/people/ada-mercer.md",
-    });
-    expect(readFileSync(fixture.notePath)).toEqual(noteBytesAfterFirst);
-    expect(readLatestBlockEntries(fixture.stateHome)).toEqual(
-      entriesAfterFirst,
-    );
   });
 });
