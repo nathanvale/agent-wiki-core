@@ -264,8 +264,9 @@ reads it. A clean audit reports `awaiting-approval`; otherwise it reports
 `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-key`,
 `summary-differs`, `provenance-missing`, `provenance-malformed`,
 `provenance-differs`, `approval-date`, `inferred-health`,
-`through-line-missing`, `through-line-too-long`, `through-line-name`) and
-`relationship` findings, each naming a line of the draft file.
+`through-line-missing`, `through-line-too-long`, `through-line-name`,
+`locator-not-held`) and `relationship` findings, each naming a line of the draft
+file.
 _Avoid_: validation, review, dry run
 
 **Awaiting approval**:
@@ -359,5 +360,5 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
 | Health word | `examples/relationship/health-words.json`, `src/relationship/settings/rules.ts` | option `healthWords` on `RelationshipSettings`; kind `inferred-health` |
-| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name` |
+| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `locator-not-held` |
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |

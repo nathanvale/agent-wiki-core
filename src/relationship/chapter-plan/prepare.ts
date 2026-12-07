@@ -14,13 +14,18 @@ import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
 import { readItemStore } from "../../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../shared/item-store/read.ts";
 import { localDayOf } from "../../shared/local-day/rules.ts";
+import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import {
   filedRecords,
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
-import { sealOfBlock } from "../../shared/section-seals.ts";
+import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import { wikiStateFolders } from "../../shared/state-folders.ts";
+import {
+  auditChapterDraft,
+  type DraftAuditAnswer,
+} from "../draft-audit/rules.ts";
 import {
   formatProvenanceStem,
   type ProvenanceCoverageGap,
@@ -40,7 +45,7 @@ import {
 
 const draftLimitBytes = 4 * 1024 * 1024;
 
-export function summaryMaxLengthForWiki(wikiRoot: string): number | null {
+function summaryMaxLengthForWiki(wikiRoot: string): number | null {
   const loaded = readFamilyTable(wikiRoot);
   return loaded.ok ? loaded.table.summaryMaxLength : null;
 }
@@ -67,7 +72,7 @@ export function effectiveFamilyForSection(
   );
 }
 
-export function noteNameForSection(section: SectionRead): string | null {
+function noteNameForSection(section: SectionRead): string | null {
   const title = section.note.context.title;
   if (title !== null && title.trim() !== "") return title.trim();
   const label = section.note.location.label.trim();
@@ -188,6 +193,7 @@ type ChapterPlanProjection = {
   readonly evidenceBasis: string;
   readonly summaryStem: string;
   readonly provenanceStem: string;
+  readonly heldSourceLocators: ReadonlySet<string>;
 };
 
 export function buildChapterPlan(input: {
@@ -215,14 +221,31 @@ export function buildChapterPlan(input: {
     chapterLength: input.relationship.chapterLength ?? "quarterly",
     latestApprovedWindow: latestApproved?.window ?? null,
   });
-  const resolvedItems = resolveItemSubjects(
+  const resolvedSubjects = resolveItemSubjects(
     input.store.items,
     input.peopleListRows,
-  ).flatMap(({ item, resolution }) =>
-    resolution.kind === "unlinked"
-      ? []
-      : [{ ...item, record: resolution.record }],
   );
+  const resolvedItems: (ItemStoreContents["items"][number] & {
+    readonly record: string;
+  })[] = [];
+  const heldSourceLocators = new Set<string>();
+  for (const { item, resolution } of resolvedSubjects) {
+    switch (resolution.kind) {
+      case "named":
+      case "linked":
+        resolvedItems.push({ ...item, record: resolution.record });
+        if (resolution.record === input.recordId) {
+          heldSourceLocators.add(item.locator);
+        }
+        break;
+      case "unlinked":
+        break;
+      default: {
+        const unhandled: never = resolution;
+        void unhandled;
+      }
+    }
+  }
   const selectedEvidence = selectChapterPlanEvidenceMix({
     items: resolvedItems,
     recordId: input.recordId,
@@ -283,5 +306,34 @@ export function buildChapterPlan(input: {
     evidenceBasis,
     summaryStem,
     provenanceStem,
+    heldSourceLocators,
   };
+}
+
+export function auditDraftForPlan(input: {
+  readonly wikiRoot: string;
+  readonly draftText: string;
+  readonly section: SectionRead;
+  readonly projection: ChapterPlanProjection;
+  readonly relationship: RelationshipSettings;
+  readonly sources: IngestionDeclarations["sources"];
+}): DraftAuditAnswer {
+  return auditChapterDraft({
+    draftText: input.draftText,
+    section: input.section,
+    plan: input.projection.plan,
+    summaryStem: input.projection.summaryStem,
+    provenanceStem: input.projection.provenanceStem,
+    today: input.projection.today,
+    relationship: input.relationship,
+    declaredSources: new Set(Object.keys(input.sources)),
+    heldSourceLocators: input.projection.heldSourceLocators,
+    summaryMaxLength: summaryMaxLengthForWiki(input.wikiRoot),
+    isPersonRecord:
+      effectiveFamilyForSection(input.wikiRoot, input.section) === "person",
+    noteName: noteNameForSection(input.section),
+    parseHeader: parseHeaderOutcome,
+    sealOf: sealOfBlock,
+    sealForText: sealForSealedText,
+  });
 }

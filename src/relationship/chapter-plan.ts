@@ -10,9 +10,7 @@ import type {
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
-import { parseHeaderOutcome } from "../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import { sealForSealedText, sealOfBlock } from "../shared/section-seals.ts";
 import {
   noInput,
   stringOption,
@@ -21,17 +19,14 @@ import {
 } from "../shared/wiki-command.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import {
+  auditDraftForPlan,
   buildChapterPlan,
-  effectiveFamilyForSection,
-  noteNameForSection,
   readDraftFile,
   readItemStoreForPlan,
   resolveRecordForPlan,
-  summaryMaxLengthForWiki,
 } from "./chapter-plan/prepare.ts";
 import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
 import { chapterPlanPlainLines } from "./chapter-plan/rules.ts";
-import { auditChapterDraft } from "./draft-audit/rules.ts";
 import type { DraftAuditAnswer } from "./draft-audit/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
@@ -183,23 +178,13 @@ async function runChapterPlan(
   const draft =
     draftText === undefined
       ? undefined
-      : auditChapterDraft({
+      : auditDraftForPlan({
+          wikiRoot,
           draftText,
           section: sectionOutcome.section,
-          plan: projection.plan,
-          summaryStem: projection.summaryStem,
-          provenanceStem: projection.provenanceStem,
-          today: projection.today,
+          projection,
           relationship: options.relationship,
-          declaredSources: new Set(Object.keys(options.sources)),
-          summaryMaxLength: summaryMaxLengthForWiki(wikiRoot),
-          isPersonRecord:
-            effectiveFamilyForSection(wikiRoot, sectionOutcome.section) ===
-            "person",
-          noteName: noteNameForSection(sectionOutcome.section),
-          parseHeader: parseHeaderOutcome,
-          sealOf: sealOfBlock,
-          sealForText: sealForSealedText,
+          sources: options.sources,
         });
   const data: ChapterPlanData = {
     ...projection.plan,

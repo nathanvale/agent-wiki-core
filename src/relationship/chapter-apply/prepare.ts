@@ -22,27 +22,22 @@ import {
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import {
-  sealForSealedText,
   sealOfBlock,
   type MatchedSectionEntries,
 } from "../../shared/section-seals.ts";
 import {
+  auditDraftForPlan,
   buildChapterPlan,
   effectiveFamilyForSection,
-  noteNameForSection,
   readDraftFile,
   readItemStoreForPlan,
   resolveRecordForPlan,
-  summaryMaxLengthForWiki,
 } from "../chapter-plan/prepare.ts";
 import {
   draftSummaryFromHeader,
   parseDraftSection,
 } from "../draft-audit/parse/rules.ts";
-import {
-  auditChapterDraft,
-  isHeaderFieldInvalidFinding,
-} from "../draft-audit/rules.ts";
+import { isHeaderFieldInvalidFinding } from "../draft-audit/rules.ts";
 import type { DraftAuditAnswer } from "../draft-audit/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { isDraftLanded, planChapterApplySection } from "./rules.ts";
@@ -351,21 +346,13 @@ function auditAndPlanApply(
     store: inputs.store,
     peopleListRows: inputs.peopleListRows,
   });
-  const audit = auditChapterDraft({
+  const audit = auditDraftForPlan({
+    wikiRoot,
     draftText: inputs.draftText,
     section,
-    plan: projection.plan,
-    summaryStem: projection.summaryStem,
-    provenanceStem: projection.provenanceStem,
-    today: projection.today,
+    projection,
     relationship: options.relationship,
-    declaredSources: new Set(Object.keys(options.sources)),
-    summaryMaxLength: summaryMaxLengthForWiki(wikiRoot),
-    isPersonRecord: effectiveFamilyForSection(wikiRoot, section) === "person",
-    noteName: noteNameForSection(section),
-    parseHeader: parseHeaderOutcome,
-    sealOf: sealOfBlock,
-    sealForText: sealForSealedText,
+    sources: options.sources,
   });
   if (audit.findings.length > 0 || parsedDraft.kind !== "ok") {
     const first = audit.findings[0];
