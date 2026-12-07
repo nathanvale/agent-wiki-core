@@ -261,15 +261,14 @@ function insertKeptDraftChapters(
   splicedBlocks: readonly ObservedBlock[],
   splicedEntries: Map<BlockKey, BlockEntry>,
   noteDraftChapters: readonly NoteDraftChapter[],
-  draftBlocks: readonly ParsedDraftBlock[],
   replacedDraftKey: string | null,
 ): readonly ObservedBlock[] {
-  const draftBlockKeys = new Set(draftBlocks.map((block) => block.key));
+  const splicedBlockKeys = new Set(splicedBlocks.map((block) => block.key));
   const keptObserved = noteDraftChapters
     .filter(
       (d) =>
         d.chapterKey !== replacedDraftKey &&
-        !draftBlockKeys.has(d.observedBlock.key),
+        !splicedBlockKeys.has(d.observedBlock.key),
     )
     .map((d) => {
       if (d.entry !== null) splicedEntries.set(d.observedBlock.key, d.entry);
@@ -364,7 +363,6 @@ export function draftAuditSection(input: {
       acc.splicedBlocks,
       acc.splicedEntries,
       acc.noteState.draftChapters,
-      input.draftBlocks,
       replacedDraftKey,
     ),
     input.unmarkedBlocks,

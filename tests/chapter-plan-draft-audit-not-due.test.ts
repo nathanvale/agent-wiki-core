@@ -385,6 +385,11 @@ describe("spec I check 7: not due", () => {
     if (noteOutcome.kind !== "read") {
       throw new Error("Expected note surface read to succeed.");
     }
+    const noteDraftPlain = noteOutcome.note.blocks.find(
+      (block) => block.key === "2026-04 April",
+    )?.plain;
+    expect(noteDraftPlain).toContain("2026-04 April · draft, closes 1 May");
+    expect(noteDraftPlain).toContain("Suggested moment: Seedlings planted");
     const existingDraftEntry: BlockEntry = {
       seal: "draft-seal",
       fields: chapterFields({
@@ -450,7 +455,7 @@ describe("spec I check 7: not due", () => {
       const keptDraft = notDueSplice.splicedSection.note.blocks.find(
         (block) => block.key === "2026-04 April",
       );
-      expect(keptDraft?.plain).toBe(fixture.aprilDraftPlain);
+      expect(keptDraft?.plain).toBe(noteDraftPlain);
       expect(notDueSplice.splicedSection.entries.get("2026-04 April")).toEqual(
         existingDraftEntry,
       );
@@ -468,7 +473,7 @@ describe("spec I check 7: not due", () => {
         (block) => block.key === "2026-04 April",
       );
       expect(replacedDraft?.plain).toContain(`### ${proposedHeading}`);
-      expect(replacedDraft?.plain).not.toBe(fixture.aprilDraftPlain);
+      expect(replacedDraft?.plain).not.toBe(noteDraftPlain);
     }
   });
 });
