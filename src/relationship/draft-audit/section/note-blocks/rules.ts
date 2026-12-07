@@ -33,7 +33,7 @@ export type NoteDraftChapter = {
 
 type NoteBriefBlock = {
   readonly plain: PlainBlock;
-  readonly observedBlock: ObservedBlock;
+  readonly observedBlock: ObservedBlock | null;
   readonly entry: BlockEntry | null;
 };
 
@@ -84,18 +84,19 @@ function recordNoteBlock(
   const plain = normalizePlainBlock(plainRaw);
   const heading = firstHeadingOfPlain(plain);
   if (heading === null) return;
-  if (
-    observedBlock !== null &&
-    heading === relationshipSectionWords.briefHeading
-  ) {
+  if (heading === relationshipSectionWords.briefHeading) {
     state.brief = { plain, observedBlock, entry };
-    state.otherBlocks.set(observedBlock.key, plain);
+    state.otherBlocks.set(
+      observedBlock?.key ?? blockKeyFromHeading(heading),
+      plain,
+    );
     return;
   }
   if (!isChapterHeading(heading)) {
-    if (observedBlock !== null) {
-      state.otherBlocks.set(observedBlock.key, plain);
-    }
+    state.otherBlocks.set(
+      observedBlock?.key ?? blockKeyFromHeading(heading),
+      plain,
+    );
     return;
   }
   const { isDraft, key } = isDraftTitle(heading);

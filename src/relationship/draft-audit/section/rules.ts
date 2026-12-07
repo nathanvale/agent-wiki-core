@@ -224,9 +224,13 @@ function spliceOneDraftBlock(
     isUnchangedProvenance(draftBlock.provenanceRaw, brief.entry)
   ) {
     acc.briefKeptUnchanged = true;
-    acc.splicedBlocks.push(brief.observedBlock);
-    if (brief.entry !== null)
-      acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
+    if (brief.observedBlock !== null) {
+      acc.splicedBlocks.push(brief.observedBlock);
+      if (brief.entry !== null)
+        acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
+      return;
+    }
+    pushSyntheticBlock(draftBlock, null, acc);
     return;
   }
   acc.otherBlockChanged = true;
