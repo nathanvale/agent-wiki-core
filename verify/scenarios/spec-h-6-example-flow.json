@@ -1,0 +1,129 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "spec-h-6-example-flow",
+  "steps": [
+    {
+      "name": "init-example-wiki",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-fixture.ts",
+        "init-six",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "derive-party-key-from-secret-file",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-party-key-example.ts",
+        "{scratch}/party-key-secret.hex",
+        "email",
+        "ada@example.com"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stdout": "pk1_020e0d0e43e7650fce442e155a00d36cf1214025cb787c1f83f3dbc2e258afcf\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "plan-example-batch",
+      "argv": [
+        "ingestion-batch",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.wouldRefuse": false,
+          "data.wouldAdd": 3,
+          "data.wouldRevise": 0,
+          "data.unchanged": 0,
+          "data.wouldBeLate": 0,
+          "data.unlinkedPartyKeys": 1,
+          "data.parties.length": 2
+        }
+      }
+    },
+    {
+      "name": "push-example-batch",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 3,
+          "data.revised": 0,
+          "data.unchanged": 0,
+          "data.parties.length": 2
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-linked-record",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.items.length": 2,
+          "data.items.0.locator": "chat:verify-h6-ada-1",
+          "data.items.1.locator": "chat:verify-h6-ada-2",
+          "data.contactEpisodes.written": 2,
+          "data.contactEpisodes.other": 0
+        }
+      }
+    },
+    {
+      "name": "item-store-summary-unlinked-counts",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.parties.length": 1,
+          "data.parties.0.source": "chat",
+          "data.parties.0.partyKeys": 2,
+          "data.parties.0.unlinkedPartyKeys": 1,
+          "data.parties.0.unlinkedItems": 1
+        }
+      }
+    }
+  ]
+}

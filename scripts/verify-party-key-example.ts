@@ -1,0 +1,121 @@
+import { chmodSync, copyFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { partyKey } from "agent-wiki-core/ingestion";
+import type { PartyKeyOptions } from "agent-wiki-core/ingestion";
+import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secret.ts";
+
+const exampleSecretHex =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const linkedParty =
+  "pk1_020e0d0e43e7650fce442e155a00d36cf1214025cb787c1f83f3dbc2e258afcf";
+const unlinkedParty =
+  "pk1_95e02f01cbf23ae2ae4f06011b3ec7c20681e0a19fc48e6779d9a28396d29af9";
+
+export function writeExampleFlowFixture(scratch: string, wiki: string): void {
+  const exampleDir = join(import.meta.dir, "..", "examples", "ingestion");
+  copyFileSync(
+    join(exampleDir, "item-store-id.json"),
+    join(wiki, "item-store-id.json"),
+  );
+  copyFileSync(
+    join(exampleDir, "people-list.json"),
+    join(wiki, "people-list.json"),
+  );
+  const secretPath = join(scratch, "party-key-secret.hex");
+  writeFileSync(secretPath, `${exampleSecretHex}\n`, { mode: 0o600 });
+  chmodSync(secretPath, 0o600);
+  const batch = {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-12-01T00:00:00Z",
+      through: "2025-12-08T00:00:00Z",
+    },
+    records: [],
+    parties: [linkedParty, unlinkedParty],
+    items: [
+      {
+        id: "verify-h6-ada-1",
+        kind: "interaction",
+        party: linkedParty,
+        locator: "chat:verify-h6-ada-1",
+        occurred: "2025-12-02T09:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h6-ada-2",
+        kind: "interaction",
+        party: linkedParty,
+        locator: "chat:verify-h6-ada-2",
+        occurred: "2025-12-04T15:00:00Z",
+        channel: "direct",
+      },
+      {
+        id: "verify-h6-unlinked-1",
+        kind: "interaction",
+        party: unlinkedParty,
+        locator: "chat:verify-h6-unlinked-1",
+        occurred: "2025-12-05T10:00:00Z",
+        channel: "direct",
+      },
+    ],
+  };
+  writeFileSync(
+    join(scratch, "batch.json"),
+    `${JSON.stringify(batch, null, 2)}\n`,
+  );
+}
+
+function buildOptions(
+  kind: string,
+  handle: string,
+  secret: Uint8Array,
+  defaultCallingCode: string | undefined,
+): PartyKeyOptions | null {
+  if (kind === "phone") {
+    if (defaultCallingCode === undefined || defaultCallingCode.length === 0) {
+      return null;
+    }
+    return { kind: "phone", handle, defaultCallingCode, secret };
+  }
+  if (kind === "email" || kind === "name") {
+    return { kind, handle, secret };
+  }
+  return null;
+}
+
+function runHelper(argv: readonly string[]): number {
+  const [secretFile, kind, handle, defaultCallingCode] = argv;
+  if (secretFile === undefined || kind === undefined || handle === undefined) {
+    process.stderr.write(
+      "Usage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n",
+    );
+    return 2;
+  }
+  const secretOutcome = readPartyKeySecretFromFile(secretFile);
+  if (!secretOutcome.ok) {
+    process.stderr.write(`Secret cannot be read (${secretOutcome.reason}).\n`);
+    return 1;
+  }
+  const input = buildOptions(
+    kind,
+    handle,
+    secretOutcome.secret,
+    defaultCallingCode,
+  );
+  if (input === null) {
+    process.stderr.write("Invalid handle kind or missing calling code.\n");
+    return 2;
+  }
+  const outcome = partyKey(input);
+  if (!outcome.ok) {
+    process.stderr.write(`Party key refused (${outcome.unusable}).\n`);
+    return 1;
+  }
+  process.stdout.write(`${outcome.key}\n`);
+  return 0;
+}
+
+if (import.meta.main) {
+  process.exitCode = runHelper(process.argv.slice(2));
+}
