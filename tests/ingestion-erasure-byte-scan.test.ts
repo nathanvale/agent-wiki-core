@@ -1,0 +1,468 @@
+import { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import {
+  commitBlockEntries,
+  recordPendingPublication,
+} from "../src/shared/item-store/blocks.ts";
+import { readPushReceipt } from "../src/shared/item-store/receipts.ts";
+import {
+  erasureChatBatch,
+  collectFilesUnder,
+  countNeedleOccurrencesInFiles,
+  eraseArguments,
+  eraseRecordOk,
+  expectClearedReceiptsAndSummary,
+  expectZeroRecordLeak,
+  firstErasureRequestId,
+  makePartyKey,
+  erasureOwnWordsBatch,
+  pushBatchOk,
+  secondErasureRequestId,
+  writePeopleListFile,
+} from "./support/ingestion-erasure.ts";
+import {
+  firstStoreId,
+  ingestionWiki,
+  newStateHome,
+  personNote,
+  readSqlReceipts,
+  runFixtureInProcess,
+  storePathIn,
+  storeSelectionIn,
+  storedIn,
+} from "./support/ingestion-wiki.ts";
+
+function expectErasedStoreTablesEmpty(input: {
+  readonly stateHome: string;
+  readonly storePath: string;
+  readonly targetRecord: string;
+  readonly keeperRecord: string;
+}): void {
+  const { stateHome, storePath, targetRecord, keeperRecord } = input;
+  const afterSnapshot = storedIn(stateHome, firstStoreId);
+  expect(Number(afterSnapshot.storeEpoch)).toBe(1);
+  expect(afterSnapshot.revisions.length).toBe(1);
+  expect(afterSnapshot.retractions.length).toBe(0);
+  expect(afterSnapshot.blockEntries.length).toBe(0);
+  expect(afterSnapshot.pendingPublications.length).toBe(0);
+  expect(afterSnapshot.recordMarks[targetRecord]).toBeUndefined();
+  expect(afterSnapshot.recordMarks[keeperRecord]).toBe("filed");
+
+  const db = new Database(storePath, { readonly: true });
+  try {
+    const planCount =
+      db
+        .query<{ count: number }, []>(
+          "SELECT COUNT(*) AS count FROM erasure_plan",
+        )
+        .get()?.count ?? -1;
+    expect(planCount).toBe(0);
+  } finally {
+    db.close();
+  }
+}
+
+describe("spec G check 5: erasure byte scan", () => {
+  test("positive control then byte-clean erasure removes all 7 tables, clears receipts, and leaves zero sentinel bytes in DB, journal, and state home", async () => {
+    const stateHome = newStateHome();
+    const targetRecord = "person_sentinel_target";
+    const keeperRecord = "person_keeper_example";
+    const unsharedParty = makePartyKey("unshared-target-handle");
+    const sentinelText = "SENTINEL_OWN_WORDS_9F8E7D6C";
+    const sentinelLocator = "reflection:sentinel-locator-alpha-91";
+    const sentinelPartyLocator = "chat:sentinel-party-locator-beta-92";
+    const sentinelBlockText = "SENTINEL_APPROVED_CHAPTER_TEXT_5A4B3C";
+    const sentinelBlockFields = "SENTINEL_PROVENANCE_FIELDS_2D1E0F";
+    const sentinelPendingIntent = "SENTINEL_PENDING_PUB_INTENT_8C7B6A";
+
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/sentinel-target.md": personNote(
+          targetRecord,
+          "Sentinel Target",
+        ),
+        "wiki/people/keeper-example.md": personNote(
+          keeperRecord,
+          "Keeper Example",
+        ),
+      },
+    });
+    writePeopleListFile(wiki, [{ party: unsharedParty, record: targetRecord }]);
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureOwnWordsBatch(
+        [targetRecord, keeperRecord],
+        [
+          {
+            id: "sentinel-item-1",
+            record: targetRecord,
+            locator: sentinelLocator,
+            occurred: "2026-04-02T10:00:00Z",
+            text: sentinelText,
+          },
+          {
+            id: "keeper-item-1",
+            record: keeperRecord,
+            locator: "reflection:keeper-1",
+            occurred: "2026-04-03T10:00:00Z",
+            text: "Keeper reflection stays.",
+          },
+        ],
+        {
+          retractions: [{ id: "never-held-direct-1", record: targetRecord }],
+        },
+      ),
+    );
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureChatBatch({
+        parties: [unsharedParty],
+        items: [
+          {
+            id: "sentinel-party-item-1",
+            party: unsharedParty,
+            locator: sentinelPartyLocator,
+            occurred: "2026-04-04T10:00:00Z",
+          },
+        ],
+        retractions: [{ id: "never-held-party-1", party: unsharedParty }],
+      }),
+    );
+
+    const selection = storeSelectionIn(stateHome, firstStoreId);
+    const blockCommit = commitBlockEntries(selection, {
+      recordId: targetRecord,
+      section: "Relationship",
+      operationId: "op-block-sentinel",
+      route: "chapter apply",
+      writtenAt: "2026-04-05T10:00:00Z",
+      puts: [
+        {
+          blockKey: "2026-04",
+          seal: "seal-sentinel-1",
+          fields: sentinelBlockFields,
+          adapterKey: null,
+          plainText: sentinelBlockText,
+        },
+      ],
+      resolveLeftNoteKeys: () => [],
+    });
+    expect(blockCommit.kind).toBe("ok");
+
+    const pendingWrite = recordPendingPublication(selection, {
+      recordId: targetRecord,
+      section: "Relationship",
+      intentKey: sentinelPendingIntent,
+      commandIdentity: "fixture-wiki.chapter.apply",
+      operationId: "op-pending-sentinel",
+      baseBlocksJson: "[]",
+      targetBlocksJson: JSON.stringify({ sentinel: sentinelPendingIntent }),
+      stepState: null,
+    });
+    expect(pendingWrite.kind).toBe("ok");
+
+    const storePath = storePathIn(stateHome, firstStoreId);
+    const beforeSnapshot = storedIn(stateHome, firstStoreId);
+    const erasedFingerprints = beforeSnapshot.revisions
+      .filter(
+        (rev) =>
+          (rev.subject.kind === "record" &&
+            rev.subject.record === targetRecord) ||
+          (rev.subject.kind === "party" && rev.subject.party === unsharedParty),
+      )
+      .map((rev) => rev.fingerprint);
+    expect(erasedFingerprints.length).toBe(2);
+
+    const receiptsBefore = readSqlReceipts(storePath);
+    expect(receiptsBefore.length).toBe(2);
+    const firstOpId = receiptsBefore[0]?.operation_id ?? "";
+    const firstReceiptBefore = readPushReceipt(selection, firstOpId);
+    expect(firstReceiptBefore.kind).toBe("ok");
+    if (
+      firstReceiptBefore.kind !== "ok" ||
+      firstReceiptBefore.value === null ||
+      firstReceiptBefore.value.kind !== "recorded"
+    ) {
+      throw new Error("Expected recorded push receipt before erasure.");
+    }
+    const batchFpBefore = firstReceiptBefore.value.batchFingerprint;
+
+    const needles = [
+      sentinelText,
+      sentinelLocator,
+      sentinelPartyLocator,
+      targetRecord,
+      unsharedParty,
+      sentinelBlockText,
+      sentinelBlockFields,
+      sentinelPendingIntent,
+      batchFpBefore,
+      ...erasedFingerprints,
+    ];
+    const filesBefore = collectFilesUnder(stateHome);
+    for (const needle of needles) {
+      expect(
+        countNeedleOccurrencesInFiles(filesBefore, needle),
+      ).toBeGreaterThan(0);
+    }
+
+    const erased = await runFixtureInProcess(
+      stateHome,
+      eraseArguments(wiki, {
+        version: 1,
+        requestId: firstErasureRequestId,
+        record: targetRecord,
+      }),
+    );
+    expect(erased.kind).toBe("envelope");
+    if (erased.kind !== "envelope") return;
+    expect(erased.exitCode).toBe(0);
+    expect(erased.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expectZeroRecordLeak(erased.envelope, targetRecord);
+
+    const filesAfter = [
+      storePath,
+      `${storePath}-journal`,
+      ...collectFilesUnder(stateHome),
+    ];
+    for (const needle of needles) {
+      expect(countNeedleOccurrencesInFiles(filesAfter, needle)).toBe(0);
+    }
+
+    await expectClearedReceiptsAndSummary({
+      selection,
+      receiptsBefore,
+      stateHome,
+      wiki,
+    });
+    expectErasedStoreTablesEmpty({
+      stateHome,
+      storePath,
+      targetRecord,
+      keeperRecord,
+    });
+  });
+
+  test("shared party key stays only on the other record's items and its retractions are kept while never-held retractions are removed", async () => {
+    const stateHome = newStateHome();
+    const targetRecord = "person_shared_target";
+    const otherRecord = "person_shared_other";
+    const sharedParty = makePartyKey("shared-dated-handle");
+
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/shared-target.md": personNote(
+          targetRecord,
+          "Shared Target",
+        ),
+        "wiki/people/shared-other.md": personNote(otherRecord, "Shared Other"),
+      },
+    });
+    writePeopleListFile(wiki, [
+      {
+        party: sharedParty,
+        record: targetRecord,
+        from: "2026-01-01T00:00:00Z",
+        through: "2026-04-01T00:00:00Z",
+      },
+      {
+        party: sharedParty,
+        record: otherRecord,
+        from: "2026-04-01T00:00:00Z",
+      },
+    ]);
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureChatBatch({
+        from: "2026-01-01T00:00:00Z",
+        through: "2026-05-01T00:00:00Z",
+        parties: [sharedParty],
+        items: [
+          {
+            id: "shared-target-msg",
+            party: sharedParty,
+            locator: "chat:shared-target-msg",
+            occurred: "2026-02-15T10:00:00Z",
+          },
+          {
+            id: "shared-other-msg",
+            party: sharedParty,
+            locator: "chat:shared-other-msg",
+            occurred: "2026-04-15T10:00:00Z",
+          },
+        ],
+      }),
+    );
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureChatBatch({
+        from: "2026-04-01T00:00:00Z",
+        through: "2026-05-01T00:00:00Z",
+        parties: [sharedParty],
+        retractions: [
+          { id: "shared-other-msg", party: sharedParty },
+          { id: "never-held-shared-party", party: sharedParty },
+        ],
+      }),
+    );
+
+    await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
+
+    const after = storedIn(stateHome, firstStoreId);
+    expect(after.items.map((item) => item.id)).toEqual(["shared-other-msg"]);
+    expect(after.retractions.map((row) => row.id)).toEqual([
+      "shared-other-msg",
+    ]);
+    expect(after.coverage.length).toBe(0);
+  });
+
+  test("a record whose only stored history is a never-held retraction is erased, not refused", async () => {
+    const stateHome = newStateHome();
+    const targetRecord = "person_retraction_only";
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/retraction-only.md": personNote(
+          targetRecord,
+          "Retraction Only",
+        ),
+      },
+    });
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureChatBatch({
+        records: [targetRecord],
+        retractions: [{ id: "never-held-only-1", record: targetRecord }],
+      }),
+    );
+
+    const storePath = storePathIn(stateHome, firstStoreId);
+    const db = new Database(storePath, { create: false, readwrite: true });
+    try {
+      db.query("DELETE FROM coverage WHERE record = ?").run(targetRecord);
+      db.query("DELETE FROM record_marks WHERE record = ?").run(targetRecord);
+    } finally {
+      db.close();
+    }
+
+    await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
+
+    const after = storedIn(stateHome, firstStoreId);
+    expect(after.retractions.length).toBe(0);
+    expect(Number(after.storeEpoch)).toBe(1);
+  });
+
+  test("erasing a record whose only history is a party-linked never-held retraction removes its unshared party key from coverage and raw SQLite bytes", async () => {
+    const stateHome = newStateHome();
+    const targetRecord = "person_party_retract_only";
+    const unsharedParty = makePartyKey("party-retract-only-handle");
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/party-retract-only.md": personNote(
+          targetRecord,
+          "Party Retract Only",
+        ),
+      },
+    });
+    writePeopleListFile(wiki, [{ party: unsharedParty, record: targetRecord }]);
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureChatBatch({
+        parties: [unsharedParty],
+        retractions: [{ id: "never-held-party-only-1", party: unsharedParty }],
+      }),
+    );
+    const storePath = storePathIn(stateHome, firstStoreId);
+    expect(storedIn(stateHome, firstStoreId).coverage.length).toBe(1);
+    expect(
+      countNeedleOccurrencesInFiles([storePath], unsharedParty),
+    ).toBeGreaterThan(0);
+
+    await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
+    const after = storedIn(stateHome, firstStoreId);
+    expect(after.retractions.length).toBe(0);
+    expect(after.coverage.length).toBe(0);
+    const stateFiles = collectFilesUnder(stateHome);
+    expect(countNeedleOccurrencesInFiles(stateFiles, unsharedParty)).toBe(0);
+    expect(countNeedleOccurrencesInFiles(stateFiles, targetRecord)).toBe(0);
+  });
+
+  test("meta.highest_arrival and push sequence continue monotonically on the next push after erasure", async () => {
+    const stateHome = newStateHome();
+    const targetRecord = "person_mono_target";
+    const keeperRecord = "person_mono_keeper";
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/mono-target.md": personNote(targetRecord, "Mono Target"),
+        "wiki/people/mono-keeper.md": personNote(keeperRecord, "Mono Keeper"),
+      },
+    });
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureOwnWordsBatch(
+        [targetRecord],
+        [
+          {
+            id: "mono-item-1",
+            record: targetRecord,
+            locator: "reflection:mono-1",
+            occurred: "2026-04-02T10:00:00Z",
+            text: "Item one.",
+          },
+          {
+            id: "mono-item-2",
+            record: targetRecord,
+            locator: "reflection:mono-2",
+            occurred: "2026-04-03T10:00:00Z",
+            text: "Item two.",
+          },
+        ],
+      ),
+    );
+
+    const beforeSnapshot = storedIn(stateHome, firstStoreId);
+    expect(beforeSnapshot.readThrough).toBe(2);
+    expect(beforeSnapshot.receipts.map((r) => r.sequence)).toEqual([1]);
+
+    await eraseRecordOk(stateHome, wiki, secondErasureRequestId, targetRecord);
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      erasureOwnWordsBatch(
+        [keeperRecord],
+        [
+          {
+            id: "mono-keeper-1",
+            record: keeperRecord,
+            locator: "reflection:mono-keeper-1",
+            occurred: "2026-04-12T10:00:00Z",
+            text: "Keeper item.",
+          },
+        ],
+        {
+          storeEpoch: 1,
+          from: "2026-04-10T00:00:00Z",
+          through: "2026-04-20T00:00:00Z",
+        },
+      ),
+    );
+
+    const afterSnapshot = storedIn(stateHome, firstStoreId);
+    expect(afterSnapshot.readThrough).toBe(3);
+    expect(afterSnapshot.receipts.map((r) => r.sequence)).toEqual([1, 2]);
+    expect(afterSnapshot.revisions[0]?.arrival).toBe(3);
+  });
+});

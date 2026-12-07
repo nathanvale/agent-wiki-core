@@ -1,4 +1,11 @@
 import type { Database } from "bun:sqlite";
+import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
+import type { ItemStoreSelection } from "./identity.ts";
+import { missingStoreLayoutProblem } from "./layout.ts";
+import { ItemStoreProblem } from "./refusals.ts";
+
+const currentStoreFormatVersion = 6;
+const fingerprintAlgorithmVersion = 1;
 
 const formatStatementsByVersion = {
   1: [
@@ -57,4 +64,162 @@ export function applyStoreFormatVersion(
   for (const statement of formatStatementsByVersion[version]) {
     store.run(statement);
   }
+}
+
+function readFormatVersion(itemStore: Database): number {
+  const row = itemStore
+    .query<{ user_version: number }, []>("PRAGMA user_version")
+    .get();
+  return row?.user_version ?? 0;
+}
+
+function setFormatVersion(itemStore: Database, version: number): void {
+  if (!Number.isInteger(version) || version < 0)
+    throw new ItemStoreProblem("invalid store format version", "corrupt");
+  itemStore.run(`PRAGMA user_version = ${String(version)}`);
+}
+
+function metaValue(itemStore: Database, key: string): string | null {
+  const row = itemStore
+    .query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
+    .get(key);
+  return row?.value ?? null;
+}
+
+function tableExists(itemStore: Database, name: string): boolean {
+  return (
+    itemStore
+      .query<{ name: string }, [string]>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      )
+      .get(name) !== null
+  );
+}
+
+function hasAnyTable(itemStore: Database): boolean {
+  return (
+    itemStore
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 1",
+      )
+      .get() !== null
+  );
+}
+
+function assertFormatNotNewer(formatVersion: number, maxVersion: number): void {
+  if (formatVersion <= maxVersion) return;
+  throw new ItemStoreProblem(
+    `the store format version (${String(formatVersion)}) is newer than this core (${String(maxVersion)})`,
+    "newer-format",
+    `move the core pin forward to a release that reads store format version ${String(formatVersion)}.`,
+  );
+}
+
+function assertIdentity(
+  itemStore: Database,
+  selection: ItemStoreSelection,
+): void {
+  if (!tableExists(itemStore, "meta"))
+    throw new ItemStoreProblem(
+      "the database holds no store identity",
+      "identity",
+    );
+  if (metaValue(itemStore, "store_id") !== selection.storeId)
+    throw new ItemStoreProblem(
+      "the database names another store ID",
+      "identity",
+    );
+  const algorithm = Number(metaValue(itemStore, "fingerprint_algorithm"));
+  if (!Number.isInteger(algorithm) || algorithm !== fingerprintAlgorithmVersion)
+    throw new ItemStoreProblem(
+      "the database has an unsupported fingerprint algorithm",
+      "identity",
+    );
+}
+
+function assertStoreLayout(itemStore: Database, formatVersion: number): void {
+  const problem = missingStoreLayoutProblem(itemStore, formatVersion);
+  if (problem !== null) throw new ItemStoreProblem(problem, "corrupt");
+}
+
+type FormatStep = {
+  readonly version: number;
+  readonly apply: (itemStore: Database) => void;
+};
+
+function initializeNewStore(
+  itemStore: Database,
+  selection: ItemStoreSelection,
+  steps: readonly FormatStep[],
+  initialEpoch?: StoreEpoch,
+): number {
+  let version = 0;
+  for (const step of steps) {
+    step.apply(itemStore);
+    if (step.version === 1) {
+      const insert = itemStore.query(
+        "INSERT INTO meta (key, value) VALUES (?, ?)",
+      );
+      insert.run("store_id", selection.storeId);
+      insert.run("fingerprint_algorithm", String(fingerprintAlgorithmVersion));
+    }
+    setFormatVersion(itemStore, step.version);
+    version = step.version;
+  }
+  if (version >= 6 && initialEpoch !== undefined && initialEpoch > 0) {
+    itemStore
+      .query("UPDATE meta SET value = ? WHERE key = 'store_epoch'")
+      .run(String(initialEpoch));
+  }
+  return version;
+}
+
+export function runStoreFormatSteps(
+  itemStore: Database,
+  selection: ItemStoreSelection,
+  steps: readonly FormatStep[],
+  initialEpoch?: StoreEpoch,
+): number {
+  const maxVersion = steps.at(-1)?.version ?? 0;
+  const current = readFormatVersion(itemStore);
+  assertFormatNotNewer(current, maxVersion);
+  if (current === 0) {
+    if (hasAnyTable(itemStore))
+      throw new ItemStoreProblem(
+        "the database holds no store identity",
+        "identity",
+      );
+    return initializeNewStore(itemStore, selection, steps, initialEpoch);
+  }
+  assertIdentity(itemStore, selection);
+  assertStoreLayout(itemStore, current);
+  let version = current;
+  for (const step of steps) {
+    if (step.version <= version) continue;
+    step.apply(itemStore);
+    setFormatVersion(itemStore, step.version);
+    version = step.version;
+  }
+  return version;
+}
+
+export function verifyStoreFormatAndIdentity(
+  itemStore: Database,
+  selection: ItemStoreSelection,
+): "empty" | "ready" {
+  const formatVersion = readFormatVersion(itemStore);
+  if (formatVersion < 0)
+    throw new ItemStoreProblem("invalid store format version", "corrupt");
+  assertFormatNotNewer(formatVersion, currentStoreFormatVersion);
+  if (formatVersion === 0) {
+    if (hasAnyTable(itemStore))
+      throw new ItemStoreProblem(
+        "the database holds no store identity",
+        "identity",
+      );
+    return "empty";
+  }
+  assertIdentity(itemStore, selection);
+  assertStoreLayout(itemStore, formatVersion);
+  return "ready";
 }

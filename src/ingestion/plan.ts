@@ -99,6 +99,7 @@ async function runIngestionBatchPlan(
         prepared.batch,
         peopleListOutcome.rows,
         prepared.nowFiled,
+        storeSnapshot.kind === "missing" ? storeSnapshot.storeEpoch : undefined,
       );
       return {
         kind: "ok",

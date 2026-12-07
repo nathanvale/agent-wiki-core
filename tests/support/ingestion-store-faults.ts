@@ -121,6 +121,12 @@ export function setStoreEpochForTest(storePath: string, epoch: number): void {
   } finally {
     db.close();
   }
+  if (epoch > 0 && storePath.endsWith(".sqlite")) {
+    writeFileSync(
+      `${storePath.slice(0, -".sqlite".length)}.epoch-floor`,
+      `${String(epoch)}\n`,
+    );
+  }
 }
 
 type GeneratedFaultCase = {

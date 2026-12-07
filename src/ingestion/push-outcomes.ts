@@ -3,6 +3,7 @@ import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import { batchContract } from "./batch/rules.ts";
 import type { BatchFinding, StoreEpoch } from "./batch/rules.ts";
 import type { ingestionCauses } from "./causes.ts";
+import type { ErasureRequestId } from "./erasure/rules.ts";
 import {
   batchRefusedMessage,
   ensureRefusalLine,
@@ -16,6 +17,7 @@ export type StoreWriteRefusal =
       readonly kind: "store";
       readonly reason: StoreRefusalReason;
       readonly message: string;
+      readonly pendingRequestId?: ErasureRequestId;
     }
   | {
       readonly kind: "epoch-stale";
@@ -28,10 +30,18 @@ export type StoreWriteRefusal =
 
 export function storeRefusalCauseCode(
   reason: StoreRefusalReason,
-): "DOMAIN_INGESTION_HELD" | "DOMAIN_PRECONDITION_UNMET" {
+):
+  | "DOMAIN_INGESTION_HELD"
+  | "DOMAIN_INGESTION_ERASURE_PENDING"
+  | "DOMAIN_INGESTION_STORE_BELOW_FLOOR"
+  | "DOMAIN_PRECONDITION_UNMET" {
   switch (reason) {
     case "busy":
       return "DOMAIN_INGESTION_HELD" satisfies keyof typeof ingestionCauses;
+    case "erasure-pending":
+      return "DOMAIN_INGESTION_ERASURE_PENDING" satisfies keyof typeof ingestionCauses;
+    case "below-floor":
+      return "DOMAIN_INGESTION_STORE_BELOW_FLOOR" satisfies keyof typeof ingestionCauses;
     case "not-writable":
     case "newer-format":
     case "identity":
@@ -64,6 +74,8 @@ type UnchangedPushReply = {
   readonly causeCode:
     | "DOMAIN_INGESTION_BATCH_REFUSED"
     | "DOMAIN_INGESTION_EPOCH_STALE"
+    | "DOMAIN_INGESTION_ERASURE_PENDING"
+    | "DOMAIN_INGESTION_STORE_BELOW_FLOOR"
     | "DOMAIN_INGESTION_HELD"
     | "DOMAIN_PRECONDITION_UNMET"
     | "DOMAIN_INGESTION_UNAVAILABLE";
@@ -75,6 +87,7 @@ type UnchangedPushReply = {
         readonly accepts: typeof batchContract;
       }
     | { readonly storeEpoch: StoreEpoch }
+    | { readonly requestId: ErasureRequestId }
     | null;
 };
 
@@ -115,7 +128,11 @@ export function unchangedPushReply(
           refusal.message,
           "correct the item store problem named above and run the command again.",
         ),
-        data: null,
+        data:
+          refusal.reason === "erasure-pending" &&
+          refusal.pendingRequestId !== undefined
+            ? { requestId: refusal.pendingRequestId }
+            : null,
       };
     default: {
       const unhandled: never = refusal;

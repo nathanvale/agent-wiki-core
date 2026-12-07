@@ -1,5 +1,6 @@
 import type { PushReplyData } from "../shared/item-store/push.ts";
 import type { StoreEpoch } from "./batch/rules.ts";
+import type { ErasureRequestId } from "./erasure/rules.ts";
 import type { PushFinding } from "./prepare.ts";
 
 const maxRefusalMessageCharacters = 1800;
@@ -78,6 +79,31 @@ export function pushUnconfirmedRefusalMessage(): string {
     "The push started and its receipt could not be read back.",
     "run state report to inspect the unfinished push, then push the same batch again: an identical re-send is harmless and heals the earlier push.",
   );
+}
+
+export function erasureUnconfirmedRefusalText(
+  requestId: ErasureRequestId,
+): string {
+  return refusalLine(
+    "The erasure started and its completion could not be read back.",
+    `run state report to inspect the unfinished erasure, then run ingestion-batch push --resume-erase ${requestId} to finish it.`,
+  );
+}
+
+export function erasurePrePrepareRefusalText(
+  storeMessage: string,
+  mode: "erase" | "resume-erase",
+): string {
+  const normalized = ensureRefusalLine(
+    storeMessage,
+    mode === "erase"
+      ? "correct the item store problem named above and retry the original --erase command."
+      : "correct the item store problem named above and retry the --resume-erase command.",
+  );
+  if (mode !== "erase" || normalized.includes("--erase")) {
+    return normalized;
+  }
+  return `${normalized} Retry the original --erase command once resolved.`;
 }
 
 export function epochStaleRefusalText(storeEpoch: StoreEpoch): string {
@@ -202,6 +228,31 @@ function coveragePlainLines(
   return lines;
 }
 
+function erasurePlainLines(data: unknown): readonly string[] {
+  const phases = stringArray(fieldOf(data, "phasesCompleted"));
+  const steps = stringArray(fieldOf(data, "remainingOwnerSteps"));
+  if (phases.length === 0 && steps.length === 0) return [];
+  const lines: string[] = [];
+  if (phases.length > 0) {
+    lines.push(`Phases completed: ${phases.join(", ")}.`);
+  }
+  const noteCounts = fieldOf(data, "noteCounts");
+  const chapters = fieldOf(noteCounts, "chapters");
+  const claims = fieldOf(noteCounts, "claims");
+  if (typeof chapters === "number" && typeof claims === "number") {
+    lines.push(
+      `Note left untouched: ${String(chapters)} chapter${chapters === 1 ? "" : "s"}, ${String(claims)} claim${claims === 1 ? "" : "s"}.`,
+    );
+  }
+  if (steps.length > 0) {
+    lines.push("Remaining owner steps:");
+    for (const step of steps) {
+      lines.push(`  - ${step}`);
+    }
+  }
+  return lines;
+}
+
 export function pushPlainLines(envelope: {
   readonly result: {
     readonly data: unknown;
@@ -214,6 +265,10 @@ export function pushPlainLines(envelope: {
     lines.push(
       `Closed earlier unfinished push${superseded.length === 1 ? "" : "es"}: ${superseded.join(", ")}.`,
     );
+  const erasureLines = erasurePlainLines(envelope.result.data);
+  if (erasureLines.length > 0) {
+    return [...lines, ...erasureLines];
+  }
   const nowFiled = stringArray(fieldOf(envelope.result.data, "nowFiled"));
   if (nowFiled.length > 0) lines.push(`Now filed: ${nowFiled.join(", ")}.`);
   lines.push(

@@ -86,7 +86,10 @@ async function runItemStoreSummary(
     case "refused":
       return { kind: "refused", message: storeOutcome.message };
     case "no-store": {
-      const empty = emptyStoreSummaryData(resolved.selection.storeId);
+      const empty = emptyStoreSummaryData(
+        resolved.selection.storeId,
+        storeOutcome.storeEpoch,
+      );
       return { kind: "ok", message: storeSummaryLine(empty), data: empty };
     }
     case "summary":

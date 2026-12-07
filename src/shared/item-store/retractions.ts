@@ -8,7 +8,7 @@ import type {
   BatchV1,
   StoreEpoch,
 } from "../../ingestion/batch/rules.ts";
-import { ItemStoreEpochStale, refuseStoreLayout } from "./database.ts";
+import { ItemStoreEpochStale, refuseStoreLayout } from "./refusals.ts";
 import {
   equalItemSubjects,
   itemSubjectFromColumns,

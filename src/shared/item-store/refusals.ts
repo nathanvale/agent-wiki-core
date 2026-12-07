@@ -1,4 +1,5 @@
 import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
+import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 
 export type StoreRefusalReason =
   | "busy"
@@ -6,7 +7,19 @@ export type StoreRefusalReason =
   | "newer-format"
   | "identity"
   | "corrupt"
+  | "below-floor"
+  | "erasure-pending"
   | "store-error";
+
+export const epochFloorRepair =
+  "discard the restored item store copy and re-export from the sources at the current store epoch; if <storeId>.epoch-floor is missing, corrupt, or linked, replace it with a trusted epoch value instead of deleting it.";
+
+export const unknownErasureRequestIdText =
+  "The item store holds no erasure for that request ID. Repair: check the request ID from your original erasure request file or earlier command output (note: state report lists only unfinished operations) and run --resume-erase again.";
+
+function erasurePendingRepair(requestId: ErasureRequestId): string {
+  return `run ingestion-batch push --resume-erase ${requestId} to finish the pending erasure.`;
+}
 
 const defaultStoreRepair =
   "wait for a running push to end and run the command again; if the store names another store ID or is corrupt, restore the matching store file or item-store-id.json. A broken store is never read as an empty one.";
@@ -53,6 +66,16 @@ export class ItemStoreEpochStale extends Error {
   }
 }
 
+export class ItemStoreErasurePending extends Error {
+  readonly requestId: ErasureRequestId;
+
+  constructor(requestId: ErasureRequestId) {
+    super(`an erasure is pending for request ${requestId}`);
+    this.name = "ItemStoreErasurePending";
+    this.requestId = requestId;
+  }
+}
+
 export function refuseStoreLayout(message: string): never {
   throw new ItemStoreProblem(message, "corrupt");
 }
@@ -71,7 +94,15 @@ function isReadonlySqliteCode(code: unknown): boolean {
 export function storeRefusalFrom(error: unknown): {
   readonly reason: StoreRefusalReason;
   readonly message: string;
+  readonly pendingRequestId?: ErasureRequestId;
 } {
+  if (error instanceof ItemStoreErasurePending) {
+    return {
+      reason: "erasure-pending",
+      message: `The item store has a pending erasure (${error.requestId}). Repair: ${erasurePendingRepair(error.requestId)}`,
+      pendingRequestId: error.requestId,
+    };
+  }
   if (error instanceof ItemStoreProblem) {
     return {
       reason: error.reason,

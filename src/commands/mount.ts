@@ -256,6 +256,9 @@ function ingestionCommandsFor<const Cli extends string>(
       ingestion,
       calendar: options.calendars.ingestion,
       noteSurface: options.noteSurface,
+      ...(options.relationship === undefined
+        ? {}
+        : { relationshipSectionHeading: options.relationship.sectionHeading }),
     }),
     itemStoreSummaryFor(cli, {
       environment: options.environment,

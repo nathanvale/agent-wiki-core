@@ -59,7 +59,7 @@ type StoredItemStoreSummary = {
 
 type ItemStoreSummaryOutcome =
   | { readonly kind: "summary"; readonly summary: StoredItemStoreSummary }
-  | { readonly kind: "no-store" }
+  | { readonly kind: "no-store"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
@@ -80,16 +80,21 @@ function readLatestPush(
   formatVersion: number,
 ): StoreSummaryLatestPush | null {
   const selectColumns =
-    formatVersion < 4
-      ? "NULL AS arrived_at, added, revised, unchanged"
-      : "arrived_at, added, revised, unchanged";
+    formatVersion >= 6
+      ? "arrived_at, batch_fingerprint, added, revised, unchanged, retracted, retractions_unchanged"
+      : formatVersion >= 4
+        ? "arrived_at, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged"
+        : "NULL AS arrived_at, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged";
   const receipt = database
     .query<
       {
         arrived_at: string | null;
+        batch_fingerprint: string | null;
         added: number | null;
         revised: number | null;
         unchanged: number | null;
+        retracted: number | null;
+        retractions_unchanged: number | null;
       },
       []
     >(`SELECT ${selectColumns} FROM receipts ORDER BY sequence DESC LIMIT 1`)
@@ -99,17 +104,24 @@ function readLatestPush(
     receipt.arrived_at === null
       ? null
       : formatUtcIso(instantMilliseconds(receipt.arrived_at));
-  if (
-    receipt.added === null &&
-    receipt.revised === null &&
-    receipt.unchanged === null
-  ) {
+  const clearedFields = [
+    receipt.batch_fingerprint,
+    receipt.added,
+    receipt.revised,
+    receipt.unchanged,
+    receipt.retracted,
+    receipt.retractions_unchanged,
+  ];
+  if (clearedFields.every((value) => value === null)) {
     return { kind: "cleared", arrivedAt };
   }
   if (
+    receipt.batch_fingerprint === null ||
     receipt.added === null ||
     receipt.revised === null ||
-    receipt.unchanged === null
+    receipt.unchanged === null ||
+    receipt.retracted === null ||
+    receipt.retractions_unchanged === null
   ) {
     refuseStoreLayout(
       'the store table "receipts" holds a partially cleared receipt',

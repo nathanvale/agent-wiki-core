@@ -1,15 +1,10 @@
 import { resolve } from "node:path";
 import { changing, commonCauses } from "agent-cli-kernel";
-import type { StateCapability } from "agent-cli-kernel";
-import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import type {
+  NoteSurfaceFactory,
+  SectionHeading,
+} from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
-import { openItemStoreForPush } from "../shared/item-store/database.ts";
-import {
-  checkBatchRetractionsInOpenStore,
-  readPushReceipt,
-  writeBatchToOpenItemStore,
-} from "../shared/item-store/push.ts";
-import type { PushWriteOutcome } from "../shared/item-store/push.ts";
 import {
   noEffects,
   noInput,
@@ -17,156 +12,42 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
-import { batchContract } from "./batch/rules.ts";
+import type { ErasureCommandOutcome } from "./erasure-prepare.ts";
+import {
+  erasureOption,
+  erasurePendingOption,
+  optionalBatchOption,
+  runErasureCommand,
+} from "./erasure.ts";
 import type { IngestionOption } from "./option.ts";
-import {
-  batchRefusedMessage,
-  ensureRefusalLine,
-  epochStaleRefusalText,
-  pushPlainLines,
-  pushStateRefusalMessage,
-  pushSuccessMessage,
-} from "./plain.ts";
-import { batchOption, preparePush } from "./prepare.ts";
-import type { PreparedBatchPush } from "./prepare.ts";
-import {
-  pushStateCauseCode,
-  storeRefusalCauseCode,
-  unchangedPushReply,
-  unconfirmedPushReply,
-} from "./push-outcomes.ts";
-import type { StoreWriteRefusal } from "./push-outcomes.ts";
+import { ensureRefusalLine, pushPlainLines } from "./plain.ts";
+import { runBatchPushCommand } from "./push-batch.ts";
+import type { BatchPushCommandOutcome } from "./push-batch.ts";
 import { pushStationsFor } from "./push-stations.ts";
 
 const writeEffect = "item-store.write";
-
-type PushTransactionState = {
-  result: PushWriteOutcome | null;
-  refusal: StoreWriteRefusal | null;
-  confirmed: boolean;
-};
-
-async function runPushTransaction(
-  state: IngestionOption["state"],
-  stateContext: StateCapability<typeof writeEffect>,
-  identity: string,
-  ready: PreparedBatchPush,
-) {
-  const written: PushTransactionState = {
-    result: null,
-    refusal: null,
-    confirmed: false,
-  };
-  const outcome = await state.transaction(
-    stateContext,
-    {
-      command: identity,
-      scope: {
-        resources: [
-          { resource: "item-store", path: ready.selection.path },
-          { resource: "item-store", key: ready.selection.storeId },
-        ],
-      },
-      supersedeUnresolved: true,
-    },
-    async (transaction, published) => {
-      const opened = openItemStoreForPush(ready.selection);
-      if (opened.kind === "refused") {
-        written.refusal = {
-          kind: "store",
-          reason: opened.reason,
-          message: opened.message,
-        };
-        return;
-      }
-      try {
-        const checked = checkBatchRetractionsInOpenStore(
-          opened.store,
-          ready.batch,
-        );
-        if (checked.kind !== "ok") {
-          written.refusal =
-            checked.kind === "batch-refused"
-              ? { kind: "batch-refused", findings: checked.findings }
-              : checked.kind === "epoch-stale"
-                ? { kind: "epoch-stale", storeEpoch: checked.storeEpoch }
-                : {
-                    kind: "store",
-                    reason: checked.reason,
-                    message: checked.message,
-                  };
-          return;
-        }
-        await transaction.record(
-          writeEffect,
-          () => {
-            const writeOutcome = writeBatchToOpenItemStore(
-              opened.store,
-              ready.batch,
-              published.operationId,
-              ready.arrivedAt,
-              {
-                waitingRecords: ready.waitingRecords,
-                nowFiled: ready.nowFiled,
-              },
-            );
-            switch (writeOutcome.kind) {
-              case "ok":
-                written.result = writeOutcome.value;
-                break;
-              case "batch-refused":
-                written.refusal = {
-                  kind: "batch-refused",
-                  findings: writeOutcome.findings,
-                };
-                break;
-              case "epoch-stale":
-                written.refusal = {
-                  kind: "epoch-stale",
-                  storeEpoch: writeOutcome.storeEpoch,
-                };
-                break;
-              case "refused":
-                written.refusal = {
-                  kind: "store",
-                  reason: writeOutcome.reason,
-                  message: writeOutcome.message,
-                };
-                break;
-              default: {
-                const unhandled: never = writeOutcome;
-                void unhandled;
-              }
-            }
-            return Promise.resolve();
-          },
-          () => {
-            if (written.refusal !== null) {
-              written.confirmed = false;
-              return Promise.resolve(false);
-            }
-            const read = readPushReceipt(
-              ready.selection,
-              published.operationId,
-            );
-            written.confirmed = read.kind === "ok" && read.value !== null;
-            return Promise.resolve(written.confirmed);
-          },
-        );
-      } finally {
-        opened.store.close();
-      }
-    },
-  );
-  return { outcome, written };
-}
 
 type IngestionBatchPushOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion: IngestionOption;
   readonly calendar: WikiCalendar;
   readonly noteSurface: NoteSurfaceFactory;
+  readonly relationshipSectionHeading?: SectionHeading;
 };
+
+type PushOrErasureOutcome = ErasureCommandOutcome | BatchPushCommandOutcome;
+
+function diagnosticPayloadFor(
+  outcome: Extract<PushOrErasureOutcome, { readonly kind: "refused" }>,
+) {
+  if ("diagnostic" in outcome) {
+    return outcome.diagnostic;
+  }
+  if (outcome.stateFolderUnresolved === true) {
+    return null;
+  }
+  return { reason: outcome.diagnosticReason ?? "erasure-refused" };
+}
 
 export function ingestionBatchPushFor<const Cli extends string>(
   cli: Cli,
@@ -179,8 +60,22 @@ export function ingestionBatchPushFor<const Cli extends string>(
     identity,
     route: ["ingestion-batch", "push"],
     summary:
-      "Check one version 1 ingestion batch and store its items in the wiki's item store.",
-    input: { ...noInput, options: [wikiOption, batchOption] },
+      "Check one version 1 ingestion batch and store its items in the wiki's item store, or run an erasure.",
+    input: {
+      ...noInput,
+      options: [
+        wikiOption,
+        optionalBatchOption,
+        erasureOption,
+        erasurePendingOption,
+      ],
+      constraints: [
+        {
+          kind: "exclusive",
+          members: ["--batch", "--erase", "--resume-erase"],
+        },
+      ],
+    },
     capabilities: { diagnostics: true },
     effectClass: "external",
     effects: [writeEffect],
@@ -190,180 +85,139 @@ export function ingestionBatchPushFor<const Cli extends string>(
     stations: pushStationsFor(cli, identity),
     plain: pushPlainLines,
     run: async (parsed, context) => {
+      const batchPath = parsed["--batch"];
+      const erasePath = parsed["--erase"];
+      const resumeRequestId = parsed["--resume-erase"];
+      if (
+        batchPath === undefined &&
+        erasePath === undefined &&
+        resumeRequestId === undefined
+      ) {
+        context.diagnostics.record(
+          "ingestion.batch.refused",
+          { reason: "missing-mode" },
+          "info",
+        );
+        return context.result(preconditionUnmet(identity), {
+          message: ensureRefusalLine(
+            "One mode option is required: pass --batch <path>, --erase <path>, or --resume-erase <requestId>.",
+            "pass exactly one of --batch, --erase, or --resume-erase and run the command again.",
+          ),
+          data: null,
+          effects: noEffects,
+        });
+      }
       const surface = options.noteSurface({
         wikiRoot: resolve(parsed["--wiki"]),
         families: options.ingestion.families,
       });
-      const prepared = await withWikiRoot(
+      const rootOutcome = await withWikiRoot<PushOrErasureOutcome>(
         parsed["--wiki"],
-        async (wikiRoot) =>
-          preparePush({
+        (wikiRoot) => {
+          if (erasePath !== undefined || resumeRequestId !== undefined) {
+            return runErasureCommand({
+              cli,
+              identity,
+              wikiRoot,
+              environment: options.environment,
+              state,
+              stateContext: context.state,
+              surface,
+              ...(options.relationshipSectionHeading === undefined
+                ? {}
+                : {
+                    relationshipSectionHeading:
+                      options.relationshipSectionHeading,
+                  }),
+              ...(erasePath === undefined ? {} : { erasurePath: erasePath }),
+              ...(resumeRequestId === undefined
+                ? {}
+                : { continueRequestId: resumeRequestId }),
+            });
+          }
+          return runBatchPushCommand({
             cli,
+            identity,
             wikiRoot,
-            batchPath: parsed["--batch"],
+            batchPath: batchPath ?? "",
             ingestion: options.ingestion,
             calendar: options.calendar,
             environment: options.environment,
+            stateContext: context.state,
             surface,
-          }),
+          });
+        },
         surface.profile,
       );
-      if (!prepared.ok) {
+      if (!rootOutcome.ok) {
         context.diagnostics.record(
           "ingestion.batch.refused",
           { reason: "wiki-root" },
           "info",
         );
         return context.result(preconditionUnmet(identity), {
-          ...prepared.refusal,
+          ...rootOutcome.refusal,
           message: ensureRefusalLine(
-            prepared.refusal.message,
+            rootOutcome.refusal.message,
             "pass --wiki a folder that holds a wiki/ folder and run the command again.",
           ),
         });
       }
-      const push = prepared.value;
-      if (push.kind === "refused") {
-        if (push.stateFolderUnresolved !== true) {
+      const outcome = rootOutcome.value;
+      switch (outcome.kind) {
+        case "completed":
+          return context.result(
+            {
+              commandIdentity: identity,
+              causeCode:
+                "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
+            },
+            {
+              message: outcome.message,
+              data: outcome.data,
+              transaction: outcome.transaction,
+            },
+          );
+        case "unconfirmed":
           context.diagnostics.record(
             "ingestion.batch.refused",
-            { reason: push.reason ?? "precondition" },
+            { reason: outcome.diagnosticReason },
             "info",
           );
+          return context.result(
+            {
+              commandIdentity: identity,
+              causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
+            },
+            {
+              message: outcome.message,
+              data: null,
+              transaction: outcome.transaction,
+            },
+          );
+        case "refused": {
+          const payload = diagnosticPayloadFor(outcome);
+          if (payload !== null) {
+            context.diagnostics.record(
+              "ingestion.batch.refused",
+              payload,
+              "info",
+            );
+          }
+          return context.result(
+            { commandIdentity: identity, causeCode: outcome.causeCode },
+            {
+              message: outcome.message,
+              data: outcome.data,
+              effects: noEffects,
+            },
+          );
         }
-        const causeCode =
-          push.reason === undefined
-            ? ("DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses)
-            : storeRefusalCauseCode(push.reason);
-        return context.result(
-          { commandIdentity: identity, causeCode },
-          {
-            message: ensureRefusalLine(
-              push.message,
-              "correct the file or folder named above and run the command again.",
-            ),
-            data: null,
-            effects: noEffects,
-          },
-        );
+        default: {
+          const unhandled: never = outcome;
+          return unhandled;
+        }
       }
-      if (push.kind === "epoch-stale") {
-        context.diagnostics.record(
-          "ingestion.batch.refused",
-          { reason: "epoch-stale", storeEpoch: push.storeEpoch },
-          "info",
-        );
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_INGESTION_EPOCH_STALE",
-          },
-          {
-            message: epochStaleRefusalText(push.storeEpoch),
-            data: { storeEpoch: push.storeEpoch },
-            effects: noEffects,
-          },
-        );
-      }
-      if (push.kind === "batch-refused") {
-        const findings = push.findings.map((finding) => ({ ...finding }));
-        context.diagnostics.record(
-          "ingestion.batch.refused",
-          {
-            reason: "findings",
-            findingCount: findings.length,
-            kinds: [...new Set(findings.map((finding) => finding.kind))],
-          },
-          "info",
-        );
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_INGESTION_BATCH_REFUSED",
-          },
-          {
-            message: batchRefusedMessage(findings),
-            data: { findings, accepts: batchContract },
-            effects: noEffects,
-          },
-        );
-      }
-      const { outcome, written } = await runPushTransaction(
-        state,
-        context.state,
-        identity,
-        push,
-      );
-      if (outcome.kind !== "ran") {
-        const causeCode = pushStateCauseCode(outcome.kind);
-        context.diagnostics.record(
-          "ingestion.batch.refused",
-          { reason: outcome.kind },
-          "info",
-        );
-        return context.result(
-          { commandIdentity: identity, causeCode },
-          {
-            message: pushStateRefusalMessage(causeCode),
-            data: null,
-            effects: noEffects,
-          },
-        );
-      }
-      if (outcome.proof.transactionState === "unchanged") {
-        const reply = unchangedPushReply(written.refusal);
-        context.diagnostics.record(
-          "ingestion.batch.refused",
-          { reason: reply.diagnosticReason },
-          "info",
-        );
-        return context.result(
-          { commandIdentity: identity, causeCode: reply.causeCode },
-          {
-            message: reply.message,
-            data: reply.data,
-            effects: noEffects,
-          },
-        );
-      }
-      const writeResult = written.result;
-      if (
-        outcome.proof.transactionState !== "completed" ||
-        !written.confirmed ||
-        writeResult === null
-      ) {
-        const reply = unconfirmedPushReply(written.refusal);
-        context.diagnostics.record(
-          "ingestion.batch.refused",
-          { reason: reply.diagnosticReason },
-          "info",
-        );
-        return context.result(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
-          },
-          {
-            message: reply.message,
-            data: null,
-            transaction: outcome.proof,
-          },
-        );
-      }
-      return context.result(
-        {
-          commandIdentity: identity,
-          causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
-        },
-        {
-          message: pushSuccessMessage(
-            writeResult.reply,
-            writeResult.coverageAdded,
-          ),
-          data: writeResult.reply,
-          transaction: outcome.proof,
-        },
-      );
     },
   });
 }
