@@ -397,77 +397,55 @@ describe("spec G check 7: crash replay and state report", () => {
   );
 
   test("stateReportPlainLines emits separate recovery steps for distinct stores sharing a requestId and deduplicates the same store across unfinished and pendingErasures", () => {
-    const cases: readonly {
-      readonly storeA: string;
-      readonly storeB: string;
-      readonly requestId: string;
-      readonly unfinishedEntry: Record<string, unknown>;
-    }[] = [
-      {
-        storeA: firstStoreId,
-        storeB: secondStoreId,
-        requestId: firstErasureRequestId,
-        unfinishedEntry: {
-          operationId: "op-unfinished-1",
-          commandIdentity: "agent-wiki.ingestion-batch.push",
-          store: join("item-stores", `${firstStoreId}.sqlite`),
-          erasure: { requestId: firstErasureRequestId, phase: "removing" },
-        },
-      },
-      {
-        storeA: "wiki_alpha",
-        storeB: "wiki_beta",
-        requestId: "req-shared-alpha-beta",
-        unfinishedEntry: {
-          operationId: "op-unfinished-2",
-          commandIdentity: "agent-wiki.ingestion-batch.push",
-          store: null,
-          scope: { storeId: "wiki_alpha" },
-          erasure: { requestId: "req-shared-alpha-beta", phase: "removing" },
-        },
-      },
-      {
-        storeA: "store-1",
-        storeB: "store-2",
-        requestId: "req-shared-1-2",
-        unfinishedEntry: {
-          operationId: "op-unfinished-3",
-          commandIdentity: "agent-wiki.ingestion-batch.push",
-          store: "store-1",
-          erasure: { requestId: "req-shared-1-2", phase: "sealing" },
-        },
-      },
+    const cases: readonly (readonly [
+      string,
+      string,
+      string,
+      string | null,
+      Record<string, unknown> | undefined,
+    ])[] = [
+      [
+        firstStoreId,
+        secondStoreId,
+        firstErasureRequestId,
+        join("item-stores", `${firstStoreId}.sqlite`),
+        undefined,
+      ],
+      [
+        "wiki_alpha",
+        "wiki_beta",
+        "req-shared-alpha-beta",
+        null,
+        { storeId: "wiki_alpha" },
+      ],
+      ["store-1", "store-2", "req-shared-1-2", "store-1", undefined],
     ];
 
-    for (const sample of cases) {
+    for (const [storeA, storeB, requestId, storeField, scopeField] of cases) {
       const lines = stateReportPlainLines({
         result: {
           data: {
-            unfinished: [sample.unfinishedEntry],
+            unfinished: [
+              {
+                operationId: `op-${storeA}`,
+                commandIdentity: "agent-wiki.ingestion-batch.push",
+                store: storeField,
+                ...(scopeField === undefined ? {} : { scope: scopeField }),
+                erasure: { requestId, phase: "removing" },
+              },
+            ],
             pendingErasures: [
-              {
-                storeId: sample.storeA,
-                requestId: sample.requestId,
-                phase: "removing",
-              },
-              {
-                storeId: sample.storeB,
-                requestId: sample.requestId,
-                phase: "removing",
-              },
+              { storeId: storeA, requestId, phase: "removing" },
+              { storeId: storeB, requestId, phase: "removing" },
             ],
             storeConditions: [],
           },
         },
       });
-      const resumeLines = lines.filter((line) =>
-        line.startsWith(
-          `Next step: run ingestion-batch push --resume-erase ${sample.requestId}`,
-        ),
-      );
-      expect(resumeLines).toEqual([
-        `Next step: run ingestion-batch push --resume-erase ${sample.requestId} with --wiki for the wiki that owns store ${sample.storeA}.`,
-        `Next step: run ingestion-batch push --resume-erase ${sample.requestId} with --wiki for the wiki that owns store ${sample.storeB}.`,
+      const prefix = `Next step: run ingestion-batch push --resume-erase ${requestId}`;
+      expect(lines.filter((line) => line.startsWith(prefix))).toEqual([
+        `${prefix} with --wiki for the wiki that owns store ${storeA}.`,
+        `${prefix} with --wiki for the wiki that owns store ${storeB}.`,
       ]);
     }
   });
@@ -478,33 +456,27 @@ describe("spec G check 7: crash replay and state report", () => {
       const stateHome = newStateHome();
       const folder = storeFolderIn(stateHome);
       mkdirSync(folder, { recursive: true });
-      const corruptFloorStoreId = "zero-byte-corrupt-floor";
-      const positiveFloorStoreId = "zero-byte-positive-floor";
-      const noFloorStoreId = "zero-byte-no-floor";
-
-      writeFileSync(
-        join(folder, `${corruptFloorStoreId}.sqlite`),
-        Buffer.alloc(0),
-      );
-      writeFileSync(
-        join(folder, `${corruptFloorStoreId}.epoch-floor`),
-        "corrupt\n",
-      );
-      writeFileSync(
-        join(folder, `${positiveFloorStoreId}.sqlite`),
-        Buffer.alloc(0),
-      );
-      writeFileSync(join(folder, `${positiveFloorStoreId}.epoch-floor`), "1\n");
-      writeFileSync(join(folder, `${noFloorStoreId}.sqlite`), Buffer.alloc(0));
+      const fixtures: readonly (readonly [string, string | null])[] = [
+        ["zero-byte-corrupt-floor", "corrupt\n"],
+        ["zero-byte-positive-floor", "1\n"],
+        ["zero-byte-no-floor", null],
+      ];
+      for (const [storeId, floorText] of fixtures) {
+        writeFileSync(join(folder, `${storeId}.sqlite`), Buffer.alloc(0));
+        if (floorText !== null) {
+          writeFileSync(join(folder, `${storeId}.epoch-floor`), floorText);
+        }
+      }
 
       const reportJson = readStateReportJson(stateHome);
-      const observedConditions = reportJson.storeConditions.map((entry) => ({
-        storeId: String(entry["storeId"]),
-        condition: String(entry["condition"]),
-      }));
-      expect(observedConditions).toEqual([
-        { storeId: corruptFloorStoreId, condition: "below-floor" },
-        { storeId: positiveFloorStoreId, condition: "below-floor" },
+      expect(
+        reportJson.storeConditions.map((entry) => ({
+          storeId: String(entry["storeId"]),
+          condition: String(entry["condition"]),
+        })),
+      ).toEqual([
+        { storeId: "zero-byte-corrupt-floor", condition: "below-floor" },
+        { storeId: "zero-byte-positive-floor", condition: "below-floor" },
       ]);
       for (const entry of reportJson.storeConditions) {
         expect(String(entry["message"])).toContain("Repair:");
