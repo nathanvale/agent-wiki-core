@@ -12,12 +12,55 @@ import {
   runFixtureInProcess,
   runFixtureProcess,
   runFixtureProcessAsync,
+  secondStoreId,
   storedIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
+
+async function runFirstPushRaceRound(
+  batchAArgs: readonly string[],
+  batchBArgs: readonly string[],
+): Promise<void> {
+  const freshHome = newStateHome();
+  const [run1, run2] = await Promise.all([
+    runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
+      extraEnv: { HOME: freshHome },
+    }),
+    runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
+      extraEnv: { HOME: freshHome },
+    }),
+  ]);
+  for (const [run, args] of [
+    [run1, batchAArgs],
+    [run2, batchBArgs],
+  ] as const) {
+    const result = parseProcessEnvelope(run)["result"];
+    if (run.exitCode === 0) {
+      expect(result).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+      });
+    } else {
+      expect(run.exitCode).toBe(3);
+      expect(result).toMatchObject({
+        causeCode: "DOMAIN_INGESTION_HELD",
+        transactionState: "unchanged",
+      });
+      expect(
+        runFixtureProcess(freshHome, [...args, "--json"], {
+          extraEnv: { HOME: freshHome },
+        }).exitCode,
+      ).toBe(0);
+    }
+  }
+  expect(
+    storedIn(freshHome)
+      .items.map((item) => item.id)
+      .toSorted(),
+  ).toEqual(["from-a", "from-b"]);
+}
 
 describe("spec B checks 4 and 7: concurrent races, read-only store recovery, state report and unresolvable state", () => {
   test(
@@ -59,36 +102,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         .toSorted();
       expect(ids).toEqual(["from-a", "from-b"]);
 
-      const freshHome = newStateHome();
-      const [run1, run2] = await Promise.all([
-        runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
-          extraEnv: { HOME: freshHome },
-        }),
-        runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
-          extraEnv: { HOME: freshHome },
-        }),
-      ]);
-      for (const [run, args] of [
-        [run1, batchAArgs],
-        [run2, batchBArgs],
-      ] as const) {
-        if (run.exitCode === 0) {
-          expect(parseProcessEnvelope(run)["result"]).toMatchObject({
-            causeCode: "SUCCESS_COMPLETED",
-          });
-        } else {
-          expect(run.exitCode).toBe(3);
-          expect(parseProcessEnvelope(run)["result"]).toMatchObject({
-            causeCode: "DOMAIN_INGESTION_HELD",
-          });
-          expect(runFixtureProcess(freshHome, args).exitCode).toBe(0);
-        }
-      }
-      expect(
-        storedIn(freshHome)
-          .items.map((item) => item.id)
-          .toSorted(),
-      ).toEqual(["from-a", "from-b"]);
+      await runFirstPushRaceRound(batchAArgs, batchBArgs);
     },
     testTimeoutForCommands(6),
   );
@@ -272,8 +286,8 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
     "first push creating the item store folder holds a racing second push across store IDs without reporting unresolved",
     async () => {
       const storeIds = [
-        "11111111-1111-4111-8111-111111111111",
-        "22222222-2222-4222-9222-222222222222",
+        firstStoreId,
+        secondStoreId,
         "33333333-3333-4333-a333-333333333333",
         "44444444-4444-4444-b444-444444444444",
       ] as const;
@@ -341,41 +355,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       const batchBArgs = pushArguments(wiki, chatBatch([chatItem("from-b")]));
 
       for (let round = 0; round < rounds; round += 1) {
-        const freshHome = newStateHome();
-        const [run1, run2] = await Promise.all([
-          runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
-            extraEnv: { HOME: freshHome },
-          }),
-          runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
-            extraEnv: { HOME: freshHome },
-          }),
-        ]);
-        for (const [run, args] of [
-          [run1, batchAArgs],
-          [run2, batchBArgs],
-        ] as const) {
-          const result = parseProcessEnvelope(run)["result"];
-          if (run.exitCode === 0) {
-            expect(result).toMatchObject({
-              causeCode: "SUCCESS_COMPLETED",
-            });
-          } else {
-            expect(run.exitCode).toBe(3);
-            expect(result).toMatchObject({
-              causeCode: "DOMAIN_INGESTION_HELD",
-              transactionState: "unchanged",
-            });
-            const retry = runFixtureProcess(freshHome, [...args, "--json"], {
-              extraEnv: { HOME: freshHome },
-            });
-            expect(retry.exitCode).toBe(0);
-          }
-        }
-        expect(
-          storedIn(freshHome)
-            .items.map((item) => item.id)
-            .toSorted(),
-        ).toEqual(["from-a", "from-b"]);
+        await runFirstPushRaceRound(batchAArgs, batchBArgs);
       }
     },
     testTimeoutForCommands(60),
