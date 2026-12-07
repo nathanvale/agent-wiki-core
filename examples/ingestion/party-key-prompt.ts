@@ -26,8 +26,32 @@ type CliSettings = {
   readonly name: string;
 };
 
+const callingCodePattern = /^\+[0-9]+$/;
+
 function isHandleKind(value: string): value is HandleKind {
   return value === "phone" || value === "email" || value === "name";
+}
+
+function callingCodeRefusal(
+  kind: HandleKind,
+  defaultCallingCode: string | undefined,
+): string | null {
+  if (kind === "phone") {
+    if (defaultCallingCode === undefined || defaultCallingCode.length === 0) {
+      return "Phone handles require a default calling code. Repair: pass --calling-code with a leading + (for example +61).\n";
+    }
+    if (!callingCodePattern.test(defaultCallingCode)) {
+      return "Invalid default calling code. Repair: pass --calling-code as + followed by one or more digits (for example +61).\n";
+    }
+    return null;
+  }
+  if (
+    defaultCallingCode !== undefined &&
+    !callingCodePattern.test(defaultCallingCode)
+  ) {
+    return "Invalid default calling code. Repair: pass --calling-code as + followed by one or more digits (for example +61).\n";
+  }
+  return null;
 }
 
 function buildPartyKeyOptions(
@@ -37,7 +61,10 @@ function buildPartyKeyOptions(
   defaultCallingCode: string | undefined,
 ): PartyKeyOptions | null {
   if (kind === "phone") {
-    if (defaultCallingCode === undefined || defaultCallingCode.length === 0) {
+    if (
+      defaultCallingCode === undefined ||
+      !callingCodePattern.test(defaultCallingCode)
+    ) {
       return null;
     }
     return { kind: "phone", handle, defaultCallingCode, secret };
@@ -48,6 +75,15 @@ function buildPartyKeyOptions(
 export async function runPartyKeyPrompt(
   options: PartyKeyPromptOptions,
 ): Promise<number> {
+  const callingCodeError = callingCodeRefusal(
+    options.kind,
+    options.defaultCallingCode,
+  );
+  if (callingCodeError !== null) {
+    options.writeStderr(callingCodeError);
+    return 1;
+  }
+
   const secretOutcome = await options.readSecret();
   if (!secretOutcome.ok) {
     options.writeStderr(
