@@ -18,6 +18,7 @@ import {
 import {
   newStateHome,
   parseProcessEnvelope,
+  pushArguments,
   runFixtureProcess,
 } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
@@ -234,15 +235,30 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
+      expect(pendingRun.exitCode).toBe(3);
       const reportRun = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
+      expect(reportRun.exitCode).toBe(0);
       const resumeRun = runFixtureProcess(
         stateHome,
         resumeEraseArguments(wiki, firstErasureRequestId),
         { extraEnv: combinedFixtureEnv },
       );
       expect(resumeRun.exitCode).toBe(0);
+
+      const staleRun = runFixtureProcess(
+        stateHome,
+        [
+          ...pushArguments(wiki, seedRecordBatch(targetRecord, "stale-1", 0)),
+          "--json",
+        ],
+        { extraEnv: combinedFixtureEnv },
+      );
+      expect(staleRun.exitCode).toBe(3);
+      expect(parseProcessEnvelope(staleRun)["result"]).toMatchObject({
+        causeCode: "DOMAIN_INGESTION_EPOCH_STALE",
+      });
 
       expectNoLeak({
         texts: [
@@ -252,9 +268,38 @@ describe("spec G check 10: surface and leak scan", () => {
           reportRun.stderr,
           resumeRun.stdout,
           resumeRun.stderr,
+          staleRun.stdout,
+          staleRun.stderr,
         ],
         stateHome,
         recordId: targetRecord,
+      });
+
+      const directStateHome = newStateHome();
+      const directRecord = "person_direct_erase_sentinel_9922";
+      const directFixture = createStoreReaderWiki(directRecord);
+      await pushBatchOk(
+        directStateHome,
+        directFixture.wiki,
+        seedRecordBatch(directRecord, "direct-seed-1"),
+      );
+      const directEraseRun = runFixtureProcess(
+        directStateHome,
+        [
+          ...eraseArguments(directFixture.wiki, {
+            version: 1,
+            requestId: firstErasureRequestId,
+            record: directRecord,
+          }),
+          "--json",
+        ],
+        { extraEnv: combinedFixtureEnv },
+      );
+      expect(directEraseRun.exitCode).toBe(0);
+      expectNoLeak({
+        texts: [directEraseRun.stdout, directEraseRun.stderr],
+        stateHome: directStateHome,
+        recordId: directRecord,
       });
 
       const ingestionGlossary = readFileSync(

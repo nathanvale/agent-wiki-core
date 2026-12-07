@@ -9,6 +9,7 @@ import {
   resumeEraseArguments,
   unknownErasureRequestId,
 } from "./support/ingestion-erasure.ts";
+import { assertForgetHardRules } from "./support/ingestion-erasure-hard-rules.ts";
 import {
   assertAllFiveStoreReadersSucceed,
   assertAllPendingRefusals,
@@ -38,14 +39,39 @@ describe("spec G check 7: crash replay and state report", () => {
   test(
     "pending stops across prepare, floor, remove, and clean refuse all 5 store-reading routes and blocked push modes, then resume cleanly",
     async () => {
-      const pendingStops = [
-        "after-prepare-commit",
-        "after-floor-write",
-        "after-remove",
-        "after-clean",
-      ] as const;
+      const pendingStops: readonly {
+        readonly stopAt:
+          | "after-prepare-commit"
+          | "after-floor-write"
+          | "after-remove"
+          | "after-clean";
+        readonly expectedPhase: "prepared" | "removed" | "cleaned";
+        readonly expectedFloorPresent: boolean;
+      }[] = [
+        {
+          stopAt: "after-prepare-commit",
+          expectedPhase: "prepared",
+          expectedFloorPresent: false,
+        },
+        {
+          stopAt: "after-floor-write",
+          expectedPhase: "prepared",
+          expectedFloorPresent: true,
+        },
+        {
+          stopAt: "after-remove",
+          expectedPhase: "removed",
+          expectedFloorPresent: true,
+        },
+        {
+          stopAt: "after-clean",
+          expectedPhase: "cleaned",
+          expectedFloorPresent: true,
+        },
+      ];
 
-      for (const stopAt of pendingStops) {
+      for (const entry of pendingStops) {
+        const { stopAt } = entry;
         const stateHome = newStateHome();
         const targetRecord = `person_pending_${stopAt.replaceAll("-", "_")}`;
         const { wiki, draftPath, batchPath } =
@@ -60,6 +86,16 @@ describe("spec G check 7: crash replay and state report", () => {
           requestIdText: firstErasureRequestId,
           record: targetRecord,
           stopAt,
+        });
+
+        await assertForgetHardRules({
+          stateHome,
+          targetRecord,
+          expectFinished: false,
+          expectedStoreEpoch: 1,
+          expectedFloorPresent: entry.expectedFloorPresent,
+          expectedPendingPhase: entry.expectedPhase,
+          label: `at ${stopAt}`,
         });
 
         assertAllPendingRefusals({
@@ -86,9 +122,21 @@ describe("spec G check 7: crash replay and state report", () => {
         const reportAfter = readStateReportJson(stateHome);
         expect(reportAfter.unfinished).toEqual([]);
         expect(reportAfter.pendingErasures).toEqual([]);
-        expect(readFileSync(epochFloorPathIn(stateHome), "utf8").trim()).toBe(
-          "1",
-        );
+        await assertForgetHardRules({
+          stateHome,
+          targetRecord,
+          sentinelText: "Spec G check 7 item.",
+          expectFinished: true,
+          expectedStoreEpoch: 1,
+          expectedFloorPresent: true,
+          expectedPendingPhase: null,
+          label: `after resuming ${stopAt}`,
+        });
+        expectNoLeak({
+          texts: [resumed.stdout, resumed.stderr],
+          stateHome,
+          recordId: targetRecord,
+        });
         assertAllFiveStoreReadersSucceed({
           stateHome,
           wiki,
@@ -121,6 +169,15 @@ describe("spec G check 7: crash replay and state report", () => {
       const beforeReport = readStateReportJson(stateHomeBefore);
       expect(beforeReport.pendingErasures).toEqual([]);
       expect(existsSync(epochFloorPathIn(stateHomeBefore))).toBe(false);
+      await assertForgetHardRules({
+        stateHome: stateHomeBefore,
+        targetRecord: targetBefore,
+        expectFinished: false,
+        expectedStoreEpoch: 0,
+        expectedFloorPresent: false,
+        expectedPendingPhase: null,
+        label: "at before-prepare-commit",
+      });
       assertAllFiveStoreReadersSucceed({
         stateHome: stateHomeBefore,
         ...beforeFixture,
@@ -140,6 +197,16 @@ describe("spec G check 7: crash replay and state report", () => {
         requestIdText: firstErasureRequestId,
         record: targetComplete,
         stopAt: "after-complete",
+      });
+      await assertForgetHardRules({
+        stateHome: stateHomeComplete,
+        targetRecord: targetComplete,
+        sentinelText: "Spec G check 7 item.",
+        expectFinished: true,
+        expectedStoreEpoch: 1,
+        expectedFloorPresent: true,
+        expectedPendingPhase: null,
+        label: "at after-complete",
       });
       assertAllFiveStoreReadersSucceed({
         stateHome: stateHomeComplete,
@@ -169,6 +236,16 @@ describe("spec G check 7: crash replay and state report", () => {
         const data = readObject(result["data"], "resume data", (v) => v);
         expect(data["requestId"]).toBe(firstErasureRequestId);
         expect(data["noteCounts"]).toBeUndefined();
+        await assertForgetHardRules({
+          stateHome: stateHomeComplete,
+          targetRecord: targetComplete,
+          sentinelText: "Spec G check 7 item.",
+          expectFinished: true,
+          expectedStoreEpoch: 1,
+          expectedFloorPresent: true,
+          expectedPendingPhase: null,
+          label: `after-complete resume ${String(attempt)}`,
+        });
         expectNoLeak({
           texts: [resumed.stdout, resumed.stderr],
           stateHome: stateHomeComplete,
@@ -208,6 +285,15 @@ describe("spec G check 7: crash replay and state report", () => {
       const reportAtOpen = readStateReportJson(stateHome);
       expect(reportAtOpen.unfinished).toHaveLength(1);
       const openOpId = String(reportAtOpen.unfinished[0]?.["operationId"]);
+      await assertForgetHardRules({
+        stateHome,
+        targetRecord,
+        expectFinished: false,
+        expectedStoreEpoch: 1,
+        expectedFloorPresent: true,
+        expectedPendingPhase: "removed",
+        label: "at SIGKILL case-open-nothing-saved",
+      });
 
       assertAllPendingRefusals({
         stateHome,
@@ -240,6 +326,15 @@ describe("spec G check 7: crash replay and state report", () => {
           requestId: firstErasureRequestId,
           phase: "completed",
         });
+        await assertForgetHardRules({
+          stateHome,
+          targetRecord,
+          expectFinished: false,
+          expectedStoreEpoch: 1,
+          expectedFloorPresent: true,
+          expectedPendingPhase: null,
+          label: `at SIGKILL ${crashAt}`,
+        });
       }
 
       const finalResume = runFixtureProcess(
@@ -251,9 +346,16 @@ describe("spec G check 7: crash replay and state report", () => {
       const finalReport = readStateReportJson(stateHome);
       expect(finalReport.unfinished).toEqual([]);
       expect(finalReport.pendingErasures).toEqual([]);
-      expect(readFileSync(epochFloorPathIn(stateHome), "utf8").trim()).toBe(
-        "1",
-      );
+      await assertForgetHardRules({
+        stateHome,
+        targetRecord,
+        sentinelText: "Spec G check 7 item.",
+        expectFinished: true,
+        expectedStoreEpoch: 1,
+        expectedFloorPresent: true,
+        expectedPendingPhase: null,
+        label: "after SIGKILL final resume",
+      });
       expectNoLeak({
         texts: [finalResume.stdout, finalResume.stderr],
         stateHome,
@@ -351,6 +453,12 @@ describe("spec G check 7: crash replay and state report", () => {
           forbiddenRecordId: targetRecord,
         });
       }
+      expectNoLeak({
+        texts: [erased.stdout, erased.stderr],
+        stateHome,
+        recordId: targetRecord,
+        excludePaths: [storePath],
+      });
     },
     testTimeoutForCommands(10),
   );

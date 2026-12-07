@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import {
   firstErasureRequestId,
   pushBatchOk,
@@ -9,24 +16,28 @@ import {
 import {
   combinedFixtureEnv,
   createStoreReaderWiki,
+  expectNoLeak,
   readStateReportJson,
   seedRecordBatch,
   stopErasureAtStep,
 } from "./support/ingestion-erasure-settle.ts";
 import {
   writeEmptyItemStore,
+  writeEmptySqliteFile,
   writeNewerFormatStore,
   writeWrongIdentityStore,
 } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   newStateHome,
+  parseProcessEnvelope,
   runCrashFixtureProcess,
   runFixtureProcess,
   secondStoreId,
   storeFolderIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
+import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec G check 7: crash replay and state report", () => {
@@ -92,6 +103,18 @@ describe("spec G check 7: crash replay and state report", () => {
       const cleanJson = readStateReportJson(stateHome);
       expect(cleanJson.unfinished).toEqual([]);
       expect(cleanJson.pendingErasures).toEqual([]);
+      expectNoLeak({
+        texts: [
+          scanOnlyPlain.stdout,
+          scanOnlyPlain.stderr,
+          withCasePlain.stdout,
+          withCasePlain.stderr,
+          resumed.stdout,
+          resumed.stderr,
+        ],
+        stateHome,
+        recordId: targetRecord,
+      });
     },
     testTimeoutForCommands(8),
   );
@@ -140,14 +163,22 @@ describe("spec G check 7: crash replay and state report", () => {
       expect(reportJson.pendingErasures).toHaveLength(1);
       expect(reportJson.pendingErasures[0]?.["storeId"]).toBe(firstStoreId);
 
-      const conditionIds = reportJson.storeConditions.map((entry) =>
-        String(entry["storeId"]),
-      );
-      expect(conditionIds).toContain("corrupt-store");
-      expect(conditionIds).toContain(belowFloorId);
-      expect(conditionIds).toContain("wrong-id-store");
-      expect(conditionIds).toContain("newer-format-store");
-      expect(conditionIds).not.toContain("zero-byte-store");
+      const expectedConditions = [
+        { storeId: belowFloorId, condition: "below-floor" },
+        { storeId: "corrupt-store", condition: "corrupt" },
+        { storeId: "hot-journal-store", condition: "unreadable" },
+        { storeId: "newer-format-store", condition: "newer-format" },
+        { storeId: "wrong-id-store", condition: "wrong-identity" },
+      ];
+      const observedConditions = reportJson.storeConditions.map((entry) => ({
+        storeId: String(entry["storeId"]),
+        condition: String(entry["condition"]),
+      }));
+      expect(observedConditions).toEqual(expectedConditions);
+      for (const entry of reportJson.storeConditions) {
+        expect(String(entry["repair"]).trim().length).toBeGreaterThan(0);
+        expect(String(entry["message"])).toContain("Repair:");
+      }
 
       expect(existsSync(hotJournalPath)).toBe(true);
       expect(readFileSync(hotJournalPath).equals(journalSentinel)).toBe(true);
@@ -159,6 +190,12 @@ describe("spec G check 7: crash replay and state report", () => {
       expect(reportPlain.stdout).toContain("corrupt-store");
       expect(reportPlain.stdout).toContain(belowFloorId);
       expect(reportPlain.stdout).toContain(firstStoreId);
+      expectNoLeak({
+        texts: [reportPlain.stdout, reportPlain.stderr],
+        stateHome,
+        recordId: targetRecord,
+        excludePaths: [storePathIn(stateHome, firstStoreId)],
+      });
     },
     testTimeoutForCommands(8),
   );
@@ -219,7 +256,138 @@ describe("spec G check 7: crash replay and state report", () => {
       expect(reportPlain.stdout).toContain(
         `ingestion-batch push --resume-erase ${firstErasureRequestId}`,
       );
+      expectNoLeak({
+        texts: [reportPlain.stdout, reportPlain.stderr],
+        stateHome,
+        recordId: targetRecord,
+        excludePaths: [storePathIn(stateHome, firstStoreId)],
+      });
     },
     testTimeoutForCommands(8),
+  );
+
+  test(
+    "state report refuses when item-store folder is a non-directory, broken symlink, or unreadable directory",
+    () => {
+      const folderCases: readonly {
+        readonly label: string;
+        readonly setup: (folder: string) => () => void;
+      }[] = [
+        {
+          label: "regular file at itemStoreFolder",
+          setup: (folder) => {
+            mkdirSync(dirname(folder), { recursive: true });
+            writeFileSync(folder, "not-a-directory");
+            return () => {};
+          },
+        },
+        {
+          label: "broken symlink at itemStoreFolder",
+          setup: (folder) => {
+            mkdirSync(dirname(folder), { recursive: true });
+            symlinkSync(join(dirname(folder), "missing-target"), folder);
+            return () => {};
+          },
+        },
+        {
+          label: "unreadable 000 directory at itemStoreFolder",
+          setup: (folder) => {
+            mkdirSync(folder, { recursive: true });
+            chmodSync(folder, 0o000);
+            return () => {
+              chmodSync(folder, 0o755);
+            };
+          },
+        },
+      ];
+
+      for (const entry of folderCases) {
+        const stateHome = newStateHome();
+        const folder = storeFolderIn(stateHome);
+        const cleanup = entry.setup(folder);
+        try {
+          const run = runFixtureProcess(
+            stateHome,
+            ["state", "report", "--json"],
+            { extraEnv: combinedFixtureEnv },
+          );
+          expect(run.exitCode, entry.label).toBe(3);
+          const envelope = parseProcessEnvelope(run);
+          expect(envelope["result"], entry.label).toMatchObject({
+            causeCode: "DOMAIN_PRECONDITION_UNMET",
+          });
+          expect(String(envelope["message"]), entry.label).toContain("Repair:");
+        } finally {
+          cleanup();
+        }
+      }
+    },
+    testTimeoutForCommands(6),
+  );
+
+  test(
+    "state report deduplicates a pending erasure across symlinked state home paths",
+    async () => {
+      const realStateHome = newStateHome();
+      const linkParent = testFolder("state-home-link-");
+      const linkedStateHome = join(linkParent, "state-link");
+      symlinkSync(realStateHome, linkedStateHome);
+
+      const targetRecord = "person_symlink_dedupe";
+      const { wiki } = createStoreReaderWiki(targetRecord);
+      await pushBatchOk(
+        realStateHome,
+        wiki,
+        seedRecordBatch(targetRecord, "symlink-seed-1"),
+      );
+      stopErasureAtStep({
+        stateHome: realStateHome,
+        requestIdText: firstErasureRequestId,
+        record: targetRecord,
+        stopAt: "after-remove",
+      });
+
+      const killed = runCrashFixtureProcess(
+        linkedStateHome,
+        [...resumeEraseArguments(wiki, firstErasureRequestId), "--json"],
+        "case-open-nothing-saved",
+        combinedFixtureEnv,
+      );
+      expect(killed.killed).toBe(true);
+
+      const reportFromReal = readStateReportJson(realStateHome);
+      expect(reportFromReal.unfinished).toHaveLength(1);
+      expect(reportFromReal.pendingErasures).toHaveLength(1);
+      expect(reportFromReal.pendingErasures[0]?.["storeId"]).toBe(firstStoreId);
+
+      const reportFromLink = readStateReportJson(linkedStateHome);
+      expect(reportFromLink.unfinished).toHaveLength(1);
+      expect(reportFromLink.pendingErasures).toHaveLength(1);
+      expect(reportFromLink.pendingErasures[0]?.["storeId"]).toBe(firstStoreId);
+    },
+    testTimeoutForCommands(6),
+  );
+
+  test(
+    "state report surfaces corrupt epoch-floor beside an empty 0-table sqlite store as below-floor",
+    () => {
+      const stateHome = newStateHome();
+      const folder = storeFolderIn(stateHome);
+      mkdirSync(folder, { recursive: true });
+      const emptyStoreId = "empty-corrupt-floor";
+      writeEmptySqliteFile(join(folder, `${emptyStoreId}.sqlite`));
+      writeFileSync(join(folder, `${emptyStoreId}.epoch-floor`), "corrupt\n");
+
+      const reportJson = readStateReportJson(stateHome);
+      expect(reportJson.storeConditions).toHaveLength(1);
+      expect(reportJson.storeConditions[0]).toMatchObject({
+        storeId: emptyStoreId,
+        condition: "below-floor",
+      });
+      expect(String(reportJson.storeConditions[0]?.["message"])).toContain(
+        "Repair:",
+      );
+    },
+    testTimeoutForCommands(4),
   );
 });

@@ -19,6 +19,7 @@ import {
   resumeEraseArguments,
   secondErasureRequestId,
 } from "./support/ingestion-erasure.ts";
+import { expectNoLeak } from "./support/ingestion-erasure-settle.ts";
 import { setStoreEpochForTest } from "./support/ingestion-store-faults.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import {
@@ -92,6 +93,14 @@ describe("spec G check 8: epoch floor", () => {
     expect(stalePush.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_EPOCH_STALE",
     );
+    expectNoLeak({
+      texts: [
+        erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+        JSON.stringify(stalePush.envelope),
+      ],
+      stateHome,
+      recordId: record,
+    });
 
     const freshPush = await runFixtureInProcess(
       stateHome,
@@ -129,6 +138,13 @@ describe("spec G check 8: epoch floor", () => {
       }),
     );
     expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expectNoLeak({
+      texts: [
+        erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+      ],
+      stateHome,
+      recordId: record,
+    });
 
     copyFileSync(backupPath, storePath);
     const restoredBytes = readFileSync(storePath);
@@ -160,6 +176,12 @@ describe("spec G check 8: epoch floor", () => {
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
       expect(readFileSync(storePath).equals(restoredBytes)).toBe(true);
+      expectNoLeak({
+        texts: [JSON.stringify(outcome.envelope)],
+        stateHome,
+        recordId: record,
+        excludePaths: [storePath],
+      });
     }
   });
 
@@ -239,6 +261,14 @@ describe("spec G check 8: epoch floor", () => {
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
+      expectNoLeak({
+        texts: [
+          erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+          JSON.stringify(pushed.envelope),
+        ],
+        stateHome,
+        recordId: record,
+      });
     }
 
     const validStateHome = newStateHome();
@@ -346,5 +376,13 @@ describe("spec G check 8: epoch floor", () => {
       "DOMAIN_INGESTION_EPOCH_STALE",
     );
     expect(await unfinishedCountIn(stateHome)).toBe(0);
+    expectNoLeak({
+      texts: [
+        erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
+        JSON.stringify(cliStale.envelope),
+      ],
+      stateHome,
+      recordId: record,
+    });
   });
 });

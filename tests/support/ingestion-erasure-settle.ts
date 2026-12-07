@@ -311,10 +311,13 @@ export function readStateReportJson(stateHome: string): {
     (v) => v,
   );
   const data = readObject(result["data"], "state report data", (v) => v);
-  const toRecords = (raw: unknown, label: string) =>
-    Array.isArray(raw)
-      ? raw.map((entry) => readObject(entry, label, (v) => v))
-      : [];
+  const toRecords = (raw: unknown, label: string) => {
+    expect(Array.isArray(raw), `${label} list must be an array`).toBe(true);
+    if (!Array.isArray(raw)) {
+      throw new Error(`Expected ${label} list to be an array.`);
+    }
+    return raw.map((entry) => readObject(entry, label, (v) => v));
+  };
   return {
     message: String(envelope["message"]),
     unfinished: toRecords(data["unfinished"], "unfinished entry"),
@@ -389,10 +392,14 @@ export function expectNoLeak(input: {
   readonly texts: readonly string[];
   readonly stateHome: string;
   readonly recordId: string;
+  readonly excludePaths?: readonly string[];
 }): void {
   for (const text of input.texts) {
     expect(text).not.toContain(input.recordId);
   }
-  const files = collectFilesUnder(input.stateHome);
+  const excluded = new Set(input.excludePaths ?? []);
+  const files = collectFilesUnder(input.stateHome).filter(
+    (filePath) => !excluded.has(filePath),
+  );
   expect(countNeedleOccurrencesInFiles(files, input.recordId)).toBe(0);
 }
