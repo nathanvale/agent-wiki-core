@@ -264,6 +264,16 @@ function wikiCommandHeader<const Identity extends string>(
   };
 }
 
+function baseReadResult<const Identity extends string>(
+  identity: Identity,
+  value: WikiReadAnswer,
+) {
+  if (value.kind === "refused") {
+    return [preconditionUnmet(identity), refused(value.message)] as const;
+  }
+  return [succeeded(identity), report(value.message, value.data)] as const;
+}
+
 export function wikiReadCommand<
   const Identity extends string,
   const I extends InputSchema,
@@ -286,15 +296,8 @@ export function wikiReadCommand<
           preconditionUnmet(spec.identity),
           outcome.refusal,
         );
-      if (outcome.value.kind === "refused")
-        return context.result(
-          preconditionUnmet(spec.identity),
-          refused(outcome.value.message),
-        );
-      return context.result(
-        succeeded(spec.identity),
-        report(outcome.value.message, outcome.value.data),
-      );
+      const [stationKey, body] = baseReadResult(spec.identity, outcome.value);
+      return context.result(stationKey, body);
     },
   });
 }
@@ -360,15 +363,8 @@ export function wikiStoreReadCommand<
             effects: noEffects,
           },
         );
-      if (value.kind === "refused")
-        return context.result(
-          preconditionUnmet(spec.identity),
-          refused(value.message),
-        );
-      return context.result(
-        succeeded(spec.identity),
-        report(value.message, value.data),
-      );
+      const [stationKey, body] = baseReadResult(spec.identity, value);
+      return context.result(stationKey, body);
     },
   });
 }
