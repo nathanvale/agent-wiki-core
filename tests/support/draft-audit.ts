@@ -40,6 +40,134 @@ type PlanStems = {
   readonly provenanceStem: string;
 };
 
+type DraftChangedLineView =
+  | { readonly kind: "added"; readonly line: number; readonly text: string }
+  | { readonly kind: "removed"; readonly text: string };
+
+type ProposedSummaryView =
+  | { readonly status: "unchanged"; readonly current: string | null }
+  | {
+      readonly status: "changed";
+      readonly current: string | null;
+      readonly proposed: string;
+    };
+
+type DraftAuditDetailsView = DraftAuditView & {
+  readonly changedLines: readonly DraftChangedLineView[];
+  readonly proposedSummary: ProposedSummaryView;
+};
+
+function readNullableString(value: unknown, label: string): string | null {
+  if (value === null) return null;
+  return readString(value, label);
+}
+
+function readChangedLine(value: unknown, label: string): DraftChangedLineView {
+  return readObject(value, label, (fields): DraftChangedLineView => {
+    const kind = readString(fields["kind"], `${label}.kind`);
+    const text = readString(fields["text"], `${label}.text`);
+    if (kind === "added") {
+      return {
+        kind: "added",
+        line: readLineNumber(fields["line"], `${label}.line`),
+        text,
+      };
+    }
+    if (kind === "removed") {
+      if (Object.hasOwn(fields, "line")) {
+        throw new Error(
+          `Removed changed line at ${label} must not carry line.`,
+        );
+      }
+      return { kind: "removed", text };
+    }
+    throw new Error(`Unexpected changed line kind "${kind}" at ${label}.`);
+  });
+}
+
+function readProposedSummary(
+  value: unknown,
+  label: string,
+): ProposedSummaryView {
+  return readObject(value, label, (fields): ProposedSummaryView => {
+    const status = readString(fields["status"], `${label}.status`);
+    const current = readNullableString(fields["current"], `${label}.current`);
+    if (status === "unchanged") {
+      return { status: "unchanged", current };
+    }
+    if (status === "changed") {
+      return {
+        status: "changed",
+        current,
+        proposed: readString(fields["proposed"], `${label}.proposed`),
+      };
+    }
+    throw new Error(
+      `Unexpected proposedSummary status "${status}" at ${label}.`,
+    );
+  });
+}
+
+export function readDraftAuditDetails(data: unknown): DraftAuditDetailsView {
+  const base = readDraftAudit(data);
+  const root = readObject(data, "chapter plan data", (record) => record);
+  const draft = readObject(root["draft"], "chapter plan data.draft", (r) => r);
+  const rawChanged = draft["changedLines"];
+  if (!Array.isArray(rawChanged)) {
+    throw new Error("Expected array at draft.changedLines.");
+  }
+  return {
+    ...base,
+    changedLines: rawChanged.map((entry: unknown, index) =>
+      readChangedLine(entry, `draft.changedLines[${String(index)}]`),
+    ),
+    proposedSummary: readProposedSummary(
+      draft["proposedSummary"],
+      "draft.proposedSummary",
+    ),
+  };
+}
+
+export async function runChapterPlanDraftEnvelopeInProcess(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  draftPath: string,
+  record = "person_ada",
+) {
+  const outcome = await cli.inProcess([
+    "chapter",
+    "plan",
+    "--wiki",
+    wiki,
+    "--record",
+    record,
+    "--draft",
+    draftPath,
+  ]);
+  expect(outcome.kind).toBe("envelope");
+  if (outcome.kind !== "envelope") {
+    throw new Error("Expected envelope from chapter plan --draft.");
+  }
+  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+  expect(outcome.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+  return outcome.envelope;
+}
+
+export async function runChapterPlanDraftDetailsInProcess(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  draftPath: string,
+  record = "person_ada",
+): Promise<DraftAuditDetailsView> {
+  const envelope = await runChapterPlanDraftEnvelopeInProcess(
+    cli,
+    wiki,
+    draftPath,
+    record,
+  );
+  return readDraftAuditDetails(envelope.result.data);
+}
+
 export function readDraftAudit(data: unknown): DraftAuditView {
   const root = readObject(data, "chapter plan data", (record) => record);
   const draft = readObject(root["draft"], "chapter plan data.draft", (r) => r);
@@ -136,23 +264,13 @@ export async function runChapterPlanDraftInProcess(
   draftPath: string,
   record = "person_ada",
 ): Promise<DraftAuditView> {
-  const outcome = await cli.inProcess([
-    "chapter",
-    "plan",
-    "--wiki",
+  const envelope = await runChapterPlanDraftEnvelopeInProcess(
+    cli,
     wiki,
-    "--record",
-    record,
-    "--draft",
     draftPath,
-  ]);
-  expect(outcome.kind).toBe("envelope");
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope from chapter plan --draft.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  expect(outcome.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
-  return readDraftAudit(outcome.envelope.result.data);
+    record,
+  );
+  return readDraftAudit(envelope.result.data);
 }
 
 export const draftAuditClock = "2026-05-15T12:00:00Z";

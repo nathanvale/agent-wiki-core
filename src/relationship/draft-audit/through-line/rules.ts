@@ -1,4 +1,34 @@
-import type { ValidParsedDraftHeader } from "../parse/rules.ts";
+import type { SectionRead } from "../../../note-surface/rules.ts";
+import {
+  draftSummaryFromHeader,
+  type ValidParsedDraftHeader,
+} from "../parse/rules.ts";
+
+export type DraftThroughLineChange =
+  | {
+      readonly status: "unchanged";
+      readonly current: string | null;
+    }
+  | {
+      readonly status: "changed";
+      readonly current: string | null;
+      readonly proposed: string;
+    };
+
+export function draftThroughLineChangeForSection(
+  section: SectionRead,
+  header: ValidParsedDraftHeader | null,
+): DraftThroughLineChange {
+  const raw = Object.hasOwn(section.note.context.headerFields, "summary")
+    ? section.note.context.headerFields["summary"]
+    : undefined;
+  const current = typeof raw === "string" ? raw : null;
+  const proposed = header === null ? null : draftSummaryFromHeader(header);
+  if (proposed === null || proposed === current) {
+    return { status: "unchanged", current };
+  }
+  return { status: "changed", current, proposed };
+}
 
 type ThroughLineFindingKind =
   | "through-line-missing"

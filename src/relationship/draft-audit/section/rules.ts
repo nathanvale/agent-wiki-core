@@ -1,8 +1,6 @@
 import {
-  blockKeyFromHeading,
   nativeBlockHandle,
   normalizePlainBlock,
-  thirdLevelHeadingPattern,
 } from "../../../note-surface/rules.ts";
 import type {
   BlockEntry,
@@ -13,41 +11,26 @@ import type {
 } from "../../../note-surface/rules.ts";
 import type { RelationshipAuditFindingLocation } from "../../rules.ts";
 import { relationshipSectionWords } from "../../section/body/rules.ts";
-import { parseChapterProvenance } from "../../section/provenance/rules.ts";
-import {
-  isChapterHeading,
-  parseChapterTitle,
-} from "../../section/title/rules.ts";
+import { isChapterHeading } from "../../section/title/rules.ts";
 import type {
   ParsedDraftBlock,
   ParsedDraftUnmarkedBlock,
 } from "../parse/rules.ts";
+import {
+  changedLinesForOtherBlocks,
+  type DraftChangedLine,
+} from "./changed-lines/rules.ts";
+import {
+  firstHeadingOfPlain,
+  isDraftTitle,
+  readNoteSectionBlocks,
+  type NoteApprovedChapter,
+  type NoteDraftChapter,
+  type NoteSectionBlocks,
+  type OrderedNoteBlock,
+} from "./note-blocks/rules.ts";
 
-type NoteApprovedChapter = {
-  readonly blockKey: BlockKey;
-  readonly chapterKey: string | null;
-  readonly plain: PlainBlock;
-  readonly entry: BlockEntry | null;
-  readonly observedBlock: ObservedBlock | null;
-};
-
-type NoteDraftChapter = {
-  readonly chapterKey: string | null;
-  readonly observedBlock: ObservedBlock;
-  readonly entry: BlockEntry | null;
-};
-
-type NoteBriefBlock = {
-  readonly plain: PlainBlock;
-  readonly observedBlock: ObservedBlock;
-  readonly entry: BlockEntry | null;
-};
-
-type NoteSectionClassification = {
-  readonly approvedChapters: NoteApprovedChapter[];
-  readonly draftChapters: NoteDraftChapter[];
-  brief: NoteBriefBlock | null;
-};
+export type { DraftChangedLine };
 
 export type DraftAuditSection = {
   readonly splicedSection: SectionRead;
@@ -58,128 +41,9 @@ export type DraftAuditSection = {
   readonly singleNewChapter: ParsedDraftBlock | null;
   readonly noteBriefPlain: PlainBlock | null;
   readonly otherBlockChanged: boolean;
+  readonly changedLines: readonly DraftChangedLine[];
   readonly resolveLine: (location: RelationshipAuditFindingLocation) => number;
 };
-
-function firstHeadingOfPlain(plain: PlainBlock): string | null {
-  return (
-    thirdLevelHeadingPattern.exec(plain.split("\n")[0] ?? "")?.[1]?.trim() ??
-    null
-  );
-}
-
-function isDraftTitle(heading: string) {
-  const title = parseChapterTitle(heading);
-  return {
-    isDraft:
-      title.kind === "draft" || (title.kind === "malformed" && title.isDraft),
-    key: title.key,
-  };
-}
-
-type OrderedNoteBlock =
-  | {
-      readonly kind: "marked";
-      readonly block: ObservedBlock;
-      readonly line: number | null;
-      readonly order: number;
-    }
-  | {
-      readonly kind: "unmarked";
-      readonly plain: PlainBlock;
-      readonly line: number;
-      readonly order: number;
-    };
-
-function classifyNoteItem(
-  plainRaw: PlainBlock | null,
-  observedBlock: ObservedBlock | null,
-  entry: BlockEntry | null,
-  state: NoteSectionClassification,
-): void {
-  if (plainRaw === null) return;
-  const plain = normalizePlainBlock(plainRaw);
-  const heading = firstHeadingOfPlain(plain);
-  if (heading === null) return;
-  if (
-    observedBlock !== null &&
-    heading === relationshipSectionWords.briefHeading
-  ) {
-    state.brief = { plain, observedBlock, entry };
-    return;
-  }
-  if (!isChapterHeading(heading)) return;
-  const { isDraft, key } = isDraftTitle(heading);
-  if (isDraft) {
-    if (observedBlock !== null) {
-      state.draftChapters.push({ chapterKey: key, observedBlock, entry });
-    }
-    return;
-  }
-  if (entry === null || parseChapterProvenance(entry.fields, false).approved) {
-    state.approvedChapters.push({
-      blockKey: observedBlock?.key ?? blockKeyFromHeading(heading),
-      chapterKey: key,
-      plain,
-      entry,
-      observedBlock,
-    });
-  }
-}
-
-function noteBlocksInOrder(section: SectionRead): readonly OrderedNoteBlock[] {
-  const markedCount = section.note.blocks.length;
-  return [
-    ...section.note.blocks.map(
-      (block, order): OrderedNoteBlock => ({
-        kind: "marked",
-        block,
-        line: block.line ?? null,
-        order,
-      }),
-    ),
-    ...(section.note.unmarkedBlocks ?? []).map(
-      (block, index): OrderedNoteBlock => ({
-        kind: "unmarked",
-        plain: block.plain,
-        line: block.line,
-        order: markedCount + index,
-      }),
-    ),
-  ].toSorted((left, right) =>
-    left.line !== null && right.line !== null && left.line !== right.line
-      ? left.line - right.line
-      : left.order - right.order,
-  );
-}
-
-function classifyNoteBlocks(section: SectionRead): NoteSectionClassification {
-  const state: NoteSectionClassification = {
-    approvedChapters: [],
-    draftChapters: [],
-    brief: null,
-  };
-  for (const item of noteBlocksInOrder(section)) {
-    switch (item.kind) {
-      case "marked":
-        classifyNoteItem(
-          item.block.plain,
-          item.block,
-          section.entries.get(item.block.key) ?? null,
-          state,
-        );
-        break;
-      case "unmarked":
-        classifyNoteItem(item.plain, null, null, state);
-        break;
-      default: {
-        const unhandled: never = item;
-        return unhandled;
-      }
-    }
-  }
-  return state;
-}
 
 function isDraftChapterBlock(block: ParsedDraftBlock): boolean {
   return (
@@ -282,12 +146,14 @@ function lineResolverFor(
 }
 
 type SpliceAccumulator = {
-  readonly noteState: NoteSectionClassification;
+  readonly due: boolean;
+  readonly noteState: NoteSectionBlocks;
   readonly draftBlockKeys: ReadonlySet<BlockKey>;
   readonly matchedNoteKeys: Set<BlockKey>;
   readonly earlierMatchByNoteKey: Map<BlockKey, ParsedDraftBlock>;
   readonly draftEarlierKeysInOrder: BlockKey[];
   readonly newChapters: ParsedDraftBlock[];
+  readonly draftOtherBlocks: ParsedDraftBlock[];
   readonly splicedBlocks: ObservedBlock[];
   readonly splicedEntries: Map<BlockKey, BlockEntry>;
   readonly blocksByHeading: Map<string, ParsedDraftBlock>;
@@ -341,8 +207,13 @@ function spliceOneDraftBlock(
       return;
     }
     acc.newChapters.push(draftBlock);
-    pushSyntheticBlock(draftBlock, null, acc);
+    if (acc.due) {
+      pushSyntheticBlock(draftBlock, null, acc);
+    }
     return;
+  }
+  if (!draftBlock.isChapter) {
+    acc.draftOtherBlocks.push(draftBlock);
   }
   const brief = acc.noteState.brief;
   if (
@@ -353,9 +224,13 @@ function spliceOneDraftBlock(
     isUnchangedProvenance(draftBlock.provenanceRaw, brief.entry)
   ) {
     acc.briefKeptUnchanged = true;
-    acc.splicedBlocks.push(brief.observedBlock);
-    if (brief.entry !== null)
-      acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
+    if (brief.observedBlock !== null) {
+      acc.splicedBlocks.push(brief.observedBlock);
+      if (brief.entry !== null)
+        acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
+      return;
+    }
+    pushSyntheticBlock(draftBlock, null, acc);
     return;
   }
   acc.otherBlockChanged = true;
@@ -386,15 +261,14 @@ function insertKeptDraftChapters(
   splicedBlocks: readonly ObservedBlock[],
   splicedEntries: Map<BlockKey, BlockEntry>,
   noteDraftChapters: readonly NoteDraftChapter[],
-  draftBlocks: readonly ParsedDraftBlock[],
   replacedDraftKey: string | null,
 ): readonly ObservedBlock[] {
-  const draftBlockKeys = new Set(draftBlocks.map((block) => block.key));
+  const splicedBlockKeys = new Set(splicedBlocks.map((block) => block.key));
   const keptObserved = noteDraftChapters
     .filter(
       (d) =>
-        d.chapterKey !== replacedDraftKey &&
-        !draftBlockKeys.has(d.observedBlock.key),
+        (replacedDraftKey === null || d.chapterKey !== replacedDraftKey) &&
+        !splicedBlockKeys.has(d.observedBlock.key),
     )
     .map((d) => {
       if (d.entry !== null) splicedEntries.set(d.observedBlock.key, d.entry);
@@ -420,21 +294,53 @@ function orderSplicedBlocks(
   }));
 }
 
+function noteBlocksInOrder(section: SectionRead): readonly OrderedNoteBlock[] {
+  const markedCount = section.note.blocks.length;
+  return [
+    ...section.note.blocks.map(
+      (block, order): OrderedNoteBlock => ({
+        kind: "marked",
+        block,
+        line: block.line ?? null,
+        order,
+      }),
+    ),
+    ...(section.note.unmarkedBlocks ?? []).map(
+      (block, index): OrderedNoteBlock => ({
+        kind: "unmarked",
+        plain: block.plain,
+        line: block.line,
+        order: markedCount + index,
+      }),
+    ),
+  ].toSorted((left, right) =>
+    left.line !== null && right.line !== null && left.line !== right.line
+      ? left.line - right.line
+      : left.order - right.order,
+  );
+}
+
 export function draftAuditSection(input: {
   readonly section: SectionRead;
   readonly sectionHeading: string;
   readonly sectionHeadingLine: number;
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
+  readonly due: boolean;
   readonly sealForText: (sealedText: string) => string;
 }): DraftAuditSection {
   const acc: SpliceAccumulator = {
-    noteState: classifyNoteBlocks(input.section),
+    due: input.due,
+    noteState: readNoteSectionBlocks(
+      noteBlocksInOrder(input.section),
+      input.section.entries,
+    ),
     draftBlockKeys: new Set(input.draftBlocks.map((block) => block.key)),
     matchedNoteKeys: new Set<BlockKey>(),
     earlierMatchByNoteKey: new Map<BlockKey, ParsedDraftBlock>(),
     draftEarlierKeysInOrder: [],
     newChapters: [],
+    draftOtherBlocks: [],
     splicedBlocks: [],
     splicedEntries: new Map<BlockKey, BlockEntry>(),
     blocksByHeading: new Map<string, ParsedDraftBlock>(),
@@ -449,13 +355,15 @@ export function draftAuditSection(input: {
 
   const singleNewChapter =
     acc.newChapters.length === 1 ? (acc.newChapters[0] ?? null) : null;
+  const replacedDraftKey = input.due
+    ? (singleNewChapter?.chapterTitle?.key ?? null)
+    : null;
   const finalBlocks = orderSplicedBlocks(
     insertKeptDraftChapters(
       acc.splicedBlocks,
       acc.splicedEntries,
       acc.noteState.draftChapters,
-      input.draftBlocks,
-      singleNewChapter?.chapterTitle?.key ?? null,
+      replacedDraftKey,
     ),
     input.unmarkedBlocks,
     input.sectionHeadingLine,
@@ -492,6 +400,10 @@ export function draftAuditSection(input: {
     otherBlockChanged:
       acc.otherBlockChanged ||
       (acc.noteState.brief !== null && !acc.briefKeptUnchanged),
+    changedLines: changedLinesForOtherBlocks(
+      acc.noteState.otherBlocks,
+      acc.draftOtherBlocks,
+    ),
     resolveLine: lineResolverFor(acc.blocksByHeading, input.sectionHeadingLine),
   };
 }

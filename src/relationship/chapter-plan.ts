@@ -90,7 +90,7 @@ function readSummaryNow(
 
 function planMessageFor(recordId: string, plan: ChapterPlanWindow): string {
   const span = `${plan.window.firstLocalDate} to ${plan.window.lastLocalDate}`;
-  const status = plan.due ? "due" : `not due; closes ${plan.dueOn}`;
+  const status = plan.due ? "due" : `not due; due on ${plan.dueOn}`;
   return `Chapter plan for ${recordId}: ${plan.chapterKey} (${span}, ${status}).`;
 }
 

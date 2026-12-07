@@ -285,7 +285,10 @@ function evaluateRelationshipSection(
     ...parsed.blocks.flatMap((block) =>
       locateShapeFindings(block, blockShapeFindings(block)),
     ),
-    ...emptyHeadingFindings(section, settings.emptyHeadings),
+    ...emptyHeadingFindings(section, settings.emptyHeadings).map((finding) => ({
+      ...finding,
+      location: { line: 1 },
+    })),
   ];
   return reported.map((finding) => ({
     kind: finding.kind,

@@ -304,6 +304,87 @@ function readPlainHeader(data: Record<string, unknown>): {
   };
 }
 
+function draftFindingPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Draft findings:", value, (entry) => {
+    const check = readStringField(entry, "check");
+    const kind = readStringField(entry, "kind");
+    const detail = readStringField(entry, "detail");
+    const line = typeof entry["line"] === "number" ? entry["line"] : null;
+    if (check === null || kind === null || detail === null || line === null) {
+      return null;
+    }
+    return `- line ${String(line)} [${check}/${kind}]: ${detail}`;
+  });
+}
+
+function draftChangedLinePlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Changed lines:", value, (entry) => {
+    const kind = readStringField(entry, "kind");
+    const text = readStringField(entry, "text");
+    if (kind === null || text === null) return null;
+    if (kind === "removed") {
+      return `- removed: ${text}`;
+    }
+    if (kind === "added") {
+      const line = typeof entry["line"] === "number" ? entry["line"] : null;
+      return line === null ? null : `- added (line ${String(line)}): ${text}`;
+    }
+    return null;
+  });
+}
+
+function draftSummaryPlainLines(value: unknown): readonly string[] {
+  const summary = readRecord(value);
+  if (summary === null) return [];
+  const status = readStringField(summary, "status");
+  if (status === "unchanged") {
+    return ["Summary: summary unchanged"];
+  }
+  if (status === "changed") {
+    const current = readStringField(summary, "current") ?? "(none)";
+    const proposed = readStringField(summary, "proposed");
+    if (proposed === null) return [];
+    return [`Summary (current): ${current}`, `Summary (proposed): ${proposed}`];
+  }
+  return [];
+}
+
+function draftClosingPlainLine(
+  draft: Record<string, unknown>,
+): readonly string[] {
+  const status = readStringField(draft, "status");
+  if (status === "awaiting-approval") {
+    return ["Draft awaits the owner's approval."];
+  }
+  if (status === "findings") {
+    const rawFindings = draft["findings"];
+    const count = Array.isArray(rawFindings) ? rawFindings.length : 0;
+    return [
+      `Draft has ${String(count)} finding${count === 1 ? "" : "s"} remaining.`,
+    ];
+  }
+  return [];
+}
+
+function draftPlainLines(
+  value: unknown,
+  header: { readonly due: boolean; readonly dueOn: string },
+): readonly string[] {
+  const draft = readRecord(value);
+  if (draft === null) return [];
+  return [
+    ...(header.due
+      ? []
+      : [
+          `Chapter is not due; first due day is ${header.dueOn}. Only other blocks may change.`,
+        ]),
+    ...draftFindingPlainLines(draft["findings"]),
+    ...draftChangedLinePlainLines(draft["changedLines"]),
+    ...draftSummaryPlainLines(draft["proposedSummary"]),
+    ...draftClosingPlainLine(draft),
+  ];
+}
+
 export function chapterPlanPlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
@@ -314,7 +395,7 @@ export function chapterPlanPlainLines(envelope: {
   const lines = [
     `Window: ${header.firstLocalDate} to ${header.lastLocalDate} (${header.timeZone}) [${header.chapterKey}, ${header.chapterLength}]`,
     `Cutoff: ${header.cutoff}`,
-    header.due ? "Status: due" : `Status: not due (closes ${header.dueOn})`,
+    header.due ? "Status: due" : `Status: not due (due on ${header.dueOn})`,
     `Window label: ${header.windowLabel}`,
   ];
   const summaryStem = readStringField(data, "summaryStem");
@@ -330,6 +411,7 @@ export function chapterPlanPlainLines(envelope: {
     ...coverageGapPlainLines(data["coverageGaps"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
+    ...draftPlainLines(data["draft"], header),
   );
   return lines;
 }

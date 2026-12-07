@@ -142,7 +142,7 @@ function buildPlainCombinationCase(input: {
   const expected = [
     `Window: 2026-04-01 to ${lastLocalDate} (Europe/Lisbon) [2026-04, monthly]`,
     "Cutoff: 2026-05-15T13:00:00+01:00",
-    input.due ? "Status: due" : "Status: not due (closes 2026-05-01)",
+    input.due ? "Status: due" : "Status: not due (due on 2026-05-01)",
     "Window label: 2026-04 April",
     `Summary stem: ${summaryStem}`,
     `Provenance stem: ${provenanceStem}`,
@@ -337,7 +337,7 @@ describe("spec D check 7: chapter plan plain output", () => {
       const expectedNotDueLines = [
         "Window: 2026-05-01 to 2026-05-15 (Europe/Lisbon) [2026-05, monthly]",
         "Cutoff: 2026-05-15T13:00:00+01:00",
-        "Status: not due (closes 2026-06-01)",
+        "Status: not due (due on 2026-06-01)",
         "Window label: 2026-05 May",
         "Summary stem: 1 May to 15 May 2026 so far · no messages · no gaps",
         `Provenance stem: ${notDueProvenance}`,
