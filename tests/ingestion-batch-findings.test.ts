@@ -23,7 +23,7 @@ import { parserOnlyCases } from "./support/ingestion-cases.ts";
 import { parseJsonRecord } from "./support/json.ts";
 import { root } from "./support/wiki.ts";
 
-const acceptsOracle = { version: 1, addition: 2 };
+const acceptsOracle = { version: 1, addition: 3 };
 const publishedSchema = parseJsonRecord(
   readFileSync(join(root, batchJsonSchemaFile), "utf8"),
   batchJsonSchemaFile,

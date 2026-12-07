@@ -68,7 +68,7 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
           added: 2,
           revised: 0,
           unchanged: 0,
-          accepts: { version: 1, addition: 2 },
+          accepts: { version: 1, addition: 3 },
         },
       });
 
@@ -199,7 +199,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       );
       expect(ran.envelope.result.data).toEqual({
         findings: [...expectedFindings],
-        accepts: { version: 1, addition: 2 },
+        accepts: { version: 1, addition: 3 },
       });
       expect(storeExists(stateHome)).toBe(false);
       expect(await unfinishedCountIn(stateHome)).toBe(0);
@@ -275,7 +275,9 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       });
       const result = readObject(envelope["result"], "nowFiled", (r) => r);
       expectPlainCovers(result["data"], nowFiledPlain.stdout, {
-        omit: ["window", "accepts", "readThrough"],
+        omit: "window,accepts,readThrough,retracted,retractionsUnchanged,storeEpoch".split(
+          ",",
+        ),
       });
       expect(storedIn(stateHome).recordMarks).toEqual({
         person_ada_example: "filed",
@@ -333,7 +335,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       );
       expect(sharedRes.envelope.result.data).toEqual({
         findings: [{ position: "records.0", kind: "record-shared" }],
-        accepts: { version: 1, addition: 2 },
+        accepts: { version: 1, addition: 3 },
       });
     }
     expect(storeExists(stateHome)).toBe(false);
@@ -352,7 +354,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       expect(unknownRes.exitCode).toBe(3);
       expect(unknownRes.envelope.result.data).toEqual({
         findings: [{ position: "records.0", kind: "record-not-filed" }],
-        accepts: { version: 1, addition: 2 },
+        accepts: { version: 1, addition: 3 },
       });
     }
     expect(storeExists(stateHome)).toBe(false);

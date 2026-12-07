@@ -45,7 +45,7 @@ import { root } from "./support/wiki.ts";
 type InferredBatch = z.infer<typeof batchV1Schema>;
 
 const batchJsonSchemaIdOracle =
-  "urn:agent-wiki-core:ingestion-batch:version-1:addition-2";
+  "urn:agent-wiki-core:ingestion-batch:version-1:addition-3";
 
 const committedSchemaText = readFileSync(
   join(root, batchJsonSchemaFile),
@@ -200,7 +200,7 @@ describe("spec A check 4: the generated JSON Schema agrees with checkBatch", () 
         ),
       ]).toEqual([name, false]);
     const objects = objectNodes(committedSchema);
-    expect(objects.length).toBe(5);
+    expect(objects.length).toBe(6);
     for (const node of objects)
       expect(node["additionalProperties"]).toBe(false);
     expect(committedSchema["$id"]).toBe(batchJsonSchemaIdOracle);
@@ -380,6 +380,7 @@ describe("spec A check 7: compatibility with released copies and invalid declara
   test("the current JSON Schema narrows no released copy", () => {
     expect(releasedNames).toEqual([
       "batch-v1-addition-0.schema.json",
+      "batch-v1-addition-2.json",
       "batch-v1-addition-one.json",
     ]);
     for (const name of releasedNames)

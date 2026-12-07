@@ -232,7 +232,7 @@ describe("spec H check 7: item-store summary counts party keys, unlinked party k
           : String(value);
 
       expectPlainCovers(summary, plainRun.stdout, {
-        omit: ["storeExists"],
+        omit: ["storeExists", "latestPush.kind"],
         allowPlainLines: [
           inProcessOutcome.envelope.message,
           "Waiting records: none",

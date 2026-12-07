@@ -9,9 +9,9 @@ Recorded from [spec G](https://github.com/nathanvale/agent-wiki-core/issues/107)
 The item store keeps everything, and erasure is the one exception. An erasure
 removes every trace of one record ID from this machine's item store, including
 party-keyed items the people list resolves to it, and raises the store epoch by
-one. Every batch states the store epoch it was made under, and a batch from any
-other epoch is refused. The store keeps no record ID, hash or other mark of
-whom it erased: its own record of the erasure holds only random request and
+one. Every batch states the store epoch it was made under (omitting `storeEpoch`
+states epoch 0), and a batch from any other epoch is refused. The store keeps no
+record ID, hash or other mark of whom it erased: its own record of the erasure holds only random request and
 operation IDs, the store format version, the epoch and a phase. An epoch floor
 kept beside the store recognises a copy restored from before an erasure, and
 every command refuses it.

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import { blockEntriesIn, pendingPublicationsIn } from "./blocks.ts";
 import type { StoredBlockEntry, StoredPendingPublication } from "./blocks.ts";
 import {
@@ -14,6 +15,14 @@ import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { readStoredRecordMarks } from "./record-marks.ts";
+import {
+  itemEligibleStateOf,
+  readHighestArrival,
+  readStoreEpoch,
+  retractionKeysOf,
+  retractionsIn,
+} from "./retractions.ts";
+import type { ItemEligibleState, StoredRetraction } from "./retractions.ts";
 
 type StoredItemRevision = {
   readonly arrival: number;
@@ -52,6 +61,7 @@ export type StoredPartyKeyItem = {
 type CurrentItemRevision = StoredItemRevision & {
   readonly late: boolean;
   readonly revisionCount: number;
+  readonly eligibility: ItemEligibleState;
 };
 
 type CoverageSpan = {
@@ -82,7 +92,9 @@ export type RecordMarksOutcome =
 
 export type ItemStoreContents = {
   readonly formatVersion: number;
+  readonly storeEpoch: StoreEpoch;
   readonly revisions: readonly StoredItemRevision[];
+  readonly retractions: readonly StoredRetraction[];
   readonly coverage: readonly StoredCoverageClaim[];
   readonly recordMarks: Readonly<Record<string, string>>;
   readonly receiptCount: number;
@@ -285,6 +297,7 @@ function currentItemRevisions(
   revisions: readonly StoredItemRevision[],
   coverage: readonly StoredCoverageClaim[],
   sequences: ReadonlyMap<string, number>,
+  retractedKeys: ReadonlySet<string>,
 ): CurrentItemRevision[] {
   const byItem = new Map<string, StoredItemRevision[]>();
   for (const revision of revisions) {
@@ -300,6 +313,11 @@ function currentItemRevisions(
         ...current,
         late: arrivedLate(first, coverage, sequences),
         revisionCount: history.length,
+        eligibility: itemEligibleStateOf(
+          current.source,
+          current.id,
+          retractedKeys,
+        ),
       },
     ];
   });
@@ -345,6 +363,7 @@ export function readItemStore(
   return readingStore(selection, (database) => {
     const formatVersion = storeFormatVersionOf(database);
     const revisions = revisionsIn(database, formatVersion);
+    const retractions = retractionsIn(database, formatVersion);
     const coverage = coverageClaimsIn(database, formatVersion);
     const recordMarks = recordMarksIn(database);
     const sequences = pushReceiptOrderIn(database);
@@ -352,15 +371,22 @@ export function readItemStore(
     const pendingPublications = pendingPublicationsIn(database);
     return {
       formatVersion,
+      storeEpoch: readStoreEpoch(database, formatVersion),
       revisions,
+      retractions,
       coverage,
       recordMarks,
       receiptCount: sequences.size,
       receipts: [...sequences]
         .map(([operationId, sequence]) => ({ operationId, sequence }))
         .toSorted((left, right) => left.sequence - right.sequence),
-      readThrough: revisions.at(-1)?.arrival ?? 0,
-      items: currentItemRevisions(revisions, coverage, sequences),
+      readThrough: readHighestArrival(database, formatVersion),
+      items: currentItemRevisions(
+        revisions,
+        coverage,
+        sequences,
+        retractionKeysOf(retractions),
+      ),
       blockEntries,
       pendingPublications,
     };

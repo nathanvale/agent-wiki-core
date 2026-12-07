@@ -1,11 +1,22 @@
 import { Database } from "bun:sqlite";
 import { accessSync, constants, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import type { BatchFinding } from "../../ingestion/batch/rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
+import {
+  ItemStoreBatchFindings,
+  ItemStoreProblem,
+  storeFolderRepair,
+  refuseStoreLayout,
+  storeRefusalFrom,
+} from "./refusals.ts";
+import type { StoreRefusalReason } from "./refusals.ts";
+export { ItemStoreBatchFindings, refuseStoreLayout };
+export type { StoreRefusalReason };
 import { applyStoreFormatVersion } from "./store-format.ts";
 
-const currentStoreFormatVersion = 5;
+const currentStoreFormatVersion = 6;
 const fingerprintAlgorithmVersion = 1;
 const busyTimeoutMilliseconds = 2000;
 
@@ -20,44 +31,8 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   { version: 3, apply: (store) => applyStoreFormatVersion(store, 3) },
   { version: 4, apply: (store) => applyStoreFormatVersion(store, 4) },
   { version: 5, apply: (store) => applyStoreFormatVersion(store, 5) },
+  { version: 6, apply: (store) => applyStoreFormatVersion(store, 6) },
 ];
-
-export type StoreRefusalReason =
-  | "busy"
-  | "not-writable"
-  | "newer-format"
-  | "identity"
-  | "corrupt"
-  | "store-error";
-
-const defaultStoreRepair =
-  "wait for a running push to end and run the command again; if the store names another store ID or is corrupt, restore the matching store file or item-store-id.json. A broken store is never read as an empty one.";
-
-const busyStoreRepair =
-  "wait for the running write to finish, or run state report to inspect it.";
-
-const inaccessiblePathRepair =
-  "make sure the item-store folder is a readable, writable directory and run the command again.";
-
-class ItemStoreProblem extends Error {
-  readonly reason: StoreRefusalReason;
-  readonly repair: string;
-
-  constructor(
-    message: string,
-    reason: StoreRefusalReason,
-    repair = defaultStoreRepair,
-  ) {
-    super(message);
-    this.name = "ItemStoreProblem";
-    this.reason = reason;
-    this.repair = repair;
-  }
-}
-
-export function refuseStoreLayout(message: string): never {
-  throw new ItemStoreProblem(message, "corrupt");
-}
 
 export type StoreOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
@@ -71,12 +46,22 @@ export type StoreOutcome<T> =
 export type StoreWriteOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
   | {
+      readonly kind: "batch-refused";
+      readonly findings: readonly BatchFinding[];
+    }
+  | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
       readonly message: string;
     };
 
 export type OpenItemStore = {
+  readonly check: (
+    inspect: (
+      store: Database,
+      formatVersion: number,
+    ) => readonly BatchFinding[],
+  ) => StoreWriteOutcome<null>;
   readonly commit: <T>(write: (store: Database) => T) => StoreWriteOutcome<T>;
   readonly close: () => void;
 };
@@ -238,58 +223,6 @@ function runStoreUpgrades(
   return version;
 }
 
-function isInaccessiblePathCode(code: unknown): boolean {
-  return code === "ENOTDIR" || code === "EACCES" || code === "EPERM";
-}
-
-function isReadonlySqliteCode(code: unknown): boolean {
-  return (
-    typeof code === "string" &&
-    (code.startsWith("SQLITE_READONLY") || code === "SQLITE_CANTOPEN")
-  );
-}
-
-function classifyStoreError(error: unknown): {
-  readonly reason: StoreRefusalReason;
-  readonly message: string;
-} {
-  if (error instanceof ItemStoreProblem) {
-    return {
-      reason: error.reason,
-      message: `The item store cannot be used: ${error.message}. Repair: ${error.repair}`,
-    };
-  }
-  const code: unknown = Reflect.get(Object(error), "code");
-  if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED") {
-    return {
-      reason: "busy",
-      message: `The item store cannot be used: the store is busy. Repair: ${busyStoreRepair}`,
-    };
-  }
-  if (code === "SQLITE_CORRUPT" || code === "SQLITE_NOTADB") {
-    return {
-      reason: "corrupt",
-      message: `The item store cannot be used: the store file is corrupt. Repair: ${defaultStoreRepair}`,
-    };
-  }
-  if (isReadonlySqliteCode(code) || code === "EACCES" || code === "EPERM") {
-    return {
-      reason: "not-writable",
-      message: `The item store cannot be used: the store or its folder is not writable. Repair: ${inaccessiblePathRepair}`,
-    };
-  }
-  if (isInaccessiblePathCode(code)) {
-    return {
-      reason: "not-writable",
-      message: `The item store cannot be used: the item-store path cannot be accessed. Repair: ${inaccessiblePathRepair}`,
-    };
-  }
-  return {
-    reason: "store-error",
-    message: `The item store cannot be used: the store cannot be opened (${typeof code === "string" ? code : "unknown error"}). Repair: ${defaultStoreRepair}`,
-  };
-}
-
 function assertWritableFolder(folder: string): void {
   let current = folder;
   while (lstatSync(current, { throwIfNoEntry: false }) === undefined) {
@@ -301,7 +234,7 @@ function assertWritableFolder(folder: string): void {
     throw new ItemStoreProblem(
       "the item-store path cannot be accessed",
       "not-writable",
-      inaccessiblePathRepair,
+      storeFolderRepair,
     );
   }
   accessSync(current, constants.R_OK | constants.W_OK | constants.X_OK);
@@ -343,6 +276,7 @@ export function openItemStoreForPush(
       return {
         kind: "ok",
         store: {
+          check: () => ({ kind: "ok", value: null }),
           commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> =>
             writingStore(selection, write),
           close: () => {},
@@ -365,6 +299,16 @@ export function openItemStoreForPush(
     return {
       kind: "ok",
       store: {
+        check: (inspect): StoreWriteOutcome<null> => {
+          try {
+            const findings = inspect(opened, storeFormatVersionOf(opened));
+            return findings.length === 0
+              ? { kind: "ok", value: null }
+              : { kind: "batch-refused", findings };
+          } catch (error) {
+            return { kind: "refused", ...storeRefusalFrom(error) };
+          }
+        },
         commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> => {
           try {
             runStoreUpgrades(opened, selection);
@@ -373,7 +317,9 @@ export function openItemStoreForPush(
             return { kind: "ok", value };
           } catch (error) {
             rollbackIfActive(opened);
-            return { kind: "refused", ...classifyStoreError(error) };
+            if (error instanceof ItemStoreBatchFindings)
+              return { kind: "batch-refused", findings: error.findings };
+            return { kind: "refused", ...storeRefusalFrom(error) };
           } finally {
             close();
           }
@@ -382,7 +328,7 @@ export function openItemStoreForPush(
       },
     };
   } catch (error) {
-    return { kind: "refused", ...classifyStoreError(error) };
+    return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     if (database !== null) {
       rollbackIfActive(database);
@@ -404,7 +350,7 @@ export function readingStore<T>(
       return { kind: "missing" };
     return { kind: "ok", value: read(database) };
   } catch (error) {
-    return { kind: "refused", ...classifyStoreError(error) };
+    return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     if (database !== null) {
       rollbackIfActive(database);
@@ -439,7 +385,9 @@ export function writingStore<T>(
       );
     return { kind: "ok", value: holder.outcome.value };
   } catch (error) {
-    return { kind: "refused", ...classifyStoreError(error) };
+    if (error instanceof ItemStoreBatchFindings)
+      return { kind: "batch-refused", findings: error.findings };
+    return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     database?.close();
   }
@@ -462,7 +410,7 @@ export function upgradeItemStore(
       .immediate();
     return { kind: "ok", value: { formatVersion } };
   } catch (error) {
-    return { kind: "refused", ...classifyStoreError(error) };
+    return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     database?.close();
   }

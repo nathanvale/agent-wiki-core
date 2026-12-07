@@ -17,12 +17,19 @@ type ObservedSummary = {
     readonly pushReceipts: number;
   };
   readonly readThrough: number;
-  readonly latestPush: {
-    readonly arrivedAt: string | null;
-    readonly added: number;
-    readonly revised: number;
-    readonly unchanged: number;
-  } | null;
+  readonly latestPush:
+    | {
+        readonly kind: "recorded";
+        readonly arrivedAt: string | null;
+        readonly added: number;
+        readonly revised: number;
+        readonly unchanged: number;
+      }
+    | {
+        readonly kind: "cleared";
+        readonly arrivedAt: string | null;
+      }
+    | null;
   readonly waiting: readonly {
     readonly record: string;
     readonly itemCount: number;
@@ -161,24 +168,35 @@ export function readSummaryData(data: unknown): ObservedSummary {
       }),
     );
     const rawLatest = record["latestPush"];
-    const latestPush =
+    const latestPush: ObservedSummary["latestPush"] =
       rawLatest === null
         ? null
-        : readObject(rawLatest, `${path}.latestPush`, (fields, latestPath) => ({
-            arrivedAt:
+        : readObject(rawLatest, `${path}.latestPush`, (fields, latestPath) => {
+            const kind = readString(fields["kind"], `${latestPath}.kind`);
+            const arrivedAt =
               fields["arrivedAt"] === null
                 ? null
-                : readString(fields["arrivedAt"], `${latestPath}.arrivedAt`),
-            added: readNumberField(fields["added"], `${latestPath}.added`),
-            revised: readNumberField(
-              fields["revised"],
-              `${latestPath}.revised`,
-            ),
-            unchanged: readNumberField(
-              fields["unchanged"],
-              `${latestPath}.unchanged`,
-            ),
-          }));
+                : readString(fields["arrivedAt"], `${latestPath}.arrivedAt`);
+            if (kind === "cleared") {
+              return { kind: "cleared" as const, arrivedAt };
+            }
+            if (kind !== "recorded") {
+              throw new Error(`Unexpected latestPush kind at ${latestPath}.`);
+            }
+            return {
+              kind: "recorded" as const,
+              arrivedAt,
+              added: readNumberField(fields["added"], `${latestPath}.added`),
+              revised: readNumberField(
+                fields["revised"],
+                `${latestPath}.revised`,
+              ),
+              unchanged: readNumberField(
+                fields["unchanged"],
+                `${latestPath}.unchanged`,
+              ),
+            };
+          });
     return {
       storeId: readString(record["storeId"], `${path}.storeId`),
       storeExists: readBooleanField(
