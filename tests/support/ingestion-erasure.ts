@@ -41,8 +41,15 @@ export function eraseArguments(
     "--wiki",
     wiki,
     "--erase",
-    typeof request === "string" ? request : writeErasureRequestFile(request),
+    writeErasureRequestFile(request),
   ];
+}
+
+export function erasePathArguments(
+  wiki: string,
+  filePath: string,
+): readonly string[] {
+  return ["ingestion-batch", "push", "--wiki", wiki, "--erase", filePath];
 }
 
 export async function pushBatchOk(
@@ -185,7 +192,7 @@ export function writePeopleListFile(
   );
 }
 
-export function chatBatch(input: {
+export function erasureChatBatch(input: {
   readonly from?: string;
   readonly through?: string;
   readonly records?: readonly string[];
@@ -221,7 +228,7 @@ export function chatBatch(input: {
   };
 }
 
-export function ownWordsBatch(
+export function erasureOwnWordsBatch(
   records: readonly string[],
   items: readonly {
     readonly id: string;

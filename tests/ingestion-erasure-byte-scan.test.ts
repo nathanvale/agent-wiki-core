@@ -7,7 +7,7 @@ import {
 import { readPushReceipt } from "../src/shared/item-store/receipts.ts";
 import { readItemStoreSummary } from "../src/shared/item-store/summary.ts";
 import {
-  chatBatch,
+  erasureChatBatch,
   collectFilesUnder,
   countNeedleOccurrencesInFiles,
   eraseArguments,
@@ -15,7 +15,7 @@ import {
   expectZeroRecordLeak,
   firstErasureRequestId,
   makePartyKey,
-  ownWordsBatch,
+  erasureOwnWordsBatch,
   pushBatchOk,
   secondErasureRequestId,
   writePeopleListFile,
@@ -64,7 +64,7 @@ describe("spec G check 5: erasure byte scan", () => {
       stateHome,
       pushArguments(
         wiki,
-        ownWordsBatch(
+        erasureOwnWordsBatch(
           [targetRecord, keeperRecord],
           [
             {
@@ -94,7 +94,7 @@ describe("spec G check 5: erasure byte scan", () => {
       stateHome,
       pushArguments(
         wiki,
-        chatBatch({
+        erasureChatBatch({
           parties: [unsharedParty],
           items: [
             {
@@ -292,7 +292,7 @@ describe("spec G check 5: erasure byte scan", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      chatBatch({
+      erasureChatBatch({
         from: "2026-01-01T00:00:00Z",
         through: "2026-05-01T00:00:00Z",
         parties: [sharedParty],
@@ -316,7 +316,7 @@ describe("spec G check 5: erasure byte scan", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      chatBatch({
+      erasureChatBatch({
         from: "2026-04-01T00:00:00Z",
         through: "2026-05-01T00:00:00Z",
         parties: [sharedParty],
@@ -352,7 +352,7 @@ describe("spec G check 5: erasure byte scan", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      chatBatch({
+      erasureChatBatch({
         records: [targetRecord],
         retractions: [{ id: "never-held-only-1", record: targetRecord }],
       }),
@@ -390,7 +390,7 @@ describe("spec G check 5: erasure byte scan", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      chatBatch({
+      erasureChatBatch({
         parties: [unsharedParty],
         retractions: [{ id: "never-held-party-only-1", party: unsharedParty }],
       }),
@@ -424,7 +424,7 @@ describe("spec G check 5: erasure byte scan", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      ownWordsBatch(
+      erasureOwnWordsBatch(
         [targetRecord],
         [
           {
@@ -454,7 +454,7 @@ describe("spec G check 5: erasure byte scan", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      ownWordsBatch(
+      erasureOwnWordsBatch(
         [keeperRecord],
         [
           {

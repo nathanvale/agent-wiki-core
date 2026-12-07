@@ -8,10 +8,11 @@ import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   epochFloorPathIn,
   eraseArguments,
+  erasePathArguments,
   eraseRecordOk,
   expectZeroRecordLeak,
   firstErasureRequestId,
-  ownWordsBatch,
+  erasureOwnWordsBatch,
   pushBatchOk,
   resumeEraseArguments,
   secondErasureRequestId,
@@ -31,7 +32,7 @@ import {
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 
 function seedOneRecordBatch(record: string, id: string) {
-  return ownWordsBatch(
+  return erasureOwnWordsBatch(
     [record],
     [
       {
@@ -194,6 +195,21 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
         expectZeroRecordLeak(outcome.envelope, entry.secret);
       }
     }
+
+    const unreadable = await runFixtureInProcess(
+      stateHome,
+      erasePathArguments(wiki, `${wiki}/does-not-exist-erasure.json`),
+    );
+    expect(unreadable.kind).toBe("envelope");
+    if (unreadable.kind !== "envelope") return;
+    expect(unreadable.exitCode).toBe(3);
+    expect(unreadable.envelope.result.causeCode).toBe(
+      "DOMAIN_INGESTION_ERASURE_REFUSED",
+    );
+    expect(unreadable.envelope.result.data).toEqual({
+      findings: [{ position: "$", kind: "unreadable" }],
+    });
+    expect(unreadable.envelope.message).toContain("Repair:");
   });
 
   test("missing DB file refuses --erase with DOMAIN_INGESTION_ERASURE_REFUSED and creates zero files", async () => {

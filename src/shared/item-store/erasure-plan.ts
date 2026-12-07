@@ -23,7 +23,6 @@ import { refuseStoreLayout } from "./refusals.ts";
 type ErasurePlan = {
   readonly record: string;
   readonly erasedItemParties: readonly string[];
-  readonly linkedParties: readonly string[];
   readonly items: readonly (readonly [string, string])[];
   readonly retractions: readonly (readonly [string, string])[];
   readonly hasStoredHistory: boolean;
@@ -150,7 +149,6 @@ export function readErasurePlanIn(
   return {
     record: row.record,
     erasedItemParties: partyKeys.erasedItemParties,
-    linkedParties: partyKeys.linkedParties,
     items: itemKeys.items,
     retractions: itemKeys.retractions,
     hasStoredHistory: true,
@@ -202,7 +200,6 @@ export function writeErasurePlanIn(
 ): void {
   const partyKeys: StoredErasurePartyKeys = {
     erasedItemParties: [...plan.erasedItemParties],
-    linkedParties: [...plan.linkedParties],
   };
   const itemKeys: StoredErasureItemKeys = {
     items: plan.items.map(([source, id]) => [source, id]),
@@ -326,17 +323,23 @@ function collectTargetedItemsIn(
   return { allRevisionKeys, targetedItems, erasedItemParties };
 }
 
-function collectTargetedRetractionsIn(
-  itemStore: Database,
-  formatVersion: number,
-  recordId: string,
-  allRevisionKeys: ReadonlySet<string>,
-  targetedItems: ReadonlyMap<string, readonly [string, string]>,
-  linkedParties: ReadonlySet<string>,
-): readonly (readonly [string, string])[] {
-  if (formatVersion < 6) return [];
+function collectTargetedRetractionsIn(input: {
+  readonly itemStore: Database;
+  readonly formatVersion: number;
+  readonly recordId: string;
+  readonly allRevisionKeys: ReadonlySet<string>;
+  readonly targetedItems: ReadonlyMap<string, readonly [string, string]>;
+  readonly linkedParties: ReadonlySet<string>;
+}): {
+  readonly retractions: readonly (readonly [string, string])[];
+  readonly neverHeldParties: readonly string[];
+} {
+  if (input.formatVersion < 6) {
+    return { retractions: [], neverHeldParties: [] };
+  }
   const targeted = new Map<string, readonly [string, string]>();
-  const rows = itemStore
+  const neverHeldParties = new Set<string>();
+  const rows = input.itemStore
     .query<RetractionKeyRow, []>(
       "SELECT source, id, record, party FROM retractions",
     )
@@ -344,14 +347,24 @@ function collectTargetedRetractionsIn(
   for (const row of rows) {
     const key = pairKey(row.source, row.id);
     const isNeverHeldParty =
-      !allRevisionKeys.has(key) &&
+      !input.allRevisionKeys.has(key) &&
       row.party !== null &&
-      linkedParties.has(row.party);
-    if (targetedItems.has(key) || row.record === recordId || isNeverHeldParty) {
+      input.linkedParties.has(row.party);
+    if (isNeverHeldParty && row.party !== null) {
+      neverHeldParties.add(row.party);
+    }
+    if (
+      input.targetedItems.has(key) ||
+      row.record === input.recordId ||
+      isNeverHeldParty
+    ) {
       targeted.set(key, [row.source, row.id]);
     }
   }
-  return [...targeted.values()];
+  return {
+    retractions: [...targeted.values()],
+    neverHeldParties: [...neverHeldParties],
+  };
 }
 
 function hasNonItemHistoryIn(itemStore: Database, recordId: string): boolean {
@@ -402,14 +415,17 @@ export function buildErasurePlanIn(
   );
   const { allRevisionKeys, targetedItems, erasedItemParties } =
     collectTargetedItemsIn(itemStore, formatVersion, recordId, peopleListRows);
-  const retractions = collectTargetedRetractionsIn(
+  const { retractions, neverHeldParties } = collectTargetedRetractionsIn({
     itemStore,
     formatVersion,
     recordId,
     allRevisionKeys,
     targetedItems,
     linkedParties,
-  );
+  });
+  const coverageParties = [
+    ...new Set([...erasedItemParties, ...neverHeldParties]),
+  ];
   const items = [...targetedItems.values()];
   const hasStoredHistory =
     items.length > 0 ||
@@ -417,8 +433,7 @@ export function buildErasurePlanIn(
     hasNonItemHistoryIn(itemStore, recordId);
   return {
     record: recordId,
-    erasedItemParties,
-    linkedParties: [...linkedParties],
+    erasedItemParties: coverageParties,
     items,
     retractions,
     hasStoredHistory,

@@ -1,5 +1,6 @@
 import type { PushReplyData } from "../shared/item-store/push.ts";
 import type { StoreEpoch } from "./batch/rules.ts";
+import type { ErasureRequestId } from "./erasure/rules.ts";
 import type { PushFinding } from "./prepare.ts";
 
 const maxRefusalMessageCharacters = 1800;
@@ -77,6 +78,15 @@ export function pushUnconfirmedRefusalMessage(): string {
   return refusalLine(
     "The push started and its receipt could not be read back.",
     "run state report to inspect the unfinished push, then push the same batch again: an identical re-send is harmless and heals the earlier push.",
+  );
+}
+
+export function erasureUnconfirmedRefusalText(
+  requestId: ErasureRequestId,
+): string {
+  return refusalLine(
+    "The erasure started and its completion could not be read back.",
+    `run state report to inspect the unfinished erasure, then run ingestion-batch push --resume-erase ${requestId} to finish it.`,
   );
 }
 

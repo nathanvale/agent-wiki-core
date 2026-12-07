@@ -73,9 +73,14 @@ function openReadTransaction(selection: ItemStoreSelection): Database {
     create: false,
     readwrite: true,
   });
-  itemStore.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
-  itemStore.run("BEGIN");
-  return itemStore;
+  try {
+    itemStore.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
+    itemStore.run("BEGIN");
+    return itemStore;
+  } catch (error) {
+    itemStore.close();
+    throw error;
+  }
 }
 
 export function checkStoreFloorAndPending(

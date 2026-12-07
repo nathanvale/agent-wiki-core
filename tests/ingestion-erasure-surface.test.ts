@@ -7,11 +7,11 @@ import {
 import { runItemStoreErasure } from "../src/shared/item-store/erasure.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
-  chatBatch,
+  erasureChatBatch,
   eraseArguments,
   firstErasureRequestId,
   makePartyKey,
-  ownWordsBatch,
+  erasureOwnWordsBatch,
   pushBatchOk,
   resumeEraseArguments,
   secondErasureRequestId,
@@ -31,7 +31,7 @@ import {
 } from "./support/ingestion-wiki.ts";
 
 function seedBatch(record: string, id: string) {
-  return ownWordsBatch(
+  return erasureOwnWordsBatch(
     [record],
     [
       {
@@ -85,7 +85,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
     await pushBatchOk(
       stateHome,
       wiki,
-      chatBatch({
+      erasureChatBatch({
         parties: [unsharedParty],
         items: [
           {
@@ -140,7 +140,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
     expect(readOutcome.kind).toBe("refused");
     if (readOutcome.kind === "refused") {
       expect(readOutcome.reason).toBe("erasure-pending");
-      expect(readOutcome.pendingRequestId).toBe(firstErasureRequestId);
+      expect(String(readOutcome.pendingRequestId)).toBe(firstErasureRequestId);
     }
 
     const blockedCommands = [

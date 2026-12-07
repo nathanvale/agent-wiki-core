@@ -4,7 +4,10 @@ import {
   chapterClaimsOf,
   parseRelationshipSection,
 } from "../relationship/section/rules.ts";
-import { checkErasureStored } from "../shared/item-store/erasure-check.ts";
+import {
+  checkErasureStored,
+  checkStoreForErasure,
+} from "../shared/item-store/erasure-check.ts";
 import { runItemStoreErasure } from "../shared/item-store/erasure.ts";
 import type { ErasureRunOutcome } from "../shared/item-store/erasure.ts";
 import {
@@ -19,9 +22,9 @@ import { remainingErasureSteps } from "./erasure/rules.ts";
 import type { ErasureNoteCounts, ErasureReplyData } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
 import {
+  erasureUnconfirmedRefusalText,
   pushStateRefusalMessage,
   pushStoppedRefusalMessage,
-  pushUnconfirmedRefusalMessage,
 } from "./plain.ts";
 import { pushStateCauseCode } from "./push-outcomes.ts";
 
@@ -87,6 +90,19 @@ export async function runErasureCommand(input: {
     confirmed: boolean;
   } = { result: null, confirmed: false };
 
+  const erasureMode =
+    ready.kind === "erase"
+      ? ({
+          kind: "erase",
+          requestId: ready.requestId,
+          record: ready.record,
+          peopleListRows: ready.peopleListRows,
+        } as const)
+      : ({
+          kind: "resume-erase",
+          requestId: ready.requestId,
+        } as const);
+
   const txOutcome = await input.state.transaction(
     input.stateContext,
     {
@@ -100,24 +116,21 @@ export async function runErasureCommand(input: {
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
+      const rechecked = checkStoreForErasure(ready.selection, erasureMode);
+      if (
+        rechecked.kind === "erasure-refused" ||
+        rechecked.kind === "refused"
+      ) {
+        txState.result = rechecked;
+        return;
+      }
       await transaction.record(
         writeEffect,
         () => {
           txState.result = runItemStoreErasure({
             selection: ready.selection,
             operationId: published.operationId,
-            mode:
-              ready.kind === "erase"
-                ? {
-                    kind: "erase",
-                    requestId: ready.requestId,
-                    record: ready.record,
-                    peopleListRows: ready.peopleListRows,
-                  }
-                : {
-                    kind: "resume-erase",
-                    requestId: ready.requestId,
-                  },
+            mode: erasureMode,
           });
           return Promise.resolve();
         },
@@ -179,7 +192,7 @@ export async function runErasureCommand(input: {
   ) {
     return {
       kind: "unconfirmed",
-      message: pushUnconfirmedRefusalMessage(),
+      message: erasureUnconfirmedRefusalText(ready.requestId),
       diagnosticReason: "unconfirmed",
       transaction: txOutcome.proof,
     };

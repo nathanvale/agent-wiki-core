@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { batchStoreEpoch } from "../../ingestion/batch/retractions/rules.ts";
 import { batchContract } from "../../ingestion/batch/rules.ts";
 import type {
   BatchV1,
@@ -24,6 +25,7 @@ import { itemSubjectOf } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
 import type { StoredCoverageClaim } from "./read.ts";
+import { ItemStoreEpochStale } from "./refusals.ts";
 import {
   allocateArrival,
   assertHighestArrivalLimit,
@@ -415,7 +417,13 @@ export function checkBatchRetractionsInOpenStore(
   store: OpenItemStore,
   batch: BatchV1,
 ): StoreWriteOutcome<null> {
-  return store.check((database, formatVersion) => {
+  return store.check((database, formatVersion, floorEpoch) => {
+    if (database === null) {
+      if (batchStoreEpoch(batch) !== floorEpoch) {
+        throw new ItemStoreEpochStale(floorEpoch);
+      }
+      return [];
+    }
     assertMatchingStoreEpoch(database, formatVersion, batch);
     const findings = retractionSubjectFindingsIn(
       database,

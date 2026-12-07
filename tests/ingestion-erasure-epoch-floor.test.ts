@@ -309,7 +309,10 @@ describe("spec G check 8: epoch floor", () => {
         openedMissing.store,
         staleChecked.value,
       );
-      expect(checkedMissing).toEqual({ kind: "epoch-stale", storeEpoch: 1 });
+      expect(checkedMissing.kind).toBe("epoch-stale");
+      if (checkedMissing.kind === "epoch-stale") {
+        expect(Number(checkedMissing.storeEpoch)).toBe(1);
+      }
       expect(existsSync(storePath)).toBe(false);
     } finally {
       openedMissing.store.close();
@@ -324,7 +327,10 @@ describe("spec G check 8: epoch floor", () => {
         openedEmpty.store,
         staleChecked.value,
       );
-      expect(checkedEmpty).toEqual({ kind: "epoch-stale", storeEpoch: 1 });
+      expect(checkedEmpty.kind).toBe("epoch-stale");
+      if (checkedEmpty.kind === "epoch-stale") {
+        expect(Number(checkedEmpty.storeEpoch)).toBe(1);
+      }
     } finally {
       openedEmpty.store.close();
     }

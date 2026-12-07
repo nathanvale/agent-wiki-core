@@ -160,7 +160,6 @@ const stringListSchema = z.array(z.string());
 const itemKeyPairSchema = z.tuple([z.string(), z.string()]);
 const storedPartyKeysSchema = z.strictObject({
   erasedItemParties: z.array(z.string()),
-  linkedParties: z.array(z.string()),
 });
 const storedItemKeysSchema = z.strictObject({
   items: z.array(itemKeyPairSchema),
