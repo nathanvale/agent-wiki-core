@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyTableFrom } from "../src/family-table/rules.ts";
@@ -451,4 +451,21 @@ test("worked examples in notes-and-families declare and use no research tag", ()
   for (const line of markdownTagLines) {
     expect(line).not.toMatch(/\bresearch\b/i);
   }
+});
+
+describe("spec O check 1: wiki skill", () => {
+  test("step 2 carries the two plain-prose sentences forbidding direct note edits even to fix a finding and directing to run the repair the finding names", () => {
+    const fullSkill = readSkill(fullSkillPath);
+    const steps = numberedSteps(fullSkill.body);
+    const step2 = steps[1] ?? "";
+
+    expect(step2).toMatch(/never edit a note[^.\n]*even to fix a finding/i);
+    expect(step2).toMatch(/run the repair the finding names/i);
+    expect(namedRoutes(fullSkill.body).toSorted()).toEqual([
+      "family list --wiki",
+      "note check",
+      "note create",
+      "note file",
+    ]);
+  });
 });

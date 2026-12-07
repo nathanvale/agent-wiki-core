@@ -1,7 +1,9 @@
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
+import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { pushBatchInProcess } from "./chapter-plan.ts";
 import {
@@ -13,7 +15,12 @@ import {
   writeDraftFile,
 } from "./draft-audit.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
-import { firstStoreId, newStateHome } from "./ingestion-wiki.ts";
+import {
+  firstStoreId,
+  newStateHome,
+  storeSelectionIn,
+} from "./ingestion-wiki.ts";
+import { readObject } from "./json.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
 
 const chapterApplyPersonTable = {
@@ -323,6 +330,90 @@ export function deleteMarkedBlock(noteText: string, blockKey: string): string {
     return noteText.slice(0, startIdx - 2) + noteText.slice(afterEnd);
   }
   return noteText.slice(0, startIdx) + noteText.slice(afterEnd);
+}
+
+export const notDueClock = "2025-12-20T12:00:00Z";
+export const notDueWrittenAt = "2025-12-20T12:00:00.000Z";
+export const notDueLocalTitleNote = "written 20 Dec 2025";
+
+export function storySoFarBlock(nextCue: string): string {
+  return [
+    "### The story so far",
+    "",
+    `- **Next cue:** ${nextCue}`,
+    "provenance: claim evidence 1: chat:1",
+  ].join("\n");
+}
+
+export function readLatestBlockEntries(stateHome: string) {
+  const store = readItemStore(storeSelectionIn(stateHome));
+  expect(store.kind).toBe("ok");
+  if (store.kind !== "ok") throw new Error("Expected readable item store.");
+  return store.value.blockEntries;
+}
+
+export async function readObsidianSection(wiki: string) {
+  const surface = obsidianNoteSurface({ wikiRoot: wiki, families: ["person"] });
+  const read = await surface.read("person_ada", "Relationship");
+  expect(read.kind).toBe("read");
+  if (read.kind !== "read") throw new Error("Expected readable note section.");
+  return read.note;
+}
+
+export async function setupNotDueSeededWiki() {
+  const base = await setupCleanFirstChapterWiki({ includeStorySoFar: true });
+  const firstApply = await runChapterApplyInProcess(
+    base.cli,
+    base.wiki,
+    base.draftPath,
+  );
+  expect(firstApply.exitCode, firstApply.envelope.message).toBe(0);
+
+  const notDueCli = createChapterApplyCli({
+    stateHome: base.stateHome,
+    clock: notDueClock,
+  });
+  const planCheck = await notDueCli.inProcess([
+    "chapter",
+    "plan",
+    "--wiki",
+    base.wiki,
+    "--record",
+    "person_ada",
+  ]);
+  expect(planCheck.kind).toBe("envelope");
+  if (planCheck.kind !== "envelope") {
+    throw new Error("Expected envelope from chapter plan.");
+  }
+  const planData = readObject(
+    planCheck.envelope.result.data,
+    "chapter plan data",
+    (record) => record,
+  );
+  expect(planData["due"]).toBe(false);
+
+  const chapterKey = base.stems.chapterKey;
+  const monthName = chapterKey === "2025-11" ? "November" : "April";
+  const chapterBlockKey = `${chapterKey} ${monthName}`;
+  const chapterHeading = `${chapterBlockKey} · Seedlings planted`;
+  const chapterBlock = buildChapterBlock({
+    heading: chapterHeading,
+    summaryLine: `${base.stems.summaryStem} · approved by Ada`,
+    claims: ["- Observed: We traded tomato seedlings on Saturday morning."],
+    provenanceLine: `${base.stems.provenanceStem}; claim evidence 1: chat:1; approved ${base.closingDay} by Ada`,
+  });
+
+  return {
+    stateHome: base.stateHome,
+    wiki: base.wiki,
+    notDueCli,
+    summary: base.draftSummary,
+    chapterKey,
+    chapterHeading,
+    chapterBlockKey,
+    chapterBlock,
+    notePath: base.notePath,
+  };
 }
 
 export { draftAuditClock, draftAuditClosingDay };
