@@ -304,3 +304,27 @@ export const codePatternRuleSamples: readonly PatternSampleCase[] = [
     ],
   },
 ];
+
+export const testBodyClaimClassCases: readonly {
+  readonly source: string;
+  readonly expectedLines: readonly number[];
+}[] = ["test", "it"].flatMap((base) =>
+  [
+    "",
+    ".only",
+    ".skip",
+    ".concurrent",
+    ".failing",
+    ".serial",
+    ".skipIf(c)",
+    ".if(c)",
+    ".each([1])",
+  ].flatMap((mod) =>
+    ['"t", ', '"t", { timeout: 5000 }, '].flatMap((args) =>
+      [20, 21].map((count) => ({
+        source: `${base}${mod}(${args}() => {\n  ${repeatedExpects(count)}\n});`,
+        expectedLines: count > 20 ? [1] : [],
+      })),
+    ),
+  ),
+);

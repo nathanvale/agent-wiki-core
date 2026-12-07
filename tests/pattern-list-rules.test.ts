@@ -8,6 +8,7 @@ import {
   codePatternRuleSamples,
   corePatternRuleSamples,
   extraPatternRuleSamples,
+  testBodyClaimClassCases,
 } from "./support/pattern-list-samples.ts";
 import {
   git,
@@ -175,37 +176,15 @@ describe("pattern list gate rules", () => {
     const claimsRule = allRules.find((item) => item.id === "test-body-claims");
     expect(claimsRule).toBeDefined();
     if (claimsRule === undefined) return;
-    const expects = (count: number): string =>
-      Array.from(
-        { length: count },
-        (_, i) => `expect(v).toBe(${String(i)});`,
-      ).join("\n");
-    for (const base of ["test", "it"]) {
-      for (const mod of [
-        "",
-        ".only",
-        ".skip",
-        ".concurrent",
-        ".failing",
-        ".serial",
-        ".skipIf(c)",
-        ".if(c)",
-        ".each([1])",
-      ]) {
-        for (const args of ['"t", ', '"t", { timeout: 5000 }, ']) {
-          for (const count of [20, 21]) {
-            const src = `${base}${mod}(${args}() => {\n${expects(count)}\n});`;
-            expect(
-              matchingLinesForRule(
-                claimsRule,
-                "tests/s.test.ts",
-                src,
-                sampleContext,
-              ),
-            ).toEqual(count > 20 ? [1] : []);
-          }
-        }
-      }
+    for (const item of testBodyClaimClassCases) {
+      expect(
+        matchingLinesForRule(
+          claimsRule,
+          "tests/s.test.ts",
+          item.source,
+          sampleContext,
+        ),
+      ).toEqual([...item.expectedLines]);
     }
   });
 

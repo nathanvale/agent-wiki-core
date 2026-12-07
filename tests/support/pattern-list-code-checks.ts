@@ -2,6 +2,7 @@ import ts from "typescript";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import type { PatternRule } from "./pattern-lists.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
+import { findUnclosedSqliteDatabaseLines } from "./pattern-list-item-store-checks.ts";
 
 const maxDirectExpectsPerTest = 20;
 const maxPositionalParams = 4;
@@ -15,165 +16,10 @@ const testRegistrationModifiers = new Set<string>([
   "skip",
   "todo",
   "concurrent",
+  "failing",
+  "serial",
 ]);
-
-function collectBindingAliases(
-  block: ts.Node,
-  bindingName: string,
-): ReadonlySet<string> {
-  const aliases = new Set<string>([bindingName]);
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer !== undefined &&
-      ts.isIdentifier(node.initializer) &&
-      aliases.has(node.initializer.text)
-    ) {
-      aliases.add(node.name.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(block);
-  return aliases;
-}
-
-function blockClosesBinding(block: ts.Node, bindingName: string): boolean {
-  const names = collectBindingAliases(block, bindingName);
-  let closed = false;
-  const visit = (node: ts.Node): void => {
-    if (closed) return;
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === "close" &&
-      ts.isIdentifier(node.expression.expression) &&
-      names.has(node.expression.expression.text)
-    ) {
-      closed = true;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(block);
-  return closed;
-}
-
-function statementIsAfterEachClosing(
-  statement: ts.Statement,
-  bindingName: string,
-): boolean {
-  if (
-    !ts.isExpressionStatement(statement) ||
-    !ts.isCallExpression(statement.expression) ||
-    !ts.isIdentifier(statement.expression.expression) ||
-    statement.expression.expression.text !== "afterEach"
-  ) {
-    return false;
-  }
-  const callback = statement.expression.arguments[0];
-  return callback !== undefined && blockClosesBinding(callback, bindingName);
-}
-
-function enclosingStatementIn(
-  statements: ts.NodeArray<ts.Statement>,
-  target: ts.Node,
-): number {
-  let current: ts.Node | undefined = target;
-  while (current !== undefined) {
-    const index = statements.findIndex((statement) => statement === current);
-    if (index >= 0) return index;
-    current = current.parent;
-  }
-  return -1;
-}
-
-function databaseBindingName(node: ts.NewExpression): string | null {
-  const parent = node.parent;
-  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
-    return parent.name.text;
-  }
-  if (
-    ts.isBinaryExpression(parent) &&
-    parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-    ts.isIdentifier(parent.left)
-  ) {
-    return parent.left.text;
-  }
-  return null;
-}
-
-function blockListClosesBinding(
-  statements: ts.NodeArray<ts.Statement>,
-  node: ts.NewExpression,
-  bindingName: string,
-): boolean {
-  const statementIndex = enclosingStatementIn(statements, node);
-  return statements.some(
-    (statement, index) =>
-      statementIsAfterEachClosing(statement, bindingName) ||
-      (statementIndex >= 0 &&
-        index > statementIndex &&
-        ts.isTryStatement(statement) &&
-        statement.finallyBlock !== undefined &&
-        blockClosesBinding(statement.finallyBlock, bindingName)),
-  );
-}
-
-function isDatabaseClosedInFinallyOrAfterEach(
-  node: ts.NewExpression,
-  bindingName: string,
-): boolean {
-  let current: ts.Node | undefined = node.parent;
-  while (current !== undefined) {
-    if (
-      ts.isTryStatement(current) &&
-      current.finallyBlock !== undefined &&
-      blockClosesBinding(current.finallyBlock, bindingName)
-    ) {
-      return true;
-    }
-    if (
-      (ts.isBlock(current) || ts.isSourceFile(current)) &&
-      blockListClosesBinding(current.statements, node, bindingName)
-    ) {
-      return true;
-    }
-    current = current.parent;
-  }
-  return false;
-}
-
-function isUnclosedDatabaseExpression(node: ts.Node): boolean {
-  if (
-    !ts.isNewExpression(node) ||
-    !ts.isIdentifier(node.expression) ||
-    node.expression.text !== "Database"
-  ) {
-    return false;
-  }
-  const bindingName = databaseBindingName(node);
-  return (
-    bindingName === null ||
-    !isDatabaseClosedInFinallyOrAfterEach(node, bindingName)
-  );
-}
-
-function findUnclosedSqliteDatabaseLines(
-  file: string,
-  text: string,
-): readonly number[] {
-  const sourceFile = parseTsSource(file, text);
-  const lines: number[] = [];
-  const collect = (node: ts.Node): void => {
-    if (isUnclosedDatabaseExpression(node)) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    ts.forEachChild(node, collect);
-  };
-  collect(sourceFile);
-  return sortedUnique(lines);
-}
+const testRegistrationFactories = new Set<string>(["each", "skipIf", "if"]);
 
 function isAllowlistedPositionalClump(file: string, name: string): boolean {
   return file === "src/note-section/section.ts" && name === "intentKeyFor";
@@ -249,41 +95,159 @@ function proxyPlainImportLinesFor(
   });
 }
 
+function collectSrcNamespaceImports(
+  sourceFile: ts.SourceFile,
+): ReadonlySet<string> {
+  const namespaces = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
+      continue;
+    }
+    const specifier = statement.moduleSpecifier.text;
+    if (
+      !srcRelativeImportPattern.test(specifier) ||
+      plainModuleSpecifierPattern.test(specifier)
+    ) {
+      continue;
+    }
+    const clause = statement.importClause;
+    if (clause === undefined || clause.isTypeOnly) continue;
+    const bindings = clause.namedBindings;
+    if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
+      namespaces.add(bindings.name.text);
+    }
+  }
+  return namespaces;
+}
+
+function isPlainNamespaceAccess(
+  node: ts.Node,
+  namespaces: ReadonlySet<string>,
+): boolean {
+  if (
+    ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    namespaces.has(node.expression.text)
+  ) {
+    return plainFormatterImportPattern.test(node.name.text);
+  }
+  return (
+    ts.isElementAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    namespaces.has(node.expression.text) &&
+    ts.isStringLiteral(node.argumentExpression) &&
+    plainFormatterImportPattern.test(node.argumentExpression.text)
+  );
+}
+
+function bindingElementImportedName(element: ts.BindingElement): string {
+  if (
+    element.propertyName !== undefined &&
+    ts.isIdentifier(element.propertyName)
+  ) {
+    return element.propertyName.text;
+  }
+  return ts.isIdentifier(element.name) ? element.name.text : "";
+}
+
+function destructuredNamespacePlainLines(
+  sourceFile: ts.SourceFile,
+  node: ts.Node,
+  namespaces: ReadonlySet<string>,
+): readonly number[] {
+  if (
+    !ts.isVariableDeclaration(node) ||
+    !ts.isObjectBindingPattern(node.name) ||
+    node.initializer === undefined ||
+    !ts.isIdentifier(node.initializer) ||
+    !namespaces.has(node.initializer.text)
+  ) {
+    return [];
+  }
+  return node.name.elements.flatMap((element) =>
+    plainFormatterImportPattern.test(bindingElementImportedName(element))
+      ? [lineNumberOf(sourceFile, element)]
+      : [],
+  );
+}
+
+function namespacePlainAccessLines(
+  sourceFile: ts.SourceFile,
+  namespaces: ReadonlySet<string>,
+): readonly number[] {
+  const lines: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (isPlainNamespaceAccess(node, namespaces)) {
+      lines.push(lineNumberOf(sourceFile, node));
+    } else {
+      lines.push(
+        ...destructuredNamespacePlainLines(sourceFile, node, namespaces),
+      );
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return lines;
+}
+
 function findProxyPlainTestImportLines(
   file: string,
   text: string,
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
-  const lines = sourceFile.statements.flatMap((statement) =>
+  const importLines = sourceFile.statements.flatMap((statement) =>
     ts.isImportDeclaration(statement)
       ? proxyPlainImportLinesFor(sourceFile, statement)
       : [],
   );
-  return sortedUnique(lines);
+  const namespaces = collectSrcNamespaceImports(sourceFile);
+  const accessLines =
+    namespaces.size > 0
+      ? namespacePlainAccessLines(sourceFile, namespaces)
+      : [];
+  return sortedUnique([...importLines, ...accessLines]);
 }
 
 function isTestBaseIdentifier(node: ts.Expression): boolean {
   return ts.isIdentifier(node) && (node.text === "test" || node.text === "it");
 }
 
-function isTestRegistrationCall(node: ts.CallExpression): boolean {
-  if (isTestBaseIdentifier(node.expression)) return true;
-  if (
-    ts.isPropertyAccessExpression(node.expression) &&
-    isTestBaseIdentifier(node.expression.expression) &&
-    testRegistrationModifiers.has(node.expression.name.text)
-  ) {
-    return true;
+function isTestRegistrationCallee(expression: ts.Expression): boolean {
+  if (isTestBaseIdentifier(expression)) return true;
+  if (ts.isPropertyAccessExpression(expression)) {
+    return (
+      testRegistrationModifiers.has(expression.name.text) &&
+      isTestRegistrationCallee(expression.expression)
+    );
   }
   if (
-    ts.isCallExpression(node.expression) &&
-    ts.isPropertyAccessExpression(node.expression.expression) &&
-    isTestBaseIdentifier(node.expression.expression.expression) &&
-    node.expression.expression.name.text === "each"
+    ts.isCallExpression(expression) &&
+    ts.isPropertyAccessExpression(expression.expression)
   ) {
-    return true;
+    return (
+      testRegistrationFactories.has(expression.expression.name.text) &&
+      isTestRegistrationCallee(expression.expression.expression)
+    );
   }
   return false;
+}
+
+function isTestRegistrationCall(node: ts.CallExpression): boolean {
+  return isTestRegistrationCallee(node.expression);
+}
+
+function testCallbackArgument(
+  node: ts.CallExpression,
+): ts.ArrowFunction | ts.FunctionExpression | undefined {
+  for (const argument of node.arguments.slice(1)) {
+    if (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) {
+      return argument;
+    }
+  }
+  return undefined;
 }
 
 function countDirectExpectCalls(body: ts.Node): number {
@@ -309,10 +273,9 @@ function findTestBodyClaimLines(file: string, text: string): readonly number[] {
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && isTestRegistrationCall(node)) {
-      const callback = node.arguments[1];
+      const callback = testCallbackArgument(node);
       if (
         callback !== undefined &&
-        (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) &&
         countDirectExpectCalls(callback.body) > maxDirectExpectsPerTest
       ) {
         lines.push(lineNumberOf(sourceFile, node));
