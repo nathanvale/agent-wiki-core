@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   copyFileSync,
+  existsSync,
   readFileSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { checkBatch } from "../src/ingestion/batch/rules.ts";
+import { openItemStoreForPush } from "../src/shared/item-store/database.ts";
+import { checkBatchRetractionsInOpenStore } from "../src/shared/item-store/push.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   epochFloorPathIn,
@@ -16,6 +20,7 @@ import {
   secondErasureRequestId,
 } from "./support/ingestion-erasure.ts";
 import { setStoreEpochForTest } from "./support/ingestion-store-faults.ts";
+import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -26,6 +31,7 @@ import {
   storePathIn,
   storeSelectionIn,
   storedIn,
+  unfinishedCountIn,
 } from "./support/ingestion-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -262,5 +268,77 @@ describe("spec G check 8: epoch floor", () => {
       );
       expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
     }
+  });
+
+  test("openItemStoreForPush check refuses stale-epoch batches on missing or 0-byte store beside floor > 0 without opening a case or creating a DB", async () => {
+    const stateHome = newStateHome();
+    const record = "person_floor_missing_check";
+    const wiki = ingestionWiki({
+      notes: { "wiki/people/floor-missing-check.md": personNote(record) },
+    });
+    const seed = await runFixtureInProcess(
+      stateHome,
+      pushArguments(wiki, sampleBatch("seed-check", record)),
+    );
+    expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+    const erased = await runFixtureInProcess(
+      stateHome,
+      eraseArguments(wiki, {
+        version: 1,
+        requestId: firstErasureRequestId,
+        record,
+      }),
+    );
+    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+
+    const selection = storeSelectionIn(stateHome, firstStoreId);
+    const storePath = storePathIn(stateHome, firstStoreId);
+    const staleChecked = checkBatch(
+      sampleBatch("stale-direct", record, 0),
+      exampleDeclarationsOracle,
+    );
+    expect(staleChecked.ok).toBe(true);
+    if (!staleChecked.ok) return;
+
+    unlinkSync(storePath);
+    const openedMissing = openItemStoreForPush(selection);
+    expect(openedMissing.kind).toBe("ok");
+    if (openedMissing.kind !== "ok") return;
+    try {
+      const checkedMissing = checkBatchRetractionsInOpenStore(
+        openedMissing.store,
+        staleChecked.value,
+      );
+      expect(checkedMissing).toEqual({ kind: "epoch-stale", storeEpoch: 1 });
+      expect(existsSync(storePath)).toBe(false);
+    } finally {
+      openedMissing.store.close();
+    }
+
+    writeFileSync(storePath, "");
+    const openedEmpty = openItemStoreForPush(selection);
+    expect(openedEmpty.kind).toBe("ok");
+    if (openedEmpty.kind !== "ok") return;
+    try {
+      const checkedEmpty = checkBatchRetractionsInOpenStore(
+        openedEmpty.store,
+        staleChecked.value,
+      );
+      expect(checkedEmpty).toEqual({ kind: "epoch-stale", storeEpoch: 1 });
+    } finally {
+      openedEmpty.store.close();
+    }
+
+    const cliStale = await runFixtureInProcess(
+      stateHome,
+      pushArguments(wiki, sampleBatch("stale-empty-cli", record, 0)),
+    );
+    expect(cliStale.kind).toBe("envelope");
+    if (cliStale.kind !== "envelope") return;
+    expect(cliStale.exitCode).toBe(3);
+    expect(cliStale.envelope.result.causeCode).toBe(
+      "DOMAIN_INGESTION_EPOCH_STALE",
+    );
+    expect(await unfinishedCountIn(stateHome)).toBe(0);
   });
 });

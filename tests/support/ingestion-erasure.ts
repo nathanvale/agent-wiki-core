@@ -6,6 +6,8 @@ import type { PartyKey } from "agent-wiki-core/ingestion";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import {
   firstStoreId,
+  pushArguments,
+  runFixtureInProcess,
   storeFolderIn,
   writeBatchFile,
 } from "./ingestion-wiki.ts";
@@ -41,6 +43,31 @@ export function eraseArguments(
     "--erase",
     typeof request === "string" ? request : writeErasureRequestFile(request),
   ];
+}
+
+export async function pushBatchOk(
+  stateHome: string,
+  wiki: string,
+  batch: unknown,
+): Promise<void> {
+  const outcome = await runFixtureInProcess(
+    stateHome,
+    pushArguments(wiki, batch),
+  );
+  expect(outcome.kind === "envelope" && outcome.exitCode === 0).toBe(true);
+}
+
+export async function eraseRecordOk(
+  stateHome: string,
+  wiki: string,
+  requestId: string,
+  record: string,
+): Promise<void> {
+  const outcome = await runFixtureInProcess(
+    stateHome,
+    eraseArguments(wiki, { version: 1, requestId, record }),
+  );
+  expect(outcome.kind === "envelope" && outcome.exitCode === 0).toBe(true);
 }
 
 export function resumeEraseArguments(

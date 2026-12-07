@@ -11,10 +11,12 @@ import {
   collectFilesUnder,
   countNeedleOccurrencesInFiles,
   eraseArguments,
+  eraseRecordOk,
   expectZeroRecordLeak,
   firstErasureRequestId,
   makePartyKey,
   ownWordsBatch,
+  pushBatchOk,
   secondErasureRequestId,
   writePeopleListFile,
 } from "./support/ingestion-erasure.ts";
@@ -287,61 +289,45 @@ describe("spec G check 5: erasure byte scan", () => {
       },
     ]);
 
-    const pushed = await runFixtureInProcess(
+    await pushBatchOk(
       stateHome,
-      pushArguments(
-        wiki,
-        chatBatch({
-          from: "2026-01-01T00:00:00Z",
-          through: "2026-05-01T00:00:00Z",
-          parties: [sharedParty],
-          items: [
-            {
-              id: "shared-target-msg",
-              party: sharedParty,
-              locator: "chat:shared-target-msg",
-              occurred: "2026-02-15T10:00:00Z",
-            },
-            {
-              id: "shared-other-msg",
-              party: sharedParty,
-              locator: "chat:shared-other-msg",
-              occurred: "2026-04-15T10:00:00Z",
-            },
-          ],
-        }),
-      ),
-    );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
-
-    const retracted = await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch({
-          from: "2026-04-01T00:00:00Z",
-          through: "2026-05-01T00:00:00Z",
-          parties: [sharedParty],
-          retractions: [
-            { id: "shared-other-msg", party: sharedParty },
-            { id: "never-held-shared-party", party: sharedParty },
-          ],
-        }),
-      ),
-    );
-    expect(retracted.kind === "envelope" && retracted.exitCode === 0).toBe(
-      true,
-    );
-
-    const erased = await runFixtureInProcess(
-      stateHome,
-      eraseArguments(wiki, {
-        version: 1,
-        requestId: firstErasureRequestId,
-        record: targetRecord,
+      wiki,
+      chatBatch({
+        from: "2026-01-01T00:00:00Z",
+        through: "2026-05-01T00:00:00Z",
+        parties: [sharedParty],
+        items: [
+          {
+            id: "shared-target-msg",
+            party: sharedParty,
+            locator: "chat:shared-target-msg",
+            occurred: "2026-02-15T10:00:00Z",
+          },
+          {
+            id: "shared-other-msg",
+            party: sharedParty,
+            locator: "chat:shared-other-msg",
+            occurred: "2026-04-15T10:00:00Z",
+          },
+        ],
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      chatBatch({
+        from: "2026-04-01T00:00:00Z",
+        through: "2026-05-01T00:00:00Z",
+        parties: [sharedParty],
+        retractions: [
+          { id: "shared-other-msg", party: sharedParty },
+          { id: "never-held-shared-party", party: sharedParty },
+        ],
+      }),
+    );
+
+    await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
 
     const after = storedIn(stateHome, firstStoreId);
     expect(after.items.map((item) => item.id)).toEqual(["shared-other-msg"]);
@@ -363,17 +349,14 @@ describe("spec G check 5: erasure byte scan", () => {
       },
     });
 
-    const pushed = await runFixtureInProcess(
+    await pushBatchOk(
       stateHome,
-      pushArguments(
-        wiki,
-        chatBatch({
-          records: [targetRecord],
-          retractions: [{ id: "never-held-only-1", record: targetRecord }],
-        }),
-      ),
+      wiki,
+      chatBatch({
+        records: [targetRecord],
+        retractions: [{ id: "never-held-only-1", record: targetRecord }],
+      }),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
 
     const storePath = storePathIn(stateHome, firstStoreId);
     const db = new Database(storePath, { create: false, readwrite: true });
@@ -384,19 +367,47 @@ describe("spec G check 5: erasure byte scan", () => {
       db.close();
     }
 
-    const erased = await runFixtureInProcess(
-      stateHome,
-      eraseArguments(wiki, {
-        version: 1,
-        requestId: firstErasureRequestId,
-        record: targetRecord,
-      }),
-    );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
 
     const after = storedIn(stateHome, firstStoreId);
     expect(after.retractions.length).toBe(0);
     expect(Number(after.storeEpoch)).toBe(1);
+  });
+
+  test("erasing a record whose only history is a party-linked never-held retraction removes its unshared party key from coverage and raw SQLite bytes", async () => {
+    const stateHome = newStateHome();
+    const targetRecord = "person_party_retract_only";
+    const unsharedParty = makePartyKey("party-retract-only-handle");
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/party-retract-only.md": personNote(
+          targetRecord,
+          "Party Retract Only",
+        ),
+      },
+    });
+    writePeopleListFile(wiki, [{ party: unsharedParty, record: targetRecord }]);
+    await pushBatchOk(
+      stateHome,
+      wiki,
+      chatBatch({
+        parties: [unsharedParty],
+        retractions: [{ id: "never-held-party-only-1", party: unsharedParty }],
+      }),
+    );
+    const storePath = storePathIn(stateHome, firstStoreId);
+    expect(storedIn(stateHome, firstStoreId).coverage.length).toBe(1);
+    expect(
+      countNeedleOccurrencesInFiles([storePath], unsharedParty),
+    ).toBeGreaterThan(0);
+
+    await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
+    const after = storedIn(stateHome, firstStoreId);
+    expect(after.retractions.length).toBe(0);
+    expect(after.coverage.length).toBe(0);
+    const stateFiles = collectFilesUnder(stateHome);
+    expect(countNeedleOccurrencesInFiles(stateFiles, unsharedParty)).toBe(0);
+    expect(countNeedleOccurrencesInFiles(stateFiles, targetRecord)).toBe(0);
   });
 
   test("meta.highest_arrival and push sequence continue monotonically on the next push after erasure", async () => {
@@ -410,73 +421,57 @@ describe("spec G check 5: erasure byte scan", () => {
       },
     });
 
-    const firstPush = await runFixtureInProcess(
+    await pushBatchOk(
       stateHome,
-      pushArguments(
-        wiki,
-        ownWordsBatch(
-          [targetRecord],
-          [
-            {
-              id: "mono-item-1",
-              record: targetRecord,
-              locator: "reflection:mono-1",
-              occurred: "2026-04-02T10:00:00Z",
-              text: "Item one.",
-            },
-            {
-              id: "mono-item-2",
-              record: targetRecord,
-              locator: "reflection:mono-2",
-              occurred: "2026-04-03T10:00:00Z",
-              text: "Item two.",
-            },
-          ],
-        ),
+      wiki,
+      ownWordsBatch(
+        [targetRecord],
+        [
+          {
+            id: "mono-item-1",
+            record: targetRecord,
+            locator: "reflection:mono-1",
+            occurred: "2026-04-02T10:00:00Z",
+            text: "Item one.",
+          },
+          {
+            id: "mono-item-2",
+            record: targetRecord,
+            locator: "reflection:mono-2",
+            occurred: "2026-04-03T10:00:00Z",
+            text: "Item two.",
+          },
+        ],
       ),
-    );
-    expect(firstPush.kind === "envelope" && firstPush.exitCode === 0).toBe(
-      true,
     );
 
     const beforeSnapshot = storedIn(stateHome, firstStoreId);
     expect(beforeSnapshot.readThrough).toBe(2);
     expect(beforeSnapshot.receipts.map((r) => r.sequence)).toEqual([1]);
 
-    const erased = await runFixtureInProcess(
-      stateHome,
-      eraseArguments(wiki, {
-        version: 1,
-        requestId: secondErasureRequestId,
-        record: targetRecord,
-      }),
-    );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    await eraseRecordOk(stateHome, wiki, secondErasureRequestId, targetRecord);
 
-    const nextPush = await runFixtureInProcess(
+    await pushBatchOk(
       stateHome,
-      pushArguments(
-        wiki,
-        ownWordsBatch(
-          [keeperRecord],
-          [
-            {
-              id: "mono-keeper-1",
-              record: keeperRecord,
-              locator: "reflection:mono-keeper-1",
-              occurred: "2026-04-12T10:00:00Z",
-              text: "Keeper item.",
-            },
-          ],
+      wiki,
+      ownWordsBatch(
+        [keeperRecord],
+        [
           {
-            storeEpoch: 1,
-            from: "2026-04-10T00:00:00Z",
-            through: "2026-04-20T00:00:00Z",
+            id: "mono-keeper-1",
+            record: keeperRecord,
+            locator: "reflection:mono-keeper-1",
+            occurred: "2026-04-12T10:00:00Z",
+            text: "Keeper item.",
           },
-        ),
+        ],
+        {
+          storeEpoch: 1,
+          from: "2026-04-10T00:00:00Z",
+          through: "2026-04-20T00:00:00Z",
+        },
       ),
     );
-    expect(nextPush.kind === "envelope" && nextPush.exitCode === 0).toBe(true);
 
     const afterSnapshot = storedIn(stateHome, firstStoreId);
     expect(afterSnapshot.readThrough).toBe(3);
