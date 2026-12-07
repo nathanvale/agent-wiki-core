@@ -1,4 +1,7 @@
-import { readRootedTextOptional } from "../shared/wiki-read.ts";
+import {
+  readInstalledPackageTextOptional,
+  readRootedTextOptional,
+} from "../shared/wiki-read.ts";
 import { hasRootedEntry } from "../shared/wiki-write.ts";
 
 const corePackage = "agent-wiki-core";
@@ -45,6 +48,13 @@ function readRegularFile(
   relativePath: string,
 ): string | undefined {
   return readRootedTextOptional(wikiRoot, relativePath) ?? undefined;
+}
+
+function readInstalledPackageFile(
+  wikiRoot: string,
+  relativePath: string,
+): string | undefined {
+  return readInstalledPackageTextOptional(wikiRoot, relativePath) ?? undefined;
 }
 
 function parseJsonc(text: string): unknown {
@@ -145,7 +155,10 @@ function installedCoreFindings(
   wikiRoot: string,
   corePin: string,
 ): readonly InstallFinding[] {
-  const installedTag = readRegularFile(wikiRoot, installedCoreTagPath)?.trim();
+  const installedTag = readInstalledPackageFile(
+    wikiRoot,
+    installedCoreTagPath,
+  )?.trim();
   const installedCommit = matchCommit(installedTag, installedTagCommitPattern);
   if (installedCommit !== undefined && corePin.startsWith(installedCommit))
     return [];
@@ -160,7 +173,8 @@ function installedCoreFindings(
 }
 
 function wikiSkillFindings(wikiRoot: string): readonly InstallFinding[] {
-  if (readRegularFile(wikiRoot, wikiSkillPath) !== undefined) return [];
+  if (readInstalledPackageFile(wikiRoot, wikiSkillPath) !== undefined)
+    return [];
   return [
     {
       kind: "wiki-skill-missing",
@@ -174,7 +188,7 @@ function wikiSkillFindings(wikiRoot: string): readonly InstallFinding[] {
 
 function pointerFindings(wikiRoot: string): readonly InstallFinding[] {
   const findings: InstallFinding[] = [];
-  const shipped = readRegularFile(wikiRoot, shippedPointerPath);
+  const shipped = readInstalledPackageFile(wikiRoot, shippedPointerPath);
   const installed = readRegularFile(wikiRoot, installedPointerPath);
   if (shipped === undefined) {
     findings.push({
