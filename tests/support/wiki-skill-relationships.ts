@@ -278,7 +278,7 @@ export function liveFormatReferenceLabels(): readonly string[] {
     "claim evidence",
     "recalled ideas",
     "approved",
-    "chapter yyyy-mm",
+    "chapter <yyyy-mm>",
     ...parsedMarks,
   ];
 }

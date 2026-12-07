@@ -86,7 +86,7 @@ This section states the plain-form relationship section grammar in prose so agen
 - **Claims**: one blank line after the summary line (or draft detail lines), then bullet lines opening with `Observed:`, `Inferred:`, `Owner's word:`, or `Pattern:`. A claim line never shows inline evidence, footnotes, or a trailing bracketed list. A tone word backed only by written sources must state that tone is `unclear`. A `Pattern:` line cites two non-overlapping chapters in `claim evidence` and carries `Owner confirmed <YYYY-MM-DD>`.
 - **Draft provenance line**: `provenance: <fields>` appears only in the scratch draft (never in a filed note). Pairs are `<key> <value>` joined by `; ` in order:
   - From `provenanceStem`: `window`, optional `skipped`, `counted`, `written episodes`, `other episodes`, `reflections`, optional `remembered later`, `coverage gaps`, `read-through`, `evidence basis`.
-  - Added by the drafter: `claim evidence` (`none`, or ascending `<n>: <entry>, <entry>` segments joined by ` | `, where each entry is a `<source>:<reference>` locator or a chapter reference `chapter yyyy-mm`), optional `recalled ideas` (`<book>: <idea> / <idea> / <idea>` joined by ` | `), and on an approved chapter `approved` (`<YYYY-MM-DD> by <attribution>`).
+  - Added by the drafter: `claim evidence` (`none`, or ascending `<n>: <entry>, <entry>` segments joined by ` | `, where each entry is a `<source>:<reference>` locator or a chapter reference `chapter <yyyy-mm>`), optional `recalled ideas` (`<book>: <idea> / <idea> / <idea>` joined by ` | `), and on an approved chapter `approved` (`<YYYY-MM-DD> by <attribution>`).
 
 ### Worked example
 
