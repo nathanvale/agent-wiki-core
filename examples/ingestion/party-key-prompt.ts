@@ -1,17 +1,145 @@
+import { createInterface } from "node:readline/promises";
+import { partyKey } from "agent-wiki-core/ingestion";
+import type { PartyKeyOptions } from "agent-wiki-core/ingestion";
+import {
+  readPartyKeySecretFromFile,
+  readPartyKeySecretFromKeychain,
+} from "./party-key-secret.ts";
 import type { SecretReadOutcome } from "./party-key-secret.ts";
 
+type HandleKind = "phone" | "email" | "name";
+
 type PartyKeyPromptOptions = {
-  readonly kind: "phone" | "email" | "name";
-  readonly defaultCallingCode?: string;
+  readonly kind: HandleKind;
+  readonly defaultCallingCode?: string | undefined;
   readonly readSecret: () => Promise<SecretReadOutcome> | SecretReadOutcome;
   readonly readHandle: () => Promise<string>;
   readonly writeStdout: (text: string) => void;
   readonly writeStderr: (text: string) => void;
 };
 
+type CliSettings = {
+  readonly kind: HandleKind;
+  readonly defaultCallingCode?: string | undefined;
+  readonly secretFile?: string | undefined;
+  readonly service: string;
+  readonly name: string;
+};
+
+function isHandleKind(value: string): value is HandleKind {
+  return value === "phone" || value === "email" || value === "name";
+}
+
+function buildPartyKeyOptions(
+  kind: HandleKind,
+  handle: string,
+  secret: Uint8Array,
+  defaultCallingCode: string | undefined,
+): PartyKeyOptions | null {
+  if (kind === "phone") {
+    if (defaultCallingCode === undefined || defaultCallingCode.length === 0) {
+      return null;
+    }
+    return { kind: "phone", handle, defaultCallingCode, secret };
+  }
+  return { kind, handle, secret };
+}
+
 export async function runPartyKeyPrompt(
   options: PartyKeyPromptOptions,
 ): Promise<number> {
-  void options;
-  return 1;
+  const secretOutcome = await options.readSecret();
+  if (!secretOutcome.ok) {
+    options.writeStderr(`Secret cannot be read (${secretOutcome.reason}).\n`);
+    return 1;
+  }
+
+  const handle = await options.readHandle();
+  const input = buildPartyKeyOptions(
+    options.kind,
+    handle,
+    secretOutcome.secret,
+    options.defaultCallingCode,
+  );
+  if (input === null) {
+    options.writeStderr("Phone handles require a default calling code.\n");
+    return 1;
+  }
+
+  const outcome = partyKey(input);
+  if (!outcome.ok) {
+    options.writeStderr(`Party key refused (${outcome.unusable}).\n`);
+    return 1;
+  }
+
+  options.writeStdout(`${outcome.key}\n`);
+  return 0;
+}
+
+function parseCliSettings(argv: readonly string[]): CliSettings | null {
+  const [rawKind, ...rest] = argv;
+  if (rawKind === undefined || !isHandleKind(rawKind)) return null;
+
+  let defaultCallingCode: string | undefined;
+  let secretFile: string | undefined;
+  let service = "example-wiki";
+  let name = "party-key-secret";
+
+  for (let index = 0; index < rest.length; index += 2) {
+    const flag = rest[index];
+    const value = rest[index + 1];
+    if (value === undefined) return null;
+    if (flag === "--calling-code") defaultCallingCode = value;
+    else if (flag === "--secret-file") secretFile = value;
+    else if (flag === "--service") service = value;
+    else if (flag === "--name") name = value;
+    else return null;
+  }
+
+  return { kind: rawKind, defaultCallingCode, secretFile, service, name };
+}
+
+async function promptForHandle(): Promise<string> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stderr,
+  });
+  try {
+    return await rl.question("Handle: ");
+  } finally {
+    rl.close();
+  }
+}
+
+async function main(): Promise<void> {
+  const settings = parseCliSettings(process.argv.slice(2));
+  if (settings === null) {
+    process.stderr.write(
+      "Usage: party-key-prompt.ts <phone|email|name> [--calling-code <code: +61>] [--secret-file <path>] [--service <name>] [--name <name>]\n",
+    );
+    process.exitCode = 2;
+    return;
+  }
+
+  const { secretFile, service, name } = settings;
+  const code = await runPartyKeyPrompt({
+    kind: settings.kind,
+    defaultCallingCode: settings.defaultCallingCode,
+    readSecret: () =>
+      secretFile === undefined
+        ? readPartyKeySecretFromKeychain({ service, name })
+        : readPartyKeySecretFromFile(secretFile),
+    readHandle: promptForHandle,
+    writeStdout: (text) => {
+      process.stdout.write(text);
+    },
+    writeStderr: (text) => {
+      process.stderr.write(text);
+    },
+  });
+  process.exitCode = code;
+}
+
+if (import.meta.main) {
+  await main();
 }

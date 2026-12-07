@@ -101,3 +101,16 @@ Follow these rules in every connector that pushes batches:
   `through`.
 - Refill from the source any coverage gap a reply lists; this is also how a
   push lost to power failure comes back.
+
+## Party key secret
+
+Use the same secret on every machine and in every connector that pushes to one
+wiki, or party keys from different runs will stop matching. Store the secret as
+64 lower-case hexadecimal characters representing 32 bytes, with at most one
+trailing newline; both readers in `party-key-secret.ts` (`Bun.secrets` for a
+keychain and an owner-only file for a headless container) decode that form
+through one shared function and refuse any other form without echoing it.
+Changing the secret changes every party key, so existing links in
+`people-list.json` and stored party keys will no longer match. Use
+`party-key-prompt.ts` to type a handle at a prompt and print only its party key
+without writing the handle to a file.

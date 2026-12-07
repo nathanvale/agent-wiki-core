@@ -1,3 +1,5 @@
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+
 type SecretReadFailure = "missing" | "unreadable" | "permissions" | "format";
 
 export type SecretReadOutcome =
@@ -15,8 +17,28 @@ type KeychainSecretOptions = {
   readonly get?: KeychainSecretGet;
 };
 
-export function decodePartyKeySecret(_text: string): SecretReadOutcome {
-  return { ok: false, reason: "format" };
+const lowerHex64Pattern = /^[0-9a-f]{64}$/;
+const maxSecretFileBytes = 65;
+
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const code: unknown = Reflect.get(error, "code");
+  return typeof code === "string" ? code : null;
+}
+
+export function decodePartyKeySecret(text: string): SecretReadOutcome {
+  const trimmed = text.endsWith("\n") ? text.slice(0, -1) : text;
+  if (!lowerHex64Pattern.test(trimmed)) {
+    return { ok: false, reason: "format" };
+  }
+  const secret = new Uint8Array(32);
+  for (let index = 0; index < 32; index += 1) {
+    secret[index] = Number.parseInt(
+      trimmed.slice(index * 2, index * 2 + 2),
+      16,
+    );
+  }
+  return { ok: true, secret };
 }
 
 export async function readPartyKeySecretFromKeychain(
@@ -31,8 +53,47 @@ export async function readPartyKeySecretFromKeychain(
   return decodePartyKeySecret(value);
 }
 
+function readBoundedSecretFd(fd: number): SecretReadOutcome {
+  const stats = fstatSync(fd);
+  if (!stats.isFile()) return { ok: false, reason: "unreadable" };
+  if ((stats.mode & 0o077) !== 0) return { ok: false, reason: "permissions" };
+  if (stats.size > maxSecretFileBytes) return { ok: false, reason: "format" };
+
+  const buffer = new Uint8Array(maxSecretFileBytes + 1);
+  let offset = 0;
+  while (offset < buffer.byteLength) {
+    const read = readSync(fd, buffer, offset, buffer.byteLength - offset, null);
+    if (read === 0) break;
+    offset += read;
+  }
+  if (offset > maxSecretFileBytes) return { ok: false, reason: "format" };
+
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(
+      buffer.subarray(0, offset),
+    );
+  } catch (error) {
+    if (error instanceof TypeError) return { ok: false, reason: "format" };
+    throw error;
+  }
+  return decodePartyKeySecret(text);
+}
+
 export function readPartyKeySecretFromFile(
-  _filePath: string,
+  filePath: string,
 ): SecretReadOutcome {
-  return { ok: false, reason: "unreadable" };
+  let fd: number;
+  try {
+    fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    return errorCodeOf(error) === "ENOENT"
+      ? { ok: false, reason: "missing" }
+      : { ok: false, reason: "unreadable" };
+  }
+  try {
+    return readBoundedSecretFd(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
