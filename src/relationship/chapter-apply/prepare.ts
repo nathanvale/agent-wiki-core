@@ -42,6 +42,7 @@ import type { DraftAuditAnswer } from "../draft-audit/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { isDraftLanded, planChapterApplySection } from "./rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
+import { findingsRefusalText } from "./plain/rules.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
 
 type SealFindingView = {
@@ -278,14 +279,14 @@ function validateApplyInputs(
 
 function auditRefusalMessage(findings: DraftAuditAnswer["findings"]): string {
   const first = findings[0];
-  if (
+  const head = `Draft audit refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}`;
+  const fallback =
     findings.length === 1 &&
     first !== undefined &&
     isHeaderFieldInvalidFinding(first)
-  ) {
-    return first.detail;
-  }
-  return `Draft audit refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}. Repair: fix every finding in the draft and run chapter apply again.`;
+      ? first.detail
+      : `${head}. Repair: fix every finding in the draft and run chapter apply again.`;
+  return findingsRefusalText(head, findings, fallback);
 }
 
 function publishPlannedApply(
@@ -334,12 +335,14 @@ function auditAndPlanApply(
 ): PrepareApplyOutcome {
   const approvedSealFaults = approvedChapterSealFindings(section, options);
   if (approvedSealFaults.length > 0) {
-    const first = approvedSealFaults[0];
+    const label = `${String(approvedSealFaults.length)} finding${approvedSealFaults.length === 1 ? "" : "s"}`;
     return {
       kind: "refused",
-      message:
-        first?.detail ??
+      message: findingsRefusalText(
+        `Approved chapter seal check refused with ${label}`,
+        approvedSealFaults,
         "An approved chapter no longer matches its seal. Repair: run `chapter apply --repair` to restore it.",
+      ),
       data: { findings: approvedSealFaults },
     };
   }

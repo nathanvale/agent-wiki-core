@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chapterApplyPlainLines } from "../src/relationship/chapter-apply/plain/rules.ts";
+import {
+  chapterApplyPlainLines,
+  findingsRefusalText,
+} from "../src/relationship/chapter-apply/plain/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   buildDraftWithFrontMatter,
@@ -559,5 +562,22 @@ describe("spec O plain output", () => {
       expect(line).not.toContain("  ");
       expect(line).toContain("Repair:");
     }
+
+    const manyFindings = Array.from({ length: 30 }, (_, index) => ({
+      check: "relationship",
+      kind: "label-word",
+      line: index + 10,
+      detail: `Label word "flaky-${String(index)}" labels a person in draft claim number ${String(index)}.`,
+    }));
+    const bounded = findingsRefusalText(
+      "Draft audit refused with 30 findings",
+      manyFindings,
+      "Draft audit refused. Repair: fix every finding.",
+    );
+    expect(bounded.length).toBeLessThanOrEqual(1800);
+    expect(bounded).toContain("more (use --json for all).");
+    expect(bounded).toContain("Repair:");
+    expect(bounded).not.toContain("  ");
+    expect(bounded).not.toContain("\n");
   });
 });

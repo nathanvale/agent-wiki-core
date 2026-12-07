@@ -1,5 +1,11 @@
 import { chapterRepairPlainLines } from "../repair/rules.ts";
 
+const maxRefusalMessageCharacters = 1800;
+
+function singleLine(text: string): string {
+  return text.replaceAll(/\s+/g, " ").trim();
+}
+
 function readStringField(
   record: ReadonlyMap<string, unknown>,
   key: string,
@@ -42,10 +48,46 @@ function findingPlainLines(findings: readonly unknown[]): readonly string[] {
     const detail = readStringField(finding, "detail");
     const line = finding.get("line");
     if (kind === null || detail === null) return [];
-    const text = findingDetailWithRepair(detail, kind);
+    const text = singleLine(findingDetailWithRepair(detail, kind));
     const prefix = typeof line === "number" ? `- line ${String(line)}` : "-";
     return [`${prefix} (${kind}): ${text}`];
   });
+}
+
+export function findingsRefusalText(
+  prefix: string,
+  findings: readonly unknown[],
+  fallback: string,
+): string {
+  const parts = findingPlainLines(findings).map(singleLine);
+  if (parts.length === 0) return singleLine(fallback);
+  const cleanPrefix = singleLine(prefix);
+  const full = `${cleanPrefix}: ${parts.join("; ")}`;
+  if (full.length <= maxRefusalMessageCharacters) return full;
+  const included: string[] = [];
+  for (const part of parts) {
+    const candidate = [...included, part];
+    const remaining = parts.length - candidate.length;
+    const tail =
+      remaining > 0
+        ? `; and ${String(remaining)} more (use --json for all).`
+        : "";
+    if (
+      `${cleanPrefix}: ${candidate.join("; ")}${tail}`.length >
+      maxRefusalMessageCharacters
+    ) {
+      break;
+    }
+    included.push(part);
+  }
+  const omitted = parts.length - included.length;
+  if (included.length === 0) {
+    const summary = `${cleanPrefix}: and ${String(omitted)} more (use --json for all).`;
+    return summary.includes("Repair:")
+      ? summary
+      : `${summary} Repair: run with --json to inspect every finding.`;
+  }
+  return `${cleanPrefix}: ${included.join("; ")}; and ${String(omitted)} more (use --json for all).`;
 }
 
 function faultPlainLines(value: unknown): readonly string[] {

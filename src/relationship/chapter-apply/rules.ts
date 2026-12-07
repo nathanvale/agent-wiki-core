@@ -245,10 +245,50 @@ type EditAccumulator = {
   approvalDay: string | null;
 };
 
+function recordBrokenSealReplacement(
+  blockKey: BlockKey,
+  section: SectionRead,
+  sealOf: (block: ObservedBlock) => string | null,
+  acc: EditAccumulator,
+): void {
+  const existing = acc.noteBlocksByKey.get(blockKey);
+  if (
+    existing === undefined ||
+    isApprovedChapterBlock(existing, section).isApproved
+  ) {
+    return;
+  }
+  const entry = section.entries.get(existing.key);
+  if (entry !== undefined && sealOf(existing) !== entry.seal) {
+    acc.replaceBrokenSealKeys.push(existing.key);
+  }
+}
+
+function putDraftBlock(
+  draftBlock: ParsedDraftBlock,
+  appearance:
+    | { readonly kind: "approved"; readonly folded: true }
+    | { readonly kind: "command"; readonly writtenOn: string },
+  provenanceFields: string,
+  section: SectionRead,
+  sealOf: (block: ObservedBlock) => string | null,
+  acc: EditAccumulator,
+): void {
+  recordBrokenSealReplacement(draftBlock.key, section, sealOf, acc);
+  acc.claimedKeys.add(draftBlock.key);
+  acc.edit.push({
+    kind: "put",
+    block: { key: draftBlock.key, plain: draftBlock.plain, appearance },
+  });
+  acc.fields[draftBlock.key] = provenanceFields;
+  acc.headingsWritten.push(draftBlock.heading);
+}
+
 function applyDraftChapterBlock(
   draftBlock: ParsedDraftBlock,
   section: SectionRead,
   today: string,
+  sealOf: (block: ObservedBlock) => string | null,
   acc: EditAccumulator,
 ): void {
   const matched = findMatchingNoteApprovedChapter(
@@ -271,17 +311,14 @@ function applyDraftChapterBlock(
   ) {
     return;
   }
-  acc.claimedKeys.add(draftBlock.key);
-  acc.edit.push({
-    kind: "put",
-    block: {
-      key: draftBlock.key,
-      plain: draftBlock.plain,
-      appearance: { kind: "approved", folded: true },
-    },
-  });
-  acc.fields[draftBlock.key] = draftBlock.provenanceRaw ?? "";
-  acc.headingsWritten.push(draftBlock.heading);
+  putDraftBlock(
+    draftBlock,
+    { kind: "approved", folded: true },
+    draftBlock.provenanceRaw ?? "",
+    section,
+    sealOf,
+    acc,
+  );
   acc.chapterKey = draftBlock.chapterTitle?.key ?? null;
   acc.newChapterBlockKey = draftBlock.key;
   acc.newChapterPlain = draftBlock.plain;
@@ -337,24 +374,14 @@ function applyDraftOtherBlock(
     acc.edit.push({ kind: "keep", block: existing });
     return;
   }
-  if (existing !== undefined) {
-    const entry = section.entries.get(existing.key);
-    if (entry !== undefined && sealOf(existing) !== entry.seal) {
-      acc.replaceBrokenSealKeys.push(existing.key);
-    }
-  }
-  acc.claimedKeys.add(draftBlock.key);
-  acc.edit.push({
-    kind: "put",
-    block: {
-      key: draftBlock.key,
-      plain: draftBlock.plain,
-      appearance: { kind: "command", writtenOn: today },
-    },
-  });
-  acc.fields[draftBlock.key] =
-    draftBlock.provenanceRaw ?? "claim evidence none";
-  acc.headingsWritten.push(draftBlock.heading);
+  putDraftBlock(
+    draftBlock,
+    { kind: "command", writtenOn: today },
+    draftBlock.provenanceRaw ?? "claim evidence none",
+    section,
+    sealOf,
+    acc,
+  );
 }
 
 function unreplacedDraftChapterEdits(
@@ -406,7 +433,13 @@ export function planChapterApplySection(input: {
 
   for (const draftBlock of input.draftBlocks) {
     if (draftBlock.isChapter && !isDraftChapterHeading(draftBlock.heading)) {
-      applyDraftChapterBlock(draftBlock, input.section, input.today, acc);
+      applyDraftChapterBlock(
+        draftBlock,
+        input.section,
+        input.today,
+        input.sealOf,
+        acc,
+      );
     } else {
       applyDraftOtherBlock(
         draftBlock,
