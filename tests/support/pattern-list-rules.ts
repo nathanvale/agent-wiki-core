@@ -181,8 +181,7 @@ export function buildPatternRules(
       permanentEntries: lists.rootedWritesOwnerEntries,
       allowedEntries: lists.rootedWritesPatternList,
       rule: "No write-capable node:fs or node:fs/promises import, or Bun.write, outside the rooted write owners.",
-      repair:
-        "use the rooted helpers in src/shared/wiki-write.ts, src/shared/wiki-write-move.ts or src/shared/wiki-write-paths.ts.",
+      repair: "use the rooted helpers that src/shared/wiki-write.ts exports.",
     },
     {
       id: "independent-oracle",
@@ -225,7 +224,7 @@ export function buildPatternRules(
       match: { kind: "file", findLines: findCalendarClockReadLines },
       permanentEntries: lists.calendarClockOwnerEntries,
       allowedEntries: lists.calendarClockPatternList,
-      rule: "readClock( and reads of family.clock, ingestion.clock, relationship.clock or relationship.timeZone belong only in src/shared/calendar/ and src/commands/mount.ts.",
+      rule: "readClock( and reads of family.clock, ingestion.clock, relationship.clock or relationship.timeZone belong only in src/shared/calendar/rules.ts and src/commands/mount.ts.",
       repair:
         "take a WikiCalendar or DeclaredCalendar from assertCalendars in src/shared/calendar/rules.ts and call calendar.read().",
     },
@@ -248,7 +247,7 @@ export function buildPatternRules(
       match: { kind: "file", findLines: findCalendarTimeZoneCheckLines },
       permanentEntries: lists.calendarTimeZoneOwnerEntries,
       allowedEntries: lists.calendarTimeZonePatternList,
-      rule: "isTimeZoneName( and timeZoneFault( live only in src/shared/local-day/rules.ts.",
+      rule: "isTimeZoneName( is called only in src/shared/local-day/rules.ts, and no source declares or calls timeZoneFault(.",
       repair:
         "check time zone settings only through assertCalendars in src/shared/calendar/rules.ts.",
     },
