@@ -85,6 +85,12 @@ function buildOptions(
 }
 
 function runPartyKeyExample(argv: readonly string[]): number {
+  if (argv.length > 4) {
+    process.stderr.write(
+      `Too many arguments (got ${String(argv.length)}, expected 3 or 4). Repair: pass secret file, handle kind, handle and optional default calling code.\nUsage: verify-party-key-example.ts <secret-file> <phone|email|name> <handle> [default-calling-code]\n`,
+    );
+    return 2;
+  }
   const [secretFile, kind, handle, defaultCallingCode] = argv;
   if (secretFile === undefined || kind === undefined || handle === undefined) {
     process.stderr.write(
