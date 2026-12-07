@@ -208,28 +208,73 @@ export function pushPlainLines(envelope: {
   return lines;
 }
 
+type UnfinishedCommandKind = "push" | "chapter-apply" | "note" | "other";
+
+export function stateCommandKind(
+  commandIdentity: string,
+): UnfinishedCommandKind {
+  if (commandIdentity.endsWith(".ingestion-batch.push")) return "push";
+  if (commandIdentity.endsWith(".chapter.apply")) return "chapter-apply";
+  if (
+    commandIdentity.endsWith(".note.create") ||
+    commandIdentity.endsWith(".note.file")
+  ) {
+    return "note";
+  }
+  return "other";
+}
+
 type UnfinishedLine = {
-  readonly category: "store" | "note" | "other";
+  readonly category: UnfinishedCommandKind;
   readonly line: string;
 };
+
+function resourceOrFallbackLabel(
+  kind: string | null,
+  path: string | null,
+  fallback: string,
+): string {
+  return kind !== null && path !== null ? `${kind} ${path}` : fallback;
+}
+
+function unfinishedTargetLabel(
+  category: UnfinishedCommandKind,
+  store: string | null,
+  kind: string | null,
+  path: string | null,
+): string {
+  switch (category) {
+    case "push":
+      return store !== null ? `store ${store}` : "unknown store";
+    case "chapter-apply":
+      return resourceOrFallbackLabel(kind, path, "unknown wiki");
+    case "note":
+      return resourceOrFallbackLabel(kind, path, "unknown note");
+    case "other":
+      return store !== null
+        ? `store ${store}`
+        : resourceOrFallbackLabel(kind, path, "unknown resource");
+    default: {
+      const unhandled: never = category;
+      return unhandled;
+    }
+  }
+}
 
 function formatUnfinishedEntry(entry: unknown): UnfinishedLine | null {
   const operationId = stringField(entry, "operationId");
   if (operationId === null) return null;
+  const commandIdentity = stringField(entry, "commandIdentity") ?? "";
+  const category = stateCommandKind(commandIdentity);
   const store = stringField(entry, "store");
-  if (store !== null) {
-    return { category: "store", line: `  ${operationId}: store ${store}` };
-  }
   const resource = fieldOf(entry, "resource");
-  const kind = stringField(resource, "kind");
-  const path = stringField(resource, "path");
-  if (kind !== null && path !== null) {
-    return {
-      category: kind === "note" ? "note" : "other",
-      line: `  ${operationId}: ${kind} ${path}`,
-    };
-  }
-  return { category: "other", line: `  ${operationId}: unknown resource` };
+  const target = unfinishedTargetLabel(
+    category,
+    store,
+    stringField(resource, "kind"),
+    stringField(resource, "path"),
+  );
+  return { category, line: `  ${operationId}: ${target}` };
 }
 
 export function stateReportPlainLines(envelope: {
@@ -243,9 +288,14 @@ export function stateReportPlainLines(envelope: {
   });
   const lines = formatted.map((item) => item.line);
   const categories = new Set(formatted.map((item) => item.category));
-  if (categories.has("store")) {
+  if (categories.has("push")) {
     lines.push(
       "Next step: push the same batch again to heal each unfinished push.",
+    );
+  }
+  if (categories.has("chapter-apply")) {
+    lines.push(
+      "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
     );
   }
   if (categories.has("note")) {

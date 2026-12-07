@@ -457,9 +457,12 @@ describe("spec O check 7: concurrent apply", () => {
 
         const concurrentB = runChapterApplyProcess(
           wikiA.stateHome,
-          chapterApplyArgs(wikiB, wikiA.draftPath),
+          chapterApplyArgs(wikiB.wiki, wikiB.draftPath),
         );
-        expect(concurrentB.exitCode, concurrentB.stderr).toBe(0);
+        expect(
+          concurrentB.exitCode,
+          String(concurrentB.envelope["message"]),
+        ).toBe(0);
         expect(concurrentB.result["causeCode"]).toBe("SUCCESS_COMPLETED");
 
         const firstA = await pausedA.release();

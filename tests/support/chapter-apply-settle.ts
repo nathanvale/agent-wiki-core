@@ -8,11 +8,17 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import {
+  buildDraftWithFrontMatter,
   createChapterApplyCli,
   createChapterApplyWiki,
   draftAuditClock,
   pushAprilChatBatch,
 } from "./chapter-apply.ts";
+import {
+  buildChapterBlock,
+  readPlanStems,
+  writeDraftFile,
+} from "./draft-audit.ts";
 import {
   parseProcessEnvelope,
   runCrashFixtureProcess,
@@ -88,7 +94,7 @@ export async function runWithHeldTransaction<T>(
 
 export async function createSecondWikiInStateHome(
   stateHome: string,
-): Promise<string> {
+): Promise<{ readonly wiki: string; readonly draftPath: string }> {
   const wiki = createChapterApplyWiki();
   writeFileSync(
     join(wiki, "item-store-id.json"),
@@ -96,7 +102,25 @@ export async function createSecondWikiInStateHome(
   );
   const cli = createChapterApplyCli({ stateHome });
   await pushAprilChatBatch(cli, wiki);
-  return wiki;
+  const stems = await readPlanStems(cli, wiki);
+  const closingDay = draftAuditClock.slice(0, 10);
+  const monthName = stems.chapterKey === "2025-11" ? "November" : "April";
+  const draftPath = writeDraftFile(
+    buildDraftWithFrontMatter(
+      "Ada is a friend from the allotment who traded tomato seedlings in spring.",
+      [
+        buildChapterBlock({
+          heading: `${stems.chapterKey} ${monthName} · Seedlings planted`,
+          summaryLine: `${stems.summaryStem} · approved by Ada`,
+          claims: [
+            "- Observed: We traded tomato seedlings on Saturday morning.",
+          ],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:1; approved ${closingDay} by Ada`,
+        }),
+      ],
+    ),
+  );
+  return { wiki, draftPath };
 }
 
 function relationshipProcessEnv(
@@ -105,6 +129,7 @@ function relationshipProcessEnv(
   return {
     FIXTURE_WIKI_INGESTION: "on",
     FIXTURE_WIKI_RELATIONSHIP: "on",
+    FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
     FIXTURE_WIKI_CLOCK: clock,
   };
 }

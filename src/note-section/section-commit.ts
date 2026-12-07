@@ -6,6 +6,7 @@ import {
   recordPendingPublication,
 } from "../shared/item-store/blocks.ts";
 import type { BlockEntryWrite } from "../shared/item-store/blocks.ts";
+import type { StoreWriteOutcome } from "../shared/item-store/database.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   resolveSectionCommit,
@@ -109,13 +110,15 @@ function buildEntryWrites(
   return puts;
 }
 
-async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
+async function settleBeforeWriting(
+  commit: SectionCommit,
+): Promise<StoreWriteOutcome<void>> {
   const decision = commit.settle;
-  if (decision === null) return;
+  if (decision === null) return { kind: "ok", value: undefined };
   const { row } = decision;
   const targets = readPendingTargets(row.targetBlocksJson);
   if (decision.landed && targets !== null) {
-    commitBlockEntries(commit.selection, {
+    return commitBlockEntries(commit.selection, {
       recordId: row.recordId,
       section: row.section,
       operationId: row.operationId,
@@ -124,13 +127,12 @@ async function settleBeforeWriting(commit: SectionCommit): Promise<void> {
       puts: targets.puts,
       resolveLeftNoteKeys: () => targets.leftNoteKeys,
     });
-    return;
   }
   const savedName = row.stepState ?? targets?.savedName ?? null;
   if (savedName !== null) {
     await commit.surface.removeSavedFile(savedName);
   }
-  deletePendingPublication(
+  return deletePendingPublication(
     commit.selection,
     row.recordId,
     row.section,
@@ -151,13 +153,16 @@ function checkpointFor(
         ),
       );
     }
-    checkpointPendingPublication(
+    const outcome = checkpointPendingPublication(
       commit.selection,
       recordId,
       section,
       operationId,
       stepState,
     );
+    if (outcome.kind === "refused") {
+      return Promise.reject(new Error(outcome.message));
+    }
     return Promise.resolve();
   };
 }
@@ -166,9 +171,9 @@ function recordRow(
   commit: SectionCommit,
   run: SectionPublishRunInput,
   targets: PendingTargets,
-): void {
+): StoreWriteOutcome<void> {
   const { write } = commit;
-  recordPendingPublication(commit.selection, {
+  return recordPendingPublication(commit.selection, {
     recordId: write.base.note.recordId,
     section: write.base.note.section,
     intentKey: commit.intentKey,
@@ -209,7 +214,10 @@ export async function runSectionCommit(
   if (!writtenAtOutcome.ok) {
     return { kind: "refused", fault: writtenAtOutcome.fault };
   }
-  await settleBeforeWriting(commit);
+  const settled = await settleBeforeWriting(commit);
+  if (settled.kind === "refused") {
+    return { kind: "unconfirmed", repair: settled.message };
+  }
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
   const savedName =
@@ -222,7 +230,12 @@ export async function runSectionCommit(
     headerValues: targetHeaderValues(write.headerFields),
     ...(savedName === null ? {} : { savedName }),
   };
-  if (prepared.changed) recordRow(commit, run, targets);
+  if (prepared.changed) {
+    const recorded = recordRow(commit, run, targets);
+    if (recorded.kind === "refused") {
+      return { kind: "unconfirmed", repair: recorded.message };
+    }
+  }
   const publishOutcome = await commit.surface.publish(prepared, {
     operationId: run.operationId,
     commandIdentity: write.commandIdentity,
@@ -233,7 +246,7 @@ export async function runSectionCommit(
   if (publishOutcome.kind === "unconfirmed") {
     return publishOutcome;
   }
-  commitBlockEntries(commit.selection, {
+  const committed = commitBlockEntries(commit.selection, {
     recordId,
     section,
     operationId: run.operationId,
@@ -244,5 +257,8 @@ export async function runSectionCommit(
       resolveSectionCommit(write.base.note.blocks, write.edit, storedEntries)
         .leftNoteEntryKeys,
   });
+  if (committed.kind === "refused") {
+    return { kind: "unconfirmed", repair: committed.message };
+  }
   return publishOutcome;
 }

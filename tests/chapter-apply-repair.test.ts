@@ -415,24 +415,37 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     const cleanBytes = readFileSync(fixture.notePath);
     const cleanText = cleanBytes.toString("utf8");
 
-    const runRepairWhileWikiHeld = () =>
+    const runRepairWhileWikiHeld = (
+      mode: "draft" | "repair",
+      onAfterContender?: () => void,
+    ) =>
       runWithHeldTransaction(
         async (stateHandle) => {
           const holderCli = createChapterApplyCli({
             stateHome: fixture.stateHome,
             stateHandle,
           });
-          const holderRun = await runChapterApplyInProcess(
-            holderCli,
-            fixture.wiki,
-            fixture.draftPath,
-          );
+          const holderRun =
+            mode === "draft"
+              ? await runChapterApplyInProcess(
+                  holderCli,
+                  fixture.wiki,
+                  fixture.draftPath,
+                )
+              : await runChapterApplyRepairInProcess(holderCli, fixture.wiki);
           expect(holderRun.exitCode, holderRun.envelope.message).toBe(0);
         },
-        () => runChapterApplyRepairInProcess(fixture.cli, fixture.wiki),
+        async () => {
+          const outcome = await runChapterApplyRepairInProcess(
+            fixture.cli,
+            fixture.wiki,
+          );
+          onAfterContender?.();
+          return outcome;
+        },
       );
 
-    const heldUnchanged = await runRepairWhileWikiHeld();
+    const heldUnchanged = await runRepairWhileWikiHeld("draft");
     expect(heldUnchanged.exitCode).toBe(3);
     expect(heldUnchanged.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_HELD",
@@ -468,18 +481,14 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     overwriteNoteFile(fixture.notePath, tamperedText);
     const tamperedBytes = readFileSync(fixture.notePath);
 
-    const heldRepair = await runRepairWhileWikiHeld();
+    const bytesBox: { bytes: Buffer | null } = { bytes: null };
+    const heldRepair = await runRepairWhileWikiHeld("repair", () => {
+      bytesBox.bytes = readFileSync(fixture.notePath);
+    });
     expect(heldRepair.exitCode).toBe(3);
     expect(heldRepair.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
     expect(heldRepair.envelope.result.transactionState).toBe("unchanged");
-    expect(readFileSync(fixture.notePath)).toEqual(tamperedBytes);
-
-    const afterRelease = await runChapterApplyRepairInProcess(
-      fixture.cli,
-      fixture.wiki,
-    );
-    expect(afterRelease.exitCode, afterRelease.envelope.message).toBe(0);
-    expect(afterRelease.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+    expect(bytesBox.bytes).toEqual(tamperedBytes);
     expect(readFileSync(fixture.notePath)).toEqual(cleanBytes);
   });
 });

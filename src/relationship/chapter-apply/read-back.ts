@@ -134,7 +134,9 @@ export async function verifyChapterApplyReadBack(
     recordId,
     options.relationship.sectionHeading,
   );
-  if (readBack.kind !== "read") return false;
+  if (readBack.kind !== "read" || readBack.section.pending !== null) {
+    return false;
+  }
   const matched = options.matchedEntriesOf(readBack.section);
 
   switch (plan.kind) {

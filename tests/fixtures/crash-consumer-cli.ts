@@ -4,6 +4,10 @@ import { dirname } from "node:path";
 import { createObsidianNoteSurface } from "../../src/note-surface/obsidian.ts";
 import type { ObsidianWriteStage } from "../../src/note-surface/obsidian.ts";
 import { fixtureWiki } from "./consumer.ts";
+import {
+  clockFromEnv,
+  fixtureRelationshipSettings,
+} from "./relationship-settings.ts";
 
 const crashAt = process.env["FIXTURE_CRASH_AT"];
 const pauseBeforeRename = process.env["FIXTURE_PAUSE_AT"] === "before-rename";
@@ -83,9 +87,21 @@ function storePathFromDeclaration(declaration: unknown): string | null {
   return entries.map(itemStorePath).find((path) => path !== null) ?? null;
 }
 
+const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
+const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
+const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
+
 await fixtureWiki({
   environment: process.env,
+  ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
+    ? { calendar: { timeZone: calendarTimeZone } }
+    : {}),
+  ...(familyClock === undefined ? {} : { familyClock }),
   ingestion: true,
+  ...(ingestionClock === undefined ? {} : { ingestionClock }),
+  ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
+    ? { relationship: fixtureRelationshipSettings() }
+    : {}),
   noteSurface: (mount) => createObsidianNoteSurface(mount, killingHooks),
   stateHandle: (state) => ({
     descriptor: state.descriptor,

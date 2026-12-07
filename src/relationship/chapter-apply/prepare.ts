@@ -20,7 +20,6 @@ import {
   type PeopleListRow,
 } from "../../shared/item-store/people-list.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
-import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import {
   sealOfBlock,
   type MatchedSectionEntries,
@@ -44,6 +43,7 @@ import { isDraftLanded, planChapterApplySection } from "./rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
 import { findingsRefusalText } from "./plain/rules.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
+import { surfaceFaultOutcome, unchangedApplyOutcome } from "./settle.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -108,15 +108,23 @@ export type PrepareApplyOutcome =
       readonly mode: "draft" | "repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
-      readonly storePath: string | null;
       readonly recordId: string;
       readonly location: string;
+    }
+  | {
+      readonly kind: "unchanged-settle";
+      readonly mode: "draft" | "repair";
+      readonly access: SectionAccess;
+      readonly wikiRoot: string;
+      readonly recordId: string;
+      readonly location: string;
+      readonly now: Date;
+      readonly publication: PreparedSectionPublication;
     }
   | {
       readonly kind: "ready";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
-      readonly storePath: string;
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
@@ -127,7 +135,6 @@ export type PrepareApplyOutcome =
       readonly kind: "ready-repair";
       readonly access: SectionAccess;
       readonly wikiRoot: string;
-      readonly storePath: string | null;
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
@@ -170,24 +177,6 @@ function approvedChapterSealFindings(
     approvedMatched,
     approvedMissing,
   );
-}
-
-export function surfaceFaultOutcome(fault: SurfaceFault): PrepareApplyOutcome {
-  if (fault.kind === "unavailable") {
-    return {
-      kind: "unavailable",
-      message: surfaceRefusalMessage(fault),
-      retryAfterMs: fault.retryAfterMs ?? null,
-    };
-  }
-  if (fault.kind === "missing-record" || fault.kind === "ambiguous-record") {
-    return { kind: "precondition", message: surfaceRefusalMessage(fault) };
-  }
-  return {
-    kind: "refused",
-    message: surfaceRefusalMessage(fault),
-    data: { fault },
-  };
 }
 
 type ValidatedApplyInputs = {
@@ -316,7 +305,6 @@ function publishPlannedApply(
     kind: "ready",
     access,
     wikiRoot,
-    storePath: inputs.store.storePath,
     recordId: inputs.recordId,
     location: section.note.location.label,
     now: inputs.now,
@@ -376,15 +364,16 @@ function auditAndPlanApply(
       declaredHeaderKeys,
     })
   ) {
-    return {
-      kind: "unchanged",
-      mode: "draft",
-      access,
+    return unchangedApplyOutcome(
+      "draft",
+      identity,
       wikiRoot,
-      storePath: inputs.store.storePath,
-      recordId: inputs.recordId,
-      location: section.note.location.label,
-    };
+      access,
+      section,
+      inputs.recordId,
+      inputs.now,
+      options,
+    );
   }
   const projection = buildChapterPlan({
     section,
