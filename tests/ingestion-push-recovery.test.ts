@@ -267,4 +267,117 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
     },
     testTimeoutForCommands(5),
   );
+
+  test(
+    "first push creating the item store folder holds a racing second push across store IDs without reporting unresolved",
+    async () => {
+      const storeIds = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-9222-222222222222",
+        "33333333-3333-4333-a333-333333333333",
+        "44444444-4444-4444-b444-444444444444",
+      ] as const;
+
+      for (const storeId of storeIds) {
+        const stateHome = newStateHome();
+        const wiki = ingestionWiki({ storeId });
+        const batchAArgs = pushArguments(wiki, chatBatch([chatItem("from-a")]));
+        const batchBArgs = pushArguments(wiki, chatBatch([chatItem("from-b")]));
+
+        let secondPush: ReturnType<typeof runFixtureProcess> | null = null;
+        const firstPush = await runFixtureInProcess(stateHome, batchAArgs, {
+          stateHandle: (state) => ({
+            descriptor: state.descriptor,
+            report: state.report,
+            history: state.history,
+            transaction: (context, declaration, work) =>
+              state.transaction(context, declaration, async (tx, published) => {
+                await work(tx, published);
+                secondPush = runFixtureProcess(
+                  stateHome,
+                  [...batchBArgs, "--json"],
+                  { extraEnv: { HOME: stateHome } },
+                );
+              }),
+          }),
+        });
+
+        expect(firstPush.kind).toBe("envelope");
+        if (firstPush.kind === "envelope") {
+          expect(firstPush.exitCode).toBe(0);
+          expect(firstPush.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+        }
+        expect(secondPush).not.toBeNull();
+        if (secondPush !== null) {
+          const observedSecond: ReturnType<typeof runFixtureProcess> =
+            secondPush;
+          expect(observedSecond.exitCode).toBe(3);
+          expect(parseProcessEnvelope(observedSecond)["result"]).toMatchObject({
+            causeCode: "DOMAIN_INGESTION_HELD",
+            transactionState: "unchanged",
+          });
+        }
+
+        const retry = runFixtureProcess(stateHome, [...batchBArgs, "--json"], {
+          extraEnv: { HOME: stateHome },
+        });
+        expect(retry.exitCode).toBe(0);
+        expect(
+          storedIn(stateHome, storeId)
+            .items.map((item) => item.id)
+            .toSorted(),
+        ).toEqual(["from-a", "from-b"]);
+      }
+    },
+    testTimeoutForCommands(8),
+  );
+
+  test(
+    "two first pushes racing on a new item store never report DOMAIN_INGESTION_UNRESOLVED across repeated runs",
+    async () => {
+      const rounds = 20;
+      const wiki = ingestionWiki();
+      const batchAArgs = pushArguments(wiki, chatBatch([chatItem("from-a")]));
+      const batchBArgs = pushArguments(wiki, chatBatch([chatItem("from-b")]));
+
+      for (let round = 0; round < rounds; round += 1) {
+        const freshHome = newStateHome();
+        const [run1, run2] = await Promise.all([
+          runFixtureProcessAsync(freshHome, [...batchAArgs, "--json"], {
+            extraEnv: { HOME: freshHome },
+          }),
+          runFixtureProcessAsync(freshHome, [...batchBArgs, "--json"], {
+            extraEnv: { HOME: freshHome },
+          }),
+        ]);
+        for (const [run, args] of [
+          [run1, batchAArgs],
+          [run2, batchBArgs],
+        ] as const) {
+          const result = parseProcessEnvelope(run)["result"];
+          if (run.exitCode === 0) {
+            expect(result).toMatchObject({
+              causeCode: "SUCCESS_COMPLETED",
+            });
+          } else {
+            expect(run.exitCode).toBe(3);
+            expect(result).toMatchObject({
+              causeCode: "DOMAIN_INGESTION_HELD",
+              transactionState: "unchanged",
+            });
+            const retry = runFixtureProcess(freshHome, [...args, "--json"], {
+              extraEnv: { HOME: freshHome },
+            });
+            expect(retry.exitCode).toBe(0);
+          }
+        }
+        expect(
+          storedIn(freshHome)
+            .items.map((item) => item.id)
+            .toSorted(),
+        ).toEqual(["from-a", "from-b"]);
+      }
+    },
+    testTimeoutForCommands(60),
+  );
 });
