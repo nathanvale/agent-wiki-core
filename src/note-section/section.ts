@@ -338,14 +338,14 @@ export function publishSection(
   );
   const settledWrite = writeKeepingOwnerFields(write, ownerChanged);
   const entries = entriesAfterSettle(storedState.entries, settle.decision);
-  const preconditionFault = editPreconditionFault(
-    write.base.note.blocks,
-    write.edit,
-    entries,
-    write.fields,
-    write.repairApprovedKeys,
-    write.replaceBrokenSealKeys,
-  );
+  const preconditionFault = editPreconditionFault({
+    baseBlocks: write.base.note.blocks,
+    edit: write.edit,
+    storedEntries: entries,
+    fields: write.fields,
+    repairApprovedKeys: write.repairApprovedKeys,
+    replaceBrokenSealKeys: write.replaceBrokenSealKeys,
+  });
   if (preconditionFault !== null) {
     return { kind: "refused", fault: preconditionFault };
   }

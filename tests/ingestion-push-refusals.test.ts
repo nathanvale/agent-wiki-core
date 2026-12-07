@@ -248,8 +248,11 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
     mkdirSync(storeFolderIn(noIdHome), { recursive: true });
     const noIdPath = storePathIn(noIdHome, firstStoreId);
     const noIdDb = new Database(noIdPath, { create: true, readwrite: true });
-    noIdDb.run("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)");
-    noIdDb.close();
+    try {
+      noIdDb.run("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)");
+    } finally {
+      noIdDb.close();
+    }
     const noIdBytes = readFileSync(noIdPath);
     const noIdRes = await runFixtureInProcess(
       noIdHome,
