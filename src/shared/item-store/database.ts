@@ -399,13 +399,17 @@ export function readingStore<T>(
   try {
     if (storeFileIsMissing(selection)) return { kind: "missing" };
     database = openForRead(selection);
+    database.run("BEGIN");
     if (verifyStoreFormatAndIdentity(database, selection) === "empty")
       return { kind: "missing" };
     return { kind: "ok", value: read(database) };
   } catch (error) {
     return { kind: "refused", ...classifyStoreError(error) };
   } finally {
-    database?.close();
+    if (database !== null) {
+      rollbackIfActive(database);
+      database.close();
+    }
   }
 }
 
