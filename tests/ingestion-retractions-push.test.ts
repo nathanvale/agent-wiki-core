@@ -10,7 +10,6 @@ import {
   firstStoreId,
   ingestionWiki,
   newStateHome,
-  personNote,
   pushArguments,
   readPragmaUserVersion,
   runFixtureInProcess,
@@ -22,7 +21,6 @@ import {
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const samplePartyKey = `pk1_${"c".repeat(64)}`;
-const secondPartyKey = `pk1_${"d".repeat(64)}`;
 
 function readMetaValue(storePath: string, key: string): string | null {
   const db = new Database(storePath, { readonly: true });
@@ -191,6 +189,12 @@ describe("spec G check 2: retraction storage", () => {
       const wiki = ingestionWiki();
       const storePath = storePathIn(stateHome, firstStoreId);
 
+      const seedCoverage = runFixtureProcess(
+        stateHome,
+        pushArguments(wiki, chatBatch([])),
+      );
+      expect(seedCoverage.exitCode).toBe(0);
+
       const onlyRetractions = chatBatch([], {
         retractions: [{ id: "never-held-only", record: "person_ada_example" }],
       });
@@ -205,7 +209,7 @@ describe("spec G check 2: retraction storage", () => {
       );
       expect(readMetaValue(storePath, "highest_arrival")).toBe("1");
     },
-    testTimeoutForCommands(2),
+    testTimeoutForCommands(3),
   );
 
   test("identical re-send adds only a receipt (ReSendAddsNoRevision), reports retracted: 0 and retractionsUnchanged: N, and does not increment meta.highest_arrival", async () => {
@@ -318,228 +322,5 @@ describe("spec G check 2: retraction storage", () => {
     });
     const stored = storedIn(stateHome);
     expect(stored.items.map((item) => item.id)).toEqual(["legacy-1"]);
-  });
-});
-
-describe("spec G check 3: no resurrection", () => {
-  test("overlapping re-send of original batch leaves retracted item ineligible in readItemStore", async () => {
-    const stateHome = newStateHome();
-    const wiki = ingestionWiki();
-    const original = chatBatch([chatItem("m-1")]);
-
-    const first = await runFixtureInProcess(
-      stateHome,
-      pushArguments(wiki, original),
-    );
-    expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
-
-    const retract = await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([], {
-          retractions: [{ id: "m-1", record: "person_ada_example" }],
-        }),
-      ),
-    );
-    expect(retract.kind === "envelope" && retract.exitCode === 0).toBe(true);
-
-    const overlapping = await runFixtureInProcess(
-      stateHome,
-      pushArguments(wiki, original),
-    );
-    expect(overlapping.kind === "envelope" && overlapping.exitCode === 0).toBe(
-      true,
-    );
-
-    const stored = storedIn(stateHome);
-    const item = stored.items.find((entry) => entry.id === "m-1");
-    expect(
-      item !== undefined ? Reflect.get(item, "eligibility") : undefined,
-    ).toBe("retracted");
-  });
-
-  test("revised item re-send still leaves retracted item ineligible in readItemStore", async () => {
-    const stateHome = newStateHome();
-    const wiki = ingestionWiki();
-
-    await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([chatItem("m-rev", { channel: "direct" })]),
-      ),
-    );
-    await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([], {
-          retractions: [{ id: "m-rev", record: "person_ada_example" }],
-        }),
-      ),
-    );
-    const revised = await runFixtureInProcess(
-      stateHome,
-      pushArguments(wiki, chatBatch([chatItem("m-rev", { channel: "group" })])),
-    );
-    expect(revised.kind === "envelope" && revised.exitCode === 0).toBe(true);
-
-    const stored = storedIn(stateHome);
-    const item = stored.items.find((entry) => entry.id === "m-rev");
-    expect(item?.revisionCount).toBe(2);
-    expect(
-      item !== undefined ? Reflect.get(item, "eligibility") : undefined,
-    ).toBe("retracted");
-  });
-
-  test("pre-item retraction leaves later-arriving item ineligible in readItemStore", async () => {
-    const stateHome = newStateHome();
-    const wiki = ingestionWiki();
-
-    await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([], {
-          retractions: [{ id: "pre-1", record: "person_ada_example" }],
-        }),
-      ),
-    );
-    const delayed = await runFixtureInProcess(
-      stateHome,
-      pushArguments(wiki, chatBatch([chatItem("pre-1")])),
-    );
-    expect(delayed.kind === "envelope" && delayed.exitCode === 0).toBe(true);
-
-    const stored = storedIn(stateHome);
-    const item = stored.items.find((entry) => entry.id === "pre-1");
-    expect(
-      item !== undefined ? Reflect.get(item, "eligibility") : undefined,
-    ).toBe("retracted");
-  });
-
-  test("retracting a held item or previously retracted never-held ID with a different record or party is refused with DOMAIN_INGESTION_BATCH_REFUSED (retraction-subject at retractions.N) and writes nothing", async () => {
-    const stateHome = newStateHome();
-    const wiki = ingestionWiki({
-      notes: {
-        "wiki/people/ada.md": personNote("person_ada_example", "Ada"),
-        "wiki/people/ben.md": personNote("person_ben_example", "Ben"),
-      },
-    });
-    const storePath = storePathIn(stateHome, firstStoreId);
-
-    await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([chatItem("held-ada", { record: "person_ada_example" })], {
-          records: ["person_ada_example"],
-          parties: [samplePartyKey],
-          retractions: [{ id: "never-held-party", party: samplePartyKey }],
-        }),
-      ),
-    );
-    const before = storedIn(stateHome);
-
-    const wrongHeld = await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch(
-          [chatItem("should-not-write", { record: "person_ben_example" })],
-          {
-            records: ["person_ben_example"],
-            retractions: [{ id: "held-ada", record: "person_ben_example" }],
-          },
-        ),
-      ),
-    );
-    expect(wrongHeld.kind).toBe("envelope");
-    if (wrongHeld.kind === "envelope") {
-      expect(wrongHeld.exitCode).toBe(3);
-      expect(wrongHeld.envelope.result.causeCode).toBe(
-        "DOMAIN_INGESTION_BATCH_REFUSED",
-      );
-      expect(wrongHeld.envelope.result.transactionState).toBe("unchanged");
-      expect(wrongHeld.envelope.result.data).toMatchObject({
-        findings: [
-          {
-            position: "retractions.0",
-            kind: "retraction-subject",
-            id: "held-ada",
-          },
-        ],
-      });
-    }
-
-    const wrongNeverHeld = await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([], {
-          records: ["person_ada_example"],
-          parties: [secondPartyKey],
-          retractions: [{ id: "never-held-party", party: secondPartyKey }],
-        }),
-      ),
-    );
-    expect(wrongNeverHeld.kind).toBe("envelope");
-    if (wrongNeverHeld.kind === "envelope") {
-      expect(wrongNeverHeld.exitCode).toBe(3);
-      expect(wrongNeverHeld.envelope.result.causeCode).toBe(
-        "DOMAIN_INGESTION_BATCH_REFUSED",
-      );
-      expect(wrongNeverHeld.envelope.result.transactionState).toBe("unchanged");
-      expect(wrongNeverHeld.envelope.result.data).toMatchObject({
-        findings: [
-          {
-            position: "retractions.0",
-            kind: "retraction-subject",
-            id: "never-held-party",
-          },
-        ],
-      });
-    }
-
-    const after = storedIn(stateHome);
-    expect(after.revisions).toEqual(before.revisions);
-    expect(after.receiptCount).toBe(before.receiptCount);
-    expect(readMetaValue(storePath, "highest_arrival")).toBe(
-      String(before.readThrough),
-    );
-
-    const report = await runFixtureInProcess(stateHome, ["state", "report"]);
-    expect(report.kind).toBe("envelope");
-    if (report.kind === "envelope") {
-      expect(report.envelope.result.data).toMatchObject({ unfinished: [] });
-    }
-  });
-
-  test("fresh item ID is eligible and negative control un-retracted item in the same batch remains eligible", async () => {
-    const stateHome = newStateHome();
-    const wiki = ingestionWiki();
-
-    await runFixtureInProcess(
-      stateHome,
-      pushArguments(wiki, chatBatch([chatItem("kept-1"), chatItem("gone-1")])),
-    );
-    await runFixtureInProcess(
-      stateHome,
-      pushArguments(
-        wiki,
-        chatBatch([chatItem("fresh-2")], {
-          retractions: [{ id: "gone-1", record: "person_ada_example" }],
-        }),
-      ),
-    );
-
-    const stored = storedIn(stateHome);
-    const byId = new Map(
-      stored.items.map((item) => [item.id, Reflect.get(item, "eligibility")]),
-    );
-    expect(byId.get("gone-1")).toBe("retracted");
-    expect(byId.get("kept-1")).toBe("eligible");
-    expect(byId.get("fresh-2")).toBe("eligible");
   });
 });

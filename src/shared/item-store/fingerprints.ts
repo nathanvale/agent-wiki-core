@@ -70,6 +70,16 @@ export function batchFingerprint(batch: BatchV1): string {
       : batch.unfiled
           .toSorted((left, right) => textOrder(left.record, right.record))
           .map((entry) => ({ record: entry.record, family: entry.family }));
+  const retractions =
+    batch.retractions === undefined
+      ? undefined
+      : batch.retractions
+          .toSorted((left, right) => textOrder(left.id, right.id))
+          .map((entry) => ({
+            id: entry.id,
+            ...(entry.record === undefined ? {} : { record: entry.record }),
+            ...(entry.party === undefined ? {} : { party: entry.party }),
+          }));
   return sha256Canonical({
     version: batch.version,
     source: batch.source,
@@ -83,6 +93,8 @@ export function batchFingerprint(batch: BatchV1): string {
     items: batch.items
       .toSorted((left, right) => textOrder(left.id, right.id))
       .map((item) => ({ id: item.id, ...canonicalItemFields(item) })),
+    ...(retractions === undefined ? {} : { retractions }),
+    ...(batch.storeEpoch === undefined ? {} : { storeEpoch: batch.storeEpoch }),
   });
 }
 

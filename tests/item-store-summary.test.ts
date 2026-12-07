@@ -22,7 +22,7 @@ import { parseJsonRecord, readObject } from "./support/json.ts";
 import { expectNoLeak, expectPlainCovers } from "./support/output-checks.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
-const expectedBatchContractOracle = { version: 1, addition: 2 } as const;
+const expectedBatchContractOracle = { version: 1, addition: 3 } as const;
 
 describe("spec F check 9: item-store summary in process and as a real process", () => {
   test(
@@ -156,12 +156,15 @@ describe("spec F check 9: item-store summary in process and as a real process", 
       });
       expect(summary.readThrough).toBe(5);
       expect(summary.latestPush).not.toBeNull();
-      expect(summary.latestPush?.added).toBe(1);
-      expect(summary.latestPush?.revised).toBe(0);
-      expect(summary.latestPush?.unchanged).toBe(0);
-      expect(summary.latestPush?.arrivedAt).toMatch(
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/,
-      );
+      expect(summary.latestPush?.kind).toBe("recorded");
+      if (summary.latestPush?.kind === "recorded") {
+        expect(summary.latestPush.added).toBe(1);
+        expect(summary.latestPush.revised).toBe(0);
+        expect(summary.latestPush.unchanged).toBe(0);
+        expect(summary.latestPush.arrivedAt).toMatch(
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/,
+        );
+      }
       expect(summary.waiting).toEqual([
         { record: "person_waiting_example", itemCount: 1 },
       ]);
@@ -230,7 +233,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         `Format version: ${String(expectedStoreFormatVersion)}`,
       );
       expect(plainRun.stdout).toContain(
-        "Accepted contract: version 1, addition 2",
+        "Accepted contract: version 1, addition 3",
       );
       expect(plainRun.stdout).toContain(
         "Counts: 4 items, 5 item revisions, 3 push receipts",
@@ -247,7 +250,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
           : String(value);
 
       expectPlainCovers(summary, plainRun.stdout, {
-        omit: ["storeExists"],
+        omit: ["storeExists", "latestPush.kind"],
         allowPlainLines: [inProcessOutcome.envelope.message, "Parties: none"],
         format: {
           "latestPush.arrivedAt": utcInstant,

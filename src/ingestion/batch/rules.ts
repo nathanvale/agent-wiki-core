@@ -33,12 +33,20 @@ import {
   recordIdSetOf,
 } from "./item-subject/rules.ts";
 import {
+  batchRetractionFindings,
+  retractionParserOnlyRules,
+  retractionShape,
+  storeEpochShape,
+} from "./retractions/rules.ts";
+export { parseStoreEpoch } from "./retractions/rules.ts";
+export type { StoreEpoch } from "./retractions/rules.ts";
+import {
   unfiledParserOnlyRules,
   unfiledRecordFindings,
   unfiledRecordShape,
 } from "./unfiled/rules.ts";
 
-export const batchContract = { version: 1, addition: 2 } as const;
+export const batchContract = { version: 1, addition: 3 } as const;
 
 type BatchContract = typeof batchContract;
 
@@ -77,6 +85,12 @@ const ingestedItemV1Schema = z.strictObject({
   refersTo: refersToSchema.optional(),
 });
 
+const retractionV1Schema = retractionShape(
+  itemIdSchema,
+  recordIdSchema,
+  partyKeySchema,
+);
+
 const parserOnlyRules = [
   "from is strictly before through",
   "each item's record is listed in records",
@@ -91,6 +105,7 @@ const parserOnlyRules = [
   "a refersTo span's from is not after its through",
   ...unfiledParserOnlyRules,
   ...itemSubjectParserOnlyRules,
+  ...retractionParserOnlyRules,
 ];
 
 export const batchV1Schema = z
@@ -104,6 +119,11 @@ export const batchV1Schema = z
       .array(unfiledRecordShape(recordIdSchema, familySchema))
       .optional(),
     items: z.array(ingestedItemV1Schema).max(ingestionLimits.items),
+    retractions: z
+      .array(retractionV1Schema)
+      .max(ingestionLimits.items)
+      .optional(),
+    storeEpoch: storeEpochShape.optional(),
   })
   .meta({
     $id: batchJsonSchemaId,
@@ -325,6 +345,7 @@ function parserOnlyFindings(
   const noSubject = batchHasNoSubject(records, rawParties, parties);
   const unfiled = listOf(batch.get("unfiled"));
   const items = listOf(batch.get("items")) ?? [];
+  const retractions = listOf(batch.get("retractions"));
   const facts: BatchFacts = {
     declarations,
     source: valid(batch.get("source"), nameSchema),
@@ -353,6 +374,16 @@ function parserOnlyFindings(
       holdsContactValue,
     }),
     ...examined.flatMap((item, index) => itemFindings(item, index, facts)),
+    ...batchRetractionFindings({
+      retractions,
+      itemsCount: items.length,
+      listedRecords: facts.listedRecords,
+      listedParties: facts.listedParties,
+      seenIds: facts.seenIds,
+      itemIdSchema,
+      recordIdSchema,
+      contactFinding,
+    }),
   ];
 }
 
@@ -371,9 +402,13 @@ function narrowedSchema(declarations: IngestionDeclarations, raw: unknown) {
   );
 }
 
-function cleanItemId(raw: unknown, index: number): string | null {
-  const item = fieldsOf(listOf(fieldsOf(raw).get("items"))?.[index]);
-  const id = item.get("id");
+function cleanEntryId(
+  raw: unknown,
+  section: "items" | "retractions",
+  index: number,
+): string | null {
+  const entry = fieldsOf(listOf(fieldsOf(raw).get(section))?.[index]);
+  const id = entry.get("id");
   if (holdsContactValue(id)) return null;
   return valid(id, itemIdSchema);
 }
@@ -395,7 +430,7 @@ export function checkBatch(
   );
   return {
     ok: false,
-    findings: found.map((each) => findingOf(each, raw, cleanItemId)),
+    findings: found.map((each) => findingOf(each, raw, cleanEntryId)),
     accepts: batchContract,
   };
 }

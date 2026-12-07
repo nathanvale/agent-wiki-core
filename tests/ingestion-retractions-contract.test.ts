@@ -34,8 +34,8 @@ describe("spec G check 1: batch contract", () => {
     const checked = checkBatch(batch, exampleDeclarationsOracle);
     expect(checked.ok).toBe(true);
     if (checked.ok) {
-      expect(Reflect.get(checked.value, "storeEpoch")).toBe(0);
-      expect(Reflect.get(checked.value, "retractions")).toEqual([
+      expect(Number(checked.value.storeEpoch)).toBe(0);
+      expect(checked.value.retractions).toEqual([
         { id: "r-1", record: "person_ada_example" },
         { id: "r-2", party: samplePartyKey },
       ]);
@@ -258,7 +258,7 @@ describe("spec G check 1: batch contract", () => {
     );
     expect(emptyRetractions.ok).toBe(true);
     if (!emptyRetractions.ok) return;
-    expect(batchFingerprint(emptyRetractions.value)).not.toBe(baseHash);
+    const emptyRetractionsHash = batchFingerprint(emptyRetractions.value);
 
     const zeroEpoch = checkBatch(
       chatBatch([chatItem("m-1")], { storeEpoch: 0 }),
@@ -266,9 +266,9 @@ describe("spec G check 1: batch contract", () => {
     );
     expect(zeroEpoch.ok).toBe(true);
     if (!zeroEpoch.ok) return;
-    expect(batchFingerprint(zeroEpoch.value)).not.toBe(baseHash);
-    expect(batchFingerprint(zeroEpoch.value)).not.toBe(
-      batchFingerprint(emptyRetractions.value),
+    const zeroEpochHash = batchFingerprint(zeroEpoch.value);
+    expect(new Set([baseHash, emptyRetractionsHash, zeroEpochHash]).size).toBe(
+      3,
     );
 
     const orderedA = checkBatch(

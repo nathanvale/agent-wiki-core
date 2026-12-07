@@ -17,12 +17,18 @@ type StoreSummaryCoverage = {
   readonly coverageGaps: readonly StoreSummaryCoverageGap[];
 };
 
-type StoreSummaryLatestPush = {
-  readonly arrivedAt: string | null;
-  readonly added: number;
-  readonly revised: number;
-  readonly unchanged: number;
-};
+export type StoreSummaryLatestPush =
+  | {
+      readonly kind: "recorded";
+      readonly arrivedAt: string | null;
+      readonly added: number;
+      readonly revised: number;
+      readonly unchanged: number;
+    }
+  | {
+      readonly kind: "cleared";
+      readonly arrivedAt: string | null;
+    };
 
 export type StoreSummaryPartiesBySource = {
   readonly source: string;
@@ -113,15 +119,18 @@ function formatUtcPlainInstant(instant: string): string {
 function formatLatestPushLine(value: unknown): string {
   const latest = fieldsOf(value);
   if (latest === null) return "Latest push: none";
+  const arrivedAt = textField(latest, "arrivedAt");
+  const instantLabel =
+    arrivedAt === null ? "not recorded" : formatUtcPlainInstant(arrivedAt);
+  if (textField(latest, "kind") === "cleared") {
+    return `Latest push: ${instantLabel} (counts cleared by erasure)`;
+  }
   const added = numberField(latest, "added");
   const revised = numberField(latest, "revised");
   const unchanged = numberField(latest, "unchanged");
   if (added === null || revised === null || unchanged === null) {
     return "Latest push: none";
   }
-  const arrivedAt = textField(latest, "arrivedAt");
-  const instantLabel =
-    arrivedAt === null ? "not recorded" : formatUtcPlainInstant(arrivedAt);
   return `Latest push: ${instantLabel} (${String(added)} added, ${String(revised)} revised, ${String(unchanged)} unchanged)`;
 }
 

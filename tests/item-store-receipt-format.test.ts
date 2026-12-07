@@ -196,6 +196,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
       const summaryData = readSummaryData(summary.envelope.result.data);
       expect(summaryData.formatVersion).toBe(expectedStoreFormatVersion);
       expect(summaryData.latestPush).toEqual({
+        kind: "recorded",
         arrivedAt: null,
         added: 0,
         revised: 0,

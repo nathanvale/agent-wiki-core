@@ -1,26 +1,26 @@
 import { resolve } from "node:path";
-import { changing, commonCauses, station } from "agent-cli-kernel";
+import { changing, commonCauses } from "agent-cli-kernel";
 import type { StateCapability } from "agent-cli-kernel";
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import {
+  checkBatchRetractionsInOpenStore,
   readPushReceipt,
   writeBatchToOpenItemStore,
 } from "../shared/item-store/push.ts";
 import type { PushWriteOutcome } from "../shared/item-store/push.ts";
-import { stateReportIdentity } from "../shared/state-folders.ts";
 import {
   noEffects,
   noInput,
   preconditionUnmet,
-  stationWords,
   wikiOption,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
 import { batchContract } from "./batch/rules.ts";
-import { ingestionCauses } from "./causes.ts";
+import type { BatchFinding } from "./batch/rules.ts";
+import type { ingestionCauses } from "./causes.ts";
 import type { IngestionOption } from "./option.ts";
 import {
   batchRefusedMessage,
@@ -33,15 +33,20 @@ import {
 } from "./plain.ts";
 import { batchOption, preparePush } from "./prepare.ts";
 import type { PreparedBatchPush } from "./prepare.ts";
-
-const causes = { ...commonCauses, ...ingestionCauses } as const;
+import { pushStationsFor } from "./push-stations.ts";
 
 const writeEffect = "item-store.write";
 
-type StoreWriteRefusal = {
-  readonly reason: StoreRefusalReason;
-  readonly message: string;
-};
+type StoreWriteRefusal =
+  | {
+      readonly kind: "store";
+      readonly reason: StoreRefusalReason;
+      readonly message: string;
+    }
+  | {
+      readonly kind: "batch-refused";
+      readonly findings: readonly BatchFinding[];
+    };
 
 function storeRefusalCauseCode(
   reason: StoreRefusalReason,
@@ -109,10 +114,29 @@ async function runPushTransaction(
     async (transaction, published) => {
       const opened = openItemStoreForPush(ready.selection);
       if (opened.kind === "refused") {
-        written.refusal = { reason: opened.reason, message: opened.message };
+        written.refusal = {
+          kind: "store",
+          reason: opened.reason,
+          message: opened.message,
+        };
         return;
       }
       try {
+        const checked = checkBatchRetractionsInOpenStore(
+          opened.store,
+          ready.batch,
+        );
+        if (checked.kind !== "ok") {
+          written.refusal =
+            checked.kind === "batch-refused"
+              ? { kind: "batch-refused", findings: checked.findings }
+              : {
+                  kind: "store",
+                  reason: checked.reason,
+                  message: checked.message,
+                };
+          return;
+        }
         await transaction.record(
           writeEffect,
           () => {
@@ -126,13 +150,27 @@ async function runPushTransaction(
                 nowFiled: ready.nowFiled,
               },
             );
-            if (writeOutcome.kind === "refused") {
-              written.refusal = {
-                reason: writeOutcome.reason,
-                message: writeOutcome.message,
-              };
-            } else {
-              written.result = writeOutcome.value;
+            switch (writeOutcome.kind) {
+              case "ok":
+                written.result = writeOutcome.value;
+                break;
+              case "batch-refused":
+                written.refusal = {
+                  kind: "batch-refused",
+                  findings: writeOutcome.findings,
+                };
+                break;
+              case "refused":
+                written.refusal = {
+                  kind: "store",
+                  reason: writeOutcome.reason,
+                  message: writeOutcome.message,
+                };
+                break;
+              default: {
+                const unhandled: never = writeOutcome;
+                void unhandled;
+              }
             }
             return Promise.resolve();
           },
@@ -159,39 +197,62 @@ async function runPushTransaction(
 
 type UnchangedPushReply = {
   readonly causeCode:
+    | "DOMAIN_INGESTION_BATCH_REFUSED"
     | "DOMAIN_INGESTION_HELD"
     | "DOMAIN_PRECONDITION_UNMET"
     | "DOMAIN_INGESTION_UNAVAILABLE";
   readonly diagnosticReason: string;
   readonly message: string;
+  readonly data: {
+    readonly findings: readonly BatchFinding[];
+    readonly accepts: typeof batchContract;
+  } | null;
 };
 
 function unchangedPushReply(
   refusal: StoreWriteRefusal | null,
 ): UnchangedPushReply {
-  if (refusal !== null) {
+  if (refusal === null) {
     return {
-      causeCode: storeRefusalCauseCode(refusal.reason),
-      diagnosticReason: refusal.reason,
-      message: ensureRefusalLine(
-        refusal.message,
-        "correct the item store problem named above and run the command again.",
-      ),
+      causeCode:
+        "DOMAIN_INGESTION_UNAVAILABLE" satisfies keyof typeof ingestionCauses,
+      diagnosticReason: "unchanged",
+      message: pushStoppedRefusalMessage(),
+      data: null,
     };
   }
-  return {
-    causeCode:
-      "DOMAIN_INGESTION_UNAVAILABLE" satisfies keyof typeof ingestionCauses,
-    diagnosticReason: "unchanged",
-    message: pushStoppedRefusalMessage(),
-  };
+  switch (refusal.kind) {
+    case "batch-refused": {
+      const findings = refusal.findings.map((finding) => ({ ...finding }));
+      return {
+        causeCode: "DOMAIN_INGESTION_BATCH_REFUSED",
+        diagnosticReason: "findings",
+        message: batchRefusedMessage(findings),
+        data: { findings, accepts: batchContract },
+      };
+    }
+    case "store":
+      return {
+        causeCode: storeRefusalCauseCode(refusal.reason),
+        diagnosticReason: refusal.reason,
+        message: ensureRefusalLine(
+          refusal.message,
+          "correct the item store problem named above and run the command again.",
+        ),
+        data: null,
+      };
+    default: {
+      const unhandled: never = refusal;
+      return unhandled;
+    }
+  }
 }
 
 function unconfirmedPushReply(refusal: StoreWriteRefusal | null): {
   readonly diagnosticReason: string;
   readonly message: string;
 } {
-  if (refusal !== null) {
+  if (refusal !== null && refusal.kind === "store") {
     return {
       diagnosticReason: refusal.reason,
       message: ensureRefusalLine(
@@ -218,14 +279,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
   options: IngestionBatchPushOptions,
 ) {
   const identity: `${Cli}.ingestion-batch.push` = `${cli}.ingestion-batch.push`;
-  const reportStep = {
-    kind: "command",
-    command: stateReportIdentity(cli),
-    args: [],
-  } as const;
   const state = options.ingestion.state;
-  const handoff = (reason: string) =>
-    ({ handoff: { owner: "human", reason, inspect: [reportStep] } }) as const;
 
   return changing({
     identity,
@@ -239,91 +293,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
     ifNoResult: state.descriptor.ifNoResult,
     heldLockCause: "DOMAIN_INGESTION_HELD",
     unresolvedCaseCause: "DOMAIN_INGESTION_UNRESOLVED",
-    stations: [
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
-        trigger: "The batch was checked and its push receipt was read back.",
-        repairAction: null,
-        guidance: { next: { kind: "done" } },
-        independentObservable: `${identity}:stored`,
-      }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode:
-          "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-        trigger:
-          "The wiki, the batch file, the store identity file or the item store cannot be used as given.",
-        repairAction:
-          "Read the message, correct the file or folder it names, and run the command again.",
-        guidance: {
-          next: {
-            kind: "instruction",
-            text: "Correct what the message names, then run the command again.",
-          },
-        },
-        independentObservable: `${identity}:precondition`,
-      }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "DOMAIN_INGESTION_BATCH_REFUSED",
-        trigger:
-          "The batch broke the version 1 contract, or names a record ID that is not exactly one filed record of an enabled family.",
-        repairAction:
-          "Fix every finding in the data, by position and kind, and run the command again.",
-        guidance: {
-          next: {
-            kind: "instruction",
-            text: "Fix every finding in the data, then run the command again.",
-          },
-        },
-        independentObservable: `${identity}:batch-refused`,
-      }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "DOMAIN_INGESTION_HELD",
-        trigger: "Another push to this item store is running.",
-        repairAction:
-          "Wait for the running push to finish, or run the state report to inspect it.",
-        guidance: handoff("Another push to this item store is running."),
-        independentObservable: `${identity}:held`,
-      }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "DOMAIN_INGESTION_UNRESOLVED",
-        trigger:
-          "An earlier push to this item store never finished and could not be healed.",
-        repairAction:
-          "Run the state report to inspect the earlier unfinished push that could not be healed.",
-        guidance: handoff("An earlier push to this item store never finished."),
-        independentObservable: `${identity}:unresolved`,
-      }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
-        trigger: "The state folder cannot take a change.",
-        repairAction:
-          "Read the message and repair the tool's state folder before retrying.",
-        guidance: handoff("The state folder cannot take a change."),
-        independentObservable: `${identity}:unavailable`,
-      }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
-        trigger: "The push started and its receipt could not be read back.",
-        repairAction:
-          "Run the state report to see the unfinished push, then push the same batch again: an identical re-send is harmless and heals the earlier push.",
-        guidance: handoff("The push started and is not confirmed."),
-        independentObservable: `${identity}:unconfirmed`,
-      }),
-    ],
+    stations: pushStationsFor(cli, identity),
     plain: pushPlainLines,
     run: async (parsed, context) => {
       const surface = options.noteSurface({
@@ -439,7 +409,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
           { commandIdentity: identity, causeCode: reply.causeCode },
           {
             message: reply.message,
-            data: null,
+            data: reply.data,
             effects: noEffects,
           },
         );

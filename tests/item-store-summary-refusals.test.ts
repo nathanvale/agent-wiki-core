@@ -373,9 +373,12 @@ describe("spec F check 9: item-store summary refusals and span class properties"
         pushReceipts: 1,
       });
       expect(outcome.summary.readThrough).toBe(1);
-      expect(outcome.summary.latestPush?.added).toBe(1);
-      expect(outcome.summary.latestPush?.revised).toBe(0);
-      expect(outcome.summary.latestPush?.unchanged).toBe(0);
+      expect(outcome.summary.latestPush?.kind).toBe("recorded");
+      if (outcome.summary.latestPush?.kind === "recorded") {
+        expect(outcome.summary.latestPush.added).toBe(1);
+        expect(outcome.summary.latestPush.revised).toBe(0);
+        expect(outcome.summary.latestPush.unchanged).toBe(0);
+      }
       expect(outcome.summary.coverage).toEqual([
         {
           source: "chat",

@@ -36,6 +36,18 @@ const formatStatementsByVersion = {
     "ALTER TABLE coverage_v5 RENAME TO coverage",
     "CREATE UNIQUE INDEX coverage_unique_span ON coverage (source, COALESCE(record, ''), COALESCE(party, ''), from_ms, through_ms)",
   ],
+  6: [
+    "CREATE TABLE receipts_v6 (operation_id TEXT PRIMARY KEY, sequence INTEGER NOT NULL UNIQUE, batch_fingerprint TEXT, added INTEGER, revised INTEGER, unchanged INTEGER, retracted INTEGER, retractions_unchanged INTEGER, highest_arrival INTEGER NOT NULL, arrived_at TEXT, store_epoch INTEGER NOT NULL DEFAULT 0)",
+    "INSERT INTO receipts_v6 (operation_id, sequence, batch_fingerprint, added, revised, unchanged, retracted, retractions_unchanged, highest_arrival, arrived_at, store_epoch) SELECT operation_id, sequence, batch_fingerprint, added, revised, unchanged, 0, 0, highest_arrival, arrived_at, 0 FROM receipts",
+    "DROP TABLE receipts",
+    "ALTER TABLE receipts_v6 RENAME TO receipts",
+    "CREATE INDEX receipts_by_fingerprint ON receipts (batch_fingerprint)",
+    "CREATE TABLE IF NOT EXISTS retractions (source TEXT NOT NULL, id TEXT NOT NULL, record TEXT, party TEXT, operation_id TEXT NOT NULL, arrival INTEGER NOT NULL UNIQUE, arrived_at TEXT NOT NULL, PRIMARY KEY (source, id), CHECK ((record IS NOT NULL AND party IS NULL) OR (record IS NULL AND party IS NOT NULL)))",
+    "CREATE TABLE IF NOT EXISTS erasure_runs (request_id TEXT PRIMARY KEY, first_operation_id TEXT NOT NULL, operation_ids TEXT NOT NULL, store_format_version INTEGER NOT NULL, store_epoch INTEGER NOT NULL, phase TEXT NOT NULL CHECK (phase IN ('prepared', 'removed', 'cleaned', 'completed')))",
+    "CREATE TABLE IF NOT EXISTS erasure_plan (request_id TEXT PRIMARY KEY, record TEXT NOT NULL, party_keys TEXT NOT NULL, item_keys TEXT NOT NULL)",
+    "INSERT OR IGNORE INTO meta (key, value) VALUES ('store_epoch', '0')",
+    "INSERT OR IGNORE INTO meta (key, value) VALUES ('highest_arrival', CAST(COALESCE((SELECT MAX(arrival) FROM revisions), 0) AS TEXT))",
+  ],
 } as const;
 
 export function applyStoreFormatVersion(
