@@ -294,11 +294,31 @@ export function stateCommandKind(
   return "other";
 }
 
+type UnfinishedErasure = {
+  readonly requestId: string;
+  readonly storeId: string | null;
+};
+
 type UnfinishedLine = {
   readonly category: UnfinishedCommandKind;
   readonly line: string;
-  readonly erasureRequestId: string | null;
+  readonly erasure: UnfinishedErasure | null;
 };
+
+function storeIdFromStoreText(store: string | null): string | null {
+  if (store === null || store.length === 0) return null;
+  const slashIndex = Math.max(store.lastIndexOf("/"), store.lastIndexOf("\\"));
+  const file = slashIndex >= 0 ? store.slice(slashIndex + 1) : store;
+  if (file.length === 0) return null;
+  const suffix = ".sqlite";
+  return file.endsWith(suffix) && file.length > suffix.length
+    ? file.slice(0, -suffix.length)
+    : file;
+}
+
+function resumeStepKey(storeId: string | null, requestId: string): string {
+  return JSON.stringify([storeId, requestId]);
+}
 
 function resourceOrFallbackLabel(
   kind: string | null,
@@ -349,17 +369,22 @@ function formatUnfinishedEntry(entry: unknown): UnfinishedLine | null {
   const erasureRequestId = stringField(erasure, "requestId");
   const erasurePhase = stringField(erasure, "phase");
   if (erasureRequestId !== null) {
+    const scope = fieldOf(entry, "scope");
+    const erasureStoreId =
+      stringField(entry, "storeId") ??
+      stringField(scope, "storeId") ??
+      storeIdFromStoreText(store);
     const phaseNote = erasurePhase === null ? "" : ` (erasure ${erasurePhase})`;
     return {
       category,
       line: `  ${operationId}: ${target}${phaseNote}`,
-      erasureRequestId,
+      erasure: { requestId: erasureRequestId, storeId: erasureStoreId },
     };
   }
   return {
     category,
     line: `  ${operationId}: ${target}`,
-    erasureRequestId: null,
+    erasure: null,
   };
 }
 
@@ -378,7 +403,7 @@ function appendPendingErasureLines(
       `  store ${storeId}: pending erasure (${phaseText}, request ${requestId})`,
     );
     resumeStepsById.set(
-      requestId,
+      resumeStepKey(storeId, requestId),
       `Next step: run ingestion-batch push --resume-erase ${requestId} with --wiki for the wiki that owns store ${storeId}.`,
     );
   }
@@ -428,10 +453,14 @@ export function stateReportPlainLines(envelope: {
   const resumeStepsById = new Map<string, string>();
   const nonErasureCategories = new Set<UnfinishedCommandKind>();
   for (const item of formatted) {
-    if (item.erasureRequestId !== null) {
+    if (item.erasure !== null) {
+      const ownerTarget =
+        item.erasure.storeId === null
+          ? "that store"
+          : `store ${item.erasure.storeId}`;
       resumeStepsById.set(
-        item.erasureRequestId,
-        `Next step: run ingestion-batch push --resume-erase ${item.erasureRequestId} with --wiki for the wiki that owns that store.`,
+        resumeStepKey(item.erasure.storeId, item.erasure.requestId),
+        `Next step: run ingestion-batch push --resume-erase ${item.erasure.requestId} with --wiki for the wiki that owns ${ownerTarget}.`,
       );
     } else {
       nonErasureCategories.add(item.category);

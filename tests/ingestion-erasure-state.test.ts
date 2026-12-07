@@ -290,16 +290,20 @@ describe("spec G check 7: crash replay and state report", () => {
             return () => {};
           },
         },
-        {
-          label: "unreadable 000 directory at itemStoreFolder",
-          setup: (folder) => {
-            mkdirSync(folder, { recursive: true });
-            chmodSync(folder, 0o000);
-            return () => {
-              chmodSync(folder, 0o755);
-            };
-          },
-        },
+        ...(process.getuid?.() !== 0
+          ? [
+              {
+                label: "unreadable 000 directory at itemStoreFolder",
+                setup: (folder: string) => {
+                  mkdirSync(folder, { recursive: true });
+                  chmodSync(folder, 0o000);
+                  return () => {
+                    chmodSync(folder, 0o755);
+                  };
+                },
+              },
+            ]
+          : []),
       ];
 
       for (const entry of folderCases) {

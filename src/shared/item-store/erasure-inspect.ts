@@ -224,6 +224,25 @@ function checkEpochFloorAfterOpen(input: {
   return null;
 }
 
+function inspectEmptyStoreFloor(
+  storeId: string,
+  floorOutcome: ReturnType<typeof readEpochFloor>,
+): ItemStoreErasureRead {
+  if (floorOutcome.kind === "invalid") {
+    return belowFloorProblem(
+      storeId,
+      `the epoch floor file cannot be used (${floorOutcome.reason})`,
+    );
+  }
+  if (floorOutcome.kind === "present" && floorOutcome.floor > 0) {
+    return belowFloorProblem(
+      storeId,
+      "the item store epoch is below its epoch floor",
+    );
+  }
+  return { kind: "empty" };
+}
+
 function inspectOpenedStore(
   database: Database,
   selection: ItemStoreSelection,
@@ -238,7 +257,7 @@ function inspectOpenedStore(
     );
   }
   if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
-    return { kind: "empty" };
+    return inspectEmptyStoreFloor(storeId, floorOutcome);
   }
   const formatVersion = storeFormatVersionOf(database);
   const storeEpoch = readStoreEpoch(database, formatVersion);
@@ -304,7 +323,6 @@ export function inspectItemStoreErasure(
         repair,
       };
     }
-    if (stat.size === 0) return { kind: "empty" };
     const selection: ItemStoreSelection = {
       storeId,
       folder: dirname(storePath),
@@ -312,6 +330,9 @@ export function inspectItemStoreErasure(
     };
     const readFloor = options.readFloor ?? readEpochFloor;
     const floorOutcome = readFloor(selection);
+    if (stat.size === 0) {
+      return inspectEmptyStoreFloor(storeId, floorOutcome);
+    }
     database = openItemStoreReadOnly(storePath);
     return inspectOpenedStore(database, selection, floorOutcome, readFloor);
   } catch (error) {
