@@ -144,6 +144,19 @@ const calendarTimeZoneOwnerEntries: readonly string[] = [
 
 const calendarTimeZonePatternList: readonly string[] = [];
 
+const sqliteFinallyCloseOwnerEntries: readonly string[] = [
+  "src/shared/item-store/database.ts",
+  "tests/fixtures/crash-consumer-cli.ts",
+];
+
+const sqliteFinallyClosePatternList: readonly string[] = [];
+
+const positionalParamClumpsPatternList: readonly string[] = [];
+
+const noProxyPlainTestsPatternList: readonly string[] = [];
+
+const testBodyClaimsPatternList: readonly string[] = [];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -170,6 +183,11 @@ const patternRules = buildPatternRules({
   calendarBrandPatternList,
   calendarTimeZoneOwnerEntries,
   calendarTimeZonePatternList,
+  sqliteFinallyCloseOwnerEntries,
+  sqliteFinallyClosePatternList,
+  positionalParamClumpsPatternList,
+  noProxyPlainTestsPatternList,
+  testBodyClaimsPatternList,
 });
 
 const listNames = trackedListNames(patternRules);
@@ -179,6 +197,7 @@ const scopeContents: Readonly<
 > = {
   src: readScopeContents(repositoryRoot, "src"),
   tests: readScopeContents(repositoryRoot, "tests"),
+  code: readScopeContents(repositoryRoot, "code"),
   scripts: readScopeContents(repositoryRoot, "scripts"),
   docs: readScopeContents(repositoryRoot, "docs"),
 };
@@ -189,6 +208,7 @@ const repoScanContext: PatternScanContext = {
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
+  code: "src/**/*.ts and tests/**/*.ts",
   scripts: "scripts/**/*.ts",
   docs: "skills/, docs/, examples/ and root guides",
 };

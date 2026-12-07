@@ -5,7 +5,7 @@ import { runGit } from "./git-fixture.ts";
 
 export const patternListsFile = "tests/pattern-lists.test.ts";
 
-export type PatternScope = "src" | "tests" | "scripts" | "docs";
+export type PatternScope = "src" | "tests" | "code" | "scripts" | "docs";
 
 export type PatternScanContext = {
   readonly commandRoutes: ReadonlySet<string>;
@@ -420,6 +420,11 @@ function filesForScope(root: string, scope: PatternScope): string[] {
       return collectFiles(root, "src", true, ".ts");
     case "tests":
       return collectFiles(root, "tests", false, ".test.ts");
+    case "code":
+      return [
+        ...collectFiles(root, "src", true, ".ts"),
+        ...collectFiles(root, "tests", true, ".ts"),
+      ].toSorted(byCodeUnit);
     case "scripts":
       return collectFiles(root, "scripts", true, ".ts");
     case "docs":

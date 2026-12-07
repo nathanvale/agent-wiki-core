@@ -3,11 +3,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
+import { codePatternRuleSamples } from "./support/pattern-list-code-checks.ts";
+import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import {
-  buildPatternRules,
   corePatternRuleSamples,
   extraPatternRuleSamples,
-} from "./support/pattern-list-rules.ts";
+} from "./support/pattern-list-samples.ts";
 import {
   git,
   gitFixture,
@@ -54,6 +55,11 @@ const emptyLists = {
   calendarBrandPatternList: [],
   calendarTimeZoneOwnerEntries: [],
   calendarTimeZonePatternList: [],
+  sqliteFinallyCloseOwnerEntries: [],
+  sqliteFinallyClosePatternList: [],
+  positionalParamClumpsPatternList: [],
+  noProxyPlainTestsPatternList: [],
+  testBodyClaimsPatternList: [],
 } as const;
 
 const allRules = buildPatternRules(emptyLists);
@@ -61,6 +67,7 @@ const allSamples = [
   ...corePatternRuleSamples,
   ...extraPatternRuleSamples,
   ...calendarPatternRuleSamples,
+  ...codePatternRuleSamples,
 ];
 
 const sampleContext: PatternScanContext = {
@@ -75,7 +82,7 @@ const sampleContext: PatternScanContext = {
 
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(17);
+    expect(allSamples).toHaveLength(21);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );
@@ -129,6 +136,38 @@ describe("pattern list gate rules", () => {
           sampleContext,
         ),
       ).toEqual([]);
+    }
+  });
+
+  test("positional-param-clumps allowlists only intentKeyFor in src/note-section/section.ts and catches any arity >= 5", () => {
+    const clumpRule = allRules.find(
+      (item) => item.id === "positional-param-clumps",
+    );
+    expect(clumpRule).toBeDefined();
+    if (clumpRule === undefined) return;
+
+    expect(
+      matchingLinesForRule(
+        clumpRule,
+        "src/note-section/section.ts",
+        "export function intentKeyFor(a: string, b: string, c: string, d: string, e: string, f: string): string { return a; }",
+        sampleContext,
+      ),
+    ).toEqual([]);
+
+    for (const arity of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const params = Array.from(
+        { length: arity },
+        (_, index) => `p${String(index)}: string`,
+      ).join(", ");
+      const source = `export function candidate(${params}): void {}`;
+      const hits = matchingLinesForRule(
+        clumpRule,
+        "src/note-section/section.ts",
+        source,
+        sampleContext,
+      );
+      expect(hits).toEqual(arity >= 5 ? [1] : []);
     }
   });
 
