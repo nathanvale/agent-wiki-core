@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   expectedStoreFormatVersion,
@@ -322,5 +322,51 @@ describe("spec G check 2: retraction storage", () => {
     });
     const stored = storedIn(stateHome);
     expect(stored.items.map((item) => item.id)).toEqual(["legacy-1"]);
+  });
+
+  test("initializes a pre-existing zero-byte store file to format 6 when pushing a batch with retractions", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    const storePath = storePathIn(stateHome, firstStoreId);
+
+    mkdirSync(storeFolderIn(stateHome), { recursive: true });
+    writeFileSync(storePath, "");
+
+    const pushed = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([], {
+          retractions: [
+            { id: "never-held-zero-byte", record: "person_ada_example" },
+          ],
+        }),
+      ),
+    );
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
+    if (pushed.kind === "envelope") {
+      expect(pushed.envelope.result.data).toMatchObject({
+        added: 0,
+        revised: 0,
+        unchanged: 0,
+        retracted: 1,
+        retractionsUnchanged: 0,
+        storeEpoch: 0,
+        readThrough: 1,
+      });
+    }
+
+    expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
+    expect(readMetaValue(storePath, "store_epoch")).toBe("0");
+    expect(readMetaValue(storePath, "highest_arrival")).toBe("1");
+    expect(readSqlRetractions(storePath)).toMatchObject([
+      {
+        source: "chat",
+        id: "never-held-zero-byte",
+        record: "person_ada_example",
+        party: null,
+        arrival: 1,
+      },
+    ]);
   });
 });
