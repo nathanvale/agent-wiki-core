@@ -59,9 +59,9 @@ export function buildPatternRules(
       match: { kind: "line", pattern: /new Date\(\)|Date\.now\(\)/ },
       permanentEntries: lists.realClockOwnerEntries,
       allowedEntries: lists.clockPatternList,
-      rule: "Source reads the time only through an injected clock (readClock), never new Date() or Date.now().",
+      rule: "Source reads the time only through its subject's wiki calendar, never new Date() or Date.now().",
       repair:
-        "pass a clock from consumer settings and read it with readClock in src/shared/clock/rules.ts.",
+        "take a WikiCalendar or DeclaredCalendar from assertCalendars in src/shared/calendar/rules.ts and call calendar.read().",
     },
     {
       id: "store-setup",
@@ -90,7 +90,7 @@ export function buildPatternRules(
       allowedEntries: lists.processPatternList,
       rule: "Test files start a child process only through a helper in tests/support/, never by spawning directly or importing child_process.",
       repair:
-        "use runFixtureProcess in tests/support/ingestion-wiki.ts or git in tests/support/git-fixture.ts.",
+        "use spawnCliPlain, spawnCliJson, runBunScriptAsync or runBunEvalAsync in tests/support/wiki.ts, runFixtureProcess in tests/support/ingestion-wiki.ts, or git in tests/support/git-fixture.ts.",
     },
     {
       id: "station-words",
@@ -182,7 +182,7 @@ export function buildPatternRules(
       allowedEntries: lists.rootedWritesPatternList,
       rule: "No write-capable node:fs or node:fs/promises import, or Bun.write, outside the rooted write owners.",
       repair:
-        "use the rooted helpers in src/shared/wiki-write.ts, or add one beside src/shared/state-folders.ts.",
+        "use the rooted helpers in src/shared/wiki-write.ts, src/shared/wiki-write-move.ts or src/shared/wiki-write-paths.ts.",
     },
     {
       id: "independent-oracle",
@@ -248,7 +248,7 @@ export function buildPatternRules(
       match: { kind: "file", findLines: findCalendarTimeZoneCheckLines },
       permanentEntries: lists.calendarTimeZoneOwnerEntries,
       allowedEntries: lists.calendarTimeZonePatternList,
-      rule: "isTimeZoneName( and timeZoneFault( live only under src/shared/local-day/ and src/shared/calendar/.",
+      rule: "isTimeZoneName( and timeZoneFault( live only in src/shared/local-day/rules.ts.",
       repair:
         "check time zone settings only through assertCalendars in src/shared/calendar/rules.ts.",
     },
