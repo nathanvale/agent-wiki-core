@@ -1,5 +1,10 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync, realpathSync } from "node:fs";
+import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { publishSection, readSection } from "agent-wiki-core/notes";
+import type { NoteSurface } from "agent-wiki-core/notes";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   overwriteNoteFile,
   runChapterApplyInProcess,
@@ -9,12 +14,16 @@ import {
 import {
   chapterRepairArgs,
   familyCheckCount,
+  parsePausedChildOutput,
   readRawPendingAndEntries,
   readSingleUnfinishedEntry,
+  readStreamCapped,
   runChapterApplyCrash,
   runStateReportPlain,
 } from "./support/chapter-apply-settle.ts";
 import {
+  ingestionWiki,
+  newStateHome,
   pushArguments,
   runFixtureProcess,
   storePathIn,
@@ -200,4 +209,219 @@ describe("spec O check 7: interrupted settle", () => {
     },
     testTimeoutForCommands(6),
   );
+});
+
+describe("section commit checkpoint refusal on memory note surface", () => {
+  test(
+    "publishSection.commit resolves to unconfirmed with busy-store repair when checkpointPendingPublication hits SQLITE_BUSY",
+    async () => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
+      const storePath = storePathIn(stateHome);
+      const recordId = "person_ada_example";
+      const sectionHeading = "Fixture blocks";
+      const baseSurface = memoryNoteSurface({
+        records: [
+          {
+            recordId,
+            family: "person",
+            title: "Ada Example",
+            sections: { [sectionHeading]: [] },
+          },
+        ],
+      });
+      let lockOnPublish = true;
+      let lockDatabase: Database | null = null;
+      const surface: NoteSurface = {
+        get profile() {
+          return baseSurface.profile;
+        },
+        list: (options) => baseSurface.list(options),
+        read: (id, section, options) => baseSurface.read(id, section, options),
+        prepare: (input) => baseSurface.prepare(input),
+        preflight: (prepared, signal) =>
+          baseSurface.preflight(prepared, signal),
+        publish: (prepared, run) => {
+          if (lockOnPublish) {
+            lockDatabase = new Database(storePath, { readwrite: true });
+            lockDatabase.run("BEGIN IMMEDIATE");
+          }
+          return baseSurface.publish(prepared, run);
+        },
+        landed: (savedName) => baseSurface.landed(savedName),
+        removeSavedFile: (savedName) => baseSurface.removeSavedFile(savedName),
+      };
+      const cli = fixtureWiki({
+        environment: { XDG_STATE_HOME: stateHome },
+        ingestion: true,
+        commandOwnedSections: [sectionHeading],
+        noteSurface: () => surface,
+      });
+      const access = cli.sectionAccessFor(wiki);
+      const initialRead = await readSection(access, recordId, sectionHeading);
+      expect(initialRead.kind).toBe("read");
+      if (initialRead.kind !== "read") return;
+      const prepared = publishSection(access, {
+        base: initialRead.section,
+        edit: [
+          {
+            kind: "put",
+            block: {
+              key: "Standing facts",
+              plain: "### Standing facts\n- Checkpoint lock check.",
+              appearance: { kind: "command", writtenOn: "2026-12-01" },
+            },
+          },
+        ],
+        headerFields: [],
+        fields: {},
+        privacy: "normal",
+        commandIdentity: "fixture-wiki.fixture-block.put",
+      });
+      expect(prepared.kind).toBe("ready");
+      if (prepared.kind !== "ready") return;
+
+      try {
+        const outcome = await prepared.publication.commit({
+          operationId: "op-memory-checkpoint-busy",
+          writtenAt: "2026-12-01T00:00:00Z",
+        });
+        expect(outcome.kind).toBe("unconfirmed");
+        if (outcome.kind === "unconfirmed") {
+          expect(outcome.repair).toContain("the store is busy");
+          expect(outcome.repair).toContain("Repair:");
+        }
+        const afterLocked = await baseSurface.read(recordId, sectionHeading);
+        expect(afterLocked.kind).toBe("read");
+        if (afterLocked.kind === "read") {
+          expect(afterLocked.note.blocks).toEqual([]);
+        }
+      } finally {
+        if (lockDatabase !== null) {
+          const db: Database = lockDatabase;
+          if (db.inTransaction) db.run("ROLLBACK");
+          db.close();
+          lockDatabase = null;
+        }
+      }
+
+      lockOnPublish = false;
+      const retryRead = await readSection(access, recordId, sectionHeading);
+      expect(retryRead.kind).toBe("read");
+      if (retryRead.kind !== "read") return;
+      const retryPrepared = publishSection(access, {
+        base: retryRead.section,
+        edit: [
+          {
+            kind: "put",
+            block: {
+              key: "Standing facts",
+              plain: "### Standing facts\n- Checkpoint lock check.",
+              appearance: { kind: "command", writtenOn: "2026-12-01" },
+            },
+          },
+        ],
+        headerFields: [],
+        fields: {},
+        privacy: "normal",
+        commandIdentity: "fixture-wiki.fixture-block.put",
+      });
+      expect(retryPrepared.kind).toBe("ready");
+      if (retryPrepared.kind !== "ready") return;
+      const retryOutcome = await retryPrepared.publication.commit({
+        operationId: "op-memory-checkpoint-retry",
+        writtenAt: "2026-12-01T00:00:00Z",
+      });
+      expect(retryOutcome.kind).toBe("written");
+    },
+    testTimeoutForCommands(2),
+  );
+});
+
+describe("paused child output truncation guard", () => {
+  test("fails loudly when stdout or stderr is truncated instead of silently parsing", async () => {
+    const validEnvelopeJson = JSON.stringify({
+      message: "ok",
+      result: {
+        causeCode: "SUCCESS_COMPLETED",
+        transactionState: "committed",
+      },
+    });
+    const clean = parsePausedChildOutput({
+      exitCode: 0,
+      signalCode: null,
+      stdout: { text: validEnvelopeJson, truncated: false },
+      stderr: { text: "", truncated: false },
+    });
+    expect(clean).toEqual({
+      exitCode: 0,
+      causeCode: "SUCCESS_COMPLETED",
+      transactionState: "committed",
+      message: "ok",
+    });
+
+    const truncatedCases = [
+      {
+        stdoutTruncated: true,
+        stderrTruncated: false,
+        mustInclude: "stdout",
+        mustExclude: "stderr",
+      },
+      {
+        stdoutTruncated: false,
+        stderrTruncated: true,
+        mustInclude: "stderr",
+        mustExclude: "stdout",
+      },
+      {
+        stdoutTruncated: true,
+        stderrTruncated: true,
+        mustInclude: "stdout and stderr",
+        mustExclude: null,
+      },
+    ] as const;
+
+    for (const item of truncatedCases) {
+      let thrown: unknown = null;
+      try {
+        parsePausedChildOutput({
+          exitCode: 0,
+          signalCode: null,
+          stdout: { text: validEnvelopeJson, truncated: item.stdoutTruncated },
+          stderr: {
+            text: "paused before rename\n",
+            truncated: item.stderrTruncated,
+          },
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      const message = thrown instanceof Error ? thrown.message : "";
+      expect(message).toContain(item.mustInclude);
+      if (item.mustExclude !== null) {
+        expect(message).not.toContain(item.mustExclude);
+      }
+    }
+
+    const overCapStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`${validEnvelopeJson}…`));
+        controller.close();
+      },
+    });
+    const capturedOverCap = await readStreamCapped(
+      overCapStream,
+      Buffer.byteLength(validEnvelopeJson, "utf8"),
+    );
+    expect(capturedOverCap.truncated).toBe(true);
+    expect(() =>
+      parsePausedChildOutput({
+        exitCode: 0,
+        signalCode: null,
+        stdout: capturedOverCap,
+        stderr: { text: "", truncated: false },
+      }),
+    ).toThrow(/stdout/);
+  });
 });

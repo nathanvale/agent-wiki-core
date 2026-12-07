@@ -292,11 +292,16 @@ export function readRawPendingAndEntries(storePath: string): {
   }
 }
 
-async function readStreamCapped(
+type CapturedStream = {
+  readonly text: string;
+  readonly truncated: boolean;
+};
+
+export async function readStreamCapped(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
   initial = "",
-): Promise<{ readonly text: string; readonly truncated: boolean }> {
+): Promise<CapturedStream> {
   const decoder = new TextDecoder();
   const reader = stream.getReader();
   let bytes = Buffer.byteLength(initial, "utf8");
@@ -327,13 +332,47 @@ async function readStreamCapped(
   }
 }
 
+type PausedChapterApplyOutcome = {
+  readonly exitCode: number;
+  readonly causeCode: string;
+  readonly transactionState: string;
+  readonly message: string;
+};
+
+export function parsePausedChildOutput(input: {
+  readonly exitCode: number;
+  readonly signalCode: NodeJS.Signals | null;
+  readonly stdout: CapturedStream;
+  readonly stderr: CapturedStream;
+}): PausedChapterApplyOutcome {
+  if (input.signalCode !== null) {
+    throw new Error(
+      `Paused chapter apply terminated by signal ${input.signalCode}: ${input.stderr.text}`,
+    );
+  }
+  const envelope = parseProcessEnvelope({
+    exitCode: input.exitCode,
+    stdout: input.stdout.text,
+    stderr: input.stderr.text,
+  });
+  const result = readObject(
+    envelope["result"],
+    "paused chapter apply result",
+    (value) => value,
+  );
+  return {
+    exitCode: input.exitCode,
+    causeCode: readString(result["causeCode"], "causeCode"),
+    transactionState: readString(
+      result["transactionState"],
+      "transactionState",
+    ),
+    message: readString(envelope["message"], "message"),
+  };
+}
+
 type PausedChapterApplyRun = {
-  readonly release: () => Promise<{
-    readonly exitCode: number;
-    readonly causeCode: string;
-    readonly transactionState: string;
-    readonly message: string;
-  }>;
+  readonly release: () => Promise<PausedChapterApplyOutcome>;
   readonly stop: () => Promise<void>;
 };
 
@@ -424,30 +463,12 @@ export async function startPausedChapterApply(
           readStreamCapped(child.stdout, maxCapturedBytes),
           readStreamCapped(child.stderr, maxCapturedBytes, stderrPrefix),
         ]);
-        if (child.signalCode !== null) {
-          throw new Error(
-            `Paused chapter apply terminated by signal ${child.signalCode}: ${stderrCap.text}`,
-          );
-        }
-        const envelope = parseProcessEnvelope({
+        return parsePausedChildOutput({
           exitCode,
-          stdout: stdoutCap.text,
-          stderr: stderrCap.text,
+          signalCode: child.signalCode,
+          stdout: stdoutCap,
+          stderr: stderrCap,
         });
-        const result = readObject(
-          envelope["result"],
-          "paused chapter apply result",
-          (value) => value,
-        );
-        return {
-          exitCode,
-          causeCode: readString(result["causeCode"], "causeCode"),
-          transactionState: readString(
-            result["transactionState"],
-            "transactionState",
-          ),
-          message: readString(envelope["message"], "message"),
-        };
       } finally {
         if (child.exitCode === null && child.signalCode === null) {
           child.kill("SIGKILL");
