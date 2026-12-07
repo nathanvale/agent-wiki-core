@@ -10,7 +10,10 @@ import type {
   PlainBlock,
 } from "../../../note-surface/rules.ts";
 import { bodyStartLineAfterHeader, nextFence } from "../../../shared/rules.ts";
-import type { SectionBodyLine } from "../../section/body/rules.ts";
+import type {
+  BlockBodyItem,
+  SectionBodyLine,
+} from "../../section/body/rules.ts";
 import { chapterClaimsOf, parseBlockLines } from "../../section/rules.ts";
 import type { ChapterClaimItem } from "../../section/rules.ts";
 import type { ParsedSummaryLine } from "../../section/summary-line/rules.ts";
@@ -45,6 +48,8 @@ export type ValidParsedDraftHeader = Exclude<
   { readonly kind: "invalid" }
 >;
 
+type BriefLineItem = Extract<BlockBodyItem, { readonly kind: "brief-line" }>;
+
 export type ParsedDraftBlock = {
   readonly key: BlockKey;
   readonly heading: string;
@@ -57,6 +62,7 @@ export type ParsedDraftBlock = {
   readonly summaryLine: ParsedSummaryLine | null;
   readonly claims: readonly ChapterClaimItem[];
   readonly claimLines: readonly number[];
+  readonly briefLines: readonly BriefLineItem[];
   readonly itemLines: readonly number[];
   readonly provenanceRaw: string | null;
   readonly provenanceLine: number | null;
@@ -192,6 +198,12 @@ function buildDraftBlock(
   );
   const isChapter = parsed?.kind === "chapter";
   const claims = parsed?.kind === "chapter" ? chapterClaimsOf(parsed) : [];
+  const briefLines =
+    parsed?.kind === "brief"
+      ? parsed.items.flatMap((item) =>
+          item.kind === "brief-line" ? [item] : [],
+        )
+      : [];
   return {
     key: blockKeyFromPlainBlock(plain),
     heading,
@@ -205,6 +217,7 @@ function buildDraftBlock(
     summaryLine: parsed?.kind === "chapter" ? parsed.summaryLine : null,
     claims,
     claimLines: claims.map((claim) => claim.line),
+    briefLines,
     itemLines: parsed === null ? [] : parsed.items.map((item) => item.line),
     provenanceRaw,
     provenanceLine,

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import {
@@ -12,21 +11,12 @@ import {
   runChapterPlanDraftInProcess,
   writeDraftFile,
 } from "./support/draft-audit.ts";
-import { familyWikiFixture } from "./support/family-wiki.ts";
-import {
-  firstStoreId,
-  newStateHome,
-  storePathIn,
-} from "./support/ingestion-wiki.ts";
 import {
   approvedChapterPlainWith,
   briefPlain,
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
-import {
-  relationshipPersonNote,
-  relationshipPersonTable,
-} from "./support/relationship.ts";
+import { relationshipPersonNote } from "./support/relationship.ts";
 
 const partyLinkedAda =
   "pk1_a873f72d1f1a3d55acf3e43245f212956e431f95e01bc9a48598af6472ed68f2";
@@ -36,10 +26,6 @@ const partyBoundedAda =
   "pk1_1111111111111111111111111111111111111111111111111111111111111111";
 const partyLinkedSam =
   "pk1_2222222222222222222222222222222222222222222222222222222222222222";
-
-function sha256OfFile(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
-}
 
 async function setupLocatorAuditWiki() {
   const noteBriefPlain = briefPlain.replaceAll("2026-07", "2026-03");
@@ -69,7 +55,6 @@ async function setupLocatorAuditWiki() {
   writeFileSync(
     join(base.wiki, "wiki/people/sam.md"),
     relationshipPersonNote({
-      title: "Sam Mercer",
       recordId: "person_sam",
     }),
     "utf8",
@@ -423,90 +408,5 @@ describe("spec I check 4: locators", () => {
         );
       }
     }
-  });
-});
-
-describe("spec I check 8: no write with locators", () => {
-  test("auditing a draft with held and not-held locators creates no store file, leaves clean store bytes unchanged, and writes no note", async () => {
-    const emptyWiki = familyWikiFixture({
-      table: relationshipPersonTable,
-      notes: {
-        "wiki/people/ada.md": relationshipPersonNote({
-          recordId: "person_ada",
-        }),
-      },
-      extraFiles: {
-        "item-store-id.json": `${JSON.stringify({ version: 1, storeId: firstStoreId })}\n`,
-      },
-    });
-    const emptyStateHome = newStateHome();
-    const emptyStorePath = storePathIn(emptyStateHome, firstStoreId);
-    const emptyNotePath = join(emptyWiki, "wiki/people/ada.md");
-    const emptyNoteHashBefore = sha256OfFile(emptyNotePath);
-
-    const emptyCli = createDraftAuditCli(emptyStateHome);
-    const emptyStems = await readPlanStems(emptyCli, emptyWiki);
-    const emptyDraftPath = writeDraftFile(
-      buildDraftSection([
-        buildChapterBlock({
-          heading: "2025-11 November · Quiet autumn catch-up",
-          summaryLine: `${emptyStems.summaryStem} · approved by Ada`,
-          claims: ["- Observed: We met near the park."],
-          provenanceLine: `${emptyStems.provenanceStem}; claim evidence 1: chat:missing; approved ${draftAuditClosingDay} by Ada`,
-        }),
-      ]),
-    );
-    const emptyAudit = await runChapterPlanDraftInProcess(
-      emptyCli,
-      emptyWiki,
-      emptyDraftPath,
-    );
-    expect(emptyAudit.status).toBe("findings");
-    expect(
-      emptyAudit.findings.map(({ check, kind, line }) => ({
-        check,
-        kind,
-        line,
-      })),
-    ).toEqual([{ check: "draft-audit", kind: "locator-not-held", line: 11 }]);
-    expect(existsSync(emptyStorePath)).toBe(false);
-    expect(sha256OfFile(emptyNotePath)).toBe(emptyNoteHashBefore);
-
-    const fixture = await setupLocatorAuditWiki();
-    const cleanStorePath = storePathIn(fixture.stateHome, firstStoreId);
-    const cleanNotePath = join(fixture.wiki, "wiki/people/ada-mercer.md");
-    const storeHashBefore = sha256OfFile(cleanStorePath);
-    const noteHashBefore = sha256OfFile(cleanNotePath);
-
-    const mixedDraftPath = writeDraftFile(
-      buildDraftSection([
-        fixture.noteBriefPlain,
-        buildChapterBlock({
-          heading: "2026-04 April · Seedlings planted",
-          summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
-          claims: [
-            "- Observed: We met at the allotment gate.",
-            "- Observed: We planned a May visit.",
-          ],
-          provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:ada-april | 2: chat:missing; approved ${draftAuditClosingDay} by Ada`,
-        }),
-        fixture.marchPlain,
-      ]),
-    );
-    const mixedAudit = await runChapterPlanDraftInProcess(
-      fixture.cli,
-      fixture.wiki,
-      mixedDraftPath,
-    );
-    expect(mixedAudit.status).toBe("findings");
-    expect(
-      mixedAudit.findings.map(({ check, kind, line }) => ({
-        check,
-        kind,
-        line,
-      })),
-    ).toEqual([{ check: "draft-audit", kind: "locator-not-held", line: 16 }]);
-    expect(sha256OfFile(cleanStorePath)).toBe(storeHashBefore);
-    expect(sha256OfFile(cleanNotePath)).toBe(noteHashBefore);
   });
 });

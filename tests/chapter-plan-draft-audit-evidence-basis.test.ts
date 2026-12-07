@@ -60,7 +60,6 @@ async function setupMovedEvidenceStore() {
   writeFileSync(
     join(base.wiki, "wiki/people/sam.md"),
     relationshipPersonNote({
-      title: "Sam Mercer",
       recordId: "person_sam",
     }),
     "utf8",
