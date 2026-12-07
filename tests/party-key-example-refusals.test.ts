@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { runPartyKeyPrompt } from "../examples/ingestion/party-key-prompt.ts";
 import { expectNoLeak } from "./support/output-checks.ts";
+import { testFolder } from "./support/test-folder.ts";
 
+const repoRoot = join(import.meta.dir, "..");
+const promptScriptPath = join(
+  repoRoot,
+  "examples",
+  "ingestion",
+  "party-key-prompt.ts",
+);
 const fixedSecretHex =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const expectedPhoneKey =
@@ -13,6 +23,69 @@ function hexToBytesOracle(hex: string): Uint8Array {
     bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
   }
   return bytes;
+}
+
+function withSecretFolder(
+  run: (folder: string) => Promise<void> | void,
+): Promise<void> {
+  const folder = testFolder("party-key-refusal-");
+  return Promise.resolve()
+    .then(() => run(folder))
+    .finally(() => {
+      rmSync(folder, { recursive: true, force: true });
+    });
+}
+
+async function runScriptClosedStdin(
+  scriptPath: string,
+  args: readonly string[],
+  timeoutMilliseconds = 2_000,
+): Promise<{
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  const child = Bun.spawn([process.execPath, "run", scriptPath, ...args], {
+    cwd: repoRoot,
+    env: { ...process.env },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let timedOut = false;
+  const timeoutHandle = setTimeout(
+    () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      timedOut = true;
+      child.kill("SIGKILL");
+    },
+    Math.min(timeoutMilliseconds, 2_147_483_647),
+  );
+  try {
+    const [stdout, stderr] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (timedOut) {
+      throw new Error(
+        `Script timed out after ${String(timeoutMilliseconds)} ms: ${scriptPath}`,
+      );
+    }
+    return {
+      exitCode: child.exitCode,
+      signalCode: child.signalCode,
+      stdout,
+      stderr,
+    };
+  } finally {
+    clearTimeout(timeoutHandle);
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+      await child.exited;
+    }
+  }
 }
 
 describe("spec H check 9: example party key refusals fail closed with cause and repair", () => {
@@ -71,5 +144,31 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         context: `malformed calling code stderr (${badCode})`,
       });
     }
+  });
+
+  test("refuses closed standard input without hanging and prints cause and repair", async () => {
+    await withSecretFolder(async (folder) => {
+      const secretPath = join(folder, "secret.hex");
+      writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
+      chmodSync(secretPath, 0o600);
+
+      const run = await runScriptClosedStdin(
+        promptScriptPath,
+        ["email", "--secret-file", secretPath],
+        2_000,
+      );
+
+      expect(run.signalCode).toBeNull();
+      expect(run.exitCode).toBe(1);
+      expect(run.stdout).toBe("");
+      expect(run.stderr.toLowerCase()).toContain("closed");
+      expect(run.stderr).toContain("Repair:");
+      expectNoLeak(run.stdout, [fixedSecretHex], {
+        context: "closed stdin stdout",
+      });
+      expectNoLeak(run.stderr, [fixedSecretHex], {
+        context: "closed stdin stderr",
+      });
+    });
   });
 });
