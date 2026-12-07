@@ -1,0 +1,271 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { wikiCoreCauses } from "../src/commands/mount.ts";
+import {
+  eraseArguments,
+  firstErasureRequestId,
+  pushBatchOk,
+  resumeEraseArguments,
+} from "./support/ingestion-erasure.ts";
+import {
+  combinedFixtureEnv,
+  createStoreReaderWiki,
+  expectNoLeak,
+  seedRecordBatch,
+  stopErasureAtStep,
+} from "./support/ingestion-erasure-settle.ts";
+import {
+  newStateHome,
+  parseProcessEnvelope,
+  runFixtureProcess,
+} from "./support/ingestion-wiki.ts";
+import { parseJsonRecord, readObject } from "./support/json.ts";
+import { root, testTimeoutForCommands } from "./support/wiki.ts";
+
+function findDiscoveryRoute(
+  discovery: Record<string, unknown>,
+  route: readonly string[],
+): Record<string, unknown> {
+  const commands = Array.isArray(discovery["commands"])
+    ? discovery["commands"]
+    : [];
+  for (const entry of commands) {
+    const commandRecord = readObject(entry, "command entry", (v) => v);
+    const entryRoute = commandRecord["route"];
+    if (
+      Array.isArray(entryRoute) &&
+      entryRoute.length === route.length &&
+      entryRoute.every((segment, index) => segment === route[index])
+    ) {
+      return commandRecord;
+    }
+  }
+  throw new Error(`Expected route ${route.join(" ")} in discovery.`);
+}
+
+function stationCauseCodesOf(
+  commandRecord: Record<string, unknown>,
+): readonly string[] {
+  const stations = Array.isArray(commandRecord["stations"])
+    ? commandRecord["stations"]
+    : [];
+  return stations.map((entry) =>
+    String(readObject(entry, "station entry", (v) => v)["causeCode"]),
+  );
+}
+
+describe("spec G check 10: surface and leak scan", () => {
+  test(
+    "--discover-command exposes --batch, --erase, and --resume-erase under one exclusive constraint, and pushing with none refuses with DOMAIN_PRECONDITION_UNMET",
+    () => {
+      const stateHome = newStateHome();
+      const discover = runFixtureProcess(
+        stateHome,
+        ["ingestion-batch", "push", "--discover-command"],
+        { extraEnv: combinedFixtureEnv },
+      );
+      expect(discover.exitCode).toBe(0);
+      const schema = parseJsonRecord(discover.stdout, "discover-command");
+      const input = readObject(schema["input"], "input", (v) => v);
+      const options = Array.isArray(input["options"])
+        ? input["options"].map((o) => readObject(o, "option", (v) => v))
+        : [];
+      for (const name of ["--batch", "--erase", "--resume-erase"]) {
+        const option = options.find((o) => o["name"] === name);
+        expect(option?.["required"]).toBe(false);
+      }
+      expect(input["constraints"]).toContainEqual({
+        kind: "exclusive",
+        members: ["--batch", "--erase", "--resume-erase"],
+      });
+
+      const { wiki } = createStoreReaderWiki("person_no_mode");
+      const noMode = runFixtureProcess(
+        stateHome,
+        ["ingestion-batch", "push", "--wiki", wiki, "--json"],
+        { extraEnv: combinedFixtureEnv },
+      );
+      expect(noMode.exitCode).toBe(3);
+      const envelope = parseProcessEnvelope(noMode);
+      expect(envelope["result"]).toMatchObject({
+        causeCode: "DOMAIN_PRECONDITION_UNMET",
+      });
+      expect(String(envelope["message"])).toContain("--batch");
+      expect(String(envelope["message"])).toContain("--erase");
+      expect(String(envelope["message"])).toContain("--resume-erase");
+    },
+    testTimeoutForCommands(4),
+  );
+
+  test("public-surface.json records the 2 store-refusal stations on all 5 store-reading routes and all 4 causes with carriesData and guidance", () => {
+    const surface = parseJsonRecord(
+      readFileSync(join(root, "public-surface.json"), "utf8"),
+      "public-surface.json",
+    );
+    const fixtureDiscovery = readObject(
+      surface["fixtureDiscovery"],
+      "fixtureDiscovery",
+      (v) => v,
+    );
+    const fiveRoutes: readonly (readonly string[])[] = [
+      ["chapter", "plan"],
+      ["chapter", "apply"],
+      ["item-store", "summary"],
+      ["ingestion-batch", "plan"],
+      ["family", "check"],
+    ];
+    for (const route of fiveRoutes) {
+      const codes = stationCauseCodesOf(
+        findDiscoveryRoute(fixtureDiscovery, route),
+      );
+      expect(codes, route.join(" ")).toContain(
+        "DOMAIN_INGESTION_ERASURE_PENDING",
+      );
+      expect(codes, route.join(" ")).toContain(
+        "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+      );
+    }
+
+    const pushRoute = findDiscoveryRoute(fixtureDiscovery, [
+      "ingestion-batch",
+      "push",
+    ]);
+    const rawPushStations = pushRoute["stations"];
+    const pushStations: readonly unknown[] = Array.isArray(rawPushStations)
+      ? rawPushStations
+      : [];
+    const handoffCount = pushStations.filter((entry) => {
+      const guidance = readObject(
+        readObject(entry, "station", (v) => v)["guidance"],
+        "guidance",
+        (v) => v,
+      );
+      return Object.hasOwn(guidance, "handoff");
+    }).length;
+    expect(handoffCount).toBe(4);
+
+    expect(wikiCoreCauses.DOMAIN_INGESTION_EPOCH_STALE).toMatchObject({
+      guidance: "next",
+      carriesData: true,
+    });
+    expect(wikiCoreCauses.DOMAIN_INGESTION_ERASURE_PENDING).toMatchObject({
+      guidance: "next",
+      carriesData: true,
+    });
+    expect(wikiCoreCauses.DOMAIN_INGESTION_ERASURE_REFUSED).toMatchObject({
+      guidance: "next",
+      carriesData: true,
+    });
+    expect(wikiCoreCauses.DOMAIN_INGESTION_STORE_BELOW_FLOOR).toMatchObject({
+      guidance: "next",
+    });
+    expect(
+      Object.hasOwn(
+        wikiCoreCauses.DOMAIN_INGESTION_STORE_BELOW_FLOOR,
+        "carriesData",
+      ),
+    ).toBe(false);
+  });
+
+  test(
+    "fixture without ingestion exposes none of the erasure modes, stations, or causes",
+    () => {
+      const stateHome = newStateHome();
+      const discover = runFixtureProcess(stateHome, ["--discover"], {
+        ingestion: false,
+      });
+      expect(discover.exitCode).toBe(0);
+      expect(discover.stdout).not.toContain("--erase");
+      expect(discover.stdout).not.toContain("--resume-erase");
+      expect(discover.stdout).not.toContain("DOMAIN_INGESTION_ERASURE_PENDING");
+      expect(discover.stdout).not.toContain(
+        "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+      );
+      expect(discover.stdout).not.toContain("DOMAIN_INGESTION_ERASURE_REFUSED");
+      expect(discover.stdout).not.toContain("DOMAIN_INGESTION_EPOCH_STALE");
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test(
+    "zero-leak scan across real-process erase, pending refusal, resume, and state report, plus glossary, ADR 0008, and relationships reference",
+    async () => {
+      const stateHome = newStateHome();
+      const targetRecord = "person_leak_sentinel_9911";
+      const { wiki } = createStoreReaderWiki(targetRecord);
+      await pushBatchOk(
+        stateHome,
+        wiki,
+        seedRecordBatch(targetRecord, "leak-seed-1"),
+      );
+      stopErasureAtStep({
+        stateHome,
+        requestIdText: firstErasureRequestId,
+        record: targetRecord,
+        stopAt: "after-remove",
+      });
+
+      const pendingRun = runFixtureProcess(
+        stateHome,
+        [
+          ...eraseArguments(wiki, {
+            version: 1,
+            requestId: firstErasureRequestId,
+            record: targetRecord,
+          }),
+          "--json",
+        ],
+        { extraEnv: combinedFixtureEnv },
+      );
+      const reportRun = runFixtureProcess(stateHome, ["state", "report"], {
+        extraEnv: combinedFixtureEnv,
+      });
+      const resumeRun = runFixtureProcess(
+        stateHome,
+        resumeEraseArguments(wiki, firstErasureRequestId),
+        { extraEnv: combinedFixtureEnv },
+      );
+      expect(resumeRun.exitCode).toBe(0);
+
+      expectNoLeak({
+        texts: [
+          pendingRun.stdout,
+          pendingRun.stderr,
+          reportRun.stdout,
+          reportRun.stderr,
+          resumeRun.stdout,
+          resumeRun.stderr,
+        ],
+        stateHome,
+        recordId: targetRecord,
+      });
+
+      const ingestionGlossary = readFileSync(
+        join(root, "docs/ingestion/GLOSSARY.md"),
+        "utf8",
+      );
+      for (const heading of [
+        /^\*\*Retraction\*\*:$/gm,
+        /^\*\*Eligible item\*\*:$/gm,
+        /^\*\*Store epoch\*\*:$/gm,
+      ]) {
+        expect(ingestionGlossary.match(heading)).toHaveLength(1);
+      }
+      expect(
+        existsSync(
+          join(
+            root,
+            "docs/adr/0008-erasure-raises-the-store-epoch-and-keeps-no-mark.md",
+          ),
+        ),
+      ).toBe(true);
+      const relationshipsRef = readFileSync(
+        join(root, "skills/wiki/references/relationships.md"),
+        "utf8",
+      );
+      expect(relationshipsRef).toContain("danglingLocators");
+    },
+    testTimeoutForCommands(6),
+  );
+});
