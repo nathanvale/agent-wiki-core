@@ -151,3 +151,29 @@ FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
 XDG_STATE_HOME="$RUN_H5/scratch/state" \
   bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts report "$RUN_H5"
 ```
+
+### spec-h-6
+
+```sh
+RUN_H6="$(mktemp -d -t wcore-276.XXXXXX)/run"
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts launch "$RUN_H6" tests/fixtures/consumer-cli.ts
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+XDG_STATE_HOME="$RUN_H6/scratch/state" \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts drive "$RUN_H6" verify/scenarios/spec-h-6-example-flow.json
+
+FIXTURE_WIKI_INGESTION=on \
+FIXTURE_WIKI_RELATIONSHIP=on \
+FIXTURE_WIKI_INGESTION_CLOCK=2026-06-15T10:00:00Z \
+FIXTURE_WIKI_CLOCK=2026-06-15T12:00:00Z \
+XDG_STATE_HOME="$RUN_H6/scratch/state" \
+  bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts report "$RUN_H6"
+```

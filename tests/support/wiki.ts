@@ -192,8 +192,9 @@ type RunBunEvalOptions = {
   readonly timeoutMilliseconds?: number;
 };
 
-export async function runBunEvalAsync(
-  script: string,
+async function runBunProcessAsync(
+  command: readonly string[],
+  label: string,
   options: RunBunEvalOptions = {},
 ): Promise<{
   readonly exitCode: number | null;
@@ -203,7 +204,7 @@ export async function runBunEvalAsync(
 }> {
   const timeoutMilliseconds =
     options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const child = Bun.spawn([process.execPath, "-e", script], {
+  const child = Bun.spawn([...command], {
     cwd: root,
     env: { ...process.env, ...options.extraEnv },
     stdin: "ignore",
@@ -227,7 +228,7 @@ export async function runBunEvalAsync(
     ]);
     if (exitedDueToTimeout) {
       throw new Error(
-        `Bun eval timed out after ${String(timeoutMilliseconds)} ms`,
+        `${label} timed out after ${String(timeoutMilliseconds)} ms`,
       );
     }
     return {
@@ -243,6 +244,39 @@ export async function runBunEvalAsync(
       await child.exited;
     }
   }
+}
+
+export async function runBunEvalAsync(
+  script: string,
+  options: RunBunEvalOptions = {},
+): Promise<{
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  return await runBunProcessAsync(
+    [process.execPath, "-e", script],
+    "Bun eval",
+    options,
+  );
+}
+
+export async function runBunScriptAsync(
+  scriptPath: string,
+  args: readonly string[] = [],
+  options: RunBunEvalOptions = {},
+): Promise<{
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  return await runBunProcessAsync(
+    [process.execPath, "run", scriptPath, ...args],
+    `Bun script (${scriptPath})`,
+    options,
+  );
 }
 
 export function makeNamedPipe(

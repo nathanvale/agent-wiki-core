@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeExampleFlowFixture } from "./verify-party-key-example.ts";
 
 const partyA =
   "pk1_a873f72d1f1a3d55acf3e43245f212956e431f95e01bc9a48598af6472ed68f2";
@@ -448,6 +449,8 @@ if (action === "init-one") {
     join(scratch, "unknown-record-batch.json"),
     `${JSON.stringify(unknownRecordBatch, null, 2)}\n`,
   );
+} else if (action === "init-six") {
+  writeExampleFlowFixture(scratch, writeBaseWiki(scratch));
 } else {
   throw new Error(`Unknown action: ${action}`);
 }
