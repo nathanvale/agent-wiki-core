@@ -172,7 +172,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
           check: "item-store",
           kind: "orphaned-items",
           detail:
-            'Record "person_ada_example" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again.',
+            'Record "person_ada_example" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
         },
       ]);
     }

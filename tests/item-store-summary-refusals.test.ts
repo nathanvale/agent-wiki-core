@@ -370,6 +370,7 @@ describe("spec F check 9: item-store summary refusals and span class properties"
       expect(outcome.summary.counts).toEqual({
         items: 1,
         itemRevisions: 1,
+        retractions: 0,
         pushReceipts: 1,
       });
       expect(outcome.summary.readThrough).toBe(1);

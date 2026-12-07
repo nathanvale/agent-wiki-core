@@ -1,8 +1,8 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
-import { readingStore } from "../shared/item-store/database.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
-import { planBatchInItemStore } from "../shared/item-store/plan.ts";
+import { planBatchFromSnapshot } from "../shared/item-store/plan.ts";
+import { readItemStore } from "../shared/item-store/read.ts";
 import {
   noInput,
   wikiOption,
@@ -51,9 +51,15 @@ async function runIngestionBatchPlan(
   if (!peopleListOutcome.ok) {
     return { kind: "refused", message: peopleListOutcome.message };
   }
-  const storeCheck = readingStore(resolvedStore.selection, () => null);
-  if (storeCheck.kind === "refused") {
-    return { kind: "refused", message: storeCheck.message };
+  const storeSnapshot = readItemStore(resolvedStore.selection);
+  if (storeSnapshot.kind === "refused") {
+    return { kind: "refused", message: storeSnapshot.message };
+  }
+  if (storeSnapshot.kind === "epoch-stale") {
+    return {
+      kind: "refused",
+      message: `The item store epoch is ${String(storeSnapshot.storeEpoch)}.`,
+    };
   }
 
   const surface = options.noteSurface({
@@ -67,6 +73,7 @@ async function runIngestionBatchPlan(
     ingestion: options.ingestion,
     environment: options.environment,
     surface,
+    verifyStore: false,
   });
   switch (prepared.kind) {
     case "refused":
@@ -77,24 +84,26 @@ async function runIngestionBatchPlan(
           "correct the file or folder named above and run the command again.",
         ),
       };
+    case "epoch-stale":
+      return {
+        kind: "refused",
+        message: `The item store epoch is ${String(prepared.storeEpoch)}.`,
+      };
     case "batch-refused": {
       const data = refusedPushPlan(prepared.findings);
       return { kind: "ok", message: pushPlanLine(data), data };
     }
     case "ready": {
-      const planned = planBatchInItemStore(
-        prepared.selection,
+      const plan = planBatchFromSnapshot(
+        storeSnapshot.kind === "ok" ? storeSnapshot.value : null,
         prepared.batch,
         peopleListOutcome.rows,
         prepared.nowFiled,
       );
-      if (planned.kind === "refused") {
-        return { kind: "refused", message: planned.message };
-      }
       return {
         kind: "ok",
-        message: pushPlanLine(planned.plan),
-        data: planned.plan,
+        message: pushPlanLine(plan),
+        data: plan,
       };
     }
     default: {

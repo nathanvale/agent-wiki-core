@@ -274,7 +274,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
           check: "item-store",
           kind: "orphaned-items",
           detail:
-            'Record "person_deleted_example" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again.',
+            'Record "person_deleted_example" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record\'s items with ingestion-batch push --erase.',
         },
         {
           path: "wiki/",

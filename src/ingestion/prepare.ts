@@ -2,10 +2,14 @@ import { basename, dirname, resolve } from "node:path";
 import type { NoteSurface, SurfaceFault } from "../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
-import { readingStore } from "../shared/item-store/database.ts";
+import {
+  readingStore,
+  storeFormatVersionOf,
+} from "../shared/item-store/database.ts";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
+import { readStoreEpoch } from "../shared/item-store/retractions.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   filedRecords,
@@ -13,8 +17,12 @@ import {
 } from "../shared/record-resolution.ts";
 import { wikiStateFolders } from "../shared/state-folders.ts";
 import { stringOption } from "../shared/wiki-command.ts";
+import {
+  batchStoreEpoch,
+  initialStoreEpoch,
+} from "./batch/retractions/rules.ts";
 import { checkBatch } from "./batch/rules.ts";
-import type { BatchV1 } from "./batch/rules.ts";
+import type { BatchV1, StoreEpoch } from "./batch/rules.ts";
 import type { IngestionOption } from "./option.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
@@ -35,6 +43,7 @@ type PreparedBatchReady = {
   readonly kind: "ready";
   readonly batch: BatchV1;
   readonly selection: ItemStoreSelection;
+  readonly storeEpoch: StoreEpoch;
   readonly waitingRecords: ReadonlySet<string>;
   readonly nowFiled: readonly string[];
 };
@@ -49,6 +58,10 @@ type PreparedBatchRefusal =
       readonly message: string;
       readonly reason?: StoreRefusalReason;
       readonly stateFolderUnresolved?: true;
+    }
+  | {
+      readonly kind: "epoch-stale";
+      readonly storeEpoch: StoreEpoch;
     }
   | {
       readonly kind: "batch-refused";
@@ -170,20 +183,52 @@ async function resolveRecords(
 function selectStore(
   wikiRoot: string,
   itemStoreFolder: string,
-): Step<ItemStoreSelection> {
+  verifyStore: boolean,
+): Step<{
+  readonly selection: ItemStoreSelection;
+  readonly storeEpoch: StoreEpoch;
+}> {
   const selected = selectItemStore(wikiRoot, itemStoreFolder);
   if (!selected.ok) return refusal(selected.message);
-  const verified = readingStore(selected.selection, () => null);
-  return verified.kind === "refused"
-    ? {
+  if (!verifyStore) {
+    return {
+      ok: true,
+      value: { selection: selected.selection, storeEpoch: initialStoreEpoch },
+    };
+  }
+  const verified = readingStore(selected.selection, (database) =>
+    readStoreEpoch(database, storeFormatVersionOf(database)),
+  );
+  switch (verified.kind) {
+    case "ok":
+      return {
+        ok: true,
+        value: { selection: selected.selection, storeEpoch: verified.value },
+      };
+    case "missing":
+      return {
+        ok: true,
+        value: { selection: selected.selection, storeEpoch: initialStoreEpoch },
+      };
+    case "epoch-stale":
+      return {
+        ok: false,
+        refusal: { kind: "epoch-stale", storeEpoch: verified.storeEpoch },
+      };
+    case "refused":
+      return {
         ok: false,
         refusal: {
           kind: "refused",
           message: verified.message,
           reason: verified.reason,
         },
-      }
-    : { ok: true, value: selected.selection };
+      };
+    default: {
+      const unhandled: never = verified;
+      return unhandled;
+    }
+  }
 }
 
 type PrepareBatchRequest = {
@@ -193,6 +238,7 @@ type PrepareBatchRequest = {
   readonly ingestion: IngestionOption;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly surface: NoteSurface;
+  readonly verifyStore?: boolean;
 };
 
 type PrepareRequest = PrepareBatchRequest & {
@@ -219,12 +265,17 @@ export async function prepareBatch(
   if (!checked.ok) return { kind: "batch-refused", findings: checked.findings };
   const resolved = await resolveRecords(checked.value, request.surface);
   if (!resolved.ok) return resolved.refusal;
-  const store = selectStore(request.wikiRoot, folders.itemStore);
+  const store = selectStore(
+    request.wikiRoot,
+    folders.itemStore,
+    request.verifyStore ?? true,
+  );
   if (!store.ok) return store.refusal;
   return {
     kind: "ready",
     batch: checked.value,
-    selection: store.value,
+    selection: store.value.selection,
+    storeEpoch: store.value.storeEpoch,
     waitingRecords: resolved.value.waitingRecords,
     nowFiled: resolved.value.nowFiled,
   };
@@ -235,6 +286,9 @@ export async function preparePush(
 ): Promise<PreparedPush> {
   const prepared = await prepareBatch(request);
   if (prepared.kind !== "ready") return prepared;
+  if (batchStoreEpoch(prepared.batch) !== prepared.storeEpoch) {
+    return { kind: "epoch-stale", storeEpoch: prepared.storeEpoch };
+  }
   const clockOutcome = request.calendar.read();
   if (!clockOutcome.ok)
     return { kind: "refused", message: clockOutcome.message };

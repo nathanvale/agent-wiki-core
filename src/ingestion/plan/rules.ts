@@ -1,4 +1,6 @@
+import { parseStoreEpoch } from "../batch/retractions/rules.ts";
 import { batchContract } from "../batch/rules.ts";
+import type { StoreEpoch } from "../batch/rules.ts";
 import { parsePartyKey } from "../party-key/rules.ts";
 import type { PartyKey } from "../party-key/rules.ts";
 import { fieldsOf, numberField, textField } from "../summary/rules.ts";
@@ -31,17 +33,29 @@ type PushPlanContract = {
   readonly addition: number;
 };
 
-type PushPlanWouldRefuse = {
+type PushPlanFindingsRefusal = {
   readonly wouldRefuse: true;
   readonly findings: readonly PushPlanFinding[];
   readonly accepts: PushPlanContract;
 };
 
-export type PushPlan = {
+type PushPlanEpochStaleRefusal = {
+  readonly wouldRefuse: true;
+  readonly reason: "epoch-stale";
+  readonly storeEpoch: StoreEpoch;
+  readonly accepts: PushPlanContract;
+};
+
+type PushPlanWouldRefuse = PushPlanFindingsRefusal | PushPlanEpochStaleRefusal;
+
+type PushPlan = {
   readonly wouldRefuse: false;
+  readonly storeEpoch: StoreEpoch;
   readonly wouldAdd: number;
   readonly wouldRevise: number;
   readonly unchanged: number;
+  readonly wouldRetract: number;
+  readonly retractionsUnchanged: number;
   readonly wouldBeLate: number;
   readonly records: readonly PushPlanRecordCoverage[];
   readonly parties: readonly PushPlanPartyCoverage[];
@@ -50,11 +64,11 @@ export type PushPlan = {
   readonly accepts: PushPlanContract;
 };
 
-type PushPlanData = PushPlanWouldRefuse | PushPlan;
+export type PushPlanData = PushPlanWouldRefuse | PushPlan;
 
 export function refusedPushPlan(
   findings: readonly PushPlanFinding[],
-): PushPlanWouldRefuse {
+): PushPlanFindingsRefusal {
   return {
     wouldRefuse: true,
     findings: findings.map((finding) => ({ ...finding })),
@@ -62,12 +76,26 @@ export function refusedPushPlan(
   };
 }
 
+export function epochStalePushPlan(
+  storeEpoch: StoreEpoch,
+): PushPlanEpochStaleRefusal {
+  return {
+    wouldRefuse: true,
+    reason: "epoch-stale",
+    storeEpoch,
+    accepts: batchContract,
+  };
+}
+
 export function pushPlanLine(plan: PushPlanData): string {
   switch (plan.wouldRefuse) {
     case true:
+      if ("reason" in plan) {
+        return `Would refuse the batch: store epoch is ${String(plan.storeEpoch)} (the store was changed by an erasure).`;
+      }
       return `Would refuse the batch with ${String(plan.findings.length)} finding${plan.findings.length === 1 ? "" : "s"}.`;
     case false:
-      return `Would add ${String(plan.wouldAdd)}, revise ${String(plan.wouldRevise)}, leave ${String(plan.unchanged)} unchanged, and flag ${String(plan.wouldBeLate)} late.`;
+      return `Would add ${String(plan.wouldAdd)}, revise ${String(plan.wouldRevise)}, leave ${String(plan.unchanged)} unchanged, retract ${String(plan.wouldRetract)} (${String(plan.retractionsUnchanged)} unchanged), and flag ${String(plan.wouldBeLate)} late.`;
     default: {
       const unhandled: never = plan;
       return unhandled;
@@ -166,19 +194,31 @@ function parsePushPlanData(value: unknown): PushPlanData | null {
   const accepts = parseContract(fields.get("accepts"));
   if (accepts === null) return null;
   if (wouldRefuse === true) {
+    if (textField(fields, "reason") === "epoch-stale") {
+      const storeEpoch = parseStoreEpoch(fields.get("storeEpoch"));
+      return storeEpoch === null
+        ? null
+        : { wouldRefuse: true, reason: "epoch-stale", storeEpoch, accepts };
+    }
     const findings = parseFindings(fields.get("findings"));
     return findings === null ? null : { wouldRefuse: true, findings, accepts };
   }
   if (wouldRefuse !== false) return null;
+  const storeEpoch = parseStoreEpoch(fields.get("storeEpoch"));
   const wouldAdd = numberField(fields, "wouldAdd");
   const wouldRevise = numberField(fields, "wouldRevise");
   const unchanged = numberField(fields, "unchanged");
+  const wouldRetract = numberField(fields, "wouldRetract");
+  const retractionsUnchanged = numberField(fields, "retractionsUnchanged");
   const wouldBeLate = numberField(fields, "wouldBeLate");
   const unlinkedPartyKeys = numberField(fields, "unlinkedPartyKeys");
   if (
+    storeEpoch === null ||
     wouldAdd === null ||
     wouldRevise === null ||
     unchanged === null ||
+    wouldRetract === null ||
+    retractionsUnchanged === null ||
     wouldBeLate === null ||
     unlinkedPartyKeys === null
   ) {
@@ -187,9 +227,12 @@ function parsePushPlanData(value: unknown): PushPlanData | null {
   const nowFiled = parseStringArray(fields.get("nowFiled"));
   return {
     wouldRefuse: false,
+    storeEpoch,
     wouldAdd,
     wouldRevise,
     unchanged,
+    wouldRetract,
+    retractionsUnchanged,
     wouldBeLate,
     records: parseRecordCoverage(fields.get("records")),
     parties: parsePartyCoverage(fields.get("parties")),
@@ -220,6 +263,14 @@ export function pushPlanPlainLines(envelope: {
   const contractLine = `Accepted contract: version ${String(plan.accepts.version)}, addition ${String(plan.accepts.addition)}`;
   switch (plan.wouldRefuse) {
     case true: {
+      if ("reason" in plan) {
+        return [
+          contractLine,
+          `Reason: ${plan.reason}`,
+          `Store epoch: ${String(plan.storeEpoch)}`,
+          `Repair: the store was changed by an erasure; the connector must re-export from the source at store epoch ${String(plan.storeEpoch)} before pushing again.`,
+        ];
+      }
       const findingLines = plan.findings.map((finding) =>
         finding.id === undefined
           ? `  ${finding.position} (${finding.kind})`
@@ -234,6 +285,7 @@ export function pushPlanPlainLines(envelope: {
     case false: {
       const lines: string[] = [
         contractLine,
+        `Store epoch: ${String(plan.storeEpoch)}`,
         `Unlinked party keys: ${String(plan.unlinkedPartyKeys)}`,
       ];
       if (plan.nowFiled !== undefined && plan.nowFiled.length > 0) {

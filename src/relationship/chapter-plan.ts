@@ -25,7 +25,10 @@ import {
   readItemStoreForPlan,
   resolveRecordForPlan,
 } from "./chapter-plan/prepare.ts";
-import type { ChapterPlanWindow } from "./chapter-plan/rules.ts";
+import type {
+  ChapterPlanWindow,
+  DanglingLocatorChapter,
+} from "./chapter-plan/rules.ts";
 import { chapterPlanPlainLines } from "./chapter-plan/rules.ts";
 import type { DraftAuditAnswer } from "./draft-audit/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
@@ -64,6 +67,7 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly summaryNow: string | null;
     readonly cutoff: string;
     readonly coverageGaps: readonly ProvenanceCoverageGap[];
+    readonly danglingLocators: readonly DanglingLocatorChapter[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
@@ -194,6 +198,7 @@ async function runChapterPlan(
     ),
     cutoff: formatInstantInTimeZone(clockOutcome.instant, timeZone),
     coverageGaps: projection.localGaps,
+    danglingLocators: projection.danglingLocators,
     readThrough: storeOutcome.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,

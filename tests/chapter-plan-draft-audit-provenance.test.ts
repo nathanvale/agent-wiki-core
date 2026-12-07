@@ -11,7 +11,7 @@ import {
 describe("spec I check 5: provenance stem field comparisons, missing and malformed provenance", () => {
   test("reports provenance-differs naming each mutated stem field, plus provenance-missing and provenance-malformed", async () => {
     const fixture = await setupTwoChapterDraftAuditWiki();
-    const otherBasis = `v1:sha256:${"f".repeat(64)}`;
+    const otherBasis = `v2:sha256:${"f".repeat(64)}`;
 
     const stemMutations: readonly {
       readonly field: string;
@@ -55,7 +55,7 @@ describe("spec I check 5: provenance stem field comparisons, missing and malform
         field: "evidence basis",
         mutate: (stem) =>
           stem.replace(
-            /evidence basis v1:sha256:[0-9a-f]{64}/,
+            /evidence basis v2:sha256:[0-9a-f]{64}/,
             `evidence basis ${otherBasis}`,
           ),
       },

@@ -121,6 +121,7 @@ async function runItemStoreSummary(
     storeId: resolved.selection.storeId,
     storeExists: true,
     formatVersion: storeOutcome.summary.formatVersion,
+    storeEpoch: storeOutcome.summary.storeEpoch,
     accepts: batchContract,
     counts: storeOutcome.summary.counts,
     readThrough: storeOutcome.summary.readThrough,

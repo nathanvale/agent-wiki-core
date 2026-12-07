@@ -1,11 +1,14 @@
 import type { Database } from "bun:sqlite";
-import { parseStoreEpoch } from "../../ingestion/batch/rules.ts";
+import {
+  batchStoreEpoch,
+  parseStoreEpoch,
+} from "../../ingestion/batch/retractions/rules.ts";
 import type {
   BatchFinding,
   BatchV1,
   StoreEpoch,
 } from "../../ingestion/batch/rules.ts";
-import { refuseStoreLayout } from "./database.ts";
+import { ItemStoreEpochStale, refuseStoreLayout } from "./database.ts";
 import {
   equalItemSubjects,
   itemSubjectFromColumns,
@@ -23,6 +26,8 @@ export type StoredRetraction = {
 };
 
 export type ItemEligibleState = "eligible" | "retracted";
+
+type LocatorEligibleState = ItemEligibleState | "not-held";
 
 export type RetractionCounts = {
   readonly retracted: number;
@@ -158,6 +163,18 @@ export function readStoreEpoch(
   return epoch;
 }
 
+export function assertMatchingStoreEpoch(
+  itemStore: Database,
+  formatVersion: number,
+  batch: BatchV1,
+): StoreEpoch {
+  const current = readStoreEpoch(itemStore, formatVersion);
+  if (batchStoreEpoch(batch) !== current) {
+    throw new ItemStoreEpochStale(current);
+  }
+  return current;
+}
+
 function requireRetractionSubject(
   record: string | null,
   party: string | null,
@@ -210,6 +227,30 @@ export function itemEligibleStateOf(
   return retractionKeys.has(itemKeyOf(source, id)) ? "retracted" : "eligible";
 }
 
+export function recordLocatorStatesOf(
+  items: readonly {
+    readonly record: string;
+    readonly locator: string;
+    readonly eligibility: ItemEligibleState;
+  }[],
+  recordId: string,
+): ReadonlyMap<string, ItemEligibleState> {
+  const states = new Map<string, ItemEligibleState>();
+  for (const item of items) {
+    if (item.record !== recordId) continue;
+    if (states.get(item.locator) === "eligible") continue;
+    states.set(item.locator, item.eligibility);
+  }
+  return states;
+}
+
+export function locatorEligibleStateOf(
+  states: ReadonlyMap<string, ItemEligibleState>,
+  locator: string,
+): LocatorEligibleState {
+  return states.get(locator) ?? "not-held";
+}
+
 function storedItemSubjectOf(
   database: Database,
   formatVersion: number,
@@ -246,6 +287,19 @@ function storedRetractionSubjectOf(
     : requireRetractionSubject(row.record, row.party, "retractions");
 }
 
+export function requireRetractionEntrySubject(entry: {
+  readonly record?: string | undefined;
+  readonly party?: string | undefined;
+}): ItemSubject {
+  const subject = itemSubjectOf(entry);
+  if (subject === null) {
+    refuseStoreLayout(
+      "cannot use a retraction without exactly one item subject",
+    );
+  }
+  return subject;
+}
+
 export function retractionSubjectFindingsIn(
   itemStore: Database,
   batch: BatchV1,
@@ -262,12 +316,7 @@ export function retractionSubjectFindingsIn(
   for (let index = 0; index < retractions.length; index += 1) {
     const entry = retractions[index];
     if (entry === undefined) continue;
-    const subject = itemSubjectOf(entry);
-    if (subject === null) {
-      refuseStoreLayout(
-        "cannot store a retraction without exactly one item subject",
-      );
-    }
+    const subject = requireRetractionEntrySubject(entry);
     const existingItem = storedItemSubjectOf(
       itemStore,
       formatVersion,
