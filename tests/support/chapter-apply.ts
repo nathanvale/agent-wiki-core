@@ -126,7 +126,7 @@ export function buildDraftWithFrontMatter(
   blocks: readonly string[],
   options: { readonly heading?: string } = {},
 ): string {
-  const body = buildDraftSection(blocks, options);
+  const body = buildDraftSection(blocks, { ...options, summary: null });
   if (summary === null) return body;
   return `---\nsummary: "${summary}"\n---\n\n${body}`;
 }

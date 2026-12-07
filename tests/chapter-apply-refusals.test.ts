@@ -10,6 +10,7 @@ import {
 } from "./support/chapter-apply.ts";
 import {
   buildChapterBlock,
+  defaultDraftThroughLine,
   draftAuditClock,
   draftAuditClosingDay,
   runChapterPlanDraftInProcess,
@@ -35,7 +36,7 @@ describe("spec O check 3: audit refusal leaves note, store and journal unchanged
       "Spring beds redone",
     );
     const faultyDraftPath = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 April · Seedlings planted",
           summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
@@ -223,7 +224,7 @@ describe("spec O check 3: draft audit parity", () => {
           line,
         })),
         testCase.label,
-      ).toEqual(testCase.expected);
+      ).toEqual([...testCase.expected]);
 
       const applyRun = await runChapterApplyInProcess(
         cli,
@@ -264,9 +265,9 @@ describe("spec O check 3: draft audit parity", () => {
     );
     expect(cleanApply.exitCode, cleanApply.envelope.message).toBe(0);
     expect(cleanApply.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
-    expect(readFileSync(notePath, "utf8")).toContain(
-      "### 2026-04 April · Seedlings planted",
-    );
+    const writtenNote = readFileSync(notePath, "utf8");
+    expect(writtenNote).toContain("2026-04 April · Seedlings planted");
+    expect(writtenNote).toContain(cleanSummary);
     const storeWritten = readItemStore(storeSelectionIn(fixture.stateHome));
     expect(storeWritten.kind).toBe("ok");
     if (storeWritten.kind !== "ok") return;

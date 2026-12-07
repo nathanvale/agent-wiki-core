@@ -6,6 +6,7 @@ import {
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
+  defaultDraftThroughLine,
   readPlanStems,
   runChapterPlanDraftInProcess,
   writeDraftFile,
@@ -147,7 +148,7 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
 
     const stems = await readPlanStems(cli, wiki);
     const sameKeyDraft = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -170,7 +171,7 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
         {
           check: "relationship",
           kind: "evidence-chapter-order",
-          line: 7,
+          line: 11,
           detail:
             'Chapter "2026-04 Apr to May · Late April and May" claim 1 cites "chapter 2026-04", but chapters sharing key "2026-04" cannot be told apart by a chapter reference. Repair: cite that chapter\'s source locators instead.',
         },
@@ -178,7 +179,7 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
     });
 
     const laterKeyDraft = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -200,7 +201,7 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
         {
           check: "relationship",
           kind: "evidence-chapter-order",
-          line: 7,
+          line: 11,
           detail:
             'Chapter "2026-04 Apr to May · Late April and May" claim 1 cites "chapter 2026-05", which is not an earlier chapter.',
         },
@@ -208,7 +209,7 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
     });
 
     const repairedDraft = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -227,7 +228,7 @@ describe("spec I check 2: span title calendar repair and same-key chapter refere
     });
 
     const patternSameKeyDraft = writeDraftFile(
-      buildDraftWithFrontMatter(null, [
+      buildDraftWithFrontMatter(defaultDraftThroughLine, [
         buildChapterBlock({
           heading: "2026-04 Apr to May · Late April and May",
           summaryLine: `${stems.summaryStem} · approved by Ada`,

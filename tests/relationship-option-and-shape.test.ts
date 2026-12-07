@@ -417,6 +417,14 @@ describe("spec C check 8: wikiCoreFor relationship settings validation", () => {
         expectedPattern: /word.*Repair:/is,
       },
       {
+        name: "blank healthWords entry",
+        settings: {
+          ...defaultRelationshipSettings,
+          healthWords: ["diagnosis", " \t "],
+        },
+        expectedPattern: /word.*Repair:/is,
+      },
+      {
         name: "blank writtenSources entry",
         settings: {
           ...defaultRelationshipSettings,

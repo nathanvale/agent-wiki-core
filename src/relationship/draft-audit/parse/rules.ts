@@ -12,12 +12,37 @@ import type {
 import { bodyStartLineAfterHeader, nextFence } from "../../../shared/rules.ts";
 import type { SectionBodyLine } from "../../section/body/rules.ts";
 import { chapterClaimsOf, parseBlockLines } from "../../section/rules.ts";
+import type { ChapterClaimItem } from "../../section/rules.ts";
 import type { ParsedSummaryLine } from "../../section/summary-line/rules.ts";
 import type { ChapterTitle } from "../../section/title/rules.ts";
 
 const sectionHeadingPattern = /^##[ \t]+(.+?)[ \t]*$/;
 const provenanceLinePattern = /^[ \t]*provenance:(.*)$/i;
 const headingBreakPattern = /^#{1,2}[ \t]+/;
+const summaryKeyPattern = /^summary[ \t]*:/;
+
+export type DraftHeaderParseOutcome =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "ok";
+      readonly block: string;
+      readonly properties: Readonly<Record<string, unknown>>;
+    }
+  | { readonly kind: "invalid"; readonly detail: string };
+
+type ParsedDraftHeader =
+  | { readonly kind: "none" }
+  | { readonly kind: "invalid"; readonly detail: string }
+  | {
+      readonly kind: "fields";
+      readonly properties: Readonly<Record<string, unknown>>;
+      readonly summaryLine: number | null;
+    };
+
+export type ValidParsedDraftHeader = Exclude<
+  ParsedDraftHeader,
+  { readonly kind: "invalid" }
+>;
 
 export type ParsedDraftBlock = {
   readonly key: BlockKey;
@@ -29,6 +54,7 @@ export type ParsedDraftBlock = {
   readonly summaryLineRaw: string | null;
   readonly summaryLineNumber: number | null;
   readonly summaryLine: ParsedSummaryLine | null;
+  readonly claims: readonly ChapterClaimItem[];
   readonly claimLines: readonly number[];
   readonly itemLines: readonly number[];
   readonly provenanceRaw: string | null;
@@ -41,13 +67,38 @@ export type ParsedDraftUnmarkedBlock = {
 };
 
 type ParsedDraftSection =
-  | { readonly kind: "missing-section" }
+  | { readonly kind: "invalid-header"; readonly detail: string }
+  | {
+      readonly kind: "missing-section";
+      readonly header: ValidParsedDraftHeader;
+    }
   | {
       readonly kind: "ok";
+      readonly header: ValidParsedDraftHeader;
       readonly sectionHeadingLine: number;
       readonly blocks: readonly ParsedDraftBlock[];
       readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
     };
+
+function findSummaryHeaderLine(block: string): number | null {
+  const lines = block.split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    if (summaryKeyPattern.test(lines[index] ?? "")) {
+      return index + 2;
+    }
+  }
+  return null;
+}
+
+export function draftSummaryFromHeader(
+  header: ValidParsedDraftHeader,
+): string | null {
+  if (header.kind !== "fields") return null;
+  const raw = Object.hasOwn(header.properties, "summary")
+    ? header.properties["summary"]
+    : undefined;
+  return typeof raw === "string" && raw.trim().length > 0 ? raw : null;
+}
 
 function normalizeLineEndings(text: string): string {
   return text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -149,6 +200,7 @@ function buildDraftBlock(
     [`### ${heading}`, ...bodyLines.map((entry) => entry.text)].join("\n"),
   );
   const isChapter = parsed?.kind === "chapter";
+  const claims = parsed?.kind === "chapter" ? chapterClaimsOf(parsed) : [];
   return {
     key: blockKeyFromPlainBlock(plain),
     heading,
@@ -160,10 +212,8 @@ function buildDraftBlock(
     summaryLineNumber:
       parsed?.kind === "chapter" ? parsed.summaryLineNumber : null,
     summaryLine: parsed?.kind === "chapter" ? parsed.summaryLine : null,
-    claimLines:
-      parsed?.kind === "chapter"
-        ? chapterClaimsOf(parsed).map((claim) => claim.line)
-        : [],
+    claims,
+    claimLines: claims.map((claim) => claim.line),
     itemLines: parsed === null ? [] : parsed.items.map((item) => item.line),
     provenanceRaw,
     provenanceLine,
@@ -173,8 +223,21 @@ function buildDraftBlock(
 export function parseDraftSection(
   draftText: string,
   sectionHeading: string,
+  parseHeader: (text: string) => DraftHeaderParseOutcome,
 ): ParsedDraftSection {
   const normalized = normalizeLineEndings(draftText);
+  const headerOutcome = parseHeader(normalized);
+  if (headerOutcome.kind === "invalid") {
+    return { kind: "invalid-header", detail: headerOutcome.detail };
+  }
+  const header: ValidParsedDraftHeader =
+    headerOutcome.kind === "none"
+      ? { kind: "none" }
+      : {
+          kind: "fields",
+          properties: headerOutcome.properties,
+          summaryLine: findSummaryHeaderLine(headerOutcome.block),
+        };
   const allLines: SectionBodyLine[] = normalized
     .split("\n")
     .map((text, index) => ({ text, line: index + 1 }));
@@ -190,7 +253,7 @@ export function parseDraftSection(
     (sectionMatch[1] ?? "").trim().toLowerCase() !==
       sectionHeading.toLowerCase()
   ) {
-    return { kind: "missing-section" };
+    return { kind: "missing-section", header };
   }
   const sectionHeadingLine = headingEntry.line;
   const sectionBody = extractSectionBody(allLines, cursor + 1);
@@ -211,6 +274,7 @@ export function parseDraftSection(
   );
   return {
     kind: "ok",
+    header,
     sectionHeadingLine,
     blocks,
     unmarkedBlocks,

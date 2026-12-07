@@ -28,12 +28,20 @@ import {
 } from "../../shared/section-seals.ts";
 import {
   buildChapterPlan,
+  noteNameForSection,
   readDraftFile,
   readItemStoreForPlan,
   resolveRecordForPlan,
+  summaryMaxLengthForWiki,
 } from "../chapter-plan/prepare.ts";
-import { parseDraftSection } from "../draft-audit/parse/rules.ts";
-import { auditChapterDraft } from "../draft-audit/rules.ts";
+import {
+  draftSummaryFromHeader,
+  parseDraftSection,
+} from "../draft-audit/parse/rules.ts";
+import {
+  auditChapterDraft,
+  isHeaderFieldInvalidFinding,
+} from "../draft-audit/rules.ts";
 import type { DraftAuditAnswer } from "../draft-audit/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { isDraftLanded, planChapterApplySection } from "./rules.ts";
@@ -129,27 +137,6 @@ export type PrepareApplyOutcome =
       readonly repairPlan: ChapterRepairSectionPlan;
       readonly publication: PreparedSectionPublication;
     };
-
-type DraftSummaryOutcome =
-  | { readonly kind: "ok"; readonly summary: string | null }
-  | { readonly kind: "invalid"; readonly detail: string };
-
-function draftSummaryFrom(draftText: string): DraftSummaryOutcome {
-  const header = parseHeaderOutcome(draftText);
-  if (header.kind === "invalid") {
-    return { kind: "invalid", detail: header.detail };
-  }
-  if (header.kind === "none") {
-    return { kind: "ok", summary: null };
-  }
-  const raw = Object.hasOwn(header.properties, "summary")
-    ? header.properties["summary"]
-    : undefined;
-  return {
-    kind: "ok",
-    summary: typeof raw === "string" && raw.trim().length > 0 ? raw : null,
-  };
-}
 
 function declaredFamilyHeaderKeys(
   wikiRoot: string,
@@ -315,26 +302,12 @@ function auditAndPlanApply(
   const parsedDraft = parseDraftSection(
     inputs.draftText,
     options.relationship.sectionHeading,
+    parseHeaderOutcome,
   );
-  const draftHeader = draftSummaryFrom(inputs.draftText);
-  if (draftHeader.kind === "invalid") {
-    const message = `Draft front matter could not be parsed: ${draftHeader.detail}. Repair: fix the YAML front matter at the top of the draft file and run chapter apply again.`;
-    return {
-      kind: "refused",
-      message,
-      data: {
-        findings: [
-          {
-            check: "draft-audit",
-            kind: "header-field-invalid",
-            line: 1,
-            detail: message,
-          },
-        ],
-      },
-    };
-  }
-  const draftSummary = draftHeader.summary;
+  const draftSummary =
+    parsedDraft.kind === "invalid-header"
+      ? null
+      : draftSummaryFromHeader(parsedDraft.header);
   const declaredHeaderKeys = declaredFamilyHeaderKeys(wikiRoot, section);
   const matchedEntries = options.matchedEntriesOf(section);
   const hasAnySealFinding =
@@ -386,13 +359,23 @@ function auditAndPlanApply(
     today: projection.today,
     relationship: options.relationship,
     declaredSources: new Set(Object.keys(options.sources)),
+    summaryMaxLength: summaryMaxLengthForWiki(wikiRoot),
+    noteName: noteNameForSection(section),
+    parseHeader: parseHeaderOutcome,
     sealOf: sealOfBlock,
     sealForText: sealForSealedText,
   });
   if (audit.findings.length > 0 || parsedDraft.kind !== "ok") {
+    const first = audit.findings[0];
+    const message =
+      audit.findings.length === 1 &&
+      first !== undefined &&
+      isHeaderFieldInvalidFinding(first)
+        ? first.detail
+        : `Draft audit refused with ${String(audit.findings.length)} finding${audit.findings.length === 1 ? "" : "s"}. Repair: fix every finding in the draft and run chapter apply again.`;
     return {
       kind: "refused",
-      message: `Draft audit refused with ${String(audit.findings.length)} finding${audit.findings.length === 1 ? "" : "s"}. Repair: fix every finding in the draft and run chapter apply again.`,
+      message,
       data: { findings: audit.findings },
     };
   }

@@ -14,6 +14,7 @@ export type RelationshipSettings = {
   readonly sectionHeading: string;
   readonly labelWords: readonly string[];
   readonly toneWords: readonly string[];
+  readonly healthWords?: readonly string[];
   readonly writtenSources: readonly string[];
   readonly emptyHeadings: readonly string[];
   readonly timeZone?: string;
@@ -35,6 +36,14 @@ function stringArrayFault(
     if (entry.trim() === "") return `a ${field} ${entryKind} entry is blank`;
   }
   return null;
+}
+
+function optionalStringArrayFault(
+  value: unknown,
+  field: string,
+  entryKind: string,
+): string | null {
+  return value === undefined ? null : stringArrayFault(value, field, entryKind);
 }
 
 function sectionHeadingFault(sectionHeading: unknown): string | null {
@@ -122,6 +131,11 @@ function settingsFault(
     stringArrayFault(fields.get("emptyHeadings"), "emptyHeadings", "heading") ??
     stringArrayFault(fields.get("labelWords"), "labelWords", "word") ??
     stringArrayFault(fields.get("toneWords"), "toneWords", "word") ??
+    optionalStringArrayFault(
+      fields.get("healthWords"),
+      "healthWords",
+      "word",
+    ) ??
     writtenSourcesFault(fields.get("writtenSources"), declaredSources) ??
     reflectionSourceFault(fields.get("reflectionSource"), declaredSources) ??
     chapterLengthFault(fields.get("chapterLength")) ??

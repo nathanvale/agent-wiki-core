@@ -6,6 +6,7 @@ import type {
   SurfaceFault,
 } from "../../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../../shared/bounded-file.ts";
+import { readFamilyTable } from "../../shared/family-table.ts";
 import { selectItemStore } from "../../shared/item-store/identity.ts";
 import { resolveItemSubjects } from "../../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
@@ -37,6 +38,21 @@ import {
 } from "./rules.ts";
 
 const draftLimitBytes = 4 * 1024 * 1024;
+
+export function summaryMaxLengthForWiki(wikiRoot: string): number | null {
+  const loaded = readFamilyTable(wikiRoot);
+  return loaded.ok ? loaded.table.summaryMaxLength : null;
+}
+
+export function noteNameForSection(section: SectionRead): string | null {
+  const title = section.note.context.title;
+  if (title !== null && title.trim() !== "") return title.trim();
+  const label = section.note.location.label.trim();
+  if (label === "") return null;
+  const fileName = basename(label).replace(/\.md$/i, "");
+  const withoutDate = fileName.replace(/^\d{4}-\d{2}-\d{2}-/, "");
+  return withoutDate === "" ? null : withoutDate;
+}
 
 type StoreReadOutcome =
   | {

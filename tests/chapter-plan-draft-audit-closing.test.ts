@@ -11,7 +11,7 @@ import {
 } from "./support/draft-audit.ts";
 
 function draftWithHeader(header: string, blocks: readonly string[]): string {
-  return `${header}\n\n${buildDraftSection(blocks)}`;
+  return `${header}\n\n${buildDraftSection(blocks, { summary: null })}`;
 }
 
 const validAdaHeader =

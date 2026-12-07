@@ -10,7 +10,7 @@ import {
 import { relationshipPersonTable } from "./support/relationship.ts";
 
 function draftWithHeader(header: string | null, blocks: readonly string[]) {
-  const body = buildDraftSection(blocks);
+  const body = buildDraftSection(blocks, { summary: null });
   if (header === null) return body;
   return `${header}\n\n${body}`;
 }
@@ -28,7 +28,7 @@ describe("spec I check 7: through-line", () => {
       readonly expectedLine: number;
     }[] = [
       { label: "no header fields", header: null, expectedLine: 1 },
-      { label: "empty header block", header: "---\n---", expectedLine: 1 },
+      { label: "empty header block", header: "---\n\n---", expectedLine: 1 },
       {
         label: "empty summary string",
         header: '---\nsummary: ""\n---',

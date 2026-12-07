@@ -101,16 +101,29 @@ export function buildChapterBlock(options: {
   return lines.join("\n");
 }
 
+export const defaultDraftThroughLine =
+  "Ada is a friend from the allotment garden.";
+
 export function buildDraftSection(
   blocks: readonly string[],
   options: {
     readonly heading?: string;
     readonly lineEnding?: "\n" | "\r\n";
+    readonly summary?: string | null;
   } = {},
 ): string {
   const heading = options.heading ?? "Relationship";
   const eol = options.lineEnding ?? "\n";
-  return [`## ${heading}`, "", ...blocks.flatMap((block) => [block, ""])]
+  const summary =
+    options.summary === undefined ? defaultDraftThroughLine : options.summary;
+  const headerLines =
+    summary === null ? [] : ["---", `summary: "${summary}"`, "---", ""];
+  return [
+    ...headerLines,
+    `## ${heading}`,
+    "",
+    ...blocks.flatMap((block) => [block, ""]),
+  ]
     .join("\n")
     .trimEnd()
     .concat("\n")

@@ -4,7 +4,7 @@ import type {
   SectionRead,
 } from "../../note-surface/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
-import { relationshipAuditRulesFor } from "../rules.ts";
+import { relationshipAuditRulesFor, wordsPattern } from "../rules.ts";
 import {
   parseChapterProvenance,
   parseProvenanceStemFields,
@@ -13,16 +13,46 @@ import {
 import { summaryLineStemMatch } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
-import type { ParsedDraftBlock } from "./parse/rules.ts";
+import type {
+  DraftHeaderParseOutcome,
+  ParsedDraftBlock,
+  ValidParsedDraftHeader,
+} from "./parse/rules.ts";
 import { draftAuditSection } from "./section/rules.ts";
 import type { DraftAuditSection } from "./section/rules.ts";
+import { newChapterThroughLineFindings } from "./through-line/rules.ts";
 
-type DraftAuditFinding = {
-  readonly check: "draft-audit" | "relationship";
-  readonly kind: string;
-  readonly line: number;
-  readonly detail: string;
-};
+type DraftAuditFindingKind =
+  | "draft-without-section"
+  | "header-field-invalid"
+  | "earlier-chapter-changed"
+  | "earlier-chapter-missing"
+  | "earlier-chapter-out-of-order"
+  | "new-chapter-count"
+  | "new-chapter-key"
+  | "summary-differs"
+  | "provenance-missing"
+  | "provenance-malformed"
+  | "provenance-differs"
+  | "approval-date"
+  | "inferred-health"
+  | "through-line-missing"
+  | "through-line-too-long"
+  | "through-line-name";
+
+type DraftAuditFinding =
+  | {
+      readonly check: "draft-audit";
+      readonly kind: DraftAuditFindingKind;
+      readonly line: number;
+      readonly detail: string;
+    }
+  | {
+      readonly check: "relationship";
+      readonly kind: string;
+      readonly line: number;
+      readonly detail: string;
+    };
 
 type DraftAuditStatus = "awaiting-approval" | "findings";
 
@@ -40,12 +70,46 @@ type AuditChapterDraftInput = {
   readonly today: string;
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
+  readonly summaryMaxLength: number | null;
+  readonly noteName: string | null;
+  readonly parseHeader: (text: string) => DraftHeaderParseOutcome;
   readonly sealOf: (block: ObservedBlock) => string | null;
   readonly sealForText: (sealedText: string) => string;
 };
 
+export function isHeaderFieldInvalidFinding(
+  finding: DraftAuditFinding,
+): boolean {
+  if (finding.check !== "draft-audit") return false;
+  const kind = finding.kind;
+  switch (kind) {
+    case "header-field-invalid":
+      return true;
+    case "draft-without-section":
+    case "earlier-chapter-changed":
+    case "earlier-chapter-missing":
+    case "earlier-chapter-out-of-order":
+    case "new-chapter-count":
+    case "new-chapter-key":
+    case "summary-differs":
+    case "provenance-missing":
+    case "provenance-malformed":
+    case "provenance-differs":
+    case "approval-date":
+    case "inferred-health":
+    case "through-line-missing":
+    case "through-line-too-long":
+    case "through-line-name":
+      return false;
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
+}
+
 function auditFinding(
-  kind: string,
+  kind: DraftAuditFindingKind,
   line: number,
   detail: string,
 ): DraftAuditFinding {
@@ -243,14 +307,42 @@ function newChapterProvenanceFindings(
   return findings;
 }
 
-function newChapterFindings(
-  spliced: DraftAuditSection,
-  sectionHeadingLine: number,
-  plan: ChapterPlanWindow,
-  summaryStem: string,
-  provenanceStem: string,
-  today: string,
+function newChapterHealthFindings(
+  chapter: ParsedDraftBlock,
+  healthWords: readonly string[] | undefined,
 ): DraftAuditFinding[] {
+  if (healthWords === undefined) return [];
+  const pattern = wordsPattern(healthWords);
+  if (pattern === null) return [];
+  const findings: DraftAuditFinding[] = [];
+  for (const claim of chapter.claims) {
+    if (claim.mark !== "Inferred") continue;
+    if (!pattern.test(claim.text)) continue;
+    findings.push(
+      auditFinding(
+        "inferred-health",
+        claim.line,
+        `New chapter "${chapter.heading}" has an Inferred claim holding a health word. Repair: remove the inferred health claim, or record a confirmed health fact as an Owner's word claim or standing fact.`,
+      ),
+    );
+  }
+  return findings;
+}
+
+function newChapterFindings(input: {
+  readonly spliced: DraftAuditSection;
+  readonly header: ValidParsedDraftHeader;
+  readonly sectionHeadingLine: number;
+  readonly plan: ChapterPlanWindow;
+  readonly summaryStem: string;
+  readonly provenanceStem: string;
+  readonly today: string;
+  readonly healthWords: readonly string[] | undefined;
+  readonly summaryMaxLength: number | null;
+  readonly isPersonRecord: boolean;
+  readonly noteName: string | null;
+}): DraftAuditFinding[] {
+  const { spliced, sectionHeadingLine, plan } = input;
   if (spliced.newChapters.length > 1) {
     const second = spliced.newChapters[1];
     return [
@@ -277,8 +369,15 @@ function newChapterFindings(
   if (chapter === null) return [];
   return [
     ...newChapterKeyFindings(chapter, plan),
-    ...newChapterSummaryFindings(chapter, summaryStem),
-    ...newChapterProvenanceFindings(chapter, provenanceStem, today),
+    ...newChapterSummaryFindings(chapter, input.summaryStem),
+    ...newChapterProvenanceFindings(chapter, input.provenanceStem, input.today),
+    ...newChapterHealthFindings(chapter, input.healthWords),
+    ...newChapterThroughLineFindings(
+      input.header,
+      input.summaryMaxLength,
+      input.isPersonRecord,
+      input.noteName,
+    ),
   ];
 }
 
@@ -288,7 +387,20 @@ export function auditChapterDraft(
   const parsedDraft = parseDraftSection(
     input.draftText,
     input.relationship.sectionHeading,
+    input.parseHeader,
   );
+  if (parsedDraft.kind === "invalid-header") {
+    return {
+      status: "findings",
+      findings: [
+        auditFinding(
+          "header-field-invalid",
+          1,
+          `Draft front matter could not be parsed: ${parsedDraft.detail}. Repair: fix the YAML front matter at the top of the draft file.`,
+        ),
+      ],
+    };
+  }
   if (parsedDraft.kind === "missing-section") {
     return {
       status: "findings",
@@ -328,17 +440,25 @@ export function auditChapterDraft(
     detail: finding.detail,
   }));
 
+  const isPersonRecord =
+    input.section.note.context.headerFields["family"] === "person";
+
   const findings: DraftAuditFinding[] = [
     ...relationshipFindings,
     ...historyFindings(spliced, parsedDraft.sectionHeadingLine),
-    ...newChapterFindings(
+    ...newChapterFindings({
       spliced,
-      parsedDraft.sectionHeadingLine,
-      input.plan,
-      input.summaryStem,
-      input.provenanceStem,
-      input.today,
-    ),
+      header: parsedDraft.header,
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+      plan: input.plan,
+      summaryStem: input.summaryStem,
+      provenanceStem: input.provenanceStem,
+      today: input.today,
+      healthWords: input.relationship.healthWords,
+      summaryMaxLength: input.summaryMaxLength,
+      isPersonRecord,
+      noteName: input.noteName,
+    }),
   ];
 
   return {

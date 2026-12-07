@@ -43,7 +43,7 @@ function createHealthAuditCli(
 }
 
 function draftWithHeader(header: string | null, blocks: readonly string[]) {
-  const body = buildDraftSection(blocks);
+  const body = buildDraftSection(blocks, { summary: null });
   if (header === null) return body;
   return `${header}\n\n${body}`;
 }

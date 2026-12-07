@@ -1,0 +1,113 @@
+import type { ValidParsedDraftHeader } from "../parse/rules.ts";
+
+type ThroughLineFindingKind =
+  | "through-line-missing"
+  | "through-line-too-long"
+  | "through-line-name";
+
+type ThroughLineFinding = {
+  readonly check: "draft-audit";
+  readonly kind: ThroughLineFindingKind;
+  readonly line: number;
+  readonly detail: string;
+};
+
+function throughLineFinding(
+  kind: ThroughLineFindingKind,
+  line: number,
+  detail: string,
+): ThroughLineFinding {
+  return { check: "draft-audit", kind, line, detail };
+}
+
+function firstWordOfNoteName(noteName: string | null): string | null {
+  if (noteName === null) return null;
+  const trimmed = noteName.trim();
+  if (trimmed === "") return null;
+  const matched = /^[\p{L}\p{N}]+/u.exec(trimmed);
+  return matched?.[0] ?? null;
+}
+
+function startsWithFirstName(summary: string, firstWord: string): boolean {
+  const escaped = firstWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escaped}(?![\\p{L}\\p{N}])`, "iu").test(summary);
+}
+
+export function newChapterThroughLineFindings(
+  header: ValidParsedDraftHeader,
+  summaryMaxLength: number | null,
+  isPersonRecord: boolean,
+  noteName: string | null,
+): ThroughLineFinding[] {
+  if (header.kind === "none") {
+    return [
+      throughLineFinding(
+        "through-line-missing",
+        1,
+        'Draft adds a chapter without header fields holding "summary". Repair: open the draft with YAML front matter holding only a single-line summary field.',
+      ),
+    ];
+  }
+  const line = header.summaryLine ?? 1;
+  if (!Object.hasOwn(header.properties, "summary")) {
+    return [
+      throughLineFinding(
+        "through-line-missing",
+        1,
+        'Draft header fields omit "summary". Repair: open the draft with YAML front matter holding only a single-line summary field.',
+      ),
+    ];
+  }
+  if (Object.keys(header.properties).some((key) => key !== "summary")) {
+    return [
+      throughLineFinding(
+        "through-line-missing",
+        line,
+        'Draft header fields must hold only "summary". Repair: remove every header field other than summary from the draft.',
+      ),
+    ];
+  }
+  const raw = header.properties["summary"];
+  if (typeof raw !== "string" || raw.trim() === "") {
+    return [
+      throughLineFinding(
+        "through-line-missing",
+        line,
+        'Draft "summary" header field is empty. Repair: write a non-empty single-line summary in the draft header fields.',
+      ),
+    ];
+  }
+  if (raw.includes("\n") || raw.includes("\r")) {
+    return [
+      throughLineFinding(
+        "through-line-missing",
+        line,
+        'Draft "summary" header field spans more than one line. Repair: write the proposed summary on one line.',
+      ),
+    ];
+  }
+  const summary = raw.trim();
+  const findings: ThroughLineFinding[] = [];
+  if (summaryMaxLength !== null && summary.length > summaryMaxLength) {
+    findings.push(
+      throughLineFinding(
+        "through-line-too-long",
+        line,
+        `Proposed summary is ${String(summary.length)} characters; the limit is ${String(summaryMaxLength)}. Repair: shorten the draft summary to at most ${String(summaryMaxLength)} characters.`,
+      ),
+    );
+  }
+  if (isPersonRecord) {
+    const firstWord = firstWordOfNoteName(noteName);
+    if (firstWord !== null && !startsWithFirstName(summary, firstWord)) {
+      findings.push(
+        throughLineFinding(
+          "through-line-name",
+          line,
+          `Proposed summary does not start with "${firstWord}". Repair: write the proposed summary in third person starting with "${firstWord}".`,
+        ),
+      );
+    }
+  }
+  return findings;
+}
