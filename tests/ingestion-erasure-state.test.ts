@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { stateReportPlainLines } from "../src/ingestion/plain.ts";
 import {
   firstErasureRequestId,
   pushBatchOk,
@@ -387,6 +388,123 @@ describe("spec G check 7: crash replay and state report", () => {
       expect(String(reportJson.storeConditions[0]?.["message"])).toContain(
         "Repair:",
       );
+    },
+    testTimeoutForCommands(4),
+  );
+
+  test("stateReportPlainLines emits separate recovery steps for distinct stores sharing a requestId and deduplicates the same store across unfinished and pendingErasures", () => {
+    const cases: readonly {
+      readonly storeA: string;
+      readonly storeB: string;
+      readonly requestId: string;
+      readonly unfinishedEntry: Record<string, unknown>;
+    }[] = [
+      {
+        storeA: firstStoreId,
+        storeB: secondStoreId,
+        requestId: firstErasureRequestId,
+        unfinishedEntry: {
+          operationId: "op-unfinished-1",
+          commandIdentity: "agent-wiki.ingestion-batch.push",
+          store: join("item-stores", `${firstStoreId}.sqlite`),
+          erasure: { requestId: firstErasureRequestId, phase: "removing" },
+        },
+      },
+      {
+        storeA: "wiki_alpha",
+        storeB: "wiki_beta",
+        requestId: "req-shared-alpha-beta",
+        unfinishedEntry: {
+          operationId: "op-unfinished-2",
+          commandIdentity: "agent-wiki.ingestion-batch.push",
+          store: null,
+          scope: { storeId: "wiki_alpha" },
+          erasure: { requestId: "req-shared-alpha-beta", phase: "removing" },
+        },
+      },
+      {
+        storeA: "store-1",
+        storeB: "store-2",
+        requestId: "req-shared-1-2",
+        unfinishedEntry: {
+          operationId: "op-unfinished-3",
+          commandIdentity: "agent-wiki.ingestion-batch.push",
+          store: "store-1",
+          erasure: { requestId: "req-shared-1-2", phase: "sealing" },
+        },
+      },
+    ];
+
+    for (const sample of cases) {
+      const lines = stateReportPlainLines({
+        result: {
+          data: {
+            unfinished: [sample.unfinishedEntry],
+            pendingErasures: [
+              {
+                storeId: sample.storeA,
+                requestId: sample.requestId,
+                phase: "removing",
+              },
+              {
+                storeId: sample.storeB,
+                requestId: sample.requestId,
+                phase: "removing",
+              },
+            ],
+            storeConditions: [],
+          },
+        },
+      });
+      const resumeLines = lines.filter((line) =>
+        line.startsWith(
+          `Next step: run ingestion-batch push --resume-erase ${sample.requestId}`,
+        ),
+      );
+      expect(resumeLines).toEqual([
+        `Next step: run ingestion-batch push --resume-erase ${sample.requestId} with --wiki for the wiki that owns store ${sample.storeA}.`,
+        `Next step: run ingestion-batch push --resume-erase ${sample.requestId} with --wiki for the wiki that owns store ${sample.storeB}.`,
+      ]);
+    }
+  });
+
+  test(
+    "state report surfaces corrupt or positive epoch-floor beside a zero-byte sqlite store as below-floor while keeping floorless zero-byte stores empty",
+    () => {
+      const stateHome = newStateHome();
+      const folder = storeFolderIn(stateHome);
+      mkdirSync(folder, { recursive: true });
+      const corruptFloorStoreId = "zero-byte-corrupt-floor";
+      const positiveFloorStoreId = "zero-byte-positive-floor";
+      const noFloorStoreId = "zero-byte-no-floor";
+
+      writeFileSync(
+        join(folder, `${corruptFloorStoreId}.sqlite`),
+        Buffer.alloc(0),
+      );
+      writeFileSync(
+        join(folder, `${corruptFloorStoreId}.epoch-floor`),
+        "corrupt\n",
+      );
+      writeFileSync(
+        join(folder, `${positiveFloorStoreId}.sqlite`),
+        Buffer.alloc(0),
+      );
+      writeFileSync(join(folder, `${positiveFloorStoreId}.epoch-floor`), "1\n");
+      writeFileSync(join(folder, `${noFloorStoreId}.sqlite`), Buffer.alloc(0));
+
+      const reportJson = readStateReportJson(stateHome);
+      const observedConditions = reportJson.storeConditions.map((entry) => ({
+        storeId: String(entry["storeId"]),
+        condition: String(entry["condition"]),
+      }));
+      expect(observedConditions).toEqual([
+        { storeId: corruptFloorStoreId, condition: "below-floor" },
+        { storeId: positiveFloorStoreId, condition: "below-floor" },
+      ]);
+      for (const entry of reportJson.storeConditions) {
+        expect(String(entry["message"])).toContain("Repair:");
+      }
     },
     testTimeoutForCommands(4),
   );
