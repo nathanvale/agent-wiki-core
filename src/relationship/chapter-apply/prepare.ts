@@ -278,14 +278,17 @@ function auditRefusalMessage(findings: DraftAuditAnswer["findings"]): string {
   return findingsRefusalText(head, findings, fallback);
 }
 
-type PublishPlannedApplyInput = {
+type AuditAndPlanApplyInput = {
   readonly identity: string;
   readonly wikiRoot: string;
   readonly access: SectionAccess;
   readonly section: SectionRead;
   readonly inputs: ValidatedApplyInputs;
-  readonly editPlan: ChapterApplySectionPlan;
   readonly options: ChapterApplyCommandOptions;
+};
+
+type PublishPlannedApplyInput = AuditAndPlanApplyInput & {
+  readonly editPlan: ChapterApplySectionPlan;
 };
 
 function publishPlannedApply(
@@ -318,15 +321,6 @@ function publishPlannedApply(
     publication: published.publication,
   };
 }
-
-type AuditAndPlanApplyInput = {
-  readonly identity: string;
-  readonly wikiRoot: string;
-  readonly access: SectionAccess;
-  readonly section: SectionRead;
-  readonly inputs: ValidatedApplyInputs;
-  readonly options: ChapterApplyCommandOptions;
-};
 
 function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
   const { identity, wikiRoot, access, section, inputs, options } = input;
