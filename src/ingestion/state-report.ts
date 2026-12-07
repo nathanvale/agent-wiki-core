@@ -1,4 +1,12 @@
+import { lstatSync, readdirSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
+import { inspectItemStoreErasure } from "../shared/item-store/erasure-inspect.ts";
+import type {
+  ItemStoreErasureRead,
+  ItemStoreProblemKind,
+  PendingErasureStep,
+} from "../shared/item-store/erasure-inspect.ts";
 import {
   stateReportIdentity,
   wikiStateFolders,
@@ -9,6 +17,7 @@ import {
   preconditionUnmet,
   stationWords,
 } from "../shared/wiki-command.ts";
+import type { ErasureRequestId, ErasureStep } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
 import {
   stateCommandKind,
@@ -23,7 +32,30 @@ type UnfinishedResource = {
 
 type UnfinishedScopeSummary = {
   readonly store: string | null;
+  readonly storeId?: string;
   readonly resource?: UnfinishedResource;
+};
+
+type UnfinishedErasureSummary = {
+  readonly requestId: ErasureRequestId;
+  readonly phase: ErasureStep;
+  readonly nextStep: string;
+};
+
+type PendingErasureEntry = {
+  readonly storeId: string;
+  readonly store: string;
+  readonly requestId: ErasureRequestId;
+  readonly phase: PendingErasureStep;
+  readonly nextStep: string;
+};
+
+type StoreConditionEntry = {
+  readonly storeId: string;
+  readonly store: string;
+  readonly condition: ItemStoreProblemKind;
+  readonly message: string;
+  readonly repair: string;
 };
 
 type HistoryResource = {
@@ -34,6 +66,11 @@ type HistoryResource = {
 
 function targetOf(entry: HistoryResource | undefined): string | undefined {
   return entry?.path ?? entry?.key;
+}
+
+function storeIdFromPath(storePath: string): string {
+  const file = basename(storePath);
+  return file.endsWith(".sqlite") ? file.slice(0, -".sqlite".length) : file;
 }
 
 function namedResourceSummary(
@@ -71,10 +108,16 @@ async function scopeSummaryOf(
   const kind = stateCommandKind(commandIdentity);
   switch (kind) {
     case "push": {
-      const itemStore = resources.find(
-        (entry) => entry.resource === "item-store",
-      );
-      return { store: targetOf(itemStore) ?? null };
+      const storePath = resources.find(
+        (entry) => entry.resource === "item-store" && entry.path !== undefined,
+      )?.path;
+      const storeKey = resources.find(
+        (entry) => entry.resource === "item-store" && entry.key !== undefined,
+      )?.key;
+      const store = storePath ?? storeKey ?? null;
+      return store === null
+        ? { store: null }
+        : { store, storeId: storeKey ?? storeIdFromPath(store) };
     }
     case "chapter-apply":
       return namedResourceSummary(resources, "wiki");
@@ -87,6 +130,124 @@ async function scopeSummaryOf(
       return unhandled;
     }
   }
+}
+
+function erasureForPushCase(
+  inspection: ItemStoreErasureRead,
+  operationId: string,
+): UnfinishedErasureSummary | undefined {
+  if (inspection.kind === "pending-erasure") {
+    return {
+      requestId: inspection.requestId,
+      phase: inspection.phase,
+      nextStep: `ingestion-batch push --resume-erase ${inspection.requestId}`,
+    };
+  }
+  if (inspection.kind === "clean") {
+    const completed = inspection.completedErasures.find((run) =>
+      run.operationIds.includes(operationId),
+    );
+    if (completed !== undefined) {
+      return {
+        requestId: completed.requestId,
+        phase: "completed",
+        nextStep: `ingestion-batch push --resume-erase ${completed.requestId}`,
+      };
+    }
+  }
+  return undefined;
+}
+
+function listSqliteStoreFiles(
+  itemStoreFolder: string,
+): readonly { readonly storeId: string; readonly storePath: string }[] {
+  const linkStat = lstatSync(itemStoreFolder, { throwIfNoEntry: false });
+  if (linkStat === undefined) return [];
+  const folderStat = statSync(itemStoreFolder, { throwIfNoEntry: false });
+  if (folderStat === undefined || !folderStat.isDirectory()) return [];
+  try {
+    return readdirSync(itemStoreFolder, { withFileTypes: true })
+      .map((entry) => entry.name)
+      .filter((name) => name.endsWith(".sqlite") && name.length > 7)
+      .toSorted()
+      .map((name) => ({
+        storeId: name.slice(0, -".sqlite".length),
+        storePath: join(itemStoreFolder, name),
+      }));
+  } catch (error) {
+    void error;
+    return [];
+  }
+}
+
+function collectStoreFindings(
+  itemStoreFolder: string,
+  inspected: ReadonlyMap<
+    string,
+    {
+      readonly storeId: string;
+      readonly inspection: ItemStoreErasureRead;
+    }
+  >,
+): {
+  readonly pendingErasures: readonly PendingErasureEntry[];
+  readonly storeConditions: readonly StoreConditionEntry[];
+} {
+  const all = new Map(inspected);
+  for (const file of listSqliteStoreFiles(itemStoreFolder)) {
+    if (all.has(file.storePath)) continue;
+    all.set(file.storePath, {
+      storeId: file.storeId,
+      inspection: inspectItemStoreErasure(file.storePath, file.storeId),
+    });
+  }
+  const pendingErasures: PendingErasureEntry[] = [];
+  const storeConditions: StoreConditionEntry[] = [];
+  const sortedEntries = [...all.entries()].toSorted(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  for (const [storePath, entry] of sortedEntries) {
+    const { inspection } = entry;
+    if (inspection.kind === "pending-erasure") {
+      pendingErasures.push({
+        storeId: inspection.storeId,
+        store: storePath,
+        requestId: inspection.requestId,
+        phase: inspection.phase,
+        nextStep: `ingestion-batch push --resume-erase ${inspection.requestId}`,
+      });
+    } else if (inspection.kind === "problem") {
+      storeConditions.push({
+        storeId: inspection.storeId,
+        store: storePath,
+        condition: inspection.condition,
+        message: inspection.message,
+        repair: inspection.repair,
+      });
+    }
+  }
+  return { pendingErasures, storeConditions };
+}
+
+function reportSummaryMessage(
+  unfinishedCount: number,
+  pendingCount: number,
+  conditionCount: number,
+): string {
+  const parts = [
+    `${String(unfinishedCount)} unfinished change${unfinishedCount === 1 ? "" : "s"}`,
+  ];
+  if (pendingCount > 0) {
+    parts.push(
+      `${String(pendingCount)} pending erasure${pendingCount === 1 ? "" : "s"}`,
+    );
+  }
+  if (conditionCount > 0) {
+    parts.push(
+      `${String(conditionCount)} store condition${conditionCount === 1 ? "" : "s"}`,
+    );
+  }
+  return `${parts.join("; ")}.`;
 }
 
 export function stateReportFor<const Cli extends string>(
@@ -111,7 +272,7 @@ export function stateReportFor<const Cli extends string>(
         guidance: {
           next: {
             kind: "instruction",
-            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
+            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each pending or unconfirmed erasure, run ingestion-batch push --resume-erase <requestId>. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
           },
         },
         independentObservable: `${identity}:read`,
@@ -149,6 +310,23 @@ export function stateReportFor<const Cli extends string>(
           data: null,
           effects: noEffects,
         });
+      const inspected = new Map<
+        string,
+        {
+          readonly storeId: string;
+          readonly inspection: ItemStoreErasureRead;
+        }
+      >();
+      const inspectStoreOnce = (
+        storePath: string,
+        storeId: string,
+      ): ItemStoreErasureRead => {
+        const cached = inspected.get(storePath);
+        if (cached !== undefined) return cached.inspection;
+        const inspection = inspectItemStoreErasure(storePath, storeId);
+        inspected.set(storePath, { storeId, inspection });
+        return inspection;
+      };
       const unfinished = report.ok
         ? await Promise.all(
             report.unfinished.map(async (entry) => {
@@ -157,6 +335,17 @@ export function stateReportFor<const Cli extends string>(
                 entry.operationId,
                 entry.commandIdentity,
               );
+              const kind = stateCommandKind(entry.commandIdentity);
+              const erasure =
+                kind === "push" && scope.store !== null
+                  ? erasureForPushCase(
+                      inspectStoreOnce(
+                        scope.store,
+                        scope.storeId ?? storeIdFromPath(scope.store),
+                      ),
+                      entry.operationId,
+                    )
+                  : undefined;
               return {
                 operationId: entry.operationId,
                 commandIdentity: entry.commandIdentity,
@@ -165,18 +354,27 @@ export function stateReportFor<const Cli extends string>(
                 ...(scope.resource === undefined
                   ? {}
                   : { resource: scope.resource }),
+                ...(erasure === undefined ? {} : { erasure }),
               };
             }),
           )
         : [];
+      const { pendingErasures, storeConditions } = collectStoreFindings(
+        folders.itemStore,
+        inspected,
+      );
       return context.result(
         {
           commandIdentity: identity,
           causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         },
         {
-          message: `${String(unfinished.length)} unfinished change${unfinished.length === 1 ? "" : "s"}.`,
-          data: { unfinished },
+          message: reportSummaryMessage(
+            unfinished.length,
+            pendingErasures.length,
+            storeConditions.length,
+          ),
+          data: { unfinished, pendingErasures, storeConditions },
           effects: noEffects,
         },
       );

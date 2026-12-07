@@ -1,6 +1,7 @@
 import { readSectionStoreState } from "../shared/item-store/blocks.ts";
 import type { StoredPendingPublication } from "../shared/item-store/blocks.ts";
 import { sha256Canonical } from "../shared/item-store/fingerprints.ts";
+import { recordStoreRefusalOnFault } from "../shared/item-store/store-refusals.ts";
 import {
   matchLiveBlocksToEntries,
   resolveSectionCommit,
@@ -133,7 +134,10 @@ export async function readSection(
   if (storeOutcome.kind === "refused") {
     return {
       kind: "refused",
-      fault: { kind: "unavailable", repair: storeOutcome.message },
+      fault: recordStoreRefusalOnFault(
+        { kind: "unavailable", repair: storeOutcome.message },
+        storeOutcome,
+      ),
     };
   }
   const stored =
@@ -325,7 +329,10 @@ export function publishSection(
   if (stored.kind === "refused") {
     return {
       kind: "refused",
-      fault: { kind: "unavailable", repair: stored.message },
+      fault: recordStoreRefusalOnFault(
+        { kind: "unavailable", repair: stored.message },
+        stored,
+      ),
     };
   }
   const storedState =

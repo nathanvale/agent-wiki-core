@@ -15,6 +15,7 @@ import { resolveItemSubjects } from "../../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
 import { readItemStore } from "../../shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../shared/item-store/read.ts";
+import type { StoreRefusalInfo } from "../../shared/item-store/store-refusals.ts";
 import {
   locatorEligibleStateOf,
   recordLocatorStatesOf,
@@ -99,7 +100,11 @@ type StoreReadOutcome =
       readonly coverage: ItemStoreContents["coverage"];
       readonly readThrough: number;
     }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly storeRefusal?: StoreRefusalInfo;
+    };
 
 export function readItemStoreForPlan(
   cli: string,
@@ -112,7 +117,11 @@ export function readItemStoreForPlan(
   if (!selected.ok) return { ok: false, message: selected.message };
   const stored = readItemStore(selected.selection);
   if (stored.kind === "refused") {
-    return { ok: false, message: stored.message };
+    return {
+      ok: false,
+      message: stored.message,
+      storeRefusal: stored,
+    };
   }
   if (stored.kind === "epoch-stale") {
     return {

@@ -2368,6 +2368,37 @@
               },
               {
                 "commandIdentity": "fixture-wiki.chapter.apply",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.chapter.apply",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.chapter.apply",
                 "causeCode": "USAGE_INVALID_INVOCATION",
                 "retryDelayPolicy": {
                   "kind": "none"
@@ -2551,6 +2582,37 @@
               },
               {
                 "commandIdentity": "fixture-wiki.chapter.plan",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.chapter.plan",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.chapter.plan",
                 "causeCode": "USAGE_INVALID_INVOCATION",
                 "retryDelayPolicy": {
                   "kind": "none"
@@ -2662,6 +2724,37 @@
               {
                 "commandIdentity": "fixture-wiki.family.check",
                 "causeCode": "DOMAIN_PRECONDITION_UNMET",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.family.check",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.family.check",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
                 "retryDelayPolicy": {
                   "kind": "none"
                 },
@@ -3381,6 +3474,37 @@
               },
               {
                 "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.plan",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.plan",
                 "causeCode": "USAGE_INVALID_INVOCATION",
                 "retryDelayPolicy": {
                   "kind": "none"
@@ -3837,6 +3961,37 @@
               {
                 "commandIdentity": "fixture-wiki.item-store.summary",
                 "causeCode": "DOMAIN_PRECONDITION_UNMET",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.item-store.summary",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.item-store.summary",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
                 "retryDelayPolicy": {
                   "kind": "none"
                 },

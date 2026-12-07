@@ -8,10 +8,11 @@ import {
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import { waitingAndOrphanedRecordMarks } from "../shared/item-store/record-marks.ts";
+import { storeReadRefusalAnswer } from "../shared/item-store/store-refusals.ts";
 import { readItemStoreSummary } from "../shared/item-store/summary.ts";
 import { listSurfaceRecords } from "../shared/note-surface.ts";
-import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
-import type { WikiReadAnswer } from "../shared/wiki-command.ts";
+import { wikiInput, wikiStoreReadCommand } from "../shared/wiki-command.ts";
+import type { WikiStoreReadAnswer } from "../shared/wiki-command.ts";
 import { batchContract } from "./batch/rules.ts";
 import type { IngestionOption } from "./option.ts";
 import {
@@ -61,7 +62,7 @@ async function runItemStoreSummary(
   cli: string,
   wikiRoot: string,
   options: ItemStoreSummaryOptions,
-): Promise<WikiReadAnswer> {
+): Promise<WikiStoreReadAnswer> {
   const resolved = resolveOptionalItemStore(
     cli,
     options.environment,
@@ -84,7 +85,7 @@ async function runItemStoreSummary(
   const storeOutcome = readItemStoreSummary(resolved.selection);
   switch (storeOutcome.kind) {
     case "refused":
-      return { kind: "refused", message: storeOutcome.message };
+      return storeReadRefusalAnswer(storeOutcome);
     case "no-store": {
       const empty = emptyStoreSummaryData(
         resolved.selection.storeId,
@@ -145,7 +146,7 @@ export function itemStoreSummaryFor<const Cli extends string>(
   options: ItemStoreSummaryOptions,
 ) {
   const identity: `${Cli}.item-store.summary` = `${cli}.item-store.summary`;
-  return wikiReadCommand(
+  return wikiStoreReadCommand(
     {
       identity,
       route: ["item-store", "summary"],

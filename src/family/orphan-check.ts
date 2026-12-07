@@ -12,6 +12,7 @@ import {
   missingPeopleListRecords,
   waitingAndOrphanedRecordMarks,
 } from "../shared/item-store/record-marks.ts";
+import type { StoreRefusalInfo } from "../shared/item-store/store-refusals.ts";
 import { listSurfaceRecords } from "../shared/note-surface.ts";
 import type { Finding } from "./rules.ts";
 import { resolveFamilyItemStore } from "./surface-check.ts";
@@ -19,7 +20,11 @@ import type { SurfaceCheckOptions } from "./surface-check.ts";
 
 type OrphanCheckOutcome =
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
-  | { readonly kind: "refused"; readonly message: string };
+  | {
+      readonly kind: "refused";
+      readonly message: string;
+      readonly storeRefusal?: StoreRefusalInfo;
+    };
 
 export function orphanedItemFindings(
   records: readonly RecordListEntry[],
@@ -100,7 +105,11 @@ export async function orphanCheckFindings(
     case "no-store":
       return { kind: "ok", findings: [] };
     case "refused":
-      return { kind: "refused", message: marksOutcome.message };
+      return {
+        kind: "refused",
+        message: marksOutcome.message,
+        storeRefusal: marksOutcome,
+      };
     case "marks":
       break;
     default: {

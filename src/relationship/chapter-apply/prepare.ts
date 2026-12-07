@@ -13,8 +13,9 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../../note-surface/rules.ts";
-import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
+import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import {
   readPeopleList,
   type PeopleListRow,
@@ -43,7 +44,11 @@ import { isDraftLanded, planChapterApplySection } from "./rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
 import { findingsRefusalText } from "./plain/rules.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
-import { surfaceFaultOutcome, unchangedApplyOutcome } from "./settle.ts";
+import {
+  storeRefusalApplyOutcome,
+  surfaceFaultOutcome,
+  unchangedApplyOutcome,
+} from "./settle.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -92,6 +97,7 @@ type ChapterApplyRefusalData =
   | { readonly fault: SurfaceFault };
 
 export type PrepareApplyOutcome =
+  | StoreRefusalAnswer
   | { readonly kind: "precondition"; readonly message: string }
   | {
       readonly kind: "unavailable";
@@ -242,7 +248,10 @@ function validateApplyInputs(
   if (!storeOutcome.ok) {
     return {
       ok: false,
-      outcome: { kind: "precondition", message: storeOutcome.message },
+      outcome: storeRefusalApplyOutcome(
+        storeOutcome.storeRefusal,
+        storeOutcome.message,
+      ),
     };
   }
   const peopleListOutcome = readPeopleList(wikiRoot);

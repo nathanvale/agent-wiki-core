@@ -5,7 +5,6 @@ import type {
   SectionCommitOutcome,
   SurfaceFault,
 } from "../note-surface/rules.ts";
-import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
 import {
   noEffects,
@@ -25,6 +24,7 @@ import type { ChapterApplyReadBackPlan } from "./chapter-apply/read-back.ts";
 import { prepareChapterRepair } from "./chapter-apply/repair/prepare.ts";
 import type { ChapterRepairSummary } from "./chapter-apply/repair/rules.ts";
 import { chapterApplyPlainLines } from "./chapter-apply/plain/rules.ts";
+import { unchangedFaultAnswer } from "./chapter-apply/settle.ts";
 import { chapterApplyStations } from "./chapter-apply/stations.ts";
 
 const recordOption = stringOption(
@@ -109,18 +109,6 @@ function unconfirmedRepairOf(
   return rerunInstruction;
 }
 
-type UnchangedFaultReply =
-  | {
-      readonly causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE";
-      readonly message: string;
-      readonly data: { readonly retryAfterMs: number | null };
-    }
-  | {
-      readonly causeCode: "DOMAIN_WIKI_WRITE_REFUSED";
-      readonly message: string;
-      readonly data: { readonly fault: SurfaceFault };
-    };
-
 function unconfirmedCommit(
   prepared: ReadyApplyOutcome,
   outcome: SectionCommitOutcome | null,
@@ -129,29 +117,6 @@ function unconfirmedCommit(
     return false;
   }
   return outcome === null || outcome.kind === "unconfirmed";
-}
-
-function unchangedFaultResult(fault: SurfaceFault | null): UnchangedFaultReply {
-  if (fault === null) {
-    return {
-      causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
-      message:
-        "Chapter apply stopped before recording an effect. Repair: check the state folder and run chapter apply again.",
-      data: { retryAfterMs: null },
-    };
-  }
-  if (fault.kind === "unavailable") {
-    return {
-      causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
-      message: surfaceRefusalMessage(fault),
-      data: { retryAfterMs: fault.retryAfterMs ?? null },
-    };
-  }
-  return {
-    causeCode: "DOMAIN_WIKI_WRITE_REFUSED",
-    message: surfaceRefusalMessage(fault),
-    data: { fault },
-  };
 }
 
 type ReadyApplyOutcome = Extract<
@@ -297,6 +262,73 @@ async function runApplyTransaction(
   return { txOutcome, holder };
 }
 
+type PreparedRefusal = Exclude<PrepareApplyOutcome, ReadyApplyOutcome>;
+
+function preparedRefusalPayload(prepared: PreparedRefusal) {
+  switch (prepared.kind) {
+    case "erasure-pending":
+      return {
+        causeCode: "DOMAIN_INGESTION_ERASURE_PENDING" as const,
+        message: prepared.message,
+        data: { requestId: prepared.requestId },
+      };
+    case "below-floor":
+      return {
+        causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR" as const,
+        message: prepared.message,
+        data: null,
+      };
+    case "precondition":
+      return {
+        causeCode:
+          "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+        message: prepared.message,
+        data: null,
+      };
+    case "unavailable":
+      return {
+        causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE" as const,
+        message: prepared.message,
+        data: { retryAfterMs: prepared.retryAfterMs },
+      };
+    case "refused":
+      return {
+        causeCode: "DOMAIN_WIKI_WRITE_REFUSED" as const,
+        message: prepared.message,
+        data: prepared.data,
+      };
+    default: {
+      const unhandled: never = prepared;
+      return unhandled;
+    }
+  }
+}
+
+function splitPreparedOutcome(prepared: PrepareApplyOutcome):
+  | { readonly ready: true; readonly value: ReadyApplyOutcome }
+  | {
+      readonly ready: false;
+      readonly failure: ReturnType<typeof preparedRefusalPayload>;
+    } {
+  switch (prepared.kind) {
+    case "unchanged":
+    case "unchanged-settle":
+    case "ready":
+    case "ready-repair":
+      return { ready: true, value: prepared };
+    case "erasure-pending":
+    case "below-floor":
+    case "precondition":
+    case "unavailable":
+    case "refused":
+      return { ready: false, failure: preparedRefusalPayload(prepared) };
+    default: {
+      const unhandled: never = prepared;
+      return unhandled;
+    }
+  }
+}
+
 export function chapterApplyFor<const Cli extends string>(
   cli: Cli,
   options: ChapterApplyCommandOptions,
@@ -360,37 +392,18 @@ export function chapterApplyFor<const Cli extends string>(
       if (!rootOutcome.ok) {
         return context.result(preconditionUnmet(identity), rootOutcome.refusal);
       }
-      const prepared = rootOutcome.value;
-      if (prepared.kind === "precondition") {
-        return context.result(preconditionUnmet(identity), {
-          message: prepared.message,
-          data: null,
-          effects: noEffects,
-        });
-      }
-      if (prepared.kind === "unavailable") {
+      const split = splitPreparedOutcome(rootOutcome.value);
+      if (!split.ready) {
         return context.result(
+          { commandIdentity: identity, causeCode: split.failure.causeCode },
           {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
-          },
-          {
-            message: prepared.message,
-            data: { retryAfterMs: prepared.retryAfterMs },
+            message: split.failure.message,
+            data: split.failure.data,
             effects: noEffects,
           },
         );
       }
-      if (prepared.kind === "refused") {
-        return context.result(
-          { commandIdentity: identity, causeCode: "DOMAIN_WIKI_WRITE_REFUSED" },
-          {
-            message: prepared.message,
-            data: prepared.data,
-            effects: noEffects,
-          },
-        );
-      }
+      const prepared = split.value;
 
       const { txOutcome, holder } = await runApplyTransaction(
         identity,
@@ -417,7 +430,7 @@ export function chapterApplyFor<const Cli extends string>(
           holder.publishOutcome?.kind === "refused"
             ? holder.publishOutcome.fault
             : holder.preflightFault;
-        const refused = unchangedFaultResult(fault);
+        const refused = unchangedFaultAnswer(fault);
         return context.result(
           { commandIdentity: identity, causeCode: refused.causeCode },
           {

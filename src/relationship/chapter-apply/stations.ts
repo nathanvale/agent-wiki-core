@@ -1,6 +1,9 @@
 import { commonCauses, station } from "agent-cli-kernel";
 import { stateReportIdentity } from "../../shared/state-folders.ts";
-import { stationWords } from "../../shared/wiki-command.ts";
+import {
+  stationWords,
+  wikiStoreRefusalStations,
+} from "../../shared/wiki-command.ts";
 import { relationshipCauses } from "../causes.ts";
 
 const causes = { ...commonCauses, ...relationshipCauses } as const;
@@ -108,5 +111,6 @@ export function chapterApplyStations<const Cli extends string>(
       guidance: handoff("The write started and is not confirmed."),
       independentObservable: `${identity}:unconfirmed`,
     }),
+    ...wikiStoreRefusalStations(identity),
   ] as const;
 }

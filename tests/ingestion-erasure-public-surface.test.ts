@@ -24,31 +24,40 @@ import { parseJsonRecord, readObject } from "./support/json.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
 function findDiscoveryRoute(
-  discovery: Record<string, unknown>,
+  discoveryEnvelope: Record<string, unknown>,
   route: readonly string[],
 ): Record<string, unknown> {
-  const commands = Array.isArray(discovery["commands"])
-    ? discovery["commands"]
-    : [];
+  const result = readObject(
+    discoveryEnvelope["result"],
+    "discovery result",
+    (v) => v,
+  );
+  const data = readObject(result["data"], "discovery data", (v) => v);
+  const commands = Array.isArray(data["commands"]) ? data["commands"] : [];
   for (const entry of commands) {
-    const commandRecord = readObject(entry, "command entry", (v) => v);
-    const entryRoute = commandRecord["route"];
+    const entryRecord = readObject(entry, "command entry", (v) => v);
+    const commandMeta = readObject(
+      entryRecord["command"],
+      "command meta",
+      (v) => v,
+    );
+    const entryRoute = commandMeta["route"];
     if (
       Array.isArray(entryRoute) &&
       entryRoute.length === route.length &&
       entryRoute.every((segment, index) => segment === route[index])
     ) {
-      return commandRecord;
+      return entryRecord;
     }
   }
   throw new Error(`Expected route ${route.join(" ")} in discovery.`);
 }
 
 function stationCauseCodesOf(
-  commandRecord: Record<string, unknown>,
+  commandEntry: Record<string, unknown>,
 ): readonly string[] {
-  const stations = Array.isArray(commandRecord["stations"])
-    ? commandRecord["stations"]
+  const stations = Array.isArray(commandEntry["stations"])
+    ? commandEntry["stations"]
     : [];
   return stations.map((entry) =>
     String(readObject(entry, "station entry", (v) => v)["causeCode"]),
@@ -62,12 +71,21 @@ describe("spec G check 10: surface and leak scan", () => {
       const stateHome = newStateHome();
       const discover = runFixtureProcess(
         stateHome,
-        ["ingestion-batch", "push", "--discover-command"],
+        ["--discover-command", "fixture-wiki.ingestion-batch.push", "--json"],
         { extraEnv: combinedFixtureEnv },
       );
       expect(discover.exitCode).toBe(0);
-      const schema = parseJsonRecord(discover.stdout, "discover-command");
-      const input = readObject(schema["input"], "input", (v) => v);
+      const discoverEnvelope = parseJsonRecord(
+        discover.stdout,
+        "discover-command",
+      );
+      const result = readObject(
+        discoverEnvelope["result"],
+        "discover result",
+        (v) => v,
+      );
+      const data = readObject(result["data"], "discover data", (v) => v);
+      const input = readObject(data["input"], "input", (v) => v);
       const options = Array.isArray(input["options"])
         ? input["options"].map((o) => readObject(o, "option", (v) => v))
         : [];
@@ -127,21 +145,17 @@ describe("spec G check 10: surface and leak scan", () => {
       );
     }
 
-    const pushRoute = findDiscoveryRoute(fixtureDiscovery, [
-      "ingestion-batch",
-      "push",
-    ]);
-    const rawPushStations = pushRoute["stations"];
-    const pushStations: readonly unknown[] = Array.isArray(rawPushStations)
-      ? rawPushStations
-      : [];
-    const handoffCount = pushStations.filter((entry) => {
-      const guidance = readObject(
-        readObject(entry, "station", (v) => v)["guidance"],
-        "guidance",
-        (v) => v,
+    const pushCodes = stationCauseCodesOf(
+      findDiscoveryRoute(fixtureDiscovery, ["ingestion-batch", "push"]),
+    );
+    const handoffCount = pushCodes.filter((code) => {
+      if (!Object.hasOwn(wikiCoreCauses, code)) return false;
+      const entry: unknown = Reflect.get(wikiCoreCauses, code);
+      return (
+        typeof entry === "object" &&
+        entry !== null &&
+        Reflect.get(entry, "guidance") === "handoff"
       );
-      return Object.hasOwn(guidance, "handoff");
     }).length;
     expect(handoffCount).toBe(4);
 

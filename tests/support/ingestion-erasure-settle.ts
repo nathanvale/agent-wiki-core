@@ -165,13 +165,14 @@ export function storeReadingCommands(input: {
   ];
 }
 
-function assertPendingErasureRoute(input: {
+function runRefusedRoute(input: {
   readonly stateHome: string;
   readonly argv: readonly string[];
-  readonly requestId: string;
   readonly label: string;
+  readonly expectedCauseCode: string;
+  readonly expectedData: unknown;
   readonly forbiddenRecordId?: string;
-}): void {
+}): Record<string, unknown> {
   const run = runFixtureProcess(input.stateHome, input.argv, {
     extraEnv: combinedFixtureEnv,
   });
@@ -186,8 +187,28 @@ function assertPendingErasureRoute(input: {
   }
   const envelope = parseProcessEnvelope(run);
   expect(envelope["result"], `${input.label} causeCode`).toMatchObject({
-    causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
-    data: { requestId: input.requestId },
+    causeCode: input.expectedCauseCode,
+    data: input.expectedData,
+  });
+  return envelope;
+}
+
+function assertPendingErasureRoute(input: {
+  readonly stateHome: string;
+  readonly argv: readonly string[];
+  readonly requestId: string;
+  readonly label: string;
+  readonly forbiddenRecordId?: string;
+}): void {
+  const envelope = runRefusedRoute({
+    stateHome: input.stateHome,
+    argv: input.argv,
+    label: input.label,
+    expectedCauseCode: "DOMAIN_INGESTION_ERASURE_PENDING",
+    expectedData: { requestId: input.requestId },
+    ...(input.forbiddenRecordId === undefined
+      ? {}
+      : { forbiddenRecordId: input.forbiddenRecordId }),
   });
   expect(String(envelope["message"]), `${input.label} message`).toContain(
     `ingestion-batch push --resume-erase ${input.requestId}`,
@@ -260,22 +281,15 @@ export function assertBelowFloorRoute(input: {
   readonly beforeBytes: Buffer;
   readonly forbiddenRecordId?: string;
 }): void {
-  const run = runFixtureProcess(input.stateHome, input.argv, {
-    extraEnv: combinedFixtureEnv,
-  });
-  expect(run.exitCode, `${input.label} exitCode`).toBe(3);
-  if (input.forbiddenRecordId !== undefined) {
-    expect(run.stdout, `${input.label} stdout leak`).not.toContain(
-      input.forbiddenRecordId,
-    );
-    expect(run.stderr, `${input.label} stderr leak`).not.toContain(
-      input.forbiddenRecordId,
-    );
-  }
-  const envelope = parseProcessEnvelope(run);
-  expect(envelope["result"], `${input.label} causeCode`).toMatchObject({
-    causeCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
-    data: null,
+  runRefusedRoute({
+    stateHome: input.stateHome,
+    argv: input.argv,
+    label: input.label,
+    expectedCauseCode: "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+    expectedData: null,
+    ...(input.forbiddenRecordId === undefined
+      ? {}
+      : { forbiddenRecordId: input.forbiddenRecordId }),
   });
   expect(readFileSync(input.storePath).equals(input.beforeBytes)).toBe(true);
 }
