@@ -252,7 +252,7 @@ describe("spec E check 4: format reference matches code", () => {
     );
 
     for (const label of expectedLabels) {
-      const mutated = formatSection.replaceAll(label, `__drifted_${label}__`);
+      const mutated = formatSection.replaceAll(label, "__drifted_label__");
       expect(
         formatReferenceDriftFindings(mutated, expectedLabels),
         `perturbation for label: ${label}`,
