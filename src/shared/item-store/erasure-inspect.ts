@@ -244,6 +244,7 @@ function inspectOpenedStore(
 export function inspectItemStoreErasure(
   storePath: string,
   storeId: string,
+  options: { readonly readFloor?: typeof readEpochFloor } = {},
 ): ItemStoreErasureRead {
   let database: Database | null = null;
   try {
@@ -266,7 +267,8 @@ export function inspectItemStoreErasure(
       folder: dirname(storePath),
       path: storePath,
     };
-    const floorOutcome = readEpochFloor(selection);
+    const readFloor = options.readFloor ?? readEpochFloor;
+    const floorOutcome = readFloor(selection);
     database = openItemStoreReadOnly(storePath);
     return inspectOpenedStore(database, selection, floorOutcome);
   } catch (error) {
