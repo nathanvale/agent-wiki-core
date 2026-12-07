@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test";
+import { chmodSync, readFileSync, realpathSync } from "node:fs";
+import {
+  overwriteNoteFile,
+  runChapterApplyInProcess,
+  runChapterApplyRepairInProcess,
+  setupCleanFirstChapterWiki,
+} from "./support/chapter-apply.ts";
+import {
+  chapterRepairArgs,
+  familyCheckCount,
+  readRawPendingAndEntries,
+  readSingleUnfinishedEntry,
+  runChapterApplyCrash,
+  runStateReportPlain,
+} from "./support/chapter-apply-settle.ts";
+import {
+  pushArguments,
+  runFixtureProcess,
+  storePathIn,
+  unfinishedCountIn,
+} from "./support/ingestion-wiki.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
+import { readObject } from "./support/json.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
+
+async function seedTamperedChapterWiki() {
+  const fixture = await setupCleanFirstChapterWiki({
+    includeStorySoFar: true,
+  });
+  const seeded = await runChapterApplyInProcess(
+    fixture.cli,
+    fixture.wiki,
+    fixture.draftPath,
+  );
+  expect(seeded.exitCode, seeded.envelope.message).toBe(0);
+  const cleanText = readFileSync(fixture.notePath, "utf8");
+  const tamperedText = cleanText.replace(
+    "We traded tomato seedlings on Saturday morning.",
+    "We traded tomato seedlings on Saturday morninh.",
+  );
+  expect(tamperedText).not.toBe(cleanText);
+  overwriteNoteFile(fixture.notePath, tamperedText);
+  return fixture;
+}
+
+describe("spec O check 7: interrupted settle", () => {
+  test(
+    "settles before-note-write and after-note-write crashes for --repair, and state report opens no store file",
+    async () => {
+      const repairCrashPoints = ["before-temp-file", "after-rename"] as const;
+      for (const crashPoint of repairCrashPoints) {
+        const fixture = await seedTamperedChapterWiki();
+        const crashed = runChapterApplyCrash(
+          fixture.stateHome,
+          chapterRepairArgs(fixture.wiki),
+          crashPoint,
+        );
+        expect(crashed.killed).toBe(true);
+
+        const storePath = storePathIn(fixture.stateHome);
+        chmodSync(storePath, 0o000);
+        try {
+          const summaryPositiveControl = runFixtureProcess(fixture.stateHome, [
+            "item-store",
+            "summary",
+            "--wiki",
+            fixture.wiki,
+            "--json",
+          ]);
+          expect(summaryPositiveControl.exitCode).not.toBe(0);
+
+          const entry = await readSingleUnfinishedEntry(fixture.cli);
+          const crashedOpId = entry.operationId;
+          expect(entry.commandIdentity).toBe("fixture-wiki.chapter.apply");
+          expect(entry.store).toBeNull();
+          expect(entry.resource).toEqual({
+            kind: "wiki",
+            path: realpathSync.native(fixture.wiki),
+          });
+
+          const plain = runStateReportPlain(fixture.stateHome);
+          expect(plain.exitCode, plain.stderr).toBe(0);
+          expect(plain.stdout).toContain(crashedOpId);
+          expect(plain.stdout).toContain(
+            `wiki ${realpathSync.native(fixture.wiki)}`,
+          );
+          expect(plain.stdout).toContain(
+            "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+          );
+
+          chmodSync(storePath, 0o600);
+          const rawBeforeRerun = readRawPendingAndEntries(storePath);
+          expect(rawBeforeRerun.pendingRows).toHaveLength(1);
+          expect(rawBeforeRerun.blockEntries.length).toBeGreaterThanOrEqual(2);
+
+          const repairRerun = await runChapterApplyRepairInProcess(
+            fixture.cli,
+            fixture.wiki,
+          );
+          expect(repairRerun.exitCode, repairRerun.envelope.message).toBe(0);
+          expect(repairRerun.envelope.result.causeCode).toBe(
+            "SUCCESS_COMPLETED",
+          );
+          expect(repairRerun.envelope.result.superseded).toContain(crashedOpId);
+          const rerunData = readObject(
+            repairRerun.envelope.result.data,
+            "chapter apply repair rerun data",
+            (record) => record,
+          );
+          expect(rerunData["status"]).toBe(
+            crashPoint === "after-rename" ? "unchanged" : "repaired",
+          );
+          expect(await unfinishedCountIn(fixture.stateHome)).toBe(0);
+          const rawRepairStore = readRawPendingAndEntries(storePath);
+          expect(rawRepairStore.pendingRows).toEqual([]);
+          expect(rawRepairStore.blockEntries.length).toBeGreaterThanOrEqual(2);
+          expect(await familyCheckCount(fixture.cli, fixture.wiki)).toBe(0);
+        } finally {
+          chmodSync(storePath, 0o600);
+        }
+      }
+    },
+    testTimeoutForCommands(8),
+  );
+
+  test(
+    "reports mixed unfinished --repair and ingestion-batch push cases and closes only the repair case on rerun",
+    async () => {
+      const repairFixture = await seedTamperedChapterWiki();
+      const repairCrash = runChapterApplyCrash(
+        repairFixture.stateHome,
+        chapterRepairArgs(repairFixture.wiki),
+        "after-rename",
+      );
+      expect(repairCrash.killed).toBe(true);
+
+      const repairEntry = await readSingleUnfinishedEntry(repairFixture.cli);
+      const repairOpId = repairEntry.operationId;
+
+      const pushCrash = runChapterApplyCrash(
+        repairFixture.stateHome,
+        [
+          ...pushArguments(
+            repairFixture.wiki,
+            chatBatch(
+              [chatItem("mixed-unfinished", { record: "person_ada" })],
+              {
+                records: ["person_ada"],
+              },
+            ),
+          ),
+          "--json",
+        ],
+        "case-open-nothing-saved",
+      );
+      expect(pushCrash.killed).toBe(true);
+      expect(await unfinishedCountIn(repairFixture.stateHome)).toBe(2);
+
+      const mixedPlain = runStateReportPlain(repairFixture.stateHome);
+      expect(mixedPlain.exitCode, mixedPlain.stderr).toBe(0);
+      expect(mixedPlain.stdout).toContain(
+        "Next step: push the same batch again to heal each unfinished push.",
+      );
+      expect(mixedPlain.stdout).toContain(
+        "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+      );
+      expect(mixedPlain.stdout).toContain(
+        `store ${storePathIn(repairFixture.stateHome)}`,
+      );
+
+      const repairRerun = await runChapterApplyRepairInProcess(
+        repairFixture.cli,
+        repairFixture.wiki,
+      );
+      expect(repairRerun.exitCode, repairRerun.envelope.message).toBe(0);
+      expect(repairRerun.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+      expect(repairRerun.envelope.result.superseded).toContain(repairOpId);
+      const rerunData = readObject(
+        repairRerun.envelope.result.data,
+        "chapter apply mixed repair rerun data",
+        (record) => record,
+      );
+      expect(rerunData["status"]).toBe("unchanged");
+      expect(await unfinishedCountIn(repairFixture.stateHome)).toBe(1);
+
+      const remaining = await readSingleUnfinishedEntry(repairFixture.cli);
+      expect(remaining.commandIdentity).toBe(
+        "fixture-wiki.ingestion-batch.push",
+      );
+
+      const rawRepairStore = readRawPendingAndEntries(
+        storePathIn(repairFixture.stateHome),
+      );
+      expect(rawRepairStore.pendingRows).toEqual([]);
+      expect(rawRepairStore.blockEntries.length).toBeGreaterThanOrEqual(2);
+      expect(
+        await familyCheckCount(repairFixture.cli, repairFixture.wiki),
+      ).toBe(0);
+    },
+    testTimeoutForCommands(6),
+  );
+});
