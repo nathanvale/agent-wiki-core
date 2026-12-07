@@ -341,13 +341,13 @@ type PausedChapterApplyOutcome = {
 
 export function parsePausedChildOutput(input: {
   readonly exitCode: number;
-  readonly signalCode: NodeJS.Signals | null;
+  readonly signalCode: NodeJS.Signals | number | null;
   readonly stdout: CapturedStream;
   readonly stderr: CapturedStream;
 }): PausedChapterApplyOutcome {
   if (input.signalCode !== null) {
     throw new Error(
-      `Paused chapter apply terminated by signal ${input.signalCode}: ${input.stderr.text}`,
+      `Paused chapter apply terminated by signal ${String(input.signalCode)}: ${input.stderr.text}`,
     );
   }
   if (input.stdout.truncated || input.stderr.truncated) {
