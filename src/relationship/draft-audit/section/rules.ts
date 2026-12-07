@@ -267,7 +267,7 @@ function insertKeptDraftChapters(
   const keptObserved = noteDraftChapters
     .filter(
       (d) =>
-        d.chapterKey !== replacedDraftKey &&
+        (replacedDraftKey === null || d.chapterKey !== replacedDraftKey) &&
         !splicedBlockKeys.has(d.observedBlock.key),
     )
     .map((d) => {

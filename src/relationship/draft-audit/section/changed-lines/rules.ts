@@ -83,23 +83,84 @@ function traceLcsMatches(
   return matches;
 }
 
+const maxLcsCells = 250_000;
+
+function commonPrefixLength(
+  noteLines: readonly string[],
+  draftLines: readonly SectionBodyLine[],
+): number {
+  let prefix = 0;
+  while (
+    prefix < noteLines.length &&
+    prefix < draftLines.length &&
+    noteLines[prefix] === draftLines[prefix]?.text
+  ) {
+    prefix += 1;
+  }
+  return prefix;
+}
+
+function commonSuffixLength(
+  noteLines: readonly string[],
+  draftLines: readonly SectionBodyLine[],
+  prefix: number,
+): number {
+  let suffix = 0;
+  while (
+    suffix < noteLines.length - prefix &&
+    suffix < draftLines.length - prefix &&
+    noteLines[noteLines.length - 1 - suffix] ===
+      draftLines[draftLines.length - 1 - suffix]?.text
+  ) {
+    suffix += 1;
+  }
+  return suffix;
+}
+
+function replaceAllLines(
+  noteLines: readonly string[],
+  draftLines: readonly SectionBodyLine[],
+): readonly DraftChangedLine[] {
+  return [
+    ...noteLines.map((text): DraftChangedLine => ({ kind: "removed", text })),
+    ...draftLines.map(
+      (entry): DraftChangedLine => ({
+        kind: "added",
+        line: entry.line,
+        text: entry.text,
+      }),
+    ),
+  ];
+}
+
 function diffBlockLines(
   noteLines: readonly string[],
   draftLines: readonly SectionBodyLine[],
 ): readonly DraftChangedLine[] {
-  const table = buildLcsTable(noteLines, draftLines);
+  const prefix = commonPrefixLength(noteLines, draftLines);
+  const suffix = commonSuffixLength(noteLines, draftLines, prefix);
+  const middleNote = noteLines.slice(prefix, noteLines.length - suffix);
+  const middleDraft = draftLines.slice(prefix, draftLines.length - suffix);
+  if (
+    middleNote.length === 0 ||
+    middleDraft.length === 0 ||
+    middleNote.length * middleDraft.length > maxLcsCells
+  ) {
+    return replaceAllLines(middleNote, middleDraft);
+  }
+  const table = buildLcsTable(middleNote, middleDraft);
   const sentinels = [
-    ...traceLcsMatches(noteLines, draftLines, table),
-    { noteIndex: noteLines.length, draftIndex: draftLines.length },
+    ...traceLcsMatches(middleNote, middleDraft, table),
+    { noteIndex: middleNote.length, draftIndex: middleDraft.length },
   ];
   const changes: DraftChangedLine[] = [];
   let noteCursor = 0;
   let draftCursor = 0;
   for (const match of sentinels) {
-    for (const text of noteLines.slice(noteCursor, match.noteIndex)) {
+    for (const text of middleNote.slice(noteCursor, match.noteIndex)) {
       changes.push({ kind: "removed", text });
     }
-    for (const entry of draftLines.slice(draftCursor, match.draftIndex)) {
+    for (const entry of middleDraft.slice(draftCursor, match.draftIndex)) {
       changes.push({ kind: "added", line: entry.line, text: entry.text });
     }
     noteCursor = match.noteIndex + 1;
