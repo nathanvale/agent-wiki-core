@@ -27,6 +27,7 @@ import {
   type NoteApprovedChapter,
   type NoteDraftChapter,
   type NoteSectionBlocks,
+  type OrderedNoteBlock,
 } from "./note-blocks/rules.ts";
 
 export type { DraftChangedLine };
@@ -290,6 +291,32 @@ function orderSplicedBlocks(
   }));
 }
 
+function noteBlocksInOrder(section: SectionRead): readonly OrderedNoteBlock[] {
+  const markedCount = section.note.blocks.length;
+  return [
+    ...section.note.blocks.map(
+      (block, order): OrderedNoteBlock => ({
+        kind: "marked",
+        block,
+        line: block.line ?? null,
+        order,
+      }),
+    ),
+    ...(section.note.unmarkedBlocks ?? []).map(
+      (block, index): OrderedNoteBlock => ({
+        kind: "unmarked",
+        plain: block.plain,
+        line: block.line,
+        order: markedCount + index,
+      }),
+    ),
+  ].toSorted((left, right) =>
+    left.line !== null && right.line !== null && left.line !== right.line
+      ? left.line - right.line
+      : left.order - right.order,
+  );
+}
+
 export function draftAuditSection(input: {
   readonly section: SectionRead;
   readonly sectionHeading: string;
@@ -301,7 +328,10 @@ export function draftAuditSection(input: {
 }): DraftAuditSection {
   const acc: SpliceAccumulator = {
     due: input.due,
-    noteState: readNoteSectionBlocks(input.section),
+    noteState: readNoteSectionBlocks(
+      noteBlocksInOrder(input.section),
+      input.section.entries,
+    ),
     draftBlockKeys: new Set(input.draftBlocks.map((block) => block.key)),
     matchedNoteKeys: new Set<BlockKey>(),
     earlierMatchByNoteKey: new Map<BlockKey, ParsedDraftBlock>(),

@@ -60,7 +60,7 @@ export function isDraftTitle(heading: string) {
   };
 }
 
-type OrderedNoteBlock =
+export type OrderedNoteBlock =
   | {
       readonly kind: "marked";
       readonly block: ObservedBlock;
@@ -116,46 +116,23 @@ function recordNoteBlock(
   }
 }
 
-function noteBlocksInOrder(section: SectionRead): readonly OrderedNoteBlock[] {
-  const markedCount = section.note.blocks.length;
-  return [
-    ...section.note.blocks.map(
-      (block, order): OrderedNoteBlock => ({
-        kind: "marked",
-        block,
-        line: block.line ?? null,
-        order,
-      }),
-    ),
-    ...(section.note.unmarkedBlocks ?? []).map(
-      (block, index): OrderedNoteBlock => ({
-        kind: "unmarked",
-        plain: block.plain,
-        line: block.line,
-        order: markedCount + index,
-      }),
-    ),
-  ].toSorted((left, right) =>
-    left.line !== null && right.line !== null && left.line !== right.line
-      ? left.line - right.line
-      : left.order - right.order,
-  );
-}
-
-export function readNoteSectionBlocks(section: SectionRead): NoteSectionBlocks {
+export function readNoteSectionBlocks(
+  orderedItems: readonly OrderedNoteBlock[],
+  entries: SectionRead["entries"],
+): NoteSectionBlocks {
   const state: NoteSectionBlocks = {
     approvedChapters: [],
     draftChapters: [],
     otherBlocks: new Map<BlockKey, PlainBlock>(),
     brief: null,
   };
-  for (const item of noteBlocksInOrder(section)) {
+  for (const item of orderedItems) {
     switch (item.kind) {
       case "marked":
         recordNoteBlock(
           item.block.plain,
           item.block,
-          section.entries.get(item.block.key) ?? null,
+          entries.get(item.block.key) ?? null,
           state,
         );
         break;
