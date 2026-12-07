@@ -171,4 +171,65 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
       });
     });
   });
+
+  test("refuses invalid prompt CLI arguments with cause, repair, usage and exit 2 without echoing handles", async () => {
+    const cases: readonly {
+      readonly label: string;
+      readonly argv: readonly string[];
+      readonly expectedCause: string;
+      readonly forbidden: readonly string[];
+    }[] = [
+      {
+        label: "missing kind",
+        argv: [],
+        expectedCause: "handle kind",
+        forbidden: [fixedSecretHex],
+      },
+      {
+        label: "invalid kind carrying a handle",
+        argv: ["ada@example.com"],
+        expectedCause: "handle kind",
+        forbidden: ["ada@example.com", fixedSecretHex],
+      },
+      {
+        label: "unknown flag",
+        argv: ["email", "--bogus", "ada@example.com"],
+        expectedCause: "--bogus",
+        forbidden: ["ada@example.com", fixedSecretHex],
+      },
+      {
+        label: "missing flag value",
+        argv: ["email", "--calling-code"],
+        expectedCause: "--calling-code",
+        forbidden: [fixedSecretHex],
+      },
+      {
+        label: "unexpected positional handle",
+        argv: ["email", "ada@example.com"],
+        expectedCause: "positional",
+        forbidden: ["ada@example.com", fixedSecretHex],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const run = await runScriptClosedStdin(
+        promptScriptPath,
+        testCase.argv,
+        2_000,
+      );
+
+      expect(run.signalCode).toBeNull();
+      expect(run.exitCode).toBe(2);
+      expect(run.stdout).toBe("");
+      expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
+      expect(run.stderr).toContain("Repair:");
+      expect(run.stderr).toContain("Usage: party-key-prompt.ts");
+      expectNoLeak(run.stdout, testCase.forbidden, {
+        context: `prompt usage stdout (${testCase.label})`,
+      });
+      expectNoLeak(run.stderr, testCase.forbidden, {
+        context: `prompt usage stderr (${testCase.label})`,
+      });
+    }
+  });
 });
