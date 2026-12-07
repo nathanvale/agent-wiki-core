@@ -54,23 +54,29 @@ describe("readingStore SQLite read snapshot transaction", () => {
     expect(initialized).toEqual({ kind: "ok", value: "initialized" });
 
     const storePath = storePathIn(stateHome, firstStoreId);
-    let inTransactionInsideRead = false;
-    let concurrentWriteOutcome: "committed" | "busy" | null = null;
 
     const readOutcome = readingStore(selection, (store) => {
-      inTransactionInsideRead = store.inTransaction;
-      concurrentWriteOutcome = tryConcurrentMetaWrite(storePath);
+      const concurrentWriteOutcome = tryConcurrentMetaWrite(storePath);
       const row = store
         .query<{ value: string }, [string]>(
           "SELECT value FROM meta WHERE key = ?",
         )
         .get("concurrent_probe");
-      return row?.value ?? null;
+      return {
+        inTransaction: store.inTransaction,
+        concurrentWriteOutcome,
+        probeValue: row?.value ?? null,
+      };
     });
 
-    expect(inTransactionInsideRead).toBe(true);
-    expect(concurrentWriteOutcome).toBe("busy");
-    expect(readOutcome).toEqual({ kind: "ok", value: null });
+    expect(readOutcome).toEqual({
+      kind: "ok",
+      value: {
+        inTransaction: true,
+        concurrentWriteOutcome: "busy",
+        probeValue: null,
+      },
+    });
     assertExclusiveLockAvailable(storePath);
 
     const thrownOutcome = readingStore(selection, () => {
@@ -97,7 +103,7 @@ describe("readingStore SQLite read snapshot transaction", () => {
       firstPushWriter.run("PRAGMA journal_mode = DELETE");
       firstPushWriter.run("BEGIN IMMEDIATE");
       firstPushWriter.run(
-        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        "CREATE TABLE scratch_probe (id INTEGER PRIMARY KEY)",
       );
 
       const concurrentRead = readingStore(selection, () => "unexpected");
