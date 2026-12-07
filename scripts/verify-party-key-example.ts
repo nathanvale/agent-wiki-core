@@ -84,7 +84,7 @@ function buildOptions(
   return null;
 }
 
-function runHelper(argv: readonly string[]): number {
+function runPartyKeyExample(argv: readonly string[]): number {
   const [secretFile, kind, handle, defaultCallingCode] = argv;
   if (secretFile === undefined || kind === undefined || handle === undefined) {
     process.stderr.write(
@@ -94,7 +94,9 @@ function runHelper(argv: readonly string[]): number {
   }
   const secretOutcome = readPartyKeySecretFromFile(secretFile);
   if (!secretOutcome.ok) {
-    process.stderr.write(`Secret cannot be read (${secretOutcome.reason}).\n`);
+    process.stderr.write(
+      `Secret cannot be read (${secretOutcome.reason}). Repair: pass an owner-only file (0600) holding 64 lower-case hexadecimal characters.\n`,
+    );
     return 1;
   }
   const input = buildOptions(
@@ -104,12 +106,16 @@ function runHelper(argv: readonly string[]): number {
     defaultCallingCode,
   );
   if (input === null) {
-    process.stderr.write("Invalid handle kind or missing calling code.\n");
+    process.stderr.write(
+      "Invalid handle kind or missing calling code. Repair: pass phone (with calling code), email or name.\n",
+    );
     return 2;
   }
   const outcome = partyKey(input);
   if (!outcome.ok) {
-    process.stderr.write(`Party key refused (${outcome.unusable}).\n`);
+    process.stderr.write(
+      `Party key refused (${outcome.unusable}). Repair: supply a valid handle and 32-byte secret.\n`,
+    );
     return 1;
   }
   process.stdout.write(`${outcome.key}\n`);
@@ -117,5 +123,5 @@ function runHelper(argv: readonly string[]): number {
 }
 
 if (import.meta.main) {
-  process.exitCode = runHelper(process.argv.slice(2));
+  process.exitCode = runPartyKeyExample(process.argv.slice(2));
 }

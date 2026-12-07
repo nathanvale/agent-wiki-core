@@ -7,7 +7,7 @@ import {
 } from "./party-key-secret.ts";
 import type { SecretReadOutcome } from "./party-key-secret.ts";
 
-type HandleKind = "phone" | "email" | "name";
+type HandleKind = PartyKeyOptions["kind"];
 
 type PartyKeyPromptOptions = {
   readonly kind: HandleKind;
@@ -50,7 +50,9 @@ export async function runPartyKeyPrompt(
 ): Promise<number> {
   const secretOutcome = await options.readSecret();
   if (!secretOutcome.ok) {
-    options.writeStderr(`Secret cannot be read (${secretOutcome.reason}).\n`);
+    options.writeStderr(
+      `Secret cannot be read (${secretOutcome.reason}). Repair: store 64 lower-case hexadecimal characters in the keychain or an owner-only file (0600) and run again.\n`,
+    );
     return 1;
   }
 
@@ -62,13 +64,17 @@ export async function runPartyKeyPrompt(
     options.defaultCallingCode,
   );
   if (input === null) {
-    options.writeStderr("Phone handles require a default calling code.\n");
+    options.writeStderr(
+      "Phone handles require a default calling code. Repair: pass --calling-code with a leading + (for example +61).\n",
+    );
     return 1;
   }
 
   const outcome = partyKey(input);
   if (!outcome.ok) {
-    options.writeStderr(`Party key refused (${outcome.unusable}).\n`);
+    options.writeStderr(
+      `Party key refused (${outcome.unusable}). Repair: supply a valid handle and 32-byte secret and run again.\n`,
+    );
     return 1;
   }
 
