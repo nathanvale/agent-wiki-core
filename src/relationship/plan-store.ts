@@ -35,16 +35,23 @@ type StoreReadOutcome =
       readonly storeRefusal?: StoreRefusalInfo;
     };
 
-export function readItemStoreForPlan(
-  cli: string,
-  environment: Readonly<Record<string, string | undefined>>,
-  wikiRoot: string,
-): StoreReadOutcome {
-  const resolved = resolveRequiredItemStore({ cli, environment, wikiRoot });
+export function readItemStoreForPlan(input: {
+  readonly cli: string;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly wikiRoot: string;
+  readonly scheduledSources: ReadonlySet<string>;
+}): StoreReadOutcome {
+  const resolved = resolveRequiredItemStore({
+    cli: input.cli,
+    environment: input.environment,
+    wikiRoot: input.wikiRoot,
+  });
   if (resolved.kind === "refused") {
     return { ok: false, message: resolved.message };
   }
-  const stored = readItemStore(resolved.selection);
+  const stored = readItemStore(resolved.selection, {
+    scheduledSources: input.scheduledSources,
+  });
   if (stored.kind === "refused") {
     return { ok: false, message: stored.message, storeRefusal: stored };
   }

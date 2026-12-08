@@ -22,10 +22,11 @@ import {
   unlinkedPartyKeys,
 } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
+import { arrivedLate } from "./late-item.ts";
+import type { FirstArrivalSubject } from "./late-item.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { batchCoverageClaims, batchCoverageData } from "./push.ts";
-import { arrivedLate } from "./read.ts";
-import type { FirstArrivalSubject, ItemStoreContents } from "./read.ts";
+import type { ItemStoreContents } from "./read.ts";
 import {
   retractionKeysOf,
   retractionSubjectFindingsFor,
@@ -119,24 +120,36 @@ function firstRevisionsByKeyOf(
       source: revision.source,
       subject: revision.subject,
       occurredMilliseconds: revision.occurredMilliseconds,
+      arrivedMilliseconds: instantMilliseconds(revision.arrivedAt),
       operationId: revision.operationId,
     });
   }
   return byKey;
 }
 
-function countPlannedItems(
-  snapshot: ItemStoreContents,
-  batch: BatchV1,
-  plannedOperationId: string,
-  receiptOrder: ReadonlyMap<string, number>,
-  orderWithPlan: ReadonlyMap<string, number>,
-): {
+function countPlannedItems(input: {
+  readonly snapshot: ItemStoreContents;
+  readonly batch: BatchV1;
+  readonly plannedOperationId: string;
+  readonly receiptOrder: ReadonlyMap<string, number>;
+  readonly orderWithPlan: ReadonlyMap<string, number>;
+  readonly arrivedMilliseconds: number;
+  readonly scheduledSources: ReadonlySet<string>;
+}): {
   readonly wouldAdd: number;
   readonly wouldRevise: number;
   readonly unchanged: number;
   readonly wouldBeLate: number;
 } {
+  const {
+    snapshot,
+    batch,
+    plannedOperationId,
+    receiptOrder,
+    orderWithPlan,
+    arrivedMilliseconds,
+    scheduledSources,
+  } = input;
   const currentFingerprintByKey = new Map(
     snapshot.items.map((item) => [
       itemKeyOf(item.source, item.id),
@@ -154,13 +167,21 @@ function countPlannedItems(
     const current = currentFingerprintByKey.get(key) ?? null;
     if (current === null) {
       wouldAdd += 1;
-      const hypotheticalFirst = {
+      const hypotheticalFirst: FirstArrivalSubject = {
         source: batch.source,
         subject,
         occurredMilliseconds: instantMilliseconds(item.occurred),
+        arrivedMilliseconds,
         operationId: plannedOperationId,
       };
-      if (arrivedLate(hypotheticalFirst, snapshot.coverage, orderWithPlan)) {
+      if (
+        arrivedLate({
+          first: hypotheticalFirst,
+          coverage: snapshot.coverage,
+          sequences: orderWithPlan,
+          scheduledSources,
+        })
+      ) {
         wouldBeLate += 1;
       }
       continue;
@@ -170,7 +191,12 @@ function countPlannedItems(
     const first = firstRevisionByKey.get(key);
     if (
       first !== undefined &&
-      arrivedLate(first, snapshot.coverage, receiptOrder)
+      arrivedLate({
+        first,
+        coverage: snapshot.coverage,
+        sequences: receiptOrder,
+        scheduledSources,
+      })
     ) {
       wouldBeLate += 1;
     }
@@ -195,13 +221,26 @@ function countPlannedRetractions(
   return { wouldRetract, retractionsUnchanged };
 }
 
-export function planBatchFromSnapshot(
-  snapshot: ItemStoreContents | null,
-  batch: BatchV1,
-  peopleListRows: readonly PeopleListRow[],
-  nowFiled: readonly string[],
-  missingStoreEpoch: StoreEpoch = initialStoreEpoch,
-): PushPlanData {
+type PlanBatchInput = {
+  readonly snapshot: ItemStoreContents | null;
+  readonly batch: BatchV1;
+  readonly peopleListRows: readonly PeopleListRow[];
+  readonly nowFiled: readonly string[];
+  readonly arrivedMilliseconds: number;
+  readonly scheduledSources: ReadonlySet<string>;
+  readonly missingStoreEpoch?: StoreEpoch;
+};
+
+export function planBatchFromSnapshot(input: PlanBatchInput): PushPlanData {
+  const {
+    snapshot,
+    batch,
+    peopleListRows,
+    nowFiled,
+    arrivedMilliseconds,
+    scheduledSources,
+    missingStoreEpoch = initialStoreEpoch,
+  } = input;
   const unlinkedCount = unlinkedPartyKeys(
     listedPartyKeysOf(batch),
     peopleListRows,
@@ -225,13 +264,15 @@ export function planBatchFromSnapshot(
   const planned = nextPlannedOperation(receiptOrder);
   const orderWithPlan = new Map(receiptOrder);
   orderWithPlan.set(planned.operationId, planned.sequence);
-  const itemCounts = countPlannedItems(
+  const itemCounts = countPlannedItems({
     snapshot,
     batch,
-    planned.operationId,
+    plannedOperationId: planned.operationId,
     receiptOrder,
     orderWithPlan,
-  );
+    arrivedMilliseconds,
+    scheduledSources,
+  });
   const retractionCounts = countPlannedRetractions(snapshot, batch);
   const combinedClaims = [
     ...snapshot.coverage,

@@ -53,6 +53,7 @@ type SourceDeclaration = {
   readonly channels: readonly string[];
   readonly countName?: SourceCountName;
   readonly locator?: SourceLocatorDeclaration;
+  readonly scheduled?: true;
 };
 
 export type IngestionDeclarations = {
@@ -146,6 +147,12 @@ function sourceFault(value: unknown): string | null {
       return 'a source\'s locator must be { identity, versions } with identity "source-id" or "content" and a non-empty list of unique positive whole-number versions';
     }
   }
+  if (entries.has("scheduled")) {
+    const scheduled = entries.get("scheduled");
+    if (scheduled !== undefined && scheduled !== true) {
+      return "a source's scheduled flag must be true when set";
+    }
+  }
   return null;
 }
 
@@ -215,6 +222,9 @@ function ownWordsSourceFault(
   if (!declaredSources.has(ownWordsSource)) {
     return `ownWordsSource "${ownWordsSource}" is not declared in sources`;
   }
+  if (fieldOf(declaredSources.get(ownWordsSource), "scheduled") === true) {
+    return "ownWordsSource cannot name a scheduled source";
+  }
   return null;
 }
 
@@ -227,6 +237,6 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     ownWordsSourceFault(declarations, sources);
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any kind consent as "required", and any ownWordsSource naming a declared source.`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", and any ownWordsSource naming a declared non-scheduled source.`,
     );
 }

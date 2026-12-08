@@ -109,6 +109,7 @@ async function runWeeklyLogPlan(input: {
         ? { kind: "plan-only" }
         : { kind: "audit-draft", draftPath: rawDraftPath, rejectBom: true },
     environment: options.environment,
+    sources: options.sources,
     families: options.families,
     relationship: options.relationship,
     calendar: options.calendar,

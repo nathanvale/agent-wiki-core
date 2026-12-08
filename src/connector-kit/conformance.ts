@@ -6,6 +6,7 @@ import {
   checkOriginalResolver,
   checkSampleBatches,
 } from "./conformance-resolver.ts";
+import { checkScheduledMove } from "./conformance-scheduled.ts";
 import {
   checkIdentityReadBack,
   checkLocatorAndContact,
@@ -31,6 +32,7 @@ export async function connectorConformance<RecordFixture>(
     checkDeclaredVersions,
     checkOriginalResolver,
     checkSampleBatches,
+    checkScheduledMove,
   ];
   const findings: ConnectorConformanceFinding[] = [];
   for (const runCheck of checks) {

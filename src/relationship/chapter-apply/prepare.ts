@@ -382,6 +382,7 @@ export async function prepareChapterApply(
     rawRecordId,
     draftMode: { kind: "audit-draft", draftPath: rawDraftPath },
     environment: options.environment,
+    sources: options.sources,
     families: options.families,
     relationship: options.relationship,
     calendar: options.calendar,

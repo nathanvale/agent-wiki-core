@@ -44,10 +44,14 @@ _Avoid_: hole, missing data; gap (unqualified)
 
 **Late item**:
 An added item whose event time lies inside a span that an earlier push already
-claimed to cover for its source and item subject. A revision is never late,
-and an item in a coverage gap is not late.
-_Avoid_: out-of-order item, stale item; backfill (a backfill pushes old
-history, whose items may or may not be late)
+claimed to cover for its source and item subject, except that an item from a
+**Scheduled source** ([docs/ingestion/GLOSSARY.md](../ingestion/GLOSSARY.md))
+whose event time is after its arrival time (`occurred > arrived`) is never late.
+Once a scheduled item's event time is at or before its arrival time
+(`occurred <= arrived`), the coverage-span check applies unchanged. A revision
+is never late, and an item in a coverage gap is not late.
+_Avoid_: out-of-order item, stale item, lateness; backfill (a backfill pushes
+old history, whose items may or may not be late)
 
 ### Records the evidence is about
 
@@ -199,3 +203,4 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 | Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData`, `StoreSummaryLatestPush` |
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
 | Arrival number, Read-through | `src/shared/item-store/retractions.ts` | `allocateArrival`, `readHighestArrival`, `readThrough` |
+| Late item | `src/shared/item-store/late-item.ts` | `arrivedLate`, `FirstArrivalSubject`, `scheduledSourcesOf`, fields `late`, `wouldBeLate` |

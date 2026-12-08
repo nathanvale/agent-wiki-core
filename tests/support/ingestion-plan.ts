@@ -55,9 +55,10 @@ export function lateCountForBatch(
   stateHome: string,
   source: string,
   itemIds: readonly string[],
+  scheduledSources?: ReadonlySet<string>,
 ): number {
   const ids = new Set(itemIds);
-  return storedIn(stateHome).items.filter(
+  return storedIn(stateHome, undefined, scheduledSources).items.filter(
     (item) => item.source === source && ids.has(item.id) && item.late,
   ).length;
 }

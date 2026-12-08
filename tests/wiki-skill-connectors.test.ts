@@ -85,3 +85,19 @@ test("ingestion-and-connectors reference covers ownWordsSource enforcement, lega
   expect(page).toMatch(/transcript.*beside.*audio.*source/i);
   expect(page).toMatch(/source locator/i);
 });
+
+test("ingestion-and-connectors reference covers scheduled sources, read-time late-item rule, chapter cutoff, moved events, and read-only rule", () => {
+  const page = readFileSync(referencePath, "utf8");
+
+  expect(page).toMatch(/## Scheduled sources/);
+  expect(page).toContain("scheduled: true");
+  expect(page).toContain("occurred > arrived");
+  expect(page).toContain("occurred <= arrived");
+  expect(page).toContain("ingestion-batch plan");
+  expect(page).toContain("evidenceBasis");
+  expect(page).toContain("chapter plan");
+  expect(page).toContain("scheduledMoveFixture");
+  expect(page).toContain("scheduled-move");
+  expect(page).toMatch(/same item ID and source locator/i);
+  expect(page).toMatch(/never write back to calendars or propose events/i);
+});
