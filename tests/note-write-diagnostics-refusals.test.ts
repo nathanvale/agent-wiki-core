@@ -145,6 +145,54 @@ describe("note write diagnostics thrown error coverage", () => {
       ]),
     ).toEqual([]);
   });
+
+  test("note create maps custom error.name to custom-error without leaking error.name canaries", async () => {
+    const wiki = familyWikiFixture({ table: createWikiTable });
+    const stateHome = newStateHome();
+    const errorNameCanary = "CanaryErrorNamePrivateTitle619";
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      familyClock: fixedClock,
+      stateHandle: (state) => ({
+        ...state,
+        transaction: () => {
+          const customError = new Error("unexpected write failure");
+          customError.name = errorNameCanary;
+          throw customError;
+        },
+      }),
+    });
+
+    const run = await cli.inProcess(
+      noteCreateArgs(wiki, "project", "Custom Error Name Project"),
+    );
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(1);
+    expect(run.envelope.result.causeCode).toBe("INTERNAL_RESULT_UNKNOWN");
+
+    const { rawText, records } = readInProcessDiagnostics(
+      run.envelope.diagnostics,
+      stateHome,
+    );
+    const failed = records.find(
+      (entry) => entry["event"] === "note.create.failed",
+    );
+    expect(failed?.["level"]).toBe("error");
+    expect(failed?.["facts"]).toEqual({
+      command: "note create",
+      outcome: "failed",
+      causeCode: "INTERNAL_RESULT_UNKNOWN",
+      errorKind: "custom-error",
+    });
+    expect(
+      findLeakedCanaries(rawText, [
+        errorNameCanary,
+        "canaryerrornameprivatetitle619",
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe("note write diagnostics refusal branch coverage", () => {

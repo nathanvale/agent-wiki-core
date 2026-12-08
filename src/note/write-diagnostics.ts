@@ -19,6 +19,40 @@ type NoteWriteDiagnosticPlan = {
   readonly recordId?: RecordId;
 };
 
+type AllowedErrorKind =
+  | "Error"
+  | "TypeError"
+  | "RangeError"
+  | "SyntaxError"
+  | "ReferenceError"
+  | "URIError"
+  | "EvalError"
+  | "AggregateError"
+  | "WikiReadRefusal"
+  | "WikiWriteRefusal";
+
+type SafeErrorKind = AllowedErrorKind | "custom-error" | "non-error";
+
+const allowedErrorKinds: ReadonlyMap<string, AllowedErrorKind> = new Map([
+  ["Error", "Error"],
+  ["TypeError", "TypeError"],
+  ["RangeError", "RangeError"],
+  ["SyntaxError", "SyntaxError"],
+  ["ReferenceError", "ReferenceError"],
+  ["URIError", "URIError"],
+  ["EvalError", "EvalError"],
+  ["AggregateError", "AggregateError"],
+  ["WikiReadRefusal", "WikiReadRefusal"],
+  ["WikiWriteRefusal", "WikiWriteRefusal"],
+]);
+
+function safeErrorKind(error: unknown): SafeErrorKind {
+  if (!(error instanceof Error)) {
+    return "non-error";
+  }
+  return allowedErrorKinds.get(error.name) ?? "custom-error";
+}
+
 function eventPrefixFor(
   route: NoteWriteDiagnosticRoute,
 ): "note.create" | "note.file" {
@@ -91,7 +125,7 @@ export function noteWriteDiagnosticsFor(
           outcome: "failed",
           causeCode:
             "INTERNAL_RESULT_UNKNOWN" satisfies keyof typeof commonCauses,
-          errorKind: error instanceof Error ? error.name : typeof error,
+          errorKind: safeErrorKind(error),
         },
         "error",
       );
