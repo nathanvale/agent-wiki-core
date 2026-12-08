@@ -62,10 +62,10 @@ Never merge observation, inference, and the owner's word into one sentence; keep
 
 ## Flow table
 
-| Source | Item store | Chapter plan output | Model prompt | Note |
-| --- | --- | --- | --- | --- |
-| `chat`, `mail` (written sources; other people's words) | Dates, channels and locators; no message text | The same fields | Only what the plan printed | A locator as evidence, kept in the block entry; never a quote or a reading of tone. A fact from a message enters as a log row in plain words |
-| `reflection` (the owner's own words) | Text, within the item kind's limit | Text | Text | The owner's word, marked as such, citing the reflection |
+| Source | Item store | Weekly log | Chapter plan output | Model prompt | Note |
+| --- | --- | --- | --- | --- | --- |
+| `chat`, `mail` (written sources; other people's words) | Dates, channels and locators; no message text | An event or fact in the owner's plain words with its locator (a booking, a date, a name); never quotes a message and never reads tone into one | The same fields | Only what the plan printed | A locator as evidence, kept in the block entry; never a quote or a reading of tone. A fact from a message enters as a log row in plain words |
+| `reflection` (the owner's own words) | Text, within the item kind's limit | May hold the owner's words | Text | Text | The owner's word, marked as such, citing the reflection |
 
 An item flows only where its source's row allows, judged by the norms of the place it came from. The table above is the shipped example. A consumer wiki keeps its own flow table in its own agent instructions with a row for each source it declares; use the consumer's table whenever one exists. Treat any source with no row in the active table as allowed in the item store and nowhere else.
 
@@ -85,8 +85,8 @@ This section states the plain-form relationship section grammar in prose so agen
   - `Recalled ideas from <book>: <idea> / <idea> / <idea>` (one line per lens)
 - **Claims**: one blank line after the summary line (or draft detail lines), then bullet lines opening with `Observed:`, `Inferred:`, `Owner's word:`, or `Pattern:`. A claim line never shows inline evidence, footnotes, or a trailing bracketed list. A tone word backed only by written sources must state that tone is `unclear`. A `Pattern:` line cites two non-overlapping chapters in `claim evidence` and carries `Owner confirmed <YYYY-MM-DD>`.
 - **Draft provenance line**: `provenance: <fields>` appears only in the scratch draft (never in a filed note). Pairs are `<key> <value>` joined by `; ` in order:
-  - From `provenanceStem`: `window`, optional `skipped`, `counted`, `written episodes`, `other episodes`, `reflections`, optional `remembered later`, `coverage gaps`, `read-through`, `evidence basis`.
-  - Added by the drafter: `claim evidence` (`none`, or ascending `<n>: <entry>, <entry>` segments joined by ` | `, where each entry is a `<source>:<reference>` locator or a chapter reference `chapter <yyyy-mm>`), optional `recalled ideas` (`<book>: <idea> / <idea> / <idea>` joined by ` | `), and on an approved chapter `approved` (`<YYYY-MM-DD> by <attribution>`).
+  - From `provenanceStem`: `window`, optional `skipped`, `counted`, `written episodes`, `other episodes`, `reflections`, optional `remembered later`, optional `log rows`, `coverage gaps`, `read-through`, `evidence basis`.
+  - Added by the drafter: `claim evidence` (`none`, or ascending `<n>: <entry>, <entry>` segments joined by ` | `, where each entry is a `<source>:<reference>` locator, a chapter reference `chapter <yyyy-mm>`, or a log reference `log <row id>`), optional `recalled ideas` (`<book>: <idea> / <idea> / <idea>` joined by ` | `), and on an approved chapter `approved` (`<YYYY-MM-DD> by <attribution>`).
 
 ### Worked example
 

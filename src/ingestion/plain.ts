@@ -228,6 +228,12 @@ function erasurePlainLines(data: unknown): readonly string[] {
       `Note left untouched: ${String(chapters)} chapter${chapters === 1 ? "" : "s"}, ${String(claims)} claim${claims === 1 ? "" : "s"}.`,
     );
   }
+  const logRows = fieldOf(data, "logRows");
+  if (typeof logRows === "number") {
+    lines.push(
+      `Weekly log left untouched: ${String(logRows)} log row${logRows === 1 ? "" : "s"}.`,
+    );
+  }
   if (steps.length > 0) {
     lines.push("Remaining owner steps:");
     for (const step of steps) {
