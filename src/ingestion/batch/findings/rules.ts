@@ -16,6 +16,7 @@ const knownBatchFindingKinds = [
   "window-order",
   "record-not-listed",
   "locator-prefix",
+  "locator-scheme",
   "outside-window",
   "duplicate-id",
   "duplicate-record",

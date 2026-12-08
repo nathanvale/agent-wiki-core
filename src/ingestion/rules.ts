@@ -39,9 +39,15 @@ type SourceCountName = {
   readonly many: string;
 };
 
+type SourceLocatorDeclaration = {
+  readonly identity: "source-id" | "content";
+  readonly versions: readonly [number, ...number[]];
+};
+
 type SourceDeclaration = {
   readonly channels: readonly string[];
   readonly countName?: SourceCountName;
+  readonly locator?: SourceLocatorDeclaration;
 };
 
 export type IngestionDeclarations = {
@@ -90,6 +96,29 @@ function isCountName(value: unknown): boolean {
   );
 }
 
+function isSourceLocator(value: unknown): boolean {
+  const entries = namedEntries(value);
+  if (entries.length !== 2) return false;
+  const fields = new Map(entries);
+  const identity = fields.get("identity");
+  if (identity !== "source-id" && identity !== "content") return false;
+  const versions = fields.get("versions");
+  if (!Array.isArray(versions) || versions.length === 0) return false;
+  const seen = new Set<number>();
+  for (const version of versions) {
+    if (
+      typeof version !== "number" ||
+      !Number.isSafeInteger(version) ||
+      version < 1 ||
+      seen.has(version)
+    ) {
+      return false;
+    }
+    seen.add(version);
+  }
+  return true;
+}
+
 function sourceFault(value: unknown): string | null {
   const entries = new Map(namedEntries(value));
   const channels = entries.get("channels");
@@ -103,6 +132,12 @@ function sourceFault(value: unknown): string | null {
     const countName = entries.get("countName");
     if (countName !== undefined && !isCountName(countName)) {
       return "a source's countName must be { one, many } with one to three lower-case words each";
+    }
+  }
+  if (entries.has("locator")) {
+    const locator = entries.get("locator");
+    if (locator !== undefined && !isSourceLocator(locator)) {
+      return 'a source\'s locator must be { identity, versions } with identity "source-id" or "content" and a non-empty list of unique positive whole-number versions';
     }
   }
   return null;
@@ -157,6 +192,6 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     familiesFault(fieldOf(declarations, "families"));
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, and any countName as { one, many } of one to three lower-case words.`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, and any locator as { identity, versions } with unique positive whole numbers.`,
     );
 }

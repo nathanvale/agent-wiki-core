@@ -10,7 +10,10 @@ The item store keeps no text from a source: no message, no mail and no
 transcript. Each ingested item carries a source locator, and the original stays
 where it is. A locator is built from the source's own lasting identity for the
 record, or, where the source has none, from a fingerprint of the original's
-bytes; it is never a row number, a position or a path. It is written under a
+bytes; it is never a row number, a position or a path. Byte-identical originals
+under a `content` identity are one record with one locator, because a content
+locator names the bytes and not the file; the resolver answers `found` while any
+copy remains and `not-found` once none does. It is written under a
 scheme that carries a version, and a version never changes its meaning. Every
 connector also provides an original resolver: a read-only function, kept in the
 consumer's private wiki, that opens the original a locator points to and

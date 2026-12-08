@@ -4540,11 +4540,18 @@
       "BatchV1": "type",
       "IngestedItemV1": "type",
       "IngestionDeclarations": "type",
+      "OpaqueBytesOutcome": "type",
+      "OpaqueCode": "type",
+      "OpaqueCodeOutcome": "type",
+      "OriginalOutcome": "type",
+      "OriginalResolver": "type",
       "PartyKey": "type",
       "PartyKeyOptions": "type",
       "PartyKeyOutcome": "type",
       "batchContract": "value",
       "checkBatch": "value",
+      "opaqueBytes": "value",
+      "opaqueCode": "value",
       "partyKey": "value"
     },
     "./note-name": {
