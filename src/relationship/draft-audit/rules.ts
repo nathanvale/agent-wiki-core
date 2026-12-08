@@ -108,39 +108,34 @@ type AuditChapterDraftInput = {
   readonly sealForText: (sealedText: string) => string;
 };
 
+const HEADER_FIELD_INVALID_BY_KIND: Record<DraftAuditFindingKind, boolean> = {
+  "header-field-invalid": true,
+  "draft-without-section": false,
+  "earlier-chapter-changed": false,
+  "earlier-chapter-missing": false,
+  "earlier-chapter-out-of-order": false,
+  "new-chapter-count": false,
+  "new-chapter-too-soon": false,
+  "new-chapter-key": false,
+  "summary-differs": false,
+  "provenance-missing": false,
+  "provenance-malformed": false,
+  "provenance-differs": false,
+  "approval-date": false,
+  "inferred-health": false,
+  "through-line-missing": false,
+  "through-line-too-long": false,
+  "through-line-name": false,
+  "locator-not-held": false,
+  "weekly-log-invalid": false,
+  "weekly-log-unreadable": false,
+};
+
 export function isHeaderFieldInvalidFinding(
   finding: DraftAuditFinding,
 ): boolean {
   if (finding.check !== "draft-audit") return false;
-  const kind = finding.kind;
-  switch (kind) {
-    case "header-field-invalid":
-      return true;
-    case "draft-without-section":
-    case "earlier-chapter-changed":
-    case "earlier-chapter-missing":
-    case "earlier-chapter-out-of-order":
-    case "new-chapter-count":
-    case "new-chapter-too-soon":
-    case "new-chapter-key":
-    case "summary-differs":
-    case "provenance-missing":
-    case "provenance-malformed":
-    case "provenance-differs":
-    case "approval-date":
-    case "inferred-health":
-    case "through-line-missing":
-    case "through-line-too-long":
-    case "through-line-name":
-    case "locator-not-held":
-    case "weekly-log-invalid":
-    case "weekly-log-unreadable":
-      return false;
-    default: {
-      const unhandled: never = kind;
-      return unhandled;
-    }
-  }
+  return HEADER_FIELD_INVALID_BY_KIND[finding.kind];
 }
 
 function auditFinding(

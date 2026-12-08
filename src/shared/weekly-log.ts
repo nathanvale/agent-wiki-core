@@ -200,7 +200,7 @@ function decodeUtf8YearBytes(
   }
 }
 
-export type WeeklyLogReadSeam = {
+type WeeklyLogReadSeam = {
   readonly readFile?: typeof readRootedFile;
 };
 
