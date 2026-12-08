@@ -61,6 +61,8 @@ exit 0
       );
       expect(unreadableRun.envelope.message).toContain("EACCES");
       expect(unreadableRun.envelope.message).toContain("Repair:");
+      expect(unreadableRun.envelope.message).not.toContain(".. Repair:");
+      expect(unreadableRun.envelope.message.split("Repair:")).toHaveLength(2);
       expect(unreadableRun.envelope.result.repairAction).toContain(
         ".rumdl.toml",
       );
@@ -70,6 +72,38 @@ exit 0
   },
   twoSettingsNoteChecksTimeout,
 );
+
+test("refuses an oversized rumdl settings file above 1 MiB with a single Repair sentence", () => {
+  const oversizedText = `# ${"a".repeat(1024 * 1024)}\n`;
+  const folder = wikiFixture({
+    "wiki/people/ada-lovelace.md": cleanTargetNote,
+    "oversized.toml": oversizedText,
+  });
+  const passingRumdl = makeFakeRumdl(`
+if [ "$1" = "--version" ]; then
+  echo "rumdl 0.3.5"
+  exit 0
+fi
+printf '[]\\n'
+exit 0
+`);
+  const oversizedRun = runNoteCheck(["--wiki", folder], {
+    WIKI_RUMDL_PATH: passingRumdl,
+    WIKI_RUMDL_CONFIG_PATH: join(folder, "oversized.toml"),
+  });
+  expect(oversizedRun.exitCode).toBe(3);
+  expect(oversizedRun.envelope.result.outcome).toBe("refused");
+  expect(oversizedRun.envelope.result.causeCode).toBe(
+    "DOMAIN_NOTES_LINTER_FAILED",
+  );
+  expect(oversizedRun.envelope.message).toContain(
+    "Could not read rumdl settings file",
+  );
+  expect(oversizedRun.envelope.message).toContain("1048576");
+  expect(oversizedRun.envelope.message).toContain("Repair:");
+  expect(oversizedRun.envelope.message).not.toContain(".. Repair:");
+  expect(oversizedRun.envelope.message.split("Repair:")).toHaveLength(2);
+});
 
 test("refuses through real rumdl when the settings file misspells a key, because rumdl runs with --deny-config-warnings", () => {
   const folder = wikiFixture({
