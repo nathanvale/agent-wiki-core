@@ -146,22 +146,135 @@ export function normalized(name: string): string {
   return name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
 }
 
-function stripCodeFromSectionLines(lines: readonly string[]): string {
+function inlineCodeSpanStep(
+  line: string,
+  start: number,
+): { readonly nextCursor: number; readonly literal: string } {
+  let openEnd = start;
+  while (openEnd < line.length && line[openEnd] === "`") {
+    openEnd += 1;
+  }
+  const tickCount = openEnd - start;
+  let cursor = openEnd;
+  while (cursor < line.length) {
+    if (line[cursor] !== "`") {
+      cursor += 1;
+      continue;
+    }
+    let closeEnd = cursor;
+    while (closeEnd < line.length && line[closeEnd] === "`") {
+      closeEnd += 1;
+    }
+    if (closeEnd - cursor === tickCount) {
+      return { nextCursor: closeEnd, literal: "" };
+    }
+    cursor = closeEnd;
+  }
+  return { nextCursor: openEnd, literal: line.slice(start, openEnd) };
+}
+
+const asciiPunctuationPattern = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]$/;
+const lineStartCommentPattern = /^ {0,3}<!--/;
+
+function isEscapedPunctuation(line: string, cursor: number): boolean {
+  return (
+    line[cursor] === "\\" &&
+    cursor + 1 < line.length &&
+    asciiPunctuationPattern.test(line[cursor + 1] ?? "")
+  );
+}
+
+function stripInlineCodeAndComments(
+  line: string,
+  initiallyInComment: boolean,
+): { readonly text: string; readonly inComment: boolean } {
+  let inComment = initiallyInComment;
+  let cursor = 0;
+  let output = "";
+  while (cursor < line.length) {
+    if (inComment) {
+      const close = line.indexOf("-->", cursor);
+      if (close === -1) {
+        return { text: output, inComment: true };
+      }
+      cursor = close + 3;
+      inComment = false;
+      continue;
+    }
+    if (isEscapedPunctuation(line, cursor)) {
+      output += line.slice(cursor, cursor + 2);
+      cursor += 2;
+      continue;
+    }
+    if (line[cursor] === "`") {
+      const step = inlineCodeSpanStep(line, cursor);
+      output += step.literal;
+      cursor = step.nextCursor;
+      continue;
+    }
+    if (line.startsWith("<!--", cursor)) {
+      inComment = true;
+      cursor += 2;
+      continue;
+    }
+    output += line[cursor] ?? "";
+    cursor += 1;
+  }
+  return { text: output, inComment };
+}
+
+function lineStartCommentStates(lines: readonly string[]): readonly boolean[] {
+  const states: boolean[] = [];
+  let fence: string | null = null;
+  let inComment = false;
+  for (const rawLine of lines) {
+    states.push(inComment);
+    const clean = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (inComment) {
+      if (clean.includes("-->")) {
+        inComment = false;
+      }
+      continue;
+    }
+    const updatedFence = nextFence(fence, clean);
+    if (fence !== null || updatedFence !== null) {
+      fence = updatedFence;
+      continue;
+    }
+    const matched = lineStartCommentPattern.exec(clean);
+    if (matched !== null) {
+      const openIndex = matched[0].length - 4;
+      inComment = clean.indexOf("-->", openIndex + 2) === -1;
+    }
+  }
+  return states;
+}
+
+function stripCodeFromSectionLines(
+  lines: readonly string[],
+  initialInComment = false,
+): string {
   const output: string[] = [];
   let fence: string | null = null;
+  let inComment = initialInComment;
   for (const rawLine of lines) {
-    const clean = rawLine.replace(/\r$/, "");
-    const updatedFence = nextFence(fence, clean);
-    if (fence === null && updatedFence !== null) {
-      fence = updatedFence;
-      output.push("");
-      continue;
+    const hasCr = rawLine.endsWith("\r");
+    const clean = hasCr ? rawLine.slice(0, -1) : rawLine;
+    if (!inComment) {
+      const updatedFence = nextFence(fence, clean);
+      if (fence === null && updatedFence !== null) {
+        fence = updatedFence;
+        output.push("");
+        continue;
+      }
+      if (fence !== null) {
+        fence = updatedFence;
+        continue;
+      }
     }
-    if (fence !== null) {
-      fence = updatedFence;
-      continue;
-    }
-    output.push(rawLine.replace(/`[^`\r\n]*`/g, ""));
+    const stripped = stripInlineCodeAndComments(clean, inComment);
+    inComment = stripped.inComment;
+    output.push(hasCr ? `${stripped.text}\r` : stripped.text);
   }
   return output.join("\n");
 }
@@ -172,6 +285,7 @@ function splitSectionBodies(
 ): Map<string, string> {
   const body = text.replace(headerPattern, "");
   const lines = body.split("\n");
+  const commentStates = lineStartCommentStates(lines);
   const spans = markdownSectionSpans(lines, 0, 2);
   const sections = new Map<string, string>();
   for (const span of spans) {
@@ -179,12 +293,13 @@ function splitSectionBodies(
     const headingEol = headingLine.endsWith("\r") ? "\r\n" : "\n";
     const bodyLines = lines.slice(span.bodyStartLine, span.bodyEndLine);
     const hasTrailingNewline = span.bodyEndLine < lines.length;
+    const initialInComment = commentStates[span.bodyStartLine] ?? false;
     const sectionText =
       span.headingLine === lines.length - 1
         ? ""
         : bodyLines.length === 0
           ? headingEol
-          : `${headingEol}${stripCodeFromSectionLines(bodyLines)}${hasTrailingNewline ? "\n" : ""}`;
+          : `${headingEol}${stripCodeFromSectionLines(bodyLines, initialInComment)}${hasTrailingNewline ? "\n" : ""}`;
     const name = transformHeading(span.name);
     sections.set(name, `${sections.get(name) ?? ""}${sectionText}`);
   }
