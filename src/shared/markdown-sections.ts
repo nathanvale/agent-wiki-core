@@ -146,22 +146,89 @@ export function normalized(name: string): string {
   return name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
 }
 
+function inlineCodeSpanStep(
+  line: string,
+  start: number,
+): { readonly nextCursor: number; readonly literal: string } {
+  let openEnd = start;
+  while (openEnd < line.length && line[openEnd] === "`") {
+    openEnd += 1;
+  }
+  const tickCount = openEnd - start;
+  let cursor = openEnd;
+  while (cursor < line.length) {
+    if (line[cursor] !== "`") {
+      cursor += 1;
+      continue;
+    }
+    let closeEnd = cursor;
+    while (closeEnd < line.length && line[closeEnd] === "`") {
+      closeEnd += 1;
+    }
+    if (closeEnd - cursor === tickCount) {
+      return { nextCursor: closeEnd, literal: "" };
+    }
+    cursor = closeEnd;
+  }
+  return { nextCursor: openEnd, literal: line.slice(start, openEnd) };
+}
+
+function stripInlineCodeAndComments(
+  line: string,
+  initiallyInComment: boolean,
+): { readonly text: string; readonly inComment: boolean } {
+  let inComment = initiallyInComment;
+  let cursor = 0;
+  let output = "";
+  while (cursor < line.length) {
+    if (inComment) {
+      const close = line.indexOf("-->", cursor);
+      if (close === -1) {
+        return { text: output, inComment: true };
+      }
+      cursor = close + 3;
+      inComment = false;
+      continue;
+    }
+    if (line[cursor] === "`") {
+      const step = inlineCodeSpanStep(line, cursor);
+      output += step.literal;
+      cursor = step.nextCursor;
+      continue;
+    }
+    if (line.startsWith("<!--", cursor)) {
+      inComment = true;
+      cursor += 4;
+      continue;
+    }
+    output += line[cursor] ?? "";
+    cursor += 1;
+  }
+  return { text: output, inComment };
+}
+
 function stripCodeFromSectionLines(lines: readonly string[]): string {
   const output: string[] = [];
   let fence: string | null = null;
+  let inComment = false;
   for (const rawLine of lines) {
-    const clean = rawLine.replace(/\r$/, "");
-    const updatedFence = nextFence(fence, clean);
-    if (fence === null && updatedFence !== null) {
-      fence = updatedFence;
-      output.push("");
-      continue;
+    const hasCr = rawLine.endsWith("\r");
+    const clean = hasCr ? rawLine.slice(0, -1) : rawLine;
+    if (!inComment) {
+      const updatedFence = nextFence(fence, clean);
+      if (fence === null && updatedFence !== null) {
+        fence = updatedFence;
+        output.push("");
+        continue;
+      }
+      if (fence !== null) {
+        fence = updatedFence;
+        continue;
+      }
     }
-    if (fence !== null) {
-      fence = updatedFence;
-      continue;
-    }
-    output.push(rawLine.replace(/`[^`\r\n]*`/g, ""));
+    const stripped = stripInlineCodeAndComments(clean, inComment);
+    inComment = stripped.inComment;
+    output.push(hasCr ? `${stripped.text}\r` : stripped.text);
   }
   return output.join("\n");
 }
