@@ -298,8 +298,8 @@ function buildPlanContext(input: {
     relationship.sectionHeading,
     { sealOf: sealOfBlock },
   );
-  const approvedChapters = approvedChaptersOf(parsedSection);
-  const latestApproved = lastApprovedChapter(parsedSection);
+  const approvedChapters = approvedChaptersOf(parsedSection, section.leftNote);
+  const latestApproved = lastApprovedChapter(parsedSection, section.leftNote);
   const today = localDayOf(inputs.now, inputs.timeZone);
   const plan = planChapterWindow({
     today,

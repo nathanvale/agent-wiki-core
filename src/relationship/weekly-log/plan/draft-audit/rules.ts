@@ -1,4 +1,5 @@
 import type { RecordId } from "../../../../note-surface/rules.ts";
+import type { ChapterKeySet } from "../../../chapter-keys/rules.ts";
 import {
   type LocalDay,
   isoWeekOfLocalDay,
@@ -240,9 +241,7 @@ export function auditWeeklyLogDraft(input: {
   readonly existingFiles: readonly ParsedWeeklyLogFile[];
   readonly existingRows: readonly WeeklyLogRow[];
   readonly resolveRecord: (recordId: RecordId) => "found" | "missing";
-  readonly chapterKeysForRecord: (
-    recordId: RecordId,
-  ) => ReadonlySet<string> | null;
+  readonly chapterKeysForRecord: (recordId: RecordId) => ChapterKeySet | null;
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly labelWords: readonly string[];

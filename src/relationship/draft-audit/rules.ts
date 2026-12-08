@@ -17,6 +17,11 @@ import { earlierChapterFindings } from "./earlier-chapters/rules.ts";
 import { evidenceLocatorFindings } from "./evidence/rules.ts";
 import { factRetentionAuditFindings } from "./fact-retention/rules.ts";
 import { factTableAuditFindings } from "./fact-tables/rules.ts";
+import {
+  type FoldAuditFindingKind,
+  draftFoldedChapterKeys,
+  foldAuditFindings,
+} from "./fold/rules.ts";
 import { newChapterFindings } from "./new-chapter/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type { DraftHeaderParseOutcome } from "./parse/rules.ts";
@@ -52,6 +57,7 @@ type DraftAuditFindingKind =
   | "superseded-fact-changed"
   | "fact-not-retained"
   | "locator-not-held"
+  | FoldAuditFindingKind
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
 
@@ -105,6 +111,7 @@ type AuditChapterDraftInput = {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly staleFacts: readonly StaleFactEntry[];
   readonly uncitedFactRows: readonly UncitedFactRowEntry[];
+  readonly foldDue?: readonly string[];
   readonly noteLevel: EverydayPrivacyLevel;
   readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
@@ -249,10 +256,32 @@ export function auditChapterDraft(
       (block) => block.heading === relationshipSectionWords.briefHeading,
     ) ?? null;
 
+  const foldedChapterKeys = draftFoldedChapterKeys(
+    parsedDraft.blocks,
+    input.section,
+  );
   const findings: DraftAuditFinding[] = [
     ...weeklyLogFindings,
     ...relationshipFindings,
-    ...earlierChapterFindings(spliced, parsedDraft.sectionHeadingLine),
+    ...earlierChapterFindings(
+      spliced,
+      parsedDraft.sectionHeadingLine,
+      foldedChapterKeys,
+    ),
+    ...foldAuditFindings({
+      spliced,
+      draftBlocks: parsedDraft.blocks,
+      section: input.section,
+      sectionHeading: input.relationship.sectionHeading,
+      sectionHeadingLine: parsedDraft.sectionHeadingLine,
+      today: input.today,
+      foldDue: input.foldDue ?? [],
+      recordLogRows,
+      ordinaryWords: input.relationship.ordinaryWords ?? [],
+      ...(input.relationship.healthWords === undefined
+        ? {}
+        : { healthWords: input.relationship.healthWords }),
+    }),
     ...newChapterFindings({
       spliced,
       header: parsedDraft.header,

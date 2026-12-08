@@ -409,6 +409,12 @@ export function draftAuditSection(input: {
     input.sectionHeadingLine,
   );
 
+  const removedLeftNote = acc.noteState.approvedChapters.flatMap((chapter) =>
+    !acc.matchedNoteKeys.has(chapter.blockKey) && chapter.entry !== null
+      ? [{ key: chapter.blockKey, entry: chapter.entry }]
+      : [],
+  );
+
   const splicedSection: SectionRead = {
     note: {
       ...input.section.note,
@@ -425,7 +431,7 @@ export function draftAuditSection(input: {
       unmarkedBlocks: input.unmarkedBlocks,
     },
     entries: acc.splicedEntries,
-    leftNote: input.section.leftNote,
+    leftNote: [...input.section.leftNote, ...removedLeftNote],
     pending: null,
   };
 

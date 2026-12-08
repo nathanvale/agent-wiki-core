@@ -6,6 +6,10 @@ import type {
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
+import {
+  type ChapterKeySet,
+  recordChapterKeysForSection,
+} from "../relationship/chapter-keys/rules.ts";
 import { parseRelationshipSection } from "../relationship/section/rules.ts";
 import { auditWeeklyLog } from "../relationship/weekly-log/audit/rules.ts";
 import type {
@@ -49,7 +53,7 @@ type RecordChapterState = {
   readonly records: Set<RecordId>;
   readonly shared: Set<RecordId>;
   readonly refused: Set<RecordId>;
-  readonly chapterKeysByRecord: Map<RecordId, ReadonlySet<string>>;
+  readonly chapterKeysByRecord: Map<RecordId, ChapterKeySet>;
 };
 
 async function readChapterKeysForRecord(
@@ -57,7 +61,7 @@ async function readChapterKeysForRecord(
   recordId: RecordId,
   sectionHeading: SectionHeading,
 ): Promise<
-  | { readonly kind: "ok"; readonly keys: ReadonlySet<string> }
+  | { readonly kind: "ok"; readonly keys: ChapterKeySet }
   | { readonly kind: "refused"; readonly message: string }
 > {
   const readOutcome = await surface.read(recordId, sectionHeading);
@@ -74,13 +78,7 @@ async function readChapterKeysForRecord(
     pending: null,
   };
   const parsed = parseRelationshipSection(sectionRead, sectionHeading);
-  const keys = new Set<string>();
-  for (const block of parsed.blocks) {
-    if (block.kind === "chapter" && block.title.key !== null) {
-      keys.add(block.title.key);
-    }
-  }
-  return { kind: "ok", keys };
+  return { kind: "ok", keys: recordChapterKeysForSection(parsed) };
 }
 
 function recordRefusedListEntry(
@@ -108,7 +106,7 @@ async function listRecordsAndChapterKeys(input: {
   | {
       readonly kind: "ok";
       readonly resolveRecord: (recordId: RecordId) => "found" | "missing";
-      readonly chapterKeysByRecord: ReadonlyMap<RecordId, ReadonlySet<string>>;
+      readonly chapterKeysByRecord: ReadonlyMap<RecordId, ChapterKeySet>;
     }
   | { readonly kind: "refused"; readonly message: string }
 > {

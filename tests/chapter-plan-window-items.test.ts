@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   emptyEvidenceMix,
+  emptyFactLists,
   expectedThreeQuestions,
   oracleBasis,
   oracleItemFingerprint,
@@ -47,8 +48,6 @@ function chatBasisRow(id: string, locator: string, occurred: string) {
     false,
   ] as const;
 }
-
-const emptyFactLists = { staleFacts: [], uncitedFactRows: [] } as const;
 
 describe("spec D check 2: future cutoff exclusion and draft chapter new-mark isolation", () => {
   test("a store item dated tomorrow is not selected while one at the cutoff is selected", async () => {

@@ -1,4 +1,8 @@
 import type { SectionRead } from "../../note-surface/rules.ts";
+import {
+  type RecordChapterKeys,
+  recordChapterKeysForSection,
+} from "../chapter-keys/rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
@@ -47,6 +51,7 @@ function hasNonOverlappingPair(windows: readonly ChapterWindowSpan[]): boolean {
 function chapterWindowsByKey(
   parsed: ParsedRelationshipSection,
   section: SectionRead,
+  recordKeys: RecordChapterKeys,
 ): ReadonlyMap<string, ChapterWindowSpan> {
   const windows = new Map<string, ChapterWindowSpan>();
   for (const left of section.leftNote) {
@@ -61,6 +66,7 @@ function chapterWindowsByKey(
     if (
       block.kind === "chapter" &&
       block.title.key !== null &&
+      recordKeys.has(block.title.key) &&
       block.summaryLine?.ok === true
     ) {
       windows.set(block.title.key, {
@@ -157,7 +163,8 @@ export function patternFindingsForSection(
   parsed: ParsedRelationshipSection,
   section: SectionRead,
 ): PatternFinding[] {
-  const windowsByKey = chapterWindowsByKey(parsed, section);
+  const recordKeys = recordChapterKeysForSection(parsed);
+  const windowsByKey = chapterWindowsByKey(parsed, section, recordKeys);
   return parsed.blocks.flatMap((block) =>
     block.kind === "chapter"
       ? patternFindingsForChapter(block, windowsByKey)

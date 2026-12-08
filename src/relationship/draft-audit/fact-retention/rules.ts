@@ -274,6 +274,63 @@ function collectRetentionTargets(input: {
   return targets;
 }
 
+type FactRetentionMissing = {
+  readonly kind: RetainedFactKind;
+  readonly displayText: string;
+};
+
+function findMissingFactsInTargets(input: {
+  readonly targets: readonly { readonly line: number; readonly text: string }[];
+  readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly recordLogRows: readonly WeeklyLogRow[];
+  readonly ordinaryWords: readonly string[];
+}): readonly {
+  readonly line: number;
+  readonly kind: RetainedFactKind;
+  readonly displayText: string;
+}[] {
+  const ordinaryLowerSet = new Set(
+    input.ordinaryWords.map((word) => word.trim().toLowerCase()),
+  );
+  const corpus = buildBackingCorpus({
+    draftBlocks: input.draftBlocks,
+    recordLogRows: input.recordLogRows,
+  });
+  const missing: {
+    readonly line: number;
+    readonly kind: RetainedFactKind;
+    readonly displayText: string;
+  }[] = [];
+  for (const target of input.targets) {
+    for (const mention of extractMentionsFromText(
+      target.text,
+      ordinaryLowerSet,
+    )) {
+      if (mentionMatchesCorpus(mention, corpus)) continue;
+      missing.push({
+        line: target.line,
+        kind: mention.kind,
+        displayText: mention.kind === "name" ? mention.normalized : mention.raw,
+      });
+    }
+  }
+  return missing;
+}
+
+export function missingFactRetentionForTexts(input: {
+  readonly texts: readonly string[];
+  readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly recordLogRows: readonly WeeklyLogRow[];
+  readonly ordinaryWords: readonly string[];
+}): readonly FactRetentionMissing[] {
+  return findMissingFactsInTargets({
+    targets: input.texts.map((text, index) => ({ line: index + 1, text })),
+    draftBlocks: input.draftBlocks,
+    recordLogRows: input.recordLogRows,
+    ordinaryWords: input.ordinaryWords,
+  }).map(({ kind, displayText }) => ({ kind, displayText }));
+}
+
 export function factRetentionAuditFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
   readonly header: ValidParsedDraftHeader;
@@ -284,31 +341,19 @@ export function factRetentionAuditFindings(input: {
   readonly ordinaryWords: readonly string[];
   readonly sectionHeadingLine: number;
 }): readonly FactRetentionFinding[] {
-  const ordinaryLowerSet = new Set(
-    input.ordinaryWords.map((word) => word.trim().toLowerCase()),
-  );
-  const corpus = buildBackingCorpus({
+  return findMissingFactsInTargets({
+    targets: collectRetentionTargets(input),
     draftBlocks: input.draftBlocks,
     recordLogRows: input.recordLogRows,
-  });
-  const targets = collectRetentionTargets(input);
-
-  const findings: FactRetentionFinding[] = [];
-  for (const target of targets) {
-    for (const mention of extractMentionsFromText(
-      target.text,
-      ordinaryLowerSet,
-    )) {
-      if (mentionMatchesCorpus(mention, corpus)) continue;
-      const displayText =
-        mention.kind === "name" ? mention.normalized : mention.raw;
-      findings.push({
-        check: "draft-audit",
-        kind: "fact-not-retained",
-        line: target.line,
-        detail: retentionFindingDetail(mention.kind, target.line, displayText),
-      });
-    }
-  }
-  return findings;
+    ordinaryWords: input.ordinaryWords,
+  }).map((missing) => ({
+    check: "draft-audit",
+    kind: "fact-not-retained",
+    line: missing.line,
+    detail: retentionFindingDetail(
+      missing.kind,
+      missing.line,
+      missing.displayText,
+    ),
+  }));
 }

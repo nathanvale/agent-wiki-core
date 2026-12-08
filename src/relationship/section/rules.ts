@@ -45,6 +45,11 @@ import { parseSummaryLine } from "./summary-line/rules.ts";
 import type { ParsedSummaryLine } from "./summary-line/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "./title/rules.ts";
 import type { ChapterTitle } from "./title/rules.ts";
+import {
+  isVolumeHeading,
+  parseVolumeBlock,
+  type ParsedVolumeBlock,
+} from "../volume/rules.ts";
 
 export const relationshipSectionLimits = {
   briefLines: 5,
@@ -147,6 +152,7 @@ export type ParsedRelationshipBlock =
   | ParsedPlansSectionBlock
   | ParsedSupersededFactsSectionBlock
   | ParsedChapterBlock
+  | ParsedVolumeBlock
   | ParsedUnknownBlock
   | ParsedLooseBlock;
 
@@ -335,6 +341,15 @@ export function parseBlockLines(
     entry,
   );
   if (factTableBlock !== null) return factTableBlock;
+  if (isVolumeHeading(heading)) {
+    return parseVolumeBlock({
+      heading,
+      headingLine: firstEntry.line,
+      bodyLines,
+      entry,
+      sealVerified,
+    }).block;
+  }
   if (isChapterHeading(heading)) {
     return parseChapterBlock(
       entry,

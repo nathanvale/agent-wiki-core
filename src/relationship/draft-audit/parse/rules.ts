@@ -166,6 +166,54 @@ function extractSectionBody(
   return collected.join("\n");
 }
 
+function parsedBlockFields(parsed: ReturnType<typeof parseBlockLines>): {
+  readonly isChapter: boolean;
+  readonly chapterTitle: ChapterTitle | null;
+  readonly summaryLineRaw: string | null;
+  readonly summaryLineNumber: number | null;
+  readonly summaryLine: ParsedSummaryLine | null;
+  readonly claims: readonly ChapterClaimItem[];
+  readonly briefLines: readonly BriefLineItem[];
+} {
+  if (parsed?.kind === "chapter") {
+    return {
+      isChapter: true,
+      chapterTitle: parsed.title,
+      summaryLineRaw: parsed.summaryLineRaw,
+      summaryLineNumber: parsed.summaryLineNumber,
+      summaryLine: parsed.summaryLine,
+      claims: chapterClaimsOf(parsed),
+      briefLines: [],
+    };
+  }
+  if (parsed?.kind === "volume") {
+    return {
+      isChapter: false,
+      chapterTitle: null,
+      summaryLineRaw: parsed.summaryLineRaw,
+      summaryLineNumber: parsed.summaryLineNumber,
+      summaryLine: null,
+      claims: parsed.claims,
+      briefLines: [],
+    };
+  }
+  const briefLines =
+    parsed?.kind === "brief"
+      ? parsed.items.flatMap((item) =>
+          item.kind === "brief-line" ? [item] : [],
+        )
+      : [];
+  return {
+    isChapter: false,
+    chapterTitle: null,
+    summaryLineRaw: null,
+    summaryLineNumber: null,
+    summaryLine: null,
+    claims: [],
+    briefLines,
+  };
+}
+
 function buildDraftBlock(
   shiftedLines: readonly SectionBodyLine[],
   fallbackKey: BlockKey,
@@ -197,29 +245,15 @@ function buildDraftBlock(
   const plain = normalizePlainBlock(
     [`### ${heading}`, ...bodyLines.map((entry) => entry.text)].join("\n"),
   );
-  const isChapter = parsed?.kind === "chapter";
-  const claims = parsed?.kind === "chapter" ? chapterClaimsOf(parsed) : [];
-  const briefLines =
-    parsed?.kind === "brief"
-      ? parsed.items.flatMap((item) =>
-          item.kind === "brief-line" ? [item] : [],
-        )
-      : [];
+  const fields = parsedBlockFields(parsed);
   return {
     key: blockKeyFromPlainBlock(plain),
     heading,
     headingLine: headingEntry.line,
     bodyLines,
     plain,
-    isChapter,
-    chapterTitle: parsed?.kind === "chapter" ? parsed.title : null,
-    summaryLineRaw: parsed?.kind === "chapter" ? parsed.summaryLineRaw : null,
-    summaryLineNumber:
-      parsed?.kind === "chapter" ? parsed.summaryLineNumber : null,
-    summaryLine: parsed?.kind === "chapter" ? parsed.summaryLine : null,
-    claims,
-    claimLines: claims.map((claim) => claim.line),
-    briefLines,
+    ...fields,
+    claimLines: fields.claims.map((claim) => claim.line),
     itemLines: parsed === null ? [] : parsed.items.map((item) => item.line),
     provenanceRaw,
     provenanceLine,

@@ -23,6 +23,7 @@ import {
   preparePlanCommandContext,
 } from "./plan-prepare.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
+import type { VolumeStem } from "./volume/plan/rules.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -44,6 +45,8 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly danglingLocators: readonly DanglingLocatorChapter[];
     readonly staleFacts: readonly StaleFactEntry[];
     readonly uncitedFactRows: readonly UncitedFactRowEntry[];
+    readonly foldDue: readonly string[];
+    readonly volumeStems: readonly VolumeStem[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
@@ -127,6 +130,8 @@ async function runChapterPlan(
     danglingLocators: projection.danglingLocators,
     staleFacts: projection.staleFacts,
     uncitedFactRows: projection.uncitedFactRows,
+    foldDue: projection.foldDue,
+    volumeStems: projection.volumeStems,
     readThrough: context.store.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,

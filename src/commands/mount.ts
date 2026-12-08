@@ -2,7 +2,6 @@ import { familyCheckFor } from "../family/check.ts";
 import { familyDriftFor } from "../family/drift.ts";
 import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
-import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import { assertFamilyOptions, familyRenderFor } from "../family/render.ts";
 import type { FamilyOptions } from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
@@ -27,29 +26,17 @@ import type {
   SectionHeading,
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
-import {
-  matchedSectionEntriesOf,
-  publishSection,
-  readSection,
-} from "../note-section/section.ts";
 import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 import { relationshipCauses } from "../relationship/causes.ts";
-import { chapterApplyFor } from "../relationship/chapter-apply.ts";
-import { chapterPlanFor } from "../relationship/chapter-plan.ts";
-import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
-import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { assertCalendars } from "../shared/calendar/rules.ts";
-import type {
-  CalendarSettings,
-  Calendars,
-  DeclaredCalendar,
-} from "../shared/calendar/rules.ts";
+import type { CalendarSettings, Calendars } from "../shared/calendar/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+import { chapterCommandsFor } from "./chapter-commands.ts";
 
 export type WikiStateHandle = IngestionOption["state"];
 
@@ -274,83 +261,6 @@ function ingestionCommandsFor<const Cli extends string>(
   ] as const;
 }
 
-function chapterCommandsFor<const Cli extends string>(
-  cli: Cli,
-  options: ResolvedWikiCoreOptions,
-  ingestion: IngestionOption,
-  relationship: RelationshipSettings,
-  calendar: DeclaredCalendar,
-) {
-  const accessFor = (wikiRoot: string) =>
-    createSectionAccessFor(
-      { ...options, calendar: options.calendars.ingestion },
-      wikiRoot,
-    );
-  return [
-    chapterPlanFor(cli, {
-      environment: options.environment,
-      sources: ingestion.sources,
-      families: ingestion.families,
-      relationship,
-      calendar,
-      noteSurface: options.noteSurface,
-      sectionAccessFor: accessFor,
-      readSection,
-    }),
-    chapterApplyFor(cli, {
-      environment: options.environment,
-      sources: ingestion.sources,
-      families: ingestion.families,
-      state: ingestion.state,
-      relationship,
-      calendar,
-      noteSurface: options.noteSurface,
-      sectionAccessFor: accessFor,
-      readSection,
-      publishSection,
-      matchedEntriesOf: matchedSectionEntriesOf,
-      sealFindingsFor: (note, matched, missing) =>
-        sealFindingsForSection(note, matched, missing).flatMap((finding) =>
-          finding.check === "seal" &&
-          (finding.kind === "seal-broken" || finding.kind === "seal-missing")
-            ? [
-                {
-                  path: finding.path,
-                  check: finding.check,
-                  kind: finding.kind,
-                  detail: finding.detail,
-                },
-              ]
-            : [],
-        ),
-    }),
-    weeklyLogPlanFor(cli, {
-      environment: options.environment,
-      sources: ingestion.sources,
-      families: ingestion.families,
-      relationship,
-      calendar,
-      noteSurface: options.noteSurface,
-      sectionAccessFor: accessFor,
-      readSection,
-    }),
-    weeklyLogApplyFor(cli, {
-      environment: options.environment,
-      sources: ingestion.sources,
-      families: ingestion.families,
-      state: ingestion.state,
-      relationship,
-      calendar,
-      noteSurface: options.noteSurface,
-      sectionAccessFor: accessFor,
-      readSection,
-      ...(options.weeklyLogApplyFileSeam === undefined
-        ? {}
-        : { fileSeam: options.weeklyLogApplyFileSeam }),
-    }),
-  ] as const;
-}
-
 type BaseCommands<Cli extends string> = ReturnType<typeof baseCommandsFor<Cli>>;
 type StateOnlyCommands<Cli extends string> = ReturnType<
   typeof stateOnlyCommandsFor<Cli>
@@ -426,13 +336,13 @@ export function wikiCoreFor<const Cli extends string>(
       return [
         ...base,
         ...ingestion,
-        ...chapterCommandsFor(
+        ...chapterCommandsFor({
           cli,
-          resolved,
-          options.ingestion,
-          options.relationship,
-          resolved.calendars.relationship,
-        ),
+          options: resolved,
+          ingestion: options.ingestion,
+          relationship: options.relationship,
+          calendar: resolved.calendars.relationship,
+        }),
       ] as const;
     case "default-utc":
       return [...base, ...ingestion] as const;

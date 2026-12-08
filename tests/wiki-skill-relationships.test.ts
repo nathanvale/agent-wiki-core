@@ -325,14 +325,21 @@ describe("spec E check 4: format reference matches code", () => {
     }
   });
 
-  test("spec K ticket 2: relationships page states the weekly step, copy-facts rule, and all three fact-table headers", () => {
+  test("spec K ticket 2 & 3: relationships page states the weekly step, copy-facts rule, January fold, and chapter show", () => {
     const page = readRelationshipsReference();
     const weeklyStepSection = sectionLinesUnder(page, "Weekly step").join("\n");
     expect(weeklyStepSection).toContain("weekly-log apply");
     expect(weeklyStepSection).toMatch(/fact tables/i);
     expect(weeklyStepSection).toMatch(/copy facts/i);
     expect(weeklyStepSection).toMatch(/rewrite only interpretation/i);
-    expect(page).not.toContain("`chapter show`");
+
+    const foldSection = sectionLinesUnder(page, "January fold").join("\n");
+    expect(foldSection).toContain("foldDue");
+    expect(foldSection).toContain("volumeStems");
+    expect(foldSection).toContain("chapter show");
+    expect(foldSection).toContain("--chapter-key");
+    expect(foldSection).toContain("^v-<volume>");
+    expect(foldSection).toContain("left-note");
     expect(handEditInstructionFindings(page)).toEqual([]);
   });
 

@@ -11,6 +11,11 @@ import type {
   ParsedStandingFactsSectionBlock,
   ParsedSupersededFactsSectionBlock,
 } from "../section/rules.ts";
+import type { ParsedVolumeBlock } from "../volume/rules.ts";
+import {
+  volumeOrderFindings,
+  volumeShapeFindings,
+} from "../volume/shape/rules.ts";
 
 export type ShapeFinding = {
   readonly kind: string;
@@ -257,7 +262,8 @@ type KnownOrderedBlock =
   | ParsedStandingFactsSectionBlock
   | ParsedPlansSectionBlock
   | ParsedSupersededFactsSectionBlock
-  | ParsedChapterBlock;
+  | ParsedChapterBlock
+  | ParsedVolumeBlock;
 
 function blockRankOf(block: KnownOrderedBlock): number {
   switch (block.kind) {
@@ -269,8 +275,10 @@ function blockRankOf(block: KnownOrderedBlock): number {
       return 2;
     case "chapter":
       return block.isDraft ? 3 : 4;
-    case "superseded-facts":
+    case "volume":
       return 5;
+    case "superseded-facts":
+      return 6;
     default: {
       const unhandled: never = block;
       return unhandled;
@@ -333,20 +341,20 @@ function orderFindingForBlock(
     };
   }
   if (
-    block.kind === "chapter" &&
+    (block.kind === "chapter" || block.kind === "volume") &&
     state.seenFactTables.has("superseded-facts")
   ) {
     return {
       kind: "fact-table-order",
       detail:
-        'Superseded facts must appear after all chapters. Repair: move "Superseded facts" below the last chapter.',
+        'Superseded facts must appear after all chapters and volumes. Repair: move "Superseded facts" below the last chapter or volume.',
     };
   }
   if (rank < state.maxRank || (block.kind === "brief" && state.seenBrief)) {
     return {
       kind: "shape-block-order",
       detail:
-        'Relationship blocks must appear in order: "The story so far", "Standing facts", "Plans", draft chapters, approved chapters, then "Superseded facts".',
+        'Relationship blocks must appear in order: "The story so far", "Standing facts", "Plans", draft chapters, approved chapters, volumes, then "Superseded facts".',
     };
   }
   return null;
@@ -372,6 +380,7 @@ function knownBlockOrderFindings(
   const seenFactTables = new Set<FactTableBlockKind>();
   const draftEntries: OrderedChapterEntry[] = [];
   const approvedEntries: OrderedChapterEntry[] = [];
+  const volumeBlocks: ParsedVolumeBlock[] = [];
 
   for (const block of blocks) {
     const rank = blockRankOf(block);
@@ -385,6 +394,7 @@ function knownBlockOrderFindings(
     const tableKind = factTableKindOf(block.kind);
     if (tableKind !== null) seenFactTables.add(tableKind);
     collectChapterOrderEntry(block, draftEntries, approvedEntries);
+    if (block.kind === "volume") volumeBlocks.push(block);
     maxRank = Math.max(maxRank, rank);
   }
 
@@ -399,6 +409,7 @@ function knownBlockOrderFindings(
       "Approved chapters must appear in strictly descending key and non-overlapping window order. Repair: order approved chapters newest first with non-overlapping windows.",
     ),
     ...draftKeyOrderFindings(draftEntries, approvedEntries),
+    ...volumeOrderFindings(volumeBlocks),
   ];
 }
 
@@ -416,7 +427,8 @@ export function blockOrderFindings(
     block.kind === "standing-facts" ||
     block.kind === "plans" ||
     block.kind === "superseded-facts" ||
-    block.kind === "chapter"
+    block.kind === "chapter" ||
+    block.kind === "volume"
       ? [block]
       : [],
   );
@@ -452,6 +464,8 @@ export function blockShapeFindings(
       return [];
     case "chapter":
       return chapterShapeFindings(block);
+    case "volume":
+      return volumeShapeFindings({ block, itemShapeFindings });
     case "unknown":
     case "loose":
       return block.items.flatMap((item, index) =>

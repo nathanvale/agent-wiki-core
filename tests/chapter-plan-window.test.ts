@@ -208,6 +208,17 @@ describe("spec D check 2: chapter plan window rule", () => {
         summaryDates: "1 Dec to 31 Dec 2025",
         danglingLocators: [{ chapterKey: "2025-11", count: 1 }],
       }),
+      foldDue: ["2025-11"],
+      volumeStems: [
+        {
+          volumeKey: "2025",
+          foldedChapters: ["2025-11"],
+          titlePrefix: "2025 · volume, 1 chapter",
+          summaryStem:
+            "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 15 May 2026.",
+          provenancePrefix: "foldedChapters 2025-11",
+        },
+      ],
     });
 
     const afterMarch = await writeRecordedBlocks([

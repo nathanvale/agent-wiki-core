@@ -141,7 +141,6 @@ const sqliteFinallyCloseOwnerEntries: readonly string[] = [
 const sqliteFinallyClosePatternList: readonly string[] = [];
 
 const positionalParamClumpsPatternList: readonly string[] = [
-  "src/commands/mount.ts",
   "src/family/orphan-check.ts",
   "src/family/surface-check.ts",
   "src/note-contract/header-write/rules.ts",
