@@ -56,7 +56,7 @@ function buildExactLimitBaseLog(
 }
 
 describe("spec P ticket 2: two-stage target check unit tests", () => {
-  test("checkExpectedRootedTarget handles absent, matching bytes, same-length diff, +1 over-limit, -1, deleted, and security refusals", () => {
+  test("checkExpectedRootedFile handles absent, matching bytes, same-length diff, +1 over-limit, -1, deleted, and security refusals", () => {
     const root = testFolder("target-check-unit-");
     const rel = "weekly-log/2026.tsv";
     const full = join(root, rel);

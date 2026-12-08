@@ -1,8 +1,3 @@
-import { readRootedFile } from "agent-cli-kernel/rooted-file";
-import {
-  type WeeklyLogRelativePath,
-  weeklyLogFileLimitBytes,
-} from "../relationship/weekly-log/rules.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { isWeeklyLogTempEntryName } from "./weekly-log.ts";
 import {
@@ -13,32 +8,6 @@ import {
 import type { WikiWriteSeam } from "./wiki-write.ts";
 
 const weeklyLogFolderName = "weekly-log";
-
-type WeeklyLogFileBytesOutcome =
-  | { readonly kind: "missing" }
-  | { readonly kind: "read"; readonly bytes: Uint8Array }
-  | { readonly kind: "refused"; readonly message: string };
-
-export function readWeeklyLogFileBytes(
-  wikiRoot: string,
-  relativePath: WeeklyLogRelativePath,
-): WeeklyLogFileBytesOutcome {
-  let read: ReturnType<typeof readRootedFile>;
-  try {
-    read = readRootedFile(wikiRoot, relativePath, weeklyLogFileLimitBytes);
-  } catch (error) {
-    const code = errorCode(error);
-    return {
-      kind: "refused",
-      message: `${relativePath} cannot be read${code === undefined ? "" : ` (${code})`}. Repair: check file permissions and retry.`,
-    };
-  }
-  if (read.kind === "missing") return { kind: "missing" };
-  if (read.kind === "refused") {
-    return { kind: "refused", message: read.message };
-  }
-  return { kind: "read", bytes: read.bytes };
-}
 
 type WeeklyLogTempSweepOutcome =
   | { readonly ok: true }

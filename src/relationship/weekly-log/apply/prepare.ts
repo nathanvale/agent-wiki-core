@@ -6,8 +6,10 @@ import {
   isoWeekOfLocalDay,
 } from "../../../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../../../shared/note-surface.ts";
-import { readWeeklyLogFileBytes } from "../../../shared/weekly-log-write.ts";
-import { weeklyLogTempRelativePath } from "../../../shared/weekly-log.ts";
+import {
+  type PlanWeeklyLog,
+  weeklyLogTempRelativePath,
+} from "../../../shared/weekly-log.ts";
 import type { ExpectedRootedFile } from "../../../shared/wiki-write-expected.ts";
 import type { WikiWriteSeam } from "../../../shared/wiki-write.ts";
 import {
@@ -105,7 +107,7 @@ export type PrepareWeeklyLogApplyOutcome =
     };
 
 function resolveTargetAndPreviousBytes(input: {
-  readonly wikiRoot: string;
+  readonly weeklyLog: PlanWeeklyLog;
   readonly targetFile: WeeklyLogRelativePath;
   readonly todayFileKey: WeeklyLogFileKey;
   readonly latestFileKey: WeeklyLogFileKey | null;
@@ -117,15 +119,14 @@ function resolveTargetAndPreviousBytes(input: {
       readonly previousYearTarget: PreviousYearTarget | null;
     }
   | { readonly ok: false; readonly message: string } {
-  const targetRead = readWeeklyLogFileBytes(input.wikiRoot, input.targetFile);
-  if (targetRead.kind === "refused") {
-    return { ok: false, message: targetRead.message };
-  }
-  const existingBytes = targetRead.kind === "read" ? targetRead.bytes : null;
+  const existingBytes =
+    input.weeklyLog.kind === "valid"
+      ? (input.weeklyLog.fileBytes.get(input.targetFile) ?? null)
+      : null;
   const expectedTarget: ExpectedRootedFile =
-    targetRead.kind === "read"
-      ? { kind: "bytes", bytes: targetRead.bytes }
-      : { kind: "absent" };
+    existingBytes === null
+      ? { kind: "absent" }
+      : { kind: "bytes", bytes: existingBytes };
   let previousYearTarget: PreviousYearTarget | null = null;
   if (
     input.latestFileKey !== null &&
@@ -140,19 +141,19 @@ function resolveTargetAndPreviousBytes(input: {
         message: "Previous weekly log year path is invalid.",
       };
     }
-    const prevRead = readWeeklyLogFileBytes(input.wikiRoot, previousPath);
-    if (prevRead.kind !== "read") {
+    const prevBytes =
+      input.weeklyLog.kind === "valid"
+        ? input.weeklyLog.fileBytes.get(previousPath)
+        : undefined;
+    if (prevBytes === undefined) {
       return {
         ok: false,
-        message:
-          prevRead.kind === "refused"
-            ? prevRead.message
-            : `${previousPath} disappeared before write. Repair: inspect ${previousPath} and retry.`,
+        message: `${previousPath} disappeared before write. Repair: inspect ${previousPath} and retry.`,
       };
     }
     previousYearTarget = {
       path: previousPath,
-      expected: { kind: "bytes", bytes: prevRead.bytes },
+      expected: { kind: "bytes", bytes: prevBytes },
     };
   }
   return { ok: true, existingBytes, expectedTarget, previousYearTarget };
@@ -164,6 +165,9 @@ function checkTrailingUnchanged(input: {
   readonly draftRows: NonEmptyDraftLogRows;
 }): PrepareWeeklyLogApplyOutcome | null {
   if (input.context.weeklyLog.kind !== "valid") return null;
+  if (input.draftRows.some((row) => row.record !== input.context.recordId)) {
+    return null;
+  }
   const lastFile = input.context.weeklyLog.files.at(-1);
   if (lastFile === undefined) return null;
   const lastFileChainRows = input.context.weeklyLog.chainRows.filter(
@@ -177,14 +181,11 @@ function checkTrailingUnchanged(input: {
   ) {
     return null;
   }
-  const lastRead = readWeeklyLogFileBytes(input.wikiRoot, lastFile.path);
-  if (lastRead.kind !== "read") {
+  const lastBytes = input.context.weeklyLog.fileBytes.get(lastFile.path);
+  if (lastBytes === undefined) {
     return {
       kind: "log-unreadable",
-      message:
-        lastRead.kind === "refused"
-          ? lastRead.message
-          : `${lastFile.path} disappeared during read. Repair: inspect ${lastFile.path} and retry.`,
+      message: `${lastFile.path} disappeared during read. Repair: inspect ${lastFile.path} and retry.`,
     };
   }
   return {
@@ -192,7 +193,7 @@ function checkTrailingUnchanged(input: {
     wikiRoot: input.wikiRoot,
     recordId: input.context.recordId,
     targetFile: lastFile.path,
-    expectedTarget: { kind: "bytes", bytes: lastRead.bytes },
+    expectedTarget: { kind: "bytes", bytes: lastBytes },
     draftRows: input.draftRows,
   };
 }
@@ -233,7 +234,7 @@ function sealAndAssembleApply(input: {
     };
   }
   const targets = resolveTargetAndPreviousBytes({
-    wikiRoot,
+    weeklyLog: context.weeklyLog,
     targetFile,
     todayFileKey,
     latestFileKey: context.weeklyLog.tail.latestFileKey,

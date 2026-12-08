@@ -147,7 +147,7 @@ describe("spec P ticket 2 AC 7: real-process concurrency and wiki lock isolation
         );
 
         const independentStoreCli = createChapterApplyCli({ stateHome });
-        await pushAprilChatBatch(independentStoreCli, second.wiki);
+        await pushAprilChatBatch(independentStoreCli, wiki);
 
         const finished = await paused.release();
         expect(finished.exitCode).toBe(0);

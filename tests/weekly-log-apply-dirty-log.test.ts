@@ -72,6 +72,7 @@ describe("spec P ticket 2 AC 5: broken or dirty log refusal", () => {
         findings.some((f) => f.check === "seal" && f.kind === "seal-broken"),
       ).toBe(true);
     }
+    expect(readFileSync(logPath).equals(brokenBytes)).toBe(true);
 
     const badDraftRun = await cli.inProcess([
       "weekly-log",
@@ -110,6 +111,7 @@ describe("spec P ticket 2 AC 5: broken or dirty log refusal", () => {
       `${weeklyLogHeader}\n${cleanDraftRow({ id: "L1", seal: "v1:sha256:BAD" })}\n`,
       "utf8",
     );
+    const malformedBytes = readFileSync(malformedPath);
     const malformedRun = await cli.inProcess([
       "weekly-log",
       "apply",
@@ -132,8 +134,10 @@ describe("spec P ticket 2 AC 5: broken or dirty log refusal", () => {
         findings.some((f) => f.check === "seal" && f.kind === "seal-malformed"),
       ).toBe(true);
     }
+    expect(readFileSync(malformedPath).equals(malformedBytes)).toBe(true);
 
     writeFileSync(malformedPath, `${weeklyLogHeader}\nnot-12-cells\n`, "utf8");
+    const parseBadBytes = readFileSync(malformedPath);
     const parseBadRun = await cli.inProcess([
       "weekly-log",
       "apply",
@@ -149,14 +153,26 @@ describe("spec P ticket 2 AC 5: broken or dirty log refusal", () => {
       expect(parseBadRun.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
+      const findings = readWeeklyLogFindingsFromData(
+        parseBadRun.envelope.result.data,
+      );
+      expect(
+        findings.some(
+          (f) => f.check === "weekly-log" && f.kind === "log-row-shape",
+        ),
+      ).toBe(true);
     }
+    expect(readFileSync(malformedPath).equals(parseBadBytes)).toBe(true);
 
+    const log2025Path = join(logDir, "2025.tsv");
     writeFileSync(
-      join(logDir, "2025.tsv"),
+      log2025Path,
       `${weeklyLogHeader}\n${cleanDraftRow({ id: "L1", date: "2025-12-10", week: "2025-W50", seal: "v1:sha256:0000000000000000000000000000000000000000000000000000000000000000" })}\n`,
       "utf8",
     );
     writeFileSync(malformedPath, `${weeklyLogHeader}\n`, "utf8");
+    const earlier2025Bytes = readFileSync(log2025Path);
+    const earlier2026Bytes = readFileSync(malformedPath);
     const earlierYearRun = await cli.inProcess([
       "weekly-log",
       "apply",
@@ -179,12 +195,16 @@ describe("spec P ticket 2 AC 5: broken or dirty log refusal", () => {
         findings.some((f) => f.check === "seal" && f.kind === "seal-broken"),
       ).toBe(true);
     }
+    expect(readFileSync(log2025Path).equals(earlier2025Bytes)).toBe(true);
+    expect(readFileSync(malformedPath).equals(earlier2026Bytes)).toBe(true);
 
     writeFileSync(
-      join(logDir, "2025.tsv"),
+      log2025Path,
       `${weeklyLogHeader}\n${cleanDraftRow({ id: "L1", date: "2025-12-10", week: "2025-W50" })}\n`,
       "utf8",
     );
+    const earlyClock2025Bytes = readFileSync(log2025Path);
+    const earlyClock2026Bytes = readFileSync(malformedPath);
     const earlyClockCli = createWeeklyLogApplyCli({
       stateHome,
       clockIso: "2025-05-15T12:00:00Z",
@@ -204,7 +224,13 @@ describe("spec P ticket 2 AC 5: broken or dirty log refusal", () => {
       expect(earlyClockRun.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
+      expect(earlyClockRun.envelope.message).toMatch(
+        /Clock ISO week-year 2025 is earlier/,
+      );
+      expect(earlyClockRun.envelope.result.data).toBeNull();
     }
+    expect(readFileSync(log2025Path).equals(earlyClock2025Bytes)).toBe(true);
+    expect(readFileSync(malformedPath).equals(earlyClock2026Bytes)).toBe(true);
   });
 });
 

@@ -37,6 +37,11 @@ const row2Fields = cleanDraftRow({
   evidence: "chat:c2",
 });
 
+const goldenRow1Literal =
+  "v1:sha256:d981fa6d7fc2479a5784b6c450c1ab9d690070f4f9f38a564b0a28b2b31f8fce";
+const goldenRow2Literal =
+  "v1:sha256:747e865f818508e94f652815901c224c21fca5393a34c2a9914e497561001049";
+
 const goldenRow1Seal =
   "v1:sha256:" +
   createHash("sha256")
@@ -132,6 +137,19 @@ describe("spec P ticket 2 AC 1: discovery, stations, and mount gating", () => {
         "weekly-log.apply",
       );
     }
+
+    const bothMounted = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      relationship: defaultCombinedRelationshipSettings,
+    });
+    const bothHelp = await bothMounted.inProcess(["--help"]);
+    expect(bothHelp.kind).toBe("envelope");
+    if (bothHelp.kind === "envelope") {
+      expect(bothHelp.envelope.availablePaths).toContain(
+        "fixture-wiki.weekly-log.apply",
+      );
+    }
   });
 });
 
@@ -165,11 +183,13 @@ describe("spec P ticket 2 AC 2: clean append, golden vector, and family check", 
       rowIds: ["L1", "L2"],
     });
 
+    expect(goldenRow1Seal).toBe(goldenRow1Literal);
+    expect(goldenRow2Seal).toBe(goldenRow2Literal);
     const expectedFileText =
       [
         weeklyLogHeader,
-        `${row1Fields.split("\t").slice(0, 11).join("\t")}\t${goldenRow1Seal}`,
-        `${row2Fields.split("\t").slice(0, 11).join("\t")}\t${goldenRow2Seal}`,
+        `${row1Fields.split("\t").slice(0, 11).join("\t")}\t${goldenRow1Literal}`,
+        `${row2Fields.split("\t").slice(0, 11).join("\t")}\t${goldenRow2Literal}`,
       ].join("\n") + "\n";
     expect(readFileSync(logPath, "utf8")).toBe(expectedFileText);
 

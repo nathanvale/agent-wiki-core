@@ -14,6 +14,7 @@ const utf8Encoder = new TextEncoder();
 type ParsedDraftLogRow = {
   readonly line: number;
   readonly id: LogRowId | null;
+  readonly record: string;
   readonly sealedRowText: SealedRowText;
   readonly seal: LogRowSeal;
 };
@@ -60,6 +61,7 @@ export function parseDraftRowsForApply(
     rows.push({
       line: index + 1,
       id: parseLogRowId(parsed.raw.id),
+      record: parsed.raw.record,
       sealedRowText: parsed.sealedRowText,
       seal,
     });

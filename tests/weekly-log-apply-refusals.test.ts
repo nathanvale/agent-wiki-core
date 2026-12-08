@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildDraftWithFrontMatter,
@@ -20,7 +20,8 @@ import {
   writeDraftFile,
 } from "./support/draft-audit.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
-import { readObject } from "./support/json.ts";
+import { readObject, readString } from "./support/json.ts";
+import { relationshipPersonNote } from "./support/relationship.ts";
 import {
   cleanDraftRow,
   crashProcessEnv,
@@ -121,6 +122,12 @@ describe("spec P ticket 2 AC 3: audit refusal, unfinished case preservation, and
       expect(fixedRun.kind).toBe("envelope");
       if (fixedRun.kind === "envelope") {
         expect(fixedRun.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+        const fixedData = readObject(
+          fixedRun.envelope.result.data,
+          "fixed data",
+          (r, p) => ({ status: readString(r["status"], `${p}.status`) }),
+        );
+        expect(fixedData.status).toBe("written");
       }
     });
   }
@@ -144,6 +151,124 @@ describe("spec P ticket 2 AC 3: audit refusal, unfinished case preservation, and
     expect(existsSync(join(wiki, "weekly-log"))).toBe(false);
     const report = stateHandleFor(stateHome).report();
     expect(report.ok ? report.unfinished.length : 0).toBe(0);
+  });
+
+  test("refuses identical re-send when --record differs from the draft row record instead of returning unchanged", async () => {
+    const { wiki, cli } = await seedWeeklyLogApplyWiki();
+    writeFileSync(
+      join(wiki, "wiki/people/bob-smith.md"),
+      relationshipPersonNote({ recordId: "person_bob", relationship: "" }),
+      "utf8",
+    );
+    const draftPath = writeWeeklyLogDraft([cleanDraftRow()]);
+    const first = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+
+    const wrongRecord = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_bob",
+      "--draft",
+      draftPath,
+    ]);
+    expect(wrongRecord.kind).toBe("envelope");
+    if (wrongRecord.kind !== "envelope") return;
+    expect(wrongRecord.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_REFUSED",
+    );
+  });
+
+  test("refuses re-sending a landed row carrying its real stored seal with log-row-seal instead of returning unchanged", async () => {
+    const { wiki, cli } = await seedWeeklyLogApplyWiki();
+    const first = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      writeWeeklyLogDraft([cleanDraftRow()]),
+    ]);
+    expect(first.kind).toBe("envelope");
+    if (first.kind !== "envelope") return;
+    expect(first.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+
+    const landedLine =
+      readFileSync(join(wiki, "weekly-log", "2026.tsv"), "utf8")
+        .trimEnd()
+        .split("\n")
+        .at(-1) ?? "";
+    expect(landedLine).toContain("v1:sha256:");
+    const sealedResend = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      writeWeeklyLogDraft([landedLine]),
+    ]);
+    expect(sealedResend.kind).toBe("envelope");
+    if (sealedResend.kind !== "envelope") return;
+    expect(sealedResend.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_REFUSED",
+    );
+    const findings = readWeeklyLogFindingsFromData(
+      sealedResend.envelope.result.data,
+    );
+    expect(findings.some((finding) => finding.kind === "log-row-seal")).toBe(
+      true,
+    );
+  });
+
+  test("refuses unreadable --draft path with DOMAIN_PRECONDITION_UNMET", async () => {
+    const { wiki, cli } = await seedWeeklyLogApplyWiki();
+    const run = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      join(wiki, "does-not-exist-draft.tsv"),
+    ]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+  });
+
+  test("refuses blank --record with DOMAIN_PRECONDITION_UNMET", async () => {
+    const { wiki, cli } = await seedWeeklyLogApplyWiki();
+    const run = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "   ",
+      "--draft",
+      writeWeeklyLogDraft([cleanDraftRow()]),
+    ]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   });
 
   test(
