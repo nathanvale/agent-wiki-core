@@ -113,57 +113,63 @@ function tablesMatching(
   return matched;
 }
 
+async function seedSixQuestionWiki() {
+  const wiki = recordedRelationshipWiki();
+  const folder = join(wiki, "weekly-log");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, "2026.tsv"),
+    `${[
+      weeklyLogHeader,
+      "L1\t2026-04-10\t2026-W15\tperson_ada\tfact-new\tAdopted terrier named Piper\t-\tchat:m1\t-\t-\tnormal\t-",
+      "L2\t2026-05-02\t2026-W18\tperson_ada\thealth\tBrief dizzy spell checked at clinic\t-\tchat:m2\t-\t-\tnormal\t-",
+      "L3\t2026-05-12\t2026-W20\tperson_ada\tplan\tMove closer to the coast next year\t-\tchat:m3\t-\t-\tnormal\t-",
+      "L4\t2026-05-20\t2026-W21\tperson_ada\tplan\tAutumn rail trip to Porto\t2026-09-10..2026-09-14\tchat:m4\t-\t-\tnormal\t-",
+      "L5\t2026-06-01\t2026-W23\tperson_ada\tbooking\tFerry tickets booked for Porto\t2026-09-10\tmail:b1\t-\t-\tnormal\t-",
+      "L6\t2026-03-15\t2026-W11\tperson_ada\ttrip\tWeekend trip to Sintra\t2026-03-14..2026-03-15\tchat:m5\t-\t-\tnormal\t-",
+    ].join("\n")}\n`,
+    "utf8",
+  );
+
+  const stateHome = newStateHome();
+  const cli = fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    relationship: {
+      ...defaultCombinedRelationshipSettings,
+      clock: () => new Date(fixedClock),
+    },
+  });
+
+  await cli.inProcess(
+    blockPutArgv(wiki, {
+      key: standingFactsHeading,
+      plain: tablePlain(standingFactsHeading, standingFactsHeader, [
+        "| Pet | Piper (terrier) | 2026-04 | 2026-04-10 |",
+        "| Dizzy spell | Checked at clinic, cleared | 2026-05 | 2026-05-02 |",
+      ]),
+      appearance: "command",
+      fields:
+        "row 1: group=people-and-animals; known-by=said; evidence=log L1 | row 2: group=health; known-by=said; evidence=log L2",
+    }),
+  );
+  await cli.inProcess(
+    blockPutArgv(wiki, {
+      key: plansHeading,
+      plain: tablePlain(plansHeading, plansHeader, [
+        "| Move closer to the coast | 2026-05-12 | open |",
+      ]),
+      appearance: "command",
+      fields: "row 1: evidence=log L3",
+    }),
+  );
+
+  return { wiki, cli };
+}
+
 describe("spec K ticket 2 AC 5: 6-question audit map proof", () => {
-  test("answers all six question types from their single owning table or weekly-log plan, and fails when a fact moves out of its table", async () => {
-    const wiki = recordedRelationshipWiki();
-    const folder = join(wiki, "weekly-log");
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(
-      join(folder, "2026.tsv"),
-      `${[
-        weeklyLogHeader,
-        "L1\t2026-04-10\t2026-W15\tperson_ada\tfact-new\tAdopted terrier named Piper\t-\tchat:m1\t-\t-\tnormal\t-",
-        "L2\t2026-05-02\t2026-W18\tperson_ada\thealth\tBrief dizzy spell checked at clinic\t-\tchat:m2\t-\t-\tnormal\t-",
-        "L3\t2026-05-12\t2026-W20\tperson_ada\tplan\tMove closer to the coast next year\t-\tchat:m3\t-\t-\tnormal\t-",
-        "L4\t2026-05-20\t2026-W21\tperson_ada\tplan\tAutumn rail trip to Porto\t2026-09-10..2026-09-14\tchat:m4\t-\t-\tnormal\t-",
-        "L5\t2026-06-01\t2026-W23\tperson_ada\tbooking\tFerry tickets booked for Porto\t2026-09-10\tmail:b1\t-\t-\tnormal\t-",
-        "L6\t2026-03-15\t2026-W11\tperson_ada\ttrip\tWeekend trip to Sintra\t2026-03-14..2026-03-15\tchat:m5\t-\t-\tnormal\t-",
-      ].join("\n")}\n`,
-      "utf8",
-    );
-
-    const stateHome = newStateHome();
-    const cli = fixtureWiki({
-      environment: { XDG_STATE_HOME: stateHome },
-      ingestion: true,
-      relationship: {
-        ...defaultCombinedRelationshipSettings,
-        clock: () => new Date(fixedClock),
-      },
-    });
-
-    await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: standingFactsHeading,
-        plain: tablePlain(standingFactsHeading, standingFactsHeader, [
-          "| Pet | Piper (terrier) | 2026-04 | 2026-04-10 |",
-          "| Dizzy spell | Checked at clinic, cleared | 2026-05 | 2026-05-02 |",
-        ]),
-        appearance: "command",
-        fields:
-          "row 1: group=people-and-animals; known-by=said; evidence=log L1 | row 2: group=health; known-by=said; evidence=log L2",
-      }),
-    );
-    await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: plansHeading,
-        plain: tablePlain(plansHeading, plansHeader, [
-          "| Move closer to the coast | 2026-05-12 | open |",
-        ]),
-        appearance: "command",
-        fields: "row 1: evidence=log L3",
-      }),
-    );
+  test("answers all six question types from their single owning table or weekly-log plan", async () => {
+    const { wiki, cli } = await seedSixQuestionWiki();
 
     const access = cli.sectionAccessFor(wiki);
     const readOutcome = await readSection(access, "person_ada", "Relationship");
@@ -238,6 +244,10 @@ describe("spec K ticket 2 AC 5: 6-question audit map proof", () => {
         (entry) => entry["kind"] === "booking" && entry["count"] === 1,
       ),
     ).toBe(true);
+  });
+
+  test("negative control: moving a plan row out of Plans into Standing facts leaves lifePlan null while preserving standing answers", async () => {
+    const { wiki, cli } = await seedSixQuestionWiki();
 
     const putMovedStanding = await cli.inProcess(
       blockPutArgv(wiki, {
@@ -272,6 +282,7 @@ describe("spec K ticket 2 AC 5: 6-question audit map proof", () => {
     if (putMovedPlans.kind === "envelope") {
       expect(putMovedPlans.exitCode, putMovedPlans.envelope.message).toBe(0);
     }
+    const access = cli.sectionAccessFor(wiki);
     const movedRead = await readSection(access, "person_ada", "Relationship");
     expect(movedRead.kind).toBe("read");
     if (movedRead.kind !== "read") throw new Error("Expected read section");
