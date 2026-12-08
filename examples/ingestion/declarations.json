@@ -14,5 +14,6 @@
     "interaction": { "text": false },
     "own-words": { "text": { "maxCharacters": 2000 } }
   },
-  "families": ["person", "research"]
+  "families": ["person", "research"],
+  "ownWordsSource": "reflection"
 }

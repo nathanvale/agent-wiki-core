@@ -18,6 +18,7 @@ type ObservedSummary = {
     readonly retractions: number;
     readonly pushReceipts: number;
   };
+  readonly nonOwnWordsTextRows: number;
   readonly readThrough: number;
   readonly latestPush:
     | {
@@ -213,6 +214,10 @@ export function readSummaryData(data: unknown): ObservedSummary {
       storeEpoch: readNumberField(record["storeEpoch"], `${path}.storeEpoch`),
       accepts,
       counts,
+      nonOwnWordsTextRows: readNumberField(
+        record["nonOwnWordsTextRows"],
+        `${path}.nonOwnWordsTextRows`,
+      ),
       readThrough: readNumberField(
         record["readThrough"],
         `${path}.readThrough`,

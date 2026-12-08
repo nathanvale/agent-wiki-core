@@ -69,4 +69,19 @@ test("ingestion-and-connectors reference covers item consent fields, opt-in kind
   expect(page).toContain("ADR 0002");
   expect(page).toMatch(/retraction/i);
   expect(page).toMatch(/erasure/i);
+  expect(page).toContain("chapter plan");
+  expect(page).toMatch(/approved chapters.*claim evidence/i);
+});
+
+test("ingestion-and-connectors reference covers ownWordsSource enforcement, legacy text count, and transcript placement", () => {
+  const page = readFileSync(referencePath, "utf8");
+
+  expect(page).toMatch(/## Own-words source and transcripts/);
+  expect(page).toContain("ownWordsSource");
+  expect(page).toContain("text-not-own-words");
+  expect(page).toContain("reflectionSource");
+  expect(page).toContain("nonOwnWordsTextRows");
+  expect(page).toContain("sample-batch-invalid");
+  expect(page).toMatch(/transcript.*beside.*audio.*source/i);
+  expect(page).toMatch(/source locator/i);
 });

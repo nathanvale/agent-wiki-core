@@ -27,7 +27,18 @@ Item consent is about one item, never a standing person-level consent state on a
 
 To enforce item consent on a kind, declare `consent: "required"` on that kind in `IngestionDeclarations`. Enforcement is opt-in per kind (consistent with ADR 0002: the wiki core provides the mechanism, and each consumer wiki declares its own policy). When a kind declares `consent: "required"`, `checkBatch` refuses any item of that kind without `consent` (`consent-missing` at `items.N.consent`), and `connectorConformance` fails sample batches that omit it (`sample-batch-invalid`). Consent on a kind that does not require it is accepted and stored.
 
-Withdrawn consent is handled as a retraction: the connector retracts the item, it stops being eligible, and any chapter citing its locator is listed as a dangling locator. Erasure (`ingestion-batch push --erase`) removes all stored consent fields together with the erased record's revisions.
+Withdrawn consent is handled as a retraction: the connector retracts the item, it stops being eligible, and `chapter plan` reports dangling-locator counts for approved chapters with recorded claim evidence (not drafts). Erasure (`ingestion-batch push --erase`) removes all stored consent fields together with the erased record's revisions.
+
+## Own-words source and transcripts
+
+The item store keeps no message, mail or transcript text: only items from the one source declared as `ownWordsSource` in `IngestionDeclarations` (such as `reflection`) may carry `text`.
+
+- When an item carries `text` and its kind disallows text (`text: false`), `checkBatch` refuses it with `text-not-allowed` at `items.N.text`.
+- When an item carries `text` from a source other than `ownWordsSource` (even if its kind allows text, or when `ownWordsSource` is omitted), `checkBatch` refuses it with `text-not-own-words` at `items.N.text`, and `connectorConformance` fails any sample batch that sends text on a non-own-words source (`sample-batch-invalid`).
+- When both `ingestion` and `relationship` are enabled, `wikiCoreFor` requires `ingestion.ownWordsSource` to equal `relationship.reflectionSource`.
+- `item-store summary` reports `nonOwnWordsTextRows` for any pre-existing eligible item revisions holding text from another source so they can be removed by erasure.
+
+A transcript is a source like any other: the item store holds a source locator to the transcript (or to one line of it) and never its words. When the owner's own tools make a transcript from audio that has none, keep the transcript file beside its audio at the source, at the same privacy level, and point the source locator at that file.
 
 ## What every connector provides
 

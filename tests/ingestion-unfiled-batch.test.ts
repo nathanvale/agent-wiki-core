@@ -333,7 +333,7 @@ describe("spec F check 4: JSON Schema, compatibility and empty-unfiled fingerpri
       typeof committedSchema["description"] === "string"
         ? committedSchema["description"]
         : "";
-    expect(description).toContain("these 27 rules:");
+    expect(description).toContain("these 28 rules:");
     expect(description).toContain("unfiled");
   });
 

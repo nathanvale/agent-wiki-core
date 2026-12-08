@@ -11,6 +11,7 @@ const knownBatchFindingKinds = [
   "undeclared-channel",
   "undeclared-family",
   "text-not-allowed",
+  "text-not-own-words",
   "text-too-long",
   "too-many-items",
   "window-order",
@@ -129,7 +130,10 @@ export function selectBatchFindings(
   const examineItems = items.length <= ingestionLimits.items;
   const examineRetractions =
     items.length + retractions.length <= ingestionLimits.items;
-  const refusedText = found.filter((each) => each.kind === "text-not-allowed");
+  const refusedText = found.filter(
+    (each) =>
+      each.kind === "text-not-allowed" || each.kind === "text-not-own-words",
+  );
   return found.filter((each) => {
     const entry = entryIndexOf(each.path);
     if (entry?.section === "items" && !examineItems) return false;
