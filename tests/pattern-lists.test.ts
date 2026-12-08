@@ -161,7 +161,6 @@ const positionalParamClumpsPatternList: readonly string[] = [
   "src/relationship/section/body/rules.ts",
   "src/relationship/section/rules.ts",
   "src/relationship/summary-match/window/rules.ts",
-  "src/shared/item-store/plan.ts",
   "src/shared/item-store/push.ts",
   "src/shared/wiki-command.ts",
   "src/shared/wiki-read.ts",

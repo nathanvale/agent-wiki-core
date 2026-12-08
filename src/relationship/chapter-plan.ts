@@ -91,6 +91,7 @@ async function runChapterPlan(
         ? { kind: "plan-only" }
         : { kind: "audit-draft", draftPath: rawDraftPath },
     environment: options.environment,
+    sources: options.sources,
     families: options.families,
     relationship: options.relationship,
     calendar: options.calendar,

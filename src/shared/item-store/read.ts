@@ -16,15 +16,13 @@ import {
   optionalStoreReadOutcome,
 } from "./database.ts";
 import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
+import { instantMilliseconds } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { storedItemConsentOf } from "./item-consent.ts";
 import type { StoredItemConsent } from "./item-consent.ts";
-import {
-  equalItemSubjects,
-  itemKeyOf,
-  requireStoredItemSubject,
-} from "./item-subject.ts";
+import { itemKeyOf, requireStoredItemSubject } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
+import { arrivedLate } from "./late-item.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import { readStoredRecordMarks } from "./record-marks.ts";
@@ -259,44 +257,21 @@ function pushReceiptOrderIn(itemStore: Database): Map<string, number> {
   );
 }
 
-export type FirstArrivalSubject = {
-  readonly source: string;
-  readonly subject: ItemSubject;
-  readonly occurredMilliseconds: number;
-  readonly operationId: string;
+type ReadItemStoreOptions = {
+  readonly scheduledSources?: ReadonlySet<string>;
 };
 
-function covers(
-  claim: StoredCoverageClaim,
-  first: FirstArrivalSubject,
-): boolean {
-  return (
-    claim.source === first.source &&
-    equalItemSubjects(claim.subject, first.subject) &&
-    claim.fromMilliseconds <= first.occurredMilliseconds &&
-    first.occurredMilliseconds < claim.throughMilliseconds
-  );
-}
+const emptyScheduledSources: ReadonlySet<string> = new Set();
 
-export function arrivedLate(
-  first: FirstArrivalSubject,
-  coverage: readonly StoredCoverageClaim[],
-  sequences: ReadonlyMap<string, number>,
-): boolean {
-  const pushed = sequences.get(first.operationId);
-  if (pushed === undefined) return false;
-  return coverage.some((claim) => {
-    const claimed = sequences.get(claim.operationId);
-    return claimed !== undefined && claimed < pushed && covers(claim, first);
-  });
-}
-
-function currentItemRevisions(
-  revisions: readonly StoredItemRevision[],
-  coverage: readonly StoredCoverageClaim[],
-  sequences: ReadonlyMap<string, number>,
-  retractedKeys: ReadonlySet<string>,
-): CurrentItemRevision[] {
+function currentItemRevisions(input: {
+  readonly revisions: readonly StoredItemRevision[];
+  readonly coverage: readonly StoredCoverageClaim[];
+  readonly sequences: ReadonlyMap<string, number>;
+  readonly retractedKeys: ReadonlySet<string>;
+  readonly scheduledSources: ReadonlySet<string>;
+}): CurrentItemRevision[] {
+  const { revisions, coverage, sequences, retractedKeys, scheduledSources } =
+    input;
   const byItem = new Map<string, StoredItemRevision[]>();
   for (const revision of revisions) {
     const key = itemKeyOf(revision.source, revision.id);
@@ -309,7 +284,18 @@ function currentItemRevisions(
     return [
       {
         ...current,
-        late: arrivedLate(first, coverage, sequences),
+        late: arrivedLate({
+          first: {
+            source: first.source,
+            subject: first.subject,
+            occurredMilliseconds: first.occurredMilliseconds,
+            arrivedMilliseconds: instantMilliseconds(first.arrivedAt),
+            operationId: first.operationId,
+          },
+          coverage,
+          sequences,
+          scheduledSources,
+        }),
         revisionCount: history.length,
         eligibility: itemEligibleStateOf(
           current.source,
@@ -340,7 +326,9 @@ export function readRecordMarks(
 
 export function readItemStore(
   selection: ItemStoreSelection,
+  options: ReadItemStoreOptions = {},
 ): StoreOutcome<ItemStoreContents> {
+  const scheduledSources = options.scheduledSources ?? emptyScheduledSources;
   return readingStore(selection, (database) => {
     const formatVersion = storeFormatVersionOf(database);
     const revisions = revisionsIn(database, formatVersion);
@@ -363,12 +351,13 @@ export function readItemStore(
         .map(([operationId, sequence]) => ({ operationId, sequence }))
         .toSorted((left, right) => left.sequence - right.sequence),
       readThrough: readHighestArrival(database, formatVersion),
-      items: currentItemRevisions(
+      items: currentItemRevisions({
         revisions,
         coverage,
         sequences,
-        retractionKeysOf(retractions),
-      ),
+        retractedKeys: retractionKeysOf(retractions),
+        scheduledSources,
+      }),
       blockEntries,
       pendingPublications,
     };
