@@ -2,10 +2,6 @@ import type { RecordId } from "../../note-surface/rules.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import { resolveFiledRecord } from "../../shared/record-resolution.ts";
 import {
-  readWeeklyLog,
-  weeklyLogReadFailureText,
-} from "../../shared/weekly-log.ts";
-import {
   noInput,
   stringOption,
   wikiOption,
@@ -82,13 +78,10 @@ function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
 
 function buildWeeklyLogPlanAnswer(input: {
   readonly context: RelationshipPlanContext;
-  readonly logRead: Extract<
-    ReturnType<typeof readWeeklyLog>,
-    { readonly kind: "no-folder" | "valid" }
-  >;
   readonly options: RelationshipPlanCommandOptions;
 }): WeeklyLogPlanAnswer {
-  const { context, logRead, options } = input;
+  const { context, options } = input;
+  const logRead = context.weeklyLog;
   const existingRows = logRead.kind === "valid" ? logRead.rows : [];
   const existingFiles = logRead.kind === "valid" ? logRead.files : [];
   const plan = buildWeeklyLogPlan({
@@ -158,23 +151,8 @@ async function runWeeklyLogPlan(input: {
     readSection: options.readSection,
   });
   if (prepared.kind !== "ok") return prepared;
-  const logRead = readWeeklyLog(wikiRoot);
-  if (logRead.kind === "unreadable") {
-    return {
-      kind: "refused",
-      message: weeklyLogReadFailureText(logRead.failure),
-    };
-  }
-  if (logRead.kind === "invalid") {
-    const first = logRead.findings[0];
-    return {
-      kind: "refused",
-      message: `Weekly log is invalid (${first.detail}). Repair: fix the weekly-log finding and run \`family check\` before running weekly-log plan.`,
-    };
-  }
   return buildWeeklyLogPlanAnswer({
     context: prepared.context,
-    logRead,
     options,
   });
 }

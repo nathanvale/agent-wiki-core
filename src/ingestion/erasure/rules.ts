@@ -56,6 +56,7 @@ export type ErasureReplyData = {
   readonly phasesCompleted: readonly ErasureStep[];
   readonly remainingOwnerSteps: readonly string[];
   readonly noteCounts?: ErasureNoteCounts;
+  readonly logRows?: number;
 };
 
 type ParsedErasureRequest = {

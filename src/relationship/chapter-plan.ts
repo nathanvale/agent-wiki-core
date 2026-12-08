@@ -106,6 +106,7 @@ async function runChapterPlan(
           draftText: context.draftText,
           section: context.section,
           projection,
+          weeklyLog: context.weeklyLog,
           relationship: options.relationship,
           sources: options.sources,
         });
