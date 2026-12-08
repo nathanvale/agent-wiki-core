@@ -17,6 +17,16 @@ type AuditWeeklyLogInput = {
   readonly labelWords: readonly string[];
 };
 
+function redactContactValues(value: string): string {
+  const matches = contactValues(value, { mode: "strict" });
+  if (matches.length === 0) return value;
+  let redacted = value;
+  for (const match of matches) {
+    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
+  }
+  return redacted;
+}
+
 function auditRowEvidence(options: {
   readonly row: WeeklyLogRow;
   readonly recordState: "found" | "missing";
@@ -37,7 +47,7 @@ function auditRowEvidence(options: {
             path: row.file,
             line: row.line,
             kind: "log-evidence-undeclared-source",
-            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${entry.source}".`,
+            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${redactContactValues(entry.source)}".`,
           });
         }
         break;

@@ -110,6 +110,39 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
     expect(JSON.stringify(outcome.envelope)).not.toContain("ada@example.com");
   });
 
+  test("undeclared source name containing phone digits is redacted while ordinary undeclared source names stay readable", async () => {
+    const wiki = personWiki();
+    writeLogFile(
+      wiki,
+      "2026.tsv",
+      [
+        validHeader,
+        makeRow({ id: "L1", evidence: "x-0412345678:msg-1" }),
+        makeRow({ id: "L2", evidence: "pigeon-post:msg-1" }),
+      ].join("\n") + "\n",
+    );
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: newStateHome() },
+      ingestion: true,
+      relationship: defaultCombinedRelationshipSettings,
+    });
+    const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(outcome.kind).toBe("envelope");
+    if (outcome.kind !== "envelope") {
+      throw new Error("Expected envelope from family check.");
+    }
+    expect(outcome.exitCode).toBe(0);
+    const findings = readFamilyCheckFindings(outcome.envelope.result.data);
+    expect(findings.map((finding) => finding.kind)).toEqual([
+      "log-evidence-undeclared-source",
+      "log-evidence-undeclared-source",
+    ]);
+    expect(findings[0]?.detail).not.toContain("0412345678");
+    expect(findings[0]?.detail).toContain("[redacted-phone]");
+    expect(JSON.stringify(outcome.envelope)).not.toContain("0412345678");
+    expect(findings[1]?.detail).toContain('"pigeon-post"');
+  });
+
   test("malformed cells containing contact values report parser findings without echoing them in family check or draft-audit", async () => {
     const cases = [
       {
