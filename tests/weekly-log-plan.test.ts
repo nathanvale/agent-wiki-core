@@ -391,4 +391,43 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
     },
     realProcessTimeout,
   );
+
+  test("redacts contact values in comingUp.what while keeping clean comingUp summaries verbatim", async () => {
+    const seeded = await writeRecordedBlocks([]);
+    const cli = mountedCli(seeded.stateHome);
+    writeLogFile(seeded.wiki, "2026.tsv", [
+      "L1\t2026-05-04\t2026-W19\tperson_ada\tplan\tConfirm coast walk with ada@example.com before departure.\t2026-05-20\tchat:cited-1\t-\t-\tnormal\t-",
+      "L2\t2026-05-05\t2026-W19\tperson_ada\tbooking\tBooked evening concert.\t2026-05-25\tchat:cited-1\t-\t-\tnormal\t-",
+    ]);
+
+    const outcome = await cli.inProcess([
+      "weekly-log",
+      "plan",
+      "--wiki",
+      seeded.wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(outcome.kind).toBe("envelope");
+    if (outcome.kind !== "envelope") return;
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+    expect(JSON.stringify(outcome.envelope)).not.toContain("ada@example.com");
+    const data = readObject(outcome.envelope.result.data, "data", (r) => r);
+    expect(data["comingUp"]).toEqual([
+      {
+        id: "L1",
+        date: "2026-05-04",
+        kind: "plan",
+        eventDate: "2026-05-20",
+        what: "Confirm coast walk with [redacted-email] before departure.",
+      },
+      {
+        id: "L2",
+        date: "2026-05-05",
+        kind: "booking",
+        eventDate: "2026-05-25",
+        what: "Booked evening concert.",
+      },
+    ]);
+  });
 });

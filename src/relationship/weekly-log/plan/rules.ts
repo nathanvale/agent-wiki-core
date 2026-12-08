@@ -1,3 +1,4 @@
+import { contactValues } from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
 import type { LocalDay, LogWeek } from "../../../shared/local-day/rules.ts";
 import { parseLocalDay } from "../../../shared/local-day/rules.ts";
@@ -12,7 +13,6 @@ import {
   type CountedRowTotal,
   type LogEventDate,
   type LogRowId,
-  type LogRowSummaryText,
   type WeeklyLogRow,
   logRowNumberOf,
   parseCountedRowTotal,
@@ -55,7 +55,7 @@ type WeeklyLogComingUpRow = {
   readonly date: LocalDay;
   readonly kind: CoreLogKind;
   readonly eventDate: string;
-  readonly what: LogRowSummaryText;
+  readonly what: string;
 };
 
 type WeeklyLogDanglingRows = {
@@ -157,6 +157,16 @@ function eventDateBoundsOf(eventDate: LogEventDate): {
   }
 }
 
+function redactContactValues(summary: string): string {
+  const matches = contactValues(summary, { mode: "note-body" });
+  if (matches.length === 0) return summary;
+  let redacted = summary;
+  for (const match of matches) {
+    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
+  }
+  return redacted;
+}
+
 function comingUpRowsFor(
   rows: readonly WeeklyLogRow[],
   today: LocalDay,
@@ -179,7 +189,7 @@ function comingUpRowsFor(
         date: row.date,
         kind: row.kind,
         eventDate: bounds.raw,
-        what: row.what,
+        what: redactContactValues(row.what),
       },
     });
   }
