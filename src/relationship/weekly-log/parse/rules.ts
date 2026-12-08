@@ -352,6 +352,36 @@ export function createWeeklyLogParseState(): WeeklyLogParseState {
   };
 }
 
+export function seedWeeklyLogParseState(
+  existingRows: readonly WeeklyLogRow[],
+): WeeklyLogParseState {
+  const seenRowsById = new Map<LogRowId, RecordId>();
+  const seenIdNumbers = new Set<number>();
+  let highestIdNumber = 0;
+  for (const row of existingRows) {
+    const rowNumber = logRowNumberOf(row.id);
+    if (rowNumber > highestIdNumber) highestIdNumber = rowNumber;
+    seenRowsById.set(row.id, row.record);
+    seenIdNumbers.add(rowNumber);
+  }
+  return {
+    expectedNextIdNumber: highestIdNumber + 1,
+    seenRowsById,
+    seenIdNumbers,
+    rows: [],
+    findings: [],
+  };
+}
+
+export function parseWeeklyLogDataLine(input: {
+  readonly rawLine: string;
+  readonly file: WeeklyLogFileInput;
+  readonly line: number;
+  readonly state: WeeklyLogParseState;
+}): void {
+  parseDataLine(input);
+}
+
 export function parseWeeklyLogFile(
   file: WeeklyLogFileInput,
   state: WeeklyLogParseState,

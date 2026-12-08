@@ -36,6 +36,7 @@ import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 import { relationshipCauses } from "../relationship/causes.ts";
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
+import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
@@ -319,6 +320,16 @@ function chapterCommandsFor<const Cli extends string>(
               ]
             : [],
         ),
+    }),
+    weeklyLogPlanFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
     }),
   ] as const;
 }

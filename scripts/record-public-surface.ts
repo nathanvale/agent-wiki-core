@@ -230,6 +230,7 @@ const coreMountedFixtureIdentities = new Set([
   "fixture-wiki.item-store.summary",
   "fixture-wiki.note.check",
   "fixture-wiki.state.report",
+  "fixture-wiki.weekly-log.plan",
 ]);
 
 function filterDiscoveryToCoreMounted(

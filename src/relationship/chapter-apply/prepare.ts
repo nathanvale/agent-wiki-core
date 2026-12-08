@@ -13,13 +13,9 @@ import type {
   SectionWrite,
   SurfaceFault,
 } from "../../note-surface/rules.ts";
-import { readFamilyTable } from "../../shared/family-table.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import { readFamilyTable } from "../../shared/family-table.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
-import {
-  readPeopleList,
-  type PeopleListRow,
-} from "../../shared/item-store/people-list.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import {
   sealOfBlock,
@@ -29,9 +25,6 @@ import {
   auditDraftForPlan,
   buildChapterPlan,
   effectiveFamilyForSection,
-  readDraftFile,
-  readItemStoreForPlan,
-  resolveRecordForPlan,
 } from "../chapter-plan/prepare.ts";
 import {
   draftSummaryFromHeader,
@@ -39,16 +32,17 @@ import {
 } from "../draft-audit/parse/rules.ts";
 import { isHeaderFieldInvalidFinding } from "../draft-audit/rules.ts";
 import type { DraftAuditAnswer } from "../draft-audit/rules.ts";
+import {
+  type RelationshipPlanContext,
+  prepareRelationshipPlanContext,
+  resolveRecordForPlan,
+} from "../plan-prepare.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
-import { isDraftLanded, planChapterApplySection } from "./rules.ts";
-import type { ChapterApplySectionPlan } from "./rules.ts";
 import { findingsRefusalText } from "./plain/rules.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
-import {
-  storeRefusalApplyOutcome,
-  surfaceFaultOutcome,
-  unchangedApplyOutcome,
-} from "./settle.ts";
+import { isDraftLanded, planChapterApplySection } from "./rules.ts";
+import type { ChapterApplySectionPlan } from "./rules.ts";
+import { surfaceFaultOutcome, unchangedApplyOutcome } from "./settle.ts";
 
 type SealFindingView = {
   readonly path: string;
@@ -185,96 +179,6 @@ function approvedChapterSealFindings(
   );
 }
 
-type ValidatedApplyInputs = {
-  readonly recordId: string;
-  readonly draftText: string;
-  readonly timeZone: string;
-  readonly reflectionSource: string;
-  readonly now: Date;
-  readonly store: Extract<
-    ReturnType<typeof readItemStoreForPlan>,
-    { readonly ok: true }
-  >;
-  readonly peopleListRows: readonly PeopleListRow[];
-};
-
-function validateApplyInputs(
-  cli: string,
-  wikiRoot: string,
-  rawRecordId: string,
-  rawDraftPath: string,
-  options: ChapterApplyCommandOptions,
-):
-  | { readonly ok: true; readonly value: ValidatedApplyInputs }
-  | { readonly ok: false; readonly outcome: PrepareApplyOutcome } {
-  const recordId = rawRecordId.trim();
-  if (recordId === "") {
-    return {
-      ok: false,
-      outcome: {
-        kind: "precondition",
-        message:
-          "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
-      },
-    };
-  }
-  const draftRead = readDraftFile(rawDraftPath);
-  if (!draftRead.ok) {
-    return {
-      ok: false,
-      outcome: { kind: "precondition", message: draftRead.message },
-    };
-  }
-  const timeZone = options.calendar.timeZone;
-  const reflectionSource = options.relationship.reflectionSource;
-  if (reflectionSource === undefined) {
-    return {
-      ok: false,
-      outcome: {
-        kind: "precondition",
-        message:
-          "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
-      },
-    };
-  }
-  const clockOutcome = options.calendar.read();
-  if (!clockOutcome.ok) {
-    return {
-      ok: false,
-      outcome: { kind: "precondition", message: clockOutcome.message },
-    };
-  }
-  const storeOutcome = readItemStoreForPlan(cli, options.environment, wikiRoot);
-  if (!storeOutcome.ok) {
-    return {
-      ok: false,
-      outcome: storeRefusalApplyOutcome(
-        storeOutcome.storeRefusal,
-        storeOutcome.message,
-      ),
-    };
-  }
-  const peopleListOutcome = readPeopleList(wikiRoot);
-  if (!peopleListOutcome.ok) {
-    return {
-      ok: false,
-      outcome: { kind: "precondition", message: peopleListOutcome.message },
-    };
-  }
-  return {
-    ok: true,
-    value: {
-      recordId,
-      draftText: draftRead.text,
-      timeZone,
-      reflectionSource,
-      now: clockOutcome.instant,
-      store: storeOutcome,
-      peopleListRows: peopleListOutcome.rows,
-    },
-  };
-}
-
 function auditRefusalMessage(findings: DraftAuditAnswer["findings"]): string {
   const first = findings[0];
   const head = `Draft audit refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}`;
@@ -290,9 +194,8 @@ function auditRefusalMessage(findings: DraftAuditAnswer["findings"]): string {
 type AuditAndPlanApplyInput = {
   readonly identity: string;
   readonly wikiRoot: string;
-  readonly access: SectionAccess;
-  readonly section: SectionRead;
-  readonly inputs: ValidatedApplyInputs;
+  readonly context: RelationshipPlanContext;
+  readonly draftText: string;
   readonly options: ChapterApplyCommandOptions;
 };
 
@@ -303,10 +206,9 @@ type PublishPlannedApplyInput = AuditAndPlanApplyInput & {
 function publishPlannedApply(
   input: PublishPlannedApplyInput,
 ): PrepareApplyOutcome {
-  const { identity, wikiRoot, access, section, inputs, editPlan, options } =
-    input;
-  const published = options.publishSection(access, {
-    base: section,
+  const { identity, wikiRoot, context, editPlan, options } = input;
+  const published = options.publishSection(context.access, {
+    base: context.section,
     edit: editPlan.edit,
     headerFields: editPlan.headerFields,
     fields: editPlan.fields,
@@ -321,18 +223,19 @@ function publishPlannedApply(
   }
   return {
     kind: "ready",
-    access,
+    access: context.access,
     wikiRoot,
-    recordId: inputs.recordId,
-    location: section.note.location.label,
-    now: inputs.now,
+    recordId: context.recordId,
+    location: context.section.note.location.label,
+    now: context.now,
     editPlan,
     publication: published.publication,
   };
 }
 
 function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
-  const { identity, wikiRoot, access, section, inputs, options } = input;
+  const { identity, wikiRoot, context, draftText, options } = input;
+  const { access, section } = context;
   const approvedSealFaults = approvedChapterSealFindings(section, options);
   if (approvedSealFaults.length > 0) {
     const label = `${String(approvedSealFaults.length)} finding${approvedSealFaults.length === 1 ? "" : "s"}`;
@@ -347,7 +250,7 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
     };
   }
   const parsedDraft = parseDraftSection(
-    inputs.draftText,
+    draftText,
     options.relationship.sectionHeading,
     parseHeaderOutcome,
   );
@@ -382,25 +285,19 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
       wikiRoot,
       access,
       section,
-      recordId: inputs.recordId,
-      now: inputs.now,
+      recordId: context.recordId,
+      now: context.now,
       options,
     });
   }
   const projection = buildChapterPlan({
-    section,
-    recordId: inputs.recordId,
-    now: inputs.now,
-    timeZone: inputs.timeZone,
-    reflectionSource: inputs.reflectionSource,
+    context,
     relationship: options.relationship,
     sources: options.sources,
-    store: inputs.store,
-    peopleListRows: inputs.peopleListRows,
   });
   const audit = auditDraftForPlan({
     wikiRoot,
-    draftText: inputs.draftText,
+    draftText,
     section,
     projection,
     relationship: options.relationship,
@@ -424,9 +321,8 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
   return publishPlannedApply({
     identity,
     wikiRoot,
-    access,
-    section,
-    inputs,
+    context,
+    draftText,
     editPlan,
     options,
   });
@@ -478,23 +374,36 @@ export async function prepareChapterApply(
   rawDraftPath: string,
   options: ChapterApplyCommandOptions,
 ): Promise<PrepareApplyOutcome> {
-  const validated = validateApplyInputs(
+  const prepared = await prepareRelationshipPlanContext({
     cli,
     wikiRoot,
     rawRecordId,
-    rawDraftPath,
-    options,
-  );
-  if (!validated.ok) return validated.outcome;
-  const inputs = validated.value;
-  const loaded = await readSectionForApply(wikiRoot, inputs.recordId, options);
-  if (!loaded.ok) return loaded.outcome;
-  return auditAndPlanApply({
-    identity,
-    wikiRoot,
-    access: loaded.access,
-    section: loaded.section,
-    inputs,
-    options,
+    draftMode: { kind: "audit-draft", draftPath: rawDraftPath },
+    environment: options.environment,
+    families: options.families,
+    relationship: options.relationship,
+    calendar: options.calendar,
+    sectionAccessFor: options.sectionAccessFor,
+    readSection: options.readSection,
   });
+  switch (prepared.kind) {
+    case "erasure-pending":
+    case "below-floor":
+    case "precondition":
+      return prepared;
+    case "surface-fault":
+      return surfaceFaultOutcome(prepared.fault);
+    case "ok":
+      return auditAndPlanApply({
+        identity,
+        wikiRoot,
+        context: prepared.context,
+        draftText: prepared.context.draftText ?? "",
+        options,
+      });
+    default: {
+      const unhandled: never = prepared;
+      return unhandled;
+    }
+  }
 }

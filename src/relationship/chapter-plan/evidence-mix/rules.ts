@@ -13,7 +13,7 @@ const chapterPlanThreeQuestions = [
   "Is anything unresolved between you?",
 ] as const;
 
-type StoredChapterPlanItem = {
+export type StoredChapterPlanItem = {
   readonly arrival: number;
   readonly source: string;
   readonly id: string;
@@ -184,7 +184,7 @@ function placeWindowItem(
   };
 }
 
-function partitionWindowEntries(
+export function partitionWindowEntries(
   input: WindowPartitionContext & {
     readonly items: readonly StoredChapterPlanItem[];
   },
