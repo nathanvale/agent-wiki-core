@@ -274,6 +274,7 @@ describe("note file happy paths and independent read-back", () => {
       { extraEnv: env },
     );
     expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+    expect(plainRun.stdout).toMatch(/^Diagnostics: .+\.jsonl$/m);
     expectPlainCovers(
       {
         status: "filed",
@@ -283,6 +284,7 @@ describe("note file happy paths and independent read-back", () => {
         path: "wiki/projects/plain-output.md",
       },
       plainRun.stdout,
+      { allowPlainLines: [/^Diagnostics: .+\.jsonl$/] },
     );
     expect(existsSync(join(wiki, "wiki/inbox/plain-output.md"))).toBe(false);
 

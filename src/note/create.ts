@@ -160,7 +160,7 @@ export function noteCreateFor<const Cli extends string>(
       ...noInput,
       options: [wikiOption, familyOption, variantOption, titleOption],
     },
-    capabilities: {},
+    capabilities: { diagnostics: true },
     effectClass: "repository-local",
     effects: [writeEffect],
     ifNoResult: options.state.descriptor.ifNoResult,
@@ -174,6 +174,9 @@ export function noteCreateFor<const Cli extends string>(
         route: routeName,
         label: "Note create",
         options,
+        diagnostics: context.diagnostics,
+        blockedCauseCode: (kind) => blockedCauseCodes[kind],
+        unconfirmedCauseCode: "DOMAIN_NOTE_CREATE_UNCONFIRMED",
         prepare: (wikiRoot) => prepareNoteCreate(wikiRoot, parsed, options),
         execute: (wikiRoot, plan) =>
           runCreateTransaction(
