@@ -28,7 +28,7 @@ const child = startChild(
     runsFolder,
     ...process.argv.slice(2),
   ],
-  { cwd: process.cwd(), env: process.env },
+  { cwd: process.cwd() },
 );
 
 const stop = () => child.stop();
@@ -44,7 +44,7 @@ if (finished.stderr.length > 0) process.stderr.write(finished.stderr);
 
 if (finished.kind === "stream-error") {
   process.stderr.write(`${streamErrorMessage(finished)}\n`);
-  process.exit(1);
+  process.exitCode = 1;
+} else {
+  process.exitCode = finished.exitCode;
 }
-
-process.exit(finished.exitCode);
