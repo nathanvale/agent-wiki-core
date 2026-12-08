@@ -2174,7 +2174,8 @@
       "fixture-wiki.ingestion-batch.push",
       "fixture-wiki.item-store.summary",
       "fixture-wiki.note.check",
-      "fixture-wiki.state.report"
+      "fixture-wiki.state.report",
+      "fixture-wiki.weekly-log.plan"
     ],
     "result": {
       "data": {
@@ -4421,6 +4422,190 @@
               },
               {
                 "commandIdentity": "fixture-wiki.state.report",
+                "causeCode": "INTERNAL_RESULT_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "inspect"
+              }
+            ]
+          },
+          {
+            "command": {
+              "commandIdentity": "fixture-wiki.weekly-log.plan",
+              "route": ["weekly-log", "plan"],
+              "summary": "Plan weekly log updates for one record without changing the wiki or item store.",
+              "effectClass": "inspect"
+            },
+            "semantics": "possible-outcomes",
+            "ifNoResult": null,
+            "input": {
+              "arguments": [],
+              "options": [
+                {
+                  "name": "--wiki",
+                  "aliases": [],
+                  "summary": "Path to the wiki root: the folder that has the wiki/ folder inside it.",
+                  "required": true,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--record",
+                  "aliases": [],
+                  "summary": "Record ID of one filed record in an enabled family.",
+                  "required": true,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--draft",
+                  "aliases": [],
+                  "summary": "Path to a headerless TSV file of weekly log rows to audit before appending.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                }
+              ],
+              "constraints": [],
+              "deadlineSupported": false,
+              "additionalArguments": false,
+              "additionalOptions": false
+            },
+            "stations": [
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "SUCCESS_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "success",
+                "transactionState": "unchanged",
+                "failureClass": null,
+                "exitCode": 0,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "DOMAIN_PRECONDITION_UNMET",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "USAGE_INVALID_INVOCATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "usage",
+                "exitCode": 2,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "SCHEMA_INVALID_INPUT",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "schema",
+                "exitCode": 4,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
+                "causeCode": "INTERNAL_PREPARATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "inspect"
+              },
+              {
+                "commandIdentity": "fixture-wiki.weekly-log.plan",
                 "causeCode": "INTERNAL_RESULT_UNCHANGED",
                 "retryDelayPolicy": {
                   "kind": "none"

@@ -1,17 +1,22 @@
-function readRecord(value: unknown): Record<string, unknown> | null {
+export function readPlainRecord(
+  value: unknown,
+): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
   }
   return Object.fromEntries(Object.entries(value));
 }
 
-function readStringField(
+export function readPlainStringField(
   record: Record<string, unknown>,
   key: string,
 ): string | null {
   const value = record[key];
   return typeof value === "string" ? value : null;
 }
+
+const readRecord = readPlainRecord;
+const readStringField = readPlainStringField;
 
 function skippedSpanPlainLines(value: unknown): readonly string[] {
   const skipped = readRecord(value);

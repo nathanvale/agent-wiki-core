@@ -57,7 +57,6 @@ const catchBindingPatternList: readonly string[] = [
   "src/note-surface/obsidian-file.ts",
   "src/note-surface/obsidian-header-renderings.ts",
   "src/note/rules.ts",
-  "src/shared/bounded-file.ts",
   "src/shared/item-store/identity.ts",
   "src/shared/local-day/rules.ts",
   "src/shared/markdown-files.ts",

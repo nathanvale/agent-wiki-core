@@ -107,10 +107,11 @@ _Avoid_: forget, purge, shred; delete (unqualified); retraction (that comes
 from a source)
 
 **Dangling locator**:
-A source locator in a block entry's evidence list whose item the item store
-no longer holds as eligible for that record, after a retraction or a people
-list change. An erasure leaves none for the erased record: its block entries
-go with its items.
+A source locator in a block entry's evidence list or a log row's evidence whose
+item the item store no longer holds as eligible for that record, after a
+retraction or a people list change. An erasure removes the erased record's block
+entries with its items, while leaving the record's log rows intact as
+`danglingRows`.
 _Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
 
 ## Names in code
