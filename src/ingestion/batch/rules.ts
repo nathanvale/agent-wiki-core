@@ -29,6 +29,11 @@ import type {
 } from "./findings/rules.ts";
 export type { BatchFinding } from "./findings/rules.ts";
 import {
+  itemConsentFindings,
+  itemConsentParserOnlyRules,
+  itemConsentV1Shape,
+} from "./item-consent/rules.ts";
+import {
   batchHasNoSubject,
   itemSubjectFindings,
   itemSubjectParserOnlyRules,
@@ -51,7 +56,7 @@ import {
   unfiledRecordShape,
 } from "./unfiled/rules.ts";
 
-export const batchContract = { version: 1, addition: 3 } as const;
+export const batchContract = { version: 1, addition: 4 } as const;
 
 type BatchContract = typeof batchContract;
 
@@ -88,6 +93,7 @@ const ingestedItemV1Schema = z.strictObject({
   channel: nameSchema.optional(),
   text: textSchema.optional(),
   refersTo: refersToSchema.optional(),
+  consent: itemConsentV1Shape.optional(),
 });
 
 const retractionV1Schema = retractionShape(
@@ -111,6 +117,7 @@ const parserOnlyRules = [
   ...unfiledParserOnlyRules,
   ...itemSubjectParserOnlyRules,
   ...retractionParserOnlyRules,
+  ...itemConsentParserOnlyRules,
   locatorSchemeParserOnlyRule,
 ];
 
@@ -326,9 +333,19 @@ function itemFindings(
   const contacts = contactCheckedItemFields.flatMap((field) =>
     contactFinding(item.get(field), ["items", index, field]),
   );
+  const kindRule = declared(
+    facts.declarations.kinds,
+    valid(item.get("kind"), nameSchema),
+  );
   return [
     ...contacts,
     ...itemSubjectFindings(item, index, facts.listedParties),
+    ...itemConsentFindings({
+      item,
+      index,
+      consentRequired: kindRule?.consent === "required",
+      contactFinding,
+    }),
     ...itemRules.flatMap(([field, rule]): BatchFindingEntry[] => {
       const kind = rule(item, facts);
       return kind === null ? [] : [{ path: ["items", index, field], kind }];

@@ -176,7 +176,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
           revised: 0,
           unchanged: 0,
           readThrough: 1,
-          accepts: { version: 1, addition: 3 },
+          accepts: { version: 1, addition: 4 },
         });
       }
 

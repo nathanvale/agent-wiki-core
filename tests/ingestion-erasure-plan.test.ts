@@ -14,6 +14,7 @@ import {
   resumeEraseArguments,
   writePeopleListFile,
 } from "./support/ingestion-erasure.ts";
+import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -297,7 +298,7 @@ describe("spec G erasure plan: strict domain validation of stored rows", () => {
       {
         label: "format version above store format",
         sql: "UPDATE erasure_runs SET store_format_version = ? WHERE request_id = ?",
-        value: 7,
+        value: expectedStoreFormatVersion + 1,
       },
       {
         label: "non-integer format version",

@@ -114,6 +114,69 @@ entries with its items, while leaving the record's log rows intact as
 `danglingRows`.
 _Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
 
+### Store layout and arrivals
+
+**Store format version**:
+The number of the item store's own layout, recorded inside the store and
+separate from the batch's contract version. A core reads a store at its newest
+store format version or an older one, and refuses a newer one with a core pin
+move as the repair. Code may say version.
+_Avoid_: schema version (the note contract is the schema); migration level,
+store version, database version
+
+**Store upgrade**:
+Moving an item store from an older store format version to a newer one,
+keeping every item.
+_Avoid_: migration, schema change; upgrade (unqualified: a core pin move is
+not an upgrade)
+
+**Store upgrade step**:
+One numbered change that moves an item store from one store format version to
+the next, keeping every row. A store upgrade runs each later step in order and
+skips none.
+_Avoid_: migration, schema change; upgrade (unqualified: a core pin move is
+not an upgrade)
+
+**Epoch floor**:
+The highest store epoch an item store has reached, kept apart from the store
+itself. A store whose epoch is below its floor is a copy restored from before
+an erasure, and is refused.
+_Avoid_: high-water mark, watermark, minimum epoch
+
+**Store summary**:
+What one wiki's item store holds, told without item text or locators: its
+store ID, its store format version, its counts and its coverage.
+_Avoid_: status (a record's status and tool status are other words), store
+status, stats; report (the state report lists journal cases)
+
+**Push receipt**:
+The item store's one record that a push took effect. It is written in the same
+transaction as the push's items, so no receipt exists for a push whose items
+were never written. An erasure clears its batch fingerprint and counts and keeps
+the receipt.
+_Avoid_: witness (the kernel's word for a commit or review thread), commit
+marker, load record; journal entry (the kernel's journal is separate);
+receipt (unqualified)
+
+**Item revision**:
+One stored version of an item. A push that brings an item with changed content
+adds an item revision and never replaces one. Code may say version and update.
+_Avoid_: revision (unqualified: a chapter revision is the relationship
+context's); edit, copy
+
+**Current item revision**:
+The item revision that readers use: its latest arrival.
+_Avoid_: current item, latest item, head
+
+**Arrival number**:
+The number the item store gives each added or revised item and each first
+retraction. It rises with every arrival, across the whole store.
+_Avoid_: sequence, offset, cursor, revision number
+
+**Read-through**:
+The highest arrival number in the item store when a read was made.
+_Avoid_: high-water mark, watermark, checkpoint, cursor
+
 ## Names in code
 
 | Term | Folder or file | Symbols, routes and causes |
@@ -129,3 +192,10 @@ _Avoid_: broken locator, dead link; orphan (an orphaned item has no note)
 | Erasure | `src/shared/item-store/erasure.ts`, `src/shared/item-store/erasure-inspect.ts`, `src/shared/item-store/database.ts` | modes `--erase`, `--resume-erase` on the push route; `runItemStoreErasure`, `openItemStoreReadOnly`, `inspectItemStoreErasure`, types `ItemStoreErasureRead`, `ItemStoreProblemKind`, `PendingErasureStep`; causes `DOMAIN_INGESTION_ERASURE_PENDING`, `DOMAIN_INGESTION_ERASURE_REFUSED` |
 | Retraction | `src/ingestion/batch/retractions/rules.ts`, `src/shared/item-store/retractions.ts` | `StoredRetraction`, `RetractionCounts`, `retractionShape`, `batchRetractionFindings`, `retractionsIn`, `retractionKeysOf`, `retractionSubjectFindingsIn`, `storeBatchRetractions`, batch field `retractions`, reply fields `retracted`, `retractionsUnchanged`, summary field `counts.retractions`, kind `retraction-subject`, table `retractions` |
 | Dangling locator | `src/relationship/chapter-plan/rules.ts` | type `DanglingLocatorChapter`, `danglingLocatorsFor`, output field `danglingLocators` |
+| Push receipt | `src/shared/item-store/receipts.ts`, `src/shared/item-store/push.ts` | type `PushReceipt`, `readPushReceipt`, table `receipts` |
+| Epoch floor | `src/shared/item-store/epoch-floor.ts`, `src/shared/item-store/store-refusals.ts`, `src/shared/wiki-command.ts` | `readEpochFloor`, `raiseEpochFloor`, `requireEpochFloor`, `storeRefusalStationEntries`, `storeReadRefusalAnswer`, `recordStoreRefusalOnFault`, `storeRefusalFromFault`, `wikiStoreRefusalStations`, `wikiStoreReadCommand`, cause `DOMAIN_INGESTION_STORE_BELOW_FLOOR` |
+| Store format version, Store upgrade | `src/shared/item-store/database.ts` | `storeFormatVersionOf`, `runStoreUpgrades`, `upgradeItemStore` |
+| Store upgrade step | `src/shared/item-store/database.ts`, `src/shared/item-store/store-format.ts` | type `StoreUpgradeStep`, `storeUpgradeSteps`, `applyStoreFormatVersion` |
+| Store summary | `src/ingestion/summary.ts`, `src/ingestion/summary/rules.ts`, `src/shared/item-store/summary.ts` | route `item-store summary`, `itemStoreSummaryFor`, `readItemStoreSummary`, `storeSummaryPlainLines`, `StoreSummaryData`, `StoreSummaryLatestPush` |
+| Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
+| Arrival number, Read-through | `src/shared/item-store/retractions.ts` | `allocateArrival`, `readHighestArrival`, `readThrough` |

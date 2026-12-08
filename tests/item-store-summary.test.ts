@@ -22,7 +22,7 @@ import { parseJsonRecord, readObject } from "./support/json.ts";
 import { expectNoLeak, expectPlainCovers } from "./support/output-checks.ts";
 import { root, testTimeoutForCommands } from "./support/wiki.ts";
 
-const expectedBatchContractOracle = { version: 1, addition: 3 } as const;
+const expectedBatchContractOracle = { version: 1, addition: 4 } as const;
 
 describe("spec F check 9: item-store summary in process and as a real process", () => {
   test(
@@ -235,7 +235,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         `Format version: ${String(expectedStoreFormatVersion)}`,
       );
       expect(plainRun.stdout).toContain(
-        "Accepted contract: version 1, addition 3",
+        "Accepted contract: version 1, addition 4",
       );
       expect(plainRun.stdout).toContain(
         "Counts: 4 items, 5 item revisions, 0 retractions, 3 push receipts",

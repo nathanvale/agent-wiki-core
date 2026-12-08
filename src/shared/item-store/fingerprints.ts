@@ -47,6 +47,17 @@ function canonicalItemFields(item: IngestedItemV1): Record<string, unknown> {
             through: item.refersTo.through,
           },
         }),
+    ...(item.consent === undefined
+      ? {}
+      : {
+          consent: {
+            from: item.consent.from,
+            recorded: item.consent.recorded,
+            ...(item.consent.reference === undefined
+              ? {}
+              : { reference: item.consent.reference }),
+          },
+        }),
   };
 }
 

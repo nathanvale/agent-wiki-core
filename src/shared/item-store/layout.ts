@@ -200,6 +200,31 @@ const requiredStoreTables: readonly RequiredTableLayout[] = [
     name: "erasure_plan",
     columns: ["request_id", "record", "party_keys", "item_keys"],
   },
+  {
+    version: 7,
+    name: "revisions",
+    columns: [
+      "arrival",
+      "source",
+      "id",
+      "fingerprint",
+      "kind",
+      "record",
+      "party",
+      "locator",
+      "occurred",
+      "occurred_ms",
+      "channel",
+      "text",
+      "refers_to_from",
+      "refers_to_through",
+      "consent_from",
+      "consent_recorded",
+      "consent_reference",
+      "arrived_at",
+      "operation_id",
+    ],
+  },
 ];
 
 function tableExists(database: Database, name: string): boolean {

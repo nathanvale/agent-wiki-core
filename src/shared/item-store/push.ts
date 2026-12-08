@@ -21,6 +21,7 @@ import {
   itemFingerprint,
 } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
+import { itemConsentColumnsOf } from "./item-consent.ts";
 import { requireItemSubject } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
@@ -152,9 +153,10 @@ type Push = {
 function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
   const { item, subject, fingerprint } = verdict;
   const arrival = allocateArrival(push.database);
+  const consent = itemConsentColumnsOf(item.consent);
   push.database
     .query(
-      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO revisions (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, consent_from, consent_recorded, consent_reference, arrived_at, operation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       arrival,
@@ -171,6 +173,9 @@ function insertItemRevision(push: Push, verdict: ItemComparisonVerdict): void {
       item.text ?? null,
       item.refersTo?.from ?? null,
       item.refersTo?.through ?? null,
+      consent.consent_from,
+      consent.consent_recorded,
+      consent.consent_reference,
       push.arrivedAt,
       push.operationId,
     );

@@ -4,7 +4,7 @@ import type { ItemStoreSelection } from "./identity.ts";
 import { missingStoreLayoutProblem } from "./layout.ts";
 import { ItemStoreProblem } from "./refusals.ts";
 
-const currentStoreFormatVersion = 6;
+const currentStoreFormatVersion = 7;
 const fingerprintAlgorithmVersion = 1;
 
 const formatStatementsByVersion = {
@@ -54,6 +54,13 @@ const formatStatementsByVersion = {
     "CREATE TABLE IF NOT EXISTS erasure_plan (request_id TEXT PRIMARY KEY, record TEXT NOT NULL, party_keys TEXT NOT NULL, item_keys TEXT NOT NULL)",
     "INSERT OR REPLACE INTO meta (key, value) VALUES ('store_epoch', '0')",
     "INSERT OR REPLACE INTO meta (key, value) VALUES ('highest_arrival', CAST(COALESCE((SELECT MAX(arrival) FROM revisions), 0) AS TEXT))",
+  ],
+  7: [
+    "CREATE TABLE revisions_v7 (arrival INTEGER PRIMARY KEY, source TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL, record TEXT, party TEXT, locator TEXT NOT NULL, occurred TEXT NOT NULL, occurred_ms INTEGER NOT NULL, channel TEXT, text TEXT, refers_to_from TEXT, refers_to_through TEXT, consent_from TEXT, consent_recorded TEXT, consent_reference TEXT, arrived_at TEXT NOT NULL, operation_id TEXT NOT NULL, CHECK ((record IS NOT NULL AND party IS NULL) OR (record IS NULL AND party IS NOT NULL)), CHECK ((consent_from IS NULL AND consent_recorded IS NULL AND consent_reference IS NULL) OR (consent_from IS NOT NULL AND consent_from = 'all-participants' AND consent_recorded IS NOT NULL AND consent_recorded GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')))",
+    "INSERT INTO revisions_v7 (arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, consent_from, consent_recorded, consent_reference, arrived_at, operation_id) SELECT arrival, source, id, fingerprint, kind, record, party, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, NULL, NULL, NULL, arrived_at, operation_id FROM revisions",
+    "DROP TABLE revisions",
+    "ALTER TABLE revisions_v7 RENAME TO revisions",
+    "CREATE INDEX revisions_by_item ON revisions (source, id, arrival)",
   ],
 } as const;
 

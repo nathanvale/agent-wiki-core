@@ -2,9 +2,19 @@ import { z } from "zod";
 import { isRealIsoDay } from "../rules.ts";
 
 const timeZoneNameBrand: unique symbol = Symbol("TimeZoneName");
-const localDayBrand: unique symbol = Symbol("LocalDay");
 export type TimeZoneName = string & { readonly [timeZoneNameBrand]: true };
-export type LocalDay = string & { readonly [localDayBrand]: true };
+
+const leapDayPattern =
+  "(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29";
+const regularDayPattern =
+  "[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))";
+const localDayPattern = new RegExp(
+  `^(?:${leapDayPattern}|${regularDayPattern})$`,
+);
+
+const localDayShape = z.string().regex(localDayPattern).brand<"LocalDay">();
+
+export type LocalDay = z.infer<typeof localDayShape>;
 
 const ianaSlashTimeZonePattern =
   /^[A-Za-z_][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+$/;
@@ -85,10 +95,6 @@ const timeZoneNameSchema = z.custom<TimeZoneName>(
   (value) => typeof value === "string" && isTimeZoneName(value),
 );
 
-const localDaySchema = z.custom<LocalDay>(
-  (value) => typeof value === "string" && isLocalDay(value),
-);
-
 const weeklyLogFileKeySchema = z
   .string()
   .regex(/^\d{4}$/)
@@ -118,7 +124,7 @@ export function parseTimeZoneName(value: string): TimeZoneName | null {
 }
 
 export function parseLocalDay(value: string): LocalDay | null {
-  const parsed = localDaySchema.safeParse(value);
+  const parsed = localDayShape.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 
@@ -178,7 +184,7 @@ export function localDayOf(
     localDayFormatterFor(timeZone),
     epochMilliseconds,
   );
-  const parsed = localDaySchema.safeParse(day);
+  const parsed = localDayShape.safeParse(day);
   if (!parsed.success) {
     throw new Error(
       `Formatted local day "${day}" is not a valid ISO day. Repair: pass a valid instant and time zone to localDayOf.`,
