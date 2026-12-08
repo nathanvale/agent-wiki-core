@@ -2,7 +2,7 @@ import type { RecordId } from "../../note-surface/rules.ts";
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
 import { chapterClaimsOf, recordedClaimEvidenceOf } from "../section/rules.ts";
 import type { ChapterClaimItem, ParsedChapterBlock } from "../section/rules.ts";
-import type { LogRowId } from "../weekly-log/rules.ts";
+import type { WeeklyLogRowRecords } from "../weekly-log/rules.ts";
 
 type EvidenceFinding = {
   readonly kind: string;
@@ -19,7 +19,7 @@ type EntryFindingInput = {
   readonly recordId: RecordId;
   readonly entry: EvidenceEntry;
   readonly declaredSources?: ReadonlySet<string>;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 };
 
 function logEntryFinding(input: {
@@ -27,10 +27,11 @@ function logEntryFinding(input: {
   readonly position: number;
   readonly recordId: RecordId;
   readonly entry: Extract<EvidenceEntry, { readonly kind: "log" }>;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 }): EvidenceFinding | null {
   const { heading, position, recordId, entry, logRowRecords } = input;
-  const rowRecord = logRowRecords.get(entry.id);
+  if (logRowRecords.kind === "unavailable") return null;
+  const rowRecord = logRowRecords.records.get(entry.id);
   if (rowRecord === undefined) {
     return {
       kind: "evidence-log-missing",
@@ -126,7 +127,7 @@ type ClaimFindingsInput = {
   readonly recordId: RecordId;
   readonly entries: readonly EvidenceEntry[] | undefined;
   readonly declaredSources?: ReadonlySet<string>;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 };
 
 function findingsForClaim(input: ClaimFindingsInput): EvidenceFinding[] {
@@ -177,7 +178,7 @@ type EvidenceFindingsForChapterInput = {
   readonly block: ParsedChapterBlock;
   readonly recordId: RecordId;
   readonly declaredSources?: ReadonlySet<string>;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 };
 
 export function evidenceFindingsForChapter(

@@ -9,7 +9,7 @@ import type {
 } from "../note-surface/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
 import { chapterKeyOf } from "../relationship/section/title/rules.ts";
-import type { LogRowId } from "../relationship/weekly-log/rules.ts";
+import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
 import type {
   StoredBlockEntry,
   StoredPendingPublication,
@@ -189,7 +189,7 @@ export async function walkRelationshipOnlyFamilies(input: {
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
   readonly storeIndex: StoreSectionIndex;
-  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords?: WeeklyLogRowRecords;
 }): Promise<
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string }

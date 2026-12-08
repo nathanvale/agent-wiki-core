@@ -16,6 +16,7 @@ import {
   type WeeklyLogFinding,
   type WeeklyLogRelativePath,
   type WeeklyLogRow,
+  type WeeklyLogRowRecords,
   maxWeeklyLogFiles,
   parseWeeklyLogRelativePath,
   weeklyLogFileLimitBytes,
@@ -399,4 +400,16 @@ export function logRowRecordMapFromOutcome(
       return unhandled;
     }
   }
+}
+
+export function weeklyLogRowRecordsFromOutcome(
+  outcome: WeeklyLogReadOutcome,
+): WeeklyLogRowRecords {
+  if (outcome.kind === "unreadable") {
+    return { kind: "unavailable" };
+  }
+  return {
+    kind: "available",
+    records: logRowRecordMapFromOutcome(outcome),
+  };
 }

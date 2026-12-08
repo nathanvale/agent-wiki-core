@@ -392,12 +392,15 @@ export function auditChapterDraft(
     sealForText: input.sealForText,
   });
 
-  const weeklyLogBroken =
-    input.weeklyLog !== undefined && input.weeklyLog.kind !== "ready";
   const logRowRecords =
-    input.weeklyLog?.kind === "ready"
-      ? input.weeklyLog.logRowRecords
-      : undefined;
+    input.weeklyLog === undefined
+      ? undefined
+      : input.weeklyLog.kind === "ready"
+        ? ({
+            kind: "available",
+            records: input.weeklyLog.logRowRecords,
+          } as const)
+        : ({ kind: "unavailable" } as const);
   const auditedChapterKey =
     spliced.singleNewChapter?.chapterTitle?.key ?? undefined;
   const relationshipRules = relationshipAuditRulesFor(input.relationship, {
@@ -407,24 +410,14 @@ export function auditChapterDraft(
     ...(auditedChapterKey === undefined ? {} : { auditedChapterKey }),
   });
 
-  const suppressedLogKinds = new Set([
-    "evidence-log-missing",
-    "evidence-log-other-record",
-    "read-model-log-missing",
-    "read-model-log-other-record",
-  ]);
   const relationshipFindings: DraftAuditFinding[] = relationshipRules(
     spliced.splicedSection,
-  )
-    .filter(
-      (finding) => !weeklyLogBroken || !suppressedLogKinds.has(finding.kind),
-    )
-    .map((finding) => ({
-      check: "relationship",
-      kind: finding.kind,
-      line: spliced.resolveLine(finding.location),
-      detail: finding.detail,
-    }));
+  ).map((finding) => ({
+    check: "relationship",
+    kind: finding.kind,
+    line: spliced.resolveLine(finding.location),
+    detail: finding.detail,
+  }));
 
   const weeklyLogFindings: DraftAuditFinding[] =
     input.weeklyLog === undefined || input.weeklyLog.kind === "ready"

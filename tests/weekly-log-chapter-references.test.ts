@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
@@ -45,6 +45,18 @@ function writeLogFiles(
   }
 }
 
+function q3ChapterFields(claimEvidence: string): string {
+  return chapterFields({
+    window: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+    counted: "12 texts",
+    writtenEpisodes: "2",
+    otherEpisodes: "0",
+    reflections: "0",
+    claimEvidence,
+    approved: "2026-10-03 by Ada",
+  });
+}
+
 async function setupSealedChapterWiki(claimEvidence: string) {
   const wiki = recordedRelationshipWiki({ relationship: "" });
   const stateHome = newStateHome();
@@ -58,15 +70,7 @@ async function setupSealedChapterWiki(claimEvidence: string) {
       key: "2026-07 Q3 Jul to Sep",
       plain: singleClaimApprovedChapterPlain,
       appearance: "approved",
-      fields: chapterFields({
-        window: "2026-07-01 to 2026-09-30 Europe/Lisbon",
-        counted: "12 texts",
-        writtenEpisodes: "2",
-        otherEpisodes: "0",
-        reflections: "0",
-        claimEvidence,
-        approved: "2026-10-03 by Ada",
-      }),
+      fields: q3ChapterFields(claimEvidence),
     }),
   );
   expect(put.kind).toBe("envelope");
@@ -75,6 +79,42 @@ async function setupSealedChapterWiki(claimEvidence: string) {
   }
   expect(put.exitCode).toBe(0);
   return { wiki, cli, stateHome };
+}
+
+async function setupBriefAndChapterWiki(
+  briefEvidence: string,
+  chapterEvidence = "1: chat:msg-1",
+) {
+  const setup = await writeRecordedBlocks([
+    {
+      key: "The story so far",
+      plain: briefPlain,
+      appearance: "generated",
+      fields: `claim evidence ${briefEvidence}`,
+    },
+    {
+      key: "2026-07 Q3 Jul to Sep",
+      plain: singleClaimApprovedChapterPlain,
+      appearance: "approved",
+      fields: q3ChapterFields(chapterEvidence),
+    },
+  ]);
+  const cli = fixtureWiki({
+    environment: { XDG_STATE_HOME: setup.stateHome },
+    ingestion: true,
+    relationship: defaultCombinedRelationshipSettings,
+  });
+  return { ...setup, cli };
+}
+
+function writeBenNote(wiki: string): void {
+  writeFileSync(
+    join(wiki, "wiki/people/ben-okafor.md"),
+    relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
+      "Ada Mercer",
+      "Ben Okafor",
+    ),
+  );
 }
 
 async function checkFindingsFor(
@@ -146,13 +186,7 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
     ]);
 
     const otherRecordSetup = await setupSealedChapterWiki("1: log L2");
-    writeFileSync(
-      join(otherRecordSetup.wiki, "wiki/people/ben-okafor.md"),
-      relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
-        "Ada Mercer",
-        "Ben Okafor",
-      ),
-    );
+    writeBenNote(otherRecordSetup.wiki);
     writeLogFiles(otherRecordSetup.wiki, {
       "2026.tsv":
         [
@@ -225,46 +259,14 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
       claimEvidence: string,
       logRows: readonly string[],
     ) => {
-      const setup = await writeRecordedBlocks([
-        {
-          key: "The story so far",
-          plain: briefPlain,
-          appearance: "generated",
-          fields: `claim evidence ${claimEvidence}`,
-        },
-        {
-          key: "2026-07 Q3 Jul to Sep",
-          plain: singleClaimApprovedChapterPlain,
-          appearance: "approved",
-          fields: chapterFields({
-            window: "2026-07-01 to 2026-09-30 Europe/Lisbon",
-            counted: "12 texts",
-            writtenEpisodes: "2",
-            otherEpisodes: "0",
-            reflections: "0",
-            claimEvidence: "1: chat:msg-1",
-            approved: "2026-10-03 by Ada",
-          }),
-        },
-      ]);
-      writeFileSync(
-        join(setup.wiki, "wiki/people/ben-okafor.md"),
-        relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
-          "Ada Mercer",
-          "Ben Okafor",
-        ),
-      );
+      const setup = await setupBriefAndChapterWiki(claimEvidence);
+      writeBenNote(setup.wiki);
       if (logRows.length > 0) {
         writeLogFiles(setup.wiki, {
           "2026.tsv": `${[validHeader, ...logRows].join("\n")}\n`,
         });
       }
-      const cli = fixtureWiki({
-        environment: { XDG_STATE_HOME: setup.stateHome },
-        ingestion: true,
-        relationship: defaultCombinedRelationshipSettings,
-      });
-      return checkFindingsFor(cli, setup.wiki);
+      return checkFindingsFor(setup.cli, setup.wiki);
     };
 
     const twoRows = [
@@ -312,13 +314,7 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
         }),
       },
     ]);
-    writeFileSync(
-      join(base.wiki, "wiki/people/ben-okafor.md"),
-      relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
-        "Ada Mercer",
-        "Ben Okafor",
-      ),
-    );
+    writeBenNote(base.wiki);
     writeLogFiles(base.wiki, {
       "2026.tsv":
         [
@@ -474,5 +470,28 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
           'Chapter "2026-07 Q3 Jul to Sep · A summer of small repairs" claim 1 cites "log L99", which does not match any weekly log row.',
       },
     ]);
+  });
+
+  test("unreadable weekly log emits only log-unreadable without false log-reference findings", async () => {
+    const setup = await setupBriefAndChapterWiki("1: log L1", "1: log L1");
+    writeLogFiles(setup.wiki, {
+      "2026.tsv": `${validHeader}\nL1\t2026-07-12\t2026-W28\tperson_ada\tinteraction\tCleared the north garden bed together.\t-\tchat:msg-1\t-\t-\tnormal\t-\n`,
+      "notes.txt": "stray note\n",
+    });
+
+    const unreadableFindings = await checkFindingsFor(setup.cli, setup.wiki);
+    expect(unreadableFindings.map((finding) => finding.kind)).toEqual([
+      "log-unreadable",
+    ]);
+
+    rmSync(join(setup.wiki, "weekly-log", "notes.txt"));
+    expect(await checkFindingsFor(setup.cli, setup.wiki)).toEqual([]);
+
+    rmSync(join(setup.wiki, "weekly-log"), { recursive: true, force: true });
+    expect(
+      (await checkFindingsFor(setup.cli, setup.wiki)).map(
+        (finding) => finding.kind,
+      ),
+    ).toEqual(["read-model-log-missing", "evidence-log-missing"]);
   });
 });

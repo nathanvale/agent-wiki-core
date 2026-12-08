@@ -1,10 +1,6 @@
-import type {
-  ObservedBlock,
-  RecordId,
-  SectionRead,
-} from "../note-surface/rules.ts";
+import type { ObservedBlock, SectionRead } from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
-import type { LogRowId } from "./weekly-log/rules.ts";
+import type { WeeklyLogRowRecords } from "./weekly-log/rules.ts";
 import { labelFindingsForBlock } from "./label/rules.ts";
 import { patternFindingsForSection } from "./pattern/rules.ts";
 import { readModelFindingsForSection } from "./read-model/rules.ts";
@@ -32,7 +28,7 @@ type RelationshipFinding = {
 };
 
 type RelationshipRulesRuntimeOptions = {
-  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords?: WeeklyLogRowRecords;
 };
 
 export type RelationshipRules = (
@@ -44,7 +40,7 @@ type RelationshipRuleOptions = {
   readonly sealOf?: (block: ObservedBlock) => string | null;
   readonly auditedChapterKey?: string;
   readonly declaredSources?: ReadonlySet<string>;
-  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords?: WeeklyLogRowRecords;
 };
 
 export type RelationshipAuditFindingLocation = {
@@ -221,10 +217,11 @@ function evaluateRelationshipSection(input: {
     compiled.parseOptions,
   );
   if (!parsed.carriesSection) return [];
-  const logRowRecords =
-    runtimeOptions?.logRowRecords ??
-    options.logRowRecords ??
-    new Map<LogRowId, RecordId>();
+  const logRowRecords: WeeklyLogRowRecords = runtimeOptions?.logRowRecords ??
+    options.logRowRecords ?? {
+      kind: "available",
+      records: new Map(),
+    };
   const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
   const reported: Reported[] = [
     ...parsed.blocks.flatMap((block) =>

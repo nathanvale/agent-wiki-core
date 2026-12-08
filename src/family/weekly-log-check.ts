@@ -9,15 +9,15 @@ import type {
 import { parseRelationshipSection } from "../relationship/section/rules.ts";
 import { auditWeeklyLog } from "../relationship/weekly-log/audit/rules.ts";
 import type {
-  LogRowId,
   WeeklyLogFinding,
   WeeklyLogRow,
+  WeeklyLogRowRecords,
 } from "../relationship/weekly-log/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
-  logRowRecordMapFromOutcome,
   readWeeklyLog,
   weeklyLogReadFailureText,
+  weeklyLogRowRecordsFromOutcome,
 } from "../shared/weekly-log.ts";
 import type { Finding } from "./rules.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
@@ -27,7 +27,7 @@ type WeeklyLogCheckOutcome =
   | {
       readonly kind: "ok";
       readonly findings: readonly Finding[];
-      readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+      readonly logRowRecords: WeeklyLogRowRecords;
     }
   | {
       readonly kind: "refused";
@@ -175,10 +175,14 @@ export async function weeklyLogCheckFindings(
   options: SurfaceCheckOptions,
 ): Promise<WeeklyLogCheckOutcome> {
   if (options.relationship === undefined) {
-    return { kind: "ok", findings: [], logRowRecords: new Map() };
+    return {
+      kind: "ok",
+      findings: [],
+      logRowRecords: { kind: "available", records: new Map() },
+    };
   }
   const read = readWeeklyLog(wikiRoot);
-  const logRowRecords = logRowRecordMapFromOutcome(read);
+  const logRowRecords = weeklyLogRowRecordsFromOutcome(read);
   if (read.kind === "no-folder") {
     return { kind: "ok", findings: [], logRowRecords };
   }

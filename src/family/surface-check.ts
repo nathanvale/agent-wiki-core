@@ -10,7 +10,7 @@ import type {
   SectionRead,
 } from "../note-surface/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
-import type { LogRowId } from "../relationship/weekly-log/rules.ts";
+import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
 import {
   readAllSectionStoreState,
   resolveOptionalItemStore,
@@ -50,7 +50,7 @@ export type SurfaceCheckOptions = {
   readonly relationship?: RelationshipCheckOption;
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
-  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords?: WeeklyLogRowRecords;
 };
 
 type SurfaceRefusal = {
@@ -244,7 +244,7 @@ type SurfaceWalkConfig = {
   readonly storeIndex: StoreSectionIndex;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly relationship?: RelationshipCheckOption;
-  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords?: WeeklyLogRowRecords;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -254,9 +254,7 @@ type SurfaceWalkConfig = {
   >;
 };
 
-function runtimeOptionsOf(
-  logRowRecords: ReadonlyMap<LogRowId, RecordId> | undefined,
-) {
+function runtimeOptionsOf(logRowRecords: WeeklyLogRowRecords | undefined) {
   return logRowRecords === undefined ? undefined : { logRowRecords };
 }
 

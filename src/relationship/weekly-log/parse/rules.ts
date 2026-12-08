@@ -331,7 +331,9 @@ function parseDataLine(input: {
     state,
   });
   if (!parsed.ok) {
-    state.findings.push(...parsed.findings);
+    for (const finding of parsed.findings) {
+      state.findings.push(finding);
+    }
     return;
   }
   if (parsed.row !== null) {

@@ -9,7 +9,7 @@ import type {
   ParsedBriefBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
-import type { LogRowId } from "../weekly-log/rules.ts";
+import type { WeeklyLogRowRecords } from "../weekly-log/rules.ts";
 
 type ReadModelFinding = {
   readonly kind: string;
@@ -58,12 +58,13 @@ function logEntryFindingForBriefLine(input: {
   readonly position: number;
   readonly entries: readonly EvidenceEntry[];
   readonly recordId: RecordId;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding | null {
   const { position, entries, recordId, logRowRecords } = input;
+  if (logRowRecords.kind === "unavailable") return null;
   for (const entry of entries) {
     if (entry.kind !== "log") continue;
-    const rowRecord = logRowRecords.get(entry.id);
+    const rowRecord = logRowRecords.records.get(entry.id);
     if (rowRecord === undefined) {
       return {
         kind: "read-model-log-missing",
@@ -86,7 +87,7 @@ function findingForBriefLine(input: {
   readonly claimEvidence: ClaimEvidenceMap | null;
   readonly chaptersInNote: ReadonlySet<string>;
   readonly recordId: RecordId;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding | null {
   const {
     position,
@@ -152,7 +153,7 @@ function readModelFindingsForBrief(input: {
   readonly block: ParsedBriefBlock;
   readonly chaptersInNote: ReadonlySet<string>;
   readonly recordId: RecordId;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding[] {
   const { block, chaptersInNote, recordId, logRowRecords } = input;
   if (block.entry === null) return [];
@@ -186,7 +187,7 @@ function readModelFindingsForBrief(input: {
 export function readModelFindingsForSection(input: {
   readonly parsed: ParsedRelationshipSection;
   readonly recordId: RecordId;
-  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding[] {
   const { parsed, recordId, logRowRecords } = input;
   const chaptersInNote = new Set<string>(

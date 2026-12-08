@@ -44,6 +44,12 @@ const logRowCountSchema = z.int().min(0).brand<"LogRowCount">();
 const countedRowTotalSchema = z.int().min(0).brand<"CountedRowTotal">();
 
 export type LogRowId = z.infer<typeof logRowIdSchema>;
+export type WeeklyLogRowRecords =
+  | {
+      readonly kind: "available";
+      readonly records: ReadonlyMap<LogRowId, RecordId>;
+    }
+  | { readonly kind: "unavailable" };
 export type LogRowSummaryText = z.infer<typeof logRowSummaryTextSchema>;
 export type WeeklyLogRelativePath = z.infer<typeof weeklyLogRelativePathSchema>;
 export type Bytes = z.infer<typeof bytesSchema>;
