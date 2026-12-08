@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { createObsidianNoteSurface } from "../../src/note-surface/obsidian.ts";
 import type { ObsidianWriteStage } from "../../src/note-surface/obsidian.ts";
@@ -10,7 +10,9 @@ import {
 } from "./relationship-settings.ts";
 
 const crashAt = process.env["FIXTURE_CRASH_AT"];
-const pauseBeforeRename = process.env["FIXTURE_PAUSE_AT"] === "before-rename";
+const pauseAt = process.env["FIXTURE_PAUSE_AT"];
+const pauseBeforeRename = pauseAt === "before-rename";
+const pauseInTransaction = pauseAt === "in-transaction";
 
 function dieIf(point: string): void {
   if (crashAt === point) process.kill(process.pid, "SIGKILL");
@@ -26,6 +28,40 @@ async function pauseUntilReleased(): Promise<void> {
   }
   reader.releaseLock();
 }
+
+async function pauseInTransactionUntilReleased(): Promise<void> {
+  await Bun.write(Bun.stderr, "paused in transaction\n");
+  const reader = Bun.stdin.stream().getReader();
+  const decoder = new TextDecoder();
+  try {
+    let buffered = "";
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffered += decoder.decode(chunk.value, { stream: true });
+      if (buffered.includes("\n")) break;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
+const weeklyLogApplyFileSeam =
+  crashAt === "before-rename"
+    ? {
+        rename: () => {
+          process.kill(process.pid, "SIGKILL");
+        },
+      }
+    : crashAt === "after-rename"
+      ? {
+          rename: (fromPath: string, toPath: string) => {
+            renameSync(fromPath, toPath);
+            process.kill(process.pid, "SIGKILL");
+          },
+        }
+      : undefined;
 
 const killingHooks = {
   shouldFailAt: (stage: ObsidianWriteStage) => {
@@ -103,6 +139,7 @@ await fixtureWiki({
     ? { relationship: fixtureRelationshipSettings() }
     : {}),
   noteSurface: (mount) => createObsidianNoteSurface(mount, killingHooks),
+  ...(weeklyLogApplyFileSeam === undefined ? {} : { weeklyLogApplyFileSeam }),
   stateHandle: (state) => ({
     descriptor: state.descriptor,
     report: state.report,
@@ -112,8 +149,11 @@ await fixtureWiki({
       const outcome = await state.transaction(
         context,
         declaration,
-        (transaction, published) =>
-          work(
+        async (transaction, published) => {
+          if (pauseInTransaction) {
+            await pauseInTransactionUntilReleased();
+          }
+          await work(
             {
               record: async (effect, operation, readBack) => {
                 dieIf("case-open-nothing-saved");
@@ -137,7 +177,8 @@ await fixtureWiki({
               },
             },
             published,
-          ),
+          );
+        },
       );
       dieIf("confirmed-reply-on-its-way");
       return outcome;

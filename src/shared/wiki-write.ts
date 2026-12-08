@@ -10,7 +10,6 @@ import {
   writeSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
-import { join } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
 import { readRootedTextOptional } from "./wiki-read.ts";
@@ -28,6 +27,12 @@ import {
   pathStepsInsideRoot,
   walkParentFolders,
 } from "./wiki-write-paths.ts";
+import {
+  assertExpectedRootedFile,
+  type ExpectedRootedFile,
+  resolvePlainRootedEntry,
+  resolveWritePaths,
+} from "./wiki-write-expected.ts";
 import type { WikiWriteSeam } from "./wiki-write-paths.ts";
 
 export {
@@ -52,19 +57,7 @@ export function readRootedPlainFile(
   wikiRoot: string,
   relativePath: string,
 ): string | null {
-  const root = requireWriteRootPair(wikiRoot);
-  const segments = pathStepsInsideRoot(root, relativePath);
-  walkParentFolders(
-    root.realRoot,
-    segments.slice(0, -1),
-    relativePath,
-    "allow-missing",
-  );
-  assertPlainFileEntry(
-    join(root.realRoot, ...segments),
-    root.realRoot,
-    relativePath,
-  );
+  resolvePlainRootedEntry(wikiRoot, relativePath);
   return readRootedTextOptional(wikiRoot, relativePath);
 }
 
@@ -73,16 +66,10 @@ export function removeRootedPlainFile(
   relativePath: string,
   fileSeam?: WikiWriteSeam,
 ): void {
-  const root = requireWriteRootPair(wikiRoot);
-  const segments = pathStepsInsideRoot(root, relativePath);
-  const parentPath = walkParentFolders(
-    root.realRoot,
-    segments.slice(0, -1),
+  const { parentPath, targetPath, entry } = resolvePlainRootedEntry(
+    wikiRoot,
     relativePath,
-    "allow-missing",
   );
-  const targetPath = join(root.realRoot, ...segments);
-  const entry = assertPlainFileEntry(targetPath, root.realRoot, relativePath);
   if (entry === undefined) return;
   (fileSeam?.unlink ?? unlinkSync)(targetPath);
   commitFolderOnDisk(parentPath, fileSeam);
@@ -248,32 +235,6 @@ function assertTempUnchanged(
   }
 }
 
-function resolveWritePaths(
-  wikiRoot: string,
-  relativePath: string,
-  tempRelativePath: string,
-): {
-  readonly root: { readonly resolvedRoot: string; readonly realRoot: string };
-  readonly realRoot: string;
-  readonly parentSegments: readonly string[];
-  readonly tempParentSegments: readonly string[];
-  readonly targetPath: string;
-  readonly tempPath: string;
-} {
-  const root = requireWriteRootPair(wikiRoot);
-  const { realRoot } = root;
-  const targetSegments = pathStepsInsideRoot(root, relativePath);
-  const tempSegments = pathStepsInsideRoot(root, tempRelativePath);
-  return {
-    root,
-    realRoot,
-    parentSegments: targetSegments.slice(0, -1),
-    tempParentSegments: tempSegments.slice(0, -1),
-    targetPath: join(realRoot, ...targetSegments),
-    tempPath: join(realRoot, ...tempSegments),
-  };
-}
-
 export function checkRootedWritePath(
   wikiRoot: string,
   relativePath: string,
@@ -300,8 +261,28 @@ type WriteRootedBytesOptions = {
   readonly tempRelativePath: string;
   readonly createParents?: boolean;
   readonly verifyReadBack?: boolean;
+  readonly expectedTarget?: ExpectedRootedFile;
+  readonly additionalExpectedFiles?: readonly {
+    readonly path: string;
+    readonly expected: ExpectedRootedFile;
+  }[];
   readonly fileSeam?: WikiWriteSeam;
 };
+
+function assertExpectedRootedFiles(
+  realRoot: string,
+  relativePath: string,
+  options: WriteRootedBytesOptions,
+): void {
+  if (options.expectedTarget !== undefined) {
+    assertExpectedRootedFile(realRoot, relativePath, options.expectedTarget);
+  }
+  if (options.additionalExpectedFiles !== undefined) {
+    for (const entry of options.additionalExpectedFiles) {
+      assertExpectedRootedFile(realRoot, entry.path, entry.expected);
+    }
+  }
+}
 
 export function writeRootedBytes(
   wikiRoot: string,
@@ -326,6 +307,7 @@ export function writeRootedBytes(
   );
   assertPlainFileEntry(targetPath, realRoot, relativePath);
   assertPlainFileEntry(tempPath, realRoot, options.tempRelativePath);
+  assertExpectedRootedFiles(realRoot, relativePath, options);
   const ancestorMode = options.createParents === true ? "create" : "require";
   const parentPath = walkParentFolders(
     realRoot,
@@ -361,6 +343,7 @@ export function writeRootedBytes(
       tempStats,
     );
     assertPlainFileEntry(targetPath, realRoot, relativePath);
+    assertExpectedRootedFiles(realRoot, relativePath, options);
     (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
   } catch (error) {
     removeRootedFile(root, options.tempRelativePath);

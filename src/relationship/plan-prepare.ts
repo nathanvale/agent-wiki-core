@@ -1,6 +1,4 @@
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
-import { initialStoreEpoch } from "../ingestion/batch/retractions/rules.ts";
-import type { StoreEpoch } from "../ingestion/batch/rules.ts";
 import type {
   NoteSurfaceFactory,
   ReadOptions,
@@ -13,20 +11,10 @@ import type {
 } from "../note-surface/rules.ts";
 import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
-import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
-import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
 import {
   type PeopleListRow,
   readPeopleList,
 } from "../shared/item-store/people-list.ts";
-import {
-  type ItemStoreContents,
-  readItemStore,
-} from "../shared/item-store/read.ts";
-import {
-  locatorEligibleStateOf,
-  recordLocatorStatesOf,
-} from "../shared/item-store/retractions.ts";
 import {
   type StoreRefusalAnswer,
   type StoreRefusalInfo,
@@ -42,6 +30,8 @@ import {
 import { sealOfBlock } from "../shared/section-seals.ts";
 import {
   type PlanWeeklyLog,
+  type WeeklyLogReadOutcome,
+  readWeeklyLog,
   readWeeklyLogForPlan,
 } from "../shared/weekly-log.ts";
 import {
@@ -50,6 +40,12 @@ import {
   lastApprovedChapter,
   planChapterWindow,
 } from "./chapter-plan/rules.ts";
+import {
+  type LoadedPlanStore,
+  type ResolvedStoredItem,
+  readItemStoreForPlan,
+  resolveItemsAndHeldLocators,
+} from "./plan-store.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
@@ -91,20 +87,8 @@ type RelationshipPlanRequest = Pick<
   readonly wikiRoot: string;
   readonly rawRecordId: string;
   readonly draftMode: RelationshipPlanDraftMode;
+  readonly weeklyLogMode?: "require-valid" | "return-problem";
   readonly calendar: Pick<DeclaredCalendar, "timeZone" | "read">;
-};
-
-type LoadedPlanStore = {
-  readonly storeId: string;
-  readonly storePath: string;
-  readonly storeEpoch: StoreEpoch;
-  readonly items: ItemStoreContents["items"];
-  readonly coverage: ItemStoreContents["coverage"];
-  readonly readThrough: number;
-};
-
-type ResolvedStoredItem = ItemStoreContents["items"][number] & {
-  readonly record: string;
 };
 
 type FiledRecords = Extract<
@@ -136,44 +120,20 @@ export type RelationshipPlanContext = {
   readonly weeklyLog: PlanWeeklyLog;
 };
 
+type WeeklyLogProblemOutcome = Extract<
+  WeeklyLogReadOutcome,
+  { readonly kind: "unreadable" | "invalid" }
+>;
+
 type RelationshipPlanContextOutcome =
   | { readonly kind: "ok"; readonly context: RelationshipPlanContext }
   | { readonly kind: "precondition"; readonly message: string }
   | { readonly kind: "surface-fault"; readonly fault: SurfaceFault }
-  | StoreRefusalAnswer;
-
-type StoreReadOutcome =
-  | ({ readonly ok: true } & LoadedPlanStore)
   | {
-      readonly ok: false;
-      readonly message: string;
-      readonly storeRefusal?: StoreRefusalInfo;
-    };
-
-function readItemStoreForPlan(
-  cli: string,
-  environment: Readonly<Record<string, string | undefined>>,
-  wikiRoot: string,
-): StoreReadOutcome {
-  const resolved = resolveRequiredItemStore({ cli, environment, wikiRoot });
-  if (resolved.kind === "refused") {
-    return { ok: false, message: resolved.message };
-  }
-  const stored = readItemStore(resolved.selection);
-  if (stored.kind === "refused") {
-    return { ok: false, message: stored.message, storeRefusal: stored };
-  }
-  const value = stored.kind === "ok" ? stored.value : null;
-  return {
-    ok: true,
-    storeId: resolved.selection.storeId,
-    storePath: resolved.selection.path,
-    storeEpoch: value?.storeEpoch ?? initialStoreEpoch,
-    items: value?.items ?? [],
-    coverage: value?.coverage ?? [],
-    readThrough: value?.readThrough ?? 0,
-  };
-}
+      readonly kind: "weekly-log-problem";
+      readonly weeklyLog: WeeklyLogProblemOutcome;
+    }
+  | StoreRefusalAnswer;
 
 type RecordResolutionOutcome =
   | { readonly kind: "ok"; readonly filed: FiledRecords }
@@ -219,38 +179,6 @@ function mapStoreRefusal(
     }
   }
   return { kind: "precondition", message: fallbackMessage };
-}
-
-function resolveItemsAndHeldLocators(
-  items: ItemStoreContents["items"],
-  peopleListRows: readonly PeopleListRow[],
-  recordId: RecordId,
-): {
-  readonly eligibleItems: readonly ResolvedStoredItem[];
-  readonly heldSourceLocators: ReadonlySet<string>;
-} {
-  const resolvedItems: ResolvedStoredItem[] = [];
-  for (const { item, resolution } of resolveItemSubjects(
-    items,
-    peopleListRows,
-  )) {
-    if (resolution.kind === "named" || resolution.kind === "linked") {
-      resolvedItems.push({ ...item, record: resolution.record });
-    }
-  }
-  const locatorStates = recordLocatorStatesOf(resolvedItems, recordId);
-  const heldSourceLocators = new Set<string>();
-  for (const locator of locatorStates.keys()) {
-    if (locatorEligibleStateOf(locatorStates, locator) === "eligible") {
-      heldSourceLocators.add(locator);
-    }
-  }
-  return {
-    eligibleItems: resolvedItems.filter(
-      (item) => item.eligibility === "eligible",
-    ),
-    heldSourceLocators,
-  };
 }
 
 type ValidatedPlanInputs = {
@@ -436,9 +364,19 @@ export async function prepareRelationshipPlanContext(
     }
     return { kind: "surface-fault", fault: sectionOutcome.fault };
   }
-  const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot);
-  if (!weeklyLogOutcome.ok) {
-    return { kind: "precondition", message: weeklyLogOutcome.message };
+  let weeklyLog: PlanWeeklyLog;
+  if (request.weeklyLogMode === "return-problem") {
+    const rawLog = readWeeklyLog(request.wikiRoot);
+    if (rawLog.kind === "unreadable" || rawLog.kind === "invalid") {
+      return { kind: "weekly-log-problem", weeklyLog: rawLog };
+    }
+    weeklyLog = rawLog;
+  } else {
+    const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot);
+    if (!weeklyLogOutcome.ok) {
+      return { kind: "precondition", message: weeklyLogOutcome.message };
+    }
+    weeklyLog = weeklyLogOutcome.weeklyLog;
   }
   return {
     kind: "ok",
@@ -448,7 +386,7 @@ export async function prepareRelationshipPlanContext(
       filed: recordOutcome.filed,
       section: sectionOutcome.section,
       relationship: request.relationship,
-      weeklyLog: weeklyLogOutcome.weeklyLog,
+      weeklyLog,
     }),
   };
 }
@@ -472,6 +410,12 @@ export async function preparePlanCommandContext(
       return {
         kind: "refused",
         message: surfaceRefusalMessage(prepared.fault),
+      };
+    case "weekly-log-problem":
+      return {
+        kind: "refused",
+        message:
+          "Weekly log cannot be used. Repair: run `family check` and fix the weekly-log finding before retrying.",
       };
     default: {
       const unhandled: never = prepared;

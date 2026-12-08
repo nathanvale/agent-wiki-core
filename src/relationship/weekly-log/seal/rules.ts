@@ -13,7 +13,7 @@ export type RowSealPrevious =
   | { readonly kind: "first" }
   | { readonly kind: "after"; readonly value: RowSealValue };
 
-export type SealFailureSpan =
+type SealFailureSpan =
   | { readonly kind: "single-row"; readonly line: number }
   | {
       readonly kind: "since-row";
@@ -210,4 +210,34 @@ export function sealDraftLogRows(input: {
     rows: [first, ...rest],
     previous,
   };
+}
+
+function spanDetailText(path: string, span: SealFailureSpan): string {
+  switch (span.kind) {
+    case "single-row":
+      return `${path}:${String(span.line)}: Row seal does not match this row and the chain before it.`;
+    case "since-row":
+      return `${path}:${String(span.toLine)}: Row seal does not match; a row between ${span.fromPath}:${String(span.fromLine)} and ${path}:${String(span.toLine)} was changed, added, or removed.`;
+    case "from-start":
+      return `${path}:${String(span.toLine)}: Row seal does not match; a row from the start of the weekly log through ${path}:${String(span.toLine)} was changed, added, or removed.`;
+    default: {
+      const unhandled: never = span;
+      return unhandled;
+    }
+  }
+}
+
+export function formatWeeklyLogSealFindingText(
+  finding: WeeklyLogSealFinding,
+  historyKind: "git" | "none",
+): string {
+  const headline =
+    finding.kind === "seal-broken"
+      ? spanDetailText(finding.path, finding.span)
+      : `${finding.path}:${String(finding.line)}: Row seal cell is malformed; expected "-" or "v1:sha256:<64 lower-case hex>".`;
+  const repair =
+    historyKind === "git"
+      ? `Repair: inspect changes from the wiki root with \`git diff -- ${finding.path}\` and restore the file with \`git restore -- ${finding.path}\` (warning: \`git restore\` drops rows appended since the last commit); to fix a wrong row, append a \`correction\` row through weekly-log apply.`
+      : "Repair: restore the changed row from the wiki's version history; to fix a wrong row, append a `correction` row through weekly-log apply.";
+  return `${headline} ${repair}`;
 }

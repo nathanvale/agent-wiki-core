@@ -21,6 +21,7 @@ import {
   weeklyLogFileLimitBytes,
 } from "../relationship/weekly-log/rules.ts";
 import {
+  type ChainLogRow,
   type VerifiedLogTail,
   type WeeklyLogSealFinding,
   verifyWeeklyLogChain,
@@ -86,8 +87,10 @@ export type WeeklyLogReadOutcome =
       readonly kind: "valid";
       readonly files: readonly ParsedWeeklyLogFile[];
       readonly rows: readonly WeeklyLogRow[];
+      readonly chainRows: readonly ChainLogRow[];
       readonly sealFindings: readonly [];
       readonly tail: VerifiedLogTail;
+      readonly fileBytes: ReadonlyMap<WeeklyLogRelativePath, Uint8Array>;
     };
 
 function validateYearFileEntry(entry: Dirent):
@@ -175,7 +178,11 @@ function readSingleYearFile(
   entry: Dirent,
   readFile: typeof readRootedFile,
 ):
-  | { readonly ok: true; readonly file: WeeklyLogFileInput }
+  | {
+      readonly ok: true;
+      readonly file: WeeklyLogFileInput;
+      readonly bytes: Uint8Array;
+    }
   | { readonly ok: false; readonly failure: WeeklyLogReadFailure } {
   const validated = validateYearFileEntry(entry);
   if (!validated.ok) return validated;
@@ -216,11 +223,13 @@ function readSingleYearFile(
       },
     };
   }
-  const decoded = decodeUtf8YearBytes(relativePath, read.bytes);
+  const rawBytes = Buffer.from(read.bytes);
+  const decoded = decodeUtf8YearBytes(relativePath, rawBytes);
   if (!decoded.ok) return decoded;
   return {
     ok: true,
     file: { path: brandedPath, fileKey, text: decoded.text },
+    bytes: rawBytes,
   };
 }
 
@@ -348,6 +357,7 @@ export function readWeeklyLog(
   }
   const parseState = createWeeklyLogParseState("stored");
   const files: ParsedWeeklyLogFile[] = [];
+  const fileBytes = new Map<WeeklyLogRelativePath, Uint8Array>();
   for (const entry of folder.entries) {
     if (
       entry.isFile() &&
@@ -365,6 +375,7 @@ export function readWeeklyLog(
       path: fileOutcome.file.path,
       fileKey: fileOutcome.file.fileKey,
     });
+    fileBytes.set(fileOutcome.file.path, fileOutcome.bytes);
   }
   const parsed = weeklyLogParseOutcome(parseState);
   const latestFileKey = files.at(-1)?.fileKey ?? null;
@@ -391,8 +402,10 @@ export function readWeeklyLog(
     kind: "valid",
     files,
     rows: parsed.rows,
+    chainRows: parsed.chainRows,
     sealFindings: [],
     tail: chain.tail,
+    fileBytes,
   };
 }
 

@@ -1,6 +1,5 @@
 import type { RecordId } from "../../note-surface/rules.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
-import { resolveFiledRecord } from "../../shared/record-resolution.ts";
 import {
   noInput,
   stringOption,
@@ -12,11 +11,9 @@ import {
   type RelationshipPlanContext,
   preparePlanCommandContext,
 } from "../plan-prepare.ts";
+import { auditWeeklyLogDraftInContext } from "./plan-audit.ts";
 import { weeklyLogPlanPlainLines } from "./plain/rules.ts";
-import {
-  type WeeklyLogDraftAuditAnswer,
-  auditWeeklyLogDraft,
-} from "./plan/draft-audit/rules.ts";
+import type { WeeklyLogDraftAuditAnswer } from "./plan/draft-audit/rules.ts";
 import { type WeeklyLogPlan, buildWeeklyLogPlan } from "./plan/rules.ts";
 
 const recordOption = stringOption(
@@ -44,25 +41,6 @@ type WeeklyLogPlanAnswer =
   | { readonly kind: "refused"; readonly message: string }
   | StoreRefusalAnswer;
 
-function chapterKeysOfSection(
-  blocks: readonly {
-    readonly kind: string;
-    readonly title?: { readonly key: string | null };
-  }[],
-): ReadonlySet<string> {
-  const keys = new Set<string>();
-  for (const block of blocks) {
-    if (
-      block.kind === "chapter" &&
-      block.title !== undefined &&
-      block.title.key !== null
-    ) {
-      keys.add(block.title.key);
-    }
-  }
-  return keys;
-}
-
 function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
   const uncitedCount = data.uncited.length;
   const uncitedText = `${String(uncitedCount)} uncited item${uncitedCount === 1 ? "" : "s"}`;
@@ -83,7 +61,6 @@ function buildWeeklyLogPlanAnswer(input: {
   const { context, options } = input;
   const logRead = context.weeklyLog;
   const existingRows = logRead.kind === "valid" ? logRead.rows : [];
-  const existingFiles = logRead.kind === "valid" ? logRead.files : [];
   const plan = buildWeeklyLogPlan({
     recordId: context.recordId,
     today: context.today,
@@ -96,25 +73,13 @@ function buildWeeklyLogPlanAnswer(input: {
     heldSourceLocators: context.heldSourceLocators,
     rows: existingRows,
   });
-  const targetChapterKeys = chapterKeysOfSection(context.parsedSection.blocks);
   const draft =
     context.draftText === undefined
       ? undefined
-      : auditWeeklyLogDraft({
+      : auditWeeklyLogDraftInContext({
+          context,
           draftText: context.draftText,
-          today: context.today,
-          targetRecordId: context.recordId,
-          existingFiles,
-          existingRows,
-          resolveRecord: (id) =>
-            resolveFiledRecord(context.filed, id).kind === "one"
-              ? "found"
-              : "missing",
-          chapterKeysForRecord: (id) =>
-            id === context.recordId ? targetChapterKeys : null,
-          declaredSources: new Set(Object.keys(options.sources)),
-          heldSourceLocators: context.heldSourceLocators,
-          labelWords: options.relationship.labelWords ?? [],
+          options,
         });
   const data: WeeklyLogPlanData = {
     ...plan,
