@@ -250,6 +250,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
     const cases: readonly {
       readonly name: string;
       readonly rows: readonly string[];
+      readonly expectedCheck?: string;
       readonly expectedKind: string;
       readonly expectedDetail: string;
     }[] = [
@@ -362,8 +363,10 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       {
         name: "non-hyphen seal",
         rows: [makeRow({ seal: "v1:sha256:abcd" })],
-        expectedKind: "log-row-seal",
-        expectedDetail: "weekly-log/2026.tsv:2: Seal cell must be '-'.",
+        expectedCheck: "seal",
+        expectedKind: "seal-malformed",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Row seal cell is malformed; expected "-" or "v1:sha256:<64 lower-case hex>". Repair: restore the changed row from the wiki\'s version history; to fix a wrong row, append a `correction` row through weekly-log apply.',
       },
       {
         name: "C1 control character U+0085 in what cell",
@@ -400,7 +403,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
     expect(observed).toEqual(
       cases.map((entry) => ({
         name: entry.name,
-        check: "weekly-log",
+        check: entry.expectedCheck ?? "weekly-log",
         path: "weekly-log/2026.tsv",
         kind: entry.expectedKind,
         detail: entry.expectedDetail,

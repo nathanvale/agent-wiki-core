@@ -11,7 +11,6 @@ import {
   weeklyLogParseOutcome,
 } from "../relationship/weekly-log/parse/rules.ts";
 import {
-  type Bytes,
   type LogRowId,
   type WeeklyLogFinding,
   type WeeklyLogRelativePath,
@@ -22,11 +21,22 @@ import {
   weeklyLogFileLimitBytes,
 } from "../relationship/weekly-log/rules.ts";
 import {
+  type VerifiedLogTail,
+  type WeeklyLogSealFinding,
+  verifyWeeklyLogChain,
+} from "../relationship/weekly-log/seal/rules.ts";
+import {
   type WeeklyLogFileKey,
   parseWeeklyLogFileKey,
 } from "./local-day/rules.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { textOrder } from "./text/rules.ts";
+import {
+  type WeeklyLogReadFailure,
+  weeklyLogReadFailureText,
+} from "./weekly-log-failure.ts";
+
+export { type WeeklyLogReadFailure, weeklyLogReadFailureText };
 
 const strictUtf8PreserveBom = new TextDecoder("utf-8", {
   fatal: true,
@@ -34,96 +44,35 @@ const strictUtf8PreserveBom = new TextDecoder("utf-8", {
 });
 
 const yearFilePattern = /^(\d{4})\.tsv$/;
+const tempFilePattern = /^\.\d{4}\.tsv\.tmp$/;
 const weeklyLogFolderName = "weekly-log";
 
-export type WeeklyLogReadFailure =
-  | { readonly kind: "folder-symlink"; readonly path: string }
-  | { readonly kind: "folder-not-directory"; readonly path: string }
-  | {
-      readonly kind: "folder-unreadable";
-      readonly path: string;
-      readonly code: string | null;
-    }
-  | {
-      readonly kind: "too-many-files";
-      readonly path: string;
-      readonly maxFiles: number;
-    }
-  | { readonly kind: "entry-symlink"; readonly path: string }
-  | { readonly kind: "entry-directory"; readonly path: string }
-  | { readonly kind: "entry-unexpected"; readonly path: string }
-  | {
-      readonly kind: "file-too-large";
-      readonly path: string;
-      readonly limitBytes: Bytes;
-    }
-  | {
-      readonly kind: "file-refused";
-      readonly path: string;
-      readonly reason: string;
-    }
-  | { readonly kind: "file-invalid-utf8"; readonly path: string }
-  | {
-      readonly kind: "file-truncated";
-      readonly path: string;
-      readonly expectedBytes: number;
-      readonly actualBytes: number;
-    }
-  | {
-      readonly kind: "file-unreadable";
-      readonly path: string;
-      readonly code: string | null;
-    };
+export function isWeeklyLogTempEntryName(name: string): boolean {
+  return tempFilePattern.test(name);
+}
+
+export function weeklyLogTempRelativePath(fileKey: WeeklyLogFileKey): string {
+  return `${weeklyLogFolderName}/.${fileKey}.tsv.tmp`;
+}
 
 export type WeeklyLogReadOutcome =
-  | { readonly kind: "no-folder" }
+  | { readonly kind: "no-folder"; readonly tail: VerifiedLogTail }
   | { readonly kind: "unreadable"; readonly failure: WeeklyLogReadFailure }
   | {
       readonly kind: "invalid";
       readonly files: readonly ParsedWeeklyLogFile[];
       readonly validRows: readonly WeeklyLogRow[];
-      readonly findings: readonly [WeeklyLogFinding, ...WeeklyLogFinding[]];
+      readonly findings: readonly WeeklyLogFinding[];
+      readonly sealFindings: readonly WeeklyLogSealFinding[];
+      readonly tail: null;
     }
   | {
       readonly kind: "valid";
       readonly files: readonly ParsedWeeklyLogFile[];
       readonly rows: readonly WeeklyLogRow[];
+      readonly sealFindings: readonly [];
+      readonly tail: VerifiedLogTail;
     };
-
-export function weeklyLogReadFailureText(
-  failure: WeeklyLogReadFailure,
-): string {
-  switch (failure.kind) {
-    case "folder-symlink":
-      return `${failure.path}:1: Weekly log folder must not be a symlink. Repair: replace weekly-log with a regular directory.`;
-    case "folder-not-directory":
-      return `${failure.path}:1: Weekly log path is not a directory. Repair: replace weekly-log with a directory holding YYYY.tsv files.`;
-    case "folder-unreadable":
-      return `${failure.path}:1: Weekly log folder cannot be read${failure.code === null ? "" : ` (${failure.code})`}. Repair: check permissions on weekly-log.`;
-    case "too-many-files":
-      return `${failure.path}:1: Weekly log folder exceeds the limit of ${String(failure.maxFiles)} files. Repair: keep at most ${String(failure.maxFiles)} YYYY.tsv files in weekly-log.`;
-    case "entry-symlink":
-      return `${failure.path}:1: Weekly log entry must not be a symlink. Repair: replace the symlink with a regular UTF-8 YYYY.tsv file.`;
-    case "entry-directory":
-      return `${failure.path}:1: Weekly log folder must not contain subdirectories. Repair: remove the subdirectory from weekly-log.`;
-    case "entry-unexpected":
-      return `${failure.path}:1: Unexpected entry in weekly-log; only regular YYYY.tsv files are allowed. Repair: remove or rename the stray entry.`;
-    case "file-too-large":
-      return `${failure.path}:1: Weekly log file exceeds the ${String(failure.limitBytes)} byte read limit. Repair: keep each year file at most ${String(failure.limitBytes)} bytes.`;
-    case "file-refused":
-      return `${failure.path}:1: Weekly log file was refused (${failure.reason}). Repair: store a regular UTF-8 file inside weekly-log.`;
-    case "file-invalid-utf8":
-      return `${failure.path}:1: Weekly log file is not valid UTF-8. Repair: re-encode the file as UTF-8 without a BOM.`;
-    case "file-truncated":
-      return `${failure.path}:1: Weekly log file changed while being read (expected ${String(failure.expectedBytes)} bytes, read ${String(failure.actualBytes)}). Repair: retry the check once writes to weekly-log have finished.`;
-    case "file-unreadable":
-      return `${failure.path}:1: Weekly log file cannot be read${failure.code === null ? "" : ` (${failure.code})`}. Repair: check file permissions and try again.`;
-    default: {
-      const unhandled: never = failure;
-      return unhandled;
-    }
-  }
-}
 
 function validateYearFileEntry(entry: Dirent):
   | {
@@ -317,12 +266,24 @@ function readBoundedFolderEntries(
   };
 }
 
-export function readWeeklyLog(
-  wikiRoot: string,
-  seam?: WeeklyLogReadSeam,
-): WeeklyLogReadOutcome {
-  const readFile = seam?.readFile ?? readRootedFile;
-  const folderPath = join(wikiRoot, weeklyLogFolderName);
+function emptyVerifiedLogTail(): VerifiedLogTail {
+  const verified = verifyWeeklyLogChain({
+    rows: [],
+    latestFileKey: null,
+    hasWeeklyLogFindings: false,
+  });
+  if (verified.tail === null) {
+    throw new Error("Empty weekly log chain must verify.");
+  }
+  return verified.tail;
+}
+
+function inspectWeeklyLogFolder(
+  folderPath: string,
+):
+  | { readonly kind: "no-folder" }
+  | { readonly kind: "unreadable"; readonly failure: WeeklyLogReadFailure }
+  | { readonly kind: "ready"; readonly entries: readonly Dirent[] } {
   let stats: Stats;
   try {
     stats = lstatSync(folderPath);
@@ -354,9 +315,31 @@ export function readWeeklyLog(
   if (!folderEntries.ok) {
     return { kind: "unreadable", failure: folderEntries.failure };
   }
-  const parseState = createWeeklyLogParseState();
+  return { kind: "ready", entries: folderEntries.entries };
+}
+
+export function readWeeklyLog(
+  wikiRoot: string,
+  seam?: WeeklyLogReadSeam,
+): WeeklyLogReadOutcome {
+  const readFile = seam?.readFile ?? readRootedFile;
+  const folder = inspectWeeklyLogFolder(join(wikiRoot, weeklyLogFolderName));
+  if (folder.kind === "no-folder") {
+    return { kind: "no-folder", tail: emptyVerifiedLogTail() };
+  }
+  if (folder.kind === "unreadable") {
+    return folder;
+  }
+  const parseState = createWeeklyLogParseState("stored");
   const files: ParsedWeeklyLogFile[] = [];
-  for (const entry of folderEntries.entries) {
+  for (const entry of folder.entries) {
+    if (
+      entry.isFile() &&
+      !entry.isSymbolicLink() &&
+      isWeeklyLogTempEntryName(entry.name)
+    ) {
+      continue;
+    }
     const fileOutcome = readSingleYearFile(wikiRoot, entry, readFile);
     if (!fileOutcome.ok) {
       return { kind: "unreadable", failure: fileOutcome.failure };
@@ -368,19 +351,32 @@ export function readWeeklyLog(
     });
   }
   const parsed = weeklyLogParseOutcome(parseState);
-  const [firstFinding, ...restFindings] = parsed.findings;
-  if (firstFinding !== undefined) {
+  const latestFileKey = files.at(-1)?.fileKey ?? null;
+  const chain = verifyWeeklyLogChain({
+    rows: parsed.chainRows,
+    latestFileKey,
+    hasWeeklyLogFindings: parsed.findings.length > 0,
+  });
+  if (
+    parsed.findings.length > 0 ||
+    chain.findings.length > 0 ||
+    chain.tail === null
+  ) {
     return {
       kind: "invalid",
       files,
       validRows: parsed.rows,
-      findings: [firstFinding, ...restFindings],
+      findings: parsed.findings,
+      sealFindings: chain.findings,
+      tail: null,
     };
   }
   return {
     kind: "valid",
     files,
     rows: parsed.rows,
+    sealFindings: [],
+    tail: chain.tail,
   };
 }
 
@@ -432,10 +428,21 @@ export function readWeeklyLogForPlan(
     case "unreadable":
       return { ok: false, message: weeklyLogReadFailureText(outcome.failure) };
     case "invalid": {
-      const first = outcome.findings[0];
+      const firstParse = outcome.findings[0];
+      if (firstParse !== undefined) {
+        return {
+          ok: false,
+          message: `Weekly log is invalid (${firstParse.detail}). Repair: fix the weekly-log finding and run \`family check\` before running this command.`,
+        };
+      }
+      const firstSeal = outcome.sealFindings[0];
+      const sealSummary =
+        firstSeal === undefined
+          ? "weekly-log seal finding"
+          : `${firstSeal.path}:${String(firstSeal.line)}: ${firstSeal.kind}`;
       return {
         ok: false,
-        message: `Weekly log is invalid (${first.detail}). Repair: fix the weekly-log finding and run \`family check\` before running this command.`,
+        message: `Weekly log is invalid (${sealSummary}). Repair: fix the seal finding and run \`family check\` before running this command.`,
       };
     }
     default: {

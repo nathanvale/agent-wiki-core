@@ -409,7 +409,8 @@ line, footer
 **Seal**:
 The SHA-256 of a sealed block's text as its note surface holds it, kept in its
 block entry. A block whose text no longer matches its seal was changed outside
-a command.
+a command. See also Row seal (the relationship archetypes glossary) for a
+weekly log row's chained seal.
 _Avoid_: fingerprint (that is the hash of whole content: a note's, an item's
 or a batch's), signature (no key signs it), checksum, stamp, lock; drift (an
 installed family template's)

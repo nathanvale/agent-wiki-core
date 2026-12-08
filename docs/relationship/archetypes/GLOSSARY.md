@@ -144,6 +144,30 @@ The ISO-8601 week of a log row's evidence date, carried beside the date for
 the reader. See also Log row, Event date and Weekly log.
 _Avoid_: calendar week
 
+**Row seal**:
+The `seal` cell of a log row: `v1:sha256:<64 lower-case hex>` for a row the
+log writer appended, or `-` for a hand-kept row. Its value is the SHA-256 of
+the previous row's chain value and the row's first eleven tab-separated cells,
+so every row covers earlier rows in the seal chain and editing, inserting,
+removing or reordering any row breaks the next sealed row's seal. A hand-kept
+row carries `-` and still advances the chain. See also Seal (the root
+glossary), Seal chain, Log tail, Log row and Weekly log.
+_Avoid_: row checksum, row fingerprint, row signature
+
+**Seal chain**:
+The ordered sequence of row seal values across every year file of the weekly
+log, from the first row onward. After a sealed row, verification carries its
+stored value forward; after a hand-kept or malformed row, verification carries
+the computed value forward. See also Row seal and Log tail.
+_Avoid_: hash chain, digest chain
+
+**Log tail**:
+The verified end of a clean weekly log's seal chain, carrying the previous
+row's chain value and the latest year file key. Only a weekly log with zero
+parse findings and zero seal findings produces a verified log tail. See also
+Row seal and Seal chain.
+_Avoid_: chain tip, head hash
+
 **Fact-retention check**:
 The check of a draft that every name, date and number in it, or in a
 read-model line it removes, still has a home in a fact table of the section or
@@ -193,3 +217,4 @@ an item store holds pushed evidence)
 | Event date | `src/relationship/weekly-log/rules.ts` | `parseEventDate`, types `EventDatePoint`, `LogEventDate` |
 | Log week | `src/shared/local-day/rules.ts` | `isoWeekOfLocalDay`, `parseLogWeek`, `parseWeeklyLogFileKey`, types `LogWeek`, `WeeklyLogFileKey` |
 | Log reference | `src/relationship/section/claim-evidence/rules.ts`, `src/relationship/evidence/rules.ts` | `EvidenceEntry` (`kind: "log"`), kinds `evidence-log-missing`, `evidence-log-other-record` |
+| Row seal | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/parse/line/rules.ts`, `src/relationship/weekly-log/seal/rules.ts`, `src/family/weekly-log-seal-check.ts` | `parseRowSealValue`, `parseLogRowSeal`, `formatRowSeal`, `verifyWeeklyLogChain`, `sealDraftLogRows`, `weeklyLogSealFindings`, `weeklyLogTempRelativePath`, `isWeeklyLogTempEntryName`, types `RowSealValue`, `LogRowSeal`, `SealedRowText`, `RowSealPrevious`, `SealFailureSpan`, `VerifiedLogTail`, `WeeklyLogSealFinding`; check name `seal`, kinds `seal-broken`, `seal-malformed` |

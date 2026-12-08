@@ -22,6 +22,10 @@ import {
 import type { Finding } from "./rules.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
 import { familyNoteSurface } from "./surface-seal-check.ts";
+import {
+  readWikiGitHistory,
+  weeklyLogSealFindings,
+} from "./weekly-log-seal-check.ts";
 
 type WeeklyLogCheckOutcome =
   | {
@@ -202,9 +206,14 @@ export async function weeklyLogCheckFindings(
   }
   const parseFindings =
     read.kind === "invalid" ? read.findings.map(toFamilyFinding) : [];
+  const sealFindings =
+    read.kind === "invalid" && read.sealFindings.length > 0
+      ? weeklyLogSealFindings(read.sealFindings, readWikiGitHistory(wikiRoot))
+      : [];
+  const preAuditFindings = [...parseFindings, ...sealFindings];
   const rowsToAudit = read.kind === "valid" ? read.rows : read.validRows;
   if (rowsToAudit.length === 0 || options.noteSurface === undefined) {
-    return { kind: "ok", findings: parseFindings, logRowRecords };
+    return { kind: "ok", findings: preAuditFindings, logRowRecords };
   }
   const surface = familyNoteSurface({
     noteSurface: options.noteSurface,
@@ -236,7 +245,7 @@ export async function weeklyLogCheckFindings(
   }).map(toFamilyFinding);
   return {
     kind: "ok",
-    findings: [...parseFindings, ...auditFindings],
+    findings: [...preAuditFindings, ...auditFindings],
     logRowRecords,
   };
 }

@@ -119,7 +119,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Block entry state | `src/shared/item-store/blocks.ts` | type `StoredBlockEntryState`: `in-note`, `left-note`; column `state` on `block_entries`; field `leftNote` on `SectionRead` |
 | Command-owned section | `src/note-surface/rules.ts`, `src/note-section/access.ts` | option `commandOwnedSections` on `WikiCoreOptions` and `SectionAccess` |
 | Summary mismatch |  | kind `summary-mismatch` |
-| Seal | `src/shared/section-seals.ts` | `sealForSealedText`, `sealOfBlock`, field `sealedText` on `ObservedBlock`, `targetSealedTexts` on `PreparedFacts`; check name `seal`; kinds `seal-broken`, `seal-missing` (and `seal-malformed` for a log row's cell) |
+| Seal | `src/shared/section-seals.ts`, `src/relationship/weekly-log/seal/rules.ts`, `src/family/weekly-log-seal-check.ts` | `sealForSealedText`, `sealOfBlock`, field `sealedText` on `ObservedBlock`, `targetSealedTexts` on `PreparedFacts`; check name `seal`; kinds `seal-broken`, `seal-missing`, `seal-malformed` |
 | Agent guard | `src/agent-guard/`, `examples/agent-guard/` | export entry `./agent-guard`, `editDecision`, `agentGuardRefusalMessage`, `agentGuardUnreadableRequestMessage`, `agentGuardMissingWikiRootMessage`, `agentHarnessMarkers`, `wikiCommandMarker` |
 
 Rows without folders fix future names. Add new terms to [GLOSSARY.md](GLOSSARY.md) in the same pull request.

@@ -1,29 +1,21 @@
 import type { RecordId } from "../../../note-surface/rules.ts";
-import type {
-  LocalDay,
-  LogWeek,
-  WeeklyLogFileKey,
-} from "../../../shared/local-day/rules.ts";
+import type { WeeklyLogFileKey } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
 import {
-  type CoreLogKind,
-  type LogEventDate,
   type LogRowCount,
   type LogRowId,
-  type LogRowPrivacyLevel,
-  type LogRowSummaryText,
+  type LogRowSeal,
   type RawWeeklyLogFields,
-  type WeeklyLogEvidenceEntry,
   type WeeklyLogFinding,
   type WeeklyLogRelativePath,
   type WeeklyLogRow,
-  logKindEntry,
   logRowNumberOf,
-  parseLogKind,
   parseLogRowCount,
   parseLogRowId,
+  parseLogRowSeal,
   weeklyLogHeader,
 } from "../rules.ts";
+import type { ChainLogRow } from "../seal/rules.ts";
 import {
   parseRowDateAndWeek,
   parseRowEvidenceField,
@@ -33,6 +25,7 @@ import {
   rowFinding,
 } from "./fields/rules.ts";
 import { parseRawRowLine } from "./line/rules.ts";
+import { buildWeeklyLogRowFromParsed, parseRowKindField } from "./row/rules.ts";
 
 export type ParsedWeeklyLogFile = {
   readonly path: WeeklyLogRelativePath;
@@ -45,15 +38,18 @@ export type WeeklyLogFileInput = ParsedWeeklyLogFile & {
 
 type WeeklyLogParseOutcome = {
   readonly rows: readonly WeeklyLogRow[];
+  readonly chainRows: readonly ChainLogRow[];
   readonly findings: readonly WeeklyLogFinding[];
   readonly rowCount: LogRowCount;
 };
 
 type WeeklyLogParseState = {
+  readonly sealCell: "stored" | "draft";
   expectedNextIdNumber: number;
   readonly seenRowsById: Map<LogRowId, RecordId>;
   readonly seenIdNumbers: Set<number>;
   readonly rows: WeeklyLogRow[];
+  readonly chainRows: ChainLogRow[];
   readonly findings: WeeklyLogFinding[];
 };
 
@@ -134,133 +130,16 @@ function parseRowIdCell(input: {
   };
 }
 
-function buildWeeklyLogRow(input: {
-  readonly id: LogRowId;
-  readonly date: LocalDay;
-  readonly week: LogWeek;
-  readonly record: RecordId;
-  readonly kind: CoreLogKind;
-  readonly what: LogRowSummaryText;
-  readonly eventDate: LogEventDate;
-  readonly evidence: readonly [
-    WeeklyLogEvidenceEntry,
-    ...WeeklyLogEvidenceEntry[],
-  ];
-  readonly refs: readonly LogRowId[];
-  readonly level: LogRowPrivacyLevel;
-  readonly file: WeeklyLogRelativePath;
-  readonly fileKey: WeeklyLogFileKey;
-  readonly line: number;
-}): WeeklyLogRow | null {
-  const base = {
-    id: input.id,
-    date: input.date,
-    week: input.week,
-    record: input.record,
-    what: input.what,
-    eventDate: input.eventDate,
-    evidence: input.evidence,
-    archetype: { kind: "core" as const },
-    level: input.level,
-    seal: { kind: "unsealed" as const },
-    file: input.file,
-    fileKey: input.fileKey,
-    line: input.line,
-  };
-  const entry = logKindEntry(input.kind);
-  if (entry.requiresRefs) {
-    const [firstRef, ...restRefs] = input.refs;
-    if (firstRef === undefined) return null;
-    return {
-      ...base,
-      kind: entry.kind,
-      refs: [firstRef, ...restRefs],
-    };
-  }
-  return {
-    ...base,
-    kind: entry.kind,
-    refs: input.refs,
-  };
-}
-
-function parseRowKindCell(input: {
-  readonly rawKind: string;
-  readonly path: WeeklyLogRelativePath;
-  readonly line: number;
-}): {
-  readonly kind: CoreLogKind | null;
-  readonly findings: readonly WeeklyLogFinding[];
-} {
-  const kind = parseLogKind(input.rawKind);
-  if (kind !== null) return { kind, findings: [] };
-  return {
-    kind: null,
-    findings: [
-      rowFinding({
-        path: input.path,
-        line: input.line,
-        kind: "log-row-kind",
-        message: "Unknown log kind.",
-      }),
-    ],
-  };
-}
-
-function buildWeeklyLogRowFromParsed(input: {
-  readonly id: LogRowId | null;
-  readonly date: LocalDay | null;
-  readonly week: LogWeek | null;
-  readonly record: RecordId | null;
-  readonly kind: CoreLogKind | null;
-  readonly what: LogRowSummaryText | null;
-  readonly eventDate: LogEventDate | null;
-  readonly evidence: ReturnType<typeof parseRowEvidenceField>;
-  readonly refs: readonly LogRowId[];
-  readonly level: LogRowPrivacyLevel | null;
-  readonly file: WeeklyLogRelativePath;
-  readonly fileKey: WeeklyLogFileKey;
-  readonly line: number;
-}): WeeklyLogRow | null {
-  if (
-    input.id === null ||
-    input.date === null ||
-    input.week === null ||
-    input.record === null ||
-    input.kind === null ||
-    input.what === null ||
-    input.eventDate === null ||
-    input.level === null ||
-    !input.evidence.ok
-  ) {
-    return null;
-  }
-  return buildWeeklyLogRow({
-    id: input.id,
-    date: input.date,
-    week: input.week,
-    record: input.record,
-    kind: input.kind,
-    what: input.what,
-    eventDate: input.eventDate,
-    evidence: input.evidence.entries,
-    refs: input.refs,
-    level: input.level,
-    file: input.file,
-    fileKey: input.fileKey,
-    line: input.line,
-  });
-}
-
 function parseRowCells(input: {
   readonly raw: RawWeeklyLogFields;
+  readonly seal: LogRowSeal;
   readonly file: WeeklyLogFileInput;
   readonly line: number;
   readonly state: WeeklyLogParseState;
 }):
   | { readonly ok: true; readonly row: WeeklyLogRow | null }
   | { readonly ok: false; readonly findings: readonly WeeklyLogFinding[] } {
-  const { raw, file, line, state } = input;
+  const { raw, seal, file, line, state } = input;
   const { path } = file;
   const idResult = parseRowIdCell({ rawId: raw.id, path, line, state });
   const dateResult = parseRowDateAndWeek({
@@ -271,8 +150,13 @@ function parseRowCells(input: {
     line,
   });
   const recordResult = parseRowRecord({ rawRecord: raw.record, path, line });
-  const kindResult = parseRowKindCell({ rawKind: raw.kind, path, line });
-  const trailing = parseRowTextFields({ raw, path, line });
+  const kindResult = parseRowKindField({ rawKind: raw.kind, path, line });
+  const trailing = parseRowTextFields({
+    raw,
+    path,
+    line,
+    sealCell: state.sealCell,
+  });
   const evidence = parseRowEvidenceField({ raw: raw.evidence, path, line });
   const refsResult = parseRowReferences({
     rawRefs: raw.refs,
@@ -304,6 +188,7 @@ function parseRowCells(input: {
     evidence,
     refs: refsResult.refs,
     level: trailing.level,
+    seal,
     file: path,
     fileKey: file.fileKey,
     line,
@@ -324,8 +209,16 @@ function parseDataLine(input: {
     state.findings.push(rawLineResult.finding);
     return;
   }
+  const seal = parseLogRowSeal(rawLineResult.raw.seal);
+  state.chainRows.push({
+    path: file.path,
+    line,
+    sealedRowText: rawLineResult.sealedRowText,
+    seal,
+  });
   const parsed = parseRowCells({
     raw: rawLineResult.raw,
+    seal,
     file,
     line,
     state,
@@ -342,18 +235,23 @@ function parseDataLine(input: {
   }
 }
 
-export function createWeeklyLogParseState(): WeeklyLogParseState {
+export function createWeeklyLogParseState(
+  sealCell: "stored" | "draft" = "stored",
+): WeeklyLogParseState {
   return {
+    sealCell,
     expectedNextIdNumber: 1,
     seenRowsById: new Map(),
     seenIdNumbers: new Set(),
     rows: [],
+    chainRows: [],
     findings: [],
   };
 }
 
 export function seedWeeklyLogParseState(
   existingRows: readonly WeeklyLogRow[],
+  sealCell: "stored" | "draft" = "draft",
 ): WeeklyLogParseState {
   const seenRowsById = new Map<LogRowId, RecordId>();
   const seenIdNumbers = new Set<number>();
@@ -365,12 +263,38 @@ export function seedWeeklyLogParseState(
     seenIdNumbers.add(rowNumber);
   }
   return {
+    sealCell,
     expectedNextIdNumber: highestIdNumber + 1,
     seenRowsById,
     seenIdNumbers,
     rows: [],
+    chainRows: [],
     findings: [],
   };
+}
+
+function collectChainRowsOnly(
+  lines: readonly string[],
+  dataLineEnd: number,
+  file: WeeklyLogFileInput,
+  state: WeeklyLogParseState,
+): void {
+  for (let index = 1; index < dataLineEnd; index += 1) {
+    const rawLine = lines[index];
+    if (rawLine === undefined) continue;
+    const rawLineResult = parseRawRowLine({
+      rawLine,
+      path: file.path,
+      line: index + 1,
+    });
+    if (!rawLineResult.ok) continue;
+    state.chainRows.push({
+      path: file.path,
+      line: index + 1,
+      sealedRowText: rawLineResult.sealedRowText,
+      seal: parseLogRowSeal(rawLineResult.raw.seal),
+    });
+  }
 }
 
 export function parseWeeklyLogDataLine(input: {
@@ -386,6 +310,10 @@ export function parseWeeklyLogFile(
   file: WeeklyLogFileInput,
   state: WeeklyLogParseState,
 ): void {
+  const hasTrailingNewline = file.text.endsWith("\n");
+  const trimmedEnd = hasTrailingNewline ? file.text.slice(0, -1) : file.text;
+  const lines = trimmedEnd === "" ? [] : trimmedEnd.split("\n");
+  const dataLineEnd = hasTrailingNewline ? lines.length : lines.length - 1;
   if (file.text.startsWith("\uFEFF")) {
     state.findings.push(
       rowFinding({
@@ -395,9 +323,9 @@ export function parseWeeklyLogFile(
         message: "Weekly log file starts with a UTF-8 BOM.",
       }),
     );
+    collectChainRowsOnly(lines, dataLineEnd, file, state);
     return;
   }
-  const hasTrailingNewline = file.text.endsWith("\n");
   if (file.text.length === 0 || !hasTrailingNewline) {
     const lastLine = Math.max(1, file.text.split("\n").length);
     state.findings.push(
@@ -409,8 +337,6 @@ export function parseWeeklyLogFile(
       }),
     );
   }
-  const trimmedEnd = hasTrailingNewline ? file.text.slice(0, -1) : file.text;
-  const lines = trimmedEnd === "" ? [] : trimmedEnd.split("\n");
   const header = lines[0];
   if (header !== undefined && header.includes("\r")) {
     state.findings.push(
@@ -434,9 +360,9 @@ export function parseWeeklyLogFile(
         message: `Invalid weekly log header; expected "${weeklyLogHeader}".`,
       }),
     );
+    collectChainRowsOnly(lines, dataLineEnd, file, state);
     return;
   }
-  const dataLineEnd = hasTrailingNewline ? lines.length : lines.length - 1;
   for (let index = 1; index < dataLineEnd; index += 1) {
     const rawLine = lines[index];
     if (rawLine === undefined) continue;
@@ -453,6 +379,7 @@ export function weeklyLogParseOutcome(
   }
   return {
     rows: state.rows,
+    chainRows: state.chainRows,
     findings: state.findings,
     rowCount,
   };
@@ -460,11 +387,12 @@ export function weeklyLogParseOutcome(
 
 export function parseWeeklyLogFiles(
   files: readonly WeeklyLogFileInput[],
+  options?: { readonly sealCell?: "stored" | "draft" },
 ): WeeklyLogParseOutcome {
   const ordered = files.toSorted((left, right) =>
     textOrder(left.fileKey, right.fileKey),
   );
-  const state = createWeeklyLogParseState();
+  const state = createWeeklyLogParseState(options?.sealCell ?? "stored");
   for (const file of ordered) {
     parseWeeklyLogFile(file, state);
   }
