@@ -153,5 +153,5 @@ exit 0
     WIKI_RUMDL_CONFIG_PATH: hardLinkedPath,
   });
   expect(run.exitCode).toBe(0);
-  expect(run.envelope.result.outcome).toBe("ok");
+  expect(run.envelope.result.outcome).toBe("success");
 });

@@ -56,11 +56,7 @@ function findOutcomeRefusalWithoutRepairLines(
         messageInit !== undefined
       ) {
         const messageText = staticTextOf(messageInit);
-        if (
-          messageText !== null &&
-          messageText.trim().length > 0 &&
-          !messageText.includes("Repair:")
-        ) {
+        if (messageText !== null && !messageText.includes("Repair:")) {
           lines.push(lineNumberOf(sourceFile, messageInit));
         }
       }
@@ -71,29 +67,59 @@ function findOutcomeRefusalWithoutRepairLines(
   return sortedUnique(lines);
 }
 
+type FsImportBindings = {
+  readonly namespaces: Set<string>;
+  readonly readers: Set<string>;
+};
+
 function fsReadImportLines(
   sourceFile: ts.SourceFile,
   statement: ts.ImportDeclaration,
-  fsNamespaces: Set<string>,
+  bindingsState: FsImportBindings,
 ): readonly number[] {
   const clause = fsValueImportClause(statement);
   if (clause === undefined) return [];
   if (clause.name !== undefined) {
-    fsNamespaces.add(clause.name.text);
+    bindingsState.namespaces.add(clause.name.text);
   }
   const bindings = clause.namedBindings;
   if (bindings === undefined) return [];
   if (ts.isNamespaceImport(bindings)) {
-    fsNamespaces.add(bindings.name.text);
+    bindingsState.namespaces.add(bindings.name.text);
     return [];
   }
-  return bindings.elements.flatMap((element) => {
-    if (element.isTypeOnly) return [];
+  const lines: number[] = [];
+  for (const element of bindings.elements) {
+    if (element.isTypeOnly) continue;
     const imported = element.propertyName?.text ?? element.name.text;
-    return bannedFsReaders.has(imported)
-      ? [lineNumberOf(sourceFile, element)]
-      : [];
-  });
+    const local = element.name.text;
+    if (imported === "promises") {
+      bindingsState.namespaces.add(local);
+    } else if (bannedFsReaders.has(imported)) {
+      bindingsState.readers.add(local);
+      lines.push(lineNumberOf(sourceFile, element));
+    }
+  }
+  return lines;
+}
+
+function isFsNamespaceReadCall(
+  callee: ts.PropertyAccessExpression,
+  fsNamespaces: ReadonlySet<string>,
+): boolean {
+  if (!bannedFsReaders.has(callee.name.text)) return false;
+  if (
+    ts.isIdentifier(callee.expression) &&
+    fsNamespaces.has(callee.expression.text)
+  ) {
+    return true;
+  }
+  return (
+    ts.isPropertyAccessExpression(callee.expression) &&
+    callee.expression.name.text === "promises" &&
+    ts.isIdentifier(callee.expression.expression) &&
+    fsNamespaces.has(callee.expression.expression.text)
+  );
 }
 
 function findUnboundedFileReadLines(
@@ -102,28 +128,26 @@ function findUnboundedFileReadLines(
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
-  const fsNamespaces = new Set<string>();
+  const bindingsState: FsImportBindings = {
+    namespaces: new Set<string>(),
+    readers: new Set<string>(),
+  };
   for (const statement of sourceFile.statements) {
     if (ts.isImportDeclaration(statement)) {
-      lines.push(...fsReadImportLines(sourceFile, statement, fsNamespaces));
+      lines.push(...fsReadImportLines(sourceFile, statement, bindingsState));
     }
   }
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
-      if (ts.isIdentifier(callee) && bannedFsReaders.has(callee.text)) {
+      if (ts.isIdentifier(callee) && bindingsState.readers.has(callee.text)) {
         lines.push(lineNumberOf(sourceFile, node));
       } else if (ts.isPropertyAccessExpression(callee)) {
         if (
-          ts.isIdentifier(callee.expression) &&
-          callee.expression.text === "Bun" &&
-          callee.name.text === "file"
-        ) {
-          lines.push(lineNumberOf(sourceFile, node));
-        } else if (
-          ts.isIdentifier(callee.expression) &&
-          fsNamespaces.has(callee.expression.text) &&
-          bannedFsReaders.has(callee.name.text)
+          (ts.isIdentifier(callee.expression) &&
+            callee.expression.text === "Bun" &&
+            callee.name.text === "file") ||
+          isFsNamespaceReadCall(callee, bindingsState.namespaces)
         ) {
           lines.push(lineNumberOf(sourceFile, node));
         }
@@ -147,23 +171,75 @@ function numericLiteralValue(node: ts.Expression): number | null {
   return null;
 }
 
-function isOrderingComparison(node: ts.Expression): boolean {
+const numericPropertyNames = new Set<string>([
+  "length",
+  "size",
+  "index",
+  "line",
+  "count",
+]);
+
+function isNumberTypeNode(type: ts.TypeNode | undefined): boolean {
+  let current = type;
+  while (current !== undefined && ts.isParenthesizedTypeNode(current)) {
+    current = current.type;
+  }
+  return current !== undefined && current.kind === ts.SyntaxKind.NumberKeyword;
+}
+
+function unwrapExpression(node: ts.Expression): ts.Expression {
+  let current = node;
+  while (ts.isParenthesizedExpression(current)) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isNumericOperand(
+  node: ts.Expression,
+  numericNames: ReadonlySet<string>,
+): boolean {
+  const target = unwrapExpression(node);
+  if (numericLiteralValue(target) !== null) return true;
+  if (ts.isIdentifier(target)) return numericNames.has(target.text);
   return (
-    ts.isBinaryExpression(node) &&
-    (node.operatorToken.kind === ts.SyntaxKind.LessThanToken ||
-      node.operatorToken.kind === ts.SyntaxKind.GreaterThanToken)
+    ts.isPropertyAccessExpression(target) &&
+    numericPropertyNames.has(target.name.text)
   );
 }
 
-function isCodeUnitTernary(node: ts.ConditionalExpression): boolean {
-  if (!isOrderingComparison(node.condition)) return false;
+function isNonNumericOrderingComparison(
+  node: ts.Expression,
+  numericNames: ReadonlySet<string>,
+): boolean {
+  const target = unwrapExpression(node);
+  if (
+    !ts.isBinaryExpression(target) ||
+    (target.operatorToken.kind !== ts.SyntaxKind.LessThanToken &&
+      target.operatorToken.kind !== ts.SyntaxKind.GreaterThanToken)
+  ) {
+    return false;
+  }
+  return !(
+    isNumericOperand(target.left, numericNames) &&
+    isNumericOperand(target.right, numericNames)
+  );
+}
+
+function isCodeUnitTernary(
+  node: ts.ConditionalExpression,
+  numericNames: ReadonlySet<string>,
+): boolean {
+  if (!isNonNumericOrderingComparison(node.condition, numericNames)) {
+    return false;
+  }
   const trueValue = numericLiteralValue(node.whenTrue);
   if (trueValue !== -1 && trueValue !== 1) return false;
   const falseValue = numericLiteralValue(node.whenFalse);
   if (falseValue === -trueValue) return true;
   if (ts.isConditionalExpression(node.whenFalse)) {
     return (
-      isOrderingComparison(node.whenFalse.condition) &&
+      isNonNumericOrderingComparison(node.whenFalse.condition, numericNames) &&
       numericLiteralValue(node.whenFalse.whenTrue) === -trueValue &&
       numericLiteralValue(node.whenFalse.whenFalse) === 0
     );
@@ -184,14 +260,34 @@ function returnNumericValue(statement: ts.Statement): number | null {
 
 function isComparisonReturnIf(
   statement: ts.Statement,
+  numericNames: ReadonlySet<string>,
 ): { readonly value: -1 | 1 } | null {
   if (!ts.isIfStatement(statement) || statement.elseStatement !== undefined) {
     return null;
   }
-  if (!isOrderingComparison(statement.expression)) return null;
+  if (!isNonNumericOrderingComparison(statement.expression, numericNames)) {
+    return null;
+  }
   const returned = returnNumericValue(statement.thenStatement);
   if (returned === -1 || returned === 1) return { value: returned };
   return null;
+}
+
+function numericNamesForScope(
+  node: ts.Node,
+  outer: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (!ts.isFunctionLike(node)) return outer;
+  const next = new Set(outer);
+  for (const parameter of node.parameters) {
+    if (!ts.isIdentifier(parameter.name)) continue;
+    if (isNumberTypeNode(parameter.type)) {
+      next.add(parameter.name.text);
+    } else {
+      next.delete(parameter.name.text);
+    }
+  }
+  return next;
 }
 
 function findCodeUnitCompareLines(
@@ -200,8 +296,12 @@ function findCodeUnitCompareLines(
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
   const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isConditionalExpression(node) && isCodeUnitTernary(node)) {
+  const visit = (node: ts.Node, numericNames: ReadonlySet<string>): void => {
+    const scopeNames = numericNamesForScope(node, numericNames);
+    if (
+      ts.isConditionalExpression(node) &&
+      isCodeUnitTernary(node, scopeNames)
+    ) {
       lines.push(lineNumberOf(sourceFile, node));
     }
     if (ts.isBlock(node)) {
@@ -209,8 +309,8 @@ function findCodeUnitCompareLines(
         const first = node.statements[index];
         const second = node.statements[index + 1];
         if (first === undefined || second === undefined) continue;
-        const firstCheck = isComparisonReturnIf(first);
-        const secondCheck = isComparisonReturnIf(second);
+        const firstCheck = isComparisonReturnIf(first, scopeNames);
+        const secondCheck = isComparisonReturnIf(second, scopeNames);
         if (
           firstCheck !== null &&
           secondCheck !== null &&
@@ -220,9 +320,11 @@ function findCodeUnitCompareLines(
         }
       }
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => {
+      visit(child, scopeNames);
+    });
   };
-  visit(sourceFile);
+  visit(sourceFile, new Set<string>());
   return sortedUnique(lines);
 }
 

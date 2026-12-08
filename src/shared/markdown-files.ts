@@ -7,12 +7,12 @@ import {
   statSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { readBoundedUtf8File } from "./bounded-file.ts";
 import { folderOf, parseNote } from "./markdown-sections.ts";
 import type { MarkdownFile, Note } from "./markdown-sections.ts";
 import { sha256Bytes, stagePathForMove } from "./note-hashes.ts";
 import type { MoveSnapshot } from "./note-hashes.ts";
 import {
+  errorCode,
   isRumdlMarkdownName,
   nativeRumdlPackageNames,
   parseRumdlExcludeGlobs,
@@ -20,6 +20,7 @@ import {
 import type { ExcludeGlobsResult, OwnedFiles } from "./rumdl-config.ts";
 import {
   WikiReadRefusal,
+  readInstalledPackageTextOptional,
   readRootedBytesOptional,
   readRootedTextOptional,
   readRootedTextRequired,
@@ -85,23 +86,32 @@ function excludeGlobsFromConfig(
 ): ExcludeGlobsResult {
   if (configPath === undefined) return { ok: true, globs: [] };
   const resolvedPath = resolve(configPath);
-  const loaded = readBoundedUtf8File(
-    dirname(resolvedPath),
-    basename(resolvedPath),
-    maxRumdlConfigBytes,
-  );
-  if (!loaded.ok) {
-    if (loaded.reason === "missing") return { ok: true, globs: [] };
-    const cause =
-      loaded.reason === "over-limit"
-        ? `exceeds ${String(maxRumdlConfigBytes)} byte limit`
-        : (loaded.detail ?? loaded.reason);
+  let text: string | null;
+  try {
+    text = readInstalledPackageTextOptional(
+      dirname(resolvedPath),
+      basename(resolvedPath),
+      maxRumdlConfigBytes,
+    );
+  } catch (error) {
+    if (error instanceof WikiReadRefusal) {
+      const cause =
+        error.reason === "over-limit"
+          ? `exceeds ${String(maxRumdlConfigBytes)} byte limit`
+          : error.reason;
+      return {
+        ok: false,
+        reason: `Could not read rumdl settings file at ${configPath} (${cause})`,
+      };
+    }
+    const cause = errorCode(error) ?? "unreadable";
     return {
       ok: false,
       reason: `Could not read rumdl settings file at ${configPath} (${cause})`,
     };
   }
-  return parseRumdlExcludeGlobs(configPath, loaded.text);
+  if (text === null) return { ok: true, globs: [] };
+  return parseRumdlExcludeGlobs(configPath, text);
 }
 
 export function ownedMarkdownFiles(
