@@ -11,7 +11,7 @@ import {
 } from "../shared/wiki-command.ts";
 import type { WikiStoreReadAnswer } from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
-import { ensureRefusalLine } from "./plain.ts";
+import { ensureRefusalLine, epochStaleRefusalText } from "./plain.ts";
 import {
   pushPlanLine,
   pushPlanPlainLines,
@@ -75,7 +75,7 @@ async function runIngestionBatchPlan(
     case "epoch-stale":
       return {
         kind: "refused",
-        message: `The item store epoch is ${String(prepared.storeEpoch)}.`,
+        message: epochStaleRefusalText(prepared.storeEpoch),
       };
     case "batch-refused": {
       const data = refusedPushPlan(prepared.findings);

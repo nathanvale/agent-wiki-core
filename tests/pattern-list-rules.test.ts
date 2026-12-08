@@ -61,6 +61,11 @@ const emptyLists = {
   positionalParamClumpsPatternList: [],
   noProxyPlainTestsPatternList: [],
   testBodyClaimsPatternList: [],
+  outcomeRefusalRepairPatternList: [],
+  boundedFileReadsPatternList: [],
+  codeUnitCompareOwnerEntries: [],
+  codeUnitComparePatternList: [],
+  programsInspectTruncationPatternList: [],
 } as const;
 
 const allRules = buildPatternRules(emptyLists);
@@ -83,7 +88,7 @@ const sampleContext: PatternScanContext = {
 
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(21);
+    expect(allSamples).toHaveLength(25);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );

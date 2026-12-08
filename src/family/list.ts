@@ -27,7 +27,7 @@ export function familyListFor<const Cli extends string>(
       if (!loaded.ok) {
         return {
           kind: "refused",
-          message: `${loaded.path}: ${loaded.detail}`,
+          message: `${loaded.path}: ${loaded.detail}. Repair: fix family-table.json and run the command again.`,
         };
       }
       const count = loaded.table.families.length;

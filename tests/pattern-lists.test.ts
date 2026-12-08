@@ -206,6 +206,18 @@ const testBodyClaimsPatternList: readonly string[] = [
   "tests/wiki-skill.test.ts",
 ];
 
+const outcomeRefusalRepairPatternList: readonly string[] = [];
+
+const boundedFileReadsPatternList: readonly string[] = [];
+
+const codeUnitCompareOwnerEntries: readonly string[] = [
+  "src/shared/text/rules.ts",
+];
+
+const codeUnitComparePatternList: readonly string[] = [];
+
+const programsInspectTruncationPatternList: readonly string[] = [];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -237,6 +249,11 @@ const patternRules = buildPatternRules({
   positionalParamClumpsPatternList,
   noProxyPlainTestsPatternList,
   testBodyClaimsPatternList,
+  outcomeRefusalRepairPatternList,
+  boundedFileReadsPatternList,
+  codeUnitCompareOwnerEntries,
+  codeUnitComparePatternList,
+  programsInspectTruncationPatternList,
 });
 
 const listNames = trackedListNames(patternRules);

@@ -13,6 +13,10 @@ import {
   type CodePatternListSet,
 } from "./pattern-list-code-checks.ts";
 import {
+  buildReadPatternRules,
+  type ReadPatternListSet,
+} from "./pattern-list-read-checks.ts";
+import {
   findDualBlockOrderLines,
   findMarkdownReaderLines,
   findRefusalWithoutRepairLines,
@@ -49,7 +53,8 @@ type PatternListSet = {
   readonly calendarBrandPatternList: readonly string[];
   readonly calendarTimeZoneOwnerEntries: readonly string[];
   readonly calendarTimeZonePatternList: readonly string[];
-} & CodePatternListSet;
+} & CodePatternListSet &
+  ReadPatternListSet;
 
 export function buildPatternRules(
   lists: PatternListSet,
@@ -256,5 +261,6 @@ export function buildPatternRules(
         "check time zone settings only through assertCalendars in src/shared/calendar/rules.ts.",
     },
     ...buildCodePatternRules(lists),
+    ...buildReadPatternRules(lists),
   ];
 }
