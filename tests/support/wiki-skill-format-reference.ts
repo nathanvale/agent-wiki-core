@@ -17,6 +17,7 @@ import {
   parseChapterTitle,
   windowLabelForWindow,
 } from "../../src/relationship/section/title/rules.ts";
+import { parseLogRowId } from "../../src/relationship/weekly-log/rules.ts";
 import { sectionLinesUnder } from "./wiki-skill-relationships.ts";
 
 type FormatReferenceLabelScope = "format-reference" | "provenance-fields";
@@ -282,15 +283,22 @@ function liveChapterTitleLabels(): readonly FormatReferenceLabel[] {
 
 function liveClaimEvidenceAndProvenanceLabels(): readonly FormatReferenceLabel[] {
   const parsedEvidence = parseClaimEvidence(
-    "1: chat:msg-1 | 2: chapter 2026-03",
+    "1: chat:msg-1 | 2: chapter 2026-03 | 3: log L1",
   );
-  expect(parsedEvidence?.size).toBe(2);
+  expect(parsedEvidence?.size).toBe(3);
   expect(parsedEvidence?.get(1)).toEqual([
     { kind: "locator", source: "chat", reference: "msg-1", raw: "chat:msg-1" },
   ]);
   expect(parsedEvidence?.get(2)).toEqual([
     { kind: "chapter", key: "2026-03", raw: "chapter 2026-03" },
   ]);
+  const logId = parseLogRowId("L1");
+  expect(logId).not.toBeNull();
+  if (logId !== null) {
+    expect(parsedEvidence?.get(3)).toEqual([
+      { kind: "log", id: logId, raw: "log L1" },
+    ]);
+  }
   expect(parseClaimEvidence("none")?.size).toBe(0);
 
   const sampleProvenance = parseChapterProvenance(
@@ -302,10 +310,11 @@ function liveClaimEvidenceAndProvenanceLabels(): readonly FormatReferenceLabel[]
       "other episodes 0",
       "reflections 1",
       "remembered later 1",
+      "log rows 2 through L5",
       "coverage gaps none",
       "read-through 3",
       `evidence basis v1:sha256:${"a".repeat(64)}`,
-      "claim evidence 1: chat:msg-1",
+      "claim evidence 1: chat:msg-1 | 2: log L1",
       "recalled ideas Sample Book: idea one / idea two / idea three",
       "approved 2026-05-01 by Owner",
     ].join("; "),
@@ -316,6 +325,24 @@ function liveClaimEvidenceAndProvenanceLabels(): readonly FormatReferenceLabel[]
   expect(sampleProvenance.approvedDate).toBe("2026-05-01");
   expect(sampleProvenance.attribution).toBe("Owner");
 
+  const emptyLogProvenance = parseChapterProvenance(
+    [
+      "window 2026-04-01 to 2026-04-30 Europe/Lisbon",
+      "counted none",
+      "written episodes 0",
+      "other episodes 0",
+      "reflections 0",
+      "log rows 0",
+      "coverage gaps none",
+      "read-through 0",
+      `evidence basis v1:sha256:${"a".repeat(64)}`,
+      "claim evidence none",
+      "approved 2026-05-01 by Owner",
+    ].join("; "),
+    false,
+  );
+  expect(emptyLogProvenance.faults).toEqual([]);
+
   return [
     ...provenanceStemFieldKeys.map((span) => ({
       scope: "provenance-fields" as const,
@@ -325,6 +352,7 @@ function liveClaimEvidenceAndProvenanceLabels(): readonly FormatReferenceLabel[]
     { scope: "provenance-fields", span: "none" },
     { scope: "provenance-fields", span: "<source>:<reference>" },
     { scope: "provenance-fields", span: "chapter <yyyy-mm>" },
+    { scope: "provenance-fields", span: "log <row id>" },
     { scope: "provenance-fields", span: "recalled ideas" },
     { scope: "provenance-fields", span: "approved" },
   ];

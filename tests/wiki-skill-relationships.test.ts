@@ -237,12 +237,13 @@ describe("spec E check 2: no hand edit and skill pointer", () => {
 });
 
 describe("spec E check 3: flow table and memo marks", () => {
-  test("flow table holds all four place columns, both example source rows, unlisted-source default and consumer precedence", () => {
+  test("flow table holds all five place columns, both example source rows, weekly log rules, unlisted-source default and consumer precedence", () => {
     const page = readRelationshipsReference();
     const table = markdownTableUnder(page, "Flow table");
     expect(table.headers).toEqual([
       "Source",
       "Item store",
+      "Weekly log",
       "Chapter plan output",
       "Model prompt",
       "Note",
@@ -250,7 +251,14 @@ describe("spec E check 3: flow table and memo marks", () => {
     expect(table.rows.length).toBeGreaterThanOrEqual(2);
     expect(table.rows[0]?.[0]).toContain("`chat`");
     expect(table.rows[0]?.[0]).toContain("`mail`");
+    const writtenWeeklyLogCell = table.rows[0]?.[2] ?? "";
+    expect(writtenWeeklyLogCell).toMatch(/event or fact/i);
+    expect(writtenWeeklyLogCell).toMatch(/plain words/i);
+    expect(writtenWeeklyLogCell).toMatch(/locator/i);
+    expect(writtenWeeklyLogCell).toMatch(/never quotes a message/i);
+    expect(writtenWeeklyLogCell).toMatch(/never reads tone/i);
     expect(table.rows[1]?.[0]).toContain("`reflection`");
+    expect(table.rows[1]?.[2] ?? "").toMatch(/owner's words/i);
 
     const flowSection = sectionLinesUnder(page, "Flow table").join("\n");
     expect(flowSection).toMatch(/item store.*nowhere else/i);

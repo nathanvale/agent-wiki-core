@@ -300,6 +300,7 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
     draftText,
     section,
     projection,
+    weeklyLog: context.weeklyLog,
     relationship: options.relationship,
     sources: options.sources,
   });

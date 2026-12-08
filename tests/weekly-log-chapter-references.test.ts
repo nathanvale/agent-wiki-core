@@ -406,6 +406,25 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
         'Chapter "2026-04 April · South fence planted" claim 1 cites "log L2", which belongs to record "person_ben_okafor", not "person_ada".',
     });
 
+    const expectLogRefusal = async (expectedLocation: string) => {
+      const outcome = await cli.inProcess([
+        "chapter",
+        "plan",
+        "--wiki",
+        base.wiki,
+        "--record",
+        "person_ada",
+        "--draft",
+        passPath,
+      ]);
+      expect(outcome.kind === "envelope" && outcome.exitCode !== 0).toBe(true);
+      if (outcome.kind === "envelope") {
+        expect(outcome.envelope.message).toContain(expectedLocation);
+        expect(outcome.envelope.message).toContain("Repair:");
+        expect(outcome.envelope.message).not.toContain("evidence-log-missing");
+      }
+    };
+
     writeLogFiles(base.wiki, {
       "2026.tsv":
         [
@@ -414,43 +433,13 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
           "L1\t2026-04-09\t2026-W15\tperson_ada\tinteraction\tDuplicate row ID.\t-\tchat:april-1\t-\t-\tnormal\t-",
         ].join("\n") + "\n",
     });
-    const invalidLogDraft = await runChapterPlanDraftInProcess(
-      cli,
-      base.wiki,
-      passPath,
-    );
-    expect(invalidLogDraft.status).toBe("findings");
-    expect(
-      invalidLogDraft.findings.some(
-        (finding) => finding.kind === "evidence-log-missing",
-      ),
-    ).toBe(false);
-    const invalidLogFinding = invalidLogDraft.findings.find(
-      (finding) => finding.kind === "weekly-log-invalid",
-    );
-    expect(invalidLogFinding?.detail).toContain("weekly-log/2026.tsv:3:");
-    expect(invalidLogFinding?.detail).toContain("Repair:");
+    await expectLogRefusal("weekly-log/2026.tsv:3:");
 
     writeFileSync(
       join(base.wiki, "weekly-log/2026.tsv"),
       Buffer.from([0xff, 0xfe, 0x0a]),
     );
-    const unreadableLogDraft = await runChapterPlanDraftInProcess(
-      cli,
-      base.wiki,
-      passPath,
-    );
-    expect(unreadableLogDraft.status).toBe("findings");
-    expect(
-      unreadableLogDraft.findings.some(
-        (finding) => finding.kind === "evidence-log-missing",
-      ),
-    ).toBe(false);
-    const unreadableLogFinding = unreadableLogDraft.findings.find(
-      (finding) => finding.kind === "weekly-log-unreadable",
-    );
-    expect(unreadableLogFinding?.detail).toContain("weekly-log/2026.tsv:1:");
-    expect(unreadableLogFinding?.detail).toContain("Repair:");
+    await expectLogRefusal("weekly-log/2026.tsv:1:");
   });
 
   test("sealed approved chapter in family excluded from ingestion.families validates log <id> citations", async () => {
