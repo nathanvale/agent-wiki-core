@@ -239,6 +239,7 @@ describe("spec A check 4: the generated JSON Schema agrees with checkBatch", () 
       sources: { ledger: { channels: ["bank"] } },
       kinds: { receipt: { text: { maxCharacters: 40 } } },
       families: ["holiday"],
+      ownWordsSource: "ledger",
     };
     const batch = {
       version: 1,

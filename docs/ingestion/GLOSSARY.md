@@ -30,6 +30,15 @@ belong to one source, so two connectors never share one.
 _Avoid_: feed, stream, provider, origin; source (unqualified, where a contact
 source is meant)
 
+**Own-words source**:
+The one declared source whose items may carry text in the item store, for the
+owner's own typed words; items from any other source are refused when they carry
+text. Declared as `ownWordsSource` in ingestion declarations, and matched with
+the relationship reflection source when both capabilities are enabled. See also
+**Reflection** in [docs/relationship/GLOSSARY.md](../relationship/GLOSSARY.md).
+_Avoid_: own-words kind (that is an example item kind, not the source), text
+source
+
 **Channel**:
 A declared kind of exchange within a source, such as direct or group messages.
 A channel name means the same in every source that declares it.
@@ -290,7 +299,8 @@ _Avoid_: connector harness, connector test suite, TCK
 | Ingestion batch | `src/ingestion/batch/rules.ts`, `examples/ingestion/` | export entry `./ingestion`, type `BatchV1`, `checkBatch`, `batchV1Schema`; fixtures `examples/ingestion/valid/`, `examples/ingestion/invalid/` |
 | Batch contract, Contract version, Contract addition | `examples/ingestion/batch-v1.schema.json`, `tests/fixtures/ingestion/released-schemas/` | `batchContract`, `{ version, addition }`, `accepts` on a refusal; batch field `version`, kinds `version`, `unknown-key`, `shape` |
 | Batch finding | `src/ingestion/batch/rules.ts` | type `BatchFinding` with `position`, `kind` and `id` |
-| Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
+| Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`, `ownWordsSource`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
+| Own-words source | `src/ingestion/batch/own-words/rules.ts` | declaration field `ownWordsSource`, kind `text-not-own-words`, summary field `nonOwnWordsTextRows` |
 | Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
 | Locator scheme, Opaque code, Original resolver | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome`, `OriginalOutcome`, `OriginalResolver` on `./ingestion`, source field `locator`, kind `locator-scheme` |

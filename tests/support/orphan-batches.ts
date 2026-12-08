@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { fixtureWiki } from "../fixtures/consumer.ts";
 import type { ObservedFinding } from "./family-wiki.ts";
 import { compareCodeUnits } from "./files.ts";
-import { chatBatch, chatItem } from "./ingestion.ts";
+import { chatBatch } from "./ingestion.ts";
 import {
   parseProcessEnvelope,
   personNote,
@@ -127,24 +127,23 @@ function buildGeneratedItem(input: {
       : nextInteger(input.random, 0, input.recordIds.length - 1);
   const recordId = input.recordIds[recordIndex] ?? input.recordIds[0] ?? "";
   const id = `${input.itemIdPrefix}-${String(input.sequence).padStart(4, "0")}`;
-  const locator = `chat:${id}`;
+  const locator = `reflection:${id}`;
   const offsetMinutes = nextInteger(input.random, 1, 23 * 60 + 50);
   const occurredMs =
     defaultStartMilliseconds +
     input.day * dayMilliseconds +
     offsetMinutes * 60 * 1000;
-  const channel = input.random() < 0.7 ? "direct" : "group";
   const isOwnWords = input.random() < 0.35;
 
   if (!isOwnWords) {
     return {
-      item: chatItem(id, {
+      item: {
+        id,
         kind: "interaction",
         record: recordId,
         locator,
         occurred: isoInstant(occurredMs),
-        channel,
-      }),
+      },
       recordId,
       id,
       locator,
@@ -154,14 +153,14 @@ function buildGeneratedItem(input: {
 
   const text = `fictional-bulk-note-${String(input.seed)}-${String(input.sequence)}`;
   return {
-    item: chatItem(id, {
+    item: {
+      id,
       kind: "own-words",
       record: recordId,
       locator,
       occurred: isoInstant(occurredMs),
-      channel,
       text,
-    }),
+    },
     recordId,
     id,
     locator,
@@ -222,6 +221,7 @@ function buildBatchForSpan(input: {
   }
 
   return chatBatch(items, {
+    source: "reflection",
     window: {
       from: isoInstant(
         defaultStartMilliseconds + input.startDay * dayMilliseconds,

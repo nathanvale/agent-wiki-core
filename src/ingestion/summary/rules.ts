@@ -51,6 +51,7 @@ export type StoreSummaryData = {
     readonly retractions: number;
     readonly pushReceipts: number;
   };
+  readonly nonOwnWordsTextRows: number;
   readonly readThrough: number;
   readonly latestPush: StoreSummaryLatestPush | null;
   readonly waiting: readonly StoreSummaryRecordCount[];
@@ -70,6 +71,7 @@ export function emptyStoreSummaryData(
     storeEpoch,
     accepts: batchContract,
     counts: { items: 0, itemRevisions: 0, retractions: 0, pushReceipts: 0 },
+    nonOwnWordsTextRows: 0,
     readThrough: 0,
     latestPush: null,
     waiting: [],
@@ -260,6 +262,7 @@ export function storeSummaryPlainLines(envelope: {
   const storeExists = data.get("storeExists") === true;
   const formatVersion = numberField(data, "formatVersion");
   const storeEpoch = numberField(data, "storeEpoch") ?? 0;
+  const nonOwnWordsTextRows = numberField(data, "nonOwnWordsTextRows") ?? 0;
   const readThrough = numberField(data, "readThrough") ?? 0;
   const lines: string[] = [`Store ID: ${storeId}`];
   if (!storeExists) {
@@ -270,6 +273,7 @@ export function storeSummaryPlainLines(envelope: {
     `Store epoch: ${String(storeEpoch)}`,
     formatContractLine(data.get("accepts")),
     formatCountsLine(data.get("counts")),
+    `Non-own-words text rows: ${String(nonOwnWordsTextRows)}`,
     `Read-through: ${String(readThrough)}`,
     formatLatestPushLine(data.get("latestPush")),
     ...formatRecordCountSection("Waiting records", data.get("waiting")),

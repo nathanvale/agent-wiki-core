@@ -59,6 +59,7 @@ export type IngestionDeclarations = {
   readonly sources: Readonly<Record<string, SourceDeclaration>>;
   readonly kinds: Readonly<Record<string, KindDeclaration>>;
   readonly families: readonly string[];
+  readonly ownWordsSource?: string;
 };
 
 const namePattern = new RegExp(ingestionStringShapes.name);
@@ -199,13 +200,33 @@ function familiesFault(families: unknown): string | null {
   return null;
 }
 
+function ownWordsSourceFault(
+  declarations: unknown,
+  sources: unknown,
+): string | null {
+  const entries = new Map(namedEntries(declarations));
+  if (!entries.has("ownWordsSource")) return null;
+  const ownWordsSource = entries.get("ownWordsSource");
+  if (ownWordsSource === undefined) return null;
+  if (typeof ownWordsSource !== "string" || !isName(ownWordsSource)) {
+    return "ownWordsSource is outside the name shape";
+  }
+  const declaredSources = new Map(namedEntries(sources));
+  if (!declaredSources.has(ownWordsSource)) {
+    return `ownWordsSource "${ownWordsSource}" is not declared in sources`;
+  }
+  return null;
+}
+
 export function assertIngestionDeclarations(declarations: unknown): void {
+  const sources = fieldOf(declarations, "sources");
   const fault =
-    sourcesFault(fieldOf(declarations, "sources")) ??
+    sourcesFault(sources) ??
     kindsFault(fieldOf(declarations, "kinds")) ??
-    familiesFault(fieldOf(declarations, "families"));
+    familiesFault(fieldOf(declarations, "families")) ??
+    ownWordsSourceFault(declarations, sources);
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, and any kind consent as "required".`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any kind consent as "required", and any ownWordsSource naming a declared source.`,
     );
 }
