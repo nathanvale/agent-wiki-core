@@ -260,6 +260,11 @@ test("shipped content in this repository contains no personal email, home path o
   expect(result.files).toContain("examples/ingestion/people-list.json");
   expect(result.files).toContain("examples/ingestion/party-key-secret.ts");
   expect(result.files).toContain("examples/ingestion/party-key-prompt.ts");
+  expect(result.files).toContain("examples/ingestion/chat-connector.ts");
+  expect(result.files).toContain("examples/ingestion/chat-fixture.json");
+  expect(result.files).toContain(
+    "skills/wiki/references/ingestion-and-connectors.md",
+  );
   expect(result.files).toContain("examples/relationship/label-words.json");
   expect(result.files).toContain("examples/relationship/tone-words.json");
   expect(result.files.some((file) => file.startsWith("skills/"))).toBe(true);

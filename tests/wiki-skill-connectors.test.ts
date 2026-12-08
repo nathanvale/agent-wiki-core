@@ -1,0 +1,56 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = join(import.meta.dir, "..");
+const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
+const referencePath = join(
+  root,
+  "skills",
+  "wiki",
+  "references",
+  "ingestion-and-connectors.md",
+);
+
+test("the wiki skill registers references/ingestion-and-connectors.md with its when-to-read line", () => {
+  const skill = readFileSync(fullSkillPath, "utf8");
+  expect(skill).toContain("references/ingestion-and-connectors.md");
+  expect(skill).toMatch(
+    /writing, checking or running a connector, or opening an original/i,
+  );
+});
+
+test("ingestion-and-connectors reference covers live connector seams, grammar, kit, and resolver failures", () => {
+  const page = readFileSync(referencePath, "utf8");
+
+  expect(page).toMatch(/source locator/i);
+  expect(page).toMatch(/original resolver/i);
+  expect(page).toContain("source-id");
+  expect(page).toContain("content");
+  expect(page).toMatch(/row number/i);
+  expect(page).toContain("opaqueCode");
+  expect(page).toContain("opaqueBytes");
+  expect(page).toMatch(/124/);
+  expect(page).toMatch(/200/);
+  expect(page).toContain("connectorConformance");
+  expect(page).toMatch(/two.*machines/i);
+  expect(page).toContain("not-found");
+  expect(page).toContain("unavailable");
+  expect(page).toContain("version-unknown");
+});
+
+test("ingestion-and-connectors reference carries the never-written sentence, three worked examples, and zero product names or unmounted routes", () => {
+  const page = readFileSync(referencePath, "utf8");
+
+  expect(page).toMatch(
+    /nothing a resolver returns is written to a note, the weekly log or the item store/i,
+  );
+  expect(page).toMatch(/message store/i);
+  expect(page).toMatch(/meeting notes/i);
+  expect(page).toMatch(/calendar/i);
+  expect(page).toContain("UID");
+  expect(page).not.toMatch(
+    /\b(whatsapp|imessage|slack|gmail|outlook|notion|granola|linear|apple|google|zoom|teams|telegram|signal)\b/i,
+  );
+  expect(page).not.toContain("evidence show");
+});

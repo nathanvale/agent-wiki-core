@@ -1,0 +1,107 @@
+# Ingestion and connectors
+
+Read this page when writing, checking or running a connector, or opening an original.
+
+## Batches and the push
+
+A connector reads one declared source outside the wiki core and pushes ingestion batches into the item store. Validate every batch with `checkBatch` from `agent-wiki-core/ingestion` (or check its structure against `examples/ingestion/batch-v1.schema.json`), preview with `ingestion-batch plan`, write atomically with `ingestion-batch push`, and inspect store counts with `item-store summary`.
+
+Follow these connector rules on every push:
+
+- Fix `window.through` when reading starts, before querying the source.
+- Take the resume point from the store's latest push reply (`coveredTo`), never from the connector's own record of what it sent.
+- Start each push a few days before `coveredTo` and rely on the item store to drop unchanged repeats.
+- Keep a batch until its own push exits 0; re-send it after a crash or an unknown outcome, and discard it once the push exits 0.
+- Never drop an unsent batch because a later reply's `coveredTo` is past its `through`.
+- Refill from the source any coverage gap a reply lists.
+
+## What every connector provides
+
+Every connector provides two things, and the core tests both:
+
+1. A stable **source locator** for every item, built from a lasting identity and encoded under a declared, versioned **locator scheme**.
+2. An **original resolver**: a read-only function kept in the consumer's private wiki and never in the wiki core, taking a source locator and returning the original text live or one of three fixed failures.
+
+## Identity preference order
+
+Pick the first identity kind the source supports and declare it in `locator.identity`:
+
+1. `source-id` (**native identity**): the source's own lasting global identifier for the record, such as a global message ID, a mail `Message-ID` header, a calendar event `UID`, or a page ID paired with a block ID.
+2. `content` (**content identity**): the SHA-256 fingerprint of the original bytes when the source has no native identity, such as an audio file or an exported document. Byte-identical originals share one record and one source locator; the locator survives renames and moves and changes when the bytes change.
+
+Never build a source locator from a local row number, an offset, a position in an export, or a file path. Encode the full identity, never a prefix of it. When a record's identity has several parts, encode all of them.
+
+## Locator scheme grammar and opaque codes
+
+Declare a `locator` scheme on each connector source in `IngestionDeclarations`:
+
+```json
+{
+  "locator": {
+    "identity": "source-id",
+    "versions": [1]
+  }
+}
+```
+
+When a source declares a scheme, `checkBatch` requires every item's locator to match `<source>:[<path>/]v<N>.<code>`:
+
+- `<path>` is optional: one to three names in the name shape joined by `/`, naming the record kind within the source.
+- `v<N>` is the scheme version: a positive integer with no leading zero. Versions never change meaning. When an encoding changes, add a new version beside the old ones and keep old versions readable; never remove or re-point an earlier version.
+- `<code>` is 1 to 200 characters of lower-case letters and digits starting with a letter.
+
+Use `opaqueCode(bytes)` and `opaqueBytes(code)` from `agent-wiki-core/ingestion` to encode and decode identities without throwing:
+
+- `opaqueCode` prefixes `b` before unpadded lower-case RFC 4648 base32 so every digit run touches a letter and digit-only identities pass the strict contact check.
+- `opaqueCode` accepts up to 124 input bytes (200 output characters). If a source's native identity can exceed 124 bytes, declare a new scheme version (for example `v2`) over a fixed-width SHA-256 digest of the native identity and keep `v1` readable.
+
+## Conformance kit
+
+Import `connectorConformance` from `agent-wiki-core/connector-kit` and run it in the connector's own test suite before the first push, because a source locator is permanent once a chapter cites it.
+
+The kit checks eight areas and returns findings carrying only `{ check, kind }` (never locators, identities, paths, error text, or original text):
+
+1. `scheme-declaration`: valid scheme declaration, matching identity kind, identity behavior (`source-id` stable across edits; `content` stable across paths and distinct for distinct bytes), and `countName` when counted in summaries.
+2. `locator-grammar-and-contact`: grammar, declared version, and strict contact check on every produced locator.
+3. `identity-round-trip`: `readIdentity` recovers `identityOf(record)` and matches every recorded historical locator.
+4. `export-stability-and-distinctness`: repeatable locators, identical mappings across `sourceReads` (`first` and `reorderedMoved`), and distinct locators for distinct records or distinct bytes.
+5. `prefix-resistance`: identities sharing a long prefix produce distinct locators.
+6. `version-compatibility`: every declared version is covered and decodes; undeclared versions return `{ status: "version-unknown" }`.
+7. `original-resolver`: live resolver returns `found` with expected text, `not-found` for deleted records, and `version-unknown` for unknown versions; unreachable resolver returns `unavailable`; neither throws.
+8. `sample-batches`: every sample batch passes `checkBatch` under the connector's declarations.
+
+Copy and own `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` as a working starting point. The kit proves stability across exports, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
+
+## Original resolver contract
+
+An `OriginalResolver` (`(locator: string) => Promise<OriginalOutcome>`) is read-only, reads the source live on the owner's machine inside the consumer's private wiki, keeps no copy, and never lives in or runs from the wiki core.
+
+A resolver never throws. Every failure returns one of three fixed statuses:
+
+- `not-found`: the record was deleted, unsent, or withdrawn at its source.
+- `unavailable`: the source cannot be reached from this machine (for example missing, unreadable, symlinked, oversized, or corrupt).
+- `version-unknown`: the locator names a scheme version the resolver cannot read.
+
+Nothing a resolver returns is written to a note, the weekly log or the item store.
+
+## Worked examples
+
+All examples below are fictional.
+
+### Message store with a global message ID
+
+- Source: `chat`, scheme `{ "identity": "source-id", "versions": [1] }`.
+- Native identity: global message ID `msg-global-4812`.
+- Locator: `chat:thread/v1.bnvzwollhnrxweylmfu2dqmjs` (`opaqueCode` of the UTF-8 bytes of `msg-global-4812`).
+
+### Meeting notes with page ID and transcript line block ID
+
+- Source: `meeting-notes`, scheme `{ "identity": "source-id", "versions": [1] }`.
+- Native identity: page ID and line block ID joined as `page-702/block-19`.
+- Locator: `meeting-notes:line/v1.bobqwozjng4ydel3cnrxwg2znge4q` (`opaqueCode` of the UTF-8 bytes of `page-702/block-19`).
+
+### Calendar with event UID and repeating occurrence start
+
+- Source: `calendar`, scheme `{ "identity": "source-id", "versions": [1] }`.
+- Native identity: event `UID` paired with occurrence start as `uid-8841/2026-11-05T09:00:00Z`.
+- Locator: `calendar:occurrence/v1.bovuwiljyha2dclzsgazdmljrgewtankuga4tumbqhiydawq` (`opaqueCode` of the UTF-8 bytes of `uid-8841/2026-11-05T09:00:00Z`).

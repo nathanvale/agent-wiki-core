@@ -4513,6 +4513,16 @@
       "wikiStations": "value",
       "withWikiRoot": "value"
     },
+    "./connector-kit": {
+      "ConnectorConformanceCheck": "type",
+      "ConnectorConformanceFinding": "type",
+      "ConnectorConformanceFindingKind": "type",
+      "ConnectorConformanceSubject": "type",
+      "ConnectorIdentityFixture": "type",
+      "LaterConnectorConformanceFindingKind": "type",
+      "ReadIdentityOutcome": "type",
+      "connectorConformance": "value"
+    },
     "./consumer-guard": {
       "InstallFinding": "type",
       "InstallFindingKind": "type",
@@ -4698,6 +4708,7 @@
   "skills": [
     "skills/wiki/SKILL.md",
     "skills/wiki/pointer/SKILL.md",
+    "skills/wiki/references/ingestion-and-connectors.md",
     "skills/wiki/references/notes-and-families.md",
     "skills/wiki/references/obsidian-and-views.md",
     "skills/wiki/references/relationships.md",

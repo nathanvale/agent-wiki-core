@@ -15,6 +15,7 @@
   "exports": {
     "./agent-guard": "./src/agent-guard/index.ts",
     "./commands": "./src/commands/mount.ts",
+    "./connector-kit": "./src/connector-kit/index.ts",
     "./consumer-guard": "./src/consumer-guard/index.ts",
     "./family": "./src/commands/family.ts",
     "./ingestion": "./src/commands/ingestion.ts",

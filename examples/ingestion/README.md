@@ -40,9 +40,14 @@ A finding names a position and a kind, never a value from the batch. A refused
 batch also carries `accepts`, the contract version and addition this core
 reads, so a connector can tell an older core from a wrong batch.
 
-Write an opaque number of 8 to 15 digits, such as a row number or a Unix time,
-with a leading letter (`r1700000000`). A bare run of that many digits in an
-item ID, a locator or a record ID is read as a phone number and refused.
+Never build a source locator from a row number, offset, position or file path.
+Declare a `locator` scheme on the source, encode each lasting identity with
+`opaqueCode` from `agent-wiki-core/ingestion` so digit-only identities never
+look like phone numbers, and follow the copy-and-own reference `chat` connector
+(`chat-connector.ts` and `chat-fixture.json`) tested through
+`connectorConformance` from `agent-wiki-core/connector-kit`. A bare run of 8 to
+15 digits in an item ID, a locator or a record ID is read as a phone number and
+refused by the strict contact check.
 
 ## Enabling ingestion in a consumer CLI
 
