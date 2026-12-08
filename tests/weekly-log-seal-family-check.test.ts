@@ -344,7 +344,7 @@ describe("weekly-log family check seal verification (AC 4)", () => {
     ).toHaveLength(1);
   });
 
-  test("repair text names git diff and git restore warning when .git is a directory", async () => {
+  test("repair text names git diff, git restore, and warning when .git is a directory", async () => {
     const wiki = personWiki();
     mkdirSync(join(wiki, ".git"));
     const [rowA] = sealLines([makeCells("L1", "Row A.")]);
@@ -356,11 +356,11 @@ describe("weekly-log family check seal verification (AC 4)", () => {
     );
     expect(sealFindings).toHaveLength(1);
     expect(sealFindings[0]?.detail).toBe(
-      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: inspect changes from the wiki root with `git diff -- weekly-log/2026.tsv` and restore the changed row from version history (warning: `git restore` drops rows appended since the last commit); to fix a wrong row, append a `correction` row through weekly-log apply.",
+      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: inspect changes from the wiki root with `git diff -- weekly-log/2026.tsv` and restore the file with `git restore -- weekly-log/2026.tsv` (warning: `git restore` drops rows appended since the last commit); to fix a wrong row, append a `correction` row through weekly-log apply.",
     );
   });
 
-  test("repair text names git diff and git restore warning when .git is a regular file", async () => {
+  test("repair text names git diff, git restore, and warning when .git is a regular file", async () => {
     const wiki = personWiki();
     writeFileSync(join(wiki, ".git"), "gitdir: ../repo/.git/worktrees/w\n");
     const [rowA] = sealLines([makeCells("L1", "Row A.")]);
@@ -372,7 +372,7 @@ describe("weekly-log family check seal verification (AC 4)", () => {
     );
     expect(sealFindings).toHaveLength(1);
     expect(sealFindings[0]?.detail).toBe(
-      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: inspect changes from the wiki root with `git diff -- weekly-log/2026.tsv` and restore the changed row from version history (warning: `git restore` drops rows appended since the last commit); to fix a wrong row, append a `correction` row through weekly-log apply.",
+      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: inspect changes from the wiki root with `git diff -- weekly-log/2026.tsv` and restore the file with `git restore -- weekly-log/2026.tsv` (warning: `git restore` drops rows appended since the last commit); to fix a wrong row, append a `correction` row through weekly-log apply.",
     );
   });
 

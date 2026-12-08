@@ -4,6 +4,7 @@ import {
   linkSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -173,6 +174,38 @@ describe("spec P ticket 2: two-stage target check unit tests", () => {
     expect(existsSync(join(root, tmpRel))).toBe(false);
     expect(readFileSync(full, "utf8")).toBe("changed-mid-write");
   });
+
+  test("writeRootedBytes refuses Stage 2 when expectedTarget is absent and target appears mid-write", () => {
+    const root = testFolder("target-check-absent-stage2-");
+    const rel = "weekly-log/2027.tsv";
+    const tmpRel = "weekly-log/.2027.tsv.tmp";
+    const full = join(root, rel);
+    let renameCalled = false;
+    let threwStage2 = false;
+    try {
+      writeRootedBytes(root, rel, Buffer.from("new", "utf8"), {
+        tempRelativePath: tmpRel,
+        createParents: true,
+        expectedTarget: { kind: "absent" },
+        fileSeam: {
+          fsyncFile: () => {
+            writeFileSync(full, "created-mid-write", "utf8");
+          },
+          rename: (from, to) => {
+            renameCalled = true;
+            renameSync(from, to);
+          },
+        },
+      });
+    } catch (error) {
+      threwStage2 =
+        error instanceof WikiWriteRefusal && error.reason === "target-changed";
+    }
+    expect(threwStage2).toBe(true);
+    expect(renameCalled).toBe(false);
+    expect(existsSync(join(root, tmpRel))).toBe(false);
+    expect(readFileSync(full, "utf8")).toBe("created-mid-write");
+  });
 });
 
 describe("spec P ticket 2: Stage 1, Stage 2, and 4 MiB boundary through weekly-log apply", () => {
@@ -279,6 +312,70 @@ describe("spec P ticket 2: Stage 1, Stage 2, and 4 MiB boundary through weekly-l
       );
       expect(run.envelope.result.transactionState).toBe("unknown");
     }
+  });
+
+  test("Stage 2 previous-year mutation during ISO-year rollover skips rename, unlinks tmp, leaves new year absent, and preserves prior-year edit", async () => {
+    const { wiki, stateHome } = await seedWeeklyLogApplyWiki();
+    const logDir = join(wiki, "weekly-log");
+    mkdirSync(logDir, { recursive: true });
+    const log2026 = join(logDir, "2026.tsv");
+    writeFileSync(
+      log2026,
+      `${weeklyLogHeader}\n${cleanDraftRow({ id: "L1", date: "2026-12-28", week: "2026-W53" })}\n`,
+      "utf8",
+    );
+
+    let renameCalled = false;
+    const cli = createWeeklyLogApplyCli({
+      stateHome,
+      clockIso: "2027-01-05T12:00:00Z",
+      weeklyLogApplyFileSeam: {
+        fsyncFile: () => {
+          writeFileSync(
+            log2026,
+            `${readFileSync(log2026, "utf8")}${cleanDraftRow({ id: "L99", date: "2026-12-29", week: "2026-W53", what: "Concurrent prior-year edit." })}\n`,
+            "utf8",
+          );
+        },
+        rename: (from, to) => {
+          renameCalled = true;
+          renameSync(from, to);
+        },
+      },
+    });
+    const run = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      writeWeeklyLogDraft([
+        cleanDraftRow({
+          id: "L2",
+          date: "2027-01-05",
+          week: "2027-W01",
+          evidence: "chat:c2",
+        }),
+      ]),
+    ]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind === "envelope") {
+      expect(run.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_UNCONFIRMED",
+      );
+      expect(run.envelope.result.transactionState).toBe("unknown");
+      expect(run.envelope.message).toContain(
+        "weekly-log/2026.tsv changed on disk before write",
+      );
+    }
+    expect(renameCalled).toBe(false);
+    expect(existsSync(join(logDir, ".2027.tsv.tmp"))).toBe(false);
+    expect(existsSync(join(logDir, "2027.tsv"))).toBe(false);
+    expect(readFileSync(log2026, "utf8")).toContain(
+      "Concurrent prior-year edit.",
+    );
   });
 
   test("4 MiB cap allows exact weeklyLogFileLimitBytes UTF-8 bytes and refuses +1 byte (ASCII and multibyte UTF-8) with zero disk change", async () => {

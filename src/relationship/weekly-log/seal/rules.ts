@@ -237,7 +237,7 @@ export function formatWeeklyLogSealFindingText(
       : `${finding.path}:${String(finding.line)}: Row seal cell is malformed; expected "-" or "v1:sha256:<64 lower-case hex>".`;
   const repair =
     historyKind === "git"
-      ? `Repair: inspect changes from the wiki root with \`git diff -- ${finding.path}\` and restore the changed row from version history (warning: \`git restore\` drops rows appended since the last commit); to fix a wrong row, append a \`correction\` row through weekly-log apply.`
+      ? `Repair: inspect changes from the wiki root with \`git diff -- ${finding.path}\` and restore the file with \`git restore -- ${finding.path}\` (warning: \`git restore\` drops rows appended since the last commit); to fix a wrong row, append a \`correction\` row through weekly-log apply.`
       : "Repair: restore the changed row from the wiki's version history; to fix a wrong row, append a `correction` row through weekly-log apply.";
   return `${headline} ${repair}`;
 }

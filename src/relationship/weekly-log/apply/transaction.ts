@@ -134,6 +134,9 @@ export async function runWeeklyLogApplyTransaction(
                 createParents: true,
                 verifyReadBack: true,
                 expectedTarget: prepared.expectedTarget,
+                ...(prepared.previousYearTarget === null
+                  ? {}
+                  : { additionalExpectedFiles: [prepared.previousYearTarget] }),
                 ...(options.fileSeam === undefined
                   ? {}
                   : { fileSeam: options.fileSeam }),

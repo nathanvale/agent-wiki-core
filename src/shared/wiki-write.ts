@@ -262,8 +262,27 @@ type WriteRootedBytesOptions = {
   readonly createParents?: boolean;
   readonly verifyReadBack?: boolean;
   readonly expectedTarget?: ExpectedRootedFile;
+  readonly additionalExpectedFiles?: readonly {
+    readonly path: string;
+    readonly expected: ExpectedRootedFile;
+  }[];
   readonly fileSeam?: WikiWriteSeam;
 };
+
+function assertExpectedRootedFiles(
+  realRoot: string,
+  relativePath: string,
+  options: WriteRootedBytesOptions,
+): void {
+  if (options.expectedTarget !== undefined) {
+    assertExpectedRootedFile(realRoot, relativePath, options.expectedTarget);
+  }
+  if (options.additionalExpectedFiles !== undefined) {
+    for (const entry of options.additionalExpectedFiles) {
+      assertExpectedRootedFile(realRoot, entry.path, entry.expected);
+    }
+  }
+}
 
 export function writeRootedBytes(
   wikiRoot: string,
@@ -288,8 +307,7 @@ export function writeRootedBytes(
   );
   assertPlainFileEntry(targetPath, realRoot, relativePath);
   assertPlainFileEntry(tempPath, realRoot, options.tempRelativePath);
-  if (options.expectedTarget !== undefined)
-    assertExpectedRootedFile(realRoot, relativePath, options.expectedTarget);
+  assertExpectedRootedFiles(realRoot, relativePath, options);
   const ancestorMode = options.createParents === true ? "create" : "require";
   const parentPath = walkParentFolders(
     realRoot,
@@ -325,8 +343,7 @@ export function writeRootedBytes(
       tempStats,
     );
     assertPlainFileEntry(targetPath, realRoot, relativePath);
-    if (options.expectedTarget !== undefined)
-      assertExpectedRootedFile(realRoot, relativePath, options.expectedTarget);
+    assertExpectedRootedFiles(realRoot, relativePath, options);
     (options.fileSeam?.rename ?? renameSync)(tempPath, targetPath);
   } catch (error) {
     removeRootedFile(root, options.tempRelativePath);
