@@ -1,10 +1,13 @@
 import { basename, dirname, resolve } from "node:path";
 import { familyTableFrom } from "../family-table/rules.ts";
 import type { Family, FamilyExample, Variant } from "../family-table/rules.ts";
-import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { sha256Bytes } from "../shared/note-hashes.ts";
-import { errorReason } from "../shared/rumdl-config.ts";
+import { errorCode, errorReason } from "../shared/rumdl-config.ts";
 import { textOrder } from "../shared/text/rules.ts";
+import {
+  WikiReadRefusal,
+  readInstalledPackageTextOptional,
+} from "../shared/wiki-read.ts";
 
 const maxCoreExamplesBytes = 4 * 1024 * 1024;
 
@@ -130,20 +133,35 @@ export function loadCoreExamples(
   | { readonly ok: true; readonly families: readonly Family[] }
   | { readonly ok: false; readonly message: string } {
   const resolvedPath = resolve(examplesPath);
-  const loaded = readBoundedUtf8File(
-    dirname(resolvedPath),
-    basename(resolvedPath),
-    maxCoreExamplesBytes,
-  );
-  if (!loaded.ok) {
+  let text: string | null;
+  try {
+    text = readInstalledPackageTextOptional(
+      dirname(resolvedPath),
+      basename(resolvedPath),
+      maxCoreExamplesBytes,
+    );
+  } catch (error) {
+    if (error instanceof WikiReadRefusal) {
+      return {
+        ok: false,
+        message: `${examplesPath}: ${error.message}`,
+      };
+    }
+    const detail = errorCode(error) ?? errorReason(error);
     return {
       ok: false,
-      message: `${examplesPath}: ${loaded.reason}. Repair: ensure ${examplesPath} is a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+      message: `${examplesPath}: ${detail}. Repair: ensure ${examplesPath} is a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+    };
+  }
+  if (text === null) {
+    return {
+      ok: false,
+      message: `${examplesPath}: missing. Repair: restore ${examplesPath} as a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
     };
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(loaded.text);
+    parsed = JSON.parse(text);
   } catch (error) {
     return {
       ok: false,

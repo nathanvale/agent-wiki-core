@@ -92,9 +92,13 @@ function excludeGlobsFromConfig(
   );
   if (!loaded.ok) {
     if (loaded.reason === "missing") return { ok: true, globs: [] };
+    const cause =
+      loaded.reason === "over-limit"
+        ? `exceeds ${String(maxRumdlConfigBytes)} byte limit`
+        : (loaded.detail ?? loaded.reason);
     return {
       ok: false,
-      reason: `Could not read rumdl settings file at ${configPath} (${loaded.reason}). Repair: ensure ${configPath} is a readable UTF-8 file under ${String(maxRumdlConfigBytes)} bytes and run note check again.`,
+      reason: `Could not read rumdl settings file at ${configPath} (${cause})`,
     };
   }
   return parseRumdlExcludeGlobs(configPath, loaded.text);

@@ -239,7 +239,7 @@ export async function runNoteCheck(
     return {
       kind: "refused",
       causeCode: "DOMAIN_NOTES_LINTER_FAILED",
-      message: `${owned.reason}. Repair: Inspect .rumdl.toml permissions and TOML syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+      message: `${owned.reason}. Repair: Ensure .rumdl.toml is a readable UTF-8 file under 1 MiB with valid permissions and TOML syntax, then run ${canonicalRouteNames.noteCheck} again.`,
     };
   }
   if (owned.kind === "linked") {

@@ -280,6 +280,7 @@ function readBoundedDescriptor(
 export function readInstalledPackageTextOptional(
   wikiRoot: string,
   relativePath: string,
+  limitBytes = maxWikiReadBytes,
 ): string | null {
   if (hasParentStep(relativePath)) {
     throw new WikiReadRefusal(
@@ -306,11 +307,11 @@ export function readInstalledPackageTextOptional(
         `${relativePath} is not a regular file. Repair: replace it with a regular file inside ${root.realRoot}.`,
       );
     }
-    if (status.size > maxWikiReadBytes) {
+    if (status.size > limitBytes) {
       throw new WikiReadRefusal(
         relativePath,
         "over-limit",
-        `${relativePath} is ${String(status.size)} bytes, above the ${String(maxWikiReadBytes)} byte limit. Repair: reduce the file size to at most ${String(maxWikiReadBytes)} bytes.`,
+        `${relativePath} is ${String(status.size)} bytes, above the ${String(limitBytes)} byte limit. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
       );
     }
     if (
@@ -324,8 +325,8 @@ export function readInstalledPackageTextOptional(
     ) {
       return null;
     }
-    const limitBytes = Math.min(maxWikiReadBytes, status.size + 1);
-    const bytes = readBoundedDescriptor(fd, relativePath, limitBytes);
+    const readLimit = Math.min(limitBytes, status.size + 1);
+    const bytes = readBoundedDescriptor(fd, relativePath, readLimit);
     return decodeUtf8Strict(relativePath, bytes);
   } finally {
     closeSync(fd);
