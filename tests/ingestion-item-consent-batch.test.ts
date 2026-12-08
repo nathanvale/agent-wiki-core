@@ -4,16 +4,18 @@ import { join } from "node:path";
 import { batchContract, checkBatch } from "agent-wiki-core/ingestion";
 import type {
   BatchFinding,
+  BatchV1,
   IngestedItemV1,
   IngestionDeclarations,
 } from "agent-wiki-core/ingestion";
-import { batchJsonSchemaFile } from "../scripts/generate-batch-json-schema.ts";
+import {
+  batchJsonSchemaFile,
+  generatedBatchJsonSchema,
+} from "../scripts/generate-batch-json-schema.ts";
 import type { BatchFindingKind } from "../src/ingestion/batch/findings/rules.ts";
 import type { ItemConsentV1 } from "../src/ingestion/batch/item-consent/rules.ts";
 import { assertIngestionDeclarations } from "../src/ingestion/rules.ts";
 import { itemFingerprint } from "../src/shared/item-store/fingerprints.ts";
-import { parseLocalDay } from "../src/shared/local-day/rules.ts";
-import type { LocalDay } from "../src/shared/local-day/rules.ts";
 import {
   chatBatch,
   chatItem,
@@ -38,10 +40,12 @@ const consentRequiredDeclarations: IngestionDeclarations = {
   },
 };
 
-function mustLocalDay(value: string): LocalDay {
-  const parsed = parseLocalDay(value);
-  if (parsed === null) throw new Error(`Invalid test local day: ${value}`);
-  return parsed;
+function hasKey(value: unknown, key: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => hasKey(item, key));
+  if (typeof value !== "object" || value === null) return false;
+  return Object.entries(value).some(
+    ([entryKey, entryValue]) => entryKey === key || hasKey(entryValue, key),
+  );
 }
 
 function consentedItem(
@@ -59,12 +63,45 @@ describe("item consent contract addition 4 and fingerprint stability", () => {
     );
   });
 
+  test("generated and committed batch JSON Schema emit zero readOnly annotations", () => {
+    expect(hasKey(generatedBatchJsonSchema(), "readOnly")).toBe(false);
+    expect(hasKey(committedSchema, "readOnly")).toBe(false);
+  });
+
   test("types include consent-missing on BatchFindingKind and optional consent on IngestedItemV1", () => {
     expectTypeOf<"consent-missing">().toExtend<BatchFindingKind>();
     expectTypeOf<"consent-missing">().toExtend<BatchFinding["kind"]>();
-    expectTypeOf<IngestedItemV1["consent"]>().toEqualTypeOf<
-      ItemConsentV1 | undefined
-    >();
+    expectTypeOf<
+      Readonly<NonNullable<IngestedItemV1["consent"]>>
+    >().toEqualTypeOf<ItemConsentV1>();
+  });
+
+  test("typed BatchV1 literal accepts plain string consent.recorded with zero casts", () => {
+    const typedBatch: BatchV1 = {
+      version: 1,
+      source: "chat",
+      window: {
+        from: "2026-11-01T00:00:00Z",
+        through: "2026-11-08T00:00:00Z",
+      },
+      records: ["person_ada_example"],
+      items: [
+        {
+          id: "typed-consent-1",
+          kind: "consented-interaction",
+          record: "person_ada_example",
+          locator: "chat:typed-consent-1",
+          occurred: "2026-11-02T09:00:00Z",
+          channel: "direct",
+          consent: {
+            from: "all-participants",
+            recorded: "2026-11-02",
+          },
+        },
+      ],
+    };
+    const checked = checkBatch(typedBatch, consentRequiredDeclarations);
+    expect(checked.ok).toBe(true);
   });
 
   test("item without consent keeps byte-identical SHA-256 fingerprint to addition 3", () => {
@@ -151,7 +188,7 @@ describe("checkBatch item consent rules", () => {
     if (!checked.ok) return;
     expect(checked.value.items[0]?.consent).toEqual({
       from: "all-participants",
-      recorded: mustLocalDay("2026-11-02"),
+      recorded: "2026-11-02",
     });
   });
 
@@ -172,7 +209,7 @@ describe("checkBatch item consent rules", () => {
     if (!checked.ok) return;
     expect(checked.value.items[0]?.consent).toEqual({
       from: "all-participants",
-      recorded: mustLocalDay("2026-11-02"),
+      recorded: "2026-11-02",
       reference: "consent-log/v1.bref01",
     });
   });
@@ -194,7 +231,7 @@ describe("checkBatch item consent rules", () => {
     if (!checked.ok) return;
     expect(checked.value.items[0]?.consent).toEqual({
       from: "all-participants",
-      recorded: mustLocalDay("2026-11-02"),
+      recorded: "2026-11-02",
       reference: "consent-optional-1",
     });
   });

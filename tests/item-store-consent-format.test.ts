@@ -149,29 +149,78 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const after = storedIn(stateHome);
-    expect(after.formatVersion).toBe(expectedStoreFormatVersion);
-    expect(after.items.map((item) => item.id).toSorted()).toEqual([
-      "format-6-msg-1",
-      "format-7-consented-1",
-    ]);
-    expect(after.retractions.map((row) => row.id)).toEqual([
-      "format-6-retracted-1",
-    ]);
+    const seedOperationId = before.value.receipts[0]?.operationId;
+    expect({
+      formatVersion: after.formatVersion,
+      storeEpoch: after.storeEpoch,
+      readThrough: after.readThrough,
+      migratedRevisions: after.revisions.filter(
+        (row) => row.id !== "format-7-consented-1",
+      ),
+      migratedCoverage: after.coverage.filter(
+        (claim) => claim.operationId === seedOperationId,
+      ),
+      migratedReceipts: after.receipts.slice(0, before.value.receipts.length),
+      itemIds: after.items.map((item) => item.id).toSorted(),
+      retractions: after.retractions,
+    }).toEqual({
+      formatVersion: expectedStoreFormatVersion,
+      storeEpoch: before.value.storeEpoch,
+      readThrough: before.value.readThrough + 1,
+      migratedRevisions: [...before.value.revisions],
+      migratedCoverage: [...before.value.coverage],
+      migratedReceipts: [...before.value.receipts],
+      itemIds: ["format-6-msg-1", "format-7-consented-1"],
+      retractions: [...before.value.retractions],
+    });
     const upgradedOld = after.items.find(
       (item) => item.id === "format-6-msg-1",
     );
     const addedNew = after.items.find(
       (item) => item.id === "format-7-consented-1",
     );
-    expect(upgradedOld?.consent).toEqual({ kind: "none" });
-    expect(addedNew?.consent).toEqual({
-      kind: "recorded",
-      value: {
-        from: "all-participants",
-        recorded: mustLocalDay("2026-11-04"),
-        reference: "consent-upgrade-ref",
+    expect({
+      upgradedOldConsent: upgradedOld?.consent,
+      addedNewConsent: addedNew?.consent,
+    }).toEqual({
+      upgradedOldConsent: { kind: "none" },
+      addedNewConsent: {
+        kind: "recorded",
+        value: {
+          from: "all-participants",
+          recorded: mustLocalDay("2026-11-04"),
+          reference: "consent-upgrade-ref",
+        },
       },
     });
+
+    const repushed = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch(
+          [chatItem("format-6-msg-1", { occurred: "2026-11-02T09:00:00Z" })],
+          {
+            window: {
+              from: "2026-11-01T00:00:00Z",
+              through: "2026-11-08T00:00:00Z",
+            },
+          },
+        ),
+      ),
+    );
+    expect(repushed.kind === "envelope" && repushed.exitCode === 0).toBe(true);
+    if (repushed.kind !== "envelope") return;
+    const repushData = readObject(
+      repushed.envelope.result.data,
+      "repushData",
+      (row) => row,
+    );
+    expect({
+      unchanged: repushData["unchanged"],
+      added: repushData["added"],
+      revised: repushData["revised"],
+    }).toEqual({ unchanged: 1, added: 0, revised: 0 });
   });
 
   test("format-7 SQLite CHECK constraint rejects partial or invalid consent columns", async () => {
@@ -191,6 +240,9 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
       ["reference without consent", null, null, "orphan-ref"],
       ["empty from string", "", "2026-11-02", null],
       ["empty recorded string", "all-participants", "", null],
+      ["invalid from value", "someone", "2026-11-02", null],
+      ["invalid recorded format", "all-participants", "x", null],
+      ["invalid from and recorded", "someone", "x", null],
     ];
 
     const db = new Database(storePath, { create: false, readwrite: true });
@@ -288,6 +340,18 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
       ],
     });
 
+    const plannedBefore = readObject(
+      await runChapterPlanInProcess(cli, wiki),
+      "plannedBefore",
+      (row) => row,
+    );
+    expect(plannedBefore["danglingLocators"]).toEqual([]);
+    const plannedBeforeLocators = readRecordsArray(
+      plannedBefore["items"],
+      "plannedBefore.items",
+    ).map((item) => item["locator"]);
+    expect(plannedBeforeLocators).toContain("chat:consented-mar-1");
+
     await pushBatchInProcess(cli, wiki, {
       version: 1,
       source: "chat",
@@ -374,8 +438,8 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
       countNeedleOccurrencesInFiles(filesBefore, sentinelConsentRef),
     ).toBeGreaterThan(0);
     expect(
-      countNeedleOccurrencesInFiles(filesBefore, "all-participants"),
-    ).toBeGreaterThan(0);
+      countNeedleOccurrencesInFiles([storePath], "all-participants"),
+    ).toBeGreaterThan(1);
 
     await eraseRecordOk(stateHome, wiki, firstErasureRequestId, targetRecord);
 
@@ -387,8 +451,8 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
     expect(countNeedleOccurrencesInFiles(filesAfter, sentinelConsentRef)).toBe(
       0,
     );
-    expect(countNeedleOccurrencesInFiles(filesAfter, "all-participants")).toBe(
-      0,
+    expect(countNeedleOccurrencesInFiles([storePath], "all-participants")).toBe(
+      1,
     );
     expect(storedIn(stateHome).items.map((item) => item.id)).toEqual([
       "keeper-plain-1",

@@ -12,10 +12,7 @@ const localDayPattern = new RegExp(
   `^(?:${leapDayPattern}|${regularDayPattern})$`,
 );
 
-export const localDayShape = z
-  .string()
-  .regex(localDayPattern)
-  .brand<"LocalDay">();
+const localDayShape = z.string().regex(localDayPattern).brand<"LocalDay">();
 
 export type LocalDay = z.infer<typeof localDayShape>;
 

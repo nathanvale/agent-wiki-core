@@ -206,6 +206,6 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     familiesFault(fieldOf(declarations, "families"));
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, and any locator as { identity, versions } with unique positive whole numbers.`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, and any kind consent as "required".`,
     );
 }

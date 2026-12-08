@@ -1,5 +1,7 @@
 import { itemConsentV1Shape } from "../../ingestion/batch/item-consent/rules.ts";
 import type { ItemConsentV1 } from "../../ingestion/batch/item-consent/rules.ts";
+import { parseLocalDay } from "../local-day/rules.ts";
+import type { LocalDay } from "../local-day/rules.ts";
 import { refuseStoreLayout } from "./refusals.ts";
 
 type ConsentColumnsRow = {
@@ -8,8 +10,14 @@ type ConsentColumnsRow = {
   readonly consent_reference: string | null;
 };
 
+type StoredItemConsentValue = {
+  readonly from: "all-participants";
+  readonly recorded: LocalDay;
+  readonly reference?: string;
+};
+
 export type StoredItemConsent =
-  | { readonly kind: "recorded"; readonly value: ItemConsentV1 }
+  | { readonly kind: "recorded"; readonly value: StoredItemConsentValue }
   | { readonly kind: "none" };
 
 export function storedItemConsentOf(row: ConsentColumnsRow): StoredItemConsent {
@@ -27,12 +35,21 @@ export function storedItemConsentOf(row: ConsentColumnsRow): StoredItemConsent {
       ? {}
       : { reference: row.consent_reference }),
   });
-  if (!parsed.success) {
+  const recorded = parsed.success ? parseLocalDay(parsed.data.recorded) : null;
+  if (!parsed.success || recorded === null) {
     refuseStoreLayout(
       'the store table "revisions" holds an invalid item consent',
     );
   }
-  return { kind: "recorded", value: parsed.data };
+  const value: StoredItemConsentValue =
+    parsed.data.reference === undefined
+      ? { from: parsed.data.from, recorded }
+      : {
+          from: parsed.data.from,
+          recorded,
+          reference: parsed.data.reference,
+        };
+  return { kind: "recorded", value };
 }
 
 export function itemConsentColumnsOf(

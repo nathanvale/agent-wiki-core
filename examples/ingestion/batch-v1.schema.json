@@ -112,7 +112,6 @@
             "additionalProperties": false
           },
           "consent": {
-            "readOnly": true,
             "type": "object",
             "properties": {
               "from": {
