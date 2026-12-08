@@ -17,7 +17,7 @@ import { summaryLineStemMatch } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { earlierChapterFindings } from "./earlier-chapters/rules.ts";
 import { evidenceLocatorFindings } from "./evidence/rules.ts";
-import { staleFactAuditFindings } from "./fact-tables/rules.ts";
+import { standingFactsAuditFindings } from "./fact-tables/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type {
   DraftHeaderParseOutcome,
@@ -102,7 +102,7 @@ type AuditChapterDraftInput = {
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
-  readonly staleFacts?: readonly StaleFactEntry[];
+  readonly staleFacts: readonly StaleFactEntry[];
   readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
@@ -449,8 +449,8 @@ export function auditChapterDraft(
       isPersonRecord: input.isPersonRecord,
       noteName: input.noteName,
     }),
-    ...staleFactAuditFindings({
-      staleFacts: input.staleFacts ?? [],
+    ...standingFactsAuditFindings({
+      staleFacts: input.staleFacts,
       draftBlocks: parsedDraft.blocks,
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,

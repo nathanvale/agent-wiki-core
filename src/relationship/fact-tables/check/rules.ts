@@ -118,7 +118,7 @@ function rowFindingsFor(
     });
     return findings;
   }
-  const { fact, value, sinceRaw, since, asOfRaw, asOf } = row.parsed;
+  const { fact, value, since, asOf } = row.parsed;
   if (
     fact.trim() === "" ||
     fact === "-" ||
@@ -141,14 +141,14 @@ function rowFindingsFor(
   if (since === null) {
     findings.push({
       kind: "fact-since-invalid",
-      detail: `Standing facts row ${String(row.rowNumber)} has malformed Since value "${sinceRaw}". Repair: use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.`,
+      detail: `Standing facts row ${String(row.rowNumber)} has a malformed Since value. Repair: use "-", YYYY, YYYY-MM, YYYY-MM-DD, or a "<from>..<through>" span.`,
       line: row.line,
     });
   }
   if (asOf === null) {
     findings.push({
       kind: "fact-as-of-invalid",
-      detail: `Standing facts row ${String(row.rowNumber)} has malformed As of value "${asOfRaw}". Repair: use a real YYYY-MM-DD date, optionally followed by " check".`,
+      detail: `Standing facts row ${String(row.rowNumber)} has a malformed As of value. Repair: use a real YYYY-MM-DD date, optionally followed by " check".`,
       line: row.line,
     });
   }
@@ -214,17 +214,60 @@ function evidenceEntryFinding(input: {
   }
 }
 
+function rowAlignmentFindingsFor(input: {
+  readonly visibleRows: readonly StandingFactRow[];
+  readonly meta: StandingFactsBlockEntry;
+}): readonly FactTableFinding[] {
+  const findings: FactTableFinding[] = [];
+  const visibleRowNumbers = new Set(
+    input.visibleRows.map((row) => row.rowNumber),
+  );
+  const metaRowNumbers = new Set<TableRowNumber>(input.meta.rows.keys());
+  for (const fault of input.meta.faults) {
+    if (fault.rowNumber !== null) {
+      metaRowNumbers.add(fault.rowNumber);
+    }
+  }
+  for (const row of input.visibleRows) {
+    if (!metaRowNumbers.has(row.rowNumber)) {
+      findings.push({
+        kind: "shape-provenance-malformed",
+        detail: `Standing facts row ${String(row.rowNumber)} has no matching block-entry metadata. Repair: include "row ${String(row.rowNumber)}: group=<group>; known-by=<known-by>; evidence=<entries>" in the Standing facts provenance line.`,
+        line: row.line,
+        isProvenance: true,
+      });
+    }
+  }
+  for (const rowNumber of metaRowNumbers) {
+    if (!visibleRowNumbers.has(rowNumber)) {
+      findings.push({
+        kind: "shape-provenance-malformed",
+        detail: `Standing facts block-entry metadata names row ${String(rowNumber)}, which does not exist in the visible table. Repair: remove row ${String(rowNumber)} from the Standing facts provenance line or align row numbers with the table.`,
+        isProvenance: true,
+      });
+    }
+  }
+  return findings;
+}
+
 function blockMetaFindingsFor(input: {
+  readonly visibleRows: readonly StandingFactRow[];
   readonly meta: StandingFactsBlockEntry;
   readonly recordId: RecordId;
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords: WeeklyLogRowRecords;
 }): readonly FactTableFinding[] {
-  const findings: FactTableFinding[] = input.meta.faults.map((fault) => ({
-    kind: fault.kind,
-    detail: fault.detail,
-    isProvenance: true as const,
-  }));
+  const findings: FactTableFinding[] = [
+    ...input.meta.faults.map((fault) => ({
+      kind: fault.kind,
+      detail: fault.detail,
+      isProvenance: true as const,
+    })),
+    ...rowAlignmentFindingsFor({
+      visibleRows: input.visibleRows,
+      meta: input.meta,
+    }),
+  ];
   for (const rowMeta of input.meta.rows.values()) {
     for (const entry of rowMeta.evidence) {
       const finding = evidenceEntryFinding({
@@ -274,6 +317,7 @@ export function standingFactsFindings(input: {
     if (meta !== undefined) {
       findings.push(
         ...blockMetaFindingsFor({
+          visibleRows: input.parsed.rows,
           meta,
           recordId: input.recordId,
           ...(input.declaredSources === undefined

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { archetypeExtrasTableFrom } from "../src/note-contract/archetypes/rules.ts";
 import {
   standingFactsHeader,
   standingFactsHeading,
@@ -312,6 +313,87 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
     );
     expect(storedEntry?.fields).toBe(updatedMeta);
   });
+
+  test("refuses draft deleting row 1 or adding a new Standing facts block without provenance: in both chapter plan --draft and chapter apply", async () => {
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        recordId: "person_ada",
+        summary: "Ada is a friend from the allotment garden.",
+        relationship: "",
+      }),
+    });
+    const stateHome = newStateHome();
+    const cli = makeCli(stateHome, fixedClock);
+    const initialPlan = await runPlan(cli, wiki);
+    const windowLabel = String(initialPlan["windowLabel"]);
+    const stems = await readPlanStems(cli, wiki);
+    const newChapter = buildChapterBlock({
+      heading: `${windowLabel} · A steady spring quarter`,
+      summaryLine: `${stems.summaryStem} · approved by Owner`,
+      claims: [],
+      provenanceLine: `${stems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
+    });
+
+    const newTableNoProv = writeDraftFile(
+      buildDraftSection(
+        [
+          standingFactsPlain(["| Dog | Piper | 2025-09-14 | 2026-06-20 |"]),
+          newChapter,
+        ],
+        { summary: "Ada is a steady friend from the allotment garden." },
+      ),
+    );
+    const planNew = await runPlan(cli, wiki, newTableNoProv);
+    const planNewFindings = readRecordsArray(
+      readObject(planNew["draft"], "plan.draft", (r) => r)["findings"],
+      "plan.draft.findings",
+    );
+    expect(
+      planNewFindings.some((f) => f["kind"] === "provenance-missing"),
+    ).toBe(true);
+    const applyNew = await runChapterApplyInProcess(cli, wiki, newTableNoProv);
+    expect(applyNew.exitCode).toBe(3);
+
+    const putTwo = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: standingFactsHeading,
+        plain: standingFactsPlain([
+          "| Partner | Jonah | 2025-09-14 | 2026-06-20 |",
+          "| Dog | Piper | 2025-09-14 | 2026-06-20 |",
+        ]),
+        appearance: "command",
+        fields:
+          "row 1: group=people-and-animals; known-by=said; evidence=chat:m1 | row 2: group=people-and-animals; known-by=said; evidence=chat:m2",
+      }),
+    );
+    expect(putTwo.kind).toBe("envelope");
+    if (putTwo.kind !== "envelope") throw new Error("Expected envelope");
+    expect(putTwo.exitCode, putTwo.envelope.message).toBe(0);
+
+    const deletedRowOne = writeDraftFile(
+      buildDraftSection(
+        [
+          standingFactsPlain(["| Dog | Piper | 2025-09-14 | 2026-06-20 |"]),
+          newChapter,
+        ],
+        { summary: "Ada is a steady friend from the allotment garden." },
+      ),
+    );
+    const planDel = await runPlan(cli, wiki, deletedRowOne);
+    const planDelFindings = readRecordsArray(
+      readObject(planDel["draft"], "plan.draft", (r) => r)["findings"],
+      "plan.draft.findings",
+    );
+    expect(
+      planDelFindings.some(
+        (f) =>
+          f["kind"] === "provenance-missing" ||
+          f["kind"] === "shape-provenance-malformed",
+      ),
+    ).toBe(true);
+    const applyDel = await runChapterApplyInProcess(cli, wiki, deletedRowOne);
+    expect(applyDel.exitCode).toBe(3);
+  });
 });
 
 describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => {
@@ -335,6 +417,7 @@ describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => 
       "L6\t2026-02-19\t2026-W08\tperson_ada\tbooking\tBooked dinner at Cedar Point\t2026-05-10\tchat:m6\t-\t-\tnormal\t-",
       "L7\t2026-02-20\t2026-W08\tperson_ada\tcommitment\tPromised to return blue jacket\t2026-05-15\tchat:m7\t-\t-\tnormal\t-",
       "L8\t2026-02-21\t2026-W08\tperson_ada\thealth\tPrivate specialist appointment\t-\tchat:m8\t-\t-\thigh\t-",
+      "L9\t2026-07-03\t2026-W27\tperson_ada\tfact-new\tStarted evening pottery class\t-\tchat:m9\t-\t-\tnormal\t-",
     ]);
 
     const noTableData = await runPlan(cli, wiki);
@@ -386,10 +469,7 @@ describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => 
       recordId: "person_ada",
       summary: "Ada is a friend from the allotment garden.",
       relationship: "",
-    }).replace(
-      "relationship_types:\n  - friend",
-      "relationship_types:\n  - friend\nprivacy_level: high",
-    );
+    });
     writeFileSync(notePath, highNote, "utf8");
 
     const highData = await runPlan(cli, wiki);
@@ -404,5 +484,11 @@ describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => 
       "L4",
       "L8",
     ]);
+
+    const badPrivacy = archetypeExtrasTableFrom({
+      relationshipDefaults: {},
+      archetypes: { care: { privacyLevel: "High" } },
+    });
+    expect(badPrivacy.ok).toBe(false);
   });
 });

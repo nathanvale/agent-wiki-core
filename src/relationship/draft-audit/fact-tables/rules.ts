@@ -9,14 +9,15 @@ import {
   standingFactsHeading,
 } from "../../fact-tables/rules.ts";
 import {
+  type ParsedStandingFactsSectionBlock,
   parseRelationshipSection,
   standingFactsBlockOf,
 } from "../../section/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 
-type StaleFactAuditFinding = {
+type StandingFactsDraftAuditFinding = {
   readonly check: "draft-audit";
-  readonly kind: "stale-fact-unflagged";
+  readonly kind: "stale-fact-unflagged" | "provenance-missing";
   readonly line: number;
   readonly detail: string;
 };
@@ -59,28 +60,65 @@ function hasNewRowEvidence(input: {
   return draftRowMeta.evidence.some((entry) => !existingRaws.has(entry.raw));
 }
 
-function parseDraftStandingFacts(input: {
-  readonly draftBlocks: readonly ParsedDraftBlock[];
-  readonly noteBlockEntry: StandingFactsBlockEntry | null;
-}): {
-  readonly table: ParsedStandingFactsBlock;
-  readonly blockEntry: StandingFactsBlockEntry | null;
-  readonly headingLine: number;
-} | null {
-  const draftBlock = input.draftBlocks.find(
-    (block) => block.heading === standingFactsHeading,
-  );
-  if (draftBlock === undefined) return null;
-  const table = parseStandingFactsBlock({ bodyLines: draftBlock.bodyLines });
-  const blockEntry =
-    draftBlock.provenanceRaw !== null
-      ? parseStandingFactsBlockEntry({ raw: draftBlock.provenanceRaw })
-      : input.noteBlockEntry;
-  return {
-    table,
-    blockEntry,
-    headingLine: draftBlock.headingLine,
-  };
+function standingFactRowIdentity(row: StandingFactRow): string | null {
+  return row.parsed.kind === "valid-shape" ? row.parsed.fact.trim() : null;
+}
+
+function standingFactsRowsChanged(
+  noteRows: readonly StandingFactRow[],
+  draftRows: readonly StandingFactRow[],
+): boolean {
+  if (noteRows.length !== draftRows.length) return true;
+  for (let index = 0; index < noteRows.length; index += 1) {
+    const noteRow = noteRows[index];
+    const draftRow = draftRows[index];
+    if (noteRow === undefined || draftRow === undefined) return true;
+    const noteFact = standingFactRowIdentity(noteRow);
+    const draftFact = standingFactRowIdentity(draftRow);
+    if (noteFact === null || draftFact === null || noteFact !== draftFact) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function standingFactsProvenanceFindings(input: {
+  readonly draftBlock: ParsedDraftBlock;
+  readonly draftTable: ParsedStandingFactsBlock;
+  readonly noteStandingFacts: ParsedStandingFactsSectionBlock | null;
+}): readonly StandingFactsDraftAuditFinding[] {
+  if (input.draftBlock.provenanceRaw !== null) return [];
+  if (
+    input.noteStandingFacts === null ||
+    input.noteStandingFacts.blockEntry === null
+  ) {
+    return [
+      {
+        check: "draft-audit",
+        kind: "provenance-missing",
+        line: input.draftBlock.headingLine,
+        detail:
+          'New Standing facts block is missing its provenance: line. Repair: end the Standing facts block with "provenance: row 1: group=<group>; known-by=<known-by>; evidence=<entries>".',
+      },
+    ];
+  }
+  if (
+    standingFactsRowsChanged(
+      input.noteStandingFacts.table.rows,
+      input.draftTable.rows,
+    )
+  ) {
+    return [
+      {
+        check: "draft-audit",
+        kind: "provenance-missing",
+        line: input.draftBlock.headingLine,
+        detail:
+          'Standing facts rows changed without an updated provenance: line. Repair: end the Standing facts block with "provenance: row 1: ..." aligned 1-to-1 with every visible row.',
+      },
+    ];
+  }
+  return [];
 }
 
 function auditOneStaleFact(input: {
@@ -90,7 +128,7 @@ function auditOneStaleFact(input: {
     readonly blockEntry: StandingFactsBlockEntry | null;
   };
   readonly noteBlockEntry: StandingFactsBlockEntry | null;
-}): StaleFactAuditFinding | null {
+}): StandingFactsDraftAuditFinding | null {
   const { stale, draftStanding, noteBlockEntry } = input;
   const matched = findMatchingDraftRow({
     rows: draftStanding.table.rows,
@@ -125,24 +163,24 @@ function auditOneStaleFact(input: {
   };
 }
 
-export function staleFactAuditFindings(input: {
+export function standingFactsAuditFindings(input: {
   readonly staleFacts: readonly StaleFactEntry[];
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly section: SectionRead;
   readonly sectionHeading: string;
   readonly sectionHeadingLine: number;
-}): readonly StaleFactAuditFinding[] {
-  if (input.staleFacts.length === 0) return [];
+}): readonly StandingFactsDraftAuditFinding[] {
+  const draftBlock = input.draftBlocks.find(
+    (block) => block.heading === standingFactsHeading,
+  );
+  if (draftBlock === undefined && input.staleFacts.length === 0) return [];
   const noteParsed = parseRelationshipSection(
     input.section,
     input.sectionHeading,
   );
-  const noteBlockEntry = standingFactsBlockOf(noteParsed)?.blockEntry ?? null;
-  const draftStanding = parseDraftStandingFacts({
-    draftBlocks: input.draftBlocks,
-    noteBlockEntry,
-  });
-  if (draftStanding === null) {
+  const noteStandingFacts = standingFactsBlockOf(noteParsed);
+  const noteBlockEntry = noteStandingFacts?.blockEntry ?? null;
+  if (draftBlock === undefined) {
     return input.staleFacts.map((stale) => ({
       check: "draft-audit",
       kind: "stale-fact-unflagged",
@@ -150,9 +188,24 @@ export function staleFactAuditFindings(input: {
       detail: `Stale standing fact "${stale.fact}" (as of ${stale.asOf}) is unflagged because the draft omits "Standing facts". Repair: mark row ${String(stale.rowNumber)} "check" or confirm it with a newer As of date and new evidence.`,
     }));
   }
-  const findings: StaleFactAuditFinding[] = [];
+  const table = parseStandingFactsBlock({ bodyLines: draftBlock.bodyLines });
+  const blockEntry =
+    draftBlock.provenanceRaw !== null
+      ? parseStandingFactsBlockEntry({ raw: draftBlock.provenanceRaw })
+      : noteBlockEntry;
+  const findings: StandingFactsDraftAuditFinding[] = [
+    ...standingFactsProvenanceFindings({
+      draftBlock,
+      draftTable: table,
+      noteStandingFacts,
+    }),
+  ];
   for (const stale of input.staleFacts) {
-    const finding = auditOneStaleFact({ stale, draftStanding, noteBlockEntry });
+    const finding = auditOneStaleFact({
+      stale,
+      draftStanding: { table, blockEntry },
+      noteBlockEntry,
+    });
     if (finding !== null) findings.push(finding);
   }
   return findings;

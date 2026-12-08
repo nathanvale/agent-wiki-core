@@ -337,17 +337,15 @@ function parseNonEmptyEvidence(raw: string): NonEmptyEvidence | null {
   return [first, ...parsed.slice(1)];
 }
 
-function parseKeyValuePairs(
-  body: string,
-): Readonly<Record<string, string>> | null {
-  const pairs: Record<string, string> = {};
+function parseKeyValuePairs(body: string): ReadonlyMap<string, string> | null {
+  const pairs = new Map<string, string>();
   for (const part of body.split("; ")) {
     const equalsIndex = part.indexOf("=");
     if (equalsIndex <= 0) return null;
     const key = part.slice(0, equalsIndex).trim();
     const value = part.slice(equalsIndex + 1).trim();
-    if (key.length === 0 || Object.hasOwn(pairs, key)) return null;
-    pairs[key] = value;
+    if (key.length === 0 || pairs.has(key)) return null;
+    pairs.set(key, value);
   }
   return pairs;
 }
@@ -387,7 +385,19 @@ function parseOneRowMetaSegment(input: {
     return;
   }
   const rawPairs = parseKeyValuePairs(matched[2] ?? "");
-  const wire = wireRowMetaSchema.safeParse(rawPairs);
+  const hasExactKeys =
+    rawPairs !== null &&
+    rawPairs.size === 3 &&
+    rawPairs.has("group") &&
+    rawPairs.has("known-by") &&
+    rawPairs.has("evidence");
+  const wire = hasExactKeys
+    ? wireRowMetaSchema.safeParse({
+        group: rawPairs.get("group"),
+        "known-by": rawPairs.get("known-by"),
+        evidence: rawPairs.get("evidence"),
+      })
+    : { success: false as const };
   if (!wire.success) {
     input.faults.push({
       kind: "shape-provenance-malformed",

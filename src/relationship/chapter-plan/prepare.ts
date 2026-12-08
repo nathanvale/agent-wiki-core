@@ -82,9 +82,6 @@ function notePrivacyLevelFor(
   wikiRoot: string,
   section: SectionRead,
 ): EverydayPrivacyLevel {
-  const explicit = section.note.context.headerFields["privacy_level"];
-  if (explicit === "high") return "high";
-  if (explicit === "normal") return "normal";
   const loaded = readArchetypeExtras(wikiRoot);
   if (!loaded.ok || loaded.table === null) return "normal";
   for (const name of composedArchetypesFor(
