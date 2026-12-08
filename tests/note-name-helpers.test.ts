@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { basename } from "node:path";
 import { readFamilyTable } from "agent-wiki-core/family";
 import {
+  checkNoteNameBytes,
   expectedNotePath,
   firstHeading,
+  noteNameByteLimit,
   noteNameFromTitle,
   noteTitle,
 } from "agent-wiki-core/note-name";
 import { parseNote } from "agent-wiki-core/notes";
+import { savedNameFor } from "../src/shared/note-surface.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
   checkSummary,
@@ -350,4 +354,50 @@ describe("agent-wiki-core/note-name helpers", () => {
     },
     thirteenNoteNameAgreementCasesTimeout,
   );
+
+  test("noteNameByteLimit and checkNoteNameBytes enforce exact UTF-8 byte boundary with staging overhead", () => {
+    expect(noteNameByteLimit).toBe(214);
+    const exactAscii = `${"a".repeat(noteNameByteLimit - 3)}.md`;
+    const overAscii = `${"a".repeat(noteNameByteLimit - 2)}.md`;
+    const stagedName = basename(
+      savedNameFor(`wiki/projects/${exactAscii}`, `op-${"0".repeat(32)}`),
+    );
+    expect(Buffer.byteLength(stagedName, "utf8")).toBe(255);
+
+    expect(checkNoteNameBytes(exactAscii)).toEqual({
+      ok: true,
+      bytes: noteNameByteLimit,
+    });
+    expect(checkNoteNameBytes(`wiki/projects/${exactAscii}`)).toEqual({
+      ok: true,
+      bytes: noteNameByteLimit,
+    });
+
+    const overOutcome = checkNoteNameBytes(`wiki/projects/${overAscii}`);
+    expect(overOutcome.ok).toBe(false);
+    if (!overOutcome.ok) {
+      expect(overOutcome.bytes).toBe(noteNameByteLimit + 1);
+      expect(overOutcome.limit).toBe(noteNameByteLimit);
+      expect(overOutcome.repair).toContain(String(noteNameByteLimit + 1));
+      expect(overOutcome.repair).toContain(String(noteNameByteLimit));
+      expect(overOutcome.repair).toContain("Repair:");
+    }
+
+    const exactMultibyte = `${"é".repeat(105)}a.md`;
+    const overMultibyte = `${"é".repeat(106)}.md`;
+    expect(exactMultibyte.length).toBeLessThan(noteNameByteLimit);
+    expect(overMultibyte.length).toBeLessThan(noteNameByteLimit);
+    expect(checkNoteNameBytes(exactMultibyte)).toEqual({
+      ok: true,
+      bytes: noteNameByteLimit,
+    });
+
+    const overMultibyteOutcome = checkNoteNameBytes(overMultibyte);
+    expect(overMultibyteOutcome.ok).toBe(false);
+    if (!overMultibyteOutcome.ok) {
+      expect(overMultibyteOutcome.bytes).toBe(noteNameByteLimit + 1);
+      expect(overMultibyteOutcome.limit).toBe(noteNameByteLimit);
+      expect(overMultibyteOutcome.repair).toContain("Repair:");
+    }
+  });
 });

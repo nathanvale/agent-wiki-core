@@ -4,7 +4,11 @@ import {
   selectFamily,
 } from "../../family/template/rules.ts";
 import { singleLineText } from "../../note-contract/header/rules.ts";
-import { expectedNotePath, recordIdFromTitle } from "../../note-name/rules.ts";
+import {
+  checkNoteNameBytes,
+  expectedNotePath,
+  recordIdFromTitle,
+} from "../../note-name/rules.ts";
 import type { RecordId } from "../../note-surface/rules.ts";
 import { initialSummaryFor, noteWritePlainLines } from "../write/rules.ts";
 
@@ -57,6 +61,10 @@ export function planNoteCreate(
       ok: false,
       message: `Title ${JSON.stringify(request.title)} forms an empty file name. Repair: pass a --title containing at least one letter or digit and run note create again.`,
     };
+  }
+  const pathBytes = checkNoteNameBytes(path);
+  if (!pathBytes.ok) {
+    return { ok: false, message: pathBytes.repair };
   }
   let recordId: RecordId | undefined;
   if (family.recordIdRequired === true) {

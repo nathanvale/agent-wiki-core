@@ -14,6 +14,7 @@ import {
   singleLineText,
 } from "../../note-contract/header/rules.ts";
 import {
+  checkNoteNameBytes,
   expectedNotePath,
   firstHeading,
   isRecordId,
@@ -429,6 +430,10 @@ export function planNoteFile(
       ok: false,
       message: `Title ${JSON.stringify(title)} forms an empty file name. Repair: give the note a title containing at least one letter or digit and run note file again.`,
     };
+  }
+  const pathBytes = checkNoteNameBytes(path);
+  if (!pathBytes.ok) {
+    return { ok: false, message: pathBytes.repair };
   }
   const recordIdOutcome = resolveRecordId(request.note, family, title);
   if (!recordIdOutcome.ok) return recordIdOutcome;
