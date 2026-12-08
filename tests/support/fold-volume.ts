@@ -48,7 +48,6 @@ function quarterChapter(input: {
 }): { readonly plain: string; readonly fields: string } {
   const plain = [
     `### ${input.key} ${input.quarterLabel} · ${input.moment}`,
-    "",
     `${input.friendlySpan} · 4 texts · no gaps · approved by Owner`,
     "",
     `- Observed: ${input.claim}`,
@@ -74,6 +73,8 @@ export async function seedFourChaptersOf2025(input: {
   readonly wiki: string;
   readonly notePath: string;
   readonly cli: ReturnType<typeof sydneyFoldCli>;
+  readonly chapters2025PlainByKey: Readonly<Record<string, string>>;
+  readonly chapter2026Plain: string | null;
 }> {
   const handKept2024 =
     input.includeHandKept2024 === true
@@ -148,6 +149,7 @@ export async function seedFourChaptersOf2025(input: {
       fields: `claim evidence ${input.briefClaimEvidence ?? "1: chapter 2025-07"}`,
     });
   }
+  let chapter2026Plain: string | null = null;
   if (input.include2026Chapter === true) {
     const plain2026 =
       input.patternChapter2026 === true
@@ -163,6 +165,7 @@ export async function seedFourChaptersOf2025(input: {
             "2026-01 Q1 Jan to Mar · New year walks",
             "1 Jan to 31 Mar 2026 · 4 texts · no gaps · approved by Owner",
           );
+    chapter2026Plain = plain2026;
     const fields2026 = chapterFields({
       window: "2026-01-01 to 2026-03-31 Australia/Sydney",
       counted: "4 texts",
@@ -201,7 +204,18 @@ export async function seedFourChaptersOf2025(input: {
       expect(put.exitCode, put.envelope.message).toBe(0);
     }
   }
-  return { wiki, notePath: join(wiki, "wiki/people/ada-mercer.md"), cli };
+  return {
+    wiki,
+    notePath: join(wiki, "wiki/people/ada-mercer.md"),
+    cli,
+    chapters2025PlainByKey: {
+      "2025-01": q1.plain,
+      "2025-04": q2.plain,
+      "2025-07": q3.plain,
+      "2025-10": q4.plain,
+    },
+    chapter2026Plain,
+  };
 }
 
 export function buildFoldDraft(input: {

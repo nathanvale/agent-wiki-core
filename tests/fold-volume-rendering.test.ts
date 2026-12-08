@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { chapterKeyOf } from "../src/relationship/section/title/rules.ts";
 import { readStoredBlockVersions } from "../src/shared/item-store/block-read.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import { writeDraftFile } from "./support/draft-audit.ts";
@@ -22,6 +23,7 @@ describe("spec K ticket 3 AC 1: local-time foldDue boundary and real-process fol
     const { wiki, cli } = await seedFourChaptersOf2025({
       stateHome,
       includeHandKept2024: true,
+      include2026Chapter: true,
     });
 
     const run = await cli.inProcess([
@@ -37,12 +39,9 @@ describe("spec K ticket 3 AC 1: local-time foldDue boundary and real-process fol
     expect(run.exitCode, run.envelope.message).toBe(0);
     const data = readObject(run.envelope.result.data, "plan.data", (r) => r);
     expect(data["due"]).toBe(false);
-    expect(readStringArray(data["foldDue"], "plan.foldDue")).toEqual([
-      "2025-01",
-      "2025-04",
-      "2025-07",
-      "2025-10",
-    ]);
+    const foldDue = readStringArray(data["foldDue"], "plan.foldDue");
+    expect(foldDue).toEqual(["2025-01", "2025-04", "2025-07", "2025-10"]);
+    expect(foldDue).not.toContain("2026-01");
     const stems = readRecordsArray(data["volumeStems"], "plan.volumeStems");
     expect(stems).toHaveLength(1);
     expect(readString(stems[0]?.["titlePrefix"], "titlePrefix")).toBe(
@@ -54,13 +53,32 @@ describe("spec K ticket 3 AC 1: local-time foldDue boundary and real-process fol
   });
 
   test(
-    "real-process chapter apply folds 2025 into collapsed [!success]- volume with ^v-2025 and left-note entries",
+    "real-process chapter apply folds 2025 into collapsed [!success]- volume, keeps 2026-01 byte-identical, and stores exact left-note plainText",
     async () => {
       const stateHome = newStateHome();
-      const { wiki, notePath, cli } = await seedFourChaptersOf2025({
-        stateHome,
-      });
-      const draftPath = writeDraftFile(buildFoldDraft({}));
+      const { wiki, notePath, cli, chapters2025PlainByKey, chapter2026Plain } =
+        await seedFourChaptersOf2025({
+          stateHome,
+          include2026Chapter: true,
+        });
+      if (chapter2026Plain === null) {
+        throw new Error("Expected 2026-01 chapter plain text.");
+      }
+      const noteBefore = readFileSync(notePath, "utf8");
+      const chapter2026Anchor = "^c-2026-01";
+      const chapter2026Start = noteBefore.indexOf(
+        "> [!success] 2026-01 Q1 Jan to Mar · New year walks",
+      );
+      const chapter2026End =
+        noteBefore.indexOf(chapter2026Anchor, chapter2026Start) +
+        chapter2026Anchor.length;
+      const rendered2026Before = noteBefore.slice(
+        chapter2026Start,
+        chapter2026End,
+      );
+      const draftPath = writeDraftFile(
+        buildFoldDraft({ kept2026Block: chapter2026Plain }),
+      );
 
       const applied = runConsumerCli(
         [
@@ -91,6 +109,8 @@ describe("spec K ticket 3 AC 1: local-time foldDue boundary and real-process fol
       );
       expect(noteText).toContain("^v-2025");
       expect(noteText).not.toContain("^c-2025-07");
+      expect(noteText).toContain(chapter2026Anchor);
+      expect(noteText).toContain(rendered2026Before);
 
       const stored = readStoredBlockVersions({
         cli: "fixture-wiki",
@@ -105,9 +125,13 @@ describe("spec K ticket 3 AC 1: local-time foldDue boundary and real-process fol
           (entry) => entry.state === "left-note",
         );
         expect(leftEntries).toHaveLength(4);
-        for (const entry of leftEntries) {
-          expect(entry.plainText).not.toBeNull();
-        }
+        const leftPlainByKey = Object.fromEntries(
+          leftEntries.map((entry) => [
+            chapterKeyOf(entry.blockKey) ?? entry.blockKey,
+            entry.plainText,
+          ]),
+        );
+        expect(leftPlainByKey).toEqual(chapters2025PlainByKey);
       }
 
       const familyRun = await cli.inProcess([

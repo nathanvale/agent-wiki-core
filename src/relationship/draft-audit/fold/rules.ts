@@ -249,6 +249,7 @@ function unlistedFoldKeyFindings(input: {
   readonly volumeByChapterKey: ReadonlyMap<string, DraftVolumeInfo>;
   readonly checkedKeys: ReadonlySet<string>;
   readonly alreadyFoldedKeys: ReadonlySet<string>;
+  readonly keptInNoteChapterKeys: ReadonlySet<string>;
   readonly currentVolume: string;
   readonly foldDueSet: ReadonlySet<string>;
 }): readonly FoldAuditFinding[] {
@@ -266,6 +267,14 @@ function unlistedFoldKeyFindings(input: {
           "fold-too-recent",
           volume.block.headingLine,
           `Chapter "${chapterKey}" belongs to the current calendar volume "${input.currentVolume}" and cannot be folded yet. Repair: remove "${chapterKey}" from foldedChapters.`,
+        ),
+      );
+    } else if (input.keptInNoteChapterKeys.has(chapterKey)) {
+      findings.push(
+        foldFinding(
+          "fold-not-due",
+          volume.block.headingLine,
+          `Chapter "${chapterKey}" is still present in the note and cannot also be listed in foldedChapters. Repair: remove the chapter from the note when folding it into the volume, or remove "${chapterKey}" from foldedChapters.`,
         ),
       );
     } else if (!input.foldDueSet.has(chapterKey)) {
@@ -304,13 +313,15 @@ export function foldAuditFindings(input: {
     [...existingVolumes.values()].flat(),
   );
   const checkedKeys = new Set<string>();
+  const keptInNoteChapterKeys = new Set<string>();
   const removedFindings: FoldAuditFinding[] = [];
 
   for (const chapter of input.spliced.earlierApproved) {
-    if (
-      input.spliced.earlierMatchByNoteKey.has(chapter.blockKey) ||
-      chapter.chapterKey === null
-    ) {
+    if (chapter.chapterKey === null) {
+      continue;
+    }
+    if (input.spliced.earlierMatchByNoteKey.has(chapter.blockKey)) {
+      keptInNoteChapterKeys.add(chapter.chapterKey);
       continue;
     }
     const targetVolume = volumeByChapterKey.get(chapter.chapterKey);
@@ -346,6 +357,7 @@ export function foldAuditFindings(input: {
       volumeByChapterKey,
       checkedKeys,
       alreadyFoldedKeys,
+      keptInNoteChapterKeys,
       currentVolume,
       foldDueSet,
     }),

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { runChapterApplyInProcess } from "./support/chapter-apply.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
@@ -12,6 +13,10 @@ import {
   sydneyFoldCli,
 } from "./support/fold-volume.ts";
 import { readObject } from "./support/json.ts";
+import {
+  blockPutArgv,
+  chapterFields,
+} from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", () => {
@@ -171,6 +176,58 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
       );
       expect(
         findings.some((f) => f["kind"] === "read-model-unknown-chapter"),
+      ).toBe(true);
+    }
+  });
+
+  test("pattern check fires pattern-overlapping-windows when a pattern cites folded 2025-07 and an overlapping window", async () => {
+    const stateHome = newStateHome();
+    const { wiki } = await seedFourChaptersOf2025({ stateHome });
+    const foldCli = sydneyFoldCli(stateHome, "2026-04-03T10:00:00Z");
+    const foldDraft = writeDraftFile(buildFoldDraft({}));
+    const applied = await runChapterApplyInProcess(foldCli, wiki, foldDraft);
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
+
+    const overlappingPlain = [
+      "### 2025-08 Q3 Aug · Overlap check",
+      "",
+      "1 Aug to 31 Aug 2025 · 4 texts · no gaps · approved by Owner",
+      "",
+      "- Observed: We walked in late winter.",
+      "- Pattern: We keep returning to ridge walks; Owner confirmed 2026-04-02",
+    ].join("\n");
+    const put = await foldCli.inProcess(
+      blockPutArgv(wiki, {
+        key: blockKeyFromPlainBlock(overlappingPlain),
+        plain: overlappingPlain,
+        appearance: "approved",
+        fields: chapterFields({
+          window: "2025-08-01 to 2025-08-31 Australia/Sydney",
+          counted: "4 texts",
+          writtenEpisodes: "2",
+          claimEvidence: "1: chat:1 | 2: chapter 2025-07, chapter 2025-08",
+          approved: "2026-04-02 by Owner",
+        }),
+      }),
+    );
+    expect(put.kind).toBe("envelope");
+    if (put.kind === "envelope") {
+      expect(put.exitCode, put.envelope.message).toBe(0);
+    }
+
+    const familyRun = await foldCli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      wiki,
+    ]);
+    expect(familyRun.kind).toBe("envelope");
+    if (familyRun.kind === "envelope") {
+      const findings = readFamilyCheckFindings(familyRun.envelope.result.data);
+      expect(
+        findings.some(
+          (finding) => finding.kind === "pattern-overlapping-windows",
+        ),
       ).toBe(true);
     }
   });

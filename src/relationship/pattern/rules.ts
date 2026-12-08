@@ -56,7 +56,7 @@ function chapterWindowsByKey(
   const windows = new Map<string, ChapterWindowSpan>();
   for (const left of section.leftNote) {
     const key = chapterKeyOf(left.key);
-    if (key === null) continue;
+    if (key === null || !recordKeys.has(key)) continue;
     const provenance = parseChapterProvenance(left.entry.fields, false);
     if (provenance.approved && provenance.window !== null) {
       windows.set(key, provenance.window);

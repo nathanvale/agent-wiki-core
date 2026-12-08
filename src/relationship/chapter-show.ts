@@ -61,13 +61,11 @@ type ApprovedChapterView = {
 };
 
 type ChapterShowRefusalReason =
-  | "invalid-record"
   | "invalid-chapter-key"
   | "unknown-chapter-key"
   | "draft-chapter"
-  | "hand-kept-chapter"
-  | "store-missing"
-  | "store-refused";
+  | "plain-text-missing"
+  | "hand-kept-chapter";
 
 type ChapterShowOutcome =
   | {
@@ -145,7 +143,7 @@ function readApprovedChapter(input: {
   readonly recordId: RecordId;
   readonly rawChapterKey: string;
   readonly entries: readonly StoredBlockEntry[];
-  readonly noteChapterState?: "draft" | "hand-kept" | "none";
+  readonly noteChapterState: "draft" | "hand-kept" | "none";
 }): ChapterShowOutcome {
   const parsedKey = chapterKeySchema.safeParse(input.rawChapterKey.trim());
   if (!parsedKey.success) {
@@ -162,17 +160,24 @@ function readApprovedChapter(input: {
   const latest = matching[0];
   if (latest !== undefined) {
     const provenance = parseChapterProvenance(latest.fields, false);
-    if (latest.plainText !== null && provenance.approved) {
+    if (!provenance.approved) {
       return {
-        kind: "shown",
-        placement: latest.state === "left-note" ? "folded" : "in-note",
-        chapter: buildApprovedChapterView(chapterKey, latest.plainText),
+        kind: "refused",
+        reason: "draft-chapter",
+        message: `Chapter "${chapterKey}" is a draft chapter and has not been approved. Repair: close and approve the chapter before running chapter show.`,
+      };
+    }
+    if (latest.plainText === null) {
+      return {
+        kind: "refused",
+        reason: "plain-text-missing",
+        message: `Approved chapter "${chapterKey}" has no stored plain text in the item store (plain-text-missing). Repair: re-apply the chapter or restore the item store before running chapter show.`,
       };
     }
     return {
-      kind: "refused",
-      reason: "draft-chapter",
-      message: `Chapter "${chapterKey}" is a draft chapter and has not been approved. Repair: close and approve the chapter before running chapter show.`,
+      kind: "shown",
+      placement: latest.state === "left-note" ? "folded" : "in-note",
+      chapter: buildApprovedChapterView(chapterKey, latest.plainText),
     };
   }
   if (input.noteChapterState === "draft") {

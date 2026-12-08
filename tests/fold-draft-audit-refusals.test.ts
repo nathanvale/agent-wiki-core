@@ -293,4 +293,30 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
     });
     expect(kinds).toContain("fold-title-differs");
   });
+
+  test("refuses listing a chapter in foldedChapters while the chapter remains in the note with fold-not-due", async () => {
+    const stateHome = newStateHome();
+    const { wiki, cli } = await seedRecordedChapter({
+      stateHome,
+      chapterPlain: approved2025Q3Plain,
+      chapterFieldsText: approved2025Q3Fields,
+    });
+    const kinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        "## Relationship",
+        "",
+        approved2025Q3Plain,
+        "",
+        "### 2025 · volume, 1 chapter · Kept in note and listed as folded",
+        "",
+        "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+        "",
+        "- Observed: We hiked together in the rain and shared soup.",
+        "provenance: foldedChapters 2025-07; claim evidence 1: chapter 2025-07",
+      ].join("\n"),
+    });
+    expect(kinds).toContain("fold-not-due");
+  });
 });
