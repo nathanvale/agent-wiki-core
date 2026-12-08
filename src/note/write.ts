@@ -428,62 +428,70 @@ export async function runNoteWriteCommand<
   const preconditionCode =
     "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
   const diag = noteWriteDiagnosticsFor(input.diagnostics, input.route);
-  const profile = surfaceProfileFor(
-    input.options.noteSurface,
-    resolve(input.wiki),
-  );
-  const surfaceRefusal = nonFileSurfaceRefusal(profile, input.route);
-  if (surfaceRefusal !== null) {
-    diag.refused(preconditionCode, "non-file-surface");
-    return input.onPrecondition(refused(surfaceRefusal));
-  }
-  const rootOutcome = await withWikiRoot(input.wiki, input.prepare, profile);
-  if (!rootOutcome.ok) {
-    diag.refused(preconditionCode, "wiki-root");
-    return input.onPrecondition(rootOutcome.refusal);
-  }
-  if (rootOutcome.value.kind !== "ready") {
-    diag.refused(preconditionCode, "precondition");
-    return input.onPrecondition(refused(rootOutcome.value.message));
-  }
-  const prepared = rootOutcome.value;
-  const { txOutcome, holder } = await input.execute(
-    prepared.wikiRoot,
-    prepared.plan,
-  );
-  if (txOutcome.kind !== "ran" || !("proof" in txOutcome)) {
-    const refusalKind = noteWriteRefusalKind(txOutcome.kind);
-    diag.refused(input.blockedCauseCode(refusalKind), refusalKind);
-    return input.onBlocked(
-      refusalKind,
-      noteWriteRefusalText({
-        kind: refusalKind,
-        reason: txOutcome.kind,
-        path: prepared.plan.path,
-        route: input.route,
-        label: input.label,
-      }),
+  try {
+    const profile = surfaceProfileFor(
+      input.options.noteSurface,
+      resolve(input.wiki),
     );
-  }
-  if (txOutcome.proof.transactionState === "unchanged") {
-    if (holder.preconditionMessage !== null) {
-      diag.refused(preconditionCode, "transaction-precondition");
-      return input.onPrecondition(refused(holder.preconditionMessage));
+    const surfaceRefusal = nonFileSurfaceRefusal(profile, input.route);
+    if (surfaceRefusal !== null) {
+      diag.refused(preconditionCode, "non-file-surface");
+      return input.onPrecondition(refused(surfaceRefusal));
     }
-    diag.refused(input.blockedCauseCode("unavailable"), "stopped-before-write");
-    return input.onBlocked(
-      "unavailable",
-      `${input.label} stopped before writing the file. Repair: check the state folder and run ${input.route} again.`,
-    );
-  }
-  if (txOutcome.proof.transactionState !== "completed" || !holder.written) {
-    diag.unconfirmed(
-      input.unconfirmedCauseCode,
+    const rootOutcome = await withWikiRoot(input.wiki, input.prepare, profile);
+    if (!rootOutcome.ok) {
+      diag.refused(preconditionCode, "wiki-root");
+      return input.onPrecondition(rootOutcome.refusal);
+    }
+    if (rootOutcome.value.kind !== "ready") {
+      diag.refused(preconditionCode, "precondition");
+      return input.onPrecondition(refused(rootOutcome.value.message));
+    }
+    const prepared = rootOutcome.value;
+    const { txOutcome, holder } = await input.execute(
+      prepared.wikiRoot,
       prepared.plan,
-      txOutcome.proof.transactionState,
     );
-    return input.onUnconfirmed(prepared.plan, txOutcome.proof);
+    if (txOutcome.kind !== "ran" || !("proof" in txOutcome)) {
+      const refusalKind = noteWriteRefusalKind(txOutcome.kind);
+      diag.refused(input.blockedCauseCode(refusalKind), refusalKind);
+      return input.onBlocked(
+        refusalKind,
+        noteWriteRefusalText({
+          kind: refusalKind,
+          reason: txOutcome.kind,
+          path: prepared.plan.path,
+          route: input.route,
+          label: input.label,
+        }),
+      );
+    }
+    if (txOutcome.proof.transactionState === "unchanged") {
+      if (holder.preconditionMessage !== null) {
+        diag.refused(preconditionCode, "transaction-precondition");
+        return input.onPrecondition(refused(holder.preconditionMessage));
+      }
+      diag.refused(
+        input.blockedCauseCode("unavailable"),
+        "stopped-before-write",
+      );
+      return input.onBlocked(
+        "unavailable",
+        `${input.label} stopped before writing the file. Repair: check the state folder and run ${input.route} again.`,
+      );
+    }
+    if (txOutcome.proof.transactionState !== "completed" || !holder.written) {
+      diag.unconfirmed(
+        input.unconfirmedCauseCode,
+        prepared.plan,
+        txOutcome.proof.transactionState,
+      );
+      return input.onUnconfirmed(prepared.plan, txOutcome.proof);
+    }
+    diag.completed(prepared.plan);
+    return input.onCompleted(prepared.plan, txOutcome.proof);
+  } catch (error) {
+    diag.failed(error);
+    throw error;
   }
-  diag.landed(prepared.plan);
-  return input.onCompleted(prepared.plan, txOutcome.proof);
 }

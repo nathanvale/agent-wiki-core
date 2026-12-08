@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
-import { parseJsonRecord, readObject, readString } from "./support/json.ts";
 import {
   createWikiTable,
   noteCreateArgs,
@@ -11,85 +9,14 @@ import {
   runNoteFileWithSeam,
   unconfirmedNoteCli,
 } from "./support/note-create.ts";
+import {
+  assertCleanDiagnostics,
+  findLeakedCanaries,
+  parseDiagnosticsEnvelope,
+  readInProcessDiagnostics,
+} from "./support/note-write-diagnostics.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { spawnCoreCliJson } from "./support/wiki.ts";
-
-type DiagnosticsEnvelope = {
-  readonly causeCode: string;
-  readonly diagnosticsFile: string;
-  readonly status: string;
-  readonly closed: boolean;
-  readonly droppedRecords: number;
-};
-
-function parseDiagnosticsEnvelope(stdout: string): DiagnosticsEnvelope {
-  const envelope = parseJsonRecord(stdout, "envelope");
-  const result = readObject(
-    envelope["result"],
-    "envelope.result",
-    (record, recordPath) => ({
-      causeCode: readString(record["causeCode"], `${recordPath}.causeCode`),
-    }),
-  );
-  const diagnostics = readObject(
-    envelope["diagnostics"],
-    "envelope.diagnostics",
-    (record, recordPath) => ({
-      status: readString(record["status"], `${recordPath}.status`),
-      file: readString(record["file"], `${recordPath}.file`),
-      closed: record["closed"] === true,
-      droppedRecords:
-        typeof record["droppedRecords"] === "number"
-          ? record["droppedRecords"]
-          : -1,
-    }),
-  );
-  return {
-    causeCode: result.causeCode,
-    diagnosticsFile: diagnostics.file,
-    status: diagnostics.status,
-    closed: diagnostics.closed,
-    droppedRecords: diagnostics.droppedRecords,
-  };
-}
-
-function readDiagnosticRecords(filePath: string): {
-  readonly rawText: string;
-  readonly records: readonly Record<string, unknown>[];
-} {
-  const rawText = readFileSync(filePath, "utf8");
-  const records = rawText
-    .trim()
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((line, index) => parseJsonRecord(line, `diagnostics[${index}]`));
-  return { rawText, records };
-}
-
-function findLeakedCanaries(
-  rawText: string,
-  canaries: readonly string[],
-): readonly string[] {
-  const lower = rawText.toLowerCase();
-  return canaries.filter((canary) => lower.includes(canary.toLowerCase()));
-}
-
-function assertCleanDiagnostics(
-  envelope: DiagnosticsEnvelope,
-  stateHome: string,
-): {
-  readonly rawText: string;
-  readonly records: readonly Record<string, unknown>[];
-} {
-  expect(envelope.status).toBe("available");
-  expect(envelope.closed).toBe(true);
-  expect(envelope.droppedRecords).toBe(0);
-  expect(envelope.diagnosticsFile.startsWith(stateHome)).toBe(true);
-  expect(envelope.diagnosticsFile.endsWith(".jsonl")).toBe(true);
-  const parsed = readDiagnosticRecords(envelope.diagnosticsFile);
-  expect(parsed.records.length).toBeGreaterThan(0);
-  return parsed;
-}
 
 describe("note create diagnostics and privacy", () => {
   test("completed real CLI run writes structured note.create.completed diagnostics", () => {
@@ -149,18 +76,15 @@ describe("note create diagnostics and privacy", () => {
       oversizedEnvelope,
       oversizedStateHome,
     ).records;
-    expect(
-      oversizedRecords.find(
-        (entry) => entry["event"] === "note.create.refused",
-      ),
-    ).toMatchObject({
-      level: "info",
-      facts: {
-        command: "note create",
-        outcome: "refused",
-        causeCode: "DOMAIN_PRECONDITION_UNMET",
-        reason: "precondition",
-      },
+    const oversizedRefused = oversizedRecords.find(
+      (entry) => entry["event"] === "note.create.refused",
+    );
+    expect(oversizedRefused?.["level"]).toBe("info");
+    expect(oversizedRefused?.["facts"]).toEqual({
+      command: "note create",
+      outcome: "refused",
+      causeCode: "DOMAIN_PRECONDITION_UNMET",
+      reason: "precondition",
     });
 
     const existingStateHome = newStateHome();
@@ -175,54 +99,58 @@ describe("note create diagnostics and privacy", () => {
       existingEnvelope,
       existingStateHome,
     ).records;
-    expect(
-      existingRecords.find((entry) => entry["event"] === "note.create.refused"),
-    ).toMatchObject({
-      level: "info",
-      facts: {
-        command: "note create",
-        outcome: "refused",
-        causeCode: "DOMAIN_PRECONDITION_UNMET",
-        reason: "precondition",
-      },
+    const existingRefused = existingRecords.find(
+      (entry) => entry["event"] === "note.create.refused",
+    );
+    expect(existingRefused?.["level"]).toBe("info");
+    expect(existingRefused?.["facts"]).toEqual({
+      command: "note create",
+      outcome: "refused",
+      causeCode: "DOMAIN_PRECONDITION_UNMET",
+      reason: "precondition",
     });
 
+    const missingWikiCanary = "SecretCreateMissingWikiCanary618";
+    const missingWikiPath = join(
+      testFolder("missing-wiki-"),
+      missingWikiCanary,
+    );
     const missingWikiStateHome = newStateHome();
     const missingWikiRun = spawnCoreCliJson(
-      noteCreateArgs(
-        join(testFolder("missing-wiki-"), "absent"),
-        "project",
-        "X",
-      ),
+      noteCreateArgs(missingWikiPath, "project", "X"),
       { extraEnv: { XDG_STATE_HOME: missingWikiStateHome } },
     );
     expect(missingWikiRun.exitCode).toBe(3);
     const missingWikiEnvelope = parseDiagnosticsEnvelope(missingWikiRun.stdout);
     expect(missingWikiEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    const missingWikiRecords = assertCleanDiagnostics(
+    const missingWikiDiag = assertCleanDiagnostics(
       missingWikiEnvelope,
       missingWikiStateHome,
-    ).records;
-    expect(
-      missingWikiRecords.find(
-        (entry) => entry["event"] === "note.create.refused",
-      ),
-    ).toMatchObject({
-      level: "info",
-      facts: {
-        command: "note create",
-        outcome: "refused",
-        causeCode: "DOMAIN_PRECONDITION_UNMET",
-        reason: "wiki-root",
-      },
+    );
+    const missingWikiRefused = missingWikiDiag.records.find(
+      (entry) => entry["event"] === "note.create.refused",
+    );
+    expect(missingWikiRefused?.["level"]).toBe("info");
+    expect(missingWikiRefused?.["facts"]).toEqual({
+      command: "note create",
+      outcome: "refused",
+      causeCode: "DOMAIN_PRECONDITION_UNMET",
+      reason: "wiki-root",
     });
+    expect(
+      findLeakedCanaries(missingWikiDiag.rawText, [
+        missingWikiCanary,
+        missingWikiPath,
+      ]),
+    ).toEqual([]);
   });
 
-  test("unconfirmed note create writes structured note.create.unconfirmed diagnostics", async () => {
+  test("unconfirmed note create writes structured note.create.unconfirmed diagnostics without leaking canaries", async () => {
+    const titleCanary = "UnconfirmedCreateCanaryTitle901";
     const wiki = familyWikiFixture({ table: createWikiTable });
     const stateHome = newStateHome();
     const run = await unconfirmedNoteCli(stateHome).inProcess(
-      noteCreateArgs(wiki, "project", "Unconfirmed Target"),
+      noteCreateArgs(wiki, "project", titleCanary),
     );
 
     expect(run.kind).toBe("envelope");
@@ -231,12 +159,10 @@ describe("note create diagnostics and privacy", () => {
     expect(run.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_UNCONFIRMED",
     );
-    const diagnostics = run.envelope.diagnostics;
-    expect(diagnostics?.status).toBe("available");
-    if (diagnostics?.status !== "available" || diagnostics.file === null) {
-      throw new Error("Expected diagnostics file on unconfirmed note create.");
-    }
-    const { records } = readDiagnosticRecords(diagnostics.file);
+    const { rawText, records } = readInProcessDiagnostics(
+      run.envelope.diagnostics,
+      stateHome,
+    );
     const unconfirmed = records.find(
       (entry) => entry["event"] === "note.create.unconfirmed",
     );
@@ -250,6 +176,12 @@ describe("note create diagnostics and privacy", () => {
       hasRecordId: false,
       transactionState: "unknown",
     });
+    expect(
+      findLeakedCanaries(rawText, [
+        titleCanary,
+        "unconfirmedcreatecanarytitle901",
+      ]),
+    ).toEqual([]);
   });
 });
 
@@ -309,16 +241,15 @@ describe("note file diagnostics and privacy", () => {
       oversizedEnvelope,
       oversizedStateHome,
     ).records;
-    expect(
-      oversizedRecords.find((entry) => entry["event"] === "note.file.refused"),
-    ).toMatchObject({
-      level: "info",
-      facts: {
-        command: "note file",
-        outcome: "refused",
-        causeCode: "DOMAIN_PRECONDITION_UNMET",
-        reason: "precondition",
-      },
+    const oversizedRefused = oversizedRecords.find(
+      (entry) => entry["event"] === "note.file.refused",
+    );
+    expect(oversizedRefused?.["level"]).toBe("info");
+    expect(oversizedRefused?.["facts"]).toEqual({
+      command: "note file",
+      outcome: "refused",
+      causeCode: "DOMAIN_PRECONDITION_UNMET",
+      reason: "precondition",
     });
 
     const conflictStateHome = newStateHome();
@@ -333,25 +264,25 @@ describe("note file diagnostics and privacy", () => {
       conflictEnvelope,
       conflictStateHome,
     ).records;
-    expect(
-      conflictRecords.find((entry) => entry["event"] === "note.file.refused"),
-    ).toMatchObject({
-      level: "info",
-      facts: {
-        command: "note file",
-        outcome: "refused",
-        causeCode: "DOMAIN_PRECONDITION_UNMET",
-        reason: "precondition",
-      },
+    const conflictRefused = conflictRecords.find(
+      (entry) => entry["event"] === "note.file.refused",
+    );
+    expect(conflictRefused?.["level"]).toBe("info");
+    expect(conflictRefused?.["facts"]).toEqual({
+      command: "note file",
+      outcome: "refused",
+      causeCode: "DOMAIN_PRECONDITION_UNMET",
+      reason: "precondition",
     });
   });
 
-  test("unconfirmed note file fault seam writes structured note.file.unconfirmed diagnostics", async () => {
+  test("unconfirmed note file fault seam writes structured note.file.unconfirmed diagnostics without leaking canaries", async () => {
+    const titleCanary = "UnconfirmedFileCanaryTitle902";
+    const bodyCanary = "UnconfirmedFileCanaryBodySecret903";
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: {
-        "wiki/inbox/fault-diag.md":
-          "# Fault Diagnostics\n\n## Notes\n\nStopped before unlink.\n",
+        "wiki/inbox/fault-diag.md": `# ${titleCanary}\n\n## Notes\n\n${bodyCanary}\n`,
       },
     });
     const stateHome = newStateHome();
@@ -369,12 +300,10 @@ describe("note file diagnostics and privacy", () => {
     if (run.kind !== "envelope") return;
     expect(run.exitCode).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_NOTE_FILE_UNCONFIRMED");
-    const diagnostics = run.envelope.diagnostics;
-    expect(diagnostics?.status).toBe("available");
-    if (diagnostics?.status !== "available" || diagnostics.file === null) {
-      throw new Error("Expected diagnostics file on unconfirmed note file.");
-    }
-    const { records } = readDiagnosticRecords(diagnostics.file);
+    const { rawText, records } = readInProcessDiagnostics(
+      run.envelope.diagnostics,
+      stateHome,
+    );
     const unconfirmed = records.find(
       (entry) => entry["event"] === "note.file.unconfirmed",
     );
@@ -388,6 +317,13 @@ describe("note file diagnostics and privacy", () => {
       hasRecordId: false,
       transactionState: "unknown",
     });
+    expect(
+      findLeakedCanaries(rawText, [
+        titleCanary,
+        "unconfirmedfilecanarytitle902",
+        bodyCanary,
+      ]),
+    ).toEqual([]);
   });
 });
 

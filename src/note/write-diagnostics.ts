@@ -31,7 +31,7 @@ export function noteWriteDiagnosticsFor(
 ) {
   const prefix = eventPrefixFor(route);
   return {
-    landed: (plan: NoteWriteDiagnosticPlan): void => {
+    completed: (plan: NoteWriteDiagnosticPlan): void => {
       diagnostics.record(
         `${prefix}.completed`,
         {
@@ -79,6 +79,19 @@ export function noteWriteDiagnosticsFor(
           ...(plan.variant === undefined ? {} : { variant: plan.variant }),
           hasRecordId: plan.recordId !== undefined,
           transactionState,
+        },
+        "error",
+      );
+    },
+    failed: (error: unknown): void => {
+      diagnostics.record(
+        `${prefix}.failed`,
+        {
+          command: route,
+          outcome: "failed",
+          causeCode:
+            "INTERNAL_RESULT_UNKNOWN" satisfies keyof typeof commonCauses,
+          errorKind: error instanceof Error ? error.name : typeof error,
         },
         "error",
       );
