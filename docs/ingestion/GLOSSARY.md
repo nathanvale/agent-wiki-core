@@ -347,9 +347,8 @@ _Avoid_: connector harness, connector test suite, TCK
 | Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
 | Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
-| Locator scheme | `src/ingestion/locator/rules.ts` | source field `locator` (`identity`, `versions`), kind `locator-scheme` |
-| Opaque code | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, types `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome` on `./ingestion` |
-| Original resolver | `src/ingestion/locator/rules.ts` | types `OriginalOutcome`, `OriginalResolver` on `./ingestion` |
+| Locator scheme, Opaque code, Original resolver | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome`, `OriginalOutcome`, `OriginalResolver` on `./ingestion`, source field `locator`, kind `locator-scheme` |
+| Connector kit | `src/connector-kit/` | `./connector-kit`, `connectorConformance`, `ReadIdentityOutcome`, `ConnectorIdentityFixture`, `ConnectorConformance*` |
 | Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
 | Item subject | `src/ingestion/batch/item-subject/rules.ts` | item fields `record` and `party`, kinds `item-subject`, `no-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |

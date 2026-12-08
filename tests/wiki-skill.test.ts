@@ -147,7 +147,7 @@ function referencedFiles(body: string): string[] {
   return [...found];
 }
 
-test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views and relationships, and names only note check, note create, note file and family list --wiki", () => {
+test("the full wiki skill has three numbered steps, routes to notes-and-families, table-settings, obsidian-and-views, relationships and ingestion-and-connectors, and names only note check, note create, note file and family list --wiki", () => {
   const fullSkill = readSkill(fullSkillPath);
   const steps = numberedSteps(fullSkill.body);
 
@@ -171,6 +171,7 @@ test("the full wiki skill has three numbered steps, routes to notes-and-families
     "references/table-settings.md",
     "references/obsidian-and-views.md",
     "references/relationships.md",
+    "references/ingestion-and-connectors.md",
   ]);
 });
 
