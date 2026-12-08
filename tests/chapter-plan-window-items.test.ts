@@ -48,6 +48,8 @@ function chatBasisRow(id: string, locator: string, occurred: string) {
   ] as const;
 }
 
+const emptyFactLists = { staleFacts: [], uncitedFactRows: [] } as const;
+
 describe("spec D check 2: future cutoff exclusion and draft chapter new-mark isolation", () => {
   test("a store item dated tomorrow is not selected while one at the cutoff is selected", async () => {
     const afterApril = await writeRecordedBlocks([
@@ -120,6 +122,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       ...emptyEvidenceMix,
       coverageGaps: [...mayGaps],
       danglingLocators: [{ chapterKey: "2026-04", count: 1 }],
+      ...emptyFactLists,
       readThrough: 1,
       evidenceBasis: tomorrowBasis,
       summaryStem: "1 May to 15 May 2026 so far · no messages · 2 gaps",
@@ -207,6 +210,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
       questions: [...expectedThreeQuestions],
       coverageGaps: [...mayGaps],
       danglingLocators: [{ chapterKey: "2026-04", count: 1 }],
+      ...emptyFactLists,
       readThrough: 2,
       evidenceBasis: atCutoffBasis,
       summaryStem: "1 May to 15 May 2026 so far · 1 text · 2 gaps",
@@ -363,6 +367,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         },
       ],
       danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
+      ...emptyFactLists,
       readThrough: 2,
       evidenceBasis: withDraftBasis,
       summaryStem: "1 Apr to 30 Apr 2026 · 2 texts · 3 gaps",
@@ -485,6 +490,7 @@ describe("spec D check 2: future cutoff exclusion and draft chapter new-mark iso
         },
       ],
       danglingLocators: [],
+      ...emptyFactLists,
       readThrough: 1,
       evidenceBasis: handKeptBasis,
       summaryStem: "1 Apr to 30 Apr 2026 · 1 text · 3 gaps",

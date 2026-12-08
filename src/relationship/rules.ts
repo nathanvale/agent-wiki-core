@@ -1,5 +1,7 @@
 import type { ObservedBlock, SectionRead } from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
+import { standingFactsFindings } from "./fact-tables/check/rules.ts";
+import type { FactTableCheckSource } from "./fact-tables/rules.ts";
 import type { WeeklyLogRowRecords } from "./weekly-log/rules.ts";
 import { labelFindingsForBlock } from "./label/rules.ts";
 import { patternFindingsForSection } from "./pattern/rules.ts";
@@ -231,6 +233,37 @@ function evaluateRelationshipSection(input: {
       parsed,
       recordId: section.note.recordId,
       logRowRecords,
+    }),
+    ...parsed.blocks.flatMap((block) => {
+      if (block.kind !== "standing-facts") return [];
+      const source: FactTableCheckSource =
+        block.blockEntry === null
+          ? { kind: "markdown-only" }
+          : {
+              kind: "with-store",
+              blockEntries: new Map([[block.heading, block.blockEntry]]),
+            };
+      return standingFactsFindings({
+        parsed: block.table,
+        headingLine: block.headingLine,
+        recordId: section.note.recordId,
+        source,
+        ...(options.declaredSources === undefined
+          ? {}
+          : { declaredSources: options.declaredSources }),
+        logRowRecords,
+        hasQuoteRun: hasRelationshipWordRun,
+      }).map((finding) => ({
+        kind: finding.kind,
+        detail: finding.detail,
+        location: {
+          blockHeading: block.heading,
+          ...(finding.isProvenance === undefined
+            ? {}
+            : { isProvenance: true as const }),
+          ...(finding.line === undefined ? {} : { line: finding.line }),
+        },
+      }));
     }),
     ...chapters.flatMap((block) => {
       const declaredSources = skipsWordLists(block, options.auditedChapterKey)

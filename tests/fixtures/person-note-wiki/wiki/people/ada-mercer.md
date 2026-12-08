@@ -37,12 +37,13 @@ ask_about: ["How the studio lease renewal went", "Whether Piper settled into the
 
 > [!info] Standing facts · written 30 Nov 2026
 >
-> | Fact       | Value                                                    | Since      |
-> | ---------- | -------------------------------------------------------- | ---------- |
-> | Lives with | Partner Jonah and their border collie Piper in Brampton Bay | 2025-09-14 |
-> | Work       | Runs a small ceramic studio on Elm Lane                  | 2024-03-10 |
-> | Health     | Severe peanut allergy (owner-confirmed)                  | 2025-08-12 |
-> | Coffee     | Oat flat white, no sugar                                 | 2024-02-04 |
+> | Fact    | Value                                   | Since      | As of      |
+> | ------- | --------------------------------------- | ---------- | ---------- |
+> | Partner | Jonah, living together in Brampton Bay  | 2025-09-14 | 2026-10-04 |
+> | Dog     | Border collie Piper                     | 2025-09-14 | 2026-10-04 |
+> | Work    | Runs a small ceramic studio on Elm Lane | 2024-03-10 | 2026-10-04 |
+> | Health  | Severe peanut allergy (owner-confirmed) | 2025-08-12 | 2026-10-04 |
+> | Coffee  | Oat flat white, no sugar                | 2024-02-04 | 2026-10-04 |
 
 > [!example]- 2026-10 Q4 Oct to Dec · draft, closes 1 Jan
 > 1 Oct to 30 Nov 2026 so far · 2 written exchanges, 1 calendar item · claims not yet approved.

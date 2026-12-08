@@ -1,8 +1,15 @@
 import { basename } from "node:path";
 import { placementOf } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
-import type { SectionRead } from "../../note-surface/rules.ts";
-import { readFamilyTable } from "../../shared/family-table.ts";
+import { composedArchetypesFor } from "../../note-contract/archetypes/rules.ts";
+import type {
+  EverydayPrivacyLevel,
+  SectionRead,
+} from "../../note-surface/rules.ts";
+import {
+  readArchetypeExtras,
+  readFamilyTable,
+} from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
@@ -13,12 +20,19 @@ import {
   auditChapterDraft,
   type DraftAuditAnswer,
 } from "../draft-audit/rules.ts";
+import {
+  type StaleFactEntry,
+  type UncitedFactRowEntry,
+  staleFactsForSection,
+  uncitedFactRowsForSection,
+} from "../fact-tables/plan/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
 import { logRowsProvenanceFor } from "../section/provenance/log-rows/rules.ts";
 import {
   formatProvenanceStem,
   type ProvenanceCoverageGap,
 } from "../section/provenance/rules.ts";
+import { standingFactsBlockOf } from "../section/rules.ts";
 import { formatSummaryStem } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
@@ -64,12 +78,30 @@ function noteNameForSection(section: SectionRead): string | null {
   return withoutDate === "" ? null : withoutDate;
 }
 
+function notePrivacyLevelFor(
+  wikiRoot: string,
+  section: SectionRead,
+): EverydayPrivacyLevel {
+  const loaded = readArchetypeExtras(wikiRoot);
+  if (!loaded.ok || loaded.table === null) return "normal";
+  for (const name of composedArchetypesFor(
+    section.note.context.headerFields,
+    loaded.table,
+  )) {
+    const level = loaded.table.archetypes.get(name)?.privacyLevel;
+    if (level === "high" || level === "strictest") return "high";
+  }
+  return "normal";
+}
+
 type ChapterPlanProjection = {
   readonly today: string;
   readonly plan: ChapterPlanWindow;
   readonly evidenceMix: ChapterPlanEvidenceMix;
   readonly localGaps: readonly ProvenanceCoverageGap[];
   readonly danglingLocators: readonly DanglingLocatorChapter[];
+  readonly staleFacts: readonly StaleFactEntry[];
+  readonly uncitedFactRows: readonly UncitedFactRowEntry[];
   readonly evidenceBasis: string;
   readonly summaryStem: string;
   readonly provenanceStem: string;
@@ -77,11 +109,25 @@ type ChapterPlanProjection = {
 };
 
 export function buildChapterPlan(input: {
+  readonly wikiRoot: string;
   readonly context: RelationshipPlanContext;
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
 }): ChapterPlanProjection {
   const { context } = input;
+  const standingFactsBlock = standingFactsBlockOf(context.parsedSection);
+  const staleFacts = staleFactsForSection({
+    standingFacts: standingFactsBlock?.table ?? null,
+    blockEntry: standingFactsBlock?.blockEntry ?? null,
+    today: context.today,
+  });
+  const uncitedFactRows = uncitedFactRowsForSection({
+    rows: context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [],
+    recordId: context.recordId,
+    window: context.plan.window,
+    blockEntry: standingFactsBlock?.blockEntry ?? null,
+    noteLevel: notePrivacyLevelFor(input.wikiRoot, context.section),
+  });
   const danglingLocators = danglingLocatorsFor(
     context.parsedSection,
     context.heldSourceLocators,
@@ -152,6 +198,8 @@ export function buildChapterPlan(input: {
     evidenceMix: selectedEvidence.evidenceMix,
     localGaps: gaps.localGaps,
     danglingLocators,
+    staleFacts,
+    uncitedFactRows,
     evidenceBasis,
     summaryStem,
     provenanceStem,
@@ -178,6 +226,7 @@ export function auditDraftForPlan(input: {
     relationship: input.relationship,
     declaredSources: new Set(Object.keys(input.sources)),
     heldSourceLocators: input.projection.heldSourceLocators,
+    staleFacts: input.projection.staleFacts,
     weeklyLog: {
       kind: "ready",
       logRowRecords: logRowRecordMapFromOutcome(input.weeklyLog),

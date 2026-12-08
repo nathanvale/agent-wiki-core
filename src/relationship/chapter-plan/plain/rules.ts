@@ -89,6 +89,41 @@ function danglingLocatorPlainLines(value: unknown): readonly string[] {
   });
 }
 
+function staleFactsPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Stale facts:", value, (entry) => {
+    const fact = readStringField(entry, "fact");
+    const factGroup = readStringField(entry, "factGroup");
+    const asOf = readStringField(entry, "asOf");
+    const ageDays =
+      typeof entry["ageDays"] === "number" ? entry["ageDays"] : null;
+    const limitDays =
+      typeof entry["limitDays"] === "number" ? entry["limitDays"] : null;
+    if (
+      fact === null ||
+      factGroup === null ||
+      asOf === null ||
+      ageDays === null ||
+      limitDays === null
+    ) {
+      return null;
+    }
+    return `- ${fact} (${factGroup}, as of ${asOf}, ${String(ageDays)}/${String(limitDays)} days)`;
+  });
+}
+
+function uncitedFactRowsPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Uncited fact rows:", value, (entry) => {
+    const id = readStringField(entry, "id");
+    const date = readStringField(entry, "date");
+    const kind = readStringField(entry, "kind");
+    const what = readStringField(entry, "what");
+    if (id === null || date === null || kind === null || what === null) {
+      return null;
+    }
+    return `- ${id} (${date}, ${kind}): ${what}`;
+  });
+}
+
 function questionPlainLines(value: unknown): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const formatted: string[] = [];
@@ -254,6 +289,8 @@ export function chapterPlanPlainLines(envelope: {
     ...skippedSpanPlainLines(data["skippedSpan"]),
     ...coverageGapPlainLines(data["coverageGaps"]),
     ...danglingLocatorPlainLines(data["danglingLocators"]),
+    ...staleFactsPlainLines(data["staleFacts"]),
+    ...uncitedFactRowsPlainLines(data["uncitedFactRows"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
     ...draftPlainLines(data["draft"], header),

@@ -14,6 +14,10 @@ import type {
   DanglingLocatorChapter,
 } from "./chapter-plan/rules.ts";
 import type { DraftAuditAnswer } from "./draft-audit/rules.ts";
+import type {
+  StaleFactEntry,
+  UncitedFactRowEntry,
+} from "./fact-tables/plan/rules.ts";
 import {
   type RelationshipPlanCommandOptions,
   preparePlanCommandContext,
@@ -38,6 +42,8 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly cutoff: string;
     readonly coverageGaps: readonly ProvenanceCoverageGap[];
     readonly danglingLocators: readonly DanglingLocatorChapter[];
+    readonly staleFacts: readonly StaleFactEntry[];
+    readonly uncitedFactRows: readonly UncitedFactRowEntry[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
@@ -94,6 +100,7 @@ async function runChapterPlan(
   if (prepared.kind !== "ok") return prepared;
   const { context } = prepared;
   const projection = buildChapterPlan({
+    wikiRoot,
     context,
     relationship: options.relationship,
     sources: options.sources,
@@ -117,6 +124,8 @@ async function runChapterPlan(
     cutoff: formatInstantInTimeZone(context.now, context.timeZone),
     coverageGaps: projection.localGaps,
     danglingLocators: projection.danglingLocators,
+    staleFacts: projection.staleFacts,
+    uncitedFactRows: projection.uncitedFactRows,
     readThrough: context.store.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,

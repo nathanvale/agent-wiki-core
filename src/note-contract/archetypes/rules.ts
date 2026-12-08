@@ -1,3 +1,4 @@
+import type { PrivacyLevel } from "../../note-surface/rules.ts";
 import {
   checkExtraFieldDescriptors,
   fail,
@@ -11,7 +12,10 @@ export type ArchetypeExtrasTable = {
   readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
   readonly archetypes: ReadonlyMap<
     string,
-    { readonly extras?: readonly FamilyField[] }
+    {
+      readonly extras?: readonly FamilyField[];
+      readonly privacyLevel?: PrivacyLevel;
+    }
   >;
 };
 
@@ -54,32 +58,62 @@ function checkRelationshipDefaults(
   return ok(result);
 }
 
+function checkOptionalPrivacyLevel(
+  value: unknown,
+  path: string,
+): Check<PrivacyLevel | undefined> {
+  if (value === undefined) return ok(undefined);
+  if (value === "normal" || value === "high" || value === "strictest") {
+    return ok(value);
+  }
+  return fail(`Key "${path}" must be one of "normal", "high", or "strictest".`);
+}
+
+type ArchetypeEntryExtras = {
+  readonly extras?: readonly FamilyField[];
+  readonly privacyLevel?: PrivacyLevel;
+};
+
+function checkArchetypeEntry(
+  name: string,
+  entry: unknown,
+): Check<ArchetypeEntryExtras> {
+  const entryRecord = toRecord(entry);
+  if (entryRecord === null) {
+    return fail(`Key "archetypes.${name}" must be an object.`);
+  }
+  const checkedPrivacyLevel = checkOptionalPrivacyLevel(
+    entryRecord["privacyLevel"],
+    `archetypes.${name}.privacyLevel`,
+  );
+  if (!checkedPrivacyLevel.ok) return checkedPrivacyLevel;
+  const privacyLevel = checkedPrivacyLevel.value;
+  const rawExtras = entryRecord["extras"];
+  if (rawExtras === undefined) {
+    return ok(privacyLevel === undefined ? {} : { privacyLevel });
+  }
+  const checkedExtras = checkExtraFieldDescriptors(
+    rawExtras,
+    `archetypes.${name}.extras`,
+  );
+  if (!checkedExtras.ok) return checkedExtras;
+  return ok({
+    extras: checkedExtras.value,
+    ...(privacyLevel === undefined ? {} : { privacyLevel }),
+  });
+}
+
 function checkArchetypeEntries(
   value: unknown,
-): Check<ReadonlyMap<string, { readonly extras?: readonly FamilyField[] }>> {
+): Check<ReadonlyMap<string, ArchetypeEntryExtras>> {
   if (value === undefined) return ok(new Map());
   const record = toRecord(value);
   if (record === null) return fail('Key "archetypes" must be an object.');
-  const result = new Map<
-    string,
-    { readonly extras?: readonly FamilyField[] }
-  >();
+  const result = new Map<string, ArchetypeEntryExtras>();
   for (const [name, entry] of Object.entries(record)) {
-    const entryRecord = toRecord(entry);
-    if (entryRecord === null) {
-      return fail(`Key "archetypes.${name}" must be an object.`);
-    }
-    const rawExtras = entryRecord["extras"];
-    if (rawExtras === undefined) {
-      result.set(name, {});
-      continue;
-    }
-    const checkedExtras = checkExtraFieldDescriptors(
-      rawExtras,
-      `archetypes.${name}.extras`,
-    );
-    if (!checkedExtras.ok) return checkedExtras;
-    result.set(name, { extras: checkedExtras.value });
+    const checked = checkArchetypeEntry(name, entry);
+    if (!checked.ok) return checked;
+    result.set(name, checked.value);
   }
   return ok(result);
 }

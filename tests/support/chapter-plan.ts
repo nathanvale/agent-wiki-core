@@ -128,6 +128,8 @@ export function oracleEmptyPlanFields(options: {
       },
     ],
     danglingLocators: options.danglingLocators ?? [],
+    staleFacts: [],
+    uncitedFactRows: [],
     readThrough: 0,
     evidenceBasis,
     summaryStem: `${options.summaryDates} · no messages · 2 gaps`,

@@ -1,6 +1,10 @@
 import { expect } from "bun:test";
 import { blockKeyMark } from "../../src/note-surface/rules.ts";
 import {
+  standingFactsHeader,
+  standingFactsHeading,
+} from "../../src/relationship/fact-tables/rules.ts";
+import {
   relationshipSectionWords,
   scanBodyItems,
 } from "../../src/relationship/section/body/rules.ts";
@@ -365,6 +369,14 @@ export function liveFormatReferenceLabels(): readonly FormatReferenceLabel[] {
     {
       scope: "format-reference",
       span: `### ${relationshipSectionWords.briefHeading}`,
+    },
+    {
+      scope: "format-reference",
+      span: `### ${standingFactsHeading}`,
+    },
+    {
+      scope: "format-reference",
+      span: standingFactsHeader.join(" | "),
     },
     {
       scope: "format-reference",
