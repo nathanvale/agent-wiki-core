@@ -39,6 +39,25 @@
       "inputs": ["$TURBO_DEFAULT$", "!tests/**"],
       "outputs": ["**/dist/**"]
     },
+    "verify": {
+      "description": "Drive every committed verify-cli scenario against its real CLI target. Its inputs are the source a target reaches, the fixture CLIs, the scenarios and the runner, so a change elsewhere leaves it unaffected.",
+      "inputs": [
+        "src/**",
+        "tests/fixtures/**",
+        "tests/support/**",
+        "verify/**",
+        "scripts/verify-*.ts",
+        "scripts/process-runner.ts",
+        "scripts/git-environment.ts",
+        ".rumdl.toml",
+        "examples/**",
+        "package.json",
+        "bun.lock"
+      ],
+      "env": ["FIXTURE_WIKI_*"],
+      "passThroughEnv": ["VERIFY_RUNS_FOLDER"],
+      "cache": false
+    },
     "test": {
       "description": "Run this repository's tests through its test script, which gives every run a private temp folder and refuses leftovers. Depends on build, so a repository that builds bundles tests its own bundles. Outputs are the lcov coverage file and, under CI, the JUnit report, so a cache hit restores both.",
       "dependsOn": ["build"],

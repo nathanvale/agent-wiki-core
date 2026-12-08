@@ -1,0 +1,109 @@
+{
+  "baseTag": "example-wiki",
+  "discoveryTags": ["operations", "people"],
+  "tagLimit": 2,
+  "summaryRequired": true,
+  "summaryMaxLength": 200,
+  "createdRequired": true,
+  "noteNames": "title",
+  "uniqueNoteNames": true,
+  "families": [
+    {
+      "family": "project",
+      "folder": "wiki/projects/",
+      "familyFields": [
+        {
+          "name": "status",
+          "value": "seed"
+        },
+        {
+          "name": "updated",
+          "value": "\"{{date}}\""
+        }
+      ],
+      "headings": [
+        {
+          "name": "Purpose",
+          "hint": "Why this project matters.",
+          "optional": true
+        },
+        {
+          "name": "Notes",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "family": "person",
+      "folder": "wiki/people/",
+      "recordIdRequired": true,
+      "familyFields": [
+        {
+          "name": "status",
+          "value": "active",
+          "valueType": "text",
+          "required": true
+        },
+        {
+          "name": "updated",
+          "value": "\"{{date}}\"",
+          "valueType": "date"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Relationship",
+          "optional": true
+        },
+        {
+          "name": "My notes",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "family": "study",
+      "folder": "wiki/research/",
+      "noteNames": "dated-title",
+      "familyFields": [
+        {
+          "name": "status",
+          "value": "seed"
+        }
+      ],
+      "headings": [
+        {
+          "name": "Summary",
+          "hint": "Short overview.",
+          "optional": true
+        },
+        {
+          "name": "Notes",
+          "optional": true,
+          "afterVariants": true
+        }
+      ],
+      "variants": [
+        {
+          "name": "field",
+          "headings": [
+            {
+              "name": "Site",
+              "hint": "Where observations happened."
+            }
+          ]
+        },
+        {
+          "name": "desk",
+          "headings": [
+            {
+              "name": "References",
+              "hint": "Primary sources read."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "unfiledFolder": "wiki/unfiled/"
+}

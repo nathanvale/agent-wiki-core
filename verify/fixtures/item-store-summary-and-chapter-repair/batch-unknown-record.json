@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "source": "chat",
+  "window": {
+    "from": "2026-11-02T00:00:00Z",
+    "through": "2026-11-04T00:00:00Z"
+  },
+  "records": ["person_nobody_example"],
+  "items": [
+    {
+      "id": "msg-unknown",
+      "kind": "interaction",
+      "record": "person_nobody_example",
+      "locator": "chat:msg-unknown",
+      "occurred": "2026-11-02T09:00:00Z",
+      "channel": "direct"
+    }
+  ]
+}

@@ -1,0 +1,272 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "commands-refuse-unusable-input",
+  "steps": [
+    {
+      "name": "chapter-apply-without-wiki",
+      "argv": [
+        "chapter",
+        "apply",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--record",
+        "person_ada_example",
+        "--repair",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.apply",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-without-wiki",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "family-check-without-wiki",
+      "argv": ["family", "check", "--wiki", "{scratch}/no-wiki-here", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "family-drift-without-wiki",
+      "argv": ["family", "drift", "--wiki", "{scratch}/no-wiki-here", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.drift",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "family-example-unknown-name",
+      "argv": ["family", "example", "atlas", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.example",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "family-list-without-wiki",
+      "argv": ["family", "list", "--wiki", "{scratch}/no-wiki-here", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.list",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "family-render-without-wiki",
+      "argv": [
+        "family",
+        "render",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.render",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "ingestion-batch-push-without-wiki",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--batch",
+        "{repository}/verify/fixtures/item-store-summary-and-chapter-repair/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "item-store-summary-without-wiki",
+      "argv": [
+        "item-store",
+        "summary",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "note-check-without-wiki",
+      "argv": ["note", "check", "--wiki", "{scratch}/no-wiki-here", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "note-create-without-wiki",
+      "argv": [
+        "note",
+        "create",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--family",
+        "project",
+        "--title",
+        "Garden Shed",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.create",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "note-file-without-wiki",
+      "argv": [
+        "note",
+        "file",
+        "--wiki",
+        "{scratch}/no-wiki-here",
+        "--record",
+        "wiki/inbox/garden-shed.md",
+        "--family",
+        "project",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.file",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    },
+    {
+      "name": "place-file-where-state-folder-belongs",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/state-folder-unreadable",
+        "{scratch}/state/fixture-wiki"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "state-report-with-unreadable-state-folder",
+      "argv": ["state", "report", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.state.report",
+          "causeCode": "DOMAIN_PRECONDITION_UNMET",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        }
+      }
+    }
+  ]
+}

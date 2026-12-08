@@ -1,0 +1,43 @@
+{
+  "baseTag": "example-wiki",
+  "discoveryTags": ["general"],
+  "tagLimit": 2,
+  "summaryMaxLength": 200,
+  "unfiledFolder": "wiki/inbox/",
+  "familyFreeFolders": ["wiki/notes/"],
+  "families": [
+    {
+      "family": "person",
+      "folder": "wiki/people/",
+      "familyFields": [],
+      "headings": [
+        {
+          "name": "Overview",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "research",
+      "folder": "wiki/research/",
+      "familyFields": [],
+      "headings": [
+        {
+          "name": "Overview",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "family": "project",
+      "folder": "wiki/projects/",
+      "familyFields": [],
+      "headings": [
+        {
+          "name": "Overview",
+          "optional": false
+        }
+      ]
+    }
+  ]
+}
