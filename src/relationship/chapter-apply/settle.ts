@@ -8,25 +8,11 @@ import {
   storeReadRefusalAnswer,
   storeRefusalFromFault,
 } from "../../shared/item-store/store-refusals.ts";
-import type { StoreRefusalInfo } from "../../shared/item-store/store-refusals.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import type {
   ChapterApplyCommandOptions,
   PrepareApplyOutcome,
 } from "./prepare.ts";
-
-export function storeRefusalApplyOutcome(
-  storeRefusal: StoreRefusalInfo | undefined,
-  fallbackMessage: string,
-): PrepareApplyOutcome {
-  if (storeRefusal !== undefined) {
-    const mapped = storeReadRefusalAnswer(storeRefusal);
-    if (mapped.kind === "erasure-pending" || mapped.kind === "below-floor") {
-      return mapped;
-    }
-  }
-  return { kind: "precondition", message: fallbackMessage };
-}
 
 type UnchangedFaultReply =
   | {
