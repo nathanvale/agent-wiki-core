@@ -155,4 +155,51 @@ describe("spec K ticket 3 AC 1: local-time foldDue boundary and real-process fol
     },
     realProcessTimeout,
   );
+
+  test("chapter plan advances cursor to 2026 Q1 after all 2025 chapters are folded with no 2026 chapter in the note", async () => {
+    const stateHome = newStateHome();
+    const { wiki, cli } = await seedFourChaptersOf2025({
+      stateHome,
+      include2026Chapter: false,
+    });
+    const draftPath = writeDraftFile(buildFoldDraft({}));
+    const applied = await cli.inProcess([
+      "chapter",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(applied.kind).toBe("envelope");
+    if (applied.kind === "envelope") {
+      expect(applied.exitCode, applied.envelope.message).toBe(0);
+    }
+
+    const planRun = await cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind !== "envelope") return;
+    expect(planRun.exitCode, planRun.envelope.message).toBe(0);
+    const data = readObject(
+      planRun.envelope.result.data,
+      "plan.data",
+      (r) => r,
+    );
+    const windowObj = readObject(data["window"], "plan.window", (r) => r);
+    expect(readString(data["chapterKey"], "plan.chapterKey")).toBe("2026-01");
+    expect(
+      readString(windowObj["firstLocalDate"], "window.firstLocalDate"),
+    ).toBe("2026-01-01");
+    expect(data["due"]).toBe(false);
+    expect(readString(data["dueOn"], "plan.dueOn")).toBe("2026-04-01");
+  });
 });

@@ -36,6 +36,29 @@ export function sydneyFoldCli(
   });
 }
 
+async function putBlockAndExpectOk(
+  cli: ReturnType<typeof sydneyFoldCli>,
+  wiki: string,
+  block: {
+    readonly appearance: "approved" | "command";
+    readonly plain: string;
+    readonly fields: string;
+  },
+): Promise<void> {
+  const put = await cli.inProcess(
+    blockPutArgv(wiki, {
+      key: blockKeyFromPlainBlock(block.plain),
+      plain: block.plain,
+      appearance: block.appearance,
+      fields: block.fields,
+    }),
+  );
+  expect(put.kind).toBe("envelope");
+  if (put.kind === "envelope") {
+    expect(put.exitCode, put.envelope.message).toBe(0);
+  }
+}
+
 function quarterChapter(input: {
   readonly key: string;
   readonly quarterLabel: string;
@@ -191,18 +214,7 @@ export async function seedFourChaptersOf2025(input: {
   );
 
   for (const block of blocks) {
-    const put = await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: blockKeyFromPlainBlock(block.plain),
-        plain: block.plain,
-        appearance: block.appearance,
-        fields: block.fields,
-      }),
-    );
-    expect(put.kind).toBe("envelope");
-    if (put.kind === "envelope") {
-      expect(put.exitCode, put.envelope.message).toBe(0);
-    }
+    await putBlockAndExpectOk(cli, wiki, block);
   }
   return {
     wiki,
@@ -240,4 +252,67 @@ export function buildFoldDraft(input: {
     `provenance: ${input.volumeProvenance ?? "foldedChapters 2025-01, 2025-04, 2025-07, 2025-10; claim evidence 1: chapter 2025-01, chapter 2025-07 | 2: chapter 2025-04, chapter 2025-10"}`,
   ];
   return parts.join("\n");
+}
+
+export function foldRefusalCli(
+  stateHome: string,
+  clockIso = "2026-04-05T10:00:00Z",
+  healthWords: readonly string[] = ["allergy"],
+) {
+  return fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    calendar: { timeZone: "Australia/Sydney", clock: () => new Date(clockIso) },
+    relationship: {
+      sectionHeading: "Relationship",
+      writtenSources: ["chat", "mail"],
+      reflectionSource: "reflection",
+      chapterLength: "quarterly",
+      labelWords: ["flaky"],
+      toneWords: ["warm"],
+      healthWords,
+      emptyHeadings: ["Notes"],
+    },
+  });
+}
+
+export const approved2025Q3Plain = [
+  "### 2025-07 Q3 Jul to Sep · Rain on the ridge",
+  "",
+  "1 Jul to 30 Sep 2025 · 4 texts · no gaps · approved by Owner",
+  "",
+  "- Observed: We hiked together in the rain and shared soup.",
+].join("\n");
+
+export const approved2025Q3Fields = chapterFields({
+  window: "2025-07-01 to 2025-09-30 Australia/Sydney",
+  counted: "4 texts",
+  writtenEpisodes: "2",
+  claimEvidence: "1: chat:1",
+  approved: "2025-10-02 by Owner",
+});
+
+export async function seedRecordedChapter(input: {
+  readonly stateHome: string;
+  readonly chapterPlain: string;
+  readonly chapterFieldsText: string;
+  readonly handKeptBody?: string;
+}): Promise<{
+  readonly wiki: string;
+  readonly cli: ReturnType<typeof foldRefusalCli>;
+}> {
+  const wiki = createChapterApplyWiki({
+    noteText: chapterApplyPersonNote({
+      summary: "Ada has been a close friend across our regular catch-ups.",
+      relationship: input.handKeptBody ?? "",
+    }),
+  });
+  const cli = foldRefusalCli(input.stateHome);
+  await pushAprilChatBatch(cli, wiki);
+  await putBlockAndExpectOk(cli, wiki, {
+    plain: input.chapterPlain,
+    appearance: "approved",
+    fields: input.chapterFieldsText,
+  });
+  return { wiki, cli };
 }

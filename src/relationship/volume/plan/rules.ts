@@ -65,7 +65,14 @@ export function foldDueForSection(input: {
   const dueKeys = new Set<string>();
   for (const block of input.parsed.blocks) {
     if (block.kind !== "chapter" || block.isDraft) continue;
-    if (block.entry === null || block.provenance?.approved !== true) continue;
+    if (
+      block.entry === null ||
+      block.provenance === null ||
+      !block.provenance.approved ||
+      block.provenance.faults.length > 0
+    ) {
+      continue;
+    }
     const fallbackKey =
       block.provenance.window === null
         ? null

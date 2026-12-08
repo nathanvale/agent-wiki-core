@@ -257,9 +257,26 @@ function scanClaimEvidenceSegment(
       detail:
         'Provenance field "claim evidence" must be "none" or ascending "<n>: <entry>, <entry>" pairs joined by " | ".',
     });
-  } else {
-    state.claimEvidence = parsed;
+    return;
   }
+  let unknownRaw: string | null = null;
+  for (const entries of parsed.values()) {
+    for (const entry of entries) {
+      if (entry.kind === "unknown") {
+        unknownRaw = entry.raw;
+        break;
+      }
+    }
+    if (unknownRaw !== null) break;
+  }
+  if (unknownRaw !== null) {
+    state.faults.push({
+      kind: "shape-provenance-malformed",
+      detail: `Provenance field "claim evidence" holds unrecognized reference "${unknownRaw}". Repair: cite a chapter key ("chapter yyyy-mm"), a weekly-log row ("log L<n>"), or a source locator ("<source>:<id>").`,
+    });
+    return;
+  }
+  state.claimEvidence = parsed;
 }
 
 function scanVolumeProvenanceSegment(
@@ -369,6 +386,31 @@ function countLeadingBlankLines(
   return count;
 }
 
+function isValidVolumeBlock(block: ParsedVolumeBlock): boolean {
+  if (block.title.kind !== "valid") return false;
+  if (block.summaryLineRaw === null || block.summaryLineHasEmphasis) {
+    return false;
+  }
+  if (block.hasSpacingFault) return false;
+  if (
+    block.claims.length < volumeClaimLimits.min ||
+    block.claims.length > volumeClaimLimits.max
+  ) {
+    return false;
+  }
+  if (
+    block.blockEntryOutcome !== null &&
+    block.blockEntryOutcome.kind !== "ok"
+  ) {
+    return false;
+  }
+  return !(
+    block.claims.length > 0 &&
+    block.blockEntry !== null &&
+    block.blockEntry.claimEvidence.size === 0
+  );
+}
+
 export function parseVolumeBlock(input: {
   readonly heading: string;
   readonly headingLine: number;
@@ -426,14 +468,7 @@ export function parseVolumeBlock(input: {
     claims,
   };
 
-  const valid =
-    title.kind === "valid" &&
-    summaryLineRaw !== null &&
-    !summaryLineHasEmphasis &&
-    !hasSpacingFault &&
-    claims.length >= volumeClaimLimits.min &&
-    claims.length <= volumeClaimLimits.max &&
-    (blockEntryOutcome === null || blockEntryOutcome.kind === "ok");
-
-  return valid ? { kind: "ok", block } : { kind: "invalid", block };
+  return isValidVolumeBlock(block)
+    ? { kind: "ok", block }
+    : { kind: "invalid", block };
 }

@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   chapterApplyPersonNote,
   createChapterApplyWiki,
@@ -11,33 +9,18 @@ import {
 } from "./support/chapter-apply.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import { writeDraftFile } from "./support/draft-audit.ts";
+import {
+  approved2025Q3Fields,
+  approved2025Q3Plain,
+  foldRefusalCli,
+  seedRecordedChapter,
+} from "./support/fold-volume.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
-import {
-  blockPutArgv,
-  chapterFields,
-} from "./support/relationship-recorded.ts";
-
-function makeFoldCli(stateHome: string, clockIso = "2026-04-05T10:00:00Z") {
-  return fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    calendar: { timeZone: "Australia/Sydney", clock: () => new Date(clockIso) },
-    relationship: {
-      sectionHeading: "Relationship",
-      writtenSources: ["chat", "mail"],
-      reflectionSource: "reflection",
-      chapterLength: "quarterly",
-      labelWords: ["flaky"],
-      toneWords: ["warm"],
-      healthWords: ["allergy"],
-      emptyHeadings: ["Notes"],
-    },
-  });
-}
+import { chapterFields } from "./support/relationship-recorded.ts";
 
 async function auditKindsFor(input: {
-  readonly cli: ReturnType<typeof makeFoldCli>;
+  readonly cli: ReturnType<typeof foldRefusalCli>;
   readonly wiki: string;
   readonly draftText: string;
 }): Promise<readonly string[]> {
@@ -62,54 +45,6 @@ async function auditKindsFor(input: {
   );
   return findings.map((entry) => String(entry["kind"]));
 }
-
-async function seedRecordedChapter(input: {
-  readonly stateHome: string;
-  readonly chapterPlain: string;
-  readonly chapterFieldsText: string;
-  readonly handKeptBody?: string;
-}): Promise<{
-  readonly wiki: string;
-  readonly cli: ReturnType<typeof makeFoldCli>;
-}> {
-  const wiki = createChapterApplyWiki({
-    noteText: chapterApplyPersonNote({
-      summary: "Ada has been a close friend across our regular catch-ups.",
-      relationship: input.handKeptBody ?? "",
-    }),
-  });
-  const cli = makeFoldCli(input.stateHome);
-  await pushAprilChatBatch(cli, wiki);
-  const put = await cli.inProcess(
-    blockPutArgv(wiki, {
-      key: blockKeyFromPlainBlock(input.chapterPlain),
-      plain: input.chapterPlain,
-      appearance: "approved",
-      fields: input.chapterFieldsText,
-    }),
-  );
-  expect(put.kind).toBe("envelope");
-  if (put.kind === "envelope") {
-    expect(put.exitCode, put.envelope.message).toBe(0);
-  }
-  return { wiki, cli };
-}
-
-const approved2025Q3Plain = [
-  "### 2025-07 Q3 Jul to Sep · Rain on the ridge",
-  "",
-  "1 Jul to 30 Sep 2025 · 4 texts · no gaps · approved by Owner",
-  "",
-  "- Observed: We hiked together in the rain and shared soup.",
-].join("\n");
-
-const approved2025Q3Fields = chapterFields({
-  window: "2025-07-01 to 2025-09-30 Australia/Sydney",
-  counted: "4 texts",
-  writtenEpisodes: "2",
-  claimEvidence: "1: chat:1",
-  approved: "2025-10-02 by Owner",
-});
 
 describe("spec K ticket 3 AC 3: fold audit refusals", () => {
   test("refuses folding a current-year chapter with fold-too-recent", async () => {
@@ -330,7 +265,7 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
         relationship: "",
       }),
     });
-    const cli = makeFoldCli(stateHome);
+    const cli = foldRefusalCli(stateHome);
     await pushAprilChatBatch(cli, wiki);
 
     const draftText = [
@@ -353,5 +288,195 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
       "utf8",
     );
     expect(noteAfter).not.toContain("2025 · volume, 1 chapter");
+  });
+
+  test("refuses Inferred volume health claim while permitting Owner's word claim", async () => {
+    const stateHome = newStateHome();
+    const { wiki } = await seedRecordedChapter({
+      stateHome,
+      chapterPlain: approved2025Q3Plain,
+      chapterFieldsText: approved2025Q3Fields,
+    });
+    const cli = foldRefusalCli(stateHome, "2026-04-05T10:00:00Z", [
+      "depression",
+    ]);
+    const volumeBase = [
+      "## Relationship",
+      "",
+      "### 2025 · volume, 1 chapter · Health word check",
+      "",
+      "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+      "",
+    ];
+    const inferredKinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        ...volumeBase,
+        "- Inferred: I think depression explains our distance.",
+        "provenance: foldedChapters 2025-07; claim evidence 1: chapter 2025-07",
+      ].join("\n"),
+    });
+    expect(inferredKinds).toContain("inferred-health");
+
+    const ownerKinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        ...volumeBase,
+        "- Owner's word: Ada shared that depression shaped the winter.",
+        "provenance: foldedChapters 2025-07; claim evidence 1: chapter 2025-07",
+      ].join("\n"),
+    });
+    expect(ownerKinds).not.toContain("inferred-health");
+  });
+
+  test("refuses unknown volume claim evidence and claim evidence none when claims are listed", async () => {
+    const stateHome = newStateHome();
+    const { wiki, cli } = await seedRecordedChapter({
+      stateHome,
+      chapterPlain: approved2025Q3Plain,
+      chapterFieldsText: approved2025Q3Fields,
+    });
+    const base = [
+      "## Relationship",
+      "",
+      "### 2025 · volume, 1 chapter · Bad evidence",
+      "",
+      "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+      "",
+      "- Observed: We hiked together in the rain and shared soup.",
+    ];
+    const unknownKinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        ...base,
+        "provenance: foldedChapters 2025-07; claim evidence 1: nonsense",
+      ].join("\n"),
+    });
+    expect(unknownKinds).toContain("provenance-malformed");
+
+    const noneKinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        ...base,
+        "provenance: foldedChapters 2025-07; claim evidence none",
+      ].join("\n"),
+    });
+    expect(noneKinds).toContain("provenance-malformed");
+  });
+
+  test("refuses folding 2025-04 when a hand-kept 2025-04 chapter remains in the note", async () => {
+    const stateHome = newStateHome();
+    const handKept202504 = [
+      "### 2025-04 Apr · Hand-kept spring",
+      "",
+      "1 Apr to 30 Apr 2025 · 2 texts · no gaps · approved by Owner",
+      "",
+      "- Observed: We met for tea.",
+    ].join("\n");
+    const approved202504 = [
+      "### 2025-04 Q2 Apr to Jun · Approved spring",
+      "",
+      "1 Apr to 30 Jun 2025 · 4 texts · no gaps · approved by Owner",
+      "",
+      "- Observed: We walked along the ridge.",
+    ].join("\n");
+    const { wiki, cli } = await seedRecordedChapter({
+      stateHome,
+      chapterPlain: approved202504,
+      chapterFieldsText: chapterFields({
+        window: "2025-04-01 to 2025-06-30 Australia/Sydney",
+        counted: "4 texts",
+        writtenEpisodes: "2",
+        claimEvidence: "1: chat:1",
+        approved: "2025-07-02 by Owner",
+      }),
+      handKeptBody: handKept202504,
+    });
+    const kinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        "## Relationship",
+        "",
+        handKept202504,
+        "",
+        "### 2025 · volume, 1 chapter · Folding duplicate key",
+        "",
+        "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+        "",
+        "- Observed: We walked along the ridge.",
+        "provenance: foldedChapters 2025-04; claim evidence 1: chapter 2025-04",
+      ].join("\n"),
+    });
+    expect(kinds).toContain("fold-not-due");
+  });
+
+  test("excludes faulted chapter provenance from foldDue and refuses folding it", async () => {
+    const stateHome = newStateHome();
+    const { wiki, cli } = await seedRecordedChapter({
+      stateHome,
+      chapterPlain: approved2025Q3Plain,
+      chapterFieldsText: `${approved2025Q3Fields}; extraField bogus`,
+    });
+    const planRun = await cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind === "envelope") {
+      const data = readObject(
+        planRun.envelope.result.data,
+        "plan.data",
+        (r) => r,
+      );
+      expect(data["foldDue"]).toEqual([]);
+    }
+    const kinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        "## Relationship",
+        "",
+        "### 2025 · volume, 1 chapter · Faulted chapter fold",
+        "",
+        "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+        "",
+        "- Observed: We hiked together in the rain and shared soup.",
+        "provenance: foldedChapters 2025-07; claim evidence 1: chapter 2025-07",
+      ].join("\n"),
+    });
+    expect(kinds).toContain("fold-not-approved");
+  });
+
+  test("refuses a new volume whose summary line disagrees with summaryStem with fold-title-differs", async () => {
+    const stateHome = newStateHome();
+    const { wiki, cli } = await seedRecordedChapter({
+      stateHome,
+      chapterPlain: approved2025Q3Plain,
+      chapterFieldsText: approved2025Q3Fields,
+    });
+    const kinds = await auditKindsFor({
+      cli,
+      wiki,
+      draftText: [
+        "## Relationship",
+        "",
+        "### 2025 · volume, 1 chapter · Wrong summary stem",
+        "",
+        "1 Jan to 31 Dec 2024 · 99 approved chapters folded on 1 Jan 2024.",
+        "",
+        "- Observed: We hiked together in the rain and shared soup.",
+        "provenance: foldedChapters 2025-07; claim evidence 1: chapter 2025-07",
+      ].join("\n"),
+    });
+    expect(kinds).toContain("fold-title-differs");
   });
 });

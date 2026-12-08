@@ -1,3 +1,4 @@
+import type { SectionRead } from "../../note-surface/rules.ts";
 import {
   addLocalDays,
   chapterWindowForLocalDay,
@@ -5,16 +6,18 @@ import {
   lastLocalDayOfWindowAfter,
 } from "../../shared/local-day/rules.ts";
 import { textOrder } from "../../shared/text/rules.ts";
+import { recordChapterKeysForSection } from "../chapter-keys/rules.ts";
 import type {
   ChapterWindowSpan,
   ParsedProvenanceWindow,
 } from "../section/provenance/fields/rules.ts";
+import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { recordedClaimEvidenceOf } from "../section/rules.ts";
 import type {
   ParsedChapterBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
-import { windowLabelForWindow } from "../section/title/rules.ts";
+import { chapterKeyOf, windowLabelForWindow } from "../section/title/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 
 const lookbackDays = 183;
@@ -91,8 +94,34 @@ function approvedChapterOf(
   return null;
 }
 
+function foldedApprovedChaptersOf(
+  parsed: ParsedRelationshipSection,
+  leftNote: SectionRead["leftNote"],
+): readonly ApprovedChapterWindow[] {
+  if (leftNote.length === 0) return [];
+  const foldedKeys = recordChapterKeysForSection(parsed).volumeByFoldedKey;
+  if (foldedKeys.size === 0) return [];
+  const chapters: ApprovedChapterWindow[] = [];
+  for (const left of leftNote) {
+    const chapterKey = chapterKeyOf(left.key);
+    if (chapterKey === null || !foldedKeys.has(chapterKey)) continue;
+    const provenance = parseChapterProvenance(left.entry.fields, false);
+    if (!provenance.approved || provenance.window === null) continue;
+    chapters.push({
+      chapterKey,
+      window: {
+        firstLocalDate: provenance.window.firstLocalDate,
+        lastLocalDate: provenance.window.lastLocalDate,
+      },
+      readThrough: provenance.readThrough,
+    });
+  }
+  return chapters;
+}
+
 export function approvedChaptersOf(
   parsed: ParsedRelationshipSection,
+  leftNote: SectionRead["leftNote"] = [],
 ): readonly ApprovedChapterWindow[] {
   const chapters: ApprovedChapterWindow[] = [];
   for (const block of parsed.blocks) {
@@ -102,6 +131,7 @@ export function approvedChaptersOf(
       chapters.push(candidate);
     }
   }
+  chapters.push(...foldedApprovedChaptersOf(parsed, leftNote));
   return chapters;
 }
 
@@ -148,9 +178,10 @@ export function danglingLocatorsFor(
 
 export function lastApprovedChapter(
   parsed: ParsedRelationshipSection,
+  leftNote: SectionRead["leftNote"] = [],
 ): ApprovedChapterWindow | null {
   let latest: ApprovedChapterWindow | null = null;
-  for (const candidate of approvedChaptersOf(parsed)) {
+  for (const candidate of approvedChaptersOf(parsed, leftNote)) {
     if (
       latest === null ||
       candidate.window.lastLocalDate > latest.window.lastLocalDate ||

@@ -101,7 +101,12 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
 
     const foldCli = sydneyFoldCli(stateHome, "2026-04-03T10:00:00Z");
     const foldDraft = writeDraftFile(
-      buildFoldDraft({ briefBlock: briefUpdated, kept2026Block: kept2026 }),
+      buildFoldDraft({
+        briefBlock: briefUpdated,
+        kept2026Block: kept2026,
+        volumeSummary:
+          "1 Jan to 31 Dec 2025 · 4 approved chapters folded on 3 Apr 2026.",
+      }),
     );
     const applied = await runChapterApplyInProcess(foldCli, wiki, foldDraft);
     expect(applied.exitCode, applied.envelope.message).toBe(0);
@@ -238,7 +243,12 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
     const stateHome = newStateHome();
     const { wiki } = await seedFourChaptersOf2025({ stateHome });
     const foldCli = sydneyFoldCli(stateHome, "2026-04-03T10:00:00Z");
-    const foldDraft = writeDraftFile(buildFoldDraft({}));
+    const foldDraft = writeDraftFile(
+      buildFoldDraft({
+        volumeSummary:
+          "1 Jan to 31 Dec 2025 · 4 approved chapters folded on 3 Apr 2026.",
+      }),
+    );
     const applied = await runChapterApplyInProcess(foldCli, wiki, foldDraft);
     expect(applied.exitCode, applied.envelope.message).toBe(0);
 
@@ -400,6 +410,55 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
           (finding) => finding.kind === "read-model-unknown-chapter",
         ),
       ).toBe(true);
+    }
+  });
+
+  test("volume shape check fails closed on unknown claim evidence and claim evidence none when claims are listed", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: "",
+      }),
+    });
+    const cli = sydneyFoldCli(stateHome, "2026-04-05T10:00:00Z");
+    const volumePlain = [
+      "### 2025 · volume, 1 chapter · Evidence shape check",
+      "",
+      "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+      "",
+      "- Observed: We hiked together in the rain.",
+    ].join("\n");
+    for (const badFields of [
+      "foldedChapters 2025-07; claim evidence 1: nonsense",
+      "foldedChapters 2025-07; claim evidence none",
+    ]) {
+      const put = await cli.inProcess(
+        blockPutArgv(wiki, {
+          key: blockKeyFromPlainBlock(volumePlain),
+          plain: volumePlain,
+          appearance: "approved",
+          fields: badFields,
+        }),
+      );
+      expect(put.kind).toBe("envelope");
+      const familyRun = await cli.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        wiki,
+      ]);
+      expect(familyRun.kind).toBe("envelope");
+      if (familyRun.kind === "envelope") {
+        const findings = readFamilyCheckFindings(
+          familyRun.envelope.result.data,
+        );
+        expect(
+          findings.some(
+            (finding) => finding.kind === "shape-provenance-malformed",
+          ),
+        ).toBe(true);
+      }
     }
   });
 });

@@ -4,6 +4,7 @@ import type {
   RecordId,
   SectionAccess,
   SectionRead,
+  SurfaceFault,
 } from "../note-surface/rules.ts";
 import {
   type StoredBlockVersionsOutcome,
@@ -14,6 +15,7 @@ import {
   type StoreRefusalAnswer,
   storeReadRefusalAnswer,
 } from "../shared/item-store/store-refusals.ts";
+import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sectionContentLines } from "../shared/rules.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import {
@@ -201,17 +203,23 @@ function readApprovedChapter(input: {
   };
 }
 
+type NoteChapterStateOutcome =
+  | { readonly kind: "state"; readonly state: "draft" | "hand-kept" | "none" }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
 async function inspectNoteChapterState(input: {
   readonly access: SectionAccess;
   readonly recordId: RecordId;
   readonly sectionHeading: string;
   readonly chapterKey: string;
-}): Promise<"draft" | "hand-kept" | "none"> {
+}): Promise<NoteChapterStateOutcome> {
   const noteOutcome = await input.access.surface.read(
     input.recordId,
     input.sectionHeading,
   );
-  if (noteOutcome.kind !== "read") return "none";
+  if (noteOutcome.kind === "refused") {
+    return { kind: "refused", fault: noteOutcome.fault };
+  }
   const sectionRead: SectionRead = {
     note: noteOutcome.note,
     entries: new Map(),
@@ -223,9 +231,9 @@ async function inspectNoteChapterState(input: {
     if (block.kind !== "chapter" || block.title.key !== input.chapterKey) {
       continue;
     }
-    return block.isDraft ? "draft" : "hand-kept";
+    return { kind: "state", state: block.isDraft ? "draft" : "hand-kept" };
   }
-  return "none";
+  return { kind: "state", state: "none" };
 }
 
 function storeOutcomeToRefusal(
@@ -302,14 +310,22 @@ async function runChapterShow(input: {
   const hasStoredMatch = entries.some(
     (entry) => chapterKeyOf(entry.blockKey) === parsedKey.data,
   );
-  const noteChapterState = hasStoredMatch
-    ? "none"
-    : await inspectNoteChapterState({
-        access,
-        recordId,
-        sectionHeading: input.options.relationship.sectionHeading,
-        chapterKey: parsedKey.data,
-      });
+  let noteChapterState: "draft" | "hand-kept" | "none" = "none";
+  if (!hasStoredMatch) {
+    const inspected = await inspectNoteChapterState({
+      access,
+      recordId,
+      sectionHeading: input.options.relationship.sectionHeading,
+      chapterKey: parsedKey.data,
+    });
+    if (inspected.kind === "refused") {
+      return {
+        kind: "refused",
+        message: surfaceRefusalMessage(inspected.fault),
+      };
+    }
+    noteChapterState = inspected.state;
+  }
   const outcome = readApprovedChapter({
     recordId,
     rawChapterKey: parsedKey.data,

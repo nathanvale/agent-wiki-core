@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { parseErasureRequestId } from "../src/ingestion/erasure/rules.ts";
 import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
+import { obsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import { runItemStoreErasure } from "../src/shared/item-store/erasure.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -312,6 +313,70 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
       expect(run.exitCode).not.toBe(0);
       expect(run.envelope.message).toContain("plain-text-missing");
       expect(run.envelope.message).not.toMatch(/draft chapter/i);
+    }
+  });
+
+  test("propagates surface.read refusal instead of reporting unknown-chapter-key", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: "",
+      }),
+    });
+    const baseCli = showCli(stateHome);
+    await pushAprilChatBatch(baseCli, wiki);
+
+    const refusingCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      calendar: {
+        timeZone: "Australia/Sydney",
+        clock: () => new Date("2026-01-02T10:00:00Z"),
+      },
+      noteSurface: (mount) => {
+        const inner = obsidianNoteSurface(mount);
+        return {
+          ...inner,
+          read: () =>
+            Promise.resolve({
+              kind: "refused",
+              fault: {
+                kind: "unavailable",
+                repair:
+                  "Simulated note read outage. Repair: retry once the note surface is available.",
+              },
+            }),
+        };
+      },
+      relationship: {
+        sectionHeading: "Relationship",
+        writtenSources: ["chat", "mail"],
+        reflectionSource: "reflection",
+        chapterLength: "quarterly",
+        labelWords: ["flaky"],
+        toneWords: ["warm"],
+        healthWords: ["allergy"],
+        emptyHeadings: ["Notes"],
+      },
+    });
+
+    const run = await refusingCli.inProcess([
+      "chapter",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--chapter-key",
+      "2025-07",
+    ]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind === "envelope") {
+      expect(run.exitCode).not.toBe(0);
+      expect(run.envelope.message).toContain("Simulated note read outage.");
+      expect(run.envelope.message).toContain("Repair:");
+      expect(run.envelope.message).not.toMatch(/no approved chapter/i);
     }
   });
 });

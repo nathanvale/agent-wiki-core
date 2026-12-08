@@ -278,6 +278,9 @@ export function auditChapterDraft(
       foldDue: input.foldDue ?? [],
       recordLogRows,
       ordinaryWords: input.relationship.ordinaryWords ?? [],
+      ...(input.relationship.healthWords === undefined
+        ? {}
+        : { healthWords: input.relationship.healthWords }),
     }),
     ...newChapterFindings({
       spliced,

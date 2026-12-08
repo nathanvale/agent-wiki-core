@@ -64,6 +64,17 @@ export function volumeShapeFindings(input: {
       });
     }
   }
+  if (
+    block.claims.length > 0 &&
+    block.blockEntry !== null &&
+    block.blockEntry.claimEvidence.size === 0
+  ) {
+    findings.push({
+      kind: "shape-provenance-malformed",
+      detail: `Volume "${block.heading}" lists ${String(block.claims.length)} claim${block.claims.length === 1 ? "" : "s"}, so provenance field "claim evidence" cannot be "none". Repair: cite each claim's backing chapter key, weekly-log row, or source locator in "claim evidence".`,
+      isProvenance: true,
+    });
+  }
   return [
     ...findings,
     ...block.items.flatMap((item, index) => itemShapeFindings(item, index)),

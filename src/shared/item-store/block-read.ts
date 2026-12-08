@@ -57,6 +57,7 @@ export function readStoredBlockVersions(input: {
       return { kind: "missing" };
     }
     database = openItemStoreReadOnly(selection.path);
+    database.run("BEGIN");
     if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
       return { kind: "missing" };
     }
@@ -76,6 +77,7 @@ export function readStoredBlockVersions(input: {
   } catch (error) {
     return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
+    if (database?.inTransaction) database.run("ROLLBACK");
     database?.close();
   }
 }
