@@ -3,18 +3,16 @@ import {
   constants,
   existsSync,
   lstatSync,
-  readFileSync,
   realpathSync,
   statSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { readBoundedUtf8File } from "./bounded-file.ts";
 import { folderOf, parseNote } from "./markdown-sections.ts";
 import type { MarkdownFile, Note } from "./markdown-sections.ts";
 import { sha256Bytes, stagePathForMove } from "./note-hashes.ts";
 import type { MoveSnapshot } from "./note-hashes.ts";
 import {
-  errorCode,
-  errorReason,
   isRumdlMarkdownName,
   nativeRumdlPackageNames,
   parseRumdlExcludeGlobs,
@@ -80,21 +78,26 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
+const maxRumdlConfigBytes = 1024 * 1024;
+
 function excludeGlobsFromConfig(
   configPath: string | undefined,
 ): ExcludeGlobsResult {
   if (configPath === undefined) return { ok: true, globs: [] };
-  let raw: string;
-  try {
-    raw = readFileSync(configPath, "utf8");
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return { ok: true, globs: [] };
+  const resolvedPath = resolve(configPath);
+  const loaded = readBoundedUtf8File(
+    dirname(resolvedPath),
+    basename(resolvedPath),
+    maxRumdlConfigBytes,
+  );
+  if (!loaded.ok) {
+    if (loaded.reason === "missing") return { ok: true, globs: [] };
     return {
       ok: false,
-      reason: `Could not read rumdl settings file at ${configPath}: ${errorReason(error)}`,
+      reason: `Could not read rumdl settings file at ${configPath} (${loaded.reason}). Repair: ensure ${configPath} is a readable UTF-8 file under ${String(maxRumdlConfigBytes)} bytes and run note check again.`,
     };
   }
-  return parseRumdlExcludeGlobs(configPath, raw);
+  return parseRumdlExcludeGlobs(configPath, loaded.text);
 }
 
 export function ownedMarkdownFiles(

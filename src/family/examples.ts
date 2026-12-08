@@ -1,10 +1,12 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { familyTableFrom } from "../family-table/rules.ts";
 import type { Family, FamilyExample, Variant } from "../family-table/rules.ts";
+import { readBoundedUtf8File } from "../shared/bounded-file.ts";
 import { sha256Bytes } from "../shared/note-hashes.ts";
 import { errorReason } from "../shared/rumdl-config.ts";
 import { textOrder } from "../shared/text/rules.ts";
+
+const maxCoreExamplesBytes = 4 * 1024 * 1024;
 
 const coreExamplesPath = resolve(
   import.meta.dirname,
@@ -127,29 +129,32 @@ export function loadCoreExamples(
 ):
   | { readonly ok: true; readonly families: readonly Family[] }
   | { readonly ok: false; readonly message: string } {
-  let raw: string;
-  try {
-    raw = readFileSync(examplesPath, "utf8");
-  } catch (error) {
+  const resolvedPath = resolve(examplesPath);
+  const loaded = readBoundedUtf8File(
+    dirname(resolvedPath),
+    basename(resolvedPath),
+    maxCoreExamplesBytes,
+  );
+  if (!loaded.ok) {
     return {
       ok: false,
-      message: `${examplesPath}: ${errorReason(error)}`,
+      message: `${examplesPath}: ${loaded.reason}. Repair: ensure ${examplesPath} is a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
     };
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(loaded.text);
   } catch (error) {
     return {
       ok: false,
-      message: `${examplesPath}: Invalid JSON: ${errorReason(error)}`,
+      message: `${examplesPath}: Invalid JSON: ${errorReason(error)}. Repair: fix the JSON syntax in ${examplesPath} and run the command again.`,
     };
   }
   const validated = familyTableFrom(parsed);
   if (!validated.ok) {
     return {
       ok: false,
-      message: `${examplesPath}: ${validated.detail}`,
+      message: `${examplesPath}: ${validated.detail}. Repair: fix the family table in ${examplesPath} and run the command again.`,
     };
   }
   return { ok: true, families: validated.table.families };

@@ -87,7 +87,7 @@ function missingSealDetail(note: NoteRead, entry: StoredBlockEntry): string {
   const repair =
     entry.plainText === null
       ? `Repair: run \`${entry.route}\` with the text you intend.`
-      : "Its approved text is kept in its block entry, and a command does not write it back.";
+      : `Repair: put back what the command wrote or run \`${entry.route}\` to replace it. Its approved text is kept in its block entry, and a command does not write it back.`;
   return `Block "${entry.blockKey}" in section "${note.section}" (written ${writtenDay}) is missing from the section. ${repair}`;
 }
 

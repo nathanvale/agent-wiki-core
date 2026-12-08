@@ -33,7 +33,10 @@ export class WikiReadRefusal extends Error {
   readonly reason: WikiReadRefusalReason;
 
   constructor(path: string, reason: WikiReadRefusalReason, message?: string) {
-    super(message ?? `${path} cannot be read (${reason}).`);
+    super(
+      message ??
+        `${path} cannot be read (${reason}). Repair: ${wikiReadRepairText}`,
+    );
     this.name = "WikiReadRefusal";
     this.path = path;
     this.reason = reason;
@@ -339,12 +342,20 @@ export function readRootedTextRequired(
 
 function normalizeWalkFolder(wikiRoot: string, folder: string): string {
   if (hasParentStep(folder)) {
-    throw new WikiReadRefusal(folder, "parent-step");
+    throw new WikiReadRefusal(
+      folder,
+      "parent-step",
+      `${folder} contains a ".." segment. Repair: pass a folder path inside ${wikiRoot} without "..".`,
+    );
   }
   if (!isAbsolute(folder)) return folder;
   const rel = relative(resolve(wikiRoot), resolve(folder));
   if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    throw new WikiReadRefusal(folder, "outside-root");
+    throw new WikiReadRefusal(
+      folder,
+      "outside-root",
+      `${folder} is outside root ${wikiRoot}. Repair: pass a folder path inside ${wikiRoot}.`,
+    );
   }
   return rel;
 }
@@ -362,10 +373,18 @@ export function walkWikiOrThrow(
     ...(folders === undefined ? {} : { folders }),
   });
   if (walked.kind === "linked") {
-    throw new WikiReadRefusal(walked.linkedPath, "symbolic-link");
+    throw new WikiReadRefusal(
+      walked.linkedPath,
+      "symbolic-link",
+      `${walked.linkedPath} is a symbolic link. Repair: ${wikiReadRepairText}`,
+    );
   }
   if (walked.kind === "special-file") {
-    throw new WikiReadRefusal(walked.path, "not-a-regular-file");
+    throw new WikiReadRefusal(
+      walked.path,
+      "not-a-regular-file",
+      `${walked.path} is not a regular file. Repair: ${wikiReadRepairText}`,
+    );
   }
   return walked.files.map((fullPath) =>
     relative(wikiRoot, fullPath).replaceAll("\\", "/"),

@@ -67,7 +67,7 @@ const catchBindingPatternList: readonly string[] = [
   "src/shared/wiki-write-paths.ts",
 ];
 
-const refusalRepairPatternList: readonly string[] = ["src/shared/wiki-read.ts"];
+const refusalRepairPatternList: readonly string[] = [];
 
 const zoneFreeDatesPatternList: readonly string[] = [
   "src/family/surface-seal-check.ts",
