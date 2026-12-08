@@ -17,6 +17,8 @@ import {
 } from "./database.ts";
 import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
+import { storedItemConsentOf } from "./item-consent.ts";
+import type { StoredItemConsent } from "./item-consent.ts";
 import {
   equalItemSubjects,
   itemKeyOf,
@@ -48,6 +50,7 @@ type StoredItemRevision = {
   readonly channel: string | null;
   readonly text: string | null;
   readonly refersTo: { readonly from: string; readonly through: string } | null;
+  readonly consent: StoredItemConsent;
   readonly arrivedAt: string;
   readonly operationId: string;
 };
@@ -120,6 +123,9 @@ type RevisionRow = {
   readonly text: string | null;
   readonly refers_to_from: string | null;
   readonly refers_to_through: string | null;
+  readonly consent_from: string | null;
+  readonly consent_recorded: string | null;
+  readonly consent_reference: string | null;
   readonly arrived_at: string;
   readonly operation_id: string;
 };
@@ -141,9 +147,13 @@ function revisionsIn(
 ): StoredItemRevision[] {
   const subjectColumns =
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
+  const consentColumns =
+    formatVersion < 7
+      ? "NULL AS consent_from, NULL AS consent_recorded, NULL AS consent_reference"
+      : "consent_from, consent_recorded, consent_reference";
   return database
     .query<RevisionRow, []>(
-      `SELECT arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, arrived_at, operation_id FROM revisions ORDER BY arrival`,
+      `SELECT arrival, source, id, fingerprint, kind, ${subjectColumns}, locator, occurred, occurred_ms, channel, text, refers_to_from, refers_to_through, ${consentColumns}, arrived_at, operation_id FROM revisions ORDER BY arrival`,
     )
     .all()
     .map((row) => ({
@@ -162,6 +172,11 @@ function revisionsIn(
         row.refers_to_from !== null && row.refers_to_through !== null
           ? { from: row.refers_to_from, through: row.refers_to_through }
           : null,
+      consent: storedItemConsentOf({
+        consent_from: row.consent_from,
+        consent_recorded: row.consent_recorded,
+        consent_reference: row.consent_reference,
+      }),
       arrivedAt: row.arrived_at,
       operationId: row.operation_id,
     }));

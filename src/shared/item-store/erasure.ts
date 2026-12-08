@@ -61,7 +61,7 @@ export type ErasureRunOutcome =
       readonly requestPersisted?: boolean;
     };
 
-function upgradeToFormatSixInTransaction(
+function upgradeStoreInTransaction(
   database: Database,
   currentVersion: number,
 ): number {
@@ -156,10 +156,7 @@ function executePhaseOnePrepare(input: {
         "The item store holds no history for the requested record. Repair: check the record ID and wiki before retrying.",
     };
   }
-  const formatVersion = upgradeToFormatSixInTransaction(
-    database,
-    initialVersion,
-  );
+  const formatVersion = upgradeStoreInTransaction(database, initialVersion);
   const currentEpoch = readStoreEpoch(database, formatVersion);
   const nextEpoch = nextStoreEpochOf(currentEpoch);
   database

@@ -15,6 +15,20 @@ Follow these connector rules on every push:
 - Never drop an unsent batch because a later reply's `coveredTo` is past its `through`.
 - Refill from the source any coverage gap a reply lists.
 
+## Item consent
+
+An ingested item may carry an optional strict `consent` object recording that every participant agreed to the item:
+
+- `consent.from`: the literal `"all-participants"`.
+- `consent.recorded`: the local date (`YYYY-MM-DD`, no time zone) the consent was given.
+- `consent.reference`: optional contact-safe reference in the batch reference shape pointing to where the consent is recorded at the source (passes the strict contact check; never echoed on refusal).
+
+Item consent is about one item, never a standing person-level consent state on a record. It holds no participant names and no text.
+
+To enforce item consent on a kind, declare `consent: "required"` on that kind in `IngestionDeclarations`. Enforcement is opt-in per kind (consistent with ADR 0002: the wiki core provides the mechanism, and each consumer wiki declares its own policy). When a kind declares `consent: "required"`, `checkBatch` refuses any item of that kind without `consent` (`consent-missing` at `items.N.consent`), and `connectorConformance` fails sample batches that omit it (`sample-batch-invalid`). Consent on a kind that does not require it is accepted and stored.
+
+Withdrawn consent is handled as a retraction: the connector retracts the item, it stops being eligible, and any chapter citing its locator is listed as a dangling locator. Erasure (`ingestion-batch push --erase`) removes all stored consent fields together with the erased record's revisions.
+
 ## What every connector provides
 
 Every connector provides two things, and the core tests both:

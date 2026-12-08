@@ -34,6 +34,11 @@ export const ingestionLimits = {
 
 type TextRule = false | { readonly maxCharacters: number };
 
+type KindDeclaration = {
+  readonly text: TextRule;
+  readonly consent?: "required";
+};
+
 type SourceCountName = {
   readonly one: string;
   readonly many: string;
@@ -52,7 +57,7 @@ type SourceDeclaration = {
 
 export type IngestionDeclarations = {
   readonly sources: Readonly<Record<string, SourceDeclaration>>;
-  readonly kinds: Readonly<Record<string, { readonly text: TextRule }>>;
+  readonly kinds: Readonly<Record<string, KindDeclaration>>;
   readonly families: readonly string[];
 };
 
@@ -167,6 +172,13 @@ function sourcesFault(sources: unknown): string | null {
   return null;
 }
 
+function isKindConsentRule(value: unknown): boolean {
+  const entries = new Map(namedEntries(value));
+  if (!entries.has("consent")) return true;
+  const consent = entries.get("consent");
+  return consent === undefined || consent === "required";
+}
+
 function kindsFault(kinds: unknown): string | null {
   const entries = namedEntries(kinds);
   if (entries.length === 0) return "no item kind is declared";
@@ -174,6 +186,8 @@ function kindsFault(kinds: unknown): string | null {
     return "an item kind name is outside the name shape";
   if (entries.some(([, kind]) => !isTextRule(kind)))
     return `an item kind's text rule is not false or a whole-number limit from 1 to ${String(ingestionLimits.textCharacters)}`;
+  if (entries.some(([, kind]) => !isKindConsentRule(kind)))
+    return 'an item kind\'s consent rule must be "required" when set';
   return null;
 }
 

@@ -54,3 +54,19 @@ test("ingestion-and-connectors reference carries the never-written sentence, thr
   );
   expect(page).not.toContain("evidence show");
 });
+
+test("ingestion-and-connectors reference covers item consent fields, opt-in kind declaration security note, retraction, and kit enforcement", () => {
+  const page = readFileSync(referencePath, "utf8");
+
+  expect(page).toMatch(/## Item consent/);
+  expect(page).toContain("all-participants");
+  expect(page).toContain("consent.recorded");
+  expect(page).toContain("consent.reference");
+  expect(page).toContain('consent: "required"');
+  expect(page).toContain("consent-missing");
+  expect(page).toContain("sample-batch-invalid");
+  expect(page).toMatch(/opt-in/i);
+  expect(page).toContain("ADR 0002");
+  expect(page).toMatch(/retraction/i);
+  expect(page).toMatch(/erasure/i);
+});

@@ -41,6 +41,7 @@ export const storeUpgradeSteps: readonly StoreUpgradeStep[] = [
   { version: 4, apply: (store) => applyStoreFormatVersion(store, 4) },
   { version: 5, apply: (store) => applyStoreFormatVersion(store, 5) },
   { version: 6, apply: (store) => applyStoreFormatVersion(store, 6) },
+  { version: 7, apply: (store) => applyStoreFormatVersion(store, 7) },
 ];
 
 export function storeFormatVersionOf(database: Database): number {

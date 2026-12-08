@@ -49,10 +49,10 @@ function partyItem(
 }
 
 describe("spec H check 2: batch contract addition 2, party keys, schema loosenings and fingerprints", () => {
-  test("batchContract addition is 3 and schema $id carries addition-3", () => {
-    expect(batchContract).toEqual({ version: 1, addition: 3 });
+  test("batchContract addition is 4 and schema $id carries addition-4", () => {
+    expect(batchContract).toEqual({ version: 1, addition: 4 });
     expect(committedSchema["$id"]).toBe(
-      "urn:agent-wiki-core:ingestion-batch:version-1:addition-3",
+      "urn:agent-wiki-core:ingestion-batch:version-1:addition-4",
     );
   });
 

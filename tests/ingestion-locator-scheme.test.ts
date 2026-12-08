@@ -348,7 +348,7 @@ describe("spec R ticket 1: checkBatch locator-scheme rule", () => {
   test("same batch passes under declarations with no locator scheme, and Spec A fixtures stay valid", () => {
     const batch = chatBatch([chatItem("m1", { locator: "chat:legacy-id-1" })]);
     expect(checkBatch(batch, exampleDeclarationsOracle).ok).toBe(true);
-    expect<unknown>(batchContract).toEqual({ version: 1, addition: 3 });
+    expect<unknown>(batchContract).toEqual({ version: 1, addition: 4 });
     for (const name of fixtureNames("valid")) {
       expect([
         name,

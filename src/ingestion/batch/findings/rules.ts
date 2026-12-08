@@ -28,6 +28,7 @@ const knownBatchFindingKinds = [
   "instant",
   "refers-to-order",
   "retraction-subject",
+  "consent-missing",
 ] as const;
 
 export type BatchFindingKind = (typeof knownBatchFindingKinds)[number];

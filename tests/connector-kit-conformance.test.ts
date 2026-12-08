@@ -315,4 +315,50 @@ describe("spec R ticket 2: reference chat connector and conformance kit", () => 
       rmSync(folder, { recursive: true, force: true });
     }
   });
+
+  test("connectorConformance fails with sample-batch-invalid when a consent-required kind omits consent and passes when consent is present", async () => {
+    const folder = testFolder("connector-kit-consent-");
+    try {
+      const missingPath = join(folder, "missing-fixture.json");
+      const base = buildReferenceSubject(missingPath);
+      const consentDeclarations = {
+        ...base.declarations,
+        kinds: {
+          interaction: { text: false as const, consent: "required" as const },
+        },
+      };
+
+      const missingConsentFindings = await connectorConformance({
+        ...base,
+        declarations: consentDeclarations,
+      });
+      expect(missingConsentFindings).toEqual([
+        { check: "sample-batches", kind: "sample-batch-invalid" },
+      ]);
+
+      const [first, second] = referenceRecords();
+      const baseBatch = buildChatBatch([first, second], {
+        from: "2026-11-01T00:00:00Z",
+        through: "2026-11-08T00:00:00Z",
+      });
+      const consentedBatch = {
+        ...baseBatch,
+        items: baseBatch.items.map((item) => ({
+          ...item,
+          consent: {
+            from: "all-participants",
+            recorded: "2026-11-02",
+          },
+        })),
+      };
+      const validConsentFindings = await connectorConformance({
+        ...base,
+        declarations: consentDeclarations,
+        sampleBatches: [consentedBatch],
+      });
+      expect(validConsentFindings).toEqual([]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 });

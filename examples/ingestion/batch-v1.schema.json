@@ -110,6 +110,26 @@
             },
             "required": ["from", "through"],
             "additionalProperties": false
+          },
+          "consent": {
+            "readOnly": true,
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "const": "all-participants"
+              },
+              "recorded": {
+                "type": "string",
+                "pattern": "^(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8])))$"
+              },
+              "reference": {
+                "type": "string",
+                "pattern": "^(?:[^\\x00-\\x20\\x7f-\\x9f\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])+$"
+              }
+            },
+            "required": ["from", "recorded"],
+            "additionalProperties": false
           }
         },
         "required": ["id", "kind", "locator", "occurred"],
@@ -147,7 +167,7 @@
   },
   "required": ["version", "source", "window", "records", "items"],
   "additionalProperties": false,
-  "$id": "urn:agent-wiki-core:ingestion-batch:version-1:addition-3",
-  "title": "Ingestion batch, contract version 1, addition 3",
-  "description": "The structure of an ingestion batch. It checks names by shape and text by the 2000-character ceiling, and holds no wiki's declared names. checkBatch alone checks these 25 rules: from is strictly before through; each item's record is listed in records; each locator starts with the batch's source name and a colon; each item's occurred lies in the window, equal to from inside and equal to through outside; item IDs and record IDs are unique; no phone number or email address in an item ID, a locator or a record ID; the batch's source is declared; each item's kind is declared; each item's channel is declared for the batch's source; each item's text fits its kind's rule; a refersTo span's from is not after its through; no phone number or email address in an unfiled entry's record ID; each record ID in unfiled is unique; each unfiled entry's record is listed in records; each unfiled entry's family is declared; a batch lists at least one record ID or party key; each item names either record or party, never both or neither; each item's party is listed in parties; party keys are unique; items and retractions together hold at most 5,000 entries; retraction IDs are unique across items and retractions; each retraction names either record or party, never both or neither; each retraction's record is listed in records and its party is listed in parties; no phone number or email address in a retraction ID or record ID; when the batch's source declares a locator scheme, each item's locator follows the locator scheme grammar and names a declared version."
+  "$id": "urn:agent-wiki-core:ingestion-batch:version-1:addition-4",
+  "title": "Ingestion batch, contract version 1, addition 4",
+  "description": "The structure of an ingestion batch. It checks names by shape and text by the 2000-character ceiling, and holds no wiki's declared names. checkBatch alone checks these 27 rules: from is strictly before through; each item's record is listed in records; each locator starts with the batch's source name and a colon; each item's occurred lies in the window, equal to from inside and equal to through outside; item IDs and record IDs are unique; no phone number or email address in an item ID, a locator or a record ID; the batch's source is declared; each item's kind is declared; each item's channel is declared for the batch's source; each item's text fits its kind's rule; a refersTo span's from is not after its through; no phone number or email address in an unfiled entry's record ID; each record ID in unfiled is unique; each unfiled entry's record is listed in records; each unfiled entry's family is declared; a batch lists at least one record ID or party key; each item names either record or party, never both or neither; each item's party is listed in parties; party keys are unique; items and retractions together hold at most 5,000 entries; retraction IDs are unique across items and retractions; each retraction names either record or party, never both or neither; each retraction's record is listed in records and its party is listed in parties; no phone number or email address in a retraction ID or record ID; each item whose kind requires consent carries consent; no phone number or email address in an item's consent reference; when the batch's source declares a locator scheme, each item's locator follows the locator scheme grammar and names a declared version."
 }

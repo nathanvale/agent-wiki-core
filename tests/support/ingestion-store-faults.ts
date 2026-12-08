@@ -18,7 +18,7 @@ function randomUuid(state: { value: number }): string {
   return `${part(8)}-${part(4)}-4${part(3)}-a${part(3)}-${part(12)}`;
 }
 
-export const expectedStoreFormatVersion = 6;
+export const expectedStoreFormatVersion = 7;
 
 export function writeEmptySqliteFile(storePath: string): void {
   const db = new Database(storePath, { create: true, readwrite: true });
