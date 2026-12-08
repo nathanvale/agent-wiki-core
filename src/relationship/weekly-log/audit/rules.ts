@@ -116,8 +116,12 @@ export function auditWeeklyLog(
         detail: `${row.file}:${String(row.line)}: Record "${row.record}" does not resolve to one filed record.`,
       });
     }
-    findings.push(...auditRowEvidence({ row, recordState, input }));
-    findings.push(...auditRowWords(row, labelPattern));
+    for (const finding of auditRowEvidence({ row, recordState, input })) {
+      findings.push(finding);
+    }
+    for (const finding of auditRowWords(row, labelPattern)) {
+      findings.push(finding);
+    }
   }
   return findings;
 }

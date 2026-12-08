@@ -9,6 +9,7 @@ import {
   parseLogWeek,
   parseWeeklyLogFileKey,
 } from "../src/shared/local-day/rules.ts";
+import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
 import {
   type CoreLogKind,
   type CountedRowTotal,
@@ -33,6 +34,7 @@ import {
   type WeeklyLogReadFailure,
   type WeeklyLogReadOutcome,
   readWeeklyLog,
+  weeklyLogReadFailureText,
 } from "../src/shared/weekly-log.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
@@ -294,6 +296,16 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     expect(parseCountedRowTotal(1.5)).toBeNull();
   });
 
+  test("parseLogRowSummaryText counts Unicode code points rather than UTF-16 code units", () => {
+    expect(String(parseLogRowSummaryText("🌿".repeat(101)))).toBe(
+      "🌿".repeat(101),
+    );
+    expect(String(parseLogRowSummaryText("🌿".repeat(200)))).toBe(
+      "🌿".repeat(200),
+    );
+    expect(parseLogRowSummaryText("🌿".repeat(201))).toBeNull();
+  });
+
   test("readWeeklyLog returns file metadata without retaining raw file text", () => {
     const wiki = familyWikiFixture({
       table: relationshipPersonTable,
@@ -317,5 +329,105 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     const firstFile = outcome.files[0];
     expect(firstFile).toBeDefined();
     expect(Object.hasOwn(firstFile ?? {}, "text")).toBe(false);
+  });
+
+  test("parseWeeklyLogFiles handles > 70,000 duplicate refs without stack overflow", () => {
+    const header =
+      "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
+    const row1 =
+      "L1\t2026-05-04\t2026-W19\tperson_ada_mercer\tinteraction\tMet at gate.\t-\tchat:msg-1\t-\t-\tnormal\t-";
+    const hugeRefs = Array.from({ length: 120_000 }, () => "L1").join(", ");
+    const row2 = `L2\t2026-05-05\t2026-W19\tperson_ada_mercer\tcorrection\tCorrected note.\t-\tchat:msg-2\t${hugeRefs}\t-\tnormal\t-`;
+    const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
+    const fileKey = parseWeeklyLogFileKey("2026");
+    if (path === null || fileKey === null) throw new Error("Bad test path.");
+    const parsed = parseWeeklyLogFiles([
+      { path, fileKey, text: `${header}\n${row1}\n${row2}\n` },
+    ]);
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.findings).toHaveLength(119_999);
+    expect(parsed.findings[0]?.kind).toBe("log-row-refs");
+  });
+
+  test("rejected earlier row with empty evidence is not indexed in seenRowsById for later refs", () => {
+    const header =
+      "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
+    const row1 =
+      "L1\t2026-05-04\t2026-W19\tperson_ada_mercer\tinteraction\tMet at gate.\t-\t-\t-\t-\tnormal\t-";
+    const row2 =
+      "L2\t2026-05-05\t2026-W19\tperson_ada_mercer\tcorrection\tCorrected note.\t-\tchat:msg-2\tL1\t-\tnormal\t-";
+    const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
+    const fileKey = parseWeeklyLogFileKey("2026");
+    if (path === null || fileKey === null) throw new Error("Bad test path.");
+    const parsed = parseWeeklyLogFiles([
+      { path, fileKey, text: `${header}\n${row1}\n${row2}\n` },
+    ]);
+    expect(parsed.rows).toEqual([]);
+    expect(parsed.findings.map((finding) => finding.detail)).toEqual([
+      "weekly-log/2026.tsv:2: Evidence cell is empty; cite at least one source locator or chapter reference.",
+      'weekly-log/2026.tsv:3: Ref "L1" names a missing row.',
+    ]);
+  });
+
+  test("unterminated final row without trailing LF is excluded from validRows while earlier rows remain valid", () => {
+    const header =
+      "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
+    const row1 =
+      "L1\t2026-05-04\t2026-W19\tperson_ada_mercer\tinteraction\tMet at gate.\t-\tchat:msg-1\t-\t-\tnormal\t-";
+    const row2 =
+      "L2\t2026-05-05\t2026-W19\tperson_ada_mercer\tinteraction\tWalked home.\t-\tchat:msg-2\t-\t-\tnormal\t-";
+    const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
+    const fileKey = parseWeeklyLogFileKey("2026");
+    if (path === null || fileKey === null) throw new Error("Bad test path.");
+    const parsed = parseWeeklyLogFiles([
+      { path, fileKey, text: `${header}\n${row1}\n${row2}` },
+    ]);
+    expect(parsed.rows.map((row) => String(row.id))).toEqual(["L1"]);
+    expect(parsed.findings).toEqual([
+      {
+        path: "weekly-log/2026.tsv",
+        line: 3,
+        kind: "log-file-shape",
+        detail:
+          "weekly-log/2026.tsv:3: Weekly log file must end with a single LF newline.",
+      },
+    ]);
+  });
+
+  test("readWeeklyLog returns unreadable when a rooted read returns fewer bytes than facts.size", () => {
+    const wiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada_mercer",
+        }),
+      },
+    });
+    const fullText =
+      "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal\n";
+    mkdirSync(join(wiki, "weekly-log"), { recursive: true });
+    writeFileSync(join(wiki, "weekly-log/2026.tsv"), fullText);
+    const fullBytes = new TextEncoder().encode(fullText);
+    const truncated = fullBytes.subarray(0, fullBytes.byteLength - 5);
+    const outcome = readWeeklyLog(wiki, {
+      readFile: () => ({
+        kind: "read",
+        bytes: truncated,
+        facts: {
+          dev: 1,
+          ino: 1,
+          uid: 0,
+          gid: 0,
+          mode: 0o644,
+          size: fullBytes.byteLength,
+          mtimeMs: 0,
+        },
+      }),
+    });
+    expect(outcome.kind).toBe("unreadable");
+    if (outcome.kind !== "unreadable") throw new Error("Expected unreadable.");
+    expect(outcome.failure.kind).toBe("file-truncated");
+    expect(outcome.failure.path).toBe("weekly-log/2026.tsv");
+    expect(weeklyLogReadFailureText(outcome.failure)).toContain("Repair:");
   });
 });

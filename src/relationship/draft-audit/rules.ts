@@ -48,7 +48,23 @@ type DraftAuditFindingKind =
   | "through-line-missing"
   | "through-line-too-long"
   | "through-line-name"
-  | "locator-not-held";
+  | "locator-not-held"
+  | "weekly-log-invalid"
+  | "weekly-log-unreadable";
+
+export type DraftAuditWeeklyLog =
+  | {
+      readonly kind: "ready";
+      readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+    }
+  | {
+      readonly kind: "invalid";
+      readonly detail: string;
+    }
+  | {
+      readonly kind: "unreadable";
+      readonly detail: string;
+    };
 
 type DraftAuditFinding =
   | {
@@ -83,7 +99,7 @@ type AuditChapterDraftInput = {
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
-  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+  readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
   readonly noteName: string | null;
@@ -117,6 +133,8 @@ export function isHeaderFieldInvalidFinding(
     case "through-line-too-long":
     case "through-line-name":
     case "locator-not-held":
+    case "weekly-log-invalid":
+    case "weekly-log-unreadable":
       return false;
     default: {
       const unhandled: never = kind;
@@ -379,27 +397,55 @@ export function auditChapterDraft(
     sealForText: input.sealForText,
   });
 
+  const weeklyLogBroken =
+    input.weeklyLog !== undefined && input.weeklyLog.kind !== "ready";
+  const logRowRecords =
+    input.weeklyLog?.kind === "ready"
+      ? input.weeklyLog.logRowRecords
+      : undefined;
   const auditedChapterKey =
     spliced.singleNewChapter?.chapterTitle?.key ?? undefined;
   const relationshipRules = relationshipAuditRulesFor(input.relationship, {
     sealOf: input.sealOf,
     declaredSources: input.declaredSources,
-    ...(input.logRowRecords === undefined
-      ? {}
-      : { logRowRecords: input.logRowRecords }),
+    ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(auditedChapterKey === undefined ? {} : { auditedChapterKey }),
   });
 
+  const suppressedLogKinds = new Set([
+    "evidence-log-missing",
+    "evidence-log-other-record",
+    "read-model-log-missing",
+    "read-model-log-other-record",
+  ]);
   const relationshipFindings: DraftAuditFinding[] = relationshipRules(
     spliced.splicedSection,
-  ).map((finding) => ({
-    check: "relationship",
-    kind: finding.kind,
-    line: spliced.resolveLine(finding.location),
-    detail: finding.detail,
-  }));
+  )
+    .filter(
+      (finding) => !weeklyLogBroken || !suppressedLogKinds.has(finding.kind),
+    )
+    .map((finding) => ({
+      check: "relationship",
+      kind: finding.kind,
+      line: spliced.resolveLine(finding.location),
+      detail: finding.detail,
+    }));
+
+  const weeklyLogFindings: DraftAuditFinding[] =
+    input.weeklyLog === undefined || input.weeklyLog.kind === "ready"
+      ? []
+      : [
+          auditFinding(
+            input.weeklyLog.kind === "invalid"
+              ? "weekly-log-invalid"
+              : "weekly-log-unreadable",
+            parsedDraft.sectionHeadingLine,
+            input.weeklyLog.detail,
+          ),
+        ];
 
   const findings: DraftAuditFinding[] = [
+    ...weeklyLogFindings,
     ...relationshipFindings,
     ...earlierChapterFindings(spliced, parsedDraft.sectionHeadingLine),
     ...newChapterFindings({

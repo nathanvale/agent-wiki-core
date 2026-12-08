@@ -10,11 +10,31 @@ import type {
 import type { RelationshipRules } from "../relationship/rules.ts";
 import { chapterKeyOf } from "../relationship/section/title/rules.ts";
 import type { LogRowId } from "../relationship/weekly-log/rules.ts";
-import type { StoredBlockEntry } from "../shared/item-store/blocks.ts";
+import type {
+  StoredBlockEntry,
+  StoredPendingPublication,
+} from "../shared/item-store/blocks.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import { sealOfBlock } from "../shared/section-seals.ts";
+import {
+  matchLiveBlocksToEntries,
+  sealOfBlock,
+} from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
+import { entriesAfterSettle, settleFor } from "../shared/section-settle.ts";
 import type { Finding } from "./rules.ts";
+
+export type StoreSectionIndex = {
+  readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
+  readonly pendingBySection: ReadonlyMap<string, StoredPendingPublication>;
+  readonly sectionsByRecord: ReadonlyMap<RecordId, ReadonlySet<SectionHeading>>;
+};
+
+export function sectionKey(
+  recordId: RecordId,
+  section: SectionHeading,
+): string {
+  return `${recordId}\0${section}`;
+}
 
 const isoDateTimeWithOffsetPattern =
   /\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})\b/;
@@ -168,6 +188,7 @@ export async function walkRelationshipOnlyFamilies(input: {
   readonly families: readonly string[];
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
+  readonly storeIndex: StoreSectionIndex;
   readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
 }): Promise<
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
@@ -202,13 +223,25 @@ export async function walkRelationshipOnlyFamilies(input: {
         message: surfaceRefusalMessage(readOutcome.fault),
       };
     }
+    const key = sectionKey(entry.recordId, input.sectionHeading);
+    const decision = await settleFor(
+      surface,
+      input.storeIndex.pendingBySection.get(key) ?? null,
+    );
+    const matched = matchLiveBlocksToEntries(
+      readOutcome.note.blocks,
+      entriesAfterSettle(
+        input.storeIndex.entriesBySection.get(key) ?? [],
+        decision,
+      ),
+    );
     findings.push(
       ...input
         .rules(
           {
             note: readOutcome.note,
-            entries: new Map(),
-            leftNote: [],
+            entries: matched.entriesByKey,
+            leftNote: matched.leftNote,
             pending: null,
           },
           runtimeOptions,

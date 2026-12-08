@@ -63,6 +63,12 @@ export type WeeklyLogReadFailure =
     }
   | { readonly kind: "file-invalid-utf8"; readonly path: string }
   | {
+      readonly kind: "file-truncated";
+      readonly path: string;
+      readonly expectedBytes: number;
+      readonly actualBytes: number;
+    }
+  | {
       readonly kind: "file-unreadable";
       readonly path: string;
       readonly code: string | null;
@@ -107,6 +113,8 @@ export function weeklyLogReadFailureText(
       return `${failure.path}:1: Weekly log file was refused (${failure.reason}). Repair: store a regular UTF-8 file inside weekly-log.`;
     case "file-invalid-utf8":
       return `${failure.path}:1: Weekly log file is not valid UTF-8. Repair: re-encode the file as UTF-8 without a BOM.`;
+    case "file-truncated":
+      return `${failure.path}:1: Weekly log file changed while being read (expected ${String(failure.expectedBytes)} bytes, read ${String(failure.actualBytes)}). Repair: retry the check once writes to weekly-log have finished.`;
     case "file-unreadable":
       return `${failure.path}:1: Weekly log file cannot be read${failure.code === null ? "" : ` (${failure.code})`}. Repair: check file permissions and try again.`;
     default: {
@@ -192,9 +200,14 @@ function decodeUtf8YearBytes(
   }
 }
 
+export type WeeklyLogReadSeam = {
+  readonly readFile?: typeof readRootedFile;
+};
+
 function readSingleYearFile(
   wikiRoot: string,
   entry: Dirent,
+  readFile: typeof readRootedFile,
 ):
   | { readonly ok: true; readonly file: WeeklyLogFileInput }
   | { readonly ok: false; readonly failure: WeeklyLogReadFailure } {
@@ -203,7 +216,7 @@ function readSingleYearFile(
   const { relativePath, brandedPath, fileKey } = validated;
   let read: ReturnType<typeof readRootedFile>;
   try {
-    read = readRootedFile(wikiRoot, relativePath, weeklyLogFileLimitBytes);
+    read = readFile(wikiRoot, relativePath, weeklyLogFileLimitBytes);
   } catch (error) {
     return {
       ok: false,
@@ -224,6 +237,17 @@ function readSingleYearFile(
     return {
       ok: false,
       failure: refusalFailureFor({ relativePath, reason: read.reason }),
+    };
+  }
+  if (read.bytes.byteLength < read.facts.size) {
+    return {
+      ok: false,
+      failure: {
+        kind: "file-truncated",
+        path: relativePath,
+        expectedBytes: read.facts.size,
+        actualBytes: read.bytes.byteLength,
+      },
     };
   }
   const decoded = decodeUtf8YearBytes(relativePath, read.bytes);
@@ -292,7 +316,11 @@ function readBoundedFolderEntries(
   };
 }
 
-export function readWeeklyLog(wikiRoot: string): WeeklyLogReadOutcome {
+export function readWeeklyLog(
+  wikiRoot: string,
+  seam?: WeeklyLogReadSeam,
+): WeeklyLogReadOutcome {
+  const readFile = seam?.readFile ?? readRootedFile;
   const folderPath = join(wikiRoot, weeklyLogFolderName);
   let stats: Stats;
   try {
@@ -328,7 +356,7 @@ export function readWeeklyLog(wikiRoot: string): WeeklyLogReadOutcome {
   const parseState = createWeeklyLogParseState();
   const files: ParsedWeeklyLogFile[] = [];
   for (const entry of folderEntries.entries) {
-    const fileOutcome = readSingleYearFile(wikiRoot, entry);
+    const fileOutcome = readSingleYearFile(wikiRoot, entry, readFile);
     if (!fileOutcome.ok) {
       return { kind: "unreadable", failure: fileOutcome.failure };
     }

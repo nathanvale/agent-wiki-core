@@ -340,22 +340,18 @@ function parseDataLine(input: {
     path: file.path,
     line,
   });
-  const rowFindings: readonly WeeklyLogFinding[] = [
-    ...idResult.findings,
-    ...dateResult.findings,
-    ...recordResult.findings,
-    ...kindFindings,
-    ...trailing.findings,
-    ...(evidenceResult.ok ? [] : [evidenceResult.finding]),
-    ...refsResult.findings,
-  ];
-  if (idResult.id !== null && recordResult.record !== null) {
-    if (!state.seenRowsById.has(idResult.id)) {
-      state.seenRowsById.set(idResult.id, recordResult.record);
-    }
-  }
+  const rowFindings: WeeklyLogFinding[] = [];
+  for (const finding of idResult.findings) rowFindings.push(finding);
+  for (const finding of dateResult.findings) rowFindings.push(finding);
+  for (const finding of recordResult.findings) rowFindings.push(finding);
+  for (const finding of kindFindings) rowFindings.push(finding);
+  for (const finding of trailing.findings) rowFindings.push(finding);
+  if (!evidenceResult.ok) rowFindings.push(evidenceResult.finding);
+  for (const finding of refsResult.findings) rowFindings.push(finding);
   if (rowFindings.length > 0) {
-    state.findings.push(...rowFindings);
+    for (const finding of rowFindings) {
+      state.findings.push(finding);
+    }
     return;
   }
   if (
@@ -388,6 +384,7 @@ function parseDataLine(input: {
   });
   if (built !== null) {
     state.rows.push(built);
+    state.seenRowsById.set(built.id, built.record);
   }
 }
 
@@ -416,7 +413,8 @@ export function parseWeeklyLogFile(
     );
     return;
   }
-  if (file.text.length === 0 || !file.text.endsWith("\n")) {
+  const hasTrailingNewline = file.text.endsWith("\n");
+  if (file.text.length === 0 || !hasTrailingNewline) {
     const lastLine = Math.max(1, file.text.split("\n").length);
     state.findings.push(
       rowFinding({
@@ -427,9 +425,7 @@ export function parseWeeklyLogFile(
       }),
     );
   }
-  const trimmedEnd = file.text.endsWith("\n")
-    ? file.text.slice(0, -1)
-    : file.text;
+  const trimmedEnd = hasTrailingNewline ? file.text.slice(0, -1) : file.text;
   const lines = trimmedEnd === "" ? [] : trimmedEnd.split("\n");
   const header = lines[0];
   if (header !== undefined && header.includes("\r")) {
@@ -456,7 +452,8 @@ export function parseWeeklyLogFile(
     );
     return;
   }
-  for (let index = 1; index < lines.length; index += 1) {
+  const dataLineEnd = hasTrailingNewline ? lines.length : lines.length - 1;
+  for (let index = 1; index < dataLineEnd; index += 1) {
     const rawLine = lines[index];
     if (rawLine === undefined) continue;
     parseDataLine({ rawLine, file, line: index + 1, state });

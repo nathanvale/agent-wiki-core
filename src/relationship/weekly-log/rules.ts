@@ -22,14 +22,16 @@ const logRowIdSchema = z
 
 const logRowSummaryTextSchema = z
   .string()
-  .refine(
-    (value) =>
-      value.length >= 1 &&
-      value.length <= 200 &&
+  .refine((value) => {
+    const codePointCount = [...value].length;
+    return (
+      codePointCount >= 1 &&
+      codePointCount <= 200 &&
       value !== "-" &&
       value.trim().length > 0 &&
-      !hasWeeklyLogControlCharacter(value),
-  )
+      !hasWeeklyLogControlCharacter(value)
+    );
+  })
   .brand<"LogRowSummaryText">();
 
 const weeklyLogRelativePathSchema = z

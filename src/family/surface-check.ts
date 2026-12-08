@@ -27,8 +27,10 @@ import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
 import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 import {
+  type StoreSectionIndex,
   familyNoteSurface,
   sealFindingsForSection,
+  sectionKey,
   surfaceFindingsForSection,
   walkRelationshipOnlyFamilies,
 } from "./surface-seal-check.ts";
@@ -68,16 +70,6 @@ type RemoteSurfaceCheckOutcome =
       readonly findings: readonly Finding[];
     }
   | SurfaceRefusal;
-
-type StoreSectionIndex = {
-  readonly entriesBySection: ReadonlyMap<string, readonly StoredBlockEntry[]>;
-  readonly pendingBySection: ReadonlyMap<string, StoredPendingPublication>;
-  readonly sectionsByRecord: ReadonlyMap<RecordId, ReadonlySet<SectionHeading>>;
-};
-
-function sectionKey(recordId: RecordId, section: SectionHeading): string {
-  return `${recordId}\0${section}`;
-}
 
 function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
   const entriesBySection = new Map<string, StoredBlockEntry[]>();
@@ -398,6 +390,7 @@ async function runSurfaceCheck(
     families: extraRelationshipFamiliesFor(table, options),
     sectionHeading: options.relationship.sectionHeading,
     rules: options.relationship.rules,
+    storeIndex: store.index,
     ...(options.logRowRecords === undefined
       ? {}
       : { logRowRecords: options.logRowRecords }),
