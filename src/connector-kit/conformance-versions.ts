@@ -1,0 +1,286 @@
+import { locatorSchemeFinding } from "../ingestion/locator/rules.ts";
+import {
+  addUniqueFinding,
+  declaredSourceOf,
+  parseReadIdentityOutcome,
+  runConnectorStep,
+} from "./conformance-core.ts";
+import type {
+  ConnectorConformanceFinding,
+  ConnectorConformanceSubject,
+} from "./conformance-core.ts";
+
+async function resolveRecordIdentityAndLocator<RecordFixture>(
+  record: RecordFixture,
+  subject: ConnectorConformanceSubject<RecordFixture>,
+  findings: ConnectorConformanceFinding[],
+  checkRepeat: boolean,
+): Promise<{ readonly identity: string; readonly locator: string } | null> {
+  const identity = await runConnectorStep(() => subject.identityOf(record));
+  if (!identity.ok || typeof identity.value !== "string") {
+    addUniqueFinding(
+      findings,
+      "export-stability-and-distinctness",
+      "identity-of-threw",
+    );
+    return null;
+  }
+  const first = await runConnectorStep(() => subject.makeLocator(record));
+  if (!first.ok || typeof first.value !== "string") {
+    addUniqueFinding(
+      findings,
+      "export-stability-and-distinctness",
+      "make-locator-threw",
+    );
+    return null;
+  }
+  if (checkRepeat) {
+    const second = await runConnectorStep(() => subject.makeLocator(record));
+    if (!second.ok || typeof second.value !== "string") {
+      addUniqueFinding(
+        findings,
+        "export-stability-and-distinctness",
+        "make-locator-threw",
+      );
+      return null;
+    }
+    if (first.value !== second.value) {
+      addUniqueFinding(
+        findings,
+        "export-stability-and-distinctness",
+        "locator-unstable",
+      );
+    }
+  }
+  return { identity: identity.value, locator: first.value };
+}
+
+async function collectReadMap<RecordFixture>(
+  records: readonly RecordFixture[],
+  subject: ConnectorConformanceSubject<RecordFixture>,
+  findings: ConnectorConformanceFinding[],
+  checkRepeat: boolean,
+): Promise<ReadonlyMap<string, string> | null> {
+  const byIdentity = new Map<string, string>();
+  const byLocator = new Map<string, string>();
+  for (const record of records) {
+    const entry = await resolveRecordIdentityAndLocator(
+      record,
+      subject,
+      findings,
+      checkRepeat,
+    );
+    if (entry === null) return null;
+    const priorForIdentity = byIdentity.get(entry.identity);
+    if (priorForIdentity !== undefined && priorForIdentity !== entry.locator) {
+      addUniqueFinding(
+        findings,
+        "export-stability-and-distinctness",
+        "locator-unstable",
+      );
+    }
+    const priorForLocator = byLocator.get(entry.locator);
+    if (priorForLocator !== undefined && priorForLocator !== entry.identity) {
+      addUniqueFinding(
+        findings,
+        "export-stability-and-distinctness",
+        "locator-collision",
+      );
+    }
+    byIdentity.set(entry.identity, entry.locator);
+    byLocator.set(entry.locator, entry.identity);
+  }
+  return byIdentity;
+}
+
+function mapsMatch(
+  left: ReadonlyMap<string, string>,
+  right: ReadonlyMap<string, string>,
+): boolean {
+  if (left.size !== right.size) return false;
+  for (const [identity, locator] of left) {
+    if (right.get(identity) !== locator) return false;
+  }
+  return true;
+}
+
+async function checkContentDistinctBytes<RecordFixture>(
+  subject: ConnectorConformanceSubject<RecordFixture>,
+  findings: ConnectorConformanceFinding[],
+): Promise<void> {
+  if (subject.identityFixture.kind !== "content") return;
+  const { first, second } = subject.identityFixture.distinctBytes;
+  const firstDistinct = await runConnectorStep(() =>
+    subject.makeLocator(first),
+  );
+  const secondDistinct = await runConnectorStep(() =>
+    subject.makeLocator(second),
+  );
+  if (!firstDistinct.ok || !secondDistinct.ok) {
+    addUniqueFinding(
+      findings,
+      "export-stability-and-distinctness",
+      "make-locator-threw",
+    );
+  } else if (firstDistinct.value === secondDistinct.value) {
+    addUniqueFinding(
+      findings,
+      "export-stability-and-distinctness",
+      "locator-collision",
+    );
+  }
+}
+
+export async function checkSourceReadLocators<RecordFixture>(
+  subject: ConnectorConformanceSubject<RecordFixture>,
+): Promise<readonly ConnectorConformanceFinding[]> {
+  const findings: ConnectorConformanceFinding[] = [];
+  if (
+    subject.sourceReads.first.length === 0 ||
+    subject.sourceReads.reorderedMoved.length === 0
+  ) {
+    addUniqueFinding(
+      findings,
+      "export-stability-and-distinctness",
+      "empty-fixture",
+    );
+    return findings;
+  }
+  const firstMap = await collectReadMap(
+    subject.sourceReads.first,
+    subject,
+    findings,
+    true,
+  );
+  const reorderedMap = await collectReadMap(
+    subject.sourceReads.reorderedMoved,
+    subject,
+    findings,
+    false,
+  );
+  if (
+    firstMap !== null &&
+    reorderedMap !== null &&
+    !mapsMatch(firstMap, reorderedMap)
+  ) {
+    addUniqueFinding(
+      findings,
+      "export-stability-and-distinctness",
+      "export-locator-mismatch",
+    );
+  }
+  await checkContentDistinctBytes(subject, findings);
+  return findings;
+}
+
+export async function checkPrefixLocators<RecordFixture>(
+  subject: ConnectorConformanceSubject<RecordFixture>,
+): Promise<readonly ConnectorConformanceFinding[]> {
+  const findings: ConnectorConformanceFinding[] = [];
+  const first = await runConnectorStep(() =>
+    subject.makeLocator(subject.longPrefixRecords.first),
+  );
+  const second = await runConnectorStep(() =>
+    subject.makeLocator(subject.longPrefixRecords.second),
+  );
+  if (!first.ok || !second.ok) {
+    addUniqueFinding(findings, "prefix-resistance", "make-locator-threw");
+    return findings;
+  }
+  if (first.value === second.value) {
+    addUniqueFinding(findings, "prefix-resistance", "prefix-collision");
+  }
+  return findings;
+}
+
+async function checkDeclaredVersionEntries<RecordFixture>(
+  subject: ConnectorConformanceSubject<RecordFixture>,
+  version: number,
+  findings: ConnectorConformanceFinding[],
+): Promise<void> {
+  const entries = subject.recordedLocators.filter(
+    (entry) => entry.version === version,
+  );
+  if (entries.length === 0) {
+    addUniqueFinding(
+      findings,
+      "version-compatibility",
+      "declared-version-uncovered",
+    );
+    return;
+  }
+  for (const entry of entries) {
+    const read = await runConnectorStep(() =>
+      subject.readIdentity(entry.locator),
+    );
+    if (!read.ok) {
+      addUniqueFinding(
+        findings,
+        "version-compatibility",
+        "read-identity-threw",
+      );
+      continue;
+    }
+    const parsedRead = parseReadIdentityOutcome(read.value);
+    if (
+      parsedRead === null ||
+      parsedRead.status !== "ok" ||
+      parsedRead.identity !== entry.identity
+    ) {
+      addUniqueFinding(
+        findings,
+        "version-compatibility",
+        "declared-version-unreadable",
+      );
+    }
+  }
+}
+
+export async function checkDeclaredVersions<RecordFixture>(
+  subject: ConnectorConformanceSubject<RecordFixture>,
+): Promise<readonly ConnectorConformanceFinding[]> {
+  const findings: ConnectorConformanceFinding[] = [];
+  if (subject.recordedLocators.length === 0) {
+    addUniqueFinding(findings, "version-compatibility", "empty-fixture");
+    return findings;
+  }
+  const scheme = declaredSourceOf(
+    subject.declarations,
+    subject.source,
+  )?.locator;
+  if (scheme !== undefined) {
+    for (const version of scheme.versions) {
+      await checkDeclaredVersionEntries(subject, version, findings);
+    }
+    const prefix = `${subject.source}:`;
+    if (
+      subject.resolver.unknownVersionLocator.startsWith(prefix) &&
+      locatorSchemeFinding(
+        subject.resolver.unknownVersionLocator.slice(prefix.length),
+        scheme.versions,
+      ) === null
+    ) {
+      addUniqueFinding(
+        findings,
+        "version-compatibility",
+        "unknown-version-locator-declared",
+      );
+    }
+  }
+  const unknownRead = await runConnectorStep(() =>
+    subject.readIdentity(subject.resolver.unknownVersionLocator),
+  );
+  if (!unknownRead.ok) {
+    addUniqueFinding(findings, "version-compatibility", "read-identity-threw");
+  } else {
+    const parsedUnknown = parseReadIdentityOutcome(unknownRead.value);
+    if (parsedUnknown === null || parsedUnknown.status !== "version-unknown") {
+      addUniqueFinding(
+        findings,
+        "version-compatibility",
+        "undeclared-version-accepted",
+      );
+    }
+  }
+  return findings;
+}
