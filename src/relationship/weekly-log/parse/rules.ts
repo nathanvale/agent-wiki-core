@@ -80,7 +80,7 @@ function parseRowIdCell(input: {
           path,
           line,
           kind: "log-row-id",
-          message: `Invalid row ID "${rawId}"; expected "${expectedId}".`,
+          message: `Invalid row ID; expected "${expectedId}".`,
         }),
       ],
     };
@@ -201,7 +201,7 @@ function parseRowKindCell(input: {
         path: input.path,
         line: input.line,
         kind: "log-row-kind",
-        message: `Unknown log kind "${input.rawKind}".`,
+        message: "Unknown log kind.",
       }),
     ],
   };

@@ -37,7 +37,7 @@ function auditRowEvidence(options: {
             path: row.file,
             line: row.line,
             kind: "log-evidence-undeclared-source",
-            detail: `${row.file}:${String(row.line)}: Source locator "${entry.raw}" names undeclared source "${entry.source}".`,
+            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${entry.source}".`,
           });
         }
         break;
@@ -50,7 +50,7 @@ function auditRowEvidence(options: {
             path: row.file,
             line: row.line,
             kind: "log-evidence-chapter-missing",
-            detail: `${row.file}:${String(row.line)}: Chapter reference "${entry.raw}" does not match any chapter in record "${row.record}".`,
+            detail: `${row.file}:${String(row.line)}: Chapter reference "chapter ${entry.key}" does not match any chapter in record "${row.record}".`,
           });
         }
         break;

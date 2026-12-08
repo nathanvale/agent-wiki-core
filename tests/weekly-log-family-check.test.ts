@@ -257,7 +257,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         name: "unknown kind",
         rows: [makeRow({ kind: "rumour" })],
         expectedKind: "log-row-kind",
-        expectedDetail: 'weekly-log/2026.tsv:2: Unknown log kind "rumour".',
+        expectedDetail: "weekly-log/2026.tsv:2: Unknown log kind.",
       },
       {
         name: "correction with refs = -",
@@ -316,7 +316,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         rows: [makeRow({ evidence: "not_a_locator" })],
         expectedKind: "log-row-evidence",
         expectedDetail:
-          'weekly-log/2026.tsv:2: Malformed evidence entry "not_a_locator"; expected a source locator or chapter reference.',
+          "weekly-log/2026.tsv:2: Malformed evidence entry; expected a source locator or chapter reference.",
       },
       {
         name: "record with no filed note",
@@ -330,42 +330,40 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         rows: [makeRow({ event: "2026-02-29" })],
         expectedKind: "log-row-event-date",
         expectedDetail:
-          "weekly-log/2026.tsv:2: Invalid event date \"2026-02-29\"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
+          "weekly-log/2026.tsv:2: Invalid event date; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
         name: "inverted event span",
         rows: [makeRow({ event: "2026-06-10..2026-06-01" })],
         expectedKind: "log-row-event-date",
         expectedDetail:
-          "weekly-log/2026.tsv:2: Invalid event date \"2026-06-10..2026-06-01\"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
+          "weekly-log/2026.tsv:2: Invalid event date; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
         name: "same-endpoint event span",
         rows: [makeRow({ event: "2026-05-01..2026-05-01" })],
         expectedKind: "log-row-event-date",
         expectedDetail:
-          "weekly-log/2026.tsv:2: Invalid event date \"2026-05-01..2026-05-01\"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
+          "weekly-log/2026.tsv:2: Invalid event date; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
         name: "level outside normal | high",
         rows: [makeRow({ level: "strictest" })],
         expectedKind: "log-row-level",
         expectedDetail:
-          'weekly-log/2026.tsv:2: Invalid privacy level "strictest"; expected "normal" or "high".',
+          'weekly-log/2026.tsv:2: Invalid privacy level; expected "normal" or "high".',
       },
       {
         name: "non-hyphen archetype",
         rows: [makeRow({ archetype: "partner" })],
         expectedKind: "log-row-archetype",
-        expectedDetail:
-          "weekly-log/2026.tsv:2: Archetype cell \"partner\" must be '-'.",
+        expectedDetail: "weekly-log/2026.tsv:2: Archetype cell must be '-'.",
       },
       {
         name: "non-hyphen seal",
         rows: [makeRow({ seal: "v1:sha256:abcd" })],
         expectedKind: "log-row-seal",
-        expectedDetail:
-          "weekly-log/2026.tsv:2: Seal cell \"v1:sha256:abcd\" must be '-'.",
+        expectedDetail: "weekly-log/2026.tsv:2: Seal cell must be '-'.",
       },
       {
         name: "C1 control character U+0085 in what cell",
@@ -439,7 +437,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         check: "weekly-log",
         kind: "log-row-record",
         detail:
-          'weekly-log/2026.tsv:2: Invalid record ID "-"; expected a valid record ID.',
+          "weekly-log/2026.tsv:2: Invalid record ID; expected a valid record ID.",
       },
     ]);
 

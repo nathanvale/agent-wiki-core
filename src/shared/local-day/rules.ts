@@ -340,16 +340,19 @@ function utcDateOf(year: number, month: number, day: number): Date {
   return date;
 }
 
-export function isoWeekOfLocalDay(localDay: LocalDay): {
+export function parseIsoWeekOfLocalDay(localDay: LocalDay): {
   readonly fileKey: WeeklyLogFileKey;
   readonly week: LogWeek;
-} {
+} | null {
   const { year, month, day } = parseLocalDayParts(localDay);
   const utc = utcDateOf(year, month, day);
   const rawDay = utc.getUTCDay();
   const isoWeekday = rawDay === 0 ? 7 : rawDay;
   const thursday = utcDateOf(year, month, day + (4 - isoWeekday));
   const isoWeekYear = thursday.getUTCFullYear();
+  if (isoWeekYear < 0 || isoWeekYear > 9999) {
+    return null;
+  }
   const weekYearStart = utcDateOf(isoWeekYear, 1, 1);
   const dayOfYear =
     Math.floor(
@@ -361,4 +364,17 @@ export function isoWeekOfLocalDay(localDay: LocalDay): {
   const fileKey = weeklyLogFileKeySchema.parse(rawFileKey);
   const week = logWeekSchema.parse(rawWeek);
   return { fileKey, week };
+}
+
+export function isoWeekOfLocalDay(localDay: LocalDay): {
+  readonly fileKey: WeeklyLogFileKey;
+  readonly week: LogWeek;
+} {
+  const iso = parseIsoWeekOfLocalDay(localDay);
+  if (iso === null) {
+    throw new Error(
+      `Local day "${localDay}" falls outside the representable four-digit ISO week-year range.`,
+    );
+  }
+  return iso;
 }

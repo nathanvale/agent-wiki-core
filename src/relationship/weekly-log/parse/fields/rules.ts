@@ -5,7 +5,7 @@ import {
   type LocalDay,
   type LogWeek,
   type WeeklyLogFileKey,
-  isoWeekOfLocalDay,
+  parseIsoWeekOfLocalDay,
   parseLocalDay,
   parseLogWeek,
 } from "../../../../shared/local-day/rules.ts";
@@ -30,6 +30,16 @@ import {
 
 const recordIdPattern = new RegExp(ingestionStringShapes.recordId);
 
+function redactContactValues(message: string): string {
+  const matches = contactValues(message, { mode: "note-body" });
+  if (matches.length === 0) return message;
+  let redacted = message;
+  for (const match of matches) {
+    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
+  }
+  return redacted;
+}
+
 export function rowFinding(input: {
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
@@ -41,7 +51,7 @@ export function rowFinding(input: {
     path,
     line,
     kind,
-    detail: `${path}:${String(line)}: ${message}`,
+    detail: `${path}:${String(line)}: ${redactContactValues(message)}`,
   };
 }
 
@@ -80,7 +90,7 @@ export function parseRowEvidenceField(input: {
           path,
           line,
           kind: "log-row-evidence",
-          message: `Malformed evidence entry "${part}" in evidence cell.`,
+          message: "Malformed evidence entry in evidence cell.",
         }),
       };
     }
@@ -94,7 +104,8 @@ export function parseRowEvidenceField(input: {
           path,
           line,
           kind: "log-row-evidence",
-          message: `Malformed evidence entry "${part}"; expected a source locator or chapter reference.`,
+          message:
+            "Malformed evidence entry; expected a source locator or chapter reference.",
         }),
       };
     }
@@ -113,6 +124,50 @@ export function parseRowEvidenceField(input: {
     };
   }
   return { ok: true, entries: [first, ...rest] };
+}
+
+function checkDateAgainstWeekAndFile(input: {
+  readonly date: LocalDay;
+  readonly week: LogWeek | null;
+  readonly fileKey: WeeklyLogFileKey;
+  readonly path: WeeklyLogRelativePath;
+  readonly line: number;
+}): readonly WeeklyLogFinding[] {
+  const { date, week, fileKey, path, line } = input;
+  const expected = parseIsoWeekOfLocalDay(date);
+  if (expected === null) {
+    return [
+      rowFinding({
+        path,
+        line,
+        kind: "log-row-date",
+        message:
+          "Date falls outside the representable four-digit ISO week-year range.",
+      }),
+    ];
+  }
+  const findings: WeeklyLogFinding[] = [];
+  if (week !== null && week !== expected.week) {
+    findings.push(
+      rowFinding({
+        path,
+        line,
+        kind: "log-row-week",
+        message: `Week "${week}" does not match date "${date}" (expected "${expected.week}").`,
+      }),
+    );
+  }
+  if (expected.fileKey > fileKey) {
+    findings.push(
+      rowFinding({
+        path,
+        line,
+        kind: "log-row-date",
+        message: `Date "${date}" falls in ISO week-year ${expected.fileKey}, which is later than file year ${fileKey}.`,
+      }),
+    );
+  }
+  return findings;
 }
 
 export function parseRowDateAndWeek(input: {
@@ -135,7 +190,7 @@ export function parseRowDateAndWeek(input: {
         path,
         line,
         kind: "log-row-date",
-        message: `Invalid local date "${rawDate}"; expected YYYY-MM-DD.`,
+        message: "Invalid local date; expected YYYY-MM-DD.",
       }),
     );
   }
@@ -146,32 +201,14 @@ export function parseRowDateAndWeek(input: {
         path,
         line,
         kind: "log-row-week",
-        message: `Invalid ISO week "${rawWeek}"; expected YYYY-Www.`,
+        message: "Invalid ISO week; expected YYYY-Www.",
       }),
     );
   }
   if (date !== null) {
-    const expected = isoWeekOfLocalDay(date);
-    if (week !== null && week !== expected.week) {
-      findings.push(
-        rowFinding({
-          path,
-          line,
-          kind: "log-row-week",
-          message: `Week "${week}" does not match date "${date}" (expected "${expected.week}").`,
-        }),
-      );
-    }
-    if (expected.fileKey > fileKey) {
-      findings.push(
-        rowFinding({
-          path,
-          line,
-          kind: "log-row-date",
-          message: `Date "${date}" falls in ISO week-year ${expected.fileKey}, which is later than file year ${fileKey}.`,
-        }),
-      );
-    }
+    findings.push(
+      ...checkDateAgainstWeekAndFile({ date, week, fileKey, path, line }),
+    );
   }
   return { date, week, findings };
 }
@@ -204,7 +241,7 @@ function parseSingleRefPart(input: {
         path,
         line,
         kind: "log-row-refs",
-        message: `Invalid row ID "${part}" in refs.`,
+        message: "Invalid row ID in refs.",
       }),
     };
   }
@@ -328,7 +365,7 @@ export function parseRowRecord(input: {
           path,
           line,
           kind: "log-row-record",
-          message: `Invalid record ID "${rawRecord}"; expected a valid record ID.`,
+          message: "Invalid record ID; expected a valid record ID.",
         }),
       ],
     };
@@ -366,7 +403,8 @@ export function parseRowTextFields(input: {
         path,
         line,
         kind: "log-row-event-date",
-        message: `Invalid event date "${raw.event}"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.`,
+        message:
+          "Invalid event date; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       }),
     );
   }
@@ -376,7 +414,7 @@ export function parseRowTextFields(input: {
         path,
         line,
         kind: "log-row-archetype",
-        message: `Archetype cell "${raw.archetype}" must be '-'.`,
+        message: "Archetype cell must be '-'.",
       }),
     );
   }
@@ -388,7 +426,7 @@ export function parseRowTextFields(input: {
         path,
         line,
         kind: "log-row-level",
-        message: `Invalid privacy level "${raw.level}"; expected "normal" or "high".`,
+        message: 'Invalid privacy level; expected "normal" or "high".',
       }),
     );
   }
@@ -398,7 +436,7 @@ export function parseRowTextFields(input: {
         path,
         line,
         kind: "log-row-seal",
-        message: `Seal cell "${raw.seal}" must be '-'.`,
+        message: "Seal cell must be '-'.",
       }),
     );
   }

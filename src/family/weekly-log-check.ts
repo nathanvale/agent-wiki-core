@@ -2,6 +2,7 @@ import type { FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteSurface,
   RecordId,
+  RecordListEntry,
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
@@ -13,10 +14,6 @@ import type {
   WeeklyLogRow,
 } from "../relationship/weekly-log/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import {
-  filedRecords,
-  resolveFiledRecord,
-} from "../shared/record-resolution.ts";
 import {
   logRowRecordMapFromOutcome,
   readWeeklyLog,
@@ -46,54 +43,125 @@ function toFamilyFinding(finding: WeeklyLogFinding): Finding {
   };
 }
 
-async function readChapterKeysByRecord(input: {
+type RecordChapterState = {
+  readonly records: Set<RecordId>;
+  readonly shared: Set<RecordId>;
+  readonly refused: Set<RecordId>;
+  readonly chapterKeysByRecord: Map<RecordId, ReadonlySet<string>>;
+};
+
+async function readChapterKeysForRecord(
+  surface: NoteSurface,
+  recordId: RecordId,
+  sectionHeading: SectionHeading,
+): Promise<
+  | { readonly kind: "ok"; readonly keys: ReadonlySet<string> }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  const readOutcome = await surface.read(recordId, sectionHeading);
+  if (readOutcome.kind === "refused") {
+    return {
+      kind: "refused",
+      message: surfaceRefusalMessage(readOutcome.fault),
+    };
+  }
+  const sectionRead: SectionRead = {
+    note: readOutcome.note,
+    entries: new Map(),
+    leftNote: [],
+    pending: null,
+  };
+  const parsed = parseRelationshipSection(sectionRead, sectionHeading);
+  const keys = new Set<string>();
+  for (const block of parsed.blocks) {
+    if (block.kind === "chapter" && block.title.key !== null) {
+      keys.add(block.title.key);
+    }
+  }
+  return { kind: "ok", keys };
+}
+
+function recordRefusedListEntry(
+  state: RecordChapterState,
+  entry: Extract<RecordListEntry, { readonly kind: "refused" }>,
+): string | null {
+  if (entry.recordId === null) {
+    return surfaceRefusalMessage(entry.fault);
+  }
+  state.chapterKeysByRecord.delete(entry.recordId);
+  if (entry.fault.kind === "ambiguous-record") {
+    state.records.delete(entry.recordId);
+    state.shared.add(entry.recordId);
+    return null;
+  }
+  state.refused.add(entry.recordId);
+  return null;
+}
+
+async function listRecordsAndChapterKeys(input: {
   readonly surface: NoteSurface;
   readonly sectionHeading: SectionHeading;
-  readonly recordIds: ReadonlySet<RecordId>;
+  readonly candidateRecords: ReadonlySet<RecordId>;
 }): Promise<
   | {
       readonly kind: "ok";
+      readonly resolveRecord: (recordId: RecordId) => "found" | "missing";
       readonly chapterKeysByRecord: ReadonlyMap<RecordId, ReadonlySet<string>>;
     }
   | { readonly kind: "refused"; readonly message: string }
 > {
-  const chapterKeysByRecord = new Map<RecordId, ReadonlySet<string>>();
-  for (const recordId of input.recordIds) {
-    const readOutcome = await input.surface.read(
-      recordId,
+  const state: RecordChapterState = {
+    records: new Set(),
+    shared: new Set(),
+    refused: new Set(),
+    chapterKeysByRecord: new Map(),
+  };
+  for await (const entry of input.surface.list()) {
+    if (entry.kind === "refused") {
+      const refusal = recordRefusedListEntry(state, entry);
+      if (refusal !== null) return { kind: "refused", message: refusal };
+      continue;
+    }
+    if (state.shared.has(entry.recordId)) continue;
+    if (state.records.has(entry.recordId)) {
+      state.records.delete(entry.recordId);
+      state.shared.add(entry.recordId);
+      state.chapterKeysByRecord.delete(entry.recordId);
+      continue;
+    }
+    state.records.add(entry.recordId);
+    if (
+      state.refused.has(entry.recordId) ||
+      !input.candidateRecords.has(entry.recordId)
+    ) {
+      continue;
+    }
+    const readKeys = await readChapterKeysForRecord(
+      input.surface,
+      entry.recordId,
       input.sectionHeading,
     );
-    if (readOutcome.kind === "refused") {
-      return {
-        kind: "refused",
-        message: surfaceRefusalMessage(readOutcome.fault),
-      };
-    }
-    const sectionRead: SectionRead = {
-      note: readOutcome.note,
-      entries: new Map(),
-      leftNote: [],
-      pending: null,
-    };
-    const parsed = parseRelationshipSection(sectionRead, input.sectionHeading);
-    const keys = new Set<string>();
-    for (const block of parsed.blocks) {
-      if (block.kind === "chapter" && block.title.key !== null) {
-        keys.add(block.title.key);
-      }
-    }
-    chapterKeysByRecord.set(recordId, keys);
+    if (readKeys.kind === "refused") return readKeys;
+    state.chapterKeysByRecord.set(entry.recordId, readKeys.keys);
   }
-  return { kind: "ok", chapterKeysByRecord };
+  const resolveRecord = (recordId: RecordId): "found" | "missing" =>
+    !state.shared.has(recordId) &&
+    !state.refused.has(recordId) &&
+    state.records.has(recordId)
+      ? "found"
+      : "missing";
+  return {
+    kind: "ok",
+    resolveRecord,
+    chapterKeysByRecord: state.chapterKeysByRecord,
+  };
 }
 
-function recordIdsNeedingChapters(
+function candidateChapterRecords(
   rows: readonly WeeklyLogRow[],
-  resolveRecord: (recordId: RecordId) => "found" | "missing",
 ): ReadonlySet<RecordId> {
   const needed = new Set<RecordId>();
   for (const row of rows) {
-    if (resolveRecord(row.record) !== "found") continue;
     if (row.evidence.some((entry) => entry.kind === "chapter")) {
       needed.add(row.record);
     }
@@ -142,21 +210,13 @@ export async function weeklyLogCheckFindings(
       ? {}
       : { enabledFamilies: options.ingestion.families }),
   });
-  const listed = await filedRecords(surface);
-  if (!listed.ok) {
-    return { kind: "refused", message: surfaceRefusalMessage(listed.fault) };
-  }
-  const resolveRecord = (recordId: RecordId): "found" | "missing" =>
-    resolveFiledRecord(listed.filed, recordId).kind === "one"
-      ? "found"
-      : "missing";
-  const chaptersOutcome = await readChapterKeysByRecord({
+  const listed = await listRecordsAndChapterKeys({
     surface,
     sectionHeading: options.relationship.sectionHeading,
-    recordIds: recordIdsNeedingChapters(rowsToAudit, resolveRecord),
+    candidateRecords: candidateChapterRecords(rowsToAudit),
   });
-  if (chaptersOutcome.kind === "refused") {
-    return chaptersOutcome;
+  if (listed.kind === "refused") {
+    return listed;
   }
   const declaredSources =
     options.ingestion?.sources === undefined
@@ -164,9 +224,9 @@ export async function weeklyLogCheckFindings(
       : new Set(Object.keys(options.ingestion.sources));
   const auditFindings = auditWeeklyLog({
     rows: rowsToAudit,
-    resolveRecord,
+    resolveRecord: listed.resolveRecord,
     chapterKeysForRecord: (recordId) =>
-      chaptersOutcome.chapterKeysByRecord.get(recordId) ?? null,
+      listed.chapterKeysByRecord.get(recordId) ?? null,
     ...(declaredSources === undefined ? {} : { declaredSources }),
     labelWords: options.relationship.labelWords ?? [],
   }).map(toFamilyFinding);
