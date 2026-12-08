@@ -42,6 +42,11 @@ const weeklyLogRelativePathSchema = z
 const bytesSchema = z.int().min(0).brand<"Bytes">();
 const logRowCountSchema = z.int().min(0).brand<"LogRowCount">();
 const countedRowTotalSchema = z.int().min(0).brand<"CountedRowTotal">();
+const rowSealValueSchema = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/)
+  .brand<"RowSealValue">();
+const rowSealPrefix = "v1:sha256:";
 
 export type LogRowId = z.infer<typeof logRowIdSchema>;
 export type WeeklyLogRowRecords =
@@ -55,6 +60,7 @@ export type WeeklyLogRelativePath = z.infer<typeof weeklyLogRelativePathSchema>;
 export type Bytes = z.infer<typeof bytesSchema>;
 export type LogRowCount = z.infer<typeof logRowCountSchema>;
 export type CountedRowTotal = z.infer<typeof countedRowTotalSchema>;
+export type RowSealValue = z.infer<typeof rowSealValueSchema>;
 
 export const weeklyLogFileLimitBytes: Bytes = bytesSchema.parse(
   4 * 1024 * 1024,
@@ -99,6 +105,22 @@ export function parseLogRowCount(value: unknown): LogRowCount | null {
 export function parseCountedRowTotal(value: unknown): CountedRowTotal | null {
   const parsed = countedRowTotalSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+export function parseRowSealValue(value: unknown): RowSealValue | null {
+  const parsed = rowSealValueSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function formatRowSeal(value: RowSealValue): string {
+  return `${rowSealPrefix}${value}`;
+}
+
+export function parseLogRowSeal(raw: string): LogRowSeal {
+  if (raw === "-") return { kind: "unsealed" };
+  if (!raw.startsWith(rowSealPrefix)) return { kind: "malformed" };
+  const value = parseRowSealValue(raw.slice(rowSealPrefix.length));
+  return value === null ? { kind: "malformed" } : { kind: "sealed", value };
 }
 
 type LogKindRule = {
@@ -270,7 +292,10 @@ export type WeeklyLogEvidenceEntry =
     };
 
 export type LogRowArchetype = { readonly kind: "core" };
-export type LogRowSeal = { readonly kind: "unsealed" };
+export type LogRowSeal =
+  | { readonly kind: "unsealed" }
+  | { readonly kind: "sealed"; readonly value: RowSealValue }
+  | { readonly kind: "malformed" };
 export type LogRowPrivacyLevel = "normal" | "high";
 
 type WeeklyLogRowBase = {

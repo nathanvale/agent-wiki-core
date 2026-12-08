@@ -377,13 +377,14 @@ export function parseRowTextFields(input: {
   readonly raw: RawWeeklyLogFields;
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
+  readonly sealCell: "stored" | "draft";
 }): {
   readonly what: LogRowSummaryText | null;
   readonly eventDate: LogEventDate | null;
   readonly level: LogRowPrivacyLevel | null;
   readonly findings: readonly WeeklyLogFinding[];
 } {
-  const { raw, path, line } = input;
+  const { raw, path, line, sealCell } = input;
   const findings: WeeklyLogFinding[] = [];
   const what = parseLogRowSummaryText(raw.what);
   if (what === null) {
@@ -430,7 +431,7 @@ export function parseRowTextFields(input: {
       }),
     );
   }
-  if (raw.seal !== "-") {
+  if (sealCell === "draft" && raw.seal !== "-") {
     findings.push(
       rowFinding({
         path,

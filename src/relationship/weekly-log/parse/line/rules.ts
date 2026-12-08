@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   type RawWeeklyLogFields,
   type WeeklyLogFinding,
@@ -6,8 +7,16 @@ import {
 } from "../../rules.ts";
 import { rowFinding } from "../fields/rules.ts";
 
+const sealedRowTextSchema = z.string().brand<"SealedRowText">();
+
+export type SealedRowText = z.infer<typeof sealedRowTextSchema>;
+
 type RawRowLineResult =
-  | { readonly ok: true; readonly raw: RawWeeklyLogFields }
+  | {
+      readonly ok: true;
+      readonly raw: RawWeeklyLogFields;
+      readonly sealedRowText: SealedRowText;
+    }
   | {
       readonly ok: false;
       readonly finding: WeeklyLogFinding;
@@ -127,5 +136,8 @@ export function parseRawRowLine(input: {
       incrementExpectedId: true,
     });
   }
-  return { ok: true, raw };
+  const sealedRowText = sealedRowTextSchema.parse(
+    cells.slice(0, 11).join("\t"),
+  );
+  return { ok: true, raw, sealedRowText };
 }

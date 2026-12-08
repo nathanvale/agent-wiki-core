@@ -165,7 +165,8 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
       {
         field: "seal",
         overrides: { seal: "ada@example.com" },
-        expectedKind: "log-row-seal",
+        expectedCheck: "seal",
+        expectedKind: "seal-malformed",
       },
     ] as const;
 
@@ -188,9 +189,15 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
         throw new Error("Expected envelope from family check.");
       }
       const findings = readFamilyCheckFindings(outcome.envelope.result.data);
+      const expectedCheck =
+        "expectedCheck" in entry ? entry.expectedCheck : "weekly-log";
       expect(
-        findings.some((finding) => finding.kind === entry.expectedKind),
-        `expected ${entry.expectedKind} for ${entry.field}`,
+        findings.some(
+          (finding) =>
+            finding.check === expectedCheck &&
+            finding.kind === entry.expectedKind,
+        ),
+        `expected ${expectedCheck}:${entry.expectedKind} for ${entry.field}`,
       ).toBe(true);
       for (const finding of findings) {
         expect(finding.detail).not.toContain("ada@example.com");

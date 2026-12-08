@@ -18,6 +18,7 @@ import {
   type LogRowSeal,
   type ReferenceOptionalLogKind,
   type ReferenceRequiredLogKind,
+  type RowSealValue,
   coreLogKindNames,
   isReferenceRequiredLogKind,
   logKindLabelRule,
@@ -72,7 +73,11 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "day" | "month" | "year"
     >();
     expectTypeOf<LogRowArchetype>().toEqualTypeOf<{ readonly kind: "core" }>();
-    expectTypeOf<LogRowSeal>().toEqualTypeOf<{ readonly kind: "unsealed" }>();
+    expectTypeOf<LogRowSeal>().toEqualTypeOf<
+      | { readonly kind: "unsealed" }
+      | { readonly kind: "sealed"; readonly value: RowSealValue }
+      | { readonly kind: "malformed" }
+    >();
     expectTypeOf<WeeklyLogReadOutcome["kind"]>().toEqualTypeOf<
       "no-folder" | "unreadable" | "invalid" | "valid"
     >();

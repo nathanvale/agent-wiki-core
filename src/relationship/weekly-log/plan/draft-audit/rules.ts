@@ -122,7 +122,7 @@ function parseDraftLines(input: {
   readonly rows: readonly WeeklyLogRow[];
   readonly findings: readonly WeeklyLogDraftFinding[];
 } {
-  const state = seedWeeklyLogParseState(input.existingRows);
+  const state = seedWeeklyLogParseState(input.existingRows, "draft");
   const expectedFirstIdNumber = state.expectedNextIdNumber;
   const findings: WeeklyLogDraftFinding[] = [];
   for (let index = 0; index < input.lines.length; index += 1) {
