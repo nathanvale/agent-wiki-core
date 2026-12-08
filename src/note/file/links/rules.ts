@@ -3,7 +3,25 @@ import { nextFence } from "../../../shared/rules.ts";
 
 const schemePattern = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const referenceDefinitionPattern =
-  /^( {0,3}\[(?:\\.|[^\]])+\]:[ \t]*)(<[^>\r\n]+>|\S+)(.*)$/;
+  /^( {0,3}\[(?!\^)(?:\\.|[^\]])+\]:[ \t]*)(<[^>\r\n]+>|\S+)(.*)$/;
+
+type RebaseContext = {
+  readonly sourceFile: readonly string[];
+  readonly targetFile: readonly string[];
+  readonly sourceDir: readonly string[];
+  readonly targetDir: readonly string[];
+  readonly sameDir: boolean;
+};
+
+function segmentsEqual(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((segment, index) => segment === right[index])
+  );
+}
 
 function pathSegments(pathValue: string): readonly string[] {
   return pathValue
@@ -85,43 +103,59 @@ function isRelativeLinkPath(pathPart: string): boolean {
 
 function rebaseLinkDestination(
   destination: string,
-  sourceDir: readonly string[],
-  targetDir: readonly string[],
+  context: RebaseContext,
 ): string {
   const { pathPart, suffix } = splitDestinationSuffix(destination);
   if (!isRelativeLinkPath(pathPart)) return destination;
   const hadTrailingSlash = pathPart.endsWith("/");
-  const resolved = normalizeRelativeTarget(sourceDir, pathPart);
-  const rebased = relativeBetweenSegments(targetDir, resolved);
+  const resolved = normalizeRelativeTarget(context.sourceDir, pathPart);
+  const isSelf =
+    !hadTrailingSlash && segmentsEqual(resolved, context.sourceFile);
+  if (context.sameDir && !isSelf) return destination;
+  const effectiveTarget = isSelf ? context.targetFile : resolved;
+  const rebased = relativeBetweenSegments(context.targetDir, effectiveTarget);
+  const withDotSlash =
+    pathPart.startsWith("./") && !rebased.startsWith(".")
+      ? `./${rebased}`
+      : rebased;
   const withSlash =
-    hadTrailingSlash && !rebased.endsWith("/") ? `${rebased}/` : rebased;
+    hadTrailingSlash && !withDotSlash.endsWith("/")
+      ? `${withDotSlash}/`
+      : withDotSlash;
   return `${withSlash}${suffix}`;
 }
 
-function formatRebasedToken(
-  rawToken: string,
-  sourceDir: readonly string[],
-  targetDir: readonly string[],
-): string {
+function formatRebasedToken(rawToken: string, context: RebaseContext): string {
   if (rawToken.startsWith("<") && rawToken.endsWith(">")) {
     const inner = rawToken.slice(1, -1);
-    return `<${rebaseLinkDestination(inner, sourceDir, targetDir)}>`;
+    return `<${rebaseLinkDestination(inner, context)}>`;
   }
-  const rebased = rebaseLinkDestination(rawToken, sourceDir, targetDir);
+  const rebased = rebaseLinkDestination(rawToken, context);
   return /\s/.test(rebased) ? `<${rebased}>` : rebased;
 }
 
+function isValidReferenceTitleTail(rest: string): boolean {
+  const pos = skipHorizontalSpace(rest, 0);
+  if (pos === rest.length) return true;
+  if (pos === 0) return false;
+  const closer = titleCloserFor(rest[pos]);
+  if (closer === null) return false;
+  const titleEnd = findTitleClose(rest, pos + 1, closer);
+  if (titleEnd === null) return false;
+  return skipHorizontalSpace(rest, titleEnd + 1) === rest.length;
+}
+
 function rebaseReferenceDefinitionLine(
-  line: string,
-  sourceDir: readonly string[],
-  targetDir: readonly string[],
+  cleanLine: string,
+  context: RebaseContext,
 ): string | null {
-  const matched = referenceDefinitionPattern.exec(line);
+  const matched = referenceDefinitionPattern.exec(cleanLine);
   if (matched === null) return null;
   const prefix = matched[1] ?? "";
   const rawToken = matched[2] ?? "";
   const rest = matched[3] ?? "";
-  return `${prefix}${formatRebasedToken(rawToken, sourceDir, targetDir)}${rest}`;
+  if (!isValidReferenceTitleTail(rest)) return null;
+  return `${prefix}${formatRebasedToken(rawToken, context)}${rest}`;
 }
 
 function countBackticks(line: string, start: number): number {
@@ -286,28 +320,32 @@ function consumeCodeSpan(
 function tryRebaseInlineAtBracket(
   line: string,
   index: number,
-  sourceDir: readonly string[],
-  targetDir: readonly string[],
+  context: RebaseContext,
 ): { readonly text: string; readonly nextIndex: number } | null {
   if (line[index + 1] !== "(") return null;
   const parsed = parseInlineDestination(line, index + 1);
   if (parsed === null) return null;
   const rawToken = line.slice(parsed.destStart, parsed.destEnd);
-  const rebased = formatRebasedToken(rawToken, sourceDir, targetDir);
+  const rebased = formatRebasedToken(rawToken, context);
   return {
     text: `${line.slice(index, parsed.destStart)}${rebased}${line.slice(parsed.destEnd, parsed.closeParen + 1)}`,
     nextIndex: parsed.closeParen + 1,
   };
 }
 
+type InlineLineResult = {
+  readonly line: string;
+  readonly bracketDepth: number;
+};
+
 function rebaseInlineLinksOnLine(
   line: string,
-  sourceDir: readonly string[],
-  targetDir: readonly string[],
-): string {
+  initialBracketDepth: number,
+  context: RebaseContext,
+): InlineLineResult {
   let output = "";
   let index = 0;
-  let bracketDepth = 0;
+  let bracketDepth = initialBracketDepth;
   while (index < line.length) {
     const ch = line[index];
     if (ch === "\\" && index + 1 < line.length) {
@@ -329,12 +367,7 @@ function rebaseInlineLinksOnLine(
     }
     if (ch === "]" && bracketDepth > 0) {
       bracketDepth -= 1;
-      const rebased = tryRebaseInlineAtBracket(
-        line,
-        index,
-        sourceDir,
-        targetDir,
-      );
+      const rebased = tryRebaseInlineAtBracket(line, index, context);
       if (rebased !== null) {
         output += rebased.text;
         index = rebased.nextIndex;
@@ -344,7 +377,7 @@ function rebaseInlineLinksOnLine(
     output += ch ?? "";
     index += 1;
   }
-  return output;
+  return { line: output, bracketDepth };
 }
 
 export function updateRelativeMarkdownLinks(
@@ -352,25 +385,42 @@ export function updateRelativeMarkdownLinks(
   sourcePath: string,
   targetPath: string,
 ): string {
+  const sourceFile = pathSegments(sourcePath);
+  const targetFile = pathSegments(targetPath);
+  if (segmentsEqual(sourceFile, targetFile)) return body;
   const sourceDir = folderSegments(sourcePath);
   const targetDir = folderSegments(targetPath);
-  if (sourceDir.join("/") === targetDir.join("/")) return body;
+  const context: RebaseContext = {
+    sourceFile,
+    targetFile,
+    sourceDir,
+    targetDir,
+    sameDir: segmentsEqual(sourceDir, targetDir),
+  };
   const lines = body.split("\n");
   const result: string[] = [];
   let fence: string | null = null;
+  let bracketDepth = 0;
   for (const line of lines) {
     const clean = line.replace(/\r$/, "");
+    const carriageReturn = line.endsWith("\r") ? "\r" : "";
     const updatedFence = nextFence(fence, clean);
     const inFence = fence !== null || updatedFence !== null;
     fence = updatedFence;
-    if (inFence) {
+    if (inFence || clean.trim() === "") {
+      bracketDepth = 0;
       result.push(line);
       continue;
     }
-    result.push(
-      rebaseReferenceDefinitionLine(line, sourceDir, targetDir) ??
-        rebaseInlineLinksOnLine(line, sourceDir, targetDir),
-    );
+    const rebasedRef = rebaseReferenceDefinitionLine(clean, context);
+    if (rebasedRef !== null) {
+      bracketDepth = 0;
+      result.push(`${rebasedRef}${carriageReturn}`);
+      continue;
+    }
+    const inlineResult = rebaseInlineLinksOnLine(clean, bracketDepth, context);
+    bracketDepth = inlineResult.bracketDepth;
+    result.push(`${inlineResult.line}${carriageReturn}`);
   }
   return result.join("\n");
 }
