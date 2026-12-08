@@ -69,7 +69,7 @@
           "data.findings.0.path": "wiki/",
           "data.findings.0.check": "item-store",
           "data.findings.0.kind": "orphaned-items",
-          "data.findings.0.detail": "Record \"person_grace_example\" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again.",
+          "data.findings.0.detail": "Record \"person_grace_example\" has 2 orphaned items and no filed note of an enabled family. Repair: file a note with that record ID again, or erase the record's items with ingestion-batch push --erase.",
           "data.findings.1.path": "wiki/",
           "data.findings.1.check": "item-store",
           "data.findings.1.kind": "people-list-record-missing",

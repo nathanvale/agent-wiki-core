@@ -1,0 +1,63 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "chapter-plan-earlier-local-day",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/chapter-plan-earlier-local-day",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "push-batch-from-year-0026",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 1
+        }
+      }
+    },
+    {
+      "name": "chapter-plan-reads-year-0026-item",
+      "argv": [
+        "chapter",
+        "plan",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.plan",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.items.length": 0,
+          "data.readThrough": 1
+        }
+      }
+    }
+  ]
+}

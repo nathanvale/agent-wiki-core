@@ -1,0 +1,41 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "note-check-rule-without-repair",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/note-check-rule-without-repair",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "note-check-refuses-rule-it-cannot-map",
+      "argv": ["note", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_NOTES_UNMAPPED_RULE",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        },
+        "files": [
+          {
+            "path": "{scratch}/wiki/wiki/people/plain-note.md",
+            "content": "---\ntitle: \"Plain Note\"\n---\n\n# Plain Note\n\nNothing here breaks a rule this wiki maps.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

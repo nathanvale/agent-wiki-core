@@ -1,0 +1,131 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "note-check-rule-groups",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/note-check-rule-groups",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "note-check-refuses-broken-link",
+      "argv": ["note", "check", "--wiki", "{scratch}/broken-links", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_NOTES_BROKEN_LINKS",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        },
+        "files": [
+          {
+            "path": "{scratch}/broken-links/wiki/people/broken-link.md",
+            "content": "---\ntitle: \"Link To Nowhere\"\n---\n\n# Link To Nowhere\n\nSee [the missing record](./no-such-note.md).\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "note-check-refuses-skipped-heading-level",
+      "argv": ["note", "check", "--wiki", "{scratch}/heading-levels", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_NOTES_HEADING_STRUCTURE",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        },
+        "files": [
+          {
+            "path": "{scratch}/heading-levels/wiki/people/skipped-heading.md",
+            "content": "---\ntitle: \"Skipped Heading\"\n---\n\n# Skipped Heading\n\n### Too Deep\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "note-check-refuses-two-list-markers",
+      "argv": [
+        "note",
+        "check",
+        "--wiki",
+        "{scratch}/list-and-table-format",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_NOTES_LIST_AND_TABLE_FORMAT",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        },
+        "files": [
+          {
+            "path": "{scratch}/list-and-table-format/wiki/people/list-markers.md",
+            "content": "---\ntitle: \"Mixed List\"\n---\n\n# Mixed List\n\n- first item\n* second item\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "note-check-refuses-code-block-without-name",
+      "argv": ["note", "check", "--wiki", "{scratch}/code-block", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_NOTES_CODE_AND_INLINE_SYNTAX",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        },
+        "files": [
+          {
+            "path": "{scratch}/code-block/wiki/people/code-block.md",
+            "content": "---\ntitle: \"Bare Code\"\n---\n\n# Bare Code\n\n```\nplain text\n```\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "note-check-refuses-blank-lines",
+      "argv": ["note", "check", "--wiki", "{scratch}/blank-lines", "--json"],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "DOMAIN_NOTES_WHITESPACE_AND_ENCODING",
+          "outcome": "refused",
+          "transactionState": "unchanged",
+          "data": null
+        },
+        "files": [
+          {
+            "path": "{scratch}/blank-lines/wiki/people/blank-lines.md",
+            "content": "---\ntitle: \"Blank Lines\"\n---\n\n# Blank Lines\n\nFirst paragraph.\n\n\n\nSecond paragraph.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

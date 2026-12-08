@@ -1,0 +1,191 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "item-store-summary-and-chapter-repair",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/item-store-summary-and-chapter-repair",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "summary-before-any-push",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.storeId": "11111111-1111-4111-8111-111111111111",
+          "data.storeExists": false,
+          "data.counts.items": 0,
+          "data.counts.pushReceipts": 0,
+          "data.latestPush": null
+        }
+      }
+    },
+    {
+      "name": "push-refuses-unfiled-record",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch-unknown-record.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "DOMAIN_INGESTION_BATCH_REFUSED",
+          "outcome": "refused",
+          "data.findings.length": 1,
+          "data.findings.0.position": "records.0",
+          "data.findings.0.kind": "record-not-filed"
+        }
+      }
+    },
+    {
+      "name": "summary-after-refused-push",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.storeExists": false,
+          "data.counts.items": 0
+        }
+      }
+    },
+    {
+      "name": "push-two-chat-items",
+      "argv": [
+        "ingestion-batch",
+        "push",
+        "--wiki",
+        "{scratch}/wiki",
+        "--batch",
+        "{scratch}/batch.json",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.ingestion-batch.push",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.added": 2,
+          "data.revised": 0,
+          "data.unchanged": 0
+        }
+      }
+    },
+    {
+      "name": "summary-after-push",
+      "argv": ["item-store", "summary", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.item-store.summary",
+          "causeCode": "SUCCESS_UNCHANGED",
+          "data.storeId": "11111111-1111-4111-8111-111111111111",
+          "data.storeExists": true,
+          "data.counts.items": 2,
+          "data.counts.itemRevisions": 2,
+          "data.counts.pushReceipts": 1,
+          "data.readThrough": 2,
+          "data.latestPush.arrivedAt": "2026-12-01T00:00:00Z",
+          "data.latestPush.added": 2,
+          "data.waiting.length": 0,
+          "data.orphaned.length": 0,
+          "data.coverage.length": 1,
+          "data.coverage.0.source": "chat",
+          "data.coverage.0.record": "person_ada_example",
+          "data.coverage.0.coveredTo": "2026-11-04T00:00:00Z",
+          "data.coverage.0.coverageGaps.length": 0
+        }
+      }
+    },
+    {
+      "name": "draft-without-new-chapter-is-refused",
+      "argv": [
+        "chapter",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--draft",
+        "{scratch}/draft-without-chapter.md",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 3,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.apply",
+          "causeCode": "DOMAIN_WIKI_WRITE_REFUSED",
+          "outcome": "refused",
+          "data.findings.length": 2,
+          "data.findings.0.kind": "shape-prose-line",
+          "data.findings.1.kind": "new-chapter-count"
+        },
+        "files": [
+          {
+            "path": "{scratch}/wiki/wiki/people/ada-example.md",
+            "content": "---\nfamily: person\ntitle: \"Ada Example\"\nsummary: \"Fictional person record.\"\ncreated: \"2026-11-01\"\ntags: [example-wiki]\nrecord_id: \"person_ada_example\"\n---\n\n# Ada Example\n\n## Overview\n\nFictional overview.\n\n## Fixture blocks\n\n## My notes\n\nOwner notes stay put.\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "repair-with-no-approved-chapter",
+      "argv": [
+        "chapter",
+        "apply",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "person_ada_example",
+        "--repair",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.chapter.apply",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data": {
+            "status": "unchanged",
+            "record": "person_ada_example",
+            "headingsWritten": [],
+            "chapterKey": null,
+            "location": "wiki/people/ada-example.md"
+          }
+        },
+        "files": [
+          {
+            "path": "{scratch}/wiki/wiki/people/ada-example.md",
+            "content": "---\nfamily: person\ntitle: \"Ada Example\"\nsummary: \"Fictional person record.\"\ncreated: \"2026-11-01\"\ntags: [example-wiki]\nrecord_id: \"person_ada_example\"\n---\n\n# Ada Example\n\n## Overview\n\nFictional overview.\n\n## Fixture blocks\n\n## My notes\n\nOwner notes stay put.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

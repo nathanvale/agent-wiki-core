@@ -1,0 +1,83 @@
+{
+  "schema": "verify-scenario/1",
+  "feature": "note-file-later-day-retry",
+  "steps": [
+    {
+      "name": "place-fixture",
+      "runner": "bun",
+      "argv": [
+        "run",
+        "{repository}/scripts/verify-fixture.ts",
+        "{repository}/verify/fixtures/note-file-later-day-retry",
+        "{scratch}"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": ""
+      }
+    },
+    {
+      "name": "retry-filing-on-a-later-day",
+      "argv": [
+        "note",
+        "file",
+        "--wiki",
+        "{scratch}/wiki",
+        "--record",
+        "wiki/unfiled/field-note.md",
+        "--family",
+        "study",
+        "--variant",
+        "field",
+        "--json"
+      ],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.file",
+          "causeCode": "SUCCESS_COMPLETED",
+          "data.path": "wiki/research/2026-06-15-field-note.md"
+        },
+        "files": [
+          {
+            "path": "{scratch}/wiki/wiki/research/2026-06-15-field-note.md",
+            "content": "---\nfamily: study\ntitle: \"Field Note\"\nsummary: \"Field Note\"\ncreated: \"2026-06-15\"\ntags: [example-wiki]\nvariant: field\nstatus: seed\n---\n\n# Field Note\n\n## Site\n\nNorth crossing.\n"
+          },
+          {
+            "path": "{scratch}/wiki/wiki/research/2026-06-16-field-note.md",
+            "absent": true
+          },
+          {
+            "path": "{scratch}/wiki/wiki/unfiled/field-note.md",
+            "absent": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "family-check-after-retry",
+      "argv": ["family", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.family.check",
+          "causeCode": "SUCCESS_UNCHANGED"
+        }
+      }
+    },
+    {
+      "name": "note-check-after-retry",
+      "argv": ["note", "check", "--wiki", "{scratch}/wiki", "--json"],
+      "expect": {
+        "exitCode": 0,
+        "stderr": "",
+        "result": {
+          "commandIdentity": "fixture-wiki.note.check",
+          "causeCode": "SUCCESS_UNCHANGED"
+        }
+      }
+    }
+  ]
+}

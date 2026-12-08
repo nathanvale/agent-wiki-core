@@ -137,7 +137,7 @@ if (action === "init-one") {
     "1 Oct to 31 Dec 2025 · 2 texts · 3 gaps · approved by Ada",
     "",
     "- Observed: We exchanged two direct messages in early December.",
-    "provenance: window 2025-10-01 to 2025-12-31 Europe/Lisbon; counted 2 texts; written episodes 2; other episodes 0; reflections 0; coverage gaps chat 2025-10-01 to 2025-11-30, chat 2025-12-08 to 2025-12-31, mail 2025-10-01 to 2025-12-31; read-through 2; evidence basis v1:sha256:0be16de842317db848a9905a75280303316d0167a79b21a38973b20592965f1f; claim evidence 1: chat:verify-h1-msg-1; approved 2026-06-15 by Ada",
+    "provenance: window 2025-10-01 to 2025-12-31 Europe/Lisbon; counted 2 texts; written episodes 2; other episodes 0; reflections 0; coverage gaps chat 2025-10-01 to 2025-11-30, chat 2025-12-08 to 2025-12-31, mail 2025-10-01 to 2025-12-31; read-through 2; evidence basis v2:sha256:0803c1ded5884b6629d98907ede1198aabb4427f3741a0a42709c87507711e16; claim evidence 1: chat:verify-h1-msg-1; approved 2026-06-15 by Ada",
     "",
   ].join("\n");
   writeFileSync(join(scratch, "draft.md"), draft);

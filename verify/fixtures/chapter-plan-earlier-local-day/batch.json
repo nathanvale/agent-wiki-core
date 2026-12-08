@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "source": "chat",
+  "window": {
+    "from": "0026-03-01T00:00:00Z",
+    "through": "0026-03-02T00:00:00Z"
+  },
+  "records": ["person_ada_example"],
+  "items": [
+    {
+      "id": "msg-early",
+      "kind": "interaction",
+      "record": "person_ada_example",
+      "locator": "chat:msg-early",
+      "occurred": "0026-03-01T00:00:00Z",
+      "channel": "direct"
+    }
+  ]
+}

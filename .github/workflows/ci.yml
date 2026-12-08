@@ -87,3 +87,56 @@ jobs:
         with:
           path: .turbo/cache
           key: hosted-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+
+  scenarios:
+    if: github.event_name != 'schedule' || vars.ENABLE_NIGHTLY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: mise-install
+        uses: jdx/mise-action@v5
+        with:
+          version: "2026.11.13"
+          cache: false
+      - name: Report mise lock mismatch (D15)
+        if: failure() && steps.mise-install.outcome == 'failure'
+        run: |
+          echo "D15: mise install --locked failed. Renovate did not refresh the lock: see open choice 3's fallback. Repair: mise lock bun --platform linux-x64,linux-arm64,macos-arm64" >&2
+          exit 1
+      - run: bun install --frozen-lockfile
+      - name: Ask Turborepo whether this change reaches a verify-cli scenario
+        id: affected
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          set +e
+          bunx turbo query affected --tasks verify --exit-code > "$RUNNER_TEMP/affected.json"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/affected.json"
+          case "$status" in
+            1) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            0) echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::No verify-cli scenario input changed; scenarios skipped." ;;
+            *) echo "::error::turbo query affected failed with exit $status. Repair: check out with fetch-depth: 0 and rerun the job."; exit 1 ;;
+          esac
+      - name: Drive every committed verify-cli scenario
+        if: steps.affected.outputs.run == 'true'
+        env:
+          VERIFY_RUNS_FOLDER: ${{ runner.temp }}/verify-runs
+        run: bun run verify
+      - name: Upload verify-cli evidence
+        if: always() && steps.affected.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence
+          path: ${{ runner.temp }}/verify-runs
+          if-no-files-found: warn
