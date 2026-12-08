@@ -6,16 +6,15 @@ import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
+  type PlanWeeklyLog,
   logRowRecordMapFromOutcome,
-  readWeeklyLog,
-  weeklyLogReadFailureText,
 } from "../../shared/weekly-log.ts";
 import {
   auditChapterDraft,
   type DraftAuditAnswer,
-  type DraftAuditWeeklyLog,
 } from "../draft-audit/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
+import { logRowsProvenanceFor } from "../section/provenance/log-rows/rules.ts";
 import {
   formatProvenanceStem,
   type ProvenanceCoverageGap,
@@ -128,6 +127,12 @@ export function buildChapterPlan(input: {
     counted: selectedEvidence.evidenceMix.counted,
     gapCount: gaps.localGaps.length,
   });
+  const logRows = logRowsProvenanceFor({
+    hasWeeklyLog: context.weeklyLog.kind === "valid",
+    rows: context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [],
+    recordId: context.recordId,
+    window: context.plan.window,
+  });
   const provenanceStem = formatProvenanceStem({
     window: context.plan.window,
     skippedSpan: context.plan.skippedSpan,
@@ -136,6 +141,7 @@ export function buildChapterPlan(input: {
     otherEpisodes: selectedEvidence.evidenceMix.contactEpisodes.other,
     reflections: selectedEvidence.reflectionCount,
     rememberedLater: selectedEvidence.rememberedLaterCount,
+    logRows,
     coverageGaps: gaps.localGaps,
     readThrough: context.store.readThrough,
     evidenceBasis,
@@ -153,40 +159,12 @@ export function buildChapterPlan(input: {
   };
 }
 
-function draftAuditWeeklyLogFor(wikiRoot: string): DraftAuditWeeklyLog {
-  const outcome = readWeeklyLog(wikiRoot);
-  switch (outcome.kind) {
-    case "no-folder":
-      return { kind: "ready", logRowRecords: new Map() };
-    case "valid":
-      return {
-        kind: "ready",
-        logRowRecords: logRowRecordMapFromOutcome(outcome),
-      };
-    case "invalid": {
-      const first = outcome.findings[0];
-      return {
-        kind: "invalid",
-        detail: `Weekly log is invalid (${first.detail}). Repair: fix the weekly-log finding and run \`family check\` before approving this draft.`,
-      };
-    }
-    case "unreadable":
-      return {
-        kind: "unreadable",
-        detail: weeklyLogReadFailureText(outcome.failure),
-      };
-    default: {
-      const unhandled: never = outcome;
-      return unhandled;
-    }
-  }
-}
-
 export function auditDraftForPlan(input: {
   readonly wikiRoot: string;
   readonly draftText: string;
   readonly section: SectionRead;
   readonly projection: ChapterPlanProjection;
+  readonly weeklyLog: PlanWeeklyLog;
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
 }): DraftAuditAnswer {
@@ -200,7 +178,10 @@ export function auditDraftForPlan(input: {
     relationship: input.relationship,
     declaredSources: new Set(Object.keys(input.sources)),
     heldSourceLocators: input.projection.heldSourceLocators,
-    weeklyLog: draftAuditWeeklyLogFor(input.wikiRoot),
+    weeklyLog: {
+      kind: "ready",
+      logRowRecords: logRowRecordMapFromOutcome(input.weeklyLog),
+    },
     summaryMaxLength: summaryMaxLengthForWiki(input.wikiRoot),
     isPersonRecord:
       effectiveFamilyForSection(input.wikiRoot, input.section) === "person",

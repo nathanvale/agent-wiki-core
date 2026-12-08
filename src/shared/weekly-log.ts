@@ -413,3 +413,34 @@ export function weeklyLogRowRecordsFromOutcome(
     records: logRowRecordMapFromOutcome(outcome),
   };
 }
+
+export type PlanWeeklyLog = Extract<
+  WeeklyLogReadOutcome,
+  { readonly kind: "no-folder" | "valid" }
+>;
+
+export function readWeeklyLogForPlan(
+  wikiRoot: string,
+):
+  | { readonly ok: true; readonly weeklyLog: PlanWeeklyLog }
+  | { readonly ok: false; readonly message: string } {
+  const outcome = readWeeklyLog(wikiRoot);
+  switch (outcome.kind) {
+    case "no-folder":
+    case "valid":
+      return { ok: true, weeklyLog: outcome };
+    case "unreadable":
+      return { ok: false, message: weeklyLogReadFailureText(outcome.failure) };
+    case "invalid": {
+      const first = outcome.findings[0];
+      return {
+        ok: false,
+        message: `Weekly log is invalid (${first.detail}). Repair: fix the weekly-log finding and run \`family check\` before running this command.`,
+      };
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}

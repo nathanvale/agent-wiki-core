@@ -52,7 +52,7 @@ type DraftAuditFindingKind =
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
 
-export type DraftAuditWeeklyLog =
+type DraftAuditWeeklyLog =
   | {
       readonly kind: "ready";
       readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;

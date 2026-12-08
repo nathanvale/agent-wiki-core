@@ -322,8 +322,8 @@ the owner's part.
 _Avoid_: style rule, tone rule
 
 **Flow table**:
-For each source, where its items may go: the item store, the chapter plan, a
-model's prompt and the note.
+For each source, where its items may go: the item store, the weekly log, the
+chapter plan, a model's prompt and the note.
 _Avoid_: data map, privacy table, permissions
 
 ### Person notes and the People dashboard

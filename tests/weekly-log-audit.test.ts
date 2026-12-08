@@ -9,15 +9,7 @@ import { readFamilyTable } from "../src/shared/family-table.ts";
 import { parseWeeklyLogFileKey } from "../src/shared/local-day/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
-import {
-  buildChapterBlock,
-  buildDraftSection,
-  createDraftAuditCli,
-  draftAuditClosingDay,
-  readPlanStems,
-  runChapterPlanDraftInProcess,
-  writeDraftFile,
-} from "./support/draft-audit.ts";
+import { createDraftAuditCli } from "./support/draft-audit.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
@@ -265,38 +257,20 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
         },
       ],
     });
-    const stems = await readPlanStems(draftCli, base.wiki);
-    const draftPath = writeDraftFile(
-      buildDraftSection([
-        buildChapterBlock({
-          heading: "2026-04 April · South fence planted",
-          summaryLine: `${stems.summaryStem} · approved by Ada`,
-          claims: ["- Observed: Planted beans along the south fence."],
-          provenanceLine: `${stems.provenanceStem}; claim evidence 1: log L1; approved ${draftAuditClosingDay} by Ada`,
-        }),
-        buildChapterBlock({
-          heading: marchHeading,
-          summaryLine: marchSummary,
-          claims: [
-            "- Observed: We met twice for coffee after the August mix-up.",
-          ],
-        }),
-      ]),
-      "contact-redacted.md",
-    );
-    const draftOutcome = await runChapterPlanDraftInProcess(
-      draftCli,
+    const planRun = await draftCli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
       base.wiki,
-      draftPath,
-    );
-    expect(draftOutcome.status).toBe("findings");
-    expect(
-      draftOutcome.findings.some(
-        (finding) => finding.kind === "weekly-log-invalid",
-      ),
-    ).toBe(true);
-    for (const finding of draftOutcome.findings) {
-      expect(finding.detail).not.toContain("ada@example.com");
+      "--record",
+      "person_ada",
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind === "envelope") {
+      expect(planRun.exitCode).not.toBe(0);
+      expect(planRun.envelope.message).toContain("weekly-log/2026.tsv:3:");
+      expect(planRun.envelope.message).toContain("Repair:");
+      expect(planRun.envelope.message).not.toContain("ada@example.com");
     }
   });
 

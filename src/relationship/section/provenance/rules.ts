@@ -3,6 +3,8 @@ import { parseClaimEvidence } from "../claim-evidence/rules.ts";
 import type { ClaimEvidenceMap } from "../claim-evidence/rules.ts";
 import type { CountedKindEntry } from "../summary-line/rules.ts";
 import {
+  formatProvenanceCountedPart,
+  formatProvenanceCoverageGap,
   isValidProvenanceCount,
   isValidEvidenceBasis,
   isValidRecalledIdeas,
@@ -16,9 +18,19 @@ import {
 import type {
   ChapterWindowSpan,
   ParsedProvenanceWindow,
+  ProvenanceCoverageGap,
 } from "./fields/rules.ts";
+import {
+  formatLogRowsProvenance,
+  parseLogRowsProvenance,
+  type LogRowsProvenance,
+} from "./log-rows/rules.ts";
 
-export type { ChapterWindowSpan, ParsedProvenanceWindow };
+export type {
+  ChapterWindowSpan,
+  ParsedProvenanceWindow,
+  ProvenanceCoverageGap,
+};
 
 type ProvenanceFault = {
   readonly kind:
@@ -50,6 +62,7 @@ export const provenanceStemFieldKeys = [
   "other episodes",
   "reflections",
   "remembered later",
+  "log rows",
   "coverage gaps",
   "read-through",
   "evidence basis",
@@ -101,7 +114,7 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "log rows",
       order: 7,
       required: false,
-      validate: isValidReservedProvenanceField,
+      validate: (value) => parseLogRowsProvenance(value) !== null,
     },
     {
       key: "archetype versions",
@@ -433,27 +446,6 @@ export function parseBriefProvenance(raw: string): ParsedProvenance {
   return parseProvenanceWithSpecs(raw, briefFieldSpecs);
 }
 
-export type ProvenanceCoverageGap = {
-  readonly source: string;
-  readonly firstLocalDate: string;
-  readonly lastLocalDate: string;
-};
-
-function formatProvenanceCountedPart(
-  counted: readonly CountedKindEntry[],
-): string {
-  if (counted.length === 0) return "none";
-  return counted
-    .map((entry) => `${String(entry.count)} ${entry.name}`)
-    .join(", ");
-}
-
-function formatProvenanceCoverageGap(gap: ProvenanceCoverageGap): string {
-  return gap.firstLocalDate === gap.lastLocalDate
-    ? `${gap.source} ${gap.firstLocalDate}`
-    : `${gap.source} ${gap.firstLocalDate} to ${gap.lastLocalDate}`;
-}
-
 export function formatProvenanceStem(input: {
   readonly window: ParsedProvenanceWindow;
   readonly skippedSpan: ChapterWindowSpan | null;
@@ -462,10 +454,13 @@ export function formatProvenanceStem(input: {
   readonly otherEpisodes: number;
   readonly reflections: number;
   readonly rememberedLater: number;
+  readonly logRows?: LogRowsProvenance;
   readonly coverageGaps: readonly ProvenanceCoverageGap[];
   readonly readThrough: number;
   readonly evidenceBasis: string;
 }): string {
+  const logRowsPart =
+    input.logRows === undefined ? null : formatLogRowsProvenance(input.logRows);
   const parts = [
     `window ${input.window.firstLocalDate} to ${input.window.lastLocalDate} ${input.window.timeZone}`,
     ...(input.skippedSpan === null
@@ -480,6 +475,7 @@ export function formatProvenanceStem(input: {
     ...(input.rememberedLater > 0
       ? [`remembered later ${String(input.rememberedLater)}`]
       : []),
+    ...(logRowsPart === null ? [] : [logRowsPart]),
     `coverage gaps ${
       input.coverageGaps.length === 0
         ? "none"

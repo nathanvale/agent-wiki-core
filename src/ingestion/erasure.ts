@@ -10,6 +10,7 @@ import {
 } from "../shared/item-store/erasure-check.ts";
 import { runItemStoreErasure } from "../shared/item-store/erasure.ts";
 import type { ErasureRunOutcome } from "../shared/item-store/erasure.ts";
+import { readWeeklyLog } from "../shared/weekly-log.ts";
 import {
   erasureOption,
   erasurePendingOption,
@@ -61,6 +62,27 @@ async function readNoteCountsBeforeRemove(
     claims += chapterClaimsOf(block).length;
   }
   return { chapters, claims };
+}
+
+function readLogRowCountBeforeRemove(
+  wikiRoot: string,
+  recordId: string | null,
+): number | undefined {
+  if (recordId === null) return undefined;
+  const outcome = readWeeklyLog(wikiRoot);
+  switch (outcome.kind) {
+    case "valid":
+      return outcome.rows.filter((row) => row.record === recordId).length;
+    case "invalid":
+      return outcome.validRows.filter((row) => row.record === recordId).length;
+    case "no-folder":
+    case "unreadable":
+      return undefined;
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }
 
 function unconfirmedErasureOutcome(input: {
@@ -124,6 +146,7 @@ export async function runErasureCommand(input: {
     input.relationshipSectionHeading,
     recordForCounts,
   );
+  const logRows = readLogRowCountBeforeRemove(input.wikiRoot, recordForCounts);
 
   const txState: {
     result: ErasureRunOutcome | null;
@@ -243,6 +266,7 @@ export async function runErasureCommand(input: {
     phasesCompleted: finalResult.phasesCompleted,
     remainingOwnerSteps: remainingErasureSteps,
     ...(noteCounts === undefined ? {} : { noteCounts }),
+    ...(logRows === undefined ? {} : { logRows }),
   };
   return {
     kind: "completed",

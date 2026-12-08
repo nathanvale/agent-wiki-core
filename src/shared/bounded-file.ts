@@ -1,3 +1,4 @@
+import { basename, dirname, resolve } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import { errorCode } from "./rumdl-config.ts";
@@ -53,4 +54,33 @@ export function readBoundedUtf8File(
     return { ok: false, reason: "utf8-bom" };
   }
   return { ok: true, text };
+}
+
+export function readDraftUtf8File(
+  rawDraftPath: string,
+  limitBytes: number,
+  options?: { readonly rejectBom?: true },
+):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly message: string } {
+  const trimmed = rawDraftPath.trim();
+  const repair = `Repair: pass --draft one regular UTF-8 file of at most ${String(limitBytes)} bytes.`;
+  if (trimmed === "") {
+    return { ok: false, message: `Draft path cannot be blank. ${repair}` };
+  }
+  const absolute = resolve(trimmed);
+  const read = readBoundedUtf8File(
+    dirname(absolute),
+    basename(absolute),
+    limitBytes,
+    options,
+  );
+  if (!read.ok) {
+    const message =
+      read.reason === "utf8-bom"
+        ? "The draft file starts with a UTF-8 BOM. Repair: save the draft file as UTF-8 without a BOM and run the command again."
+        : `The draft file cannot be read (${read.reason}). ${repair}`;
+    return { ok: false, message };
+  }
+  return { ok: true, text: read.text };
 }
