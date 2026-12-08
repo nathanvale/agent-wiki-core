@@ -12,7 +12,7 @@ import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
 import {
   readEntryInfoOptional,
-  relativeInsideRoot as relativeWithinRoot,
+  relativeInsideRoot,
   resolveRootPair,
 } from "./rooted-paths.ts";
 import type { RootPair } from "./rooted-paths.ts";
@@ -122,11 +122,14 @@ function resolveRealRoot(wikiRoot: string): RootPair | null {
   return resolved.root;
 }
 
-function relativeInsideRoot(root: RootPair, relativePath: string): string {
+function requireRelativeInsideRoot(
+  root: RootPair,
+  relativePath: string,
+): string {
   const rel = isAbsolute(relativePath)
-    ? (relativeWithinRoot(root.resolvedRoot, resolve(relativePath)) ??
-      relativeWithinRoot(root.realRoot, resolve(relativePath)))
-    : relativeWithinRoot(root.realRoot, resolve(root.realRoot, relativePath));
+    ? (relativeInsideRoot(root.resolvedRoot, resolve(relativePath)) ??
+      relativeInsideRoot(root.realRoot, resolve(relativePath)))
+    : relativeInsideRoot(root.realRoot, resolve(root.realRoot, relativePath));
   if (rel === undefined) {
     throw new WikiReadRefusal(
       relativePath,
@@ -287,7 +290,7 @@ export function readInstalledPackageTextOptional(
   }
   const root = resolveRealRoot(wikiRoot);
   if (root === null) return null;
-  const rel = relativeInsideRoot(root, relativePath);
+  const rel = requireRelativeInsideRoot(root, relativePath);
   const segments = rel.split(sep);
   const parentSegments = segments.slice(0, -1);
   if (!walkAncestors(root.realRoot, parentSegments, relativePath)) return null;
@@ -349,8 +352,8 @@ function normalizeWalkFolder(wikiRoot: string, folder: string): string {
     );
   }
   if (!isAbsolute(folder)) return folder;
-  const rel = relative(resolve(wikiRoot), resolve(folder));
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+  const rel = relativeInsideRoot(resolve(wikiRoot), resolve(folder));
+  if (rel === undefined) {
     throw new WikiReadRefusal(
       folder,
       "outside-root",

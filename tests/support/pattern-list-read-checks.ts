@@ -75,7 +75,12 @@ function fsReadImportLines(
   statement: ts.ImportDeclaration,
   fsNamespaces: Set<string>,
 ): readonly number[] {
-  const bindings = fsValueImportClause(statement)?.namedBindings;
+  const clause = fsValueImportClause(statement);
+  if (clause === undefined) return [];
+  if (clause.name !== undefined) {
+    fsNamespaces.add(clause.name.text);
+  }
+  const bindings = clause.namedBindings;
   if (bindings === undefined) return [];
   if (ts.isNamespaceImport(bindings)) {
     fsNamespaces.add(bindings.name.text);
@@ -285,17 +290,21 @@ function scanTruncationSignals(
     return { hasOutputTruncated, hasProgramDetails };
   }
   visited.add(root);
+  const matchesTarget = (expr: ts.Expression): boolean =>
+    resultVar === null || (ts.isIdentifier(expr) && expr.text === resultVar);
   const visit = (node: ts.Node): void => {
     if (
       ts.isPropertyAccessExpression(node) &&
-      node.name.text === "outputTruncated"
+      node.name.text === "outputTruncated" &&
+      matchesTarget(node.expression)
     ) {
       hasOutputTruncated = true;
     }
     if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      node.expression.text === "programDetails"
+      node.expression.text === "programDetails" &&
+      node.arguments.some(matchesTarget)
     ) {
       hasProgramDetails = true;
     }
@@ -415,3 +424,64 @@ export function buildReadPatternRules(
     },
   ];
 }
+
+export const readPatternRuleSamples = [
+  {
+    ruleId: "outcome-refusal-repair",
+    sampleFile: "src/sample/outcome-refusal.ts",
+    mustMatch: [
+      'return { kind: "refused", message: "Missing settings file." };',
+      'return { kind: "refused", causeCode: "DOMAIN_PRECONDITION_UNMET", message: `Missing file at ${path}.` };',
+    ],
+    mustAllow: [
+      'return { kind: "refused", message: "Missing settings file. Repair: create the file and retry." };',
+      'return { kind: "refused", message: `Missing ${path}. Repair: restore ${path} and retry.` };',
+      'return { kind: "refused", message: existingMessage };',
+      'return { kind: "ok", message: "Completed cleanly." };',
+    ],
+  },
+  {
+    ruleId: "bounded-file-reads",
+    sampleFile: "src/sample/reads.ts",
+    mustMatch: [
+      'import { readFileSync } from "node:fs";\nconst raw = readFileSync(path, "utf8");',
+      'import { readFile } from "node:fs/promises";\nconst raw = await readFile(path, "utf8");',
+      'import * as fs from "node:fs";\nconst raw = fs.readFileSync(path, "utf8");',
+      'import fs from "node:fs";\nconst raw = fs.readFileSync(path, "utf8");',
+      "const raw = await Bun.file(path).text();",
+    ],
+    mustAllow: [
+      'import { lstatSync } from "node:fs";\nconst info = lstatSync(path);',
+      'import { readBoundedUtf8File } from "./bounded-file.ts";\nconst read = readBoundedUtf8File(root, file, 65_536);',
+    ],
+  },
+  {
+    ruleId: "code-unit-compare",
+    sampleFile: "src/sample/order.ts",
+    mustMatch: [
+      "const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);",
+      "const desc = (a: string, b: string) => (a > b ? -1 : a < b ? 1 : 0);",
+      "const pair = (a: string, b: string) => (a < b ? -1 : 1);",
+      "function cmp(a: string, b: string): number {\n  if (a < b) return -1;\n  if (a > b) return 1;\n  return 0;\n}",
+    ],
+    mustAllow: [
+      'import { textOrder } from "../shared/text/rules.ts";\nconst sorted = items.toSorted(textOrder);',
+      "const sign = flag ? -1 : 1;",
+      "const num = (a: number, b: number) => a - b;",
+    ],
+  },
+  {
+    ruleId: "programs-inspect-truncation",
+    sampleFile: "src/sample/programs.ts",
+    mustMatch: [
+      "async function run(tools: Tools) {\n  const res = await tools.programs.inspect({ executable: 'x', args: [] });\n  return res.stdout;\n}",
+      "async function run(tools: Tools) {\n  const res = await tools.programs.inspect({ executable: 'x', args: [] });\n  if (res.outputTruncated) return null;\n  return res.stdout;\n}",
+      "async function run(tools: Tools) {\n  const res = await tools.programs.inspect({ executable: 'x', args: [] });\n  const timedOut = programDetails(res)?.timedOut === true;\n  return timedOut ? null : res.stdout;\n}",
+      "async function run(tools: Tools) {\n  const first = await tools.programs.inspect({ executable: 'x', args: [] });\n  const timedOut = programDetails(first)?.timedOut === true;\n  if (timedOut || first.outputTruncated) return null;\n  const second = await tools.programs.inspect({ executable: 'y', args: [] });\n  return second.stdout;\n}",
+    ],
+    mustAllow: [
+      "async function run(tools: Tools) {\n  const res = await tools.programs.inspect({ executable: 'x', args: [] });\n  const timedOut = programDetails(res)?.timedOut === true;\n  if (timedOut || res.outputTruncated) return null;\n  return res.stdout;\n}",
+      "function judge(res: Run) {\n  const timedOut = programDetails(res)?.timedOut === true;\n  return !timedOut && !res.outputTruncated ? res.stdout : null;\n}\nasync function run(tools: Tools) {\n  const res = await tools.programs.inspect({ executable: 'x', args: [] });\n  return judge(res);\n}",
+    ],
+  },
+] as const;

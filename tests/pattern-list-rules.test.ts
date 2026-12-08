@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
+import { readPatternRuleSamples } from "./support/pattern-list-read-checks.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import {
@@ -74,6 +75,7 @@ const allSamples = [
   ...extraPatternRuleSamples,
   ...calendarPatternRuleSamples,
   ...codePatternRuleSamples,
+  ...readPatternRuleSamples,
 ];
 
 const sampleContext: PatternScanContext = {
