@@ -55,6 +55,22 @@ export function weeklyLogTempRelativePath(fileKey: WeeklyLogFileKey): string {
   return `${weeklyLogFolderName}/.${fileKey}.tsv.tmp`;
 }
 
+export type WeeklyLogHistoryKind =
+  | { readonly kind: "git" }
+  | { readonly kind: "none" };
+
+export function readWikiGitHistory(wikiRoot: string): WeeklyLogHistoryKind {
+  try {
+    const stats = lstatSync(join(wikiRoot, ".git"));
+    if (stats.isSymbolicLink()) return { kind: "none" };
+    if (stats.isDirectory() || stats.isFile()) return { kind: "git" };
+    return { kind: "none" };
+  } catch (error) {
+    void error;
+    return { kind: "none" };
+  }
+}
+
 export type WeeklyLogReadOutcome =
   | { readonly kind: "no-folder"; readonly tail: VerifiedLogTail }
   | { readonly kind: "unreadable"; readonly failure: WeeklyLogReadFailure }

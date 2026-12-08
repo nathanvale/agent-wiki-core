@@ -235,6 +235,48 @@ describe("weekly-log row seal chain golden vectors and types", () => {
     expect(malformedInput).toEqual({ ok: false, index: 1 });
   });
 
+  test("sealDraftLogRows rejects a spread-copied tail whose previous value was forged", () => {
+    const row1Value = parseRowSealValue(goldenRow1Digest);
+    if (row1Value === null) throw new Error("Expected valid RowSealValue.");
+    const verified = verifyWeeklyLogChain({
+      rows: [
+        {
+          path: requirePath("weekly-log/2025.tsv"),
+          line: 2,
+          sealedRowText: requireSealedText(
+            `${goldenRow1Cells}\tv1:sha256:${goldenRow1Digest}`,
+            "weekly-log/2025.tsv",
+            2,
+          ),
+          seal: { kind: "sealed", value: row1Value },
+        },
+      ],
+      latestFileKey: requireFileKey("2025"),
+      hasWeeklyLogFindings: false,
+    });
+    if (verified.tail === null) throw new Error("Expected verified tail.");
+    const forgedTail = {
+      ...verified.tail,
+      previous: { kind: "first" as const },
+    };
+
+    expect(() =>
+      sealDraftLogRows({
+        tail: forgedTail,
+        rows: [
+          {
+            sealedRowText: requireSealedText(
+              `${goldenRow2Cells}\t-`,
+              "weekly-log/2026.tsv",
+              2,
+            ),
+            seal: { kind: "unsealed" },
+          },
+        ],
+      }),
+    ).toThrow("VerifiedLogTail must come from verifyWeeklyLogChain.");
+  });
+
   test("BOM and bad headers do not drop later lines from chain verification", () => {
     const path = requirePath("weekly-log/2025.tsv");
     const fileKey = requireFileKey("2025");

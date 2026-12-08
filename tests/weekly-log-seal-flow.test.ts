@@ -225,7 +225,7 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
     expect(sealFindings[0]?.kind).toBe("seal-broken");
   });
 
-  test("staging temp regular file .2026.tsv.tmp is skipped while symlink .2026.tsv.tmp refuses as unreadable", () => {
+  test("staging temp regular file .2026.tsv.tmp is skipped by readWeeklyLog", () => {
     const wiki = familyWikiFixture({
       table: relationshipPersonTable,
       notes: {
@@ -236,12 +236,16 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
     });
     const row1 = appendSealedRow(wiki, makeCells("L1", "Sealed row."), 2);
     writeLog2026(wiki, [row1]);
-    const tempPath = join(wiki, "weekly-log", ".2026.tsv.tmp");
-    writeFileSync(tempPath, "partial staging bytes");
+    writeFileSync(
+      join(wiki, "weekly-log", ".2026.tsv.tmp"),
+      "partial staging bytes",
+    );
 
     const skippedRead = readWeeklyLog(wiki);
     expect(skippedRead.kind).toBe("valid");
+  });
 
+  test("symlinked staging temp file .2026.tsv.tmp refuses as entry-symlink", () => {
     const symlinkWiki = familyWikiFixture({
       table: relationshipPersonTable,
       notes: {
@@ -250,6 +254,11 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
         }),
       },
     });
+    const row1 = appendSealedRow(
+      symlinkWiki,
+      makeCells("L1", "Sealed row."),
+      2,
+    );
     writeLog2026(symlinkWiki, [row1]);
     const outsideTarget = join(symlinkWiki, "outside.tmp");
     writeFileSync(outsideTarget, "outside");
@@ -260,59 +269,83 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
 
     const symlinkRead = readWeeklyLog(symlinkWiki);
     expect(symlinkRead.kind).toBe("unreadable");
+    if (symlinkRead.kind !== "unreadable") {
+      throw new Error("Expected unreadable weekly log.");
+    }
+    expect(symlinkRead.failure.kind).toBe("entry-symlink");
+    expect(symlinkRead.failure.path).toBe("weekly-log/.2026.tsv.tmp");
   });
+});
 
-  test("weekly-log plan --draft refuses non-hyphen seal cells and chapter plan --draft refuses seal-broken and seal-malformed logs", async () => {
-    const marchHeading = "2026-03 March · Spring beds cleared";
-    const marchSummary =
-      "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada";
-    const base = await writeRecordedBlocks([
+async function createDraftPlanFixture() {
+  const marchHeading = "2026-03 March · Spring beds cleared";
+  const marchSummary =
+    "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada";
+  const base = await writeRecordedBlocks([
+    {
+      key: "2026-03 March",
+      plain: approvedChapterPlainWith(marchHeading, marchSummary),
+      appearance: "approved",
+      fields: chapterFields({
+        window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
+        counted: "12 texts",
+        writtenEpisodes: "2",
+        otherEpisodes: "0",
+        reflections: "0",
+        approved: "2026-04-02 by Ada",
+      }),
+    },
+  ]);
+  const cli = createDraftAuditCli(base.stateHome, draftAuditClosingDay);
+  await pushBatchInProcess(cli, base.wiki, {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2026-04-01T00:00:00Z",
+      through: "2026-05-01T00:00:00Z",
+    },
+    records: ["person_ada"],
+    items: [
       {
-        key: "2026-03 March",
-        plain: approvedChapterPlainWith(marchHeading, marchSummary),
-        appearance: "approved",
-        fields: chapterFields({
-          window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
-          counted: "12 texts",
-          writtenEpisodes: "2",
-          otherEpisodes: "0",
-          reflections: "0",
-          approved: "2026-04-02 by Ada",
-        }),
+        id: "april-1",
+        kind: "interaction",
+        record: "person_ada",
+        channel: "direct",
+        locator: "chat:april-1",
+        occurred: "2026-04-08T10:00:00Z",
       },
-    ]);
-    const cli = createDraftAuditCli(base.stateHome, draftAuditClosingDay);
-    await pushBatchInProcess(cli, base.wiki, {
-      version: 1,
-      source: "chat",
-      window: {
-        from: "2026-04-01T00:00:00Z",
-        through: "2026-05-01T00:00:00Z",
-      },
-      records: ["person_ada"],
-      items: [
-        {
-          id: "april-1",
-          kind: "interaction",
-          record: "person_ada",
-          channel: "direct",
-          locator: "chat:april-1",
-          occurred: "2026-04-08T10:00:00Z",
-        },
-      ],
-    });
+    ],
+  });
+  const row1 = appendSealedRow(
+    base.wiki,
+    makeCells("L1", "Planted beans along the south fence."),
+    2,
+  );
+  const stems = await readPlanStems(cli, base.wiki);
+  const chapterDraftPath = writeDraftFile(
+    buildDraftSection([
+      approvedChapterPlainWith(marchHeading, marchSummary),
+      buildChapterBlock({
+        heading: "2026-04 April · South fence planted",
+        summaryLine: `${stems.summaryStem} · approved 2026-05-05 by Ada`,
+        claims: ["- Observed: Planted beans together."],
+        provenanceLine: `provenance: ${stems.provenanceStem}; claim evidence 1: chat:april-1; approved 2026-05-05 by Ada`,
+      }),
+    ]),
+    "chapter-draft.md",
+  );
+  return { wiki: base.wiki, cli, row1, chapterDraftPath };
+}
 
-    const row1 = appendSealedRow(
-      base.wiki,
-      makeCells("L1", "Planted beans along the south fence."),
-      2,
-    );
+describe("weekly-log and chapter draft plan seal guards", () => {
+  test("weekly-log plan --draft refuses non-hyphen seal cells", async () => {
+    const { wiki, cli, row1 } = await createDraftPlanFixture();
     const badDraftPath = writeDraftFile(`${row1}\n`, "sealed-draft.tsv");
     const logPlanOutcome = await cli.inProcess([
       "weekly-log",
       "plan",
       "--wiki",
-      base.wiki,
+      wiki,
       "--record",
       "person_ada",
       "--draft",
@@ -325,27 +358,17 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
     expect(JSON.stringify(logPlanOutcome.envelope.result.data)).toContain(
       "log-row-seal",
     );
+  });
 
-    const stems = await readPlanStems(cli, base.wiki);
-    const chapterDraftPath = writeDraftFile(
-      buildDraftSection([
-        approvedChapterPlainWith(marchHeading, marchSummary),
-        buildChapterBlock({
-          heading: "2026-04 April · South fence planted",
-          summaryLine: `${stems.summaryStem} · approved 2026-05-05 by Ada`,
-          claims: ["- Observed: Planted beans together."],
-          provenanceLine: `provenance: ${stems.provenanceStem}; claim evidence 1: chat:april-1; approved 2026-05-05 by Ada`,
-        }),
-      ]),
-      "chapter-draft.md",
-    );
-
-    writeLog2026(base.wiki, [row1.replace("beans", "beanz")]);
+  test("chapter plan --draft refuses a seal-broken weekly log", async () => {
+    const { wiki, cli, row1, chapterDraftPath } =
+      await createDraftPlanFixture();
+    writeLog2026(wiki, [row1.replace("beans", "beanz")]);
     const brokenOutcome = await cli.inProcess([
       "chapter",
       "plan",
       "--wiki",
-      base.wiki,
+      wiki,
       "--record",
       "person_ada",
       "--draft",
@@ -361,13 +384,16 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
       expect(brokenOutcome.envelope.message).toContain("seal-broken");
       expect(brokenOutcome.envelope.message).toContain("Repair:");
     }
+  });
 
-    writeLog2026(base.wiki, [`${makeCells("L1", "Bad seal.")}\tnot-a-seal`]);
+  test("chapter plan --draft refuses a seal-malformed weekly log", async () => {
+    const { wiki, cli, chapterDraftPath } = await createDraftPlanFixture();
+    writeLog2026(wiki, [`${makeCells("L1", "Bad seal.")}\tnot-a-seal`]);
     const malformedOutcome = await cli.inProcess([
       "chapter",
       "plan",
       "--wiki",
-      base.wiki,
+      wiki,
       "--record",
       "person_ada",
       "--draft",

@@ -44,6 +44,14 @@ export type VerifiedLogTail = {
   readonly latestFileKey: WeeklyLogFileKey | null;
 };
 
+const verifiedLogTails = new WeakMap<
+  VerifiedLogTail,
+  {
+    readonly previous: RowSealPrevious;
+    readonly latestFileKey: WeeklyLogFileKey | null;
+  }
+>();
+
 export type ChainLogRow = {
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
@@ -153,14 +161,18 @@ export function verifyWeeklyLogChain(input: {
     previous = { kind: "after", value: row.seal.value };
     sawNonSealedSinceVerified = false;
   }
-  const tail: VerifiedLogTail | null =
-    !input.hasWeeklyLogFindings && findings.length === 0
-      ? {
-          [verifiedLogTailBrand]: true,
-          previous,
-          latestFileKey: input.latestFileKey,
-        }
-      : null;
+  let tail: VerifiedLogTail | null = null;
+  if (!input.hasWeeklyLogFindings && findings.length === 0) {
+    tail = Object.freeze({
+      [verifiedLogTailBrand]: true,
+      previous,
+      latestFileKey: input.latestFileKey,
+    });
+    verifiedLogTails.set(tail, {
+      previous,
+      latestFileKey: input.latestFileKey,
+    });
+  }
   return { findings, tail };
 }
 
@@ -168,7 +180,11 @@ export function sealDraftLogRows(input: {
   readonly tail: VerifiedLogTail;
   readonly rows: readonly [DraftSealRowInput, ...DraftSealRowInput[]];
 }): SealDraftLogRowsOutcome {
-  let previous = input.tail.previous;
+  const verified = verifiedLogTails.get(input.tail);
+  if (verified === undefined) {
+    throw new Error("VerifiedLogTail must come from verifyWeeklyLogChain.");
+  }
+  let previous = verified.previous;
   const sealed: SealedDraftLogRow[] = [];
   for (let index = 0; index < input.rows.length; index += 1) {
     const row = input.rows[index];

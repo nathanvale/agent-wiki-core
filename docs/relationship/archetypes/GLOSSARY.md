@@ -149,7 +149,7 @@ The `seal` cell of a log row: `v1:sha256:<64 lower-case hex>` for a row the
 log writer appended, or `-` for a hand-kept row. Its value is the SHA-256 of
 the previous row's chain value and the row's first eleven tab-separated cells,
 so every row covers earlier rows in the seal chain and editing, inserting,
-removing or reordering any row breaks the next sealed row's seal. A hand-kept
+removing or reordering any row breaks that row's seal or the next sealed row's. A hand-kept
 row carries `-` and still advances the chain. See also Seal (the root
 glossary), Seal chain, Log tail, Log row and Weekly log.
 _Avoid_: row checksum, row fingerprint, row signature

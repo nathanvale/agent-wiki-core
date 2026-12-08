@@ -259,16 +259,19 @@ describe("weekly-log family check seal verification (AC 4)", () => {
     expect(sealFindings[1]?.detail).toContain("weekly-log/2026.tsv:6:");
   });
 
-  test("damaged seal variants emit seal-malformed without leaking cell text or cascading log-row-refs", async () => {
-    const variants = [
-      `v1:sha256:${"z".repeat(64)}`,
-      `v1:sha256:${"A".repeat(64)}`,
-      `v1:sha256:${"a".repeat(63)}`,
-      `v1:sha256:${"a".repeat(65)}`,
-      "a".repeat(64),
-      "ada@example.com",
-    ];
-    for (const damagedSeal of variants) {
+  test.each([
+    { label: "non-hex digest", damagedSeal: `v1:sha256:${"z".repeat(64)}` },
+    {
+      label: "uppercase hex digest",
+      damagedSeal: `v1:sha256:${"A".repeat(64)}`,
+    },
+    { label: "63-char hex digest", damagedSeal: `v1:sha256:${"a".repeat(63)}` },
+    { label: "65-char hex digest", damagedSeal: `v1:sha256:${"a".repeat(65)}` },
+    { label: "prefixless hex digest", damagedSeal: "a".repeat(64) },
+    { label: "email address", damagedSeal: "ada@example.com" },
+  ])(
+    "damaged seal ($label) emits seal-malformed without leaking cell text or cascading log-row-refs",
+    async ({ damagedSeal }) => {
       const wiki = personWiki();
       const row1 = `${makeCells("L1", "Initial fact.")}\t${damagedSeal}`;
       const row2 = `${makeCells("L2", "Correction to L1.", { kind: "correction", refs: "L1" })}\t-`;
@@ -284,8 +287,8 @@ describe("weekly-log family check seal verification (AC 4)", () => {
       expect(findings.some((finding) => finding.kind === "log-row-refs")).toBe(
         false,
       );
-    }
-  });
+    },
+  );
 
   test("all-invalid Spec J rows plus one tampered sealed row still emits seal-broken", async () => {
     const wiki = personWiki();
@@ -297,14 +300,14 @@ describe("weekly-log family check seal verification (AC 4)", () => {
     writeLog2026(wiki, [badSealRow]);
 
     const findings = await runFamilyCheck(wiki);
-    expect(findings.some((finding) => finding.kind === "log-row-kind")).toBe(
-      true,
-    );
     expect(
-      findings.some(
-        (finding) => finding.check === "seal" && finding.kind === "seal-broken",
-      ),
-    ).toBe(true);
+      findings.filter((finding) => finding.kind === "log-row-kind"),
+    ).toHaveLength(1);
+    const sealFindings = findings.filter((finding) => finding.check === "seal");
+    expect(sealFindings).toHaveLength(1);
+    expect(sealFindings[0]?.kind).toBe("seal-broken");
+    expect(sealFindings[0]?.path).toBe("weekly-log/2026.tsv");
+    expect(sealFindings[0]?.detail).toContain("weekly-log/2026.tsv:2:");
   });
 
   test("unreadable log emits log-unreadable and zero seal findings", async () => {
@@ -352,11 +355,9 @@ describe("weekly-log family check seal verification (AC 4)", () => {
       (finding) => finding.check === "seal",
     );
     expect(sealFindings).toHaveLength(1);
-    const detail = sealFindings[0]?.detail ?? "";
-    expect(detail).toContain("git diff -- weekly-log/2026.tsv");
-    expect(detail).toContain("git restore");
-    expect(detail).toContain("weekly-log apply");
-    expect(detail).toContain("correction");
+    expect(sealFindings[0]?.detail).toBe(
+      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: inspect changes from the wiki root with `git diff -- weekly-log/2026.tsv` and restore the changed row from version history (warning: `git restore` drops rows appended since the last commit); to fix a wrong row, append a `correction` row through weekly-log apply.",
+    );
   });
 
   test("repair text names git diff and git restore warning when .git is a regular file", async () => {
@@ -370,13 +371,12 @@ describe("weekly-log family check seal verification (AC 4)", () => {
       (finding) => finding.check === "seal",
     );
     expect(sealFindings).toHaveLength(1);
-    expect(sealFindings[0]?.detail).toContain(
-      "git diff -- weekly-log/2026.tsv",
+    expect(sealFindings[0]?.detail).toBe(
+      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: inspect changes from the wiki root with `git diff -- weekly-log/2026.tsv` and restore the changed row from version history (warning: `git restore` drops rows appended since the last commit); to fix a wrong row, append a `correction` row through weekly-log apply.",
     );
-    expect(sealFindings[0]?.detail).toContain("git restore");
   });
 
-  test("repair text omits git commands when .git is absent or a symlink", async () => {
+  test("repair text omits git commands when .git is absent", async () => {
     const plainWiki = personWiki();
     const [rowA] = sealLines([makeCells("L1", "Row A.")]);
     if (rowA === undefined) throw new Error("Missing.");
@@ -386,11 +386,15 @@ describe("weekly-log family check seal verification (AC 4)", () => {
       (finding) => finding.check === "seal",
     );
     expect(plainFindings).toHaveLength(1);
-    expect(plainFindings[0]?.detail).not.toContain("git diff");
-    expect(plainFindings[0]?.detail).not.toContain("git restore");
-    expect(plainFindings[0]?.detail).toContain("weekly-log apply");
+    expect(plainFindings[0]?.detail).toBe(
+      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: restore the changed row from the wiki's version history; to fix a wrong row, append a `correction` row through weekly-log apply.",
+    );
+  });
 
+  test("repair text omits git commands when .git is a symlink", async () => {
     const symlinkWiki = personWiki();
+    const [rowA] = sealLines([makeCells("L1", "Row A.")]);
+    if (rowA === undefined) throw new Error("Missing.");
     const realGitDir = join(symlinkWiki, "outside-git");
     mkdirSync(realGitDir);
     symlinkSync(realGitDir, join(symlinkWiki, ".git"));
@@ -400,8 +404,8 @@ describe("weekly-log family check seal verification (AC 4)", () => {
       (finding) => finding.check === "seal",
     );
     expect(symlinkFindings).toHaveLength(1);
-    expect(symlinkFindings[0]?.detail).not.toContain("git diff");
-    expect(symlinkFindings[0]?.detail).not.toContain("git restore");
-    expect(symlinkFindings[0]?.detail).toContain("weekly-log apply");
+    expect(symlinkFindings[0]?.detail).toBe(
+      "weekly-log/2026.tsv:2: Row seal does not match this row and the chain before it. Repair: restore the changed row from the wiki's version history; to fix a wrong row, append a `correction` row through weekly-log apply.",
+    );
   });
 });

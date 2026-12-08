@@ -16,16 +16,14 @@ import type {
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import {
   readWeeklyLog,
+  readWikiGitHistory,
   weeklyLogReadFailureText,
   weeklyLogRowRecordsFromOutcome,
 } from "../shared/weekly-log.ts";
 import type { Finding } from "./rules.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
 import { familyNoteSurface } from "./surface-seal-check.ts";
-import {
-  readWikiGitHistory,
-  weeklyLogSealFindings,
-} from "./weekly-log-seal-check.ts";
+import { weeklyLogSealFindings } from "./weekly-log-seal-check.ts";
 
 type WeeklyLogCheckOutcome =
   | {

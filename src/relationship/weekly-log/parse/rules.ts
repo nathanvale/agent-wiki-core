@@ -236,7 +236,7 @@ function parseDataLine(input: {
 }
 
 export function createWeeklyLogParseState(
-  sealCell: "stored" | "draft" = "stored",
+  sealCell: "stored" | "draft",
 ): WeeklyLogParseState {
   return {
     sealCell,
@@ -251,7 +251,7 @@ export function createWeeklyLogParseState(
 
 export function seedWeeklyLogParseState(
   existingRows: readonly WeeklyLogRow[],
-  sealCell: "stored" | "draft" = "draft",
+  sealCell: "stored" | "draft",
 ): WeeklyLogParseState {
   const seenRowsById = new Map<LogRowId, RecordId>();
   const seenIdNumbers = new Set<number>();

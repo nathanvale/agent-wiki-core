@@ -1,26 +1,9 @@
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
 import type {
   SealFailureSpan,
   WeeklyLogSealFinding,
 } from "../relationship/weekly-log/seal/rules.ts";
+import type { WeeklyLogHistoryKind } from "../shared/weekly-log.ts";
 import type { Finding } from "./rules.ts";
-
-type WeeklyLogHistoryKind =
-  | { readonly kind: "git" }
-  | { readonly kind: "none" };
-
-export function readWikiGitHistory(wikiRoot: string): WeeklyLogHistoryKind {
-  try {
-    const stats = lstatSync(join(wikiRoot, ".git"));
-    if (stats.isSymbolicLink()) return { kind: "none" };
-    if (stats.isDirectory() || stats.isFile()) return { kind: "git" };
-    return { kind: "none" };
-  } catch (error) {
-    void error;
-    return { kind: "none" };
-  }
-}
 
 function spanDetailText(path: string, span: SealFailureSpan): string {
   switch (span.kind) {
