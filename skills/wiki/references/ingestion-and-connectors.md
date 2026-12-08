@@ -107,7 +107,7 @@ The kit checks nine areas and returns findings carrying only `{ check, kind }` (
 8. `sample-batches`: every sample batch passes `checkBatch` under the connector's declarations.
 9. `scheduled-move`: when the source declares `scheduled: true`, `scheduledMoveFixture` is required and proves that moving an event keeps the same item ID and source locator, changes `occurred`, and produces valid batches under `checkBatch`.
 
-Copy and own `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` (or `examples/ingestion/calendar-connector.ts` and `examples/ingestion/calendar-fixture.json` for a scheduled source) as a working starting point. The kit proves stability across exports, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
+Copy and own `examples/ingestion/fixture-resolver.ts` alongside `examples/ingestion/chat-connector.ts` and `examples/ingestion/chat-fixture.json` (or `examples/ingestion/calendar-connector.ts` and `examples/ingestion/calendar-fixture.json` for a scheduled source) as a working starting point so copied connectors can resolve `./fixture-resolver.ts`. The kit proves stability across exports, while multi-machine sync stability of a real connector's external identity is proven only on two real machines.
 
 ## Original resolver contract
 

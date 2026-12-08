@@ -3,6 +3,7 @@ import { stateAddon } from "agent-cli-kernel/addons/state";
 import { stateReportIdentity, wikiCoreFor } from "agent-wiki-core/commands";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import { assertIngestionDeclarations } from "../src/ingestion/rules.ts";
+import { scheduledSourcesOf } from "../src/shared/item-store/late-item.ts";
 import { envelopeData } from "./support/ingestion-plan.ts";
 import {
   ingestionWiki,
@@ -98,6 +99,29 @@ describe("spec S ticket 3: scheduled source declarations and ownWordsSource guar
         },
       }),
     ).toThrow(/ownWordsSource cannot name a scheduled source/);
+  });
+
+  test("scheduledSourcesOf ignores an inherited prototype scheduled getter", () => {
+    class InheritedScheduledSource {
+      readonly channels: readonly string[] = ["meeting"];
+      get scheduled(): true {
+        return true;
+      }
+    }
+    const inheritedSource = new InheritedScheduledSource();
+    expect(Object.hasOwn(inheritedSource, "scheduled")).toBe(false);
+    expect(inheritedSource.scheduled).toBe(true);
+    const ownScheduled: IngestionDeclarations["sources"][string] = {
+      channels: ["meeting"],
+      scheduled: true,
+    };
+    const sources: IngestionDeclarations["sources"] = {
+      inherited: inheritedSource,
+      calendar: ownScheduled,
+    };
+    const scheduled = scheduledSourcesOf(sources);
+    expect(scheduled.has("inherited")).toBe(false);
+    expect(scheduled.has("calendar")).toBe(true);
   });
 });
 

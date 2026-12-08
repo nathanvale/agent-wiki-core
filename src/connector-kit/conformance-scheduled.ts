@@ -92,14 +92,14 @@ async function validateMoveBatches(input: {
   readonly findings: ConnectorConformanceFinding[];
 }): Promise<void> {
   for (const item of input.items) {
-    const batch = buildMoveValidationBatch({
-      source: input.source,
-      declarations: input.declarations,
-      item,
+    const checked = await runConnectorStep(() => {
+      const batch = buildMoveValidationBatch({
+        source: input.source,
+        declarations: input.declarations,
+        item,
+      });
+      return checkBatch(batch, input.declarations);
     });
-    const checked = await runConnectorStep(() =>
-      checkBatch(batch, input.declarations),
-    );
     if (!checked.ok || !checked.value.ok) {
       addUniqueFinding(
         input.findings,
@@ -145,7 +145,12 @@ async function checkMoveInvariants<RecordFixture>(input: {
       "scheduled-move-locator-changed",
     );
   }
-  if (beforeItem.occurred === afterItem.occurred) {
+  const beforeMs = Date.parse(beforeItem.occurred);
+  const afterMs = Date.parse(afterItem.occurred);
+  const occurredUnchanged =
+    beforeItem.occurred === afterItem.occurred ||
+    (!Number.isNaN(beforeMs) && !Number.isNaN(afterMs) && beforeMs === afterMs);
+  if (occurredUnchanged) {
     addUniqueFinding(
       findings,
       "scheduled-move",

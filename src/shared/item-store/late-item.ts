@@ -23,7 +23,7 @@ export function scheduledSourcesOf(
 ): ReadonlySet<string> {
   const scheduled = new Set<string>();
   for (const [name, source] of Object.entries(sources)) {
-    if (source.scheduled === true) {
+    if (Object.hasOwn(source, "scheduled") && source.scheduled === true) {
       scheduled.add(name);
     }
   }

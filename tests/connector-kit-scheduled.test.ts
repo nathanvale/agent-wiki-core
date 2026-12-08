@@ -245,4 +245,76 @@ describe("spec S ticket 3: scheduled calendar reference connector and scheduledM
     ]);
     assertNoLeakInFindings(invalidBatch, ["not-an-instant-secret"]);
   });
+
+  test("resolves cleanly with scheduled-move-batch-invalid on an extreme timestamp without throwing RangeError", async () => {
+    const folder = testFolder("connector-kit-calendar-");
+    const base = buildCalendarSubject(join(folder, "missing-calendar.json"));
+    const moveFixture = base.scheduledMoveFixture;
+    if (moveFixture === undefined) {
+      throw new Error("Expected scheduledMoveFixture on reference subject.");
+    }
+
+    const extremeTimestamp = "+275760-09-13T00:00:00.000Z";
+    const findings = await connectorConformance({
+      ...base,
+      scheduledMoveFixture: {
+        ...moveFixture,
+        itemOf: (record) => ({
+          ...calendarItemOf(record),
+          occurred:
+            record.occurred === moveFixture.after.occurred
+              ? extremeTimestamp
+              : record.occurred,
+        }),
+      },
+    });
+    expect(findings).toEqual([
+      { check: "scheduled-move", kind: "scheduled-move-batch-invalid" },
+    ]);
+    assertNoLeakInFindings(findings, [extremeTimestamp]);
+  });
+
+  test("fails with scheduled-move-occurred-unchanged when before and after represent the same instant in different formats", async () => {
+    const folder = testFolder("connector-kit-calendar-");
+    const base = buildCalendarSubject(join(folder, "missing-calendar.json"));
+    const moveFixture = base.scheduledMoveFixture;
+    if (moveFixture === undefined) {
+      throw new Error("Expected scheduledMoveFixture on reference subject.");
+    }
+
+    const findings = await connectorConformance({
+      ...base,
+      scheduledMoveFixture: {
+        ...moveFixture,
+        before: { ...moveFixture.before, occurred: "2026-11-02T09:00:00Z" },
+        after: { ...moveFixture.before, occurred: "2026-11-02T09:00:00.000Z" },
+      },
+    });
+    expect(findings).toEqual([
+      { check: "scheduled-move", kind: "scheduled-move-occurred-unchanged" },
+    ]);
+    assertNoLeakInFindings(findings, [
+      "2026-11-02T09:00:00Z",
+      "2026-11-02T09:00:00.000Z",
+    ]);
+  });
+
+  test("makeCalendarLocator refuses over-124-byte eventUid with a Repair action for versioned digest migration", () => {
+    const [first] = calendarRecords();
+    const oversizedUid = `oversized-secret-${"x".repeat(120)}`;
+    let caught: unknown;
+    try {
+      makeCalendarLocator({ ...first, eventUid: oversizedUid });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    const message = caught instanceof Error ? caught.message : "";
+    expect(message).toContain("Repair:");
+    expect(message).toMatch(/v2/);
+    expect(message).toMatch(/SHA-256/);
+    expect(message).toMatch(/v1/);
+    expect(message).toMatch(/never truncate/i);
+    expect(message).not.toContain(oversizedUid);
+  });
 });

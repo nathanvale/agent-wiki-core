@@ -40,7 +40,9 @@ export const calendarConnectorDeclarations: IngestionDeclarations = {
 export function makeCalendarLocator(record: CalendarRecord): string {
   const encoded = opaqueCode(new TextEncoder().encode(record.eventUid));
   if (!encoded.ok) {
-    throw new Error("Calendar eventUid exceeded the opaqueCode byte limit.");
+    throw new Error(
+      "Calendar eventUid exceeded the 124-byte opaqueCode limit. Repair: declare a new versioned digest scheme (for example v2 over a fixed-width SHA-256 digest of the native UID) while preserving existing v1 identities, and never truncate the UID.",
+    );
   }
   return `calendar:event/v1.${encoded.code}`;
 }
