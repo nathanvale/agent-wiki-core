@@ -1,6 +1,7 @@
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import type { PeopleListRow } from "./people-list.ts";
+import { refuseStoreLayout } from "./refusals.ts";
 
 export type ItemSubject =
   | { readonly kind: "record"; readonly record: string }
@@ -39,7 +40,7 @@ export function itemSubjectOf(item: {
   return null;
 }
 
-export function itemSubjectFromColumns(
+function itemSubjectFromColumns(
   record: string | null,
   party: string | null,
 ): ItemSubject | null {
@@ -51,6 +52,38 @@ export function itemSubjectFromColumns(
     return parsedParty === null ? null : { kind: "party", party: parsedParty };
   }
   return null;
+}
+
+export function itemKeyOf(source: string, id: string): string {
+  return JSON.stringify([source, id]);
+}
+
+export function requireItemSubject(
+  item: {
+    readonly record?: string | undefined;
+    readonly party?: string | undefined;
+  },
+  context: string,
+): ItemSubject {
+  const subject = itemSubjectOf(item);
+  if (subject === null) {
+    refuseStoreLayout(`cannot ${context} without exactly one item subject`);
+  }
+  return subject;
+}
+
+export function requireStoredItemSubject(
+  record: string | null,
+  party: string | null,
+  table: "revisions" | "coverage" | "retractions",
+): ItemSubject {
+  const subject = itemSubjectFromColumns(record, party);
+  if (subject === null) {
+    refuseStoreLayout(
+      `the store table "${table}" holds an invalid item subject`,
+    );
+  }
+  return subject;
 }
 
 export function equalItemSubjects(

@@ -15,22 +15,19 @@ import {
   refusedPushPlan,
 } from "../../ingestion/plan/rules.ts";
 import type { PushPlanData } from "../../ingestion/plan/rules.ts";
-import { refuseStoreLayout } from "./database.ts";
 import { instantMilliseconds, itemFingerprint } from "./fingerprints.ts";
 import {
   equalItemSubjects,
-  itemSubjectOf,
+  itemKeyOf,
+  requireItemSubject,
   unlinkedPartyKeys,
 } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import type { PeopleListRow } from "./people-list.ts";
 import { batchCoverageClaims, batchCoverageData } from "./push.ts";
 import { arrivedLate } from "./read.ts";
-import type { ItemStoreContents } from "./read.ts";
-import {
-  requireRetractionEntrySubject,
-  retractionKeysOf,
-} from "./retractions.ts";
+import type { FirstArrivalSubject, ItemStoreContents } from "./read.ts";
+import { retractionKeysOf } from "./retractions.ts";
 
 function listedPartyKeysOf(batch: BatchV1): readonly PartyKey[] {
   const keys: PartyKey[] = [];
@@ -56,10 +53,6 @@ function nextPlannedOperation(sequences: ReadonlyMap<string, number>): {
   return { operationId: candidate, sequence: highest + 1 };
 }
 
-function itemKeyOf(source: string, id: string): string {
-  return JSON.stringify([source, id]);
-}
-
 function retractionSubjectFindingsFromSnapshot(
   snapshot: ItemStoreContents,
   batch: BatchV1,
@@ -81,7 +74,7 @@ function retractionSubjectFindingsFromSnapshot(
   for (let index = 0; index < retractions.length; index += 1) {
     const entry = retractions[index];
     if (entry === undefined) continue;
-    const subject = requireRetractionEntrySubject(entry);
+    const subject = requireItemSubject(entry, "use a retraction");
     const key = itemKeyOf(batch.source, entry.id);
     const existingItem = itemSubjects.get(key);
     const existingRetraction = retractionSubjects.get(key);
@@ -129,17 +122,10 @@ function emptyStorePlan(
   };
 }
 
-type FirstRevisionInfo = {
-  readonly source: string;
-  readonly subject: ItemSubject;
-  readonly occurredMilliseconds: number;
-  readonly operationId: string;
-};
-
 function firstRevisionsByKeyOf(
   revisions: ItemStoreContents["revisions"],
-): ReadonlyMap<string, FirstRevisionInfo> {
-  const byKey = new Map<string, FirstRevisionInfo>();
+): ReadonlyMap<string, FirstArrivalSubject> {
+  const byKey = new Map<string, FirstArrivalSubject>();
   for (const revision of revisions) {
     const key = itemKeyOf(revision.source, revision.id);
     if (byKey.has(key)) continue;
@@ -177,10 +163,7 @@ function countPlannedItems(
   let unchanged = 0;
   let wouldBeLate = 0;
   for (const item of batch.items) {
-    const subject = itemSubjectOf(item);
-    if (subject === null) {
-      refuseStoreLayout("cannot plan an item without exactly one item subject");
-    }
+    const subject = requireItemSubject(item, "plan an item");
     const key = itemKeyOf(batch.source, item.id);
     const current = currentFingerprintByKey.get(key) ?? null;
     if (current === null) {

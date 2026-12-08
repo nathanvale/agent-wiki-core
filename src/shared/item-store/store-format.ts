@@ -79,7 +79,10 @@ function setFormatVersion(itemStore: Database, version: number): void {
   itemStore.run(`PRAGMA user_version = ${String(version)}`);
 }
 
-function metaValue(itemStore: Database, key: string): string | null {
+export function readStoreValue(
+  itemStore: Database,
+  key: string,
+): string | null {
   const row = itemStore
     .query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
     .get(key);
@@ -124,12 +127,12 @@ function assertIdentity(
       "the database holds no store identity",
       "identity",
     );
-  if (metaValue(itemStore, "store_id") !== selection.storeId)
+  if (readStoreValue(itemStore, "store_id") !== selection.storeId)
     throw new ItemStoreProblem(
       "the database names another store ID",
       "identity",
     );
-  const algorithm = Number(metaValue(itemStore, "fingerprint_algorithm"));
+  const algorithm = Number(readStoreValue(itemStore, "fingerprint_algorithm"));
   if (!Number.isInteger(algorithm) || algorithm !== fingerprintAlgorithmVersion)
     throw new ItemStoreProblem(
       "the database has an unsupported fingerprint algorithm",

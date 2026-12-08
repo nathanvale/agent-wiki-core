@@ -2,7 +2,7 @@ import type { commonCauses } from "agent-cli-kernel";
 import type { StoreRefusalReason } from "../shared/item-store/database.ts";
 import { batchContract } from "./batch/rules.ts";
 import type { BatchFinding, StoreEpoch } from "./batch/rules.ts";
-import type { ingestionCauses } from "./causes.ts";
+import type { ingestionCauses } from "./causes/rules.ts";
 import type { ErasureRequestId } from "./erasure/rules.ts";
 import {
   batchRefusedMessage,

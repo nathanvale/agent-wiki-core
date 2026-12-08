@@ -63,7 +63,6 @@ export function hasTable(database: Database, name: string): boolean {
 export type StoreOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
   | { readonly kind: "missing"; readonly storeEpoch?: StoreEpoch }
-  | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch }
   | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
@@ -74,16 +73,19 @@ export type StoreOutcome<T> =
 export type StoreWriteOutcome<T> =
   | { readonly kind: "ok"; readonly value: T }
   | {
-      readonly kind: "batch-refused";
-      readonly findings: readonly BatchFinding[];
-    }
-  | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch }
-  | {
       readonly kind: "refused";
       readonly reason: StoreRefusalReason;
       readonly message: string;
       readonly pendingRequestId?: ErasureRequestId;
     };
+
+export type BatchWriteOutcome<T> =
+  | StoreWriteOutcome<T>
+  | {
+      readonly kind: "batch-refused";
+      readonly findings: readonly BatchFinding[];
+    }
+  | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch };
 
 export type OpenItemStore = {
   readonly check: (
@@ -92,8 +94,8 @@ export type OpenItemStore = {
       formatVersion: number,
       floorEpoch: StoreEpoch,
     ) => readonly BatchFinding[],
-  ) => StoreWriteOutcome<null>;
-  readonly commit: <T>(write: (store: Database) => T) => StoreWriteOutcome<T>;
+  ) => BatchWriteOutcome<null>;
+  readonly commit: <T>(write: (store: Database) => T) => BatchWriteOutcome<T>;
   readonly close: () => void;
 };
 
@@ -202,7 +204,7 @@ function runOpenStoreCheck(
   store: Database | null,
   formatVersion: number,
   floorEpoch: StoreEpoch,
-): StoreWriteOutcome<null> {
+): BatchWriteOutcome<null> {
   try {
     const findings = inspect(store, formatVersion, floorEpoch);
     return findings.length === 0
@@ -227,10 +229,10 @@ export function openItemStoreForPush(
       return {
         kind: "ok",
         store: {
-          check: (inspect): StoreWriteOutcome<null> =>
+          check: (inspect): BatchWriteOutcome<null> =>
             runOpenStoreCheck(inspect, null, 0, floorState.floor),
-          commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> =>
-            writingStore(selection, write),
+          commit: <T>(write: (store: Database) => T): BatchWriteOutcome<T> =>
+            writingBatchStore(selection, write),
           close: () => {},
         },
       };
@@ -259,7 +261,7 @@ export function openItemStoreForPush(
     return {
       kind: "ok",
       store: {
-        check: (inspect): StoreWriteOutcome<null> =>
+        check: (inspect): BatchWriteOutcome<null> =>
           state === "empty"
             ? runOpenStoreCheck(inspect, null, 0, floorState.floor)
             : runOpenStoreCheck(
@@ -268,7 +270,7 @@ export function openItemStoreForPush(
                 storeFormatVersionOf(opened),
                 floorState.floor,
               ),
-        commit: <T>(write: (store: Database) => T): StoreWriteOutcome<T> => {
+        commit: <T>(write: (store: Database) => T): BatchWriteOutcome<T> => {
           try {
             runStoreFormatSteps(
               opened,
@@ -321,12 +323,6 @@ export function optionalStoreReadOutcome<T>(outcome: StoreOutcome<T>):
         kind: "no-store",
         storeEpoch: outcome.storeEpoch ?? initialStoreEpoch,
       };
-    case "epoch-stale":
-      return {
-        kind: "refused",
-        reason: "store-error",
-        message: `The item store epoch is ${String(outcome.storeEpoch)}.`,
-      };
     case "refused":
       return outcome;
     default: {
@@ -359,9 +355,6 @@ export function readingStore<T>(
     );
     return { kind: "ok", value: read(database) };
   } catch (error) {
-    if (error instanceof ItemStoreEpochStale) {
-      return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
-    }
     return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
     if (database !== null) {
@@ -371,10 +364,10 @@ export function readingStore<T>(
   }
 }
 
-export function writingStore<T>(
+function runWriteTransaction<T>(
   selection: ItemStoreSelection,
   write: (database: Database) => T,
-): StoreWriteOutcome<T> {
+): T {
   let database: Database | null = null;
   try {
     const floorState = requireEpochFloor(selection);
@@ -410,7 +403,29 @@ export function writingStore<T>(
         "item store write transaction produced no result",
         "store-error",
       );
-    return { kind: "ok", value: holder.outcome.value };
+    return holder.outcome.value;
+  } finally {
+    database?.close();
+  }
+}
+
+export function writingStore<T>(
+  selection: ItemStoreSelection,
+  write: (database: Database) => T,
+): StoreWriteOutcome<T> {
+  try {
+    return { kind: "ok", value: runWriteTransaction(selection, write) };
+  } catch (error) {
+    return { kind: "refused", ...storeRefusalFrom(error) };
+  }
+}
+
+export function writingBatchStore<T>(
+  selection: ItemStoreSelection,
+  write: (database: Database) => T,
+): BatchWriteOutcome<T> {
+  try {
+    return { kind: "ok", value: runWriteTransaction(selection, write) };
   } catch (error) {
     if (error instanceof ItemStoreBatchFindings)
       return { kind: "batch-refused", findings: error.findings };
@@ -418,8 +433,6 @@ export function writingStore<T>(
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
     return { kind: "refused", ...storeRefusalFrom(error) };
-  } finally {
-    database?.close();
   }
 }
 

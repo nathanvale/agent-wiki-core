@@ -6,7 +6,7 @@ import type {
 import type { NoteSurface } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
-import type { StoreWriteOutcome } from "../shared/item-store/database.ts";
+import type { BatchWriteOutcome } from "../shared/item-store/database.ts";
 import {
   checkBatchRetractionsInOpenStore,
   readPushReceipt,
@@ -94,7 +94,7 @@ type PushTransactionState = {
 
 function recordWriteOutcome(
   written: PushTransactionState,
-  writeOutcome: StoreWriteOutcome<PushWriteOutcome>,
+  writeOutcome: BatchWriteOutcome<PushWriteOutcome>,
 ): void {
   switch (writeOutcome.kind) {
     case "ok":

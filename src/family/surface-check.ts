@@ -107,12 +107,11 @@ export function resolveFamilyItemStore(
   if (options.ingestion === undefined) {
     return { kind: "none" };
   }
-  return resolveOptionalItemStore(
+  return resolveOptionalItemStore({
     cli,
-    options.environment ?? {},
+    environment: options.environment ?? {},
     wikiRoot,
-    false,
-  );
+  });
 }
 
 function loadStoreIndex(
@@ -139,12 +138,6 @@ function loadStoreIndex(
     };
   }
   if (storeOutcome.kind === "missing") return { kind: "ok", index: empty };
-  if (storeOutcome.kind === "epoch-stale") {
-    return {
-      kind: "refused",
-      message: `The item store epoch is ${String(storeOutcome.storeEpoch)}.`,
-    };
-  }
   return { kind: "ok", index: indexStoreState(storeOutcome.value) };
 }
 

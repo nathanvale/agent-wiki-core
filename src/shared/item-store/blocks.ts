@@ -43,35 +43,58 @@ export type AllSectionStoreState = {
   readonly pendingPublications: readonly StoredPendingPublication[];
 };
 
-type OptionalItemStoreOutcome =
+type ItemStoreTarget = {
+  readonly cli: string;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly wikiRoot: string;
+};
+
+type RequiredItemStoreOutcome =
   | { readonly kind: "store"; readonly selection: ItemStoreSelection }
-  | { readonly kind: "none" }
   | { readonly kind: "refused"; readonly message: string };
 
-export function resolveOptionalItemStore(
-  cli: string,
-  environment: Readonly<Record<string, string | undefined>>,
-  wikiRoot: string,
-  requirePresent: boolean,
-): OptionalItemStoreOutcome {
-  if (!requirePresent) {
-    const identity = readItemStoreId(wikiRoot);
-    if (!identity.ok) {
-      return identity.reason === "missing"
-        ? { kind: "none" }
-        : { kind: "refused", message: identity.message };
-    }
-  }
-  const folders = wikiStateFolders(cli, environment, wikiRoot);
+type OptionalItemStoreOutcome =
+  | RequiredItemStoreOutcome
+  | { readonly kind: "none" };
+
+export function resolveRequiredItemStore(
+  target: ItemStoreTarget,
+): RequiredItemStoreOutcome {
+  const folders = wikiStateFolders(
+    target.cli,
+    target.environment,
+    target.wikiRoot,
+  );
   if (!folders.resolved) {
     return { kind: "refused", message: folders.message };
   }
-  const selected = selectItemStore(wikiRoot, folders.itemStore);
+  const selected = selectItemStore(target.wikiRoot, folders.itemStore);
   if (!selected.ok) {
     return { kind: "refused", message: selected.message };
   }
   return { kind: "store", selection: selected.selection };
 }
+
+export function resolveOptionalItemStore(
+  target: ItemStoreTarget,
+): OptionalItemStoreOutcome {
+  const identity = readItemStoreId(target.wikiRoot);
+  if (!identity.ok) {
+    return identity.reason === "missing"
+      ? { kind: "none" }
+      : { kind: "refused", message: identity.message };
+  }
+  return resolveRequiredItemStore(target);
+}
+
+type SectionTarget = {
+  readonly recordId: string;
+  readonly section: string;
+};
+
+type BlockTarget = SectionTarget & {
+  readonly blockKey: string;
+};
 
 export type BlockEntryWrite = {
   readonly blockKey: string;
@@ -186,15 +209,14 @@ export function readAllSectionStoreState(
 
 function sectionBlockEntriesIn(
   database: Database,
-  recordId: string,
-  section: string,
+  target: SectionTarget,
 ): StoredBlockEntry[] {
   if (!hasTable(database, "block_entries")) return [];
   return database
     .query<BlockEntryRow, [string, string]>(
       "SELECT * FROM block_entries WHERE record_id = ? AND section = ? ORDER BY block_key, version",
     )
-    .all(recordId, section)
+    .all(target.recordId, target.section)
     .map(blockEntryFromRow);
 }
 
@@ -204,7 +226,7 @@ export function readSectionStoreState(
   section: string,
 ): StoreOutcome<SectionStoreState> {
   return readingStore(selection, (database) => {
-    const entries = sectionBlockEntriesIn(database, recordId, section);
+    const entries = sectionBlockEntriesIn(database, { recordId, section });
     const pendingRow = hasTable(database, "pending_publications")
       ? database
           .query<PendingPublicationRow, [string, string]>(
@@ -241,33 +263,33 @@ export function recordPendingPublication(
   });
 }
 
+type PendingCheckpointInput = SectionTarget & {
+  readonly operationId: string;
+  readonly stepState: string;
+};
+
 export function checkpointPendingPublication(
   selection: ItemStoreSelection,
-  recordId: string,
-  section: string,
-  operationId: string,
-  stepState: string,
+  input: PendingCheckpointInput,
 ): StoreWriteOutcome<void> {
   return writingStore(selection, (database) => {
     database
       .query(
         "UPDATE pending_publications SET step_state = ? WHERE record_id = ? AND section = ? AND operation_id = ?",
       )
-      .run(stepState, recordId, section, operationId);
+      .run(input.stepState, input.recordId, input.section, input.operationId);
   });
 }
 
 function latestEntryForBlock(
   database: Database,
-  recordId: string,
-  section: string,
-  blockKey: string,
+  target: BlockTarget,
 ): BlockEntryRow | null {
   return database
     .query<BlockEntryRow, [string, string, string]>(
       "SELECT * FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? ORDER BY version DESC LIMIT 1",
     )
-    .get(recordId, section, blockKey);
+    .get(target.recordId, target.section, target.blockKey);
 }
 
 function sameEntryContent(
@@ -284,49 +306,47 @@ function sameEntryContent(
 
 function clearEarlierAdapterKeys(
   database: Database,
-  recordId: string,
-  section: string,
-  blockKey: string,
+  target: BlockTarget,
   beforeVersion: number,
 ): void {
   database
     .query(
       "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND version < ? AND adapter_key IS NOT NULL",
     )
-    .run(recordId, section, blockKey, beforeVersion);
+    .run(target.recordId, target.section, target.blockKey, beforeVersion);
 }
 
 function clearAdapterKeyFromOtherRows(
   database: Database,
-  recordId: string,
-  section: string,
-  adapterKey: string,
-  blockKey: string,
-  version: number,
+  target: BlockTarget & {
+    readonly adapterKey: string;
+    readonly version: number;
+  },
 ): void {
   database
     .query(
       "UPDATE block_entries SET adapter_key = NULL WHERE record_id = ? AND section = ? AND adapter_key = ? AND NOT (block_key = ? AND version = ?)",
     )
-    .run(recordId, section, adapterKey, blockKey, version);
+    .run(
+      target.recordId,
+      target.section,
+      target.adapterKey,
+      target.blockKey,
+      target.version,
+    );
 }
 
-function leaveNoteForBlock(
-  database: Database,
-  recordId: string,
-  section: string,
-  blockKey: string,
-): void {
+function leaveNoteForBlock(database: Database, target: BlockTarget): void {
   database
     .query(
       "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
     )
-    .run(recordId, section, blockKey);
+    .run(target.recordId, target.section, target.blockKey);
   database
     .query(
       "UPDATE block_entries SET state = 'left-note', adapter_key = NULL WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NOT NULL",
     )
-    .run(recordId, section, blockKey);
+    .run(target.recordId, target.section, target.blockKey);
 }
 
 function commitPutEntry(
@@ -334,31 +354,22 @@ function commitPutEntry(
   input: CommitBlockEntriesInput,
   put: BlockEntryWrite,
 ): void {
-  const latest = latestEntryForBlock(
-    database,
-    input.recordId,
-    input.section,
-    put.blockKey,
-  );
+  const blockTarget: BlockTarget = {
+    recordId: input.recordId,
+    section: input.section,
+    blockKey: put.blockKey,
+  };
+  const latest = latestEntryForBlock(database, blockTarget);
   if (latest !== null && sameEntryContent(latest, put)) {
     if (put.adapterKey !== null) {
-      clearAdapterKeyFromOtherRows(
-        database,
-        input.recordId,
-        input.section,
-        put.adapterKey,
-        put.blockKey,
-        latest.version,
-      );
+      clearAdapterKeyFromOtherRows(database, {
+        ...blockTarget,
+        adapterKey: put.adapterKey,
+        version: latest.version,
+      });
     }
     if (latest.adapter_key !== put.adapterKey) {
-      clearEarlierAdapterKeys(
-        database,
-        input.recordId,
-        input.section,
-        put.blockKey,
-        latest.version,
-      );
+      clearEarlierAdapterKeys(database, blockTarget, latest.version);
       database
         .query(
           "UPDATE block_entries SET adapter_key = ? WHERE record_id = ? AND section = ? AND block_key = ? AND version = ?",
@@ -375,14 +386,11 @@ function commitPutEntry(
   }
   const nextVersion = latest === null ? 1 : latest.version + 1;
   if (put.adapterKey !== null) {
-    clearAdapterKeyFromOtherRows(
-      database,
-      input.recordId,
-      input.section,
-      put.adapterKey,
-      put.blockKey,
-      nextVersion,
-    );
+    clearAdapterKeyFromOtherRows(database, {
+      ...blockTarget,
+      adapterKey: put.adapterKey,
+      version: nextVersion,
+    });
   }
   if (latest !== null) {
     database
@@ -390,13 +398,7 @@ function commitPutEntry(
         "DELETE FROM block_entries WHERE record_id = ? AND section = ? AND block_key = ? AND plain_text IS NULL",
       )
       .run(input.recordId, input.section, put.blockKey);
-    clearEarlierAdapterKeys(
-      database,
-      input.recordId,
-      input.section,
-      put.blockKey,
-      nextVersion,
-    );
+    clearEarlierAdapterKeys(database, blockTarget, nextVersion);
   }
   database
     .query(
@@ -422,13 +424,13 @@ export function commitBlockEntries(
   input: CommitBlockEntriesInput,
 ): StoreWriteOutcome<void> {
   return writingStore(selection, (database) => {
-    const storedEntries = sectionBlockEntriesIn(
-      database,
-      input.recordId,
-      input.section,
-    );
+    const sectionTarget: SectionTarget = {
+      recordId: input.recordId,
+      section: input.section,
+    };
+    const storedEntries = sectionBlockEntriesIn(database, sectionTarget);
     for (const blockKey of input.resolveLeftNoteKeys(storedEntries)) {
-      leaveNoteForBlock(database, input.recordId, input.section, blockKey);
+      leaveNoteForBlock(database, { ...sectionTarget, blockKey });
     }
     for (const put of input.puts) {
       commitPutEntry(database, input, put);
@@ -441,17 +443,19 @@ export function commitBlockEntries(
   });
 }
 
+type PendingDeleteInput = SectionTarget & {
+  readonly operationId: string;
+};
+
 export function deletePendingPublication(
   selection: ItemStoreSelection,
-  recordId: string,
-  section: string,
-  operationId: string,
+  input: PendingDeleteInput,
 ): StoreWriteOutcome<void> {
   return writingStore(selection, (database) => {
     database
       .query(
         "DELETE FROM pending_publications WHERE record_id = ? AND section = ? AND operation_id = ?",
       )
-      .run(recordId, section, operationId);
+      .run(input.recordId, input.section, input.operationId);
   });
 }

@@ -1,5 +1,8 @@
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
-import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import {
+  resolveOptionalItemStore,
+  resolveRequiredItemStore,
+} from "../shared/item-store/blocks.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   asyncIterableFrom,
@@ -49,9 +52,17 @@ type SectionAccessContext = {
   readonly mountFault: SurfaceFault | null;
 };
 
-type ResolvedSectionStore =
+type ResolvedOptionalSectionStore =
   | { readonly kind: "store"; readonly selection: ItemStoreSelection }
   | { readonly kind: "none" }
+  | { readonly kind: "refused"; readonly fault: SurfaceFault };
+
+type ResolvedRequiredSectionStore =
+  | {
+      readonly kind: "store";
+      readonly selection: ItemStoreSelection;
+      readonly calendar: WikiCalendar;
+    }
   | { readonly kind: "refused"; readonly fault: SurfaceFault };
 
 const accessContextMap = new WeakMap<SectionAccess, SectionAccessContext>();
@@ -175,12 +186,28 @@ export function sectionContextOf(
   return accessContextMap.get(access) ?? null;
 }
 
-export function resolveSectionStore(
+export function resolveOptionalSectionStore(
   context: SectionAccessContext,
-  requirePresent: boolean,
-): ResolvedSectionStore {
+): ResolvedOptionalSectionStore {
+  if (context.store === null) return { kind: "none" };
+  const outcome = resolveOptionalItemStore({
+    cli: context.store.cli,
+    environment: context.store.environment,
+    wikiRoot: context.wikiRoot,
+  });
+  if (outcome.kind === "refused") {
+    return {
+      kind: "refused",
+      fault: { kind: "unavailable", repair: outcome.message },
+    };
+  }
+  return outcome;
+}
+
+export function resolveRequiredSectionStore(
+  context: SectionAccessContext,
+): ResolvedRequiredSectionStore {
   if (context.store === null) {
-    if (!requirePresent) return { kind: "none" };
     return {
       kind: "refused",
       fault: {
@@ -190,17 +217,20 @@ export function resolveSectionStore(
       },
     };
   }
-  const outcome = resolveOptionalItemStore(
-    context.store.cli,
-    context.store.environment,
-    context.wikiRoot,
-    requirePresent,
-  );
+  const outcome = resolveRequiredItemStore({
+    cli: context.store.cli,
+    environment: context.store.environment,
+    wikiRoot: context.wikiRoot,
+  });
   if (outcome.kind === "refused") {
     return {
       kind: "refused",
       fault: { kind: "unavailable", repair: outcome.message },
     };
   }
-  return outcome;
+  return {
+    kind: "store",
+    selection: outcome.selection,
+    calendar: context.store.calendar,
+  };
 }

@@ -11,10 +11,12 @@ import type {
 import { ItemStoreEpochStale, refuseStoreLayout } from "./refusals.ts";
 import {
   equalItemSubjects,
-  itemSubjectFromColumns,
-  itemSubjectOf,
+  itemKeyOf,
+  requireItemSubject,
+  requireStoredItemSubject,
 } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
+import { readStoreValue } from "./store-format.ts";
 
 export type StoredRetraction = {
   readonly source: string;
@@ -55,10 +57,8 @@ function parseNonNegativeMetaInteger(
   database: Database,
   key: "highest_arrival" | "store_epoch",
 ): number {
-  const raw = database
-    .query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
-    .get(key)?.value;
-  if (raw === undefined || !nonNegativeIntegerPattern.test(raw)) {
+  const raw = readStoreValue(database, key);
+  if (raw === null || !nonNegativeIntegerPattern.test(raw)) {
     refuseStoreLayout(`the store meta key "${key}" is missing or invalid`);
   }
   const parsed = Number(raw);
@@ -175,20 +175,6 @@ export function assertMatchingStoreEpoch(
   return current;
 }
 
-function requireRetractionSubject(
-  record: string | null,
-  party: string | null,
-  table: "revisions" | "retractions",
-): ItemSubject {
-  const subject = itemSubjectFromColumns(record, party);
-  if (subject === null) {
-    refuseStoreLayout(
-      `the store table "${table}" holds an invalid item subject`,
-    );
-  }
-  return subject;
-}
-
 export function retractionsIn(
   itemStore: Database,
   formatVersion: number,
@@ -202,15 +188,11 @@ export function retractionsIn(
     .map((row) => ({
       source: row.source,
       id: row.id,
-      subject: requireRetractionSubject(row.record, row.party, "retractions"),
+      subject: requireStoredItemSubject(row.record, row.party, "retractions"),
       operationId: row.operation_id,
       arrival: row.arrival,
       arrivedAt: row.arrived_at,
     }));
-}
-
-function itemKeyOf(source: string, id: string): string {
-  return JSON.stringify([source, id]);
 }
 
 export function retractionKeysOf(
@@ -267,7 +249,7 @@ function storedItemSubjectOf(
     .get(source, id);
   return row === null
     ? null
-    : requireRetractionSubject(row.record, row.party, "revisions");
+    : requireStoredItemSubject(row.record, row.party, "revisions");
 }
 
 function storedRetractionSubjectOf(
@@ -284,20 +266,7 @@ function storedRetractionSubjectOf(
     .get(source, id);
   return row === null
     ? null
-    : requireRetractionSubject(row.record, row.party, "retractions");
-}
-
-export function requireRetractionEntrySubject(entry: {
-  readonly record?: string | undefined;
-  readonly party?: string | undefined;
-}): ItemSubject {
-  const subject = itemSubjectOf(entry);
-  if (subject === null) {
-    refuseStoreLayout(
-      "cannot use a retraction without exactly one item subject",
-    );
-  }
-  return subject;
+    : requireStoredItemSubject(row.record, row.party, "retractions");
 }
 
 export function retractionSubjectFindingsIn(
@@ -316,7 +285,7 @@ export function retractionSubjectFindingsIn(
   for (let index = 0; index < retractions.length; index += 1) {
     const entry = retractions[index];
     if (entry === undefined) continue;
-    const subject = requireRetractionEntrySubject(entry);
+    const subject = requireItemSubject(entry, "use a retraction");
     const existingItem = storedItemSubjectOf(
       itemStore,
       formatVersion,
@@ -374,12 +343,7 @@ export function storeBatchRetractions(
       retractionsUnchanged += 1;
       continue;
     }
-    const subject = itemSubjectOf(entry);
-    if (subject === null) {
-      refuseStoreLayout(
-        "cannot store a retraction without exactly one item subject",
-      );
-    }
+    const subject = requireItemSubject(entry, "store a retraction");
     const arrival = allocateArrival(itemStore);
     insertQuery.run(
       batch.source,
