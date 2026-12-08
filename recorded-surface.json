@@ -4565,12 +4565,15 @@
       "partyKey": "value"
     },
     "./note-name": {
+      "NoteNameBytesOutcome": "type",
       "RecordIdCheckOutcome": "type",
       "RecordIdOutcome": "type",
       "RecordIdRefusalKind": "type",
+      "checkNoteNameBytes": "value",
       "checkRecordId": "value",
       "expectedNotePath": "value",
       "firstHeading": "value",
+      "noteNameByteLimit": "value",
       "noteNameFromTitle": "value",
       "noteTitle": "value",
       "recordIdFromTitle": "value"
