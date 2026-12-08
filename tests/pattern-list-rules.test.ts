@@ -195,6 +195,25 @@ describe("pattern list gate rules", () => {
     }
   });
 
+  test("bounded-file-reads flags aliased fs reader calls and allows non-fs readFile imports", () => {
+    const readRule = allRules.find((item) => item.id === "bounded-file-reads");
+    expect(readRule).toBeDefined();
+    if (readRule === undefined) return;
+    const hits = (source: string): readonly number[] =>
+      matchingLinesForRule(
+        readRule,
+        "src/sample/reads.ts",
+        source,
+        sampleContext,
+      );
+    expect(
+      hits('import { readFileSync as readRaw } from "node:fs";\nreadRaw(p);'),
+    ).toEqual([1, 2]);
+    expect(
+      hits('import { readFile } from "./local.ts";\nreadFile("ok");'),
+    ).toEqual([]);
+  });
+
   test("collectCommandRoutes extracts literal route arrays from src files", () => {
     const routes = collectCommandRoutes(
       new Map([

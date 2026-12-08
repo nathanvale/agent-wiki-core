@@ -5,6 +5,8 @@ export const readPatternRuleSamples = [
     mustMatch: [
       'return { kind: "refused", message: "Missing settings file." };',
       'return { kind: "refused", causeCode: "DOMAIN_PRECONDITION_UNMET", message: `Missing file at ${path}.` };',
+      'return { kind: "refused", message: "" };',
+      'return { kind: "refused", message: "   " };',
     ],
     mustAllow: [
       'return { kind: "refused", message: "Missing settings file. Repair: create the file and retry." };',
@@ -19,13 +21,18 @@ export const readPatternRuleSamples = [
     mustMatch: [
       'import { readFileSync } from "node:fs";\nconst raw = readFileSync(path, "utf8");',
       'import { readFile } from "node:fs/promises";\nconst raw = await readFile(path, "utf8");',
+      'import { readFileSync as readRaw } from "node:fs";\nconst raw = readRaw(path, "utf8");',
       'import * as fs from "node:fs";\nconst raw = fs.readFileSync(path, "utf8");',
       'import fs from "node:fs";\nconst raw = fs.readFileSync(path, "utf8");',
+      'import fs from "node:fs";\nconst raw = await fs.promises.readFile(path, "utf8");',
+      'import * as fs from "node:fs";\nconst raw = await fs.promises.readFile(path, "utf8");',
+      'import { promises as fsp } from "node:fs";\nconst raw = await fsp.readFile(path, "utf8");',
       "const raw = await Bun.file(path).text();",
     ],
     mustAllow: [
       'import { lstatSync } from "node:fs";\nconst info = lstatSync(path);',
       'import { readBoundedUtf8File } from "./bounded-file.ts";\nconst read = readBoundedUtf8File(root, file, 65_536);',
+      'function readFile(x: string): string { return x; }\nconst raw = readFile("ok");',
     ],
   },
   {
@@ -35,12 +42,16 @@ export const readPatternRuleSamples = [
       "const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);",
       "const desc = (a: string, b: string) => (a > b ? -1 : a < b ? 1 : 0);",
       "const pair = (a: string, b: string) => (a < b ? -1 : 1);",
+      "const untyped = (a, b) => (a < b ? -1 : a > b ? 1 : 0);",
       "function cmp(a: string, b: string): number {\n  if (a < b) return -1;\n  if (a > b) return 1;\n  return 0;\n}",
     ],
     mustAllow: [
       'import { textOrder } from "../shared/text/rules.ts";\nconst sorted = items.toSorted(textOrder);',
       "const sign = flag ? -1 : 1;",
       "const num = (a: number, b: number) => a - b;",
+      "const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);",
+      "function cmpNum(a: number, b: number): number {\n  if (a < b) return -1;\n  if (a > b) return 1;\n  return 0;\n}",
+      "const byLen = (a: string, b: string) => (a.length < b.length ? -1 : a.length > b.length ? 1 : 0);",
     ],
   },
   {

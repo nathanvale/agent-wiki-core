@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import {
   cleanTargetNote,
@@ -118,4 +118,40 @@ test("refuses through real rumdl when the settings file misspells a key, because
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain("flavour");
   expect(envelope.message).toContain("Repair:");
+});
+
+test("accepts a hard-linked rumdl settings file (nlink >= 2) through note check", () => {
+  const folder = wikiFixture({
+    "wiki/people/ada-lovelace.md": cleanTargetNote,
+    "wiki/inbox/draft.md": cleanTargetNote,
+    "source.toml": '[global]\nexclude = ["**/wiki/inbox/**"]\n',
+  });
+  const sourcePath = join(folder, "source.toml");
+  const hardLinkedPath = join(folder, "hardlinked.toml");
+  linkSync(sourcePath, hardLinkedPath);
+  expect(lstatSync(hardLinkedPath).nlink).toBeGreaterThanOrEqual(2);
+
+  const passingRumdl = makeFakeRumdl(`
+if [ "$1" = "--version" ]; then
+  echo "rumdl 0.3.5"
+  exit 0
+fi
+for arg in "$@"; do
+  case "$arg" in
+    *wiki/inbox/draft.md)
+      echo "inbox draft should have been excluded" >&2
+      exit 2
+      ;;
+  esac
+done
+printf '[]\\n'
+exit 0
+`);
+
+  const run = runNoteCheck(["--wiki", folder], {
+    WIKI_RUMDL_PATH: passingRumdl,
+    WIKI_RUMDL_CONFIG_PATH: hardLinkedPath,
+  });
+  expect(run.exitCode).toBe(0);
+  expect(run.envelope.result.outcome).toBe("ok");
 });
