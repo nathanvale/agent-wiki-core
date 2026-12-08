@@ -414,6 +414,31 @@ export function listGrowthProblems(
   );
 }
 
+function readTemplateScriptPaths(root: string): ReadonlySet<string> {
+  const raw: unknown = JSON.parse(
+    readFileSync(join(root, "public-surface.json"), "utf8"),
+  );
+  const paths: unknown =
+    typeof raw === "object" && raw !== null
+      ? Reflect.get(raw, "templatePaths")
+      : undefined;
+  if (!Array.isArray(paths)) {
+    throw new Error(
+      "public-surface.json is missing a string[] templatePaths list. Repair: restore templatePaths in public-surface.json.",
+    );
+  }
+  const result = new Set<string>();
+  for (const entry of paths) {
+    if (typeof entry !== "string") {
+      throw new Error(
+        "public-surface.json templatePaths must hold strings only. Repair: restore templatePaths in public-surface.json.",
+      );
+    }
+    result.add(entry);
+  }
+  return result;
+}
+
 function filesForScope(root: string, scope: PatternScope): string[] {
   switch (scope) {
     case "src":
@@ -425,8 +450,12 @@ function filesForScope(root: string, scope: PatternScope): string[] {
         ...collectFiles(root, "src", true, ".ts"),
         ...collectFiles(root, "tests", true, ".ts"),
       ].toSorted(byCodeUnit);
-    case "scripts":
-      return collectFiles(root, "scripts", true, ".ts");
+    case "scripts": {
+      const templatePaths = readTemplateScriptPaths(root);
+      return collectFiles(root, "scripts", true, ".ts").filter(
+        (file) => !templatePaths.has(file),
+      );
+    }
     case "docs":
       return [
         ...collectFiles(root, "", false, ".md"),
