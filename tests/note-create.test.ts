@@ -223,6 +223,7 @@ describe("note create happy paths and independent read-back", () => {
       { extraEnv: env },
     );
     expect(plainRun.exitCode, plainRun.stderr).toBe(0);
+    expect(plainRun.stdout).toMatch(/^Diagnostics: .+\.jsonl$/m);
     expectPlainCovers(
       {
         status: "created",
@@ -231,6 +232,7 @@ describe("note create happy paths and independent read-back", () => {
         path: "wiki/projects/plain-output.md",
       },
       plainRun.stdout,
+      { allowPlainLines: [/^Diagnostics: .+\.jsonl$/] },
     );
 
     const coreHelp = spawnCoreCliPlain(["note", "create", "--help"]);

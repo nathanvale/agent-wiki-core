@@ -397,7 +397,7 @@ export function noteFileFor<const Cli extends string>(
       ...noInput,
       options: [wikiOption, recordOption, familyOption, variantOption],
     },
-    capabilities: {},
+    capabilities: { diagnostics: true },
     effectClass: "repository-local",
     effects: [writeEffect],
     ifNoResult: options.state.descriptor.ifNoResult,
@@ -411,6 +411,9 @@ export function noteFileFor<const Cli extends string>(
         route: routeName,
         label: "Note file",
         options,
+        diagnostics: context.diagnostics,
+        blockedCauseCode: (kind) => blockedCauseCodes[kind],
+        unconfirmedCauseCode: "DOMAIN_NOTE_FILE_UNCONFIRMED",
         prepare: (wikiRoot) => prepareNoteFile(wikiRoot, parsed, options),
         execute: (wikiRoot, plan) =>
           runFileTransaction(identity, context.state, wikiRoot, plan, options),
