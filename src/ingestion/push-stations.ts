@@ -2,7 +2,7 @@ import { commonCauses, station } from "agent-cli-kernel";
 import { storeRefusalStationEntries } from "../shared/item-store/store-refusals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
 import { stationWords } from "../shared/wiki-command.ts";
-import { ingestionCauses } from "./causes.ts";
+import { ingestionCauses } from "./causes/rules.ts";
 
 const causes = { ...commonCauses, ...ingestionCauses } as const;
 

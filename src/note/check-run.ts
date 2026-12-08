@@ -195,7 +195,7 @@ export async function runNoteCheck(
       kind: "refused",
       causeCode:
         "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-      message: `Missing rumdl settings file at ${configPath}.`,
+      message: `Missing rumdl settings file at ${configPath}. Repair: add .rumdl.toml at the repository root or pass a valid rumdl settings path, then run note check again.`,
     };
   }
   const rumdlBinary = resolvePinnedRumdl(
@@ -239,7 +239,7 @@ export async function runNoteCheck(
     return {
       kind: "refused",
       causeCode: "DOMAIN_NOTES_LINTER_FAILED",
-      message: `${owned.reason}. Repair: Inspect .rumdl.toml permissions and TOML syntax, then run ${canonicalRouteNames.noteCheck} again.`,
+      message: `${owned.reason}. Repair: Ensure .rumdl.toml is a readable UTF-8 file under 1 MiB with valid permissions and TOML syntax, then run ${canonicalRouteNames.noteCheck} again.`,
     };
   }
   if (owned.kind === "linked") {

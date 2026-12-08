@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textOrder } from "../../../shared/text/rules.ts";
 import { ingestionLimits } from "../../rules.ts";
 
 const knownBatchFindingKinds = [
@@ -144,7 +145,7 @@ export function orderFindingPaths(left: Path, right: Path): number {
     const b = right[step] ?? "";
     if (a === b) continue;
     if (typeof a === "number" && typeof b === "number") return a - b;
-    return String(a) < String(b) ? -1 : 1;
+    return textOrder(String(a), String(b));
   }
   return left.length - right.length;
 }

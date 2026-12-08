@@ -3,18 +3,16 @@ import {
   constants,
   existsSync,
   lstatSync,
-  readFileSync,
   realpathSync,
   statSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { folderOf, parseNote } from "./markdown-sections.ts";
 import type { MarkdownFile, Note } from "./markdown-sections.ts";
 import { sha256Bytes, stagePathForMove } from "./note-hashes.ts";
 import type { MoveSnapshot } from "./note-hashes.ts";
 import {
   errorCode,
-  errorReason,
   isRumdlMarkdownName,
   nativeRumdlPackageNames,
   parseRumdlExcludeGlobs,
@@ -22,6 +20,7 @@ import {
 import type { ExcludeGlobsResult, OwnedFiles } from "./rumdl-config.ts";
 import {
   WikiReadRefusal,
+  readInstalledPackageTextOptional,
   readRootedBytesOptional,
   readRootedTextOptional,
   readRootedTextRequired,
@@ -80,21 +79,39 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
+const maxRumdlConfigBytes = 1024 * 1024;
+
 function excludeGlobsFromConfig(
   configPath: string | undefined,
 ): ExcludeGlobsResult {
   if (configPath === undefined) return { ok: true, globs: [] };
-  let raw: string;
+  const resolvedPath = resolve(configPath);
+  let text: string | null;
   try {
-    raw = readFileSync(configPath, "utf8");
+    text = readInstalledPackageTextOptional(
+      dirname(resolvedPath),
+      basename(resolvedPath),
+      maxRumdlConfigBytes,
+    );
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return { ok: true, globs: [] };
+    if (error instanceof WikiReadRefusal) {
+      const cause =
+        error.reason === "over-limit"
+          ? `exceeds ${String(maxRumdlConfigBytes)} byte limit`
+          : error.reason;
+      return {
+        ok: false,
+        reason: `Could not read rumdl settings file at ${configPath} (${cause})`,
+      };
+    }
+    const cause = errorCode(error) ?? "unreadable";
     return {
       ok: false,
-      reason: `Could not read rumdl settings file at ${configPath}: ${errorReason(error)}`,
+      reason: `Could not read rumdl settings file at ${configPath} (${cause})`,
     };
   }
-  return parseRumdlExcludeGlobs(configPath, raw);
+  if (text === null) return { ok: true, globs: [] };
+  return parseRumdlExcludeGlobs(configPath, text);
 }
 
 export function ownedMarkdownFiles(

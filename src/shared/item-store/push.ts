@@ -11,9 +11,9 @@ import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import {
   ItemStoreBatchFindings,
   refuseStoreLayout,
-  writingStore,
+  writingBatchStore,
 } from "./database.ts";
-import type { OpenItemStore, StoreWriteOutcome } from "./database.ts";
+import type { BatchWriteOutcome, OpenItemStore } from "./database.ts";
 import {
   batchFingerprint,
   formatInstantInOffset,
@@ -21,7 +21,7 @@ import {
   itemFingerprint,
 } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
-import { itemSubjectOf } from "./item-subject.ts";
+import { requireItemSubject } from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import { coverageClaimsIn, coverageGapsBetween, coveredSpans } from "./read.ts";
 import type { StoredCoverageClaim } from "./read.ts";
@@ -124,12 +124,7 @@ function planBatchItems(itemStore: Database, batch: BatchV1): BatchComparison {
   const counts: Counts = { added: 0, revised: 0, unchanged: 0 };
   const verdicts: ItemComparisonVerdict[] = [];
   for (const item of batch.items) {
-    const subject = itemSubjectOf(item);
-    if (subject === null) {
-      refuseStoreLayout(
-        "cannot store an item without exactly one item subject",
-      );
-    }
+    const subject = requireItemSubject(item, "store an item");
     const fingerprint = itemFingerprint(item);
     const current = currentFingerprint(itemStore, batch.source, item.id);
     if (current === fingerprint) {
@@ -416,7 +411,7 @@ function writeBatchOnStore(
 export function checkBatchRetractionsInOpenStore(
   store: OpenItemStore,
   batch: BatchV1,
-): StoreWriteOutcome<null> {
+): BatchWriteOutcome<null> {
   return store.check((database, formatVersion, floorEpoch) => {
     if (database === null) {
       if (batchStoreEpoch(batch) !== floorEpoch) {
@@ -449,8 +444,8 @@ export function writeBatchToItemStore(
   operationId: string,
   arrivedAt: string,
   recordState: PushRecordState = defaultPushRecordState,
-): StoreWriteOutcome<PushWriteOutcome> {
-  return writingStore(selection, (database) =>
+): BatchWriteOutcome<PushWriteOutcome> {
+  return writingBatchStore(selection, (database) =>
     writeBatchOnStore(database, batch, operationId, arrivedAt, recordState),
   );
 }
@@ -461,7 +456,7 @@ export function writeBatchToOpenItemStore(
   operationId: string,
   arrivedAt: string,
   recordState: PushRecordState = defaultPushRecordState,
-): StoreWriteOutcome<PushWriteOutcome> {
+): BatchWriteOutcome<PushWriteOutcome> {
   return store.commit((opened) =>
     writeBatchOnStore(opened, batch, operationId, arrivedAt, recordState),
   );

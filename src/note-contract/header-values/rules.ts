@@ -1,4 +1,5 @@
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
+import { textOrder } from "../../shared/text/rules.ts";
 
 function cloneHeaderValue(value: unknown): unknown {
   return Array.isArray(value)
@@ -74,9 +75,7 @@ function compareContractKeyOrder(
   }
   if (leftPos !== undefined) return -1;
   if (rightPos !== undefined) return 1;
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
+  return textOrder(left, right);
 }
 
 export function applyOrderedHeaderWrites(

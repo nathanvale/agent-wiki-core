@@ -6,6 +6,7 @@ import {
   headerPattern,
   unixLineEndings,
 } from "../shared/rules.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 
 export type RecordIdRefusalKind = "empty-family" | "empty-title";
@@ -48,10 +49,6 @@ function fileNameOf(path: string): string {
 
 function isSubfolderPath(path: string): boolean {
   return path.split("/").length > 3;
-}
-
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 export function firstHeading(text: string): string | null {
@@ -283,7 +280,7 @@ function sharedNoteNameFindings(
     if (group.length < 2) continue;
     if (!table.uniqueNoteNames && !replacedByTargets.has(nameKey)) continue;
     const sorted = group.toSorted((left, right) =>
-      compareText(left.path, right.path),
+      textOrder(left.path, right.path),
     );
     const first = sorted[0];
     if (first === undefined) continue;
@@ -378,7 +375,7 @@ export function sharedNoteNamePath(
         fileNameOf(note.path).toLowerCase() === plannedKey,
     )
     .map((note) => note.path)
-    .toSorted(compareText);
+    .toSorted(textOrder);
   return conflicting[0] ?? null;
 }
 
@@ -431,6 +428,6 @@ export function crossRecordNoteNameFindings(
 
   return findings.toSorted(
     (left, right) =>
-      compareText(left.path, right.path) || compareText(left.kind, right.kind),
+      textOrder(left.path, right.path) || textOrder(left.kind, right.kind),
   );
 }

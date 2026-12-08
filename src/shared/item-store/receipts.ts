@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { parseStoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { StoreEpoch } from "../../ingestion/batch/rules.ts";
 import {
@@ -99,21 +100,35 @@ function receiptFrom(row: ReceiptRow): PushReceipt {
   };
 }
 
+function receiptColumnsFor(formatVersion: number): string {
+  return formatVersion >= 6
+    ? "operation_id, sequence, batch_fingerprint, added, revised, unchanged, retracted, retractions_unchanged, highest_arrival, arrived_at, store_epoch"
+    : formatVersion >= 4
+      ? "operation_id, sequence, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged, highest_arrival, arrived_at, 0 AS store_epoch"
+      : "operation_id, sequence, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged, highest_arrival, NULL AS arrived_at, 0 AS store_epoch";
+}
+
+export function readLatestPushReceipt(
+  itemStore: Database,
+  formatVersion: number,
+): PushReceipt | null {
+  const row = itemStore
+    .query<ReceiptRow, []>(
+      `SELECT ${receiptColumnsFor(formatVersion)} FROM receipts ORDER BY sequence DESC LIMIT 1`,
+    )
+    .get();
+  return row === null ? null : receiptFrom(row);
+}
+
 export function readPushReceipt(
   selection: ItemStoreSelection,
   operationId: string,
 ): StoreOutcome<PushReceipt | null> {
   return readingStore(selection, (database) => {
     const formatVersion = storeFormatVersionOf(database);
-    const columns =
-      formatVersion >= 6
-        ? "operation_id, sequence, batch_fingerprint, added, revised, unchanged, retracted, retractions_unchanged, highest_arrival, arrived_at, store_epoch"
-        : formatVersion >= 4
-          ? "operation_id, sequence, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged, highest_arrival, arrived_at, 0 AS store_epoch"
-          : "operation_id, sequence, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged, highest_arrival, NULL AS arrived_at, 0 AS store_epoch";
     const row = database
       .query<ReceiptRow, [string]>(
-        `SELECT ${columns} FROM receipts WHERE operation_id = ?`,
+        `SELECT ${receiptColumnsFor(formatVersion)} FROM receipts WHERE operation_id = ?`,
       )
       .get(operationId);
     return row === null ? null : receiptFrom(row);

@@ -1,4 +1,5 @@
 import { placementOf } from "../../family-table/rules.ts";
+import { textOrder } from "../../shared/text/rules.ts";
 import type { Family, FamilyTable } from "../../family-table/rules.ts";
 import {
   renderFamilyFieldValue,
@@ -242,9 +243,7 @@ function collectExtraHeaderKeys(
     rendered.set(key, formatHeaderValue(value));
     if (!fixedSet.has(key)) extraKeys.push(key);
   }
-  return extraKeys.toSorted((left, right) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
+  return extraKeys.toSorted(textOrder);
 }
 
 function renderFiledHeaderLines(input: {

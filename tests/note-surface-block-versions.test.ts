@@ -389,10 +389,11 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(
-      readFamilyCheckFindings(checkRun.envelope.result.data).map(
-        (finding) => finding.kind,
-      ),
-    ).toEqual(["seal-missing"]);
+    const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
+    expect(findings.map((finding) => finding.kind)).toEqual(["seal-missing"]);
+    expect(findings[0]?.detail).toContain(
+      "Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.",
+    );
+    expect(findings[0]?.detail).not.toContain("fixture-block put");
   });
 });

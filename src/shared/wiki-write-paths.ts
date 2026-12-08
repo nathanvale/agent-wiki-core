@@ -2,18 +2,22 @@ import {
   closeSync,
   constants,
   fsyncSync,
-  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
-  realpathSync,
   rmdirSync,
   unlinkSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
-import { errorCode } from "./rumdl-config.ts";
+import {
+  readEntryInfoOptional,
+  relativeInsideRoot,
+  resolveRootPair,
+} from "./rooted-paths.ts";
+import type { RootPair } from "./rooted-paths.ts";
+import { textOrder } from "./text/rules.ts";
 
 export type WikiWriteSeam = {
   readonly fsyncFile?: (fd: number, path: string) => void;
@@ -40,58 +44,23 @@ export class WikiWriteRefusal extends Error {
   }
 }
 
-function readEntryInfoOptional(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
+export function requireWriteRootPair(wikiRoot: string): RootPair {
+  const resolved = resolveRootPair(wikiRoot);
+  if (resolved.kind === "missing") {
+    throw new WikiWriteRefusal(
+      wikiRoot,
+      "missing-root",
+      `${wikiRoot} does not exist. Repair: pass an existing wiki root folder.`,
+    );
   }
-}
-
-export function resolveRootPair(wikiRoot: string): {
-  readonly resolvedRoot: string;
-  readonly realRoot: string;
-} {
-  let realRoot: string;
-  try {
-    realRoot = realpathSync.native(wikiRoot);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") {
-      throw new WikiWriteRefusal(
-        wikiRoot,
-        "missing-root",
-        `${wikiRoot} does not exist. Repair: pass an existing wiki root folder.`,
-      );
-    }
-    throw error;
-  }
-  const info = readEntryInfoOptional(realRoot);
-  if (info === undefined || !info.isDirectory()) {
+  if (resolved.kind === "not-folder") {
     throw new WikiWriteRefusal(
       wikiRoot,
       "not-regular",
       `${wikiRoot} is not a folder. Repair: pass an existing folder as the wiki root.`,
     );
   }
-  const lexicalRoot = resolve(wikiRoot);
-  let resolvedRoot = realRoot;
-  try {
-    if (realpathSync.native(lexicalRoot) === realRoot) {
-      resolvedRoot = lexicalRoot;
-    }
-  } catch {
-    resolvedRoot = realRoot;
-  }
-  return { resolvedRoot, realRoot };
-}
-
-function relativeInsideRoot(root: string, target: string): string | undefined {
-  const rel = relative(root, target);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    return undefined;
-  }
-  return rel;
+  return resolved.root;
 }
 
 export function pathStepsInsideRoot(
@@ -256,7 +225,7 @@ export function hasRootedEntry(
   relativePath: string,
 ): boolean | null {
   try {
-    const root = resolveRootPair(wikiRoot);
+    const root = requireWriteRootPair(wikiRoot);
     const segments = pathStepsInsideRoot(root, relativePath);
     walkParentFolders(
       root.realRoot,
@@ -400,7 +369,7 @@ export function removeRootedPath(
   relativePath: string,
   fileSeam?: WikiWriteSeam,
 ): void {
-  const root = resolveRootPair(wikiRoot);
+  const root = requireWriteRootPair(wikiRoot);
   const { realRoot } = root;
   const segments = pathStepsInsideRoot(root, relativePath);
   const parentPath = walkParentFolders(
@@ -473,7 +442,7 @@ export function listRootedFolderFiles(
   wikiRoot: string,
   folderPath: string,
 ): readonly string[] {
-  const root = resolveRootPair(wikiRoot);
+  const root = requireWriteRootPair(wikiRoot);
   const segments = pathStepsInsideRoot(root, folderPath);
   const targetFolder = walkParentFolders(
     root.realRoot,
@@ -484,9 +453,7 @@ export function listRootedFolderFiles(
   const info = readEntryInfoOptional(targetFolder);
   if (info === undefined) return [];
   const files: string[] = [];
-  for (const name of readdirSync(targetFolder).toSorted((left, right) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  )) {
+  for (const name of readdirSync(targetFolder).toSorted(textOrder)) {
     const entryPath = join(targetFolder, name);
     const entry = readEntryInfoOptional(entryPath);
     if (entry === undefined || entry.isDirectory()) continue;

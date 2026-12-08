@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { familyTableFrom } from "../src/family-table/rules.ts";
 import { loadCoreExamples } from "../src/family/examples.ts";
@@ -449,4 +455,42 @@ describe("family table lone surrogate refusal", () => {
       }
     },
   );
+
+  test("loadCoreExamples reads hard-linked examples and refuses oversized or symlinked files with one Repair sentence", () => {
+    const dir = testFolder("family-examples-hardlink-");
+    try {
+      const sourcePath = join(dir, "source.json");
+      const hardLinkedPath = join(dir, "families.json");
+      const oversizedPath = join(dir, "oversized.json");
+      const symlinkPath = join(dir, "linked.json");
+      writeFileSync(sourcePath, JSON.stringify(fullValidTable()), "utf8");
+      linkSync(sourcePath, hardLinkedPath);
+      expect(statSync(hardLinkedPath).nlink).toBeGreaterThanOrEqual(2);
+
+      const fromHardLink = loadCoreExamples(hardLinkedPath);
+      expect(fromHardLink.ok).toBe(true);
+      if (fromHardLink.ok) {
+        expect(fromHardLink.families[0]?.family).toBe("project");
+      }
+
+      writeFileSync(oversizedPath, " ".repeat(4 * 1024 * 1024 + 1), "utf8");
+      const fromOversized = loadCoreExamples(oversizedPath);
+      expect(fromOversized.ok).toBe(false);
+      if (!fromOversized.ok) {
+        expect(fromOversized.message).toContain("4194304");
+        expect(fromOversized.message).toContain("Repair:");
+        expect(fromOversized.message.split("Repair:")).toHaveLength(2);
+      }
+
+      symlinkSync(sourcePath, symlinkPath);
+      const fromSymlink = loadCoreExamples(symlinkPath);
+      expect(fromSymlink.ok).toBe(false);
+      if (!fromSymlink.ok) {
+        expect(fromSymlink.message).toContain("Repair:");
+        expect(fromSymlink.message.split("Repair:")).toHaveLength(2);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

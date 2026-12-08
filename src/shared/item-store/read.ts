@@ -17,7 +17,11 @@ import {
 } from "./database.ts";
 import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
 import type { ItemStoreSelection } from "./identity.ts";
-import { equalItemSubjects, itemSubjectFromColumns } from "./item-subject.ts";
+import {
+  equalItemSubjects,
+  itemKeyOf,
+  requireStoredItemSubject,
+} from "./item-subject.ts";
 import type { ItemSubject } from "./item-subject.ts";
 import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import { parsePartyKey } from "../../ingestion/party-key/rules.ts";
@@ -131,20 +135,6 @@ type CoverageRow = {
   readonly through_ms: number;
 };
 
-function requireSubject(
-  record: string | null,
-  party: string | null,
-  table: "revisions" | "coverage",
-): ItemSubject {
-  const subject = itemSubjectFromColumns(record, party);
-  if (subject === null) {
-    refuseStoreLayout(
-      `the store table "${table}" holds an invalid item subject`,
-    );
-  }
-  return subject;
-}
-
 function revisionsIn(
   database: Database,
   formatVersion: number,
@@ -162,7 +152,7 @@ function revisionsIn(
       id: row.id,
       fingerprint: row.fingerprint,
       kind: row.kind,
-      subject: requireSubject(row.record, row.party, "revisions"),
+      subject: requireStoredItemSubject(row.record, row.party, "revisions"),
       locator: row.locator,
       occurred: row.occurred,
       occurredMilliseconds: row.occurred_ms,
@@ -191,7 +181,7 @@ export function coverageClaimsIn(
     .map((row) => ({
       operationId: row.operation_id,
       source: row.source,
-      subject: requireSubject(row.record, row.party, "coverage"),
+      subject: requireStoredItemSubject(row.record, row.party, "coverage"),
       from: row.from_instant,
       through: row.through_instant,
       fromMilliseconds: row.from_ms,
@@ -254,7 +244,7 @@ function pushReceiptOrderIn(itemStore: Database): Map<string, number> {
   );
 }
 
-type FirstArrivalSubject = {
+export type FirstArrivalSubject = {
   readonly source: string;
   readonly subject: ItemSubject;
   readonly occurredMilliseconds: number;
@@ -294,7 +284,7 @@ function currentItemRevisions(
 ): CurrentItemRevision[] {
   const byItem = new Map<string, StoredItemRevision[]>();
   for (const revision of revisions) {
-    const key = JSON.stringify([revision.source, revision.id]);
+    const key = itemKeyOf(revision.source, revision.id);
     byItem.set(key, [...(byItem.get(key) ?? []), revision]);
   }
   return [...byItem.values()].flatMap((history) => {
@@ -316,18 +306,12 @@ function currentItemRevisions(
   });
 }
 
-export function readRecordMarksInStore(
-  itemStore: Database,
-): ReturnType<typeof readStoredRecordMarks> {
-  return readStoredRecordMarks(itemStore);
-}
-
 export function readRecordMarks(
   selection: ItemStoreSelection,
 ): RecordMarksOutcome {
   const outcome = readingStore<RecordMarksOutcome>(selection, (itemStore) =>
     itemStore.transaction((): RecordMarksOutcome => {
-      const marksOutcome = readRecordMarksInStore(itemStore);
+      const marksOutcome = readStoredRecordMarks(itemStore);
       if (marksOutcome.kind === "refused") return marksOutcome;
       return {
         kind: "marks",

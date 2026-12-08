@@ -6,7 +6,7 @@ import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import { assertFamilyOptions, familyRenderFor } from "../family/render.ts";
 import type { FamilyOptions } from "../family/render.ts";
 import type { FamilyCheckOptions } from "../family/rules.ts";
-import { ingestionCauses } from "../ingestion/causes.ts";
+import { ingestionCauses } from "../ingestion/causes/rules.ts";
 import { assertIngestionOption } from "../ingestion/option.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
 import { ingestionBatchPlanFor } from "../ingestion/plan.ts";

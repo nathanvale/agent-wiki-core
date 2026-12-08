@@ -7,6 +7,7 @@ import type {
 } from "../../family-table/rules.ts";
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
 import { baseFields } from "../../shared/rules.ts";
+import { routeFromCommandIdentity } from "../../shared/text/rules.ts";
 import { declaredExtrasFor } from "../archetypes/rules.ts";
 import type { ArchetypeExtrasTable } from "../archetypes/rules.ts";
 import {
@@ -200,11 +201,6 @@ function checkBaseSpecificWrite(
 function extractRuleFromDetail(detail: string): string {
   const matched = /breaks rule ([a-zA-Z0-9_-]+):/.exec(detail);
   return matched?.[1] ?? "valueType";
-}
-
-function routeFromCommandIdentity(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
 }
 
 function validateSingleContractWrite(

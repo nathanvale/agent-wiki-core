@@ -1,7 +1,5 @@
-import {
-  hasControlCharacter,
-  parseClaimEvidence,
-} from "../claim-evidence/rules.ts";
+import { hasControlCharacter } from "../../../shared/text/rules.ts";
+import { parseClaimEvidence } from "../claim-evidence/rules.ts";
 import type { ClaimEvidenceMap } from "../claim-evidence/rules.ts";
 import type { CountedKindEntry } from "../summary-line/rules.ts";
 import {

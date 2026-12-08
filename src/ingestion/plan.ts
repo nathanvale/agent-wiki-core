@@ -1,5 +1,5 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
-import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { planBatchFromSnapshot } from "../shared/item-store/plan.ts";
 import { readItemStore } from "../shared/item-store/read.ts";
@@ -11,7 +11,7 @@ import {
 } from "../shared/wiki-command.ts";
 import type { WikiStoreReadAnswer } from "../shared/wiki-command.ts";
 import type { IngestionOption } from "./option.ts";
-import { ensureRefusalLine } from "./plain.ts";
+import { ensureRefusalLine, epochStaleRefusalText } from "./plain.ts";
 import {
   pushPlanLine,
   pushPlanPlainLines,
@@ -33,20 +33,13 @@ async function runIngestionBatchPlan(
   batchPath: string,
   options: IngestionBatchPlanOptions,
 ): Promise<WikiStoreReadAnswer> {
-  const resolvedStore = resolveOptionalItemStore(
+  const resolvedStore = resolveRequiredItemStore({
     cli,
-    options.environment,
+    environment: options.environment,
     wikiRoot,
-    true,
-  );
-  if (resolvedStore.kind !== "store") {
-    return {
-      kind: "refused",
-      message:
-        resolvedStore.kind === "refused"
-          ? resolvedStore.message
-          : "item-store-id.json cannot be used (missing). Repair: create item-store-id.json beside family-table.json.",
-    };
+  });
+  if (resolvedStore.kind === "refused") {
+    return { kind: "refused", message: resolvedStore.message };
   }
   const peopleListOutcome = readPeopleList(wikiRoot);
   if (!peopleListOutcome.ok) {
@@ -55,12 +48,6 @@ async function runIngestionBatchPlan(
   const storeSnapshot = readItemStore(resolvedStore.selection);
   if (storeSnapshot.kind === "refused") {
     return storeReadRefusalAnswer(storeSnapshot);
-  }
-  if (storeSnapshot.kind === "epoch-stale") {
-    return {
-      kind: "refused",
-      message: `The item store epoch is ${String(storeSnapshot.storeEpoch)}.`,
-    };
   }
 
   const surface = options.noteSurface({
@@ -88,7 +75,7 @@ async function runIngestionBatchPlan(
     case "epoch-stale":
       return {
         kind: "refused",
-        message: `The item store epoch is ${String(prepared.storeEpoch)}.`,
+        message: epochStaleRefusalText(prepared.storeEpoch),
       };
     case "batch-refused": {
       const data = refusedPushPlan(prepared.findings);

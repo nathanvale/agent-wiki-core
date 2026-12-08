@@ -1,6 +1,6 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
 import { readFamilyTable } from "../shared/family-table.ts";
-import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
 import {
   resolveItemSubjects,
   unlinkedPartyKeys,
@@ -63,20 +63,13 @@ async function runItemStoreSummary(
   wikiRoot: string,
   options: ItemStoreSummaryOptions,
 ): Promise<WikiStoreReadAnswer> {
-  const resolved = resolveOptionalItemStore(
+  const resolved = resolveRequiredItemStore({
     cli,
-    options.environment,
+    environment: options.environment,
     wikiRoot,
-    true,
-  );
-  if (resolved.kind !== "store") {
-    return {
-      kind: "refused",
-      message:
-        resolved.kind === "refused"
-          ? resolved.message
-          : "item-store-id.json cannot be used (missing). Repair: create item-store-id.json beside family-table.json.",
-    };
+  });
+  if (resolved.kind === "refused") {
+    return { kind: "refused", message: resolved.message };
   }
   const peopleListOutcome = readPeopleList(wikiRoot);
   if (!peopleListOutcome.ok) {

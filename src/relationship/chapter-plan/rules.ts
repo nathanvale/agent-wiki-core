@@ -4,6 +4,7 @@ import {
   daysBetweenLocalDays,
   lastLocalDayOfWindowAfter,
 } from "../../shared/local-day/rules.ts";
+import { textOrder } from "../../shared/text/rules.ts";
 import type {
   ChapterWindowSpan,
   ParsedProvenanceWindow,
@@ -142,13 +143,7 @@ export function danglingLocatorsFor(
   }
   return [...byChapter.entries()]
     .map(([chapterKey, locators]) => ({ chapterKey, count: locators.size }))
-    .toSorted((left, right) =>
-      left.chapterKey < right.chapterKey
-        ? -1
-        : left.chapterKey > right.chapterKey
-          ? 1
-          : 0,
-    );
+    .toSorted((left, right) => textOrder(left.chapterKey, right.chapterKey));
 }
 
 export function lastApprovedChapter(

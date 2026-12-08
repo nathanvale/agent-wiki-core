@@ -5,12 +5,17 @@ import {
   lstatSync,
   openSync,
   readSync,
-  realpathSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
+import {
+  readEntryInfoOptional,
+  relativeInsideRoot,
+  resolveRootPair,
+} from "./rooted-paths.ts";
+import type { RootPair } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { walkWikiFiles } from "./wiki-walk.ts";
 import type { WalkWikiFilesOptions } from "./wiki-walk.ts";
@@ -28,7 +33,10 @@ export class WikiReadRefusal extends Error {
   readonly reason: WikiReadRefusalReason;
 
   constructor(path: string, reason: WikiReadRefusalReason, message?: string) {
-    super(message ?? `${path} cannot be read (${reason}).`);
+    super(
+      message ??
+        `${path} cannot be read (${reason}). Repair: ${wikiReadRepairText}`,
+    );
     this.name = "WikiReadRefusal";
     this.path = path;
     this.reason = reason;
@@ -101,60 +109,27 @@ export function readRootedTextOptional(
   return bytes === null ? null : decodeUtf8Strict(relativePath, bytes);
 }
 
-function lstatOptional(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-function realpathOptional(path: string): string | undefined {
-  try {
-    return realpathSync.native(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-function withinRoot(root: string, target: string): string | undefined {
-  const rel = relative(root, target);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    return undefined;
-  }
-  return rel;
-}
-
-type ResolvedRoot = {
-  readonly resolvedRoot: string;
-  readonly realRoot: string;
-};
-
-function resolveRealRoot(wikiRoot: string): ResolvedRoot | null {
-  const realRoot = realpathOptional(wikiRoot);
-  if (realRoot === undefined) return null;
-  const status = lstatOptional(realRoot);
-  if (status === undefined) return null;
-  if (!status.isDirectory()) {
+function resolveRealRoot(wikiRoot: string): RootPair | null {
+  const resolved = resolveRootPair(wikiRoot);
+  if (resolved.kind === "missing") return null;
+  if (resolved.kind === "not-folder") {
     throw new WikiReadRefusal(
       wikiRoot,
       "not-regular",
       `${wikiRoot} is not a folder. Repair: pass an existing folder as the root.`,
     );
   }
-  const lexicalRoot = resolve(wikiRoot);
-  const resolvedRoot =
-    realpathOptional(lexicalRoot) === realRoot ? lexicalRoot : realRoot;
-  return { resolvedRoot, realRoot };
+  return resolved.root;
 }
 
-function relativeInsideRoot(root: ResolvedRoot, relativePath: string): string {
+function requireRelativeInsideRoot(
+  root: RootPair,
+  relativePath: string,
+): string {
   const rel = isAbsolute(relativePath)
-    ? (withinRoot(root.resolvedRoot, resolve(relativePath)) ??
-      withinRoot(root.realRoot, resolve(relativePath)))
-    : withinRoot(root.realRoot, resolve(root.realRoot, relativePath));
+    ? (relativeInsideRoot(root.resolvedRoot, resolve(relativePath)) ??
+      relativeInsideRoot(root.realRoot, resolve(relativePath)))
+    : relativeInsideRoot(root.realRoot, resolve(root.realRoot, relativePath));
   if (rel === undefined) {
     throw new WikiReadRefusal(
       relativePath,
@@ -177,7 +152,7 @@ function walkAncestors(
   parentSegments: readonly string[],
   originalPath: string,
 ): boolean {
-  const rootEntry = lstatOptional(realRoot);
+  const rootEntry = readEntryInfoOptional(realRoot);
   if (rootEntry === undefined) return false;
   if (rootEntry.isSymbolicLink()) {
     throw new WikiReadRefusal(
@@ -196,7 +171,7 @@ function walkAncestors(
   let current = realRoot;
   for (const segment of parentSegments) {
     current = join(current, segment);
-    const entry = lstatOptional(current);
+    const entry = readEntryInfoOptional(current);
     if (entry === undefined) return false;
     if (entry.isSymbolicLink()) {
       throw new WikiReadRefusal(
@@ -255,7 +230,7 @@ function recheckOpenedPackageFile(
   originalPath: string,
 ): boolean {
   if (!walkAncestors(realRoot, parentSegments, originalPath)) return false;
-  const entry = lstatOptional(targetPath);
+  const entry = readEntryInfoOptional(targetPath);
   if (entry === undefined) return false;
   if (entry.isSymbolicLink()) {
     throw new WikiReadRefusal(
@@ -305,6 +280,7 @@ function readBoundedDescriptor(
 export function readInstalledPackageTextOptional(
   wikiRoot: string,
   relativePath: string,
+  limitBytes = maxWikiReadBytes,
 ): string | null {
   if (hasParentStep(relativePath)) {
     throw new WikiReadRefusal(
@@ -315,7 +291,7 @@ export function readInstalledPackageTextOptional(
   }
   const root = resolveRealRoot(wikiRoot);
   if (root === null) return null;
-  const rel = relativeInsideRoot(root, relativePath);
+  const rel = requireRelativeInsideRoot(root, relativePath);
   const segments = rel.split(sep);
   const parentSegments = segments.slice(0, -1);
   if (!walkAncestors(root.realRoot, parentSegments, relativePath)) return null;
@@ -331,11 +307,11 @@ export function readInstalledPackageTextOptional(
         `${relativePath} is not a regular file. Repair: replace it with a regular file inside ${root.realRoot}.`,
       );
     }
-    if (status.size > maxWikiReadBytes) {
+    if (status.size > limitBytes) {
       throw new WikiReadRefusal(
         relativePath,
         "over-limit",
-        `${relativePath} is ${String(status.size)} bytes, above the ${String(maxWikiReadBytes)} byte limit. Repair: reduce the file size to at most ${String(maxWikiReadBytes)} bytes.`,
+        `${relativePath} is ${String(status.size)} bytes, above the ${String(limitBytes)} byte limit. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
       );
     }
     if (
@@ -349,8 +325,8 @@ export function readInstalledPackageTextOptional(
     ) {
       return null;
     }
-    const limitBytes = Math.min(maxWikiReadBytes, status.size + 1);
-    const bytes = readBoundedDescriptor(fd, relativePath, limitBytes);
+    const readLimit = Math.min(limitBytes, status.size + 1);
+    const bytes = readBoundedDescriptor(fd, relativePath, readLimit);
     return decodeUtf8Strict(relativePath, bytes);
   } finally {
     closeSync(fd);
@@ -370,12 +346,20 @@ export function readRootedTextRequired(
 
 function normalizeWalkFolder(wikiRoot: string, folder: string): string {
   if (hasParentStep(folder)) {
-    throw new WikiReadRefusal(folder, "parent-step");
+    throw new WikiReadRefusal(
+      folder,
+      "parent-step",
+      `${folder} contains a ".." segment. Repair: pass a folder path inside ${wikiRoot} without "..".`,
+    );
   }
   if (!isAbsolute(folder)) return folder;
-  const rel = relative(resolve(wikiRoot), resolve(folder));
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    throw new WikiReadRefusal(folder, "outside-root");
+  const rel = relativeInsideRoot(resolve(wikiRoot), resolve(folder));
+  if (rel === undefined) {
+    throw new WikiReadRefusal(
+      folder,
+      "outside-root",
+      `${folder} is outside root ${wikiRoot}. Repair: pass a folder path inside ${wikiRoot}.`,
+    );
   }
   return rel;
 }
@@ -393,10 +377,18 @@ export function walkWikiOrThrow(
     ...(folders === undefined ? {} : { folders }),
   });
   if (walked.kind === "linked") {
-    throw new WikiReadRefusal(walked.linkedPath, "symbolic-link");
+    throw new WikiReadRefusal(
+      walked.linkedPath,
+      "symbolic-link",
+      `${walked.linkedPath} is a symbolic link. Repair: ${wikiReadRepairText}`,
+    );
   }
   if (walked.kind === "special-file") {
-    throw new WikiReadRefusal(walked.path, "not-a-regular-file");
+    throw new WikiReadRefusal(
+      walked.path,
+      "not-a-regular-file",
+      `${walked.path} is not a regular file. Repair: ${wikiReadRepairText}`,
+    );
   }
   return walked.files.map((fullPath) =>
     relative(wikiRoot, fullPath).replaceAll("\\", "/"),

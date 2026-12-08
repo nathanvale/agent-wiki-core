@@ -2,6 +2,7 @@ import {
   normalizePlainBlock,
   thirdLevelHeadingPattern,
 } from "../../../note-surface/rules.ts";
+import { textOrder } from "../../../shared/text/rules.ts";
 import type {
   BlockKey,
   NativeBlockHandle,
@@ -91,18 +92,15 @@ function compareChapterNewestFirst(
   right: ChapterSortKey,
 ): number {
   if (left.chapterKey !== right.chapterKey) {
-    return left.chapterKey > right.chapterKey ? -1 : 1;
+    return textOrder(right.chapterKey, left.chapterKey);
   }
   if (left.lastLocalDate !== right.lastLocalDate) {
-    return left.lastLocalDate > right.lastLocalDate ? -1 : 1;
+    return textOrder(right.lastLocalDate, left.lastLocalDate);
   }
   if (left.firstLocalDate !== right.firstLocalDate) {
-    return left.firstLocalDate > right.firstLocalDate ? -1 : 1;
+    return textOrder(right.firstLocalDate, left.firstLocalDate);
   }
-  if (left.blockKey !== right.blockKey) {
-    return left.blockKey > right.blockKey ? -1 : 1;
-  }
-  return 0;
+  return textOrder(right.blockKey, left.blockKey);
 }
 
 function noteOnlyLinesBetween(

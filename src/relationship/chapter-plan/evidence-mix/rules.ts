@@ -5,6 +5,7 @@ import {
 } from "../../../shared/local-day/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import type { CountedKindEntry } from "../../section/summary-line/rules.ts";
+import { textOrder } from "../../../shared/text/rules.ts";
 
 const chapterPlanThreeQuestions = [
   "Was there time together that was not logged?",
@@ -91,19 +92,15 @@ type ApprovedChapterWindowReference = {
   readonly window: ChapterWindowSpan;
 };
 
-function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function compareSelectedEntries(
   left: SelectedEntry,
   right: SelectedEntry,
 ): number {
   return (
-    compareCodeUnits(left.localDay, right.localDay) ||
+    textOrder(left.localDay, right.localDay) ||
     left.item.occurredMilliseconds - right.item.occurredMilliseconds ||
-    compareCodeUnits(left.item.source, right.item.source) ||
-    compareCodeUnits(left.item.locator, right.item.locator)
+    textOrder(left.item.source, right.item.source) ||
+    textOrder(left.item.locator, right.item.locator)
   );
 }
 
@@ -131,7 +128,7 @@ function compareEarlierEntries(
   right: EarlierSelectedEntry,
 ): number {
   return (
-    compareCodeUnits(left.chapterKey, right.chapterKey) ||
+    textOrder(left.chapterKey, right.chapterKey) ||
     compareSelectedEntries(left, right)
   );
 }
@@ -256,7 +253,7 @@ function countByKind(
     }))
     .toSorted(
       (left, right) =>
-        right.count - left.count || compareCodeUnits(left.name, right.name),
+        right.count - left.count || textOrder(left.name, right.name),
     );
 }
 
@@ -267,7 +264,7 @@ function compareChannelCounts(
   if (left.class !== right.class) {
     return left.class === "written" ? -1 : 1;
   }
-  return compareCodeUnits(left.channel, right.channel);
+  return textOrder(left.channel, right.channel);
 }
 
 type ContactEpisodeIdentity = {

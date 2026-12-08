@@ -1,4 +1,5 @@
 import { dirname, relative, resolve } from "node:path";
+import { textOrder } from "../shared/text/rules.ts";
 
 export const pinnedRumdlVersion = "0.3.5";
 
@@ -305,10 +306,6 @@ export function extractCutOutputFiles(
   return files;
 }
 
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 export type SkippedExternalLink = {
   readonly path: string;
   readonly line: number;
@@ -411,10 +408,10 @@ export function groupFindings(
     if (items === undefined || items.length === 0) continue;
     items.sort(
       (left, right) =>
-        compareText(left.path, right.path) ||
+        textOrder(left.path, right.path) ||
         left.line - right.line ||
         left.column - right.column ||
-        compareText(left.rule, right.rule),
+        textOrder(left.rule, right.rule),
     );
     ordered.push({
       causeCode,

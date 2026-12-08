@@ -67,7 +67,7 @@ const catchBindingPatternList: readonly string[] = [
   "src/shared/wiki-write-paths.ts",
 ];
 
-const refusalRepairPatternList: readonly string[] = ["src/shared/wiki-read.ts"];
+const refusalRepairPatternList: readonly string[] = [];
 
 const zoneFreeDatesPatternList: readonly string[] = [
   "src/family/surface-seal-check.ts",
@@ -173,7 +173,6 @@ const positionalParamClumpsPatternList: readonly string[] = [
   "src/relationship/section/body/rules.ts",
   "src/relationship/section/rules.ts",
   "src/relationship/summary-match/window/rules.ts",
-  "src/shared/item-store/blocks.ts",
   "src/shared/item-store/plan.ts",
   "src/shared/item-store/push.ts",
   "src/shared/wiki-command.ts",
@@ -207,6 +206,18 @@ const testBodyClaimsPatternList: readonly string[] = [
   "tests/wiki-skill.test.ts",
 ];
 
+const outcomeRefusalRepairPatternList: readonly string[] = [];
+
+const boundedFileReadsPatternList: readonly string[] = [];
+
+const codeUnitCompareOwnerEntries: readonly string[] = [
+  "src/shared/text/rules.ts",
+];
+
+const codeUnitComparePatternList: readonly string[] = [];
+
+const programsInspectTruncationPatternList: readonly string[] = [];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -238,6 +249,11 @@ const patternRules = buildPatternRules({
   positionalParamClumpsPatternList,
   noProxyPlainTestsPatternList,
   testBodyClaimsPatternList,
+  outcomeRefusalRepairPatternList,
+  boundedFileReadsPatternList,
+  codeUnitCompareOwnerEntries,
+  codeUnitComparePatternList,
+  programsInspectTruncationPatternList,
 });
 
 const listNames = trackedListNames(patternRules);

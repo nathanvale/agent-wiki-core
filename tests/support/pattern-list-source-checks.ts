@@ -280,19 +280,26 @@ export function findDualBlockOrderLines(
   return hasBlocks ? sortedUnique(unmarkedLines) : [];
 }
 
+export function fsValueImportClause(
+  statement: ts.ImportDeclaration,
+): ts.ImportClause | undefined {
+  if (
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    !fsModules.has(statement.moduleSpecifier.text)
+  ) {
+    return undefined;
+  }
+  const clause = statement.importClause;
+  return clause === undefined || clause.isTypeOnly ? undefined : clause;
+}
+
 function collectWriteFsImportLines(
   sourceFile: ts.SourceFile,
   statement: ts.ImportDeclaration,
   openBindings: Set<string>,
 ): number[] {
-  if (
-    !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !fsModules.has(statement.moduleSpecifier.text)
-  ) {
-    return [];
-  }
-  const clause = statement.importClause;
-  if (clause === undefined || clause.isTypeOnly) return [];
+  const clause = fsValueImportClause(statement);
+  if (clause === undefined) return [];
   const lines: number[] = [];
   if (clause.name !== undefined) {
     lines.push(lineNumberOf(sourceFile, clause.name));

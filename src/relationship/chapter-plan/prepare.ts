@@ -10,7 +10,7 @@ import type {
 } from "../../note-surface/rules.ts";
 import { readBoundedUtf8File } from "../../shared/bounded-file.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
-import { selectItemStore } from "../../shared/item-store/identity.ts";
+import { resolveRequiredItemStore } from "../../shared/item-store/blocks.ts";
 import { resolveItemSubjects } from "../../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../../shared/item-store/people-list.ts";
 import { readItemStore } from "../../shared/item-store/read.ts";
@@ -28,7 +28,6 @@ import {
   resolveFiledRecord,
 } from "../../shared/record-resolution.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
-import { wikiStateFolders } from "../../shared/state-folders.ts";
 import {
   auditChapterDraft,
   type DraftAuditAnswer,
@@ -111,11 +110,11 @@ export function readItemStoreForPlan(
   environment: Readonly<Record<string, string | undefined>>,
   wikiRoot: string,
 ): StoreReadOutcome {
-  const folders = wikiStateFolders(cli, environment, wikiRoot);
-  if (!folders.resolved) return { ok: false, message: folders.message };
-  const selected = selectItemStore(wikiRoot, folders.itemStore);
-  if (!selected.ok) return { ok: false, message: selected.message };
-  const stored = readItemStore(selected.selection);
+  const resolved = resolveRequiredItemStore({ cli, environment, wikiRoot });
+  if (resolved.kind === "refused") {
+    return { ok: false, message: resolved.message };
+  }
+  const stored = readItemStore(resolved.selection);
   if (stored.kind === "refused") {
     return {
       ok: false,
@@ -123,16 +122,10 @@ export function readItemStoreForPlan(
       storeRefusal: stored,
     };
   }
-  if (stored.kind === "epoch-stale") {
-    return {
-      ok: false,
-      message: `The item store epoch is ${String(stored.storeEpoch)}.`,
-    };
-  }
   return {
     ok: true,
-    storeId: selected.selection.storeId,
-    storePath: selected.selection.path,
+    storeId: resolved.selection.storeId,
+    storePath: resolved.selection.path,
     storeEpoch:
       stored.kind === "ok" ? stored.value.storeEpoch : initialStoreEpoch,
     items: stored.kind === "ok" ? stored.value.items : [],

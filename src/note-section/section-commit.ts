@@ -22,6 +22,7 @@ import type {
   PendingTargets,
   SettleOutcome,
 } from "../shared/section-settle.ts";
+import { routeFromCommandIdentity } from "../shared/text/rules.ts";
 import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockKey,
@@ -47,11 +48,6 @@ type SectionCommit = {
   readonly leftNoteKeys: readonly BlockKey[];
   readonly calendar: WikiCalendar;
 };
-
-function routeFromCommandIdentity(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
-}
 
 export function preparedSealFor(
   prepared: PreparedPublication,
@@ -137,38 +133,17 @@ async function settleBeforeWriting(
       resolveLeftNoteKeys: () => targets.leftNoteKeys,
     });
   }
-  const deleted = deletePendingPublication(
-    commit.selection,
-    row.recordId,
-    row.section,
-    row.operationId,
-  );
+  const deleted = deletePendingPublication(commit.selection, {
+    recordId: row.recordId,
+    section: row.section,
+    operationId: row.operationId,
+  });
   if (deleted.kind !== "ok") return deleted;
   const savedName = row.stepState ?? targets?.savedName ?? null;
   if (savedName !== null) {
     await commit.surface.removeSavedFile(savedName);
   }
   return deleted;
-}
-
-type StoreWriteRefusal = Exclude<
-  StoreWriteOutcome<void>,
-  { readonly kind: "ok" }
->;
-
-function storeWriteRefusalMessage(outcome: StoreWriteRefusal): string {
-  switch (outcome.kind) {
-    case "refused":
-      return outcome.message;
-    case "batch-refused":
-      return "Item store refused the block-entry write with batch findings. Repair: inspect the item store and retry publish.";
-    case "epoch-stale":
-      return `Item store epoch is now ${String(outcome.storeEpoch)} after an erasure. Repair: run chapter plan again and retry publish.`;
-    default: {
-      const unhandled: never = outcome;
-      return String(unhandled);
-    }
-  }
 }
 
 function checkpointFor(
@@ -183,17 +158,15 @@ function checkpointFor(
       onRefusal(message);
       return Promise.reject(new Error(message));
     }
-    const outcome = checkpointPendingPublication(
-      commit.selection,
+    const outcome = checkpointPendingPublication(commit.selection, {
       recordId,
       section,
       operationId,
       stepState,
-    );
+    });
     if (outcome.kind !== "ok") {
-      const message = storeWriteRefusalMessage(outcome);
-      onRefusal(message);
-      return Promise.reject(new Error(message));
+      onRefusal(outcome.message);
+      return Promise.reject(new Error(outcome.message));
     }
     return Promise.resolve();
   };
@@ -248,7 +221,7 @@ export async function runSectionCommit(
   }
   const settled = await settleBeforeWriting(commit);
   if (settled.kind !== "ok") {
-    return { kind: "unconfirmed", repair: storeWriteRefusalMessage(settled) };
+    return { kind: "unconfirmed", repair: settled.message };
   }
   const { write, prepared } = commit;
   const { recordId, section } = write.base.note;
@@ -267,7 +240,7 @@ export async function runSectionCommit(
     if (recorded.kind !== "ok") {
       return {
         kind: "unconfirmed",
-        repair: storeWriteRefusalMessage(recorded),
+        repair: recorded.message,
       };
     }
   }
@@ -304,7 +277,7 @@ export async function runSectionCommit(
         .leftNoteEntryKeys,
   });
   if (committed.kind !== "ok") {
-    return { kind: "unconfirmed", repair: storeWriteRefusalMessage(committed) };
+    return { kind: "unconfirmed", repair: committed.message };
   }
   return publishOutcome;
 }

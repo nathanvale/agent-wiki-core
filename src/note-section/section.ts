@@ -37,13 +37,12 @@ import {
   runSectionCommit,
 } from "./section-commit.ts";
 import { familyTableOrFault } from "../shared/note-surface.ts";
-import { resolveSectionStore, sectionContextOf } from "./access.ts";
-
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
+import { textOrder } from "../shared/text/rules.ts";
+import {
+  resolveOptionalSectionStore,
+  resolveRequiredSectionStore,
+  sectionContextOf,
+} from "./access.ts";
 
 function canonicalEditEntry(entry: SectionEditEntry): Record<string, unknown> {
   if (entry.kind === "keep") {
@@ -72,7 +71,7 @@ export function intentKeyFor(
   headerFields: readonly HeaderFieldWrite[],
 ): string {
   const sortedFields = Object.entries(fields)
-    .toSorted(([left], [right]) => compareCodeUnits(left, right))
+    .toSorted(([left], [right]) => textOrder(left, right))
     .map(([key, value]) => [key, value]);
   const digest = sha256Canonical({
     commandIdentity,
@@ -111,7 +110,7 @@ export async function readSection(
   if (context.mountFault !== null) {
     return { kind: "refused", fault: context.mountFault };
   }
-  const resolved = resolveSectionStore(context, false);
+  const resolved = resolveOptionalSectionStore(context);
   if (resolved.kind === "refused") {
     return resolved;
   }
@@ -306,21 +305,11 @@ export function publishSection(
   if (context.mountFault !== null) {
     return { kind: "refused", fault: context.mountFault };
   }
-  const resolved = resolveSectionStore(context, true);
+  const resolved = resolveRequiredSectionStore(context);
   if (resolved.kind === "refused") {
     return resolved;
   }
-  if (resolved.kind === "none" || context.store === null) {
-    return {
-      kind: "refused",
-      fault: {
-        kind: "unavailable",
-        repair:
-          "Enable ingestion on WikiCoreOptions before writing sealed section blocks.",
-      },
-    };
-  }
-  const storeCalendar = context.store.calendar;
+  const storeCalendar = resolved.calendar;
   const stored = readSectionStoreState(
     resolved.selection,
     write.base.note.recordId,

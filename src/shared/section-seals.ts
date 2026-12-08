@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { textOrder } from "./text/rules.ts";
 import type {
   BlockEntry,
   BlockKey,
@@ -40,12 +41,6 @@ function toBlockEntry(stored: StoredBlockEntry): BlockEntry {
   };
 }
 
-function compareBlockKey(left: BlockKey, right: BlockKey): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function latestEntriesByKey(
   storedEntries: readonly StoredBlockEntry[],
 ): ReadonlyMap<BlockKey, StoredBlockEntry> {
@@ -63,7 +58,7 @@ function leftNoteEntriesFrom(
   latestByKey: ReadonlyMap<BlockKey, StoredBlockEntry>,
 ): SectionRead["leftNote"] {
   const leftNote: { readonly key: BlockKey; readonly entry: BlockEntry }[] = [];
-  for (const key of [...latestByKey.keys()].toSorted(compareBlockKey)) {
+  for (const key of [...latestByKey.keys()].toSorted(textOrder)) {
     const entry = latestByKey.get(key);
     if (
       entry === undefined ||
@@ -82,16 +77,12 @@ function compareNewestEntry(
   right: StoredBlockEntry,
 ): number {
   if (left.writtenAt !== right.writtenAt) {
-    return left.writtenAt > right.writtenAt ? -1 : 1;
+    return textOrder(right.writtenAt, left.writtenAt);
   }
   if (left.version !== right.version) {
     return right.version - left.version;
   }
-  return left.blockKey < right.blockKey
-    ? -1
-    : left.blockKey > right.blockKey
-      ? 1
-      : 0;
+  return textOrder(left.blockKey, right.blockKey);
 }
 
 function pickAdapterMatch(

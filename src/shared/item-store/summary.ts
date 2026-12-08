@@ -4,25 +4,22 @@ import type { PartyKey } from "../../ingestion/party-key/rules.ts";
 import type { StoreSummaryLatestPush } from "../../ingestion/summary/rules.ts";
 import {
   readingStore,
-  refuseStoreLayout,
   storeFormatVersionOf,
   optionalStoreReadOutcome,
 } from "./database.ts";
 import type { StoreRefusalReason } from "./database.ts";
-import {
-  formatInstantInOffset,
-  instantMilliseconds,
-  textOrder,
-} from "./fingerprints.ts";
+import { formatInstantInOffset, instantMilliseconds } from "./fingerprints.ts";
+import { textOrder } from "../text/rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import {
   coverageClaimsIn,
   coverageGapsBetween,
   coveredSpans,
   partyKeyItemsIn,
-  readRecordMarksInStore,
 } from "./read.ts";
 import type { StoredPartyKeyItem, StoredRecordMark } from "./read.ts";
+import { readLatestPushReceipt } from "./receipts.ts";
+import { readStoredRecordMarks } from "./record-marks.ts";
 import { readHighestArrival, readStoreEpoch } from "./retractions.ts";
 
 type StoredSummaryCoverage = {
@@ -75,57 +72,18 @@ function querySingleCount(database: Database, sql: string): number {
   return row?.count ?? 0;
 }
 
-function readLatestPush(
+function summaryLatestPush(
   database: Database,
   formatVersion: number,
 ): StoreSummaryLatestPush | null {
-  const selectColumns =
-    formatVersion >= 6
-      ? "arrived_at, batch_fingerprint, added, revised, unchanged, retracted, retractions_unchanged"
-      : formatVersion >= 4
-        ? "arrived_at, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged"
-        : "NULL AS arrived_at, batch_fingerprint, added, revised, unchanged, 0 AS retracted, 0 AS retractions_unchanged";
-  const receipt = database
-    .query<
-      {
-        arrived_at: string | null;
-        batch_fingerprint: string | null;
-        added: number | null;
-        revised: number | null;
-        unchanged: number | null;
-        retracted: number | null;
-        retractions_unchanged: number | null;
-      },
-      []
-    >(`SELECT ${selectColumns} FROM receipts ORDER BY sequence DESC LIMIT 1`)
-    .get();
+  const receipt = readLatestPushReceipt(database, formatVersion);
   if (receipt === null) return null;
   const arrivedAt =
-    receipt.arrived_at === null
+    receipt.arrivedAt === null
       ? null
-      : formatUtcIso(instantMilliseconds(receipt.arrived_at));
-  const clearedFields = [
-    receipt.batch_fingerprint,
-    receipt.added,
-    receipt.revised,
-    receipt.unchanged,
-    receipt.retracted,
-    receipt.retractions_unchanged,
-  ];
-  if (clearedFields.every((value) => value === null)) {
+      : formatUtcIso(instantMilliseconds(receipt.arrivedAt));
+  if (receipt.kind === "cleared") {
     return { kind: "cleared", arrivedAt };
-  }
-  if (
-    receipt.batch_fingerprint === null ||
-    receipt.added === null ||
-    receipt.revised === null ||
-    receipt.unchanged === null ||
-    receipt.retracted === null ||
-    receipt.retractions_unchanged === null
-  ) {
-    refuseStoreLayout(
-      'the store table "receipts" holds a partially cleared receipt',
-    );
   }
   return {
     kind: "recorded",
@@ -209,7 +167,7 @@ export function readItemStoreSummary(
     selection,
     (database) => {
       const readSummary = database.transaction((): ItemStoreSummaryOutcome => {
-        const marksOutcome = readRecordMarksInStore(database);
+        const marksOutcome = readStoredRecordMarks(database);
         if (marksOutcome.kind === "refused") return marksOutcome;
         const recordMarks =
           marksOutcome.kind === "marks" ? marksOutcome.marks : [];
@@ -245,7 +203,7 @@ export function readItemStoreSummary(
             storeEpoch,
             counts: { items, itemRevisions, retractions, pushReceipts },
             readThrough,
-            latestPush: readLatestPush(database, formatVersion),
+            latestPush: summaryLatestPush(database, formatVersion),
             recordMarks,
             coverage: readCoverageSummary(claims),
             partyKeyItems,

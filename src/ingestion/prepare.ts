@@ -215,11 +215,6 @@ function selectStore(
           storeEpoch: verified.storeEpoch ?? initialStoreEpoch,
         },
       };
-    case "epoch-stale":
-      return {
-        ok: false,
-        refusal: { kind: "epoch-stale", storeEpoch: verified.storeEpoch },
-      };
     case "refused":
       return {
         ok: false,

@@ -107,12 +107,11 @@ export function resolveFamilyItemStore(
   if (options.ingestion === undefined) {
     return { kind: "none" };
   }
-  return resolveOptionalItemStore(
+  return resolveOptionalItemStore({
     cli,
-    options.environment ?? {},
+    environment: options.environment ?? {},
     wikiRoot,
-    false,
-  );
+  });
 }
 
 function loadStoreIndex(
@@ -139,12 +138,6 @@ function loadStoreIndex(
     };
   }
   if (storeOutcome.kind === "missing") return { kind: "ok", index: empty };
-  if (storeOutcome.kind === "epoch-stale") {
-    return {
-      kind: "refused",
-      message: `The item store epoch is ${String(storeOutcome.storeEpoch)}.`,
-    };
-  }
   return { kind: "ok", index: indexStoreState(storeOutcome.value) };
 }
 
@@ -373,73 +366,21 @@ async function walkRelationshipOnlyFamilies(
   return { kind: "ok", findings };
 }
 
-export async function surfaceCheckFindings(
-  cli: string,
-  wikiRoot: string,
-  table: FamilyTable,
-  options: SurfaceCheckOptions,
-): Promise<SurfaceCheckOutcome> {
-  if (
-    options.noteSurface === undefined ||
-    (options.ingestion === undefined && options.relationship === undefined)
-  ) {
-    return { kind: "ok", findings: [] };
-  }
-  const store = loadStoreIndex(cli, wikiRoot, options);
-  if (store.kind === "refused") {
-    return store;
-  }
-  const commandOwnedSections = options.commandOwnedSections ?? [];
-  if (
-    store.index.sectionsByRecord.size === 0 &&
-    commandOwnedSections.length === 0
-  ) {
-    return { kind: "ok", findings: [] };
-  }
-  const families =
-    options.ingestion !== undefined
-      ? options.ingestion.families
-      : table.families.map((entry) => entry.family);
-  const surface = options.noteSurface({
-    wikiRoot,
-    families,
-  });
-  const outcome = await walkSurfaceRecords({
-    surface,
-    storeIndex: store.index,
-    commandOwnedSections,
-    ...(options.relationship === undefined
-      ? {}
-      : { relationship: options.relationship }),
-  });
-  if (outcome.kind === "refused") {
-    return outcome;
-  }
-  if (options.relationship === undefined) {
-    return { kind: "ok", findings: outcome.findings };
-  }
-  const extraOutcome = await walkRelationshipOnlyFamilies(
-    options.noteSurface,
-    wikiRoot,
-    extraRelationshipFamiliesFor(table, options),
-    options.relationship,
-  );
-  if (extraOutcome.kind === "refused") {
-    return extraOutcome;
-  }
-  return {
-    kind: "ok",
-    findings: [...outcome.findings, ...extraOutcome.findings],
-  };
-}
+type RunSurfaceCheckInput = {
+  readonly cli: string;
+  readonly wikiRoot: string;
+  readonly table: FamilyTable;
+  readonly options: SurfaceCheckOptions;
+  readonly skipWhenEmptyStore: boolean;
+  readonly buildOnRecord?: (
+    surface: NoteSurface,
+  ) => SurfaceWalkConfig["onRecord"];
+};
 
-export async function surfaceRecordsCheckFindings(
-  cli: string,
-  wikiRoot: string,
-  table: FamilyTable,
-  archetypeTable: ArchetypeExtrasTable | null,
-  options: SurfaceCheckOptions,
+async function runSurfaceCheck(
+  input: RunSurfaceCheckInput,
 ): Promise<RemoteSurfaceCheckOutcome> {
+  const { cli, wikiRoot, table, options } = input;
   if (options.noteSurface === undefined) {
     return { kind: "ok", notes: 0, findings: [] };
   }
@@ -447,33 +388,28 @@ export async function surfaceRecordsCheckFindings(
   if (store.kind === "refused") {
     return store;
   }
+  const commandOwnedSections = options.commandOwnedSections ?? [];
+  if (
+    input.skipWhenEmptyStore &&
+    store.index.sectionsByRecord.size === 0 &&
+    commandOwnedSections.length === 0
+  ) {
+    return { kind: "ok", notes: 0, findings: [] };
+  }
   const families =
     options.ingestion !== undefined
       ? options.ingestion.families
       : table.families.map((entry) => entry.family);
-  const familiesByName = new Map<string, Family>(
-    table.families.map((entry) => [entry.family, entry]),
-  );
-  const reservedFamilies = new Set<string>(
-    Object.values(table.reservedFamilies),
-  );
   const surface = options.noteSurface({ wikiRoot, families });
+  const onRecord = input.buildOnRecord?.(surface);
   const outcome = await walkSurfaceRecords({
     surface,
     storeIndex: store.index,
-    commandOwnedSections: options.commandOwnedSections ?? [],
+    commandOwnedSections,
     ...(options.relationship === undefined
       ? {}
       : { relationship: options.relationship }),
-    onRecord: (entry, firstNote) =>
-      checkSurfaceRecordHeader({
-        surface,
-        entry,
-        familiesByName,
-        reservedFamilies,
-        archetypeTable,
-        firstNote,
-      }),
+    ...(onRecord === undefined ? {} : { onRecord }),
   });
   if (outcome.kind === "refused" || options.relationship === undefined) {
     return outcome;
@@ -492,4 +428,56 @@ export async function surfaceRecordsCheckFindings(
     notes: outcome.notes,
     findings: [...outcome.findings, ...extraOutcome.findings],
   };
+}
+
+export async function surfaceCheckFindings(
+  cli: string,
+  wikiRoot: string,
+  table: FamilyTable,
+  options: SurfaceCheckOptions,
+): Promise<SurfaceCheckOutcome> {
+  if (options.ingestion === undefined && options.relationship === undefined) {
+    return { kind: "ok", findings: [] };
+  }
+  const outcome = await runSurfaceCheck({
+    cli,
+    wikiRoot,
+    table,
+    options,
+    skipWhenEmptyStore: true,
+  });
+  return outcome.kind === "refused"
+    ? outcome
+    : { kind: "ok", findings: outcome.findings };
+}
+
+export async function surfaceRecordsCheckFindings(
+  cli: string,
+  wikiRoot: string,
+  table: FamilyTable,
+  archetypeTable: ArchetypeExtrasTable | null,
+  options: SurfaceCheckOptions,
+): Promise<RemoteSurfaceCheckOutcome> {
+  const familiesByName = new Map<string, Family>(
+    table.families.map((entry) => [entry.family, entry]),
+  );
+  const reservedFamilies = new Set<string>(
+    Object.values(table.reservedFamilies),
+  );
+  return runSurfaceCheck({
+    cli,
+    wikiRoot,
+    table,
+    options,
+    skipWhenEmptyStore: false,
+    buildOnRecord: (surface) => (entry, firstNote) =>
+      checkSurfaceRecordHeader({
+        surface,
+        entry,
+        familiesByName,
+        reservedFamilies,
+        archetypeTable,
+        firstNote,
+      }),
+  });
 }

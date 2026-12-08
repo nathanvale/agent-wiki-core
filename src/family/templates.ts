@@ -4,6 +4,7 @@ import {
   readRootedTextRequired,
   walkWikiOrThrow,
 } from "../shared/wiki-read.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import type { InstalledFamilyTemplate } from "./rules.ts";
 import { renderFamilyTemplates } from "./template/rules.ts";
 
@@ -58,6 +59,6 @@ export function readInstalledFamilyTemplates(
     text: readRootedTextRequired(wikiRoot, path),
   }));
   return [...fileTemplates, ...folderTemplates].sort((left, right) =>
-    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+    textOrder(left.path, right.path),
   );
 }

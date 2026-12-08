@@ -1,20 +1,20 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { familyTableFrom } from "../family-table/rules.ts";
 import type { Family, FamilyExample, Variant } from "../family-table/rules.ts";
 import { sha256Bytes } from "../shared/note-hashes.ts";
-import { errorReason } from "../shared/rumdl-config.ts";
+import { errorCode, errorReason } from "../shared/rumdl-config.ts";
+import { textOrder } from "../shared/text/rules.ts";
+import {
+  WikiReadRefusal,
+  readInstalledPackageTextOptional,
+} from "../shared/wiki-read.ts";
+
+const maxCoreExamplesBytes = 4 * 1024 * 1024;
 
 const coreExamplesPath = resolve(
   import.meta.dirname,
   "../../examples/families.json",
 );
-
-function compareCodepoints(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function canonicalValue(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -25,7 +25,7 @@ function canonicalValue(value: unknown): unknown {
   }
   const entries = Object.entries(value)
     .filter(([, field]) => field !== undefined)
-    .toSorted(([left], [right]) => compareCodepoints(left, right))
+    .toSorted(([left], [right]) => textOrder(left, right))
     .map(([key, field]): readonly [string, unknown] => [
       key,
       canonicalValue(field),
@@ -132,29 +132,47 @@ export function loadCoreExamples(
 ):
   | { readonly ok: true; readonly families: readonly Family[] }
   | { readonly ok: false; readonly message: string } {
-  let raw: string;
+  const resolvedPath = resolve(examplesPath);
+  let text: string | null;
   try {
-    raw = readFileSync(examplesPath, "utf8");
+    text = readInstalledPackageTextOptional(
+      dirname(resolvedPath),
+      basename(resolvedPath),
+      maxCoreExamplesBytes,
+    );
   } catch (error) {
+    if (error instanceof WikiReadRefusal) {
+      return {
+        ok: false,
+        message: `${examplesPath}: ${error.message}`,
+      };
+    }
+    const detail = errorCode(error) ?? errorReason(error);
     return {
       ok: false,
-      message: `${examplesPath}: ${errorReason(error)}`,
+      message: `${examplesPath}: ${detail}. Repair: ensure ${examplesPath} is a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
+    };
+  }
+  if (text === null) {
+    return {
+      ok: false,
+      message: `${examplesPath}: missing. Repair: restore ${examplesPath} as a readable UTF-8 JSON file under ${String(maxCoreExamplesBytes)} bytes and run the command again.`,
     };
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(text);
   } catch (error) {
     return {
       ok: false,
-      message: `${examplesPath}: Invalid JSON: ${errorReason(error)}`,
+      message: `${examplesPath}: Invalid JSON: ${errorReason(error)}. Repair: fix the JSON syntax in ${examplesPath} and run the command again.`,
     };
   }
   const validated = familyTableFrom(parsed);
   if (!validated.ok) {
     return {
       ok: false,
-      message: `${examplesPath}: ${validated.detail}`,
+      message: `${examplesPath}: ${validated.detail}. Repair: fix the family table in ${examplesPath} and run the command again.`,
     };
   }
   return { ok: true, families: validated.table.families };

@@ -6,6 +6,7 @@ import { readRecords } from "../shared/markdown-files.ts";
 import { bodyOf, splitMarkdownSections } from "../shared/markdown-sections.ts";
 import { readErrorSurfaceFault } from "../shared/note-surface.ts";
 import { sectionContent } from "../shared/rules.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import type { Note } from "../shared/rules.ts";
 import { readCallout } from "./obsidian-callout.ts";
 import { sealedTextOf } from "../block-marker/rules.ts";
@@ -70,12 +71,6 @@ type ResolvedFiledRecordTarget =
       readonly filePath: string;
     }
   | { readonly ok: false; readonly fault: SurfaceFault };
-
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function sitsDirectlyIn(notePath: string, folder: string): boolean {
   return (
@@ -220,7 +215,7 @@ export function listFiledRecordEntries(
     ...loaded.anyFamily.keys(),
     ...loaded.enabled.keys(),
   ]);
-  const sortedIds = [...allRecordIds].toSorted(compareCodeUnits);
+  const sortedIds = [...allRecordIds].toSorted(textOrder);
   const entries: RecordListEntry[] = [];
 
   for (const recordId of sortedIds) {

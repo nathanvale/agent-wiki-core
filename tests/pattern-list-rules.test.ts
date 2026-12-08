@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
+import { readPatternRuleSamples } from "./support/pattern-list-read-samples.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import {
@@ -61,6 +62,11 @@ const emptyLists = {
   positionalParamClumpsPatternList: [],
   noProxyPlainTestsPatternList: [],
   testBodyClaimsPatternList: [],
+  outcomeRefusalRepairPatternList: [],
+  boundedFileReadsPatternList: [],
+  codeUnitCompareOwnerEntries: [],
+  codeUnitComparePatternList: [],
+  programsInspectTruncationPatternList: [],
 } as const;
 
 const allRules = buildPatternRules(emptyLists);
@@ -69,6 +75,7 @@ const allSamples = [
   ...extraPatternRuleSamples,
   ...calendarPatternRuleSamples,
   ...codePatternRuleSamples,
+  ...readPatternRuleSamples,
 ];
 
 const sampleContext: PatternScanContext = {
@@ -83,7 +90,7 @@ const sampleContext: PatternScanContext = {
 
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(21);
+    expect(allSamples).toHaveLength(25);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );
@@ -186,6 +193,25 @@ describe("pattern list gate rules", () => {
         ),
       ).toEqual([...item.expectedLines]);
     }
+  });
+
+  test("bounded-file-reads flags aliased fs reader calls and allows non-fs readFile imports", () => {
+    const readRule = allRules.find((item) => item.id === "bounded-file-reads");
+    expect(readRule).toBeDefined();
+    if (readRule === undefined) return;
+    const hits = (source: string): readonly number[] =>
+      matchingLinesForRule(
+        readRule,
+        "src/sample/reads.ts",
+        source,
+        sampleContext,
+      );
+    expect(
+      hits('import { readFileSync as readRaw } from "node:fs";\nreadRaw(p);'),
+    ).toEqual([1, 2]);
+    expect(
+      hits('import { readFile } from "./local.ts";\nreadFile("ok");'),
+    ).toEqual([]);
   });
 
   test("collectCommandRoutes extracts literal route arrays from src files", () => {

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { FamilyTable } from "../../family-table/rules.ts";
 import type { RecordListEntry } from "../../note-surface/rules.ts";
 import type { StoreRefusalReason } from "./database.ts";
-import { textOrder } from "./fingerprints.ts";
+import { textOrder } from "../text/rules.ts";
 import type { ItemSubjectResolution } from "./item-subject.ts";
 import type { RecordMark, StoredRecordMark } from "./read.ts";
 
