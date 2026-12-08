@@ -38,7 +38,8 @@ export type ConnectorConformanceCheck =
   | "prefix-resistance"
   | "version-compatibility"
   | "original-resolver"
-  | "sample-batches";
+  | "sample-batches"
+  | "scheduled-move";
 
 export type ConnectorConformanceFindingKind =
   | "declarations-invalid"
@@ -72,7 +73,13 @@ export type ConnectorConformanceFindingKind =
   | "resolver-deleted-unexpected"
   | "resolver-unknown-version-unexpected"
   | "resolver-unreachable-unexpected"
-  | "sample-batch-invalid";
+  | "sample-batch-invalid"
+  | "scheduled-move-fixture-missing"
+  | "scheduled-move-item-of-threw"
+  | "scheduled-move-batch-invalid"
+  | "scheduled-move-id-changed"
+  | "scheduled-move-locator-changed"
+  | "scheduled-move-occurred-unchanged";
 
 export type LaterConnectorConformanceFindingKind = string &
   Record<never, never>;
@@ -113,6 +120,15 @@ export type ConnectorConformanceSubject<RecordFixture> = {
     }[],
   ];
   readonly sampleBatches: readonly [unknown, ...unknown[]];
+  readonly scheduledMoveFixture?: {
+    readonly before: RecordFixture;
+    readonly after: RecordFixture;
+    readonly itemOf: (record: RecordFixture) => {
+      readonly id: string;
+      readonly occurred: string;
+      readonly locator: string;
+    };
+  };
   readonly resolver: {
     readonly live: OriginalResolver;
     readonly unreachable: OriginalResolver;
@@ -234,11 +250,19 @@ export function allSubjectRecords<RecordFixture>(
           subject.identityFixture.distinctBytes.first,
           subject.identityFixture.distinctBytes.second,
         ];
+  const scheduledMoveRecords =
+    subject.scheduledMoveFixture === undefined
+      ? []
+      : [
+          subject.scheduledMoveFixture.before,
+          subject.scheduledMoveFixture.after,
+        ];
   return [
     ...subject.sourceReads.first,
     ...subject.sourceReads.reorderedMoved,
     subject.longPrefixRecords.first,
     subject.longPrefixRecords.second,
     ...identityRecords,
+    ...scheduledMoveRecords,
   ];
 }

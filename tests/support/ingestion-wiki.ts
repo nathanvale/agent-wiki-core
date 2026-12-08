@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
 import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
@@ -170,8 +171,12 @@ export function storeSelectionIn(stateHome: string, storeId = firstStoreId) {
 export function storedIn(
   stateHome: string,
   storeId = firstStoreId,
+  scheduledSources?: ReadonlySet<string>,
 ): ItemStoreContents {
-  const read = readItemStore(storeSelectionIn(stateHome, storeId));
+  const read = readItemStore(
+    storeSelectionIn(stateHome, storeId),
+    scheduledSources === undefined ? undefined : { scheduledSources },
+  );
   if (read.kind !== "ok")
     throw new Error(`Expected readable item store, got ${read.kind}.`);
   return read.value;
@@ -217,6 +222,7 @@ export function runFixtureInProcess(
   options: {
     readonly ingestion?: boolean;
     readonly ingestionClock?: () => Date;
+    readonly ingestionSources?: IngestionDeclarations["sources"];
     readonly stateHandle?: (
       state: Parameters<
         NonNullable<Parameters<typeof fixtureWiki>[0]["stateHandle"]>
@@ -231,6 +237,9 @@ export function runFixtureInProcess(
     ...(options.ingestionClock === undefined
       ? {}
       : { ingestionClock: options.ingestionClock }),
+    ...(options.ingestionSources === undefined
+      ? {}
+      : { ingestionSources: options.ingestionSources }),
     ...(options.stateHandle === undefined
       ? {}
       : { stateHandle: options.stateHandle }),

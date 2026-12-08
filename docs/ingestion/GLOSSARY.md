@@ -39,6 +39,17 @@ the relationship reflection source when both capabilities are enabled. See also
 _Avoid_: own-words kind (that is an example item kind, not the source), text
 source
 
+**Scheduled source**:
+A declared source whose records are appointments or planned events, marked with
+`scheduled: true` in ingestion declarations. Its batches may claim covered
+windows ending in the future and carry items whose event time is after arrival
+time. A future item from a scheduled source is never a late item, is excluded
+from chapter plans until its event time passes, moves through an item revision
+keeping the same item ID and source locator, and is removed through a
+retraction. An own-words source cannot be a scheduled source.
+_Avoid_: schedule, lateness, calendar source (a calendar is one example),
+upcoming source
+
 **Channel**:
 A declared kind of exchange within a source, such as direct or group messages.
 A channel name means the same in every source that declares it.
@@ -301,6 +312,7 @@ _Avoid_: connector harness, connector test suite, TCK
 | Batch finding | `src/ingestion/batch/rules.ts` | type `BatchFinding` with `position`, `kind` and `id` |
 | Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`, `ownWordsSource`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
 | Own-words source | `src/ingestion/batch/own-words/rules.ts` | declaration field `ownWordsSource`, kind `text-not-own-words`, summary field `nonOwnWordsTextRows` |
+| Scheduled source | `src/ingestion/rules.ts`, `src/connector-kit/conformance-core.ts`, `src/connector-kit/conformance-scheduled.ts` | source declaration field `scheduled`, helper `scheduledSourcesOf`, kit fixture `scheduledMoveFixture`, kit check `scheduled-move`, finding kinds `scheduled-move-fixture-missing`, `scheduled-move-item-of-threw`, `scheduled-move-batch-invalid`, `scheduled-move-id-changed`, `scheduled-move-locator-changed`, `scheduled-move-occurred-unchanged` |
 | Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
 | Locator scheme, Opaque code, Original resolver | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome`, `OriginalOutcome`, `OriginalResolver` on `./ingestion`, source field `locator`, kind `locator-scheme` |

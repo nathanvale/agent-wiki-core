@@ -1,5 +1,7 @@
 import type { NoteSurfaceFactory } from "../note-surface/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
+import { scheduledSourcesOf } from "../shared/item-store/late-item.ts";
 import { readPeopleList } from "../shared/item-store/people-list.ts";
 import { planBatchFromSnapshot } from "../shared/item-store/plan.ts";
 import { readItemStore } from "../shared/item-store/read.ts";
@@ -22,6 +24,7 @@ import { batchOption, prepareBatch } from "./prepare.ts";
 type IngestionBatchPlanOptions = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly ingestion: IngestionOption;
+  readonly calendar: Pick<WikiCalendar, "read">;
   readonly noteSurface: NoteSurfaceFactory;
 };
 
@@ -45,7 +48,10 @@ async function runIngestionBatchPlan(
   if (!peopleListOutcome.ok) {
     return { kind: "refused", message: peopleListOutcome.message };
   }
-  const storeSnapshot = readItemStore(resolvedStore.selection);
+  const scheduledSources = scheduledSourcesOf(options.ingestion.sources);
+  const storeSnapshot = readItemStore(resolvedStore.selection, {
+    scheduledSources,
+  });
   if (storeSnapshot.kind === "refused") {
     return storeReadRefusalAnswer(storeSnapshot);
   }
@@ -82,13 +88,28 @@ async function runIngestionBatchPlan(
       return { kind: "ok", message: pushPlanLine(data), data };
     }
     case "ready": {
-      const plan = planBatchFromSnapshot(
-        storeSnapshot.kind === "ok" ? storeSnapshot.value : null,
-        prepared.batch,
-        peopleListOutcome.rows,
-        prepared.nowFiled,
-        storeSnapshot.kind === "missing" ? storeSnapshot.storeEpoch : undefined,
-      );
+      const needsClock =
+        storeSnapshot.kind === "ok" &&
+        scheduledSources.has(prepared.batch.source);
+      let arrivedMilliseconds = 0;
+      if (needsClock) {
+        const clockOutcome = options.calendar.read();
+        if (!clockOutcome.ok) {
+          return { kind: "refused", message: clockOutcome.message };
+        }
+        arrivedMilliseconds = clockOutcome.instant.getTime();
+      }
+      const plan = planBatchFromSnapshot({
+        snapshot: storeSnapshot.kind === "ok" ? storeSnapshot.value : null,
+        batch: prepared.batch,
+        peopleListRows: peopleListOutcome.rows,
+        nowFiled: prepared.nowFiled,
+        arrivedMilliseconds,
+        scheduledSources,
+        ...(storeSnapshot.kind === "missing"
+          ? { missingStoreEpoch: storeSnapshot.storeEpoch }
+          : {}),
+      });
       return {
         kind: "ok",
         message: pushPlanLine(plan),

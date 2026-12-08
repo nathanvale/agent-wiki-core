@@ -338,6 +338,7 @@ export async function prepareWeeklyLogApply(input: {
     draftMode: { kind: "plan-only" },
     weeklyLogMode: "return-problem",
     environment: options.environment,
+    sources: options.sources,
     families: options.families,
     relationship: options.relationship,
     calendar: options.calendar,

@@ -240,6 +240,7 @@ function ingestionCommandsFor<const Cli extends string>(
     ingestionBatchPlanFor(cli, {
       environment: options.environment,
       ingestion,
+      calendar: options.calendars.ingestion,
       noteSurface: options.noteSurface,
     }),
     ingestionBatchPushFor(cli, {

@@ -331,4 +331,110 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
       );
     }
   });
+
+  test("scheduled source future and past items under injected ingestion clock match between plan and push", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada-example.md": personNote(
+          "person_ada_example",
+          "Ada Example",
+        ),
+      },
+    });
+    const scheduledSources = new Set(["calendar"]);
+    const ingestionSources = {
+      chat: {
+        channels: ["direct", "group"],
+        countName: { one: "text", many: "texts" },
+      },
+      calendar: {
+        channels: ["meeting"],
+        countName: { one: "meeting", many: "meetings" },
+        scheduled: true as const,
+      },
+      reflection: { channels: [] },
+    };
+    const nowClock = () => new Date("2025-10-15T10:00:00Z");
+
+    const seedBatch = {
+      version: 1,
+      source: "calendar",
+      window: {
+        from: "2025-10-01T00:00:00Z",
+        through: "2025-11-30T00:00:00Z",
+      },
+      records: ["person_ada_example"],
+      items: [
+        {
+          id: "cal-tomorrow",
+          kind: "interaction",
+          record: "person_ada_example",
+          locator: "calendar:cal-tomorrow",
+          occurred: "2025-10-16T09:00:00Z",
+          channel: "meeting",
+        },
+      ],
+    };
+    envelopeData(
+      await runFixtureInProcess(stateHome, pushArguments(wiki, seedBatch), {
+        ingestionClock: nowClock,
+        ingestionSources,
+      }),
+    );
+
+    const nextBatch = {
+      version: 1,
+      source: "calendar",
+      window: {
+        from: "2025-10-01T00:00:00Z",
+        through: "2025-11-30T00:00:00Z",
+      },
+      records: ["person_ada_example"],
+      items: [
+        {
+          id: "cal-next-month",
+          kind: "interaction",
+          record: "person_ada_example",
+          locator: "calendar:cal-next-month",
+          occurred: "2025-11-10T09:00:00Z",
+          channel: "meeting",
+        },
+        {
+          id: "cal-last-week",
+          kind: "interaction",
+          record: "person_ada_example",
+          locator: "calendar:cal-last-week",
+          occurred: "2025-10-08T09:00:00Z",
+          channel: "meeting",
+        },
+      ],
+    };
+    const nextPath = writeBatchFile(nextBatch);
+    const plan = envelopeData(
+      await runFixtureInProcess(stateHome, planArguments(wiki, nextPath), {
+        ingestionClock: nowClock,
+        ingestionSources,
+      }),
+    );
+    expect(plan["wouldAdd"]).toBe(2);
+    expect(plan["wouldBeLate"]).toBe(1);
+
+    const pushed = envelopeData(
+      await runFixtureInProcess(stateHome, pushArguments(wiki, nextPath), {
+        ingestionClock: nowClock,
+        ingestionSources,
+      }),
+    );
+    assertPlanMatchesPush(
+      plan,
+      pushed,
+      lateCountForBatch(
+        stateHome,
+        nextBatch.source,
+        nextBatch.items.map((item) => item.id),
+        scheduledSources,
+      ),
+    );
+  });
 });

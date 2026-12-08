@@ -106,7 +106,8 @@ The lines headed "The story so far": at most five labelled lines, from the
 next cue to an open loop, each
 pointing forward and about the person, never the owner's own tasks. A command
 generates it from the weekly log and
-scheduled items, nightly or on request; nobody writes it by hand. On a record
+items from a **Scheduled source** ([docs/ingestion/GLOSSARY.md](../ingestion/GLOSSARY.md)),
+nightly or on request; nobody writes it by hand. On a record
 that is not a person its heading reads for that family, such as "Before you
 go" on a trip.
 _Avoid_: prep notes, cheat sheet; summary (a base field)

@@ -11,6 +11,7 @@ import type {
 } from "../note-surface/rules.ts";
 import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
+import { scheduledSourcesOf } from "../shared/item-store/late-item.ts";
 import {
   type PeopleListRow,
   readPeopleList,
@@ -78,6 +79,7 @@ export type RelationshipPlanCommandOptions = {
 type RelationshipPlanRequest = Pick<
   RelationshipPlanCommandOptions,
   | "environment"
+  | "sources"
   | "families"
   | "relationship"
   | "sectionAccessFor"
@@ -252,11 +254,12 @@ function validatePlanInputs(
   | PlanInputFailure {
   const head = validateRequestHead(request);
   if (!head.ok) return head;
-  const storeOutcome = readItemStoreForPlan(
-    request.cli,
-    request.environment,
-    request.wikiRoot,
-  );
+  const storeOutcome = readItemStoreForPlan({
+    cli: request.cli,
+    environment: request.environment,
+    wikiRoot: request.wikiRoot,
+    scheduledSources: scheduledSourcesOf(request.sources),
+  });
   if (!storeOutcome.ok) {
     return {
       ok: false,
