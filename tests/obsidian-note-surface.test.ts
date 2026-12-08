@@ -129,19 +129,19 @@ function conformanceSubjectForObsidian(
 }
 
 describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public surface, conformance kit, import boundary and compare-before-rename", () => {
-  test("public-surface.json lists obsidianNoteSurface on ./notes and profile matches spec Z", () => {
+  test("recorded-surface.json lists obsidianNoteSurface on ./notes and profile matches spec Z", () => {
     const recorded = parseJsonRecord(
-      readFileSync(join(root, "public-surface.json"), "utf8"),
-      "public-surface.json",
+      readFileSync(join(root, "recorded-surface.json"), "utf8"),
+      "recorded-surface.json",
     );
     const exportsMap = readObject(
       recorded["exports"],
-      "public-surface.json.exports",
+      "recorded-surface.json.exports",
       (record) => record,
     );
     const notesExports = readObject(
       exportsMap["./notes"],
-      "public-surface.json.exports[./notes]",
+      "recorded-surface.json.exports[./notes]",
       (record) => record,
     );
     expect(notesExports["obsidianNoteSurface"]).toBe("value");

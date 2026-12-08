@@ -12,7 +12,7 @@ const relationshipsReferencePath = join(
   "relationships.md",
 );
 export const fullSkillPath = join(root, "skills", "wiki", "SKILL.md");
-export const publicSurfacePath = join(root, "public-surface.json");
+export const publicSurfacePath = join(root, "recorded-surface.json");
 
 export const expectedLensWordingOracle =
   "Use the lens of <BOOK> by <AUTHOR>. First state the book's three core ideas in one line each, then apply them.";

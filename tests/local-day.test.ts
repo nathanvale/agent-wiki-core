@@ -12,25 +12,25 @@ function addDaysUtc(isoDay: string, delta: number): string {
 }
 
 describe("spec D check 1: public surface and local-day helpers on ./notes", () => {
-  test("public-surface.json lists localDayOf and firstInstantOfLocalDay on ./notes and no relationship export entry", () => {
+  test("recorded-surface.json lists localDayOf and firstInstantOfLocalDay on ./notes and no relationship export entry", () => {
     const surface = readObject(
       parseJson(
-        readFileSync(join(root, "public-surface.json"), "utf8"),
-        "public-surface.json",
+        readFileSync(join(root, "recorded-surface.json"), "utf8"),
+        "recorded-surface.json",
       ),
-      "public-surface.json",
+      "recorded-surface.json",
       (record) => record,
     );
     const exportsRecord = readObject(
       surface["exports"],
-      "public-surface.json.exports",
+      "recorded-surface.json.exports",
       (record) => record,
     );
     expect(Object.keys(exportsRecord)).not.toContain("./relationship");
 
     const notesExports = readObject(
       exportsRecord["./notes"],
-      "public-surface.json.exports['./notes']",
+      "recorded-surface.json.exports['./notes']",
       (record) => record,
     );
     expect(notesExports["localDayOf"]).toBe("value");

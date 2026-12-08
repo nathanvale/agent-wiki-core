@@ -72,14 +72,14 @@ describe("spec D check 1: chapter plan mounting and public surface", () => {
     expect(unmountedRun.envelope.message).toMatch(/No declared command/i);
   });
 
-  test("public-surface.json lists fixture-wiki.chapter.plan under fixtureDiscovery", () => {
+  test("recorded-surface.json lists fixture-wiki.chapter.plan under fixtureDiscovery", () => {
     const recorded = parseJsonRecord(
-      readFileSync(join(root, "public-surface.json"), "utf8"),
-      "public-surface.json",
+      readFileSync(join(root, "recorded-surface.json"), "utf8"),
+      "recorded-surface.json",
     );
     const fixtureDiscovery = readObject(
       recorded["fixtureDiscovery"],
-      "public-surface.json.fixtureDiscovery",
+      "recorded-surface.json.fixtureDiscovery",
       (record) => record,
     );
     const availablePaths = fixtureDiscovery["availablePaths"];

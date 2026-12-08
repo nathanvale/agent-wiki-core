@@ -296,10 +296,10 @@ describe("spec E check 4: format reference matches code", () => {
     }
   });
 
-  test("public-surface.json lists skills/wiki/references/relationships.md under skills", () => {
+  test("recorded-surface.json lists skills/wiki/references/relationships.md under skills", () => {
     const surface = parseJsonRecord(
       readFileSync(publicSurfacePath, "utf8"),
-      "public-surface.json",
+      "recorded-surface.json",
     );
     const skills = readStringArray(surface["skills"], "public-surface.skills");
     expect(skills).toContain("skills/wiki/references/relationships.md");

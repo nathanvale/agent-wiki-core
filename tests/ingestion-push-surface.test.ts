@@ -37,10 +37,10 @@ describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery
     );
   });
 
-  test("public-surface.json lists ./commands helpers, core-mounted ingestion routes, causes and environment reads with no test-only command", () => {
+  test("recorded-surface.json lists ./commands helpers, core-mounted ingestion routes, causes and environment reads with no test-only command", () => {
     const surface = parseJsonRecord(
-      readFileSync(join(root, "public-surface.json"), "utf8"),
-      "public-surface.json",
+      readFileSync(join(root, "recorded-surface.json"), "utf8"),
+      "recorded-surface.json",
     );
     const exportsMap = readObject(surface["exports"], "exports", (r) => r);
     const commandsExports = readObject(

@@ -102,7 +102,7 @@ link)
 What the wiki core promises a consumer wiki to keep stable: its commands as
 discovery prints them, its named export entries and their symbols, the header
 fields and environment variables it reads, and its shipped skill files.
-`public-surface.json` records it.
+`recorded-surface.json` records it.
 _Avoid_: API (unqualified), exports
 
 **Shipped content**:
