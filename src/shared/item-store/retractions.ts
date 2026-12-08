@@ -269,29 +269,21 @@ function storedRetractionSubjectOf(
     : requireStoredItemSubject(row.record, row.party, "retractions");
 }
 
-export function retractionSubjectFindingsIn(
-  itemStore: Database,
+export function retractionSubjectFindingsFor(
   batch: BatchV1,
-  formatVersion: number,
+  lookup: {
+    readonly existingItemSubject: (id: string) => ItemSubject | null;
+    readonly existingRetractionSubject: (id: string) => ItemSubject | null;
+  },
 ): readonly BatchFinding[] {
   const retractions = batch.retractions;
-  if (
-    formatVersion < 1 ||
-    retractions === undefined ||
-    retractions.length === 0
-  )
-    return [];
+  if (retractions === undefined || retractions.length === 0) return [];
   const findings: BatchFinding[] = [];
   for (let index = 0; index < retractions.length; index += 1) {
     const entry = retractions[index];
     if (entry === undefined) continue;
     const subject = requireItemSubject(entry, "use a retraction");
-    const existingItem = storedItemSubjectOf(
-      itemStore,
-      formatVersion,
-      batch.source,
-      entry.id,
-    );
+    const existingItem = lookup.existingItemSubject(entry.id);
     if (existingItem !== null && !equalItemSubjects(existingItem, subject)) {
       findings.push({
         position: `retractions.${String(index)}`,
@@ -300,12 +292,7 @@ export function retractionSubjectFindingsIn(
       });
       continue;
     }
-    const existingRetraction = storedRetractionSubjectOf(
-      itemStore,
-      formatVersion,
-      batch.source,
-      entry.id,
-    );
+    const existingRetraction = lookup.existingRetractionSubject(entry.id);
     if (
       existingRetraction !== null &&
       !equalItemSubjects(existingRetraction, subject)
@@ -318,6 +305,20 @@ export function retractionSubjectFindingsIn(
     }
   }
   return findings;
+}
+
+export function retractionSubjectFindingsIn(
+  itemStore: Database,
+  batch: BatchV1,
+  formatVersion: number,
+): readonly BatchFinding[] {
+  if (formatVersion < 1) return [];
+  return retractionSubjectFindingsFor(batch, {
+    existingItemSubject: (id) =>
+      storedItemSubjectOf(itemStore, formatVersion, batch.source, id),
+    existingRetractionSubject: (id) =>
+      storedRetractionSubjectOf(itemStore, formatVersion, batch.source, id),
+  });
 }
 
 export function storeBatchRetractions(

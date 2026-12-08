@@ -17,7 +17,6 @@ import {
 import type { PushPlanData } from "../../ingestion/plan/rules.ts";
 import { instantMilliseconds, itemFingerprint } from "./fingerprints.ts";
 import {
-  equalItemSubjects,
   itemKeyOf,
   requireItemSubject,
   unlinkedPartyKeys,
@@ -27,7 +26,10 @@ import type { PeopleListRow } from "./people-list.ts";
 import { batchCoverageClaims, batchCoverageData } from "./push.ts";
 import { arrivedLate } from "./read.ts";
 import type { FirstArrivalSubject, ItemStoreContents } from "./read.ts";
-import { retractionKeysOf } from "./retractions.ts";
+import {
+  retractionKeysOf,
+  retractionSubjectFindingsFor,
+} from "./retractions.ts";
 
 function listedPartyKeysOf(batch: BatchV1): readonly PartyKey[] {
   const keys: PartyKey[] = [];
@@ -70,28 +72,12 @@ function retractionSubjectFindingsFromSnapshot(
       retraction.subject,
     );
   }
-  const findings: BatchFinding[] = [];
-  for (let index = 0; index < retractions.length; index += 1) {
-    const entry = retractions[index];
-    if (entry === undefined) continue;
-    const subject = requireItemSubject(entry, "use a retraction");
-    const key = itemKeyOf(batch.source, entry.id);
-    const existingItem = itemSubjects.get(key);
-    const existingRetraction = retractionSubjects.get(key);
-    if (
-      (existingItem !== undefined &&
-        !equalItemSubjects(existingItem, subject)) ||
-      (existingRetraction !== undefined &&
-        !equalItemSubjects(existingRetraction, subject))
-    ) {
-      findings.push({
-        position: `retractions.${String(index)}`,
-        kind: "retraction-subject",
-        id: entry.id,
-      });
-    }
-  }
-  return findings;
+  return retractionSubjectFindingsFor(batch, {
+    existingItemSubject: (id) =>
+      itemSubjects.get(itemKeyOf(batch.source, id)) ?? null,
+    existingRetractionSubject: (id) =>
+      retractionSubjects.get(itemKeyOf(batch.source, id)) ?? null,
+  });
 }
 
 function emptyStorePlan(

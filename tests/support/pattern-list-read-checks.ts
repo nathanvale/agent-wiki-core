@@ -1,14 +1,11 @@
 import ts from "typescript";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
 import type { PatternRule } from "./pattern-lists.ts";
-import { sortedUnique } from "./pattern-list-source-checks.ts";
+import {
+  fsValueImportClause,
+  sortedUnique,
+} from "./pattern-list-source-checks.ts";
 
-const fsModules = new Set<string>([
-  "node:fs",
-  "fs",
-  "node:fs/promises",
-  "fs/promises",
-]);
 const bannedFsReaders = new Set<string>(["readFileSync", "readFile"]);
 
 function staticTextOf(node: ts.Expression): string | null {
@@ -78,15 +75,7 @@ function fsReadImportLines(
   statement: ts.ImportDeclaration,
   fsNamespaces: Set<string>,
 ): readonly number[] {
-  if (
-    !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !fsModules.has(statement.moduleSpecifier.text)
-  ) {
-    return [];
-  }
-  const clause = statement.importClause;
-  if (clause === undefined || clause.isTypeOnly) return [];
-  const bindings = clause.namedBindings;
+  const bindings = fsValueImportClause(statement)?.namedBindings;
   if (bindings === undefined) return [];
   if (ts.isNamespaceImport(bindings)) {
     fsNamespaces.add(bindings.name.text);
