@@ -4,6 +4,14 @@ export type {
   BatchV1,
   IngestedItemV1,
 } from "../ingestion/batch/rules.ts";
+export { opaqueBytes, opaqueCode } from "../ingestion/locator/rules.ts";
+export type {
+  OpaqueBytesOutcome,
+  OpaqueCode,
+  OpaqueCodeOutcome,
+  OriginalOutcome,
+  OriginalResolver,
+} from "../ingestion/locator/rules.ts";
 export { partyKey } from "../ingestion/party-key/rules.ts";
 export type {
   PartyKey,

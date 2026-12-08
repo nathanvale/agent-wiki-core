@@ -7,6 +7,10 @@ import {
   ingestionStringShapes,
 } from "../rules.ts";
 import type { IngestionDeclarations } from "../rules.ts";
+import {
+  locatorSchemeFinding,
+  locatorSchemeParserOnlyRule,
+} from "../locator/rules.ts";
 import type { PartyKey } from "../party-key/rules.ts";
 import {
   batchFindingEntryFrom,
@@ -107,6 +111,7 @@ const parserOnlyRules = [
   ...unfiledParserOnlyRules,
   ...itemSubjectParserOnlyRules,
   ...retractionParserOnlyRules,
+  locatorSchemeParserOnlyRule,
 ];
 
 export const batchV1Schema = z
@@ -228,7 +233,13 @@ function locatorFinding(
 ): BatchFindingKind | null {
   const locator = valid(item.get("locator"), locatorSchema);
   if (locator === null || facts.source === null) return null;
-  return locator.startsWith(`${facts.source}:`) ? null : "locator-prefix";
+  if (!locator.startsWith(`${facts.source}:`)) return "locator-prefix";
+  const scheme = declared(facts.declarations.sources, facts.source)?.locator;
+  if (scheme === undefined) return null;
+  return locatorSchemeFinding(
+    locator.slice(facts.source.length + 1),
+    scheme.versions,
+  );
 }
 
 function occurredFinding(
