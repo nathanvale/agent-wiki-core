@@ -1,3 +1,4 @@
+import type { PrivacyLevel } from "../../note-surface/rules.ts";
 import {
   checkExtraFieldDescriptors,
   fail,
@@ -11,7 +12,10 @@ export type ArchetypeExtrasTable = {
   readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
   readonly archetypes: ReadonlyMap<
     string,
-    { readonly extras?: readonly FamilyField[] }
+    {
+      readonly extras?: readonly FamilyField[];
+      readonly privacyLevel?: PrivacyLevel;
+    }
   >;
 };
 
@@ -54,24 +58,40 @@ function checkRelationshipDefaults(
   return ok(result);
 }
 
-function checkArchetypeEntries(
-  value: unknown,
-): Check<ReadonlyMap<string, { readonly extras?: readonly FamilyField[] }>> {
+function parseOptionalPrivacyLevel(value: unknown): PrivacyLevel | undefined {
+  return value === "normal" || value === "high" || value === "strictest"
+    ? value
+    : undefined;
+}
+
+function checkArchetypeEntries(value: unknown): Check<
+  ReadonlyMap<
+    string,
+    {
+      readonly extras?: readonly FamilyField[];
+      readonly privacyLevel?: PrivacyLevel;
+    }
+  >
+> {
   if (value === undefined) return ok(new Map());
   const record = toRecord(value);
   if (record === null) return fail('Key "archetypes" must be an object.');
   const result = new Map<
     string,
-    { readonly extras?: readonly FamilyField[] }
+    {
+      readonly extras?: readonly FamilyField[];
+      readonly privacyLevel?: PrivacyLevel;
+    }
   >();
   for (const [name, entry] of Object.entries(record)) {
     const entryRecord = toRecord(entry);
     if (entryRecord === null) {
       return fail(`Key "archetypes.${name}" must be an object.`);
     }
+    const privacyLevel = parseOptionalPrivacyLevel(entryRecord["privacyLevel"]);
     const rawExtras = entryRecord["extras"];
     if (rawExtras === undefined) {
-      result.set(name, {});
+      result.set(name, privacyLevel === undefined ? {} : { privacyLevel });
       continue;
     }
     const checkedExtras = checkExtraFieldDescriptors(
@@ -79,7 +99,10 @@ function checkArchetypeEntries(
       `archetypes.${name}.extras`,
     );
     if (!checkedExtras.ok) return checkedExtras;
-    result.set(name, { extras: checkedExtras.value });
+    result.set(name, {
+      extras: checkedExtras.value,
+      ...(privacyLevel === undefined ? {} : { privacyLevel }),
+    });
   }
   return ok(result);
 }

@@ -63,15 +63,46 @@ _Avoid_: security label, confidentiality, sensitivity
 
 ### Facts and the weekly log
 
+**Fact table**:
+A typed Markdown table block in the relationship section that keeps standing
+facts, plans or superseded facts as dated rows outside prose, so summarising
+cannot lose them. Each row's provenance fields live in the block's block entry
+keyed by row number and are never printed in the note.
+_Avoid_: ledger, profile table, data table
+
 **Standing fact**:
 One fact about a record's person that is kept as its own dated row and never
 summarised away, such as a name, an animal, a health fact, an important date
 or a stated preference. It carries an as-of date: when it was last confirmed.
 _Avoid_: profile field, attribute, detail; fact (unqualified)
 
+**Fact group**:
+One of the six closed groups of a standing fact: `identity`,
+`people-and-animals`, `health`, `dates`, `situation` or `preferences`. It sets
+the fact's age limit and keeps health facts under stricter confirmation.
+_Avoid_: group (unqualified), fact category, category
+
+**Known by**:
+How a standing fact came to be known: `said`, `observed` or `document`. A
+`health` row may only be `said` or `document`, never `observed`.
+_Avoid_: fact source; source (belongs to Ingestion)
+
+**As-of date**:
+The local day a standing fact or plan row was last confirmed, written in the
+table's `As of` column, optionally followed by `check` when flagged to verify.
+_Avoid_: confirmed date, verified date; date (unqualified)
+
+**Age limit**:
+How many days a standing fact's as-of date may stand before it becomes a stale
+fact, set by its fact group (`183` days for `situation`, `365` days for
+`identity`, `people-and-animals`, `health` and `preferences`, and none for
+`dates`).
+_Avoid_: expiry, TTL, staleness threshold
+
 **Stale fact**:
-A standing fact whose as-of date is older than the age limit for its kind of
-fact. It is flagged to check until it is confirmed or replaced.
+A standing fact whose as-of date is strictly older than the age limit for its
+fact group. It is flagged `check` until it is confirmed with new evidence or
+replaced.
 _Avoid_: drift (an installed family template's), outdated fact, expired fact
 
 **Coming-up entry**:
@@ -218,3 +249,4 @@ an item store holds pushed evidence)
 | Log week | `src/shared/local-day/rules.ts` | `isoWeekOfLocalDay`, `parseLogWeek`, `parseWeeklyLogFileKey`, types `LogWeek`, `WeeklyLogFileKey` |
 | Log reference | `src/relationship/section/claim-evidence/rules.ts`, `src/relationship/evidence/rules.ts` | `EvidenceEntry` (`kind: "log"`), kinds `evidence-log-missing`, `evidence-log-other-record` |
 | Row seal | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/parse/line/rules.ts`, `src/relationship/weekly-log/seal/rules.ts`, `src/family/weekly-log-seal-check.ts` | `parseRowSealValue`, `parseLogRowSeal`, `formatRowSeal`, `verifyWeeklyLogChain`, `sealDraftLogRows`, `weeklyLogSealFindings`, `weeklyLogTempRelativePath`, `isWeeklyLogTempEntryName`, types `RowSealValue`, `LogRowSeal`, `SealedRowText`, `RowSealPrevious`, `SealFailureSpan`, `VerifiedLogTail`, `WeeklyLogSealFinding`; check name `seal`, kinds `seal-broken`, `seal-malformed` |
+| Fact table, Standing fact, Fact group, Known by, As-of date, Age limit, Stale fact | `src/relationship/fact-tables/`, `src/relationship/draft-audit/fact-tables/` | `standingFactsHeading`, `standingFactsHeader`, `standingFactAgeLimits`, `parseStandingFactsBlock`, `parseStandingFactsBlockEntry`, `standingFactsFindings`, `staleFactsForSection`, `uncitedFactRowsForSection`, `staleFactAuditFindings`, types `AgeLimitDays`, `TableRowNumber`, `FactGroup`, `FactTableCheckSource`, `StandingFactsBlockEntry`, `StandingFactRow`, `StaleFactEntry`, `UncitedFactRowEntry`, `ParsedStandingFactsBlock`; chapter plan outputs `staleFacts`, `uncitedFactRows`; kinds `fact-table-header`, `fact-row-shape`, `fact-table-order`, `fact-since-invalid`, `fact-as-of-invalid`, `fact-held-by-contact`, `fact-contact-value`, `fact-group-invalid`, `fact-known-by-invalid`, `health-fact-observed`, `fact-evidence-empty`, `stale-fact-unflagged` |
