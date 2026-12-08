@@ -64,7 +64,7 @@ The kit checks eight areas and returns findings carrying only `{ check, kind }` 
 1. `scheme-declaration`: valid scheme declaration, matching identity kind, identity behavior (`source-id` stable across edits; `content` stable across paths and distinct for distinct bytes), and `countName` when counted in summaries.
 2. `locator-grammar-and-contact`: grammar, declared version, and strict contact check on every produced locator.
 3. `identity-round-trip`: `readIdentity` recovers `identityOf(record)` and matches every recorded historical locator.
-4. `export-stability-and-distinctness`: repeatable locators, identical mappings across reordered or moved exports, and distinct locators for distinct records or distinct bytes.
+4. `export-stability-and-distinctness`: repeatable locators, identical mappings across `sourceReads` (`first` and `reorderedMoved`), and distinct locators for distinct records or distinct bytes.
 5. `prefix-resistance`: identities sharing a long prefix produce distinct locators.
 6. `version-compatibility`: every declared version is covered and decodes; undeclared versions return `{ status: "version-unknown" }`.
 7. `original-resolver`: live resolver returns `found` with expected text, `not-found` for deleted records, and `version-unknown` for unknown versions; unreachable resolver returns `unavailable`; neither throws.

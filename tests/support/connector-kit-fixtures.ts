@@ -30,7 +30,7 @@ export const failingConnectorDeclarations: IngestionDeclarations = {
   families: ["person"],
 };
 
-export const contentConnectorDeclarations: IngestionDeclarations = {
+const contentConnectorDeclarations: IngestionDeclarations = {
   sources: {
     audio: {
       channels: ["direct"],
@@ -63,11 +63,12 @@ function decodeOpaqueString(code: string): string | null {
   }
 }
 
-function readPathIdentity(
+function readSourcePathIdentity(
   locator: string,
+  source: string,
   pathName: string,
 ): ReadIdentityOutcome {
-  const prefix = `chat:${pathName}/v`;
+  const prefix = `${source}:${pathName}/v`;
   if (!locator.startsWith(prefix)) return { status: "malformed" };
   const match = /^([1-9][0-9]*)\.([a-z][a-z0-9]{0,199})$/.exec(
     locator.slice(prefix.length),
@@ -81,12 +82,20 @@ function readPathIdentity(
     : { status: "ok", identity: decoded };
 }
 
-export function makeGoodChatLocator(record: RowNumberRecord): string {
+function makeGoodChatLocator(record: RowNumberRecord): string {
   return `chat:thread/v1.${encodeOpaqueString(record.messageId)}`;
 }
 
 export function readGoodChatIdentity(locator: string): ReadIdentityOutcome {
-  return readPathIdentity(locator, "thread");
+  return readSourcePathIdentity(locator, "chat", "thread");
+}
+
+function makeContentClipLocator(record: RowNumberRecord): string {
+  return `audio:clip/v1.${encodeOpaqueString(record.bodyBytes)}`;
+}
+
+function readContentClipIdentity(locator: string): ReadIdentityOutcome {
+  return readSourcePathIdentity(locator, "audio", "clip");
 }
 
 function makeRowNumberLocator(record: RowNumberRecord): string {
@@ -94,13 +103,13 @@ function makeRowNumberLocator(record: RowNumberRecord): string {
 }
 
 function readRowNumberIdentity(locator: string): ReadIdentityOutcome {
-  return readPathIdentity(locator, "row");
+  return readSourcePathIdentity(locator, "chat", "row");
 }
 
-function sampleChatBatch(locator: string): BatchV1 {
+function sampleSourceBatch(source: string, locator: string): BatchV1 {
   return {
     version: 1,
-    source: "chat",
+    source,
     window: {
       from: "2026-11-01T00:00:00Z",
       through: "2026-11-08T00:00:00Z",
@@ -129,6 +138,30 @@ export const leakSecrets = {
   fixturePath: "fixture-vault/messages.json",
 } as const;
 
+function createFixtureResolvers(options: {
+  readonly existingLocator: string;
+  readonly unknownVersionLocator: string;
+}): {
+  readonly live: OriginalResolver;
+  readonly unreachable: OriginalResolver;
+} {
+  return {
+    live: (locator) => {
+      if (locator === options.existingLocator) {
+        return Promise.resolve({
+          status: "found",
+          text: leakSecrets.originalText,
+        });
+      }
+      if (locator === options.unknownVersionLocator) {
+        return Promise.resolve({ status: "version-unknown" });
+      }
+      return Promise.resolve({ status: "not-found" });
+    },
+    unreachable: () => Promise.resolve({ status: "unavailable" }),
+  };
+}
+
 export function createPassingSubject(
   overrides: Partial<ConnectorConformanceSubject<RowNumberRecord>> = {},
 ): ConnectorConformanceSubject<RowNumberRecord> {
@@ -147,24 +180,10 @@ export function createPassingSubject(
   const existingLocator = makeGoodChatLocator(firstRecord);
   const deletedLocator = `chat:thread/v1.${encodeOpaqueString(leakSecrets.deletedId)}`;
   const unknownVersionLocator = `chat:thread/v99.${encodeOpaqueString(leakSecrets.existingId)}`;
-
-  const liveResolver: OriginalResolver = (locator) => {
-    if (locator === existingLocator) {
-      return Promise.resolve({
-        status: "found",
-        text: leakSecrets.originalText,
-      });
-    }
-    if (locator === deletedLocator) {
-      return Promise.resolve({ status: "not-found" });
-    }
-    if (locator === unknownVersionLocator) {
-      return Promise.resolve({ status: "version-unknown" });
-    }
-    return Promise.resolve({ status: "not-found" });
-  };
-  const unreachableResolver: OriginalResolver = () =>
-    Promise.resolve({ status: "unavailable" });
+  const resolvers = createFixtureResolvers({
+    existingLocator,
+    unknownVersionLocator,
+  });
 
   return {
     source: "chat",
@@ -208,10 +227,10 @@ export function createPassingSubject(
         identity: firstRecord.messageId,
       },
     ],
-    sampleBatches: [sampleChatBatch(existingLocator)],
+    sampleBatches: [sampleSourceBatch("chat", existingLocator)],
     resolver: {
-      live: liveResolver,
-      unreachable: unreachableResolver,
+      live: resolvers.live,
+      unreachable: resolvers.unreachable,
       existingLocator,
       expectedText: leakSecrets.originalText,
       deletedLocator,
@@ -230,6 +249,10 @@ export function createRowNumberFailingSubject(): ConnectorConformanceSubject<Row
   const existingLocator = makeRowNumberLocator(firstRecord);
   const deletedLocator = `chat:row/v1.${encodeOpaqueString("row-999")}`;
   const unknownVersionLocator = `chat:row/v99.${encodeOpaqueString("row-1")}`;
+  const resolvers = createFixtureResolvers({
+    existingLocator,
+    unknownVersionLocator,
+  });
   return {
     ...base,
     makeLocator: makeRowNumberLocator,
@@ -242,24 +265,115 @@ export function createRowNumberFailingSubject(): ConnectorConformanceSubject<Row
         identity: "row-1",
       },
     ],
-    sampleBatches: [sampleChatBatch(existingLocator)],
+    sampleBatches: [sampleSourceBatch("chat", existingLocator)],
     resolver: {
       ...base.resolver,
       existingLocator,
       deletedLocator,
       unknownVersionLocator,
-      live: (locator) => {
-        if (locator === existingLocator) {
-          return Promise.resolve({
-            status: "found",
-            text: leakSecrets.originalText,
-          });
-        }
-        if (locator === unknownVersionLocator) {
-          return Promise.resolve({ status: "version-unknown" });
-        }
-        return Promise.resolve({ status: "not-found" });
+      live: resolvers.live,
+    },
+  };
+}
+
+export function createPassingContentSubject(
+  overrides: Partial<ConnectorConformanceSubject<RowNumberRecord>> = {},
+): ConnectorConformanceSubject<RowNumberRecord> {
+  const firstClip: RowNumberRecord = {
+    rowNumber: 1,
+    messageId: "clip-1",
+    filePath: `${leakSecrets.fixturePath}#clip-1.wav`,
+    bodyBytes: "clip-alpha-bytes",
+  };
+  const secondClip: RowNumberRecord = {
+    rowNumber: 2,
+    messageId: "clip-2",
+    filePath: `${leakSecrets.fixturePath}#clip-2.wav`,
+    bodyBytes: "clip-beta-bytes",
+  };
+  const existingLocator = makeContentClipLocator(firstClip);
+  const deletedLocator = `audio:clip/v1.${encodeOpaqueString("deleted-clip-bytes")}`;
+  const unknownVersionLocator = `audio:clip/v99.${encodeOpaqueString(firstClip.bodyBytes)}`;
+  const resolvers = createFixtureResolvers({
+    existingLocator,
+    unknownVersionLocator,
+  });
+
+  return {
+    source: "audio",
+    declarations: contentConnectorDeclarations,
+    summaryCounted: "counted",
+    identityFixture: {
+      kind: "content",
+      identicalBytesAtDifferentPaths: {
+        first: {
+          rowNumber: 11,
+          messageId: "same-a",
+          filePath: "/dir-a/clip.wav",
+          bodyBytes: "same-clip-bytes",
+        },
+        second: {
+          rowNumber: 12,
+          messageId: "same-b",
+          filePath: "/dir-b/clip.wav",
+          bodyBytes: "same-clip-bytes",
+        },
+      },
+      distinctBytes: {
+        first: {
+          rowNumber: 13,
+          messageId: "distinct-a",
+          filePath: "/dir-a/clip1.wav",
+          bodyBytes: "distinct-clip-one",
+        },
+        second: {
+          rowNumber: 14,
+          messageId: "distinct-b",
+          filePath: "/dir-a/clip2.wav",
+          bodyBytes: "distinct-clip-two",
+        },
       },
     },
+    makeLocator: makeContentClipLocator,
+    readIdentity: readContentClipIdentity,
+    identityOf: (record) => record.bodyBytes,
+    sourceReads: {
+      first: [firstClip, secondClip],
+      reorderedMoved: [
+        { ...secondClip, rowNumber: 10, filePath: "/moved/clip-beta.wav" },
+        { ...firstClip, rowNumber: 20, filePath: "/moved/clip-alpha.wav" },
+      ],
+    },
+    longPrefixRecords: {
+      first: {
+        rowNumber: 3,
+        messageId: "prefix-1",
+        filePath: "/prefix-a.wav",
+        bodyBytes: leakSecrets.longPrefixFirst,
+      },
+      second: {
+        rowNumber: 4,
+        messageId: "prefix-2",
+        filePath: "/prefix-b.wav",
+        bodyBytes: leakSecrets.longPrefixSecond,
+      },
+    },
+    recordedLocators: [
+      {
+        version: 1,
+        locator: existingLocator,
+        identity: firstClip.bodyBytes,
+      },
+    ],
+    sampleBatches: [sampleSourceBatch("audio", existingLocator)],
+    resolver: {
+      live: resolvers.live,
+      unreachable: resolvers.unreachable,
+      existingLocator,
+      expectedText: leakSecrets.originalText,
+      deletedLocator,
+      unknownVersionLocator,
+    },
+    ...overrides,
   };
 }

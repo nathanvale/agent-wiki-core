@@ -10,35 +10,43 @@ import type {
   ConnectorConformanceSubject,
 } from "./conformance-core.ts";
 
-async function resolveRecordIdentityAndLocator<RecordFixture>(
-  record: RecordFixture,
-  subject: ConnectorConformanceSubject<RecordFixture>,
-  findings: ConnectorConformanceFinding[],
-  checkRepeat: boolean,
-): Promise<{ readonly identity: string; readonly locator: string } | null> {
-  const identity = await runConnectorStep(() => subject.identityOf(record));
+type RepeatCheckMode = "check" | "skip";
+
+async function resolveRecordIdentityAndLocator<RecordFixture>(options: {
+  readonly record: RecordFixture;
+  readonly subject: ConnectorConformanceSubject<RecordFixture>;
+  readonly findings: ConnectorConformanceFinding[];
+  readonly repeatCheck: RepeatCheckMode;
+}): Promise<{ readonly identity: string; readonly locator: string } | null> {
+  const identity = await runConnectorStep(() =>
+    options.subject.identityOf(options.record),
+  );
   if (!identity.ok || typeof identity.value !== "string") {
     addUniqueFinding(
-      findings,
+      options.findings,
       "export-stability-and-distinctness",
       "identity-of-threw",
     );
     return null;
   }
-  const first = await runConnectorStep(() => subject.makeLocator(record));
+  const first = await runConnectorStep(() =>
+    options.subject.makeLocator(options.record),
+  );
   if (!first.ok || typeof first.value !== "string") {
     addUniqueFinding(
-      findings,
+      options.findings,
       "export-stability-and-distinctness",
       "make-locator-threw",
     );
     return null;
   }
-  if (checkRepeat) {
-    const second = await runConnectorStep(() => subject.makeLocator(record));
+  if (options.repeatCheck === "check") {
+    const second = await runConnectorStep(() =>
+      options.subject.makeLocator(options.record),
+    );
     if (!second.ok || typeof second.value !== "string") {
       addUniqueFinding(
-        findings,
+        options.findings,
         "export-stability-and-distinctness",
         "make-locator-threw",
       );
@@ -46,7 +54,7 @@ async function resolveRecordIdentityAndLocator<RecordFixture>(
     }
     if (first.value !== second.value) {
       addUniqueFinding(
-        findings,
+        options.findings,
         "export-stability-and-distinctness",
         "locator-unstable",
       );
@@ -55,26 +63,26 @@ async function resolveRecordIdentityAndLocator<RecordFixture>(
   return { identity: identity.value, locator: first.value };
 }
 
-async function collectReadMap<RecordFixture>(
-  records: readonly RecordFixture[],
-  subject: ConnectorConformanceSubject<RecordFixture>,
-  findings: ConnectorConformanceFinding[],
-  checkRepeat: boolean,
-): Promise<ReadonlyMap<string, string> | null> {
+async function collectReadMap<RecordFixture>(options: {
+  readonly records: readonly RecordFixture[];
+  readonly subject: ConnectorConformanceSubject<RecordFixture>;
+  readonly findings: ConnectorConformanceFinding[];
+  readonly repeatCheck: RepeatCheckMode;
+}): Promise<ReadonlyMap<string, string> | null> {
   const byIdentity = new Map<string, string>();
   const byLocator = new Map<string, string>();
-  for (const record of records) {
-    const entry = await resolveRecordIdentityAndLocator(
+  for (const record of options.records) {
+    const entry = await resolveRecordIdentityAndLocator({
       record,
-      subject,
-      findings,
-      checkRepeat,
-    );
+      subject: options.subject,
+      findings: options.findings,
+      repeatCheck: options.repeatCheck,
+    });
     if (entry === null) return null;
     const priorForIdentity = byIdentity.get(entry.identity);
     if (priorForIdentity !== undefined && priorForIdentity !== entry.locator) {
       addUniqueFinding(
-        findings,
+        options.findings,
         "export-stability-and-distinctness",
         "locator-unstable",
       );
@@ -82,7 +90,7 @@ async function collectReadMap<RecordFixture>(
     const priorForLocator = byLocator.get(entry.locator);
     if (priorForLocator !== undefined && priorForLocator !== entry.identity) {
       addUniqueFinding(
-        findings,
+        options.findings,
         "export-stability-and-distinctness",
         "locator-collision",
       );
@@ -146,18 +154,18 @@ export async function checkSourceReadLocators<RecordFixture>(
     );
     return findings;
   }
-  const firstMap = await collectReadMap(
-    subject.sourceReads.first,
+  const firstMap = await collectReadMap({
+    records: subject.sourceReads.first,
     subject,
     findings,
-    true,
-  );
-  const reorderedMap = await collectReadMap(
-    subject.sourceReads.reorderedMoved,
+    repeatCheck: "check",
+  });
+  const reorderedMap = await collectReadMap({
+    records: subject.sourceReads.reorderedMoved,
     subject,
     findings,
-    false,
-  );
+    repeatCheck: "skip",
+  });
   if (
     firstMap !== null &&
     reorderedMap !== null &&
@@ -209,7 +217,20 @@ async function checkDeclaredVersionEntries<RecordFixture>(
     );
     return;
   }
+  const prefix = `${subject.source}:`;
   for (const entry of entries) {
+    if (
+      !entry.locator.startsWith(prefix) ||
+      locatorSchemeFinding(entry.locator.slice(prefix.length), [version]) !==
+        null
+    ) {
+      addUniqueFinding(
+        findings,
+        "version-compatibility",
+        "declared-version-unreadable",
+      );
+      continue;
+    }
     const read = await runConnectorStep(() =>
       subject.readIdentity(entry.locator),
     );

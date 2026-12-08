@@ -40,14 +40,6 @@ export const chatConnectorDeclarations: IngestionDeclarations = {
   families: ["person", "research"],
 };
 
-function hasOsErrorCode(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    typeof Reflect.get(error, "code") === "string"
-  );
-}
-
 export function makeChatLocator(record: ChatRecord): string {
   const encoded = opaqueCode(new TextEncoder().encode(record.messageId));
   if (!encoded.ok) {
@@ -149,12 +141,14 @@ function readFixtureEntries(
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
   } catch (error) {
-    return hasOsErrorCode(error) ? null : null;
+    void error;
+    return null;
   }
   try {
     return readBoundedFixtureFd(fd);
   } catch (error) {
-    return hasOsErrorCode(error) ? null : null;
+    void error;
+    return null;
   } finally {
     closeSync(fd);
   }
@@ -163,23 +157,23 @@ function readFixtureEntries(
 export function createChatFixtureResolver(
   fixturePath: string,
 ): OriginalResolver {
-  return (locator: string): Promise<OriginalOutcome> => {
+  return async (locator: string): Promise<OriginalOutcome> => {
     const read = readChatIdentity(locator);
     if (read.status === "version-unknown") {
-      return Promise.resolve({ status: "version-unknown" });
+      return { status: "version-unknown" };
     }
     if (read.status === "malformed") {
-      return Promise.resolve({ status: "not-found" });
+      return { status: "not-found" };
     }
     const entries = readFixtureEntries(fixturePath);
     if (entries === null) {
-      return Promise.resolve({ status: "unavailable" });
+      return { status: "unavailable" };
     }
     const match = entries.find((entry) => entry.messageId === read.identity);
     if (match === undefined) {
-      return Promise.resolve({ status: "not-found" });
+      return { status: "not-found" };
     }
-    return Promise.resolve({ status: "found", text: match.text });
+    return { status: "found", text: match.text };
   };
 }
 

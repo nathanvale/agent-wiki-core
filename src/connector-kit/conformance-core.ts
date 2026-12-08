@@ -154,6 +154,7 @@ export function declaredSourceOf(
   declarations: IngestionDeclarations,
   source: string,
 ): IngestionDeclarations["sources"][string] | null {
+  if (!isValidDeclarations(declarations)) return null;
   if (!Object.hasOwn(declarations.sources, source)) return null;
   return new Map(Object.entries(declarations.sources)).get(source) ?? null;
 }
