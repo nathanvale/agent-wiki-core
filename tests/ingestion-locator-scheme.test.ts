@@ -23,7 +23,6 @@ import {
   chatItem,
   exampleDeclarationsOracle,
   fixtureNames,
-  positionsAndKinds,
   readFixture,
 } from "./support/ingestion.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -328,15 +327,23 @@ describe("spec R ticket 1: checkBatch locator-scheme rule", () => {
     },
   );
 
-  test("wrong-source locator emits locator-prefix rather than locator-scheme", () => {
-    const batch = chatBatch([chatItem("m1", { locator: "mail:v1.bmzxw6" })]);
-    const checked = checkBatch(batch, schemeDeclarations);
-    expect(checked.ok).toBe(false);
-    if (checked.ok) return;
-    expect(positionsAndKinds(checked.findings)).toEqual([
-      "items.0.locator locator-prefix",
-    ]);
-  });
+  const wrongSourceLocators: readonly (readonly [string, string])[] = [
+    ["same-length wrong source", "mail:legacy-id-1"],
+    ["different-length wrong source", "reflection:legacy-id-1"],
+  ];
+
+  test.each(wrongSourceLocators)(
+    "scheme-invalid wrong-source locator (%s) emits locator-prefix rather than locator-scheme",
+    (_label, locator) => {
+      const batch = chatBatch([chatItem("m1", { locator })]);
+      const checked = checkBatch(batch, schemeDeclarations);
+      expect(checked.ok).toBe(false);
+      if (checked.ok) return;
+      expect(checked.findings).toEqual([
+        { position: "items.0.locator", kind: "locator-prefix", id: "m1" },
+      ]);
+    },
+  );
 
   test("same batch passes under declarations with no locator scheme, and Spec A fixtures stay valid", () => {
     const batch = chatBatch([chatItem("m1", { locator: "chat:legacy-id-1" })]);
@@ -352,13 +359,52 @@ describe("spec R ticket 1: checkBatch locator-scheme rule", () => {
 });
 
 describe("spec R ticket 1: invalid locator declarations throw with Repair and zero echoed names", () => {
+  test("runtime declaration with explicit locator: undefined is accepted by checkBatch and wikiCoreFor", () => {
+    const declarationsWithUndefinedLocator = {
+      sources: {
+        chat: {
+          channels: ["direct"],
+          locator: undefined,
+        },
+      },
+      kinds: { interaction: { text: false } },
+      families: ["person"],
+    };
+    const batch = chatBatch([chatItem("m1", { locator: "chat:legacy-id-1" })]);
+    const checked: unknown = Reflect.apply(checkBatch, undefined, [
+      batch,
+      declarationsWithUndefinedLocator,
+    ]);
+    expect(checked).toMatchObject({ ok: true });
+
+    const stateDirectory = testFolder("locator-scheme-state-");
+    try {
+      const state = stateAddon({
+        root: stateDirectory,
+        report: stateReportIdentity("wiki"),
+      });
+      const commands: unknown = Reflect.apply(wikiCoreFor, undefined, [
+        "wiki",
+        { ingestion: { ...declarationsWithUndefinedLocator, state } },
+      ]);
+      expect(Array.isArray(commands)).toBe(true);
+    } finally {
+      rmSync(stateDirectory, { recursive: true, force: true });
+    }
+  });
+
   const invalidLocatorDeclarations: readonly (readonly [string, unknown])[] = [
+    ["null locator", null],
     ["empty versions", { identity: "source-id", versions: [] }],
     ["duplicate versions", { identity: "source-id", versions: [1, 1] }],
     ["version 0", { identity: "source-id", versions: [0] }],
     ["negative version", { identity: "source-id", versions: [-1] }],
     ["float version", { identity: "source-id", versions: [1.5] }],
     ["NaN version", { identity: "source-id", versions: [Number.NaN] }],
+    [
+      "unsafe integer version",
+      { identity: "source-id", versions: [Number.MAX_SAFE_INTEGER + 1] },
+    ],
     ["unknown identity", { identity: "secret-identity", versions: [1] }],
     [
       "unknown key",
