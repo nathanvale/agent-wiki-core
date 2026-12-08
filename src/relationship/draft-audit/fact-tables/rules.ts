@@ -4,6 +4,7 @@ import {
   type ParsedStandingFactsBlock,
   type StandingFactRow,
   type StandingFactsBlockEntry,
+  type TableRowNumber,
   parseStandingFactsBlock,
   parseStandingFactsBlockEntry,
   standingFactsHeading,
@@ -17,7 +18,10 @@ import type { ParsedDraftBlock } from "../parse/rules.ts";
 
 type StandingFactsDraftAuditFinding = {
   readonly check: "draft-audit";
-  readonly kind: "stale-fact-unflagged" | "provenance-missing";
+  readonly kind:
+    | "stale-fact-unflagged"
+    | "provenance-missing"
+    | "provenance-malformed";
   readonly line: number;
   readonly detail: string;
 };
@@ -60,8 +64,25 @@ function hasNewRowEvidence(input: {
   return draftRowMeta.evidence.some((entry) => !existingRaws.has(entry.raw));
 }
 
-function standingFactRowIdentity(row: StandingFactRow): string | null {
-  return row.parsed.kind === "valid-shape" ? row.parsed.fact.trim() : null;
+function standingFactRowMatches(
+  noteRow: StandingFactRow,
+  draftRow: StandingFactRow,
+): boolean {
+  if (
+    noteRow.parsed.kind !== "valid-shape" ||
+    draftRow.parsed.kind !== "valid-shape"
+  ) {
+    return false;
+  }
+  if (noteRow.parsed.asOf === null || draftRow.parsed.asOf === null) {
+    return false;
+  }
+  return (
+    noteRow.parsed.fact.trim() === draftRow.parsed.fact.trim() &&
+    noteRow.parsed.value.trim() === draftRow.parsed.value.trim() &&
+    noteRow.parsed.sinceRaw.trim() === draftRow.parsed.sinceRaw.trim() &&
+    noteRow.parsed.asOf.date === draftRow.parsed.asOf.date
+  );
 }
 
 function standingFactsRowsChanged(
@@ -72,22 +93,76 @@ function standingFactsRowsChanged(
   for (let index = 0; index < noteRows.length; index += 1) {
     const noteRow = noteRows[index];
     const draftRow = draftRows[index];
-    if (noteRow === undefined || draftRow === undefined) return true;
-    const noteFact = standingFactRowIdentity(noteRow);
-    const draftFact = standingFactRowIdentity(draftRow);
-    if (noteFact === null || draftFact === null || noteFact !== draftFact) {
+    if (
+      noteRow === undefined ||
+      draftRow === undefined ||
+      !standingFactRowMatches(noteRow, draftRow)
+    ) {
       return true;
     }
   }
   return false;
 }
 
+function standingFactsProvenanceEntryFindings(input: {
+  readonly draftBlock: ParsedDraftBlock;
+  readonly draftTable: ParsedStandingFactsBlock;
+  readonly parsedMeta: StandingFactsBlockEntry;
+}): readonly StandingFactsDraftAuditFinding[] {
+  const provenanceLine =
+    input.draftBlock.provenanceLine ?? input.draftBlock.headingLine;
+  const findings: StandingFactsDraftAuditFinding[] =
+    input.parsedMeta.faults.map((fault) => ({
+      check: "draft-audit",
+      kind: "provenance-malformed",
+      line: provenanceLine,
+      detail: fault.detail,
+    }));
+  const visibleRowNumbers = new Set(
+    input.draftTable.rows.map((row) => row.rowNumber),
+  );
+  const metaRowNumbers = new Set<TableRowNumber>(input.parsedMeta.rows.keys());
+  for (const fault of input.parsedMeta.faults) {
+    if (fault.rowNumber !== null) {
+      metaRowNumbers.add(fault.rowNumber);
+    }
+  }
+  for (const row of input.draftTable.rows) {
+    if (!metaRowNumbers.has(row.rowNumber)) {
+      findings.push({
+        check: "draft-audit",
+        kind: "provenance-malformed",
+        line: row.line,
+        detail: `Standing facts row ${String(row.rowNumber)} is missing metadata in the provenance: line. Repair: include "row ${String(row.rowNumber)}: group=<group>; known-by=<known-by>; evidence=<entries>" aligned 1-to-1 with every visible row.`,
+      });
+    }
+  }
+  for (const rowNumber of metaRowNumbers) {
+    if (!visibleRowNumbers.has(rowNumber)) {
+      findings.push({
+        check: "draft-audit",
+        kind: "provenance-malformed",
+        line: provenanceLine,
+        detail: `Standing facts provenance: line names row ${String(rowNumber)}, which has no visible row in the table. Repair: remove row ${String(rowNumber)} from the provenance: line or align row numbers 1-to-1 with the table.`,
+      });
+    }
+  }
+  return findings;
+}
+
 function standingFactsProvenanceFindings(input: {
   readonly draftBlock: ParsedDraftBlock;
   readonly draftTable: ParsedStandingFactsBlock;
+  readonly draftBlockEntry: StandingFactsBlockEntry | null;
   readonly noteStandingFacts: ParsedStandingFactsSectionBlock | null;
 }): readonly StandingFactsDraftAuditFinding[] {
-  if (input.draftBlock.provenanceRaw !== null) return [];
+  if (input.draftBlockEntry !== null) {
+    return standingFactsProvenanceEntryFindings({
+      draftBlock: input.draftBlock,
+      draftTable: input.draftTable,
+      parsedMeta: input.draftBlockEntry,
+    });
+  }
   if (
     input.noteStandingFacts === null ||
     input.noteStandingFacts.blockEntry === null
@@ -189,14 +264,16 @@ export function standingFactsAuditFindings(input: {
     }));
   }
   const table = parseStandingFactsBlock({ bodyLines: draftBlock.bodyLines });
-  const blockEntry =
+  const draftBlockEntry =
     draftBlock.provenanceRaw !== null
       ? parseStandingFactsBlockEntry({ raw: draftBlock.provenanceRaw })
-      : noteBlockEntry;
+      : null;
+  const blockEntry = draftBlockEntry ?? noteBlockEntry;
   const findings: StandingFactsDraftAuditFinding[] = [
     ...standingFactsProvenanceFindings({
       draftBlock,
       draftTable: table,
+      draftBlockEntry,
       noteStandingFacts,
     }),
   ];
