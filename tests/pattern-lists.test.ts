@@ -102,21 +102,11 @@ const independentOraclePatternList: readonly string[] = [
   "tests/note-name-record-id.test.ts",
 ];
 
-const scriptProcessesOwnerEntries: readonly string[] = [
-  "scripts/process-runner.ts",
-];
+const scriptProcessesOwnerEntries: readonly string[] = [];
 
 const scriptProcessesPatternList: readonly string[] = [
-  "scripts/check-fallow-gate.ts",
-  "scripts/check-file-size.ts",
-  "scripts/check-gated-paths.ts",
   "scripts/eval-person-note.ts",
-  "scripts/fallow-health-at-base-settings.ts",
-  "scripts/glossary.ts",
   "scripts/record-public-surface.ts",
-  "scripts/repository-settings/github-seam.ts",
-  "scripts/staged-texts.ts",
-  "scripts/test-run.ts",
   "scripts/write-formatted-json.ts",
 ];
 
