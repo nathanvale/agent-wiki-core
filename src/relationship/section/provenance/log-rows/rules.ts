@@ -1,0 +1,86 @@
+import type { RecordId } from "../../../../note-surface/rules.ts";
+import {
+  type LogRowCount,
+  type LogRowId,
+  type WeeklyLogRow,
+  logRowNumberOf,
+  parseLogRowCount,
+  parseLogRowId,
+} from "../../../weekly-log/rules.ts";
+import type { ChapterWindowSpan } from "../fields/rules.ts";
+
+export type LogRowsProvenance =
+  | { readonly kind: "no-log" }
+  | { readonly kind: "empty" }
+  | {
+      readonly kind: "through";
+      readonly inWindowCount: LogRowCount;
+      readonly throughId: LogRowId;
+    };
+
+const logRowsThroughPattern = /^(0|[1-9]\d*) through (L[1-9]\d*)$/;
+
+export function parseLogRowsProvenance(
+  value: string,
+): Exclude<LogRowsProvenance, { readonly kind: "no-log" }> | null {
+  if (value === "0") return { kind: "empty" };
+  const matched = logRowsThroughPattern.exec(value);
+  if (matched === null) return null;
+  const countText = matched[1] ?? "";
+  const countNumber = Number(countText);
+  if (!Number.isSafeInteger(countNumber) || String(countNumber) !== countText) {
+    return null;
+  }
+  const inWindowCount = parseLogRowCount(countNumber);
+  const throughId = parseLogRowId(matched[2]);
+  if (inWindowCount === null || throughId === null) return null;
+  if (!Number.isSafeInteger(logRowNumberOf(throughId))) return null;
+  return { kind: "through", inWindowCount, throughId };
+}
+
+export function formatLogRowsProvenance(
+  provenance: LogRowsProvenance,
+): string | null {
+  switch (provenance.kind) {
+    case "no-log":
+      return null;
+    case "empty":
+      return "log rows 0";
+    case "through":
+      return `log rows ${String(provenance.inWindowCount)} through ${provenance.throughId}`;
+    default: {
+      const unhandled: never = provenance;
+      return unhandled;
+    }
+  }
+}
+
+export function logRowsProvenanceFor(input: {
+  readonly hasWeeklyLog: boolean;
+  readonly rows: readonly WeeklyLogRow[];
+  readonly recordId: RecordId;
+  readonly window: ChapterWindowSpan;
+}): LogRowsProvenance {
+  if (!input.hasWeeklyLog) return { kind: "no-log" };
+  let inWindow = 0;
+  let highestId: LogRowId | null = null;
+  let highestNumber = 0;
+  for (const row of input.rows) {
+    if (row.record !== input.recordId) continue;
+    if (
+      row.date >= input.window.firstLocalDate &&
+      row.date <= input.window.lastLocalDate
+    ) {
+      inWindow += 1;
+    }
+    const rowNumber = logRowNumberOf(row.id);
+    if (highestId === null || rowNumber > highestNumber) {
+      highestId = row.id;
+      highestNumber = rowNumber;
+    }
+  }
+  if (highestId === null) return { kind: "empty" };
+  const inWindowCount = parseLogRowCount(inWindow);
+  if (inWindowCount === null) return { kind: "empty" };
+  return { kind: "through", inWindowCount, throughId: highestId };
+}

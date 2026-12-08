@@ -150,3 +150,26 @@ export function isValidReservedProvenanceField(value: string): boolean {
     !hasControlCharacter(value)
   );
 }
+
+export type ProvenanceCoverageGap = {
+  readonly source: string;
+  readonly firstLocalDate: string;
+  readonly lastLocalDate: string;
+};
+
+export function formatProvenanceCountedPart(
+  counted: readonly CountedKindEntry[],
+): string {
+  if (counted.length === 0) return "none";
+  return counted
+    .map((entry) => `${String(entry.count)} ${entry.name}`)
+    .join(", ");
+}
+
+export function formatProvenanceCoverageGap(
+  gap: ProvenanceCoverageGap,
+): string {
+  return gap.firstLocalDate === gap.lastLocalDate
+    ? `${gap.source} ${gap.firstLocalDate}`
+    : `${gap.source} ${gap.firstLocalDate} to ${gap.lastLocalDate}`;
+}

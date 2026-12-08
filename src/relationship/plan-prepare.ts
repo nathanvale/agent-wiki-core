@@ -1,4 +1,3 @@
-import { basename, dirname, resolve } from "node:path";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import { initialStoreEpoch } from "../ingestion/batch/retractions/rules.ts";
 import type { StoreEpoch } from "../ingestion/batch/rules.ts";
@@ -12,7 +11,7 @@ import type {
   SectionReadOutcome,
   SurfaceFault,
 } from "../note-surface/rules.ts";
-import { readBoundedUtf8File } from "../shared/bounded-file.ts";
+import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
 import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
@@ -41,6 +40,10 @@ import {
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
+import {
+  type PlanWeeklyLog,
+  readWeeklyLogForPlan,
+} from "../shared/weekly-log.ts";
 import {
   type ChapterPlanWindow,
   approvedChaptersOf,
@@ -130,6 +133,7 @@ export type RelationshipPlanContext = {
   readonly eligibleItems: readonly ResolvedStoredItem[];
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly plan: ChapterPlanWindow;
+  readonly weeklyLog: PlanWeeklyLog;
 };
 
 type RelationshipPlanContextOutcome =
@@ -169,34 +173,6 @@ function readItemStoreForPlan(
     coverage: value?.coverage ?? [],
     readThrough: value?.readThrough ?? 0,
   };
-}
-
-function readDraftFile(
-  rawDraftPath: string,
-  rejectBom: true | undefined,
-):
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly message: string } {
-  const trimmed = rawDraftPath.trim();
-  const repair = `Repair: pass --draft one regular UTF-8 file of at most ${String(draftLimitBytes)} bytes.`;
-  if (trimmed === "") {
-    return { ok: false, message: `Draft path cannot be blank. ${repair}` };
-  }
-  const absolute = resolve(trimmed);
-  const read = readBoundedUtf8File(
-    dirname(absolute),
-    basename(absolute),
-    draftLimitBytes,
-    rejectBom === true ? { rejectBom: true } : undefined,
-  );
-  if (!read.ok) {
-    const message =
-      read.reason === "utf8-bom"
-        ? "The draft file starts with a UTF-8 BOM. Repair: save the draft file as UTF-8 without a BOM and run the command again."
-        : `The draft file cannot be read (${read.reason}). ${repair}`;
-    return { ok: false, message };
-  }
-  return { ok: true, text: read.text };
 }
 
 type RecordResolutionOutcome =
@@ -316,9 +292,10 @@ function validateRequestHead(request: RelationshipPlanRequest):
   }
   let draftText: string | undefined;
   if (request.draftMode.kind === "audit-draft") {
-    const draftRead = readDraftFile(
+    const draftRead = readDraftUtf8File(
       request.draftMode.draftPath,
-      request.draftMode.rejectBom,
+      draftLimitBytes,
+      request.draftMode.rejectBom === true ? { rejectBom: true } : undefined,
     );
     if (!draftRead.ok) return preconditionFailure(draftRead.message);
     draftText = draftRead.text;
@@ -382,8 +359,9 @@ function buildPlanContext(input: {
   readonly filed: FiledRecords;
   readonly section: SectionRead;
   readonly relationship: RelationshipSettings;
+  readonly weeklyLog: PlanWeeklyLog;
 }): RelationshipPlanContext {
-  const { inputs, access, filed, section, relationship } = input;
+  const { inputs, access, filed, section, relationship, weeklyLog } = input;
   const parsedSection = parseRelationshipSection(
     section,
     relationship.sectionHeading,
@@ -421,6 +399,7 @@ function buildPlanContext(input: {
     eligibleItems,
     heldSourceLocators,
     plan,
+    weeklyLog,
   };
 }
 
@@ -457,6 +436,10 @@ export async function prepareRelationshipPlanContext(
     }
     return { kind: "surface-fault", fault: sectionOutcome.fault };
   }
+  const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot);
+  if (!weeklyLogOutcome.ok) {
+    return { kind: "precondition", message: weeklyLogOutcome.message };
+  }
   return {
     kind: "ok",
     context: buildPlanContext({
@@ -465,6 +448,7 @@ export async function prepareRelationshipPlanContext(
       filed: recordOutcome.filed,
       section: sectionOutcome.section,
       relationship: request.relationship,
+      weeklyLog: weeklyLogOutcome.weeklyLog,
     }),
   };
 }
