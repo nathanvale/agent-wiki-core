@@ -69,7 +69,7 @@ A consumer wiki pointing here stops defining these words itself.
 
 ## Names in code
 
-Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code), item store terms live in [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code), and relationship terms live in [docs/relationship/GLOSSARY.md#names-in-code](docs/relationship/GLOSSARY.md#names-in-code).
+Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code), item store terms live in [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code), relationship terms live in [docs/relationship/GLOSSARY.md#names-in-code](docs/relationship/GLOSSARY.md#names-in-code), and relationship archetype terms live in [docs/relationship/archetypes/GLOSSARY.md#names-in-code](docs/relationship/archetypes/GLOSSARY.md#names-in-code).
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |

@@ -1,5 +1,10 @@
-import type { ObservedBlock, SectionRead } from "../../note-surface/rules.ts";
+import type {
+  ObservedBlock,
+  RecordId,
+  SectionRead,
+} from "../../note-surface/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
+import type { LogRowId } from "../weekly-log/rules.ts";
 import { relationshipAuditRulesFor, wordsPattern } from "../rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import {
@@ -43,7 +48,23 @@ type DraftAuditFindingKind =
   | "through-line-missing"
   | "through-line-too-long"
   | "through-line-name"
-  | "locator-not-held";
+  | "locator-not-held"
+  | "weekly-log-invalid"
+  | "weekly-log-unreadable";
+
+export type DraftAuditWeeklyLog =
+  | {
+      readonly kind: "ready";
+      readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+    }
+  | {
+      readonly kind: "invalid";
+      readonly detail: string;
+    }
+  | {
+      readonly kind: "unreadable";
+      readonly detail: string;
+    };
 
 type DraftAuditFinding =
   | {
@@ -78,6 +99,7 @@ type AuditChapterDraftInput = {
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
+  readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
   readonly noteName: string | null;
@@ -86,37 +108,34 @@ type AuditChapterDraftInput = {
   readonly sealForText: (sealedText: string) => string;
 };
 
+const HEADER_FIELD_INVALID_BY_KIND: Record<DraftAuditFindingKind, boolean> = {
+  "header-field-invalid": true,
+  "draft-without-section": false,
+  "earlier-chapter-changed": false,
+  "earlier-chapter-missing": false,
+  "earlier-chapter-out-of-order": false,
+  "new-chapter-count": false,
+  "new-chapter-too-soon": false,
+  "new-chapter-key": false,
+  "summary-differs": false,
+  "provenance-missing": false,
+  "provenance-malformed": false,
+  "provenance-differs": false,
+  "approval-date": false,
+  "inferred-health": false,
+  "through-line-missing": false,
+  "through-line-too-long": false,
+  "through-line-name": false,
+  "locator-not-held": false,
+  "weekly-log-invalid": false,
+  "weekly-log-unreadable": false,
+};
+
 export function isHeaderFieldInvalidFinding(
   finding: DraftAuditFinding,
 ): boolean {
   if (finding.check !== "draft-audit") return false;
-  const kind = finding.kind;
-  switch (kind) {
-    case "header-field-invalid":
-      return true;
-    case "draft-without-section":
-    case "earlier-chapter-changed":
-    case "earlier-chapter-missing":
-    case "earlier-chapter-out-of-order":
-    case "new-chapter-count":
-    case "new-chapter-too-soon":
-    case "new-chapter-key":
-    case "summary-differs":
-    case "provenance-missing":
-    case "provenance-malformed":
-    case "provenance-differs":
-    case "approval-date":
-    case "inferred-health":
-    case "through-line-missing":
-    case "through-line-too-long":
-    case "through-line-name":
-    case "locator-not-held":
-      return false;
-    default: {
-      const unhandled: never = kind;
-      return unhandled;
-    }
-  }
+  return HEADER_FIELD_INVALID_BY_KIND[finding.kind];
 }
 
 function auditFinding(
@@ -373,11 +392,21 @@ export function auditChapterDraft(
     sealForText: input.sealForText,
   });
 
+  const logRowRecords =
+    input.weeklyLog === undefined
+      ? undefined
+      : input.weeklyLog.kind === "ready"
+        ? ({
+            kind: "available",
+            records: input.weeklyLog.logRowRecords,
+          } as const)
+        : ({ kind: "unavailable" } as const);
   const auditedChapterKey =
     spliced.singleNewChapter?.chapterTitle?.key ?? undefined;
   const relationshipRules = relationshipAuditRulesFor(input.relationship, {
     sealOf: input.sealOf,
     declaredSources: input.declaredSources,
+    ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(auditedChapterKey === undefined ? {} : { auditedChapterKey }),
   });
 
@@ -390,7 +419,21 @@ export function auditChapterDraft(
     detail: finding.detail,
   }));
 
+  const weeklyLogFindings: DraftAuditFinding[] =
+    input.weeklyLog === undefined || input.weeklyLog.kind === "ready"
+      ? []
+      : [
+          auditFinding(
+            input.weeklyLog.kind === "invalid"
+              ? "weekly-log-invalid"
+              : "weekly-log-unreadable",
+            parsedDraft.sectionHeadingLine,
+            input.weeklyLog.detail,
+          ),
+        ];
+
   const findings: DraftAuditFinding[] = [
+    ...weeklyLogFindings,
     ...relationshipFindings,
     ...earlierChapterFindings(spliced, parsedDraft.sectionHeadingLine),
     ...newChapterFindings({

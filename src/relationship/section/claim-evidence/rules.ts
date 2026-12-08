@@ -1,5 +1,6 @@
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
 import { hasControlCharacter } from "../../../shared/text/rules.ts";
+import { type LogRowId, parseLogRowId } from "../../weekly-log/rules.ts";
 import { parseCountNumber } from "../summary-line/rules.ts";
 
 export type EvidenceEntry =
@@ -15,6 +16,11 @@ export type EvidenceEntry =
       readonly raw: string;
     }
   | {
+      readonly kind: "log";
+      readonly id: LogRowId;
+      readonly raw: string;
+    }
+  | {
       readonly kind: "unknown";
       readonly raw: string;
     };
@@ -24,8 +30,9 @@ export type ClaimEvidenceMap = ReadonlyMap<number, readonly EvidenceEntry[]>;
 const locatorPattern = new RegExp(ingestionStringShapes.locator);
 const claimEvidenceEntryPattern = /^([1-9]\d*):(.*)$/;
 const chapterReferencePattern = /^chapter (\d{4})-(\d{2})$/;
+const logReferencePrefix = "log ";
 
-function parseEvidenceEntry(raw: string): EvidenceEntry {
+export function parseEvidenceEntry(raw: string): EvidenceEntry {
   const chapterMatch = chapterReferencePattern.exec(raw);
   if (chapterMatch !== null) {
     const monthNumber = Number.parseInt(chapterMatch[2] ?? "0", 10);
@@ -35,6 +42,13 @@ function parseEvidenceEntry(raw: string): EvidenceEntry {
         key: `${chapterMatch[1] ?? ""}-${chapterMatch[2] ?? ""}`,
         raw,
       };
+    }
+    return { kind: "unknown", raw };
+  }
+  if (raw.startsWith(logReferencePrefix)) {
+    const id = parseLogRowId(raw.slice(logReferencePrefix.length));
+    if (id !== null) {
+      return { kind: "log", id, raw };
     }
     return { kind: "unknown", raw };
   }

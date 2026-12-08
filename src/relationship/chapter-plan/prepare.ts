@@ -29,8 +29,14 @@ import {
 } from "../../shared/record-resolution.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
+  logRowRecordMapFromOutcome,
+  readWeeklyLog,
+  weeklyLogReadFailureText,
+} from "../../shared/weekly-log.ts";
+import {
   auditChapterDraft,
   type DraftAuditAnswer,
+  type DraftAuditWeeklyLog,
 } from "../draft-audit/rules.ts";
 import {
   formatProvenanceStem,
@@ -341,6 +347,35 @@ export function buildChapterPlan(input: {
   };
 }
 
+function draftAuditWeeklyLogFor(wikiRoot: string): DraftAuditWeeklyLog {
+  const outcome = readWeeklyLog(wikiRoot);
+  switch (outcome.kind) {
+    case "no-folder":
+      return { kind: "ready", logRowRecords: new Map() };
+    case "valid":
+      return {
+        kind: "ready",
+        logRowRecords: logRowRecordMapFromOutcome(outcome),
+      };
+    case "invalid": {
+      const first = outcome.findings[0];
+      return {
+        kind: "invalid",
+        detail: `Weekly log is invalid (${first.detail}). Repair: fix the weekly-log finding and run \`family check\` before approving this draft.`,
+      };
+    }
+    case "unreadable":
+      return {
+        kind: "unreadable",
+        detail: weeklyLogReadFailureText(outcome.failure),
+      };
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
 export function auditDraftForPlan(input: {
   readonly wikiRoot: string;
   readonly draftText: string;
@@ -359,6 +394,7 @@ export function auditDraftForPlan(input: {
     relationship: input.relationship,
     declaredSources: new Set(Object.keys(input.sources)),
     heldSourceLocators: input.projection.heldSourceLocators,
+    weeklyLog: draftAuditWeeklyLogFor(input.wikiRoot),
     summaryMaxLength: summaryMaxLengthForWiki(input.wikiRoot),
     isPersonRecord:
       effectiveFamilyForSection(input.wikiRoot, input.section) === "person",

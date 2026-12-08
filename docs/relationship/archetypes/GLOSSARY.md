@@ -83,21 +83,66 @@ _Avoid_: upcoming entry, upcoming item, reminder, to-do, event
 
 **Weekly log**:
 The owner's one append-only list of dated relationship events across every
-record outside locked storage, one log row per event. A correction is a new
+record outside locked storage, one log row per event, each carrying its log
+kind from the kind registry, its log week, an optional event date and evidence
+that chapter claims may cite through a log reference. A correction is a new
 row, never an edit.
-_Avoid_: journal (the kernel's), diary, activity log, timeline; log
+_Avoid_: journal (the kernel's), diary, activity log, timeline, ledger; log
 (unqualified)
 
 **Log row**:
-One event in the weekly log, with its week, its log kind, the one record it
-concerns and the privacy level it was written under. Code may say entry.
+One event in the weekly log, with its log week, its log kind, the one record
+it concerns, an optional event date, its evidence, any earlier log references
+and the privacy level it was written under. Code may say entry.
 _Avoid_: event, item (an ingested item is pushed evidence)
 
 **Log kind**:
-A declared kind of log row, such as plan or repair. Every record shares the
-relationship capability's kinds, an archetype adds its own, and one log kind
-means the same under every archetype. Code may say kind.
+A declared kind of log row from the kind registry, such as plan or repair.
+Every record shares the relationship capability's kinds, an archetype adds its
+own, and one log kind means the same under every archetype. Code may say kind.
 _Avoid_: event type, category; item kind (an ingested item's)
+
+**Kind registry**:
+The closed set of log kinds the relationship capability owns, each with one
+domain meaning shared across every wiki. See also Log kind, Log row and Weekly
+log.
+_Avoid_: kind list, event catalog, taxonomy
+
+| Log kind | Meaning |
+| --- | --- |
+| `fact-new` | A new standing fact disclosed about the person or relationship. |
+| `fact-change` | A change to an earlier recorded fact, citing the earlier log row. |
+| `correction` | A correction to an earlier log row, citing the earlier log row. |
+| `plan` | A stated intention or upcoming plan for a future time. |
+| `commitment` | A promise or undertaking made by either side. |
+| `booking` | A confirmed reservation or scheduled appointment. |
+| `trip` | Travel taken or planned for a date or span. |
+| `health` | A health event, condition or treatment disclosed by the person. |
+| `life-event` | A major change in work, home, family or circumstances. |
+| `milestone` | A notable anniversary, achievement or shared marker. |
+| `interaction` | A notable conversation, visit or shared occasion. |
+| `preference` | A stated like, dislike or personal preference. |
+| `gift` | A gift given, received or noted for later. |
+| `conflict` | A disagreement, rupture or point of friction. |
+| `repair` | A step taken to mend friction or restore closeness. |
+
+**Event date**:
+When the event recorded in a log row happens itself, apart from when the
+evidence was recorded: a single date or a span, which may be a day, a month or
+a year. See also Log row, Weekly log and Log week.
+_Avoid_: event time (an ingested item's instant), scheduled date; date
+(unqualified)
+
+**Log reference**:
+An entry in a claim's evidence list that cites a log row of the same record by
+its row identifier. See also Log row, Weekly log and Evidence list.
+_Avoid_: row link, log pointer; chapter reference (cites a chapter),
+cross-note link (cites another record's note)
+
+**Log week**:
+The ISO-8601 week of a log row's evidence date, carried beside the date for
+the reader. See also Log row, Event date and Weekly log.
+_Avoid_: calendar week
 
 **Fact-retention check**:
 The check of a draft that every name, date and number in it, or in a
@@ -137,3 +182,14 @@ reaches version control and opened only on purpose. Such a wiki reaches it
 only through the link guard and holds at most cross-note links to it.
 _Avoid_: vault, private vault, secure store, safe, holder; store (unqualified:
 an item store holds pushed evidence)
+
+## Names in code
+
+| Term | Folder or file | Symbols, routes and causes |
+| --- | --- | --- |
+| Weekly log | `src/relationship/weekly-log/`, `src/shared/weekly-log.ts`, `src/family/weekly-log-check.ts` | check name `weekly-log`; `readWeeklyLog`, `parseWeeklyLogFiles`, `auditWeeklyLog`, `weeklyLogCheckFindings`, `maxWeeklyLogFiles`, `weeklyLogFileLimitBytes`; types `WeeklyLogFileKey`, `WeeklyLogRelativePath`, `WeeklyLogReadOutcome`, `WeeklyLogReadFailure`, `WeeklyLogFileInput`, `RawWeeklyLogFields`, `WeeklyLogFinding`, `WeeklyLogFindingKind`, `Bytes`, `LogRowCount`, `CountedRowTotal`; kinds `log-unreadable`, `log-file-shape`, `log-header-invalid`, `log-row-shape`, `log-row-id`, `log-row-week`, `log-row-date`, `log-row-record`, `log-row-kind`, `log-row-refs`, `log-row-what`, `log-row-event-date`, `log-row-evidence`, `log-row-archetype`, `log-row-level`, `log-row-seal`, `log-record-missing`, `log-evidence-undeclared-source`, `log-evidence-chapter-missing`, `log-quote-run`, `log-label-word`, `log-contact-value` |
+| Log row | `src/relationship/weekly-log/rules.ts` | `parseLogRowId`, `logRowNumberOf`, `parseLogRowSummaryText`, types `LogRowId`, `LogRowSummaryText`, `LogRowArchetype`, `LogRowSeal`, `LogRowPrivacyLevel`, `WeeklyLogRow` |
+| Log kind, Kind registry | `src/relationship/weekly-log/rules.ts` | `parseLogKind`, `isReferenceRequiredLogKind`, `logKindLabelRule`, `coreLogKindNames`, types `ReferenceRequiredLogKind`, `ReferenceOptionalLogKind`, `CoreLogKind` |
+| Event date | `src/relationship/weekly-log/rules.ts` | `parseEventDate`, types `EventDatePoint`, `LogEventDate` |
+| Log week | `src/shared/local-day/rules.ts` | `isoWeekOfLocalDay`, `parseLogWeek`, `parseWeeklyLogFileKey`, types `LogWeek`, `WeeklyLogFileKey` |
+| Log reference | `src/relationship/section/claim-evidence/rules.ts`, `src/relationship/evidence/rules.ts` | `EvidenceEntry` (`kind: "log"`), kinds `evidence-log-missing`, `evidence-log-other-record` |

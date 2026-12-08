@@ -158,7 +158,6 @@ const positionalParamClumpsPatternList: readonly string[] = [
   "src/relationship/chapter-apply/rules.ts",
   "src/relationship/chapter-plan.ts",
   "src/relationship/chapter-plan/evidence-basis.ts",
-  "src/relationship/evidence/rules.ts",
   "src/relationship/pattern/rules.ts",
   "src/relationship/section/body/rules.ts",
   "src/relationship/section/rules.ts",

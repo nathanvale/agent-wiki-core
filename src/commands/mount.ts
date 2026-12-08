@@ -162,6 +162,7 @@ function baseCommandsFor<const Cli extends string>(
       ? undefined
       : {
           sectionHeading: relationship.sectionHeading,
+          labelWords: relationship.labelWords,
           rules: relationshipRulesFor(relationship, {
             sealOf: sealOfBlock,
             ...(declaredSources === undefined ? {} : { declaredSources }),

@@ -23,6 +23,7 @@ import {
   surfaceRecordsCheckFindings,
 } from "./surface-check.ts";
 import type { SurfaceCheckOptions } from "./surface-check.ts";
+import { weeklyLogCheckFindings } from "./weekly-log-check.ts";
 
 const skippedFileChecks = [
   "note-contract",
@@ -48,13 +49,21 @@ type FileFamilyCheckInput = {
   >["table"];
   readonly options: FamilyCheckCommandOptions;
   readonly orphanFindings: readonly Finding[];
+  readonly weeklyLogFindings: readonly Finding[];
 };
 
 async function answerFileFamilyCheck(
   input: FileFamilyCheckInput,
 ): Promise<WikiStoreReadAnswer> {
-  const { cli, wikiRoot, table, archetypeTable, options, orphanFindings } =
-    input;
+  const {
+    cli,
+    wikiRoot,
+    table,
+    archetypeTable,
+    options,
+    orphanFindings,
+    weeklyLogFindings,
+  } = input;
   const records = readRecords(wikiRoot);
   const recordFindings = checkRecords(records, table, options, archetypeTable);
   const surfaceOutcome = await surfaceCheckFindings(
@@ -72,6 +81,7 @@ async function answerFileFamilyCheck(
     ...recordFindings,
     ...surfaceOutcome.findings,
     ...orphanFindings,
+    ...weeklyLogFindings,
   ];
   const noteNameNotApplicable = noteNameNotApplicableCount(records, table);
   const noteNoun = records.length === 1 ? "note" : "notes";
@@ -105,6 +115,7 @@ async function answerSurfaceFamilyCheck(
     archetypeTable,
     options,
     orphanFindings,
+    weeklyLogFindings,
   } = input;
   const surfaceOutcome = await surfaceRecordsCheckFindings(
     cli,
@@ -118,7 +129,11 @@ async function answerSurfaceFamilyCheck(
       ? { kind: "refused", message: surfaceOutcome.message }
       : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
   }
-  const findings = [...surfaceOutcome.findings, ...orphanFindings];
+  const findings = [
+    ...surfaceOutcome.findings,
+    ...orphanFindings,
+    ...weeklyLogFindings,
+  ];
   const noteNoun = surfaceOutcome.notes === 1 ? "note" : "notes";
   const findingNoun = findings.length === 1 ? "finding" : "findings";
   return {
@@ -162,6 +177,18 @@ async function answerFamilyCheck(
       ? { kind: "refused", message: orphanOutcome.message }
       : storeReadRefusalAnswer(orphanOutcome.storeRefusal);
   }
+  const weeklyLogOutcome = await weeklyLogCheckFindings(
+    wikiRoot,
+    loaded.table,
+    options,
+  );
+  if (weeklyLogOutcome.kind === "refused") {
+    return { kind: "refused", message: weeklyLogOutcome.message };
+  }
+  const checkOptions: FamilyCheckCommandOptions = {
+    ...options,
+    logRowRecords: weeklyLogOutcome.logRowRecords,
+  };
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {
     case "files":
@@ -170,8 +197,9 @@ async function answerFamilyCheck(
         wikiRoot,
         table: loaded.table,
         archetypeTable: archetypeExtras.table,
-        options,
+        options: checkOptions,
         orphanFindings: orphanOutcome.findings,
+        weeklyLogFindings: weeklyLogOutcome.findings,
       });
     case "remote":
       return answerSurfaceFamilyCheck({
@@ -180,8 +208,9 @@ async function answerFamilyCheck(
         surfaceName: profile.surface,
         table: loaded.table,
         archetypeTable: archetypeExtras.table,
-        options,
+        options: checkOptions,
         orphanFindings: orphanOutcome.findings,
+        weeklyLogFindings: weeklyLogOutcome.findings,
       });
     default: {
       const unhandled: never = profile.notes;

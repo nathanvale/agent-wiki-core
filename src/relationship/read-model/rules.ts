@@ -1,10 +1,15 @@
+import type { RecordId } from "../../note-surface/rules.ts";
 import type { BlockBodyItem } from "../section/body/rules.ts";
-import type { ClaimEvidenceMap } from "../section/claim-evidence/rules.ts";
+import type {
+  ClaimEvidenceMap,
+  EvidenceEntry,
+} from "../section/claim-evidence/rules.ts";
 import { recordedClaimEvidenceOf } from "../section/rules.ts";
 import type {
   ParsedBriefBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
+import type { WeeklyLogRowRecords } from "../weekly-log/rules.ts";
 
 type ReadModelFinding = {
   readonly kind: string;
@@ -49,12 +54,49 @@ function firstBrokenBriefLinkDetail(
   return null;
 }
 
-function findingForBriefLine(
-  position: number,
-  line: BriefLineItem,
-  claimEvidence: ClaimEvidenceMap | null,
-  chaptersInNote: ReadonlySet<string>,
-): ReadModelFinding | null {
+function logEntryFindingForBriefLine(input: {
+  readonly position: number;
+  readonly entries: readonly EvidenceEntry[];
+  readonly recordId: RecordId;
+  readonly logRowRecords: WeeklyLogRowRecords;
+}): ReadModelFinding | null {
+  const { position, entries, recordId, logRowRecords } = input;
+  if (logRowRecords.kind === "unavailable") return null;
+  for (const entry of entries) {
+    if (entry.kind !== "log") continue;
+    const rowRecord = logRowRecords.records.get(entry.id);
+    if (rowRecord === undefined) {
+      return {
+        kind: "read-model-log-missing",
+        detail: `Brief line ${String(position)} cites "${entry.raw}", which does not match any weekly log row.`,
+      };
+    }
+    if (rowRecord !== recordId) {
+      return {
+        kind: "read-model-log-other-record",
+        detail: `Brief line ${String(position)} cites "${entry.raw}", which belongs to record "${rowRecord}", not "${recordId}".`,
+      };
+    }
+  }
+  return null;
+}
+
+function findingForBriefLine(input: {
+  readonly position: number;
+  readonly line: BriefLineItem;
+  readonly claimEvidence: ClaimEvidenceMap | null;
+  readonly chaptersInNote: ReadonlySet<string>;
+  readonly recordId: RecordId;
+  readonly logRowRecords: WeeklyLogRowRecords;
+}): ReadModelFinding | null {
+  const {
+    position,
+    line,
+    claimEvidence,
+    chaptersInNote,
+    recordId,
+    logRowRecords,
+  } = input;
   if (claimEvidence !== null) {
     const entries = claimEvidence.get(position);
     if (entries === undefined) {
@@ -85,6 +127,13 @@ function findingForBriefLine(
         detail: `Brief line ${String(position)} cites chapter "${missingChapter.key}", which this note does not hold.`,
       };
     }
+    const logFinding = logEntryFindingForBriefLine({
+      position,
+      entries,
+      recordId,
+      logRowRecords,
+    });
+    if (logFinding !== null) return logFinding;
   }
   const brokenLinkDetail = firstBrokenBriefLinkDetail(
     position,
@@ -100,22 +149,27 @@ function findingForBriefLine(
   return null;
 }
 
-function readModelFindingsForBrief(
-  block: ParsedBriefBlock,
-  chaptersInNote: ReadonlySet<string>,
-): ReadModelFinding[] {
+function readModelFindingsForBrief(input: {
+  readonly block: ParsedBriefBlock;
+  readonly chaptersInNote: ReadonlySet<string>;
+  readonly recordId: RecordId;
+  readonly logRowRecords: WeeklyLogRowRecords;
+}): ReadModelFinding[] {
+  const { block, chaptersInNote, recordId, logRowRecords } = input;
   if (block.entry === null) return [];
   const claimEvidence = recordedClaimEvidenceOf(block);
   const briefLines = block.items.flatMap((item) =>
     item.kind === "brief-line" ? [item] : [],
   );
   const lineFindings = briefLines.flatMap((line, index) => {
-    const finding = findingForBriefLine(
-      index + 1,
+    const finding = findingForBriefLine({
+      position: index + 1,
       line,
       claimEvidence,
       chaptersInNote,
-    );
+      recordId,
+      logRowRecords,
+    });
     return finding === null ? [] : [finding];
   });
   const extraMapFindings =
@@ -130,9 +184,12 @@ function readModelFindingsForBrief(
   return [...lineFindings, ...extraMapFindings];
 }
 
-export function readModelFindingsForSection(
-  parsed: ParsedRelationshipSection,
-): ReadModelFinding[] {
+export function readModelFindingsForSection(input: {
+  readonly parsed: ParsedRelationshipSection;
+  readonly recordId: RecordId;
+  readonly logRowRecords: WeeklyLogRowRecords;
+}): ReadModelFinding[] {
+  const { parsed, recordId, logRowRecords } = input;
   const chaptersInNote = new Set<string>(
     parsed.blocks.flatMap((block) =>
       block.kind === "chapter" && block.title.key !== null
@@ -142,7 +199,12 @@ export function readModelFindingsForSection(
   );
   return parsed.blocks.flatMap((block) =>
     block.kind === "brief"
-      ? readModelFindingsForBrief(block, chaptersInNote)
+      ? readModelFindingsForBrief({
+          block,
+          chaptersInNote,
+          recordId,
+          logRowRecords,
+        })
       : [],
   );
 }
