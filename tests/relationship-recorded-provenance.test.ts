@@ -207,7 +207,7 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
         wrongIndex: 2,
       },
       { field: "remembered later 2", validIndex: 5, wrongIndex: 4 },
-      { field: "log rows 4", validIndex: 5, wrongIndex: 6 },
+      { field: "log rows 4 through L9", validIndex: 5, wrongIndex: 6 },
       { field: "archetype versions partner@1", validIndex: 5, wrongIndex: 7 },
       {
         field: "recalled ideas Book: One / Two / Three",

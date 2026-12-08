@@ -10,6 +10,7 @@ import {
   parseLogRowId,
   weeklyLogHeader,
 } from "../src/relationship/weekly-log/rules.ts";
+import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
 import {
@@ -21,6 +22,7 @@ import {
   runChapterPlanDraftInProcess,
   writeDraftFile,
 } from "./support/draft-audit.ts";
+import { storeSelectionIn } from "./support/ingestion-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
 import {
   approvedChapterPlainWith,
@@ -180,6 +182,14 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
     );
 
     writeLogFile(base.wiki, [
+      "L1\t2026-04-08\t2026-W15\tperson_other\tinteraction\tOther record row only.\t-\tchat:other-1\t-\t-\tnormal\t-",
+    ]);
+    const otherRecordOnly = await readPlanData(cli, base.wiki);
+    expect(otherRecordOnly.provenanceStem).toContain(
+      "reflections 1; remembered later 1; log rows 0; coverage gaps",
+    );
+
+    writeLogFile(base.wiki, [
       "L1\t2026-03-10\t2026-W11\tperson_ada\tinteraction\tEarlier row outside April window.\t-\tchat:march-1\t-\t-\tnormal\t-",
     ]);
     const earlierOnly = await readPlanData(cli, base.wiki);
@@ -188,16 +198,33 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
     );
 
     writeLogFile(base.wiki, [
-      "L1\t2026-03-10\t2026-W11\tperson_ada\tinteraction\tEarlier row outside April window.\t-\tchat:march-1\t-\t-\tnormal\t-",
-      "L2\t2026-04-08\t2026-W15\tperson_ada\tinteraction\tPlanted beans along the south fence.\t-\tchat:april-1\t-\t-\tnormal\t-",
+      "L1\t2026-03-31\t2026-W14\tperson_ada\tinteraction\tDay before April window.\t-\tchat:march-1\t-\t-\tnormal\t-",
+      "L2\t2026-04-01\t2026-W14\tperson_ada\tinteraction\tFirst day of April window.\t-\tchat:april-1\t-\t-\tnormal\t-",
       "L3\t2026-04-09\t2026-W15\tperson_other\tinteraction\tOther record row ignored for Ada.\t-\tchat:other-1\t-\t-\tnormal\t-",
-      "L4\t2026-04-12\t2026-W15\tperson_ada\tplan\tPlanned a coastal walk in May.\t2026-05-03\tchat:april-1\t-\t-\tnormal\t-",
+      "L4\t2026-04-30\t2026-W18\tperson_ada\tplan\tLast day of April window.\t2026-05-03\tchat:april-1\t-\t-\tnormal\t-",
+      "L5\t2026-04-15\t2026-W16\tperson_other\tinteraction\tHigher row ID owned by another record.\t-\tchat:other-2\t-\t-\tnormal\t-",
     ]);
     const inWindow = await readPlanData(cli, base.wiki);
     expect(inWindow.provenanceStem).toContain(
       "reflections 1; remembered later 1; log rows 2 through L4; coverage gaps",
     );
     expect(inWindow.evidenceBasis).toBe(withoutFolder.evidenceBasis);
+
+    const fillerOtherRows = Array.from(
+      { length: 8 },
+      (_, index) =>
+        `L${String(index + 1)}\t2026-04-02\t2026-W14\tperson_other\tinteraction\tFiller row for another record.\t-\tchat:other-${String(index + 1)}\t-\t-\tnormal\t-`,
+    );
+    writeLogFile(base.wiki, [
+      ...fillerOtherRows,
+      "L9\t2026-04-10\t2026-W15\tperson_ada\tinteraction\tSingle-digit row ID in April.\t-\tchat:april-1\t-\t-\tnormal\t-",
+      "L10\t2026-05-01\t2026-W18\tperson_ada\tinteraction\tDay after April window with two-digit ID.\t-\tchat:may-1\t-\t-\tnormal\t-",
+      "L11\t2026-04-20\t2026-W17\tperson_other\tinteraction\tHigher two-digit ID for another record.\t-\tchat:other-11\t-\t-\tnormal\t-",
+    ]);
+    const numericOrder = await readPlanData(cli, base.wiki);
+    expect(numericOrder.provenanceStem).toContain(
+      "reflections 1; remembered later 1; log rows 1 through L10; coverage gaps",
+    );
   });
 
   test("family check accepts valid log rows provenance and rejects malformed or out-of-order log rows", async () => {
@@ -367,9 +394,11 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
       draftPath,
     );
     expect(staleAudit.status).toBe("findings");
-    expect(staleAudit.findings.map((finding) => finding.kind)).toContain(
-      "provenance-differs",
+    const provenanceFinding = staleAudit.findings.find(
+      (finding) => finding.kind === "provenance-differs",
     );
+    expect(provenanceFinding).toBeDefined();
+    expect(provenanceFinding?.detail).toContain("log rows");
 
     const staleApply = await cli.inProcess([
       "chapter",
@@ -419,6 +448,14 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
       freshDraftPath,
     ]);
     expect(applied.kind === "envelope" && applied.exitCode === 0).toBe(true);
+    const store = readItemStore(storeSelectionIn(base.stateHome));
+    expect(store.kind).toBe("ok");
+    if (store.kind === "ok") {
+      const aprilEntry = store.value.blockEntries.find(
+        (entry) => entry.blockKey === "2026-04 April",
+      );
+      expect(aprilEntry?.fields).toContain("log rows 2 through L2");
+    }
 
     const checked = await cli.inProcess([
       "family",

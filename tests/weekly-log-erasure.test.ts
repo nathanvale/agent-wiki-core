@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseErasureRequestId } from "../src/ingestion/erasure/rules.ts";
+import {
+  parseErasureRequestId,
+  remainingErasureSteps,
+} from "../src/ingestion/erasure/rules.ts";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { runItemStoreErasure } from "../src/shared/item-store/erasure.ts";
 import {
@@ -66,7 +69,18 @@ async function seedRecordForErasure(recordId: string) {
   const wiki = ingestionWiki({
     storeId: firstStoreId,
     notes: {
-      "wiki/people/ada-erased.md": personNote(recordId, "Ada Erased"),
+      "wiki/people/ada-erased.md": [
+        personNote(recordId, "Ada Erased"),
+        "",
+        "## Relationship",
+        "",
+        "### 2026-01 · Warm start",
+        "",
+        "1 chat · 2026-01-01 to 2026-01-31 · warm",
+        "",
+        "- [warm] First claim line.",
+        "",
+      ].join("\n"),
       "wiki/people/ben-kept.md": personNote("person_ben_kept", "Ben Kept"),
     },
   });
@@ -132,12 +146,8 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
       (r) => r,
     );
     expect(data["logRows"]).toBe(2);
-    expect(Array.isArray(data["remainingOwnerSteps"])).toBe(true);
-    expect(
-      Array.isArray(data["remainingOwnerSteps"])
-        ? data["remainingOwnerSteps"].length
-        : 0,
-    ).toBe(4);
+    expect(data["noteCounts"]).toEqual({ chapters: 1, claims: 1 });
+    expect(data["remainingOwnerSteps"]).toEqual(remainingErasureSteps);
     expect(readFileSync(logPath).equals(bytesBefore)).toBe(true);
 
     const planAfter = await runCombinedInProcess(stateHome, [
