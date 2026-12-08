@@ -26,6 +26,7 @@ import {
   formatHeaderKey,
   formatHeaderValue,
 } from "./header/rules.ts";
+import { updateRelativeMarkdownLinks } from "./links/rules.ts";
 
 type ParsedUnfiledNote = {
   readonly sourcePath: string;
@@ -467,7 +468,14 @@ export function planNoteFile(
       ...(recordIdOutcome.recordId === undefined
         ? {}
         : { recordId: recordIdOutcome.recordId }),
-      content: renderFiledContent(headerLines, request.note.body),
+      content: renderFiledContent(
+        headerLines,
+        updateRelativeMarkdownLinks(
+          request.note.body,
+          request.note.sourcePath,
+          path,
+        ),
+      ),
     },
   };
 }
