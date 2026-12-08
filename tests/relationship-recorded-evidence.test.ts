@@ -60,7 +60,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           "other episodes 2",
           "reflections 3",
           "remembered later 1",
-          "log rows 4",
+          "log rows 4 through L9",
           "archetype versions partner@1",
           "coverage gaps none",
           "read-through 901",
