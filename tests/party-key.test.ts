@@ -321,8 +321,11 @@ describe("spec H check 1: partyKey canonical forms, HMAC-SHA-256 oracle, bounds 
 });
 
 describe("spec H check 10: public surface, PartyKey brand and synchronous types", () => {
-  test("public-surface.json lists partyKey on ./ingestion", () => {
-    const surfaceText = readFileSync(join(root, "public-surface.json"), "utf8");
+  test("recorded-surface.json lists partyKey on ./ingestion", () => {
+    const surfaceText = readFileSync(
+      join(root, "recorded-surface.json"),
+      "utf8",
+    );
     const parsed: unknown = JSON.parse(surfaceText);
     expect(typeof parsed).toBe("object");
     expect(surfaceText).toContain("partyKey");

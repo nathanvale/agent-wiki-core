@@ -426,15 +426,15 @@ describe("spec H check 9: ingestion-batch plan leaks no handle, secret or logged
   );
 });
 
-describe("spec H check 10: public-surface.json lists fixture-wiki.ingestion-batch.plan", () => {
-  test("public-surface.json lists fixture-wiki.ingestion-batch.plan under fixtureDiscovery", () => {
+describe("spec H check 10: recorded-surface.json lists fixture-wiki.ingestion-batch.plan", () => {
+  test("recorded-surface.json lists fixture-wiki.ingestion-batch.plan under fixtureDiscovery", () => {
     const recorded = parseJsonRecord(
-      readFileSync(join(root, "public-surface.json"), "utf8"),
-      "public-surface.json",
+      readFileSync(join(root, "recorded-surface.json"), "utf8"),
+      "recorded-surface.json",
     );
     const fixtureDiscovery = readObject(
       recorded["fixtureDiscovery"],
-      "public-surface.json.fixtureDiscovery",
+      "recorded-surface.json.fixtureDiscovery",
       (record) => record,
     );
     const availablePaths = fixtureDiscovery["availablePaths"];

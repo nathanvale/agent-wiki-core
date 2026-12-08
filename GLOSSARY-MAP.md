@@ -91,7 +91,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Contact adapter | `src/contacts/adapters/` | one file per adapter prefix; type `ContactAdapter` |
 | Resolution | inside `src/contacts/` | type `Resolution`: `found`, `missing`, `unavailable` |
 | Header fields | inside `src/shared/`, `src/note-surface/obsidian-header*.ts` | `headerFields` on a note |
-| Public surface | `public-surface.json` |  |
+| Public surface | `recorded-surface.json` |  |
 | Shipped content | `tests/shipped-content.test.ts` |  |
 | Example | `examples/` | route `family example`, `data.entry` |
 | Saved view | `examples/saved-views/` | files `*.base` |

@@ -108,7 +108,7 @@ const expectedNotesIssuers: readonly string[] = [
 ];
 
 describe("spec X check 1: note surface exports, issuers and glossary", () => {
-  test("public-surface.json lists the interface types and three issuers on ./notes and the ./note-surface-kit entry with its two functions", () => {
+  test("recorded-surface.json lists the interface types and three issuers on ./notes and the ./note-surface-kit entry with its two functions", () => {
     const recorded = parseJsonRecord(
       readFileSync(join(root, publicSurfaceFile), "utf8"),
       publicSurfaceFile,

@@ -361,10 +361,10 @@ describe("spec F check 9: item-store summary in process and as a real process", 
     testTimeoutForCommands(1),
   );
 
-  test("public-surface.json lists item-store summary in fixtureDiscovery", () => {
+  test("recorded-surface.json lists item-store summary in fixtureDiscovery", () => {
     const surface = parseJsonRecord(
-      readFileSync(join(root, "public-surface.json"), "utf8"),
-      "public-surface.json",
+      readFileSync(join(root, "recorded-surface.json"), "utf8"),
+      "recorded-surface.json",
     );
     const fixtureDiscovery = readObject(
       surface["fixtureDiscovery"],

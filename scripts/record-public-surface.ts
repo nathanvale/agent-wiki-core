@@ -307,7 +307,7 @@ export function buildPublicSurface(repoRoot: string): PublicSurface {
   };
 }
 
-export const publicSurfaceFile = "public-surface.json";
+export const publicSurfaceFile = "recorded-surface.json";
 
 function writePublicSurface(repoRoot: string): void {
   writeFormattedJson(repoRoot, publicSurfaceFile, buildPublicSurface(repoRoot));

@@ -23,7 +23,7 @@ function readRecordedSurface(): Record<string, unknown> {
   );
 }
 
-test("recorded public-surface.json matches the live CLI, exports, header fields, environment variables and skills", () => {
+test("recorded-surface.json matches the live CLI, exports, header fields, environment variables and skills", () => {
   const recorded = readRecordedSurface();
   const live: PublicSurface = buildPublicSurface(root);
   expect<unknown>(live).toEqual(recorded);

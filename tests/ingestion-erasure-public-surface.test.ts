@@ -117,10 +117,10 @@ describe("spec G check 10: surface and leak scan", () => {
     testTimeoutForCommands(4),
   );
 
-  test("public-surface.json records the 2 store-refusal stations on all 5 store-reading routes and all 4 causes with carriesData and guidance", () => {
+  test("recorded-surface.json records the 2 store-refusal stations on all 5 store-reading routes and all 4 causes with carriesData and guidance", () => {
     const surface = parseJsonRecord(
-      readFileSync(join(root, "public-surface.json"), "utf8"),
-      "public-surface.json",
+      readFileSync(join(root, "recorded-surface.json"), "utf8"),
+      "recorded-surface.json",
     );
     const fixtureDiscovery = readObject(
       surface["fixtureDiscovery"],
