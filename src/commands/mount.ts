@@ -110,12 +110,12 @@ function commandOwnedSectionsFor(
   return existing.includes(heading) ? existing : [...existing, heading];
 }
 
-function declaredSourcesFor(
+function declaredIngestionFor(
   ingestion: IngestionOption | undefined,
-): IngestionDeclarations["sources"] | undefined {
+): IngestionDeclarations | undefined {
   if (ingestion === undefined) return undefined;
   assertIngestionDeclarations(ingestion);
-  return ingestion.sources;
+  return ingestion;
 }
 
 function withDefaultNoteSurface(
@@ -127,7 +127,7 @@ function withDefaultNoteSurface(
   if (options.relationship !== undefined) {
     assertRelationshipSettings(
       options.relationship,
-      declaredSourcesFor(options.ingestion),
+      declaredIngestionFor(options.ingestion),
     );
   }
   const calendars = assertCalendars(calendarSettingsFrom(options));

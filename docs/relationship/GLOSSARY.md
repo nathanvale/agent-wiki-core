@@ -197,7 +197,8 @@ _Avoid_: text-only source (its items may carry no text), text source
 **Reflection**:
 An item carrying the owner's own words about a relationship, from the one
 source the wiki declares for them. It is the one kind of item whose text the
-item store keeps.
+item store keeps. See also **Own-words source** in
+[docs/ingestion/GLOSSARY.md](../ingestion/GLOSSARY.md).
 _Avoid_: diary entry, journal entry; note (a note is a file)
 
 **Remembered later**:

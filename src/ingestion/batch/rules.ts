@@ -42,6 +42,7 @@ import {
   partyListFindings,
   recordIdSetOf,
 } from "./item-subject/rules.ts";
+import { itemTextFinding, ownWordsParserOnlyRule } from "./own-words/rules.ts";
 import {
   batchRetractionFindings,
   retractionParserOnlyRules,
@@ -113,6 +114,7 @@ const parserOnlyRules = [
   "each item's kind is declared",
   "each item's channel is declared for the batch's source",
   "each item's text fits its kind's rule",
+  ownWordsParserOnlyRule,
   "a refersTo span's from is not after its through",
   ...unfiledParserOnlyRules,
   ...itemSubjectParserOnlyRules,
@@ -288,16 +290,16 @@ function channelFinding(
 }
 
 function textFinding(item: Fields, facts: BatchFacts): BatchFindingKind | null {
-  const raw = item.get("text");
-  const rule = declared(
-    facts.declarations.kinds,
-    valid(item.get("kind"), nameSchema),
-  );
-  if (typeof raw !== "string" || rule === null) return null;
-  if (rule.text === false) return "text-not-allowed";
-  const text = valid(raw, textSchema);
-  if (text === null) return null;
-  return [...text].length > rule.text.maxCharacters ? "text-too-long" : null;
+  return itemTextFinding({
+    rawText: item.get("text"),
+    kindRule: declared(
+      facts.declarations.kinds,
+      valid(item.get("kind"), nameSchema),
+    ),
+    batchSource: facts.source,
+    ownWordsSource: facts.declarations.ownWordsSource,
+    validText: (raw) => valid(raw, textSchema),
+  });
 }
 
 function refersToFinding(item: Fields): BatchFindingKind | null {

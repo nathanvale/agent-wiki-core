@@ -52,7 +52,7 @@ function snapshotTree(folder: string): readonly [string, string][] {
 function parityBatch(offset: string, textSuffix: string) {
   return {
     version: 1,
-    source: "chat",
+    source: "reflection",
     window: {
       from: `2025-11-01T00:00:00${offset}`,
       through: `2025-11-15T00:00:00${offset}`,
@@ -65,26 +65,23 @@ function parityBatch(offset: string, textSuffix: string) {
         id: "parity-rec-1",
         kind: "own-words",
         record: "person_ada_example",
-        locator: "chat:parity-rec-1",
+        locator: "reflection:parity-rec-1",
         occurred: `2025-11-02T09:00:00${offset}`,
-        channel: "direct",
         text: `note ${textSuffix}`,
       },
       {
         id: "parity-party-1",
         kind: "interaction",
         party: partyA,
-        locator: "chat:parity-party-1",
+        locator: "reflection:parity-party-1",
         occurred: `2025-11-03T09:00:00${offset}`,
-        channel: "direct",
       },
       {
         id: "parity-party-2",
         kind: "interaction",
         party: partyB,
-        locator: "chat:parity-party-2",
+        locator: "reflection:parity-party-2",
         occurred: `2025-11-04T09:00:00${offset}`,
-        channel: "direct",
       },
     ],
   };

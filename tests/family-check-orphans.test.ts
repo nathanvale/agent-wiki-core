@@ -75,7 +75,7 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
         },
       });
       const secretText = "private-orphan-check-body-text";
-      const secretLocator = "chat:locator-secret-9001";
+      const secretLocator = "reflection:locator-secret-9001";
 
       const waitingPush = await runFixtureInProcess(
         stateHome,
@@ -83,26 +83,33 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
           wiki,
           chatBatch(
             [
-              chatItem("m-waiting", {
+              {
+                id: "m-waiting",
                 kind: "own-words",
                 record: "person_waiting_only",
-                locator: "chat:waiting-1",
+                locator: "reflection:waiting-1",
+                occurred: "2026-11-02T09:00:00+11:00",
                 text: "waiting-body",
-              }),
-              chatItem("m-lifecycle", {
+              },
+              {
+                id: "m-lifecycle",
                 kind: "own-words",
                 record: "person_lifecycle",
                 locator: secretLocator,
+                occurred: "2026-11-02T09:00:00+11:00",
                 text: secretText,
-              }),
-              chatItem("m-ada", {
+              },
+              {
+                id: "m-ada",
                 kind: "own-words",
                 record: "person_ada_example",
-                locator: "chat:ada-1",
+                locator: "reflection:ada-1",
+                occurred: "2026-11-02T09:00:00+11:00",
                 text: "ada-body",
-              }),
+              },
             ],
             {
+              source: "reflection",
               records: [
                 "person_waiting_only",
                 "person_lifecycle",
@@ -171,14 +178,17 @@ describe("spec F check 6: waiting and filed mark lifecycle in family check", () 
           wiki,
           chatBatch(
             [
-              chatItem("m-lifecycle-2", {
+              {
+                id: "m-lifecycle-2",
                 kind: "own-words",
                 record: "person_lifecycle",
-                locator: "chat:locator-secret-9002",
+                locator: "reflection:locator-secret-9002",
+                occurred: "2026-11-02T09:00:00+11:00",
                 text: "second-private-text",
-              }),
+              },
             ],
             {
+              source: "reflection",
               records: ["person_lifecycle"],
             },
           ),

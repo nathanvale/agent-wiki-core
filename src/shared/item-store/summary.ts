@@ -46,6 +46,7 @@ type StoredItemStoreSummary = {
     readonly retractions: number;
     readonly pushReceipts: number;
   };
+  readonly nonOwnWordsTextRows: number;
   readonly readThrough: number;
   readonly latestPush: StoreSummaryLatestPush | null;
   readonly recordMarks: readonly StoredRecordMark[];
@@ -70,6 +71,28 @@ function formatUtcIso(milliseconds: number): string {
 function querySingleCount(database: Database, sql: string): number {
   const row = database.query<{ count: number }, []>(sql).get();
   return row?.count ?? 0;
+}
+
+function countNonOwnWordsTextRows(input: {
+  readonly database: Database;
+  readonly formatVersion: number;
+  readonly ownWordsSource: string | undefined;
+}): number {
+  const notRetracted =
+    input.formatVersion < 6
+      ? ""
+      : " AND NOT EXISTS (SELECT 1 FROM retractions AS ret WHERE ret.source = r.source AND ret.id = r.id)";
+  const baseQuery = `SELECT COUNT(*) AS count FROM revisions AS r JOIN (SELECT source, id, MAX(arrival) AS arrival FROM revisions GROUP BY source, id) AS latest ON r.source = latest.source AND r.id = latest.id AND r.arrival = latest.arrival WHERE r.text IS NOT NULL${notRetracted}`;
+  if (input.ownWordsSource === undefined) {
+    return (
+      input.database.query<{ count: number }, []>(baseQuery).get()?.count ?? 0
+    );
+  }
+  return (
+    input.database
+      .query<{ count: number }, [string]>(`${baseQuery} AND r.source != ?`)
+      .get(input.ownWordsSource)?.count ?? 0
+  );
 }
 
 function summaryLatestPush(
@@ -157,6 +180,7 @@ function readCoverageSummary(
 
 type ReadItemStoreSummaryOptions = {
   readonly afterReadThrough?: () => void;
+  readonly ownWordsSource?: string;
 };
 
 export function readItemStoreSummary(
@@ -192,6 +216,11 @@ export function readItemStoreSummary(
           database,
           "SELECT COUNT(*) AS count FROM receipts",
         );
+        const nonOwnWordsTextRows = countNonOwnWordsTextRows({
+          database,
+          formatVersion,
+          ownWordsSource: options.ownWordsSource,
+        });
         const readThrough = readHighestArrival(database, formatVersion);
         options.afterReadThrough?.();
         const claims = coverageClaimsIn(database, formatVersion);
@@ -202,6 +231,7 @@ export function readItemStoreSummary(
             formatVersion,
             storeEpoch,
             counts: { items, itemRevisions, retractions, pushReceipts },
+            nonOwnWordsTextRows,
             readThrough,
             latestPush: summaryLatestPush(database, formatVersion),
             recordMarks,

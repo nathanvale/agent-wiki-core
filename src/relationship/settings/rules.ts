@@ -84,12 +84,17 @@ function writtenSourcesFault(
   return null;
 }
 
+type DeclaredIngestion = {
+  readonly sources: DeclaredSourceMap;
+  readonly ownWordsSource: string | undefined;
+};
+
 function reflectionSourceFault(
   reflectionSource: unknown,
-  declaredSources: DeclaredSourceMap | undefined,
+  ingestion: DeclaredIngestion | undefined,
 ): string | null {
   if (reflectionSource === undefined) {
-    return declaredSources === undefined
+    return ingestion === undefined
       ? null
       : "reflectionSource is required when both ingestion and relationship are enabled";
   }
@@ -99,8 +104,16 @@ function reflectionSourceFault(
   ) {
     return "reflectionSource is outside the name shape";
   }
-  if (declaredSources !== undefined && !declaredSources.has(reflectionSource)) {
+  if (ingestion !== undefined && !ingestion.sources.has(reflectionSource)) {
     return `reflectionSource "${reflectionSource}" is not declared in ingestion.sources`;
+  }
+  if (
+    ingestion !== undefined &&
+    ingestion.ownWordsSource !== reflectionSource
+  ) {
+    return ingestion.ownWordsSource === undefined
+      ? `ingestion.ownWordsSource is missing while relationship.reflectionSource is "${reflectionSource}"`
+      : `ingestion.ownWordsSource "${ingestion.ownWordsSource}" does not match relationship.reflectionSource "${reflectionSource}"`;
   }
   return null;
 }
@@ -117,7 +130,7 @@ function chapterLengthFault(chapterLength: unknown): string | null {
 
 function settingsFault(
   settings: unknown,
-  declaredSources: DeclaredSourceMap | undefined,
+  ingestion: DeclaredIngestion | undefined,
 ): string | null {
   if (
     typeof settings !== "object" ||
@@ -142,8 +155,8 @@ function settingsFault(
       "ordinaryWords",
       "word",
     ) ??
-    writtenSourcesFault(fields.get("writtenSources"), declaredSources) ??
-    reflectionSourceFault(fields.get("reflectionSource"), declaredSources) ??
+    writtenSourcesFault(fields.get("writtenSources"), ingestion?.sources) ??
+    reflectionSourceFault(fields.get("reflectionSource"), ingestion) ??
     chapterLengthFault(fields.get("chapterLength")) ??
     clockFault(fields.get("clock"))
   );
@@ -151,17 +164,20 @@ function settingsFault(
 
 export function assertRelationshipSettings(
   settings: RelationshipSettings,
-  declaredSources?: IngestionDeclarations["sources"],
+  ingestion?: IngestionDeclarations,
 ): void {
   const fault = settingsFault(
     settings,
-    declaredSources === undefined
+    ingestion === undefined
       ? undefined
-      : new Map(Object.entries(declaredSources)),
+      : {
+          sources: new Map(Object.entries(ingestion.sources)),
+          ownWordsSource: ingestion.ownWordsSource,
+        },
   );
   if (fault !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (declare a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
+      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
     );
   }
 }

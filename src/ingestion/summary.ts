@@ -75,7 +75,11 @@ async function runItemStoreSummary(
   if (!peopleListOutcome.ok) {
     return { kind: "refused", message: peopleListOutcome.message };
   }
-  const storeOutcome = readItemStoreSummary(resolved.selection);
+  const storeOutcome = readItemStoreSummary(resolved.selection, {
+    ...(options.ingestion.ownWordsSource === undefined
+      ? {}
+      : { ownWordsSource: options.ingestion.ownWordsSource }),
+  });
   switch (storeOutcome.kind) {
     case "refused":
       return storeReadRefusalAnswer(storeOutcome);
@@ -121,6 +125,7 @@ async function runItemStoreSummary(
     storeEpoch: storeOutcome.summary.storeEpoch,
     accepts: batchContract,
     counts: storeOutcome.summary.counts,
+    nonOwnWordsTextRows: storeOutcome.summary.nonOwnWordsTextRows,
     readThrough: storeOutcome.summary.readThrough,
     latestPush: storeOutcome.summary.latestPush,
     waiting: recordState.waiting,

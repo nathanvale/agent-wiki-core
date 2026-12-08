@@ -36,7 +36,7 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
 
     const seedBatch1 = {
       version: 1,
-      source: "chat",
+      source: "reflection",
       window: {
         from: "2025-10-01T00:00:00Z",
         through: "2025-10-20T00:00:00Z",
@@ -47,18 +47,16 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: "item-revise",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-revise",
+          locator: "reflection:item-revise",
           occurred: "2025-10-02T09:00:00Z",
-          channel: "direct",
           text: "before",
         },
         {
           id: "item-unchanged",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-unchanged",
+          locator: "reflection:item-unchanged",
           occurred: "2025-10-03T09:00:00Z",
-          channel: "direct",
           text: "same",
         },
       ],
@@ -71,7 +69,7 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
 
     const seedBatch2 = {
       version: 1,
-      source: "chat",
+      source: "reflection",
       window: {
         from: "2025-10-01T00:00:00Z",
         through: "2025-10-25T00:00:00Z",
@@ -82,9 +80,8 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: "item-known-late",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-known-late",
+          locator: "reflection:item-known-late",
           occurred: "2025-10-05T09:00:00Z",
-          channel: "direct",
           text: "arrived late on first push",
         },
       ],
@@ -97,7 +94,7 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
 
     const nextBatch = {
       version: 1,
-      source: "chat",
+      source: "reflection",
       window: {
         from: "2025-10-01T00:00:00Z",
         through: "2025-10-30T00:00:00Z",
@@ -108,36 +105,32 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: "item-revise",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-revise",
+          locator: "reflection:item-revise",
           occurred: "2025-10-02T09:00:00Z",
-          channel: "direct",
           text: "after",
         },
         {
           id: "item-unchanged",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-unchanged",
+          locator: "reflection:item-unchanged",
           occurred: "2025-10-03T09:00:00Z",
-          channel: "direct",
           text: "same",
         },
         {
           id: "item-known-late",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-known-late",
+          locator: "reflection:item-known-late",
           occurred: "2025-10-05T09:00:00Z",
-          channel: "direct",
           text: "arrived late on first push",
         },
         {
           id: "item-new-late",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:item-new-late",
+          locator: "reflection:item-new-late",
           occurred: "2025-10-06T09:00:00Z",
-          channel: "direct",
           text: "new late item",
         },
       ],
@@ -231,7 +224,7 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
       });
       const baseBatch = {
         version: 1,
-        source: "chat",
+        source: "reflection",
         window: {
           from: `2025-10-01T00:00:00${scenario.offset}`,
           through: `2025-10-10T00:00:00${scenario.offset}`,
@@ -243,18 +236,16 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
             id: "gen-rev",
             kind: "own-words",
             record: "person_ada_example",
-            locator: "chat:gen-rev",
+            locator: "reflection:gen-rev",
             occurred: `2025-10-02T10:00:00${scenario.offset}`,
-            channel: "direct",
             text: "orig",
           },
           {
             id: "gen-same",
             kind: "own-words",
             party: partyA,
-            locator: "chat:gen-same",
+            locator: "reflection:gen-same",
             occurred: `2025-10-03T10:00:00${scenario.offset}`,
-            channel: "direct",
             text: "stable",
           },
         ],
@@ -270,9 +261,8 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: `gen-new-${scenario.label}`,
           kind: "interaction",
           record: "person_ada_example",
-          locator: `chat:gen-new-${scenario.label}`,
+          locator: `reflection:gen-new-${scenario.label}`,
           occurred: `2025-10-12T10:00:00${scenario.offset}`,
-          channel: "direct",
         },
       ];
       if (scenario.includeRevised) {
@@ -280,9 +270,8 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: "gen-rev",
           kind: "own-words",
           record: "person_ada_example",
-          locator: "chat:gen-rev",
+          locator: "reflection:gen-rev",
           occurred: `2025-10-02T10:00:00${scenario.offset}`,
-          channel: "direct",
           text: "edited",
         });
       }
@@ -291,9 +280,8 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: "gen-same",
           kind: "own-words",
           party: partyA,
-          locator: "chat:gen-same",
+          locator: "reflection:gen-same",
           occurred: `2025-10-03T10:00:00${scenario.offset}`,
-          channel: "direct",
           text: "stable",
         });
       }
@@ -302,14 +290,13 @@ describe("spec H check 8: ingestion-batch plan literal counts and generated batc
           id: `gen-late-${scenario.label}`,
           kind: "interaction",
           record: "person_ada_example",
-          locator: `chat:gen-late-${scenario.label}`,
+          locator: `reflection:gen-late-${scenario.label}`,
           occurred: `2025-10-04T10:00:00${scenario.offset}`,
-          channel: "direct",
         });
       }
       const nextBatch = {
         version: 1,
-        source: "chat",
+        source: "reflection",
         window: {
           from: `2025-10-01T00:00:00${scenario.offset}`,
           through: `2025-10-20T00:00:00${scenario.offset}`,

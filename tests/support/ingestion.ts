@@ -37,6 +37,7 @@ export const exampleDeclarationsOracle: IngestionDeclarations = {
     "own-words": { text: { maxCharacters: 2000 } },
   },
   families: ["person", "research"],
+  ownWordsSource: "reflection",
 };
 
 export const fictionalPhone = "0491 570 110";
