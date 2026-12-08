@@ -4,7 +4,7 @@ import type {
   LogWeek,
   WeeklyLogFileKey,
 } from "../../../shared/local-day/rules.ts";
-import { hasControlCharacter, textOrder } from "../../../shared/text/rules.ts";
+import { textOrder } from "../../../shared/text/rules.ts";
 import {
   type CoreLogKind,
   type LogEventDate,
@@ -17,6 +17,7 @@ import {
   type WeeklyLogFinding,
   type WeeklyLogRelativePath,
   type WeeklyLogRow,
+  hasWeeklyLogControlCharacter,
   logKindEntry,
   logRowNumberOf,
   parseLogKind,
@@ -33,9 +34,12 @@ import {
   rowFinding,
 } from "./fields/rules.ts";
 
-export type WeeklyLogFileInput = {
+export type ParsedWeeklyLogFile = {
   readonly path: WeeklyLogRelativePath;
   readonly fileKey: WeeklyLogFileKey;
+};
+
+export type WeeklyLogFileInput = ParsedWeeklyLogFile & {
   readonly text: string;
 };
 
@@ -45,7 +49,7 @@ type WeeklyLogParseOutcome = {
   readonly rowCount: LogRowCount;
 };
 
-type ParseState = {
+export type WeeklyLogParseState = {
   expectedNextIdNumber: number;
   readonly seenRowsById: Map<LogRowId, RecordId>;
   readonly seenIdNumbers: Set<number>;
@@ -107,7 +111,7 @@ function parseRowIdCell(input: {
   readonly rawId: string;
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
-  readonly state: ParseState;
+  readonly state: WeeklyLogParseState;
 }): {
   readonly id: LogRowId | null;
   readonly rowNumber: number | null;
@@ -234,7 +238,7 @@ function parseDataLine(input: {
   readonly rawLine: string;
   readonly file: WeeklyLogFileInput;
   readonly line: number;
-  readonly state: ParseState;
+  readonly state: WeeklyLogParseState;
 }): void {
   const { rawLine, file, line, state } = input;
   if (rawLine === "") {
@@ -244,6 +248,19 @@ function parseDataLine(input: {
         line,
         kind: "log-row-shape",
         message: "Empty row line.",
+      }),
+    );
+    return;
+  }
+  if (rawLine.includes("\r")) {
+    state.expectedNextIdNumber += 1;
+    state.findings.push(
+      rowFinding({
+        path: file.path,
+        line,
+        kind: "log-row-shape",
+        message:
+          "Carriage return characters are not allowed; use LF line endings.",
       }),
     );
     return;
@@ -262,7 +279,11 @@ function parseDataLine(input: {
     );
     return;
   }
-  if (cells.some((cell) => hasControlCharacter(cell))) {
+  if (
+    cells.some(
+      (cell, index) => index !== 5 && hasWeeklyLogControlCharacter(cell),
+    )
+  ) {
     state.expectedNextIdNumber += 1;
     state.findings.push(
       rowFinding({
@@ -370,7 +391,20 @@ function parseDataLine(input: {
   }
 }
 
-function parseSingleFile(file: WeeklyLogFileInput, state: ParseState): void {
+export function createWeeklyLogParseState(): WeeklyLogParseState {
+  return {
+    expectedNextIdNumber: 1,
+    seenRowsById: new Map(),
+    seenIdNumbers: new Set(),
+    rows: [],
+    findings: [],
+  };
+}
+
+export function parseWeeklyLogFile(
+  file: WeeklyLogFileInput,
+  state: WeeklyLogParseState,
+): void {
   if (file.text.startsWith("\uFEFF")) {
     state.findings.push(
       rowFinding({
@@ -378,20 +412,6 @@ function parseSingleFile(file: WeeklyLogFileInput, state: ParseState): void {
         line: 1,
         kind: "log-file-shape",
         message: "Weekly log file starts with a UTF-8 BOM.",
-      }),
-    );
-    return;
-  }
-  const carriageReturnIndex = file.text.indexOf("\r");
-  if (carriageReturnIndex !== -1) {
-    const line = file.text.slice(0, carriageReturnIndex).split("\n").length;
-    state.findings.push(
-      rowFinding({
-        path: file.path,
-        line,
-        kind: "log-file-shape",
-        message:
-          "Weekly log file contains a carriage return; use LF line endings only.",
       }),
     );
     return;
@@ -412,7 +432,20 @@ function parseSingleFile(file: WeeklyLogFileInput, state: ParseState): void {
     : file.text;
   const lines = trimmedEnd === "" ? [] : trimmedEnd.split("\n");
   const header = lines[0];
-  if (header !== weeklyLogHeader) {
+  if (header !== undefined && header.includes("\r")) {
+    state.findings.push(
+      rowFinding({
+        path: file.path,
+        line: 1,
+        kind: "log-row-shape",
+        message:
+          "Carriage return characters are not allowed; use LF line endings.",
+      }),
+    );
+  }
+  const cleanedHeader =
+    header === undefined ? undefined : header.replaceAll("\r", "");
+  if (cleanedHeader !== weeklyLogHeader) {
     state.findings.push(
       rowFinding({
         path: file.path,
@@ -430,22 +463,9 @@ function parseSingleFile(file: WeeklyLogFileInput, state: ParseState): void {
   }
 }
 
-export function parseWeeklyLogFiles(
-  files: readonly WeeklyLogFileInput[],
+export function weeklyLogParseOutcome(
+  state: WeeklyLogParseState,
 ): WeeklyLogParseOutcome {
-  const ordered = files.toSorted((left, right) =>
-    textOrder(left.fileKey, right.fileKey),
-  );
-  const state: ParseState = {
-    expectedNextIdNumber: 1,
-    seenRowsById: new Map(),
-    seenIdNumbers: new Set(),
-    rows: [],
-    findings: [],
-  };
-  for (const file of ordered) {
-    parseSingleFile(file, state);
-  }
   const rowCount = parseLogRowCount(state.rows.length);
   if (rowCount === null) {
     throw new Error("Row count must be a non-negative integer.");
@@ -455,4 +475,17 @@ export function parseWeeklyLogFiles(
     findings: state.findings,
     rowCount,
   };
+}
+
+export function parseWeeklyLogFiles(
+  files: readonly WeeklyLogFileInput[],
+): WeeklyLogParseOutcome {
+  const ordered = files.toSorted((left, right) =>
+    textOrder(left.fileKey, right.fileKey),
+  );
+  const state = createWeeklyLogParseState();
+  for (const file of ordered) {
+    parseWeeklyLogFile(file, state);
+  }
+  return weeklyLogParseOutcome(state);
 }

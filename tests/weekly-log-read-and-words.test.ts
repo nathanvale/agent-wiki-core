@@ -209,7 +209,7 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
     expect(findings257).toHaveLength(1);
     expect(findings257[0]?.check).toBe("weekly-log");
     expect(findings257[0]?.kind).toBe("log-unreadable");
-    expect(findings257[0]?.detail).toContain("257");
+    expect(findings257[0]?.detail).toContain("exceeds the limit of 256");
   });
 
   test("refuses invalid UTF-8, UTF-8 BOM, symlinks, nested subdirectory, and stray non-YYYY.tsv file", async () => {

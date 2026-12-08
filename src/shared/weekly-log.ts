@@ -1,11 +1,14 @@
-import { lstatSync, readdirSync } from "node:fs";
-import type { Dirent, Stats } from "node:fs";
+import { lstatSync, opendirSync } from "node:fs";
+import type { Dir, Dirent, Stats } from "node:fs";
 import { join } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RecordId } from "../note-surface/rules.ts";
 import {
+  type ParsedWeeklyLogFile,
   type WeeklyLogFileInput,
-  parseWeeklyLogFiles,
+  createWeeklyLogParseState,
+  parseWeeklyLogFile,
+  weeklyLogParseOutcome,
 } from "../relationship/weekly-log/parse/rules.ts";
 import {
   type Bytes,
@@ -30,6 +33,7 @@ const strictUtf8PreserveBom = new TextDecoder("utf-8", {
 });
 
 const yearFilePattern = /^(\d{4})\.tsv$/;
+const weeklyLogFolderName = "weekly-log";
 
 export type WeeklyLogReadFailure =
   | { readonly kind: "folder-symlink"; readonly path: string }
@@ -43,7 +47,6 @@ export type WeeklyLogReadFailure =
       readonly kind: "too-many-files";
       readonly path: string;
       readonly maxFiles: number;
-      readonly found: number;
     }
   | { readonly kind: "entry-symlink"; readonly path: string }
   | { readonly kind: "entry-directory"; readonly path: string }
@@ -70,13 +73,13 @@ export type WeeklyLogReadOutcome =
   | { readonly kind: "unreadable"; readonly failure: WeeklyLogReadFailure }
   | {
       readonly kind: "invalid";
-      readonly files: readonly WeeklyLogFileInput[];
+      readonly files: readonly ParsedWeeklyLogFile[];
       readonly validRows: readonly WeeklyLogRow[];
       readonly findings: readonly [WeeklyLogFinding, ...WeeklyLogFinding[]];
     }
   | {
       readonly kind: "valid";
-      readonly files: readonly WeeklyLogFileInput[];
+      readonly files: readonly ParsedWeeklyLogFile[];
       readonly rows: readonly WeeklyLogRow[];
     };
 
@@ -91,7 +94,7 @@ export function weeklyLogReadFailureText(
     case "folder-unreadable":
       return `${failure.path}:1: Weekly log folder cannot be read${failure.code === null ? "" : ` (${failure.code})`}. Repair: check permissions on weekly-log.`;
     case "too-many-files":
-      return `${failure.path}:1: Weekly log folder holds ${String(failure.found)} files, exceeding the limit of ${String(failure.maxFiles)}. Repair: keep at most ${String(failure.maxFiles)} YYYY.tsv files in weekly-log.`;
+      return `${failure.path}:1: Weekly log folder exceeds the limit of ${String(failure.maxFiles)} files. Repair: keep at most ${String(failure.maxFiles)} YYYY.tsv files in weekly-log.`;
     case "entry-symlink":
       return `${failure.path}:1: Weekly log entry must not be a symlink. Repair: replace the symlink with a regular UTF-8 YYYY.tsv file.`;
     case "entry-directory":
@@ -231,8 +234,66 @@ function readSingleYearFile(
   };
 }
 
+function readBoundedFolderEntries(
+  folderPath: string,
+):
+  | { readonly ok: true; readonly entries: readonly Dirent[] }
+  | { readonly ok: false; readonly failure: WeeklyLogReadFailure } {
+  let dir: Dir;
+  try {
+    dir = opendirSync(folderPath);
+  } catch (error) {
+    return {
+      ok: false,
+      failure: {
+        kind: "folder-unreadable",
+        path: weeklyLogFolderName,
+        code: errorCode(error) ?? null,
+      },
+    };
+  }
+  const entries: Dirent[] = [];
+  try {
+    while (true) {
+      let entry: Dirent | null;
+      try {
+        entry = dir.readSync();
+      } catch (error) {
+        return {
+          ok: false,
+          failure: {
+            kind: "folder-unreadable",
+            path: weeklyLogFolderName,
+            code: errorCode(error) ?? null,
+          },
+        };
+      }
+      if (entry === null) break;
+      if (entries.length >= maxWeeklyLogFiles) {
+        return {
+          ok: false,
+          failure: {
+            kind: "too-many-files",
+            path: weeklyLogFolderName,
+            maxFiles: maxWeeklyLogFiles,
+          },
+        };
+      }
+      entries.push(entry);
+    }
+  } finally {
+    dir.closeSync();
+  }
+  return {
+    ok: true,
+    entries: entries.toSorted((left, right) =>
+      textOrder(left.name, right.name),
+    ),
+  };
+}
+
 export function readWeeklyLog(wikiRoot: string): WeeklyLogReadOutcome {
-  const folderPath = join(wikiRoot, "weekly-log");
+  const folderPath = join(wikiRoot, weeklyLogFolderName);
   let stats: Stats;
   try {
     stats = lstatSync(folderPath);
@@ -243,7 +304,7 @@ export function readWeeklyLog(wikiRoot: string): WeeklyLogReadOutcome {
       kind: "unreadable",
       failure: {
         kind: "folder-unreadable",
-        path: "weekly-log",
+        path: weeklyLogFolderName,
         code: code ?? null,
       },
     };
@@ -251,50 +312,33 @@ export function readWeeklyLog(wikiRoot: string): WeeklyLogReadOutcome {
   if (stats.isSymbolicLink()) {
     return {
       kind: "unreadable",
-      failure: { kind: "folder-symlink", path: "weekly-log" },
+      failure: { kind: "folder-symlink", path: weeklyLogFolderName },
     };
   }
   if (!stats.isDirectory()) {
     return {
       kind: "unreadable",
-      failure: { kind: "folder-not-directory", path: "weekly-log" },
+      failure: { kind: "folder-not-directory", path: weeklyLogFolderName },
     };
   }
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(folderPath, { withFileTypes: true }).toSorted(
-      (left, right) => textOrder(left.name, right.name),
-    );
-  } catch (error) {
-    return {
-      kind: "unreadable",
-      failure: {
-        kind: "folder-unreadable",
-        path: "weekly-log",
-        code: errorCode(error) ?? null,
-      },
-    };
+  const folderEntries = readBoundedFolderEntries(folderPath);
+  if (!folderEntries.ok) {
+    return { kind: "unreadable", failure: folderEntries.failure };
   }
-  if (entries.length > maxWeeklyLogFiles) {
-    return {
-      kind: "unreadable",
-      failure: {
-        kind: "too-many-files",
-        path: "weekly-log",
-        maxFiles: maxWeeklyLogFiles,
-        found: entries.length,
-      },
-    };
-  }
-  const files: WeeklyLogFileInput[] = [];
-  for (const entry of entries) {
+  const parseState = createWeeklyLogParseState();
+  const files: ParsedWeeklyLogFile[] = [];
+  for (const entry of folderEntries.entries) {
     const fileOutcome = readSingleYearFile(wikiRoot, entry);
     if (!fileOutcome.ok) {
       return { kind: "unreadable", failure: fileOutcome.failure };
     }
-    files.push(fileOutcome.file);
+    parseWeeklyLogFile(fileOutcome.file, parseState);
+    files.push({
+      path: fileOutcome.file.path,
+      fileKey: fileOutcome.file.fileKey,
+    });
   }
-  const parsed = parseWeeklyLogFiles(files);
+  const parsed = weeklyLogParseOutcome(parseState);
   const [firstFinding, ...restFindings] = parsed.findings;
   if (firstFinding !== undefined) {
     return {

@@ -334,20 +334,27 @@ export function firstInstantOfLocalDay(
   return new Date(low);
 }
 
+function utcDateOf(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
 export function isoWeekOfLocalDay(localDay: LocalDay): {
   readonly fileKey: WeeklyLogFileKey;
   readonly week: LogWeek;
 } {
   const { year, month, day } = parseLocalDayParts(localDay);
-  const utc = new Date(Date.UTC(year, month - 1, day));
+  const utc = utcDateOf(year, month, day);
   const rawDay = utc.getUTCDay();
   const isoWeekday = rawDay === 0 ? 7 : rawDay;
-  const thursdayMs = Date.UTC(year, month - 1, day + (4 - isoWeekday));
-  const thursday = new Date(thursdayMs);
+  const thursday = utcDateOf(year, month, day + (4 - isoWeekday));
   const isoWeekYear = thursday.getUTCFullYear();
-  const weekYearStartMs = Date.UTC(isoWeekYear, 0, 1);
+  const weekYearStart = utcDateOf(isoWeekYear, 1, 1);
   const dayOfYear =
-    Math.floor((thursdayMs - weekYearStartMs) / millisecondsPerDay) + 1;
+    Math.floor(
+      (thursday.getTime() - weekYearStart.getTime()) / millisecondsPerDay,
+    ) + 1;
   const isoWeekNumber = Math.ceil(dayOfYear / 7);
   const rawFileKey = String(isoWeekYear).padStart(4, "0");
   const rawWeek = `${rawFileKey}-W${String(isoWeekNumber).padStart(2, "0")}`;

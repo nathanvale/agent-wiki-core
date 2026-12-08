@@ -13,21 +13,6 @@ import { readFamilyCheckFindings } from "./support/seal-check.ts";
 const validHeader =
   "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
 
-const rowKeys = [
-  "id",
-  "date",
-  "week",
-  "record",
-  "kind",
-  "what",
-  "event",
-  "evidence",
-  "refs",
-  "archetype",
-  "level",
-  "seal",
-] as const;
-
 const defaultRow: Readonly<Record<string, string>> = {
   id: "L1",
   date: "2026-05-04",
@@ -48,7 +33,9 @@ function makeRow(overrides: Readonly<Record<string, string>> = {}): string {
     ...defaultRow,
     ...overrides,
   };
-  return rowKeys.map((key) => fields[key]).join("\t");
+  return Object.keys(defaultRow)
+    .map((key) => fields[key])
+    .join("\t");
 }
 
 function twoPersonWiki(): string {
@@ -163,9 +150,9 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       {
         name: "carriage return on line 2",
         content: `${validHeader}\n${makeRow()}\r\n`,
-        expectedKind: "log-file-shape",
+        expectedKind: "log-row-shape",
         expectedDetail:
-          "weekly-log/2026.tsv:2: Weekly log file contains a carriage return; use LF line endings only.",
+          "weekly-log/2026.tsv:2: Carriage return characters are not allowed; use LF line endings.",
       },
     ];
 
@@ -380,6 +367,13 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         expectedDetail:
           "weekly-log/2026.tsv:2: Seal cell \"v1:sha256:abcd\" must be '-'.",
       },
+      {
+        name: "C1 control character U+0085 in what cell",
+        rows: [makeRow({ what: "Met at gate\u0085today." })],
+        expectedKind: "log-row-what",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Row summary must be 1 to 200 visible characters and not '-'.",
+      },
     ];
 
     const observed = [];
@@ -472,5 +466,25 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       ]);
       expect(findings[0]?.detail).not.toContain(record);
     }
+  });
+
+  test("carriage return on line 2 does not hide valid line 3 from record and contact audits", async () => {
+    const wiki = twoPersonWiki();
+    const line2 = `${makeRow({ id: "L1" })}\r`;
+    const line3 = makeRow({
+      id: "L2",
+      record: "person_unfiled_guest",
+      what: "Left number 0412 345 678 at the gate.",
+    });
+    writeLogFile(wiki, "2026.tsv", `${validHeader}\n${line2}\n${line3}\n`);
+    const findings = await runRelationshipFamilyCheck(wiki);
+    expect(findings.map((finding) => finding.kind)).toEqual([
+      "log-row-shape",
+      "log-record-missing",
+      "log-contact-value",
+    ]);
+    expect(findings[0]?.detail).toBe(
+      "weekly-log/2026.tsv:2: Carriage return characters are not allowed; use LF line endings.",
+    );
   });
 });

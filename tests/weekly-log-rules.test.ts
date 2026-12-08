@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Check } from "agent-wiki-core/family";
 import {
@@ -29,10 +29,16 @@ import {
   parseLogRowSummaryText,
   parseWeeklyLogRelativePath,
 } from "../src/relationship/weekly-log/rules.ts";
-import type {
-  WeeklyLogReadFailure,
-  WeeklyLogReadOutcome,
+import {
+  type WeeklyLogReadFailure,
+  type WeeklyLogReadOutcome,
+  readWeeklyLog,
 } from "../src/shared/weekly-log.ts";
+import { familyWikiFixture } from "./support/family-wiki.ts";
+import {
+  relationshipPersonNote,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { root } from "./support/wiki.ts";
 
 function readGlossaryKindRegistryNames(glossaryMarkdown: string): string[] {
@@ -146,6 +152,8 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       readonly fileKey: string;
       readonly week: string;
     }[] = [
+      { day: "0001-01-01", fileKey: "0001", week: "0001-W01" },
+      { day: "0099-01-01", fileKey: "0099", week: "0099-W01" },
       { day: "2020-01-01", fileKey: "2020", week: "2020-W01" },
       { day: "2020-12-31", fileKey: "2020", week: "2020-W53" },
       { day: "2021-01-01", fileKey: "2020", week: "2020-W53" },
@@ -272,6 +280,7 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "Booked ferry tickets.",
     );
     expect(parseLogRowSummaryText("-")).toBeNull();
+    expect(parseLogRowSummaryText("Met\u0085today.")).toBeNull();
     expect(parseLogRowSummaryText("a".repeat(201))).toBeNull();
     expect(String(parseWeeklyLogRelativePath("weekly-log/2026.tsv"))).toBe(
       "weekly-log/2026.tsv",
@@ -283,5 +292,30 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     expect(parseLogRowCount(-1)).toBeNull();
     expect(Number(parseCountedRowTotal(2))).toBe(2);
     expect(parseCountedRowTotal(1.5)).toBeNull();
+  });
+
+  test("readWeeklyLog returns file metadata without retaining raw file text", () => {
+    const wiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada_mercer",
+        }),
+      },
+    });
+    mkdirSync(join(wiki, "weekly-log"), { recursive: true });
+    writeFileSync(
+      join(wiki, "weekly-log/2026.tsv"),
+      "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal\n",
+    );
+    const outcome = readWeeklyLog(wiki);
+    expect(outcome.kind).toBe("valid");
+    if (outcome.kind !== "valid") {
+      throw new Error("Expected valid weekly log read outcome.");
+    }
+    expect(outcome.files).toHaveLength(1);
+    const firstFile = outcome.files[0];
+    expect(firstFile).toBeDefined();
+    expect(Object.hasOwn(firstFile ?? {}, "text")).toBe(false);
   });
 });
