@@ -10,6 +10,7 @@ import type {
   SectionRead,
 } from "../note-surface/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
+import type { LogRowId } from "../relationship/weekly-log/rules.ts";
 import {
   readAllSectionStoreState,
   resolveOptionalItemStore,
@@ -26,21 +27,28 @@ import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
 import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 import {
+  familyNoteSurface,
   sealFindingsForSection,
   surfaceFindingsForSection,
+  walkRelationshipOnlyFamilies,
 } from "./surface-seal-check.ts";
 
 type RelationshipCheckOption = {
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
+  readonly labelWords?: readonly string[];
 };
 
 export type SurfaceCheckOptions = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
-  readonly ingestion?: { readonly families: readonly string[] };
+  readonly ingestion?: {
+    readonly families: readonly string[];
+    readonly sources?: Readonly<Record<string, unknown>>;
+  };
   readonly relationship?: RelationshipCheckOption;
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
+  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
 };
 
 type SurfaceRefusal = {
@@ -244,6 +252,7 @@ type SurfaceWalkConfig = {
   readonly storeIndex: StoreSectionIndex;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly relationship?: RelationshipCheckOption;
+  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -253,6 +262,12 @@ type SurfaceWalkConfig = {
   >;
 };
 
+function runtimeOptionsOf(
+  logRowRecords: ReadonlyMap<LogRowId, RecordId> | undefined,
+) {
+  return logRowRecords === undefined ? undefined : { logRowRecords };
+}
+
 function recordRelationshipRead(
   config: SurfaceWalkConfig,
   relationshipRead: SectionRead | null,
@@ -261,7 +276,7 @@ function recordRelationshipRead(
   if (config.relationship === undefined || relationshipRead === null) return;
   findings.push(
     ...config.relationship
-      .rules(relationshipRead)
+      .rules(relationshipRead, runtimeOptionsOf(config.logRowRecords))
       .map((finding) => ({ ...finding, check: "relationship" as const })),
   );
 }
@@ -323,49 +338,6 @@ function extraRelationshipFamiliesFor(
     .filter((family) => !covered.has(family));
 }
 
-async function walkRelationshipOnlyFamilies(
-  noteSurface: NoteSurfaceFactory,
-  wikiRoot: string,
-  families: readonly string[],
-  relationship: RelationshipCheckOption,
-): Promise<SurfaceCheckOutcome> {
-  if (families.length === 0) return { kind: "ok", findings: [] };
-  const allowedFamilies = new Set(families);
-  const surface = noteSurface({ wikiRoot, families });
-  const findings: Finding[] = [];
-  for await (const entry of surface.list()) {
-    if (entry.kind === "refused") {
-      if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
-        continue;
-      }
-      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
-    }
-    if (!allowedFamilies.has(entry.family)) continue;
-    const readOutcome = await surface.read(
-      entry.recordId,
-      relationship.sectionHeading,
-    );
-    if (readOutcome.kind === "refused") {
-      return {
-        kind: "refused",
-        message: surfaceRefusalMessage(readOutcome.fault),
-      };
-    }
-    const sectionRead: SectionRead = {
-      note: readOutcome.note,
-      entries: new Map(),
-      leftNote: [],
-      pending: null,
-    };
-    findings.push(
-      ...relationship
-        .rules(sectionRead)
-        .map((finding) => ({ ...finding, check: "relationship" as const })),
-    );
-  }
-  return { kind: "ok", findings };
-}
-
 type RunSurfaceCheckInput = {
   readonly cli: string;
   readonly wikiRoot: string;
@@ -396,11 +368,14 @@ async function runSurfaceCheck(
   ) {
     return { kind: "ok", notes: 0, findings: [] };
   }
-  const families =
-    options.ingestion !== undefined
-      ? options.ingestion.families
-      : table.families.map((entry) => entry.family);
-  const surface = options.noteSurface({ wikiRoot, families });
+  const surface = familyNoteSurface({
+    noteSurface: options.noteSurface,
+    wikiRoot,
+    table,
+    ...(options.ingestion === undefined
+      ? {}
+      : { enabledFamilies: options.ingestion.families }),
+  });
   const onRecord = input.buildOnRecord?.(surface);
   const outcome = await walkSurfaceRecords({
     surface,
@@ -409,17 +384,24 @@ async function runSurfaceCheck(
     ...(options.relationship === undefined
       ? {}
       : { relationship: options.relationship }),
+    ...(options.logRowRecords === undefined
+      ? {}
+      : { logRowRecords: options.logRowRecords }),
     ...(onRecord === undefined ? {} : { onRecord }),
   });
   if (outcome.kind === "refused" || options.relationship === undefined) {
     return outcome;
   }
-  const extraOutcome = await walkRelationshipOnlyFamilies(
-    options.noteSurface,
+  const extraOutcome = await walkRelationshipOnlyFamilies({
+    noteSurface: options.noteSurface,
     wikiRoot,
-    extraRelationshipFamiliesFor(table, options),
-    options.relationship,
-  );
+    families: extraRelationshipFamiliesFor(table, options),
+    sectionHeading: options.relationship.sectionHeading,
+    rules: options.relationship.rules,
+    ...(options.logRowRecords === undefined
+      ? {}
+      : { logRowRecords: options.logRowRecords }),
+  });
   if (extraOutcome.kind === "refused") {
     return extraOutcome;
   }

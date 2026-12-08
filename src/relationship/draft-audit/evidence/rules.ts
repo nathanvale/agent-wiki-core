@@ -34,6 +34,7 @@ function notHeldFindingsForEntries(
         }
         break;
       case "chapter":
+      case "log":
       case "unknown":
         break;
       default: {

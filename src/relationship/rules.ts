@@ -1,5 +1,10 @@
-import type { ObservedBlock, SectionRead } from "../note-surface/rules.ts";
+import type {
+  ObservedBlock,
+  RecordId,
+  SectionRead,
+} from "../note-surface/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
+import type { LogRowId } from "./weekly-log/rules.ts";
 import { labelFindingsForBlock } from "./label/rules.ts";
 import { patternFindingsForSection } from "./pattern/rules.ts";
 import { readModelFindingsForSection } from "./read-model/rules.ts";
@@ -26,14 +31,20 @@ type RelationshipFinding = {
   readonly detail: string;
 };
 
+type RelationshipRulesRuntimeOptions = {
+  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+};
+
 export type RelationshipRules = (
   section: SectionRead,
+  runtimeOptions?: RelationshipRulesRuntimeOptions,
 ) => readonly RelationshipFinding[];
 
 type RelationshipRuleOptions = {
   readonly sealOf?: (block: ObservedBlock) => string | null;
   readonly auditedChapterKey?: string;
   readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
 };
 
 export type RelationshipAuditFindingLocation = {
@@ -80,7 +91,7 @@ export function wordsPattern(words: readonly string[]): RegExp | null {
   );
 }
 
-function hasFourWordQuotedRun(text: string): boolean {
+export function hasRelationshipWordRun(text: string): boolean {
   for (const matched of text.matchAll(doubleQuotedPattern)) {
     const inner = (matched[1] ?? "").trim();
     if (inner !== "" && inner.split(/\s+/).length >= 4) return true;
@@ -111,7 +122,7 @@ function quoteFindingsForItems(items: readonly BlockBodyItem[]): Reported[] {
             item.kind === "provenance"
           ? item.text
           : null;
-    if (text !== null && hasFourWordQuotedRun(text)) {
+    if (text !== null && hasRelationshipWordRun(text)) {
       findings.push({
         kind: "quote-run",
         detail:
@@ -188,10 +199,10 @@ function locateShapeFindings(
   });
 }
 
-function evaluateRelationshipSection(
-  section: SectionRead,
-  settings: RelationshipSettings,
-  compiled: {
+function evaluateRelationshipSection(input: {
+  readonly section: SectionRead;
+  readonly settings: RelationshipSettings;
+  readonly compiled: {
     readonly labelPattern: RegExp | null;
     readonly tonePattern: RegExp | null;
     readonly unclearPattern: RegExp | null;
@@ -199,28 +210,37 @@ function evaluateRelationshipSection(
     readonly parseOptions: {
       readonly sealOf?: (block: ObservedBlock) => string | null;
     };
-  },
-  options: RelationshipRuleOptions,
-): readonly RelationshipAuditFinding[] {
+  };
+  readonly options: RelationshipRuleOptions;
+  readonly runtimeOptions: RelationshipRulesRuntimeOptions | undefined;
+}): readonly RelationshipAuditFinding[] {
+  const { section, settings, compiled, options, runtimeOptions } = input;
   const parsed = parseRelationshipSection(
     section,
     settings.sectionHeading,
     compiled.parseOptions,
   );
   if (!parsed.carriesSection) return [];
+  const logRowRecords =
+    runtimeOptions?.logRowRecords ??
+    options.logRowRecords ??
+    new Map<LogRowId, RecordId>();
   const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
   const reported: Reported[] = [
     ...parsed.blocks.flatMap((block) =>
       locateOnBlock(block, quoteFindingsForItems(block.items)),
     ),
     ...readModelFindingsForSection(parsed),
-    ...chapters.flatMap((block) =>
-      evidenceFindingsForChapter(
+    ...chapters.flatMap((block) => {
+      const declaredSources = skipsWordLists(block, options.auditedChapterKey)
+        ? undefined
+        : options.declaredSources;
+      return evidenceFindingsForChapter({
         block,
-        skipsWordLists(block, options.auditedChapterKey)
-          ? undefined
-          : options.declaredSources,
-      ).map((finding) => ({
+        recordId: section.note.recordId,
+        ...(declaredSources === undefined ? {} : { declaredSources }),
+        logRowRecords,
+      }).map((finding) => ({
         kind: finding.kind,
         detail: finding.detail,
         location: {
@@ -232,8 +252,8 @@ function evaluateRelationshipSection(
             ? {}
             : { isProvenance: true as const }),
         },
-      })),
-    ),
+      }));
+    }),
     ...chapters.flatMap((block) =>
       summaryMatchFindingsForChapter(block).map((finding) => ({
         ...finding,
@@ -314,10 +334,19 @@ function compileRelationshipRuleSet(
 export function relationshipAuditRulesFor(
   settings: RelationshipSettings,
   options: RelationshipRuleOptions = {},
-): (section: SectionRead) => readonly RelationshipAuditFinding[] {
+): (
+  section: SectionRead,
+  runtimeOptions?: RelationshipRulesRuntimeOptions,
+) => readonly RelationshipAuditFinding[] {
   const compiled = compileRelationshipRuleSet(settings, options);
-  return (section) =>
-    evaluateRelationshipSection(section, settings, compiled, options);
+  return (section, runtimeOptions) =>
+    evaluateRelationshipSection({
+      section,
+      settings,
+      compiled,
+      options,
+      runtimeOptions,
+    });
 }
 
 export function relationshipRulesFor(
@@ -325,8 +354,8 @@ export function relationshipRulesFor(
   options: RelationshipRuleOptions = {},
 ): RelationshipRules {
   const auditRules = relationshipAuditRulesFor(settings, options);
-  return (section): readonly RelationshipFinding[] =>
-    auditRules(section).map((finding) => ({
+  return (section, runtimeOptions): readonly RelationshipFinding[] =>
+    auditRules(section, runtimeOptions).map((finding) => ({
       path: section.note.location.label,
       kind: finding.kind,
       detail: finding.detail,

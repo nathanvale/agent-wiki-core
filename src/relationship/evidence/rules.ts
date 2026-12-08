@@ -1,6 +1,8 @@
+import type { RecordId } from "../../note-surface/rules.ts";
 import type { EvidenceEntry } from "../section/claim-evidence/rules.ts";
 import { chapterClaimsOf, recordedClaimEvidenceOf } from "../section/rules.ts";
 import type { ChapterClaimItem, ParsedChapterBlock } from "../section/rules.ts";
+import type { LogRowId } from "../weekly-log/rules.ts";
 
 type EvidenceFinding = {
   readonly kind: string;
@@ -9,14 +11,76 @@ type EvidenceFinding = {
   readonly isProvenance?: true;
 };
 
-function entryFinding(
-  heading: string,
-  position: number,
-  claim: ChapterClaimItem,
-  chapterKey: string | null,
-  entry: EvidenceEntry,
-  declaredSources?: ReadonlySet<string>,
-): EvidenceFinding | null {
+type EntryFindingInput = {
+  readonly heading: string;
+  readonly position: number;
+  readonly claim: ChapterClaimItem;
+  readonly chapterKey: string | null;
+  readonly recordId: RecordId;
+  readonly entry: EvidenceEntry;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+};
+
+function logEntryFinding(input: {
+  readonly heading: string;
+  readonly position: number;
+  readonly recordId: RecordId;
+  readonly entry: Extract<EvidenceEntry, { readonly kind: "log" }>;
+  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+}): EvidenceFinding | null {
+  const { heading, position, recordId, entry, logRowRecords } = input;
+  const rowRecord = logRowRecords.get(entry.id);
+  if (rowRecord === undefined) {
+    return {
+      kind: "evidence-log-missing",
+      detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which does not match any weekly log row.`,
+    };
+  }
+  if (rowRecord !== recordId) {
+    return {
+      kind: "evidence-log-other-record",
+      detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which belongs to record "${rowRecord}", not "${recordId}".`,
+    };
+  }
+  return null;
+}
+
+function chapterEntryFinding(input: {
+  readonly heading: string;
+  readonly position: number;
+  readonly claim: ChapterClaimItem;
+  readonly chapterKey: string | null;
+  readonly entry: Extract<EvidenceEntry, { readonly kind: "chapter" }>;
+}): EvidenceFinding | null {
+  const { heading, position, claim, chapterKey, entry } = input;
+  if (chapterKey === null) return null;
+  const allowed =
+    claim.mark === "Pattern" ? entry.key <= chapterKey : entry.key < chapterKey;
+  if (allowed) return null;
+  if (claim.mark !== "Pattern" && entry.key === chapterKey) {
+    return {
+      kind: "evidence-chapter-order",
+      detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", but chapters sharing key "${chapterKey}" cannot be told apart by a chapter reference. Repair: cite that chapter's source locators instead.`,
+    };
+  }
+  return {
+    kind: "evidence-chapter-order",
+    detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which is not an earlier chapter.`,
+  };
+}
+
+function entryFinding(input: EntryFindingInput): EvidenceFinding | null {
+  const {
+    heading,
+    position,
+    claim,
+    chapterKey,
+    recordId,
+    entry,
+    declaredSources,
+    logRowRecords,
+  } = input;
   switch (entry.kind) {
     case "locator":
       if (declaredSources !== undefined && !declaredSources.has(entry.source)) {
@@ -31,24 +95,22 @@ function entryFinding(
         kind: "evidence-unknown-entry",
         detail: `Chapter "${heading}" claim ${String(position)} carries unknown evidence entry "${entry.raw}".`,
       };
-    case "chapter": {
-      if (chapterKey === null) return null;
-      const allowed =
-        claim.mark === "Pattern"
-          ? entry.key <= chapterKey
-          : entry.key < chapterKey;
-      if (allowed) return null;
-      if (claim.mark !== "Pattern" && entry.key === chapterKey) {
-        return {
-          kind: "evidence-chapter-order",
-          detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", but chapters sharing key "${chapterKey}" cannot be told apart by a chapter reference. Repair: cite that chapter's source locators instead.`,
-        };
-      }
-      return {
-        kind: "evidence-chapter-order",
-        detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which is not an earlier chapter.`,
-      };
-    }
+    case "log":
+      return logEntryFinding({
+        heading,
+        position,
+        recordId,
+        entry,
+        logRowRecords,
+      });
+    case "chapter":
+      return chapterEntryFinding({
+        heading,
+        position,
+        claim,
+        chapterKey,
+        entry,
+      });
     default: {
       const unhandled: never = entry;
       return unhandled;
@@ -56,14 +118,28 @@ function entryFinding(
   }
 }
 
-function findingsForClaim(
-  heading: string,
-  position: number,
-  claim: ChapterClaimItem,
-  chapterKey: string | null,
-  entries: readonly EvidenceEntry[] | undefined,
-  declaredSources?: ReadonlySet<string>,
-): EvidenceFinding[] {
+type ClaimFindingsInput = {
+  readonly heading: string;
+  readonly position: number;
+  readonly claim: ChapterClaimItem;
+  readonly chapterKey: string | null;
+  readonly recordId: RecordId;
+  readonly entries: readonly EvidenceEntry[] | undefined;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+};
+
+function findingsForClaim(input: ClaimFindingsInput): EvidenceFinding[] {
+  const {
+    heading,
+    position,
+    claim,
+    chapterKey,
+    recordId,
+    entries,
+    declaredSources,
+    logRowRecords,
+  } = input;
   if (entries === undefined) {
     return [
       {
@@ -83,22 +159,31 @@ function findingsForClaim(
     ];
   }
   return entries.flatMap((entry) => {
-    const finding = entryFinding(
+    const finding = entryFinding({
       heading,
       position,
       claim,
       chapterKey,
+      recordId,
       entry,
-      declaredSources,
-    );
+      ...(declaredSources === undefined ? {} : { declaredSources }),
+      logRowRecords,
+    });
     return finding === null ? [] : [{ ...finding, claimPosition: position }];
   });
 }
 
+type EvidenceFindingsForChapterInput = {
+  readonly block: ParsedChapterBlock;
+  readonly recordId: RecordId;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+};
+
 export function evidenceFindingsForChapter(
-  block: ParsedChapterBlock,
-  declaredSources?: ReadonlySet<string>,
+  input: EvidenceFindingsForChapterInput,
 ): EvidenceFinding[] {
+  const { block, recordId, declaredSources, logRowRecords } = input;
   const claimEvidence = recordedClaimEvidenceOf(block);
   if (claimEvidence === null) return [];
 
@@ -106,14 +191,16 @@ export function evidenceFindingsForChapter(
   const chapterKey = block.title.key;
 
   const claimFindings = claims.flatMap((claim, index) =>
-    findingsForClaim(
-      block.heading,
-      index + 1,
+    findingsForClaim({
+      heading: block.heading,
+      position: index + 1,
       claim,
       chapterKey,
-      claimEvidence.get(index + 1),
-      declaredSources,
-    ),
+      recordId,
+      entries: claimEvidence.get(index + 1),
+      ...(declaredSources === undefined ? {} : { declaredSources }),
+      logRowRecords,
+    }),
   );
   const extraMapFindings = [...claimEvidence.keys()]
     .filter((position) => position > claims.length)

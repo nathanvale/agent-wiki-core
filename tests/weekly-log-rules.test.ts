@@ -1,0 +1,287 @@
+import { describe, expect, expectTypeOf, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Check } from "agent-wiki-core/family";
+import {
+  addLocalDays,
+  isoWeekOfLocalDay,
+  parseLocalDay,
+  parseLogWeek,
+  parseWeeklyLogFileKey,
+} from "../src/shared/local-day/rules.ts";
+import {
+  type CoreLogKind,
+  type CountedRowTotal,
+  type EventDatePoint,
+  type LogRowArchetype,
+  type LogRowSeal,
+  type ReferenceOptionalLogKind,
+  type ReferenceRequiredLogKind,
+  coreLogKindNames,
+  isReferenceRequiredLogKind,
+  logKindLabelRule,
+  parseBytes,
+  parseCountedRowTotal,
+  parseEventDate,
+  parseLogKind,
+  parseLogRowCount,
+  parseLogRowId,
+  parseLogRowSummaryText,
+  parseWeeklyLogRelativePath,
+} from "../src/relationship/weekly-log/rules.ts";
+import type {
+  WeeklyLogReadFailure,
+  WeeklyLogReadOutcome,
+} from "../src/shared/weekly-log.ts";
+import { root } from "./support/wiki.ts";
+
+function readGlossaryKindRegistryNames(glossaryMarkdown: string): string[] {
+  const start = glossaryMarkdown.indexOf("| Log kind | Meaning |");
+  if (start === -1) {
+    throw new Error("Kind registry table not found in archetypes GLOSSARY.md.");
+  }
+  const lines = glossaryMarkdown.slice(start).split("\n");
+  const kinds: string[] = [];
+  for (let index = 2; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    if (!line.startsWith("|")) break;
+    const match = /^\|\s*`([^`]+)`\s*\|/.exec(line);
+    if (match?.[1] !== undefined) {
+      kinds.push(match[1]);
+    }
+  }
+  return kinds;
+}
+
+describe("weekly-log types, registry, glossary sync, and ISO week class tests", () => {
+  test("Check on ./family accepts weekly-log and kind partitions are disjoint", () => {
+    expectTypeOf<"weekly-log">().toExtend<Check>();
+    expectTypeOf<
+      ReferenceRequiredLogKind & ReferenceOptionalLogKind
+    >().toBeNever();
+    expectTypeOf<CountedRowTotal>().toExtend<number>();
+    expectTypeOf<EventDatePoint["kind"]>().toEqualTypeOf<
+      "day" | "month" | "year"
+    >();
+    expectTypeOf<LogRowArchetype>().toEqualTypeOf<{ readonly kind: "core" }>();
+    expectTypeOf<LogRowSeal>().toEqualTypeOf<{ readonly kind: "unsealed" }>();
+    expectTypeOf<WeeklyLogReadOutcome["kind"]>().toEqualTypeOf<
+      "no-folder" | "unreadable" | "invalid" | "valid"
+    >();
+    expectTypeOf<WeeklyLogReadFailure["kind"]>().toExtend<string>();
+    expect(coreLogKindNames.length).toBe(15);
+  });
+
+  test("closed 15-kind registry matches Kind registry table in archetypes GLOSSARY.md", () => {
+    const glossaryPath = join(root, "docs/relationship/archetypes/GLOSSARY.md");
+    const glossaryText = readFileSync(glossaryPath, "utf8");
+    const glossaryKinds = readGlossaryKindRegistryNames(glossaryText);
+    const expectedKinds = [
+      "fact-new",
+      "fact-change",
+      "correction",
+      "plan",
+      "commitment",
+      "booking",
+      "trip",
+      "health",
+      "life-event",
+      "milestone",
+      "interaction",
+      "preference",
+      "gift",
+      "conflict",
+      "repair",
+    ];
+    expect([...glossaryKinds].sort()).toEqual([...expectedKinds].sort());
+    expect(coreLogKindNames.map(String).sort()).toEqual(
+      [...expectedKinds].sort(),
+    );
+
+    const droppedOne = glossaryKinds.filter((kind) => kind !== "repair");
+    expect([...droppedOne].sort()).not.toEqual(
+      coreLogKindNames.map(String).sort(),
+    );
+  });
+
+  test("all 15 registry kinds enforce reference requirement and label rule class", () => {
+    const expectedTable: readonly {
+      readonly kind: CoreLogKind;
+      readonly requiresRefs: boolean;
+      readonly labelRule: "checked" | "exempt";
+    }[] = [
+      { kind: "correction", requiresRefs: true, labelRule: "checked" },
+      { kind: "fact-change", requiresRefs: true, labelRule: "exempt" },
+      { kind: "fact-new", requiresRefs: false, labelRule: "exempt" },
+      { kind: "plan", requiresRefs: false, labelRule: "checked" },
+      { kind: "commitment", requiresRefs: false, labelRule: "checked" },
+      { kind: "booking", requiresRefs: false, labelRule: "checked" },
+      { kind: "trip", requiresRefs: false, labelRule: "checked" },
+      { kind: "health", requiresRefs: false, labelRule: "exempt" },
+      { kind: "life-event", requiresRefs: false, labelRule: "checked" },
+      { kind: "milestone", requiresRefs: false, labelRule: "checked" },
+      { kind: "interaction", requiresRefs: false, labelRule: "checked" },
+      { kind: "preference", requiresRefs: false, labelRule: "checked" },
+      { kind: "gift", requiresRefs: false, labelRule: "checked" },
+      { kind: "conflict", requiresRefs: false, labelRule: "checked" },
+      { kind: "repair", requiresRefs: false, labelRule: "checked" },
+    ];
+    const observed = expectedTable.map((row) => {
+      const parsed = parseLogKind(row.kind);
+      return {
+        kind: parsed,
+        requiresRefs:
+          parsed === null ? null : isReferenceRequiredLogKind(parsed),
+        labelRule: parsed === null ? null : logKindLabelRule(parsed),
+      };
+    });
+    expect(observed).toEqual([...expectedTable]);
+    expect(parseLogKind("unknown-kind")).toBeNull();
+    expect(parseLogKind(42)).toBeNull();
+  });
+
+  test("isoWeekOfLocalDay handles 52-week and 53-week Dec/Jan boundaries", () => {
+    const boundaryCases: readonly {
+      readonly day: string;
+      readonly fileKey: string;
+      readonly week: string;
+    }[] = [
+      { day: "2020-01-01", fileKey: "2020", week: "2020-W01" },
+      { day: "2020-12-31", fileKey: "2020", week: "2020-W53" },
+      { day: "2021-01-01", fileKey: "2020", week: "2020-W53" },
+      { day: "2021-01-03", fileKey: "2020", week: "2020-W53" },
+      { day: "2021-01-04", fileKey: "2021", week: "2021-W01" },
+      { day: "2024-12-29", fileKey: "2024", week: "2024-W52" },
+      { day: "2024-12-30", fileKey: "2025", week: "2025-W01" },
+      { day: "2025-12-28", fileKey: "2025", week: "2025-W52" },
+      { day: "2025-12-29", fileKey: "2026", week: "2026-W01" },
+      { day: "2026-12-31", fileKey: "2026", week: "2026-W53" },
+      { day: "2027-01-01", fileKey: "2026", week: "2026-W53" },
+      { day: "2027-01-03", fileKey: "2026", week: "2026-W53" },
+      { day: "2027-01-04", fileKey: "2027", week: "2027-W01" },
+    ];
+    const actual = boundaryCases.map((entry) => {
+      const localDay = parseLocalDay(entry.day);
+      if (localDay === null) throw new Error(`Bad day ${entry.day}`);
+      const iso = isoWeekOfLocalDay(localDay);
+      return {
+        day: entry.day,
+        fileKey: String(iso.fileKey),
+        week: String(iso.week),
+      };
+    });
+    expect(actual).toEqual([...boundaryCases]);
+  });
+
+  test("isoWeekOfLocalDay preserves monotonic ISO-8601 week transitions across 2020 through 2027", () => {
+    let cursor = "2020-01-01";
+    let previousYear = 2020;
+    let previousWeek = 1;
+    let totalDays = 0;
+    const violations: string[] = [];
+
+    while (cursor <= "2027-12-31") {
+      const localDay = parseLocalDay(cursor);
+      if (localDay === null) throw new Error(`Bad day ${cursor}`);
+      const iso = isoWeekOfLocalDay(localDay);
+      const isoYear = Number.parseInt(String(iso.fileKey), 10);
+      const isoWeek = Number.parseInt(String(iso.week).slice(6), 10);
+      if (totalDays > 0) {
+        const sameWeek = isoYear === previousYear && isoWeek === previousWeek;
+        const nextWeek =
+          isoYear === previousYear && isoWeek === previousWeek + 1;
+        const nextYear = isoYear === previousYear + 1 && isoWeek === 1;
+        if (!sameWeek && !nextWeek && !nextYear) {
+          violations.push(
+            `${cursor}: jumped from ${String(previousYear)}-W${String(previousWeek)} to ${String(iso.week)}`,
+          );
+        }
+      }
+      if (isoWeek < 1 || isoWeek > 53) {
+        violations.push(`${cursor}: out-of-range week ${String(iso.week)}`);
+      }
+      previousYear = isoYear;
+      previousWeek = isoWeek;
+      totalDays += 1;
+      cursor = addLocalDays(cursor, 1);
+    }
+
+    expect(totalDays).toBe(2922);
+    expect(violations).toEqual([]);
+  });
+
+  test("parseEventDate accepts -, day, month, year, and valid spans while rejecting bad dates and spans", () => {
+    const projectPoint = (raw: string) => {
+      const parsed = parseEventDate(raw);
+      if (parsed === null || parsed.kind !== "single") return parsed;
+      return {
+        kind: parsed.kind,
+        point: {
+          kind: parsed.point.kind,
+          raw: parsed.point.raw,
+          earliest: String(parsed.point.earliest),
+          latest: String(parsed.point.latest),
+        },
+      };
+    };
+    expect(parseEventDate("-")).toEqual({ kind: "none" });
+    expect(projectPoint("2026-05-01")).toEqual({
+      kind: "single",
+      point: {
+        kind: "day",
+        raw: "2026-05-01",
+        earliest: "2026-05-01",
+        latest: "2026-05-01",
+      },
+    });
+    expect(projectPoint("2024-02")).toEqual({
+      kind: "single",
+      point: {
+        kind: "month",
+        raw: "2024-02",
+        earliest: "2024-02-01",
+        latest: "2024-02-29",
+      },
+    });
+    expect(projectPoint("2026")).toEqual({
+      kind: "single",
+      point: {
+        kind: "year",
+        raw: "2026",
+        earliest: "2026-01-01",
+        latest: "2026-12-31",
+      },
+    });
+    expect(parseEventDate("2026-05-01..2026-05-04")?.kind).toBe("span");
+    expect(parseEventDate("2026-05-01..2026-05-01")).toBeNull();
+    expect(parseEventDate("2026-05-04..2026-05-01")).toBeNull();
+    expect(parseEventDate("2026-02-29")).toBeNull();
+    expect(parseEventDate("2026-13")).toBeNull();
+    expect(parseEventDate("2026-05-01..2026-05-02..2026-05-03")).toBeNull();
+  });
+
+  test("branded primitive parsers enforce exact boundaries", () => {
+    expect(String(parseLogRowId("L1"))).toBe("L1");
+    expect(parseLogRowId("L0")).toBeNull();
+    expect(parseLogRowId("L01")).toBeNull();
+    expect(String(parseWeeklyLogFileKey("2026"))).toBe("2026");
+    expect(parseWeeklyLogFileKey("26")).toBeNull();
+    expect(String(parseLogWeek("2026-W53"))).toBe("2026-W53");
+    expect(parseLogWeek("2026-W54")).toBeNull();
+    expect(String(parseLogRowSummaryText("Booked ferry tickets."))).toBe(
+      "Booked ferry tickets.",
+    );
+    expect(parseLogRowSummaryText("-")).toBeNull();
+    expect(parseLogRowSummaryText("a".repeat(201))).toBeNull();
+    expect(String(parseWeeklyLogRelativePath("weekly-log/2026.tsv"))).toBe(
+      "weekly-log/2026.tsv",
+    );
+    expect(parseWeeklyLogRelativePath("weekly-log/notes.tsv")).toBeNull();
+    expect(Number(parseBytes(0))).toBe(0);
+    expect(parseBytes(-1)).toBeNull();
+    expect(Number(parseLogRowCount(3))).toBe(3);
+    expect(parseLogRowCount(-1)).toBeNull();
+    expect(Number(parseCountedRowTotal(2))).toBe(2);
+    expect(parseCountedRowTotal(1.5)).toBeNull();
+  });
+});

@@ -1,0 +1,293 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fixtureWiki } from "./fixtures/consumer.ts";
+import { pushBatchInProcess } from "./support/chapter-plan.ts";
+import {
+  buildChapterBlock,
+  buildDraftSection,
+  createDraftAuditCli,
+  draftAuditClosingDay,
+  readPlanStems,
+  runChapterPlanDraftInProcess,
+  writeDraftFile,
+} from "./support/draft-audit.ts";
+import { familyWikiFixture } from "./support/family-wiki.ts";
+import { newStateHome } from "./support/ingestion-wiki.ts";
+import {
+  approvedChapterPlainWith,
+  blockPutArgv,
+  chapterFields,
+  recordedRelationshipWiki,
+  singleClaimApprovedChapterPlain,
+  writeRecordedBlocks,
+} from "./support/relationship-recorded.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  defaultRelationshipSettings,
+  relationshipPersonNote,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
+import { readFamilyCheckFindings } from "./support/seal-check.ts";
+
+const validHeader =
+  "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
+
+function writeLogFiles(
+  wiki: string,
+  files: Readonly<Record<string, string>>,
+): void {
+  const folder = join(wiki, "weekly-log");
+  mkdirSync(folder, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(folder, name), content);
+  }
+}
+
+async function setupSealedChapterWiki(claimEvidence: string) {
+  const wiki = recordedRelationshipWiki({ relationship: "" });
+  const stateHome = newStateHome();
+  const cli = fixtureWiki({
+    environment: { XDG_STATE_HOME: stateHome },
+    ingestion: true,
+    relationship: defaultCombinedRelationshipSettings,
+  });
+  const put = await cli.inProcess(
+    blockPutArgv(wiki, {
+      key: "2026-07 Q3 Jul to Sep",
+      plain: singleClaimApprovedChapterPlain,
+      appearance: "approved",
+      fields: chapterFields({
+        window: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+        counted: "12 texts",
+        writtenEpisodes: "2",
+        otherEpisodes: "0",
+        reflections: "0",
+        claimEvidence,
+        approved: "2026-10-03 by Ada",
+      }),
+    }),
+  );
+  expect(put.kind).toBe("envelope");
+  if (put.kind !== "envelope") {
+    throw new Error("Expected envelope from fixture-block put.");
+  }
+  expect(put.exitCode).toBe(0);
+  return { wiki, cli };
+}
+
+describe("weekly-log multi-year valid log and chapter log <id> references", () => {
+  test("valid multi-year log across 2025.tsv and 2026.tsv passes with zero findings", async () => {
+    const wiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person_ada_mercer",
+        }),
+      },
+    });
+    writeLogFiles(wiki, {
+      "2025.tsv":
+        [
+          validHeader,
+          "L1\t2025-11-10\t2025-W46\tperson_ada_mercer\tbooking\tBooked ferry to Lisbon for March.\t2026-03-14\tmail:m-10\t-\t-\tnormal\t-",
+          "L2\t2025-12-02\t2025-W49\tperson_ada_mercer\ttrip\tPlanned coastal walking trip.\t2026-04-02..2026-04-06\tchat:c-20\t-\t-\tnormal\t-",
+        ].join("\n") + "\n",
+      "2026.tsv":
+        [
+          validHeader,
+          "L3\t2025-12-18\t2025-W51\tperson_ada_mercer\tcorrection\tFerry sails on March fifteenth instead.\t2026-03-15\tmail:m-11\tL1\t-\tnormal\t-",
+          "L4\t2026-01-12\t2026-W03\tperson_ada_mercer\tplan\tAgreed to revisit the garden schedule.\t2026-02\tchat:c-21\t-\t-\thigh\t-",
+        ].join("\n") + "\n",
+    });
+
+    const cli = fixtureWiki({
+      environment: {},
+      ingestion: false,
+      relationship: defaultRelationshipSettings,
+    });
+    const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(outcome.kind).toBe("envelope");
+    if (outcome.kind !== "envelope") {
+      throw new Error("Expected envelope from family check.");
+    }
+    expect(outcome.exitCode).toBe(0);
+    expect(readFamilyCheckFindings(outcome.envelope.result.data)).toEqual([]);
+  });
+
+  test("sealed approved chapter citing log L1 passes; missing log L99 and other-record log L2 fail", async () => {
+    const validSetup = await setupSealedChapterWiki("1: log L1");
+    writeLogFiles(validSetup.wiki, {
+      "2026.tsv":
+        [
+          validHeader,
+          "L1\t2026-07-12\t2026-W28\tperson_ada\tinteraction\tCleared the north garden bed together.\t-\tchat:msg-1\t-\t-\tnormal\t-",
+        ].join("\n") + "\n",
+    });
+    const validCheck = await validSetup.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      validSetup.wiki,
+    ]);
+    expect(validCheck.kind).toBe("envelope");
+    if (validCheck.kind !== "envelope") throw new Error("Expected envelope.");
+    expect(readFamilyCheckFindings(validCheck.envelope.result.data)).toEqual(
+      [],
+    );
+
+    const noFolderSetup = await setupSealedChapterWiki("1: log L99");
+    const noFolderCheck = await noFolderSetup.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      noFolderSetup.wiki,
+    ]);
+    expect(noFolderCheck.kind).toBe("envelope");
+    if (noFolderCheck.kind !== "envelope")
+      throw new Error("Expected envelope.");
+    const noFolderFindings = readFamilyCheckFindings(
+      noFolderCheck.envelope.result.data,
+    );
+    expect(noFolderFindings.map((finding) => finding.kind)).toContain(
+      "evidence-log-missing",
+    );
+
+    const otherRecordSetup = await setupSealedChapterWiki("1: log L2");
+    writeFileSync(
+      join(otherRecordSetup.wiki, "wiki/people/ben-okafor.md"),
+      relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
+        "Ada Mercer",
+        "Ben Okafor",
+      ),
+    );
+    writeLogFiles(otherRecordSetup.wiki, {
+      "2026.tsv":
+        [
+          validHeader,
+          "L1\t2026-07-12\t2026-W28\tperson_ada\tinteraction\tCleared the north garden bed together.\t-\tchat:msg-1\t-\t-\tnormal\t-",
+          "L2\t2026-07-15\t2026-W29\tperson_ben_okafor\tinteraction\tDiscussed compost bin repairs.\t-\tchat:msg-2\t-\t-\tnormal\t-",
+        ].join("\n") + "\n",
+    });
+    const otherRecordCheck = await otherRecordSetup.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      otherRecordSetup.wiki,
+    ]);
+    expect(otherRecordCheck.kind).toBe("envelope");
+    if (otherRecordCheck.kind !== "envelope") {
+      throw new Error("Expected envelope.");
+    }
+    const otherRecordFindings = readFamilyCheckFindings(
+      otherRecordCheck.envelope.result.data,
+    );
+    expect(otherRecordFindings.map((finding) => finding.kind)).toContain(
+      "evidence-log-other-record",
+    );
+  });
+
+  test("draft chapter audited via chapter plan --draft validates log <id> citations", async () => {
+    const marchHeading = "2026-03 March · Spring beds cleared";
+    const marchSummary =
+      "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada";
+    const base = await writeRecordedBlocks([
+      {
+        key: "2026-03 March",
+        plain: approvedChapterPlainWith(marchHeading, marchSummary),
+        appearance: "approved",
+        fields: chapterFields({
+          window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
+          counted: "12 texts",
+          writtenEpisodes: "2",
+          otherEpisodes: "0",
+          reflections: "0",
+          approved: "2026-04-02 by Ada",
+        }),
+      },
+    ]);
+    writeFileSync(
+      join(base.wiki, "wiki/people/ben-okafor.md"),
+      relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
+        "Ada Mercer",
+        "Ben Okafor",
+      ),
+    );
+    writeLogFiles(base.wiki, {
+      "2026.tsv":
+        [
+          validHeader,
+          "L1\t2026-04-08\t2026-W15\tperson_ada\tinteraction\tPlanted beans along the south fence.\t-\tchat:april-1\t-\t-\tnormal\t-",
+          "L2\t2026-04-09\t2026-W15\tperson_ben_okafor\tinteraction\tRepaired the gate latch.\t-\tchat:april-2\t-\t-\tnormal\t-",
+        ].join("\n") + "\n",
+    });
+
+    const cli = createDraftAuditCli(base.stateHome);
+    await pushBatchInProcess(cli, base.wiki, {
+      version: 1,
+      source: "chat",
+      window: {
+        from: "2026-04-01T00:00:00+01:00",
+        through: "2026-05-01T00:00:00+01:00",
+      },
+      records: ["person_ada"],
+      items: [
+        {
+          id: "april-1",
+          kind: "interaction",
+          record: "person_ada",
+          channel: "direct",
+          locator: "chat:april-1",
+          occurred: "2026-04-08T10:00:00+01:00",
+        },
+      ],
+    });
+    const stems = await readPlanStems(cli, base.wiki);
+
+    const makeDraft = (claimEvidence: string) =>
+      buildDraftSection([
+        buildChapterBlock({
+          heading: "2026-04 April · South fence planted",
+          summaryLine: `${stems.summaryStem} · approved by Ada`,
+          claims: ["- Observed: Planted beans along the south fence."],
+          provenanceLine: `${stems.provenanceStem}; claim evidence ${claimEvidence}; approved ${draftAuditClosingDay} by Ada`,
+        }),
+        buildChapterBlock({
+          heading: marchHeading,
+          summaryLine: marchSummary,
+          claims: [
+            "- Observed: We met twice for coffee after the August mix-up.",
+          ],
+        }),
+      ]);
+
+    const passPath = writeDraftFile(makeDraft("1: log L1"), "valid.md");
+    const passDraft = await runChapterPlanDraftInProcess(
+      cli,
+      base.wiki,
+      passPath,
+    );
+    expect(passDraft.findings).toEqual([]);
+    expect(passDraft.status).toBe("awaiting-approval");
+
+    const missingPath = writeDraftFile(makeDraft("1: log L99"), "missing.md");
+    const missingDraft = await runChapterPlanDraftInProcess(
+      cli,
+      base.wiki,
+      missingPath,
+    );
+    expect(missingDraft.findings.map((finding) => finding.kind)).toContain(
+      "evidence-log-missing",
+    );
+
+    const otherPath = writeDraftFile(makeDraft("1: log L2"), "other.md");
+    const otherDraft = await runChapterPlanDraftInProcess(
+      cli,
+      base.wiki,
+      otherPath,
+    );
+    expect(otherDraft.findings.map((finding) => finding.kind)).toContain(
+      "evidence-log-other-record",
+    );
+  });
+});

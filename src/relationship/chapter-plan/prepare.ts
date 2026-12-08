@@ -29,6 +29,10 @@ import {
 } from "../../shared/record-resolution.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
+  logRowRecordMapFromOutcome,
+  readWeeklyLog,
+} from "../../shared/weekly-log.ts";
+import {
   auditChapterDraft,
   type DraftAuditAnswer,
 } from "../draft-audit/rules.ts";
@@ -359,6 +363,7 @@ export function auditDraftForPlan(input: {
     relationship: input.relationship,
     declaredSources: new Set(Object.keys(input.sources)),
     heldSourceLocators: input.projection.heldSourceLocators,
+    logRowRecords: logRowRecordMapFromOutcome(readWeeklyLog(input.wikiRoot)),
     summaryMaxLength: summaryMaxLengthForWiki(input.wikiRoot),
     isPersonRecord:
       effectiveFamilyForSection(input.wikiRoot, input.section) === "person",

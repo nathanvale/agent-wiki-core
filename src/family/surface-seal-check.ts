@@ -1,6 +1,17 @@
-import type { NoteRead, ObservedBlock } from "../note-surface/rules.ts";
+import type { FamilyTable } from "../family-table/rules.ts";
+import type {
+  NoteRead,
+  NoteSurface,
+  NoteSurfaceFactory,
+  ObservedBlock,
+  RecordId,
+  SectionHeading,
+} from "../note-surface/rules.ts";
+import type { RelationshipRules } from "../relationship/rules.ts";
 import { chapterKeyOf } from "../relationship/section/title/rules.ts";
+import type { LogRowId } from "../relationship/weekly-log/rules.ts";
 import type { StoredBlockEntry } from "../shared/item-store/blocks.ts";
+import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
@@ -149,4 +160,72 @@ export function surfaceFindingsForSection(
     });
   }
   return findings;
+}
+
+export async function walkRelationshipOnlyFamilies(input: {
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly wikiRoot: string;
+  readonly families: readonly string[];
+  readonly sectionHeading: SectionHeading;
+  readonly rules: RelationshipRules;
+  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
+}): Promise<
+  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  if (input.families.length === 0) return { kind: "ok", findings: [] };
+  const allowedFamilies = new Set(input.families);
+  const surface = input.noteSurface({
+    wikiRoot: input.wikiRoot,
+    families: input.families,
+  });
+  const findings: Finding[] = [];
+  const runtimeOptions =
+    input.logRowRecords === undefined
+      ? undefined
+      : { logRowRecords: input.logRowRecords };
+  for await (const entry of surface.list()) {
+    if (entry.kind === "refused") {
+      if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
+        continue;
+      }
+      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
+    }
+    if (!allowedFamilies.has(entry.family)) continue;
+    const readOutcome = await surface.read(
+      entry.recordId,
+      input.sectionHeading,
+    );
+    if (readOutcome.kind === "refused") {
+      return {
+        kind: "refused",
+        message: surfaceRefusalMessage(readOutcome.fault),
+      };
+    }
+    findings.push(
+      ...input
+        .rules(
+          {
+            note: readOutcome.note,
+            entries: new Map(),
+            leftNote: [],
+            pending: null,
+          },
+          runtimeOptions,
+        )
+        .map((finding) => ({ ...finding, check: "relationship" as const })),
+    );
+  }
+  return { kind: "ok", findings };
+}
+
+export function familyNoteSurface(input: {
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly wikiRoot: string;
+  readonly table: FamilyTable;
+  readonly enabledFamilies?: readonly string[];
+}): NoteSurface {
+  const families =
+    input.enabledFamilies ?? input.table.families.map((entry) => entry.family);
+  return input.noteSurface({ wikiRoot: input.wikiRoot, families });
 }

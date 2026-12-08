@@ -25,6 +25,7 @@ export type Check =
   | "seal"
   | "surface"
   | "variant"
+  | "weekly-log"
   | "wiki-rule";
 
 type HeadingRuleFinding = {

@@ -1,5 +1,10 @@
-import type { ObservedBlock, SectionRead } from "../../note-surface/rules.ts";
+import type {
+  ObservedBlock,
+  RecordId,
+  SectionRead,
+} from "../../note-surface/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
+import type { LogRowId } from "../weekly-log/rules.ts";
 import { relationshipAuditRulesFor, wordsPattern } from "../rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import {
@@ -78,6 +83,7 @@ type AuditChapterDraftInput = {
   readonly relationship: RelationshipSettings;
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
+  readonly logRowRecords?: ReadonlyMap<LogRowId, RecordId>;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
   readonly noteName: string | null;
@@ -378,6 +384,9 @@ export function auditChapterDraft(
   const relationshipRules = relationshipAuditRulesFor(input.relationship, {
     sealOf: input.sealOf,
     declaredSources: input.declaredSources,
+    ...(input.logRowRecords === undefined
+      ? {}
+      : { logRowRecords: input.logRowRecords }),
     ...(auditedChapterKey === undefined ? {} : { auditedChapterKey }),
   });
 
