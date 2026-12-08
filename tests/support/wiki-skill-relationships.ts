@@ -89,11 +89,26 @@ export const requiredPagePatternsOracle: readonly RegExp[] = [
   /leave room for their side/i,
 ];
 
+const handEditTarget =
+  "(?:the\\s+note(?:\\s+file)?|(?:the|a)\\s+(?:weekly\\s+)?log(?:\\s+file)?|weekly-log\\/\\d{4}\\.tsv)";
+
 const handEditInstructionPatterns: readonly RegExp[] = [
-  /\b(?:open|edit|modify|update|change|patch)\s+the\s+note\s+(?:file\s+)?(?:directly|by\s+hand|manually)\b/i,
-  /\bappend\s+(?:the\s+chapter\s+)?(?:directly\s+)?to\s+the\s+note(?:\s+file)?\b/i,
-  /\bwrite\s+(?:the\s+(?:section|chapter)\s+)?(?:directly\s+)?(?:to|into)\s+the\s+note(?:\s+file)?\s+by\s+hand\b/i,
-  /\bpaste\s+(?:the\s+(?:chapter|draft|section)\s+)?(?:directly\s+)?into\s+the\s+note\b/i,
+  new RegExp(
+    `\\b(?:open|edit|modify|update|change|patch)\\s+${handEditTarget}\\s+(?:directly|by\\s+hand|manually)\\b`,
+    "i",
+  ),
+  new RegExp(
+    `\\bappend\\s+(?:(?:the\\s+chapter|rows?|a\\s+row|log\\s+rows?)\\s+)?(?:directly\\s+)?to\\s+${handEditTarget}\\b`,
+    "i",
+  ),
+  new RegExp(
+    `\\bwrite\\s+(?:(?:the\\s+(?:section|chapter)|rows?|a\\s+row|log\\s+rows?)\\s+)?(?:directly\\s+)?(?:to|into)\\s+${handEditTarget}\\s+by\\s+hand\\b`,
+    "i",
+  ),
+  new RegExp(
+    `\\bpaste\\s+(?:(?:the\\s+(?:chapter|draft|section)|rows?|a\\s+row|log\\s+rows?)\\s+)?(?:directly\\s+)?into\\s+${handEditTarget}\\b`,
+    "i",
+  ),
 ];
 
 export function readRelationshipsReference(): string {
@@ -144,7 +159,7 @@ export function markdownTableUnder(
 export function handEditInstructionFindings(text: string): string[] {
   const findings: string[] = [];
   for (const line of text.split("\n")) {
-    for (const clause of line.split(/[.;!?]+/)) {
+    for (const clause of line.split(/(?:[;!?]+|\.(?!\w))+/)) {
       if (/\b(?:never|do not|don't)\b/i.test(clause)) continue;
       for (const pattern of handEditInstructionPatterns) {
         if (pattern.test(clause)) {

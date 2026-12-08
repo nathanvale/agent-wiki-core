@@ -348,6 +348,7 @@ type FixtureSettings = {
   readonly relationship?: RelationshipSettings;
   readonly stateHandle?: (state: StateAddon) => FixtureStateHandle;
   readonly noteSurface?: NoteSurfaceFactory;
+  readonly weeklyLogApplyFileSeam?: WikiCoreOptions["weeklyLogApplyFileSeam"];
   readonly commandOwnedSections?: readonly SectionHeading[];
 };
 
@@ -406,6 +407,9 @@ function baseCoreOptions(settings: FixtureSettings) {
     ...(settings.noteSurface === undefined
       ? {}
       : { noteSurface: settings.noteSurface }),
+    ...(settings.weeklyLogApplyFileSeam === undefined
+      ? {}
+      : { weeklyLogApplyFileSeam: settings.weeklyLogApplyFileSeam }),
     ...calendarCoreOptions(settings),
   };
 }

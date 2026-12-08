@@ -268,13 +268,19 @@ export function pushPlainLines(envelope: {
   return lines;
 }
 
-type UnfinishedCommandKind = "push" | "chapter-apply" | "note" | "other";
+type UnfinishedCommandKind =
+  | "push"
+  | "chapter-apply"
+  | "weekly-log-apply"
+  | "note"
+  | "other";
 
 export function stateCommandKind(
   commandIdentity: string,
 ): UnfinishedCommandKind {
   if (commandIdentity.endsWith(".ingestion-batch.push")) return "push";
   if (commandIdentity.endsWith(".chapter.apply")) return "chapter-apply";
+  if (commandIdentity.endsWith(".weekly-log.apply")) return "weekly-log-apply";
   if (
     commandIdentity.endsWith(".note.create") ||
     commandIdentity.endsWith(".note.file")
@@ -328,6 +334,7 @@ function unfinishedTargetLabel(
     case "push":
       return store !== null ? `store ${store}` : "unknown store";
     case "chapter-apply":
+    case "weekly-log-apply":
       return resourceOrFallbackLabel(kind, path, "unknown wiki");
     case "note":
       return resourceOrFallbackLabel(kind, path, "unknown note");
@@ -468,6 +475,11 @@ export function stateReportPlainLines(envelope: {
   if (nonErasureCategories.has("chapter-apply")) {
     lines.push(
       "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+    );
+  }
+  if (nonErasureCategories.has("weekly-log-apply")) {
+    lines.push(
+      "Next step: run the same weekly-log apply command again with the same draft.",
     );
   }
   if (nonErasureCategories.has("note")) {

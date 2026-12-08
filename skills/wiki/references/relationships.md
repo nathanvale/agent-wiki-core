@@ -69,6 +69,8 @@ Never merge observation, inference, and the owner's word into one sentence; keep
 
 An item flows only where its source's row allows, judged by the norms of the place it came from. The table above is the shipped example. A consumer wiki keeps its own flow table in its own agent instructions with a row for each source it declares; use the consumer's table whenever one exists. Treat any source with no row in the active table as allowed in the item store and nowhere else.
 
+Log rows are appended only through `weekly-log apply`. Never edit a weekly log file by hand, and repair every row finding only through the command it names.
+
 ## Format reference
 
 This section states the plain-form relationship section grammar in prose so agents do not need to read TypeScript source inside an installed package. How a command-written block looks in a specific wiki belongs to its note surface.

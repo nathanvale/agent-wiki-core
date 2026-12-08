@@ -26,11 +26,12 @@ export type WikiWriteSeam = {
   readonly fsyncFolder?: (folderPath: string) => void;
 };
 
-type WikiWriteRefusalReason =
+export type WikiWriteRefusalReason =
   | RootedRefusal["reason"]
   | "missing-root"
   | "missing-file"
-  | "read-back-mismatch";
+  | "read-back-mismatch"
+  | "target-changed";
 
 export class WikiWriteRefusal extends Error {
   readonly path: string;

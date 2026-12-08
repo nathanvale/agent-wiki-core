@@ -204,6 +204,27 @@ describe("spec E check 2: no hand edit and skill pointer", () => {
     ).toEqual([]);
   });
 
+  test("spec P AC 9: relationships page states the weekly-log apply rule and hand-edit detector catches log edits while allowing negated weekly-log/2026.tsv", () => {
+    const page = readRelationshipsReference();
+    expect(page).toContain("weekly-log apply");
+    expect(page).toMatch(/never edit a weekly log file/i);
+    expect(page).toMatch(/row finding.*command it names/i);
+    expect(handEditInstructionFindings(page)).toEqual([]);
+
+    for (const planted of [
+      "Edit the weekly log by hand to add the event.",
+      "Open a log file directly and add the row.",
+      "Append rows directly to the weekly log file.",
+      "Write a row directly into weekly-log/2026.tsv by hand.",
+      "Paste rows directly into the log.",
+    ]) {
+      expect(handEditInstructionFindings(planted).length).toBeGreaterThan(0);
+    }
+    expect(
+      handEditInstructionFindings("Never edit weekly-log/2026.tsv by hand."),
+    ).toEqual([]);
+  });
+
   test("wiki SKILL.md keeps its three steps unchanged, adds one relationships reference line, and ships no second skill folder or pointer", () => {
     const fullSkill = readFileSync(fullSkillPath, "utf8");
     const steps = fullSkill

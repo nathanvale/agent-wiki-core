@@ -36,6 +36,7 @@ import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 import { relationshipCauses } from "../relationship/causes.ts";
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
+import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
 import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
@@ -62,6 +63,7 @@ export type WikiCoreOptions = NoteCheckOptions &
     readonly state?: WikiStateHandle;
     readonly noteCreateFileSeam?: WikiWriteSeam;
     readonly noteFileFileSeam?: WikiWriteSeam;
+    readonly weeklyLogApplyFileSeam?: WikiWriteSeam;
     readonly ingestion?: IngestionOption;
     readonly relationship?: RelationshipSettings;
     readonly noteSurface?: NoteSurfaceFactory;
@@ -330,6 +332,20 @@ function chapterCommandsFor<const Cli extends string>(
       noteSurface: options.noteSurface,
       sectionAccessFor: accessFor,
       readSection,
+    }),
+    weeklyLogApplyFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      state: ingestion.state,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+      ...(options.weeklyLogApplyFileSeam === undefined
+        ? {}
+        : { fileSeam: options.weeklyLogApplyFileSeam }),
     }),
   ] as const;
 }

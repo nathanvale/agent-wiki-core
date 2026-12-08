@@ -394,6 +394,12 @@ export async function prepareChapterApply(
       return prepared;
     case "surface-fault":
       return surfaceFaultOutcome(prepared.fault);
+    case "weekly-log-problem":
+      return {
+        kind: "precondition",
+        message:
+          "Weekly log is invalid. Repair: fix the weekly-log finding and run `family check` before running this command.",
+      };
     case "ok":
       return auditAndPlanApply({
         identity,

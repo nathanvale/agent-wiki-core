@@ -21,6 +21,7 @@ import {
   weeklyLogFileLimitBytes,
 } from "../relationship/weekly-log/rules.ts";
 import {
+  type ChainLogRow,
   type VerifiedLogTail,
   type WeeklyLogSealFinding,
   verifyWeeklyLogChain,
@@ -86,6 +87,7 @@ export type WeeklyLogReadOutcome =
       readonly kind: "valid";
       readonly files: readonly ParsedWeeklyLogFile[];
       readonly rows: readonly WeeklyLogRow[];
+      readonly chainRows: readonly ChainLogRow[];
       readonly sealFindings: readonly [];
       readonly tail: VerifiedLogTail;
     };
@@ -391,6 +393,7 @@ export function readWeeklyLog(
     kind: "valid",
     files,
     rows: parsed.rows,
+    chainRows: parsed.chainRows,
     sealFindings: [],
     tail: chain.tail,
   };
