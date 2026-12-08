@@ -163,36 +163,46 @@ export function parseReadIdentityOutcome(
   value: unknown,
 ): ReadIdentityOutcome | null {
   if (typeof value !== "object" || value === null) return null;
-  const status: unknown = Reflect.get(value, "status");
-  if (status === "version-unknown" || status === "malformed") {
-    return { status };
-  }
-  if (status === "ok") {
-    const identity: unknown = Reflect.get(value, "identity");
-    if (typeof identity === "string") {
-      return { status: "ok", identity };
+  try {
+    const status: unknown = Reflect.get(value, "status");
+    if (status === "version-unknown" || status === "malformed") {
+      return { status };
     }
+    if (status === "ok") {
+      const identity: unknown = Reflect.get(value, "identity");
+      if (typeof identity === "string") {
+        return { status: "ok", identity };
+      }
+    }
+    return null;
+  } catch (error) {
+    void error;
+    return null;
   }
-  return null;
 }
 
 export function parseOriginalOutcome(value: unknown): OriginalOutcome | null {
   if (typeof value !== "object" || value === null) return null;
-  const status: unknown = Reflect.get(value, "status");
-  if (
-    status === "not-found" ||
-    status === "unavailable" ||
-    status === "version-unknown"
-  ) {
-    return { status };
-  }
-  if (status === "found") {
-    const text: unknown = Reflect.get(value, "text");
-    if (typeof text === "string") {
-      return { status: "found", text };
+  try {
+    const status: unknown = Reflect.get(value, "status");
+    if (
+      status === "not-found" ||
+      status === "unavailable" ||
+      status === "version-unknown"
+    ) {
+      return { status };
     }
+    if (status === "found") {
+      const text: unknown = Reflect.get(value, "text");
+      if (typeof text === "string") {
+        return { status: "found", text };
+      }
+    }
+    return null;
+  } catch (error) {
+    void error;
+    return null;
   }
-  return null;
 }
 
 export function addUniqueFinding(

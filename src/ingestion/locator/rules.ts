@@ -119,15 +119,20 @@ export function opaqueBytes(code: string): OpaqueBytesOutcome {
   return { ok: true, bytes };
 }
 
+export function locatorSchemeVersion(reference: string): number | null {
+  const match = locatorSchemeReferencePattern.exec(reference);
+  const versionText = match?.[1];
+  if (versionText === undefined) return null;
+  const version = Number(versionText);
+  return Number.isSafeInteger(version) ? version : null;
+}
+
 export function locatorSchemeFinding(
   reference: string,
   declaredVersions: readonly [number, ...number[]],
 ): BatchFindingKind | null {
-  const match = locatorSchemeReferencePattern.exec(reference);
-  const versionText = match?.[1];
-  if (versionText === undefined) return "locator-scheme";
-  const version = Number(versionText);
-  if (!Number.isSafeInteger(version) || !declaredVersions.includes(version)) {
+  const version = locatorSchemeVersion(reference);
+  if (version === null || !declaredVersions.includes(version)) {
     return "locator-scheme";
   }
   return null;

@@ -1,4 +1,7 @@
-import { locatorSchemeFinding } from "../ingestion/locator/rules.ts";
+import {
+  locatorSchemeFinding,
+  locatorSchemeVersion,
+} from "../ingestion/locator/rules.ts";
 import {
   addUniqueFinding,
   declaredSourceOf,
@@ -257,6 +260,49 @@ async function checkDeclaredVersionEntries<RecordFixture>(
   }
 }
 
+async function checkUnknownVersionLocator<RecordFixture>(options: {
+  readonly subject: ConnectorConformanceSubject<RecordFixture>;
+  readonly declaredVersions: readonly [number, ...number[]] | undefined;
+  readonly findings: ConnectorConformanceFinding[];
+}): Promise<void> {
+  const { subject, declaredVersions, findings } = options;
+  const prefix = `${subject.source}:`;
+  if (!subject.resolver.unknownVersionLocator.startsWith(prefix)) {
+    addUniqueFinding(findings, "version-compatibility", "locator-prefix");
+  } else {
+    const unknownVersion = locatorSchemeVersion(
+      subject.resolver.unknownVersionLocator.slice(prefix.length),
+    );
+    if (unknownVersion === null) {
+      addUniqueFinding(findings, "version-compatibility", "locator-scheme");
+    } else if (
+      declaredVersions !== undefined &&
+      declaredVersions.includes(unknownVersion)
+    ) {
+      addUniqueFinding(
+        findings,
+        "version-compatibility",
+        "unknown-version-locator-declared",
+      );
+    }
+  }
+  const unknownRead = await runConnectorStep(() =>
+    subject.readIdentity(subject.resolver.unknownVersionLocator),
+  );
+  if (!unknownRead.ok) {
+    addUniqueFinding(findings, "version-compatibility", "read-identity-threw");
+    return;
+  }
+  const parsedUnknown = parseReadIdentityOutcome(unknownRead.value);
+  if (parsedUnknown === null || parsedUnknown.status !== "version-unknown") {
+    addUniqueFinding(
+      findings,
+      "version-compatibility",
+      "undeclared-version-accepted",
+    );
+  }
+}
+
 export async function checkDeclaredVersions<RecordFixture>(
   subject: ConnectorConformanceSubject<RecordFixture>,
 ): Promise<readonly ConnectorConformanceFinding[]> {
@@ -273,35 +319,16 @@ export async function checkDeclaredVersions<RecordFixture>(
     for (const version of scheme.versions) {
       await checkDeclaredVersionEntries(subject, version, findings);
     }
-    const prefix = `${subject.source}:`;
-    if (
-      subject.resolver.unknownVersionLocator.startsWith(prefix) &&
-      locatorSchemeFinding(
-        subject.resolver.unknownVersionLocator.slice(prefix.length),
-        scheme.versions,
-      ) === null
-    ) {
-      addUniqueFinding(
-        findings,
-        "version-compatibility",
-        "unknown-version-locator-declared",
-      );
+    for (const entry of subject.recordedLocators) {
+      if (!scheme.versions.includes(entry.version)) {
+        addUniqueFinding(findings, "version-compatibility", "locator-scheme");
+      }
     }
   }
-  const unknownRead = await runConnectorStep(() =>
-    subject.readIdentity(subject.resolver.unknownVersionLocator),
-  );
-  if (!unknownRead.ok) {
-    addUniqueFinding(findings, "version-compatibility", "read-identity-threw");
-  } else {
-    const parsedUnknown = parseReadIdentityOutcome(unknownRead.value);
-    if (parsedUnknown === null || parsedUnknown.status !== "version-unknown") {
-      addUniqueFinding(
-        findings,
-        "version-compatibility",
-        "undeclared-version-accepted",
-      );
-    }
-  }
+  await checkUnknownVersionLocator({
+    subject,
+    declaredVersions: scheme?.versions,
+    findings,
+  });
   return findings;
 }

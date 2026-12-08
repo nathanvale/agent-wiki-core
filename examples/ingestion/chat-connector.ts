@@ -64,9 +64,10 @@ export function readChatIdentity(locator: string): ReadIdentityOutcome {
     return { status: "malformed" };
   }
   try {
-    const identity = new TextDecoder("utf-8", { fatal: true }).decode(
-      decoded.bytes,
-    );
+    const identity = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(decoded.bytes);
     return { status: "ok", identity };
   } catch (error) {
     void error;
@@ -84,6 +85,7 @@ function parseFixtureEntries(text: string): readonly ChatFixtureEntry[] | null {
   }
   if (!Array.isArray(parsed)) return null;
   const entries: ChatFixtureEntry[] = [];
+  const seenMessageIds = new Set<string>();
   for (const raw of parsed) {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
       return null;
@@ -93,6 +95,10 @@ function parseFixtureEntries(text: string): readonly ChatFixtureEntry[] | null {
     if (typeof messageId !== "string" || typeof entryText !== "string") {
       return null;
     }
+    if (seenMessageIds.has(messageId)) {
+      return null;
+    }
+    seenMessageIds.add(messageId);
     entries.push({ messageId, text: entryText });
   }
   return entries;

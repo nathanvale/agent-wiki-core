@@ -1,4 +1,5 @@
 import type {
+  ConnectorConformanceFinding,
   ConnectorConformanceSubject,
   ReadIdentityOutcome,
 } from "agent-wiki-core/connector-kit";
@@ -6,8 +7,10 @@ import { opaqueBytes, opaqueCode } from "agent-wiki-core/ingestion";
 import type {
   BatchV1,
   IngestionDeclarations,
+  OriginalOutcome,
   OriginalResolver,
 } from "agent-wiki-core/ingestion";
+import { expectNoLeak } from "./output-checks.ts";
 
 type RowNumberRecord = {
   readonly rowNumber: number;
@@ -16,7 +19,7 @@ type RowNumberRecord = {
   readonly bodyBytes: string;
 };
 
-export const failingConnectorDeclarations: IngestionDeclarations = {
+const failingConnectorDeclarations: IngestionDeclarations = {
   sources: {
     chat: {
       channels: ["direct", "group"],
@@ -375,5 +378,88 @@ export function createPassingContentSubject(
       unknownVersionLocator,
     },
     ...overrides,
+  };
+}
+
+export function assertNoLeakInFindings(
+  findings: readonly ConnectorConformanceFinding[],
+  extraSecrets: readonly string[] = [],
+): void {
+  const serialized = JSON.stringify(findings);
+  expectNoLeak(serialized, [
+    leakSecrets.existingId,
+    leakSecrets.deletedId,
+    encodeOpaqueString(leakSecrets.existingId),
+    encodeOpaqueString(leakSecrets.deletedId),
+    leakSecrets.longPrefixFirst,
+    leakSecrets.longPrefixSecond,
+    leakSecrets.originalText,
+    leakSecrets.thrownText,
+    leakSecrets.fixturePath,
+    ...extraSecrets,
+  ]);
+}
+
+export function emptyNonEmptyTuple<Item>(sample: Item): [Item, ...Item[]] {
+  const list: [Item, ...Item[]] = [sample];
+  list.splice(0, 1);
+  return list;
+}
+
+export function chatLiveResolver(options: {
+  readonly onDeleted?: () => Promise<OriginalOutcome>;
+  readonly onExisting?: () => Promise<OriginalOutcome>;
+}): OriginalResolver {
+  return (locator) => {
+    if (locator.includes("/v99.")) {
+      return Promise.resolve({ status: "version-unknown" });
+    }
+    if (locator.includes(encodeOpaqueString(leakSecrets.deletedId))) {
+      return options.onDeleted !== undefined
+        ? options.onDeleted()
+        : Promise.resolve({ status: "not-found" });
+    }
+    return options.onExisting !== undefined
+      ? options.onExisting()
+      : Promise.resolve({ status: "found", text: leakSecrets.originalText });
+  };
+}
+
+export function chatDeclarationsWith(
+  chat: IngestionDeclarations["sources"][string],
+): IngestionDeclarations {
+  return {
+    ...failingConnectorDeclarations,
+    sources: { chat },
+  };
+}
+
+export function createV2HistoricalRecordedSubject(): ConnectorConformanceSubject<RowNumberRecord> {
+  const v2OnlyDeclarations = chatDeclarationsWith({
+    channels: ["direct", "group"],
+    countName: { one: "text", many: "texts" },
+    locator: { identity: "source-id", versions: [2] },
+  });
+  const base = createPassingSubject();
+  const v2Locator = base.resolver.existingLocator.replace("/v1.", "/v2.");
+  return {
+    ...base,
+    declarations: v2OnlyDeclarations,
+    makeLocator: (record) => base.makeLocator(record).replace("/v1.", "/v2."),
+    readIdentity: (locator) =>
+      readGoodChatIdentity(locator.replace("/v2.", "/v1.")),
+    recordedLocators: [
+      ...base.recordedLocators,
+      { version: 2, locator: v2Locator, identity: leakSecrets.existingId },
+    ],
+    sampleBatches: [sampleSourceBatch("chat", v2Locator)],
+    resolver: {
+      ...base.resolver,
+      existingLocator: v2Locator,
+      live: (locator) =>
+        base.resolver.live(
+          locator === v2Locator ? base.resolver.existingLocator : locator,
+        ),
+    },
   };
 }

@@ -281,4 +281,38 @@ describe("spec R ticket 2: reference chat connector and conformance kit", () => 
       "./src/connector-kit/index.ts",
     );
   });
+
+  test("readChatIdentity preserves a leading UTF-8 BOM in messageId across round-trip", () => {
+    const [first] = referenceRecords();
+    const bomMessageId = "\uFEFFchat-global-bom";
+    const locator = makeChatLocator({ ...first, messageId: bomMessageId });
+
+    expect(readChatIdentity(locator)).toEqual({
+      status: "ok",
+      identity: bomMessageId,
+    });
+  });
+
+  test("createChatFixtureResolver refuses fixtures with duplicate messageId entries as unavailable", async () => {
+    const folder = testFolder("connector-kit-dup-");
+    try {
+      const [first] = referenceRecords();
+      const duplicatePath = join(folder, "duplicate.json");
+      writeFileSync(
+        duplicatePath,
+        JSON.stringify([
+          { messageId: first.messageId, text: "First copy." },
+          { messageId: first.messageId, text: "Second copy." },
+        ]),
+        "utf8",
+      );
+
+      const outcome = await createChatFixtureResolver(duplicatePath)(
+        makeChatLocator(first),
+      );
+      expect(outcome).toEqual({ status: "unavailable" });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 });

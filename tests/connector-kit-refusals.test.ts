@@ -1,72 +1,44 @@
 import { describe, expect, test } from "bun:test";
 import { connectorConformance } from "agent-wiki-core/connector-kit";
-import type { ConnectorConformanceFinding } from "agent-wiki-core/connector-kit";
 import type {
-  IngestionDeclarations,
+  ConnectorConformanceFinding,
+  ReadIdentityOutcome,
+} from "agent-wiki-core/connector-kit";
+import type {
+  OriginalOutcome,
   OriginalResolver,
 } from "agent-wiki-core/ingestion";
 import {
+  assertNoLeakInFindings,
+  chatDeclarationsWith,
+  chatLiveResolver,
   createPassingContentSubject,
   createPassingSubject,
   createRowNumberFailingSubject,
+  createV2HistoricalRecordedSubject,
+  emptyNonEmptyTuple,
   encodeOpaqueString,
-  failingConnectorDeclarations,
   leakSecrets,
   readGoodChatIdentity,
 } from "./support/connector-kit-fixtures.ts";
-import { expectNoLeak } from "./support/output-checks.ts";
-
-function assertNoLeakInFindings(
-  findings: readonly ConnectorConformanceFinding[],
-  extraSecrets: readonly string[] = [],
-): void {
-  const serialized = JSON.stringify(findings);
-  expectNoLeak(serialized, [
-    leakSecrets.existingId,
-    leakSecrets.deletedId,
-    encodeOpaqueString(leakSecrets.existingId),
-    encodeOpaqueString(leakSecrets.deletedId),
-    leakSecrets.longPrefixFirst,
-    leakSecrets.longPrefixSecond,
-    leakSecrets.originalText,
-    leakSecrets.thrownText,
-    leakSecrets.fixturePath,
-    ...extraSecrets,
-  ]);
-}
-
-function emptyNonEmptyTuple<Item>(sample: Item): [Item, ...Item[]] {
-  const list: [Item, ...Item[]] = [sample];
-  list.splice(0, 1);
-  return list;
-}
 
 describe("spec R ticket 2: connectorConformance negative controls", () => {
   test("check 1 fails on missing scheme and on counted source missing countName", async () => {
-    const noSchemeDeclarations: IngestionDeclarations = {
-      ...failingConnectorDeclarations,
-      sources: {
-        chat: {
+    const missingScheme = await connectorConformance(
+      createPassingSubject({
+        declarations: chatDeclarationsWith({
           channels: ["direct", "group"],
           countName: { one: "text", many: "texts" },
-        },
-      },
-    };
-    const noCountNameDeclarations: IngestionDeclarations = {
-      ...failingConnectorDeclarations,
-      sources: {
-        chat: {
-          channels: ["direct", "group"],
-          locator: { identity: "source-id", versions: [1] },
-        },
-      },
-    };
-
-    const missingScheme = await connectorConformance(
-      createPassingSubject({ declarations: noSchemeDeclarations }),
+        }),
+      }),
     );
     const missingCountName = await connectorConformance(
-      createPassingSubject({ declarations: noCountNameDeclarations }),
+      createPassingSubject({
+        declarations: chatDeclarationsWith({
+          channels: ["direct", "group"],
+          locator: { identity: "source-id", versions: [1] },
+        }),
+      }),
     );
 
     expect(missingScheme).toEqual([
@@ -201,16 +173,11 @@ describe("spec R ticket 2: connectorConformance negative controls", () => {
   });
 
   test("check 6 fails when a declared version is uncovered, removed, or recorded with a mismatched version locator", async () => {
-    const multiVersionDeclarations: IngestionDeclarations = {
-      ...failingConnectorDeclarations,
-      sources: {
-        chat: {
-          channels: ["direct", "group"],
-          countName: { one: "text", many: "texts" },
-          locator: { identity: "source-id", versions: [1, 2] },
-        },
-      },
-    };
+    const multiVersionDeclarations = chatDeclarationsWith({
+      channels: ["direct", "group"],
+      countName: { one: "text", many: "texts" },
+      locator: { identity: "source-id", versions: [1, 2] },
+    });
     const base = createPassingSubject();
     const uncovered = await connectorConformance(
       createPassingSubject({ declarations: multiVersionDeclarations }),
@@ -261,45 +228,26 @@ describe("spec R ticket 2: connectorConformance negative controls", () => {
   }>([
     {
       name: "throws synchronously on deleted record",
-      live: (locator) => {
-        if (locator.includes("/v99.")) {
-          return Promise.resolve({ status: "version-unknown" });
-        }
-        if (locator.includes(encodeOpaqueString(leakSecrets.deletedId))) {
+      live: chatLiveResolver({
+        onDeleted: () => {
           throw new Error(leakSecrets.thrownText);
-        }
-        return Promise.resolve({
-          status: "found",
-          text: leakSecrets.originalText,
-        });
-      },
+        },
+      }),
       expected: { check: "original-resolver", kind: "resolver-threw" },
     },
     {
       name: "rejects asynchronously on deleted record",
-      live: (locator) => {
-        if (locator.includes("/v99.")) {
-          return Promise.resolve({ status: "version-unknown" });
-        }
-        if (locator.includes(encodeOpaqueString(leakSecrets.deletedId))) {
-          return Promise.reject(new Error(leakSecrets.thrownText));
-        }
-        return Promise.resolve({
-          status: "found",
-          text: leakSecrets.originalText,
-        });
-      },
+      live: chatLiveResolver({
+        onDeleted: () => Promise.reject(new Error(leakSecrets.thrownText)),
+      }),
       expected: { check: "original-resolver", kind: "resolver-threw" },
     },
     {
       name: "returns found on deleted record",
-      live: (locator) =>
-        locator.includes("/v99.")
-          ? Promise.resolve({ status: "version-unknown" })
-          : Promise.resolve({
-              status: "found",
-              text: leakSecrets.originalText,
-            }),
+      live: chatLiveResolver({
+        onDeleted: () =>
+          Promise.resolve({ status: "found", text: leakSecrets.originalText }),
+      }),
       expected: {
         check: "original-resolver",
         kind: "resolver-deleted-unexpected",
@@ -307,15 +255,9 @@ describe("spec R ticket 2: connectorConformance negative controls", () => {
     },
     {
       name: "returns found with empty text matching empty expectedText",
-      live: (locator) => {
-        if (locator.includes("/v99.")) {
-          return Promise.resolve({ status: "version-unknown" });
-        }
-        if (locator.includes(encodeOpaqueString(leakSecrets.deletedId))) {
-          return Promise.resolve({ status: "not-found" });
-        }
-        return Promise.resolve({ status: "found", text: "" });
-      },
+      live: chatLiveResolver({
+        onExisting: () => Promise.resolve({ status: "found", text: "" }),
+      }),
       expectedText: "",
       expected: {
         check: "original-resolver",
@@ -324,15 +266,10 @@ describe("spec R ticket 2: connectorConformance negative controls", () => {
     },
     {
       name: "returns found with non-empty mismatched text on existing record",
-      live: (locator) => {
-        if (locator.includes("/v99.")) {
-          return Promise.resolve({ status: "version-unknown" });
-        }
-        if (locator.includes(encodeOpaqueString(leakSecrets.deletedId))) {
-          return Promise.resolve({ status: "not-found" });
-        }
-        return Promise.resolve({ status: "found", text: "different text" });
-      },
+      live: chatLiveResolver({
+        onExisting: () =>
+          Promise.resolve({ status: "found", text: "different text" }),
+      }),
       expected: {
         check: "original-resolver",
         kind: "resolver-text-mismatch",
@@ -472,6 +409,85 @@ describe("spec R ticket 2: connectorConformance negative controls", () => {
     expect(findings).toEqual([
       { check: "scheme-declaration", kind: "declarations-invalid" },
       { check: "sample-batches", kind: "declarations-invalid" },
+    ]);
+    assertNoLeakInFindings(findings);
+  });
+
+  test("throwing getters on readIdentity and resolver outcomes produce structured findings without leaking", async () => {
+    const getterSecret = "getter-secret-token-4836";
+    const throwingReadOutcome: ReadIdentityOutcome = {
+      get status(): "version-unknown" {
+        throw new Error(getterSecret);
+      },
+    };
+    const throwingResolverOutcome: OriginalOutcome = {
+      status: "found",
+      get text(): string {
+        throw new Error(getterSecret);
+      },
+    };
+    const base = createPassingSubject();
+    const readFindings = await connectorConformance(
+      createPassingSubject({ readIdentity: () => throwingReadOutcome }),
+    );
+    const resolverFindings = await connectorConformance({
+      ...base,
+      resolver: {
+        ...base.resolver,
+        live: chatLiveResolver({
+          onExisting: () => Promise.resolve(throwingResolverOutcome),
+        }),
+      },
+    });
+
+    expect(readFindings).toContainEqual({
+      check: "identity-round-trip",
+      kind: "round-trip-mismatch",
+    });
+    expect(readFindings).toContainEqual({
+      check: "version-compatibility",
+      kind: "declared-version-unreadable",
+    });
+    expect(resolverFindings).toEqual([
+      { check: "original-resolver", kind: "resolver-existing-not-found" },
+    ]);
+    assertNoLeakInFindings(readFindings, [getterSecret]);
+    assertNoLeakInFindings(resolverFindings, [getterSecret]);
+  });
+
+  test("check 6 fails when unknownVersionLocator has wrong prefix or invalid locator scheme grammar", async () => {
+    const base = createPassingSubject();
+    const badPrefixFindings = await connectorConformance({
+      ...base,
+      resolver: { ...base.resolver, unknownVersionLocator: "garbage" },
+    });
+    const badSchemeFindings = await connectorConformance({
+      ...base,
+      readIdentity: () => ({ status: "version-unknown" }),
+      resolver: {
+        ...base.resolver,
+        unknownVersionLocator: "chat:thread/v0.bmzxw6",
+      },
+    });
+
+    expect(badPrefixFindings).toContainEqual({
+      check: "version-compatibility",
+      kind: "locator-prefix",
+    });
+    expect(badSchemeFindings).toContainEqual({
+      check: "version-compatibility",
+      kind: "locator-scheme",
+    });
+    assertNoLeakInFindings(badPrefixFindings);
+    assertNoLeakInFindings(badSchemeFindings);
+  });
+
+  test("check 6 fails when a recorded historical locator version is no longer declared in scheme.versions", async () => {
+    const findings = await connectorConformance(
+      createV2HistoricalRecordedSubject(),
+    );
+    expect(findings).toEqual([
+      { check: "version-compatibility", kind: "locator-scheme" },
     ]);
     assertNoLeakInFindings(findings);
   });
