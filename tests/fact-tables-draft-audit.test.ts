@@ -54,33 +54,98 @@ function makeCli(stateHome: string) {
   });
 }
 
-function tablePlain(
-  heading: string,
-  header: readonly string[],
-  rows: readonly string[],
-): string {
-  const separator = `| ${header.map(() => "---").join(" | ")} |`;
-  return [
-    `### ${heading}`,
-    "",
-    `| ${header.join(" | ")} |`,
-    separator,
-    ...rows,
-  ].join("\n");
+const tableSpecs = {
+  standing: { heading: standingFactsHeading, header: standingFactsHeader },
+  plans: { heading: plansHeading, header: plansHeader },
+  superseded: {
+    heading: supersededFactsHeading,
+    header: supersededFactsHeader,
+  },
+};
+type TableKind = keyof typeof tableSpecs;
+
+function tablePlain(kind: TableKind, rows: readonly string[]): string {
+  const { heading, header } = tableSpecs[kind];
+  const sep = `| ${header.map(() => "---").join(" | ")} |`;
+  return [`### ${heading}`, "", `| ${header.join(" | ")} |`, sep, ...rows].join(
+    "\n",
+  );
 }
 
 function writeLogRows(
   wiki: string,
   rows: readonly string[],
-  fileName = "2026.tsv",
+  file = "2026.tsv",
 ): void {
   const folder = join(wiki, "weekly-log");
   mkdirSync(folder, { recursive: true });
   writeFileSync(
-    join(folder, fileName),
+    join(folder, file),
     `${[weeklyLogHeader, ...rows].join("\n")}\n`,
     "utf8",
   );
+}
+
+function tableBlock(
+  kind: TableKind,
+  rows: readonly string[],
+  provenance: string,
+): string {
+  return `${tablePlain(kind, rows)}\nprovenance: ${provenance}`;
+}
+
+function writeSectionDraft(
+  blocks: readonly string[],
+  summary: string | null = null,
+): string {
+  return writeDraftFile(buildDraftSection(blocks, { summary }));
+}
+
+async function putTableBlock(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  kind: TableKind,
+  rows: readonly string[],
+  fields: string,
+): Promise<void> {
+  const res = await cli.inProcess(
+    blockPutArgv(wiki, {
+      key: tableSpecs[kind].heading,
+      plain: tablePlain(kind, rows),
+      appearance: "command",
+      fields,
+    }),
+  );
+  expect(res.kind).toBe("envelope");
+  if (res.kind === "envelope")
+    expect(res.exitCode, res.envelope.message).toBe(0);
+}
+
+async function auditKinds(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  draftPath: string,
+): Promise<readonly unknown[]> {
+  return (await runPlanDraft(cli, wiki, draftPath)).findings.map(
+    (f) => f["kind"],
+  );
+}
+
+async function expectApplyRefusedWithKind(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  draftPath: string,
+  kind: string,
+): Promise<void> {
+  const outcome = await runChapterApplyInProcess(cli, wiki, draftPath);
+  expect(outcome.exitCode).toBe(3);
+  const findings = readRecordsArray(
+    readObject(outcome.envelope.result.data, "apply data", (r) => r)[
+      "findings"
+    ],
+    "apply.findings",
+  );
+  expect(findings.map((f) => f["kind"])).toContain(kind);
 }
 
 async function runPlanDraft(
@@ -138,58 +203,27 @@ async function pushChatM1(
 describe("spec K ticket 2 AC 3: superseding, Plans removal, and table locator-not-held", () => {
   test("removing Standing facts row without Superseded facts gives fact-dropped; moving with Until passes; editing or removing Superseded facts gives superseded-fact-changed", async () => {
     const wiki = recordedRelationshipWiki();
-    const stateHome = newStateHome();
-    const cli = makeCli(stateHome);
+    const cli = makeCli(newStateHome());
     await pushChatM1(cli, wiki);
+    const meta = "row 1: group=situation; known-by=said; evidence=chat:m1";
+    const principalRow = "| Role | Principal designer | 2026-06 | 2026-07-02 |";
+    const principalBlock = tableBlock("standing", [principalRow], meta);
 
-    await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: standingFactsHeading,
-        plain: tablePlain(standingFactsHeading, standingFactsHeader, [
-          "| Role | Designer | 2023 | 2026-06-01 |",
-        ]),
-        appearance: "command",
-        fields: "row 1: group=situation; known-by=said; evidence=chat:m1",
-      }),
-    );
-
-    const droppedDraft = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(standingFactsHeading, standingFactsHeader, [
-              "| Role | Principal designer | 2026-06 | 2026-07-02 |",
-            ]),
-            "provenance: row 1: group=situation; known-by=said; evidence=chat:m1",
-          ].join("\n"),
-        ],
-        { summary: null },
-      ),
-    );
-    const droppedAudit = await runPlanDraft(cli, wiki, droppedDraft);
-    expect(droppedAudit.findings.map((f) => f["kind"])).toContain(
-      "fact-dropped",
+    await putTableBlock(
+      cli,
+      wiki,
+      "standing",
+      ["| Role | Designer | 2023 | 2026-06-01 |"],
+      meta,
     );
 
-    const movedDraft = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(standingFactsHeading, standingFactsHeader, [
-              "| Role | Principal designer | 2026-06 | 2026-07-02 |",
-            ]),
-            "provenance: row 1: group=situation; known-by=said; evidence=chat:m1",
-          ].join("\n"),
-          [
-            tablePlain(supersededFactsHeading, supersededFactsHeader, [
-              "| Role | Designer | 2023 | 2026-06 |",
-            ]),
-            "provenance: row 1: group=situation; known-by=said; evidence=chat:m1",
-          ].join("\n"),
-        ],
-        { summary: null },
-      ),
-    );
+    const droppedDraft = writeSectionDraft([principalBlock]);
+    expect(await auditKinds(cli, wiki, droppedDraft)).toContain("fact-dropped");
+
+    const movedDraft = writeSectionDraft([
+      principalBlock,
+      tableBlock("superseded", ["| Role | Designer | 2023 | 2026-06 |"], meta),
+    ]);
     const movedAudit = await runPlanDraft(cli, wiki, movedDraft);
     expect(movedAudit.findings).toEqual([]);
     expect(movedAudit.status).toBe("awaiting-approval");
@@ -197,133 +231,142 @@ describe("spec K ticket 2 AC 3: superseding, Plans removal, and table locator-no
     const applied = await runChapterApplyInProcess(cli, wiki, movedDraft);
     expect(applied.exitCode, applied.envelope.message).toBe(0);
 
-    const editedSupersededDraft = writeDraftFile(
-      buildDraftSection(
-        [
-          tablePlain(standingFactsHeading, standingFactsHeader, [
-            "| Role | Principal designer | 2026-06 | 2026-07-02 |",
-          ]),
-          [
-            tablePlain(supersededFactsHeading, supersededFactsHeader, [
-              "| Role | Senior designer | 2023 | 2026-06 |",
-            ]),
-            "provenance: row 1: group=situation; known-by=said; evidence=chat:m1",
-          ].join("\n"),
-        ],
-        { summary: null },
+    const editedSupersededDraft = writeSectionDraft([
+      tablePlain("standing", [principalRow]),
+      tableBlock(
+        "superseded",
+        ["| Role | Senior designer | 2023 | 2026-06 |"],
+        meta,
       ),
-    );
-    const editedAudit = await runPlanDraft(cli, wiki, editedSupersededDraft);
-    expect(editedAudit.findings.map((f) => f["kind"])).toContain(
+    ]);
+    expect(await auditKinds(cli, wiki, editedSupersededDraft)).toContain(
       "superseded-fact-changed",
     );
 
-    const removedSupersededDraft = writeDraftFile(
-      buildDraftSection(
-        [
-          tablePlain(standingFactsHeading, standingFactsHeader, [
-            "| Role | Principal designer | 2026-06 | 2026-07-02 |",
-          ]),
-        ],
-        { summary: null },
-      ),
-    );
-    const removedAudit = await runPlanDraft(cli, wiki, removedSupersededDraft);
-    expect(removedAudit.findings.map((f) => f["kind"])).toContain(
+    const removedSupersededDraft = writeSectionDraft([
+      tablePlain("standing", [principalRow]),
+    ]);
+    expect(await auditKinds(cli, wiki, removedSupersededDraft)).toContain(
       "superseded-fact-changed",
+    );
+  });
+
+  test("editing only Superseded facts block-entry metadata while keeping visible cells identical emits superseded-fact-changed", async () => {
+    const wiki = recordedRelationshipWiki();
+    writeLogRows(wiki, [
+      "L1\t2026-04-10\t2026-W15\tperson_ada\tinteraction\tCoffee catch-up\t-\tchat:m1\t-\t-\tnormal\t-",
+      "L2\t2026-05-02\t2026-W18\tperson_ada\thealth\tDizzy spell checked at clinic\t-\tchat:m2\t-\t-\tnormal\t-",
+    ]);
+    const cli = makeCli(newStateHome());
+    const row = "| Dizzy spell | Checked at clinic | 2025-05 | 2025-06 |";
+    await putTableBlock(
+      cli,
+      wiki,
+      "superseded",
+      [row],
+      "row 1: group=health; known-by=said; evidence=log L2",
+    );
+
+    const editedMetaDraft = writeSectionDraft([
+      tableBlock(
+        "superseded",
+        [row],
+        "row 1: group=health; known-by=document; evidence=log L2",
+      ),
+    ]);
+    expect(await auditKinds(cli, wiki, editedMetaDraft)).toEqual([
+      "superseded-fact-changed",
+    ]);
+  });
+
+  test("superseding a Standing fact with an unheld note locator passes while a brand-new unheld Superseded locator fails", async () => {
+    const wiki = recordedRelationshipWiki();
+    const cli = makeCli(newStateHome());
+    const oldMeta =
+      "row 1: group=situation; known-by=said; evidence=chat:archived-old-1";
+    const row = "| Role | Designer | 2023 | 2026-06 |";
+    await putTableBlock(
+      cli,
+      wiki,
+      "standing",
+      ["| Role | Designer | 2023 | 2026-01-01 |"],
+      oldMeta,
+    );
+
+    const supersededExistingDraft = writeSectionDraft([
+      tableBlock("superseded", [row], oldMeta),
+    ]);
+    const movedAudit = await runPlanDraft(cli, wiki, supersededExistingDraft);
+    expect(
+      movedAudit.findings.filter((f) => f["kind"] === "locator-not-held"),
+    ).toEqual([]);
+
+    const brandNewUnheldDraft = writeSectionDraft([
+      tableBlock(
+        "superseded",
+        [row],
+        "row 1: group=situation; known-by=said; evidence=chat:not-held-999",
+      ),
+    ]);
+    expect(await auditKinds(cli, wiki, brandNewUnheldDraft)).toContain(
+      "locator-not-held",
     );
   });
 
   test("removing an open Plans row gives fact-dropped while removing done or dropped Plans rows passes", async () => {
     const wiki = recordedRelationshipWiki();
-    const stateHome = newStateHome();
-    const cli = makeCli(stateHome);
+    const cli = makeCli(newStateHome());
     await pushChatM1(cli, wiki);
 
-    await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: plansHeading,
-        plain: tablePlain(plansHeading, plansHeader, [
-          "| Move closer to the coast | 2026-06-01 | open |",
-          "| Finish ceramics class | 2026-05-01 | done |",
-          "| Run half marathon | 2026-04-01 | dropped |",
-        ]),
-        appearance: "command",
-        fields:
-          "row 1: evidence=chat:m1 | row 2: evidence=chat:m1 | row 3: evidence=chat:m1",
-      }),
+    await putTableBlock(
+      cli,
+      wiki,
+      "plans",
+      [
+        "| Move closer to the coast | 2026-06-01 | open |",
+        "| Finish ceramics class | 2026-05-01 | done |",
+        "| Run half marathon | 2026-04-01 | dropped |",
+      ],
+      "row 1: evidence=chat:m1 | row 2: evidence=chat:m1 | row 3: evidence=chat:m1",
     );
 
-    const removeDoneAndDropped = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(plansHeading, plansHeader, [
-              "| Move closer to the coast | 2026-06-01 | open |",
-            ]),
-            "provenance: row 1: evidence=chat:m1",
-          ].join("\n"),
-        ],
-        { summary: null },
+    const removeDoneAndDropped = writeSectionDraft([
+      tableBlock(
+        "plans",
+        ["| Move closer to the coast | 2026-06-01 | open |"],
+        "row 1: evidence=chat:m1",
       ),
-    );
-    const passAudit = await runPlanDraft(cli, wiki, removeDoneAndDropped);
-    expect(passAudit.findings).toEqual([]);
+    ]);
+    expect(
+      (await runPlanDraft(cli, wiki, removeDoneAndDropped)).findings,
+    ).toEqual([]);
 
-    const removeOpen = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(plansHeading, plansHeader, [
-              "| Finish ceramics class | 2026-05-01 | done |",
-            ]),
-            "provenance: row 1: evidence=chat:m1",
-          ].join("\n"),
-        ],
-        { summary: null },
+    const removeOpen = writeSectionDraft([
+      tableBlock(
+        "plans",
+        ["| Finish ceramics class | 2026-05-01 | done |"],
+        "row 1: evidence=chat:m1",
       ),
-    );
-    const droppedAudit = await runPlanDraft(cli, wiki, removeOpen);
-    expect(droppedAudit.findings.map((f) => f["kind"])).toContain(
-      "fact-dropped",
-    );
+    ]);
+    expect(await auditKinds(cli, wiki, removeOpen)).toContain("fact-dropped");
   });
 
   test("adding an unheld source locator to a table row block entry gives locator-not-held in both plan --draft and chapter apply", async () => {
     const wiki = createChapterApplyWiki({
       noteText: chapterApplyPersonNote({ relationship: "" }),
     });
-    const stateHome = newStateHome();
-    const cli = makeCli(stateHome);
+    const cli = makeCli(newStateHome());
 
-    const draft = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(plansHeading, plansHeader, [
-              "| Move closer to the coast | 2026-06-01 | open |",
-            ]),
-            "provenance: row 1: evidence=chat:not-held-999",
-          ].join("\n"),
-        ],
-        { summary: null },
+    const draft = writeSectionDraft([
+      tableBlock(
+        "plans",
+        ["| Move closer to the coast | 2026-06-01 | open |"],
+        "row 1: evidence=chat:not-held-999",
       ),
-    );
+    ]);
 
-    const planAudit = await runPlanDraft(cli, wiki, draft);
-    expect(planAudit.findings.map((f) => f["kind"])).toContain(
-      "locator-not-held",
-    );
-
-    const applyOutcome = await runChapterApplyInProcess(cli, wiki, draft);
-    expect(applyOutcome.exitCode).toBe(3);
-    const applyFindings = readRecordsArray(
-      readObject(applyOutcome.envelope.result.data, "apply data", (r) => r)[
-        "findings"
-      ],
-      "apply.findings",
-    );
-    expect(applyFindings.map((f) => f["kind"])).toContain("locator-not-held");
+    expect(await auditKinds(cli, wiki, draft)).toContain("locator-not-held");
+    await expectApplyRefusedWithKind(cli, wiki, draft, "locator-not-held");
   });
 });
 
@@ -362,43 +405,28 @@ describe("spec K ticket 2 AC 4: uncited fact rows and privacy guard with plan/ap
       provenanceLine: `${stems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
     });
 
-    const uncitedDraft = writeDraftFile(
-      buildDraftSection([newChapter], {
-        summary: "Ada stays close through quiet calls.",
-      }),
-    );
-    const planAudit = await runPlanDraft(cli, wiki, uncitedDraft);
-    expect(planAudit.findings.map((f) => f["kind"])).toContain(
+    const summary = "Ada stays close through quiet calls.";
+    const uncitedDraft = writeSectionDraft([newChapter], summary);
+    expect(await auditKinds(cli, wiki, uncitedDraft)).toContain(
       "fact-row-uncited",
     );
-
-    const applyRefused = await runChapterApplyInProcess(
+    await expectApplyRefusedWithKind(
       cli,
       wiki,
       uncitedDraft,
+      "fact-row-uncited",
     );
-    expect(applyRefused.exitCode).toBe(3);
-    const applyFindings = readRecordsArray(
-      readObject(applyRefused.envelope.result.data, "apply data", (r) => r)[
-        "findings"
-      ],
-      "apply.findings",
-    );
-    expect(applyFindings.map((f) => f["kind"])).toContain("fact-row-uncited");
 
-    const citedDraft = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(plansHeading, plansHeader, [
-              "| Move closer to the coast | 2026-05-10 | open |",
-            ]),
-            "provenance: row 1: evidence=log L1",
-          ].join("\n"),
-          newChapter,
-        ],
-        { summary: "Ada stays close through quiet calls." },
-      ),
+    const citedDraft = writeSectionDraft(
+      [
+        tableBlock(
+          "plans",
+          ["| Move closer to the coast | 2026-05-10 | open |"],
+          "row 1: evidence=log L1",
+        ),
+        newChapter,
+      ],
+      summary,
     );
     const citedAudit = await runPlanDraft(cli, wiki, citedDraft);
     expect(citedAudit.findings).toEqual([]);
@@ -413,30 +441,25 @@ describe("spec K ticket 2 AC 4: uncited fact rows and privacy guard with plan/ap
       "2025.tsv",
     );
     const refreshedStems = await readPlanStems(cli, wiki);
-    const correctedDraft = writeDraftFile(
-      buildDraftSection(
-        [
-          buildChapterBlock({
-            heading: `${windowLabel} · Quiet spring`,
-            summaryLine: `${refreshedStems.summaryStem} · approved by Owner`,
-            claims: [],
-            provenanceLine: `${refreshedStems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
-          }),
-        ],
-        { summary: "Ada stays close through quiet calls." },
-      ),
+    const correctedDraft = writeSectionDraft(
+      [
+        buildChapterBlock({
+          heading: `${windowLabel} · Quiet spring`,
+          summaryLine: `${refreshedStems.summaryStem} · approved by Owner`,
+          claims: [],
+          provenanceLine: `${refreshedStems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
+        }),
+      ],
+      summary,
     );
-    const correctedAudit = await runPlanDraft(cli, wiki, correctedDraft);
-    expect(correctedAudit.findings).toEqual([]);
+    expect((await runPlanDraft(cli, wiki, correctedDraft)).findings).toEqual(
+      [],
+    );
   });
 
   test("citing a high-privacy log row in a normal note gives fact-privacy-exceeds-note in both plan --draft and chapter apply", async () => {
     const archetypesJson = archetypeExtrasTableFrom([
-      {
-        archetype: "friend",
-        privacyLevel: "normal",
-        fields: [],
-      },
+      { archetype: "friend", privacyLevel: "normal", fields: [] },
     ]);
     const wiki = createChapterApplyWiki({
       noteText: chapterApplyPersonNote({ relationship: "" }),
@@ -449,36 +472,22 @@ describe("spec K ticket 2 AC 4: uncited fact rows and privacy guard with plan/ap
     writeLogRows(wiki, [
       "L1\t2026-05-10\t2026-W19\tperson_ada\thealth\tPrivate clinic visit\t-\tchat:m1\t-\t-\thigh\t-",
     ]);
-    const stateHome = newStateHome();
-    const cli = makeCli(stateHome);
+    const cli = makeCli(newStateHome());
 
-    const draft = writeDraftFile(
-      buildDraftSection(
-        [
-          [
-            tablePlain(standingFactsHeading, standingFactsHeader, [
-              "| Clinic | Follow-up scheduled | 2026-05 | 2026-05-10 |",
-            ]),
-            "provenance: row 1: group=health; known-by=said; evidence=log L1",
-          ].join("\n"),
-        ],
-        { summary: null },
+    const draft = writeSectionDraft([
+      tableBlock(
+        "standing",
+        ["| Clinic | Follow-up scheduled | 2026-05 | 2026-05-10 |"],
+        "row 1: group=health; known-by=said; evidence=log L1",
       ),
-    );
-    const planAudit = await runPlanDraft(cli, wiki, draft);
-    expect(planAudit.findings.map((f) => f["kind"])).toContain(
+    ]);
+    expect(await auditKinds(cli, wiki, draft)).toContain(
       "fact-privacy-exceeds-note",
     );
-
-    const applyRefused = await runChapterApplyInProcess(cli, wiki, draft);
-    expect(applyRefused.exitCode).toBe(3);
-    const applyFindings = readRecordsArray(
-      readObject(applyRefused.envelope.result.data, "apply data", (r) => r)[
-        "findings"
-      ],
-      "apply.findings",
-    );
-    expect(applyFindings.map((f) => f["kind"])).toContain(
+    await expectApplyRefusedWithKind(
+      cli,
+      wiki,
+      draft,
       "fact-privacy-exceeds-note",
     );
   });

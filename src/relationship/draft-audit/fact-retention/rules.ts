@@ -79,7 +79,7 @@ function stripPossessive(word: string): string {
   return word;
 }
 
-function isExemptName(
+function nameTokenToCheck(
   cleaned: string,
   raw: string,
   start: number,
@@ -122,7 +122,7 @@ function extractMentionsFromText(
     const start = matched.index;
     const end = start + raw.length;
     if (raw.length === 0 || isInsideSpan(start, end, dates)) continue;
-    const normalized = isExemptName(cleaned, raw, start, ordinaryLowerSet);
+    const normalized = nameTokenToCheck(cleaned, raw, start, ordinaryLowerSet);
     if (normalized !== null) {
       mentions.push({ kind: "name", raw, normalized, start, end });
     }

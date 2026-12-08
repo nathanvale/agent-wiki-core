@@ -5,7 +5,10 @@ import {
   type TableRowNumber,
   rowEntryMismatchList,
 } from "../../../fact-tables/shared/rules.ts";
-import type { SupersededFactRow } from "../../../fact-tables/superseded/rules.ts";
+import type {
+  SupersededFactRow,
+  SupersededFactsBlockEntry,
+} from "../../../fact-tables/superseded/rules.ts";
 import type { ParsedDraftBlock } from "../../parse/rules.ts";
 
 type FactTableProvenanceFinding = {
@@ -154,7 +157,7 @@ export function plansRowsChanged(
   });
 }
 
-export function supersededRowTextKey(row: SupersededFactRow): string | null {
+function supersededRowTextKey(row: SupersededFactRow): string | null {
   if (row.parsed.kind !== "valid-shape") return null;
   return [
     row.parsed.fact.trim(),
@@ -169,4 +172,95 @@ export function supersededFactsRowsChanged(
   draftRows: readonly SupersededFactRow[],
 ): boolean {
   return rowsChangedBy(noteRows, draftRows, supersededRowTextKey);
+}
+
+function supersededRowMetaKey(
+  meta: SupersededFactsBlockEntry | null,
+  rowNumber: TableRowNumber,
+): string | null {
+  const rowMeta = meta?.rows.get(rowNumber);
+  if (rowMeta === undefined) return null;
+  return [
+    rowMeta.classification.factGroup,
+    rowMeta.classification.knownBy,
+    rowMeta.evidence.map((entry) => entry.raw).join("\u0001"),
+  ].join("\u0000");
+}
+
+function supersededRowSignature(
+  row: SupersededFactRow,
+  meta: SupersededFactsBlockEntry | null,
+): { readonly textKey: string; readonly fullKey: string | null } | null {
+  const textKey = supersededRowTextKey(row);
+  if (textKey === null) return null;
+  const metaKey = supersededRowMetaKey(meta, row.rowNumber);
+  return {
+    textKey,
+    fullKey: metaKey === null ? null : `${textKey}\u0002${metaKey}`,
+  };
+}
+
+type SupersededSignatureCounts = {
+  readonly textCounts: Map<string, number>;
+  readonly fullCounts: Map<string, number>;
+};
+
+function incrementCount(counts: Map<string, number>, key: string): void {
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+
+function decrementCount(counts: Map<string, number>, key: string): boolean {
+  const remaining = counts.get(key) ?? 0;
+  if (remaining <= 0) return false;
+  counts.set(key, remaining - 1);
+  return true;
+}
+
+function countDraftSupersededSignatures(
+  draftRows: readonly SupersededFactRow[],
+  draftMeta: SupersededFactsBlockEntry | null,
+): SupersededSignatureCounts {
+  const textCounts = new Map<string, number>();
+  const fullCounts = new Map<string, number>();
+  for (const row of draftRows) {
+    const sig = supersededRowSignature(row, draftMeta);
+    if (sig === null) continue;
+    incrementCount(textCounts, sig.textKey);
+    if (sig.fullKey !== null) {
+      incrementCount(fullCounts, sig.fullKey);
+    }
+  }
+  return { textCounts, fullCounts };
+}
+
+function consumeSupersededSignature(
+  sig: { readonly textKey: string; readonly fullKey: string | null },
+  counts: SupersededSignatureCounts,
+): boolean {
+  if (sig.fullKey === null) {
+    return decrementCount(counts.textCounts, sig.textKey);
+  }
+  if (!decrementCount(counts.fullCounts, sig.fullKey)) return false;
+  decrementCount(counts.textCounts, sig.textKey);
+  return true;
+}
+
+export function missingSupersededNoteRows(input: {
+  readonly noteRows: readonly SupersededFactRow[];
+  readonly noteMeta: SupersededFactsBlockEntry | null;
+  readonly draftRows: readonly SupersededFactRow[];
+  readonly draftMeta: SupersededFactsBlockEntry | null;
+}): readonly SupersededFactRow[] {
+  const counts = countDraftSupersededSignatures(
+    input.draftRows,
+    input.draftMeta,
+  );
+  const missing: SupersededFactRow[] = [];
+  for (const noteRow of input.noteRows) {
+    const sig = supersededRowSignature(noteRow, input.noteMeta);
+    if (sig !== null && !consumeSupersededSignature(sig, counts)) {
+      missing.push(noteRow);
+    }
+  }
+  return missing;
 }

@@ -13,6 +13,7 @@ import {
   parseRelationshipSection,
   plansBlockOf,
   standingFactsBlockOf,
+  supersededFactsBlockOf,
 } from "../src/relationship/section/rules.ts";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { readSection } from "../src/note-section/section.ts";
@@ -83,6 +84,33 @@ function answerFromTables(parsed: ReturnType<typeof parseRelationshipSection>) {
     healthScare: findStanding("health"),
     lifePlan: findOpenPlan(),
   };
+}
+
+function tablesMatching(
+  parsed: ReturnType<typeof parseRelationshipSection>,
+  needle: string,
+): readonly string[] {
+  const lowered = needle.toLowerCase();
+  const hasNeedle = (
+    rows: readonly { readonly rawEntries: readonly string[] }[],
+  ) =>
+    rows.some((row) =>
+      row.rawEntries.some((cell) => cell.toLowerCase().includes(lowered)),
+    );
+  const matched: string[] = [];
+  const standing = standingFactsBlockOf(parsed);
+  if (standing !== null && hasNeedle(standing.table.rows)) {
+    matched.push(standingFactsHeading);
+  }
+  const plans = plansBlockOf(parsed);
+  if (plans !== null && hasNeedle(plans.table.rows)) {
+    matched.push(plansHeading);
+  }
+  const superseded = supersededFactsBlockOf(parsed);
+  if (superseded !== null && hasNeedle(superseded.table.rows)) {
+    matched.push("Superseded facts");
+  }
+  return matched;
 }
 
 describe("spec K ticket 2 AC 5: 6-question audit map proof", () => {
@@ -161,6 +189,13 @@ describe("spec K ticket 2 AC 5: 6-question audit map proof", () => {
       plan: "Move closer to the coast",
       evidence: ["log L3"],
     });
+    expect(tablesMatching(parsed, "Piper")).toEqual([standingFactsHeading]);
+    expect(tablesMatching(parsed, "Dizzy spell")).toEqual([
+      standingFactsHeading,
+    ]);
+    expect(tablesMatching(parsed, "Move closer to the coast")).toEqual([
+      plansHeading,
+    ]);
 
     const logPlan = await cli.inProcess([
       "weekly-log",
@@ -198,11 +233,67 @@ describe("spec K ticket 2 AC 5: 6-question audit map proof", () => {
     expect(
       byKind.some((entry) => entry["kind"] === "trip" && entry["count"] === 1),
     ).toBe(true);
+    expect(
+      byKind.some(
+        (entry) => entry["kind"] === "booking" && entry["count"] === 1,
+      ),
+    ).toBe(true);
 
-    const movedOutParsed = {
-      ...parsed,
-      blocks: parsed.blocks.filter((b) => b.kind !== "plans"),
-    };
-    expect(answerFromTables(movedOutParsed).lifePlan).toBeNull();
+    const putMovedStanding = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: standingFactsHeading,
+        plain: tablePlain(standingFactsHeading, standingFactsHeader, [
+          "| Pet | Piper (terrier) | 2026-04 | 2026-04-10 |",
+          "| Dizzy spell | Checked at clinic, cleared | 2026-05 | 2026-05-02 |",
+          "| Coast move | Move closer to the coast | 2026-05 | 2026-05-12 |",
+        ]),
+        appearance: "command",
+        fields:
+          "row 1: group=people-and-animals; known-by=said; evidence=log L1 | row 2: group=health; known-by=said; evidence=log L2 | row 3: group=situation; known-by=said; evidence=log L3",
+      }),
+    );
+    expect(putMovedStanding.kind).toBe("envelope");
+    if (putMovedStanding.kind === "envelope") {
+      expect(putMovedStanding.exitCode, putMovedStanding.envelope.message).toBe(
+        0,
+      );
+    }
+    const putMovedPlans = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: plansHeading,
+        plain: tablePlain(plansHeading, plansHeader, [
+          "| Finish ceramics class | 2026-05-01 | done |",
+        ]),
+        appearance: "command",
+        fields: "row 1: evidence=log L1",
+      }),
+    );
+    expect(putMovedPlans.kind).toBe("envelope");
+    if (putMovedPlans.kind === "envelope") {
+      expect(putMovedPlans.exitCode, putMovedPlans.envelope.message).toBe(0);
+    }
+    const movedRead = await readSection(access, "person_ada", "Relationship");
+    expect(movedRead.kind).toBe("read");
+    if (movedRead.kind !== "read") throw new Error("Expected read section");
+    const movedOutParsed = parseRelationshipSection(
+      movedRead.section,
+      "Relationship",
+    );
+    expect(plansBlockOf(movedOutParsed)).not.toBeNull();
+    expect(tablesMatching(movedOutParsed, "Move closer to the coast")).toEqual([
+      standingFactsHeading,
+    ]);
+    const movedAnswers = answerFromTables(movedOutParsed);
+    expect(movedAnswers.lifePlan).toBeNull();
+    expect(movedAnswers.petName).toEqual({
+      fact: "Pet",
+      value: "Piper (terrier)",
+      evidence: ["log L1"],
+    });
+    expect(movedAnswers.healthScare).toEqual({
+      fact: "Dizzy spell",
+      value: "Checked at clinic, cleared",
+      evidence: ["log L2"],
+    });
   });
 });

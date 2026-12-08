@@ -58,6 +58,12 @@ function writeLogRows(wiki: string, rows: readonly string[]): void {
   );
 }
 
+function lineNumberOf(text: string, needle: string): number {
+  const index = text.split("\n").findIndex((line) => line.includes(needle));
+  expect(index).toBeGreaterThanOrEqual(0);
+  return index + 1;
+}
+
 async function runPlanDraft(
   cli: ReturnType<typeof fixtureWiki>,
   wiki: string,
@@ -114,6 +120,7 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
     const windowLabel = String(planData["windowLabel"]);
     const stems = await readPlanStems(cli, wiki);
 
+    const claimText = "- Observed: We walked Piper for 3 laps on 14 Sep.";
     const backedDraft = writeDraftFile(
       buildDraftSection(
         [
@@ -126,7 +133,7 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
           buildChapterBlock({
             heading: `${windowLabel} · River walk with Piper`,
             summaryLine: `${stems.summaryStem} · approved by Owner`,
-            claims: ["- Observed: We walked Piper for 3 laps on 14 Sep."],
+            claims: [claimText],
             provenanceLine: `${stems.provenanceStem}; claim evidence 1: log L1; approved ${closingDay} by Owner`,
           }),
         ],
@@ -137,23 +144,79 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
     expect(backedAudit.findings).toEqual([]);
     expect(backedAudit.status).toBe("awaiting-approval");
 
+    const noTableText = buildDraftSection(
+      [
+        buildChapterBlock({
+          heading: `${windowLabel} · River walk with Piper`,
+          summaryLine: `${stems.summaryStem} · approved by Owner`,
+          claims: [claimText],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: log L1; approved ${closingDay} by Owner`,
+        }),
+      ],
+      { summary: "Ada stays close through quiet walks." },
+    );
+    const noTableAudit = await runPlanDraft(
+      cli,
+      wiki,
+      writeDraftFile(noTableText),
+    );
+    const noTableRetention = noTableAudit.findings.filter(
+      (f) => f["kind"] === "fact-not-retained",
+    );
+    const noTableClaimLine = lineNumberOf(noTableText, claimText);
+    expect(noTableRetention.length).toBe(1);
+    expect(noTableRetention[0]?.["line"]).toBe(noTableClaimLine);
+    expect(String(noTableRetention[0]?.["detail"])).toContain(
+      'mentions name "Piper"',
+    );
+
     const unbackedWiki = recordedRelationshipWiki();
     const unbackedStateHome = newStateHome();
     const unbackedCli = makeCli(unbackedStateHome);
     const unbackedStems = await readPlanStems(unbackedCli, unbackedWiki);
-    const unbackedDraft = writeDraftFile(
-      buildDraftSection(
+
+    const noLogText = buildDraftSection(
+      [
         [
-          buildChapterBlock({
-            heading: `${windowLabel} · River walk`,
-            summaryLine: `${unbackedStems.summaryStem} · approved by Owner`,
-            claims: ["- Observed: We walked Piper for 3 laps on 14 Sep."],
-            provenanceLine: `${unbackedStems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
-          }),
-        ],
-        { summary: "Ada stays close through quiet walks." },
-      ),
+          standingFactsPlain(["| Pet | Piper (terrier) | 2024 | 2026-09-14 |"]),
+          "provenance: row 1: group=people-and-animals; known-by=said; evidence=log L1",
+        ].join("\n"),
+        buildChapterBlock({
+          heading: `${windowLabel} · River walk`,
+          summaryLine: `${unbackedStems.summaryStem} · approved by Owner`,
+          claims: [claimText],
+          provenanceLine: `${unbackedStems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
+        }),
+      ],
+      { summary: "Ada stays close through quiet walks." },
     );
+    const noLogAudit = await runPlanDraft(
+      unbackedCli,
+      unbackedWiki,
+      writeDraftFile(noLogText),
+    );
+    const noLogRetention = noLogAudit.findings.filter(
+      (f) => f["kind"] === "fact-not-retained",
+    );
+    const noLogClaimLine = lineNumberOf(noLogText, claimText);
+    expect(noLogRetention.length).toBe(1);
+    expect(noLogRetention[0]?.["line"]).toBe(noLogClaimLine);
+    expect(String(noLogRetention[0]?.["detail"])).toContain(
+      'mentions number "3"',
+    );
+
+    const unbackedText = buildDraftSection(
+      [
+        buildChapterBlock({
+          heading: `${windowLabel} · River walk`,
+          summaryLine: `${unbackedStems.summaryStem} · approved by Owner`,
+          claims: [claimText],
+          provenanceLine: `${unbackedStems.provenanceStem}; claim evidence none; approved ${closingDay} by Owner`,
+        }),
+      ],
+      { summary: "Ada stays close through quiet walks." },
+    );
+    const unbackedDraft = writeDraftFile(unbackedText);
     const unbackedAudit = await runPlanDraft(
       unbackedCli,
       unbackedWiki,
@@ -162,26 +225,23 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
     const retentionFindings = unbackedAudit.findings.filter(
       (f) => f["kind"] === "fact-not-retained",
     );
+    const unbackedClaimLine = lineNumberOf(unbackedText, claimText);
     expect(retentionFindings.length).toBe(3);
     const details = retentionFindings.map((f) => String(f["detail"]));
-    expect(details.some((d) => d.includes("name") && d.includes("Piper"))).toBe(
+    expect(details.some((d) => d.includes('mentions name "Piper"'))).toBe(true);
+    expect(details.some((d) => d.includes('mentions number "3"'))).toBe(true);
+    expect(details.some((d) => d.includes('mentions date "14 Sep"'))).toBe(
       true,
     );
-    expect(details.some((d) => d.includes("number") && d.includes("3"))).toBe(
-      true,
-    );
-    expect(
-      details.some((d) => d.includes("date") && d.includes("14 Sep")),
-    ).toBe(true);
     for (const finding of retentionFindings) {
-      expect(typeof finding["line"]).toBe("number");
+      expect(finding["line"]).toBe(unbackedClaimLine);
     }
   });
 
   test("negative controls: exempts first word, I/contractions, sentence starts, months, weekdays, possessives, ordinaryWords, Pattern mark, and Owner confirmed date", async () => {
     const wiki = recordedRelationshipWiki();
     const stateHome = newStateHome();
-    const cli = makeCli(stateHome, ["Allotment"]);
+    const cli = makeCli(stateHome, ["allotment"]);
 
     const earlier1 = await cli.inProcess(
       blockPutArgv(wiki, {
@@ -230,42 +290,54 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
     const windowLabel = String(planData["windowLabel"]);
     const stems = await readPlanStems(cli, wiki);
 
-    const draft = writeDraftFile(
-      buildDraftSection(
+    const observedClaim =
+      "- Observed: Earlier I noticed I'm calmer when I've walked Piper's route on Tuesday in September. Usually we pause? Really: quiet mornings! Later we enjoy Allotment walks.";
+    const draftText = buildDraftSection(
+      [
         [
-          [
-            standingFactsPlain([
-              "| Pet | Piper (terrier) | 2024 | 2026-09-14 |",
-            ]),
-            "provenance: row 1: group=people-and-animals; known-by=said; evidence=chapter 2026-04",
-          ].join("\n"),
-          buildChapterBlock({
-            heading: `${windowLabel} · Steady autumn`,
-            summaryLine: `${stems.summaryStem} · approved by Owner`,
-            claims: [
-              "- Observed: Earlier I noticed I'm calmer when I've walked Piper's route on Tuesday in September. Usually we pause? Really: Allotment mornings help!",
-              `- Pattern: Calm rhythm holds across quarters; Owner confirmed ${closingDay}`,
-            ],
-            provenanceLine: `${stems.provenanceStem}; claim evidence 1: chapter 2026-04 | 2: chapter 2026-01, chapter 2026-04; approved ${closingDay} by Owner`,
-          }),
-          [
-            "### 2026-04 Q2 Apr to Jun · Spring check-in",
-            "",
-            "1 Apr to 30 Jun 2026 · no messages · no gaps · approved by Owner",
-          ].join("\n"),
-          [
-            "### 2026-01 Q1 Jan to Mar · Winter start",
-            "",
-            "1 Jan to 31 Mar 2026 · no messages · no gaps · approved by Owner",
-          ].join("\n"),
-        ],
-        { summary: "Ada keeps steady walks through autumn." },
-      ),
+          standingFactsPlain(["| Pet | Piper (terrier) | 2024 | 2026-09-14 |"]),
+          "provenance: row 1: group=people-and-animals; known-by=said; evidence=chapter 2026-04",
+        ].join("\n"),
+        buildChapterBlock({
+          heading: `${windowLabel} · Steady autumn`,
+          summaryLine: `${stems.summaryStem} · approved by Owner`,
+          claims: [
+            observedClaim,
+            `- Pattern: Calm rhythm holds across quarters; Owner confirmed ${closingDay}`,
+          ],
+          provenanceLine: `${stems.provenanceStem}; claim evidence 1: chapter 2026-04 | 2: chapter 2026-01, chapter 2026-04; approved ${closingDay} by Owner`,
+        }),
+        [
+          "### 2026-04 Q2 Apr to Jun · Spring check-in",
+          "",
+          "1 Apr to 30 Jun 2026 · no messages · no gaps · approved by Owner",
+        ].join("\n"),
+        [
+          "### 2026-01 Q1 Jan to Mar · Winter start",
+          "",
+          "1 Jan to 31 Mar 2026 · no messages · no gaps · approved by Owner",
+        ].join("\n"),
+      ],
+      { summary: "Ada keeps steady walks through autumn." },
     );
+    const draft = writeDraftFile(draftText);
     const audit = await runPlanDraft(cli, wiki, draft);
     expect(
       audit.findings.filter((f) => f["kind"] === "fact-not-retained"),
     ).toEqual([]);
+
+    const withoutOrdinaryCli = makeCli(stateHome);
+    const positiveAudit = await runPlanDraft(withoutOrdinaryCli, wiki, draft);
+    const positiveRetention = positiveAudit.findings.filter(
+      (f) => f["kind"] === "fact-not-retained",
+    );
+    expect(positiveRetention.length).toBe(1);
+    expect(positiveRetention[0]?.["line"]).toBe(
+      lineNumberOf(draftText, observedClaim),
+    );
+    expect(String(positiveRetention[0]?.["detail"])).toContain(
+      'mentions name "Allotment"',
+    );
   });
 
   test("removing a read-model line whose date is held nowhere else emits fact-not-retained", async () => {

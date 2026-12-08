@@ -27,6 +27,7 @@ import type {
 import {
   type ParsedSupersededFactsBlock,
   type SupersededFactRow,
+  type SupersededFactsBlockEntry,
   parseSupersededFactsBlock,
   parseSupersededFactsBlockEntry,
   supersededFactsHeading,
@@ -42,10 +43,10 @@ import type { LogRowId, WeeklyLogRow } from "../../weekly-log/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 import {
   factTableProvenanceFindings,
+  missingSupersededNoteRows,
   plansRowsChanged,
   standingFactsRowsChanged,
   supersededFactsRowsChanged,
-  supersededRowTextKey,
 } from "./provenance/rules.ts";
 import { staleFactDraftFindings } from "./stale/rules.ts";
 
@@ -156,39 +157,32 @@ function droppedPlanFindings(input: {
 
 function supersededImmutableFindings(input: {
   readonly noteSuperseded: ParsedSupersededFactsBlock | null;
+  readonly noteMeta: SupersededFactsBlockEntry | null;
   readonly draftSuperseded: ParsedSupersededFactsBlock | null;
+  readonly draftMeta: SupersededFactsBlockEntry | null;
   readonly fallbackLine: number;
 }): readonly FactTableDraftAuditFinding[] {
   if (input.noteSuperseded === null || input.noteSuperseded.rows.length === 0) {
     return [];
   }
-  const draftCounts = new Map<string, number>();
-  for (const row of input.draftSuperseded?.rows ?? []) {
-    const signature = supersededRowTextKey(row);
-    if (signature === null) continue;
-    draftCounts.set(signature, (draftCounts.get(signature) ?? 0) + 1);
-  }
-  const findings: FactTableDraftAuditFinding[] = [];
-  for (const noteRow of input.noteSuperseded.rows) {
-    const signature = supersededRowTextKey(noteRow);
-    if (signature === null) continue;
-    const remaining = draftCounts.get(signature) ?? 0;
-    if (remaining > 0) {
-      draftCounts.set(signature, remaining - 1);
-      continue;
-    }
+  const missingRows = missingSupersededNoteRows({
+    noteRows: input.noteSuperseded.rows,
+    noteMeta: input.noteMeta,
+    draftRows: input.draftSuperseded?.rows ?? [],
+    draftMeta: input.draftMeta,
+  });
+  return missingRows.map((noteRow) => {
     const label =
       noteRow.parsed.kind === "valid-shape"
         ? noteRow.parsed.fact
         : `row ${String(noteRow.rowNumber)}`;
-    findings.push({
+    return {
       check: "draft-audit",
       kind: "superseded-fact-changed",
       line: input.fallbackLine,
       detail: `Superseded fact "${label}" was edited or removed. Repair: keep every existing Superseded facts row unchanged; Superseded facts is append-only.`,
-    });
-  }
-  return findings;
+    };
+  });
 }
 
 function privacyFindingsForTable(input: {
@@ -476,7 +470,9 @@ export function factTableAuditFindings(input: {
     }),
     ...supersededImmutableFindings({
       noteSuperseded: resolved.noteSuperseded?.table ?? null,
+      noteMeta: resolved.noteSuperseded?.blockEntry ?? null,
       draftSuperseded: resolved.superseded.table,
+      draftMeta: resolved.superseded.effectiveMeta,
       fallbackLine:
         resolved.superseded.block?.headingLine ?? input.sectionHeadingLine,
     }),

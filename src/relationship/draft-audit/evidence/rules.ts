@@ -136,36 +136,36 @@ function addedBriefLocatorFindings(
   return findings;
 }
 
-function existingLocatorsOf(
-  blockEntry: EvidencedBlockEntry | null,
+function existingTableLocatorsOf(
+  blockEntries: readonly (EvidencedBlockEntry | null)[],
 ): ReadonlySet<string> {
-  const existing = new Set<string>();
-  if (blockEntry === null) return existing;
-  for (const rowMeta of blockEntry.rows.values()) {
-    for (const entry of rowMeta.evidence) {
-      if (entry.kind === "locator") {
-        existing.add(entry.raw);
-      }
-    }
-  }
-  return existing;
+  const locators = blockEntries.flatMap((blockEntry) =>
+    blockEntry === null
+      ? []
+      : [...blockEntry.rows.values()].flatMap((rowMeta) =>
+          rowMeta.evidence
+            .filter((entry) => entry.kind === "locator")
+            .map((entry) => entry.raw),
+        ),
+  );
+  return new Set(locators);
 }
 
 function addedTableLocatorFindings(input: {
   readonly draftBlock: ParsedDraftBlock | undefined;
   readonly draftMeta: EvidencedBlockEntry | null;
-  readonly noteMeta: EvidencedBlockEntry | null;
+  readonly existingNoteLocators: ReadonlySet<string>;
   readonly rowLineByNumber: ReadonlyMap<TableRowNumber, number>;
   readonly heldSourceLocators: ReadonlySet<string>;
 }): readonly LocatorAuditFinding[] {
   if (input.draftBlock === undefined || input.draftMeta === null) return [];
-  const existing = existingLocatorsOf(input.noteMeta);
   const fallbackLine =
     input.draftBlock.provenanceLine ?? input.draftBlock.headingLine;
   const findings: LocatorAuditFinding[] = [];
   for (const [rowNumber, rowMeta] of input.draftMeta.rows) {
     const addedEntries = rowMeta.evidence.filter(
-      (entry) => entry.kind !== "locator" || !existing.has(entry.raw),
+      (entry) =>
+        entry.kind !== "locator" || !input.existingNoteLocators.has(entry.raw),
     );
     const line = input.rowLineByNumber.get(rowNumber) ?? fallbackLine;
     findings.push(
@@ -188,7 +188,7 @@ function oneTableLocatorFindings(input: {
     }[];
   };
   readonly parseMeta: (raw: string) => EvidencedBlockEntry;
-  readonly noteMeta: EvidencedBlockEntry | null;
+  readonly existingNoteLocators: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
 }): readonly LocatorAuditFinding[] {
   if (
@@ -201,7 +201,7 @@ function oneTableLocatorFindings(input: {
   return addedTableLocatorFindings({
     draftBlock: input.draftBlock,
     draftMeta: input.parseMeta(input.draftBlock.provenanceRaw),
-    noteMeta: input.noteMeta,
+    existingNoteLocators: input.existingNoteLocators,
     rowLineByNumber: new Map(
       table.rows.map((row) => [row.rowNumber, row.line]),
     ),
@@ -235,26 +235,31 @@ function tableLocatorFindings(input: {
     input.section,
     input.sectionHeading,
   );
+  const existingNoteLocators = existingTableLocatorsOf([
+    standingFactsBlockOf(noteParsed)?.blockEntry ?? null,
+    plansBlockOf(noteParsed)?.blockEntry ?? null,
+    supersededFactsBlockOf(noteParsed)?.blockEntry ?? null,
+  ]);
   return [
     ...oneTableLocatorFindings({
       draftBlock: standingDraft,
       parseTable: (bodyLines) => parseStandingFactsBlock({ bodyLines }),
       parseMeta: (raw) => parseStandingFactsBlockEntry({ raw }),
-      noteMeta: standingFactsBlockOf(noteParsed)?.blockEntry ?? null,
+      existingNoteLocators,
       heldSourceLocators: input.heldSourceLocators,
     }),
     ...oneTableLocatorFindings({
       draftBlock: plansDraft,
       parseTable: (bodyLines) => parsePlansBlock({ bodyLines }),
       parseMeta: (raw) => parsePlansBlockEntry({ raw }),
-      noteMeta: plansBlockOf(noteParsed)?.blockEntry ?? null,
+      existingNoteLocators,
       heldSourceLocators: input.heldSourceLocators,
     }),
     ...oneTableLocatorFindings({
       draftBlock: supersededDraft,
       parseTable: (bodyLines) => parseSupersededFactsBlock({ bodyLines }),
       parseMeta: (raw) => parseSupersededFactsBlockEntry({ raw }),
-      noteMeta: supersededFactsBlockOf(noteParsed)?.blockEntry ?? null,
+      existingNoteLocators,
       heldSourceLocators: input.heldSourceLocators,
     }),
   ];
