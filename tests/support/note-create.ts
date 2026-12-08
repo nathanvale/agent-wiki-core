@@ -16,9 +16,15 @@ import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { collectFilesRecursively } from "./files.ts";
 import { newStateHome } from "./ingestion-wiki.ts";
-import { readObject, readRecordArray, readString } from "./json.ts";
+import {
+  parseJsonRecord,
+  readNullableRecord,
+  readObject,
+  readRecordArray,
+  readString,
+} from "./json.ts";
 import { fixedTestDay, readFamilyCheckFindings } from "./seal-check.ts";
-import { root } from "./wiki.ts";
+import { root, spawnCoreCliJson } from "./wiki.ts";
 
 const fixedCreateClock = (): Date => new Date(`${fixedTestDay}T12:00:00Z`);
 
@@ -298,4 +304,51 @@ export function runNoteFileWithSeam(input: {
     },
     emergencyRecord: state.emergencyRecord,
   })(input.argv);
+}
+
+export function readProcessEnvelope(stdout: string): {
+  readonly causeCode: string;
+  readonly message: string;
+  readonly data: Record<string, unknown> | null;
+} {
+  const envelope = parseJsonRecord(stdout, "envelope");
+  const result = readObject(
+    envelope["result"],
+    "envelope.result",
+    (record, recordPath) => ({
+      causeCode: readString(record["causeCode"], `${recordPath}.causeCode`),
+      data: readNullableRecord(record["data"], `${recordPath}.data`),
+    }),
+  );
+  return {
+    causeCode: result.causeCode,
+    message: readString(envelope["message"], "envelope.message"),
+    data: result.data,
+  };
+}
+
+export function readProcessUnfinishedCases(
+  stateHome: string,
+): readonly string[] {
+  const report = spawnCoreCliJson(["state", "report"], {
+    extraEnv: { XDG_STATE_HOME: stateHome },
+  });
+  expect(report.exitCode).toBe(0);
+  const parsed = readProcessEnvelope(report.stdout);
+  expect(parsed.data).not.toBeNull();
+  return parsed.data === null
+    ? []
+    : readRecordArray(
+        parsed.data["unfinished"],
+        "report.data.unfinished",
+        (entry, entryPath) =>
+          readString(entry["operationId"], `${entryPath}.operationId`),
+      );
+}
+
+export function assertNoTempFiles(wiki: string): void {
+  const tempFiles = Object.keys(snapshotWikiFiles(wiki)).filter((path) =>
+    path.endsWith(".tmp"),
+  );
+  expect(tempFiles).toEqual([]);
 }

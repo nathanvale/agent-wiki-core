@@ -42,9 +42,40 @@ const inertHtmlPatterns: readonly string[] = [
 const inertHtmlPattern = new RegExp(inertHtmlPatterns.join("|"), "g");
 const levelOneHeadingPattern = /<h1(?:\s[^>]*)?>([\s\S]*?)<\/h1>/i;
 
+export type NoteNameBytesOutcome =
+  | { readonly ok: true; readonly bytes: number }
+  | {
+      readonly ok: false;
+      readonly bytes: number;
+      readonly limit: number;
+      readonly repair: string;
+    };
+
+const posixFileNameByteLimit = 255;
+const savedNameOverheadBytes = 41;
+
+export const noteNameByteLimit =
+  posixFileNameByteLimit - savedNameOverheadBytes;
+
 function fileNameOf(path: string): string {
   const slash = path.lastIndexOf("/");
   return slash === -1 ? path : path.slice(slash + 1);
+}
+
+export function checkNoteNameBytes(
+  fileNameOrPath: string,
+): NoteNameBytesOutcome {
+  const fileName = fileNameOf(fileNameOrPath);
+  const bytes = Buffer.byteLength(fileName, "utf8");
+  if (bytes <= noteNameByteLimit) {
+    return { ok: true, bytes };
+  }
+  return {
+    ok: false,
+    bytes,
+    limit: noteNameByteLimit,
+    repair: `Note file name is ${String(bytes)} UTF-8 bytes, exceeding the safe limit of ${String(noteNameByteLimit)} bytes. Repair: shorten the note title so its file name is at most ${String(noteNameByteLimit)} UTF-8 bytes and run the command again.`,
+  };
 }
 
 function isSubfolderPath(path: string): boolean {

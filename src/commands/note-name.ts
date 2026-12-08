@@ -17,13 +17,16 @@ export function checkRecordId(input: {
 
 export type { RecordIdCheckOutcome };
 export {
+  checkNoteNameBytes,
   expectedNotePath,
   firstHeading,
+  noteNameByteLimit,
   noteNameFromTitle,
   noteTitle,
   recordIdFromTitle,
 } from "../note-name/rules.ts";
 export type {
+  NoteNameBytesOutcome,
   RecordIdOutcome,
   RecordIdRefusalKind,
 } from "../note-name/rules.ts";

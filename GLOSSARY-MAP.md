@@ -80,7 +80,7 @@ Files, folders, exported symbols, routes, causes and test titles use the owning 
 | Shipped pointer | `skills/wiki/pointer/` |  |
 | Maintainer skill | `.agents/skills/` | never under `skills/` |
 | Note contract | `src/note-contract/`, `src/note-contract/header/rules.ts` | `BaseField`, `baseFieldFindings`, `headerContractFindings`, kinds `created-missing`, `header-field-invalid` |
-| Note name | `src/note-name/` | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
+| Note name | `src/note-name/` | routes `note-name plan`, `note-name apply`, `noteNameFindings`, `crossRecordNoteNameFindings`, `noteNameByteLimit`, `checkNoteNameBytes`, type `NoteNameBytesOutcome`, kinds `name-mismatch`, `note-in-subfolder`, `shared-note-name`, `replaced-by-unresolved` |
 | Record ID | `src/note-name/rules.ts`, `src/note-name/record-id.ts` | `recordIdFromTitle`, `checkRecordId`, types `RecordIdOutcome`, `RecordIdRefusalKind`, `RecordIdCheckOutcome` on `./note-name` |
 | Family table | `src/family-table/`, with the reader in `src/shared/family-table.ts` | `FamilyTable`, `FamilyField`, `readFamilyTable` |
 | Table setting | `src/family-table/settings/` | `TableSettings`, `tableSettingKeys`, `checkTableSettings` |
