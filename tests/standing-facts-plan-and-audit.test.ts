@@ -14,7 +14,10 @@ import {
   createChapterApplyWiki,
   runChapterApplyInProcess,
 } from "./support/chapter-apply.ts";
-import { readRecordsArray } from "./support/chapter-plan.ts";
+import {
+  pushBatchInProcess,
+  readRecordsArray,
+} from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
   buildDraftSection,
@@ -75,6 +78,37 @@ async function runPlan(
   return readObject(run.envelope.result.data, "chapterPlan.data", (r) => r);
 }
 
+async function draftFindingsOf(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  draftPath: string,
+) {
+  const plan = await runPlan(cli, wiki, draftPath);
+  return readRecordsArray(
+    readObject(plan["draft"], "plan.draft", (r) => r)["findings"],
+    "plan.draft.findings",
+  );
+}
+
+async function putStandingFacts(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+  rows: readonly string[],
+  fields: string,
+): Promise<void> {
+  const put = await cli.inProcess(
+    blockPutArgv(wiki, {
+      key: standingFactsHeading,
+      plain: standingFactsPlain(rows),
+      appearance: "command",
+      fields,
+    }),
+  );
+  expect(put.kind).toBe("envelope");
+  if (put.kind !== "envelope") throw new Error("Expected envelope");
+  expect(put.exitCode, put.envelope.message).toBe(0);
+}
+
 function writeWeeklyLog2026(wiki: string, rows: readonly string[]): void {
   const folder = join(wiki, "weekly-log");
   mkdirSync(folder, { recursive: true });
@@ -91,29 +125,24 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
     const stateHome = newStateHome();
     const cli = makeCli(stateHome, fixedClock);
 
-    const put = await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: standingFactsHeading,
-        plain: standingFactsPlain([
-          "| Role | Studio lead | 2024-01 | 2025-12-31 |",
-          "| Lease | Negotiating renewal | 2024-01 | 2025-12-30 |",
-          "| Allergy | Peanut allergy | 2024-01 | 2025-07-02 |",
-          "| Physio | Weekly shoulder rehab | 2024-01 | 2025-07-01 |",
-          "| Met | Woodworking evening | 2023-01 | 2023-10-06 |",
-        ]),
-        appearance: "command",
-        fields: [
-          "row 1: group=situation; known-by=said; evidence=chat:m1",
-          "row 2: group=situation; known-by=said; evidence=chat:m2",
-          "row 3: group=health; known-by=said; evidence=chat:m3",
-          "row 4: group=health; known-by=document; evidence=mail:m4",
-          "row 5: group=dates; known-by=observed; evidence=chat:m5",
-        ].join(" | "),
-      }),
+    await putStandingFacts(
+      cli,
+      wiki,
+      [
+        "| Role | Studio lead | 2024-01 | 2025-12-31 |",
+        "| Lease | Negotiating renewal | 2024-01 | 2025-12-30 |",
+        "| Allergy | Peanut allergy | 2024-01 | 2025-07-02 |",
+        "| Physio | Weekly shoulder rehab | 2024-01 | 2025-07-01 |",
+        "| Met | Woodworking evening | 2023-01 | 2023-10-06 |",
+      ],
+      [
+        "row 1: group=situation; known-by=said; evidence=chat:m1",
+        "row 2: group=situation; known-by=said; evidence=chat:m2",
+        "row 3: group=health; known-by=said; evidence=chat:m3",
+        "row 4: group=health; known-by=document; evidence=mail:m4",
+        "row 5: group=dates; known-by=observed; evidence=chat:m5",
+      ].join(" | "),
     );
-    expect(put.kind).toBe("envelope");
-    if (put.kind !== "envelope") throw new Error("Expected envelope");
-    expect(put.exitCode, put.envelope.message).toBe(0);
 
     const data = await runPlan(cli, wiki);
     const staleFacts = readRecordsArray(data["staleFacts"], "staleFacts");
@@ -152,21 +181,30 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
     });
     const stateHome = newStateHome();
     const cli = makeCli(stateHome, fixedClock);
+    await pushBatchInProcess(cli, wiki, {
+      version: 1,
+      source: "chat",
+      window: { from: "2026-04-01T00:00:00Z", through: "2026-07-02T10:00:00Z" },
+      records: ["person_ada"],
+      items: [
+        {
+          id: "chat-m2",
+          kind: "interaction",
+          record: "person_ada",
+          channel: "direct",
+          locator: "chat:m2",
+          occurred: "2026-06-20T10:00:00Z",
+        },
+      ],
+    });
 
     const staleMeta = "row 1: group=situation; known-by=said; evidence=chat:m1";
-    const put = await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: standingFactsHeading,
-        plain: standingFactsPlain([
-          "| Lease | Negotiating renewal | 2024-01 | 2025-12-30 |",
-        ]),
-        appearance: "command",
-        fields: staleMeta,
-      }),
+    await putStandingFacts(
+      cli,
+      wiki,
+      ["| Lease | Negotiating renewal | 2024-01 | 2025-12-30 |"],
+      staleMeta,
     );
-    expect(put.kind).toBe("envelope");
-    if (put.kind !== "envelope") throw new Error("Expected envelope");
-    expect(put.exitCode, put.envelope.message).toBe(0);
 
     const initialPlan = await runPlan(cli, wiki);
     const windowLabel = String(initialPlan["windowLabel"]);
@@ -189,16 +227,7 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
       ),
     );
 
-    const planAuditUnchanged = await runPlan(cli, wiki, unchangedDraft);
-    const planDraftObj = readObject(
-      planAuditUnchanged["draft"],
-      "plan.draft",
-      (r) => r,
-    );
-    const planFindings = readRecordsArray(
-      planDraftObj["findings"],
-      "plan.draft.findings",
-    );
+    const planFindings = await draftFindingsOf(cli, wiki, unchangedDraft);
     expect(
       planFindings.some(
         (finding) =>
@@ -244,10 +273,10 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
         { summary: "Ada is a steady friend from the allotment garden." },
       ),
     );
-    const planNoEvidence = await runPlan(cli, wiki, advancedWithoutNewEvidence);
-    const noEvFindings = readRecordsArray(
-      readObject(planNoEvidence["draft"], "plan.draft", (r) => r)["findings"],
-      "plan.draft.findings",
+    const noEvFindings = await draftFindingsOf(
+      cli,
+      wiki,
+      advancedWithoutNewEvidence,
     );
     expect(noEvFindings.some((f) => f["kind"] === "stale-fact-unflagged")).toBe(
       true,
@@ -264,11 +293,7 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
         { summary: "Ada is a steady friend from the allotment garden." },
       ),
     );
-    const planCheck = await runPlan(cli, wiki, markedCheckDraft);
-    const checkFindings = readRecordsArray(
-      readObject(planCheck["draft"], "plan.draft", (r) => r)["findings"],
-      "plan.draft.findings",
-    );
+    const checkFindings = await draftFindingsOf(cli, wiki, markedCheckDraft);
     expect(
       checkFindings.some((f) => f["kind"] === "stale-fact-unflagged"),
     ).toBe(false);
@@ -343,32 +368,22 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
         { summary: "Ada is a steady friend from the allotment garden." },
       ),
     );
-    const planNew = await runPlan(cli, wiki, newTableNoProv);
-    const planNewFindings = readRecordsArray(
-      readObject(planNew["draft"], "plan.draft", (r) => r)["findings"],
-      "plan.draft.findings",
-    );
+    const planNewFindings = await draftFindingsOf(cli, wiki, newTableNoProv);
     expect(
       planNewFindings.some((f) => f["kind"] === "provenance-missing"),
     ).toBe(true);
     const applyNew = await runChapterApplyInProcess(cli, wiki, newTableNoProv);
     expect(applyNew.exitCode).toBe(3);
 
-    const putTwo = await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: standingFactsHeading,
-        plain: standingFactsPlain([
-          "| Partner | Jonah | 2025-09-14 | 2026-06-20 |",
-          "| Dog | Piper | 2025-09-14 | 2026-06-20 |",
-        ]),
-        appearance: "command",
-        fields:
-          "row 1: group=people-and-animals; known-by=said; evidence=chat:m1 | row 2: group=people-and-animals; known-by=said; evidence=chat:m2",
-      }),
+    await putStandingFacts(
+      cli,
+      wiki,
+      [
+        "| Partner | Jonah | 2025-09-14 | 2026-06-20 |",
+        "| Dog | Piper | 2025-09-14 | 2026-06-20 |",
+      ],
+      "row 1: group=people-and-animals; known-by=said; evidence=chat:m1 | row 2: group=people-and-animals; known-by=said; evidence=chat:m2",
     );
-    expect(putTwo.kind).toBe("envelope");
-    if (putTwo.kind !== "envelope") throw new Error("Expected envelope");
-    expect(putTwo.exitCode, putTwo.envelope.message).toBe(0);
 
     const deletedRowOne = writeDraftFile(
       buildDraftSection(
@@ -379,11 +394,7 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
         { summary: "Ada is a steady friend from the allotment garden." },
       ),
     );
-    const planDel = await runPlan(cli, wiki, deletedRowOne);
-    const planDelFindings = readRecordsArray(
-      readObject(planDel["draft"], "plan.draft", (r) => r)["findings"],
-      "plan.draft.findings",
-    );
+    const planDelFindings = await draftFindingsOf(cli, wiki, deletedRowOne);
     expect(
       planDelFindings.some(
         (f) =>
@@ -432,20 +443,12 @@ describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => 
       "L4",
     ]);
 
-    const put = await cli.inProcess(
-      blockPutArgv(wiki, {
-        key: standingFactsHeading,
-        plain: standingFactsPlain([
-          "| Dog | Border collie Piper | 2026-04-10 | 2026-04-10 |",
-        ]),
-        appearance: "command",
-        fields:
-          "row 1: group=people-and-animals; known-by=said; evidence=log L1",
-      }),
+    await putStandingFacts(
+      cli,
+      wiki,
+      ["| Dog | Border collie Piper | 2026-04-10 | 2026-04-10 |"],
+      "row 1: group=people-and-animals; known-by=said; evidence=log L1",
     );
-    expect(put.kind).toBe("envelope");
-    if (put.kind !== "envelope") throw new Error("Expected envelope");
-    expect(put.exitCode, put.envelope.message).toBe(0);
 
     const citedData = await runPlan(cli, wiki);
     const citedUncited = readRecordsArray(

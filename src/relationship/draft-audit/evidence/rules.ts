@@ -1,11 +1,33 @@
-import type { PlainBlock } from "../../../note-surface/rules.ts";
+import type { PlainBlock, SectionRead } from "../../../note-surface/rules.ts";
 import { sectionContentLines } from "../../../shared/rules.ts";
+import {
+  parsePlansBlock,
+  parsePlansBlockEntry,
+  plansHeading,
+} from "../../fact-tables/plans/rules.ts";
+import {
+  parseStandingFactsBlock,
+  parseStandingFactsBlockEntry,
+  standingFactsHeading,
+} from "../../fact-tables/rules.ts";
+import type { TableRowNumber } from "../../fact-tables/shared/rules.ts";
+import {
+  parseSupersededFactsBlock,
+  parseSupersededFactsBlockEntry,
+  supersededFactsHeading,
+} from "../../fact-tables/superseded/rules.ts";
 import { scanBodyItems } from "../../section/body/rules.ts";
 import type { EvidenceEntry } from "../../section/claim-evidence/rules.ts";
 import {
   parseBriefProvenance,
   parseChapterProvenance,
 } from "../../section/provenance/rules.ts";
+import {
+  parseRelationshipSection,
+  plansBlockOf,
+  standingFactsBlockOf,
+  supersededFactsBlockOf,
+} from "../../section/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 
 type LocatorAuditFinding = {
@@ -13,6 +35,13 @@ type LocatorAuditFinding = {
   readonly kind: "locator-not-held";
   readonly line: number;
   readonly detail: string;
+};
+
+type EvidencedBlockEntry = {
+  readonly rows: ReadonlyMap<
+    TableRowNumber,
+    { readonly evidence: readonly EvidenceEntry[] }
+  >;
 };
 
 function notHeldFindingsForEntries(
@@ -107,10 +136,137 @@ function addedBriefLocatorFindings(
   return findings;
 }
 
+function existingLocatorsOf(
+  blockEntry: EvidencedBlockEntry | null,
+): ReadonlySet<string> {
+  const existing = new Set<string>();
+  if (blockEntry === null) return existing;
+  for (const rowMeta of blockEntry.rows.values()) {
+    for (const entry of rowMeta.evidence) {
+      if (entry.kind === "locator") {
+        existing.add(entry.raw);
+      }
+    }
+  }
+  return existing;
+}
+
+function addedTableLocatorFindings(input: {
+  readonly draftBlock: ParsedDraftBlock | undefined;
+  readonly draftMeta: EvidencedBlockEntry | null;
+  readonly noteMeta: EvidencedBlockEntry | null;
+  readonly rowLineByNumber: ReadonlyMap<TableRowNumber, number>;
+  readonly heldSourceLocators: ReadonlySet<string>;
+}): readonly LocatorAuditFinding[] {
+  if (input.draftBlock === undefined || input.draftMeta === null) return [];
+  const existing = existingLocatorsOf(input.noteMeta);
+  const fallbackLine =
+    input.draftBlock.provenanceLine ?? input.draftBlock.headingLine;
+  const findings: LocatorAuditFinding[] = [];
+  for (const [rowNumber, rowMeta] of input.draftMeta.rows) {
+    const addedEntries = rowMeta.evidence.filter(
+      (entry) => entry.kind !== "locator" || !existing.has(entry.raw),
+    );
+    const line = input.rowLineByNumber.get(rowNumber) ?? fallbackLine;
+    findings.push(
+      ...notHeldFindingsForEntries(
+        addedEntries,
+        line,
+        input.heldSourceLocators,
+      ),
+    );
+  }
+  return findings;
+}
+
+function oneTableLocatorFindings(input: {
+  readonly draftBlock: ParsedDraftBlock | undefined;
+  readonly parseTable: (bodyLines: ParsedDraftBlock["bodyLines"]) => {
+    readonly rows: readonly {
+      readonly rowNumber: TableRowNumber;
+      readonly line: number;
+    }[];
+  };
+  readonly parseMeta: (raw: string) => EvidencedBlockEntry;
+  readonly noteMeta: EvidencedBlockEntry | null;
+  readonly heldSourceLocators: ReadonlySet<string>;
+}): readonly LocatorAuditFinding[] {
+  if (
+    input.draftBlock === undefined ||
+    input.draftBlock.provenanceRaw === null
+  ) {
+    return [];
+  }
+  const table = input.parseTable(input.draftBlock.bodyLines);
+  return addedTableLocatorFindings({
+    draftBlock: input.draftBlock,
+    draftMeta: input.parseMeta(input.draftBlock.provenanceRaw),
+    noteMeta: input.noteMeta,
+    rowLineByNumber: new Map(
+      table.rows.map((row) => [row.rowNumber, row.line]),
+    ),
+    heldSourceLocators: input.heldSourceLocators,
+  });
+}
+
+function tableLocatorFindings(input: {
+  readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly section: SectionRead;
+  readonly sectionHeading: string;
+  readonly heldSourceLocators: ReadonlySet<string>;
+}): readonly LocatorAuditFinding[] {
+  const standingDraft = input.draftBlocks.find(
+    (block) => block.heading === standingFactsHeading,
+  );
+  const plansDraft = input.draftBlocks.find(
+    (block) => block.heading === plansHeading,
+  );
+  const supersededDraft = input.draftBlocks.find(
+    (block) => block.heading === supersededFactsHeading,
+  );
+  if (
+    standingDraft === undefined &&
+    plansDraft === undefined &&
+    supersededDraft === undefined
+  ) {
+    return [];
+  }
+  const noteParsed = parseRelationshipSection(
+    input.section,
+    input.sectionHeading,
+  );
+  return [
+    ...oneTableLocatorFindings({
+      draftBlock: standingDraft,
+      parseTable: (bodyLines) => parseStandingFactsBlock({ bodyLines }),
+      parseMeta: (raw) => parseStandingFactsBlockEntry({ raw }),
+      noteMeta: standingFactsBlockOf(noteParsed)?.blockEntry ?? null,
+      heldSourceLocators: input.heldSourceLocators,
+    }),
+    ...oneTableLocatorFindings({
+      draftBlock: plansDraft,
+      parseTable: (bodyLines) => parsePlansBlock({ bodyLines }),
+      parseMeta: (raw) => parsePlansBlockEntry({ raw }),
+      noteMeta: plansBlockOf(noteParsed)?.blockEntry ?? null,
+      heldSourceLocators: input.heldSourceLocators,
+    }),
+    ...oneTableLocatorFindings({
+      draftBlock: supersededDraft,
+      parseTable: (bodyLines) => parseSupersededFactsBlock({ bodyLines }),
+      parseMeta: (raw) => parseSupersededFactsBlockEntry({ raw }),
+      noteMeta: supersededFactsBlockOf(noteParsed)?.blockEntry ?? null,
+      heldSourceLocators: input.heldSourceLocators,
+    }),
+  ];
+}
+
 export function evidenceLocatorFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
   readonly noteBriefPlain: PlainBlock | null;
   readonly draftBrief: ParsedDraftBlock | null;
+  readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly section: SectionRead;
+  readonly sectionHeading: string;
   readonly heldSourceLocators: ReadonlySet<string>;
 }): LocatorAuditFinding[] {
   const findings: LocatorAuditFinding[] = [];
@@ -131,5 +287,13 @@ export function evidenceLocatorFindings(input: {
       ),
     );
   }
+  findings.push(
+    ...tableLocatorFindings({
+      draftBlocks: input.draftBlocks,
+      section: input.section,
+      sectionHeading: input.sectionHeading,
+      heldSourceLocators: input.heldSourceLocators,
+    }),
+  );
   return findings;
 }

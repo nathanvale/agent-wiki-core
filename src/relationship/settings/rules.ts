@@ -15,6 +15,7 @@ export type RelationshipSettings = {
   readonly labelWords: readonly string[];
   readonly toneWords: readonly string[];
   readonly healthWords?: readonly string[];
+  readonly ordinaryWords?: readonly string[];
   readonly writtenSources: readonly string[];
   readonly emptyHeadings: readonly string[];
   readonly timeZone?: string;
@@ -134,6 +135,11 @@ function settingsFault(
     optionalStringArrayFault(
       fields.get("healthWords"),
       "healthWords",
+      "word",
+    ) ??
+    optionalStringArrayFault(
+      fields.get("ordinaryWords"),
+      "ordinaryWords",
       "word",
     ) ??
     writtenSourcesFault(fields.get("writtenSources"), declaredSources) ??

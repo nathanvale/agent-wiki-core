@@ -183,6 +183,12 @@ refuses an `Inferred:` claim in a new chapter that holds one; a health fact
 enters only as the owner's word or a confirmed standing fact.
 _Avoid_: medical word, clinical word, symptom word
 
+**Ordinary word**:
+A capitalised word (such as a recurring ordinary noun) that the fact-retention
+check treats as ordinary text rather than a proper name. Declared in
+`ordinaryWords` on the relationship settings; empty when absent.
+_Avoid_: ignore word, stop word, allowlist word
+
 **Written source**:
 A source whose items record written exchanges, such as messages or mail, where
 tone cannot be heard.
@@ -265,7 +271,9 @@ reads it. A clean audit reports `awaiting-approval`; otherwise it reports
 `new-chapter-key`, `summary-differs`, `provenance-missing`,
 `provenance-malformed`, `provenance-differs`, `approval-date`,
 `inferred-health`, `through-line-missing`, `through-line-too-long`,
-`through-line-name`, `stale-fact-unflagged`, `locator-not-held`) and `relationship` findings, each
+`through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`,
+`fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`,
+`fact-not-retained`, `locator-not-held`) and `relationship` findings, each
 naming a line of the draft file.
 _Avoid_: validation, review, dry run
 
@@ -370,6 +378,7 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
 | Health word | `examples/relationship/health-words.json`, `src/relationship/settings/rules.ts` | option `healthWords` on `RelationshipSettings`; kind `inferred-health` |
-| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `stale-fact-unflagged`, `locator-not-held` |
+| Ordinary word | `src/relationship/settings/rules.ts`, `src/relationship/draft-audit/fact-retention/rules.ts` | option `ordinaryWords` on `RelationshipSettings`; `factRetentionAuditFindings`; kind `fact-not-retained` |
+| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`, `fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`, `fact-not-retained`, `locator-not-held` |
 | Changed line | `src/relationship/draft-audit/section/changed-lines/rules.ts` | `changedLinesForOtherBlocks`, type `DraftChangedLine`, field `changedLines` |
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |

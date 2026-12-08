@@ -32,7 +32,11 @@ import {
   formatProvenanceStem,
   type ProvenanceCoverageGap,
 } from "../section/provenance/rules.ts";
-import { standingFactsBlockOf } from "../section/rules.ts";
+import {
+  plansBlockOf,
+  standingFactsBlockOf,
+  supersededFactsBlockOf,
+} from "../section/rules.ts";
 import { formatSummaryStem } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
@@ -102,6 +106,7 @@ type ChapterPlanProjection = {
   readonly danglingLocators: readonly DanglingLocatorChapter[];
   readonly staleFacts: readonly StaleFactEntry[];
   readonly uncitedFactRows: readonly UncitedFactRowEntry[];
+  readonly noteLevel: EverydayPrivacyLevel;
   readonly evidenceBasis: string;
   readonly summaryStem: string;
   readonly provenanceStem: string;
@@ -116,6 +121,9 @@ export function buildChapterPlan(input: {
 }): ChapterPlanProjection {
   const { context } = input;
   const standingFactsBlock = standingFactsBlockOf(context.parsedSection);
+  const plansBlock = plansBlockOf(context.parsedSection);
+  const supersededFactsBlock = supersededFactsBlockOf(context.parsedSection);
+  const noteLevel = notePrivacyLevelFor(input.wikiRoot, context.section);
   const staleFacts = staleFactsForSection({
     standingFacts: standingFactsBlock?.table ?? null,
     blockEntry: standingFactsBlock?.blockEntry ?? null,
@@ -125,8 +133,12 @@ export function buildChapterPlan(input: {
     rows: context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [],
     recordId: context.recordId,
     window: context.plan.window,
-    blockEntry: standingFactsBlock?.blockEntry ?? null,
-    noteLevel: notePrivacyLevelFor(input.wikiRoot, context.section),
+    blockEntries: [
+      standingFactsBlock?.blockEntry ?? null,
+      plansBlock?.blockEntry ?? null,
+      supersededFactsBlock?.blockEntry ?? null,
+    ],
+    noteLevel,
   });
   const danglingLocators = danglingLocatorsFor(
     context.parsedSection,
@@ -200,6 +212,7 @@ export function buildChapterPlan(input: {
     danglingLocators,
     staleFacts,
     uncitedFactRows,
+    noteLevel,
     evidenceBasis,
     summaryStem,
     provenanceStem,
@@ -227,9 +240,12 @@ export function auditDraftForPlan(input: {
     declaredSources: new Set(Object.keys(input.sources)),
     heldSourceLocators: input.projection.heldSourceLocators,
     staleFacts: input.projection.staleFacts,
+    uncitedFactRows: input.projection.uncitedFactRows,
+    noteLevel: input.projection.noteLevel,
     weeklyLog: {
       kind: "ready",
       logRowRecords: logRowRecordMapFromOutcome(input.weeklyLog),
+      rows: input.weeklyLog.kind === "valid" ? input.weeklyLog.rows : [],
     },
     summaryMaxLength: summaryMaxLengthForWiki(input.wikiRoot),
     isPersonRecord:

@@ -313,7 +313,9 @@ describe("spec I check 2: inferred health", () => {
         draftPath,
       );
       expect(
-        audit.findings.map(({ check, kind, line }) => ({ check, kind, line })),
+        audit.findings
+          .filter((finding) => finding.kind !== "fact-not-retained")
+          .map(({ check, kind, line }) => ({ check, kind, line })),
       ).toEqual(
         testCase.shouldFlag
           ? [{ check: "draft-audit", kind: "inferred-health", line: 11 }]

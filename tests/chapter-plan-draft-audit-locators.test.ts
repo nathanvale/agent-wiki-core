@@ -319,12 +319,20 @@ describe("spec I check 4: locators", () => {
       "chat:party-bounded-at-from",
     ] as const;
 
+    const claimOrdinals = [
+      "first",
+      "second",
+      "third",
+      "fourth",
+      "fifth",
+    ] as const;
+
     const block = buildChapterBlock({
       heading: "2026-04 April · Seedlings planted",
       summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
       claims: heldLocators.map(
         (_locator, index) =>
-          `- Observed: Allotment check-in note ${String(index + 1)}.`,
+          `- Observed: Allotment check-in note ${claimOrdinals[index] ?? "extra"}.`,
       ),
       provenanceLine: `${fixture.stems.provenanceStem}; claim evidence ${heldLocators
         .map((locator, index) => `${String(index + 1)}: ${locator}`)

@@ -7,6 +7,7 @@ import {
   type LocalDay,
   daysBetweenLocalDays,
 } from "../../../shared/local-day/rules.ts";
+import type { EvidenceEntry } from "../../section/claim-evidence/rules.ts";
 import type {
   CoreLogKind,
   LogRowId,
@@ -23,6 +24,13 @@ import {
 } from "../rules.ts";
 
 type FactBearingLogKind = "fact-new" | "fact-change" | "health" | "plan";
+
+type EvidencedBlockEntry = {
+  readonly rows: ReadonlyMap<
+    TableRowNumber,
+    { readonly evidence: readonly EvidenceEntry[] }
+  >;
+};
 
 export type StaleFactEntry = {
   readonly rowNumber: TableRowNumber;
@@ -98,19 +106,35 @@ export function staleFactsForSection(input: {
   return stale;
 }
 
-function citedLogIdsOf(
-  blockEntry: StandingFactsBlockEntry | null,
+export function logIdsOfBlockEntries(
+  blockEntries: readonly (EvidencedBlockEntry | null)[],
 ): ReadonlySet<LogRowId> {
   const cited = new Set<LogRowId>();
-  if (blockEntry === null) return cited;
-  for (const rowMeta of blockEntry.rows.values()) {
-    for (const entry of rowMeta.evidence) {
-      if (entry.kind === "log") {
-        cited.add(entry.id);
+  for (const blockEntry of blockEntries) {
+    if (blockEntry === null) continue;
+    for (const rowMeta of blockEntry.rows.values()) {
+      for (const entry of rowMeta.evidence) {
+        if (entry.kind === "log") {
+          cited.add(entry.id);
+        }
       }
     }
   }
   return cited;
+}
+
+function withdrawnLogIdsOf(
+  rows: readonly WeeklyLogRow[],
+  recordId: RecordId,
+): ReadonlySet<LogRowId> {
+  const withdrawn = new Set<LogRowId>();
+  for (const row of rows) {
+    if (row.record !== recordId || row.kind !== "correction") continue;
+    for (const refId of row.refs) {
+      withdrawn.add(refId);
+    }
+  }
+  return withdrawn;
 }
 
 export function uncitedFactRowsForSection(input: {
@@ -120,10 +144,11 @@ export function uncitedFactRowsForSection(input: {
     readonly firstLocalDate: string;
     readonly lastLocalDate: string;
   };
-  readonly blockEntry: StandingFactsBlockEntry | null;
+  readonly blockEntries: readonly (EvidencedBlockEntry | null)[];
   readonly noteLevel: EverydayPrivacyLevel;
 }): readonly UncitedFactRowEntry[] {
-  const cited = citedLogIdsOf(input.blockEntry);
+  const cited = logIdsOfBlockEntries(input.blockEntries);
+  const withdrawn = withdrawnLogIdsOf(input.rows, input.recordId);
   const uncited: UncitedFactRowEntry[] = [];
   for (const row of input.rows) {
     if (row.record !== input.recordId) continue;
@@ -135,7 +160,7 @@ export function uncitedFactRowsForSection(input: {
     }
     const bearingKind = factBearingKindOf(row.kind);
     if (bearingKind === null) continue;
-    if (cited.has(row.id)) continue;
+    if (cited.has(row.id) || withdrawn.has(row.id)) continue;
     if (privacyLevelExceeds(row.level, input.noteLevel)) continue;
     uncited.push({
       id: row.id,
