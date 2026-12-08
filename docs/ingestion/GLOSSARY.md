@@ -90,11 +90,48 @@ whole. Say batch once the context is clear.
 _Avoid_: payload, export, upload, message
 
 **Source locator**:
-`<source name>:<reference>`, pointing to where an item's original can be found
-at its source. It is built from the source's own lasting identity for that
-record, never from a row number, a position or a path, and it never copies the
-original.
+`<source name>:<reference>`, pointing to an item's original at its source. Built
+from the source's lasting identity, or a fingerprint of the original's bytes
+when the source has none, never a row number, position or path, and never
+copying the original. See also Locator scheme, Native identity, Content
+identity, Opaque code, Original resolver.
 _Avoid_: link, URL, pointer; contact source (that points at contact details)
+
+**Locator scheme**:
+A source's declared convention for structuring and versioning its source
+locators into optional record-kind paths, a scheme version whose meaning never
+changes, and an encoded identity. Optional on hand-kept sources; required for
+connectors. See also Source locator, Opaque code.
+_Avoid_: URI scheme, locator format, ID format
+
+**Opaque code**:
+An invertible, contact-safe encoding of a record's identity in a source locator
+so digit-only identities never look like phone numbers and the original bytes
+recover without loss. Reversible, unlike a fingerprint or hash. See also Locator
+scheme, Source locator.
+_Avoid_: encoded ID, base32 ID, slug; hash (a hash is not invertible)
+
+**Native identity**:
+A source's lasting global identifier for a record, preferred first for a source
+locator because it survives syncs, re-exports, renames and moves. Excludes row
+numbers, positions, offsets and file paths. See also Content identity, Source
+locator.
+_Avoid_: source ID, external ID, row ID, primary key
+
+**Content identity**:
+A fallback identity from a fingerprint of an original's bytes when a source has
+no native identity. Byte-identical originals share one record and one source
+locator, surviving renames and moves while changing when bytes change. See also
+Native identity, Fingerprint.
+_Avoid_: content hash, file hash, checksum
+
+**Original resolver**:
+A read-only function in a consumer's private wiki that takes a source locator
+and returns the original text live or one of three fixed failures. Never lives
+in or runs from the wiki core, keeps no copy, and writes nothing to notes, logs
+or the item store. See also Source locator, Connector kit.
+_Avoid_: resolver (alone; record resolution and the link guard are separate),
+fetcher, loader, reader
 
 **Refers-to span**:
 The local dates an item is about, when they differ from its event time, such
@@ -284,13 +321,20 @@ contact list
 
 **Conformance kit**:
 The test-only checks that prove an implementation of a seam meets its contract,
-kept off the runtime export entry. Kinds: note surface kit.
+kept off the runtime export entry. Kinds: note surface kit, connector kit.
 _Avoid_: test suite, harness, contract test, TCK
 
 **Note surface kit**:
 A kind of conformance kit for note surfaces: the in-memory surface for tests
 and the checks every note surface adapter must pass.
 _Avoid_: surface harness, adapter test kit, memory adapter
+
+**Connector kit**:
+A kind of conformance kit for connectors: the test-only checks a consumer runs
+in its own tests to prove a connector's locator stability, round-trip decoding,
+version retention, contact safety and original resolver contract. See also
+Conformance kit, Original resolver.
+_Avoid_: connector harness, connector test suite, TCK
 
 ## Names in code
 
@@ -303,6 +347,9 @@ _Avoid_: surface harness, adapter test kit, memory adapter
 | Ingestion declarations | `src/ingestion/rules.ts`, `examples/ingestion/declarations.json` | type `IngestionDeclarations` with `sources`, `kinds`, `families`; `assertIngestionDeclarations`, `ingestionStringShapes`, `ingestionLimits` |
 | Source, Channel, Item kind |  | batch field `source`, item fields `channel`, `kind`; kinds `undeclared-source`, `undeclared-channel`, `undeclared-kind`, `text-not-allowed`, `text-too-long` |
 | Source locator |  | item field `locator`, kind `locator-prefix` |
+| Locator scheme | `src/ingestion/locator/rules.ts` | source field `locator` (`identity`, `versions`), kind `locator-scheme` |
+| Opaque code | `src/ingestion/locator/rules.ts` | `opaqueCode`, `opaqueBytes`, types `OpaqueCode`, `OpaqueCodeOutcome`, `OpaqueBytesOutcome` on `./ingestion` |
+| Original resolver | `src/ingestion/locator/rules.ts` | types `OriginalOutcome`, `OriginalResolver` on `./ingestion` |
 | Record ID |  | batch field `records`, item field `record`; kinds `record-not-listed`, `duplicate-record` |
 | Item subject | `src/ingestion/batch/item-subject/rules.ts` | item fields `record` and `party`, kinds `item-subject`, `no-subject` |
 | Refers-to span |  | item field `refersTo`, kind `refers-to-order` |
