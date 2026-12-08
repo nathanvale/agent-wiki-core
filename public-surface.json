@@ -1,12 +1,8 @@
 {
-  "exports": [
-    "src/**/*.ts"
-  ],
+  "exports": ["src/**/*.ts"],
   "consumedExports": [],
   "importers": [],
-  "templateDeclarations": [
-    "src/commands.ts#commands"
-  ],
+  "templateDeclarations": ["src/commands.ts#commands"],
   "recordedLists": [
     "recorded-hits/names-check.json",
     "recorded-hits/unused-terms.json",

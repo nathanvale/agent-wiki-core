@@ -57,9 +57,7 @@
   ],
   "typeAware": {
     "enabled": true,
-    "projects": [
-      "tsconfig.json"
-    ],
+    "projects": ["tsconfig.json"],
     "require": "complete"
   },
   "audit": {
@@ -142,76 +140,46 @@
     "zones": [
       {
         "name": "entry",
-        "patterns": [
-          "src/cli.ts",
-          "src/commands.ts",
-          "src/commands/**"
-        ]
+        "patterns": ["src/cli.ts", "src/commands.ts", "src/commands/**"]
       },
       {
         "name": "rules",
-        "patterns": [
-          "src/**/rules.ts"
-        ]
+        "patterns": ["src/**/rules.ts"]
       },
       {
         "name": "shared",
-        "patterns": [
-          "src/shared/**"
-        ]
+        "patterns": ["src/shared/**"]
       },
       {
         "name": "subject",
-        "patterns": [
-          "src/*/**"
-        ],
-        "autoDiscover": [
-          "src"
-        ]
+        "patterns": ["src/*/**"],
+        "autoDiscover": ["src"]
       },
       {
         "name": "flat",
-        "patterns": [
-          "src/**"
-        ]
+        "patterns": ["src/**"]
       }
     ],
     "rules": [
       {
         "from": "entry",
-        "allow": [
-          "entry",
-          "rules",
-          "shared",
-          "subject",
-          "flat"
-        ]
+        "allow": ["entry", "rules", "shared", "subject", "flat"]
       },
       {
         "from": "flat",
-        "allow": [
-          "flat",
-          "rules"
-        ]
+        "allow": ["flat", "rules"]
       },
       {
         "from": "rules",
-        "allow": [
-          "rules"
-        ]
+        "allow": ["rules"]
       },
       {
         "from": "shared",
-        "allow": [
-          "rules"
-        ]
+        "allow": ["rules"]
       },
       {
         "from": "subject",
-        "allow": [
-          "rules",
-          "shared"
-        ]
+        "allow": ["rules", "shared"]
       }
     ],
     "coverage": {
@@ -225,7 +193,5 @@
       ]
     }
   },
-  "ignoreDependencies": [
-    "agent-gates"
-  ]
+  "ignoreDependencies": ["agent-gates"]
 }
