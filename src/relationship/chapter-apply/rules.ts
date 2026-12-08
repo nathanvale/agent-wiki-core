@@ -17,6 +17,7 @@ import { standingFactsHeading } from "../fact-tables/rules.ts";
 import { supersededFactsHeading } from "../fact-tables/superseded/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "../section/title/rules.ts";
+import { isVolumeHeading } from "../volume/rules.ts";
 
 export type ChapterApplySectionPlan = {
   readonly edit: readonly SectionEditEntry[];
@@ -383,12 +384,15 @@ function applyDraftOtherBlock(
     draftBlock.heading === standingFactsHeading ||
     draftBlock.heading === plansHeading ||
     draftBlock.heading === supersededFactsHeading;
+  const isVolumeBlock = isVolumeHeading(draftBlock.heading);
   const fallbackFields =
     existingEntry?.fields ??
     (isFactTableBlock ? "none" : "claim evidence none");
   putDraftBlock(
     draftBlock,
-    { kind: "command", writtenOn: today },
+    isVolumeBlock
+      ? { kind: "approved", folded: true }
+      : { kind: "command", writtenOn: today },
     draftBlock.provenanceRaw ?? fallbackFields,
     section,
     sealOf,

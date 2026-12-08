@@ -1,5 +1,6 @@
 import { contactValues } from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
+import type { ChapterKeySet } from "../../chapter-keys/rules.ts";
 import { hasRelationshipWordRun, wordsPattern } from "../../rules.ts";
 import {
   type WeeklyLogFinding,
@@ -10,9 +11,7 @@ import {
 type AuditWeeklyLogInput = {
   readonly rows: readonly WeeklyLogRow[];
   readonly resolveRecord: (recordId: RecordId) => "found" | "missing";
-  readonly chapterKeysForRecord: (
-    recordId: RecordId,
-  ) => ReadonlySet<string> | null;
+  readonly chapterKeysForRecord: (recordId: RecordId) => ChapterKeySet | null;
   readonly declaredSources?: ReadonlySet<string>;
   readonly labelWords: readonly string[];
 };

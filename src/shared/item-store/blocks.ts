@@ -207,12 +207,12 @@ export function readAllSectionStoreState(
   }));
 }
 
-function sectionBlockEntriesIn(
-  database: Database,
+export function sectionBlockEntriesIn(
+  store: Database,
   target: SectionTarget,
 ): StoredBlockEntry[] {
-  if (!hasTable(database, "block_entries")) return [];
-  return database
+  if (!hasTable(store, "block_entries")) return [];
+  return store
     .query<BlockEntryRow, [string, string]>(
       "SELECT * FROM block_entries WHERE record_id = ? AND section = ? ORDER BY block_key, version",
     )

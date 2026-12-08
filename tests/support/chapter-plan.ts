@@ -39,6 +39,13 @@ export const emptyEvidenceMix = {
   questions: [],
 } as const;
 
+export const emptyFactLists = {
+  staleFacts: [],
+  uncitedFactRows: [],
+  foldDue: [],
+  volumeStems: [],
+} as const;
+
 export function oracleBasis(tuple: readonly unknown[]): string {
   const digest = createHash("sha256")
     .update(JSON.stringify(tuple), "utf8")
@@ -130,6 +137,8 @@ export function oracleEmptyPlanFields(options: {
     danglingLocators: options.danglingLocators ?? [],
     staleFacts: [],
     uncitedFactRows: [],
+    foldDue: [],
+    volumeStems: [],
     readThrough: 0,
     evidenceBasis,
     summaryStem: `${options.summaryDates} · no messages · 2 gaps`,

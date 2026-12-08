@@ -24,11 +24,18 @@ function earlierFinding(
 function earlierChapterContentFindings(
   spliced: DraftAuditSection,
   sectionHeadingLine: number,
+  foldedChapterKeys: ReadonlySet<string>,
 ): EarlierChapterFinding[] {
   const findings: EarlierChapterFinding[] = [];
   for (const chapter of spliced.earlierApproved) {
     const matched = spliced.earlierMatchByNoteKey.get(chapter.blockKey);
     if (matched === undefined) {
+      if (
+        chapter.chapterKey !== null &&
+        foldedChapterKeys.has(chapter.chapterKey)
+      ) {
+        continue;
+      }
       findings.push(
         earlierFinding(
           "earlier-chapter-missing",
@@ -96,9 +103,14 @@ function earlierChapterOrderFindings(
 export function earlierChapterFindings(
   spliced: DraftAuditSection,
   sectionHeadingLine: number,
+  foldedChapterKeys: ReadonlySet<string> = new Set(),
 ): EarlierChapterFinding[] {
   return [
-    ...earlierChapterContentFindings(spliced, sectionHeadingLine),
+    ...earlierChapterContentFindings(
+      spliced,
+      sectionHeadingLine,
+      foldedChapterKeys,
+    ),
     ...earlierChapterOrderFindings(spliced, sectionHeadingLine),
   ];
 }

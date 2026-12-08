@@ -28,6 +28,9 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
       ? rawLength
       : undefined;
   const clock = clockFromEnv("FIXTURE_WIKI_CLOCK");
+  const rawZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
+  const timeZone =
+    rawZone !== undefined && rawZone !== "" ? rawZone : "Europe/Lisbon";
   return {
     sectionHeading: "Relationship",
     labelWords: readWordList(
@@ -38,7 +41,7 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
     ),
     writtenSources: ["chat", "mail"],
     emptyHeadings: ["Current relationship context"],
-    timeZone: "Europe/Lisbon",
+    timeZone,
     reflectionSource: "reflection",
     ...(chapterLength === undefined ? {} : { chapterLength }),
     ...(clock === undefined ? {} : { clock }),

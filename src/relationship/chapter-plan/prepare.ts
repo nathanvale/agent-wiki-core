@@ -39,6 +39,11 @@ import {
 } from "../section/rules.ts";
 import { formatSummaryStem } from "../section/summary-line/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
+import {
+  type VolumeStem,
+  foldDueForSection,
+  volumeStemsForSection,
+} from "../volume/plan/rules.ts";
 import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
@@ -106,6 +111,8 @@ type ChapterPlanProjection = {
   readonly danglingLocators: readonly DanglingLocatorChapter[];
   readonly staleFacts: readonly StaleFactEntry[];
   readonly uncitedFactRows: readonly UncitedFactRowEntry[];
+  readonly foldDue: readonly string[];
+  readonly volumeStems: readonly VolumeStem[];
   readonly noteLevel: EverydayPrivacyLevel;
   readonly evidenceBasis: string;
   readonly summaryStem: string;
@@ -139,6 +146,15 @@ export function buildChapterPlan(input: {
       supersededFactsBlock?.blockEntry ?? null,
     ],
     noteLevel,
+  });
+  const foldDue = foldDueForSection({
+    parsed: context.parsedSection,
+    today: context.today,
+  });
+  const volumeStems = volumeStemsForSection({
+    parsed: context.parsedSection,
+    foldDue,
+    today: context.today,
   });
   const danglingLocators = danglingLocatorsFor(
     context.parsedSection,
@@ -212,6 +228,8 @@ export function buildChapterPlan(input: {
     danglingLocators,
     staleFacts,
     uncitedFactRows,
+    foldDue,
+    volumeStems,
     noteLevel,
     evidenceBasis,
     summaryStem,
@@ -241,6 +259,7 @@ export function auditDraftForPlan(input: {
     heldSourceLocators: input.projection.heldSourceLocators,
     staleFacts: input.projection.staleFacts,
     uncitedFactRows: input.projection.uncitedFactRows,
+    foldDue: input.projection.foldDue,
     noteLevel: input.projection.noteLevel,
     weeklyLog: {
       kind: "ready",

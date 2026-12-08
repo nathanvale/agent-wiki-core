@@ -71,6 +71,21 @@ weather season)
 One calendar year of one record's chapters.
 _Avoid_: season, year (for one record's chapters); volume for one chapter
 
+**Volume summary**:
+Part of a **Volume**: the command-written block summarizing one calendar year of
+folded approved chapters (`<volume> · volume, <N> chapters · <Moment title>`),
+holding a summary first line and 1 to 8 memo-marked claims, with its folded
+chapter keys (`foldedChapters`) and `claim evidence` kept in its block entry.
+_Avoid_: annual summary, year summary, volume recap
+
+**Fold**:
+The January operation that folds an earlier volume's approved chapters into that
+volume's **Volume summary** block while keeping each folded chapter's full text,
+seal, and provenance fields in its block entry (`left-note`). Scope note: fold
+is this chapter-to-volume operation, distinct from collapsed callout rendering
+in a notes app.
+_Avoid_: archive, roll-up, collapse (callout rendering)
+
 **Story**:
 The whole account of one record's relationship: every volume, from the first
 chapter on.
@@ -274,8 +289,9 @@ reads it. A clean audit reports `awaiting-approval`; otherwise it reports
 `inferred-health`, `through-line-missing`, `through-line-too-long`,
 `through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`,
 `fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`,
-`fact-not-retained`, `locator-not-held`) and `relationship` findings, each
-naming a line of the draft file.
+`fact-not-retained`, `locator-not-held`, `fold-not-due`, `fold-not-approved`,
+`fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`)
+and `relationship` findings, each naming a line of the draft file.
 _Avoid_: validation, review, dry run
 
 **Changed line**:
@@ -380,6 +396,8 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | --- | --- | --- |
 | Health word | `examples/relationship/health-words.json`, `src/relationship/settings/rules.ts` | option `healthWords` on `RelationshipSettings`; kind `inferred-health` |
 | Ordinary word | `src/relationship/settings/rules.ts`, `src/relationship/draft-audit/fact-retention/rules.ts` | option `ordinaryWords` on `RelationshipSettings`; `factRetentionAuditFindings`; kind `fact-not-retained` |
-| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`, `fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`, `fact-not-retained`, `locator-not-held` |
+| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`, `fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`, `fact-not-retained`, `locator-not-held`, `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs` |
 | Changed line | `src/relationship/draft-audit/section/changed-lines/rules.ts` | `changedLinesForOtherBlocks`, type `DraftChangedLine`, field `changedLines` |
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |
+| Chapter key | `src/relationship/chapter-keys/rules.ts`, `src/relationship/chapter-show.ts` | route `chapter show`, option `--chapter-key`, `chapterShowFor`, `readApprovedChapter`, `recordChapterKeysForSection`, `hasChapterKey`, `chapterKeysOf`, types `RecordChapterKeys`, `ChapterShowOutcome`, `ChapterShowRefusalReason`, `ApprovedChapterView`, `ChapterShowPlacement` |
+| Volume, Volume summary, Fold | `src/relationship/volume/rules.ts`, `src/relationship/draft-audit/fold/rules.ts`, `src/shared/item-store/block-read.ts` | `VolumeKey`, `volumeKeySchema`, `NonEmptyFoldedChapters`, `parseVolumeTitle`, `parseVolumeBlock`, `parseVolumeBlockEntry`, `formatVolumeTitlePrefix`, `formatVolumeSummaryStem`, `foldDueForSection`, `volumeStemsForSection`, `foldAuditFindings`, `readStoredBlockVersions`, `isVolumeHeading`, types `VolumeTitle`, `ParsedVolumeBlock`, `VolumeBlockEntry`, `VolumeStem`, `VolumeParseOutcome`, `VolumeBlockEntryOutcome`, `StoredBlockVersionsOutcome`; chapter plan outputs `foldDue`, `volumeStems`; provenance field `foldedChapters`; kinds `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`, `shape-volume-title`, `shape-volume-summary`, `shape-volume-claims` |

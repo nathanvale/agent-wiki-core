@@ -1,0 +1,113 @@
+import { sealFindingsForSection } from "../family/surface-seal-check.ts";
+import type { IngestionOption } from "../ingestion/option.ts";
+import type {
+  NoteSurfaceFactory,
+  SectionHeading,
+} from "../note-surface/rules.ts";
+import { createSectionAccessFor } from "../note-section/access.ts";
+import {
+  matchedSectionEntriesOf,
+  publishSection,
+  readSection,
+} from "../note-section/section.ts";
+import { chapterApplyFor } from "../relationship/chapter-apply.ts";
+import { chapterPlanFor } from "../relationship/chapter-plan.ts";
+import { chapterShowFor } from "../relationship/chapter-show.ts";
+import type { RelationshipSettings } from "../relationship/settings/rules.ts";
+import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
+import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
+import type { Calendars, DeclaredCalendar } from "../shared/calendar/rules.ts";
+import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+
+type ChapterMountOptions = {
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly calendars: Calendars;
+  readonly commandOwnedSections?: readonly SectionHeading[];
+  readonly weeklyLogApplyFileSeam?: WikiWriteSeam;
+};
+
+export function chapterCommandsFor<const Cli extends string>(input: {
+  readonly cli: Cli;
+  readonly options: ChapterMountOptions;
+  readonly ingestion: IngestionOption;
+  readonly relationship: RelationshipSettings;
+  readonly calendar: DeclaredCalendar;
+}) {
+  const { cli, options, ingestion, relationship, calendar } = input;
+  const accessFor = (wikiRoot: string) =>
+    createSectionAccessFor(
+      { ...options, ingestion, calendar: options.calendars.ingestion },
+      wikiRoot,
+    );
+  return [
+    chapterPlanFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+    }),
+    chapterApplyFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      state: ingestion.state,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+      publishSection,
+      matchedEntriesOf: matchedSectionEntriesOf,
+      sealFindingsFor: (note, matched, missing) =>
+        sealFindingsForSection(note, matched, missing).flatMap((finding) =>
+          finding.check === "seal" &&
+          (finding.kind === "seal-broken" || finding.kind === "seal-missing")
+            ? [
+                {
+                  path: finding.path,
+                  check: finding.check,
+                  kind: finding.kind,
+                  detail: finding.detail,
+                },
+              ]
+            : [],
+        ),
+    }),
+    chapterShowFor(cli, {
+      environment: options.environment,
+      families: ingestion.families,
+      relationship,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+    }),
+    weeklyLogPlanFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+    }),
+    weeklyLogApplyFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      state: ingestion.state,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+      readSection,
+      ...(options.weeklyLogApplyFileSeam === undefined
+        ? {}
+        : { fileSeam: options.weeklyLogApplyFileSeam }),
+    }),
+  ] as const;
+}

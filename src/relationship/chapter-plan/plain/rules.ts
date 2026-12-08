@@ -124,6 +124,21 @@ function uncitedFactRowsPlainLines(value: unknown): readonly string[] {
   });
 }
 
+function foldDuePlainLines(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const keys = value.filter((item): boolean => typeof item === "string");
+  return keys.length === 0 ? [] : [`Fold due: ${keys.join(", ")}`];
+}
+
+function volumeStemsPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Volume stems:", value, (entry) => {
+    const titlePrefix = readStringField(entry, "titlePrefix");
+    const summaryStem = readStringField(entry, "summaryStem");
+    if (titlePrefix === null || summaryStem === null) return null;
+    return `- ${titlePrefix} | ${summaryStem}`;
+  });
+}
+
 function questionPlainLines(value: unknown): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const formatted: string[] = [];
@@ -291,6 +306,8 @@ export function chapterPlanPlainLines(envelope: {
     ...danglingLocatorPlainLines(data["danglingLocators"]),
     ...staleFactsPlainLines(data["staleFacts"]),
     ...uncitedFactRowsPlainLines(data["uncitedFactRows"]),
+    ...foldDuePlainLines(data["foldDue"]),
+    ...volumeStemsPlainLines(data["volumeStems"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
     ...draftPlainLines(data["draft"], header),

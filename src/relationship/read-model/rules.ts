@@ -1,4 +1,9 @@
 import type { RecordId } from "../../note-surface/rules.ts";
+import {
+  type RecordChapterKeys,
+  recordChapterKeysForSection,
+  volumeForFoldedKey,
+} from "../chapter-keys/rules.ts";
 import type { BlockBodyItem } from "../section/body/rules.ts";
 import type {
   ClaimEvidenceMap,
@@ -19,17 +24,35 @@ type ReadModelFinding = {
 type BriefLineItem = Extract<BlockBodyItem, { readonly kind: "brief-line" }>;
 
 const chapterBlockAnchorPrefix = "#^c-";
+const volumeBlockAnchorPrefix = "#^v-";
 
-function chapterLinksInBriefText(
-  text: string,
-): readonly { readonly label: string; readonly target: string }[] {
-  const links: { readonly label: string; readonly target: string }[] = [];
+type BriefBlockLink =
+  | {
+      readonly kind: "chapter";
+      readonly label: string;
+      readonly target: string;
+    }
+  | {
+      readonly kind: "volume";
+      readonly label: string;
+      readonly target: string;
+    };
+
+function chapterLinksInBriefText(text: string): readonly BriefBlockLink[] {
+  const links: BriefBlockLink[] = [];
   Bun.markdown.render(text, {
     link(children, meta) {
       if (meta.href.startsWith(chapterBlockAnchorPrefix)) {
         links.push({
+          kind: "chapter",
           label: children,
           target: meta.href.slice(chapterBlockAnchorPrefix.length),
+        });
+      } else if (meta.href.startsWith(volumeBlockAnchorPrefix)) {
+        links.push({
+          kind: "volume",
+          label: children,
+          target: meta.href.slice(volumeBlockAnchorPrefix.length),
         });
       }
       return children;
@@ -41,14 +64,21 @@ function chapterLinksInBriefText(
 function firstBrokenBriefLinkDetail(
   position: number,
   text: string,
-  chaptersInNote: ReadonlySet<string>,
+  chapterKeys: RecordChapterKeys,
 ): string | null {
   for (const link of chapterLinksInBriefText(text)) {
-    if (!chaptersInNote.has(link.target)) {
-      return `Brief line ${String(position)} links to chapter "${link.target}", which this note does not hold.`;
+    if (link.kind === "chapter") {
+      if (!chapterKeys.inNoteKeys.has(link.target)) {
+        return `Brief line ${String(position)} links to chapter "${link.target}", which this note does not hold in full.`;
+      }
+      if (link.label !== link.target) {
+        return `Brief line ${String(position)} link text "${link.label}" does not match chapter key "${link.target}".`;
+      }
+      continue;
     }
-    if (link.label !== link.target) {
-      return `Brief line ${String(position)} link text "${link.label}" does not match chapter key "${link.target}".`;
+    const expectedVolume = volumeForFoldedKey(chapterKeys, link.label);
+    if (expectedVolume === null || expectedVolume !== link.target) {
+      return `Brief line ${String(position)} links chapter "${link.label}" to volume "${link.target}", which does not hold that folded chapter.`;
     }
   }
   return null;
@@ -85,7 +115,7 @@ function findingForBriefLine(input: {
   readonly position: number;
   readonly line: BriefLineItem;
   readonly claimEvidence: ClaimEvidenceMap | null;
-  readonly chaptersInNote: ReadonlySet<string>;
+  readonly chapterKeys: RecordChapterKeys;
   readonly recordId: RecordId;
   readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding | null {
@@ -93,7 +123,7 @@ function findingForBriefLine(input: {
     position,
     line,
     claimEvidence,
-    chaptersInNote,
+    chapterKeys,
     recordId,
     logRowRecords,
   } = input;
@@ -119,7 +149,7 @@ function findingForBriefLine(input: {
       };
     }
     const missingChapter = entries.find(
-      (entry) => entry.kind === "chapter" && !chaptersInNote.has(entry.key),
+      (entry) => entry.kind === "chapter" && !chapterKeys.has(entry.key),
     );
     if (missingChapter !== undefined && missingChapter.kind === "chapter") {
       return {
@@ -138,7 +168,7 @@ function findingForBriefLine(input: {
   const brokenLinkDetail = firstBrokenBriefLinkDetail(
     position,
     line.text,
-    chaptersInNote,
+    chapterKeys,
   );
   if (brokenLinkDetail !== null) {
     return {
@@ -151,11 +181,11 @@ function findingForBriefLine(input: {
 
 function readModelFindingsForBrief(input: {
   readonly block: ParsedBriefBlock;
-  readonly chaptersInNote: ReadonlySet<string>;
+  readonly chapterKeys: RecordChapterKeys;
   readonly recordId: RecordId;
   readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding[] {
-  const { block, chaptersInNote, recordId, logRowRecords } = input;
+  const { block, chapterKeys, recordId, logRowRecords } = input;
   if (block.entry === null) return [];
   const claimEvidence = recordedClaimEvidenceOf(block);
   const briefLines = block.items.flatMap((item) =>
@@ -166,7 +196,7 @@ function readModelFindingsForBrief(input: {
       position: index + 1,
       line,
       claimEvidence,
-      chaptersInNote,
+      chapterKeys,
       recordId,
       logRowRecords,
     });
@@ -190,18 +220,12 @@ export function readModelFindingsForSection(input: {
   readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding[] {
   const { parsed, recordId, logRowRecords } = input;
-  const chaptersInNote = new Set<string>(
-    parsed.blocks.flatMap((block) =>
-      block.kind === "chapter" && block.title.key !== null
-        ? [block.title.key]
-        : [],
-    ),
-  );
+  const chapterKeys = recordChapterKeysForSection(parsed);
   return parsed.blocks.flatMap((block) =>
     block.kind === "brief"
       ? readModelFindingsForBrief({
           block,
-          chaptersInNote,
+          chapterKeys,
           recordId,
           logRowRecords,
         })
