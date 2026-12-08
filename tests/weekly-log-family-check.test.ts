@@ -13,36 +13,42 @@ import { readFamilyCheckFindings } from "./support/seal-check.ts";
 const validHeader =
   "id\tdate\tweek\trecord\tkind\twhat\tevent\tevidence\trefs\tarchetype\tlevel\tseal";
 
+const rowKeys = [
+  "id",
+  "date",
+  "week",
+  "record",
+  "kind",
+  "what",
+  "event",
+  "evidence",
+  "refs",
+  "archetype",
+  "level",
+  "seal",
+] as const;
+
+const defaultRow: Readonly<Record<string, string>> = {
+  id: "L1",
+  date: "2026-05-04",
+  week: "2026-W19",
+  record: "person_ada_mercer",
+  kind: "interaction",
+  what: "Met at the community garden gate.",
+  event: "-",
+  evidence: "chat:msg-1",
+  refs: "-",
+  archetype: "-",
+  level: "normal",
+  seal: "-",
+};
+
 function makeRow(overrides: Readonly<Record<string, string>> = {}): string {
   const fields: Readonly<Record<string, string>> = {
-    id: "L1",
-    date: "2026-05-04",
-    week: "2026-W19",
-    record: "person_ada_mercer",
-    kind: "interaction",
-    what: "Met at the community garden gate.",
-    event: "-",
-    evidence: "chat:msg-1",
-    refs: "-",
-    archetype: "-",
-    level: "normal",
-    seal: "-",
+    ...defaultRow,
     ...overrides,
   };
-  return [
-    fields["id"],
-    fields["date"],
-    fields["week"],
-    fields["record"],
-    fields["kind"],
-    fields["what"],
-    fields["event"],
-    fields["evidence"],
-    fields["refs"],
-    fields["archetype"],
-    fields["level"],
-    fields["seal"],
-  ].join("\t");
+  return rowKeys.map((key) => fields[key]).join("\t");
 }
 
 function twoPersonWiki(): string {
@@ -104,59 +110,66 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       readonly name: string;
       readonly content: string;
       readonly expectedKind: string;
-      readonly expectedLine: string;
+      readonly expectedDetail: string;
     }[] = [
       {
         name: "wrong header",
         content: `id\tdate\tweek\n${makeRow()}\n`,
         expectedKind: "log-header-invalid",
-        expectedLine: "weekly-log/2026.tsv:1:",
+        expectedDetail: `weekly-log/2026.tsv:1: Invalid weekly log header; expected "${validHeader}".`,
       },
       {
         name: "11 cells",
         content: `${validHeader}\n${makeRow().split("\t").slice(0, 11).join("\t")}\n`,
         expectedKind: "log-row-shape",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Expected 12 tab-separated cells, found 11.",
       },
       {
         name: "13 cells",
         content: `${validHeader}\n${makeRow()}\textra\n`,
         expectedKind: "log-row-shape",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Expected 12 tab-separated cells, found 13.",
       },
       {
         name: "skipped ID",
         content: `${validHeader}\n${makeRow({ id: "L1" })}\n${makeRow({ id: "L3" })}\n`,
         expectedKind: "log-row-id",
-        expectedLine: "weekly-log/2026.tsv:3:",
+        expectedDetail:
+          'weekly-log/2026.tsv:3: Skipped row ID: got "L3", expected "L2".',
       },
       {
         name: "repeated ID",
         content: `${validHeader}\n${makeRow({ id: "L1" })}\n${makeRow({ id: "L1" })}\n`,
         expectedKind: "log-row-id",
-        expectedLine: "weekly-log/2026.tsv:3:",
+        expectedDetail:
+          'weekly-log/2026.tsv:3: Repeated row ID "L1"; expected "L2".',
       },
       {
         name: "backwards ID",
         content: `${validHeader}\n${makeRow({ id: "L2" })}\n${makeRow({ id: "L1" })}\n`,
         expectedKind: "log-row-id",
-        expectedLine: "weekly-log/2026.tsv:3:",
+        expectedDetail:
+          'weekly-log/2026.tsv:3: Backwards row ID "L1"; expected "L3".',
       },
       {
         name: "missing trailing LF",
         content: `${validHeader}\n${makeRow()}`,
         expectedKind: "log-file-shape",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Weekly log file must end with a single LF newline.",
+      },
+      {
+        name: "carriage return on line 2",
+        content: `${validHeader}\n${makeRow()}\r\n`,
+        expectedKind: "log-file-shape",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Weekly log file contains a carriage return; use LF line endings only.",
       },
     ];
 
-    const observed: {
-      readonly name: string;
-      readonly check: string | undefined;
-      readonly kind: string | undefined;
-      readonly hasLine: boolean;
-    }[] = [];
-
+    const observed = [];
     for (const entry of cases) {
       const wiki = twoPersonWiki();
       writeLogFile(wiki, "2026.tsv", entry.content);
@@ -164,13 +177,74 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       const match = findings.find(
         (finding) =>
           finding.kind === entry.expectedKind &&
-          finding.detail.includes(entry.expectedLine),
+          finding.detail === entry.expectedDetail,
       );
       observed.push({
         name: entry.name,
         check: match?.check,
+        path: match?.path,
         kind: match?.kind,
-        hasLine: match !== undefined,
+        detail: match?.detail,
+      });
+    }
+
+    expect(observed).toEqual(
+      cases.map((entry) => ({
+        name: entry.name,
+        check: "weekly-log",
+        path: "weekly-log/2026.tsv",
+        kind: entry.expectedKind,
+        detail: entry.expectedDetail,
+      })),
+    );
+  });
+
+  test("reports ISO week mismatch and later ISO week-year faults including Dec/Jan boundaries", async () => {
+    const cases = [
+      {
+        name: "2020-12-31 with wrong week 2020-W52",
+        fileName: "2020.tsv",
+        overrides: { date: "2020-12-31", week: "2020-W52" },
+        expectedKind: "log-row-week",
+        expectedPath: "weekly-log/2020.tsv",
+        expectedDetail:
+          'weekly-log/2020.tsv:2: Week "2020-W52" does not match date "2020-12-31" (expected "2020-W53").',
+      },
+      {
+        name: "2025-12-29 with wrong week 2025-W52",
+        fileName: "2026.tsv",
+        overrides: { date: "2025-12-29", week: "2025-W52" },
+        expectedKind: "log-row-week",
+        expectedPath: "weekly-log/2026.tsv",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Week "2025-W52" does not match date "2025-12-29" (expected "2026-W01").',
+      },
+      {
+        name: "2025-12-29 in 2025.tsv (ISO week-year 2026 > 2025)",
+        fileName: "2025.tsv",
+        overrides: { date: "2025-12-29", week: "2026-W01" },
+        expectedKind: "log-row-date",
+        expectedPath: "weekly-log/2025.tsv",
+        expectedDetail:
+          'weekly-log/2025.tsv:2: Date "2025-12-29" falls in ISO week-year 2026, which is later than file year 2025.',
+      },
+    ] as const;
+
+    const observed = [];
+    for (const entry of cases) {
+      const wiki = twoPersonWiki();
+      writeLogFile(
+        wiki,
+        entry.fileName,
+        `${validHeader}\n${makeRow(entry.overrides)}\n`,
+      );
+      const finding = (await runRelationshipFamilyCheck(wiki))[0];
+      observed.push({
+        name: entry.name,
+        check: finding?.check,
+        kind: finding?.kind,
+        path: finding?.path,
+        detail: finding?.detail,
       });
     }
 
@@ -179,82 +253,10 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         name: entry.name,
         check: "weekly-log",
         kind: entry.expectedKind,
-        hasLine: true,
+        path: entry.expectedPath,
+        detail: entry.expectedDetail,
       })),
     );
-  });
-
-  test("reports ISO week mismatch and later ISO week-year faults including Dec/Jan boundaries", async () => {
-    const cases: readonly {
-      readonly name: string;
-      readonly fileName: string;
-      readonly overrides: Readonly<Record<string, string>>;
-      readonly expectedKind: string;
-    }[] = [
-      {
-        name: "2020-12-31 with wrong week 2020-W52",
-        fileName: "2020.tsv",
-        overrides: { date: "2020-12-31", week: "2020-W52" },
-        expectedKind: "log-row-week",
-      },
-      {
-        name: "2025-12-29 with wrong week 2025-W52",
-        fileName: "2026.tsv",
-        overrides: { date: "2025-12-29", week: "2025-W52" },
-        expectedKind: "log-row-week",
-      },
-      {
-        name: "2025-12-29 in 2025.tsv (ISO week-year 2026 > 2025)",
-        fileName: "2025.tsv",
-        overrides: { date: "2025-12-29", week: "2026-W01" },
-        expectedKind: "log-row-date",
-      },
-    ];
-
-    const observed: {
-      readonly name: string;
-      readonly check: string | undefined;
-      readonly kind: string | undefined;
-      readonly path: string | undefined;
-    }[] = [];
-
-    for (const entry of cases) {
-      const wiki = twoPersonWiki();
-      writeLogFile(
-        wiki,
-        entry.fileName,
-        `${validHeader}\n${makeRow(entry.overrides)}\n`,
-      );
-      const findings = await runRelationshipFamilyCheck(wiki);
-      const finding = findings[0];
-      observed.push({
-        name: entry.name,
-        check: finding?.check,
-        kind: finding?.kind,
-        path: finding?.path,
-      });
-    }
-
-    expect(observed).toEqual([
-      {
-        name: "2020-12-31 with wrong week 2020-W52",
-        check: "weekly-log",
-        kind: "log-row-week",
-        path: "weekly-log/2020.tsv",
-      },
-      {
-        name: "2025-12-29 with wrong week 2025-W52",
-        check: "weekly-log",
-        kind: "log-row-week",
-        path: "weekly-log/2026.tsv",
-      },
-      {
-        name: "2025-12-29 in 2025.tsv (ISO week-year 2026 > 2025)",
-        check: "weekly-log",
-        kind: "log-row-date",
-        path: "weekly-log/2025.tsv",
-      },
-    ]);
   });
 
   test("reports kind, refs, evidence, record, event date, level, archetype, and seal faults individually", async () => {
@@ -262,37 +264,43 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
       readonly name: string;
       readonly rows: readonly string[];
       readonly expectedKind: string;
-      readonly expectedLine: string;
+      readonly expectedDetail: string;
     }[] = [
       {
         name: "unknown kind",
         rows: [makeRow({ kind: "rumour" })],
         expectedKind: "log-row-kind",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail: 'weekly-log/2026.tsv:2: Unknown log kind "rumour".',
       },
       {
         name: "correction with refs = -",
         rows: [makeRow({ kind: "correction", refs: "-" })],
         expectedKind: "log-row-refs",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Log kind "correction" requires at least one earlier row ID in refs.',
       },
       {
         name: "fact-change with refs = -",
         rows: [makeRow({ kind: "fact-change", refs: "-" })],
         expectedKind: "log-row-refs",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Log kind "fact-change" requires at least one earlier row ID in refs.',
       },
       {
         name: "refs naming later row",
         rows: [makeRow({ id: "L1", refs: "L2" }), makeRow({ id: "L2" })],
         expectedKind: "log-row-refs",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Ref "L2" does not name an earlier row.',
       },
       {
         name: "refs naming missing row",
-        rows: [makeRow({ id: "L1", refs: "L99" })],
+        rows: [
+          makeRow({ id: "L1" }).split("\t").slice(0, 11).join("\t"),
+          makeRow({ id: "L2", refs: "L1" }),
+        ],
         expectedKind: "log-row-refs",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail: 'weekly-log/2026.tsv:3: Ref "L1" names a missing row.',
       },
       {
         name: "refs naming another record",
@@ -306,69 +314,75 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
           }),
         ],
         expectedKind: "log-row-refs",
-        expectedLine: "weekly-log/2026.tsv:3:",
+        expectedDetail:
+          'weekly-log/2026.tsv:3: Ref "L1" belongs to record "person_ben_okafor", not "person_ada_mercer".',
       },
       {
         name: "empty evidence",
         rows: [makeRow({ evidence: "-" })],
         expectedKind: "log-row-evidence",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Evidence cell is empty; cite at least one source locator or chapter reference.",
       },
       {
         name: "malformed locator",
         rows: [makeRow({ evidence: "not_a_locator" })],
         expectedKind: "log-row-evidence",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Malformed evidence entry "not_a_locator"; expected a source locator or chapter reference.',
       },
       {
         name: "record with no filed note",
         rows: [makeRow({ record: "person_clara_chen" })],
         expectedKind: "log-record-missing",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Record "person_clara_chen" does not resolve to one filed record.',
       },
       {
         name: "invalid event date",
         rows: [makeRow({ event: "2026-02-29" })],
         expectedKind: "log-row-event-date",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Invalid event date \"2026-02-29\"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
         name: "inverted event span",
         rows: [makeRow({ event: "2026-06-10..2026-06-01" })],
         expectedKind: "log-row-event-date",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Invalid event date \"2026-06-10..2026-06-01\"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
         name: "same-endpoint event span",
         rows: [makeRow({ event: "2026-05-01..2026-05-01" })],
         expectedKind: "log-row-event-date",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Invalid event date \"2026-05-01..2026-05-01\"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
         name: "level outside normal | high",
         rows: [makeRow({ level: "strictest" })],
         expectedKind: "log-row-level",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          'weekly-log/2026.tsv:2: Invalid privacy level "strictest"; expected "normal" or "high".',
       },
       {
         name: "non-hyphen archetype",
         rows: [makeRow({ archetype: "partner" })],
         expectedKind: "log-row-archetype",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Archetype cell \"partner\" must be '-'.",
       },
       {
         name: "non-hyphen seal",
         rows: [makeRow({ seal: "v1:sha256:abcd" })],
         expectedKind: "log-row-seal",
-        expectedLine: "weekly-log/2026.tsv:2:",
+        expectedDetail:
+          "weekly-log/2026.tsv:2: Seal cell \"v1:sha256:abcd\" must be '-'.",
       },
     ];
 
-    const observed: {
-      readonly name: string;
-      readonly matched: boolean;
-    }[] = [];
-
+    const observed = [];
     for (const entry of cases) {
       const wiki = twoPersonWiki();
       writeLogFile(
@@ -377,46 +391,86 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         `${validHeader}\n${entry.rows.join("\n")}\n`,
       );
       const findings = await runRelationshipFamilyCheck(wiki);
-      const matched = findings.some(
+      const match = findings.find(
         (finding) =>
-          finding.check === "weekly-log" &&
-          finding.path === "weekly-log/2026.tsv" &&
           finding.kind === entry.expectedKind &&
-          finding.detail.includes(entry.expectedLine),
+          finding.detail === entry.expectedDetail,
       );
-      observed.push({ name: entry.name, matched });
+      observed.push({
+        name: entry.name,
+        check: match?.check,
+        path: match?.path,
+        kind: match?.kind,
+        detail: match?.detail,
+      });
     }
 
     expect(observed).toEqual(
-      cases.map((entry) => ({ name: entry.name, matched: true })),
+      cases.map((entry) => ({
+        name: entry.name,
+        check: "weekly-log",
+        path: "weekly-log/2026.tsv",
+        kind: entry.expectedKind,
+        detail: entry.expectedDetail,
+      })),
     );
   });
 
-  test("shape fault on line 2 does not mask log-record-missing or contact-value on valid line 3", async () => {
-    const wiki = twoPersonWiki();
-    const brokenLine2 = makeRow({ id: "L1" })
-      .split("\t")
-      .slice(0, 11)
-      .join("\t");
-    const validLine3WithSemanticFaults = makeRow({
-      id: "L2",
-      record: "person_unfiled_guest",
-      what: "Shared number 0412 345 678 at the gate.",
+  test("accepts hyphenated Spec A record IDs, refuses '-', and rejects contact values in record without echoing them", async () => {
+    const hyphenatedWiki = familyWikiFixture({
+      table: relationshipPersonTable,
+      notes: {
+        "wiki/people/ada-mercer.md": relationshipPersonNote({
+          recordId: "person-ada",
+        }),
+      },
     });
     writeLogFile(
-      wiki,
+      hyphenatedWiki,
       "2026.tsv",
-      `${validHeader}\n${brokenLine2}\n${validLine3WithSemanticFaults}\n`,
+      `${validHeader}\n${makeRow({ record: "person-ada" })}\n`,
     );
-    const findings = await runRelationshipFamilyCheck(wiki);
-    const kinds = findings.map((finding) => finding.kind);
-    expect(kinds).toContain("log-row-shape");
-    expect(kinds).toContain("log-record-missing");
-    expect(kinds).toContain("log-contact-value");
-    for (const finding of findings) {
-      expect(finding.detail).not.toContain("0412");
-      expect(finding.detail).not.toContain("345");
-      expect(finding.detail).not.toContain("678");
+    expect(await runRelationshipFamilyCheck(hyphenatedWiki)).toEqual([]);
+
+    const hyphenCellWiki = twoPersonWiki();
+    writeLogFile(
+      hyphenCellWiki,
+      "2026.tsv",
+      `${validHeader}\n${makeRow({ record: "-" })}\n`,
+    );
+    const hyphenFindings = await runRelationshipFamilyCheck(hyphenCellWiki);
+    expect(hyphenFindings).toEqual([
+      {
+        path: "weekly-log/2026.tsv",
+        check: "weekly-log",
+        kind: "log-row-record",
+        detail:
+          'weekly-log/2026.tsv:2: Invalid record ID "-"; expected a valid record ID.',
+      },
+    ]);
+
+    const contactRecords = [
+      "ada@example.com",
+      "+61412345678",
+      "0412345678",
+    ] as const;
+    for (const record of contactRecords) {
+      const wiki = twoPersonWiki();
+      writeLogFile(
+        wiki,
+        "2026.tsv",
+        `${validHeader}\n${makeRow({ record })}\n`,
+      );
+      const findings = await runRelationshipFamilyCheck(wiki);
+      expect(findings).toEqual([
+        {
+          path: "weekly-log/2026.tsv",
+          check: "weekly-log",
+          kind: "log-row-record",
+          detail: "weekly-log/2026.tsv:2: Record ID contains a contact value.",
+        },
+      ]);
+      expect(findings[0]?.detail).not.toContain(record);
     }
   });
 });

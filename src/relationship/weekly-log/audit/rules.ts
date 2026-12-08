@@ -17,15 +17,15 @@ type AuditWeeklyLogInput = {
   readonly labelWords: readonly string[];
 };
 
-function auditRowEvidence(
-  row: WeeklyLogRow,
-  recordFound: boolean,
-  input: AuditWeeklyLogInput,
-): WeeklyLogFinding[] {
+function auditRowEvidence(options: {
+  readonly row: WeeklyLogRow;
+  readonly recordState: "found" | "missing";
+  readonly input: AuditWeeklyLogInput;
+}): WeeklyLogFinding[] {
+  const { row, recordState, input } = options;
   const findings: WeeklyLogFinding[] = [];
-  const chapterKeys = recordFound
-    ? input.chapterKeysForRecord(row.record)
-    : null;
+  const chapterKeys =
+    recordState === "found" ? input.chapterKeysForRecord(row.record) : null;
   for (const entry of row.evidence) {
     switch (entry.kind) {
       case "locator":
@@ -43,7 +43,7 @@ function auditRowEvidence(
         break;
       case "chapter":
         if (
-          recordFound &&
+          recordState === "found" &&
           (chapterKeys === null || !chapterKeys.has(entry.key))
         ) {
           findings.push({
@@ -108,8 +108,7 @@ export function auditWeeklyLog(
   const findings: WeeklyLogFinding[] = [];
   for (const row of input.rows) {
     const recordState = input.resolveRecord(row.record);
-    const recordFound = recordState === "found";
-    if (!recordFound) {
+    if (recordState === "missing") {
       findings.push({
         path: row.file,
         line: row.line,
@@ -117,7 +116,7 @@ export function auditWeeklyLog(
         detail: `${row.file}:${String(row.line)}: Record "${row.record}" does not resolve to one filed record.`,
       });
     }
-    findings.push(...auditRowEvidence(row, recordFound, input));
+    findings.push(...auditRowEvidence({ row, recordState, input }));
     findings.push(...auditRowWords(row, labelPattern));
   }
   return findings;

@@ -87,28 +87,29 @@ export function parseCountedRowTotal(value: unknown): CountedRowTotal | null {
 }
 
 type LogKindRule = {
+  readonly kind: string;
   readonly labelRule: "checked" | "exempt";
 };
 
 const referenceRequiredLogKinds = {
-  correction: { labelRule: "checked" },
-  "fact-change": { labelRule: "exempt" },
+  correction: { kind: "correction", labelRule: "checked" },
+  "fact-change": { kind: "fact-change", labelRule: "exempt" },
 } as const satisfies Record<string, LogKindRule>;
 
 const referenceOptionalLogKinds = {
-  "fact-new": { labelRule: "exempt" },
-  plan: { labelRule: "checked" },
-  commitment: { labelRule: "checked" },
-  booking: { labelRule: "checked" },
-  trip: { labelRule: "checked" },
-  health: { labelRule: "exempt" },
-  "life-event": { labelRule: "checked" },
-  milestone: { labelRule: "checked" },
-  interaction: { labelRule: "checked" },
-  preference: { labelRule: "checked" },
-  gift: { labelRule: "checked" },
-  conflict: { labelRule: "checked" },
-  repair: { labelRule: "checked" },
+  "fact-new": { kind: "fact-new", labelRule: "exempt" },
+  plan: { kind: "plan", labelRule: "checked" },
+  commitment: { kind: "commitment", labelRule: "checked" },
+  booking: { kind: "booking", labelRule: "checked" },
+  trip: { kind: "trip", labelRule: "checked" },
+  health: { kind: "health", labelRule: "exempt" },
+  "life-event": { kind: "life-event", labelRule: "checked" },
+  milestone: { kind: "milestone", labelRule: "checked" },
+  interaction: { kind: "interaction", labelRule: "checked" },
+  preference: { kind: "preference", labelRule: "checked" },
+  gift: { kind: "gift", labelRule: "checked" },
+  conflict: { kind: "conflict", labelRule: "checked" },
+  repair: { kind: "repair", labelRule: "checked" },
 } as const satisfies Record<string, LogKindRule>;
 
 export type ReferenceRequiredLogKind = keyof typeof referenceRequiredLogKinds;
@@ -116,64 +117,24 @@ export type ReferenceOptionalLogKind = keyof typeof referenceOptionalLogKinds;
 export type CoreLogKind = ReferenceRequiredLogKind | ReferenceOptionalLogKind;
 type LogKindLabelRule = LogKindRule["labelRule"];
 
-const requiredKindEntries: readonly (readonly [
-  ReferenceRequiredLogKind,
-  LogKindRule,
-])[] = [
-  ["correction", referenceRequiredLogKinds.correction],
-  ["fact-change", referenceRequiredLogKinds["fact-change"]],
-];
+const logKindRules = {
+  ...referenceRequiredLogKinds,
+  ...referenceOptionalLogKinds,
+} as const satisfies {
+  readonly [K in CoreLogKind]: LogKindRule & { readonly kind: K };
+};
 
-const optionalKindEntries: readonly (readonly [
-  ReferenceOptionalLogKind,
-  LogKindRule,
-])[] = [
-  ["fact-new", referenceOptionalLogKinds["fact-new"]],
-  ["plan", referenceOptionalLogKinds.plan],
-  ["commitment", referenceOptionalLogKinds.commitment],
-  ["booking", referenceOptionalLogKinds.booking],
-  ["trip", referenceOptionalLogKinds.trip],
-  ["health", referenceOptionalLogKinds.health],
-  ["life-event", referenceOptionalLogKinds["life-event"]],
-  ["milestone", referenceOptionalLogKinds.milestone],
-  ["interaction", referenceOptionalLogKinds.interaction],
-  ["preference", referenceOptionalLogKinds.preference],
-  ["gift", referenceOptionalLogKinds.gift],
-  ["conflict", referenceOptionalLogKinds.conflict],
-  ["repair", referenceOptionalLogKinds.repair],
-];
-
-const allKindEntries: readonly (readonly [CoreLogKind, LogKindRule])[] = [
-  ...requiredKindEntries,
-  ...optionalKindEntries,
-];
+export const coreLogKindNames: readonly CoreLogKind[] = Object.values(
+  logKindRules,
+).map((entry) => entry.kind);
 
 const logKindByRaw: ReadonlyMap<string, CoreLogKind> = new Map(
-  allKindEntries.map(([kind]) => [kind, kind]),
+  coreLogKindNames.map((kind) => [kind, kind]),
 );
 
 type LogKindEntry =
   | { readonly requiresRefs: true; readonly kind: ReferenceRequiredLogKind }
   | { readonly requiresRefs: false; readonly kind: ReferenceOptionalLogKind };
-
-const logKindEntryByKind: ReadonlyMap<CoreLogKind, LogKindEntry> = new Map([
-  ...requiredKindEntries.map(([kind]): readonly [CoreLogKind, LogKindEntry] => [
-    kind,
-    { requiresRefs: true, kind },
-  ]),
-  ...optionalKindEntries.map(([kind]): readonly [CoreLogKind, LogKindEntry] => [
-    kind,
-    { requiresRefs: false, kind },
-  ]),
-]);
-
-const labelRuleByKind: ReadonlyMap<CoreLogKind, LogKindLabelRule> = new Map(
-  allKindEntries.map(([kind, rule]) => [kind, rule.labelRule]),
-);
-
-export const coreLogKindNames: readonly CoreLogKind[] = allKindEntries.map(
-  ([kind]) => kind,
-);
 
 export function parseLogKind(raw: unknown): CoreLogKind | null {
   if (typeof raw !== "string") return null;
@@ -181,11 +142,10 @@ export function parseLogKind(raw: unknown): CoreLogKind | null {
 }
 
 export function logKindEntry(kind: CoreLogKind): LogKindEntry {
-  const entry = logKindEntryByKind.get(kind);
-  if (entry === undefined) {
-    throw new Error(`Unknown log kind "${kind}".`);
+  if (kind === "correction" || kind === "fact-change") {
+    return { requiresRefs: true, kind };
   }
-  return entry;
+  return { requiresRefs: false, kind };
 }
 
 export function isReferenceRequiredLogKind(kind: CoreLogKind): boolean {
@@ -193,7 +153,7 @@ export function isReferenceRequiredLogKind(kind: CoreLogKind): boolean {
 }
 
 export function logKindLabelRule(kind: CoreLogKind): LogKindLabelRule {
-  return labelRuleByKind.get(kind) ?? "checked";
+  return logKindRules[kind].labelRule;
 }
 
 export type EventDatePoint =

@@ -1,5 +1,5 @@
 import { contactValues } from "../../../../contact-values/rules.ts";
-import { isRecordId } from "../../../../note-name/rules.ts";
+import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
 import type { RecordId } from "../../../../note-surface/rules.ts";
 import {
   type LocalDay,
@@ -28,12 +28,15 @@ import {
   parseLogRowSummaryText,
 } from "../../rules.ts";
 
-export function rowFinding(
-  path: WeeklyLogRelativePath,
-  line: number,
-  kind: WeeklyLogFindingKind,
-  message: string,
-): WeeklyLogFinding {
+const recordIdPattern = new RegExp(ingestionStringShapes.recordId);
+
+export function rowFinding(input: {
+  readonly path: WeeklyLogRelativePath;
+  readonly line: number;
+  readonly kind: WeeklyLogFindingKind;
+  readonly message: string;
+}): WeeklyLogFinding {
+  const { path, line, kind, message } = input;
   return {
     path,
     line,
@@ -42,11 +45,11 @@ export function rowFinding(
   };
 }
 
-export function parseRowEvidenceField(
-  raw: string,
-  path: WeeklyLogRelativePath,
-  line: number,
-):
+export function parseRowEvidenceField(input: {
+  readonly raw: string;
+  readonly path: WeeklyLogRelativePath;
+  readonly line: number;
+}):
   | {
       readonly ok: true;
       readonly entries: readonly [
@@ -55,15 +58,17 @@ export function parseRowEvidenceField(
       ];
     }
   | { readonly ok: false; readonly finding: WeeklyLogFinding } {
+  const { raw, path, line } = input;
   if (raw === "" || raw === "-") {
     return {
       ok: false,
-      finding: rowFinding(
+      finding: rowFinding({
         path,
         line,
-        "log-row-evidence",
-        "Evidence cell is empty; cite at least one source locator or chapter reference.",
-      ),
+        kind: "log-row-evidence",
+        message:
+          "Evidence cell is empty; cite at least one source locator or chapter reference.",
+      }),
     };
   }
   const parsed: WeeklyLogEvidenceEntry[] = [];
@@ -71,12 +76,12 @@ export function parseRowEvidenceField(
     if (part.length === 0 || part.trim() !== part) {
       return {
         ok: false,
-        finding: rowFinding(
+        finding: rowFinding({
           path,
           line,
-          "log-row-evidence",
-          `Malformed evidence entry "${part}" in evidence cell.`,
-        ),
+          kind: "log-row-evidence",
+          message: `Malformed evidence entry "${part}" in evidence cell.`,
+        }),
       };
     }
     const entry = parseEvidenceEntry(part);
@@ -85,12 +90,12 @@ export function parseRowEvidenceField(
     } else {
       return {
         ok: false,
-        finding: rowFinding(
+        finding: rowFinding({
           path,
           line,
-          "log-row-evidence",
-          `Malformed evidence entry "${part}"; expected a source locator or chapter reference.`,
-        ),
+          kind: "log-row-evidence",
+          message: `Malformed evidence entry "${part}"; expected a source locator or chapter reference.`,
+        }),
       };
     }
   }
@@ -98,12 +103,13 @@ export function parseRowEvidenceField(
   if (first === undefined) {
     return {
       ok: false,
-      finding: rowFinding(
+      finding: rowFinding({
         path,
         line,
-        "log-row-evidence",
-        "Evidence cell is empty; cite at least one source locator or chapter reference.",
-      ),
+        kind: "log-row-evidence",
+        message:
+          "Evidence cell is empty; cite at least one source locator or chapter reference.",
+      }),
     };
   }
   return { ok: true, entries: [first, ...rest] };
@@ -125,45 +131,45 @@ export function parseRowDateAndWeek(input: {
   const date = parseLocalDay(rawDate);
   if (date === null) {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-date",
-        `Invalid local date "${rawDate}"; expected YYYY-MM-DD.`,
-      ),
+        kind: "log-row-date",
+        message: `Invalid local date "${rawDate}"; expected YYYY-MM-DD.`,
+      }),
     );
   }
   const week = parseLogWeek(rawWeek);
   if (week === null) {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-week",
-        `Invalid ISO week "${rawWeek}"; expected YYYY-Www.`,
-      ),
+        kind: "log-row-week",
+        message: `Invalid ISO week "${rawWeek}"; expected YYYY-Www.`,
+      }),
     );
   }
   if (date !== null) {
     const expected = isoWeekOfLocalDay(date);
     if (week !== null && week !== expected.week) {
       findings.push(
-        rowFinding(
+        rowFinding({
           path,
           line,
-          "log-row-week",
-          `Week "${week}" does not match date "${date}" (expected "${expected.week}").`,
-        ),
+          kind: "log-row-week",
+          message: `Week "${week}" does not match date "${date}" (expected "${expected.week}").`,
+        }),
       );
     }
     if (expected.fileKey > fileKey) {
       findings.push(
-        rowFinding(
+        rowFinding({
           path,
           line,
-          "log-row-date",
-          `Date "${date}" falls in ISO week-year ${expected.fileKey}, which is later than file year ${fileKey}.`,
-        ),
+          kind: "log-row-date",
+          message: `Date "${date}" falls in ISO week-year ${expected.fileKey}, which is later than file year ${fileKey}.`,
+        }),
       );
     }
   }
@@ -194,47 +200,47 @@ function parseSingleRefPart(input: {
   if (refId === null) {
     return {
       ok: false,
-      finding: rowFinding(
+      finding: rowFinding({
         path,
         line,
-        "log-row-refs",
-        `Invalid row ID "${part}" in refs.`,
-      ),
+        kind: "log-row-refs",
+        message: `Invalid row ID "${part}" in refs.`,
+      }),
     };
   }
   if (seenInRow.has(refId)) {
     return {
       ok: false,
-      finding: rowFinding(
+      finding: rowFinding({
         path,
         line,
-        "log-row-refs",
-        `Duplicate row ID "${refId}" in refs.`,
-      ),
+        kind: "log-row-refs",
+        message: `Duplicate row ID "${refId}" in refs.`,
+      }),
     };
   }
   seenInRow.add(refId);
   const targetRecord = seenRowsById.get(refId);
   if (targetRecord === undefined) {
     const refNum = logRowNumberOf(refId);
-    const reason =
+    const message =
       currentRowNumber !== null && refNum >= currentRowNumber
         ? `Ref "${refId}" does not name an earlier row.`
         : `Ref "${refId}" names a missing row.`;
     return {
       ok: false,
-      finding: rowFinding(path, line, "log-row-refs", reason),
+      finding: rowFinding({ path, line, kind: "log-row-refs", message }),
     };
   }
   if (record !== null && targetRecord !== record) {
     return {
       ok: false,
-      finding: rowFinding(
+      finding: rowFinding({
         path,
         line,
-        "log-row-refs",
-        `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
-      ),
+        kind: "log-row-refs",
+        message: `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
+      }),
     };
   }
   return { ok: true, id: refId };
@@ -259,12 +265,12 @@ export function parseRowReferences(input: {
       return {
         refs: [],
         findings: [
-          rowFinding(
+          rowFinding({
             path,
             line,
-            "log-row-refs",
-            `Log kind "${kind}" requires at least one earlier row ID in refs.`,
-          ),
+            kind: "log-row-refs",
+            message: `Log kind "${kind}" requires at least one earlier row ID in refs.`,
+          }),
         ],
       };
     }
@@ -292,37 +298,38 @@ export function parseRowReferences(input: {
   return { refs, findings };
 }
 
-export function parseRowRecord(
-  rawRecord: string,
-  path: WeeklyLogRelativePath,
-  line: number,
-): {
+export function parseRowRecord(input: {
+  readonly rawRecord: string;
+  readonly path: WeeklyLogRelativePath;
+  readonly line: number;
+}): {
   readonly record: RecordId | null;
   readonly findings: readonly WeeklyLogFinding[];
 } {
-  if (!isRecordId(rawRecord)) {
-    return {
-      record: null,
-      findings: [
-        rowFinding(
-          path,
-          line,
-          "log-row-record",
-          `Invalid record ID "${rawRecord}"; expected lowercase snake_case record ID.`,
-        ),
-      ],
-    };
-  }
+  const { rawRecord, path, line } = input;
   if (contactValues(rawRecord, { mode: "strict" }).length > 0) {
     return {
       record: null,
       findings: [
-        rowFinding(
+        rowFinding({
           path,
           line,
-          "log-row-record",
-          "Record ID contains a contact value.",
-        ),
+          kind: "log-row-record",
+          message: "Record ID contains a contact value.",
+        }),
+      ],
+    };
+  }
+  if (rawRecord === "-" || !recordIdPattern.test(rawRecord)) {
+    return {
+      record: null,
+      findings: [
+        rowFinding({
+          path,
+          line,
+          kind: "log-row-record",
+          message: `Invalid record ID "${rawRecord}"; expected a valid record ID.`,
+        }),
       ],
     };
   }
@@ -344,55 +351,55 @@ export function parseRowTextFields(input: {
   const what = parseLogRowSummaryText(raw.what);
   if (what === null) {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-what",
-        "Row summary must be 1 to 200 visible characters and not '-'.",
-      ),
+        kind: "log-row-what",
+        message: "Row summary must be 1 to 200 visible characters and not '-'.",
+      }),
     );
   }
   const eventDate = parseEventDate(raw.event);
   if (eventDate === null) {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-event-date",
-        `Invalid event date "${raw.event}"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.`,
-      ),
+        kind: "log-row-event-date",
+        message: `Invalid event date "${raw.event}"; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.`,
+      }),
     );
   }
   if (raw.archetype !== "-") {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-archetype",
-        `Archetype cell "${raw.archetype}" must be '-'.`,
-      ),
+        kind: "log-row-archetype",
+        message: `Archetype cell "${raw.archetype}" must be '-'.`,
+      }),
     );
   }
   const level: LogRowPrivacyLevel | null =
     raw.level === "normal" || raw.level === "high" ? raw.level : null;
   if (level === null) {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-level",
-        `Invalid privacy level "${raw.level}"; expected "normal" or "high".`,
-      ),
+        kind: "log-row-level",
+        message: `Invalid privacy level "${raw.level}"; expected "normal" or "high".`,
+      }),
     );
   }
   if (raw.seal !== "-") {
     findings.push(
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-seal",
-        `Seal cell "${raw.seal}" must be '-'.`,
-      ),
+        kind: "log-row-seal",
+        message: `Seal cell "${raw.seal}" must be '-'.`,
+      }),
     );
   }
   return { what, eventDate, level, findings };

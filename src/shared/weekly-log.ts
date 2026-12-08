@@ -11,12 +11,16 @@ import {
   type Bytes,
   type LogRowId,
   type WeeklyLogFinding,
+  type WeeklyLogRelativePath,
   type WeeklyLogRow,
   maxWeeklyLogFiles,
   parseWeeklyLogRelativePath,
   weeklyLogFileLimitBytes,
 } from "../relationship/weekly-log/rules.ts";
-import { parseWeeklyLogFileKey } from "./local-day/rules.ts";
+import {
+  type WeeklyLogFileKey,
+  parseWeeklyLogFileKey,
+} from "./local-day/rules.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { textOrder } from "./text/rules.ts";
 
@@ -113,8 +117,8 @@ function validateYearFileEntry(entry: Dirent):
   | {
       readonly ok: true;
       readonly relativePath: string;
-      readonly brandedPath: ReturnType<typeof parseWeeklyLogRelativePath>;
-      readonly fileKey: ReturnType<typeof parseWeeklyLogFileKey>;
+      readonly brandedPath: WeeklyLogRelativePath;
+      readonly fileKey: WeeklyLogFileKey;
     }
   | { readonly ok: false; readonly failure: WeeklyLogReadFailure } {
   const relativePath = `weekly-log/${entry.name}`;
@@ -147,10 +151,11 @@ function validateYearFileEntry(entry: Dirent):
   return { ok: true, relativePath, brandedPath, fileKey };
 }
 
-function refusalFailureFor(
-  relativePath: string,
-  reason: string,
-): WeeklyLogReadFailure {
+function refusalFailureFor(input: {
+  readonly relativePath: string;
+  readonly reason: string;
+}): WeeklyLogReadFailure {
+  const { relativePath, reason } = input;
   if (reason === "over-limit") {
     return {
       kind: "file-too-large",
@@ -173,12 +178,12 @@ function decodeUtf8YearBytes(
   try {
     return { ok: true, text: strictUtf8PreserveBom.decode(bytes) };
   } catch (error) {
-    const isError = error instanceof Error;
+    void error;
     return {
       ok: false,
       failure: {
         kind: "file-invalid-utf8",
-        path: isError ? relativePath : relativePath,
+        path: relativePath,
       },
     };
   }
@@ -193,12 +198,6 @@ function readSingleYearFile(
   const validated = validateYearFileEntry(entry);
   if (!validated.ok) return validated;
   const { relativePath, brandedPath, fileKey } = validated;
-  if (brandedPath === null || fileKey === null) {
-    return {
-      ok: false,
-      failure: { kind: "entry-unexpected", path: relativePath },
-    };
-  }
   let read: ReturnType<typeof readRootedFile>;
   try {
     read = readRootedFile(wikiRoot, relativePath, weeklyLogFileLimitBytes);
@@ -219,7 +218,10 @@ function readSingleYearFile(
     };
   }
   if (read.kind === "refused") {
-    return { ok: false, failure: refusalFailureFor(relativePath, read.reason) };
+    return {
+      ok: false,
+      failure: refusalFailureFor({ relativePath, reason: read.reason }),
+    };
   }
   const decoded = decodeUtf8YearBytes(relativePath, read.bytes);
   if (!decoded.ok) return decoded;

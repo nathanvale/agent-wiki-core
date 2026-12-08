@@ -122,12 +122,12 @@ function parseRowIdCell(input: {
       id: null,
       rowNumber: null,
       findings: [
-        rowFinding(
+        rowFinding({
           path,
           line,
-          "log-row-id",
-          `Invalid row ID "${rawId}"; expected "${expectedId}".`,
-        ),
+          kind: "log-row-id",
+          message: `Invalid row ID "${rawId}"; expected "${expectedId}".`,
+        }),
       ],
     };
   }
@@ -137,12 +137,12 @@ function parseRowIdCell(input: {
       id: parsedId,
       rowNumber,
       findings: [
-        rowFinding(
+        rowFinding({
           path,
           line,
-          "log-row-id",
-          `Repeated row ID "${parsedId}"; expected "${expectedId}".`,
-        ),
+          kind: "log-row-id",
+          message: `Repeated row ID "${parsedId}"; expected "${expectedId}".`,
+        }),
       ],
     };
   }
@@ -157,12 +157,12 @@ function parseRowIdCell(input: {
       id: parsedId,
       rowNumber,
       findings: [
-        rowFinding(
+        rowFinding({
           path,
           line,
-          "log-row-id",
-          `Skipped row ID: got "${parsedId}", expected "${expectedId}".`,
-        ),
+          kind: "log-row-id",
+          message: `Skipped row ID: got "${parsedId}", expected "${expectedId}".`,
+        }),
       ],
     };
   }
@@ -170,12 +170,12 @@ function parseRowIdCell(input: {
     id: parsedId,
     rowNumber,
     findings: [
-      rowFinding(
+      rowFinding({
         path,
         line,
-        "log-row-id",
-        `Backwards row ID "${parsedId}"; expected "${expectedId}".`,
-      ),
+        kind: "log-row-id",
+        message: `Backwards row ID "${parsedId}"; expected "${expectedId}".`,
+      }),
     ],
   };
 }
@@ -230,15 +230,21 @@ function buildWeeklyLogRow(input: {
   };
 }
 
-function parseDataLine(
-  rawLine: string,
-  file: WeeklyLogFileInput,
-  line: number,
-  state: ParseState,
-): void {
+function parseDataLine(input: {
+  readonly rawLine: string;
+  readonly file: WeeklyLogFileInput;
+  readonly line: number;
+  readonly state: ParseState;
+}): void {
+  const { rawLine, file, line, state } = input;
   if (rawLine === "") {
     state.findings.push(
-      rowFinding(file.path, line, "log-row-shape", "Empty row line."),
+      rowFinding({
+        path: file.path,
+        line,
+        kind: "log-row-shape",
+        message: "Empty row line.",
+      }),
     );
     return;
   }
@@ -247,24 +253,24 @@ function parseDataLine(
   if (raw === null) {
     state.expectedNextIdNumber += 1;
     state.findings.push(
-      rowFinding(
-        file.path,
+      rowFinding({
+        path: file.path,
         line,
-        "log-row-shape",
-        `Expected 12 tab-separated cells, found ${String(cells.length)}.`,
-      ),
+        kind: "log-row-shape",
+        message: `Expected 12 tab-separated cells, found ${String(cells.length)}.`,
+      }),
     );
     return;
   }
   if (cells.some((cell) => hasControlCharacter(cell))) {
     state.expectedNextIdNumber += 1;
     state.findings.push(
-      rowFinding(
-        file.path,
+      rowFinding({
+        path: file.path,
         line,
-        "log-row-shape",
-        "Row contains a disallowed control character.",
-      ),
+        kind: "log-row-shape",
+        message: "Row contains a disallowed control character.",
+      }),
     );
     return;
   }
@@ -281,21 +287,29 @@ function parseDataLine(
     path: file.path,
     line,
   });
-  const recordResult = parseRowRecord(raw.record, file.path, line);
+  const recordResult = parseRowRecord({
+    rawRecord: raw.record,
+    path: file.path,
+    line,
+  });
   const kind = parseLogKind(raw.kind);
   const kindFindings =
     kind === null
       ? [
-          rowFinding(
-            file.path,
+          rowFinding({
+            path: file.path,
             line,
-            "log-row-kind",
-            `Unknown log kind "${raw.kind}".`,
-          ),
+            kind: "log-row-kind",
+            message: `Unknown log kind "${raw.kind}".`,
+          }),
         ]
       : [];
   const trailing = parseRowTextFields({ raw, path: file.path, line });
-  const evidenceResult = parseRowEvidenceField(raw.evidence, file.path, line);
+  const evidenceResult = parseRowEvidenceField({
+    raw: raw.evidence,
+    path: file.path,
+    line,
+  });
   const refsResult = parseRowReferences({
     rawRefs: raw.refs,
     kind,
@@ -359,35 +373,38 @@ function parseDataLine(
 function parseSingleFile(file: WeeklyLogFileInput, state: ParseState): void {
   if (file.text.startsWith("\uFEFF")) {
     state.findings.push(
-      rowFinding(
-        file.path,
-        1,
-        "log-file-shape",
-        "Weekly log file starts with a UTF-8 BOM.",
-      ),
+      rowFinding({
+        path: file.path,
+        line: 1,
+        kind: "log-file-shape",
+        message: "Weekly log file starts with a UTF-8 BOM.",
+      }),
     );
     return;
   }
-  if (file.text.includes("\r")) {
+  const carriageReturnIndex = file.text.indexOf("\r");
+  if (carriageReturnIndex !== -1) {
+    const line = file.text.slice(0, carriageReturnIndex).split("\n").length;
     state.findings.push(
-      rowFinding(
-        file.path,
-        1,
-        "log-file-shape",
-        "Weekly log file contains a carriage return; use LF line endings only.",
-      ),
+      rowFinding({
+        path: file.path,
+        line,
+        kind: "log-file-shape",
+        message:
+          "Weekly log file contains a carriage return; use LF line endings only.",
+      }),
     );
     return;
   }
   if (file.text.length === 0 || !file.text.endsWith("\n")) {
     const lastLine = Math.max(1, file.text.split("\n").length);
     state.findings.push(
-      rowFinding(
-        file.path,
-        lastLine,
-        "log-file-shape",
-        "Weekly log file must end with a single LF newline.",
-      ),
+      rowFinding({
+        path: file.path,
+        line: lastLine,
+        kind: "log-file-shape",
+        message: "Weekly log file must end with a single LF newline.",
+      }),
     );
   }
   const trimmedEnd = file.text.endsWith("\n")
@@ -397,19 +414,19 @@ function parseSingleFile(file: WeeklyLogFileInput, state: ParseState): void {
   const header = lines[0];
   if (header !== weeklyLogHeader) {
     state.findings.push(
-      rowFinding(
-        file.path,
-        1,
-        "log-header-invalid",
-        `Invalid weekly log header; expected "${weeklyLogHeader}".`,
-      ),
+      rowFinding({
+        path: file.path,
+        line: 1,
+        kind: "log-header-invalid",
+        message: `Invalid weekly log header; expected "${weeklyLogHeader}".`,
+      }),
     );
     return;
   }
   for (let index = 1; index < lines.length; index += 1) {
     const rawLine = lines[index];
     if (rawLine === undefined) continue;
-    parseDataLine(rawLine, file, index + 1, state);
+    parseDataLine({ rawLine, file, line: index + 1, state });
   }
 }
 

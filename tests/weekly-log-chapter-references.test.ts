@@ -17,6 +17,7 @@ import { newStateHome } from "./support/ingestion-wiki.ts";
 import {
   approvedChapterPlainWith,
   blockPutArgv,
+  briefPlain,
   chapterFields,
   recordedRelationshipWiki,
   singleClaimApprovedChapterPlain,
@@ -149,9 +150,15 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
     const noFolderFindings = readFamilyCheckFindings(
       noFolderCheck.envelope.result.data,
     );
-    expect(noFolderFindings.map((finding) => finding.kind)).toContain(
-      "evidence-log-missing",
-    );
+    expect(noFolderFindings).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "relationship",
+        kind: "evidence-log-missing",
+        detail:
+          'Chapter "2026-07 Q3 Jul to Sep · A summer of small repairs" claim 1 cites "log L99", which does not match any weekly log row.',
+      },
+    ]);
 
     const otherRecordSetup = await setupSealedChapterWiki("1: log L2");
     writeFileSync(
@@ -182,9 +189,148 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
     const otherRecordFindings = readFamilyCheckFindings(
       otherRecordCheck.envelope.result.data,
     );
-    expect(otherRecordFindings.map((finding) => finding.kind)).toContain(
-      "evidence-log-other-record",
+    expect(otherRecordFindings).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "relationship",
+        kind: "evidence-log-other-record",
+        detail:
+          'Chapter "2026-07 Q3 Jul to Sep · A summer of small repairs" claim 1 cites "log L2", which belongs to record "person_ben_okafor", not "person_ada".',
+      },
+    ]);
+  });
+
+  test("weekly log row citing existing chapter YYYY-MM passes; missing chapter YYYY-MM reports log-evidence-chapter-missing", async () => {
+    const validSetup = await setupSealedChapterWiki("1: chat:msg-1");
+    writeLogFiles(validSetup.wiki, {
+      "2026.tsv":
+        [
+          validHeader,
+          "L1\t2026-07-12\t2026-W28\tperson_ada\tinteraction\tCleared the north garden bed together.\t-\tchapter 2026-07\t-\t-\tnormal\t-",
+        ].join("\n") + "\n",
+    });
+    const validCheck = await validSetup.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      validSetup.wiki,
+    ]);
+    expect(validCheck.kind).toBe("envelope");
+    if (validCheck.kind !== "envelope") throw new Error("Expected envelope.");
+    expect(readFamilyCheckFindings(validCheck.envelope.result.data)).toEqual(
+      [],
     );
+
+    const missingChapterSetup = await setupSealedChapterWiki("1: chat:msg-1");
+    writeLogFiles(missingChapterSetup.wiki, {
+      "2026.tsv":
+        [
+          validHeader,
+          "L1\t2026-07-12\t2026-W28\tperson_ada\tinteraction\tCleared the north garden bed together.\t-\tchapter 2026-06\t-\t-\tnormal\t-",
+        ].join("\n") + "\n",
+    });
+    const missingChapterCheck = await missingChapterSetup.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      missingChapterSetup.wiki,
+    ]);
+    expect(missingChapterCheck.kind).toBe("envelope");
+    if (missingChapterCheck.kind !== "envelope") {
+      throw new Error("Expected envelope.");
+    }
+    expect(
+      readFamilyCheckFindings(missingChapterCheck.envelope.result.data),
+    ).toEqual([
+      {
+        path: "weekly-log/2026.tsv",
+        check: "weekly-log",
+        kind: "log-evidence-chapter-missing",
+        detail:
+          'weekly-log/2026.tsv:2: Chapter reference "chapter 2026-06" does not match any chapter in record "person_ada".',
+      },
+    ]);
+  });
+
+  test("brief line citing valid log L1 passes; missing log L99 and other-record log L2 report read-model findings", async () => {
+    const runBriefCase = async (
+      claimEvidence: string,
+      logRows: readonly string[],
+    ) => {
+      const setup = await writeRecordedBlocks([
+        {
+          key: "The story so far",
+          plain: briefPlain,
+          appearance: "generated",
+          fields: `claim evidence ${claimEvidence}`,
+        },
+        {
+          key: "2026-07 Q3 Jul to Sep",
+          plain: singleClaimApprovedChapterPlain,
+          appearance: "approved",
+          fields: chapterFields({
+            window: "2026-07-01 to 2026-09-30 Europe/Lisbon",
+            counted: "12 texts",
+            writtenEpisodes: "2",
+            otherEpisodes: "0",
+            reflections: "0",
+            claimEvidence: "1: chat:msg-1",
+            approved: "2026-10-03 by Ada",
+          }),
+        },
+      ]);
+      writeFileSync(
+        join(setup.wiki, "wiki/people/ben-okafor.md"),
+        relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
+          "Ada Mercer",
+          "Ben Okafor",
+        ),
+      );
+      if (logRows.length > 0) {
+        writeLogFiles(setup.wiki, {
+          "2026.tsv": `${[validHeader, ...logRows].join("\n")}\n`,
+        });
+      }
+      const cli = fixtureWiki({
+        environment: { XDG_STATE_HOME: setup.stateHome },
+        ingestion: true,
+        relationship: defaultCombinedRelationshipSettings,
+      });
+      const outcome = await cli.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        setup.wiki,
+      ]);
+      expect(outcome.kind).toBe("envelope");
+      if (outcome.kind !== "envelope") throw new Error("Expected envelope.");
+      return readFamilyCheckFindings(outcome.envelope.result.data);
+    };
+
+    const twoRows = [
+      "L1\t2026-07-12\t2026-W28\tperson_ada\tinteraction\tCleared the north garden bed together.\t-\tchat:msg-1\t-\t-\tnormal\t-",
+      "L2\t2026-07-15\t2026-W29\tperson_ben_okafor\tinteraction\tDiscussed compost bin repairs.\t-\tchat:msg-2\t-\t-\tnormal\t-",
+    ];
+
+    expect(await runBriefCase("1: log L1", twoRows)).toEqual([]);
+    expect(await runBriefCase("1: log L99", twoRows)).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "relationship",
+        kind: "read-model-log-missing",
+        detail:
+          'Brief line 1 cites "log L99", which does not match any weekly log row.',
+      },
+    ]);
+    expect(await runBriefCase("1: log L2", twoRows)).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "relationship",
+        kind: "read-model-log-other-record",
+        detail:
+          'Brief line 1 cites "log L2", which belongs to record "person_ben_okafor", not "person_ada".',
+      },
+    ]);
   });
 
   test("draft chapter audited via chapter plan --draft validates log <id> citations", async () => {
@@ -276,9 +422,16 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
       base.wiki,
       missingPath,
     );
-    expect(missingDraft.findings.map((finding) => finding.kind)).toContain(
-      "evidence-log-missing",
-    );
+    expect(
+      missingDraft.findings.map((finding) => ({
+        kind: finding.kind,
+        detail: finding.detail,
+      })),
+    ).toContainEqual({
+      kind: "evidence-log-missing",
+      detail:
+        'Chapter "2026-04 April · South fence planted" claim 1 cites "log L99", which does not match any weekly log row.',
+    });
 
     const otherPath = writeDraftFile(makeDraft("1: log L2"), "other.md");
     const otherDraft = await runChapterPlanDraftInProcess(
@@ -286,8 +439,15 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
       base.wiki,
       otherPath,
     );
-    expect(otherDraft.findings.map((finding) => finding.kind)).toContain(
-      "evidence-log-other-record",
-    );
+    expect(
+      otherDraft.findings.map((finding) => ({
+        kind: finding.kind,
+        detail: finding.detail,
+      })),
+    ).toContainEqual({
+      kind: "evidence-log-other-record",
+      detail:
+        'Chapter "2026-04 April · South fence planted" claim 1 cites "log L2", which belongs to record "person_ben_okafor", not "person_ada".',
+    });
   });
 });

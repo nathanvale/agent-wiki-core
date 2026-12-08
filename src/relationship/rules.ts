@@ -230,7 +230,11 @@ function evaluateRelationshipSection(input: {
     ...parsed.blocks.flatMap((block) =>
       locateOnBlock(block, quoteFindingsForItems(block.items)),
     ),
-    ...readModelFindingsForSection(parsed),
+    ...readModelFindingsForSection({
+      parsed,
+      recordId: section.note.recordId,
+      logRowRecords,
+    }),
     ...chapters.flatMap((block) => {
       const declaredSources = skipsWordLists(block, options.auditedChapterKey)
         ? undefined

@@ -216,7 +216,9 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
     const scenarios: readonly {
       readonly name: string;
       readonly plant: (wiki: string) => void;
+      readonly expectedPath: string;
       readonly expectedKind: string;
+      readonly expectedDetail: string;
     }[] = [
       {
         name: "invalid UTF-8 bytes",
@@ -227,7 +229,10 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
             Buffer.from([0xff, 0xfe, 0x0a]),
           );
         },
+        expectedPath: "weekly-log/2026.tsv",
         expectedKind: "log-unreadable",
+        expectedDetail:
+          "weekly-log/2026.tsv:1: Weekly log file is not valid UTF-8. Repair: re-encode the file as UTF-8 without a BOM.",
       },
       {
         name: "leading UTF-8 BOM",
@@ -238,7 +243,10 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
             `\uFEFF${validHeader}\n`,
           );
         },
+        expectedPath: "weekly-log/2026.tsv",
         expectedKind: "log-file-shape",
+        expectedDetail:
+          "weekly-log/2026.tsv:1: Weekly log file starts with a UTF-8 BOM.",
       },
       {
         name: "symlink at weekly-log folder",
@@ -246,7 +254,10 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
           mkdirSync(join(wiki, "real-log"), { recursive: true });
           symlinkSync(join(wiki, "real-log"), join(wiki, "weekly-log"));
         },
+        expectedPath: "weekly-log",
         expectedKind: "log-unreadable",
+        expectedDetail:
+          "weekly-log:1: Weekly log folder must not be a symlink. Repair: replace weekly-log with a regular directory.",
       },
       {
         name: "symlink inside weekly-log folder",
@@ -258,14 +269,20 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
             join(wiki, "weekly-log/2026.tsv"),
           );
         },
+        expectedPath: "weekly-log/2026.tsv",
         expectedKind: "log-unreadable",
+        expectedDetail:
+          "weekly-log/2026.tsv:1: Weekly log entry must not be a symlink. Repair: replace the symlink with a regular UTF-8 YYYY.tsv file.",
       },
       {
         name: "nested subdirectory inside weekly-log",
         plant: (wiki) => {
           mkdirSync(join(wiki, "weekly-log/nested"), { recursive: true });
         },
+        expectedPath: "weekly-log/nested",
         expectedKind: "log-unreadable",
+        expectedDetail:
+          "weekly-log/nested:1: Weekly log folder must not contain subdirectories. Repair: remove the subdirectory from weekly-log.",
       },
       {
         name: "stray non-YYYY.tsv file",
@@ -273,14 +290,19 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
           mkdirSync(join(wiki, "weekly-log"), { recursive: true });
           writeFileSync(join(wiki, "weekly-log/notes.txt"), "stray\n");
         },
+        expectedPath: "weekly-log/notes.txt",
         expectedKind: "log-unreadable",
+        expectedDetail:
+          "weekly-log/notes.txt:1: Unexpected entry in weekly-log; only regular YYYY.tsv files are allowed. Repair: remove or rename the stray entry.",
       },
     ];
 
     const observed: {
       readonly name: string;
       readonly check: string | undefined;
+      readonly path: string | undefined;
       readonly kind: string | undefined;
+      readonly detail: string | undefined;
     }[] = [];
 
     for (const scenario of scenarios) {
@@ -291,7 +313,9 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
       observed.push({
         name: scenario.name,
         check: first?.check,
+        path: first?.path,
         kind: first?.kind,
+        detail: first?.detail,
       });
     }
 
@@ -299,7 +323,9 @@ describe("weekly-log read bounds and hostile filesystem refusal", () => {
       scenarios.map((scenario) => ({
         name: scenario.name,
         check: "weekly-log",
+        path: scenario.expectedPath,
         kind: scenario.expectedKind,
+        detail: scenario.expectedDetail,
       })),
     );
   });
@@ -431,5 +457,34 @@ describe("weekly-log words, exemptions, and relationship-only vs combined mode",
       "log-evidence-undeclared-source",
       "log-record-missing",
     ]);
+  });
+
+  test("shape fault on line 2 does not mask log-record-missing or contact-value on valid line 3", async () => {
+    const wiki = baseWiki();
+    mkdirSync(join(wiki, "weekly-log"), { recursive: true });
+    const brokenLine2 = makeRow({ id: "L1" })
+      .split("\t")
+      .slice(0, 11)
+      .join("\t");
+    const validLine3 = makeRow({
+      id: "L2",
+      record: "person_unfiled_guest",
+      what: "Shared number 0412 345 678 at the gate.",
+    });
+    writeFileSync(
+      join(wiki, "weekly-log/2026.tsv"),
+      `${validHeader}\n${brokenLine2}\n${validLine3}\n`,
+    );
+    const findings = await runFamilyCheck({ wiki, ingestion: false });
+    expect(findings.map((finding) => finding.kind)).toEqual([
+      "log-row-shape",
+      "log-record-missing",
+      "log-contact-value",
+    ]);
+    for (const finding of findings) {
+      expect(finding.detail).not.toContain("0412");
+      expect(finding.detail).not.toContain("345");
+      expect(finding.detail).not.toContain("678");
+    }
   });
 });
