@@ -141,11 +141,15 @@ function lineResolverFor(
     if (location.itemIndex !== undefined) {
       return block.itemLines[location.itemIndex] ?? block.headingLine;
     }
+    if (location.line !== undefined) {
+      return location.line;
+    }
     return block.headingLine;
   };
 }
 
 type SpliceAccumulator = {
+  readonly section: SectionRead;
   readonly due: boolean;
   readonly noteState: NoteSectionBlocks;
   readonly draftBlockKeys: ReadonlySet<BlockKey>;
@@ -190,6 +194,60 @@ function spliceMatchedEarlierChapter(
   pushSyntheticBlock(draftBlock, matched.entry, acc);
 }
 
+function tryKeepUnchangedOtherBlock(
+  draftBlock: ParsedDraftBlock,
+  acc: SpliceAccumulator,
+): BlockEntry | null | "kept" {
+  const existingNoteBlock = acc.section.note.blocks.find(
+    (block) => block.key === draftBlock.key,
+  );
+  const existingNoteEntry =
+    existingNoteBlock === undefined
+      ? null
+      : (acc.section.entries.get(existingNoteBlock.key) ?? null);
+  if (
+    existingNoteBlock !== undefined &&
+    existingNoteBlock.plain !== null &&
+    normalizePlainBlock(existingNoteBlock.plain) === draftBlock.plain &&
+    isUnchangedProvenance(draftBlock.provenanceRaw, existingNoteEntry)
+  ) {
+    acc.splicedBlocks.push(existingNoteBlock);
+    if (existingNoteEntry !== null) {
+      acc.splicedEntries.set(existingNoteBlock.key, existingNoteEntry);
+    }
+    return "kept";
+  }
+  return existingNoteEntry;
+}
+
+function spliceOtherDraftBlock(
+  draftBlock: ParsedDraftBlock,
+  acc: SpliceAccumulator,
+): void {
+  const brief = acc.noteState.brief;
+  if (
+    draftBlock.heading === relationshipSectionWords.briefHeading &&
+    brief !== null &&
+    !acc.briefKeptUnchanged &&
+    draftBlock.plain === brief.plain &&
+    isUnchangedProvenance(draftBlock.provenanceRaw, brief.entry)
+  ) {
+    acc.briefKeptUnchanged = true;
+    if (brief.observedBlock !== null) {
+      acc.splicedBlocks.push(brief.observedBlock);
+      if (brief.entry !== null)
+        acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
+      return;
+    }
+    pushSyntheticBlock(draftBlock, null, acc);
+    return;
+  }
+  const existingEntry = tryKeepUnchangedOtherBlock(draftBlock, acc);
+  if (existingEntry === "kept") return;
+  acc.otherBlockChanged = true;
+  pushSyntheticBlock(draftBlock, existingEntry, acc);
+}
+
 function spliceOneDraftBlock(
   draftBlock: ParsedDraftBlock,
   acc: SpliceAccumulator,
@@ -215,26 +273,7 @@ function spliceOneDraftBlock(
   if (!draftBlock.isChapter) {
     acc.draftOtherBlocks.push(draftBlock);
   }
-  const brief = acc.noteState.brief;
-  if (
-    draftBlock.heading === relationshipSectionWords.briefHeading &&
-    brief !== null &&
-    !acc.briefKeptUnchanged &&
-    draftBlock.plain === brief.plain &&
-    isUnchangedProvenance(draftBlock.provenanceRaw, brief.entry)
-  ) {
-    acc.briefKeptUnchanged = true;
-    if (brief.observedBlock !== null) {
-      acc.splicedBlocks.push(brief.observedBlock);
-      if (brief.entry !== null)
-        acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
-      return;
-    }
-    pushSyntheticBlock(draftBlock, null, acc);
-    return;
-  }
-  acc.otherBlockChanged = true;
-  pushSyntheticBlock(draftBlock, null, acc);
+  spliceOtherDraftBlock(draftBlock, acc);
 }
 
 export function orderKeptDraftChapters<T>(
@@ -330,6 +369,7 @@ export function draftAuditSection(input: {
   readonly sealForText: (sealedText: string) => string;
 }): DraftAuditSection {
   const acc: SpliceAccumulator = {
+    section: input.section,
     due: input.due,
     noteState: readNoteSectionBlocks(
       noteBlocksInOrder(input.section),

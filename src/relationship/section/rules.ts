@@ -7,6 +7,13 @@ import type {
 } from "../../note-surface/rules.ts";
 import { sectionContentLines } from "../../shared/rules.ts";
 import {
+  type ParsedStandingFactsBlock,
+  type StandingFactsBlockEntry,
+  parseStandingFactsBlock,
+  parseStandingFactsBlockEntry,
+  standingFactsHeading,
+} from "../fact-tables/rules.ts";
+import {
   isNonSummaryLine,
   nextContentLineIndex,
   readDraftChapterLines,
@@ -56,6 +63,16 @@ export type ParsedChapterBlock = {
   readonly items: readonly BlockBodyItem[];
 };
 
+export type ParsedStandingFactsSectionBlock = {
+  readonly kind: "standing-facts";
+  readonly entry: BlockEntry | null;
+  readonly blockEntry: StandingFactsBlockEntry | null;
+  readonly heading: string;
+  readonly headingLine: number;
+  readonly table: ParsedStandingFactsBlock;
+  readonly items: readonly BlockBodyItem[];
+};
+
 type ParsedUnknownBlock = {
   readonly kind: "unknown";
   readonly heading: string;
@@ -92,9 +109,19 @@ export function recordedClaimEvidenceOf(
 
 export type ParsedRelationshipBlock =
   | ParsedBriefBlock
+  | ParsedStandingFactsSectionBlock
   | ParsedChapterBlock
   | ParsedUnknownBlock
   | ParsedLooseBlock;
+
+export function standingFactsBlockOf(
+  parsed: ParsedRelationshipSection,
+): ParsedStandingFactsSectionBlock | null {
+  for (const block of parsed.blocks) {
+    if (block.kind === "standing-facts") return block;
+  }
+  return null;
+}
 
 export type ParsedRelationshipSection = {
   readonly carriesSection: boolean;
@@ -192,6 +219,20 @@ export function parseBlockLines(
       heading,
       headingLine: firstEntry.line,
       ...scanned,
+    };
+  }
+  if (heading === standingFactsHeading) {
+    return {
+      kind: "standing-facts",
+      entry,
+      blockEntry:
+        entry === null
+          ? null
+          : parseStandingFactsBlockEntry({ raw: entry.fields }),
+      heading,
+      headingLine: firstEntry.line,
+      table: parseStandingFactsBlock({ bodyLines }),
+      items: [],
     };
   }
   if (isChapterHeading(heading)) {

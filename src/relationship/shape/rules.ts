@@ -7,6 +7,7 @@ import type {
   ParsedChapterBlock,
   ParsedRelationshipBlock,
   ParsedRelationshipSection,
+  ParsedStandingFactsSectionBlock,
 } from "../section/rules.ts";
 
 export type ShapeFinding = {
@@ -249,30 +250,78 @@ function draftKeyOrderFindings(
     }));
 }
 
-function blockRankOf(block: ParsedBriefBlock | ParsedChapterBlock): number {
+type KnownOrderedBlock =
+  | ParsedBriefBlock
+  | ParsedStandingFactsSectionBlock
+  | ParsedChapterBlock;
+
+function blockRankOf(block: KnownOrderedBlock): number {
   if (block.kind === "brief") return 0;
-  return block.isDraft ? 1 : 2;
+  if (block.kind === "standing-facts") return 1;
+  return block.isDraft ? 2 : 3;
+}
+
+function orderFindingForBlock(
+  block: KnownOrderedBlock,
+  rank: number,
+  state: {
+    readonly maxRank: number;
+    readonly seenBrief: boolean;
+    readonly seenStandingFacts: boolean;
+  },
+): ShapeFinding | null {
+  if (block.kind === "standing-facts") {
+    if (rank < state.maxRank || state.seenStandingFacts) {
+      return {
+        kind: "fact-table-order",
+        detail:
+          'Standing facts must appear once after "The story so far" and before chapters. Repair: place "Standing facts" after "The story so far" and before any chapter.',
+      };
+    }
+    return null;
+  }
+  if (
+    block.kind === "brief" &&
+    !state.seenBrief &&
+    state.maxRank === 1 &&
+    state.seenStandingFacts
+  ) {
+    return {
+      kind: "fact-table-order",
+      detail:
+        'Standing facts must appear after "The story so far". Repair: move "Standing facts" below "The story so far".',
+    };
+  }
+  if (rank < state.maxRank || (block.kind === "brief" && state.seenBrief)) {
+    return {
+      kind: "shape-block-order",
+      detail:
+        'Relationship blocks must appear in order: "The story so far", "Standing facts", draft chapters, then approved chapters.',
+    };
+  }
+  return null;
 }
 
 function knownBlockOrderFindings(
-  blocks: readonly (ParsedBriefBlock | ParsedChapterBlock)[],
+  blocks: readonly KnownOrderedBlock[],
 ): ShapeFinding[] {
   const findings: ShapeFinding[] = [];
   let maxRank = -1;
   let seenBrief = false;
+  let seenStandingFacts = false;
   const draftEntries: OrderedChapterEntry[] = [];
   const approvedEntries: OrderedChapterEntry[] = [];
 
   for (const block of blocks) {
     const rank = blockRankOf(block);
-    if (rank < maxRank || (block.kind === "brief" && seenBrief)) {
-      findings.push({
-        kind: "shape-block-order",
-        detail:
-          'Relationship blocks must appear in order: "The story so far", draft chapters, then approved chapters.',
-      });
-    }
+    const finding = orderFindingForBlock(block, rank, {
+      maxRank,
+      seenBrief,
+      seenStandingFacts,
+    });
+    if (finding !== null) findings.push(finding);
     seenBrief = seenBrief || block.kind === "brief";
+    seenStandingFacts = seenStandingFacts || block.kind === "standing-facts";
     if (block.kind === "chapter") {
       const entry = orderedChapterEntryOf(block);
       if (entry !== null) {
@@ -306,7 +355,11 @@ export function blockOrderFindings(
       detail: `Third-level heading "${block.heading}" is not a known relationship block.`,
     }));
   const knownBlocks = parsed.blocks.flatMap((block) =>
-    block.kind === "brief" || block.kind === "chapter" ? [block] : [],
+    block.kind === "brief" ||
+    block.kind === "standing-facts" ||
+    block.kind === "chapter"
+      ? [block]
+      : [],
   );
   return [...unknownFindings, ...knownBlockOrderFindings(knownBlocks)];
 }
@@ -334,6 +387,8 @@ export function blockShapeFindings(
   switch (block.kind) {
     case "brief":
       return briefShapeFindings(block);
+    case "standing-facts":
+      return [];
     case "chapter":
       return chapterShapeFindings(block);
     case "unknown":

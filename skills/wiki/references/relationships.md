@@ -75,7 +75,8 @@ Log rows are appended only through `weekly-log apply`. Never edit a weekly log f
 
 This section states the plain-form relationship section grammar in prose so agents do not need to read TypeScript source inside an installed package. How a command-written block looks in a specific wiki belongs to its note surface.
 
-- **Block order**: optional brief block (`### The story so far`, at most five labelled cue lines), followed by chapters newest first (optional draft chapter first, then approved chapters descending by chapter key).
+- **Block order**: optional brief block (`### The story so far`, at most five labelled cue lines), optional standing facts table (`### Standing facts`), followed by chapters newest first (optional draft chapter first, then approved chapters descending by chapter key).
+- **Standing facts table**: `### Standing facts` holding a four-part Markdown table with exact header `Fact | Value | Since | As of`, where empty entries use `-`, `Since` accepts partial dates or spans, and `As of` is a full date optionally followed by `check`. Each row's fact group, known-by, and evidence live in the block entry (`provenance: row <N>: group=<group>; known-by=<known-by>; evidence=<entries>`) and never appear in the note.
 - **Chapter title**: `### <windowLabel> · <moment title>` with a single ` · ` separator. Monthly window label: `<yyyy-mm> <Month>`. Quarterly window label: `<yyyy-mm> Q<n> <Mon> to <Mon>`. Span window label: `<yyyy-mm> <Mon> to <Mon>`. Moment title starts with a capital letter and holds no middle dot. A draft chapter title ends with `draft, closes <d Mon>`.
 - **Summary line**: plain text with no bold or italics, parts joined by ` · `:
   - Dates: `<d Mon> to <d Mon> <yyyy>` (or `<d Mon> <yyyy> to <d Mon> <yyyy>` across years), ending with `so far` on a draft chapter.

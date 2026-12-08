@@ -291,6 +291,7 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
     });
   }
   const projection = buildChapterPlan({
+    wikiRoot,
     context,
     relationship: options.relationship,
     sources: options.sources,
