@@ -6,6 +6,7 @@ import type {
 } from "../family-table/rules.ts";
 import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
 import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
 import {
@@ -222,10 +223,6 @@ type TemplateDriftFinding = {
   readonly detail: string;
 };
 
-function comparePaths(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 export function templateDriftFindings(
   expected: Readonly<Record<string, string>>,
   installed: readonly InstalledFamilyTemplate[],
@@ -270,7 +267,5 @@ export function templateDriftFindings(
     }
   }
 
-  return findings.toSorted((left, right) =>
-    comparePaths(left.path, right.path),
-  );
+  return findings.toSorted((left, right) => textOrder(left.path, right.path));
 }

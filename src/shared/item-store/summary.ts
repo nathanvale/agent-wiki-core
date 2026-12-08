@@ -8,11 +8,8 @@ import {
   optionalStoreReadOutcome,
 } from "./database.ts";
 import type { StoreRefusalReason } from "./database.ts";
-import {
-  formatInstantInOffset,
-  instantMilliseconds,
-  textOrder,
-} from "./fingerprints.ts";
+import { formatInstantInOffset, instantMilliseconds } from "./fingerprints.ts";
+import { textOrder } from "../text/rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import {
   coverageClaimsIn,

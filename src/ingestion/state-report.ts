@@ -2,6 +2,7 @@ import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
 import { inspectItemStoreErasure } from "../shared/item-store/erasure-inspect.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import type {
   ItemStoreErasureRead,
   ItemStoreProblemKind,
@@ -262,7 +263,7 @@ function collectStoreFindings(
   const pendingErasures: PendingErasureEntry[] = [];
   const storeConditions: StoreConditionEntry[] = [];
   const sortedEntries = [...all.entries()].toSorted(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
+    textOrder(left, right),
   );
   for (const [storePath, entry] of sortedEntries) {
     const { inspection } = entry;

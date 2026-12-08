@@ -5,12 +5,17 @@ import {
   lstatSync,
   openSync,
   readSync,
-  realpathSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RootedRefusal } from "agent-cli-kernel/rooted-file";
+import {
+  readEntryInfoOptional,
+  relativeInsideRoot as relativeWithinRoot,
+  resolveRootPair,
+} from "./rooted-paths.ts";
+import type { RootPair } from "./rooted-paths.ts";
 import { errorCode } from "./rumdl-config.ts";
 import { walkWikiFiles } from "./wiki-walk.ts";
 import type { WalkWikiFilesOptions } from "./wiki-walk.ts";
@@ -101,60 +106,24 @@ export function readRootedTextOptional(
   return bytes === null ? null : decodeUtf8Strict(relativePath, bytes);
 }
 
-function lstatOptional(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-function realpathOptional(path: string): string | undefined {
-  try {
-    return realpathSync.native(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-function withinRoot(root: string, target: string): string | undefined {
-  const rel = relative(root, target);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    return undefined;
-  }
-  return rel;
-}
-
-type ResolvedRoot = {
-  readonly resolvedRoot: string;
-  readonly realRoot: string;
-};
-
-function resolveRealRoot(wikiRoot: string): ResolvedRoot | null {
-  const realRoot = realpathOptional(wikiRoot);
-  if (realRoot === undefined) return null;
-  const status = lstatOptional(realRoot);
-  if (status === undefined) return null;
-  if (!status.isDirectory()) {
+function resolveRealRoot(wikiRoot: string): RootPair | null {
+  const resolved = resolveRootPair(wikiRoot);
+  if (resolved.kind === "missing") return null;
+  if (resolved.kind === "not-folder") {
     throw new WikiReadRefusal(
       wikiRoot,
       "not-regular",
       `${wikiRoot} is not a folder. Repair: pass an existing folder as the root.`,
     );
   }
-  const lexicalRoot = resolve(wikiRoot);
-  const resolvedRoot =
-    realpathOptional(lexicalRoot) === realRoot ? lexicalRoot : realRoot;
-  return { resolvedRoot, realRoot };
+  return resolved.root;
 }
 
-function relativeInsideRoot(root: ResolvedRoot, relativePath: string): string {
+function relativeInsideRoot(root: RootPair, relativePath: string): string {
   const rel = isAbsolute(relativePath)
-    ? (withinRoot(root.resolvedRoot, resolve(relativePath)) ??
-      withinRoot(root.realRoot, resolve(relativePath)))
-    : withinRoot(root.realRoot, resolve(root.realRoot, relativePath));
+    ? (relativeWithinRoot(root.resolvedRoot, resolve(relativePath)) ??
+      relativeWithinRoot(root.realRoot, resolve(relativePath)))
+    : relativeWithinRoot(root.realRoot, resolve(root.realRoot, relativePath));
   if (rel === undefined) {
     throw new WikiReadRefusal(
       relativePath,
@@ -177,7 +146,7 @@ function walkAncestors(
   parentSegments: readonly string[],
   originalPath: string,
 ): boolean {
-  const rootEntry = lstatOptional(realRoot);
+  const rootEntry = readEntryInfoOptional(realRoot);
   if (rootEntry === undefined) return false;
   if (rootEntry.isSymbolicLink()) {
     throw new WikiReadRefusal(
@@ -196,7 +165,7 @@ function walkAncestors(
   let current = realRoot;
   for (const segment of parentSegments) {
     current = join(current, segment);
-    const entry = lstatOptional(current);
+    const entry = readEntryInfoOptional(current);
     if (entry === undefined) return false;
     if (entry.isSymbolicLink()) {
       throw new WikiReadRefusal(
@@ -255,7 +224,7 @@ function recheckOpenedPackageFile(
   originalPath: string,
 ): boolean {
   if (!walkAncestors(realRoot, parentSegments, originalPath)) return false;
-  const entry = lstatOptional(targetPath);
+  const entry = readEntryInfoOptional(targetPath);
   if (entry === undefined) return false;
   if (entry.isSymbolicLink()) {
     throw new WikiReadRefusal(

@@ -24,7 +24,7 @@ import {
   removePlainRootedFile,
   removeRootedPath,
   removeRootedFile,
-  resolveRootPair,
+  requireWriteRootPair,
   pathStepsInsideRoot,
   walkParentFolders,
 } from "./wiki-write-paths.ts";
@@ -43,14 +43,16 @@ export function resolveRootedRelativePath(
   wikiRoot: string,
   relativePath: string,
 ): string {
-  return pathStepsInsideRoot(resolveRootPair(wikiRoot), relativePath).join("/");
+  return pathStepsInsideRoot(requireWriteRootPair(wikiRoot), relativePath).join(
+    "/",
+  );
 }
 
 export function readRootedPlainFile(
   wikiRoot: string,
   relativePath: string,
 ): string | null {
-  const root = resolveRootPair(wikiRoot);
+  const root = requireWriteRootPair(wikiRoot);
   const segments = pathStepsInsideRoot(root, relativePath);
   walkParentFolders(
     root.realRoot,
@@ -71,7 +73,7 @@ export function removeRootedPlainFile(
   relativePath: string,
   fileSeam?: WikiWriteSeam,
 ): void {
-  const root = resolveRootPair(wikiRoot);
+  const root = requireWriteRootPair(wikiRoot);
   const segments = pathStepsInsideRoot(root, relativePath);
   const parentPath = walkParentFolders(
     root.realRoot,
@@ -214,7 +216,7 @@ export function hasRootedBytes(
   relativePath: string,
   expectedBytes: Uint8Array,
 ): boolean {
-  const { realRoot } = resolveRootPair(wikiRoot);
+  const { realRoot } = requireWriteRootPair(wikiRoot);
   const readBack = readRootedFile(
     realRoot,
     relativePath,
@@ -258,7 +260,7 @@ function resolveWritePaths(
   readonly targetPath: string;
   readonly tempPath: string;
 } {
-  const root = resolveRootPair(wikiRoot);
+  const root = requireWriteRootPair(wikiRoot);
   const { realRoot } = root;
   const targetSegments = pathStepsInsideRoot(root, relativePath);
   const tempSegments = pathStepsInsideRoot(root, tempRelativePath);

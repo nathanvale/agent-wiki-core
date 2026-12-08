@@ -3,6 +3,7 @@ import type { StateCapability } from "agent-cli-kernel";
 import { readFamilyTable } from "../shared/family-table.ts";
 import { parseHeaderOutcome, parseNote } from "../shared/markdown-sections.ts";
 import { savedNameFor } from "../shared/note-surface.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import {
   noInput,
   preconditionUnmet,
@@ -130,7 +131,7 @@ function matchEarlierDayTargetPlan(
         earlierNoteFileDay(fileName, folderSpec.noteName, request.date) !==
         null,
     )
-    .toSorted((left, right) => (left > right ? -1 : left < right ? 1 : 0));
+    .toSorted((left, right) => textOrder(right, left));
   for (const fileName of ordered) {
     const candidateDay = earlierNoteFileDay(
       fileName,

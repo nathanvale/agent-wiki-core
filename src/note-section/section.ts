@@ -37,17 +37,12 @@ import {
   runSectionCommit,
 } from "./section-commit.ts";
 import { familyTableOrFault } from "../shared/note-surface.ts";
+import { textOrder } from "../shared/text/rules.ts";
 import {
   resolveOptionalSectionStore,
   resolveRequiredSectionStore,
   sectionContextOf,
 } from "./access.ts";
-
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function canonicalEditEntry(entry: SectionEditEntry): Record<string, unknown> {
   if (entry.kind === "keep") {
@@ -76,7 +71,7 @@ export function intentKeyFor(
   headerFields: readonly HeaderFieldWrite[],
 ): string {
   const sortedFields = Object.entries(fields)
-    .toSorted(([left], [right]) => compareCodeUnits(left, right))
+    .toSorted(([left], [right]) => textOrder(left, right))
     .map(([key, value]) => [key, value]);
   const digest = sha256Canonical({
     commandIdentity,

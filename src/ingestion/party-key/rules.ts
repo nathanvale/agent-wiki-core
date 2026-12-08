@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
+import { hasControlCharacter } from "../../shared/text/rules.ts";
 import { ingestionStringShapes } from "../rules.ts";
 
 export const partyKeyShape = z
@@ -34,14 +35,6 @@ const loneSurrogatePattern = /\p{Cs}/u;
 export function parsePartyKey(value: unknown): PartyKey | null {
   const parsed = partyKeyShape.safeParse(value);
   return parsed.success ? parsed.data : null;
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
 }
 
 function canonicalPhone(

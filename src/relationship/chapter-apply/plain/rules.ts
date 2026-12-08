@@ -1,10 +1,10 @@
+import {
+  formatBoundedFindingsRefusal,
+  singleLine,
+} from "../../../shared/text/rules.ts";
 import { chapterRepairPlainLines } from "../repair/rules.ts";
 
 const maxRefusalMessageCharacters = 1800;
-
-function singleLine(text: string): string {
-  return text.replaceAll(/\s+/g, " ").trim();
-}
 
 function readStringField(
   record: ReadonlyMap<string, unknown>,
@@ -61,33 +61,14 @@ export function findingsRefusalText(
 ): string {
   const parts = findingPlainLines(findings).map(singleLine);
   if (parts.length === 0) return singleLine(fallback);
-  const cleanPrefix = singleLine(prefix);
-  const full = `${cleanPrefix}: ${parts.join("; ")}`;
-  if (full.length <= maxRefusalMessageCharacters) return full;
-  const included: string[] = [];
-  for (const part of parts) {
-    const candidate = [...included, part];
-    const remaining = parts.length - candidate.length;
-    const tail =
-      remaining > 0
-        ? `; and ${String(remaining)} more (use --json for all).`
-        : "";
-    if (
-      `${cleanPrefix}: ${candidate.join("; ")}${tail}`.length >
-      maxRefusalMessageCharacters
-    ) {
-      break;
-    }
-    included.push(part);
-  }
-  const omitted = parts.length - included.length;
-  if (included.length === 0) {
-    const summary = `${cleanPrefix}: and ${String(omitted)} more (use --json for all).`;
-    return summary.includes("Repair:")
-      ? summary
-      : `${summary} Repair: run with --json to inspect every finding.`;
-  }
-  return `${cleanPrefix}: ${included.join("; ")}; and ${String(omitted)} more (use --json for all).`;
+  return formatBoundedFindingsRefusal({
+    prefix: `${singleLine(prefix)}: `,
+    parts,
+    maxCharacters: maxRefusalMessageCharacters,
+    fullSuffix: "",
+    truncatedSuffix: ".",
+    emptyOmittedRepair: "Repair: run with --json to inspect every finding.",
+  });
 }
 
 function faultPlainLines(value: unknown): readonly string[] {

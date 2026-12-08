@@ -4,17 +4,12 @@ import { familyTableFrom } from "../family-table/rules.ts";
 import type { Family, FamilyExample, Variant } from "../family-table/rules.ts";
 import { sha256Bytes } from "../shared/note-hashes.ts";
 import { errorReason } from "../shared/rumdl-config.ts";
+import { textOrder } from "../shared/text/rules.ts";
 
 const coreExamplesPath = resolve(
   import.meta.dirname,
   "../../examples/families.json",
 );
-
-function compareCodepoints(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function canonicalValue(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -25,7 +20,7 @@ function canonicalValue(value: unknown): unknown {
   }
   const entries = Object.entries(value)
     .filter(([, field]) => field !== undefined)
-    .toSorted(([left], [right]) => compareCodepoints(left, right))
+    .toSorted(([left], [right]) => textOrder(left, right))
     .map(([key, field]): readonly [string, unknown] => [
       key,
       canonicalValue(field),

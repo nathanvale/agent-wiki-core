@@ -11,7 +11,7 @@ import {
   pathStepsInsideRoot,
   readFolderIdentity,
   removeRootedFile,
-  resolveRootPair,
+  requireWriteRootPair,
   walkParentFolders,
 } from "./wiki-write-paths.ts";
 import type { FolderIdentity, WikiWriteSeam } from "./wiki-write-paths.ts";
@@ -122,7 +122,7 @@ export function moveRootedFiles(
   tempPathFor: (relativePath: string) => string,
   fileSeam?: WikiWriteSeam,
 ): readonly MoveSnapshot[] {
-  const root = resolveRootPair(wikiRoot);
+  const root = requireWriteRootPair(wikiRoot);
   const { realRoot } = root;
   const plans = moves.map((move) => planMoveEntry(root, move, tempPathFor));
   const rename = fileSeam?.rename ?? renameSync;

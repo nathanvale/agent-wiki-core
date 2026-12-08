@@ -22,6 +22,7 @@ import type {
   PendingTargets,
   SettleOutcome,
 } from "../shared/section-settle.ts";
+import { routeFromCommandIdentity } from "../shared/text/rules.ts";
 import { normalizePlainBlock } from "../note-surface/rules.ts";
 import type {
   BlockKey,
@@ -47,11 +48,6 @@ type SectionCommit = {
   readonly leftNoteKeys: readonly BlockKey[];
   readonly calendar: WikiCalendar;
 };
-
-function routeFromCommandIdentity(commandIdentity: string): string {
-  const parts = commandIdentity.split(".");
-  return parts.length > 1 ? parts.slice(1).join(" ") : commandIdentity;
-}
 
 export function preparedSealFor(
   prepared: PreparedPublication,

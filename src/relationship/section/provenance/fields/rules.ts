@@ -1,7 +1,7 @@
 import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
 import { parseTimeZoneName } from "../../../../shared/local-day/rules.ts";
 import { isRealIsoDay } from "../../../../shared/rules.ts";
-import { hasControlCharacter } from "../../claim-evidence/rules.ts";
+import { hasControlCharacter } from "../../../../shared/text/rules.ts";
 import {
   isValidAttribution,
   kindsInOrder,

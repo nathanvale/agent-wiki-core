@@ -1,11 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BatchV1, IngestedItemV1 } from "../../ingestion/batch/rules.ts";
-
-export function textOrder(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
+import { textOrder } from "../text/rules.ts";
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value === "boolean" || typeof value === "string")

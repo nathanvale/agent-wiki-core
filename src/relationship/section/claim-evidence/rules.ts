@@ -1,4 +1,5 @@
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
+import { hasControlCharacter } from "../../../shared/text/rules.ts";
 import { parseCountNumber } from "../summary-line/rules.ts";
 
 export type EvidenceEntry =
@@ -23,14 +24,6 @@ export type ClaimEvidenceMap = ReadonlyMap<number, readonly EvidenceEntry[]>;
 const locatorPattern = new RegExp(ingestionStringShapes.locator);
 const claimEvidenceEntryPattern = /^([1-9]\d*):(.*)$/;
 const chapterReferencePattern = /^chapter (\d{4})-(\d{2})$/;
-
-export function hasControlCharacter(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
 
 function parseEvidenceEntry(raw: string): EvidenceEntry {
   const chapterMatch = chapterReferencePattern.exec(raw);

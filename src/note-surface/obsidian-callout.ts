@@ -1,4 +1,4 @@
-import { normalizePlainBlock } from "./rules.ts";
+import { normalizePlainBlock, thirdLevelHeadingPattern } from "./rules.ts";
 import type {
   BlockAppearance,
   BlockKey,
@@ -25,7 +25,6 @@ const monthAlternation = shortMonths.join("|");
 const isoDatePrefixPattern = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/;
 const isoDateTimePattern =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
-const thirdLevelHeadingPattern = /^###[ \t]+(.+?)[ \t]*$/;
 const calloutStartPattern =
   /^>[ \t]*\[!([A-Za-z0-9_-]+)\]([-+]?)(?:[ \t]+(.*?))?[ \t]*$/;
 const chapterKeyPattern = /^(\d{4}-\d{2})(?:$|\s)/;

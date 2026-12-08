@@ -1,13 +1,13 @@
 import type { PushReplyData } from "../shared/item-store/push.ts";
+import {
+  formatBoundedFindingsRefusal,
+  singleLine,
+} from "../shared/text/rules.ts";
 import type { StoreEpoch } from "./batch/rules.ts";
 import type { ErasureRequestId } from "./erasure/rules.ts";
 import type { PushFinding } from "./prepare.ts";
 
 const maxRefusalMessageCharacters = 1800;
-
-function singleLine(text: string): string {
-  return text.replaceAll(/\s+/g, " ").trim();
-}
 
 function refusalLine(causeWords: string, repair: string): string {
   const cleanCause = singleLine(causeWords);
@@ -185,31 +185,15 @@ export function batchRefusedMessage(findings: readonly PushFinding[]): string {
       : `${finding.position} (${finding.kind}, id ${finding.id})`,
   );
   const prefix = `The batch was refused with ${String(findings.length)} finding${findings.length === 1 ? "" : "s"}: `;
-  const repair =
-    "Repair: fix every finding by position and kind, then push the whole batch again.";
-  const full = `${prefix}${parts.join("; ")}. ${repair}`;
-  if (full.length <= maxRefusalMessageCharacters) return full;
-  const included: string[] = [];
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index];
-    if (part === undefined) continue;
-    const candidate = [...included, part];
-    const remaining = parts.length - candidate.length;
-    const tail =
-      remaining > 0
-        ? `; and ${String(remaining)} more (use --json for all). ${repair}`
-        : `. ${repair}`;
-    if (
-      `${prefix}${candidate.join("; ")}${tail}`.length >
-      maxRefusalMessageCharacters
-    )
-      break;
-    included.push(part);
-  }
-  const omitted = parts.length - included.length;
-  if (included.length === 0)
-    return `${prefix}and ${String(omitted)} more (use --json for all). ${repair}`;
-  return `${prefix}${included.join("; ")}; and ${String(omitted)} more (use --json for all). ${repair}`;
+  const suffix =
+    ". Repair: fix every finding by position and kind, then push the whole batch again.";
+  return formatBoundedFindingsRefusal({
+    prefix,
+    parts,
+    maxCharacters: maxRefusalMessageCharacters,
+    fullSuffix: suffix,
+    truncatedSuffix: suffix,
+  });
 }
 
 function coveragePlainLines(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contactValues } from "../../contact-values/rules.ts";
+import { textOrder } from "../../shared/text/rules.ts";
 import {
   assertIngestionDeclarations,
   ingestionLimits,
@@ -426,7 +427,7 @@ export function checkBatch(
   ).toSorted(
     (left, right) =>
       orderFindingPaths(left.path, right.path) ||
-      (left.kind < right.kind ? -1 : 1),
+      textOrder(left.kind, right.kind),
   );
   return {
     ok: false,

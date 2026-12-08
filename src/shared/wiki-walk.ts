@@ -2,6 +2,7 @@ import { lstatSync, readdirSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { join, relative } from "node:path";
 import { errorCode, isRumdlMarkdownName } from "./rumdl-config.ts";
+import { textOrder } from "./text/rules.ts";
 import type {
   SpecialFileKind,
   WalkFailure,
@@ -109,9 +110,7 @@ function classifyEntry(
 }
 
 function walkDirectory(walk: WalkState, folder: string): WalkFailure | null {
-  const names = readdirSync(folder).sort((left, right) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
+  const names = readdirSync(folder).sort(textOrder);
   for (const name of names) {
     const failure = classifyEntry(walk, folder, name);
     if (failure !== null) return failure;
