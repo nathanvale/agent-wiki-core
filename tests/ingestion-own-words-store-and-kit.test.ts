@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { connectorConformance } from "agent-wiki-core/connector-kit";
 import type { ConnectorConformanceSubject } from "agent-wiki-core/connector-kit";
@@ -24,6 +25,7 @@ import {
   newStateHome,
   personNote,
   pushArguments,
+  readPragmaUserVersion,
   runFixtureInProcess,
   runFixtureProcess,
   storeFolderIn,
@@ -39,6 +41,42 @@ const referenceFixturePath = join(
   "ingestion",
   "chat-fixture.json",
 );
+
+async function runSummary(stateHome: string, wiki: string) {
+  const outcome = await runFixtureInProcess(stateHome, [
+    "item-store",
+    "summary",
+    "--wiki",
+    wiki,
+  ]);
+  expect(outcome.kind).toBe("envelope");
+  if (outcome.kind !== "envelope") throw new Error("Expected summary envelope");
+  return {
+    envelope: outcome.envelope,
+    summary: readSummaryData(outcome.envelope.result.data),
+  };
+}
+
+function injectChatText(
+  storePath: string,
+  itemId: string,
+  text: string,
+  latestOnly = false,
+): void {
+  const sql = latestOnly
+    ? "UPDATE revisions SET text = ? WHERE source = 'chat' AND id = ? AND arrival = (SELECT MAX(arrival) FROM revisions WHERE source = 'chat' AND id = ?)"
+    : "UPDATE revisions SET text = ? WHERE source = 'chat' AND id = ?";
+  const database = new Database(storePath, { readwrite: true });
+  try {
+    if (latestOnly) {
+      database.query(sql).run(text, itemId, itemId);
+    } else {
+      database.query(sql).run(text, itemId);
+    }
+  } finally {
+    database.close();
+  }
+}
 
 describe("AC 3: legacy non-own-words text count in item-store summary", () => {
   test("reports nonOwnWordsTextRows for legacy chat text, drops to 0 on retraction or erasure, and leaks zero text", async () => {
@@ -77,39 +115,14 @@ describe("AC 3: legacy non-own-words text count in item-store summary", () => {
     );
     expect(reflectionPush.kind).toBe("envelope");
 
-    const cleanOutcome = await runFixtureInProcess(stateHome, [
-      "item-store",
-      "summary",
-      "--wiki",
-      wiki,
-    ]);
-    expect(cleanOutcome.kind).toBe("envelope");
-    if (cleanOutcome.kind !== "envelope") return;
-    expect(
-      readSummaryData(cleanOutcome.envelope.result.data).nonOwnWordsTextRows,
-    ).toBe(0);
+    const cleanOutcome = await runSummary(stateHome, wiki);
+    expect(cleanOutcome.summary.nonOwnWordsTextRows).toBe(0);
 
     const storePath = storePathIn(stateHome);
-    const database = new Database(storePath, { readwrite: true });
-    try {
-      database
-        .query("UPDATE revisions SET text = ? WHERE source = 'chat' AND id = ?")
-        .run(secretLegacyText, "legacy-chat-1");
-    } finally {
-      database.close();
-    }
+    injectChatText(storePath, "legacy-chat-1", secretLegacyText);
 
-    const legacyOutcome = await runFixtureInProcess(stateHome, [
-      "item-store",
-      "summary",
-      "--wiki",
-      wiki,
-    ]);
-    expect(legacyOutcome.kind).toBe("envelope");
-    if (legacyOutcome.kind !== "envelope") return;
-    expect(
-      readSummaryData(legacyOutcome.envelope.result.data).nonOwnWordsTextRows,
-    ).toBe(1);
+    const legacyOutcome = await runSummary(stateHome, wiki);
+    expect(legacyOutcome.summary.nonOwnWordsTextRows).toBe(1);
     expect(JSON.stringify(legacyOutcome.envelope)).not.toContain(
       secretLegacyText,
     );
@@ -153,17 +166,8 @@ describe("AC 3: legacy non-own-words text count in item-store summary", () => {
     );
     expect(retractPush.kind).toBe("envelope");
 
-    const afterRetraction = await runFixtureInProcess(stateHome, [
-      "item-store",
-      "summary",
-      "--wiki",
-      wiki,
-    ]);
-    expect(afterRetraction.kind).toBe("envelope");
-    if (afterRetraction.kind !== "envelope") return;
-    expect(
-      readSummaryData(afterRetraction.envelope.result.data).nonOwnWordsTextRows,
-    ).toBe(0);
+    const afterRetraction = await runSummary(stateHome, wiki);
+    expect(afterRetraction.summary.nonOwnWordsTextRows).toBe(0);
 
     const eraseStateHome = newStateHome();
     const eraseWiki = ingestionWiki({
@@ -184,27 +188,13 @@ describe("AC 3: legacy non-own-words text count in item-store summary", () => {
         ]),
       ),
     );
-    const eraseDb = new Database(storePathIn(eraseStateHome), {
-      readwrite: true,
-    });
-    try {
-      eraseDb
-        .query("UPDATE revisions SET text = ? WHERE source = 'chat' AND id = ?")
-        .run(secretLegacyText, "legacy-erase-1");
-    } finally {
-      eraseDb.close();
-    }
-    const beforeErase = await runFixtureInProcess(eraseStateHome, [
-      "item-store",
-      "summary",
-      "--wiki",
-      eraseWiki,
-    ]);
-    expect(beforeErase.kind).toBe("envelope");
-    if (beforeErase.kind !== "envelope") return;
-    expect(
-      readSummaryData(beforeErase.envelope.result.data).nonOwnWordsTextRows,
-    ).toBe(1);
+    injectChatText(
+      storePathIn(eraseStateHome),
+      "legacy-erase-1",
+      secretLegacyText,
+    );
+    const beforeErase = await runSummary(eraseStateHome, eraseWiki);
+    expect(beforeErase.summary.nonOwnWordsTextRows).toBe(1);
 
     await eraseRecordOk(
       eraseStateHome,
@@ -213,17 +203,144 @@ describe("AC 3: legacy non-own-words text count in item-store summary", () => {
       "person_ada_example",
     );
 
-    const afterErase = await runFixtureInProcess(eraseStateHome, [
-      "item-store",
-      "summary",
-      "--wiki",
-      eraseWiki,
-    ]);
-    expect(afterErase.kind).toBe("envelope");
-    if (afterErase.kind !== "envelope") return;
-    expect(
-      readSummaryData(afterErase.envelope.result.data).nonOwnWordsTextRows,
-    ).toBe(0);
+    const afterErase = await runSummary(eraseStateHome, eraseWiki);
+    expect(afterErase.summary.nonOwnWordsTextRows).toBe(0);
+  });
+
+  test("counts only the latest revision by MAX(arrival) across multi-revision items", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada-example.md": personNote("person_ada_example", "Ada"),
+      },
+    });
+    const initialSecret = "LEGACY_MULTI_INITIAL_SENTINEL_4401";
+    const newerSecret = "LEGACY_MULTI_NEWER_SENTINEL_4402";
+
+    const firstPush = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([
+          chatItem("legacy-multi-1", {
+            record: "person_ada_example",
+            locator: "chat:legacy-multi-1",
+            occurred: "2026-11-02T09:00:00Z",
+          }),
+        ]),
+      ),
+    );
+    expect(firstPush.kind).toBe("envelope");
+
+    const storePath = storePathIn(stateHome);
+    injectChatText(storePath, "legacy-multi-1", initialSecret);
+
+    const afterInitial = await runSummary(stateHome, wiki);
+    expect(afterInitial.summary.nonOwnWordsTextRows).toBe(1);
+    expect(JSON.stringify(afterInitial.envelope)).not.toContain(initialSecret);
+
+    const cleanerRevisionPush = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([
+          chatItem("legacy-multi-1", {
+            record: "person_ada_example",
+            locator: "chat:legacy-multi-1",
+            occurred: "2026-11-02T10:00:00Z",
+          }),
+        ]),
+      ),
+    );
+    expect(cleanerRevisionPush.kind).toBe("envelope");
+
+    const afterCleanRevision = await runSummary(stateHome, wiki);
+    expect(afterCleanRevision.summary.nonOwnWordsTextRows).toBe(0);
+    expect(afterCleanRevision.summary.counts.itemRevisions).toBe(2);
+
+    const inverseFirstPush = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([
+          chatItem("legacy-multi-2", {
+            record: "person_ada_example",
+            locator: "chat:legacy-multi-2",
+            occurred: "2026-11-03T09:00:00Z",
+          }),
+        ]),
+      ),
+    );
+    expect(inverseFirstPush.kind).toBe("envelope");
+
+    const inverseSecondPush = await runFixtureInProcess(
+      stateHome,
+      pushArguments(
+        wiki,
+        chatBatch([
+          chatItem("legacy-multi-2", {
+            record: "person_ada_example",
+            locator: "chat:legacy-multi-2",
+            occurred: "2026-11-03T10:00:00Z",
+          }),
+        ]),
+      ),
+    );
+    expect(inverseSecondPush.kind).toBe("envelope");
+
+    injectChatText(storePath, "legacy-multi-2", newerSecret, true);
+
+    const afterNewerText = await runSummary(stateHome, wiki);
+    expect(afterNewerText.summary.nonOwnWordsTextRows).toBe(1);
+    expect(JSON.stringify(afterNewerText.envelope)).not.toContain(newerSecret);
+  });
+
+  test("reads copied pre-Spec-S format-6 and pre-format-6 format-3 stores without upgrading formatVersion", () => {
+    const cases = [
+      {
+        fixtureFolder: "format-6-store",
+        expectedVersion: 6,
+        itemId: "format-6-msg-1",
+        secret: "PRE_SPEC_S_FORMAT_6_SENTINEL_5501",
+      },
+      {
+        fixtureFolder: "format-3-store",
+        expectedVersion: 3,
+        itemId: "fmt3-msg-1",
+        secret: "PRE_FORMAT_6_FORMAT_3_SENTINEL_5502",
+      },
+    ] as const;
+
+    for (const fixtureCase of cases) {
+      const folder = testFolder(`legacy-summary-${fixtureCase.fixtureFolder}-`);
+      const storePath = join(folder, `${firstStoreId}.sqlite`);
+      copyFileSync(
+        join(
+          root,
+          "tests",
+          "fixtures",
+          "ingestion",
+          fixtureCase.fixtureFolder,
+          `${firstStoreId}.sqlite`,
+        ),
+        storePath,
+      );
+
+      injectChatText(storePath, fixtureCase.itemId, fixtureCase.secret);
+
+      const outcome = readItemStoreSummary(
+        { folder, path: storePath, storeId: firstStoreId },
+        { ownWordsSource: "reflection" },
+      );
+      expect(outcome.kind).toBe("summary");
+      if (outcome.kind !== "summary") continue;
+      expect(outcome.summary.formatVersion).toBe(fixtureCase.expectedVersion);
+      expect(outcome.summary.nonOwnWordsTextRows).toBe(1);
+      expect(JSON.stringify(outcome)).not.toContain(fixtureCase.secret);
+      expect(readPragmaUserVersion(storePath)).toBe(
+        fixtureCase.expectedVersion,
+      );
+    }
   });
 });
 

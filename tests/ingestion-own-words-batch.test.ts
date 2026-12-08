@@ -212,6 +212,61 @@ describe("AC 1: checkBatch ownWordsSource rule, precedence, and deliberate tight
       ]);
     }
   });
+
+  test("undeclared well-formed source carrying text reports both undeclared-source and text-not-own-words", () => {
+    const undeclaredWithText = chatBatch(
+      [
+        chatItem("diary-text-1", {
+          kind: "own-words",
+          locator: "diary:diary-text-1",
+          text: "Entry written in an undeclared source.",
+        }),
+      ],
+      { source: "diary" },
+    );
+
+    const checked = checkBatch(undeclaredWithText, exampleDeclarationsOracle);
+    expect(checked.ok).toBe(false);
+    if (!checked.ok) {
+      expect(positionsAndKinds(checked.findings)).toEqual([
+        "items.0.text text-not-own-words",
+        "source undeclared-source",
+      ]);
+    }
+  });
+
+  test("malformed source name carrying over-limit text reports text-too-long instead of text-not-own-words alongside source shape finding", () => {
+    const narrowLimitDeclarations: IngestionDeclarations = {
+      ...exampleDeclarationsOracle,
+      kinds: {
+        ...exampleDeclarationsOracle.kinds,
+        "own-words": { text: { maxCharacters: 10 } },
+      },
+    };
+    const malformedSourceOverLimit = chatBatch(
+      [
+        chatItem("malformed-source-1", {
+          kind: "own-words",
+          text: "x".repeat(15),
+        }),
+      ],
+      { source: "Chat" },
+    );
+
+    const checked = checkBatch(
+      malformedSourceOverLimit,
+      narrowLimitDeclarations,
+    );
+    expect(checked.ok).toBe(false);
+    if (!checked.ok) {
+      const pairs = positionsAndKinds(checked.findings);
+      expect(pairs).toContain("items.0.text text-too-long");
+      expect(pairs).not.toContain("items.0.text text-not-own-words");
+      expect(
+        checked.findings.some((finding) => finding.position === "source"),
+      ).toBe(true);
+    }
+  });
 });
 
 describe("AC 2: ownWordsSource construction checks in assertIngestionDeclarations and wikiCoreFor", () => {
