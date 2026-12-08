@@ -38,7 +38,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun scripts/test-run.ts",
     "test:quick": "bun scripts/test-run.ts --bail=3",
-    "verify": "bun scripts/verify-scenarios.ts",
+    "verify": "bun --no-env-file scripts/verify-scenarios.ts",
     "verify:fixture": "bun scripts/verify-fixture.ts",
     "eval:person-note": "bun scripts/eval-person-note.ts",
     "verify:party-key-fixture": "bun scripts/verify-party-key-fixture.ts",

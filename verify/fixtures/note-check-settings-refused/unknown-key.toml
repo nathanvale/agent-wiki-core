@@ -1,4 +1,2 @@
-extends = "../../../node_modules/agent-gates/config/rumdl-notes.toml"
-
 [global]
 flavour = "obsidian"

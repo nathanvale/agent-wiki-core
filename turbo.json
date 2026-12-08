@@ -44,13 +44,18 @@
       "inputs": [
         "src/**",
         "tests/fixtures/**",
+        "tests/support/**",
         "verify/**",
         "scripts/verify-*.ts",
+        "scripts/process-runner.ts",
+        "scripts/git-environment.ts",
+        ".rumdl.toml",
         "examples/**",
         "package.json",
         "bun.lock"
       ],
       "env": ["FIXTURE_WIKI_*"],
+      "passThroughEnv": ["VERIFY_RUNS_FOLDER"],
       "cache": false
     },
     "test": {
