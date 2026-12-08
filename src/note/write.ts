@@ -1,5 +1,9 @@
 import { join, resolve } from "node:path";
-import type { StateCapability } from "agent-cli-kernel";
+import type {
+  DiagnosticsCapability,
+  StateCapability,
+  commonCauses,
+} from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { FamilyTable } from "../family-table/rules.ts";
 import type {
@@ -25,6 +29,7 @@ import {
   hasRootedEntry,
 } from "../shared/wiki-write.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
+import { noteWriteDiagnosticsFor } from "./write-diagnostics.ts";
 
 type NoteWriteStateHandle = Pick<
   ReturnType<typeof stateAddon>,
@@ -381,7 +386,12 @@ type NoteWriteTransactionRun =
   | { readonly kind: string };
 
 export async function runNoteWriteCommand<
-  Plan extends { readonly path: string },
+  Plan extends {
+    readonly path: string;
+    readonly family: string;
+    readonly variant?: string;
+    readonly recordId?: RecordId;
+  },
   Proof extends NoteWriteTransactionProof,
   Reply,
 >(input: {
@@ -389,6 +399,9 @@ export async function runNoteWriteCommand<
   readonly route: NoteWriteRoute;
   readonly label: string;
   readonly options: NoteWriteOptions;
+  readonly diagnostics: DiagnosticsCapability;
+  readonly blockedCauseCode: (kind: NoteWriteRefusalKind) => string;
+  readonly unconfirmedCauseCode: string;
   readonly prepare: (
     wikiRoot: string,
   ) => Promise<NoteWritePrepareOutcome<Plan>>;
@@ -412,19 +425,25 @@ export async function runNoteWriteCommand<
   readonly onUnconfirmed: (plan: NoInfer<Plan>, proof: NoInfer<Proof>) => Reply;
   readonly onCompleted: (plan: NoInfer<Plan>, proof: NoInfer<Proof>) => Reply;
 }): Promise<Reply> {
+  const preconditionCode =
+    "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
+  const diag = noteWriteDiagnosticsFor(input.diagnostics, input.route);
   const profile = surfaceProfileFor(
     input.options.noteSurface,
     resolve(input.wiki),
   );
   const surfaceRefusal = nonFileSurfaceRefusal(profile, input.route);
   if (surfaceRefusal !== null) {
+    diag.refused(preconditionCode, "non-file-surface");
     return input.onPrecondition(refused(surfaceRefusal));
   }
   const rootOutcome = await withWikiRoot(input.wiki, input.prepare, profile);
   if (!rootOutcome.ok) {
+    diag.refused(preconditionCode, "wiki-root");
     return input.onPrecondition(rootOutcome.refusal);
   }
   if (rootOutcome.value.kind !== "ready") {
+    diag.refused(preconditionCode, "precondition");
     return input.onPrecondition(refused(rootOutcome.value.message));
   }
   const prepared = rootOutcome.value;
@@ -434,6 +453,7 @@ export async function runNoteWriteCommand<
   );
   if (txOutcome.kind !== "ran" || !("proof" in txOutcome)) {
     const refusalKind = noteWriteRefusalKind(txOutcome.kind);
+    diag.refused(input.blockedCauseCode(refusalKind), refusalKind);
     return input.onBlocked(
       refusalKind,
       noteWriteRefusalText({
@@ -447,15 +467,23 @@ export async function runNoteWriteCommand<
   }
   if (txOutcome.proof.transactionState === "unchanged") {
     if (holder.preconditionMessage !== null) {
+      diag.refused(preconditionCode, "transaction-precondition");
       return input.onPrecondition(refused(holder.preconditionMessage));
     }
+    diag.refused(input.blockedCauseCode("unavailable"), "stopped-before-write");
     return input.onBlocked(
       "unavailable",
       `${input.label} stopped before writing the file. Repair: check the state folder and run ${input.route} again.`,
     );
   }
   if (txOutcome.proof.transactionState !== "completed" || !holder.written) {
+    diag.unconfirmed(
+      input.unconfirmedCauseCode,
+      prepared.plan,
+      txOutcome.proof.transactionState,
+    );
     return input.onUnconfirmed(prepared.plan, txOutcome.proof);
   }
+  diag.landed(prepared.plan);
   return input.onCompleted(prepared.plan, txOutcome.proof);
 }
