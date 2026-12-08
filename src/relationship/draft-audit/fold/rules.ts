@@ -24,7 +24,9 @@ export type FoldAuditFindingKind =
   | "fold-too-recent"
   | "fold-loses-fact"
   | "fold-key-dropped"
-  | "fold-title-differs";
+  | "fold-title-differs"
+  | "provenance-missing"
+  | "provenance-malformed";
 
 type FoldAuditFinding = {
   readonly check: "draft-audit";
@@ -33,11 +35,16 @@ type FoldAuditFinding = {
   readonly detail: string;
 };
 
+type DraftVolumeProvenanceProblem =
+  | { readonly kind: "provenance-missing" }
+  | { readonly kind: "provenance-malformed"; readonly detail: string };
+
 type DraftVolumeInfo = {
   readonly block: ParsedDraftBlock;
   readonly volumeKey: VolumeKey | null;
   readonly chapterCount: number | null;
   readonly foldedChapters: NonEmptyFoldedChapters | null;
+  readonly provenanceProblem: DraftVolumeProvenanceProblem | null;
 };
 
 function foldFinding(
@@ -46,6 +53,39 @@ function foldFinding(
   detail: string,
 ): FoldAuditFinding {
   return { check: "draft-audit", kind, line, detail };
+}
+
+function resolveDraftVolumeEntry(
+  rawProvenance: string | null,
+  expectedVolumeKey: VolumeKey | null,
+): {
+  readonly foldedChapters: NonEmptyFoldedChapters | null;
+  readonly provenanceProblem: DraftVolumeProvenanceProblem | null;
+} {
+  if (rawProvenance === null) {
+    return {
+      foldedChapters: null,
+      provenanceProblem: { kind: "provenance-missing" },
+    };
+  }
+  const outcome = parseVolumeBlockEntry({
+    raw: rawProvenance,
+    expectedVolumeKey,
+  });
+  if (outcome.kind === "ok") {
+    return {
+      foldedChapters: outcome.entry.foldedChapters,
+      provenanceProblem: null,
+    };
+  }
+  return {
+    foldedChapters: null,
+    provenanceProblem: {
+      kind: "provenance-malformed",
+      detail:
+        outcome.faults[0]?.detail ?? "Volume provenance line is malformed.",
+    },
+  };
 }
 
 function resolveDraftVolumes(
@@ -58,24 +98,16 @@ function resolveDraftVolumes(
     const title = parseVolumeTitle(block.heading);
     const rawProvenance =
       block.provenanceRaw ?? section.entries.get(block.key)?.fields ?? null;
-    const entryOutcome =
-      rawProvenance === null
-        ? null
-        : parseVolumeBlockEntry({
-            raw: rawProvenance,
-            expectedVolumeKey: title.volumeKey,
-          });
-    const foldedChapters =
-      entryOutcome === null
-        ? null
-        : entryOutcome.kind === "ok"
-          ? entryOutcome.entry.foldedChapters
-          : entryOutcome.foldedChapters;
+    const { foldedChapters, provenanceProblem } = resolveDraftVolumeEntry(
+      rawProvenance,
+      title.volumeKey,
+    );
     volumes.push({
       block,
       volumeKey: title.volumeKey,
       chapterCount: title.kind === "valid" ? title.chapterCount : null,
       foldedChapters,
+      provenanceProblem,
     });
   }
   return volumes;
@@ -111,6 +143,33 @@ function existingNoteVolumesByKey(
     byKey.set(block.title.volumeKey, block.blockEntry.foldedChapters);
   }
   return byKey;
+}
+
+function volumeProvenanceFindings(
+  draftVolumes: readonly DraftVolumeInfo[],
+): readonly FoldAuditFinding[] {
+  const findings: FoldAuditFinding[] = [];
+  for (const volume of draftVolumes) {
+    if (volume.provenanceProblem === null) continue;
+    if (volume.provenanceProblem.kind === "provenance-missing") {
+      findings.push(
+        foldFinding(
+          "provenance-missing",
+          volume.block.headingLine,
+          `Volume "${volume.block.heading}" is missing its provenance: line. Repair: end the volume with "provenance: foldedChapters <keys>; claim evidence ...".`,
+        ),
+      );
+    } else {
+      findings.push(
+        foldFinding(
+          "provenance-malformed",
+          volume.block.provenanceLine ?? volume.block.headingLine,
+          `Volume "${volume.block.heading}" provenance line is malformed: ${volume.provenanceProblem.detail} Repair: spell the provenance line as "foldedChapters <keys>; claim evidence ...".`,
+        ),
+      );
+    }
+  }
+  return findings;
 }
 
 function volumeTitleMismatchFindings(
@@ -346,6 +405,7 @@ export function foldAuditFindings(input: {
   }
 
   return [
+    ...volumeProvenanceFindings(draftVolumes),
     ...volumeTitleMismatchFindings(draftVolumes),
     ...droppedFoldedKeyFindings({
       draftVolumes,

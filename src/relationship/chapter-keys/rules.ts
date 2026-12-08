@@ -43,11 +43,7 @@ export function volumeForFoldedKey(
 }
 
 function foldedKeysOfVolume(block: ParsedVolumeBlock): readonly string[] {
-  if (block.blockEntry !== null) return block.blockEntry.foldedChapters;
-  if (block.blockEntryOutcome?.kind === "invalid") {
-    return block.blockEntryOutcome.foldedChapters ?? [];
-  }
-  return [];
+  return block.blockEntry !== null ? block.blockEntry.foldedChapters : [];
 }
 
 function collectVolumeChapterKeys(
@@ -55,8 +51,8 @@ function collectVolumeChapterKeys(
   volumeByFoldedKey: Map<string, VolumeKey>,
   markdownOnlyVolumes: Set<VolumeKey>,
 ): void {
-  const volumeKey = block.title.volumeKey;
-  if (volumeKey === null) return;
+  if (block.title.kind !== "valid") return;
+  const { volumeKey } = block.title;
   if (block.entry === null) {
     markdownOnlyVolumes.add(volumeKey);
     return;

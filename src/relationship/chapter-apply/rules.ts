@@ -385,15 +385,20 @@ function applyDraftOtherBlock(
     draftBlock.heading === plansHeading ||
     draftBlock.heading === supersededFactsHeading;
   const isVolumeBlock = isVolumeHeading(draftBlock.heading);
-  const fallbackFields =
-    existingEntry?.fields ??
-    (isFactTableBlock ? "none" : "claim evidence none");
+  const resolvedFields = draftBlock.provenanceRaw ?? existingEntry?.fields;
+  if (isVolumeBlock && resolvedFields === undefined) {
+    throw new Error(
+      `Volume block "${draftBlock.heading}" requires provenance fields.`,
+    );
+  }
+  const fields =
+    resolvedFields ?? (isFactTableBlock ? "none" : "claim evidence none");
   putDraftBlock(
     draftBlock,
     isVolumeBlock
       ? { kind: "approved", folded: true }
       : { kind: "command", writtenOn: today },
-    draftBlock.provenanceRaw ?? fallbackFields,
+    fields,
     section,
     sealOf,
     acc,

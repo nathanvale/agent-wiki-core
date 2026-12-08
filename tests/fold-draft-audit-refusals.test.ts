@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -318,5 +320,38 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
       ].join("\n"),
     });
     expect(kinds).toContain("fold-not-due");
+  });
+
+  test("refuses a new volume draft missing its provenance line on chapter plan and chapter apply", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: "",
+      }),
+    });
+    const cli = makeFoldCli(stateHome);
+    await pushAprilChatBatch(cli, wiki);
+
+    const draftText = [
+      "## Relationship",
+      "",
+      "### 2025 · volume, 1 chapter · Missing provenance",
+      "",
+      "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+      "",
+      "- Observed: We hiked together in the rain and shared soup.",
+    ].join("\n");
+    const kinds = await auditKindsFor({ cli, wiki, draftText });
+    expect(kinds).toContain("provenance-missing");
+
+    const draftPath = writeDraftFile(draftText);
+    const applied = await runChapterApplyInProcess(cli, wiki, draftPath);
+    expect(applied.exitCode).not.toBe(0);
+    const noteAfter = readFileSync(
+      join(wiki, "wiki/people/ada-mercer.md"),
+      "utf8",
+    );
+    expect(noteAfter).not.toContain("2025 · volume, 1 chapter");
   });
 });

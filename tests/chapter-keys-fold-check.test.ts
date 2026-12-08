@@ -1,9 +1,25 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
+import {
+  blockKeyFromPlainBlock,
+  nativeBlockHandle,
+  normalizePlainBlock,
+  surfaceRevision,
+} from "../src/note-surface/rules.ts";
+import type {
+  BlockEntry,
+  BlockKey,
+  SectionRead,
+} from "../src/note-surface/rules.ts";
+import { recordChapterKeysForSection } from "../src/relationship/chapter-keys/rules.ts";
+import { parseRelationshipSection } from "../src/relationship/section/rules.ts";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
-import { runChapterApplyInProcess } from "./support/chapter-apply.ts";
+import {
+  chapterApplyPersonNote,
+  createChapterApplyWiki,
+  runChapterApplyInProcess,
+} from "./support/chapter-apply.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import { writeDraftFile } from "./support/draft-audit.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
@@ -18,6 +34,44 @@ import {
   chapterFields,
 } from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
+
+function sectionReadWithSingleBlock(
+  plain: string,
+  entry: BlockEntry | null,
+): SectionRead {
+  const key = blockKeyFromPlainBlock(plain);
+  const normalized = normalizePlainBlock(plain);
+  const entries = new Map<BlockKey, BlockEntry>();
+  if (entry !== null) entries.set(key, entry);
+  return {
+    note: {
+      recordId: "person_ada",
+      section: "Relationship",
+      revision: surfaceRevision(),
+      location: { label: "wiki/people/ada-mercer.md", href: null },
+      context: {
+        title: "Ada Mercer",
+        headerFields: {},
+        headings: [{ name: "Relationship", hasContent: true }],
+      },
+      blocks: [
+        {
+          key,
+          plain: normalized,
+          sealedText: normalized,
+          appearance: { kind: "plain" },
+          handle: nativeBlockHandle(),
+          adapterKey: null,
+        },
+      ],
+      findings: [],
+      unmarkedBlocks: [],
+    },
+    entries,
+    leftNote: [],
+    pending: null,
+  };
+}
 
 describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", () => {
   test("brief link #^v-2025, pattern claim, weekly-log check, and weekly-log draft audit accept folded key 2025-07", async () => {
@@ -227,6 +281,123 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
       expect(
         findings.some(
           (finding) => finding.kind === "pattern-overlapping-windows",
+        ),
+      ).toBe(true);
+    }
+  });
+
+  test("malformed volume provenance contributes zero folded keys and fails citation checks", async () => {
+    const volumePlain = [
+      "### 2025 · volume, 1 chapter · Malformed provenance",
+      "",
+      "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+      "",
+      "- Observed: We hiked together in the rain.",
+    ].join("\n");
+    const volumeKey = blockKeyFromPlainBlock(volumePlain);
+    const malformedFields =
+      "foldedChapters 2025-07; claim evidence 1: chapter 2025-07; extraField bogus";
+    const section = sectionReadWithSingleBlock(volumePlain, {
+      seal: "stub-seal",
+      fields: malformedFields,
+      writtenAt: "2026-04-05T10:00:00Z",
+      route: "chapter apply",
+      version: 1,
+    });
+    const keys = recordChapterKeysForSection(
+      parseRelationshipSection(section, "Relationship"),
+    );
+    expect(keys.volumeByFoldedKey.size).toBe(0);
+    expect(keys.has("2025-07")).toBe(false);
+
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: "",
+      }),
+    });
+    const cli = sydneyFoldCli(stateHome, "2026-04-05T10:00:00Z");
+    const putVolume = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: volumeKey,
+        plain: volumePlain,
+        appearance: "approved",
+        fields: malformedFields,
+      }),
+    );
+    expect(putVolume.kind).toBe("envelope");
+    const briefPlain = [
+      "### The story so far",
+      "",
+      "- **Ask about:** Rain hike memories ([2025-07](#^v-2025)).",
+    ].join("\n");
+    const putBrief = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: blockKeyFromPlainBlock(briefPlain),
+        plain: briefPlain,
+        appearance: "command",
+        fields: "claim evidence 1: chapter 2025-07",
+      }),
+    );
+    expect(putBrief.kind).toBe("envelope");
+
+    const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(familyRun.kind).toBe("envelope");
+    if (familyRun.kind === "envelope") {
+      const findings = readFamilyCheckFindings(familyRun.envelope.result.data);
+      expect(
+        findings.some(
+          (finding) => finding.kind === "read-model-unknown-chapter",
+        ),
+      ).toBe(true);
+    }
+  });
+
+  test("markdown-only volume with malformed heading does not authorize 2025-07 citations", async () => {
+    const malformedVolumePlain = [
+      "### 2025 · volume, bad",
+      "",
+      "1 Jan to 31 Dec 2025 · 1 approved chapter folded on 5 Apr 2026.",
+      "",
+      "- Observed: We hiked together in the rain.",
+    ].join("\n");
+    const section = sectionReadWithSingleBlock(malformedVolumePlain, null);
+    const keys = recordChapterKeysForSection(
+      parseRelationshipSection(section, "Relationship"),
+    );
+    expect(keys.markdownOnlyVolumes.size).toBe(0);
+    expect(keys.has("2025-07")).toBe(false);
+
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: malformedVolumePlain,
+      }),
+    });
+    const cli = sydneyFoldCli(stateHome, "2026-04-05T10:00:00Z");
+    const briefPlain = [
+      "### The story so far",
+      "",
+      "- **Ask about:** Rain hike memories ([2025-07](#^v-2025)).",
+    ].join("\n");
+    const putBrief = await cli.inProcess(
+      blockPutArgv(wiki, {
+        key: blockKeyFromPlainBlock(briefPlain),
+        plain: briefPlain,
+        appearance: "command",
+        fields: "claim evidence 1: chapter 2025-07",
+      }),
+    );
+    expect(putBrief.kind).toBe("envelope");
+    const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(familyRun.kind).toBe("envelope");
+    if (familyRun.kind === "envelope") {
+      const findings = readFamilyCheckFindings(familyRun.envelope.result.data);
+      expect(
+        findings.some(
+          (finding) => finding.kind === "read-model-unknown-chapter",
         ),
       ).toBe(true);
     }
