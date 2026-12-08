@@ -1,9 +1,17 @@
 import { expect } from "bun:test";
 import { blockKeyMark } from "../../src/note-surface/rules.ts";
 import {
+  plansHeader,
+  plansHeading,
+} from "../../src/relationship/fact-tables/plans/rules.ts";
+import {
   standingFactsHeader,
   standingFactsHeading,
 } from "../../src/relationship/fact-tables/rules.ts";
+import {
+  supersededFactsHeader,
+  supersededFactsHeading,
+} from "../../src/relationship/fact-tables/superseded/rules.ts";
 import {
   relationshipSectionWords,
   scanBodyItems,
@@ -377,6 +385,22 @@ export function liveFormatReferenceLabels(): readonly FormatReferenceLabel[] {
     {
       scope: "format-reference",
       span: standingFactsHeader.join(" | "),
+    },
+    {
+      scope: "format-reference",
+      span: `### ${plansHeading}`,
+    },
+    {
+      scope: "format-reference",
+      span: plansHeader.join(" | "),
+    },
+    {
+      scope: "format-reference",
+      span: `### ${supersededFactsHeading}`,
+    },
+    {
+      scope: "format-reference",
+      span: supersededFactsHeader.join(" | "),
     },
     {
       scope: "format-reference",

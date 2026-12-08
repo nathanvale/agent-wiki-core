@@ -105,6 +105,25 @@ fact group. It is flagged `check` until it is confirmed with new evidence or
 replaced.
 _Avoid_: drift (an installed family template's), outdated fact, expired fact
 
+**Plan row**:
+One row in the `Plans` fact table holding a stated intention or upcoming plan
+(`Plan`, `As of`, `Plan status`), with its evidence list kept in the block
+entry.
+_Avoid_: plan (unqualified), intention
+
+**Plan status**:
+The state of a plan row: `open`, `done` or `dropped`. Removing an `open` plan
+row is refused as `fact-dropped`, while removing a `done` or `dropped` row is
+allowed.
+_Avoid_: status (root Status is record status)
+
+**Superseded fact**:
+One row in the `Superseded facts` fact table recording a standing fact that
+stopped being true (`Fact`, `Value`, `Since`, `Until`), with its fact group,
+known-by and evidence list kept in the block entry. Superseded fact rows are
+append-only and never edited or removed.
+_Avoid_: archived fact, historical fact, old fact
+
 **Coming-up entry**:
 One dated item about the record's person in the Coming up block: a plan,
 booking, open commitment, scheduled item or birthday, generated from the
@@ -249,4 +268,4 @@ an item store holds pushed evidence)
 | Log week | `src/shared/local-day/rules.ts` | `isoWeekOfLocalDay`, `parseLogWeek`, `parseWeeklyLogFileKey`, types `LogWeek`, `WeeklyLogFileKey` |
 | Log reference | `src/relationship/section/claim-evidence/rules.ts`, `src/relationship/evidence/rules.ts` | `EvidenceEntry` (`kind: "log"`), kinds `evidence-log-missing`, `evidence-log-other-record` |
 | Row seal | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/parse/line/rules.ts`, `src/relationship/weekly-log/seal/rules.ts`, `src/family/weekly-log-seal-check.ts` | `parseRowSealValue`, `parseLogRowSeal`, `formatRowSeal`, `verifyWeeklyLogChain`, `sealDraftLogRows`, `weeklyLogSealFindings`, `weeklyLogTempRelativePath`, `isWeeklyLogTempEntryName`, types `RowSealValue`, `LogRowSeal`, `SealedRowText`, `RowSealPrevious`, `SealFailureSpan`, `VerifiedLogTail`, `WeeklyLogSealFinding`; check name `seal`, kinds `seal-broken`, `seal-malformed` |
-| Fact table, Standing fact, Fact group, Known by, As-of date, Age limit, Stale fact | `src/relationship/fact-tables/`, `src/relationship/draft-audit/fact-tables/` | `standingFactsHeading`, `standingFactsHeader`, `standingFactAgeLimits`, `parseStandingFactsBlock`, `parseStandingFactsBlockEntry`, `standingFactsFindings`, `staleFactsForSection`, `uncitedFactRowsForSection`, `staleFactAuditFindings`, types `AgeLimitDays`, `TableRowNumber`, `FactGroup`, `FactTableCheckSource`, `StandingFactsBlockEntry`, `StandingFactRow`, `StaleFactEntry`, `UncitedFactRowEntry`, `ParsedStandingFactsBlock`; chapter plan outputs `staleFacts`, `uncitedFactRows`; kinds `fact-table-header`, `fact-row-shape`, `fact-table-order`, `fact-since-invalid`, `fact-as-of-invalid`, `fact-held-by-contact`, `fact-contact-value`, `fact-group-invalid`, `fact-known-by-invalid`, `health-fact-observed`, `fact-evidence-empty`, `stale-fact-unflagged` |
+| Fact table, Standing fact, Fact group, Known by, As-of date, Age limit, Stale fact, Plan row, Plan status, Superseded fact | `src/relationship/fact-tables/`, `src/relationship/fact-tables/plans/`, `src/relationship/fact-tables/superseded/`, `src/relationship/draft-audit/fact-tables/` | `standingFactsHeading`, `standingFactsHeader`, `plansHeading`, `plansHeader`, `supersededFactsHeading`, `supersededFactsHeader`, `standingFactAgeLimits`, `parseStandingFactsBlock`, `parseStandingFactsBlockEntry`, `parsePlansBlock`, `parsePlansBlockEntry`, `parseSupersededFactsBlock`, `parseSupersededFactsBlockEntry`, `standingFactsFindings`, `plansFindings`, `supersededFactsFindings`, `staleFactsForSection`, `uncitedFactRowsForSection`, `factTableAuditFindings`, types `AgeLimitDays`, `TableRowNumber`, `FactGroup`, `FactTableCheckSource`, `StandingFactsBlockEntry`, `StandingFactRow`, `PlanStatus`, `PlanRow`, `ParsedPlansBlock`, `PlansBlockEntry`, `SupersededFactRow`, `ParsedSupersededFactsBlock`, `SupersededFactsBlockEntry`, `StaleFactEntry`, `UncitedFactRowEntry`, `ParsedStandingFactsBlock`; chapter plan outputs `staleFacts`, `uncitedFactRows`; kinds `fact-table-header`, `fact-row-shape`, `fact-table-order`, `fact-since-invalid`, `fact-until-invalid`, `fact-as-of-invalid`, `plan-status-invalid`, `fact-held-by-contact`, `fact-contact-value`, `fact-group-invalid`, `fact-known-by-invalid`, `health-fact-observed`, `fact-evidence-empty`, `stale-fact-unflagged` |

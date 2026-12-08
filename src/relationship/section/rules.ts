@@ -7,12 +7,26 @@ import type {
 } from "../../note-surface/rules.ts";
 import { sectionContentLines } from "../../shared/rules.ts";
 import {
+  type ParsedPlansBlock,
+  type PlansBlockEntry,
+  parsePlansBlock,
+  parsePlansBlockEntry,
+  plansHeading,
+} from "../fact-tables/plans/rules.ts";
+import {
   type ParsedStandingFactsBlock,
   type StandingFactsBlockEntry,
   parseStandingFactsBlock,
   parseStandingFactsBlockEntry,
   standingFactsHeading,
 } from "../fact-tables/rules.ts";
+import {
+  type ParsedSupersededFactsBlock,
+  type SupersededFactsBlockEntry,
+  parseSupersededFactsBlock,
+  parseSupersededFactsBlockEntry,
+  supersededFactsHeading,
+} from "../fact-tables/superseded/rules.ts";
 import {
   isNonSummaryLine,
   nextContentLineIndex,
@@ -73,6 +87,26 @@ export type ParsedStandingFactsSectionBlock = {
   readonly items: readonly BlockBodyItem[];
 };
 
+export type ParsedPlansSectionBlock = {
+  readonly kind: "plans";
+  readonly entry: BlockEntry | null;
+  readonly blockEntry: PlansBlockEntry | null;
+  readonly heading: string;
+  readonly headingLine: number;
+  readonly table: ParsedPlansBlock;
+  readonly items: readonly BlockBodyItem[];
+};
+
+export type ParsedSupersededFactsSectionBlock = {
+  readonly kind: "superseded-facts";
+  readonly entry: BlockEntry | null;
+  readonly blockEntry: SupersededFactsBlockEntry | null;
+  readonly heading: string;
+  readonly headingLine: number;
+  readonly table: ParsedSupersededFactsBlock;
+  readonly items: readonly BlockBodyItem[];
+};
+
 type ParsedUnknownBlock = {
   readonly kind: "unknown";
   readonly heading: string;
@@ -110,6 +144,8 @@ export function recordedClaimEvidenceOf(
 export type ParsedRelationshipBlock =
   | ParsedBriefBlock
   | ParsedStandingFactsSectionBlock
+  | ParsedPlansSectionBlock
+  | ParsedSupersededFactsSectionBlock
   | ParsedChapterBlock
   | ParsedUnknownBlock
   | ParsedLooseBlock;
@@ -119,6 +155,24 @@ export function standingFactsBlockOf(
 ): ParsedStandingFactsSectionBlock | null {
   for (const block of parsed.blocks) {
     if (block.kind === "standing-facts") return block;
+  }
+  return null;
+}
+
+export function plansBlockOf(
+  parsed: ParsedRelationshipSection,
+): ParsedPlansSectionBlock | null {
+  for (const block of parsed.blocks) {
+    if (block.kind === "plans") return block;
+  }
+  return null;
+}
+
+export function supersededFactsBlockOf(
+  parsed: ParsedRelationshipSection,
+): ParsedSupersededFactsSectionBlock | null {
+  for (const block of parsed.blocks) {
+    if (block.kind === "superseded-facts") return block;
   }
   return null;
 }
@@ -193,6 +247,59 @@ function parseChapterBlock(
   };
 }
 
+function parseFactTableSectionBlock(
+  heading: string,
+  headingLine: number,
+  bodyLines: readonly SectionBodyLine[],
+  entry: BlockEntry | null,
+):
+  | ParsedStandingFactsSectionBlock
+  | ParsedPlansSectionBlock
+  | ParsedSupersededFactsSectionBlock
+  | null {
+  if (heading === standingFactsHeading) {
+    return {
+      kind: "standing-facts",
+      entry,
+      blockEntry:
+        entry === null
+          ? null
+          : parseStandingFactsBlockEntry({ raw: entry.fields }),
+      heading,
+      headingLine,
+      table: parseStandingFactsBlock({ bodyLines }),
+      items: [],
+    };
+  }
+  if (heading === plansHeading) {
+    return {
+      kind: "plans",
+      entry,
+      blockEntry:
+        entry === null ? null : parsePlansBlockEntry({ raw: entry.fields }),
+      heading,
+      headingLine,
+      table: parsePlansBlock({ bodyLines }),
+      items: [],
+    };
+  }
+  if (heading === supersededFactsHeading) {
+    return {
+      kind: "superseded-facts",
+      entry,
+      blockEntry:
+        entry === null
+          ? null
+          : parseSupersededFactsBlockEntry({ raw: entry.fields }),
+      heading,
+      headingLine,
+      table: parseSupersededFactsBlock({ bodyLines }),
+      items: [],
+    };
+  }
+  return null;
+}
+
 export function parseBlockLines(
   rawLines: readonly SectionBodyLine[],
   entry: BlockEntry | null,
@@ -221,20 +328,13 @@ export function parseBlockLines(
       ...scanned,
     };
   }
-  if (heading === standingFactsHeading) {
-    return {
-      kind: "standing-facts",
-      entry,
-      blockEntry:
-        entry === null
-          ? null
-          : parseStandingFactsBlockEntry({ raw: entry.fields }),
-      heading,
-      headingLine: firstEntry.line,
-      table: parseStandingFactsBlock({ bodyLines }),
-      items: [],
-    };
-  }
+  const factTableBlock = parseFactTableSectionBlock(
+    heading,
+    firstEntry.line,
+    bodyLines,
+    entry,
+  );
+  if (factTableBlock !== null) return factTableBlock;
   if (isChapterHeading(heading)) {
     return parseChapterBlock(
       entry,

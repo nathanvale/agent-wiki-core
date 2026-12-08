@@ -5,9 +5,11 @@ import { relationshipSectionLimits } from "../section/rules.ts";
 import type {
   ParsedBriefBlock,
   ParsedChapterBlock,
+  ParsedPlansSectionBlock,
   ParsedRelationshipBlock,
   ParsedRelationshipSection,
   ParsedStandingFactsSectionBlock,
+  ParsedSupersededFactsSectionBlock,
 } from "../section/rules.ts";
 
 export type ShapeFinding = {
@@ -253,12 +255,51 @@ function draftKeyOrderFindings(
 type KnownOrderedBlock =
   | ParsedBriefBlock
   | ParsedStandingFactsSectionBlock
+  | ParsedPlansSectionBlock
+  | ParsedSupersededFactsSectionBlock
   | ParsedChapterBlock;
 
 function blockRankOf(block: KnownOrderedBlock): number {
-  if (block.kind === "brief") return 0;
-  if (block.kind === "standing-facts") return 1;
-  return block.isDraft ? 2 : 3;
+  switch (block.kind) {
+    case "brief":
+      return 0;
+    case "standing-facts":
+      return 1;
+    case "plans":
+      return 2;
+    case "chapter":
+      return block.isDraft ? 3 : 4;
+    case "superseded-facts":
+      return 5;
+    default: {
+      const unhandled: never = block;
+      return unhandled;
+    }
+  }
+}
+
+type FactTableBlockKind = "standing-facts" | "plans" | "superseded-facts";
+
+const factTableOrderDetail: Readonly<Record<FactTableBlockKind, string>> = {
+  "standing-facts":
+    'Standing facts must appear once after "The story so far" and before "Plans" and chapters. Repair: place "Standing facts" after "The story so far" and before "Plans" and any chapter.',
+  plans:
+    'Plans must appear once after "Standing facts" (and "The story so far") and before chapters. Repair: place "Plans" after "Standing facts" and before any chapter.',
+  "superseded-facts":
+    'Superseded facts must appear once at the end of the relationship section after all chapters. Repair: place "Superseded facts" after all chapters.',
+};
+
+function factTableKindOf(
+  kind: KnownOrderedBlock["kind"],
+): FactTableBlockKind | null {
+  if (
+    kind === "standing-facts" ||
+    kind === "plans" ||
+    kind === "superseded-facts"
+  ) {
+    return kind;
+  }
+  return null;
 }
 
 function orderFindingForBlock(
@@ -267,15 +308,15 @@ function orderFindingForBlock(
   state: {
     readonly maxRank: number;
     readonly seenBrief: boolean;
-    readonly seenStandingFacts: boolean;
+    readonly seenFactTables: ReadonlySet<FactTableBlockKind>;
   },
 ): ShapeFinding | null {
-  if (block.kind === "standing-facts") {
-    if (rank < state.maxRank || state.seenStandingFacts) {
+  const tableKind = factTableKindOf(block.kind);
+  if (tableKind !== null) {
+    if (rank < state.maxRank || state.seenFactTables.has(tableKind)) {
       return {
         kind: "fact-table-order",
-        detail:
-          'Standing facts must appear once after "The story so far" and before chapters. Repair: place "Standing facts" after "The story so far" and before any chapter.',
+        detail: factTableOrderDetail[tableKind],
       };
     }
     return null;
@@ -283,23 +324,43 @@ function orderFindingForBlock(
   if (
     block.kind === "brief" &&
     !state.seenBrief &&
-    state.maxRank === 1 &&
-    state.seenStandingFacts
+    state.seenFactTables.size > 0
   ) {
     return {
       kind: "fact-table-order",
       detail:
-        'Standing facts must appear after "The story so far". Repair: move "Standing facts" below "The story so far".',
+        'Fact tables must appear after "The story so far". Repair: move fact tables below "The story so far".',
+    };
+  }
+  if (
+    block.kind === "chapter" &&
+    state.seenFactTables.has("superseded-facts")
+  ) {
+    return {
+      kind: "fact-table-order",
+      detail:
+        'Superseded facts must appear after all chapters. Repair: move "Superseded facts" below the last chapter.',
     };
   }
   if (rank < state.maxRank || (block.kind === "brief" && state.seenBrief)) {
     return {
       kind: "shape-block-order",
       detail:
-        'Relationship blocks must appear in order: "The story so far", "Standing facts", draft chapters, then approved chapters.',
+        'Relationship blocks must appear in order: "The story so far", "Standing facts", "Plans", draft chapters, approved chapters, then "Superseded facts".',
     };
   }
   return null;
+}
+
+function collectChapterOrderEntry(
+  block: KnownOrderedBlock,
+  draftEntries: OrderedChapterEntry[],
+  approvedEntries: OrderedChapterEntry[],
+): void {
+  if (block.kind !== "chapter") return;
+  const entry = orderedChapterEntryOf(block);
+  if (entry === null) return;
+  (block.isDraft ? draftEntries : approvedEntries).push(entry);
 }
 
 function knownBlockOrderFindings(
@@ -308,7 +369,7 @@ function knownBlockOrderFindings(
   const findings: ShapeFinding[] = [];
   let maxRank = -1;
   let seenBrief = false;
-  let seenStandingFacts = false;
+  const seenFactTables = new Set<FactTableBlockKind>();
   const draftEntries: OrderedChapterEntry[] = [];
   const approvedEntries: OrderedChapterEntry[] = [];
 
@@ -317,17 +378,13 @@ function knownBlockOrderFindings(
     const finding = orderFindingForBlock(block, rank, {
       maxRank,
       seenBrief,
-      seenStandingFacts,
+      seenFactTables,
     });
     if (finding !== null) findings.push(finding);
-    seenBrief = seenBrief || block.kind === "brief";
-    seenStandingFacts = seenStandingFacts || block.kind === "standing-facts";
-    if (block.kind === "chapter") {
-      const entry = orderedChapterEntryOf(block);
-      if (entry !== null) {
-        (block.isDraft ? draftEntries : approvedEntries).push(entry);
-      }
-    }
+    if (block.kind === "brief") seenBrief = true;
+    const tableKind = factTableKindOf(block.kind);
+    if (tableKind !== null) seenFactTables.add(tableKind);
+    collectChapterOrderEntry(block, draftEntries, approvedEntries);
     maxRank = Math.max(maxRank, rank);
   }
 
@@ -357,6 +414,8 @@ export function blockOrderFindings(
   const knownBlocks = parsed.blocks.flatMap((block) =>
     block.kind === "brief" ||
     block.kind === "standing-facts" ||
+    block.kind === "plans" ||
+    block.kind === "superseded-facts" ||
     block.kind === "chapter"
       ? [block]
       : [],
@@ -388,6 +447,8 @@ export function blockShapeFindings(
     case "brief":
       return briefShapeFindings(block);
     case "standing-facts":
+    case "plans":
+    case "superseded-facts":
       return [];
     case "chapter":
       return chapterShapeFindings(block);

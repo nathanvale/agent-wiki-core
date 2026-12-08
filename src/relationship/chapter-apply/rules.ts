@@ -12,7 +12,9 @@ import type {
 } from "../../note-surface/rules.ts";
 import type { ParsedDraftBlock } from "../draft-audit/parse/rules.ts";
 import { orderKeptDraftChapters } from "../draft-audit/section/rules.ts";
+import { plansHeading } from "../fact-tables/plans/rules.ts";
 import { standingFactsHeading } from "../fact-tables/rules.ts";
+import { supersededFactsHeading } from "../fact-tables/superseded/rules.ts";
 import { parseChapterProvenance } from "../section/provenance/rules.ts";
 import { isChapterHeading, parseChapterTitle } from "../section/title/rules.ts";
 
@@ -377,11 +379,13 @@ function applyDraftOtherBlock(
   }
   const existingEntry =
     existing === undefined ? undefined : section.entries.get(existing.key);
+  const isFactTableBlock =
+    draftBlock.heading === standingFactsHeading ||
+    draftBlock.heading === plansHeading ||
+    draftBlock.heading === supersededFactsHeading;
   const fallbackFields =
     existingEntry?.fields ??
-    (draftBlock.heading === standingFactsHeading
-      ? "none"
-      : "claim evidence none");
+    (isFactTableBlock ? "none" : "claim evidence none");
   putDraftBlock(
     draftBlock,
     { kind: "command", writtenOn: today },

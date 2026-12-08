@@ -382,7 +382,7 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
 
     writeLogFile(base.wiki, [
       ...initialRows,
-      "L2\t2026-04-12\t2026-W15\tperson_ada\tplan\tPlanned a coastal walk in May.\t2026-05-03\tchat:april-1\t-\t-\tnormal\t-",
+      "L2\t2026-04-12\t2026-W15\tperson_ada\tinteraction\tPlanned a coastal walk in May.\t2026-05-03\tchat:april-1\t-\t-\tnormal\t-",
     ]);
     const afterAppend = await readPlanData(cli, base.wiki);
     expect(afterAppend.evidenceBasis).toBe(beforeAppend.evidenceBasis);

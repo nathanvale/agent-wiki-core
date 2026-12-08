@@ -325,6 +325,17 @@ describe("spec E check 4: format reference matches code", () => {
     }
   });
 
+  test("spec K ticket 2: relationships page states the weekly step, copy-facts rule, and all three fact-table headers", () => {
+    const page = readRelationshipsReference();
+    const weeklyStepSection = sectionLinesUnder(page, "Weekly step").join("\n");
+    expect(weeklyStepSection).toContain("weekly-log apply");
+    expect(weeklyStepSection).toMatch(/fact tables/i);
+    expect(weeklyStepSection).toMatch(/copy facts/i);
+    expect(weeklyStepSection).toMatch(/rewrite only interpretation/i);
+    expect(page).not.toContain("`chapter show`");
+    expect(handEditInstructionFindings(page)).toEqual([]);
+  });
+
   test("recorded-surface.json lists skills/wiki/references/relationships.md under skills", () => {
     const surface = parseJsonRecord(
       readFileSync(publicSurfacePath, "utf8"),
