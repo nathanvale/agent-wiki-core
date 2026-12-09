@@ -5,6 +5,7 @@ import {
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { PrivacyLevel } from "../../note-surface/rules.ts";
 import { clockFault } from "../../shared/clock/rules.ts";
+import { briefHeadingsFault } from "../brief-headings/rules.ts";
 import {
   type LinkGuard,
   linkGuardFault,
@@ -24,6 +25,7 @@ export type RelationshipSettings = {
   readonly ordinaryWords?: readonly string[];
   readonly writtenSources: readonly string[];
   readonly emptyHeadings: readonly string[];
+  readonly briefHeadings?: Readonly<Record<string, string>>;
   readonly timeZone?: string;
   readonly reflectionSource?: string;
   readonly chapterLength?: "monthly" | "quarterly";
@@ -164,6 +166,7 @@ function settingsFault(
   return (
     sectionHeadingFault(fields.get("sectionHeading")) ??
     stringArrayFault(fields.get("emptyHeadings"), "emptyHeadings", "heading") ??
+    briefHeadingsFault({ briefHeadings: fields.get("briefHeadings") }) ??
     stringArrayFault(fields.get("labelWords"), "labelWords", "word") ??
     stringArrayFault(fields.get("toneWords"), "toneWords", "word") ??
     optionalStringArrayFault(

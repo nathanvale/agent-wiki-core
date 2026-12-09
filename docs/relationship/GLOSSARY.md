@@ -100,7 +100,7 @@ _Avoid_: caption, header, metadata; summary (a base field)
 **Brief**:
 The lines headed "The story so far": at most five labelled lines, from the
 next cue to an open loop, each
-pointing forward and about the person, never the owner's own tasks. Generated
+pointing forward and about the subject, never the owner's own tasks. Generated
 from the weekly log and **Scheduled source** ([docs/ingestion/GLOSSARY.md](../ingestion/GLOSSARY.md))
 items nightly or on request; never hand-written. On a record
 that is not a person its heading reads for that family, such as "Before you
@@ -108,20 +108,20 @@ go" on a trip.
 _Avoid_: prep notes, cheat sheet; summary (a base field)
 
 **Cue**:
-One labelled line of The story so far, declared by archetypes; every cue is an
+One labelled line of a record's brief, declared by archetypes; every cue is an
 instruction that points forward.
 _Avoid_: brief item, prompt (an interview prompt is for the owner), tip
 
 **Next cue**:
-The brief's first line on every record: the next time the owner sees or
-speaks with the record's person, with its date and plan. It is about the
-person, never one of the owner's own tasks such as closing a chapter.
+The brief's first line on every record: the next dated milestone or contact
+for the record's subject, with its date and plan. It is about the subject,
+never one of the owner's own tasks such as closing a chapter.
 _Avoid_: next step, upcoming; Coming up (the block that lists every dated
 line); next time (unqualified: a person family field)
 
 **Open loop**:
-Something still unresolved between the owner and the record's person, such
-as a promise not yet kept. The brief's last line names one when there is
+Something still unresolved on the record's subject, such as a promise or
+booking not yet settled. The brief's last line names one when there is
 room. It is never one of the owner's own tasks or a line of My notes.
 _Avoid_: to-do, action item, task; open row (a weekly check-in's)
 

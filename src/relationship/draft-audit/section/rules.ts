@@ -151,6 +151,7 @@ function lineResolverFor(
 type SpliceAccumulator = {
   readonly section: SectionRead;
   readonly due: boolean;
+  readonly briefHeading: string;
   readonly noteState: NoteSectionBlocks;
   readonly draftBlockKeys: ReadonlySet<BlockKey>;
   readonly matchedNoteKeys: Set<BlockKey>;
@@ -226,7 +227,7 @@ function spliceOtherDraftBlock(
 ): void {
   const brief = acc.noteState.brief;
   if (
-    draftBlock.heading === relationshipSectionWords.briefHeading &&
+    draftBlock.heading === acc.briefHeading &&
     brief !== null &&
     !acc.briefKeptUnchanged &&
     draftBlock.plain === brief.plain &&
@@ -366,14 +367,19 @@ export function draftAuditSection(input: {
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly unmarkedBlocks: readonly ParsedDraftUnmarkedBlock[];
   readonly due: boolean;
+  readonly briefHeading?: string;
   readonly sealForText: (sealedText: string) => string;
 }): DraftAuditSection {
+  const briefHeading =
+    input.briefHeading ?? relationshipSectionWords.briefHeading;
   const acc: SpliceAccumulator = {
     section: input.section,
     due: input.due,
+    briefHeading,
     noteState: readNoteSectionBlocks(
       noteBlocksInOrder(input.section),
       input.section.entries,
+      briefHeading,
     ),
     draftBlockKeys: new Set(input.draftBlocks.map((block) => block.key)),
     matchedNoteKeys: new Set<BlockKey>(),

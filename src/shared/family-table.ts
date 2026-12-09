@@ -51,7 +51,10 @@ export function readFamilyTable(
 
 export function readArchetypeTable(
   wikiRoot: string,
-  options: { readonly familyFieldNames?: ReadonlySet<string> } = {},
+  options: {
+    readonly familyFieldNames?: ReadonlySet<string>;
+    readonly reservedHeadings?: ReadonlySet<string>;
+  } = {},
 ): ArchetypeTableRead {
   let rawText: string | null;
   try {
@@ -80,5 +83,8 @@ export function readArchetypeTable(
     ...(options.familyFieldNames === undefined
       ? {}
       : { familyFieldNames: options.familyFieldNames }),
+    ...(options.reservedHeadings === undefined
+      ? {}
+      : { reservedHeadings: options.reservedHeadings }),
   });
 }

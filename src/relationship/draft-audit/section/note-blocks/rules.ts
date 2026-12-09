@@ -74,17 +74,19 @@ export type OrderedNoteBlock =
       readonly order: number;
     };
 
-function recordNoteBlock(
-  plainRaw: PlainBlock | null,
-  observedBlock: ObservedBlock | null,
-  entry: BlockEntry | null,
-  state: NoteSectionBlocks,
-): void {
+function recordNoteBlock(input: {
+  readonly plainRaw: PlainBlock | null;
+  readonly observedBlock: ObservedBlock | null;
+  readonly entry: BlockEntry | null;
+  readonly briefHeading: string;
+  readonly state: NoteSectionBlocks;
+}): void {
+  const { plainRaw, observedBlock, entry, briefHeading, state } = input;
   if (plainRaw === null) return;
   const plain = normalizePlainBlock(plainRaw);
   const heading = firstHeadingOfPlain(plain);
   if (heading === null) return;
-  if (heading === relationshipSectionWords.briefHeading) {
+  if (heading === briefHeading) {
     state.brief = { plain, observedBlock, entry };
     state.otherBlocks.set(
       observedBlock?.key ?? blockKeyFromHeading(heading),
@@ -120,6 +122,7 @@ function recordNoteBlock(
 export function readNoteSectionBlocks(
   orderedItems: readonly OrderedNoteBlock[],
   entries: SectionRead["entries"],
+  briefHeading: string = relationshipSectionWords.briefHeading,
 ): NoteSectionBlocks {
   const state: NoteSectionBlocks = {
     approvedChapters: [],
@@ -130,15 +133,22 @@ export function readNoteSectionBlocks(
   for (const item of orderedItems) {
     switch (item.kind) {
       case "marked":
-        recordNoteBlock(
-          item.block.plain,
-          item.block,
-          entries.get(item.block.key) ?? null,
+        recordNoteBlock({
+          plainRaw: item.block.plain,
+          observedBlock: item.block,
+          entry: entries.get(item.block.key) ?? null,
+          briefHeading,
           state,
-        );
+        });
         break;
       case "unmarked":
-        recordNoteBlock(item.plain, null, null, state);
+        recordNoteBlock({
+          plainRaw: item.plain,
+          observedBlock: null,
+          entry: null,
+          briefHeading,
+          state,
+        });
         break;
       default: {
         const unhandled: never = item;

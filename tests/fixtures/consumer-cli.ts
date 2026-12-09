@@ -280,6 +280,14 @@ const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
 const unconfirmedReadBack =
   process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
 const locatorSchemeEnabled = process.env["FIXTURE_WIKI_LOCATOR_SCHEME"] === "1";
+const rawFamilies = process.env["FIXTURE_WIKI_FAMILIES"];
+const ingestionFamilies =
+  rawFamilies !== undefined && rawFamilies.trim() !== ""
+    ? rawFamilies
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== "")
+    : undefined;
 const schemedChatSources: IngestionDeclarations["sources"] = {
   ...exampleDeclarationsOracle.sources,
   chat: {
@@ -296,6 +304,7 @@ await fixtureWiki({
     : {}),
   ...(familyClock === undefined ? {} : { familyClock }),
   ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
+  ...(ingestionFamilies === undefined ? {} : { ingestionFamilies }),
   ...(locatorSchemeEnabled ? { ingestionSources: schemedChatSources } : {}),
   ...(ingestionClock === undefined ? {} : { ingestionClock }),
   ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"

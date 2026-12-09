@@ -26,6 +26,7 @@ import {
   sealOfBlock,
 } from "../../shared/section-seals.ts";
 import { readWeeklyLogForPlan } from "../../shared/weekly-log.ts";
+import { briefHeadingContextFor } from "../brief-headings/rules.ts";
 import { resolveRecordForPlan } from "../plan-prepare.ts";
 import {
   readItemStoreForPlan,
@@ -219,10 +220,14 @@ export async function prepareEvidenceShowContext(input: {
     leftNote: matched.leftNote,
     pending: null,
   };
+  const { activeHeading: briefHeading } = briefHeadingContextFor({
+    briefHeadings: input.options.relationship.briefHeadings,
+    familyName: privacy.effectiveFamily?.family ?? noteOutcome.listedFamily,
+  });
   const parsedSection = parseRelationshipSection(
     sectionRead,
     input.options.relationship.sectionHeading,
-    { sealOf: sealOfBlock },
+    { sealOf: sealOfBlock, briefHeading },
   );
   const sealMatchesByKey = sealStatusByKey(
     noteOutcome.note.blocks,

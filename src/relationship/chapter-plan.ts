@@ -139,6 +139,7 @@ async function runChapterPlan(
           projection,
           weeklyLog: context.weeklyLog,
           relationship: options.relationship,
+          briefHeading: context.briefHeading,
           sources: options.sources,
         });
   const data: ChapterPlanData = {

@@ -179,7 +179,10 @@ export async function resolveRecordForPlan(
   return { kind: "refused", message };
 }
 
-export function readPlanTables(wikiRoot: string):
+export function readPlanTables(
+  wikiRoot: string,
+  options: { readonly reservedHeadings?: ReadonlySet<string> } = {},
+):
   | {
       readonly ok: true;
       readonly familyTable: FamilyTable | null;
@@ -200,12 +203,14 @@ export function readPlanTables(wikiRoot: string):
     };
   }
   const familyTable = familyTableOutcome.ok ? familyTableOutcome.table : null;
-  const archetypeOutcome = readArchetypeTable(
-    wikiRoot,
-    familyTable !== null
+  const archetypeOutcome = readArchetypeTable(wikiRoot, {
+    ...(familyTable !== null
       ? { familyFieldNames: familyFieldNamesOf(familyTable) }
-      : {},
-  );
+      : {}),
+    ...(options.reservedHeadings === undefined
+      ? {}
+      : { reservedHeadings: options.reservedHeadings }),
+  });
   if (archetypeOutcome.kind === "invalid") {
     return {
       ok: false,

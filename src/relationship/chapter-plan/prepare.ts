@@ -281,6 +281,7 @@ export async function auditDraftForPlan(input: {
   readonly projection: ChapterPlanProjection;
   readonly weeklyLog: PlanWeeklyLog;
   readonly relationship: RelationshipSettings;
+  readonly briefHeading?: string;
   readonly sources: IngestionDeclarations["sources"];
 }): Promise<DraftAuditAnswer> {
   const rawFamily = input.section.note.context.headerFields["family"];
@@ -297,6 +298,9 @@ export async function auditDraftForPlan(input: {
     provenanceStem: input.projection.provenanceStem,
     today: input.projection.today,
     relationship: input.relationship,
+    ...(input.briefHeading === undefined
+      ? {}
+      : { briefHeading: input.briefHeading }),
     declaredSources: new Set(Object.keys(input.sources)),
     heldSourceLocators: input.projection.heldSourceLocators,
     staleFacts: input.projection.staleFacts,
