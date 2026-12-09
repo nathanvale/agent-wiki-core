@@ -13,6 +13,7 @@ import {
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
+import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
 import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
@@ -37,7 +38,12 @@ export function chapterCommandsFor<const Cli extends string>(input: {
   const { cli, options, ingestion, relationship, calendar } = input;
   const accessFor = (wikiRoot: string) =>
     createSectionAccessFor(
-      { ...options, ingestion, calendar: options.calendars.ingestion },
+      {
+        ...options,
+        ingestion,
+        calendar: options.calendars.ingestion,
+        relationshipHighestLevel: wikiHighestLevelOf(relationship),
+      },
       wikiRoot,
     );
   return [

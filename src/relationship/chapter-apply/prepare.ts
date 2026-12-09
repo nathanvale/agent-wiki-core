@@ -287,6 +287,7 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
       section,
       recordId: context.recordId,
       now: context.now,
+      privacy: context.noteLevel,
       options,
     });
   }

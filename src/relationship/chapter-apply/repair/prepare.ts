@@ -62,6 +62,7 @@ export async function prepareChapterRepair(
       section,
       recordId,
       now: clockOutcome.instant,
+      privacy: privacy.noteLevel,
       options,
     });
   }
@@ -105,6 +106,7 @@ export async function prepareChapterRepair(
       section,
       recordId,
       now: clockOutcome.instant,
+      privacy: privacy.noteLevel,
       options,
     });
   }

@@ -1,4 +1,7 @@
-import { nativeBlockHandle } from "../note-surface/rules.ts";
+import {
+  nativeBlockHandle,
+  privacyLevelExceeds,
+} from "../note-surface/rules.ts";
 import type {
   NoteRead,
   NoteSurface,
@@ -13,6 +16,12 @@ import type {
   NoteSurfaceConformanceFinding,
   NoteSurfaceConformanceSubject,
 } from "./conformance-core.ts";
+
+const allPrivacyLevels: readonly PrivacyLevel[] = [
+  "normal",
+  "high",
+  "strictest",
+];
 
 export async function checkPreparePrivacyRefused(
   subject: NoteSurfaceConformanceSubject,
@@ -30,10 +39,10 @@ export async function checkPreparePrivacyRefused(
     };
   }
   const beforeSummary = summarizeBlocks(base.blocks);
-  const levelsToRefuse: PrivacyLevel[] = ["strictest"];
-  if (fixture.surface.profile.highestLevel === "normal") {
-    levelsToRefuse.push("high");
-  }
+  const levelsToRefuse = allPrivacyLevels.filter((level) =>
+    privacyLevelExceeds(level, fixture.surface.profile.highestLevel),
+  );
+  if (levelsToRefuse.length === 0) return null;
   for (const privacy of levelsToRefuse) {
     const outcome = fixture.surface.prepare({
       base,

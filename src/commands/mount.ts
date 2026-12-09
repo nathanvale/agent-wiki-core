@@ -20,14 +20,20 @@ import type { NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
 import { noteFileFor } from "../note/file.ts";
 import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
-import {
-  type NoteSurfaceFactory,
-  type SectionAccess,
-  type SectionHeading,
-  privacyLevelExceeds,
+import type {
+  NoteSurfaceFactory,
+  SectionAccess,
+  SectionHeading,
+  SurfaceProfile,
 } from "../note-surface/rules.ts";
-import { createSectionAccessFor } from "../note-section/access.ts";
-import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
+import {
+  assertRelationshipHighestLevel,
+  createSectionAccessFor,
+} from "../note-section/access.ts";
+import {
+  obsidianNoteSurface,
+  obsidianSurfaceProfile,
+} from "../note-surface/obsidian.ts";
 import { relationshipCauses } from "../relationship/causes.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
@@ -107,8 +113,19 @@ function declaredIngestionFor(
   return ingestion;
 }
 
+function probeSurfaceProfile(
+  noteSurface: NoteSurfaceFactory,
+): SurfaceProfile | null {
+  try {
+    return noteSurface({ wikiRoot: "", families: [] }).profile;
+  } catch {
+    return null;
+  }
+}
+
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
+  wikiRoot?: string,
 ): ResolvedWikiCoreOptions {
   if (options.family !== undefined) {
     assertFamilyOptions(options.family);
@@ -119,12 +136,14 @@ function withDefaultNoteSurface(
       options.relationship,
       declaredIngestionFor(options.ingestion),
     );
-    const surfaceProfile = noteSurface({ wikiRoot: "", families: [] }).profile;
     const highestLevel = wikiHighestLevelOf(options.relationship);
-    if (privacyLevelExceeds(highestLevel, surfaceProfile.highestLevel)) {
-      throw new Error(
-        `Invalid relationship settings: relationship.highestLevel "${highestLevel}" exceeds surface "${surfaceProfile.surface}" highestLevel "${surfaceProfile.highestLevel}". Repair: lower relationship.highestLevel to "${surfaceProfile.highestLevel}" or below, or mount a note surface whose SurfaceProfile.highestLevel is at least "${highestLevel}".`,
-      );
+    if (options.noteSurface === undefined) {
+      assertRelationshipHighestLevel(highestLevel, obsidianSurfaceProfile);
+    } else if (wikiRoot === undefined) {
+      const surfaceProfile = probeSurfaceProfile(options.noteSurface);
+      if (surfaceProfile !== null) {
+        assertRelationshipHighestLevel(highestLevel, surfaceProfile);
+      }
     }
   }
   const calendars = assertCalendars(calendarSettingsFrom(options));
@@ -141,9 +160,19 @@ export function sectionAccessFor(
   options: WikiCoreOptions,
   wikiRoot: string,
 ): SectionAccess {
-  const resolved = withDefaultNoteSurface(options);
+  const resolved = withDefaultNoteSurface(options, wikiRoot);
+  const relationshipHighestLevel =
+    options.relationship === undefined
+      ? undefined
+      : wikiHighestLevelOf(options.relationship);
   return createSectionAccessFor(
-    { ...resolved, calendar: resolved.calendars.ingestion },
+    {
+      ...resolved,
+      calendar: resolved.calendars.ingestion,
+      ...(relationshipHighestLevel === undefined
+        ? {}
+        : { relationshipHighestLevel }),
+    },
     wikiRoot,
   );
 }
