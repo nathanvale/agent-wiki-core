@@ -105,7 +105,7 @@ export async function seedEvidenceShowWiki(options?: {
     "1 Mar to 31 Mar 2026 · 1 text · no gaps · approved by Ada";
   const aprilHeading = "2026-04 April · Quiet planning walk";
   const aprilSummary =
-    "1 Apr to 30 Apr 2026 · 1 text, 1 reflection · no gaps · approved by Ada";
+    "1 Apr to 30 Apr 2026 · 1 reflection, 1 text · no gaps · approved by Ada";
   const mayDraftHeading = "2026-05 May · draft, closes 31 May";
   const mayDraftPlain = [
     `### ${mayDraftHeading}`,
@@ -127,7 +127,7 @@ export async function seedEvidenceShowWiki(options?: {
   const aprilFields = [
     chapterFields({
       window: "2026-04-01 to 2026-04-30 Europe/Lisbon",
-      counted: "1 text, 1 reflection",
+      counted: "1 reflection, 1 text",
       writtenEpisodes: "1",
       reflections: "1",
       claimEvidence: `1: chat:ada-april, chat:missing-item | 2: reflection:ada-refl | 3: chapter 2026-03, log L1, log L2 | 4: link ${linkRefA}`,
@@ -146,7 +146,7 @@ export async function seedEvidenceShowWiki(options?: {
     "coverage gaps none",
     "read-through 2",
     "evidence basis v2:sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    "claim evidence 1: chat:ada-april",
+    `claim evidence 1: chat:ada-april, link ${linkRefA}`,
   ].join("; ");
 
   const noteBriefPlain = briefPlain.replaceAll("2026-07", "2026-03");

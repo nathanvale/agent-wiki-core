@@ -98,6 +98,32 @@ describe("spec M ticket 4: evidence show discovery and mounting", () => {
       );
     }
   });
+
+  test("discovers fixture-wiki.evidence.show via --discover-command", async () => {
+    const cli = evidenceShowCli({ stateHome: newStateHome() });
+    const discovery = await cli.inProcess([
+      "--discover-command",
+      "fixture-wiki.evidence.show",
+    ]);
+    expect(discovery.kind).toBe("envelope");
+    if (discovery.kind !== "envelope") return;
+    expect(discovery.exitCode).toBe(0);
+    const data = readObject(discovery.envelope.result.data, "data", (r) => r);
+    const command = readObject(data["command"], "command", (r) => r);
+    expect(command["commandIdentity"]).toBe("fixture-wiki.evidence.show");
+    expect(command["effectClass"]).toBe("inspect");
+    expect(readStringArray(command["route"], "command.route")).toEqual([
+      "evidence",
+      "show",
+    ]);
+    const input = readObject(data["input"], "input", (r) => r);
+    const options = readRecordsArray(input["options"], "input.options");
+    expect(options.map((opt) => opt["name"])).toEqual([
+      "--wiki",
+      "--record",
+      "--reference",
+    ]);
+  });
 });
 
 describe("spec M ticket 4: evidence show refusals", () => {

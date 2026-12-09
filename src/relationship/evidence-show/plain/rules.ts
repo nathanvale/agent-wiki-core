@@ -78,11 +78,13 @@ function formatLogEntryLines(
   const level = readPlainStringField(row, "level") ?? "";
   const what = readPlainStringField(row, "what") ?? "";
   const evidence = readPlainStringArray(row["evidence"]);
+  const refs = readPlainStringArray(row["refs"]);
   return [
     `${indent}- ${id} (${date} · ${rowKind} · ${level}): ${what}`,
     ...(evidence.length === 0
       ? []
       : [`${indent}  Evidence: ${evidence.join(", ")}`]),
+    ...(refs.length === 0 ? [] : [`${indent}  Refs: ${refs.join(", ")}`]),
   ];
 }
 
@@ -162,6 +164,19 @@ function formatClaimLines(
   ];
 }
 
+function formatProvenanceCountedLine(
+  provenance: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  const raw = provenance["counted"];
+  if (!Array.isArray(raw)) return [];
+  const entries = readPlainRecordArray(raw).flatMap((entry) => {
+    const count = readPlainNumberField(entry, "count");
+    const name = readPlainStringField(entry, "name");
+    return count === null || name === null ? [] : [`${String(count)} ${name}`];
+  });
+  return [`  Counted: ${entries.length === 0 ? "none" : entries.join(", ")}`];
+}
+
 function formatProvenanceWindowAndEpisodes(
   provenance: Readonly<Record<string, unknown>>,
 ): readonly string[] {
@@ -173,6 +188,13 @@ function formatProvenanceWindowAndEpisodes(
     const timeZone = readPlainStringField(window, "timeZone") ?? "";
     lines.push(`  Window: ${first} to ${last} (${timeZone})`);
   }
+  const skipped = readPlainRecord(provenance["skipped"]);
+  if (skipped !== null) {
+    const first = readPlainStringField(skipped, "firstLocalDate") ?? "";
+    const last = readPlainStringField(skipped, "lastLocalDate") ?? "";
+    lines.push(`  Skipped: ${first} to ${last}`);
+  }
+  lines.push(...formatProvenanceCountedLine(provenance));
   const writtenEpisodes = readPlainNumberField(provenance, "writtenEpisodes");
   const otherEpisodes = readPlainNumberField(provenance, "otherEpisodes");
   const reflections = readPlainNumberField(provenance, "reflections");
@@ -183,6 +205,46 @@ function formatProvenanceWindowAndEpisodes(
   ) {
     lines.push(
       `  Episodes: written ${String(writtenEpisodes ?? 0)}, other ${String(otherEpisodes ?? 0)}, reflections ${String(reflections ?? 0)}`,
+    );
+  }
+  const rememberedLater = readPlainNumberField(provenance, "rememberedLater");
+  if (rememberedLater !== null) {
+    lines.push(`  Remembered later: ${String(rememberedLater)}`);
+  }
+  return lines;
+}
+
+function formatProvenanceLogAndCoverage(
+  provenance: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  const lines: string[] = [];
+  const logRows = readPlainRecord(provenance["logRows"]);
+  if (logRows !== null) {
+    const logKind = readPlainStringField(logRows, "kind");
+    if (logKind === "empty") {
+      lines.push("  Log rows: 0");
+    } else if (logKind === "through") {
+      const count = readPlainNumberField(logRows, "inWindowCount") ?? 0;
+      const throughId = readPlainStringField(logRows, "throughId") ?? "";
+      lines.push(`  Log rows: ${String(count)} through ${throughId}`);
+    }
+  }
+  const archetypeEntries = readPlainRecordArray(
+    provenance["archetypeVersions"],
+  ).flatMap((entry) => {
+    const name = readPlainStringField(entry, "name");
+    const version = readPlainNumberField(entry, "version");
+    return name === null || version === null
+      ? []
+      : [`${name}@${String(version)}`];
+  });
+  if (archetypeEntries.length > 0) {
+    lines.push(`  Archetype versions: ${archetypeEntries.join(", ")}`);
+  }
+  if (Array.isArray(provenance["coverageGaps"])) {
+    const gaps = readPlainStringArray(provenance["coverageGaps"]);
+    lines.push(
+      `  Coverage gaps: ${gaps.length === 0 ? "none" : gaps.join(", ")}`,
     );
   }
   return lines;
@@ -207,6 +269,14 @@ function formatProvenanceApprovalAndMeta(
   if (revised !== null) lines.push(`  Revised: ${revised}`);
   const replaces = readPlainStringField(provenance, "replaces");
   if (replaces !== null) lines.push(`  Replaces: ${replaces}`);
+  const links = readPlainNumberField(provenance, "links");
+  if (links !== null) lines.push(`  Links: ${String(links)}`);
+  const read = readPlainStringField(provenance, "read");
+  if (read !== null) lines.push(`  Read: ${read}`);
+  const foldedChapters = readPlainStringArray(provenance["foldedChapters"]);
+  if (foldedChapters.length > 0) {
+    lines.push(`  Folded chapters: ${foldedChapters.join(", ")}`);
+  }
   return lines;
 }
 
@@ -222,16 +292,20 @@ function formatBlockLines(
   const sealMatches = readPlainBooleanField(block, "sealMatches") === true;
   const draft = readPlainBooleanField(block, "draft") === true;
   const provenance = readPlainRecord(block["provenance"]);
+  const hasApproved =
+    provenance !== null && readPlainRecord(provenance["approved"]) !== null;
+  const approvalState = draft ? "draft, " : hasApproved ? "approved, " : "";
   const recalledIdeas = readPlainStringArray(block["recalledIdeas"]);
   const claims = readPlainRecordArray(block["claims"]);
   return [
     `### ${heading}`,
-    `  Status: recorded (${draft ? "draft" : "approved"}, seal ${sealMatches ? "ok" : "mismatch"}, written ${writtenDay})`,
+    `  Status: recorded (${approvalState}seal ${sealMatches ? "ok" : "mismatch"}, written ${writtenDay})`,
     `  Seal: ${seal}`,
     ...(provenance === null
       ? []
       : [
           ...formatProvenanceWindowAndEpisodes(provenance),
+          ...formatProvenanceLogAndCoverage(provenance),
           ...formatProvenanceApprovalAndMeta(provenance),
         ]),
     ...(recalledIdeas.length === 0

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
+import { evidenceShowPlainLines } from "../src/relationship/evidence-show/plain/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   chapterApplyPersonNote,
@@ -29,6 +30,7 @@ import {
 import {
   parseJsonRecord,
   readObject,
+  readString,
   readStringArray,
 } from "./support/json.ts";
 import {
@@ -131,6 +133,62 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
         readObject(singleData["claim"], "singleClaim", (r) => r),
       );
     }
+  });
+
+  test("whole-note read populates seal, writtenDay, held April provenance fields, absence of unheld fields, and recorded brief and March blocks", async () => {
+    const { wiki, cli } = await seedEvidenceShowWiki();
+    const wholeRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(wholeRun.kind).toBe("envelope");
+    if (wholeRun.kind !== "envelope") return;
+    const data = readObject(wholeRun.envelope.result.data, "data", (r) => r);
+    const blocks = readRecordsArray(data["blocks"], "blocks");
+    const briefBlock = blocks[0];
+    const aprilBlock = blocks[2];
+    const marchBlock = blocks[3];
+    expect(briefBlock?.["recorded"]).toBe(true);
+    expect(marchBlock?.["recorded"]).toBe(true);
+    expect(readString(aprilBlock?.["seal"], "april.seal")).toMatch(
+      /^v1:sha256:[0-9a-f]{64}$/,
+    );
+    expect(readString(aprilBlock?.["writtenDay"], "april.writtenDay")).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    );
+    const aprilProv = readObject(
+      aprilBlock?.["provenance"],
+      "april.provenance",
+      (r) => r,
+    );
+    const aprilWindow = readObject(
+      aprilProv["window"],
+      "april.window",
+      (r) => r,
+    );
+    expect(aprilWindow["timeZone"]).toBe("Europe/Lisbon");
+    expect(aprilProv["counted"]).toEqual([
+      { count: 1, name: "reflection" },
+      { count: 1, name: "text" },
+    ]);
+    expect(aprilProv["writtenEpisodes"]).toBe(1);
+    expect(aprilProv["reflections"]).toBe(1);
+    expect(aprilProv["links"]).toBe(1);
+    const unheldKeys = [
+      "skipped",
+      "rememberedLater",
+      "logRows",
+      "archetypeVersions",
+      "revised",
+      "replaces",
+      "read",
+      "foldedChapters",
+    ].filter((key) => aprilProv[key] !== undefined);
+    expect(unheldKeys).toEqual([]);
   });
 
   test("omits folded chapters from whole-note read while resolving chapter references to them", async () => {
@@ -330,9 +388,14 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
 });
 
 describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure modes", () => {
-  test("never leaks any guard sentinel or withheld log text to stdout, stderr, envelope, or XDG_STATE_HOME", async () => {
+  test("never leaks any guard sentinel or withheld log text to stdout, stderr, envelope, plain output, or XDG_STATE_HOME and collapses all 8 modes identically", async () => {
     const seeded = await seedEvidenceShowWiki();
     const captures = [];
+    const plainOutputs: string[] = [];
+    const wholeEnvelopes = new Set<string>();
+    const wholePlains = new Set<string>();
+    const linkEnvelopes = new Set<string>();
+    const linkPlains = new Set<string>();
     for (const mode of buildLinkGuardFailureModes()) {
       const modeCli = evidenceShowCli({
         stateHome: seeded.stateHome,
@@ -341,34 +404,73 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
           ? {}
           : { linkGuardTimeoutMs: mode.timeoutMs }),
       });
-      captures.push(
-        await captureInProcessRun(modeCli, [
-          "evidence",
-          "show",
-          "--wiki",
-          seeded.wiki,
-          "--record",
-          "person_ada",
-        ]),
-      );
-      captures.push(
-        await captureInProcessRun(modeCli, [
-          "evidence",
-          "show",
-          "--wiki",
-          seeded.wiki,
-          "--record",
-          "person_ada",
-          "--reference",
-          `link ${linkRefA}`,
-        ]),
-      );
+      const wholeCap = await captureInProcessRun(modeCli, [
+        "evidence",
+        "show",
+        "--wiki",
+        seeded.wiki,
+        "--record",
+        "person_ada",
+      ]);
+      captures.push(wholeCap);
+      if (wholeCap.outcome.kind === "envelope") {
+        const plain = evidenceShowPlainLines(wholeCap.outcome.envelope).join(
+          "\n",
+        );
+        plainOutputs.push(plain);
+        wholePlains.add(plain);
+        wholeEnvelopes.add(
+          JSON.stringify({
+            ...wholeCap.outcome.envelope,
+            result: {
+              ...wholeCap.outcome.envelope.result,
+              runId: "NORMALISED_RUN_ID",
+            },
+          }),
+        );
+      }
+      const linkCap = await captureInProcessRun(modeCli, [
+        "evidence",
+        "show",
+        "--wiki",
+        seeded.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        `link ${linkRefA}`,
+      ]);
+      captures.push(linkCap);
+      if (linkCap.outcome.kind === "envelope") {
+        const plain = evidenceShowPlainLines(linkCap.outcome.envelope).join(
+          "\n",
+        );
+        plainOutputs.push(plain);
+        linkPlains.add(plain);
+        linkEnvelopes.add(
+          JSON.stringify({
+            ...linkCap.outcome.envelope,
+            result: {
+              ...linkCap.outcome.envelope.result,
+              runId: "NORMALISED_RUN_ID",
+            },
+          }),
+        );
+      }
     }
 
-    const combinedText = collectZeroLeakText(captures, seeded.stateHome);
-    for (const sentinel of [...allLinkGuardSentinels, withheldLogSentinel]) {
-      expect(combinedText).not.toContain(sentinel);
-    }
+    const combinedText = [
+      collectZeroLeakText(captures, seeded.stateHome),
+      ...plainOutputs,
+    ].join("\n");
+    const leaked = [...allLinkGuardSentinels, withheldLogSentinel].filter(
+      (sentinel) => combinedText.includes(sentinel),
+    );
+    expect(leaked).toEqual([]);
     expect(captures.length).toBe(16);
+    expect(plainOutputs.length).toBe(16);
+    expect(wholeEnvelopes.size).toBe(1);
+    expect(wholePlains.size).toBe(1);
+    expect(linkEnvelopes.size).toBe(1);
+    expect(linkPlains.size).toBe(1);
   });
 });

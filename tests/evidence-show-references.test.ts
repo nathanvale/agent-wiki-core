@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { unavailablePlaceholder } from "../src/commands/mount.ts";
+import { evidenceShowPlainLines } from "../src/relationship/evidence-show/plain/rules.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import {
   evidenceShowConsumerCliPath,
@@ -218,39 +219,64 @@ describe("spec M ticket 4: single-reference resolution", () => {
     );
   });
 
-  test("resolves link reference with purpose show, deduplicates calls, notes shown-to-owner, and collapses all 8 failure modes identically", async () => {
+  test("resolves link reference with purpose show, deduplicates across multiple blocks, and checks citingRecord", async () => {
     const seenPurposes: string[] = [];
     const seenRefs: string[] = [];
+    const seenCitingRecords: string[] = [];
     const seeded = await seedEvidenceShowWiki({
       linkGuard: (request) => {
         seenPurposes.push(request.purpose);
         seenRefs.push(request.reference);
+        seenCitingRecords.push(request.citingRecord);
         return Promise.resolve("shown-to-owner");
       },
     });
-    const showRun = await seeded.cli.inProcess([
+    const wholeRun = await seeded.cli.inProcess([
       "evidence",
       "show",
       "--wiki",
       seeded.wiki,
       "--record",
       "person_ada",
-      "--reference",
-      `link ${linkRefA}`,
     ]);
-    expect(showRun.kind).toBe("envelope");
-    if (showRun.kind !== "envelope") return;
+    expect(wholeRun.kind).toBe("envelope");
+    if (wholeRun.kind !== "envelope") return;
+    expect(wholeRun.exitCode).toBe(0);
     expect(seenPurposes).toEqual(["show"]);
     expect(seenRefs).toEqual([linkRefA]);
-    const showData = readObject(showRun.envelope.result.data, "data", (r) => r);
-    const showEntry = readObject(showData["entry"], "entry", (r) => r);
-    expect(showEntry["kind"]).toBe("link");
-    expect(showEntry["releasedForm"]).toBe("shown-to-owner");
-    expect(readString(showEntry["note"], "entry.note")).toMatch(
+    expect(seenCitingRecords).toEqual(["person_ada"]);
+
+    const wholeData = readObject(
+      wholeRun.envelope.result.data,
+      "wholeData",
+      (r) => r,
+    );
+    const blocks = readRecordsArray(wholeData["blocks"], "blocks");
+    const mayClaims = readRecordsArray(blocks[1]?.["claims"], "mayClaims");
+    const mayEntries = readRecordsArray(
+      mayClaims[0]?.["entries"],
+      "mayEntries",
+    );
+    const aprilClaims = readRecordsArray(blocks[2]?.["claims"], "aprilClaims");
+    const aprilEntries = readRecordsArray(
+      aprilClaims[3]?.["entries"],
+      "aprilEntries",
+    );
+    const mayLink = mayEntries[1];
+    const aprilLink = aprilEntries[0];
+    expect(mayLink?.["kind"]).toBe("link");
+    expect(mayLink?.["releasedForm"]).toBe("shown-to-owner");
+    expect(aprilLink?.["kind"]).toBe("link");
+    expect(aprilLink?.["releasedForm"]).toBe("shown-to-owner");
+    expect(readString(aprilLink?.["note"], "entry.note")).toMatch(
       /owner's own tools/i,
     );
+  });
 
-    const renderedEntries = new Set<string>();
+  test("collapses all 8 link-guard failure modes to byte-identical normalised envelopes and plain lines", async () => {
+    const seeded = await seedEvidenceShowWiki();
+    const renderedEnvelopes = new Set<string>();
+    const renderedPlains = new Set<string>();
     const modes = buildLinkGuardFailureModes();
     expect(modes).toHaveLength(8);
     for (const mode of modes) {
@@ -280,10 +306,20 @@ describe("spec M ticket 4: single-reference resolution", () => {
         );
         const modeEntry = readObject(modeData["entry"], "entry", (r) => r);
         expect(modeEntry["display"]).toBe(unavailablePlaceholder);
-        renderedEntries.add(JSON.stringify(modeEntry));
+        renderedEnvelopes.add(
+          JSON.stringify({
+            ...modeRun.envelope,
+            result: {
+              ...modeRun.envelope.result,
+              runId: "NORMALISED_RUN_ID",
+            },
+          }),
+        );
+        renderedPlains.add(evidenceShowPlainLines(modeRun.envelope).join("\n"));
       }
     }
-    expect(renderedEntries.size).toBe(1);
+    expect(renderedEnvelopes.size).toBe(1);
+    expect(renderedPlains.size).toBe(1);
   });
 
   test(
