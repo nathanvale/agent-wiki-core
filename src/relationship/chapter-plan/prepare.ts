@@ -13,6 +13,7 @@ import {
   logRowRecordMapFromOutcome,
 } from "../../shared/weekly-log.ts";
 import { selectChapterQuestions } from "../archetypes/composed/rules.ts";
+import type { ArchetypeSection } from "../archetypes/table/rules.ts";
 import {
   auditChapterDraft,
   type DraftAuditAnswer,
@@ -102,6 +103,7 @@ type ChapterPlanProjection = {
   readonly foldDue: readonly string[];
   readonly volumeStems: readonly VolumeStem[];
   readonly noteLevel: EverydayPrivacyLevel;
+  readonly archetypeSections: readonly ArchetypeSection[];
   readonly archetypeOutputs?: ArchetypeChapterPlanOutputs;
   readonly evidenceBasis: string;
   readonly summaryStem: string;
@@ -231,6 +233,7 @@ export function buildChapterPlan(input: {
     foldDue,
     volumeStems,
     noteLevel,
+    archetypeSections: context.composedArchetype?.sections ?? [],
     ...(archetypeOutputs === undefined ? {} : { archetypeOutputs }),
     evidenceBasis,
     summaryStem,
@@ -262,6 +265,7 @@ export function auditDraftForPlan(input: {
     uncitedFactRows: input.projection.uncitedFactRows,
     foldDue: input.projection.foldDue,
     noteLevel: input.projection.noteLevel,
+    archetypeSections: input.projection.archetypeSections,
     weeklyLog: {
       kind: "ready",
       logRowRecords: logRowRecordMapFromOutcome(input.weeklyLog),
