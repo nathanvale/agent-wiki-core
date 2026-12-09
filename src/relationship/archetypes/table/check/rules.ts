@@ -363,10 +363,18 @@ function checkLensSemantics(
   for (const [name, entry] of archetypes) {
     const lens = entry.lens;
     if (lens === undefined) continue;
+    if (lens.book.trim() !== lens.book) {
+      findings.push(
+        tableFinding(
+          "lens-book",
+          `At archetypes.${name}.lens.book: book title "${lens.book}" has leading or trailing whitespace. Repair: remove leading and trailing spaces from the book title.`,
+        ),
+      );
+    }
     if (lensBookDelimiterPattern.test(lens.book)) {
       findings.push(
         tableFinding(
-          "lens-wording",
+          "lens-book",
           `At archetypes.${name}.lens.book: book title "${lens.book}" contains a delimiter (":", "|", ";", or "/") that breaks recalled ideas provenance. Repair: remove ":", "|", ";", and "/" from the book title.`,
         ),
       );

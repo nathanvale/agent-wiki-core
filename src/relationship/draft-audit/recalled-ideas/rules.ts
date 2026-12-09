@@ -1,4 +1,4 @@
-import { isValidRecalledIdeas } from "../../section/provenance/fields/rules.ts";
+import { parseRecalledIdeasBooks } from "../../section/provenance/fields/rules.ts";
 import { parseChapterProvenance } from "../../section/provenance/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 
@@ -13,11 +13,9 @@ type RecalledIdeasAuditFinding = {
   readonly detail: string;
 };
 
-type ActiveLensBook = {
+export type LensBook = {
   readonly book: string;
 };
-
-const recalledIdeasItemPattern = /^([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
 
 function auditFinding(
   kind: RecalledIdeasAuditFindingKind,
@@ -27,20 +25,15 @@ function auditFinding(
   return { check: "draft-audit", kind, line, detail };
 }
 
-function recalledBooksFromValue(raw: string): readonly string[] | null {
-  if (!isValidRecalledIdeas(raw)) return null;
-  const books: string[] = [];
-  const seen = new Set<string>();
-  for (const item of raw.split(" | ")) {
-    const matched = recalledIdeasItemPattern.exec(item);
-    const book = matched?.[1];
-    if (book === undefined) return null;
-    if (!seen.has(book)) {
-      seen.add(book);
-      books.push(book);
+function countRecalledIdeasSegments(provenanceRaw: string): number {
+  let count = 0;
+  for (const segment of provenanceRaw.split("; ")) {
+    const trimmed = segment.trim();
+    if (trimmed === "recalled ideas" || trimmed.startsWith("recalled ideas ")) {
+      count += 1;
     }
   }
-  return books;
+  return count;
 }
 
 function hasMalformedRecalledIdeasFault(
@@ -56,15 +49,24 @@ function hasMalformedRecalledIdeasFault(
 
 export function recalledIdeasAuditFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
-  readonly activeLenses: readonly ActiveLensBook[];
+  readonly activeLenses: readonly LensBook[];
 }): readonly RecalledIdeasAuditFinding[] {
   const chapter = input.singleNewChapter;
   if (chapter === null || chapter.provenanceRaw === null) return [];
   const parsed = parseChapterProvenance(chapter.provenanceRaw, false);
-  if (hasMalformedRecalledIdeasFault(parsed)) return [];
+  const recalledSegmentCount = countRecalledIdeasSegments(
+    chapter.provenanceRaw,
+  );
+  if (
+    recalledSegmentCount > 1 ||
+    (recalledSegmentCount >= 1 && !parsed.fields.has("recalled ideas")) ||
+    hasMalformedRecalledIdeasFault(parsed)
+  ) {
+    return [];
+  }
   const rawRecalled = parsed.fields.get("recalled ideas");
   const recalledBooks =
-    rawRecalled === undefined ? [] : recalledBooksFromValue(rawRecalled);
+    rawRecalled === undefined ? [] : parseRecalledIdeasBooks(rawRecalled);
   if (recalledBooks === null) return [];
 
   const line = chapter.provenanceLine ?? chapter.headingLine;

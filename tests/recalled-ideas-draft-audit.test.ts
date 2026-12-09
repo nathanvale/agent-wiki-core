@@ -93,6 +93,26 @@ async function setupWikiWithArchetypes(archetypes: readonly string[]) {
   return { wiki, stateHome, cli, stems };
 }
 
+function writeChapterDraftWithProvenance(
+  stems: {
+    readonly chapterKey: string;
+    readonly summaryStem: string;
+    readonly provenanceStem: string;
+  },
+  provenanceLine: string,
+): string {
+  return writeDraftFile(
+    buildDraftSection([
+      buildChapterBlock({
+        heading: `${stems.chapterKey} November · Quiet month`,
+        summaryLine: `${stems.summaryStem} · approved by Ada`,
+        claims: [],
+        provenanceLine,
+      }),
+    ]),
+  );
+}
+
 function writeChapterDraft(
   stems: {
     readonly chapterKey: string;
@@ -109,16 +129,7 @@ function writeChapterDraft(
       : [`recalled ideas ${recalledIdeasPart}`]),
     `approved ${draftAuditClosingDay} by Ada`,
   ];
-  return writeDraftFile(
-    buildDraftSection([
-      buildChapterBlock({
-        heading: `${stems.chapterKey} November · Quiet month`,
-        summaryLine: `${stems.summaryStem} · approved by Ada`,
-        claims: [],
-        provenanceLine: provenanceParts.join("; "),
-      }),
-    ]),
-  );
+  return writeChapterDraftWithProvenance(stems, provenanceParts.join("; "));
 }
 
 describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforcement", () => {
@@ -204,6 +215,57 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
     const kinds = audit.findings.map((finding) => finding.kind);
     expect(audit.status).toBe("findings");
     expect(kinds).toContain("shape-provenance-malformed");
+    expect(kinds).not.toContain("recalled-ideas-missing");
+    expect(kinds).not.toContain("recalled-ideas-unknown");
+  });
+
+  test("trailing space before '; ' on recalled ideas emits shape-provenance-malformed without recalled-ideas findings", async () => {
+    const { wiki, cli, stems } = await setupWikiWithArchetypes([
+      "alpha",
+      "beta",
+    ]);
+    const draftPath = writeChapterDraftWithProvenance(
+      stems,
+      `${stems.provenanceStem}; claim evidence none; recalled ideas ${bookA}: a / b / c ; approved ${draftAuditClosingDay} by Ada`,
+    );
+
+    const audit = await runChapterPlanDraftInProcess(cli, wiki, draftPath);
+    const kinds = audit.findings.map((finding) => finding.kind);
+    expect(audit.status).toBe("findings");
+    expect(kinds).toContain("shape-provenance-malformed");
+    expect(kinds).not.toContain("recalled-ideas-missing");
+    expect(kinds).not.toContain("recalled-ideas-unknown");
+  });
+
+  test("embedded semicolon inside recalled ideas emits shape-provenance-malformed without recalled-ideas findings", async () => {
+    const { wiki, cli, stems } = await setupWikiWithArchetypes([
+      "alpha",
+      "beta",
+    ]);
+    const draftPath = writeChapterDraft(stems, `${bookA}: a;b / c / d`);
+
+    const audit = await runChapterPlanDraftInProcess(cli, wiki, draftPath);
+    const kinds = audit.findings.map((finding) => finding.kind);
+    expect(audit.status).toBe("findings");
+    expect(kinds).toContain("shape-provenance-malformed");
+    expect(kinds).not.toContain("recalled-ideas-missing");
+    expect(kinds).not.toContain("recalled-ideas-unknown");
+  });
+
+  test("duplicate recalled ideas field emits shape-provenance-order without recalled-ideas findings", async () => {
+    const { wiki, cli, stems } = await setupWikiWithArchetypes([
+      "alpha",
+      "beta",
+    ]);
+    const draftPath = writeChapterDraftWithProvenance(
+      stems,
+      `${stems.provenanceStem}; claim evidence none; recalled ideas ${bookA}: a / b / c; recalled ideas ${bookB}: d / e / f; approved ${draftAuditClosingDay} by Ada`,
+    );
+
+    const audit = await runChapterPlanDraftInProcess(cli, wiki, draftPath);
+    const kinds = audit.findings.map((finding) => finding.kind);
+    expect(audit.status).toBe("findings");
+    expect(kinds).toContain("shape-provenance-order");
     expect(kinds).not.toContain("recalled-ideas-missing");
     expect(kinds).not.toContain("recalled-ideas-unknown");
   });

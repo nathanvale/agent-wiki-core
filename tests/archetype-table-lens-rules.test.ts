@@ -71,9 +71,9 @@ async function runArchetypeFamilyCheck(
 }
 
 describe("spec L2 ticket 4: archetype table lens delimiter and conflict rules", () => {
-  test("refuses lens.book containing ':', '|', ';', or '/' each broken alone in parseArchetypeTable and family check", async () => {
-    const delimiters = [":", "|", ";", "/"];
-    for (const delimiter of delimiters) {
+  test.each([":", "|", ";", "/"])(
+    "refuses lens.book containing %j with lens-book in parseArchetypeTable and family check",
+    async (delimiter) => {
       const raw = tableJson({
         alpha: baseArchetype({
           lens: {
@@ -84,17 +84,42 @@ describe("spec L2 ticket 4: archetype table lens delimiter and conflict rules", 
       });
       const parsed = parseArchetypeTable({ rawText: raw });
       expect(parsed.kind).toBe("invalid");
-      if (parsed.kind !== "invalid") continue;
+      if (parsed.kind !== "invalid") throw new Error("Expected invalid table");
       expect(parsed.findings).toHaveLength(1);
-      expect(parsed.findings[0].kind).toBe("lens-wording");
+      expect(parsed.findings[0].kind).toBe("lens-book");
       expect(parsed.findings[0].detail).toContain("Repair:");
 
       const checkFindings = await runArchetypeFamilyCheck(raw);
       expect(checkFindings).toHaveLength(1);
-      expect(checkFindings[0]?.kind).toBe("lens-wording");
+      expect(checkFindings[0]?.kind).toBe("lens-book");
       expect(checkFindings[0]?.detail).toContain("Repair:");
-    }
-  });
+    },
+  );
+
+  test.each(["Book A ", " Book A"])(
+    "refuses lens.book %j with leading or trailing whitespace as lens-book in parseArchetypeTable and family check",
+    async (book) => {
+      const raw = tableJson({
+        alpha: baseArchetype({
+          lens: {
+            book,
+            author: "Bramwell Fenwick",
+          },
+        }),
+      });
+      const parsed = parseArchetypeTable({ rawText: raw });
+      expect(parsed.kind).toBe("invalid");
+      if (parsed.kind !== "invalid") throw new Error("Expected invalid table");
+      expect(parsed.findings).toHaveLength(1);
+      expect(parsed.findings[0].kind).toBe("lens-book");
+      expect(parsed.findings[0].detail).toContain("Repair:");
+
+      const checkFindings = await runArchetypeFamilyCheck(raw);
+      expect(checkFindings).toHaveLength(1);
+      expect(checkFindings[0]?.kind).toBe("lens-book");
+      expect(checkFindings[0]?.detail).toContain("Repair:");
+    },
+  );
 
   test("emits lens-conflict alone when two archetypes share lens.book with different author", async () => {
     const raw = tableJson({

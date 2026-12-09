@@ -34,6 +34,7 @@ import { newChapterFindings } from "./new-chapter/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type { DraftHeaderParseOutcome } from "./parse/rules.ts";
 import {
+  type LensBook,
   type RecalledIdeasAuditFindingKind,
   recalledIdeasAuditFindings,
 } from "./recalled-ideas/rules.ts";
@@ -132,7 +133,7 @@ type AuditChapterDraftInput = {
   readonly foldDue?: readonly string[];
   readonly noteLevel: PrivacyLevel;
   readonly archetypeSections?: readonly ArchetypeSection[];
-  readonly activeLenses?: readonly { readonly book: string }[];
+  readonly activeLenses?: readonly LensBook[];
   readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;

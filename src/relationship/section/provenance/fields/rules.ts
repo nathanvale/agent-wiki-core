@@ -124,20 +124,36 @@ export function isValidEvidenceBasis(value: string): boolean {
   return evidenceBasisPattern.test(value);
 }
 
-export function isValidRecalledIdeas(value: string): boolean {
-  if (value.includes(";") || hasControlCharacter(value)) return false;
+export function parseRecalledIdeasBooks(
+  value: string,
+): readonly string[] | null {
+  if (value.includes(";") || hasControlCharacter(value)) return null;
   const items = value.split(" | ");
-  if (items.length === 0) return false;
+  if (items.length === 0) return null;
+  const books: string[] = [];
+  const seen = new Set<string>();
   for (const item of items) {
-    if (item.includes("|")) return false;
+    if (item.includes("|")) return null;
     const matched = recalledIdeasItemPattern.exec(item);
-    if (matched === null) return false;
-    const parts = [matched[1], matched[2], matched[3], matched[4]];
-    if (parts.some((part) => part === undefined || part.trim().length === 0)) {
-      return false;
+    if (matched === null) return null;
+    const book = matched[1];
+    const parts = [book, matched[2], matched[3], matched[4]];
+    if (
+      book === undefined ||
+      parts.some((part) => part === undefined || part.trim().length === 0)
+    ) {
+      return null;
+    }
+    if (!seen.has(book)) {
+      seen.add(book);
+      books.push(book);
     }
   }
-  return true;
+  return books;
+}
+
+export function isValidRecalledIdeas(value: string): boolean {
+  return parseRecalledIdeasBooks(value) !== null;
 }
 
 export function parseApprovedField(
