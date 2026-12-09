@@ -28,7 +28,7 @@ export function setAdaArchetype(wiki: string, archetype: string): void {
   writeFileSync(notePath, updated, "utf8");
 }
 
-export function createWithheldCli(stateHome: string, clock = withheldClock) {
+function createWithheldCli(stateHome: string, clock = withheldClock) {
   return fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
@@ -49,7 +49,8 @@ export async function seedWikiWithNormalAndHighRows(options?: {
 }) {
   const clock = options?.clock ?? withheldClock;
   const chapterDue = options?.chapterDue ?? false;
-  const rowDate = options?.rowDate ?? (chapterDue ? "2026-04-12" : "2026-05-05");
+  const rowDate =
+    options?.rowDate ?? (chapterDue ? "2026-04-12" : "2026-05-05");
   const rowWeek = options?.rowWeek ?? (chapterDue ? "2026-W15" : "2026-W19");
   const priorChapter = chapterDue
     ? recordedChapter({

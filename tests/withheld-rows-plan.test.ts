@@ -90,17 +90,17 @@ describe("spec M ticket 2: projectLogRowsByPrivacy unit contract", () => {
       noteLevel: "normal",
     });
 
-    expect(projection.visible.map((row) => row.id)).toEqual(["L1"]);
+    expect(projection.visible.map((row) => String(row.id))).toEqual(["L1"]);
     expect(projection.withheld).toHaveLength(1);
     const withheld = projection.withheld[0];
     expect(withheld).toBeDefined();
     if (withheld !== undefined) {
       expect(Object.keys(withheld).toSorted()).toEqual(["date", "id", "kind"]);
-      expect(withheld.id).toBe("L2");
-      expect(withheld.date).toBe("2026-05-06");
+      expect(String(withheld.id)).toBe("L2");
+      expect(String(withheld.date)).toBe("2026-05-06");
       expect(withheld.kind).toEqual({ kind: "core", name: "plan" });
     }
-    expect([...projection.withheldIds]).toEqual(["L2"]);
+    expect([...projection.withheldIds].map(String)).toEqual(["L2"]);
     expect([...projection.citedLocators].toSorted()).toEqual([
       "chat:high-secret-1",
       "chat:normal-1",
@@ -134,7 +134,11 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
       expect(readString(logData["draftLevel"], "draftLevel")).toBe("high");
       expect(logData["withheldRows"]).toEqual([]);
       expect(logJson.stdout).toContain(highRowSentinel);
-      const counts = readObject(logData["counts"], "counts", (fields) => fields);
+      const counts = readObject(
+        logData["counts"],
+        "counts",
+        (fields) => fields,
+      );
       const chapterWindow = readObject(
         counts["chapterWindow"],
         "chapterWindow",

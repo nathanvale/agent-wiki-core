@@ -418,9 +418,7 @@ describe("spec D check 7: chapter plan plain output", () => {
         "person_ada",
       ]);
       expect(irregularInProcess.kind).toBe("envelope");
-      if (irregularInProcess.kind !== "envelope") {
-        throw new Error("Expected envelope for irregular chapter plan.");
-      }
+      if (irregularInProcess.kind !== "envelope") return;
       expect(
         irregularInProcess.exitCode,
         irregularInProcess.envelope.message,

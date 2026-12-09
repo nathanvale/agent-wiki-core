@@ -62,7 +62,7 @@ function buildDueChapterDraft(input: {
           "| --- | --- | --- | --- |",
           `| ${input.standingFactRow.fact} | ${input.standingFactRow.value} | 2026-04-12 | 2026-05-15 |`,
           "",
-          `provenance: row 1: group=situation; known-by=direct; evidence=${input.standingFactRow.evidence}`,
+          `provenance: row 1: group=situation; known-by=said; evidence=${input.standingFactRow.evidence}`,
           "",
         ];
   return `${[
@@ -305,9 +305,9 @@ describe("spec M ticket 2: draft audit row-withheld, fact-retention isolation, a
     expect(applyRun.exitCode, applyRun.envelope.message).toBe(0);
 
     const afterLog = readFileSync(logPath, "utf8");
-    expect(
-      afterLog.split("\n").find((line) => line.startsWith("L2\t")),
-    ).toBe(l2LineBefore);
+    expect(afterLog.split("\n").find((line) => line.startsWith("L2\t"))).toBe(
+      l2LineBefore,
+    );
 
     const postPlan = await seeded.cli.inProcess([
       "weekly-log",
@@ -357,7 +357,9 @@ describe("spec M ticket 2: draft audit row-withheld, fact-retention isolation, a
     ]);
     expect(chapterAudit.kind).toBe("envelope");
     if (chapterAudit.kind !== "envelope") return;
-    const chapterFindings = readDraftFindings(chapterAudit.envelope.result.data);
+    const chapterFindings = readDraftFindings(
+      chapterAudit.envelope.result.data,
+    );
     expect(
       chapterFindings.filter((finding) => finding.kind === "row-withheld"),
     ).toHaveLength(0);

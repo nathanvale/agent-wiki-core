@@ -287,6 +287,7 @@ export function auditChapterDraft(
     parsedDraft.blocks,
     input.section,
   );
+  const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
   const findings: DraftAuditFinding[] = [
     ...weeklyLogFindings,
     ...relationshipFindings,
@@ -325,7 +326,7 @@ export function auditChapterDraft(
     ...factTableAuditFindings({
       staleFacts: input.staleFacts,
       uncitedFactRows: input.uncitedFactRows,
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       draftBlocks: parsedDraft.blocks,
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,
@@ -334,7 +335,7 @@ export function auditChapterDraft(
       noteLevel: input.noteLevel,
     }),
     ...factRetentionAuditFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       header: parsedDraft.header,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
@@ -350,7 +351,7 @@ export function auditChapterDraft(
       noteLevel: input.noteLevel,
     }),
     ...evidenceLocatorFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
       draftBlocks: parsedDraft.blocks,
@@ -362,7 +363,7 @@ export function auditChapterDraft(
         : { archetypeSections: input.archetypeSections }),
     }),
     ...withheldRowClaimFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       withheldRowIds: logProjection.withheldIds,
       noteLevel: input.noteLevel,
     }),

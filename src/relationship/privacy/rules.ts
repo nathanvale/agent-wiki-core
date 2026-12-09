@@ -3,11 +3,7 @@ import {
   privacyLevelExceeds,
 } from "../../note-surface/rules.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
-import type {
-  LogKind,
-  LogRowId,
-  WeeklyLogRow,
-} from "../weekly-log/rules.ts";
+import type { LogKind, LogRowId, WeeklyLogRow } from "../weekly-log/rules.ts";
 
 export const defaultWikiHighestLevel: PrivacyLevel = "high";
 
@@ -108,7 +104,7 @@ export function notePrivacyRefusal(input: {
     : null;
 }
 
-export type WithheldLogRow = {
+type WithheldLogRow = {
   readonly id: LogRowId;
   readonly date: LocalDay;
   readonly kind: LogKind;
@@ -120,7 +116,7 @@ export type WithheldRowSummary = {
   readonly kind: LogKind["name"];
 };
 
-export type PrivacyLogRowProjection = {
+type PrivacyLogRowProjection = {
   readonly visible: readonly WeeklyLogRow[];
   readonly withheld: readonly WithheldLogRow[];
   readonly withheldIds: ReadonlySet<LogRowId>;
