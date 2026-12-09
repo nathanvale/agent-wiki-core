@@ -1,48 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { LinkGuard, LinkGuardAnswer } from "../src/commands/mount.ts";
 import { remainingErasureSteps } from "../src/ingestion/erasure/rules.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
-import { draftAuditClock } from "./support/draft-audit.ts";
-import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 import { writeDraftFile } from "./support/draft-audit.ts";
-
-const linkRefA = "x0123456789abcdef01234567";
-
-function bogusLinkGuardAnswer(value: string): LinkGuardAnswer {
-  const box: { answer: LinkGuardAnswer } = { answer: "unavailable" };
-  Reflect.set(box, "answer", value);
-  return box.answer;
-}
-
-function createWeeklyLogLinkCli(options: {
-  readonly stateHome: string;
-  readonly linkGuard?: LinkGuard;
-  readonly linkGuardTimeoutMs?: number;
-}) {
-  return fixtureWiki({
-    environment: { XDG_STATE_HOME: options.stateHome },
-    ingestion: true,
-    relationship: {
-      ...defaultCombinedRelationshipSettings,
-      chapterLength: "monthly",
-      clock: () => new Date(draftAuditClock),
-      ...(options.linkGuard === undefined
-        ? {}
-        : { linkGuard: options.linkGuard }),
-      ...(options.linkGuardTimeoutMs === undefined
-        ? {}
-        : { linkGuardTimeoutMs: options.linkGuardTimeoutMs }),
-    },
-  });
-}
+import {
+  allLinkGuardSentinels,
+  bogusLinkGuardAnswer,
+  buildLinkGuardFailureModes,
+  captureInProcessRun,
+  collectZeroLeakText,
+  createLinkGuardCli,
+  linkGuardSentinels,
+  linkRefA,
+} from "./support/link-guard.ts";
+import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 
 async function setupWeeklyLogLinkWiki() {
   const base = await writeRecordedBlocks([]);
-  const seedCli = createWeeklyLogLinkCli({ stateHome: base.stateHome });
+  const seedCli = createLinkGuardCli({ stateHome: base.stateHome });
   await pushBatchInProcess(seedCli, base.wiki, {
     version: 1,
     source: "chat",
@@ -101,51 +77,25 @@ function readWeeklyLogDraftFindings(data: unknown): {
 }
 
 describe("Spec M ticket 3: weekly-log link guard re-ask and erasure locked-storage line", () => {
-  test("weekly-log plan --draft emits byte-identical link-unavailable across failure modes", async () => {
+  test("weekly-log plan --draft emits byte-identical link-unavailable across all 8 failure modes and leaks zero sentinels", async () => {
     const setup = await setupWeeklyLogLinkWiki();
     const draftPath = writeDraftFile(
       `L1\t2026-04-12\t2026-W15\tperson_ada\tinteraction\tChecked in mid-April.\t2026-04-12\tchat:ada-april, link ${linkRefA}\t-\t-\tnormal\t-\n`,
       "weekly-log-draft.tsv",
     );
 
-    const modes: readonly {
-      readonly guard?: LinkGuard;
-      readonly timeoutMs?: number;
-    }[] = [
-      { guard: () => Promise.resolve("unavailable") },
-      {},
-      {
-        guard: () => Promise.reject(new Error("SENTINEL_LOG_THROW_441")),
-      },
-      {
-        timeoutMs: 50,
-        guard: ({ signal }) =>
-          new Promise((_resolve, reject) => {
-            signal?.addEventListener(
-              "abort",
-              () => {
-                reject(new Error("SENTINEL_LOG_TIMEOUT_442"));
-              },
-              { once: true },
-            );
-          }),
-      },
-      {
-        guard: () =>
-          Promise.resolve(bogusLinkGuardAnswer("SENTINEL_LOG_BOGUS_443")),
-      },
-    ];
-
+    const modes = buildLinkGuardFailureModes();
     const details: string[] = [];
+    const captures = [];
     for (const mode of modes) {
-      const cli = createWeeklyLogLinkCli({
+      const cli = createLinkGuardCli({
         stateHome: setup.stateHome,
         ...(mode.guard === undefined ? {} : { linkGuard: mode.guard }),
         ...(mode.timeoutMs === undefined
           ? {}
           : { linkGuardTimeoutMs: mode.timeoutMs }),
       });
-      const outcome = await cli.inProcess([
+      const captured = await captureInProcessRun(cli, [
         "weekly-log",
         "plan",
         "--wiki",
@@ -155,21 +105,37 @@ describe("Spec M ticket 3: weekly-log link guard re-ask and erasure locked-stora
         "--draft",
         draftPath,
       ]);
-      expect(outcome.kind).toBe("envelope");
-      if (outcome.kind === "envelope") {
-        const draft = readWeeklyLogDraftFindings(outcome.envelope.result.data);
-        expect(draft.status).toBe("findings");
-        const unavailable = draft.findings.filter(
-          (item) => item.kind === "link-unavailable",
-        );
-        expect(unavailable.length).toBe(1);
-        details.push(unavailable[0]?.detail ?? "");
+      captures.push(captured);
+      if (captured.outcome.kind !== "envelope") {
+        throw new Error(`Expected envelope for mode ${mode.name}.`);
       }
+      const draft = readWeeklyLogDraftFindings(
+        captured.outcome.envelope.result.data,
+      );
+      if (draft.status !== "findings") {
+        throw new Error(
+          `Expected findings status for mode ${mode.name}, got ${draft.status}.`,
+        );
+      }
+      const unavailable = draft.findings.filter(
+        (item) => item.kind === "link-unavailable",
+      );
+      if (unavailable.length !== 1) {
+        throw new Error(
+          `Expected 1 link-unavailable finding for mode ${mode.name}, got ${String(unavailable.length)}.`,
+        );
+      }
+      details.push(unavailable[0]?.detail ?? "");
     }
+    expect(details.length).toBe(8);
     expect(new Set(details).size).toBe(1);
+    const allBytes = collectZeroLeakText(captures, setup.stateHome);
+    expect(
+      allLinkGuardSentinels.filter((sentinel) => allBytes.includes(sentinel)),
+    ).toEqual([]);
   });
 
-  test("weekly-log apply re-asks linkGuard and refuses cleanly if approval was revoked after plan --draft", async () => {
+  test("weekly-log apply re-asks linkGuard and refuses cleanly on revocation or failure without leaking sentinels", async () => {
     const setup = await setupWeeklyLogLinkWiki();
     const draftPath = writeDraftFile(
       `L1\t2026-04-12\t2026-W15\tperson_ada\tinteraction\tChecked in mid-April.\t2026-04-12\tchat:ada-april, link ${linkRefA}\t-\t-\tnormal\t-\n`,
@@ -177,16 +143,23 @@ describe("Spec M ticket 3: weekly-log link guard re-ask and erasure locked-stora
     );
 
     let callCount = 0;
-    let approved = true;
-    const cli = createWeeklyLogLinkCli({
+    let phase: "approved" | "unavailable" | "throw" | "bogus" = "approved";
+    const cli = createLinkGuardCli({
       stateHome: setup.stateHome,
       linkGuard: () => {
         callCount += 1;
-        return Promise.resolve(approved ? "link-only" : "unavailable");
+        if (phase === "approved") return Promise.resolve("link-only");
+        if (phase === "unavailable") return Promise.resolve("unavailable");
+        if (phase === "bogus") {
+          return Promise.resolve(
+            bogusLinkGuardAnswer(linkGuardSentinels.bogusReturn),
+          );
+        }
+        return Promise.reject(new Error(allLinkGuardSentinels.join(" ")));
       },
     });
 
-    const planned = await cli.inProcess([
+    const planned = await captureInProcessRun(cli, [
       "weekly-log",
       "plan",
       "--wiki",
@@ -196,16 +169,15 @@ describe("Spec M ticket 3: weekly-log link guard re-ask and erasure locked-stora
       "--draft",
       draftPath,
     ]);
-    expect(planned.kind).toBe("envelope");
-    if (planned.kind === "envelope") {
+    expect(planned.outcome.kind).toBe("envelope");
+    if (planned.outcome.kind === "envelope") {
       expect(
-        readWeeklyLogDraftFindings(planned.envelope.result.data).status,
+        readWeeklyLogDraftFindings(planned.outcome.envelope.result.data).status,
       ).toBe("awaiting-approval");
     }
     expect(callCount).toBe(1);
 
-    approved = false;
-    const applied = await cli.inProcess([
+    const applyArgs = [
       "weekly-log",
       "apply",
       "--wiki",
@@ -214,19 +186,49 @@ describe("Spec M ticket 3: weekly-log link guard re-ask and erasure locked-stora
       "person_ada",
       "--draft",
       draftPath,
-    ]);
+    ];
+
+    phase = "unavailable";
+    const appliedUnavailable = await captureInProcessRun(cli, applyArgs);
     expect(callCount).toBe(2);
-    expect(applied.kind).toBe("envelope");
-    if (applied.kind === "envelope") {
-      expect(applied.envelope.result.causeCode).toBe(
+    expect(appliedUnavailable.outcome.kind).toBe("envelope");
+    if (appliedUnavailable.outcome.kind === "envelope") {
+      expect(appliedUnavailable.outcome.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
-      expect(JSON.stringify(applied.envelope.result.data)).toContain(
-        "link-unavailable",
+      expect(appliedUnavailable.envelopeJson).toContain("link-unavailable");
+    }
+
+    phase = "throw";
+    const appliedThrown = await captureInProcessRun(cli, applyArgs);
+    expect(callCount).toBe(3);
+    expect(appliedThrown.outcome.kind).toBe("envelope");
+    if (appliedThrown.outcome.kind === "envelope") {
+      expect(appliedThrown.outcome.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
       );
     }
+
+    phase = "bogus";
+    const appliedBogus = await captureInProcessRun(cli, applyArgs);
+    expect(callCount).toBe(4);
+    expect(appliedBogus.outcome.kind).toBe("envelope");
+    if (appliedBogus.outcome.kind === "envelope") {
+      expect(appliedBogus.outcome.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
+      );
+    }
+
     const logPath = join(setup.wiki, "weekly-log", "2026.tsv");
     expect(existsSync(logPath) ? readFileSync(logPath, "utf8") : "").toBe("");
+
+    const allBytes = collectZeroLeakText(
+      [appliedUnavailable, appliedThrown, appliedBogus],
+      setup.stateHome,
+    );
+    expect(
+      allLinkGuardSentinels.filter((sentinel) => allBytes.includes(sentinel)),
+    ).toEqual([]);
   });
 
   test("Spec G erasure reply includes the locked-storage line naming no person or note", () => {

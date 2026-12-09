@@ -157,6 +157,25 @@ describe("Spec M ticket 3: LinkReference, LinkGuard seam, and family check rules
     testTimeoutForCommands(1),
   );
 
+  test(
+    "real child process with a fast-resolving guard clears its 60s timeout timer and exits well under 5 seconds",
+    () => {
+      const started = Date.now();
+      const result = spawnCliPlain(hungLinkGuardProbePath, ["fast-resolve"], {
+        timeoutMilliseconds: 5_000,
+      });
+      const elapsedMs = Date.now() - started;
+      expect(result.exitCode).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(JSON.parse(result.stdout.trim())).toEqual({
+        answer: "link-only",
+        aborted: false,
+      });
+      expect(elapsedMs).toBeLessThan(5_000);
+    },
+    testTimeoutForCommands(1),
+  );
+
   test("family check accepts valid link reference beside held evidence in chapter claim and weekly log without calling linkGuard", async () => {
     const chapterHeading = "2026-03 March · Spring beds cleared";
     const chapterSummary =

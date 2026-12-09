@@ -4,24 +4,19 @@ import { join } from "node:path";
 import type { LinkGuard, LinkGuardAnswer } from "../src/commands/mount.ts";
 import { contactValues } from "../src/contact-values/rules.ts";
 import {
-  runChapterPlanDraftEnvelopeInProcess,
+  readDraftAudit,
   runChapterPlanDraftInProcess,
 } from "./support/draft-audit.ts";
 import {
-  bogusLinkGuardAnswer,
-  collectFilesRecursive,
+  allLinkGuardSentinels,
+  buildLinkGuardFailureModes,
+  captureInProcessRun,
+  collectZeroLeakText,
   createLinkGuardCli,
+  linkRefA,
   setupChapterLinkWiki,
   writeAprilDraft,
 } from "./support/link-guard.ts";
-
-const linkRefA = "x0123456789abcdef01234567";
-const linkRefB = "xfedcba9876543210fedcba98";
-const sentinelCitedText = "CITED_TEXT_SENTINEL_ORCHARD_KETTLE_ALPHA";
-const sentinelApprovalDate = "APPROVAL_STAMP_SENTINEL_ORCHARD_Q";
-const sentinelRevocationDate = "REVOCATION_STAMP_SENTINEL_MEADOW_Z";
-const sentinelThrow = "GUARD_THROW_SENTINEL_LANTERN_BETA";
-const sentinelReturn = "GUARD_RETURN_SENTINEL_PAVILION_GAMMA";
 
 describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-ask, and zero-leak scan", () => {
   test("links <N> provenance is excluded from provenanceStem, passes when exact, and emits provenance-differs when missing, off-by-one, or unexpected", async () => {
@@ -212,16 +207,11 @@ describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-
   });
 
   test("produces byte-identical link-unavailable across all 8 failure modes and leaks zero sentinels across outputs and XDG_STATE_HOME", async () => {
-    const sentinels = [
-      sentinelCitedText,
-      sentinelApprovalDate,
-      sentinelRevocationDate,
-      sentinelThrow,
-      sentinelReturn,
-    ];
-    for (const sentinel of sentinels) {
-      expect(contactValues(sentinel, { mode: "strict" })).toEqual([]);
-    }
+    expect(
+      allLinkGuardSentinels.flatMap((sentinel) =>
+        contactValues(sentinel, { mode: "strict" }),
+      ),
+    ).toEqual([]);
 
     const setup = await setupChapterLinkWiki();
     const draftPath = writeAprilDraft({
@@ -234,66 +224,9 @@ describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-
       linksSuffix: "links 1",
     });
 
-    const fixtureTable = new Map([
-      [
-        linkRefB,
-        {
-          citingRecord: "person_other",
-          citedText: sentinelCitedText,
-          approvedOn: sentinelApprovalDate,
-          revokedOn: sentinelRevocationDate,
-        },
-      ],
-    ]);
-
-    const modes: readonly {
-      readonly name: string;
-      readonly guard?: LinkGuard;
-      readonly timeoutMs?: number;
-    }[] = [
-      { name: "unknown", guard: () => Promise.resolve("unavailable") },
-      {
-        name: "revoked",
-        guard: () => {
-          void fixtureTable.get(linkRefB)?.revokedOn;
-          return Promise.resolve("unavailable");
-        },
-      },
-      {
-        name: "wrong-citing-record",
-        guard: (req) =>
-          Promise.resolve(
-            req.citingRecord === "person_other" ? "link-only" : "unavailable",
-          ),
-      },
-      { name: "erased", guard: () => Promise.resolve("unavailable") },
-      { name: "no-guard" },
-      {
-        name: "thrown-error",
-        guard: () => Promise.reject(new Error(sentinelThrow)),
-      },
-      {
-        name: "hung-timeout",
-        timeoutMs: 50,
-        guard: ({ signal }) =>
-          new Promise((_resolve, reject) => {
-            signal?.addEventListener(
-              "abort",
-              () => {
-                reject(new Error(sentinelThrow));
-              },
-              { once: true },
-            );
-          }),
-      },
-      {
-        name: "bogus-return",
-        guard: () => Promise.resolve(bogusLinkGuardAnswer(sentinelReturn)),
-      },
-    ];
-
+    const modes = buildLinkGuardFailureModes();
     const details: string[] = [];
-    const serializedEnvelopes: string[] = [];
+    const captures = [];
     for (const mode of modes) {
       const cli = createLinkGuardCli({
         stateHome: setup.stateHome,
@@ -302,46 +235,52 @@ describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-
           ? {}
           : { linkGuardTimeoutMs: mode.timeoutMs }),
       });
-      const envelope = await runChapterPlanDraftEnvelopeInProcess(
-        cli,
+      const captured = await captureInProcessRun(cli, [
+        "chapter",
+        "plan",
+        "--wiki",
         setup.wiki,
+        "--record",
+        "person_ada",
+        "--draft",
         draftPath,
-      );
-      serializedEnvelopes.push(JSON.stringify(envelope));
-      const audit = await runChapterPlanDraftInProcess(
-        cli,
-        setup.wiki,
-        draftPath,
-      );
+      ]);
+      captures.push(captured);
+      if (captured.outcome.kind !== "envelope") {
+        throw new Error(`Expected envelope for mode ${mode.name}.`);
+      }
+      const audit = readDraftAudit(captured.outcome.envelope.result.data);
       const unavailable = audit.findings.filter(
         (item) => item.kind === "link-unavailable",
       );
-      expect(unavailable.length).toBe(1);
+      if (unavailable.length !== 1) {
+        throw new Error(
+          `Expected 1 link-unavailable finding for mode ${mode.name}, got ${String(unavailable.length)}.`,
+        );
+      }
       details.push(unavailable[0]?.detail ?? "");
     }
 
+    expect(details.length).toBe(8);
     expect(new Set(details).size).toBe(1);
-    const allBytes = [
-      ...serializedEnvelopes,
-      ...collectFilesRecursive(setup.stateHome).map((file) =>
-        readFileSync(file).toString("utf8"),
-      ),
-    ].join("\n");
-    for (const sentinel of sentinels) {
-      expect(allBytes.includes(sentinel)).toBe(false);
-    }
+    const allBytes = collectZeroLeakText(captures, setup.stateHome);
+    expect(
+      allLinkGuardSentinels.filter((sentinel) => allBytes.includes(sentinel)),
+    ).toEqual([]);
   });
 
-  test("deduplicates repeated link reference in one chapter and re-asks guard at chapter apply time, refusing on revocation", async () => {
+  test("deduplicates repeated link reference in one chapter and re-asks guard at chapter apply time, refusing on revocation without leaking sentinels", async () => {
     const setup = await setupChapterLinkWiki();
     const notePath = join(setup.wiki, "wiki/people/ada-mercer.md");
     const noteBefore = readFileSync(notePath, "utf8");
 
     let callCount = 0;
-    let approved = true;
+    let phase: "approved" | "unavailable" | "throw" = "approved";
     const guard: LinkGuard = () => {
       callCount += 1;
-      return Promise.resolve(approved ? "link-only" : "unavailable");
+      if (phase === "approved") return Promise.resolve("link-only");
+      if (phase === "unavailable") return Promise.resolve("unavailable");
+      return Promise.reject(new Error(allLinkGuardSentinels.join(" ")));
     };
     const cli = createLinkGuardCli({
       stateHome: setup.stateHome,
@@ -369,8 +308,7 @@ describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-
     expect(planned.status).toBe("awaiting-approval");
     expect(callCount).toBe(1);
 
-    approved = false;
-    const applied = await cli.inProcess([
+    const applyArgs = [
       "chapter",
       "apply",
       "--wiki",
@@ -379,17 +317,37 @@ describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-
       "person_ada",
       "--draft",
       draftPath,
-    ]);
+    ];
+
+    phase = "unavailable";
+    const appliedUnavailable = await captureInProcessRun(cli, applyArgs);
     expect(callCount).toBe(2);
-    expect(applied.kind).toBe("envelope");
-    if (applied.kind === "envelope") {
-      expect(applied.envelope.result.causeCode).toBe(
+    expect(appliedUnavailable.outcome.kind).toBe("envelope");
+    if (appliedUnavailable.outcome.kind === "envelope") {
+      expect(appliedUnavailable.outcome.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
-      expect(JSON.stringify(applied.envelope.result.data)).toContain(
-        "link-unavailable",
+      expect(appliedUnavailable.envelopeJson).toContain("link-unavailable");
+    }
+
+    phase = "throw";
+    const appliedThrown = await captureInProcessRun(cli, applyArgs);
+    expect(callCount).toBe(3);
+    expect(appliedThrown.outcome.kind).toBe("envelope");
+    if (appliedThrown.outcome.kind === "envelope") {
+      expect(appliedThrown.outcome.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
       );
+      expect(appliedThrown.envelopeJson).toContain("link-unavailable");
     }
     expect(readFileSync(notePath, "utf8")).toBe(noteBefore);
+
+    const allBytes = collectZeroLeakText(
+      [appliedUnavailable, appliedThrown],
+      setup.stateHome,
+    );
+    expect(
+      allLinkGuardSentinels.filter((sentinel) => allBytes.includes(sentinel)),
+    ).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { LinkGuard, LinkGuardAnswer } from "../../src/commands/mount.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
@@ -18,13 +18,112 @@ import {
 } from "./relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
 
+export const linkRefA = "x0123456789abcdef01234567";
+const linkRefB = "xfedcba9876543210fedcba98";
+
+export const linkGuardSentinels = {
+  citedText: "CITED_TEXT_SENTINEL_ORCHARD_KETTLE_ALPHA",
+  approvalDate: "APPROVAL_STAMP_SENTINEL_ORCHARD_Q",
+  revocationDate: "REVOCATION_STAMP_SENTINEL_MEADOW_Z",
+  thrownError: "GUARD_THROW_SENTINEL_LANTERN_BETA",
+  bogusReturn: "GUARD_RETURN_SENTINEL_PAVILION_GAMMA",
+  timeoutDetail: "GUARD_TIMEOUT_SENTINEL_CEDAR_DELTA",
+  wrongCitingRecord: "WRONG_RECORD_SENTINEL_WILLOW_EPSILON",
+} as const;
+
+export const allLinkGuardSentinels: readonly string[] = [
+  linkGuardSentinels.citedText,
+  linkGuardSentinels.approvalDate,
+  linkGuardSentinels.revocationDate,
+  linkGuardSentinels.thrownError,
+  linkGuardSentinels.bogusReturn,
+  linkGuardSentinels.timeoutDetail,
+  linkGuardSentinels.wrongCitingRecord,
+];
+
+type LinkGuardFailureMode = {
+  readonly name: string;
+  readonly guard?: LinkGuard;
+  readonly timeoutMs?: number;
+};
+
 export function bogusLinkGuardAnswer(value: string): LinkGuardAnswer {
   const box: { answer: LinkGuardAnswer } = { answer: "unavailable" };
   Reflect.set(box, "answer", value);
   return box.answer;
 }
 
-export function collectFilesRecursive(dir: string): string[] {
+export function buildLinkGuardFailureModes(): readonly LinkGuardFailureMode[] {
+  const fixtureTable = new Map([
+    [
+      linkRefB,
+      {
+        citingRecord: "person_other",
+        citedText: linkGuardSentinels.citedText,
+        approvedOn: linkGuardSentinels.approvalDate,
+        revokedOn: linkGuardSentinels.revocationDate,
+      },
+    ],
+  ]);
+
+  const row = fixtureTable.get(linkRefB);
+  if (row === undefined) {
+    throw new Error("Missing link guard fixture row.");
+  }
+
+  return [
+    {
+      name: "unknown",
+      guard: () => Promise.reject(new Error(row.approvedOn)),
+    },
+    {
+      name: "revoked",
+      guard: () =>
+        Promise.reject(new Error(`${row.citedText} ${row.revokedOn}`)),
+    },
+    {
+      name: "wrong-citing-record",
+      guard: (req) =>
+        req.citingRecord === row.citingRecord
+          ? Promise.resolve("link-only")
+          : Promise.reject(new Error(linkGuardSentinels.wrongCitingRecord)),
+    },
+    {
+      name: "erased",
+      guard: () =>
+        Promise.resolve(
+          bogusLinkGuardAnswer(`${row.citedText} ${row.revokedOn}`),
+        ),
+    },
+    { name: "no-guard" },
+    {
+      name: "thrown-error",
+      guard: () => Promise.reject(new Error(linkGuardSentinels.thrownError)),
+    },
+    {
+      name: "hung-timeout",
+      timeoutMs: 50,
+      guard: ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              reject(new Error(linkGuardSentinels.timeoutDetail));
+            },
+            { once: true },
+          );
+        }),
+    },
+    {
+      name: "bogus-return",
+      guard: () =>
+        Promise.resolve(bogusLinkGuardAnswer(linkGuardSentinels.bogusReturn)),
+    },
+  ];
+}
+
+function collectFilesRecursive(dir: string): string[] {
+  if (!existsSync(dir)) return [];
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
     const fullPath = join(dir, entry);
@@ -36,6 +135,63 @@ export function collectFilesRecursive(dir: string): string[] {
     }
   }
   return results;
+}
+
+type CapturedInProcessRun = {
+  readonly outcome: Awaited<
+    ReturnType<ReturnType<typeof fixtureWiki>["inProcess"]>
+  >;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly envelopeJson: string;
+};
+
+export async function captureInProcessRun(
+  cli: ReturnType<typeof fixtureWiki>,
+  argv: readonly string[],
+): Promise<CapturedInProcessRun> {
+  const stdoutChunks: string[] = [];
+  const stderrChunks: string[] = [];
+  const stdoutWrite = process.stdout.write.bind(process.stdout);
+  const stderrWrite = process.stderr.write.bind(process.stderr);
+  process.stdout.write = (chunk: string | Uint8Array) => {
+    stdoutChunks.push(
+      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+    );
+    return true;
+  };
+  process.stderr.write = (chunk: string | Uint8Array) => {
+    stderrChunks.push(
+      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+    );
+    return true;
+  };
+  try {
+    const outcome = await cli.inProcess(argv);
+    const stdout = stdoutChunks.join("");
+    const stderr = stderrChunks.join("");
+    const envelopeJson =
+      outcome.kind === "envelope" ? JSON.stringify(outcome.envelope) : "";
+    return { outcome, stdout, stderr, envelopeJson };
+  } finally {
+    process.stdout.write = stdoutWrite;
+    process.stderr.write = stderrWrite;
+  }
+}
+
+export function collectZeroLeakText(
+  captures: readonly CapturedInProcessRun[],
+  stateHome: string,
+): string {
+  const captureChunks = captures.flatMap((entry) => [
+    entry.stdout,
+    entry.stderr,
+    entry.envelopeJson,
+  ]);
+  const stateChunks = collectFilesRecursive(stateHome).map((file) =>
+    readFileSync(file).toString("utf8"),
+  );
+  return [...captureChunks, ...stateChunks].join("\n");
 }
 
 export function createLinkGuardCli(options: {
