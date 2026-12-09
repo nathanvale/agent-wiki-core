@@ -114,25 +114,47 @@ function renderMalformedMember(item: unknown): string {
   return JSON.stringify(item) ?? typeof item;
 }
 
-const invalidArchetypesListDetail =
-  'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.';
+type HeaderListSpec = {
+  readonly fieldName: "archetypes" | "relationship_types";
+  readonly memberLabel: string;
+  readonly duplicateLabel: string;
+  readonly invalidListDetail: string;
+};
+
+const archetypesListSpec: HeaderListSpec = {
+  fieldName: "archetypes",
+  memberLabel: "declared archetype name",
+  duplicateLabel: "archetype name",
+  invalidListDetail:
+    'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.',
+};
+
+const relationshipTypesListSpec: HeaderListSpec = {
+  fieldName: "relationship_types",
+  memberLabel: "relationship type",
+  duplicateLabel: "relationship type",
+  invalidListDetail:
+    'Header field "relationship_types" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "relationship_types" to a non-empty list of single-line strings or remove it from the note header.',
+};
 
 function malformedMemberFinding(
   path: string,
   rendered: string,
+  spec: HeaderListSpec,
 ): ArchetypeSelectionFinding {
   return {
     path,
     check: "base-fields",
     kind: "header-field-invalid",
-    detail: `Header field "archetypes" breaks rule valueType: malformed member ${rendered}. Repair: replace ${rendered} with a declared archetype name or remove it from the note's archetypes header.`,
+    detail: `Header field "${spec.fieldName}" breaks rule valueType: malformed member ${rendered}. Repair: replace ${rendered} with a ${spec.memberLabel} or remove it from the note's ${spec.fieldName} header.`,
   };
 }
 
-function parseRestArchetypeItems(
+function parseRestHeaderListItems(
   restRaw: readonly unknown[],
   seen: Set<string>,
   path: string,
+  spec: HeaderListSpec,
 ): {
   readonly items: readonly string[];
   readonly findings: readonly ArchetypeSelectionFinding[];
@@ -143,7 +165,7 @@ function parseRestArchetypeItems(
     const text = singleLineText(member);
     if (text === null) {
       findings.push(
-        malformedMemberFinding(path, renderMalformedMember(member)),
+        malformedMemberFinding(path, renderMalformedMember(member), spec),
       );
       continue;
     }
@@ -152,7 +174,7 @@ function parseRestArchetypeItems(
         path,
         check: "base-fields",
         kind: "header-field-invalid",
-        detail: `Header field "archetypes" breaks rule valueType: duplicate member "${text}". Repair: list each archetype name once in the note's archetypes header.`,
+        detail: `Header field "${spec.fieldName}" breaks rule valueType: duplicate member "${text}". Repair: list each ${spec.duplicateLabel} once in the note's ${spec.fieldName} header.`,
       });
       continue;
     }
@@ -162,9 +184,10 @@ function parseRestArchetypeItems(
   return { items, findings };
 }
 
-function parseExplicitArchetypeItems(
+function parseHeaderListItems(
   raw: unknown,
   path: string,
+  spec: HeaderListSpec,
 ):
   | { readonly ok: true; readonly items: readonly [string, ...string[]] }
   | {
@@ -182,7 +205,7 @@ function parseExplicitArchetypeItems(
           path,
           check: "base-fields",
           kind: "header-field-invalid",
-          detail: invalidArchetypesListDetail,
+          detail: spec.invalidListDetail,
         },
       ],
     };
@@ -191,12 +214,12 @@ function parseExplicitArchetypeItems(
   const [firstRaw, ...restRaw] = rawItems;
   const firstText = singleLineText(firstRaw);
   const seen = new Set<string>(firstText === null ? [] : [firstText]);
-  const rest = parseRestArchetypeItems(restRaw, seen, path);
+  const rest = parseRestHeaderListItems(restRaw, seen, path, spec);
   if (firstText === null) {
     return {
       ok: false,
       findings: [
-        malformedMemberFinding(path, renderMalformedMember(firstRaw)),
+        malformedMemberFinding(path, renderMalformedMember(firstRaw), spec),
         ...rest.findings,
       ],
     };
@@ -263,18 +286,22 @@ function resolveExplicitArchetypes(
 function selectFromRelationshipTypes(
   headerFields: Readonly<Record<string, unknown>>,
   table: ArchetypeTable,
+  path: string,
 ): ArchetypeSelection {
   if (!Object.hasOwn(headerFields, "relationship_types")) {
     return { kind: "none", names: [], from: "none" };
   }
-  const raw = headerFields["relationship_types"];
-  if (!Array.isArray(raw)) {
-    return { kind: "none", names: [], from: "none" };
+  const parsedItems = parseHeaderListItems(
+    headerFields["relationship_types"],
+    path,
+    relationshipTypesListSpec,
+  );
+  if (!parsedItems.ok) {
+    return { kind: "malformed", findings: parsedItems.findings };
   }
   const seen = new Set<ArchetypeName>();
   const names: ArchetypeName[] = [];
-  for (const item of raw) {
-    if (typeof item !== "string" || item.trim() === "") continue;
+  for (const item of parsedItems.items) {
     for (const archetype of table.relationshipDefaults.get(item) ?? []) {
       if (!seen.has(archetype)) {
         seen.add(archetype);
@@ -316,9 +343,10 @@ export function selectRecordArchetypes(input: {
         ],
       };
     }
-    const parsedItems = parseExplicitArchetypeItems(
+    const parsedItems = parseHeaderListItems(
       input.headerFields["archetypes"],
       path,
+      archetypesListSpec,
     );
     if (!parsedItems.ok) {
       return { kind: "malformed", findings: parsedItems.findings };
@@ -331,7 +359,7 @@ export function selectRecordArchetypes(input: {
   ) {
     return { kind: "none", names: [], from: "none" };
   }
-  return selectFromRelationshipTypes(input.headerFields, input.table);
+  return selectFromRelationshipTypes(input.headerFields, input.table, path);
 }
 
 export function selectRecordChapterLength(input: {

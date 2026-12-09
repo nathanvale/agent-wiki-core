@@ -84,6 +84,7 @@ const selectionTableText = JSON.stringify({
   },
   relationshipDefaults: {
     friend: ["neighbour"],
+    "close-friend": ["neighbour"],
     partner: ["partner"],
   },
 });
@@ -336,7 +337,9 @@ describe("P2-5: direct in-process unit tests for selectRecordArchetypes and sele
     }
 
     const fromDefaults: ArchetypeSelection = selectRecordArchetypes({
-      headerFields: { relationship_types: ["friend", "partner", "friend"] },
+      headerFields: {
+        relationship_types: ["friend", "partner", "close-friend"],
+      },
       family: personFamily,
       table,
     });
