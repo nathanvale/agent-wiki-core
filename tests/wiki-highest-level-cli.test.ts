@@ -11,7 +11,7 @@ import {
   readObject,
   readString,
 } from "./support/json.ts";
-import { root, testTimeoutForCommands } from "./support/wiki.ts";
+import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const processTimeout = testTimeoutForCommands(8);
@@ -25,28 +25,10 @@ function runConsumerProcess(
   readonly stdout: string;
   readonly stderr: string;
 } {
-  const command = [process.execPath, "--no-env-file", consumerCliPath, ...args];
-  const run = Bun.spawnSync(command, {
-    cwd: root,
-    env: {
-      PATH: process.env["PATH"] ?? "",
-      ...extraEnv,
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: timeoutMilliseconds,
-    killSignal: "SIGKILL",
+  return spawnCliPlain(consumerCliPath, args, {
+    extraEnv,
+    timeoutMilliseconds,
   });
-  if (run.exitedDueToTimeout) {
-    throw new Error(
-      `Command timed out after ${String(timeoutMilliseconds)} ms: ${command.join(" ")}`,
-    );
-  }
-  return {
-    exitCode: run.exitCode,
-    stdout: run.stdout.toString(),
-    stderr: run.stderr.toString(),
-  };
 }
 
 function readEnvelopeMessageAndData(stdout: string): {

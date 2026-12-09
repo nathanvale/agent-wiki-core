@@ -118,8 +118,9 @@ function probeSurfaceProfile(
 ): SurfaceProfile | null {
   try {
     return noteSurface({ wikiRoot: "", families: [] }).profile;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof Error) return null;
+    throw error;
   }
 }
 
