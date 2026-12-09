@@ -1,4 +1,7 @@
-import { contactValues } from "../../../../contact-values/rules.ts";
+import {
+  contactValues,
+  withoutContactValues,
+} from "../../../../contact-values/rules.ts";
 import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
 import type { RecordId } from "../../../../note-surface/rules.ts";
 import {
@@ -33,16 +36,6 @@ import {
 
 const recordIdPattern = new RegExp(ingestionStringShapes.recordId);
 
-function redactContactValues(message: string): string {
-  const matches = contactValues(message, { mode: "note-body" });
-  if (matches.length === 0) return message;
-  let redacted = message;
-  for (const match of matches) {
-    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
-  }
-  return redacted;
-}
-
 export function rowFinding(input: {
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
@@ -54,7 +47,7 @@ export function rowFinding(input: {
     path,
     line,
     kind,
-    detail: `${path}:${String(line)}: ${redactContactValues(message)}`,
+    detail: `${path}:${String(line)}: ${withoutContactValues(message, { mode: "note-body" })}`,
   };
 }
 
@@ -244,6 +237,7 @@ export function parseRowDateAndWeek(input: {
 
 function parseSingleRefPart(input: {
   readonly part: string;
+  readonly isDone: boolean;
   readonly record: RecordId | null;
   readonly currentRowNumber: number | null;
   readonly seenRowsById: ReadonlyMap<LogRowId, RecordId>;
@@ -255,6 +249,7 @@ function parseSingleRefPart(input: {
   | { readonly ok: false; readonly finding: WeeklyLogFinding } {
   const {
     part,
+    isDone,
     record,
     currentRowNumber,
     seenRowsById,
@@ -304,8 +299,10 @@ function parseSingleRefPart(input: {
       finding: rowFinding({
         path,
         line,
-        kind: "log-row-refs",
-        message: `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
+        kind: isDone ? "done-refs" : "log-row-refs",
+        message: isDone
+          ? `Done row ref "${refId}" belongs to record "${targetRecord}", not "${record}". Repair: cite an earlier open row ID for record "${record}".`
+          : `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
       }),
     };
   }
@@ -326,6 +323,8 @@ export function parseRowReferences(input: {
 } {
   const { rawRefs, kind, record, currentRowNumber, seenRowsById, path, line } =
     input;
+  const isDone =
+    kind !== null && kind.kind.kind === "core" && kind.kind.name === "done";
   if (rawRefs === "-") {
     if (kind !== null && kind.requiresRefs) {
       return {
@@ -334,8 +333,10 @@ export function parseRowReferences(input: {
           rowFinding({
             path,
             line,
-            kind: "log-row-refs",
-            message: `Log kind "${kind.kind.name}" requires at least one earlier row ID in refs.`,
+            kind: isDone ? "done-refs" : "log-row-refs",
+            message: isDone
+              ? 'Log kind "done" requires at least one earlier open row ID in refs. Repair: cite an earlier row ID of kind next-time, commitment, plan, booking, or care for this record.'
+              : `Log kind "${kind.kind.name}" requires at least one earlier row ID in refs.`,
           }),
         ],
       };
@@ -348,6 +349,7 @@ export function parseRowReferences(input: {
   for (const part of rawRefs.split(", ")) {
     const single = parseSingleRefPart({
       part,
+      isDone,
       record,
       currentRowNumber,
       seenRowsById,

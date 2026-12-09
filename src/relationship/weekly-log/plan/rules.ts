@@ -1,4 +1,4 @@
-import { contactValues } from "../../../contact-values/rules.ts";
+import { withoutContactValues } from "../../../contact-values/rules.ts";
 import type { PrivacyLevel, RecordId } from "../../../note-surface/rules.ts";
 import {
   type LocalDay,
@@ -158,16 +158,6 @@ function eventDateBoundsOf(eventDate: LogEventDate): {
   }
 }
 
-export function withoutContactValues(summary: string): string {
-  const matches = contactValues(summary, { mode: "note-body" });
-  if (matches.length === 0) return summary;
-  let redacted = summary;
-  for (const match of matches) {
-    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
-  }
-  return redacted;
-}
-
 function comingUpRowsFor(
   rows: readonly WeeklyLogRow[],
   today: LocalDay,
@@ -190,7 +180,7 @@ function comingUpRowsFor(
         date: row.date,
         kind: row.kind.name,
         eventDate: bounds.raw,
-        what: withoutContactValues(row.what),
+        what: withoutContactValues(row.what, { mode: "note-body" }),
       },
     });
   }

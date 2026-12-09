@@ -50,32 +50,34 @@ export type UncitedFactRowEntry = {
   readonly level: LogRowPrivacyLevel;
 };
 
+const factBearingKindTable: Readonly<
+  Record<CoreLogKind, FactBearingLogKind | null>
+> = {
+  "fact-new": "fact-new",
+  "fact-change": "fact-change",
+  health: "health",
+  plan: "plan",
+  booking: null,
+  care: null,
+  commitment: null,
+  conflict: null,
+  correction: null,
+  done: null,
+  gift: null,
+  interaction: null,
+  "life-event": null,
+  milestone: null,
+  "next-time": null,
+  "pattern-confirmed": null,
+  "pattern-dismissed": null,
+  preference: null,
+  repair: null,
+  suggestion: null,
+  trip: null,
+};
+
 function factBearingKindOf(kind: CoreLogKind): FactBearingLogKind | null {
-  switch (kind) {
-    case "fact-new":
-    case "fact-change":
-    case "health":
-    case "plan":
-      return kind;
-    case "booking":
-    case "commitment":
-    case "conflict":
-    case "correction":
-    case "gift":
-    case "interaction":
-    case "life-event":
-    case "milestone":
-    case "pattern-confirmed":
-    case "pattern-dismissed":
-    case "preference":
-    case "repair":
-    case "trip":
-      return null;
-    default: {
-      const unhandled: never = kind;
-      return unhandled;
-    }
-  }
+  return factBearingKindTable[kind];
 }
 
 export function staleFactsForSection(input: {

@@ -1,5 +1,10 @@
-import { contactValues } from "../../../contact-values/rules.ts";
+import {
+  contactValues,
+  withoutContactValues,
+} from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
+import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
+import type { ArchetypeName } from "../../archetypes/table/text/rules.ts";
 import type { ChapterKeySet } from "../../chapter-keys/rules.ts";
 import { patternDecisionFindingForRow } from "../../pattern/decisions/audit/rules.ts";
 import {
@@ -8,6 +13,7 @@ import {
 } from "../../pattern/decisions/rules.ts";
 import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
 import { hasRelationshipWordRun, wordsPattern } from "../../rules.ts";
+import { kindRuleFindings } from "../kind-rules/rules.ts";
 import {
   type LogRowId,
   type WeeklyLogFinding,
@@ -17,6 +23,7 @@ import {
 
 type AuditWeeklyLogInput = {
   readonly rows: readonly WeeklyLogRow[];
+  readonly existingRows?: readonly WeeklyLogRow[];
   readonly resolveRecord: (recordId: RecordId) => "found" | "missing";
   readonly chapterKeysForRecord: (recordId: RecordId) => ChapterKeySet | null;
   readonly detectorSpansForRecord?: (
@@ -24,17 +31,14 @@ type AuditWeeklyLogInput = {
   ) => readonly DetectorSpan[] | null;
   readonly declaredSources?: ReadonlySet<string>;
   readonly labelWords: readonly string[];
+  readonly archetypeTable?: ArchetypeTable | null;
+  readonly activeArchetypesForRecord?: (
+    recordId: RecordId,
+  ) => ReadonlySet<ArchetypeName>;
 };
 
-function redactContactValues(value: string): string {
-  const matches = contactValues(value, { mode: "strict" });
-  if (matches.length === 0) return value;
-  let redacted = value;
-  for (const match of matches) {
-    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
-  }
-  return redacted;
-}
+const emptyRowsById: ReadonlyMap<LogRowId, WeeklyLogRow> = new Map();
+const emptyArchetypeSet: ReadonlySet<ArchetypeName> = new Set();
 
 function auditRowEvidence(options: {
   readonly row: WeeklyLogRow;
@@ -56,7 +60,7 @@ function auditRowEvidence(options: {
             path: row.file,
             line: row.line,
             kind: "log-evidence-undeclared-source",
-            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${redactContactValues(entry.source)}".`,
+            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${withoutContactValues(entry.source, { mode: "strict" })}".`,
           });
         }
         break;
@@ -212,7 +216,11 @@ export function auditWeeklyLog(
 ): readonly WeeklyLogFinding[] {
   const labelPattern = wordsPattern(input.labelWords);
   const findings: WeeklyLogFinding[] = [];
-  const { rowsByRecord, rowsByIdByRecord } = indexRowsByRecord(input.rows);
+  const indexedRows =
+    input.existingRows === undefined
+      ? input.rows
+      : [...input.existingRows, ...input.rows];
+  const { rowsByRecord, rowsByIdByRecord } = indexRowsByRecord(indexedRows);
   for (const row of input.rows) {
     const recordState = input.resolveRecord(row.record);
     if (recordState === "missing") {
@@ -223,9 +231,23 @@ export function auditWeeklyLog(
         detail: `${row.file}:${String(row.line)}: Record "${row.record}" does not resolve to one filed record.`,
       });
     }
+    const kindFindings =
+      recordState === "missing" &&
+      row.kind.kind === "core" &&
+      row.kind.name === "suggestion"
+        ? []
+        : kindRuleFindings({
+            row,
+            rowsById: rowsByIdByRecord.get(row.record) ?? emptyRowsById,
+            archetypeTable: input.archetypeTable ?? null,
+            activeArchetypes:
+              input.activeArchetypesForRecord?.(row.record) ??
+              emptyArchetypeSet,
+          });
     findings.push(
       ...auditRowEvidence({ row, recordState, input }),
       ...auditRowWords(row, labelPattern),
+      ...kindFindings,
     );
     const decisionFinding = decisionFindingIfApplicable({
       row,
