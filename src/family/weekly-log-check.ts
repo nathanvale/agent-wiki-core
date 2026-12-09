@@ -1,4 +1,4 @@
-import type { FamilyTable } from "../family-table/rules.ts";
+import type { Family, FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteSurface,
   RecordId,
@@ -6,8 +6,9 @@ import type {
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
-import type { ArchetypeTableState } from "../relationship/archetypes/table/rules.ts";
 import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
+import { effectiveFamilyOf } from "../relationship/archetypes/selection/rules.ts";
+import type { ArchetypeTableState } from "../relationship/archetypes/table/rules.ts";
 import {
   type ChapterKeySet,
   recordChapterKeysForSection,
@@ -38,7 +39,6 @@ import {
   type WikiCalendar,
   defaultUtcCalendar,
 } from "../shared/calendar/rules.ts";
-import type { LocalDay } from "../shared/local-day/rules.ts";
 import { readStoredBlockVersions } from "../shared/item-store/block-read.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
@@ -68,12 +68,7 @@ type WeeklyLogCheckOutcome =
     };
 
 function toFamilyFinding(finding: WeeklyLogFinding): Finding {
-  return {
-    path: finding.path,
-    check: "weekly-log",
-    kind: finding.kind,
-    detail: finding.detail,
-  };
+  return { ...finding, check: "weekly-log" };
 }
 
 type RecordSectionSummary = {
@@ -92,23 +87,22 @@ type RecordChapterState = {
 
 function recordChapterLengthOf(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly family: Family | null;
+  readonly path: string;
   readonly archetypeTable: ArchetypeTableState;
   readonly defaultChapterLength: "monthly" | "quarterly";
 }): "monthly" | "quarterly" {
-  if (input.archetypeTable.kind !== "valid") {
-    return input.defaultChapterLength;
-  }
+  if (input.archetypeTable.kind !== "valid") return input.defaultChapterLength;
   const composed = composedArchetypeFor({
     headerFields: input.headerFields,
+    family: input.family,
+    path: input.path,
     table: input.archetypeTable.table,
   });
-  if (
-    composed.kind === "composed" &&
+  return composed.kind === "composed" &&
     composed.composed.chapterLength !== undefined
-  ) {
-    return composed.composed.chapterLength;
-  }
-  return input.defaultChapterLength;
+    ? composed.composed.chapterLength
+    : input.defaultChapterLength;
 }
 
 type BlockStoreContext = {
@@ -120,6 +114,8 @@ type BlockStoreContext = {
 async function readRecordSectionSummary(input: {
   readonly surface: NoteSurface;
   readonly recordId: RecordId;
+  readonly listedFamily: string | null;
+  readonly familyTable: FamilyTable;
   readonly sectionHeading: SectionHeading;
   readonly archetypeTable: ArchetypeTableState;
   readonly defaultChapterLength: "monthly" | "quarterly";
@@ -148,9 +144,8 @@ async function readRecordSectionSummary(input: {
       recordId: input.recordId,
       section: input.sectionHeading,
     });
-    if (stored.kind === "refused") {
+    if (stored.kind === "refused")
       return { kind: "refused", message: stored.message };
-    }
     if (stored.kind === "ok") {
       const matched = matchLiveBlocksToEntries(
         readOutcome.note.blocks,
@@ -167,6 +162,13 @@ async function readRecordSectionSummary(input: {
     pending: null,
   };
   const parsed = parseRelationshipSection(sectionRead, input.sectionHeading);
+  const family = effectiveFamilyOf(input.familyTable, {
+    path: readOutcome.note.location.label,
+    headerFields: readOutcome.note.context.headerFields,
+    ...(input.listedFamily === null
+      ? {}
+      : { listedFamily: input.listedFamily }),
+  });
   return {
     kind: "ok",
     summary: {
@@ -175,6 +177,8 @@ async function readRecordSectionSummary(input: {
       latestApproved: lastApprovedChapter(parsed, sectionRead.leftNote),
       chapterLength: recordChapterLengthOf({
         headerFields: readOutcome.note.context.headerFields,
+        family,
+        path: readOutcome.note.location.label,
         archetypeTable: input.archetypeTable,
         defaultChapterLength: input.defaultChapterLength,
       }),
@@ -201,6 +205,7 @@ function recordRefusedListEntry(
 
 async function listRecordsAndSectionSummaries(input: {
   readonly surface: NoteSurface;
+  readonly familyTable: FamilyTable;
   readonly sectionHeading: SectionHeading;
   readonly candidateRecords: ReadonlySet<RecordId>;
   readonly archetypeTable: ArchetypeTableState;
@@ -243,6 +248,8 @@ async function listRecordsAndSectionSummaries(input: {
     const readSummary = await readRecordSectionSummary({
       surface: input.surface,
       recordId: entry.recordId,
+      listedFamily: entry.family,
+      familyTable: input.familyTable,
       sectionHeading: input.sectionHeading,
       archetypeTable: input.archetypeTable,
       defaultChapterLength: input.defaultChapterLength,
@@ -279,23 +286,6 @@ function candidateSectionRecords(
   return needed;
 }
 
-function detectorSpansForSummary(
-  summary: RecordSectionSummary,
-  today: LocalDay,
-  timeZone: string,
-): readonly DetectorSpan[] {
-  const plan = planChapterWindow({
-    today,
-    timeZone,
-    chapterLength: summary.chapterLength,
-    latestApprovedWindow: summary.latestApproved?.window ?? null,
-  });
-  return detectorSpansFor({
-    approvedChapters: summary.approvedChapters,
-    openWindow: plan.window,
-  });
-}
-
 type DetectorSpansLookup =
   | {
       readonly kind: "ok";
@@ -315,8 +305,9 @@ function resolveDetectorSpansLookup(
   }
   const calendar = calendarOption ?? defaultUtcCalendar("relationship.clock");
   const clockOutcome = calendar.read();
-  if (!clockOutcome.ok)
+  if (!clockOutcome.ok) {
     return { kind: "refused", message: clockOutcome.message };
+  }
   const timeZone = calendar.kind === "declared" ? calendar.timeZone : "UTC";
   const spansByRecord = new Map<RecordId, readonly DetectorSpan[]>();
   return {
@@ -326,11 +317,16 @@ function resolveDetectorSpansLookup(
       if (cached !== undefined) return cached;
       const summary = sectionByRecord.get(recordId);
       if (summary === undefined) return null;
-      const spans = detectorSpansForSummary(
-        summary,
-        clockOutcome.day,
+      const plan = planChapterWindow({
+        today: clockOutcome.day,
         timeZone,
-      );
+        chapterLength: summary.chapterLength,
+        latestApprovedWindow: summary.latestApproved?.window ?? null,
+      });
+      const spans = detectorSpansFor({
+        approvedChapters: summary.approvedChapters,
+        openWindow: plan.window,
+      });
       spansByRecord.set(recordId, spans);
       return spans;
     },
@@ -396,6 +392,7 @@ async function auditRowsAgainstSurface(input: {
   });
   const listed = await listRecordsAndSectionSummaries({
     surface,
+    familyTable: input.table,
     sectionHeading: input.relationship.sectionHeading,
     candidateRecords: candidateSectionRecords(input.rowsToAudit),
     archetypeTable: input.archetypeTable,
