@@ -1,4 +1,5 @@
 const defaultArchetypeSeed = 20261209;
+const maxArchetypeSeed = 0xffffffff;
 
 export type SeededRandom = {
   readonly seed: number;
@@ -9,10 +10,15 @@ export type SeededRandom = {
 
 export function resolveArchetypeSeed(): number {
   const raw = process.env["ARCHETYPE_PROPERTY_SEED"];
-  if (raw === undefined || raw.trim() === "") return defaultArchetypeSeed;
-  const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed < 0) return defaultArchetypeSeed;
-  return parsed >>> 0;
+  if (raw === undefined) return defaultArchetypeSeed;
+  const trimmed = raw.trim();
+  const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+  if (!Number.isSafeInteger(parsed) || parsed > maxArchetypeSeed) {
+    throw new Error(
+      `Invalid ARCHETYPE_PROPERTY_SEED ${JSON.stringify(raw)}. Repair: Pass a non-negative integer seed between 0 and ${String(maxArchetypeSeed)} or unset ARCHETYPE_PROPERTY_SEED.`,
+    );
+  }
+  return parsed;
 }
 
 export function createSeededRandom(seed: number): SeededRandom {

@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { composedArchetypeFor } from "../src/relationship/archetypes/composed/rules.ts";
+import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
+import { resolveArchetypeSeed } from "./support/archetype-seed.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
@@ -363,6 +366,89 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
       if (run.kind !== "envelope") throw new Error("Expected envelope");
       expect(run.exitCode, item.name).toBe(3);
       expect(run.envelope.message, item.name).toContain(item.expectedText);
+    }
+  });
+
+  test("malformed archetypes list members are rejected by composedArchetypeFor, family check, and chapter plan", async () => {
+    const parsed = parseArchetypeTable({ rawText: baseTableJson() });
+    if (parsed.kind !== "valid") throw new Error("Expected valid table");
+
+    const numericOutcome = composedArchetypeFor({
+      headerFields: { archetypes: ["care-layer", 42] },
+      table: parsed.table,
+      path: "wiki/people/ada-mercer.md",
+    });
+    expect(numericOutcome.kind).toBe("refused");
+    if (numericOutcome.kind !== "refused") throw new Error("Expected refused");
+    expect(numericOutcome.findings[0].kind).toBe("archetype-unknown");
+    expect(numericOutcome.findings[0].detail).toContain("42");
+    expect(numericOutcome.findings[0].detail).toContain("Repair:");
+
+    const blankOutcome = composedArchetypeFor({
+      headerFields: { archetypes: ["care-layer", "   "] },
+      table: parsed.table,
+      path: "wiki/people/ada-mercer.md",
+    });
+    expect(blankOutcome.kind).toBe("refused");
+    if (blankOutcome.kind !== "refused") throw new Error("Expected refused");
+    expect(blankOutcome.findings[0].kind).toBe("archetype-unknown");
+    expect(blankOutcome.findings[0].detail).toContain("Repair:");
+
+    const { wiki, stateHome } = await writeRecordedBlocks([]);
+    writeFileSync(join(wiki, "archetypes.json"), baseTableJson(), "utf8");
+    replaceNoteHeader(wiki, (text) =>
+      text.replace(
+        'record_id: "person_ada"\n',
+        'record_id: "person_ada"\narchetypes:\n  - care-layer\n  - 42\n',
+      ),
+    );
+    const cli = createPlanRunner(stateHome);
+
+    const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(checkRun.kind).toBe("envelope");
+    if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
+    const findings = readFamilyCheckFindings(
+      checkRun.envelope.result.data,
+    ).filter((finding) => finding.check === "archetype");
+    expect(findings.map((finding) => finding.kind)).toEqual([
+      "archetype-unknown",
+    ]);
+    expect(findings[0]?.detail).toContain("42");
+
+    const planRun = await cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind !== "envelope") throw new Error("Expected envelope");
+    expect(planRun.exitCode).toBe(3);
+    expect(planRun.envelope.message).toContain("42");
+    expect(planRun.envelope.message).toContain("Repair:");
+  });
+
+  test("resolveArchetypeSeed uses default when absent, accepts valid override, and fails closed on invalid values", () => {
+    const previous = process.env["ARCHETYPE_PROPERTY_SEED"];
+    try {
+      delete process.env["ARCHETYPE_PROPERTY_SEED"];
+      expect(resolveArchetypeSeed()).toBe(20261209);
+
+      process.env["ARCHETYPE_PROPERTY_SEED"] = "12345";
+      expect(resolveArchetypeSeed()).toBe(12345);
+
+      for (const bad of ["", "   ", "invalid", "-1", "3.14", "4294967296"]) {
+        process.env["ARCHETYPE_PROPERTY_SEED"] = bad;
+        expect(() => resolveArchetypeSeed(), bad).toThrow(/Repair:/);
+      }
+    } finally {
+      if (previous === undefined) {
+        delete process.env["ARCHETYPE_PROPERTY_SEED"];
+      } else {
+        process.env["ARCHETYPE_PROPERTY_SEED"] = previous;
+      }
     }
   });
 });

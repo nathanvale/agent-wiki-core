@@ -292,19 +292,37 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
         writeArchetypesOnNote(wiki, baseNoteText, names);
         return runPlan(cli, wiki, `${label} ${tag}`);
       };
+      const writeTable = (entries: Readonly<Record<string, RawArchetype>>) =>
+        writeFileSync(
+          join(wiki, "archetypes.json"),
+          JSON.stringify({ formatVersion: 1, archetypes: entries }),
+          "utf8",
+        );
+      const groupEntry = (
+        labelName: string,
+        plan: { readonly noteLevel: string; readonly chapterLength: string },
+      ): RawArchetype => ({
+        version: 1,
+        about: `Grouped ${labelName} archetype.`,
+        privacyLevel: plan.noteLevel === "high" ? "high" : "normal",
+        chapterLength:
+          plan.chapterLength === "monthly" ? "monthly" : "quarterly",
+        sections: [],
+        kinds: [],
+        questions: [],
+        prompts: [],
+        cues: [],
+      });
 
       let verifiedCount = 0;
       for (let index = 0; index < generatedCaseCount; index += 1) {
         const pool = generateArchetypePool(rng);
-        writeFileSync(
-          join(wiki, "archetypes.json"),
-          JSON.stringify({ formatVersion: 1, archetypes: pool }),
-          "utf8",
-        );
+        writeTable(pool);
 
         const prefix = `case=${String(index)}`;
         const ab = await planFor(["alpha", "beta"], `${prefix} AB`);
         const ba = await planFor(["beta", "alpha"], `${prefix} BA`);
+        const bc = await planFor(["beta", "gamma"], `${prefix} BC`);
         const aa = await planFor(["alpha", "alpha"], `${prefix} AA`);
         const aOnly = await planFor(["alpha"], `${prefix} A`);
         const aInherit = await planFor(
@@ -313,6 +331,19 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
         );
         const abc = await planFor(["alpha", "beta", "gamma"], `${prefix} ABC`);
         const cba = await planFor(["gamma", "beta", "alpha"], `${prefix} CBA`);
+        writeTable({
+          ...pool,
+          "ab-group": groupEntry("ab", ab),
+          "bc-group": groupEntry("bc", bc),
+        });
+        const abThenC = await planFor(
+          ["ab-group", "gamma"],
+          `${prefix} (A,B),C`,
+        );
+        const aThenBc = await planFor(
+          ["alpha", "bc-group"],
+          `${prefix} A,(B,C)`,
+        );
 
         const expectedAbLevel = oraclePrivacyLevel(["alpha", "beta"], pool);
         const expectedAbLen = oracleChapterLength(
@@ -341,7 +372,11 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
           abc.noteLevel !== expectedAbcLevel ||
           cba.noteLevel !== expectedAbcLevel ||
           abc.chapterLength !== expectedAbcLen ||
-          cba.chapterLength !== expectedAbcLen
+          cba.chapterLength !== expectedAbcLen ||
+          abThenC.noteLevel !== aThenBc.noteLevel ||
+          abThenC.noteLevel !== abc.noteLevel ||
+          abThenC.chapterLength !== aThenBc.chapterLength ||
+          abThenC.chapterLength !== abc.chapterLength
         ) {
           throw new Error(
             `Composition law violation at case=${String(index)} (${label})`,
@@ -352,34 +387,16 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
 
       expect(verifiedCount, label).toBe(generatedCaseCount);
 
-      const emptyLists = {
-        sections: [],
-        kinds: [],
-        questions: [],
-        prompts: [],
-        cues: [],
-      };
-      const positivePool: Record<string, RawArchetype> = {
-        base: {
-          version: 1,
-          about: "Normal quarterly base.",
-          privacyLevel: "normal",
+      writeTable({
+        base: groupEntry("base", {
+          noteLevel: "normal",
           chapterLength: "quarterly",
-          ...emptyLists,
-        },
-        elevated: {
-          version: 1,
-          about: "High monthly layer.",
-          privacyLevel: "high",
+        }),
+        elevated: groupEntry("elevated", {
+          noteLevel: "high",
           chapterLength: "monthly",
-          ...emptyLists,
-        },
-      };
-      writeFileSync(
-        join(wiki, "archetypes.json"),
-        JSON.stringify({ formatVersion: 1, archetypes: positivePool }),
-        "utf8",
-      );
+        }),
+      });
       writeArchetypesOnNote(wiki, baseNoteText, ["base"]);
       const normalRun = await runPlan(cli, wiki, `${label} positive-normal`);
       writeArchetypesOnNote(wiki, baseNoteText, ["base", "elevated"]);

@@ -20,7 +20,7 @@ import {
   archetypeFieldToFamilyField,
 } from "../table/rules.ts";
 
-const sharedChapterQuestions = [
+export const sharedChapterQuestions = [
   "What changed?",
   "What held steady?",
   "What is sustaining the current pattern?",
@@ -370,12 +370,39 @@ function highestOwnPrivacyRank(resolved: readonly ResolvedArchetypeEntry[]): {
   return { hasOwnLevel, highestRank };
 }
 
+function malformedArchetypeFindings(
+  headerFields: Readonly<Record<string, unknown>>,
+  path: string,
+): ArchetypeNoteFinding[] {
+  const raw = Object.hasOwn(headerFields, "archetypes")
+    ? headerFields["archetypes"]
+    : undefined;
+  if (!Array.isArray(raw)) return [];
+  const findings: ArchetypeNoteFinding[] = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim() !== "") continue;
+    const rendered =
+      item === undefined ? "undefined" : (JSON.stringify(item) ?? String(item));
+    findings.push({
+      path,
+      check: "archetype",
+      kind: "archetype-unknown",
+      detail: `Archetypes header contains malformed member ${rendered}. Repair: replace ${rendered} with a declared archetype name or remove it from the note's archetypes header.`,
+    });
+  }
+  return findings;
+}
+
 export function composedArchetypeFor(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly table: ArchetypeTable;
   readonly path?: string;
 }): ComposedArchetypeOutcome {
   const path = input.path ?? "";
+  const malformed = malformedArchetypeFindings(input.headerFields, path);
+  if (malformed[0] !== undefined) {
+    return { kind: "refused", findings: [malformed[0], ...malformed.slice(1)] };
+  }
   const uniqueNames = dedupeStrings(
     composedArchetypesFor(input.headerFields, input.table),
   );

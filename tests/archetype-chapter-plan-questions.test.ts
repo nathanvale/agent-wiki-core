@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sharedChapterQuestions } from "../src/relationship/archetypes/composed/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   createSeededRandom,
@@ -34,14 +35,6 @@ const testFile = "tests/archetype-chapter-plan-questions.test.ts";
 const fixedClock = "2026-05-15T12:00:00Z";
 const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const realProcessTimeout = testTimeoutForCommands(5);
-
-const expectedFiveSharedQuestions = [
-  "What changed?",
-  "What held steady?",
-  "What is sustaining the current pattern?",
-  "What helps?",
-  "What is coming?",
-] as const;
 
 function createPlanRunner(stateHome: string) {
   return fixtureWiki({
@@ -193,7 +186,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
         "chapterQuestions",
       );
       expect(chapterQuestions.slice(0, 5), item.label).toEqual([
-        ...expectedFiveSharedQuestions,
+        ...sharedChapterQuestions,
       ]);
       expect(chapterQuestions.length, item.label).toBe(item.expectedLength);
       expect(
@@ -269,7 +262,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
     expect(
       readStringArray(data["chapterQuestions"], "chapterQuestions"),
     ).toEqual([
-      ...expectedFiveSharedQuestions,
+      ...sharedChapterQuestions,
       "Shared across archetypes?",
       "Alpha two?",
       "Alpha three?",
