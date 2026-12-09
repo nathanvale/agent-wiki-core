@@ -87,26 +87,10 @@ const alphaBetaTableJson = JSON.stringify({
   },
 });
 
-const cleanBriefPlain = [
-  "### The story so far",
-  "",
-  "- **Next:** Walk at the park on Saturday morning.",
-].join("\n");
-
-const standingPlain = [
-  `### ${standingFactsHeading}`,
-  "",
-  `| ${standingFactsHeader.join(" | ")} |`,
-  "| --- | --- | --- | --- |",
-  "| Dog | Pip | 2024 | 2026-04-01 |",
-].join("\n");
-const plansPlain = [
-  `### ${plansHeading}`,
-  "",
-  `| ${plansHeader.join(" | ")} |`,
-  "| --- | --- | --- |",
-  "| Walk the dog | 2026-04-01 | open |",
-].join("\n");
+const cleanBriefPlain =
+  "### The story so far\n\n- **Next:** Walk at the park on Saturday morning.";
+const standingPlain = `### ${standingFactsHeading}\n\n| ${standingFactsHeader.join(" | ")} |\n| --- | --- | --- | --- |\n| Dog | Pip | 2024 | 2026-04-01 |`;
+const plansPlain = `### ${plansHeading}\n\n| ${plansHeader.join(" | ")} |\n| --- | --- | --- |\n| Walk the dog | 2026-04-01 | open |`;
 const sharedBoxPlain =
   "### Shared ledger\n\n| Item | Last checked | Evidence |\n| --- | --- | --- |\n| Hedge trim | 2026-04-10 | log L1 |";
 const alphaBoxPlain =
@@ -302,9 +286,9 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
       ],
     });
     const swappedCheck = await runFamilyCheckKinds(swapped.cli, swapped.wiki);
-    expect(swappedCheck.relationshipFindings.map((f) => f.kind)).toContain(
+    expect(swappedCheck.relationshipFindings.map((f) => f.kind)).toEqual([
       "shape-block-order",
-    );
+    ]);
 
     const draft = await auditDraftBlocks(valid.cli, valid.wiki, [
       ...baseDraftTables,
@@ -313,7 +297,7 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
       betaBoxPlain,
     ]);
     expect(draft.status).toBe("findings");
-    expect(draft.findings.map((f) => f.kind)).toContain("shape-block-order");
+    expect(draft.findings.map((f) => f.kind)).toEqual(["shape-block-order"]);
   });
 
   test("rejects block from an uncomposed archetype in both family check and draft-audit", async () => {
@@ -354,9 +338,25 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
       beforePlans.cli,
       beforePlans.wiki,
     );
-    expect(beforeCheck.relationshipFindings.map((f) => f.kind)).toContain(
+    expect(beforeCheck.relationshipFindings.map((f) => f.kind)).toEqual([
       "shape-block-order",
-    );
+    ]);
+
+    const twoBefore = await setupArchetypeWiki({
+      archetypes: ["alpha"],
+      blocks: [
+        briefSeed,
+        boxSeed("Shared ledger", sharedBoxPlain),
+        boxSeed("Alpha notes", alphaBoxPlain),
+        standingSeed,
+        plansSeed,
+      ],
+    });
+    expect(
+      (
+        await runFamilyCheckKinds(twoBefore.cli, twoBefore.wiki)
+      ).relationshipFindings.map((f) => f.kind),
+    ).toEqual(["shape-block-order", "shape-block-order"]);
 
     const afterDraft = await setupArchetypeWiki({
       archetypes: ["alpha"],
@@ -375,13 +375,12 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
         boxSeed("Shared ledger", sharedBoxPlain),
       ],
     });
-    const afterDraftCheck = await runFamilyCheckKinds(
-      afterDraft.cli,
-      afterDraft.wiki,
-    );
-    expect(afterDraftCheck.relationshipFindings.map((f) => f.kind)).toContain(
-      "shape-block-order",
-    );
+    const afterDraftKinds = (
+      await runFamilyCheckKinds(afterDraft.cli, afterDraft.wiki)
+    ).relationshipFindings
+      .filter((f) => f.kind === "shape-block-order")
+      .map((f) => f.kind);
+    expect(afterDraftKinds).toEqual(["shape-block-order"]);
 
     const afterApproved = await setupArchetypeWiki({
       archetypes: ["alpha"],
@@ -397,13 +396,12 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
         boxSeed("Shared ledger", sharedBoxPlain),
       ],
     });
-    const afterApprovedCheck = await runFamilyCheckKinds(
-      afterApproved.cli,
-      afterApproved.wiki,
-    );
-    expect(
-      afterApprovedCheck.relationshipFindings.map((f) => f.kind),
-    ).toContain("shape-block-order");
+    const afterApprovedKinds = (
+      await runFamilyCheckKinds(afterApproved.cli, afterApproved.wiki)
+    ).relationshipFindings
+      .filter((f) => f.kind === "shape-block-order")
+      .map((f) => f.kind);
+    expect(afterApprovedKinds).toEqual(["shape-block-order"]);
   });
 
   test("rejects duplicate composed block and missing trailing Evidence column", async () => {
@@ -420,9 +418,10 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
       blocks: [...baseBlocks, boxSeed("Shared ledger", missingEvidenceHeader)],
     });
     const headerCheck = await runFamilyCheckKinds(cli, wiki);
-    expect(headerCheck.relationshipFindings.map((f) => f.kind)).toContain(
+    expect(headerCheck.relationshipFindings.map((f) => f.kind)).toEqual([
       "fact-table-header",
-    );
+      "fact-row-shape",
+    ]);
 
     const clean = await setupArchetypeWiki({
       archetypes: ["alpha"],
@@ -434,7 +433,7 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
       sharedBoxPlain,
     ]);
     expect(dupDraft.status).toBe("findings");
-    expect(dupDraft.findings.map((f) => f.kind)).toContain("shape-block-order");
+    expect(dupDraft.findings.map((f) => f.kind)).toEqual(["shape-block-order"]);
   });
 
   test("refuses contact values without echoing private values and validates evidence citations", async () => {
@@ -464,12 +463,15 @@ describe("spec L ticket 4: composed archetype section blocks in family check and
       .map((f) => f.detail)
       .join("\n");
 
-    expect(kinds).toContain("fact-contact-value");
-    expect(kinds).toContain("fact-evidence-empty");
-    expect(kinds).toContain("evidence-log-missing");
-    expect(kinds).toContain("evidence-log-other-record");
-    expect(kinds).toContain("evidence-undeclared-source");
-    expect(kinds).toContain("fact-row-shape");
+    expect(kinds).toEqual([
+      "fact-contact-value",
+      "fact-contact-value",
+      "fact-evidence-empty",
+      "evidence-log-missing",
+      "evidence-log-other-record",
+      "evidence-undeclared-source",
+      "fact-row-shape",
+    ]);
     expect(combinedDetails).not.toContain(privateEmail);
     expect(combinedDetails).not.toContain(privatePhone);
   });

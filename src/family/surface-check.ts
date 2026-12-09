@@ -271,6 +271,9 @@ function recordRelationshipRead(
       ? {}
       : { logRowRecords: config.logRowRecords }),
     ...(archetypeSections.length === 0 ? {} : { archetypeSections }),
+    ...(config.archetypeTable?.kind === "invalid"
+      ? { archetypeTableInvalid: true }
+      : {}),
   };
   findings.push(
     ...config.relationship

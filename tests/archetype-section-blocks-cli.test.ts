@@ -26,7 +26,7 @@ import {
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 
 const realProcessTimeout = testTimeoutForCommands(6);
 
@@ -387,6 +387,71 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
       expect(draftKinds).toContain("fact-table-header");
       expect(draftKinds).toContain("fact-contact-value");
       expect(JSON.stringify(draftRun.envelope)).not.toContain(privateEmail);
+    },
+    realProcessTimeout,
+  );
+
+  test(
+    "real CLI chapter apply refuses bad composed box draft with exit 3 and zero contact sentinel leakage",
+    async () => {
+      const privatePhone = "+61 400 555 019";
+      const badBoxPlain = [
+        "### Alpha notes",
+        "",
+        "| Topic | Rhythm | Evidence |",
+        "| --- | --- | --- |",
+        `| Call ${privatePhone} | weekly | log L1 |`,
+      ].join("\n");
+      const gammaPlain = [
+        "### Gamma notes",
+        "",
+        "| Signal | Note | Evidence |",
+        "| --- | --- | --- |",
+        "| Note | steady | log L1 |",
+      ].join("\n");
+      const { wiki, stateHome, cli } = await setupCliWiki(
+        ["beta", "alpha"],
+        baseCliBlocks,
+      );
+      const env = cliEnvFor(stateHome);
+      const stems = await readPlanStems(cli, wiki);
+      const draftPath = writeDraftFile(
+        buildDraftSection([
+          `${cleanBriefPlain}\nprovenance: claim evidence 1: log L1`,
+          `${standingPlain}\nprovenance: row 1: group=people-and-animals; known-by=said; evidence=log L1`,
+          `${plansPlain}\nprovenance: row 1: evidence=log L1`,
+          badBoxPlain,
+          betaBoxPlain,
+          gammaPlain,
+          buildChapterBlock({
+            heading: `${stems.chapterKey} November · Steady month`,
+            summaryLine: `${stems.summaryStem} · approved by Ada`,
+            claims: ["- Observed: Checked in during November."],
+            provenanceLine: `${stems.provenanceStem}; claim evidence 1: log L1; approved ${draftAuditClosingDay} by Ada`,
+          }),
+        ]),
+      );
+
+      const applyRun = spawnCliPlain(
+        join(root, "tests/fixtures/consumer-cli.ts"),
+        [
+          "chapter",
+          "apply",
+          "--wiki",
+          wiki,
+          "--record",
+          "person_ada",
+          "--draft",
+          draftPath,
+          "--json",
+        ],
+        { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
+      );
+      expect(applyRun.exitCode).toBe(3);
+      expect(applyRun.stdout).toContain("DOMAIN_WIKI_WRITE_REFUSED");
+      expect(applyRun.stdout).toContain('"outcome":"refused"');
+      expect(applyRun.stdout).not.toContain(privatePhone);
+      expect(applyRun.stderr).not.toContain(privatePhone);
     },
     realProcessTimeout,
   );

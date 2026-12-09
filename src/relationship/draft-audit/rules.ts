@@ -4,6 +4,7 @@ import type {
   RecordId,
   SectionRead,
 } from "../../note-surface/rules.ts";
+import { archetypeSectionPrivacyFindings } from "../archetypes/sections/evidence/rules.ts";
 import type { ArchetypeSection } from "../archetypes/table/rules.ts";
 import type { ChapterPlanWindow } from "../chapter-plan/rules.ts";
 import type {
@@ -333,6 +334,12 @@ export function auditChapterDraft(
       ordinaryWords: input.relationship.ordinaryWords ?? [],
       sectionHeadingLine: parsedDraft.sectionHeadingLine,
     }),
+    ...archetypeSectionPrivacyFindings({
+      draftBlocks: parsedDraft.blocks,
+      composedSections: input.archetypeSections ?? [],
+      weeklyLogRows,
+      noteLevel: input.noteLevel,
+    }),
     ...evidenceLocatorFindings({
       singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
       noteBriefPlain: spliced.noteBriefPlain,
@@ -341,6 +348,9 @@ export function auditChapterDraft(
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,
       heldSourceLocators: input.heldSourceLocators,
+      ...(input.archetypeSections === undefined
+        ? {}
+        : { archetypeSections: input.archetypeSections }),
     }),
   ];
 

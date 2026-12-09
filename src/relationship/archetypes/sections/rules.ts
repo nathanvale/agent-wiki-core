@@ -43,7 +43,16 @@ export function archetypeSectionsForNote(
 
 export function composedSectionTitleSet(
   composedSections: readonly ArchetypeSection[],
+  parsed?: ParsedRelationshipSection,
+  archetypeTableInvalid?: boolean,
 ): ReadonlySet<string> {
+  if (archetypeTableInvalid === true && parsed !== undefined) {
+    return new Set(
+      parsed.blocks
+        .filter((block) => block.kind === "unknown")
+        .map((block) => block.heading),
+    );
+  }
   return new Set(composedSections.map((section) => section.title));
 }
 
@@ -55,6 +64,7 @@ function archetypeRowFindings(input: {
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords: WeeklyLogRowRecords;
   readonly hasQuoteRun: (text: string) => boolean;
+  readonly labelPattern: RegExp | null;
 }): ArchetypeSectionFinding[] {
   const {
     section,
@@ -64,6 +74,7 @@ function archetypeRowFindings(input: {
     declaredSources,
     logRowRecords,
     hasQuoteRun,
+    labelPattern,
   } = input;
   const tableHeading = section.title;
   const entries = extractValidRowEntries(raw, expectedHeader.length);
@@ -128,6 +139,17 @@ function archetypeRowFindings(input: {
     });
   }
 
+  if (
+    labelPattern !== null &&
+    valueEntries.some((cell) => labelPattern.test(cell))
+  ) {
+    findings.push({
+      kind: "label-word",
+      detail: `${tableHeading} row ${String(raw.rowNumber)} carries a label word. Repair: describe the entry in plain words without labelling the person.`,
+      location: { blockHeading: tableHeading, line: raw.line },
+    });
+  }
+
   if (evidenceContacts.length > 0) {
     return findings;
   }
@@ -170,6 +192,7 @@ function archetypeTableFindings(input: {
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords: WeeklyLogRowRecords;
   readonly hasQuoteRun: (text: string) => boolean;
+  readonly labelPattern: RegExp | null;
 }): ArchetypeSectionFinding[] {
   const { block, section } = input;
   const expectedHeader = [...section.columns, "Evidence"];
@@ -206,6 +229,7 @@ function archetypeTableFindings(input: {
           : { declaredSources: input.declaredSources }),
         logRowRecords: input.logRowRecords,
         hasQuoteRun: input.hasQuoteRun,
+        labelPattern: input.labelPattern,
       }),
     );
   }
@@ -214,11 +238,12 @@ function archetypeTableFindings(input: {
 
 type BoxOrderState = {
   readonly seenTitles: Set<string>;
-  seenAnyBox: boolean;
+  readonly pendingBeforeBoxes: {
+    readonly heading: string;
+    readonly line: number;
+  }[];
   seenAfterBox: boolean;
   maxComposedIndex: number;
-  lastComposedTitle: string | null;
-  lastComposedLine: number | undefined;
 };
 
 function orderFindingsForComposedBox(input: {
@@ -257,21 +282,17 @@ function orderFindingsForComposedBox(input: {
   return findings;
 }
 
-function beforeBoxOrderFinding(
+function beforeBoxOrderFindings(
   heading: string,
   state: BoxOrderState,
-): ArchetypeSectionFinding | null {
-  if (!state.seenAnyBox || state.lastComposedTitle === null) return null;
-  return {
+): ArchetypeSectionFinding[] {
+  if (state.pendingBeforeBoxes.length === 0) return [];
+  const misplaced = state.pendingBeforeBoxes.splice(0);
+  return misplaced.map((box) => ({
     kind: "shape-block-order",
-    detail: `Composed archetype section "${state.lastComposedTitle}" must appear after "${heading}" and before chapters. Repair: move composed archetype sections after "Standing facts" and "Plans" and before any chapter.`,
-    location: {
-      blockHeading: state.lastComposedTitle,
-      ...(state.lastComposedLine === undefined
-        ? {}
-        : { line: state.lastComposedLine }),
-    },
-  };
+    detail: `Composed archetype section "${box.heading}" must appear after "${heading}" and before chapters. Repair: move composed archetype sections after "Standing facts" and "Plans" and before any chapter.`,
+    location: { blockHeading: box.heading, line: box.line },
+  }));
 }
 
 function isAfterBoxBlock(
@@ -291,6 +312,7 @@ function evaluateSectionBlock(input: {
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords: WeeklyLogRowRecords;
   readonly hasQuoteRun: (text: string) => boolean;
+  readonly labelPattern: RegExp | null;
 }): ArchetypeSectionFinding[] {
   const { block, composedByTitle, state } = input;
   if (
@@ -298,8 +320,7 @@ function evaluateSectionBlock(input: {
     block.kind === "standing-facts" ||
     block.kind === "plans"
   ) {
-    const finding = beforeBoxOrderFinding(block.heading, state);
-    return finding === null ? [] : [finding];
+    return beforeBoxOrderFindings(block.heading, state);
   }
   if (isAfterBoxBlock(block.kind)) {
     state.seenAfterBox = true;
@@ -308,14 +329,18 @@ function evaluateSectionBlock(input: {
   if (block.kind !== "unknown") return [];
   const matched = composedByTitle.get(block.heading);
   if (matched === undefined) return [];
+  const isDuplicate = state.seenTitles.has(block.heading);
   const orderFindings = orderFindingsForComposedBox({
     block,
     index: matched.index,
     state,
   });
-  state.seenAnyBox = true;
-  state.lastComposedTitle = block.heading;
-  state.lastComposedLine = block.headingLine;
+  if (!isDuplicate) {
+    state.pendingBeforeBoxes.push({
+      heading: block.heading,
+      line: block.headingLine,
+    });
+  }
   const tableFindings = archetypeTableFindings({
     block,
     section: matched.section,
@@ -325,6 +350,7 @@ function evaluateSectionBlock(input: {
       : { declaredSources: input.declaredSources }),
     logRowRecords: input.logRowRecords,
     hasQuoteRun: input.hasQuoteRun,
+    labelPattern: input.labelPattern,
   });
   return [...orderFindings, ...tableFindings];
 }
@@ -336,6 +362,7 @@ export function archetypeSectionFindings(input: {
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords: WeeklyLogRowRecords;
   readonly hasQuoteRun: (text: string) => boolean;
+  readonly labelPattern: RegExp | null;
 }): readonly ArchetypeSectionFinding[] {
   if (input.composedSections.length === 0) return [];
   const composedByTitle = new Map<
@@ -349,11 +376,9 @@ export function archetypeSectionFindings(input: {
   );
   const state: BoxOrderState = {
     seenTitles: new Set<string>(),
-    seenAnyBox: false,
+    pendingBeforeBoxes: [],
     seenAfterBox: false,
     maxComposedIndex: -1,
-    lastComposedTitle: null,
-    lastComposedLine: undefined,
   };
   const findings: ArchetypeSectionFinding[] = [];
   for (const block of input.parsed.blocks) {
@@ -368,6 +393,7 @@ export function archetypeSectionFindings(input: {
           : { declaredSources: input.declaredSources }),
         logRowRecords: input.logRowRecords,
         hasQuoteRun: input.hasQuoteRun,
+        labelPattern: input.labelPattern,
       }),
     );
   }

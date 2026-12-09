@@ -40,6 +40,7 @@ type RelationshipFinding = {
 type RelationshipRulesRuntimeOptions = {
   readonly logRowRecords?: WeeklyLogRowRecords;
   readonly archetypeSections?: readonly ArchetypeSection[];
+  readonly archetypeTableInvalid?: boolean;
 };
 
 export type RelationshipRules = (
@@ -330,7 +331,11 @@ function evaluateRelationshipSection(input: {
   const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
   const archetypeSections =
     runtimeOptions?.archetypeSections ?? options.archetypeSections ?? [];
-  const composedTitles = composedSectionTitleSet(archetypeSections);
+  const composedTitles = composedSectionTitleSet(
+    archetypeSections,
+    parsed,
+    runtimeOptions?.archetypeTableInvalid,
+  );
   const nonComposedBlocks = parsed.blocks.filter(
     (block) => block.kind !== "unknown" || !composedTitles.has(block.heading),
   );
@@ -390,20 +395,16 @@ function evaluateRelationshipSection(input: {
       block.kind === "chapter" &&
       skipsWordLists(block, options.auditedChapterKey)
         ? []
-        : labelFindingsForBlock(block, compiled.labelPattern).map((finding) => {
-            const looseLine = looseLineFor(block, finding.itemIndex);
-            return {
-              kind: finding.kind,
-              detail: finding.detail,
-              location: {
-                ...(blockHeadingOf(block) === undefined
-                  ? {}
-                  : { blockHeading: blockHeadingOf(block) }),
-                ...(looseLine === undefined ? {} : { line: looseLine }),
-                itemIndex: finding.itemIndex,
-              },
-            };
-          }),
+        : locateOnBlock(
+            block,
+            labelFindingsForBlock(block, compiled.labelPattern).map(
+              (finding) => ({
+                kind: finding.kind,
+                detail: finding.detail,
+                location: { itemIndex: finding.itemIndex },
+              }),
+            ),
+          ),
     ),
     ...chapters.flatMap((block) =>
       compiled.unclearPattern !== null &&
@@ -437,6 +438,7 @@ function evaluateRelationshipSection(input: {
         : { declaredSources: options.declaredSources }),
       logRowRecords,
       hasQuoteRun: hasRelationshipWordRun,
+      labelPattern: compiled.labelPattern,
     }),
     ...emptyHeadingFindings(section, settings.emptyHeadings).map((finding) => ({
       ...finding,

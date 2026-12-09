@@ -196,6 +196,9 @@ function relationshipRuntimeOptionsOf(
   return {
     ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(archetypeSections.length === 0 ? {} : { archetypeSections }),
+    ...(archetypeTable?.kind === "invalid"
+      ? { archetypeTableInvalid: true }
+      : {}),
   };
 }
 
