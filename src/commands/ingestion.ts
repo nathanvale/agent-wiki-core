@@ -9,6 +9,7 @@ export type {
   OpaqueBytesOutcome,
   OpaqueCode,
   OpaqueCodeOutcome,
+  OriginalAccess,
   OriginalOutcome,
   OriginalResolver,
 } from "../ingestion/locator/rules.ts";

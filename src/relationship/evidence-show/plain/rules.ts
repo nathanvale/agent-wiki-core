@@ -43,10 +43,12 @@ function formatLocatorEntryLines(
   const source = readPlainStringField(entry, "source") ?? "";
   const itemKind = readPlainStringField(entry, "itemKind") ?? "";
   const channel = readPlainStringField(entry, "channel");
+  const original = readPlainStringField(entry, "original");
   const text = readPlainStringField(entry, "text");
   const channelPart = channel === null ? "" : ` · ${channel}`;
+  const originalPart = original === null ? "" : ` · original: ${original}`;
   return [
-    `${indent}- ${raw} (${localDay} · ${source}${channelPart} · ${itemKind})`,
+    `${indent}- ${raw} (${localDay} · ${source}${channelPart} · ${itemKind}${originalPart})`,
     ...(text === null ? [] : [`${indent}  Text: ${text}`]),
   ];
 }
@@ -142,7 +144,9 @@ function formatResolvedEntryLines(
     }
     case "not-held": {
       const entryKind = readPlainStringField(entry, "entryKind") ?? "unknown";
-      return [`${indent}- ${raw} (not held: ${entryKind})`];
+      const original = readPlainStringField(entry, "original");
+      const originalPart = original === null ? "" : ` · original: ${original}`;
+      return [`${indent}- ${raw} (not held: ${entryKind}${originalPart})`];
     }
     default:
       return [`${indent}- ${raw}`];

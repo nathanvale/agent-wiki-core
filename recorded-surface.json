@@ -5409,6 +5409,7 @@
       "OpaqueBytesOutcome": "type",
       "OpaqueCode": "type",
       "OpaqueCodeOutcome": "type",
+      "OriginalAccess": "type",
       "OriginalOutcome": "type",
       "OriginalResolver": "type",
       "PartyKey": "type",

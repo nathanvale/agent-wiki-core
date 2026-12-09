@@ -39,7 +39,7 @@ test("ingestion-and-connectors reference covers live connector seams, grammar, k
   expect(page).toContain("version-unknown");
 });
 
-test("ingestion-and-connectors reference carries the never-written sentence, three worked examples, and zero product names or unmounted routes", () => {
+test("ingestion-and-connectors reference carries the never-written sentence, ask-then-open guidance, three worked examples, and zero product names", () => {
   const page = readFileSync(referencePath, "utf8");
 
   expect(page).toMatch(
@@ -52,7 +52,12 @@ test("ingestion-and-connectors reference carries the never-written sentence, thr
   expect(page).not.toMatch(
     /\b(whatsapp|imessage|slack|gmail|outlook|notion|granola|linear|apple|google|zoom|teams|telegram|signal)\b/i,
   );
-  expect(page).not.toContain("evidence show");
+  expect(page).toMatch(/## Ask-then-open for source originals/);
+  expect(page).toContain("evidence show");
+  expect(page).toContain("OriginalAccess");
+  expect(page).toContain('"open"');
+  expect(page).toContain('"ask-owner"');
+  expect(page).toContain('"none"');
 });
 
 test("ingestion-and-connectors reference covers item consent fields, opt-in kind declaration security note, retraction, and kit enforcement", () => {
