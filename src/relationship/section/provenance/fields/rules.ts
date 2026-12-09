@@ -140,7 +140,12 @@ export function parseRecalledIdeasBooks(
     const parts = [book, matched[2], matched[3], matched[4]];
     if (
       book === undefined ||
-      parts.some((part) => part === undefined || part.trim().length === 0)
+      parts.some(
+        (part) =>
+          part === undefined ||
+          part.trim().length === 0 ||
+          part.trim() !== part,
+      )
     ) {
       return null;
     }

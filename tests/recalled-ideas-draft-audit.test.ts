@@ -237,6 +237,55 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
     expect(kinds).not.toContain("recalled-ideas-unknown");
   });
 
+  test("leading space on recalled ideas book title emits shape-provenance-malformed without recalled-ideas findings", async () => {
+    const { wiki, cli, stems } = await setupWikiWithArchetypes(["alpha"]);
+    const draftPath = writeChapterDraft(
+      stems,
+      ` ${bookA}: idea one / idea two / idea three`,
+    );
+
+    const audit = await runChapterPlanDraftInProcess(cli, wiki, draftPath);
+    const kinds = audit.findings.map((finding) => finding.kind);
+    expect(audit.status).toBe("findings");
+    expect(kinds).toContain("shape-provenance-malformed");
+    expect(kinds).not.toContain("recalled-ideas-missing");
+    expect(kinds).not.toContain("recalled-ideas-unknown");
+  });
+
+  test("leading or trailing space on a recalled idea emits shape-provenance-malformed without recalled-ideas findings", async () => {
+    const { wiki, cli, stems } = await setupWikiWithArchetypes(["alpha"]);
+
+    const trailingDraft = writeChapterDraft(
+      stems,
+      `${bookA}: idea one  / idea two / idea three`,
+    );
+    const trailingAudit = await runChapterPlanDraftInProcess(
+      cli,
+      wiki,
+      trailingDraft,
+    );
+    const trailingKinds = trailingAudit.findings.map((finding) => finding.kind);
+    expect(trailingAudit.status).toBe("findings");
+    expect(trailingKinds).toContain("shape-provenance-malformed");
+    expect(trailingKinds).not.toContain("recalled-ideas-missing");
+    expect(trailingKinds).not.toContain("recalled-ideas-unknown");
+
+    const leadingDraft = writeChapterDraft(
+      stems,
+      `${bookA}: idea one /  idea two / idea three`,
+    );
+    const leadingAudit = await runChapterPlanDraftInProcess(
+      cli,
+      wiki,
+      leadingDraft,
+    );
+    const leadingKinds = leadingAudit.findings.map((finding) => finding.kind);
+    expect(leadingAudit.status).toBe("findings");
+    expect(leadingKinds).toContain("shape-provenance-malformed");
+    expect(leadingKinds).not.toContain("recalled-ideas-missing");
+    expect(leadingKinds).not.toContain("recalled-ideas-unknown");
+  });
+
   test("embedded semicolon inside recalled ideas emits shape-provenance-malformed without recalled-ideas findings", async () => {
     const { wiki, cli, stems } = await setupWikiWithArchetypes([
       "alpha",
