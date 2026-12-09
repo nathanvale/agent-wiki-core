@@ -29,6 +29,13 @@ To enforce item consent on a kind, declare `consent: "required"` on that kind in
 
 Withdrawn consent is handled as a retraction: the connector retracts the item, it stops being eligible, and `chapter plan` reports dangling-locator counts for approved chapters with recorded claim evidence (not drafts). Erasure (`ingestion-batch push --erase`) removes all stored consent fields together with the erased record's revisions.
 
+## Strictest-only item kinds
+
+Declare `holds: "strictest"` on an item kind in `IngestionDeclarations` when items of that kind belong only in a wiki that may hold strictest notes.
+
+- `wikiCoreFor` refuses to start when any declared item kind sets `holds: "strictest"` unless `relationship` is enabled with `relationship.highestLevel: "strictest"` on a custom note surface whose `SurfaceProfile.highestLevel` is `"strictest"` (no shipped note surface holds strictest notes).
+- The startup refusal never echoes the item kind name.
+
 ## Own-words source and transcripts
 
 The item store keeps no message, mail or transcript text: only items from the one source declared as `ownWordsSource` in `IngestionDeclarations` (such as `reflection`) may carry `text`.
