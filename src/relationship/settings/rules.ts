@@ -5,6 +5,7 @@ import {
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { PrivacyLevel } from "../../note-surface/rules.ts";
 import { clockFault } from "../../shared/clock/rules.ts";
+import { briefHeadingsFault } from "../brief-headings/rules.ts";
 import {
   type LinkGuard,
   linkGuardFault,
@@ -24,6 +25,7 @@ export type RelationshipSettings = {
   readonly ordinaryWords?: readonly string[];
   readonly writtenSources: readonly string[];
   readonly emptyHeadings: readonly string[];
+  readonly briefHeadings?: Readonly<Record<string, string>>;
   readonly timeZone?: string;
   readonly reflectionSource?: string;
   readonly chapterLength?: "monthly" | "quarterly";
@@ -149,21 +151,45 @@ function highestLevelFault(highestLevel: unknown): string | null {
     : `highestLevel "${highestLevel}" must be "normal", "high" or "strictest"`;
 }
 
+type SettingsFault = {
+  readonly fault: string;
+  readonly repair: string;
+};
+
+const defaultSettingsRepair =
+  'give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), highestLevel ("normal", "high" or "strictest"), optional linkGuard function and linkGuardTimeoutMs integer, and an optional clock function.';
+
+const briefHeadingsRepair =
+  "map each family key (non-blank, single-line, unpadded) in relationship.briefHeadings to a single-line, non-blank, unpadded heading string that does not collide with reserved built-in relationship block headings (or chapter/volume headings).";
+
 function settingsFault(
   settings: unknown,
   ingestion: DeclaredIngestion | undefined,
-): string | null {
+): SettingsFault | null {
   if (
     typeof settings !== "object" ||
     settings === null ||
     Array.isArray(settings)
   ) {
-    return "relationship settings must be an object";
+    return {
+      fault: "relationship settings must be an object",
+      repair: defaultSettingsRepair,
+    };
   }
   const fields = new Map<string, unknown>(Object.entries(settings));
-  return (
+  const headingFault =
     sectionHeadingFault(fields.get("sectionHeading")) ??
-    stringArrayFault(fields.get("emptyHeadings"), "emptyHeadings", "heading") ??
+    stringArrayFault(fields.get("emptyHeadings"), "emptyHeadings", "heading");
+  if (headingFault !== null) {
+    return { fault: headingFault, repair: defaultSettingsRepair };
+  }
+  const briefFault = briefHeadingsFault({
+    briefHeadings: fields.get("briefHeadings"),
+  });
+  if (briefFault !== null) {
+    return { fault: briefFault, repair: briefHeadingsRepair };
+  }
+  const otherFault =
     stringArrayFault(fields.get("labelWords"), "labelWords", "word") ??
     stringArrayFault(fields.get("toneWords"), "toneWords", "word") ??
     optionalStringArrayFault(
@@ -182,15 +208,17 @@ function settingsFault(
     highestLevelFault(fields.get("highestLevel")) ??
     linkGuardFault(fields.get("linkGuard")) ??
     linkGuardTimeoutMsFault(fields.get("linkGuardTimeoutMs")) ??
-    clockFault(fields.get("clock"))
-  );
+    clockFault(fields.get("clock"));
+  return otherFault === null
+    ? null
+    : { fault: otherFault, repair: defaultSettingsRepair };
 }
 
 export function assertRelationshipSettings(
   settings: RelationshipSettings,
   ingestion?: IngestionDeclarations,
 ): void {
-  const fault = settingsFault(
+  const result = settingsFault(
     settings,
     ingestion === undefined
       ? undefined
@@ -199,9 +227,9 @@ export function assertRelationshipSettings(
           ownWordsSource: ingestion.ownWordsSource,
         },
   );
-  if (fault !== null) {
+  if (result !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), highestLevel ("normal", "high" or "strictest"), optional linkGuard function and linkGuardTimeoutMs integer, and an optional clock function.`,
+      `Invalid relationship settings: ${result.fault}. Repair: ${result.repair}`,
     );
   }
 }

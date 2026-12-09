@@ -219,6 +219,9 @@ function baseCommandsFor<const Cli extends string>(
           ...(relationship.chapterLength === undefined
             ? {}
             : { chapterLength: relationship.chapterLength }),
+          ...(relationship.briefHeadings === undefined
+            ? {}
+            : { briefHeadings: relationship.briefHeadings }),
           calendar: options.calendars.relationship,
           rules: relationshipRulesFor(relationship, {
             sealOf: sealOfBlock,

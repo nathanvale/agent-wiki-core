@@ -20,6 +20,20 @@ export function clockFromEnv(variableName: string): (() => Date) | undefined {
     : undefined;
 }
 
+function briefHeadingsFromEnv(): Readonly<Record<string, string>> | undefined {
+  const raw = process.env["FIXTURE_WIKI_BRIEF_HEADINGS"];
+  if (raw === undefined || raw === "") return undefined;
+  const parsed = parseJson(raw, "FIXTURE_WIKI_BRIEF_HEADINGS");
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Expected JSON object in FIXTURE_WIKI_BRIEF_HEADINGS.");
+  }
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    result[key] = readString(value, `FIXTURE_WIKI_BRIEF_HEADINGS.${key}`);
+  }
+  return result;
+}
+
 export function fixtureRelationshipSettings(): RelationshipSettings {
   const repoRoot = resolve(import.meta.dirname, "../..");
   const rawLength = process.env["FIXTURE_WIKI_CHAPTER_LENGTH"];
@@ -31,6 +45,7 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
   const rawZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
   const timeZone =
     rawZone !== undefined && rawZone !== "" ? rawZone : "Europe/Lisbon";
+  const briefHeadings = briefHeadingsFromEnv();
   return {
     sectionHeading: "Relationship",
     labelWords: readWordList(
@@ -41,6 +56,7 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
     ),
     writtenSources: ["chat", "mail"],
     emptyHeadings: ["Current relationship context"],
+    ...(briefHeadings === undefined ? {} : { briefHeadings }),
     timeZone,
     reflectionSource: "reflection",
     ...(chapterLength === undefined ? {} : { chapterLength }),

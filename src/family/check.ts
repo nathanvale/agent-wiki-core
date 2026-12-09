@@ -1,5 +1,10 @@
 import { noteNameNotApplicableCount } from "../note-name/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
+import {
+  type BriefHeadingContext,
+  briefHeadingContextFor,
+  briefHeadingFamilyFindings,
+} from "../relationship/brief-headings/rules.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import {
   familyFieldNamesOf,
@@ -50,6 +55,7 @@ type FileFamilyCheckInput = {
   readonly options: FamilyCheckCommandOptions;
   readonly orphanFindings: readonly Finding[];
   readonly weeklyLogFindings: readonly Finding[];
+  readonly briefHeadingFindings: readonly Finding[];
 };
 
 async function answerFileFamilyCheck(
@@ -63,6 +69,7 @@ async function answerFileFamilyCheck(
     options,
     orphanFindings,
     weeklyLogFindings,
+    briefHeadingFindings,
   } = input;
   const records = readRecords(wikiRoot);
   const recordFindings = checkRecords(
@@ -90,6 +97,7 @@ async function answerFileFamilyCheck(
       : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
   }
   const findings = [
+    ...briefHeadingFindings,
     ...recordFindings,
     ...surfaceOutcome.findings,
     ...orphanFindings,
@@ -128,6 +136,7 @@ async function answerSurfaceFamilyCheck(
     options,
     orphanFindings,
     weeklyLogFindings,
+    briefHeadingFindings,
   } = input;
   const surfaceOutcome = await surfaceRecordsCheckFindings(
     cli,
@@ -149,6 +158,7 @@ async function answerSurfaceFamilyCheck(
         }))
       : [];
   const findings = [
+    ...briefHeadingFindings,
     ...tableFindings,
     ...surfaceOutcome.findings,
     ...orphanFindings,
@@ -179,8 +189,17 @@ async function answerFamilyCheck(
       message: `${loaded.path}: ${loaded.detail} Repair: Fix the JSON in ${loaded.path}, then run family check again.`,
     };
   }
+  const briefHeadings = options.relationship?.briefHeadings;
+  const briefContext: BriefHeadingContext = briefHeadingContextFor({
+    briefHeadings,
+  });
+  const briefHeadingFindings: readonly Finding[] = briefHeadingFamilyFindings({
+    briefHeadings,
+    table: loaded.table,
+  }).map((finding) => ({ ...finding, check: "relationship" as const }));
   const archetypeTable = readArchetypeTable(wikiRoot, {
     familyFieldNames: familyFieldNamesOf(loaded.table),
+    reservedHeadings: briefContext.reservedHeadings,
   });
   const orphanOutcome = await orphanCheckFindings(
     cli,
@@ -217,6 +236,7 @@ async function answerFamilyCheck(
         options: checkOptions,
         orphanFindings: orphanOutcome.findings,
         weeklyLogFindings: weeklyLogOutcome.findings,
+        briefHeadingFindings,
       });
     case "remote":
       return answerSurfaceFamilyCheck({
@@ -228,6 +248,7 @@ async function answerFamilyCheck(
         options: checkOptions,
         orphanFindings: orphanOutcome.findings,
         weeklyLogFindings: weeklyLogOutcome.findings,
+        briefHeadingFindings,
       });
     default: {
       const unhandled: never = profile.notes;

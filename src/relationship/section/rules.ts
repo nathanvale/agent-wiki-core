@@ -319,6 +319,7 @@ export function parseBlockLines(
   rawLines: readonly SectionBodyLine[],
   entry: BlockEntry | null,
   sealVerified: boolean,
+  options: { readonly briefHeading?: string } = {},
 ): ParsedRelationshipBlock | null {
   const firstEntry = rawLines[0];
   if (firstEntry === undefined) return null;
@@ -332,7 +333,9 @@ export function parseBlockLines(
   }
   const heading = headingMatch[1].trim();
   const bodyLines = rawLines.slice(1);
-  if (heading === relationshipSectionWords.briefHeading) {
+  const activeBriefHeading =
+    options.briefHeading ?? relationshipSectionWords.briefHeading;
+  if (heading === activeBriefHeading) {
     const scanned = scanBodyItems(bodyLines, "brief");
     return {
       kind: "brief",
@@ -382,6 +385,7 @@ function parseBlock(
   entry: BlockEntry | null,
   sealVerified: boolean,
   baseLine: number | null,
+  briefHeading?: string,
 ): ParsedRelationshipBlock | null {
   if (plain === null) return null;
   const offset = baseLine === null ? 0 : baseLine - 1;
@@ -389,7 +393,12 @@ function parseBlock(
     text: item.text,
     line: item.line + offset,
   }));
-  return parseBlockLines(rawLines, entry, sealVerified);
+  return parseBlockLines(
+    rawLines,
+    entry,
+    sealVerified,
+    briefHeading === undefined ? {} : { briefHeading },
+  );
 }
 
 export function parseRelationshipSection(
@@ -397,6 +406,7 @@ export function parseRelationshipSection(
   sectionHeading: string,
   options: {
     readonly sealOf?: (block: ObservedBlock) => string | null;
+    readonly briefHeading?: string;
   } = {},
 ): ParsedRelationshipSection {
   const lowerHeading = sectionHeading.toLowerCase();
@@ -434,7 +444,13 @@ export function parseRelationshipSection(
   });
   const blocks = orderedBlocks.flatMap(
     ({ plain, entry, sealVerified, line }) => {
-      const parsed = parseBlock(plain, entry, sealVerified, line);
+      const parsed = parseBlock(
+        plain,
+        entry,
+        sealVerified,
+        line,
+        options.briefHeading,
+      );
       return parsed === null ? [] : [parsed];
     },
   );

@@ -218,6 +218,7 @@ function buildDraftBlock(
   shiftedLines: readonly SectionBodyLine[],
   fallbackKey: BlockKey,
   fallbackLine: number,
+  briefHeading?: string,
 ): ParsedDraftBlock {
   const headingEntry: SectionBodyLine = shiftedLines[0] ?? {
     text: `### ${fallbackKey}`,
@@ -239,6 +240,7 @@ function buildDraftBlock(
     [headingEntry, ...bodyLines],
     syntheticEntry,
     false,
+    briefHeading === undefined ? {} : { briefHeading },
   );
   const heading =
     parsed !== null && parsed.kind !== "loose" ? parsed.heading : fallbackKey;
@@ -264,6 +266,7 @@ export function parseDraftSection(
   draftText: string,
   sectionHeading: string,
   parseHeader: (text: string) => DraftHeaderParseOutcome,
+  options: { readonly briefHeading?: string } = {},
 ): ParsedDraftSection {
   const normalized = normalizeLineEndings(draftText);
   const headerOutcome = parseHeader(normalized);
@@ -315,6 +318,7 @@ export function parseDraftSection(
       })),
       block.key,
       sectionHeadingLine + block.line,
+      options.briefHeading,
     ),
   );
   return {

@@ -247,6 +247,7 @@ function tableLocatorFindings(input: {
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly section: SectionRead;
   readonly sectionHeading: string;
+  readonly briefHeading?: string;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly archetypeSections?: readonly ArchetypeSection[];
 }): readonly LocatorAuditFinding[] {
@@ -275,6 +276,9 @@ function tableLocatorFindings(input: {
   const noteParsed = parseRelationshipSection(
     input.section,
     input.sectionHeading,
+    input.briefHeading === undefined
+      ? {}
+      : { briefHeading: input.briefHeading },
   );
   const noteComposedRows = archetypeSectionEvidenceRows({
     blocks: noteParsed.blocks.filter((block) => block.kind === "unknown"),
@@ -336,6 +340,7 @@ export function evidenceLocatorFindings(input: {
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly section: SectionRead;
   readonly sectionHeading: string;
+  readonly briefHeading?: string;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly archetypeSections?: readonly ArchetypeSection[];
 }): LocatorAuditFinding[] {
@@ -362,6 +367,9 @@ export function evidenceLocatorFindings(input: {
       draftBlocks: input.draftBlocks,
       section: input.section,
       sectionHeading: input.sectionHeading,
+      ...(input.briefHeading === undefined
+        ? {}
+        : { briefHeading: input.briefHeading }),
       heldSourceLocators: input.heldSourceLocators,
       ...(input.archetypeSections === undefined
         ? {}
