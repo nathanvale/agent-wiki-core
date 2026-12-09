@@ -13,7 +13,7 @@ import {
   latestPatternDecisionByKind,
 } from "../decisions/rules.ts";
 
-type PatternCandidateSighting = {
+export type PatternCandidateSighting = {
   readonly id: LogRowId;
   readonly date: LocalDay;
   readonly week: LogWeek;
@@ -52,11 +52,25 @@ const defaultExcludedKinds: ReadonlySet<string> = new Set(
   excludedCandidateKinds,
 );
 
-function compareSightings(
+export function sightingOrder(
   left: PatternCandidateSighting,
   right: PatternCandidateSighting,
 ): number {
   return textOrder(left.date, right.date) || textOrder(left.id, right.id);
+}
+
+export function sightingFromLogRow(input: {
+  readonly row: WeeklyLogRow;
+  readonly spanId: DetectorSpan["spanId"];
+}): PatternCandidateSighting {
+  return {
+    id: input.row.id,
+    date: input.row.date,
+    week: input.row.week,
+    spanId: input.spanId,
+    what: withoutContactValues(input.row.what),
+    evidence: input.row.evidence.map((entry) => entry.raw),
+  };
 }
 
 type KindSightingBucket = {
@@ -88,14 +102,7 @@ function collectVisibleSightingBuckets(input: {
       sightings: [],
     };
     bucket.spansById.set(span.spanId, span);
-    bucket.sightings.push({
-      id: row.id,
-      date: row.date,
-      week: row.week,
-      spanId: span.spanId,
-      what: withoutContactValues(row.what),
-      evidence: row.evidence.map((entry) => entry.raw),
-    });
+    bucket.sightings.push(sightingFromLogRow({ row, spanId: span.spanId }));
     buckets.set(kindName, bucket);
   }
   return buckets;
@@ -111,7 +118,7 @@ function buildPatternCandidates(
     candidates.push({
       kind,
       spanCount: distinctSpans.length,
-      sightings: bucket.sightings.toSorted(compareSightings),
+      sightings: bucket.sightings.toSorted(sightingOrder),
     });
   }
   return candidates.toSorted((left, right) => textOrder(left.kind, right.kind));

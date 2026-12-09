@@ -184,7 +184,14 @@ function patternCandidateSightingLines(
   return lines;
 }
 
-function patternCandidatesPlainLines(value: unknown): readonly string[] {
+function plainKindGroupSection(
+  heading: string,
+  value: unknown,
+  formatKind: (
+    kind: string,
+    entry: Record<string, unknown>,
+  ) => readonly string[],
+): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const lines: string[] = [];
   for (const raw of value) {
@@ -192,14 +199,21 @@ function patternCandidatesPlainLines(value: unknown): readonly string[] {
     if (entry === null) continue;
     const kind = readStringField(entry, "kind");
     if (kind === null) continue;
-    const sightingLines = patternCandidateSightingLines(entry["sightings"]);
-    if (sightingLines.length === 0) continue;
-    lines.push(
-      `- ${kind} (${String(sightingLines.length)} sightings)`,
-      ...sightingLines,
-    );
+    lines.push(...formatKind(kind, entry));
   }
-  return lines.length === 0 ? [] : ["Pattern candidates:", ...lines];
+  return lines.length === 0 ? [] : [heading, ...lines];
+}
+
+function patternCandidatesPlainLines(value: unknown): readonly string[] {
+  return plainKindGroupSection("Pattern candidates:", value, (kind, entry) => {
+    const sightingLines = patternCandidateSightingLines(entry["sightings"]);
+    return sightingLines.length === 0
+      ? []
+      : [
+          `- ${kind} (${String(sightingLines.length)} sightings)`,
+          ...sightingLines,
+        ];
+  });
 }
 
 function confirmedPatternsPlainLines(value: unknown): readonly string[] {
@@ -210,6 +224,39 @@ function confirmedPatternsPlainLines(value: unknown): readonly string[] {
     return what === null
       ? `- ${fields.id} (${fields.date}, ${fields.kind})`
       : `- ${fields.id} (${fields.date}, ${fields.kind}): ${what}`;
+  });
+}
+
+function sharedKindRecordLines(rawRecords: unknown): readonly string[] {
+  if (!Array.isArray(rawRecords)) return [];
+  const lines: string[] = [];
+  for (const rawRecord of rawRecords) {
+    const record = readRecord(rawRecord);
+    if (record === null) continue;
+    const recordId = readStringField(record, "recordId");
+    if (recordId === null) continue;
+    const sightingLines = patternCandidateSightingLines(record["sightings"]);
+    if (sightingLines.length === 0) continue;
+    lines.push(
+      `  - ${recordId} (${String(sightingLines.length)} sightings)`,
+      ...sightingLines.map((line) => `  ${line}`),
+    );
+  }
+  return lines;
+}
+
+function sharedKindsPlainLines(value: unknown): readonly string[] {
+  return plainKindGroupSection("Shared kinds:", value, (kind, entry) => {
+    const recordLines = sharedKindRecordLines(entry["records"]);
+    if (recordLines.length === 0) return [];
+    const omitted =
+      typeof entry["omitted"] === "number" &&
+      Number.isInteger(entry["omitted"]) &&
+      entry["omitted"] > 0
+        ? entry["omitted"]
+        : 0;
+    const suffix = omitted > 0 ? ` (${String(omitted)} omitted)` : "";
+    return [`- ${kind}${suffix}`, ...recordLines];
   });
 }
 
@@ -419,6 +466,7 @@ export function chapterPlanPlainLines(envelope: {
     ...volumeStemsPlainLines(data["volumeStems"]),
     ...patternCandidatesPlainLines(data["patternCandidates"]),
     ...confirmedPatternsPlainLines(data["confirmedPatterns"]),
+    ...sharedKindsPlainLines(data["sharedKinds"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
     ...chapterQuestionsPlainLines(

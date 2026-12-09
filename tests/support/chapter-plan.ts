@@ -47,6 +47,7 @@ export const emptyFactLists = {
   volumeStems: [],
   patternCandidates: [],
   confirmedPatterns: [],
+  sharedKinds: [],
   draftLevel: "normal",
 } as const;
 
