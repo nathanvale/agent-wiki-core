@@ -15,6 +15,7 @@ type HeaderContractOptions = {
   readonly checkKeyOrder?: boolean;
   readonly title?: string | null;
   readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
+  readonly skipArchetypeUndeclared?: boolean;
 };
 
 const optInRelationshipHeaderFields = ["archetypes", "chapter_length"] as const;
@@ -303,18 +304,35 @@ function undeclaredFieldReason(
   return `key is not declared for family "${familyName}".`;
 }
 
-function checkOrderAndNames(input: {
-  readonly note: HeaderContractNote;
-  readonly family: Family;
-  readonly archetypeFields: ReadonlyMap<string, FamilyField>;
-  readonly checkKeyOrder: boolean;
-  readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
-}): HeaderFieldFinding[] {
-  const { note, family, archetypeFields, checkKeyOrder, fieldArchetypes } =
-    input;
-  const fixedKeys = headerKeyOrderFor(family);
+function undeclaredFieldFindings(
+  path: string,
+  key: string,
+  familyName: string,
+  options: HeaderContractOptions,
+): readonly HeaderFieldFinding[] {
+  if (
+    options.skipArchetypeUndeclared === true &&
+    options.fieldArchetypes?.has(key) === true
+  ) {
+    return [];
+  }
+  const reason = undeclaredFieldReason(
+    key,
+    familyName,
+    options.fieldArchetypes,
+  );
+  return [finding(path, key, "undeclared", reason)];
+}
+
+function checkOrderAndNames(
+  note: HeaderContractNote,
+  family: Family,
+  archetypeFields: ReadonlyMap<string, FamilyField>,
+  options: HeaderContractOptions,
+): HeaderFieldFinding[] {
+  const checkKeyOrder = options.checkKeyOrder ?? true;
   const fixedIndex = new Map<string, number>(
-    fixedKeys.map((key, index) => [key, index]),
+    headerKeyOrderFor(family).map((key, index) => [key, index]),
   );
   const findings: HeaderFieldFinding[] = [];
   let maxFixed = -1;
@@ -341,12 +359,7 @@ function checkOrderAndNames(input: {
     }
     if (!archetypeFields.has(key)) {
       findings.push(
-        finding(
-          note.path,
-          key,
-          "undeclared",
-          undeclaredFieldReason(key, family.family, fieldArchetypes),
-        ),
+        ...undeclaredFieldFindings(note.path, key, family.family, options),
       );
       continue;
     }
@@ -442,18 +455,13 @@ function uncontractedRelationshipFieldFindings(
   fieldArchetypes?: ReadonlyMap<string, readonly string[]>,
 ): HeaderFieldFinding[] {
   const declared = new Set(family.familyFields.map((field) => field.name));
-  return optInRelationshipHeaderFields
-    .filter(
-      (key) => !declared.has(key) && Object.hasOwn(note.headerFields, key),
-    )
-    .map((key) =>
-      finding(
-        note.path,
-        key,
-        "undeclared",
-        undeclaredFieldReason(key, family.family, fieldArchetypes),
-      ),
-    );
+  const findings: HeaderFieldFinding[] = [];
+  for (const key of optInRelationshipHeaderFields) {
+    if (declared.has(key) || !Object.hasOwn(note.headerFields, key)) continue;
+    const reason = undeclaredFieldReason(key, family.family, fieldArchetypes);
+    findings.push(finding(note.path, key, "undeclared", reason));
+  }
+  return findings;
 }
 
 export function headerContractFindings(
@@ -472,15 +480,7 @@ export function headerContractFindings(
   }
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
-    ...checkOrderAndNames({
-      note,
-      family,
-      archetypeFields,
-      checkKeyOrder: options.checkKeyOrder ?? true,
-      ...(options.fieldArchetypes === undefined
-        ? {}
-        : { fieldArchetypes: options.fieldArchetypes }),
-    }),
+    ...checkOrderAndNames(note, family, archetypeFields, options),
     ...checkPersonSummaryFirstWord(note, family, options.title),
   ];
   const descriptors = descriptorMapFor(family, archetypeFields);

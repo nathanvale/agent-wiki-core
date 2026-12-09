@@ -1,4 +1,5 @@
 import type { stateAddon } from "agent-cli-kernel/addons/state";
+import type { Family, FamilyField } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type {
   NoteSurfaceFactory,
@@ -37,6 +38,7 @@ import {
 } from "../plan-prepare.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { findingsRefusalText } from "./plain/rules.ts";
+import { archetypeFieldMapOf } from "./read-back.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
 import { isDraftLanded, planChapterApplySection } from "./rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
@@ -108,6 +110,8 @@ export type PrepareApplyOutcome =
       readonly wikiRoot: string;
       readonly recordId: string;
       readonly location: string;
+      readonly family: Family | null;
+      readonly archetypeFields: ReadonlyMap<string, FamilyField>;
     }
   | {
       readonly kind: "unchanged-settle";
@@ -117,6 +121,8 @@ export type PrepareApplyOutcome =
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
+      readonly family: Family | null;
+      readonly archetypeFields: ReadonlyMap<string, FamilyField>;
       readonly publication: PreparedSectionPublication;
     }
   | {
@@ -126,6 +132,8 @@ export type PrepareApplyOutcome =
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
+      readonly family: Family | null;
+      readonly archetypeFields: ReadonlyMap<string, FamilyField>;
       readonly editPlan: ChapterApplySectionPlan;
       readonly publication: PreparedSectionPublication;
     }
@@ -136,6 +144,8 @@ export type PrepareApplyOutcome =
       readonly recordId: string;
       readonly location: string;
       readonly now: Date;
+      readonly family: Family | null;
+      readonly archetypeFields: ReadonlyMap<string, FamilyField>;
       readonly repairPlan: ChapterRepairSectionPlan;
       readonly publication: PreparedSectionPublication;
     };
@@ -220,6 +230,8 @@ function publishPlannedApply(
     recordId: context.recordId,
     location: context.section.note.location.label,
     now: context.now,
+    family: context.effectiveFamily,
+    archetypeFields: archetypeFieldMapOf(context.composedArchetype),
     editPlan,
     publication: published.publication,
   };
@@ -282,6 +294,8 @@ async function auditAndPlanApply(
       recordId: context.recordId,
       now: context.now,
       privacy: context.noteLevel,
+      family: context.effectiveFamily,
+      archetypeFields: archetypeFieldMapOf(context.composedArchetype),
       options,
     });
   }
@@ -336,6 +350,7 @@ export async function readSectionForApply(
       readonly ok: true;
       readonly access: SectionAccess;
       readonly section: SectionRead;
+      readonly listedFamily: string;
     }
   | { readonly ok: false; readonly outcome: PrepareApplyOutcome }
 > {
@@ -362,7 +377,12 @@ export async function readSectionForApply(
   if (sectionOutcome.kind === "refused") {
     return { ok: false, outcome: surfaceFaultOutcome(sectionOutcome.fault) };
   }
-  return { ok: true, access, section: sectionOutcome.section };
+  return {
+    ok: true,
+    access,
+    section: sectionOutcome.section,
+    listedFamily: recordOutcome.listedFamily,
+  };
 }
 
 export async function prepareChapterApply(

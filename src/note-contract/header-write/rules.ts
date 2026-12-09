@@ -8,8 +8,12 @@ import type {
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
 import { baseFields } from "../../shared/rules.ts";
 import { routeFromCommandIdentity } from "../../shared/text/rules.ts";
-import { archetypeFieldsFor } from "../../relationship/archetypes/composed/rules.ts";
-import type { ArchetypeTable } from "../../relationship/archetypes/table/rules.ts";
+import { composedArchetypeFor } from "../../relationship/archetypes/composed/rules.ts";
+import { selectRecordArchetypes } from "../../relationship/archetypes/selection/rules.ts";
+import {
+  type ArchetypeTable,
+  archetypeFieldToFamilyField,
+} from "../../relationship/archetypes/table/rules.ts";
 import {
   applyOrderedHeaderWrites,
   cloneHeaderFields,
@@ -369,6 +373,37 @@ function planUncontractedWrites(
   };
 }
 
+function resolveArchetypeFieldsForWrite(
+  headerFields: Readonly<Record<string, unknown>>,
+  family: Family | null,
+  table: ArchetypeTable | null,
+  path: string,
+):
+  | { readonly ok: true; readonly fields: ReadonlyMap<string, FamilyField> }
+  | { readonly ok: false; readonly refusal: HeaderFieldWriteRefusal } {
+  const outcome =
+    table === null
+      ? selectRecordArchetypes({ headerFields, family, table: null, path })
+      : composedArchetypeFor({ headerFields, family, table, path });
+  if (outcome.kind === "malformed" || outcome.kind === "refused") {
+    const first = outcome.findings[0];
+    return {
+      ok: false,
+      refusal: { key: "archetypes", rule: first.kind, repair: first.detail },
+    };
+  }
+  const fields =
+    outcome.kind === "composed"
+      ? new Map(
+          outcome.composed.fields.map((field) => [
+            field.name,
+            archetypeFieldToFamilyField(field),
+          ]),
+        )
+      : new Map<string, FamilyField>();
+  return { ok: true, fields };
+}
+
 export function planHeaderFieldWrites(
   input: HeaderFieldWriteInput,
 ): HeaderFieldWritePlan {
@@ -399,18 +434,16 @@ export function planHeaderFieldWrites(
     input.writes,
     null,
   );
-  let archetypeFields: ReadonlyMap<string, FamilyField> = new Map();
-  if (input.archetypeTable !== null) {
-    const resolved = archetypeFieldsFor(preview, input.archetypeTable, family);
-    if (!resolved.ok) {
-      return refusalFor(
-        resolved.conflictingNames[0],
-        "field-conflict",
-        "conflicting archetype field definitions in archetypes.json.",
-      );
-    }
-    archetypeFields = resolved.fields;
+  const resolvedArchetypeFields = resolveArchetypeFieldsForWrite(
+    preview,
+    family,
+    input.archetypeTable,
+    input.notePath,
+  );
+  if (!resolvedArchetypeFields.ok) {
+    return { ok: false, refusal: resolvedArchetypeFields.refusal };
   }
+  const archetypeFields = resolvedArchetypeFields.fields;
   const descriptors = fullDescriptorMapFor(
     input.table,
     family,

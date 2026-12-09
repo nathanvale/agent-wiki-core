@@ -1,4 +1,3 @@
-import { archetypesFamilyField } from "../../../family-table/fields/rules.ts";
 import {
   type Family,
   type FamilyTable,
@@ -27,7 +26,7 @@ export type ArchetypeSelectionFinding = {
   readonly detail: string;
 };
 
-type ArchetypeSelection =
+export type ArchetypeSelection =
   | {
       readonly kind: "selected";
       readonly names: readonly [ArchetypeName, ...ArchetypeName[]];
@@ -76,10 +75,7 @@ export function effectiveFamilyOf(
   return table.families.find((entry) => entry.family === fallbackName) ?? null;
 }
 
-export function hasFamilyField(
-  family: Family | null,
-  fieldName: string,
-): boolean {
+function hasFamilyField(family: Family | null, fieldName: string): boolean {
   if (family === null) return false;
   return family.familyFields.some((field) => field.name === fieldName);
 }
@@ -118,6 +114,54 @@ function renderMalformedMember(item: unknown): string {
   return JSON.stringify(item) ?? typeof item;
 }
 
+const invalidArchetypesListDetail =
+  'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.';
+
+function malformedMemberFinding(
+  path: string,
+  rendered: string,
+): ArchetypeSelectionFinding {
+  return {
+    path,
+    check: "base-fields",
+    kind: "header-field-invalid",
+    detail: `Header field "archetypes" breaks rule valueType: malformed member ${rendered}. Repair: replace ${rendered} with a declared archetype name or remove it from the note's archetypes header.`,
+  };
+}
+
+function parseRestArchetypeItems(
+  restRaw: readonly unknown[],
+  seen: Set<string>,
+  path: string,
+): {
+  readonly items: readonly string[];
+  readonly findings: readonly ArchetypeSelectionFinding[];
+} {
+  const items: string[] = [];
+  const findings: ArchetypeSelectionFinding[] = [];
+  for (const member of restRaw) {
+    const text = singleLineText(member);
+    if (text === null) {
+      findings.push(
+        malformedMemberFinding(path, renderMalformedMember(member)),
+      );
+      continue;
+    }
+    if (seen.has(text)) {
+      findings.push({
+        path,
+        check: "base-fields",
+        kind: "header-field-invalid",
+        detail: `Header field "archetypes" breaks rule valueType: duplicate member "${text}". Repair: list each archetype name once in the note's archetypes header.`,
+      });
+      continue;
+    }
+    seen.add(text);
+    items.push(text);
+  }
+  return { items, findings };
+}
+
 function parseExplicitArchetypeItems(
   raw: unknown,
   path: string,
@@ -138,62 +182,33 @@ function parseExplicitArchetypeItems(
           path,
           check: "base-fields",
           kind: "header-field-invalid",
-          detail:
-            'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.',
+          detail: invalidArchetypesListDetail,
         },
       ],
     };
   }
-  const findings: ArchetypeSelectionFinding[] = [];
-  const items: string[] = [];
-  const seen = new Set<string>();
-  for (const member of raw) {
-    const text = singleLineText(member);
-    if (text === null) {
-      const rendered = renderMalformedMember(member);
-      findings.push({
-        path,
-        check: "base-fields",
-        kind: "header-field-invalid",
-        detail: `Header field "archetypes" breaks rule valueType: malformed member ${rendered}. Repair: replace ${rendered} with a declared archetype name or remove it from the note's archetypes header.`,
-      });
-      continue;
-    }
-    if (seen.has(text)) {
-      findings.push({
-        path,
-        check: "base-fields",
-        kind: "header-field-invalid",
-        detail: `Header field "archetypes" breaks rule valueType: duplicate member "${text}". Repair: list each archetype name once in the note's archetypes header.`,
-      });
-      continue;
-    }
-    seen.add(text);
-    items.push(text);
-  }
-  const firstFinding = findings[0];
-  if (firstFinding !== undefined) {
-    return {
-      ok: false,
-      findings: [firstFinding, ...findings.slice(1)],
-    };
-  }
-  const firstItem = items[0];
-  if (firstItem === undefined) {
+  const rawItems: readonly unknown[] = raw;
+  const [firstRaw, ...restRaw] = rawItems;
+  const firstText = singleLineText(firstRaw);
+  const seen = new Set<string>(firstText === null ? [] : [firstText]);
+  const rest = parseRestArchetypeItems(restRaw, seen, path);
+  if (firstText === null) {
     return {
       ok: false,
       findings: [
-        {
-          path,
-          check: "base-fields",
-          kind: "header-field-invalid",
-          detail:
-            'Header field "archetypes" breaks rule valueType: expected non-empty list of unique single-line strings. Repair: set "archetypes" to a non-empty list of declared archetype names or remove it from the note header.',
-        },
+        malformedMemberFinding(path, renderMalformedMember(firstRaw)),
+        ...rest.findings,
       ],
     };
   }
-  return { ok: true, items: [firstItem, ...items.slice(1)] };
+  const firstRestFinding = rest.findings[0];
+  if (firstRestFinding !== undefined) {
+    return {
+      ok: false,
+      findings: [firstRestFinding, ...rest.findings.slice(1)],
+    };
+  }
+  return { ok: true, items: [firstText, ...rest.items] };
 }
 
 function resolveExplicitArchetypes(
@@ -317,32 +332,6 @@ export function selectRecordArchetypes(input: {
     return { kind: "none", names: [], from: "none" };
   }
   return selectFromRelationshipTypes(input.headerFields, input.table);
-}
-
-export const defaultComposedFamily: Family = {
-  family: "default",
-  folder: "wiki/",
-  familyFields: [
-    archetypesFamilyField,
-    { name: "relationship_types", valueType: "list", required: false },
-  ],
-  headings: [],
-};
-
-export function noteNamesArchetypes(
-  headerFields: Readonly<Record<string, unknown>>,
-  family?: Family | null,
-): boolean {
-  if (family !== undefined && !hasFamilyField(family, "archetypes")) {
-    return false;
-  }
-  if (!Object.hasOwn(headerFields, "archetypes")) return false;
-  const raw = headerFields["archetypes"];
-  if (typeof raw === "string") return raw.trim() !== "";
-  return (
-    Array.isArray(raw) &&
-    raw.some((item) => typeof item === "string" && item.trim() !== "")
-  );
 }
 
 export function selectRecordChapterLength(input: {

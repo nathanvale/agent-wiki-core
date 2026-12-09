@@ -1,3 +1,4 @@
+import type { Family, FamilyField } from "../../family-table/rules.ts";
 import { headerContractFindings } from "../../note-contract/header/rules.ts";
 import { headerFieldsEqual } from "../../note-contract/header-values/rules.ts";
 import type {
@@ -5,12 +6,29 @@ import type {
   SectionAccess,
   SectionRead,
 } from "../../note-surface/rules.ts";
-import { readFamilyTable } from "../../shared/family-table.ts";
 import { sealOfBlock } from "../../shared/section-seals.ts";
 import type { MatchedSectionEntries } from "../../shared/section-seals.ts";
+import type { ComposedArchetype } from "../archetypes/composed/rules.ts";
+import { archetypeFieldToFamilyField } from "../archetypes/table/rules.ts";
 import type { ChapterApplyCommandOptions } from "./prepare.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
 import type { ChapterApplySectionPlan } from "./rules.ts";
+
+export function archetypeFieldMapOf(
+  composed: ComposedArchetype | null,
+): ReadonlyMap<string, FamilyField> {
+  const fields = new Map<string, FamilyField>();
+  if (composed === null) return fields;
+  for (const field of composed.fields) {
+    fields.set(field.name, archetypeFieldToFamilyField(field));
+  }
+  return fields;
+}
+
+type HeaderContractContext = {
+  readonly family: Family | null;
+  readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+};
 
 export type ChapterApplyReadBackPlan =
   | { readonly kind: "unchanged-draft" }
@@ -43,29 +61,27 @@ function headerWritesLanded(
 }
 
 export function sectionHeaderContractFindings(
-  wikiRoot: string,
-  access: SectionAccess,
+  access: {
+    readonly surface: {
+      readonly profile: {
+        readonly notes: SectionAccess["surface"]["profile"]["notes"];
+      };
+    };
+  },
   section: SectionRead,
+  headerContract: HeaderContractContext,
 ): readonly {
   readonly path: string;
   readonly kind: "header-field-invalid";
   readonly detail: string;
 }[] {
-  const familyName = section.note.context.headerFields["family"];
-  if (typeof familyName !== "string" || familyName === "") return [];
-  const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok) return [];
-  const family = loaded.table.families.find(
-    (entry) => entry.family === familyName,
-  );
-  if (family === undefined) return [];
   return headerContractFindings(
     {
       path: section.note.location.label,
       headerFields: section.note.context.headerFields,
     },
-    family,
-    new Map(),
+    headerContract.family,
+    headerContract.archetypeFields,
     {
       checkKeyOrder: access.surface.profile.notes === "files",
       title: section.note.context.title,
@@ -74,11 +90,13 @@ export function sectionHeaderContractFindings(
 }
 
 function headerContractValid(
-  wikiRoot: string,
   access: SectionAccess,
   section: SectionRead,
+  headerContract: HeaderContractContext,
 ): boolean {
-  return sectionHeaderContractFindings(wikiRoot, access, section).length === 0;
+  return (
+    sectionHeaderContractFindings(access, section, headerContract).length === 0
+  );
 }
 
 function verifyApprovedEntriesSealed(
@@ -124,9 +142,9 @@ function verifyDraftBlocksSealed(
 
 export async function verifyChapterApplyReadBack(
   access: SectionAccess,
-  wikiRoot: string,
   recordId: string,
   plan: ChapterApplyReadBackPlan,
+  headerContract: HeaderContractContext,
   options: ChapterApplyCommandOptions,
 ): Promise<boolean> {
   const readBack = await options.readSection(
@@ -144,7 +162,7 @@ export async function verifyChapterApplyReadBack(
       if (matched !== null && !verifyApprovedEntriesSealed(matched, [])) {
         return false;
       }
-      return headerContractValid(wikiRoot, access, readBack.section);
+      return headerContractValid(access, readBack.section, headerContract);
     case "repair":
       if (
         matched === null ||
@@ -155,16 +173,16 @@ export async function verifyChapterApplyReadBack(
       ) {
         return false;
       }
-      return headerContractValid(wikiRoot, access, readBack.section);
+      return headerContractValid(access, readBack.section, headerContract);
     case "unchanged-draft":
       return (
         verifyDraftBlocksSealed(matched, null, readBack.section) &&
-        headerContractValid(wikiRoot, access, readBack.section)
+        headerContractValid(access, readBack.section, headerContract)
       );
     case "draft":
       return (
         verifyDraftBlocksSealed(matched, plan.editPlan, readBack.section) &&
-        headerContractValid(wikiRoot, access, readBack.section)
+        headerContractValid(access, readBack.section, headerContract)
       );
     default: {
       const unhandled: never = plan;

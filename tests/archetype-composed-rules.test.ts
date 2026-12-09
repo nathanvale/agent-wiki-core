@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { familyTableFrom } from "../src/family-table/rules.ts";
 import { composedArchetypeFor } from "../src/relationship/archetypes/composed/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -17,7 +18,10 @@ import {
 } from "./support/archetype-seed.ts";
 import { readObject, readString, readStringArray } from "./support/json.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const testFile = "tests/archetype-composed-rules.test.ts";
@@ -102,6 +106,16 @@ async function runPlan(
   };
 }
 
+function composePersonFamily() {
+  const outcome = familyTableFrom(relationshipPersonTable);
+  if (!outcome.ok || outcome.table.families[0] === undefined) {
+    throw new Error("Expected valid person family");
+  }
+  return outcome.table.families[0];
+}
+
+const personFamily = composePersonFamily();
+
 function composeValid(
   headerFields: Readonly<Record<string, unknown>>,
   table: ReturnType<typeof parseArchetypeTable>,
@@ -112,6 +126,7 @@ function composeValid(
   }
   const outcome = composedArchetypeFor({
     headerFields,
+    family: personFamily,
     table: table.table,
   });
   if (outcome.kind !== "composed") {

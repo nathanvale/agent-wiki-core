@@ -250,9 +250,12 @@ async function runApplyTransaction(
           }
           return verifyChapterApplyReadBack(
             prepared.access,
-            prepared.wikiRoot,
             prepared.recordId,
             readBackPlanOf(prepared),
+            {
+              family: prepared.family,
+              archetypeFields: prepared.archetypeFields,
+            },
             options,
           );
         },

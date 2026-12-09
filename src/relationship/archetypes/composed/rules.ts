@@ -1,29 +1,24 @@
-import type { FamilyField } from "../../../family-table/fields/rules.ts";
 import type { Family } from "../../../family-table/rules.ts";
 import type { PrivacyLevel } from "../../../note-surface/rules.ts";
 import { notePrivacyRefusal } from "../../privacy/rules.ts";
 import {
   type ArchetypeSelectionFinding,
   type ArchetypeSelectionSource,
-  defaultComposedFamily,
-  hasFamilyField,
   selectRecordArchetypes,
 } from "../selection/rules.ts";
-import { sameArchetypeFieldDefinition } from "../table/check/rules.ts";
-import {
-  type ArchetypeChapterLength,
-  type ArchetypeCue,
-  type ArchetypeEntry,
-  type ArchetypeField,
-  type ArchetypeKind,
-  type ArchetypeKindName,
-  type ArchetypeLens,
-  type ArchetypeName,
-  type ArchetypePrivacyLevel,
-  type ArchetypeSection,
-  type ArchetypeTable,
-  type ArchetypeVersion,
-  archetypeFieldToFamilyField,
+import type {
+  ArchetypeChapterLength,
+  ArchetypeCue,
+  ArchetypeEntry,
+  ArchetypeField,
+  ArchetypeKind,
+  ArchetypeKindName,
+  ArchetypeLens,
+  ArchetypeName,
+  ArchetypePrivacyLevel,
+  ArchetypeSection,
+  ArchetypeTable,
+  ArchetypeVersion,
 } from "../table/rules.ts";
 
 export const sharedChapterQuestions = [
@@ -90,94 +85,6 @@ const emptyComposedArchetype: ComposedArchetype = {
   fields: [],
   cues: [],
 };
-
-function stringListFrom(value: unknown): readonly string[] {
-  if (!Array.isArray(value)) return [];
-  const items: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string" && item.trim() !== "") {
-      items.push(item);
-    }
-  }
-  return items;
-}
-
-export function composedArchetypesFor(
-  headerFields: Readonly<Record<string, unknown>>,
-  table: {
-    readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
-  },
-  family?: Family | null,
-): string[] {
-  const allowsArchetypes =
-    family === undefined || hasFamilyField(family, "archetypes");
-  if (Object.hasOwn(headerFields, "archetypes")) {
-    if (!allowsArchetypes) return [];
-    return [...stringListFrom(headerFields["archetypes"])];
-  }
-  const allowsRelationshipTypes =
-    family === undefined || hasFamilyField(family, "relationship_types");
-  if (!allowsRelationshipTypes) return [];
-  const relationships = Object.hasOwn(headerFields, "relationship_types")
-    ? stringListFrom(headerFields["relationship_types"])
-    : [];
-  const resolved: string[] = [];
-  for (const relationship of relationships) {
-    for (const archetype of table.relationshipDefaults.get(relationship) ??
-      []) {
-      if (!resolved.includes(archetype)) resolved.push(archetype);
-    }
-  }
-  return resolved;
-}
-
-type ArchetypeFieldsOutcome =
-  | {
-      readonly ok: true;
-      readonly fields: ReadonlyMap<string, FamilyField>;
-    }
-  | {
-      readonly ok: false;
-      readonly conflictingNames: readonly [string, ...string[]];
-    };
-
-export function archetypeFieldsFor(
-  headerFields: Readonly<Record<string, unknown>>,
-  table: {
-    readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
-    readonly archetypes: ReadonlyMap<
-      string,
-      { readonly fields?: readonly ArchetypeField[] | undefined }
-    >;
-  },
-  family?: Family | null,
-): ArchetypeFieldsOutcome {
-  const rawFields = new Map<string, ArchetypeField>();
-  const conflicts = new Set<string>();
-  for (const archetype of composedArchetypesFor(headerFields, table, family)) {
-    for (const descriptor of table.archetypes.get(archetype)?.fields ?? []) {
-      const existing = rawFields.get(descriptor.name);
-      if (existing === undefined) {
-        rawFields.set(descriptor.name, descriptor);
-      } else if (!sameArchetypeFieldDefinition(existing, descriptor)) {
-        conflicts.add(descriptor.name);
-      }
-    }
-  }
-  const conflictList = [...conflicts];
-  const firstConflict = conflictList[0];
-  if (firstConflict !== undefined) {
-    return {
-      ok: false,
-      conflictingNames: [firstConflict, ...conflictList.slice(1)],
-    };
-  }
-  const result = new Map<string, FamilyField>();
-  for (const [name, field] of rawFields) {
-    result.set(name, archetypeFieldToFamilyField(field));
-  }
-  return { ok: true, fields: result };
-}
 
 const privacyRank: Readonly<Record<ArchetypePrivacyLevel, number>> = {
   inherit: 0,
@@ -341,15 +248,13 @@ function highestOwnPrivacyRank(resolved: readonly ResolvedArchetypeEntry[]): {
 export function composedArchetypeFor(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly table: ArchetypeTable;
-  readonly family?: Family | null;
+  readonly family: Family | null;
   readonly path?: string;
 }): ComposedArchetypeOutcome {
   const path = input.path ?? "";
-  const family =
-    input.family === undefined ? defaultComposedFamily : input.family;
   const selection = selectRecordArchetypes({
     headerFields: input.headerFields,
-    family,
+    family: input.family,
     table: input.table,
     path,
   });

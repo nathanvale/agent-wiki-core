@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
-import { archetypeFieldsFor } from "../src/relationship/archetypes/composed/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -389,18 +388,6 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       required: false,
       writer: "owner",
     } as const;
-    const composed = archetypeFieldsFor(
-      { archetypes: ["alpha", "beta"] },
-      {
-        relationshipDefaults: new Map(),
-        archetypes: new Map([
-          ["alpha", { fields: [alphaField] }],
-          ["beta", { fields: [betaField] }],
-        ]),
-      },
-    );
-    expect(composed).toEqual({ ok: false, conflictingNames: ["shared_field"] });
-
     const conflictingTable = JSON.stringify({
       formatVersion: 1,
       archetypes: {

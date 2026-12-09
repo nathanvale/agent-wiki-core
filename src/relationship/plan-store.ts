@@ -140,7 +140,11 @@ export type FiledRecords = Extract<
 >["filed"];
 
 type RecordResolutionOutcome =
-  | { readonly kind: "ok"; readonly filed: FiledRecords }
+  | {
+      readonly kind: "ok";
+      readonly filed: FiledRecords;
+      readonly listedFamily: string;
+    }
   | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "unavailable"; readonly fault: SurfaceFault };
 
@@ -158,7 +162,13 @@ export async function resolveRecordForPlan(
   const listed = await filedRecords(access.surface);
   if (!listed.ok) return surfaceRecordFault(listed.fault);
   const resolution = resolveFiledRecord(listed.filed, recordId);
-  if (resolution.kind === "one") return { kind: "ok", filed: listed.filed };
+  if (resolution.kind === "one") {
+    return {
+      kind: "ok",
+      filed: listed.filed,
+      listedFamily: resolution.record.family,
+    };
+  }
   if (resolution.kind === "refused") {
     return surfaceRecordFault(resolution.fault);
   }

@@ -93,7 +93,11 @@ async function readRecordNoteForEvidence(input: {
   readonly recordId: string;
   readonly options: EvidenceShowCommandOptions;
 }): Promise<
-  | { readonly kind: "ok"; readonly note: NoteRead }
+  | {
+      readonly kind: "ok";
+      readonly note: NoteRead;
+      readonly listedFamily: string;
+    }
   | { readonly kind: "refused"; readonly message: string }
 > {
   const access = input.options.sectionAccessFor(input.wikiRoot);
@@ -117,7 +121,7 @@ async function readRecordNoteForEvidence(input: {
   );
   return read.kind === "refused"
     ? { kind: "refused", message: surfaceRefusalMessage(read.fault) }
-    : { kind: "ok", note: read.note };
+    : { kind: "ok", note: read.note, listedFamily: resolved.listedFamily };
 }
 
 function readStoreForEvidence(input: {
@@ -190,6 +194,7 @@ export async function prepareEvidenceShowContext(input: {
     recordId: input.recordId,
     note: noteOutcome.note,
     relationship: input.options.relationship,
+    listedFamily: noteOutcome.listedFamily,
   });
   if (!privacy.ok) {
     return { kind: "refused", message: privacy.message };

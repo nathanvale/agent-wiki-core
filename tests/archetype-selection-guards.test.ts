@@ -376,83 +376,87 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         "base-fields:header-field-invalid",
       ]);
       expect(lengthFindings[0]?.detail).toContain("chapter_length");
+      const lengthState = newStateHome();
       const lengthPlan = runPlanCli(
         ["chapter", "plan"],
         lengthWiki,
-        newStateHome(),
+        lengthState,
+      );
+      const lengthLog = runPlanCli(
+        ["weekly-log", "plan"],
+        lengthWiki,
+        lengthState,
       );
       expect(lengthPlan.exitCode).toBe(3);
       expect(lengthPlan.message).toContain("Repair:");
+      expect(lengthLog.exitCode).toBe(3);
+      expect(lengthLog.message).toContain("Repair:");
+    },
+    cliTimeout,
+  );
+
+  const runSingleGuard = async (header: string) => {
+    const seeded = await seedAdaWiki(header);
+    const check = runCoreFamilyCheck(seeded.wiki);
+    return {
+      checkExitCode: check.exitCode,
+      findings: readFamilyCheckFindings(check.data),
+      plan: runPlanCli(["chapter", "plan"], seeded.wiki, seeded.stateHome),
+      logPlan: runPlanCli(
+        ["weekly-log", "plan"],
+        seeded.wiki,
+        seeded.stateHome,
+      ),
+    };
+  };
+
+  test(
+    "unknown archetype fails alone in family check and exits 3 on chapter plan and weekly-log plan",
+    async () => {
+      const observed = await runSingleGuard("archetypes:\n  - ghost-role\n");
+      expect(observed.checkExitCode).toBe(0);
+      expect(observed.findings.map((f) => `${f.check}:${f.kind}`)).toEqual([
+        "archetype:archetype-unknown",
+      ]);
+      expect(observed.findings[0]?.detail).toContain("ghost-role");
+      expect(observed.plan.exitCode).toBe(3);
+      expect(observed.plan.message).toContain("Repair:");
+      expect(observed.logPlan.exitCode).toBe(3);
+      expect(observed.logPlan.message).toContain("Repair:");
     },
     cliTimeout,
   );
 
   test(
-    "unknown archetype, retired archetype, and chapter_length weekly each fail alone in family check and exit 3 on plan routes",
+    "retired archetype fails alone in family check and exits 3 on chapter plan and weekly-log plan",
     async () => {
-      const cases: readonly {
-        readonly label: string;
-        readonly header: string;
-        readonly expectedCheck: string;
-        readonly expectedKind: string;
-        readonly expectedToken: string;
-      }[] = [
-        {
-          label: "unknown",
-          header: "archetypes:\n  - ghost-role\n",
-          expectedCheck: "archetype",
-          expectedKind: "archetype-unknown",
-          expectedToken: "ghost-role",
-        },
-        {
-          label: "retired",
-          header: "archetypes:\n  - old-role\n",
-          expectedCheck: "archetype",
-          expectedKind: "archetype-retired",
-          expectedToken: "old-role",
-        },
-        {
-          label: "chapter_length weekly",
-          header: "chapter_length: weekly\n",
-          expectedCheck: "base-fields",
-          expectedKind: "header-field-invalid",
-          expectedToken: "values",
-        },
-      ];
-
-      const summary: string[] = [];
-      for (const item of cases) {
-        const seeded = await seedAdaWiki(item.header);
-        const check = runCoreFamilyCheck(seeded.wiki);
-        const findings = readFamilyCheckFindings(check.data);
-        const plan = runPlanCli(
-          ["chapter", "plan"],
-          seeded.wiki,
-          seeded.stateHome,
-        );
-        const logPlan = runPlanCli(
-          ["weekly-log", "plan"],
-          seeded.wiki,
-          seeded.stateHome,
-        );
-        const first = findings[0];
-        const ok =
-          check.exitCode === 0 &&
-          findings.length === 1 &&
-          first?.check === item.expectedCheck &&
-          first.kind === item.expectedKind &&
-          first.detail.includes(item.expectedToken) &&
-          plan.exitCode === 3 &&
-          plan.message.includes("Repair:") &&
-          logPlan.exitCode === 3 &&
-          logPlan.message.includes("Repair:");
-        summary.push(`${item.label}:${ok ? "ok" : "failed"}`);
-      }
-      expect(summary).toEqual([
-        "unknown:ok",
-        "retired:ok",
-        "chapter_length weekly:ok",
+      const observed = await runSingleGuard("archetypes:\n  - old-role\n");
+      expect(observed.checkExitCode).toBe(0);
+      expect(observed.findings.map((f) => `${f.check}:${f.kind}`)).toEqual([
+        "archetype:archetype-retired",
       ]);
+      expect(observed.findings[0]?.detail).toContain("old-role");
+      expect(observed.plan.exitCode).toBe(3);
+      expect(observed.plan.message).toContain("Repair:");
+      expect(observed.logPlan.exitCode).toBe(3);
+      expect(observed.logPlan.message).toContain("Repair:");
+    },
+    cliTimeout,
+  );
+
+  test(
+    "chapter_length weekly fails alone in family check and exits 3 on chapter plan and weekly-log plan",
+    async () => {
+      const observed = await runSingleGuard("chapter_length: weekly\n");
+      expect(observed.checkExitCode).toBe(0);
+      expect(observed.findings.map((f) => `${f.check}:${f.kind}`)).toEqual([
+        "base-fields:header-field-invalid",
+      ]);
+      expect(observed.findings[0]?.detail).toContain("values");
+      expect(observed.plan.exitCode).toBe(3);
+      expect(observed.plan.message).toContain("Repair:");
+      expect(observed.logPlan.exitCode).toBe(3);
+      expect(observed.logPlan.message).toContain("Repair:");
     },
     cliTimeout,
   );

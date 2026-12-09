@@ -227,7 +227,9 @@ describe("spec L2 ticket 1: chapter plan archetypes, archetypesFrom, and chapter
       expect(overridden.jsonExitCode).toBe(0);
       expect(overridden.plainExitCode).toBe(0);
       expect(overridden.chapterLength).toBe("monthly");
-      expect(overridden.plainLines[1]).toContain(", monthly]");
+      expect(
+        overridden.plainLines.find((line) => line.startsWith("Window:")),
+      ).toContain(", monthly]");
 
       const control = await writeRecordedBlocks([]);
       writeFileSync(join(control.wiki, "archetypes.json"), tableJson(), "utf8");
@@ -240,7 +242,9 @@ describe("spec L2 ticket 1: chapter plan archetypes, archetypesFrom, and chapter
       expect(quarterly.jsonExitCode).toBe(0);
       expect(quarterly.plainExitCode).toBe(0);
       expect(quarterly.chapterLength).toBe("quarterly");
-      expect(quarterly.plainLines[1]).toContain(", quarterly]");
+      expect(
+        quarterly.plainLines.find((line) => line.startsWith("Window:")),
+      ).toContain(", quarterly]");
     },
     cliTimeout,
   );

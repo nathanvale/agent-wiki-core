@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { familyTableFrom } from "../src/family-table/rules.ts";
 import { composedArchetypeFor } from "../src/relationship/archetypes/composed/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -380,9 +381,15 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
   test("malformed archetypes list members are rejected by composedArchetypeFor, family check, and chapter plan", async () => {
     const parsed = parseArchetypeTable({ rawText: baseTableJson() });
     if (parsed.kind !== "valid") throw new Error("Expected valid table");
+    const tableOutcome = familyTableFrom(relationshipPersonTable);
+    if (!tableOutcome.ok || tableOutcome.table.families[0] === undefined) {
+      throw new Error("Expected valid person family");
+    }
+    const personFamily = tableOutcome.table.families[0];
 
     const numericOutcome = composedArchetypeFor({
       headerFields: { archetypes: ["care-layer", 42] },
+      family: personFamily,
       table: parsed.table,
       path: "wiki/people/ada-mercer.md",
     });
@@ -394,6 +401,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
 
     const blankOutcome = composedArchetypeFor({
       headerFields: { archetypes: ["care-layer", "   "] },
+      family: personFamily,
       table: parsed.table,
       path: "wiki/people/ada-mercer.md",
     });

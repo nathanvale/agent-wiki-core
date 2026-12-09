@@ -66,6 +66,7 @@ function surfaceHeaderFindingsFor(
         checkKeyOrder: false,
         title: note.context.title,
         fieldArchetypes: archetypeFieldArchetypes(archetypeTable),
+        skipArchetypeUndeclared: archetypeCheck.selectionRefused,
       },
     ).map((finding) => ({
       ...finding,

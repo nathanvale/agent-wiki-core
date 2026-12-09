@@ -7,7 +7,7 @@ import type {
   RecordId,
   SectionHeading,
 } from "../note-surface/rules.ts";
-import { noteNamesArchetypes } from "../relationship/archetypes/selection/rules.ts";
+import { selectRecordArchetypes } from "../relationship/archetypes/selection/rules.ts";
 import { archetypeSectionsForNote } from "../relationship/archetypes/sections/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
@@ -189,16 +189,22 @@ export function relationshipRuntimeOptionsOf(
   headerFields: Readonly<Record<string, unknown>>,
   logRowRecords: WeeklyLogRowRecords | undefined,
   archetypeTable: ArchetypeTableRead | undefined,
-  family?: Family | null,
+  family: Family | null,
 ) {
   const archetypeSections = archetypeSectionsForNote(
     headerFields,
     archetypeTable,
     family,
   );
+  const selectionWhenInvalid =
+    archetypeTable?.kind === "invalid"
+      ? selectRecordArchetypes({ headerFields, family, table: null })
+      : null;
   const archetypeTableInvalid =
-    archetypeTable?.kind === "invalid" &&
-    noteNamesArchetypes(headerFields, family);
+    selectionWhenInvalid?.kind === "malformed" &&
+    selectionWhenInvalid.findings.some(
+      (finding) => finding.check === "archetype",
+    );
   return {
     ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(archetypeSections.length === 0 ? {} : { archetypeSections }),

@@ -1,3 +1,4 @@
+import type { Family, FamilyField } from "../../family-table/rules.ts";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type {
   PrivacyLevel,
@@ -114,6 +115,8 @@ type UnchangedApplyInput = {
   readonly recordId: string;
   readonly now: Date;
   readonly privacy: PrivacyLevel;
+  readonly family: Family | null;
+  readonly archetypeFields: ReadonlyMap<string, FamilyField>;
   readonly options: ChapterApplyCommandOptions;
 };
 
@@ -129,6 +132,8 @@ export function unchangedApplyOutcome(
     recordId,
     now,
     privacy,
+    family,
+    archetypeFields,
     options,
   } = input;
   if (section.pending === null) {
@@ -139,6 +144,8 @@ export function unchangedApplyOutcome(
       wikiRoot,
       recordId,
       location: section.note.location.label,
+      family,
+      archetypeFields,
     };
   }
   const published = options.publishSection(access, {
@@ -160,6 +167,8 @@ export function unchangedApplyOutcome(
     recordId,
     location: section.note.location.label,
     now,
+    family,
+    archetypeFields,
     publication: published.publication,
   };
 }

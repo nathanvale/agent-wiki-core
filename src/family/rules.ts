@@ -19,7 +19,6 @@ import {
 import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
 import {
   archetypeFieldArchetypes,
-  noteNamesArchetypes,
   selectRecordArchetypes,
 } from "../relationship/archetypes/selection/rules.ts";
 import {
@@ -156,8 +155,16 @@ function checkNoteWithArchetypeFields(input: {
   readonly options?: CheckNoteOptions;
   readonly archetypeFields: ReadonlyMap<string, FamilyField>;
   readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
+  readonly skipArchetypeUndeclared?: boolean;
 }): Finding[] {
-  const { note, table, options, archetypeFields, fieldArchetypes } = input;
+  const {
+    note,
+    table,
+    options,
+    archetypeFields,
+    fieldArchetypes,
+    skipArchetypeUndeclared,
+  } = input;
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
 
@@ -170,7 +177,12 @@ function checkNoteWithArchetypeFields(input: {
       note,
       placement.effectiveFamily,
       archetypeFields,
-      fieldArchetypes === undefined ? {} : { fieldArchetypes },
+      {
+        ...(fieldArchetypes === undefined ? {} : { fieldArchetypes }),
+        ...(skipArchetypeUndeclared === true
+          ? { skipArchetypeUndeclared: true }
+          : {}),
+      },
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
@@ -222,12 +234,22 @@ export function noteArchetypeFindings(input: {
 }): {
   readonly fields: ReadonlyMap<string, FamilyField>;
   readonly findings: readonly Finding[];
+  readonly selectionRefused: boolean;
 } {
   const { path, headerFields, archetypeTable } = input;
   const highestLevel = input.highestLevel ?? defaultWikiHighestLevel;
   const family = input.family ?? null;
   if (archetypeTable.kind === "invalid") {
-    const findings: Finding[] = noteNamesArchetypes(headerFields, family)
+    const selection = selectRecordArchetypes({
+      headerFields,
+      family,
+      table: null,
+      path,
+    });
+    const namesArchetypes =
+      selection.kind === "malformed" &&
+      selection.findings.some((finding) => finding.check === "archetype");
+    const findings: Finding[] = namesArchetypes
       ? [
           {
             path,
@@ -238,7 +260,7 @@ export function noteArchetypeFindings(input: {
           },
         ]
       : [];
-    return { fields: new Map(), findings };
+    return { fields: new Map(), findings, selectionRefused: false };
   }
   if (archetypeTable.kind === "absent") {
     const selection = selectRecordArchetypes({
@@ -251,7 +273,11 @@ export function noteArchetypeFindings(input: {
       selection.kind === "malformed"
         ? selection.findings.filter((finding) => finding.check === "archetype")
         : [];
-    return { fields: new Map(), findings };
+    return {
+      fields: new Map(),
+      findings,
+      selectionRefused: selection.kind === "malformed",
+    };
   }
   const composedOutcome = composedArchetypeFor({
     headerFields,
@@ -265,6 +291,7 @@ export function noteArchetypeFindings(input: {
       findings: composedOutcome.findings.filter(
         (finding) => finding.check === "archetype",
       ),
+      selectionRefused: true,
     };
   }
   const findings: Finding[] = [];
@@ -284,7 +311,7 @@ export function noteArchetypeFindings(input: {
   for (const field of composedOutcome.composed.fields) {
     fields.set(field.name, archetypeFieldToFamilyField(field));
   }
-  return { fields, findings };
+  return { fields, findings, selectionRefused: false };
 }
 
 function wrappedLinkFindingsForNoteBody(
@@ -347,6 +374,7 @@ export function checkRecords(
         ...(options === undefined ? {} : { options }),
         archetypeFields: archetypeCheck.fields,
         fieldArchetypes,
+        skipArchetypeUndeclared: archetypeCheck.selectionRefused,
       }),
       ...archetypeCheck.findings,
       ...wrappedLinkFindingsForNoteBody(

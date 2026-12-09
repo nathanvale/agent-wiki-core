@@ -5,7 +5,10 @@ import type {
   ChapterApplyCommandOptions,
   PrepareApplyOutcome,
 } from "../prepare.ts";
-import { sectionHeaderContractFindings } from "../read-back.ts";
+import {
+  archetypeFieldMapOf,
+  sectionHeaderContractFindings,
+} from "../read-back.ts";
 import { surfaceFaultOutcome, unchangedApplyOutcome } from "../settle.ts";
 import { planChapterRepairSection } from "./rules.ts";
 import type { RepairApprovedEntry, RepairMatchedApproved } from "./rules.ts";
@@ -30,21 +33,23 @@ export async function prepareChapterRepair(
   }
   const loaded = await readSectionForApply(wikiRoot, recordId, options);
   if (!loaded.ok) return loaded.outcome;
-  const { access, section } = loaded;
+  const { access, section, listedFamily } = loaded;
   const privacy = notePrivacyLevelForWiki({
     wikiRoot,
     recordId,
     note: section.note,
     relationship: options.relationship,
+    listedFamily,
   });
   if (!privacy.ok) {
     return { kind: "precondition", message: privacy.message };
   }
-  const headerFindings = sectionHeaderContractFindings(
-    wikiRoot,
-    access,
-    section,
-  );
+  const family = privacy.effectiveFamily;
+  const archetypeFields = archetypeFieldMapOf(privacy.composedArchetype);
+  const headerFindings = sectionHeaderContractFindings(access, section, {
+    family,
+    archetypeFields,
+  });
   if (headerFindings.length > 0) {
     const details = headerFindings.map((finding) => finding.detail).join(" ");
     return surfaceFaultOutcome({
@@ -63,6 +68,8 @@ export async function prepareChapterRepair(
       recordId,
       now: clockOutcome.instant,
       privacy: privacy.noteLevel,
+      family,
+      archetypeFields,
       options,
     });
   }
@@ -107,6 +114,8 @@ export async function prepareChapterRepair(
       recordId,
       now: clockOutcome.instant,
       privacy: privacy.noteLevel,
+      family,
+      archetypeFields,
       options,
     });
   }
@@ -130,6 +139,8 @@ export async function prepareChapterRepair(
     recordId,
     location: section.note.location.label,
     now: clockOutcome.instant,
+    family,
+    archetypeFields,
     repairPlan,
     publication: published.publication,
   };
