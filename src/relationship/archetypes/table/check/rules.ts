@@ -93,7 +93,7 @@ function sameStringList(
   return true;
 }
 
-export function sameArchetypeFieldDefinition(
+function sameArchetypeFieldDefinition(
   left: CheckedArchetypeField,
   right: CheckedArchetypeField,
 ): boolean {

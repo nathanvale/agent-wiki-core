@@ -24,7 +24,10 @@ import {
   blockPutArgv,
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 const fixedClock = "2026-07-02T10:00:00Z";
@@ -320,6 +323,11 @@ describe("spec L ticket 4: composed archetype box draft-audit, label-word, remot
     const stateHome = newStateHome();
     const wiki = ingestionWiki({});
     rmSync(join(wiki, "wiki"), { recursive: true, force: true });
+    writeFileSync(
+      join(wiki, "family-table.json"),
+      JSON.stringify(relationshipPersonTable),
+      "utf8",
+    );
     writeFileSync(join(wiki, "archetypes.json"), archetypesTableJson, "utf8");
     writeLogRows(wiki, [
       "L1\t2026-04-10\t2026-W15\tperson_ada\tinteraction\tTrimmed the shared hedge.\t2026-04-10\tmail:1\t-\t-\tnormal\t-",

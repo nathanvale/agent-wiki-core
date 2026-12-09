@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
+import { familyTableFrom } from "../src/family-table/rules.ts";
 import { composedArchetypeFor } from "../src/relationship/archetypes/composed/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -9,7 +10,10 @@ import { resolveArchetypeSeed } from "./support/archetype-seed.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 const fixedClock = "2026-05-15T12:00:00Z";
@@ -266,6 +270,11 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     const stateHome = newStateHome();
     const wiki = ingestionWiki({});
     rmSync(join(wiki, "wiki"), { recursive: true, force: true });
+    writeFileSync(
+      join(wiki, "family-table.json"),
+      JSON.stringify(relationshipPersonTable),
+      "utf8",
+    );
     writeFileSync(join(wiki, "archetypes.json"), baseTableJson(), "utf8");
     const surface = memoryNoteSurface({
       wikiRoot: wiki,
@@ -372,26 +381,33 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
   test("malformed archetypes list members are rejected by composedArchetypeFor, family check, and chapter plan", async () => {
     const parsed = parseArchetypeTable({ rawText: baseTableJson() });
     if (parsed.kind !== "valid") throw new Error("Expected valid table");
+    const tableOutcome = familyTableFrom(relationshipPersonTable);
+    if (!tableOutcome.ok || tableOutcome.table.families[0] === undefined) {
+      throw new Error("Expected valid person family");
+    }
+    const personFamily = tableOutcome.table.families[0];
 
     const numericOutcome = composedArchetypeFor({
       headerFields: { archetypes: ["care-layer", 42] },
+      family: personFamily,
       table: parsed.table,
       path: "wiki/people/ada-mercer.md",
     });
     expect(numericOutcome.kind).toBe("refused");
     if (numericOutcome.kind !== "refused") throw new Error("Expected refused");
-    expect(numericOutcome.findings[0].kind).toBe("archetype-unknown");
+    expect(numericOutcome.findings[0].kind).toBe("header-field-invalid");
     expect(numericOutcome.findings[0].detail).toContain("42");
     expect(numericOutcome.findings[0].detail).toContain("Repair:");
 
     const blankOutcome = composedArchetypeFor({
       headerFields: { archetypes: ["care-layer", "   "] },
+      family: personFamily,
       table: parsed.table,
       path: "wiki/people/ada-mercer.md",
     });
     expect(blankOutcome.kind).toBe("refused");
     if (blankOutcome.kind !== "refused") throw new Error("Expected refused");
-    expect(blankOutcome.findings[0].kind).toBe("archetype-unknown");
+    expect(blankOutcome.findings[0].kind).toBe("header-field-invalid");
     expect(blankOutcome.findings[0].detail).toContain("Repair:");
 
     const { wiki, stateHome } = await writeRecordedBlocks([]);
@@ -407,13 +423,18 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-    const findings = readFamilyCheckFindings(
-      checkRun.envelope.result.data,
-    ).filter((finding) => finding.check === "archetype");
-    expect(findings.map((finding) => finding.kind)).toEqual([
-      "archetype-unknown",
+    const allFindings = readFamilyCheckFindings(checkRun.envelope.result.data);
+    expect(
+      allFindings.filter((finding) => finding.check === "archetype"),
+    ).toEqual([]);
+    const headerFindings = allFindings.filter(
+      (finding) => finding.kind === "header-field-invalid",
+    );
+    expect(headerFindings.map((finding) => finding.check)).toEqual([
+      "base-fields",
     ]);
-    expect(findings[0]?.detail).toContain("42");
+    expect(headerFindings[0]?.detail).toContain('"archetypes"');
+    expect(headerFindings[0]?.detail).toContain("valueType");
 
     const planRun = await cli.inProcess([
       "chapter",

@@ -40,12 +40,11 @@
           "name": "archetypes",
           "valueType": "list",
           "required": false,
-          "pattern": "^[a-z][a-z0-9-]*$",
           "writer": "owner"
         },
         {
           "name": "chapter_length",
-          "valueType": "text",
+          "valueType": "enum",
           "required": false,
           "values": ["monthly", "quarterly"],
           "writer": "owner"

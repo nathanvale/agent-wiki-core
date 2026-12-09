@@ -1,6 +1,18 @@
+import type { Family, FamilyTable } from "../family-table/rules.ts";
 import { initialStoreEpoch } from "../ingestion/batch/retractions/rules.ts";
 import type { StoreEpoch } from "../ingestion/batch/rules.ts";
-import type { RecordId } from "../note-surface/rules.ts";
+import type {
+  PrivacyLevel,
+  RecordId,
+  SectionAccess,
+  SectionRead,
+  SurfaceFault,
+} from "../note-surface/rules.ts";
+import {
+  familyFieldNamesOf,
+  readArchetypeTable,
+  readFamilyTable,
+} from "../shared/family-table.ts";
 import { resolveRequiredItemStore } from "../shared/item-store/blocks.ts";
 import { resolveItemSubjects } from "../shared/item-store/item-subject.ts";
 import type { PeopleListRow } from "../shared/item-store/people-list.ts";
@@ -13,6 +25,27 @@ import {
   recordLocatorStatesOf,
 } from "../shared/item-store/retractions.ts";
 import type { StoreRefusalInfo } from "../shared/item-store/store-refusals.ts";
+import { surfaceRefusalMessage } from "../shared/note-surface.ts";
+import {
+  filedRecords,
+  resolveFiledRecord,
+} from "../shared/record-resolution.ts";
+import {
+  type ComposedArchetype,
+  composedArchetypeForPlan,
+} from "./archetypes/composed/rules.ts";
+import {
+  type ArchetypeSelectionSource,
+  effectiveFamilyOf,
+  selectRecordChapterLength,
+} from "./archetypes/selection/rules.ts";
+import type {
+  ArchetypeChapterLength,
+  ArchetypeName,
+  ArchetypeTable,
+} from "./archetypes/table/rules.ts";
+import { wikiHighestLevelOf } from "./privacy/rules.ts";
+import type { RelationshipSettings } from "./settings/rules.ts";
 
 export type LoadedPlanStore = {
   readonly storeId: string;
@@ -98,5 +131,159 @@ export function resolveItemsAndHeldLocators(
       (item) => item.eligibility === "eligible",
     ),
     heldSourceLocators,
+  };
+}
+
+export type FiledRecords = Extract<
+  Awaited<ReturnType<typeof filedRecords>>,
+  { readonly ok: true }
+>["filed"];
+
+type RecordResolutionOutcome =
+  | {
+      readonly kind: "ok";
+      readonly filed: FiledRecords;
+      readonly listedFamily: string;
+    }
+  | { readonly kind: "refused"; readonly message: string }
+  | { readonly kind: "unavailable"; readonly fault: SurfaceFault };
+
+function surfaceRecordFault(fault: SurfaceFault): RecordResolutionOutcome {
+  return fault.kind === "unavailable"
+    ? { kind: "unavailable", fault }
+    : { kind: "refused", message: surfaceRefusalMessage(fault) };
+}
+
+export async function resolveRecordForPlan(
+  access: SectionAccess,
+  recordId: string,
+  families: readonly string[],
+): Promise<RecordResolutionOutcome> {
+  const listed = await filedRecords(access.surface);
+  if (!listed.ok) return surfaceRecordFault(listed.fault);
+  const resolution = resolveFiledRecord(listed.filed, recordId);
+  if (resolution.kind === "one") {
+    return {
+      kind: "ok",
+      filed: listed.filed,
+      listedFamily: resolution.record.family,
+    };
+  }
+  if (resolution.kind === "refused") {
+    return surfaceRecordFault(resolution.fault);
+  }
+  const message =
+    resolution.kind === "shared"
+      ? `Record "${recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run the command again.`
+      : `Record "${recordId}" was not found among filed records of enabled families (${families.join(", ")}). Repair: pass --record the record_id of one filed record in an enabled family and run the command again.`;
+  return { kind: "refused", message };
+}
+
+export function readPlanTables(wikiRoot: string):
+  | {
+      readonly ok: true;
+      readonly familyTable: FamilyTable | null;
+      readonly archetypeTable: ArchetypeTable | null;
+    }
+  | { readonly ok: false; readonly message: string } {
+  const familyTableOutcome = readFamilyTable(wikiRoot);
+  if (
+    !familyTableOutcome.ok &&
+    familyTableOutcome.detail !== "File does not exist."
+  ) {
+    const repairSuffix = familyTableOutcome.detail.includes("Repair:")
+      ? ""
+      : ` Repair: Fix ${familyTableOutcome.path} and run again.`;
+    return {
+      ok: false,
+      message: `${familyTableOutcome.path}: ${familyTableOutcome.detail}${repairSuffix}`,
+    };
+  }
+  const familyTable = familyTableOutcome.ok ? familyTableOutcome.table : null;
+  const archetypeOutcome = readArchetypeTable(
+    wikiRoot,
+    familyTable !== null
+      ? { familyFieldNames: familyFieldNamesOf(familyTable) }
+      : {},
+  );
+  if (archetypeOutcome.kind === "invalid") {
+    return {
+      ok: false,
+      message: `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}). Repair: fix archetypes.json and run family check before retrying.`,
+    };
+  }
+  return {
+    ok: true,
+    familyTable,
+    archetypeTable:
+      archetypeOutcome.kind === "valid" ? archetypeOutcome.table : null,
+  };
+}
+
+export function resolveNotePlanArchetypes(input: {
+  readonly recordId: RecordId;
+  readonly filed: FiledRecords;
+  readonly section: SectionRead;
+  readonly familyTable: FamilyTable | null;
+  readonly archetypeTable: ArchetypeTable | null;
+  readonly relationship: RelationshipSettings;
+}):
+  | {
+      readonly ok: true;
+      readonly effectiveFamily: Family | null;
+      readonly composedArchetype: ComposedArchetype | null;
+      readonly archetypes: readonly ArchetypeName[];
+      readonly archetypesFrom: ArchetypeSelectionSource;
+      readonly noteChapterLength: ArchetypeChapterLength | null;
+      readonly noteLevel: PrivacyLevel;
+    }
+  | { readonly ok: false; readonly message: string } {
+  const {
+    recordId,
+    filed,
+    section,
+    familyTable,
+    archetypeTable,
+    relationship,
+  } = input;
+  const resolvedEntry = resolveFiledRecord(filed, recordId);
+  const listedFamily =
+    resolvedEntry.kind === "one" ? resolvedEntry.record.family : undefined;
+  const resolvedFamily = effectiveFamilyOf(familyTable, {
+    path: section.note.location.label,
+    headerFields: section.note.context.headerFields,
+    ...(listedFamily === undefined ? {} : { listedFamily }),
+  });
+  if (resolvedFamily.kind === "unknown-family") {
+    return { ok: false, message: resolvedFamily.detail };
+  }
+  const effectiveFamily = resolvedFamily.family;
+  const archetypeOutcome = composedArchetypeForPlan({
+    headerFields: section.note.context.headerFields,
+    family: effectiveFamily,
+    table: archetypeTable,
+    path: section.note.location.label,
+    recordId,
+    highestLevel: wikiHighestLevelOf(relationship),
+  });
+  if (!archetypeOutcome.ok) return archetypeOutcome;
+  const chapterLengthOutcome = selectRecordChapterLength({
+    headerFields: section.note.context.headerFields,
+    family: effectiveFamily,
+  });
+  if (chapterLengthOutcome.kind === "malformed") {
+    return { ok: false, message: chapterLengthOutcome.detail };
+  }
+  return {
+    ok: true,
+    effectiveFamily,
+    composedArchetype: archetypeOutcome.composedArchetype,
+    archetypes: archetypeOutcome.archetypes,
+    archetypesFrom: archetypeOutcome.archetypesFrom,
+    noteChapterLength:
+      chapterLengthOutcome.kind === "selected"
+        ? chapterLengthOutcome.value
+        : null,
+    noteLevel: archetypeOutcome.noteLevel,
   };
 }

@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { root } from "./wiki.ts";
-
-export { composedArchetypesFor } from "../../src/relationship/archetypes/composed/rules.ts";
+import type { Family } from "../../src/family-table/rules.ts";
+import { selectRecordArchetypes } from "../../src/relationship/archetypes/selection/rules.ts";
 import {
   type ArchetypeField,
+  type ArchetypeTable,
   parseArchetypeTable,
 } from "../../src/relationship/archetypes/table/rules.ts";
+import { readFamilyTable } from "../../src/shared/family-table.ts";
+import { root } from "./wiki.ts";
 
 export const personNoteWikiRoot = join(root, "tests/fixtures/person-note-wiki");
 
@@ -90,16 +92,42 @@ export type PersonFixtureArchetypeTable = {
   readonly lensWording: string;
   readonly relationshipDefaults: Readonly<Record<string, readonly string[]>>;
   readonly archetypes: Readonly<Record<string, ArchetypeEntry>>;
+  readonly parsed: ArchetypeTable;
 };
 
-export function archetypeMapsOf(table: PersonFixtureArchetypeTable): {
-  readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
-  readonly archetypes: ReadonlyMap<string, ArchetypeEntry>;
-} {
-  return {
-    relationshipDefaults: new Map(Object.entries(table.relationshipDefaults)),
-    archetypes: new Map(Object.entries(table.archetypes)),
-  };
+export function loadPersonFixtureFamily(): Family {
+  const outcome = readFamilyTable(personNoteWikiRoot);
+  if (!outcome.ok) {
+    throw new Error(`Invalid fixture family-table.json: ${outcome.detail}`);
+  }
+  const person = outcome.table.families.find(
+    (entry) => entry.family === "person",
+  );
+  if (person === undefined) {
+    throw new Error("Expected person family in fixture family-table.json.");
+  }
+  return person;
+}
+
+export function selectedPersonArchetypes(
+  frontMatter: Readonly<Record<string, unknown>>,
+  table: PersonFixtureArchetypeTable,
+): readonly string[] {
+  const selection = selectRecordArchetypes({
+    headerFields: frontMatter,
+    family: loadPersonFixtureFamily(),
+    table: table.parsed,
+  });
+  switch (selection.kind) {
+    case "selected":
+      return selection.names;
+    case "none":
+      return [];
+    case "malformed":
+      throw new Error(
+        `Malformed archetype selection: ${selection.findings.map((finding) => finding.detail).join("; ")}`,
+      );
+  }
 }
 
 export function readPersonNote(relativePath: string): string {
@@ -251,6 +279,7 @@ export function loadArchetypeTable(): PersonFixtureArchetypeTable {
     lensWording: parsed.table.lensWording ?? "",
     relationshipDefaults,
     archetypes,
+    parsed: parsed.table,
   };
 }
 

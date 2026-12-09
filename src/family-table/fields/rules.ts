@@ -2,7 +2,7 @@ import { baseFields } from "../../shared/rules.ts";
 import { textRefusal } from "../../shared/text/rules.ts";
 import type { Check } from "../settings/rules.ts";
 
-export type FamilyFieldValueType = "text" | "list" | "date";
+export type FamilyFieldValueType = "text" | "list" | "date" | "enum";
 
 export type FamilyField = {
   readonly name: string;
@@ -15,6 +15,21 @@ export type FamilyField = {
   readonly leadingDate?: boolean;
   readonly writer?: string;
 };
+
+export const archetypesFamilyField = {
+  name: "archetypes",
+  valueType: "list",
+  required: false,
+  writer: "owner",
+} as const satisfies FamilyField;
+
+export const chapterLengthFamilyField = {
+  name: "chapter_length",
+  valueType: "enum",
+  values: ["monthly", "quarterly"],
+  required: false,
+  writer: "owner",
+} as const satisfies FamilyField;
 
 export const alwaysRenderedFields = [
   "family",
@@ -71,14 +86,19 @@ function checkValueType(
   key: string,
 ): Check<FamilyFieldValueType | undefined> {
   if (value === undefined) return ok(undefined);
-  if (value === "text" || value === "list" || value === "date") {
+  if (
+    value === "text" ||
+    value === "list" ||
+    value === "date" ||
+    value === "enum"
+  ) {
     return ok(value);
   }
   if (typeof value === "string") {
     const refusal = textRefusal(value, key);
     if (refusal !== null) return fail(refusal);
   }
-  return fail(`Key "${key}" must be "text", "list", or "date".`);
+  return fail(`Key "${key}" must be "text", "list", "date", or "enum".`);
 }
 
 export function checkOptionalBoolean(
@@ -199,8 +219,12 @@ function checkConstraintApplicability(
   },
 ): string | null {
   const allowsTextOrList = valueType === "text" || valueType === "list";
-  if (constraints.values !== undefined && !allowsTextOrList) {
-    return `Key "${prefix}.values" is only allowed when valueType is "text" or "list".`;
+  const allowsValues = allowsTextOrList || valueType === "enum";
+  if (valueType === "enum" && constraints.values === undefined) {
+    return `Key "${prefix}.values" is required when valueType is "enum".`;
+  }
+  if (constraints.values !== undefined && !allowsValues) {
+    return `Key "${prefix}.values" is only allowed when valueType is "text", "list", or "enum".`;
   }
   if (constraints.pattern !== undefined && !allowsTextOrList) {
     return `Key "${prefix}.pattern" is only allowed when valueType is "text" or "list".`;
@@ -253,16 +277,69 @@ function checkFieldConstraints(
   });
 }
 
+function sameStringArray(
+  actual: readonly string[] | undefined,
+  expected: readonly string[],
+): boolean {
+  if (actual === undefined || actual.length !== expected.length) return false;
+  for (let index = 0; index < expected.length; index += 1) {
+    if (actual[index] !== expected[index]) return false;
+  }
+  return true;
+}
+
+function checkFixedFamilyField(
+  field: FamilyField,
+  prefix: string,
+): string | null {
+  if (field.name === "archetypes") {
+    const matches =
+      field.valueType === archetypesFamilyField.valueType &&
+      field.required === archetypesFamilyField.required &&
+      field.writer === archetypesFamilyField.writer &&
+      field.value === undefined &&
+      field.values === undefined &&
+      field.pattern === undefined &&
+      field.maxLength === undefined &&
+      field.leadingDate === undefined;
+    if (!matches) {
+      return `Key "${prefix}" declares "archetypes" with an invalid descriptor. Repair: declare "archetypes" as { "name": "archetypes", "valueType": "list", "required": false, "writer": "owner" }.`;
+    }
+  }
+  if (field.name === "chapter_length") {
+    const matches =
+      field.valueType === chapterLengthFamilyField.valueType &&
+      sameStringArray(field.values, chapterLengthFamilyField.values) &&
+      field.required === chapterLengthFamilyField.required &&
+      field.writer === chapterLengthFamilyField.writer &&
+      field.value === undefined &&
+      field.pattern === undefined &&
+      field.maxLength === undefined &&
+      field.leadingDate === undefined;
+    if (!matches) {
+      return `Key "${prefix}" declares "chapter_length" with an invalid descriptor. Repair: declare "chapter_length" as { "name": "chapter_length", "valueType": "enum", "values": ["monthly", "quarterly"], "required": false, "writer": "owner" }.`;
+    }
+  }
+  return null;
+}
+
+function checkUnknownFieldKeys(
+  record: Record<string, unknown>,
+  prefix: string,
+): string | null {
+  for (const key of Object.keys(record)) {
+    if (!familyFieldKeys.has(key)) {
+      return textRefusal(key, prefix) ?? `Unknown key "${prefix}.${key}".`;
+    }
+  }
+  return null;
+}
+
 function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
   const record = toRecord(value);
   if (record === null) return fail(`Key "${prefix}" must be an object.`);
-  for (const key of Object.keys(record)) {
-    if (!familyFieldKeys.has(key)) {
-      const refusal = textRefusal(key, prefix);
-      if (refusal !== null) return fail(refusal);
-      return fail(`Unknown key "${prefix}.${key}".`);
-    }
-  }
+  const unknownKey = checkUnknownFieldKeys(record, prefix);
+  if (unknownKey !== null) return fail(unknownKey);
   const name = checkFieldName(record["name"], prefix);
   if (!name.ok) return name;
   const valueType = checkValueType(record["valueType"], `${prefix}.valueType`);
@@ -280,13 +357,15 @@ function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
     required.value,
   );
   if (!fieldValue.ok) return fieldValue;
-  return ok({
+  const field: FamilyField = {
     name: name.value,
     ...(fieldValue.value === undefined ? {} : { value: fieldValue.value }),
     ...(valueType.value === undefined ? {} : { valueType: valueType.value }),
     ...(required.value === undefined ? {} : { required: required.value }),
     ...constraints.value,
-  });
+  };
+  const fixedFailure = checkFixedFamilyField(field, prefix);
+  return fixedFailure === null ? ok(field) : fail(fixedFailure);
 }
 
 function checkFieldList(

@@ -46,6 +46,21 @@ function realProcessEnv(
   };
 }
 
+function spawnPlanPlain(
+  wiki: string,
+  stateHome: string,
+  options: PlainCliOptions = {},
+) {
+  return spawnCliPlain(
+    consumerCliPath,
+    ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
+    {
+      timeoutMilliseconds: realProcessTimeout,
+      extraEnv: realProcessEnv(stateHome, options),
+    },
+  );
+}
+
 type CoverageGapFixture = {
   readonly data: readonly {
     readonly source: string;
@@ -245,6 +260,8 @@ describe("spec D check 7: chapter plan plain output", () => {
         "Cutoff: 2026-05-15T13:00:00+01:00",
         "Status: due",
         "Window label: 2025-11 November",
+        "Archetypes: none",
+        "Archetypes from: none",
         "Draft level: normal",
         "Summary stem: 1 Nov to 30 Nov 2025 · 1 text · 2 gaps",
         `Provenance stem: ${provenanceStem}`,
@@ -265,14 +282,7 @@ describe("spec D check 7: chapter plan plain output", () => {
 
       expect(chapterPlanPlainLines(inProcess.envelope)).toEqual(expectedLines);
 
-      const realRun = spawnCliPlain(
-        consumerCliPath,
-        ["chapter", "plan", "--wiki", seeded.wiki, "--record", "person_ada"],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(seeded.stateHome),
-        },
-      );
+      const realRun = spawnPlanPlain(seeded.wiki, seeded.stateHome);
       expect(realRun.exitCode, realRun.stderr).toBe(0);
       expect(realRun.stderr).toBe("");
       expect(realRun.stdout).toBe(
@@ -340,6 +350,8 @@ describe("spec D check 7: chapter plan plain output", () => {
         "Cutoff: 2026-05-15T13:00:00+01:00",
         "Status: not due (due on 2026-06-01)",
         "Window label: 2026-05 May",
+        "Archetypes: none",
+        "Archetypes from: none",
         "Draft level: normal",
         "Summary stem: 1 May to 15 May 2026 so far · no messages · no gaps",
         `Provenance stem: ${notDueProvenance}`,
@@ -351,20 +363,9 @@ describe("spec D check 7: chapter plan plain output", () => {
         expectedNotDueLines,
       );
 
-      const notDueReal = spawnCliPlain(
-        consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          notDueSeeded.wiki,
-          "--record",
-          "person_ada",
-        ],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(notDueSeeded.stateHome),
-        },
+      const notDueReal = spawnPlanPlain(
+        notDueSeeded.wiki,
+        notDueSeeded.stateHome,
       );
       expect(notDueReal.exitCode, notDueReal.stderr).toBe(0);
       expect(notDueReal.stderr).toBe("");
@@ -428,23 +429,10 @@ describe("spec D check 7: chapter plan plain output", () => {
       expect(irregularLines).toContain("Coverage gaps:");
       expect(irregularLines).toContain("- chat: 2026-02-01");
 
-      const irregularReal = spawnCliPlain(
-        consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          irregularSeeded.wiki,
-          "--record",
-          "person_ada",
-        ],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(irregularSeeded.stateHome, {
-            clock: irregularClock,
-            chapterLength: "quarterly",
-          }),
-        },
+      const irregularReal = spawnPlanPlain(
+        irregularSeeded.wiki,
+        irregularSeeded.stateHome,
+        { clock: irregularClock, chapterLength: "quarterly" },
       );
       expect(irregularReal.exitCode, irregularReal.stderr).toBe(0);
       expect(irregularReal.stderr).toBe("");

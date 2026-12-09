@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
-import { archetypeFieldsFor } from "../src/relationship/archetypes/composed/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -12,7 +11,10 @@ import {
 } from "./support/family-wiki.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -284,6 +286,11 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
     const stateHome = newStateHome();
     const wiki = ingestionWiki({});
     rmSync(join(wiki, "wiki"), { recursive: true, force: true });
+    writeFileSync(
+      join(wiki, "family-table.json"),
+      JSON.stringify(relationshipPersonTable),
+      "utf8",
+    );
     const surface = memoryNoteSurface({
       wikiRoot: wiki,
       adapterKeys: true,
@@ -381,18 +388,6 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       required: false,
       writer: "owner",
     } as const;
-    const composed = archetypeFieldsFor(
-      { archetypes: ["alpha", "beta"] },
-      {
-        relationshipDefaults: new Map(),
-        archetypes: new Map([
-          ["alpha", { fields: [alphaField] }],
-          ["beta", { fields: [betaField] }],
-        ]),
-      },
-    );
-    expect(composed).toEqual({ ok: false, conflictingNames: ["shared_field"] });
-
     const conflictingTable = JSON.stringify({
       formatVersion: 1,
       archetypes: {

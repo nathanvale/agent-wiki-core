@@ -63,6 +63,12 @@ const chapterApplyPersonTable = {
           writer: "contacts",
         },
         {
+          name: "archetypes",
+          valueType: "list",
+          required: false,
+          writer: "owner",
+        },
+        {
           name: "last_chapter",
           valueType: "text",
           required: false,

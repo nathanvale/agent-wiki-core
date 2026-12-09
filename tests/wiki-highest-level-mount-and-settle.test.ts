@@ -38,7 +38,7 @@ function buildStrictestMemorySurface(wiki: string) {
           record_id: "person_ada",
           family: "person",
           title: "Ada Mercer",
-          summary: "Close collaborator.",
+          summary: "Ada is a close collaborator.",
           created: "2026-01-01",
           tags: ["wiki"],
           archetypes: ["strictest-layer"],

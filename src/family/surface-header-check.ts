@@ -1,4 +1,5 @@
 import type { Family } from "../family-table/rules.ts";
+import { archetypeFieldArchetypes } from "../relationship/archetypes/selection/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import type {
@@ -46,12 +47,13 @@ function surfaceHeaderFindingsFor(
   archetypeTable: ArchetypeTableRead,
   highestLevel?: PrivacyLevel,
 ): Finding[] {
-  const archetypeCheck = noteArchetypeFindings(
-    note.location.label,
-    note.context.headerFields,
+  const archetypeCheck = noteArchetypeFindings({
+    path: note.location.label,
+    headerFields: note.context.headerFields,
     archetypeTable,
-    highestLevel,
-  );
+    ...(highestLevel === undefined ? {} : { highestLevel }),
+    family,
+  });
   return [
     ...headerContractFindings(
       {
@@ -60,7 +62,12 @@ function surfaceHeaderFindingsFor(
       },
       family,
       archetypeCheck.fields,
-      { checkKeyOrder: false, title: note.context.title },
+      {
+        checkKeyOrder: false,
+        title: note.context.title,
+        fieldArchetypes: archetypeFieldArchetypes(archetypeTable),
+        skipArchetypeUndeclared: archetypeCheck.selectionRefused,
+      },
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,

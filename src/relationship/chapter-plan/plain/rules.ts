@@ -15,6 +15,20 @@ export function readPlainStringField(
   return typeof value === "string" ? value : null;
 }
 
+function readPlainStringArrayField(
+  record: Record<string, unknown>,
+  key: string,
+): readonly string[] | null {
+  const value = record[key];
+  if (!Array.isArray(value)) return null;
+  const items: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") return null;
+    items.push(entry);
+  }
+  return items;
+}
+
 const readRecord = readPlainRecord;
 const readStringField = readPlainStringField;
 
@@ -392,6 +406,14 @@ export function chapterPlanPlainLines(envelope: {
     header.due ? "Status: due" : `Status: not due (due on ${header.dueOn})`,
     `Window label: ${header.windowLabel}`,
   ];
+  const archetypes = readPlainStringArrayField(data, "archetypes");
+  const archetypesFrom = readStringField(data, "archetypesFrom");
+  if (archetypes !== null && archetypesFrom !== null) {
+    lines.push(
+      `Archetypes: ${archetypes.length === 0 ? "none" : archetypes.join(", ")}`,
+      `Archetypes from: ${archetypesFrom}`,
+    );
+  }
   const noteLevel = readStringField(data, "noteLevel");
   if (noteLevel !== null) {
     lines.push(`Note level: ${noteLevel}`);

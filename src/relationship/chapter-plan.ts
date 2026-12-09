@@ -7,6 +7,8 @@ import {
   wikiOption,
   wikiStoreReadCommand,
 } from "../shared/wiki-command.ts";
+import type { ArchetypeSelectionSource } from "./archetypes/selection/rules.ts";
+import type { ArchetypeName } from "./archetypes/table/rules.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import { chapterPlanPlainLines } from "./chapter-plan/plain/rules.ts";
 import { auditDraftForPlan, buildChapterPlan } from "./chapter-plan/prepare.ts";
@@ -60,6 +62,8 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly evidenceBasis: string;
     readonly summaryStem: string;
     readonly provenanceStem: string;
+    readonly archetypes: readonly ArchetypeName[];
+    readonly archetypesFrom: ArchetypeSelectionSource;
     readonly draftLevel: PrivacyLevel;
     readonly noteLevel?: PrivacyLevel;
     readonly chapterQuestions?: readonly string[];
@@ -130,6 +134,8 @@ async function runChapterPlan(
           wikiRoot,
           draftText: context.draftText,
           section: context.section,
+          familyTable: context.familyTable,
+          effectiveFamily: context.effectiveFamily,
           projection,
           weeklyLog: context.weeklyLog,
           relationship: options.relationship,
@@ -153,6 +159,8 @@ async function runChapterPlan(
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,
     provenanceStem: projection.provenanceStem,
+    archetypes: context.archetypes,
+    archetypesFrom: context.archetypesFrom,
     draftLevel: projection.draftLevel,
     ...(projection.archetypeOutputs === undefined
       ? {}

@@ -1,9 +1,11 @@
-import { archetypeFieldsFor } from "../../src/relationship/archetypes/composed/rules.ts";
+import type { FamilyField } from "../../src/family-table/rules.ts";
+import { composedArchetypeFor } from "../../src/relationship/archetypes/composed/rules.ts";
+import { archetypeFieldToFamilyField } from "../../src/relationship/archetypes/table/rules.ts";
 import { isRealIsoDay } from "../../src/shared/rules.ts";
 import {
-  archetypeMapsOf,
   extractH2Section,
   frontMatterKeyOrder,
+  loadPersonFixtureFamily,
   noteBody,
   parseCalloutBlocks,
   parseFrontMatterRecord,
@@ -425,11 +427,18 @@ export function validatePersonNoteFrontMatter(
     }
   }
 
-  const resolvedFields = archetypeFieldsFor(
-    frontMatter,
-    archetypeMapsOf(archetypeTable),
-  );
-  const allowedFields = resolvedFields.ok ? resolvedFields.fields : new Map();
+  const composed = composedArchetypeFor({
+    headerFields: frontMatter,
+    table: archetypeTable.parsed,
+    family: loadPersonFixtureFamily(),
+    path: relativePath,
+  });
+  const allowedFields = new Map<string, FamilyField>();
+  if (composed.kind === "composed") {
+    for (const field of composed.composed.fields) {
+      allowedFields.set(field.name, archetypeFieldToFamilyField(field));
+    }
+  }
   issues.push(
     ...checkKeyOrderAndAllowedNames(keys, allowedFields),
     ...checkQuotingAndEmptyValues(keys, frontMatter, rawLines),

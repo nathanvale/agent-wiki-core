@@ -16,10 +16,11 @@ import {
   hasNoteLinkReference,
   noteLinkReferenceText,
 } from "../relationship/link-guard/rules.ts";
+import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
 import {
-  composedArchetypeFor,
-  noteNamesArchetypes,
-} from "../relationship/archetypes/composed/rules.ts";
+  archetypeFieldArchetypes,
+  selectRecordArchetypes,
+} from "../relationship/archetypes/selection/rules.ts";
 import {
   type ArchetypeTableRead,
   archetypeFieldToFamilyField,
@@ -148,12 +149,22 @@ function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
   }));
 }
 
-function checkNoteWithArchetypeFields(
-  note: Note,
-  table: FamilyTable,
-  options: CheckNoteOptions | undefined,
-  archetypeFields: ReadonlyMap<string, FamilyField>,
-): Finding[] {
+function checkNoteWithArchetypeFields(input: {
+  readonly note: Note;
+  readonly table: FamilyTable;
+  readonly options?: CheckNoteOptions;
+  readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+  readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
+  readonly skipArchetypeUndeclared?: boolean;
+}): Finding[] {
+  const {
+    note,
+    table,
+    options,
+    archetypeFields,
+    fieldArchetypes,
+    skipArchetypeUndeclared,
+  } = input;
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
 
@@ -166,6 +177,12 @@ function checkNoteWithArchetypeFields(
       note,
       placement.effectiveFamily,
       archetypeFields,
+      {
+        ...(fieldArchetypes === undefined ? {} : { fieldArchetypes }),
+        ...(skipArchetypeUndeclared === true
+          ? { skipArchetypeUndeclared: true }
+          : {}),
+      },
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
@@ -200,42 +217,111 @@ export function checkNote(
   table: FamilyTable,
   options?: CheckNoteOptions,
 ): Finding[] {
-  return checkNoteWithArchetypeFields(note, table, options, new Map());
+  return checkNoteWithArchetypeFields({
+    note,
+    table,
+    ...(options === undefined ? {} : { options }),
+    archetypeFields: new Map(),
+  });
 }
 
-export function noteArchetypeFindings(
-  path: string,
-  headerFields: Readonly<Record<string, unknown>>,
-  archetypeTable: ArchetypeTableRead,
-  highestLevel: PrivacyLevel = defaultWikiHighestLevel,
-): {
+function uncoveredSelectionFindings(
+  findings: readonly Finding[],
+  family: Family | null,
+): Finding[] {
+  const relationshipTypesField = family?.familyFields.find(
+    (field) => field.name === "relationship_types",
+  );
+  const relationshipTypesUntyped =
+    relationshipTypesField !== undefined &&
+    relationshipTypesField.valueType === undefined;
+  return findings.filter((finding) => {
+    if (finding.check === "archetype") return true;
+    if (family === null) return true;
+    return (
+      relationshipTypesUntyped &&
+      finding.detail.startsWith('Header field "relationship_types" ')
+    );
+  });
+}
+
+export function noteArchetypeFindings(input: {
+  readonly path: string;
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly archetypeTable: ArchetypeTableRead;
+  readonly highestLevel?: PrivacyLevel;
+  readonly family?: Family | null;
+}): {
   readonly fields: ReadonlyMap<string, FamilyField>;
   readonly findings: readonly Finding[];
+  readonly selectionRefused: boolean;
 } {
-  if (archetypeTable.kind === "absent") {
-    return { fields: new Map(), findings: [] };
-  }
+  const { path, headerFields, archetypeTable } = input;
+  const highestLevel = input.highestLevel ?? defaultWikiHighestLevel;
+  const family = input.family ?? null;
   if (archetypeTable.kind === "invalid") {
-    const findings: Finding[] = noteNamesArchetypes(headerFields)
-      ? [
-          {
-            path,
-            check: "archetype",
-            kind: "archetype-table-invalid",
-            detail:
-              "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
-          },
-        ]
-      : [];
-    return { fields: new Map(), findings };
+    const selection = selectRecordArchetypes({
+      headerFields,
+      family,
+      table: null,
+      path,
+    });
+    const namesArchetypes =
+      selection.kind === "malformed" &&
+      selection.findings.some((finding) => finding.check === "archetype");
+    const findings: Finding[] =
+      selection.kind === "malformed"
+        ? [
+            ...(namesArchetypes
+              ? [
+                  {
+                    path,
+                    check: "archetype" as const,
+                    kind: "archetype-table-invalid",
+                    detail:
+                      "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
+                  },
+                ]
+              : []),
+            ...uncoveredSelectionFindings(
+              selection.findings.filter(
+                (finding) => finding.check !== "archetype",
+              ),
+              family,
+            ),
+          ]
+        : [];
+    return { fields: new Map(), findings, selectionRefused: false };
+  }
+  if (archetypeTable.kind === "absent") {
+    const selection = selectRecordArchetypes({
+      headerFields,
+      family,
+      table: null,
+      path,
+    });
+    const findings: Finding[] =
+      selection.kind === "malformed"
+        ? uncoveredSelectionFindings(selection.findings, family)
+        : [];
+    return {
+      fields: new Map(),
+      findings,
+      selectionRefused: selection.kind === "malformed",
+    };
   }
   const composedOutcome = composedArchetypeFor({
     headerFields,
+    family,
     table: archetypeTable.table,
     path,
   });
   if (composedOutcome.kind === "refused") {
-    return { fields: new Map(), findings: composedOutcome.findings };
+    return {
+      fields: new Map(),
+      findings: uncoveredSelectionFindings(composedOutcome.findings, family),
+      selectionRefused: true,
+    };
   }
   const findings: Finding[] = [];
   if (
@@ -254,7 +340,7 @@ export function noteArchetypeFindings(
   for (const field of composedOutcome.composed.fields) {
     fields.set(field.name, archetypeFieldToFamilyField(field));
   }
-  return { fields, findings };
+  return { fields, findings, selectionRefused: false };
 }
 
 function wrappedLinkFindingsForNoteBody(
@@ -299,22 +385,26 @@ export function checkRecords(
           check: "archetype" as const,
         }))
       : [];
+  const fieldArchetypes = archetypeFieldArchetypes(archetypeTable);
   const perNote = records.flatMap((note) => {
     const placement = placementOf(note, table);
     if (placement.kind === "unfiled") return [];
-    const archetypeCheck = noteArchetypeFindings(
-      note.path,
-      note.headerFields,
+    const archetypeCheck = noteArchetypeFindings({
+      path: note.path,
+      headerFields: note.headerFields,
       archetypeTable,
       highestLevel,
-    );
+      family: placement.effectiveFamily,
+    });
     return [
-      ...checkNoteWithArchetypeFields(
+      ...checkNoteWithArchetypeFields({
         note,
         table,
-        options,
-        archetypeCheck.fields,
-      ),
+        ...(options === undefined ? {} : { options }),
+        archetypeFields: archetypeCheck.fields,
+        fieldArchetypes,
+        skipArchetypeUndeclared: archetypeCheck.selectionRefused,
+      }),
       ...archetypeCheck.findings,
       ...wrappedLinkFindingsForNoteBody(
         note,
