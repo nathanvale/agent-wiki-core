@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import type {
   MemoryBlockSeed,
   MemoryNoteSurface,
@@ -15,6 +16,7 @@ import type {
   SectionHeading,
   SurfaceProfile,
 } from "agent-wiki-core/notes";
+import { exampleDeclarationsOracle } from "../support/ingestion.ts";
 import {
   parseJson,
   readNullableString,
@@ -277,6 +279,15 @@ const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
 const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
 const unconfirmedReadBack =
   process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
+const locatorSchemeEnabled = process.env["FIXTURE_WIKI_LOCATOR_SCHEME"] === "1";
+const schemedChatSources: IngestionDeclarations["sources"] = {
+  ...exampleDeclarationsOracle.sources,
+  chat: {
+    channels: ["direct", "group"],
+    countName: { one: "text", many: "texts" },
+    locator: { identity: "source-id", versions: [1] },
+  },
+};
 
 await fixtureWiki({
   environment: process.env,
@@ -285,6 +296,7 @@ await fixtureWiki({
     : {}),
   ...(familyClock === undefined ? {} : { familyClock }),
   ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
+  ...(locatorSchemeEnabled ? { ingestionSources: schemedChatSources } : {}),
   ...(ingestionClock === undefined ? {} : { ingestionClock }),
   ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
     ? { relationship: fixtureRelationshipSettings() }

@@ -58,6 +58,9 @@ test("ingestion-and-connectors reference carries the never-written sentence, ask
   expect(page).toContain('"open"');
   expect(page).toContain('"ask-owner"');
   expect(page).toContain('"none"');
+  expect(page).toMatch(
+    /1\.\s+`none`:[\s\S]*?2\.\s+`ask-owner`:[\s\S]*?3\.\s+`open`:/,
+  );
 });
 
 test("ingestion-and-connectors reference covers item consent fields, opt-in kind declaration security note, retraction, and kit enforcement", () => {
