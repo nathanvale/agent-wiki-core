@@ -1,5 +1,10 @@
 import { isMarkdownBlockStart, nextFence } from "../../../shared/rules.ts";
-import { leadingColumns, listItemContentColumns } from "./block/rules.ts";
+import {
+  codeSpanCloseCheck,
+  leadingColumns,
+  listItemContentColumns,
+  openListColumns,
+} from "./block/rules.ts";
 import { updateHtmlLinkAt } from "./html/rules.ts";
 import {
   type RelativeLinkContext,
@@ -10,7 +15,7 @@ import {
 } from "./path/rules.ts";
 
 const referenceDefinitionPattern =
-  /^((?: {0,3}>[ \t]?)* {0,3}\[(?!\^)(?:\\.|[^\]])+\]:[ \t]*)(<[^>\r\n]+>|\S+)(.*)$/;
+  /^((?: {0,3}>[ \t]?)* {0,3}\[(?!\^)(?:\\.|[^\]\\])+\]:[ \t]*)(<[^>\r\n]+>|\S+)(.*)$/;
 
 type UpdateRelativeLinksOutcome =
   | { readonly kind: "ok"; readonly body: string }
@@ -62,24 +67,7 @@ function findCodeSpanEnd(
   return null;
 }
 
-function hasClosingBackticksInParagraph(input: {
-  readonly lines: readonly string[];
-  readonly startLineIndex: number;
-  readonly tickCount: number;
-}): boolean {
-  for (let i = input.startLineIndex; i < input.lines.length; i += 1) {
-    const clean = (input.lines[i] ?? "").replace(/\r$/, "");
-    if (
-      clean.trim() === "" ||
-      nextFence(null, clean) !== null ||
-      isMarkdownBlockStart(clean)
-    ) {
-      return false;
-    }
-    if (findCodeSpanEnd(clean, 0, input.tickCount) !== null) return true;
-  }
-  return false;
-}
+type BacktickMatcher = (startLineIndex: number, tickCount: number) => boolean;
 
 type InlineBracketOutcome =
   | { readonly kind: "none" }
@@ -118,7 +106,7 @@ function consumeBacktickToken(input: {
   readonly line: string;
   readonly index: number;
   readonly lineIndex: number;
-  readonly lines: readonly string[];
+  readonly hasClosingBackticks: BacktickMatcher;
 }): {
   readonly text: string;
   readonly nextIndex: number;
@@ -137,13 +125,7 @@ function consumeBacktickToken(input: {
       openedTicks: 0,
     };
   }
-  if (
-    hasClosingBackticksInParagraph({
-      lines: input.lines,
-      startLineIndex: input.lineIndex + 1,
-      tickCount,
-    })
-  ) {
+  if (input.hasClosingBackticks(input.lineIndex + 1, tickCount)) {
     return {
       text: input.line.slice(input.index),
       nextIndex: input.line.length,
@@ -201,11 +183,12 @@ function stepInlineCharacter(input: {
   readonly line: string;
   readonly index: number;
   readonly lineIndex: number;
-  readonly lines: readonly string[];
+  readonly hasClosingBackticks: BacktickMatcher;
   readonly bracketDepth: number;
   readonly context: RelativeLinkContext;
 }): InlineStepOutcome {
-  const { line, index, lineIndex, lines, bracketDepth, context } = input;
+  const { line, index, lineIndex, hasClosingBackticks, bracketDepth, context } =
+    input;
   const ch = line[index];
   if (ch === "\\" && index + 1 < line.length) {
     return {
@@ -217,7 +200,12 @@ function stepInlineCharacter(input: {
     };
   }
   if (ch === "`") {
-    const span = consumeBacktickToken({ line, index, lineIndex, lines });
+    const span = consumeBacktickToken({
+      line,
+      index,
+      lineIndex,
+      hasClosingBackticks,
+    });
     return {
       kind: "ok",
       text: span.text,
@@ -263,12 +251,12 @@ function stepInlineCharacter(input: {
 function rebaseInlineLinksOnLine(input: {
   readonly line: string;
   readonly lineIndex: number;
-  readonly lines: readonly string[];
+  readonly hasClosingBackticks: BacktickMatcher;
   readonly initialBracketDepth: number;
   readonly initialOpenCodeTicks: number;
   readonly context: RelativeLinkContext;
 }): InlineLineOutcome {
-  const { line, lineIndex, lines, context } = input;
+  const { line, lineIndex, hasClosingBackticks, context } = input;
   let output = "";
   let index = 0;
   let bracketDepth = input.initialBracketDepth;
@@ -287,7 +275,7 @@ function rebaseInlineLinksOnLine(input: {
       line,
       index,
       lineIndex,
-      lines,
+      hasClosingBackticks,
       bracketDepth,
       context,
     });
@@ -305,7 +293,7 @@ type LineScanState = {
   readonly bracketDepth: number;
   readonly openCodeTicks: number;
   readonly canStartIndentedCode: boolean;
-  readonly listContentIndent: number | null;
+  readonly listContentColumns: readonly number[];
 };
 
 type LineProcessOutcome =
@@ -321,18 +309,20 @@ function nextListContentColumns(input: {
   readonly indent: { readonly columns: number; readonly index: number };
   readonly startsBlock: boolean;
   readonly state: LineScanState;
-}): number | null {
+}): readonly number[] {
   const { clean, indent, startsBlock, state } = input;
   const markerIndent = listItemContentColumns(clean, indent);
-  if (markerIndent !== null) return markerIndent;
-  if (state.listContentIndent === null) return null;
-  if (indent.columns >= state.listContentIndent) {
-    return state.listContentIndent;
+  if (markerIndent !== null) {
+    return [
+      ...openListColumns(state.listContentColumns, indent.columns),
+      markerIndent,
+    ];
   }
+  if (state.listContentColumns.length === 0) return state.listContentColumns;
   if (!state.canStartIndentedCode && !startsBlock) {
-    return state.listContentIndent;
+    return state.listContentColumns;
   }
-  return null;
+  return openListColumns(state.listContentColumns, indent.columns);
 }
 
 function skipNonLinkLine(input: {
@@ -344,11 +334,10 @@ function skipNonLinkLine(input: {
   const { line, clean, indentColumns, state } = input;
   const updatedFence = nextFence(state.fence, clean);
   if (state.fence !== null || updatedFence !== null) {
-    const nextListIndent =
-      state.listContentIndent !== null &&
-      indentColumns >= state.listContentIndent
-        ? state.listContentIndent
-        : null;
+    const nextListColumns =
+      state.fence === null
+        ? openListColumns(state.listContentColumns, indentColumns)
+        : state.listContentColumns;
     return {
       kind: "ok",
       line,
@@ -357,7 +346,7 @@ function skipNonLinkLine(input: {
         bracketDepth: 0,
         openCodeTicks: 0,
         canStartIndentedCode: false,
-        listContentIndent: nextListIndent,
+        listContentColumns: nextListColumns,
       },
     };
   }
@@ -370,11 +359,12 @@ function skipNonLinkLine(input: {
         bracketDepth: 0,
         openCodeTicks: 0,
         canStartIndentedCode: true,
-        listContentIndent: state.listContentIndent,
+        listContentColumns: state.listContentColumns,
       },
     };
   }
-  const indentedCodeThreshold = (state.listContentIndent ?? 0) + 4;
+  const activeListColumn = state.listContentColumns.at(-1) ?? 0;
+  const indentedCodeThreshold = activeListColumn + 4;
   if (
     state.openCodeTicks === 0 &&
     state.canStartIndentedCode &&
@@ -392,11 +382,11 @@ function skipNonLinkLine(input: {
 function processMarkdownLine(input: {
   readonly line: string;
   readonly lineIndex: number;
-  readonly lines: readonly string[];
+  readonly hasClosingBackticks: BacktickMatcher;
   readonly state: LineScanState;
   readonly context: RelativeLinkContext;
 }): LineProcessOutcome {
-  const { line, lineIndex, lines, state, context } = input;
+  const { line, lineIndex, hasClosingBackticks, state, context } = input;
   const clean = line.replace(/\r$/, "");
   const carriageReturn = line.endsWith("\r") ? "\r" : "";
   const indent = leadingColumns(clean);
@@ -410,7 +400,7 @@ function processMarkdownLine(input: {
   const startsBlock = isMarkdownBlockStart(clean);
   const effectiveOpenCodeTicks = startsBlock ? 0 : state.openCodeTicks;
   const effectiveBracketDepth = startsBlock ? 0 : state.bracketDepth;
-  const nextListIndent = nextListContentColumns({
+  const nextListColumns = nextListContentColumns({
     clean,
     indent,
     startsBlock,
@@ -428,7 +418,7 @@ function processMarkdownLine(input: {
           bracketDepth: 0,
           openCodeTicks: 0,
           canStartIndentedCode: false,
-          listContentIndent: nextListIndent,
+          listContentColumns: nextListColumns,
         },
       };
     }
@@ -436,7 +426,7 @@ function processMarkdownLine(input: {
   const inlineResult = rebaseInlineLinksOnLine({
     line: clean,
     lineIndex,
-    lines,
+    hasClosingBackticks,
     initialBracketDepth: effectiveBracketDepth,
     initialOpenCodeTicks: effectiveOpenCodeTicks,
     context,
@@ -450,7 +440,7 @@ function processMarkdownLine(input: {
       bracketDepth: inlineResult.bracketDepth,
       openCodeTicks: inlineResult.openCodeTicks,
       canStartIndentedCode: false,
-      listContentIndent: nextListIndent,
+      listContentColumns: nextListColumns,
     },
   };
 }
@@ -462,19 +452,20 @@ export function updateRelativeMarkdownLinks(
 ): UpdateRelativeLinksOutcome {
   const context = relativeLinkContext({ sourcePath, targetPath });
   const lines = body.split("\n");
+  const hasClosingBackticks = codeSpanCloseCheck(lines);
   const result: string[] = [];
   let state: LineScanState = {
     fence: null,
     bracketDepth: 0,
     openCodeTicks: 0,
     canStartIndentedCode: true,
-    listContentIndent: null,
+    listContentColumns: [],
   };
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const processed = processMarkdownLine({
       line: lines[lineIndex] ?? "",
       lineIndex,
-      lines,
+      hasClosingBackticks,
       state,
       context,
     });

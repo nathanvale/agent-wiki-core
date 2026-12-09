@@ -338,20 +338,26 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
     );
     const wiki = familyWikiFixture({
       table: sameFolderTable,
-      notes: { "wiki/inbox/same-folder-escape.md": sourceText },
+      notes: { "wiki/inbox/same-folder-draft.md": sourceText },
     });
     const cli = createNoteCli();
 
     const run = await cli.inProcess(
-      noteFileArgs(wiki, "wiki/inbox/same-folder-escape.md", "project"),
+      noteFileArgs(wiki, "wiki/inbox/same-folder-draft.md", "project"),
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     expect(run.exitCode).toBe(3);
+    expect(run.envelope.message).toContain(
+      'relative link "../../../../outside.md" that resolves outside the wiki root',
+    );
     expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
     expect(
-      readFileSync(join(wiki, "wiki/inbox/same-folder-escape.md"), "utf8"),
+      readFileSync(join(wiki, "wiki/inbox/same-folder-draft.md"), "utf8"),
     ).toBe(sourceText);
+    expect(existsSync(join(wiki, "wiki/inbox/same-folder-escape.md"))).toBe(
+      false,
+    );
 
     const htmlOutcome = updateRelativeMarkdownLinks(
       '<A HREF="./peer.md">upper</A> and <a href=./peer.md>unquoted</a>',
@@ -393,6 +399,89 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
         ),
         snippet,
       ).toEqual({ kind: "ok", body: snippet });
+    }
+  });
+
+  test("restores outer list content column after nested list dedent and keeps 2. inside multiline code spans", () => {
+    const nestedList =
+      "- outer\n  - inner\n\n  Outer text.\n\n    See [peer](./peer.md).\n\n      [indented-code](./peer.md)";
+    expect(
+      updateRelativeMarkdownLinks(
+        nestedList,
+        "wiki/inbox/nested-list.md",
+        "wiki/projects/nested-list.md",
+      ),
+    ).toEqual({
+      kind: "ok",
+      body: "- outer\n  - inner\n\n  Outer text.\n\n    See [peer](../inbox/peer.md).\n\n      [indented-code](./peer.md)",
+    });
+
+    const orderedInSpan =
+      "`open\n2. [example](./peer.md)\nclose` and [after](./peer.md)";
+    expect(
+      updateRelativeMarkdownLinks(
+        orderedInSpan,
+        "wiki/inbox/ordered-span.md",
+        "wiki/projects/ordered-span.md",
+      ),
+    ).toEqual({
+      kind: "ok",
+      body: "`open\n2. [example](./peer.md)\nclose` and [after](../inbox/peer.md)",
+    });
+  });
+
+  test("quotes unquoted HTML href when rebased path has spaces and normalizes percent-encoded dot segments", () => {
+    expect(
+      updateRelativeMarkdownLinks(
+        "<a href=./peer.md>spaced</a>",
+        "wiki/inbox/my folder/note.md",
+        "wiki/projects/note.md",
+      ),
+    ).toEqual({
+      kind: "ok",
+      body: '<a href="../inbox/my folder/peer.md">spaced</a>',
+    });
+
+    expect(
+      updateRelativeMarkdownLinks(
+        "See [up](%2e/../peer.md) and [upper](%2E/../peer.md) and [two](%2e%2e/peer.md).",
+        "wiki/inbox/dot-encoded.md",
+        "wiki/projects/dot-encoded.md",
+      ),
+    ).toEqual({
+      kind: "ok",
+      body: "See [up](../peer.md) and [upper](../peer.md) and [two](../peer.md).",
+    });
+  });
+
+  test("handles unfinished blockquoted reference labels and long unmatched-backtick paragraphs in linear time", () => {
+    const redosLine = `> [${"\\".repeat(200)}`;
+    const redosStart = performance.now();
+    const redosOutcome = updateRelativeMarkdownLinks(
+      `${redosLine}\n[peer](./peer.md)`,
+      "wiki/inbox/redos.md",
+      "wiki/projects/redos.md",
+    );
+    expect(performance.now() - redosStart).toBeLessThan(500);
+    expect(redosOutcome).toEqual({
+      kind: "ok",
+      body: `${redosLine}\n[peer](../inbox/peer.md)`,
+    });
+
+    const longLines = Array.from(
+      { length: 400 },
+      (_, idx) => `line ${String(idx)} \` unmatched [peer](./peer.md)`,
+    );
+    const longStart = performance.now();
+    const longOutcome = updateRelativeMarkdownLinks(
+      `${longLines.join("\n")}\n\n[end](./peer.md)`,
+      "wiki/inbox/long.md",
+      "wiki/projects/long.md",
+    );
+    expect(performance.now() - longStart).toBeLessThan(500);
+    expect(longOutcome.kind).toBe("ok");
+    if (longOutcome.kind === "ok") {
+      expect(longOutcome.body).toEndWith("\n\n[end](../inbox/peer.md)");
     }
   });
 });

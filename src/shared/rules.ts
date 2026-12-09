@@ -176,7 +176,7 @@ export function sectionContentLines(text: string): readonly NumberedLine[] {
 }
 
 const markdownBlockStarterPattern =
-  /^ {0,3}(?:#{1,6}(?:\s|$)|[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|>|(?:\*\s*){3,}$|(?:-\s*){3,}$|(?:_\s*){3,}$)/;
+  /^ {0,3}(?:#{1,6}(?:\s|$)|[-+*](?:\s|$)|1[.)](?:\s|$)|>|(?:\*\s*){3,}$|(?:-\s*){3,}$|(?:_\s*){3,}$)/;
 
 export function isMarkdownBlockStart(cleanLine: string): boolean {
   return markdownBlockStarterPattern.test(cleanLine);

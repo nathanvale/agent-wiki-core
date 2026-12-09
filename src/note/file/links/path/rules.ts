@@ -4,6 +4,7 @@ import { decodeEntities } from "../../../../shared/rules.ts";
 const schemePattern = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const commonMarkEscapePattern = /\\([!"#$%&'()*+,-./:;<=>?@[\\\]^_`{|}~])/g;
 const percentBytePattern = /%([0-9a-fA-F]{2})/g;
+const percentEncodedDotPattern = /%2[eE]/g;
 
 export type RelativeLinkContext = {
   readonly sourceFile: readonly string[];
@@ -57,12 +58,18 @@ export function relativeLinkContext(input: {
   };
 }
 
+function canonicalDotSegment(segment: string): string {
+  const decoded = segment.replace(percentEncodedDotPattern, ".");
+  return decoded === "." || decoded === ".." ? decoded : segment;
+}
+
 function normalizeRelativeTarget(
   sourceDir: readonly string[],
   rawPath: string,
 ): readonly string[] {
   const stack = [...sourceDir];
-  for (const segment of rawPath.split("/")) {
+  for (const rawSegment of rawPath.split("/")) {
+    const segment = canonicalDotSegment(rawSegment);
     if (segment === "" || segment === ".") continue;
     if (segment === "..") {
       if (stack.length > 0 && stack.at(-1) !== "..") {

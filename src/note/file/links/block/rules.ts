@@ -1,3 +1,5 @@
+import { isMarkdownBlockStart, nextFence } from "../../../../shared/rules.ts";
+
 const listMarkerPattern = /^(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
 
 type LeadingColumns = {
@@ -52,4 +54,64 @@ export function listItemContentColumns(
     return afterMarkerColumn + 1;
   }
   return col;
+}
+
+export function openListColumns(
+  stack: readonly number[],
+  indentColumns: number,
+): readonly number[] {
+  let end = stack.length;
+  while (end > 0 && indentColumns < (stack[end - 1] ?? 0)) {
+    end -= 1;
+  }
+  return end === stack.length ? stack : stack.slice(0, end);
+}
+
+function recordLineBacktickRuns(
+  cleanLine: string,
+  lineIndex: number,
+  maxLineByTicks: Map<number, number>,
+): void {
+  let index = 0;
+  while (index < cleanLine.length) {
+    if (cleanLine[index] !== "`") {
+      index += 1;
+      continue;
+    }
+    const start = index;
+    while (index < cleanLine.length && cleanLine[index] === "`") {
+      index += 1;
+    }
+    maxLineByTicks.set(index - start, lineIndex);
+  }
+}
+
+export function codeSpanCloseCheck(
+  lines: readonly string[],
+): (startLineIndex: number, tickCount: number) => boolean {
+  let segmentEnd = 0;
+  const maxLineByTicks = new Map<number, number>();
+  return (startLineIndex: number, tickCount: number): boolean => {
+    if (startLineIndex >= lines.length) return false;
+    if (startLineIndex >= segmentEnd) {
+      maxLineByTicks.clear();
+      let index = startLineIndex;
+      while (index < lines.length) {
+        const clean = (lines[index] ?? "").replace(/\r$/, "");
+        if (
+          clean.trim() === "" ||
+          nextFence(null, clean) !== null ||
+          isMarkdownBlockStart(clean)
+        ) {
+          break;
+        }
+        recordLineBacktickRuns(clean, index, maxLineByTicks);
+        index += 1;
+      }
+      segmentEnd = index;
+    }
+    if (startLineIndex >= segmentEnd) return false;
+    const maxLine = maxLineByTicks.get(tickCount);
+    return maxLine !== undefined && maxLine >= startLineIndex;
+  };
 }

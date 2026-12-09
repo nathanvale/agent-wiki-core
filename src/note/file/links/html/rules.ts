@@ -6,6 +6,20 @@ import {
 const attributeNameStartPattern = /^[a-zA-Z_:]/;
 const attributeNameCharPattern = /^[a-zA-Z0-9_.:-]/;
 const unquotedValueStopPattern = /^[\s"'=<>`]/;
+const htmlQuoteRequiredPattern = /[\s"'=<>`]/;
+
+function formatHtmlAttributeValue(destination: string, quote: string): string {
+  if (quote === '"') {
+    return `"${destination.replaceAll('"', "&quot;")}"`;
+  }
+  if (quote === "'") {
+    return `'${destination.replaceAll("'", "&#39;")}'`;
+  }
+  if (htmlQuoteRequiredPattern.test(destination)) {
+    return `"${destination.replaceAll('"', "&quot;")}"`;
+  }
+  return destination;
+}
 
 type HtmlLinkOutcome =
   | { readonly kind: "none" }
@@ -130,7 +144,7 @@ function updateHtmlLinkTag(input: {
       context,
     });
     if (rebased.kind === "refused") return rebased;
-    output += `${tag.slice(pos, valueStart)}${parsed.quote}${rebased.destination}${parsed.quote}`;
+    output += `${tag.slice(pos, valueStart)}${formatHtmlAttributeValue(rebased.destination, parsed.quote)}`;
     pos = parsed.end;
   }
   return { kind: "ok", text: `${output}>` };
