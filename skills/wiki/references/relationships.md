@@ -79,6 +79,10 @@ An item flows only where its source's row allows, judged by the norms of the pla
 
 Log rows are appended only through `weekly-log apply`. Never edit a weekly log file by hand, and repair every row finding only through the command it names.
 
+## Inspecting evidence
+
+When asked for a claim's evidence or what a whole note rests on, run `evidence show --wiki <root> --record <ID>` (optionally with `--reference <reference>` for one chapter key, claim address, or evidence entry) and answer in chat in a place allowed for `draftLevel`. Never write an evidence entry or message text into a note.
+
 ## Format reference
 
 This section states the plain-form relationship section grammar in prose so agents do not need to read TypeScript source inside an installed package. How a command-written block looks in a specific wiki belongs to its note surface.

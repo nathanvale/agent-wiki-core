@@ -13,6 +13,7 @@ import {
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
+import { evidenceShowFor } from "../relationship/evidence-show.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
@@ -88,6 +89,15 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       environment: options.environment,
       families: ingestion.families,
       relationship,
+      noteSurface: options.noteSurface,
+      sectionAccessFor: accessFor,
+    }),
+    evidenceShowFor(cli, {
+      environment: options.environment,
+      sources: ingestion.sources,
+      families: ingestion.families,
+      relationship,
+      calendar,
       noteSurface: options.noteSurface,
       sectionAccessFor: accessFor,
     }),

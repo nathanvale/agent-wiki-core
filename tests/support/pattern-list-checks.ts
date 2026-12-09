@@ -289,6 +289,8 @@ function buildRouteVocabulary(commandRoutes: ReadonlySet<string>): {
   return { subjects, verbs };
 }
 
+const nonCommandDocPhrases = new Set<string>(["evidence basis"]);
+
 function isUnknownDocCommandSpan(
   span: string,
   vocabulary: {
@@ -303,6 +305,7 @@ function isUnknownDocCommandSpan(
     return false;
   }
   if (externalCommandTools.has(first)) return false;
+  if (nonCommandDocPhrases.has(`${first} ${second}`)) return false;
   if (!vocabulary.subjects.has(first) && !vocabulary.verbs.has(second)) {
     return false;
   }

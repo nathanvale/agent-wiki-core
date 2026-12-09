@@ -1,0 +1,335 @@
+import { describe, expect, test } from "bun:test";
+import { unavailablePlaceholder } from "../src/commands/mount.ts";
+import { readRecordsArray } from "./support/chapter-plan.ts";
+import {
+  evidenceShowConsumerCliPath,
+  consumerEnvForEvidenceShow,
+  evidenceShowCli,
+  reflectionTextValue,
+  seedEvidenceShowWiki,
+  withheldLogSentinel,
+} from "./support/evidence-show.ts";
+import { parseJsonRecord, readObject, readString } from "./support/json.ts";
+import { buildLinkGuardFailureModes, linkRefA } from "./support/link-guard.ts";
+import {
+  spawnCliJson,
+  spawnCliPlain,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
+
+const realProcessTimeout = testTimeoutForCommands(4);
+
+describe("spec M ticket 4: single-reference resolution", () => {
+  test("resolves claim <yyyy-mm> <n>, brief <n>, and yyyy-mm in-process", async () => {
+    const { wiki, cli, marchHeading, aprilHeading } =
+      await seedEvidenceShowWiki();
+
+    const claimRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "claim 2026-04 1",
+    ]);
+    expect(claimRun.kind).toBe("envelope");
+    if (claimRun.kind !== "envelope") return;
+    expect(claimRun.exitCode).toBe(0);
+    const claimData = readObject(
+      claimRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    expect(claimData["kind"]).toBe("claim");
+    expect(claimData["draftLevel"]).toBe("normal");
+    const claim = readObject(claimData["claim"], "claim", (r) => r);
+    const entries = readRecordsArray(claim["entries"], "claim.entries");
+    expect(entries).toHaveLength(2);
+    expect(entries[0]?.["kind"]).toBe("locator");
+    expect(entries[0]?.["text"]).toBeUndefined();
+    expect(entries[1]?.["kind"]).toBe("not-held");
+
+    const briefRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "brief 1",
+    ]);
+    expect(briefRun.kind).toBe("envelope");
+    if (briefRun.kind !== "envelope") return;
+    expect(briefRun.exitCode).toBe(0);
+    const briefData = readObject(
+      briefRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    const briefClaim = readObject(briefData["claim"], "brief.claim", (r) => r);
+    const briefEntries = readRecordsArray(
+      briefClaim["entries"],
+      "brief.entries",
+    );
+    expect(briefEntries[0]?.["kind"]).toBe("chapter");
+    expect(briefEntries[0]?.["title"]).toBe(marchHeading);
+
+    const chapterRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "2026-04",
+    ]);
+    expect(chapterRun.kind).toBe("envelope");
+    if (chapterRun.kind !== "envelope") return;
+    expect(chapterRun.exitCode).toBe(0);
+    const chapterData = readObject(
+      chapterRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    const block = readObject(chapterData["block"], "block", (r) => r);
+    expect(block["heading"]).toBe(aprilHeading);
+    expect(block["recorded"]).toBe(true);
+  });
+
+  test("resolves source locators: reflection text only, non-reflection no text, other-record and absent not-held", async () => {
+    const { wiki, cli } = await seedEvidenceShowWiki();
+
+    const reflRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "reflection:ada-refl",
+    ]);
+    expect(reflRun.kind).toBe("envelope");
+    if (reflRun.kind !== "envelope") return;
+    const reflData = readObject(reflRun.envelope.result.data, "data", (r) => r);
+    const reflEntry = readObject(reflData["entry"], "entry", (r) => r);
+    expect(reflEntry["kind"]).toBe("locator");
+    expect(reflEntry["source"]).toBe("reflection");
+    expect(reflEntry["localDay"]).toBe("2026-04-15");
+    expect(reflEntry["text"]).toBe(reflectionTextValue);
+
+    const chatRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "chat:ada-april",
+    ]);
+    expect(chatRun.kind).toBe("envelope");
+    if (chatRun.kind !== "envelope") return;
+    const chatData = readObject(chatRun.envelope.result.data, "data", (r) => r);
+    const chatEntry = readObject(chatData["entry"], "entry", (r) => r);
+    expect(chatEntry["kind"]).toBe("locator");
+    expect(chatEntry["channel"]).toBe("direct");
+    expect(chatEntry["text"]).toBeUndefined();
+
+    const otherRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "chat:other-april",
+    ]);
+    expect(otherRun.kind).toBe("envelope");
+    if (otherRun.kind !== "envelope") return;
+    const otherData = readObject(
+      otherRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    const otherEntry = readObject(otherData["entry"], "entry", (r) => r);
+    expect(otherEntry["kind"]).toBe("not-held");
+  });
+
+  test("resolves withheld log row as { id, date, kind } only at normal and full row at high", async () => {
+    const normalSeed = await seedEvidenceShowWiki({
+      archetype: "normal-layer",
+    });
+    const withheldRun = await normalSeed.cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      normalSeed.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "log L2",
+    ]);
+    expect(withheldRun.kind).toBe("envelope");
+    if (withheldRun.kind !== "envelope") return;
+    const withheldJson = JSON.stringify(withheldRun.envelope);
+    expect(withheldJson).not.toContain(withheldLogSentinel);
+    const withheldData = readObject(
+      withheldRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    const withheldEntry = readObject(withheldData["entry"], "entry", (r) => r);
+    expect(withheldEntry["kind"]).toBe("log-withheld");
+    expect(withheldEntry["withheld"]).toBe(true);
+    const withheldRow = readObject(withheldEntry["row"], "row", (r) => r);
+    expect(Object.keys(withheldRow).toSorted()).toEqual(["date", "id", "kind"]);
+    expect(withheldRow["id"]).toBe("L2");
+
+    const highSeed = await seedEvidenceShowWiki({ archetype: "high-layer" });
+    const visibleRun = await highSeed.cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      highSeed.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "log L2",
+    ]);
+    expect(visibleRun.kind).toBe("envelope");
+    if (visibleRun.kind !== "envelope") return;
+    const visibleData = readObject(
+      visibleRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    const visibleEntry = readObject(visibleData["entry"], "entry", (r) => r);
+    expect(visibleEntry["kind"]).toBe("log");
+    expect(visibleEntry["withheld"]).toBe(false);
+    const visibleRow = readObject(visibleEntry["row"], "row", (r) => r);
+    expect(readString(visibleRow["what"], "row.what")).toContain(
+      withheldLogSentinel,
+    );
+  });
+
+  test("resolves link reference with purpose show, deduplicates calls, notes shown-to-owner, and collapses all 8 failure modes identically", async () => {
+    const seenPurposes: string[] = [];
+    const seenRefs: string[] = [];
+    const seeded = await seedEvidenceShowWiki({
+      linkGuard: (request) => {
+        seenPurposes.push(request.purpose);
+        seenRefs.push(request.reference);
+        return Promise.resolve("shown-to-owner");
+      },
+    });
+    const showRun = await seeded.cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      seeded.wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      `link ${linkRefA}`,
+    ]);
+    expect(showRun.kind).toBe("envelope");
+    if (showRun.kind !== "envelope") return;
+    expect(seenPurposes).toEqual(["show"]);
+    expect(seenRefs).toEqual([linkRefA]);
+    const showData = readObject(showRun.envelope.result.data, "data", (r) => r);
+    const showEntry = readObject(showData["entry"], "entry", (r) => r);
+    expect(showEntry["kind"]).toBe("link");
+    expect(showEntry["releasedForm"]).toBe("shown-to-owner");
+    expect(readString(showEntry["note"], "entry.note")).toMatch(
+      /owner's own tools/i,
+    );
+
+    const renderedEntries = new Set<string>();
+    const modes = buildLinkGuardFailureModes();
+    expect(modes).toHaveLength(8);
+    for (const mode of modes) {
+      const modeCli = evidenceShowCli({
+        stateHome: seeded.stateHome,
+        ...(mode.guard === undefined ? {} : { linkGuard: mode.guard }),
+        ...(mode.timeoutMs === undefined
+          ? {}
+          : { linkGuardTimeoutMs: mode.timeoutMs }),
+      });
+      const modeRun = await modeCli.inProcess([
+        "evidence",
+        "show",
+        "--wiki",
+        seeded.wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        `link ${linkRefA}`,
+      ]);
+      expect(modeRun.kind).toBe("envelope");
+      if (modeRun.kind === "envelope") {
+        const modeData = readObject(
+          modeRun.envelope.result.data,
+          "data",
+          (r) => r,
+        );
+        const modeEntry = readObject(modeData["entry"], "entry", (r) => r);
+        expect(modeEntry["display"]).toBe(unavailablePlaceholder);
+        renderedEntries.add(JSON.stringify(modeEntry));
+      }
+    }
+    expect(renderedEntries.size).toBe(1);
+  });
+
+  test(
+    "resolves single reference through real CLI subprocess in JSON and plain output",
+    async () => {
+      const { wiki, stateHome } = await seedEvidenceShowWiki();
+      const env = consumerEnvForEvidenceShow(stateHome);
+      const jsonRun = spawnCliJson(
+        evidenceShowConsumerCliPath,
+        [
+          "evidence",
+          "show",
+          "--wiki",
+          wiki,
+          "--record",
+          "person_ada",
+          "--reference",
+          "claim 2026-04 2",
+        ],
+        { extraEnv: env },
+      );
+      expect(jsonRun.exitCode).toBe(0);
+      const envelope = parseJsonRecord(jsonRun.stdout, "json stdout");
+      const result = readObject(envelope["result"], "result", (r) => r);
+      const data = readObject(result["data"], "data", (r) => r);
+      expect(data["kind"]).toBe("claim");
+      expect(data["draftLevel"]).toBe("normal");
+
+      const plainRun = spawnCliPlain(
+        evidenceShowConsumerCliPath,
+        [
+          "evidence",
+          "show",
+          "--wiki",
+          wiki,
+          "--record",
+          "person_ada",
+          "--reference",
+          "claim 2026-04 2",
+        ],
+        { extraEnv: env },
+      );
+      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.stdout).toContain("Draft level: normal");
+      expect(plainRun.stdout).toContain(reflectionTextValue);
+    },
+    realProcessTimeout,
+  );
+});
