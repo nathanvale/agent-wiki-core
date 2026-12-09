@@ -12,6 +12,10 @@ import {
   recordChapterKeysForSection,
 } from "../relationship/chapter-keys/rules.ts";
 import { parseRelationshipSection } from "../relationship/section/rules.ts";
+import {
+  weeklyLogLevelFindings,
+  wikiHighestLevelOf,
+} from "../relationship/privacy/rules.ts";
 import { auditWeeklyLog } from "../relationship/weekly-log/audit/rules.ts";
 import type {
   WeeklyLogFinding,
@@ -208,8 +212,16 @@ export async function weeklyLogCheckFindings(
     read.kind === "invalid" && read.sealFindings.length > 0
       ? weeklyLogSealFindings(read.sealFindings, readWikiGitHistory(wikiRoot))
       : [];
-  const preAuditFindings = [...parseFindings, ...sealFindings];
   const rowsToAudit = read.kind === "valid" ? read.rows : read.validRows;
+  const levelFindings = weeklyLogLevelFindings(
+    rowsToAudit,
+    wikiHighestLevelOf(options.relationship),
+  );
+  const preAuditFindings = [
+    ...parseFindings,
+    ...sealFindings,
+    ...levelFindings,
+  ];
   if (rowsToAudit.length === 0 || options.noteSurface === undefined) {
     return { kind: "ok", findings: preAuditFindings, logRowRecords };
   }

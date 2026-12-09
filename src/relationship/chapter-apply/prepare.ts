@@ -212,7 +212,7 @@ function publishPlannedApply(
     edit: editPlan.edit,
     headerFields: editPlan.headerFields,
     fields: editPlan.fields,
-    privacy: "normal",
+    privacy: context.noteLevel,
     commandIdentity: identity,
     ...(editPlan.replaceBrokenSealKeys.length === 0
       ? {}

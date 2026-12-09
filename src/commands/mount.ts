@@ -20,14 +20,16 @@ import type { NoteCheckOptions } from "../note/check.ts";
 import { noteCreateFor } from "../note/create.ts";
 import { noteFileFor } from "../note/file.ts";
 import { checkRecordId, checkSharedNoteName } from "../note-name/record-id.ts";
-import type {
-  NoteSurfaceFactory,
-  SectionAccess,
-  SectionHeading,
+import {
+  type NoteSurfaceFactory,
+  type SectionAccess,
+  type SectionHeading,
+  privacyLevelExceeds,
 } from "../note-surface/rules.ts";
 import { createSectionAccessFor } from "../note-section/access.ts";
 import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
 import { relationshipCauses } from "../relationship/causes.ts";
+import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
@@ -111,18 +113,26 @@ function withDefaultNoteSurface(
   if (options.family !== undefined) {
     assertFamilyOptions(options.family);
   }
+  const noteSurface = options.noteSurface ?? obsidianNoteSurface;
   if (options.relationship !== undefined) {
     assertRelationshipSettings(
       options.relationship,
       declaredIngestionFor(options.ingestion),
     );
+    const surfaceProfile = noteSurface({ wikiRoot: "", families: [] }).profile;
+    const highestLevel = wikiHighestLevelOf(options.relationship);
+    if (privacyLevelExceeds(highestLevel, surfaceProfile.highestLevel)) {
+      throw new Error(
+        `Invalid relationship settings: relationship.highestLevel "${highestLevel}" exceeds surface "${surfaceProfile.surface}" highestLevel "${surfaceProfile.highestLevel}". Repair: lower relationship.highestLevel to "${surfaceProfile.highestLevel}" or below, or mount a note surface whose SurfaceProfile.highestLevel is at least "${highestLevel}".`,
+      );
+    }
   }
   const calendars = assertCalendars(calendarSettingsFrom(options));
   const commandOwnedSections = commandOwnedSectionsFor(options);
   return {
     ...options,
     calendars,
-    noteSurface: options.noteSurface ?? obsidianNoteSurface,
+    noteSurface,
     ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
   };
 }
@@ -153,6 +163,7 @@ function baseCommandsFor<const Cli extends string>(
       : {
           sectionHeading: relationship.sectionHeading,
           labelWords: relationship.labelWords,
+          highestLevel: wikiHighestLevelOf(relationship),
           rules: relationshipRulesFor(relationship, {
             sealOf: sealOfBlock,
             ...(declaredSources === undefined ? {} : { declaredSources }),

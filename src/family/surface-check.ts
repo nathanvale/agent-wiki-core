@@ -4,11 +4,13 @@ import type {
   NoteRead,
   NoteSurface,
   NoteSurfaceFactory,
+  PrivacyLevel,
   RecordId,
   RecordListEntry,
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
+import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
 import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
 import {
@@ -39,6 +41,7 @@ type RelationshipCheckOption = {
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
   readonly labelWords?: readonly string[];
+  readonly highestLevel?: PrivacyLevel;
 };
 
 export type SurfaceCheckOptions = {
@@ -450,6 +453,7 @@ export async function surfaceRecordsCheckFindings(
         familiesByName,
         reservedFamilies,
         archetypeTable,
+        highestLevel: wikiHighestLevelOf(options.relationship),
         firstNote,
       }),
   });

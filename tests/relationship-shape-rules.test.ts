@@ -405,7 +405,7 @@ describe("spec C check 8: malformed relationship settings", () => {
         },
       ]);
     }).toThrow(
-      'Invalid relationship settings: sectionHeading must not carry surrounding whitespace. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.',
+      'Invalid relationship settings: sectionHeading must not carry surrounding whitespace. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), highestLevel ("normal", "high" or "strictest"), and an optional clock function.',
     );
   });
 });

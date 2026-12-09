@@ -1,5 +1,5 @@
 import type {
-  EverydayPrivacyLevel,
+  PrivacyLevel,
   ObservedBlock,
   RecordId,
   SectionRead,
@@ -112,7 +112,7 @@ type AuditChapterDraftInput = {
   readonly staleFacts: readonly StaleFactEntry[];
   readonly uncitedFactRows: readonly UncitedFactRowEntry[];
   readonly foldDue?: readonly string[];
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
   readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;

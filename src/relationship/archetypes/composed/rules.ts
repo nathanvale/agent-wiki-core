@@ -1,8 +1,6 @@
 import type { FamilyField } from "../../../family-table/fields/rules.ts";
-import type {
-  EverydayPrivacyLevel,
-  PrivacyLevel,
-} from "../../../note-surface/rules.ts";
+import type { PrivacyLevel } from "../../../note-surface/rules.ts";
+import { notePrivacyRefusal } from "../../privacy/rules.ts";
 import { sameArchetypeFieldDefinition } from "../table/check/rules.ts";
 import {
   type ArchetypeChapterLength,
@@ -441,11 +439,13 @@ export function composedArchetypeForPlan(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly table: ArchetypeTable | null;
   readonly path: string;
+  readonly recordId?: string;
+  readonly highestLevel?: PrivacyLevel;
 }):
   | {
       readonly ok: true;
       readonly composedArchetype: ComposedArchetype | null;
-      readonly noteLevel: EverydayPrivacyLevel;
+      readonly noteLevel: PrivacyLevel;
     }
   | { readonly ok: false; readonly message: string } {
   if (input.table === null) {
@@ -462,13 +462,15 @@ export function composedArchetypeForPlan(input: {
   if (outcome.composed.names.length === 0) {
     return { ok: true, composedArchetype: null, noteLevel: "normal" };
   }
-  if (outcome.composed.privacyLevel === "strictest") {
-    return {
-      ok: false,
-      message:
-        'Note composes privacy level "strictest" from archetypes.json, which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage before running plan.',
-    };
-  }
+  const refusal = notePrivacyRefusal({
+    ...(input.recordId === undefined ? {} : { recordId: input.recordId }),
+    path: input.path,
+    noteLevel: outcome.composed.privacyLevel,
+    ...(input.highestLevel === undefined
+      ? {}
+      : { highestLevel: input.highestLevel }),
+  });
+  if (refusal !== null) return { ok: false, message: refusal };
   return {
     ok: true,
     composedArchetype: outcome.composed,

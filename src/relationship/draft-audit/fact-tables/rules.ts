@@ -1,5 +1,5 @@
 import {
-  type EverydayPrivacyLevel,
+  type PrivacyLevel,
   type SectionRead,
   privacyLevelExceeds,
 } from "../../../note-surface/rules.ts";
@@ -191,7 +191,7 @@ function privacyFindingsForTable(input: {
   readonly rowLineByNumber: ReadonlyMap<TableRowNumber, number>;
   readonly fallbackLine: number;
   readonly logRowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 }): readonly FactTableDraftAuditFinding[] {
   if (input.blockEntry === null) return [];
   const findings: FactTableDraftAuditFinding[] = [];
@@ -255,7 +255,7 @@ function tablePrivacyFindingsIfPresent(input: {
     | undefined;
   readonly effectiveMeta: EvidencedBlockEntry | null;
   readonly logRowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 }): readonly FactTableDraftAuditFinding[] {
   if (input.block === undefined || input.rows === undefined) return [];
   return privacyFindingsForTable({
@@ -396,7 +396,7 @@ function allTableProvenanceFindings(
 function allTablePrivacyFindings(
   resolved: ReturnType<typeof resolveAllDraftTables>,
   logRowsById: ReadonlyMap<LogRowId, WeeklyLogRow>,
-  noteLevel: EverydayPrivacyLevel,
+  noteLevel: PrivacyLevel,
 ): readonly FactTableDraftAuditFinding[] {
   return [
     ...tablePrivacyFindingsIfPresent({
@@ -435,7 +435,7 @@ export function factTableAuditFindings(input: {
   readonly sectionHeading: string;
   readonly sectionHeadingLine: number;
   readonly weeklyLogRows: readonly WeeklyLogRow[];
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 }): readonly FactTableDraftAuditFinding[] {
   const noteParsed = parseRelationshipSection(
     input.section,

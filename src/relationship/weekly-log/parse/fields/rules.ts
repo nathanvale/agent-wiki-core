@@ -409,14 +409,17 @@ export function parseRowTextFields(input: {
     );
   }
   const level: LogRowPrivacyLevel | null =
-    raw.level === "normal" || raw.level === "high" ? raw.level : null;
+    raw.level === "normal" || raw.level === "high" || raw.level === "strictest"
+      ? raw.level
+      : null;
   if (level === null) {
     findings.push(
       rowFinding({
         path,
         line,
         kind: "log-row-level",
-        message: 'Invalid privacy level; expected "normal" or "high".',
+        message:
+          'Invalid privacy level; expected "normal", "high" or "strictest".',
       }),
     );
   }

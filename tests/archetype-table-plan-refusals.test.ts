@@ -239,7 +239,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
   );
 
   test(
-    "family check emits archetype-strictest when a note composes privacyLevel strictest (in-process and CLI)",
+    "family check emits level-above-wiki when a note composes privacyLevel strictest (in-process and CLI)",
     async () => {
       const { wiki, stateHome } = await writeRecordedBlocks([]);
       addArchetypeHeader(wiki, "private-layer");
@@ -260,7 +260,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
           (finding) =>
             finding.check === "archetype" &&
             finding.path === "wiki/people/ada-mercer.md" &&
-            finding.kind === "archetype-strictest",
+            finding.kind === "level-above-wiki",
         ),
       ).toBe(true);
 
@@ -273,14 +273,14 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
           (finding) =>
             finding.check === "archetype" &&
             finding.path === "wiki/people/ada-mercer.md" &&
-            finding.kind === "archetype-strictest",
+            finding.kind === "level-above-wiki",
         ),
       ).toBe(true);
     },
     realProcessTimeout,
   );
 
-  test("family check on a remote note surface reports archetype-table-invalid and archetype-strictest", async () => {
+  test("family check on a remote note surface reports archetype-table-invalid and level-above-wiki", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki({});
     rmSync(join(wiki, "wiki"), { recursive: true, force: true });
@@ -361,7 +361,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
         (finding) =>
           finding.check === "archetype" &&
           finding.path === "Remote / Ada Example" &&
-          finding.kind === "archetype-strictest",
+          finding.kind === "level-above-wiki",
       ),
     ).toBe(true);
   });

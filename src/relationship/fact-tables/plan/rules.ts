@@ -1,5 +1,5 @@
 import {
-  type EverydayPrivacyLevel,
+  type PrivacyLevel,
   type RecordId,
   privacyLevelExceeds,
 } from "../../../note-surface/rules.ts";
@@ -151,7 +151,7 @@ export function uncitedFactRowsForSection(input: {
     readonly lastLocalDate: string;
   };
   readonly blockEntries: readonly (EvidencedBlockEntry | null)[];
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 }): readonly UncitedFactRowEntry[] {
   const cited = logIdsOfBlockEntries(input.blockEntries);
   const withdrawn = withdrawnLogIdsOf(input.rows, input.recordId);

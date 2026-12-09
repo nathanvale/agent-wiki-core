@@ -1,7 +1,7 @@
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
-  EverydayPrivacyLevel,
   NoteSurfaceFactory,
+  PrivacyLevel,
   ReadOptions,
   RecordId,
   SectionAccess,
@@ -62,6 +62,7 @@ import {
   resolveItemsAndHeldLocators,
 } from "./plan-store.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
+import { wikiHighestLevelOf } from "./privacy/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
 const draftLimitBytes = 4 * 1024 * 1024;
@@ -136,7 +137,7 @@ export type RelationshipPlanContext = {
   readonly weeklyLog: PlanWeeklyLog;
   readonly archetypeTable: ArchetypeTable | null;
   readonly composedArchetype: ComposedArchetype | null;
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 };
 
 type WeeklyLogProblemOutcome = Extract<
@@ -324,7 +325,7 @@ function buildPlanContext(input: {
   readonly relationship: RelationshipSettings;
   readonly weeklyLog: PlanWeeklyLog;
   readonly composedArchetype: ComposedArchetype | null;
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 }): RelationshipPlanContext {
   const {
     inputs,
@@ -415,6 +416,16 @@ export async function prepareRelationshipPlanContext(
         )
       : { kind: "surface-fault", fault: sectionOutcome.fault };
   }
+  const archetypeOutcome = composedArchetypeForPlan({
+    headerFields: sectionOutcome.section.note.context.headerFields,
+    table: inputs.archetypeTable,
+    path: sectionOutcome.section.note.location.label,
+    recordId: inputs.recordId,
+    highestLevel: wikiHighestLevelOf(request.relationship),
+  });
+  if (!archetypeOutcome.ok) {
+    return { kind: "precondition", message: archetypeOutcome.message };
+  }
   let weeklyLog: PlanWeeklyLog;
   if (request.weeklyLogMode === "return-problem") {
     const rawLog = readWeeklyLog(request.wikiRoot, {
@@ -432,14 +443,6 @@ export async function prepareRelationshipPlanContext(
       return { kind: "precondition", message: weeklyLogOutcome.message };
     }
     weeklyLog = weeklyLogOutcome.weeklyLog;
-  }
-  const archetypeOutcome = composedArchetypeForPlan({
-    headerFields: sectionOutcome.section.note.context.headerFields,
-    table: inputs.archetypeTable,
-    path: sectionOutcome.section.note.location.label,
-  });
-  if (!archetypeOutcome.ok) {
-    return { kind: "precondition", message: archetypeOutcome.message };
   }
   return {
     kind: "ok",

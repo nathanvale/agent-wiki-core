@@ -1,4 +1,5 @@
 import { sealOfBlock } from "../../../shared/section-seals.ts";
+import { notePrivacyLevelForWiki } from "../../privacy/check.ts";
 import { readSectionForApply } from "../prepare.ts";
 import type {
   ChapterApplyCommandOptions,
@@ -30,6 +31,15 @@ export async function prepareChapterRepair(
   const loaded = await readSectionForApply(wikiRoot, recordId, options);
   if (!loaded.ok) return loaded.outcome;
   const { access, section } = loaded;
+  const privacy = notePrivacyLevelForWiki({
+    wikiRoot,
+    recordId,
+    note: section.note,
+    relationship: options.relationship,
+  });
+  if (!privacy.ok) {
+    return { kind: "precondition", message: privacy.message };
+  }
   const headerFindings = sectionHeaderContractFindings(
     wikiRoot,
     access,
@@ -104,7 +114,7 @@ export async function prepareChapterRepair(
     edit: repairPlan.edit,
     headerFields: [],
     fields: repairPlan.fields,
-    privacy: "normal",
+    privacy: privacy.noteLevel,
     commandIdentity: identity,
     repairApprovedKeys: repairPlan.repairApprovedKeys,
   });
