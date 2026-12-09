@@ -347,6 +347,21 @@ describe("spec E check 4: format reference matches code", () => {
     expect(handEditInstructionFindings(page)).toEqual([]);
   });
 
+  test("spec M ticket 4: relationships page states the evidence show chat-only rule", () => {
+    const page = readRelationshipsReference();
+    const inspectSection = sectionLinesUnder(page, "Inspecting evidence").join(
+      "\n",
+    );
+    expect(inspectSection).toContain("evidence show");
+    expect(inspectSection).toContain("--reference");
+    expect(inspectSection).toContain("`draftLevel`");
+    expect(inspectSection).toMatch(/answer in chat/i);
+    expect(inspectSection).toMatch(
+      /never write an evidence entry or message text into a note/i,
+    );
+    expect(handEditInstructionFindings(page)).toEqual([]);
+  });
+
   test("recorded-surface.json lists skills/wiki/references/relationships.md under skills", () => {
     const surface = parseJsonRecord(
       readFileSync(publicSurfacePath, "utf8"),

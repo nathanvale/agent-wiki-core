@@ -336,6 +336,7 @@ export function optionalStoreReadOutcome<T>(outcome: StoreOutcome<T>):
 export function readingStore<T>(
   selection: ItemStoreSelection,
   read: (database: Database) => T,
+  options: { readonly readOnly?: boolean } = {},
 ): StoreOutcome<T> {
   let database: Database | null = null;
   try {
@@ -343,7 +344,10 @@ export function readingStore<T>(
     if (storeFileIsMissing(selection)) {
       return { kind: "missing", storeEpoch: floorState.floor };
     }
-    database = openForRead(selection);
+    database =
+      options.readOnly === true
+        ? openItemStoreReadOnly(selection.path)
+        : openForRead(selection);
     database.run("BEGIN");
     if (verifyStoreFormatAndIdentity(database, selection) === "empty") {
       return { kind: "missing", storeEpoch: floorState.floor };
