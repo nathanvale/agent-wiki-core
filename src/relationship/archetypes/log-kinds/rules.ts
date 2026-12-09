@@ -16,6 +16,7 @@ export type ResolvedLogKind =
         readonly name: ReferenceRequiredLogKind;
       };
       readonly requiresRefs: true;
+      readonly ownerKind: boolean;
     }
   | {
       readonly ok: true;
@@ -29,6 +30,7 @@ export type ResolvedLogKind =
             readonly name: ArchetypeKindName;
           };
       readonly requiresRefs: false;
+      readonly ownerKind: boolean;
     }
   | {
       readonly ok: false;
@@ -66,12 +68,14 @@ export function resolveLogKind(input: {
           ok: true,
           kind: { kind: "core", name: entry.kind },
           requiresRefs: true,
+          ownerKind: entry.ownerKind,
         };
       }
       return {
         ok: true,
         kind: { kind: "core", name: entry.kind },
         requiresRefs: false,
+        ownerKind: entry.ownerKind,
       };
     }
     return isDeclaredArchetypeKind(input.rawKind, input.table)
@@ -88,6 +92,7 @@ export function resolveLogKind(input: {
       ok: true,
       kind: { kind: "archetype", name: declared.name },
       requiresRefs: false,
+      ownerKind: false,
     };
   }
   return { ok: false, reason: "kind-not-defined-by-archetype" };

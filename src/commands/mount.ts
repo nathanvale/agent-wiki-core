@@ -438,6 +438,8 @@ export type {
 } from "../relationship/link-guard/rules.ts";
 export { unavailablePlaceholder } from "../relationship/link-guard/rules.ts";
 export type { RelationshipSettings } from "../relationship/settings/rules.ts";
+export { isOwnerLogRow } from "../relationship/weekly-log/kind-rules/rules.ts";
+export { isOwnerLogKind } from "../relationship/weekly-log/rules.ts";
 
 export const wikiCoreCauses = {
   ...notesCauses,

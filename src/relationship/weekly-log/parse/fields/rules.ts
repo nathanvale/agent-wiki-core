@@ -244,6 +244,7 @@ export function parseRowDateAndWeek(input: {
 
 function parseSingleRefPart(input: {
   readonly part: string;
+  readonly isDone: boolean;
   readonly record: RecordId | null;
   readonly currentRowNumber: number | null;
   readonly seenRowsById: ReadonlyMap<LogRowId, RecordId>;
@@ -255,6 +256,7 @@ function parseSingleRefPart(input: {
   | { readonly ok: false; readonly finding: WeeklyLogFinding } {
   const {
     part,
+    isDone,
     record,
     currentRowNumber,
     seenRowsById,
@@ -304,8 +306,10 @@ function parseSingleRefPart(input: {
       finding: rowFinding({
         path,
         line,
-        kind: "log-row-refs",
-        message: `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
+        kind: isDone ? "done-refs" : "log-row-refs",
+        message: isDone
+          ? `Done row ref "${refId}" belongs to record "${targetRecord}", not "${record}". Repair: cite an earlier open row ID for record "${record}".`
+          : `Ref "${refId}" belongs to record "${targetRecord}", not "${record}".`,
       }),
     };
   }
@@ -326,6 +330,8 @@ export function parseRowReferences(input: {
 } {
   const { rawRefs, kind, record, currentRowNumber, seenRowsById, path, line } =
     input;
+  const isDone =
+    kind !== null && kind.kind.kind === "core" && kind.kind.name === "done";
   if (rawRefs === "-") {
     if (kind !== null && kind.requiresRefs) {
       return {
@@ -334,8 +340,10 @@ export function parseRowReferences(input: {
           rowFinding({
             path,
             line,
-            kind: "log-row-refs",
-            message: `Log kind "${kind.kind.name}" requires at least one earlier row ID in refs.`,
+            kind: isDone ? "done-refs" : "log-row-refs",
+            message: isDone
+              ? 'Log kind "done" requires at least one earlier open row ID in refs. Repair: cite an earlier row ID of kind next-time, commitment, plan, booking, or care for this record.'
+              : `Log kind "${kind.kind.name}" requires at least one earlier row ID in refs.`,
           }),
         ],
       };
@@ -348,6 +356,7 @@ export function parseRowReferences(input: {
   for (const part of rawRefs.split(", ")) {
     const single = parseSingleRefPart({
       part,
+      isDone,
       record,
       currentRowNumber,
       seenRowsById,

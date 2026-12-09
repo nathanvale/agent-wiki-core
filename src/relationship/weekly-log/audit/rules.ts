@@ -1,5 +1,7 @@
 import { contactValues } from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
+import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
+import type { ArchetypeName } from "../../archetypes/table/text/rules.ts";
 import type { ChapterKeySet } from "../../chapter-keys/rules.ts";
 import { patternDecisionFindingForRow } from "../../pattern/decisions/audit/rules.ts";
 import {
@@ -8,6 +10,7 @@ import {
 } from "../../pattern/decisions/rules.ts";
 import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
 import { hasRelationshipWordRun, wordsPattern } from "../../rules.ts";
+import { kindRuleFindings } from "../kind-rules/rules.ts";
 import {
   type LogRowId,
   type WeeklyLogFinding,
@@ -17,6 +20,7 @@ import {
 
 type AuditWeeklyLogInput = {
   readonly rows: readonly WeeklyLogRow[];
+  readonly existingRows?: readonly WeeklyLogRow[];
   readonly resolveRecord: (recordId: RecordId) => "found" | "missing";
   readonly chapterKeysForRecord: (recordId: RecordId) => ChapterKeySet | null;
   readonly detectorSpansForRecord?: (
@@ -24,7 +28,14 @@ type AuditWeeklyLogInput = {
   ) => readonly DetectorSpan[] | null;
   readonly declaredSources?: ReadonlySet<string>;
   readonly labelWords: readonly string[];
+  readonly archetypeTable?: ArchetypeTable | null;
+  readonly activeArchetypesForRecord?: (
+    recordId: RecordId,
+  ) => ReadonlySet<ArchetypeName>;
 };
+
+const emptyRowsById: ReadonlyMap<LogRowId, WeeklyLogRow> = new Map();
+const emptyArchetypeSet: ReadonlySet<ArchetypeName> = new Set();
 
 function redactContactValues(value: string): string {
   const matches = contactValues(value, { mode: "strict" });
@@ -212,7 +223,11 @@ export function auditWeeklyLog(
 ): readonly WeeklyLogFinding[] {
   const labelPattern = wordsPattern(input.labelWords);
   const findings: WeeklyLogFinding[] = [];
-  const { rowsByRecord, rowsByIdByRecord } = indexRowsByRecord(input.rows);
+  const indexedRows =
+    input.existingRows === undefined
+      ? input.rows
+      : [...input.existingRows, ...input.rows];
+  const { rowsByRecord, rowsByIdByRecord } = indexRowsByRecord(indexedRows);
   for (const row of input.rows) {
     const recordState = input.resolveRecord(row.record);
     if (recordState === "missing") {
@@ -226,6 +241,13 @@ export function auditWeeklyLog(
     findings.push(
       ...auditRowEvidence({ row, recordState, input }),
       ...auditRowWords(row, labelPattern),
+      ...kindRuleFindings({
+        row,
+        rowsById: rowsByIdByRecord.get(row.record) ?? emptyRowsById,
+        archetypeTable: input.archetypeTable ?? null,
+        activeArchetypes:
+          input.activeArchetypesForRecord?.(row.record) ?? emptyArchetypeSet,
+      }),
     );
     const decisionFinding = decisionFindingIfApplicable({
       row,

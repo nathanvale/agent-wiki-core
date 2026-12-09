@@ -5349,6 +5349,8 @@
       "WikiCoreOptions": "type",
       "WikiRuleFinding": "type",
       "WikiStateHandle": "type",
+      "isOwnerLogKind": "value",
+      "isOwnerLogRow": "value",
       "noInput": "value",
       "preconditionUnmet": "value",
       "programPath": "value",

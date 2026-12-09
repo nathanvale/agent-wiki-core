@@ -138,6 +138,7 @@ export function parseRowKindField(input: {
           ok: true,
           kind: { kind: "archetype", name: parsedKind },
           requiresRefs: false,
+          ownerKind: false,
         },
         findings: [],
       };

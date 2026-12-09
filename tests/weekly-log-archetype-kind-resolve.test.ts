@@ -46,6 +46,7 @@ function tableWithRetiredArchetype(): string {
 
 const coreRefRequiredKinds = new Set([
   "correction",
+  "done",
   "fact-change",
   "pattern-confirmed",
   "pattern-dismissed",
@@ -105,10 +106,10 @@ describe("spec L ticket 3: resolveLogKind exhaustive tests", () => {
     expectTypeOf<LogRowPrivacyLevel>().toEqualTypeOf<
       "normal" | "high" | "strictest"
     >();
-    expect(coreLogKindNames.length).toBe(17);
+    expect(coreLogKindNames.length).toBe(21);
   });
 
-  test("exhaustive test verifies resolveLogKind across all 80 (archetype, kind) pairs against independent oracle", () => {
+  test("exhaustive test verifies resolveLogKind across all 96 (archetype, kind) pairs against independent oracle", () => {
     const parsedTable = parseArchetypeTable({
       rawText: tableWithRetiredArchetype(),
     });
@@ -144,7 +145,7 @@ describe("spec L ticket 3: resolveLogKind exhaustive tests", () => {
         }
       }
     }
-    expect(checkedPairs).toBe(80);
+    expect(checkedPairs).toBe(96);
     expect(mismatches).toEqual([]);
   });
 });

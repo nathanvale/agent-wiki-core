@@ -86,17 +86,27 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "no-folder" | "unreadable" | "invalid" | "valid"
     >();
     expectTypeOf<WeeklyLogReadFailure["kind"]>().toExtend<string>();
-    expect(coreLogKindNames.length).toBe(17);
+    expect(coreLogKindNames.length).toBe(21);
   });
 
-  test("closed 17-kind registry matches Kind registry table in archetypes GLOSSARY.md", () => {
-    const glossaryPath = join(root, "docs/relationship/archetypes/GLOSSARY.md");
-    const glossaryText = readFileSync(glossaryPath, "utf8");
-    const glossaryKinds = readGlossaryKindRegistryNames(glossaryText);
+  test("closed 21-kind registry matches Kind registry tables in archetypes and capture glossaries", () => {
+    const archetypesGlossaryText = readFileSync(
+      join(root, "docs/relationship/archetypes/GLOSSARY.md"),
+      "utf8",
+    );
+    const captureGlossaryText = readFileSync(
+      join(root, "docs/relationship/capture/GLOSSARY.md"),
+      "utf8",
+    );
+    const glossaryKinds = [
+      ...readGlossaryKindRegistryNames(archetypesGlossaryText),
+      ...readGlossaryKindRegistryNames(captureGlossaryText),
+    ];
     const expectedKinds = [
       "fact-new",
       "fact-change",
       "correction",
+      "done",
       "plan",
       "commitment",
       "booking",
@@ -109,6 +119,9 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "gift",
       "conflict",
       "repair",
+      "next-time",
+      "care",
+      "suggestion",
       "pattern-confirmed",
       "pattern-dismissed",
     ];
@@ -123,40 +136,43 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     );
   });
 
-  test("all 17 registry kinds enforce reference requirement and label rule class", () => {
-    const expectedTable: readonly {
-      readonly kind: CoreLogKind;
-      readonly requiresRefs: boolean;
-      readonly labelRule: "checked" | "exempt";
-    }[] = [
-      { kind: "correction", requiresRefs: true, labelRule: "checked" },
-      { kind: "fact-change", requiresRefs: true, labelRule: "exempt" },
-      { kind: "pattern-confirmed", requiresRefs: true, labelRule: "checked" },
-      { kind: "pattern-dismissed", requiresRefs: true, labelRule: "checked" },
-      { kind: "fact-new", requiresRefs: false, labelRule: "exempt" },
-      { kind: "plan", requiresRefs: false, labelRule: "checked" },
-      { kind: "commitment", requiresRefs: false, labelRule: "checked" },
-      { kind: "booking", requiresRefs: false, labelRule: "checked" },
-      { kind: "trip", requiresRefs: false, labelRule: "checked" },
-      { kind: "health", requiresRefs: false, labelRule: "exempt" },
-      { kind: "life-event", requiresRefs: false, labelRule: "checked" },
-      { kind: "milestone", requiresRefs: false, labelRule: "checked" },
-      { kind: "interaction", requiresRefs: false, labelRule: "checked" },
-      { kind: "preference", requiresRefs: false, labelRule: "checked" },
-      { kind: "gift", requiresRefs: false, labelRule: "checked" },
-      { kind: "conflict", requiresRefs: false, labelRule: "checked" },
-      { kind: "repair", requiresRefs: false, labelRule: "checked" },
+  test("all 21 registry kinds enforce reference requirement and label rule class", () => {
+    const expectedTable: readonly (readonly [
+      CoreLogKind,
+      boolean,
+      "checked" | "exempt",
+    ])[] = [
+      ["correction", true, "checked"],
+      ["done", true, "checked"],
+      ["fact-change", true, "exempt"],
+      ["pattern-confirmed", true, "checked"],
+      ["pattern-dismissed", true, "checked"],
+      ["fact-new", false, "exempt"],
+      ["plan", false, "checked"],
+      ["commitment", false, "checked"],
+      ["booking", false, "checked"],
+      ["trip", false, "checked"],
+      ["health", false, "exempt"],
+      ["life-event", false, "checked"],
+      ["milestone", false, "checked"],
+      ["interaction", false, "checked"],
+      ["preference", false, "checked"],
+      ["gift", false, "checked"],
+      ["conflict", false, "checked"],
+      ["repair", false, "checked"],
+      ["next-time", false, "checked"],
+      ["care", false, "checked"],
+      ["suggestion", false, "checked"],
     ];
-    const observed = expectedTable.map((row) => {
-      const parsed = parseLogKind(row.kind);
-      return {
-        kind: parsed,
-        requiresRefs:
-          parsed === null ? null : isReferenceRequiredLogKind(parsed),
-        labelRule: parsed === null ? null : logKindLabelRule(parsed),
-      };
+    const observed = expectedTable.map(([kind]) => {
+      const parsed = parseLogKind(kind);
+      return [
+        parsed,
+        parsed === null ? null : isReferenceRequiredLogKind(parsed),
+        parsed === null ? null : logKindLabelRule(parsed),
+      ];
     });
-    expect(observed).toEqual([...expectedTable]);
+    expect(observed).toEqual(expectedTable.map((row) => [...row]));
     expect(parseLogKind("unknown-kind")).toBeNull();
     expect(parseLogKind(42)).toBeNull();
   });

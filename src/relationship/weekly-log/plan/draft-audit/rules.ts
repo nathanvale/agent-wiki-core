@@ -418,12 +418,19 @@ export async function auditWeeklyLogDraft(input: {
     archetypeTable: input.archetypeTable,
   });
   findings.push(...parsed.findings);
+  const emptyArchetypeSet: ReadonlySet<ArchetypeName> = new Set();
   const semanticFindings = auditWeeklyLog({
     rows: parsed.rows,
+    existingRows: input.existingRows,
     resolveRecord: input.resolveRecord,
     chapterKeysForRecord: input.chapterKeysForRecord,
     declaredSources: input.declaredSources,
     labelWords: input.labelWords,
+    archetypeTable: input.archetypeTable,
+    activeArchetypesForRecord: (recordId) =>
+      recordId === input.targetRecordId
+        ? input.recordArchetypes
+        : emptyArchetypeSet,
   }).map((finding) => toDraftWeeklyLogFinding(finding, targetFile));
   findings.push(...semanticFindings);
   const linkReferences = parsed.rows
