@@ -117,14 +117,15 @@ describe("note file relative markdown link rebasing", () => {
     await expectCleanWikiChecks(cli, wiki);
   });
 
-  test("rebases links that already point outside the wiki root without clamping depth", async () => {
+  test("refuses links that resolve outside the wiki root without moving or writing", async () => {
+    const sourceText = inboxNote(
+      "Outside Depth",
+      "## Purpose\n\nExternal file: [outside](../../../../outside-root.txt?v=1#top).",
+    );
     const wiki = familyWikiFixture({
       table: createWikiTable,
       notes: {
-        "wiki/inbox/nested/outside-depth.md": inboxNote(
-          "Outside Depth",
-          "## Purpose\n\nExternal file: [outside](../../../../outside-root.txt?v=1#top).",
-        ),
+        "wiki/inbox/nested/outside-depth.md": sourceText,
       },
     });
     const cli = createNoteCli();
@@ -135,14 +136,13 @@ describe("note file relative markdown link rebasing", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode, run.envelope.message).toBe(0);
-
-    const written = readFileSync(
-      join(wiki, "wiki/projects/outside-depth.md"),
-      "utf8",
-    );
-    expect(written).toContain(
-      "External file: [outside](../../../outside-root.txt?v=1#top).",
+    expect(run.exitCode, run.envelope.message).toBe(3);
+    expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
+    expect(
+      readFileSync(join(wiki, "wiki/inbox/nested/outside-depth.md"), "utf8"),
+    ).toBe(sourceText);
+    expect(existsSync(join(wiki, "wiki/projects/outside-depth.md"))).toBe(
+      false,
     );
   });
 
@@ -344,9 +344,10 @@ describe("note file relative markdown link rebasing", () => {
         "wiki/inbox/ref-check.md",
         "wiki/projects/ref-check.md",
       ),
-    ).toBe(
-      '[^1]: Some source text.\r\n[Note]: remember this\r\n[ref]: ../inbox/peer.md "Title"\r\n',
-    );
+    ).toEqual({
+      kind: "ok",
+      body: '[^1]: Some source text.\r\n[Note]: remember this\r\n[ref]: ../inbox/peer.md "Title"\r\n',
+    });
   });
 
   test("rebases multi-line wrapped links for in-wiki and nested out-of-root targets", async () => {

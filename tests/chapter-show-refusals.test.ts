@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseErasureRequestId } from "../src/ingestion/erasure/rules.ts";
 import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
 import { obsidianNoteSurface } from "../src/note-surface/obsidian.ts";
@@ -377,6 +378,39 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
       expect(run.envelope.message).toContain("Simulated note read outage.");
       expect(run.envelope.message).toContain("Repair:");
       expect(run.envelope.message).not.toMatch(/no approved chapter/i);
+    }
+  });
+
+  test("emits exactly one Repair clause when a record volume file is a symlink", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: "",
+      }),
+    });
+    const cli = showCli(stateHome);
+    await pushAprilChatBatch(cli, wiki);
+
+    const targetFile = join(wiki, "wiki/people/ada-mercer.md");
+    const symlinkVolume = join(wiki, "wiki/people/ada-mercer-2025.md");
+    symlinkSync(targetFile, symlinkVolume);
+
+    const run = await cli.inProcess([
+      "chapter",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--chapter-key",
+      "2025-07",
+    ]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind === "envelope") {
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.message).toContain("symbolic-link");
+      expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
     }
   });
 });

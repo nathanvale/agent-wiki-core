@@ -462,6 +462,17 @@ export function planNoteFile(
     variantName,
     recordId: recordIdOutcome.recordId,
   });
+  const rebasedBody = updateRelativeMarkdownLinks(
+    request.note.body,
+    request.note.sourcePath,
+    path,
+  );
+  if (rebasedBody.kind === "refused") {
+    return {
+      ok: false,
+      message: `Unfiled note "${request.note.sourcePath}" contains relative link "${rebasedBody.destination}" that resolves outside the wiki root. Repair: replace the escaping link in ${request.note.sourcePath} with an in-wiki relative link or URL, then run note file again.`,
+    };
+  }
   return {
     ok: true,
     plan: {
@@ -473,14 +484,7 @@ export function planNoteFile(
       ...(recordIdOutcome.recordId === undefined
         ? {}
         : { recordId: recordIdOutcome.recordId }),
-      content: renderFiledContent(
-        headerLines,
-        updateRelativeMarkdownLinks(
-          request.note.body,
-          request.note.sourcePath,
-          path,
-        ),
-      ),
+      content: renderFiledContent(headerLines, rebasedBody.body),
     },
   };
 }
