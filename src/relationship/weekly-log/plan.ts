@@ -54,10 +54,10 @@ function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
   return `Weekly log plan for ${recordId}: ${uncitedText}; draft has ${String(count)} finding${count === 1 ? "" : "s"}.`;
 }
 
-function buildWeeklyLogPlanAnswer(input: {
+async function buildWeeklyLogPlanAnswer(input: {
   readonly context: RelationshipPlanContext;
   readonly options: RelationshipPlanCommandOptions;
-}): WeeklyLogPlanAnswer {
+}): Promise<WeeklyLogPlanAnswer> {
   const { context, options } = input;
   const logRead = context.weeklyLog;
   const existingRows = logRead.kind === "valid" ? logRead.rows : [];
@@ -77,7 +77,7 @@ function buildWeeklyLogPlanAnswer(input: {
   const draft =
     context.draftText === undefined
       ? undefined
-      : auditWeeklyLogDraftInContext({
+      : await auditWeeklyLogDraftInContext({
           context,
           draftText: context.draftText,
           options,

@@ -423,6 +423,13 @@ export type {
   WikiRuleFinding,
 } from "../family/rules.ts";
 export type { IngestionOption } from "../ingestion/option.ts";
+export type {
+  LinkGuard,
+  LinkGuardAnswer,
+  LinkGuardPurpose,
+  LinkGuardRequest,
+} from "../relationship/link-guard/rules.ts";
+export { unavailablePlaceholder } from "../relationship/link-guard/rules.ts";
 export type { RelationshipSettings } from "../relationship/settings/rules.ts";
 
 export const wikiCoreCauses = {

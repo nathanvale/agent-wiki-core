@@ -10,6 +10,10 @@ import {
   parseLogWeek,
 } from "../../../../shared/local-day/rules.ts";
 import type { ResolvedLogKind } from "../../../archetypes/log-kinds/rules.ts";
+import {
+  hasNoteLinkReference,
+  noteLinkReferenceText,
+} from "../../../link-guard/rules.ts";
 import { parseEvidenceEntry } from "../../../section/claim-evidence/rules.ts";
 import {
   type LogEventDate,
@@ -93,9 +97,35 @@ export function parseRowEvidenceField(input: {
         }),
       };
     }
+    if (hasNoteLinkReference(part)) {
+      return {
+        ok: false,
+        finding: rowFinding({
+          path,
+          line,
+          kind: "shape-link-wrapped",
+          message: noteLinkReferenceText,
+        }),
+      };
+    }
     const entry = parseEvidenceEntry(part);
-    if (entry.kind === "locator" || entry.kind === "chapter") {
+    if (
+      entry.kind === "locator" ||
+      entry.kind === "chapter" ||
+      entry.kind === "link"
+    ) {
       parsed.push(entry);
+    } else if (entry.kind === "link-malformed") {
+      return {
+        ok: false,
+        finding: rowFinding({
+          path,
+          line,
+          kind: "evidence-link-malformed",
+          message:
+            'Malformed link reference in evidence cell. Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits).',
+        }),
+      };
     } else {
       return {
         ok: false,
@@ -104,7 +134,7 @@ export function parseRowEvidenceField(input: {
           line,
           kind: "log-row-evidence",
           message:
-            "Malformed evidence entry; expected a source locator or chapter reference.",
+            "Malformed evidence entry; expected a source locator, chapter reference, or link reference.",
         }),
       };
     }

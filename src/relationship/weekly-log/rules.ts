@@ -10,6 +10,7 @@ import type {
   ArchetypeKindName,
   ArchetypeName,
 } from "../archetypes/table/text/rules.ts";
+import type { LinkReference } from "../link-guard/rules.ts";
 
 export function hasWeeklyLogControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -296,6 +297,11 @@ export type WeeklyLogEvidenceEntry =
       readonly kind: "chapter";
       readonly key: string;
       readonly raw: string;
+    }
+  | {
+      readonly kind: "link";
+      readonly reference: LinkReference;
+      readonly raw: string;
     };
 
 export type LogRowArchetype =
@@ -376,6 +382,8 @@ export type WeeklyLogFindingKind =
   | "log-row-what"
   | "log-row-event-date"
   | "log-row-evidence"
+  | "evidence-link-malformed"
+  | "shape-link-wrapped"
   | "log-row-archetype"
   | "log-row-level"
   | "log-row-seal"

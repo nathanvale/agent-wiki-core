@@ -208,13 +208,14 @@ describe("spec G check 6: other record and note kept", () => {
       /relationship section/i,
       /re-export.*store epoch/i,
       /other machine/i,
+      /strictest notes.*locked storage/i,
     ];
-    expect(remainingSteps.length).toBe(4);
+    expect(remainingSteps.length).toBe(5);
     expect(
       expectedOwnerStepTopics.map((pattern) =>
         remainingSteps.findIndex((step) => pattern.test(step)),
       ),
-    ).toEqual([0, 1, 2, 3]);
+    ).toEqual([0, 1, 2, 3, 4]);
 
     expect(readFileSync(secondStorePath).equals(secondStoreBytesBefore)).toBe(
       true,

@@ -21,6 +21,7 @@ import {
   evidenceLocatorFindings,
   withheldRowClaimFindings,
 } from "./evidence/rules.ts";
+import { chapterLinkAuditFindings } from "./links/rules.ts";
 import { factRetentionAuditFindings } from "./fact-retention/rules.ts";
 import { factTableAuditFindings } from "./fact-tables/rules.ts";
 import {
@@ -63,6 +64,8 @@ type DraftAuditFindingKind =
   | "superseded-fact-changed"
   | "fact-not-retained"
   | "locator-not-held"
+  | "link-unavailable"
+  | "link-only-claim"
   | "row-withheld"
   | FoldAuditFindingKind
   | "weekly-log-invalid"
@@ -198,9 +201,9 @@ function relationshipRulesForDraft(
   });
 }
 
-export function auditChapterDraft(
+export async function auditChapterDraft(
   input: AuditChapterDraftInput,
-): DraftAuditAnswer {
+): Promise<DraftAuditAnswer> {
   const parsedDraft = parseDraftSection(
     input.draftText,
     input.relationship.sectionHeading,
@@ -283,11 +286,19 @@ export function auditChapterDraft(
       (block) => block.heading === relationshipSectionWords.briefHeading,
     ) ?? null;
 
+  const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
   const foldedChapterKeys = draftFoldedChapterKeys(
     parsedDraft.blocks,
     input.section,
   );
-  const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
+  const linkAuditFindings = await chapterLinkAuditFindings({
+    singleNewChapter: dueNewChapter,
+    citingRecord: input.section.note.recordId,
+    heldSourceLocators: input.heldSourceLocators,
+    reflectionSource: input.relationship.reflectionSource,
+    linkGuard: input.relationship.linkGuard,
+    linkGuardTimeoutMs: input.relationship.linkGuardTimeoutMs,
+  });
   const findings: DraftAuditFinding[] = [
     ...weeklyLogFindings,
     ...relationshipFindings,
@@ -362,6 +373,7 @@ export function auditChapterDraft(
         ? {}
         : { archetypeSections: input.archetypeSections }),
     }),
+    ...linkAuditFindings,
     ...withheldRowClaimFindings({
       singleNewChapter: dueNewChapter,
       noteBriefPlain: spliced.noteBriefPlain,

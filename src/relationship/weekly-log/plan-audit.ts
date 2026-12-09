@@ -32,14 +32,14 @@ function activeRecordArchetypesOf(
   return active;
 }
 
-export function auditWeeklyLogDraftInContext(input: {
+export async function auditWeeklyLogDraftInContext(input: {
   readonly context: RelationshipPlanContext;
   readonly draftText: string;
   readonly options: Pick<
     RelationshipPlanCommandOptions,
     "sources" | "relationship"
   >;
-}): WeeklyLogDraftAuditAnswer {
+}): Promise<WeeklyLogDraftAuditAnswer> {
   const { context, draftText, options } = input;
   const existingRows =
     context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [];
@@ -64,5 +64,11 @@ export function auditWeeklyLogDraftInContext(input: {
     archetypeTable: context.archetypeTable,
     recordArchetypes: activeRecordArchetypesOf(context),
     expectedLevel: context.noteLevel,
+    ...(options.relationship.linkGuard === undefined
+      ? {}
+      : { linkGuard: options.relationship.linkGuard }),
+    ...(options.relationship.linkGuardTimeoutMs === undefined
+      ? {}
+      : { linkGuardTimeoutMs: options.relationship.linkGuardTimeoutMs }),
   });
 }

@@ -141,6 +141,15 @@ function findingForBriefLine(input: {
         detail: `Brief line ${String(position)} has an empty evidence list.`,
       };
     }
+    const malformedLink = entries.find(
+      (entry) => entry.kind === "link-malformed",
+    );
+    if (malformedLink !== undefined) {
+      return {
+        kind: "evidence-link-malformed",
+        detail: `Brief line ${String(position)} carries malformed link reference "${malformedLink.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+      };
+    }
     const unknownEntry = entries.find((entry) => entry.kind === "unknown");
     if (unknownEntry !== undefined) {
       return {

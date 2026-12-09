@@ -91,6 +91,13 @@ function entryFinding(input: EntryFindingInput): EvidenceFinding | null {
         };
       }
       return null;
+    case "link":
+      return null;
+    case "link-malformed":
+      return {
+        kind: "evidence-link-malformed",
+        detail: `Chapter "${heading}" claim ${String(position)} carries malformed link reference "${entry.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+      };
     case "unknown":
       return {
         kind: "evidence-unknown-entry",

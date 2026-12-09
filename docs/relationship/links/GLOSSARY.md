@@ -49,9 +49,14 @@ The one way a cross-note link is checked. It answers with the link's released
 form only when the cited note exists and the owner's approval stands; otherwise
 it answers with the unavailable placeholder, which is the same in every case.
 It never hands the cited text to the wiki core. See also Cross-note link,
-Released form and Unavailable placeholder.
+Link guard purpose, Released form and Unavailable placeholder.
 _Avoid_: proxy, resolver, gate; guard (unqualified: the consumer guard checks
 an install)
+
+**Link guard purpose**:
+Why the wiki core is asking the link guard about a link reference: `audit`
+during a draft audit or apply-time check, or `show` when showing a record's
+evidence to the owner. See also Link guard and Link reference.
 
 **Unavailable placeholder**:
 The single fixed text rendered when the link guard cannot release a cited note.
@@ -82,3 +87,7 @@ _Avoid_: claim pointer, claim link, claim locator
 | --- | --- | --- |
 | Wiki highest level | `src/relationship/settings/rules.ts`, `src/relationship/privacy/rules.ts`, `src/relationship/privacy/check.ts`, `src/family/rules.ts`, `src/family/weekly-log-check.ts` | field `highestLevel` on `RelationshipSettings`; `defaultWikiHighestLevel`, `wikiHighestLevelOf`, `wikiHighestLevelFinding`, `notePrivacyRefusal`, `notePrivacyLevelForWiki`, `weeklyLogLevelFindings`; check `archetype` kind `level-above-wiki`; refusal `privacy-refused` |
 | Withheld row | `src/relationship/privacy/rules.ts`, `src/relationship/weekly-log/plan/rules.ts`, `src/relationship/chapter-plan/prepare.ts`, `src/relationship/draft-audit/evidence/rules.ts`, `src/relationship/draft-audit/rules.ts` | `projectLogRowsByPrivacy`, `withheldRowSummaries`, types `PrivacyLogRowProjection`, `WithheldLogRow`, `WithheldRowSummary`; plan outputs `withheldRows`, `draftLevel`; check `draft-audit` kind `row-withheld` |
+| Link reference | `src/relationship/link-guard/rules.ts`, `src/relationship/section/claim-evidence/rules.ts`, `src/relationship/section/provenance/rules.ts`, `src/relationship/section/provenance/fields/rules.ts`, `src/relationship/shape/rules.ts`, `src/relationship/weekly-log/parse/fields/rules.ts` | type `LinkReference`, `parseLinkReference`, `hasNoteLinkReference`, `isValidLinksProvenanceCount`, provenance field `links`; kinds `evidence-link-malformed`, `shape-link-wrapped` |
+| Link guard, Link guard purpose, Released form | `src/relationship/link-guard/rules.ts`, `src/relationship/settings/rules.ts`, `src/relationship/draft-audit/links/rules.ts`, `src/relationship/weekly-log/plan/draft-audit/rules.ts`, `src/commands/mount.ts` | types `LinkGuard`, `LinkGuardRequest`, `LinkGuardAnswer`, `LinkGuardPurpose` on `./commands`; fields `linkGuard`, `linkGuardTimeoutMs` on `RelationshipSettings`; `checkLinkReferences`, `chapterLinkAuditFindings`; draft-audit kinds `link-unavailable`, `link-only-claim` |
+| Unavailable placeholder | `src/relationship/link-guard/rules.ts`, `src/commands/mount.ts` | `unavailablePlaceholder` (`"(unavailable)"`) on `./commands`; `linkUnavailableText` |
+| Locked storage | `src/ingestion/erasure/rules.ts` | locked-storage reminder line in `remainingErasureSteps` |

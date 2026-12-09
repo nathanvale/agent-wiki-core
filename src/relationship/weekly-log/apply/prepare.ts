@@ -273,14 +273,14 @@ function sealAndAssembleApply(input: {
   };
 }
 
-function buildReadyApply(input: {
+async function buildReadyApply(input: {
   readonly wikiRoot: string;
   readonly context: RelationshipPlanContext;
   readonly draftText: string;
   readonly targetFile: WeeklyLogRelativePath;
   readonly todayFileKey: WeeklyLogFileKey;
   readonly options: WeeklyLogApplyCommandOptions;
-}): PrepareWeeklyLogApplyOutcome {
+}): Promise<PrepareWeeklyLogApplyOutcome> {
   const { wikiRoot, context, draftText, targetFile, todayFileKey, options } =
     input;
   const parsedDraft = parseDraftRowsForApply(draftText, targetFile);
@@ -299,7 +299,11 @@ function buildReadyApply(input: {
     });
     if (unchanged !== null) return unchanged;
   }
-  const audit = auditWeeklyLogDraftInContext({ context, draftText, options });
+  const audit = await auditWeeklyLogDraftInContext({
+    context,
+    draftText,
+    options,
+  });
   if (audit.status === "findings") {
     return {
       kind: "draft-invalid",

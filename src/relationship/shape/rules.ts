@@ -1,4 +1,5 @@
 import type { SectionRead } from "../../note-surface/rules.ts";
+import { noteLinkReferenceFindings } from "../link-guard/rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import type { BlockBodyItem } from "../section/body/rules.ts";
 import { relationshipSectionLimits } from "../section/rules.ts";
@@ -134,6 +135,7 @@ function provenanceAndItemFindings(
       ...fault,
       isProvenance: true as const,
     })),
+    ...noteLinkReferenceFindings(block.items),
     ...block.items.flatMap((item, index) => itemShapeFindings(item, index)),
   ];
 }
@@ -474,9 +476,10 @@ export function blockShapeFindings(
       return volumeShapeFindings({ block, itemShapeFindings });
     case "unknown":
     case "loose":
-      return block.items.flatMap((item, index) =>
-        itemShapeFindings(item, index),
-      );
+      return [
+        ...noteLinkReferenceFindings(block.items),
+        ...block.items.flatMap((item, index) => itemShapeFindings(item, index)),
+      ];
     default: {
       const unhandled: never = block;
       return unhandled;

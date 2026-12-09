@@ -8,6 +8,7 @@ import {
   formatProvenanceCoverageGap,
   isValidProvenanceCount,
   isValidEvidenceBasis,
+  isValidLinksProvenanceCount,
   isValidRecalledIdeas,
   isValidReservedProvenanceField,
   parseApprovedField,
@@ -174,7 +175,7 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "links",
       order: 17,
       required: false,
-      validate: isValidReservedProvenanceField,
+      validate: isValidLinksProvenanceCount,
     },
   ];
 }

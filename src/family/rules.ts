@@ -13,6 +13,10 @@ import {
   wikiHighestLevelFinding,
 } from "../relationship/privacy/rules.ts";
 import {
+  hasNoteLinkReference,
+  noteLinkReferenceText,
+} from "../relationship/link-guard/rules.ts";
+import {
   composedArchetypeFor,
   noteNamesArchetypes,
 } from "../relationship/archetypes/composed/rules.ts";
@@ -27,7 +31,7 @@ import {
   crossRecordNoteNameFindings,
   noteNameFindings,
 } from "../note-name/rules.ts";
-import { rawSectionsOf, sectionContent } from "../shared/rules.ts";
+import { bodyOf, rawSectionsOf, sectionContent } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 
 export type Check =
@@ -82,6 +86,7 @@ export type FamilyCheckOptions = CheckNoteOptions & {
 
 type RecordCheckOptions = FamilyCheckOptions & {
   readonly highestLevel?: PrivacyLevel;
+  readonly relationshipSectionHeading?: string;
 };
 
 export type Finding = {
@@ -252,6 +257,34 @@ export function noteArchetypeFindings(
   return { fields, findings };
 }
 
+function wrappedLinkFindingsForNoteBody(
+  note: Note,
+  relationshipSectionHeading: string | undefined,
+): readonly Finding[] {
+  if (relationshipSectionHeading === undefined) return [];
+  const headingLower = relationshipSectionHeading.toLowerCase();
+  const lines = bodyOf(note).split("\n");
+  let insideRelationshipSection = false;
+  for (const line of lines) {
+    if (line.startsWith("## ")) {
+      insideRelationshipSection =
+        line.slice(3).trim().toLowerCase() === headingLower;
+      continue;
+    }
+    if (!insideRelationshipSection && hasNoteLinkReference(line)) {
+      return [
+        {
+          path: note.path,
+          check: "relationship",
+          kind: "shape-link-wrapped",
+          detail: noteLinkReferenceText,
+        },
+      ];
+    }
+  }
+  return [];
+}
+
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
@@ -283,6 +316,10 @@ export function checkRecords(
         archetypeCheck.fields,
       ),
       ...archetypeCheck.findings,
+      ...wrappedLinkFindingsForNoteBody(
+        note,
+        options?.relationshipSectionHeading,
+      ),
     ];
   });
   const crossNoteName = crossRecordNoteNameFindings(records, table).map(

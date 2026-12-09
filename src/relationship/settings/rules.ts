@@ -5,6 +5,11 @@ import {
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { PrivacyLevel } from "../../note-surface/rules.ts";
 import { clockFault } from "../../shared/clock/rules.ts";
+import {
+  type LinkGuard,
+  linkGuardFault,
+  linkGuardTimeoutMsFault,
+} from "../link-guard/rules.ts";
 
 type DeclaredSourceMap = ReadonlyMap<
   string,
@@ -23,6 +28,8 @@ export type RelationshipSettings = {
   readonly reflectionSource?: string;
   readonly chapterLength?: "monthly" | "quarterly";
   readonly highestLevel?: PrivacyLevel;
+  readonly linkGuard?: LinkGuard;
+  readonly linkGuardTimeoutMs?: number;
   readonly clock?: () => Date;
 };
 
@@ -173,6 +180,8 @@ function settingsFault(
     reflectionSourceFault(fields.get("reflectionSource"), ingestion) ??
     chapterLengthFault(fields.get("chapterLength")) ??
     highestLevelFault(fields.get("highestLevel")) ??
+    linkGuardFault(fields.get("linkGuard")) ??
+    linkGuardTimeoutMsFault(fields.get("linkGuardTimeoutMs")) ??
     clockFault(fields.get("clock"))
   );
 }
@@ -192,7 +201,7 @@ export function assertRelationshipSettings(
   );
   if (fault !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), highestLevel ("normal", "high" or "strictest"), and an optional clock function.`,
+      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), highestLevel ("normal", "high" or "strictest"), optional linkGuard function and linkGuardTimeoutMs integer, and an optional clock function.`,
     );
   }
 }
