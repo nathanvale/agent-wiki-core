@@ -150,13 +150,14 @@ function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
   }));
 }
 
-function checkNoteWithArchetypeFields(
-  note: Note,
-  table: FamilyTable,
-  options: CheckNoteOptions | undefined,
-  archetypeFields: ReadonlyMap<string, FamilyField>,
-  archetypeFieldOwners?: ReadonlyMap<string, readonly string[]>,
-): Finding[] {
+function checkNoteWithArchetypeFields(input: {
+  readonly note: Note;
+  readonly table: FamilyTable;
+  readonly options?: CheckNoteOptions;
+  readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+  readonly archetypeFieldOwners?: ReadonlyMap<string, readonly string[]>;
+}): Finding[] {
+  const { note, table, options, archetypeFields, archetypeFieldOwners } = input;
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
 
@@ -206,19 +207,27 @@ export function checkNote(
   table: FamilyTable,
   options?: CheckNoteOptions,
 ): Finding[] {
-  return checkNoteWithArchetypeFields(note, table, options, new Map());
+  return checkNoteWithArchetypeFields({
+    note,
+    table,
+    ...(options === undefined ? {} : { options }),
+    archetypeFields: new Map(),
+  });
 }
 
-export function noteArchetypeFindings(
-  path: string,
-  headerFields: Readonly<Record<string, unknown>>,
-  archetypeTable: ArchetypeTableRead,
-  highestLevel: PrivacyLevel = defaultWikiHighestLevel,
-  family: Family | null = null,
-): {
+export function noteArchetypeFindings(input: {
+  readonly path: string;
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly archetypeTable: ArchetypeTableRead;
+  readonly highestLevel?: PrivacyLevel;
+  readonly family?: Family | null;
+}): {
   readonly fields: ReadonlyMap<string, FamilyField>;
   readonly findings: readonly Finding[];
 } {
+  const { path, headerFields, archetypeTable } = input;
+  const highestLevel = input.highestLevel ?? defaultWikiHighestLevel;
+  const family = input.family ?? null;
   if (archetypeTable.kind === "invalid") {
     const findings: Finding[] = noteNamesArchetypes(headerFields, family)
       ? [
@@ -326,21 +335,21 @@ export function checkRecords(
   const perNote = records.flatMap((note) => {
     const placement = placementOf(note, table);
     if (placement.kind === "unfiled") return [];
-    const archetypeCheck = noteArchetypeFindings(
-      note.path,
-      note.headerFields,
+    const archetypeCheck = noteArchetypeFindings({
+      path: note.path,
+      headerFields: note.headerFields,
       archetypeTable,
       highestLevel,
-      placement.effectiveFamily,
-    );
+      family: placement.effectiveFamily,
+    });
     return [
-      ...checkNoteWithArchetypeFields(
+      ...checkNoteWithArchetypeFields({
         note,
         table,
-        options,
-        archetypeCheck.fields,
+        ...(options === undefined ? {} : { options }),
+        archetypeFields: archetypeCheck.fields,
         archetypeFieldOwners,
-      ),
+      }),
       ...archetypeCheck.findings,
       ...wrappedLinkFindingsForNoteBody(
         note,

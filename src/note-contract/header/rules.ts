@@ -300,13 +300,20 @@ function undeclaredFieldReason(
   return `key is not declared for family "${familyName}".`;
 }
 
-function checkOrderAndNames(
-  note: HeaderContractNote,
-  family: Family,
-  archetypeFields: ReadonlyMap<string, FamilyField>,
-  checkKeyOrder: boolean,
-  allArchetypeFieldOwners?: ReadonlyMap<string, readonly string[]>,
-): HeaderFieldFinding[] {
+function checkOrderAndNames(input: {
+  readonly note: HeaderContractNote;
+  readonly family: Family;
+  readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+  readonly checkKeyOrder: boolean;
+  readonly allArchetypeFieldOwners?: ReadonlyMap<string, readonly string[]>;
+}): HeaderFieldFinding[] {
+  const {
+    note,
+    family,
+    archetypeFields,
+    checkKeyOrder,
+    allArchetypeFieldOwners,
+  } = input;
   const fixedKeys = headerKeyOrderFor(family);
   const fixedIndex = new Map<string, number>(
     fixedKeys.map((key, index) => [key, index]),
@@ -462,13 +469,15 @@ export function headerContractFindings(
   const checkKeyOrder = options.checkKeyOrder ?? true;
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
-    ...checkOrderAndNames(
+    ...checkOrderAndNames({
       note,
       family,
       archetypeFields,
       checkKeyOrder,
-      options.allArchetypeFieldOwners,
-    ),
+      ...(options.allArchetypeFieldOwners === undefined
+        ? {}
+        : { allArchetypeFieldOwners: options.allArchetypeFieldOwners }),
+    }),
     ...checkPersonSummaryFirstWord(note, family, options.title),
   ];
   const descriptors = descriptorMapFor(family, archetypeFields);

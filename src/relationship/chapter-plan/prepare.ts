@@ -1,12 +1,7 @@
 import { basename } from "node:path";
-import {
-  type Family,
-  type FamilyTable,
-  placementOf,
-} from "../../family-table/rules.ts";
+import type { Family, FamilyTable } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { PrivacyLevel, SectionRead } from "../../note-surface/rules.ts";
-import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
@@ -53,28 +48,6 @@ import type { ChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import type { ChapterPlanWindow, DanglingLocatorChapter } from "./rules.ts";
 import { danglingLocatorsFor } from "./rules.ts";
-
-export function effectiveFamilyForSection(
-  wikiRoot: string,
-  section: SectionRead,
-): string | null {
-  const rawFamily = section.note.context.headerFields["family"];
-  const explicitFamily =
-    typeof rawFamily === "string" && rawFamily.trim() !== ""
-      ? rawFamily.trim()
-      : null;
-  const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok) return explicitFamily;
-  const placement = placementOf(
-    { path: section.note.location.label, family: explicitFamily },
-    loaded.table,
-  );
-  return (
-    placement.effectiveFamily?.family ??
-    placement.expectedFamily ??
-    explicitFamily
-  );
-}
 
 function noteNameForSection(section: SectionRead): string | null {
   const title = section.note.context.title;

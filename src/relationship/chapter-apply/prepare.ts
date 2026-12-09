@@ -14,7 +14,6 @@ import type {
   SurfaceFault,
 } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
-import { readFamilyTable } from "../../shared/family-table.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import {
@@ -24,7 +23,6 @@ import {
 import {
   auditDraftForPlan,
   buildChapterPlan,
-  effectiveFamilyForSection,
 } from "../chapter-plan/prepare.ts";
 import {
   draftSummaryFromHeader,
@@ -143,18 +141,12 @@ export type PrepareApplyOutcome =
     };
 
 function declaredFamilyHeaderKeys(
-  wikiRoot: string,
-  section: SectionRead,
+  context: RelationshipPlanContext,
 ): ReadonlySet<string> | null {
-  const familyName = effectiveFamilyForSection(wikiRoot, section);
-  if (familyName === null) return null;
-  const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok) return null;
-  const family = loaded.table.families.find(
-    (entry) => entry.family === familyName,
+  if (context.effectiveFamily === null) return null;
+  return new Set(
+    context.effectiveFamily.familyFields.map((field) => field.name),
   );
-  if (family === undefined) return null;
-  return new Set(family.familyFields.map((field) => field.name));
 }
 
 function approvedChapterSealFindings(
@@ -260,7 +252,7 @@ async function auditAndPlanApply(
     parsedDraft.kind === "invalid-header"
       ? null
       : draftSummaryFromHeader(parsedDraft.header);
-  const declaredHeaderKeys = declaredFamilyHeaderKeys(wikiRoot, section);
+  const declaredHeaderKeys = declaredFamilyHeaderKeys(context);
   const matchedEntries = options.matchedEntriesOf(section);
   const hasAnySealFinding =
     matchedEntries !== null &&
@@ -303,6 +295,8 @@ async function auditAndPlanApply(
     wikiRoot,
     draftText,
     section,
+    familyTable: context.familyTable,
+    effectiveFamily: context.effectiveFamily,
     projection,
     weeklyLog: context.weeklyLog,
     relationship: options.relationship,

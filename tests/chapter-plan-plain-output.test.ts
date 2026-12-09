@@ -245,6 +245,8 @@ describe("spec D check 7: chapter plan plain output", () => {
         "Cutoff: 2026-05-15T13:00:00+01:00",
         "Status: due",
         "Window label: 2025-11 November",
+        "Archetypes: none",
+        "Archetypes from: none",
         "Draft level: normal",
         "Summary stem: 1 Nov to 30 Nov 2025 · 1 text · 2 gaps",
         `Provenance stem: ${provenanceStem}`,
@@ -340,6 +342,8 @@ describe("spec D check 7: chapter plan plain output", () => {
         "Cutoff: 2026-05-15T13:00:00+01:00",
         "Status: not due (due on 2026-06-01)",
         "Window label: 2026-05 May",
+        "Archetypes: none",
+        "Archetypes from: none",
         "Draft level: normal",
         "Summary stem: 1 May to 15 May 2026 so far · no messages · no gaps",
         `Provenance stem: ${notDueProvenance}`,
@@ -353,18 +357,8 @@ describe("spec D check 7: chapter plan plain output", () => {
 
       const notDueReal = spawnCliPlain(
         consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          notDueSeeded.wiki,
-          "--record",
-          "person_ada",
-        ],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(notDueSeeded.stateHome),
-        },
+        ["chapter", "plan", "--wiki", notDueSeeded.wiki, "--record", "person_ada"],
+        { timeoutMilliseconds: realProcessTimeout, extraEnv: realProcessEnv(notDueSeeded.stateHome) },
       );
       expect(notDueReal.exitCode, notDueReal.stderr).toBe(0);
       expect(notDueReal.stderr).toBe("");

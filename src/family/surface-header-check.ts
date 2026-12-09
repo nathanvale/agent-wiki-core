@@ -47,13 +47,13 @@ function surfaceHeaderFindingsFor(
   archetypeTable: ArchetypeTableRead,
   highestLevel?: PrivacyLevel,
 ): Finding[] {
-  const archetypeCheck = noteArchetypeFindings(
-    note.location.label,
-    note.context.headerFields,
+  const archetypeCheck = noteArchetypeFindings({
+    path: note.location.label,
+    headerFields: note.context.headerFields,
     archetypeTable,
-    highestLevel,
+    ...(highestLevel === undefined ? {} : { highestLevel }),
     family,
-  );
+  });
   return [
     ...headerContractFindings(
       {
