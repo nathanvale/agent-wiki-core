@@ -1,9 +1,21 @@
-import type { RecordId } from "../../../../note-surface/rules.ts";
-import type { ChapterKeySet } from "../../../chapter-keys/rules.ts";
+import type {
+  EverydayPrivacyLevel,
+  RecordId,
+} from "../../../../note-surface/rules.ts";
 import {
   type LocalDay,
   isoWeekOfLocalDay,
 } from "../../../../shared/local-day/rules.ts";
+import { resolveLogKind } from "../../../archetypes/log-kinds/rules.ts";
+import {
+  type ArchetypeTable,
+  archetypeTableStateOf,
+} from "../../../archetypes/table/rules.ts";
+import {
+  type ArchetypeName,
+  parseArchetypeName,
+} from "../../../archetypes/table/text/rules.ts";
+import type { ChapterKeySet } from "../../../chapter-keys/rules.ts";
 import { auditWeeklyLog } from "../../audit/rules.ts";
 import {
   type ParsedWeeklyLogFile,
@@ -26,7 +38,9 @@ type WeeklyLogDraftAuditKind =
   | "row-id-gap"
   | "row-other-record"
   | "row-date-future"
-  | "locator-not-held";
+  | "locator-not-held"
+  | "row-archetype-wrong"
+  | "row-level-wrong";
 
 type WeeklyLogDraftFinding = {
   readonly check: "weekly-log" | "draft-audit";
@@ -74,85 +88,182 @@ function toDraftWeeklyLogFinding(
   };
 }
 
+function isArchetypeKindMismatch(
+  rawLine: string,
+  table: ArchetypeTable | null,
+): boolean {
+  const cells = rawLine.split("\t");
+  const rawKind = cells[4] ?? "";
+  const rawArchetype = cells[9] ?? "";
+  const archetype =
+    rawArchetype === "-"
+      ? ({ kind: "core" } as const)
+      : (() => {
+          const parsed = parseArchetypeName(rawArchetype);
+          return parsed !== null && table?.archetypes.has(parsed) === true
+            ? ({ kind: "named", name: parsed } as const)
+            : null;
+        })();
+  if (archetype === null) return false;
+  const resolved = resolveLogKind({ rawKind, archetype, table });
+  return (
+    !resolved.ok &&
+    (resolved.reason === "archetype-kind-requires-archetype" ||
+      resolved.reason === "kind-not-defined-by-archetype")
+  );
+}
+
+function auditSingleDraftRow(input: {
+  readonly row: WeeklyLogRow;
+  readonly targetRecordId: RecordId;
+  readonly today: LocalDay;
+  readonly heldSourceLocators: ReadonlySet<string>;
+  readonly recordArchetypes: ReadonlySet<ArchetypeName>;
+  readonly expectedLevel: EverydayPrivacyLevel;
+}): readonly WeeklyLogDraftFinding[] {
+  const { row } = input;
+  const findings: WeeklyLogDraftFinding[] = [];
+  if (row.record !== input.targetRecordId) {
+    findings.push({
+      check: "draft-audit",
+      kind: "row-other-record",
+      line: row.line,
+      detail: `Row belongs to record "${row.record}", not "${input.targetRecordId}".`,
+    });
+  }
+  if (row.date > input.today) {
+    findings.push({
+      check: "draft-audit",
+      kind: "row-date-future",
+      line: row.line,
+      detail: `Row date "${row.date}" is after today ("${input.today}").`,
+    });
+  }
+  if (
+    row.archetype.kind === "named" &&
+    !input.recordArchetypes.has(row.archetype.name)
+  ) {
+    findings.push({
+      check: "draft-audit",
+      kind: "row-archetype-wrong",
+      line: row.line,
+      detail: `Archetype "${row.archetype.name}" is not in record "${input.targetRecordId}"'s current composed archetype set.`,
+    });
+  }
+  if (row.level !== input.expectedLevel) {
+    findings.push({
+      check: "draft-audit",
+      kind: "row-level-wrong",
+      line: row.line,
+      detail: `Row level "${row.level}" must equal the record's current privacy level "${input.expectedLevel}".`,
+    });
+  }
+  for (const entry of row.evidence) {
+    if (entry.kind === "locator" && !input.heldSourceLocators.has(entry.raw)) {
+      findings.push({
+        check: "draft-audit",
+        kind: "locator-not-held",
+        line: row.line,
+        detail: `Source locator is not held as an eligible item for record "${input.targetRecordId}".`,
+      });
+    }
+  }
+  return findings;
+}
+
 function draftAuditRowFindings(input: {
   readonly rows: readonly WeeklyLogRow[];
   readonly targetRecordId: RecordId;
   readonly today: LocalDay;
   readonly heldSourceLocators: ReadonlySet<string>;
+  readonly recordArchetypes: ReadonlySet<ArchetypeName>;
+  readonly expectedLevel: EverydayPrivacyLevel;
 }): readonly WeeklyLogDraftFinding[] {
-  const findings: WeeklyLogDraftFinding[] = [];
-  for (const row of input.rows) {
-    if (row.record !== input.targetRecordId) {
-      findings.push({
-        check: "draft-audit",
-        kind: "row-other-record",
-        line: row.line,
-        detail: `Row belongs to record "${row.record}", not "${input.targetRecordId}".`,
-      });
-    }
-    if (row.date > input.today) {
-      findings.push({
-        check: "draft-audit",
-        kind: "row-date-future",
-        line: row.line,
-        detail: `Row date "${row.date}" is after today ("${input.today}").`,
-      });
-    }
-    for (const entry of row.evidence) {
-      if (
-        entry.kind === "locator" &&
-        !input.heldSourceLocators.has(entry.raw)
-      ) {
-        findings.push({
-          check: "draft-audit",
-          kind: "locator-not-held",
-          line: row.line,
-          detail: `Source locator is not held as an eligible item for record "${input.targetRecordId}".`,
-        });
-      }
-    }
+  return input.rows.flatMap((row) =>
+    auditSingleDraftRow({
+      row,
+      targetRecordId: input.targetRecordId,
+      today: input.today,
+      heldSourceLocators: input.heldSourceLocators,
+      recordArchetypes: input.recordArchetypes,
+      expectedLevel: input.expectedLevel,
+    }),
+  );
+}
+
+function mapParsedDraftFinding(input: {
+  readonly finding: WeeklyLogFinding;
+  readonly rawLine: string;
+  readonly targetFile: WeeklyLogRelativePath;
+  readonly archetypeTable: ArchetypeTable | null;
+  readonly parsedFirstId: ReturnType<typeof parseLogRowId>;
+  readonly expectedFirstIdNumber: number;
+}): WeeklyLogDraftFinding {
+  const { finding } = input;
+  const isFirstIdGap =
+    input.parsedFirstId !== null &&
+    logRowNumberOf(input.parsedFirstId) !== input.expectedFirstIdNumber;
+  if (isFirstIdGap && finding.kind === "log-row-id") {
+    return {
+      check: "draft-audit",
+      kind: "row-id-gap",
+      line: 1,
+      detail: `First draft row ID "${input.parsedFirstId}" must be "L${String(input.expectedFirstIdNumber)}".`,
+    };
   }
-  return findings;
+  if (
+    finding.kind === "log-row-kind" &&
+    isArchetypeKindMismatch(input.rawLine, input.archetypeTable)
+  ) {
+    return {
+      check: "draft-audit",
+      kind: "row-archetype-wrong",
+      line: finding.line,
+      detail: stripFindingPrefix(finding, input.targetFile),
+    };
+  }
+  return toDraftWeeklyLogFinding(finding, input.targetFile);
 }
 
 function parseDraftLines(input: {
   readonly lines: readonly string[];
   readonly draftFile: WeeklyLogFileInput;
   readonly existingRows: readonly WeeklyLogRow[];
+  readonly archetypeTable: ArchetypeTable | null;
 }): {
   readonly rows: readonly WeeklyLogRow[];
   readonly findings: readonly WeeklyLogDraftFinding[];
 } {
-  const state = seedWeeklyLogParseState(input.existingRows, "draft");
+  const state = seedWeeklyLogParseState(
+    input.existingRows,
+    "draft",
+    archetypeTableStateOf(input.archetypeTable),
+  );
   const expectedFirstIdNumber = state.expectedNextIdNumber;
   const findings: WeeklyLogDraftFinding[] = [];
   for (let index = 0; index < input.lines.length; index += 1) {
     const rawLine = input.lines[index];
     if (rawLine === undefined) continue;
-    const line = index + 1;
     const before = state.findings.length;
     parseWeeklyLogDataLine({
       rawLine,
       file: input.draftFile,
-      line,
+      line: index + 1,
       state,
     });
     const firstCell = rawLine.split("\t")[0] ?? "";
     const parsedFirstId = index === 0 ? parseLogRowId(firstCell) : null;
-    const isFirstIdGap =
-      parsedFirstId !== null &&
-      logRowNumberOf(parsedFirstId) !== expectedFirstIdNumber;
     for (const finding of state.findings.slice(before)) {
-      if (isFirstIdGap && finding.kind === "log-row-id") {
-        findings.push({
-          check: "draft-audit",
-          kind: "row-id-gap",
-          line: 1,
-          detail: `First draft row ID "${parsedFirstId}" must be "L${String(expectedFirstIdNumber)}".`,
-        });
-      } else {
-        findings.push(toDraftWeeklyLogFinding(finding, input.draftFile.path));
-      }
+      findings.push(
+        mapParsedDraftFinding({
+          finding,
+          rawLine,
+          targetFile: input.draftFile.path,
+          archetypeTable: input.archetypeTable,
+          parsedFirstId,
+          expectedFirstIdNumber,
+        }),
+      );
     }
   }
   const parsed = weeklyLogParseOutcome(state);
@@ -245,6 +356,9 @@ export function auditWeeklyLogDraft(input: {
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly labelWords: readonly string[];
+  readonly archetypeTable: ArchetypeTable | null;
+  readonly recordArchetypes: ReadonlySet<ArchetypeName>;
+  readonly expectedLevel: EverydayPrivacyLevel;
 }): WeeklyLogDraftAuditAnswer {
   const todayIso = isoWeekOfLocalDay(input.today);
   const targetFile = parseWeeklyLogRelativePath(
@@ -272,6 +386,7 @@ export function auditWeeklyLogDraft(input: {
       text: input.draftText,
     },
     existingRows: input.existingRows,
+    archetypeTable: input.archetypeTable,
   });
   findings.push(...parsed.findings);
   const semanticFindings = auditWeeklyLog({
@@ -288,6 +403,8 @@ export function auditWeeklyLogDraft(input: {
       targetRecordId: input.targetRecordId,
       today: input.today,
       heldSourceLocators: input.heldSourceLocators,
+      recordArchetypes: input.recordArchetypes,
+      expectedLevel: input.expectedLevel,
     }),
   );
   return draftAuditOutcomeFor(split.lines.length, targetFile, findings);

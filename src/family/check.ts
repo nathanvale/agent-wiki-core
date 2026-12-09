@@ -185,6 +185,7 @@ async function answerFamilyCheck(
     wikiRoot,
     loaded.table,
     options,
+    archetypeTable,
   );
   if (weeklyLogOutcome.kind === "refused") {
     return { kind: "refused", message: weeklyLogOutcome.message };

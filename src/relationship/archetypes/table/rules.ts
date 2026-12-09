@@ -3,7 +3,11 @@ import type { FamilyField } from "../../../family-table/fields/rules.ts";
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
 import { archetypeTableRuleFindings } from "./check/rules.ts";
 import {
+  type ArchetypeKindName,
+  type ArchetypeName,
   type ArchetypeTableFinding,
+  archetypeKindNameSchema,
+  archetypeNameSchema,
   archetypeTableFileName,
   archetypeTextFindings,
   duplicateArchetypeKeyFindings,
@@ -11,6 +15,7 @@ import {
 } from "./text/rules.ts";
 
 export { archetypeTableFileName };
+export type { ArchetypeKindName, ArchetypeName };
 
 export const archetypeTableLimitBytes = 1_048_576;
 
@@ -19,18 +24,10 @@ const oneLineStringPattern = /^[^\r\n]*\S[^\r\n]*$/;
 const snakeCaseFieldPattern = /^[a-z][a-z0-9_]*$/;
 
 const oneLineStringSchema = z.string().regex(oneLineStringPattern);
-const archetypeNameSchema = z
-  .string()
-  .regex(nameShapePattern)
-  .brand<"ArchetypeName">();
-const archetypeVersionSchema = z.int().min(1).brand<"ArchetypeVersion">();
-const archetypeKindNameSchema = z
-  .string()
-  .regex(nameShapePattern)
-  .brand<"ArchetypeKindName">();
 const sectionIdSchema = z.string().regex(nameShapePattern).brand<"SectionId">();
 const snakeCaseFieldNameSchema = z.string().regex(snakeCaseFieldPattern);
 
+const archetypeVersionSchema = z.int().min(1).brand<"ArchetypeVersion">();
 const archetypePrivacyLevelSchema = z.enum([
   "normal",
   "high",
@@ -97,9 +94,7 @@ export const archetypeTableShape = z.strictObject({
     .optional(),
 });
 
-export type ArchetypeName = z.infer<typeof archetypeNameSchema>;
 export type ArchetypeVersion = z.infer<typeof archetypeVersionSchema>;
-export type ArchetypeKindName = z.infer<typeof archetypeKindNameSchema>;
 export type ArchetypePrivacyLevel = z.infer<typeof archetypePrivacyLevelSchema>;
 export type ArchetypeChapterLength = z.infer<
   typeof archetypeChapterLengthSchema
@@ -117,6 +112,19 @@ export type ArchetypeTable = {
   readonly lensWording?: string;
   readonly relationshipDefaults: ReadonlyMap<string, readonly ArchetypeName[]>;
 };
+
+export type ArchetypeTableState =
+  | { readonly kind: "absent" }
+  | { readonly kind: "valid"; readonly table: ArchetypeTable }
+  | { readonly kind: "invalid" };
+
+export function archetypeTableStateOf(
+  table: ArchetypeTable | null | undefined,
+): ArchetypeTableState {
+  return table === null || table === undefined
+    ? { kind: "absent" }
+    : { kind: "valid", table };
+}
 
 export type ArchetypeTableRead =
   | { readonly kind: "absent" }

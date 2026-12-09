@@ -1,6 +1,33 @@
+import { z } from "zod";
+import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
 import { textRefusal } from "../../../../shared/text/rules.ts";
 
 export const archetypeTableFileName = "archetypes.json";
+
+const nameShapePattern = new RegExp(ingestionStringShapes.name);
+export const archetypeNameSchema = z
+  .string()
+  .regex(nameShapePattern)
+  .brand<"ArchetypeName">();
+export const archetypeKindNameSchema = z
+  .string()
+  .regex(nameShapePattern)
+  .brand<"ArchetypeKindName">();
+
+export type ArchetypeName = z.infer<typeof archetypeNameSchema>;
+export type ArchetypeKindName = z.infer<typeof archetypeKindNameSchema>;
+
+export function parseArchetypeName(value: unknown): ArchetypeName | null {
+  const parsed = archetypeNameSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseArchetypeKindName(
+  value: unknown,
+): ArchetypeKindName | null {
+  const parsed = archetypeKindNameSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 type ArchetypeTableFindingKind =
   | "shape"

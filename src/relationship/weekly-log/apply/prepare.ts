@@ -12,6 +12,7 @@ import {
 } from "../../../shared/weekly-log.ts";
 import type { ExpectedRootedFile } from "../../../shared/wiki-write-expected.ts";
 import type { WikiWriteSeam } from "../../../shared/wiki-write.ts";
+import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
 import {
   type RelationshipPlanCommandOptions,
   type RelationshipPlanContext,
@@ -91,6 +92,7 @@ export type PrepareWeeklyLogApplyOutcome =
       readonly targetFile: WeeklyLogRelativePath;
       readonly expectedTarget: ExpectedRootedFile;
       readonly draftRows: NonEmptyDraftLogRows;
+      readonly archetypeTable: ArchetypeTable | null;
     }
   | {
       readonly kind: "ready";
@@ -104,6 +106,7 @@ export type PrepareWeeklyLogApplyOutcome =
       readonly appendedIds: readonly [LogRowId, ...LogRowId[]];
       readonly draftRows: NonEmptyDraftLogRows;
       readonly tail: VerifiedLogTail;
+      readonly archetypeTable: ArchetypeTable | null;
     };
 
 function resolveTargetAndPreviousBytes(input: {
@@ -195,6 +198,7 @@ function checkTrailingUnchanged(input: {
     targetFile: lastFile.path,
     expectedTarget: { kind: "bytes", bytes: lastBytes },
     draftRows: input.draftRows,
+    archetypeTable: input.context.archetypeTable,
   };
 }
 
@@ -265,6 +269,7 @@ function sealAndAssembleApply(input: {
     appendedIds,
     draftRows: rows,
     tail: context.weeklyLog.tail,
+    archetypeTable: context.archetypeTable,
   };
 }
 

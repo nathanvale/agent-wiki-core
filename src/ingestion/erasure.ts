@@ -5,6 +5,11 @@ import {
   parseRelationshipSection,
 } from "../relationship/section/rules.ts";
 import {
+  familyFieldNamesOf,
+  readArchetypeTable,
+  readFamilyTable,
+} from "../shared/family-table.ts";
+import {
   checkErasureStored,
   checkStoreForErasure,
 } from "../shared/item-store/erasure-check.ts";
@@ -69,7 +74,14 @@ function readLogRowCountBeforeRemove(
   recordId: string | null,
 ): number | undefined {
   if (recordId === null) return undefined;
-  const outcome = readWeeklyLog(wikiRoot);
+  const familyTableOutcome = readFamilyTable(wikiRoot);
+  const archetypeTable = readArchetypeTable(
+    wikiRoot,
+    familyTableOutcome.ok
+      ? { familyFieldNames: familyFieldNamesOf(familyTableOutcome.table) }
+      : {},
+  );
+  const outcome = readWeeklyLog(wikiRoot, { archetypeTable });
   switch (outcome.kind) {
     case "valid":
       return outcome.rows.filter((row) => row.record === recordId).length;

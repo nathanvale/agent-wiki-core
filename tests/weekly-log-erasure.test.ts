@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -309,5 +310,69 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
       );
       expect(data["logRows"]).toBe(1);
     }
+  });
+
+  test("erasure counts both core and named-archetype weekly-log rows accurately", async () => {
+    const targetRecord = "person_ada_archetype";
+    const { stateHome, wiki } = await seedRecordForErasure(targetRecord);
+    writeFileSync(
+      join(wiki, "archetypes.json"),
+      JSON.stringify({
+        formatVersion: 1,
+        archetypes: {
+          neighbour: {
+            version: 1,
+            about: "Fictional neighbour archetype.",
+            privacyLevel: "normal",
+            sections: [],
+            kinds: [
+              { name: "favour", means: "A small favour given or received." },
+            ],
+            questions: [],
+          },
+        },
+      }),
+      "utf8",
+    );
+    const sealRows = (rows: readonly string[]): readonly string[] => {
+      let prev = "";
+      return rows.map((row) => {
+        const hex = createHash("sha256")
+          .update(`${prev}\n${row}`, "utf8")
+          .digest("hex");
+        prev = hex;
+        return `${row}\tv1:sha256:${hex}`;
+      });
+    };
+    writeLogFile(
+      wiki,
+      `${[
+        weeklyLogHeader,
+        ...sealRows([
+          `L1\t2026-04-02\t2026-W14\t${targetRecord}\tinteraction\tChecked in after the ferry.\t-\tchat:erased-1\t-\t-\tnormal`,
+          `L2\t2026-04-03\t2026-W14\t${targetRecord}\tfavour\tLent a garden ladder.\t-\tchat:erased-1\t-\tneighbour\tnormal`,
+          "L3\t2026-04-04\t2026-W14\tperson_ben_kept\tfavour\tBorrowed pruning shears.\t-\tchat:ben-1\t-\tneighbour\tnormal",
+        ]),
+      ].join("\n")}\n`,
+    );
+
+    const erased = await runCombinedInProcess(
+      stateHome,
+      eraseArguments(wiki, {
+        version: 1,
+        requestId: firstErasureRequestId,
+        record: targetRecord,
+      }),
+    );
+    expect(erased.kind).toBe("envelope");
+    if (erased.kind !== "envelope") return;
+    expect(erased.exitCode).toBe(0);
+    expectZeroRecordLeak(erased.envelope, targetRecord);
+    const data = readObject(
+      erased.envelope.result.data,
+      "erasure data",
+      (r) => r,
+    );
+    expect(data["logRows"]).toBe(2);
   });
 });

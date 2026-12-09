@@ -129,7 +129,13 @@ function withdrawnLogIdsOf(
 ): ReadonlySet<LogRowId> {
   const withdrawn = new Set<LogRowId>();
   for (const row of rows) {
-    if (row.record !== recordId || row.kind !== "correction") continue;
+    if (
+      row.record !== recordId ||
+      row.kind.kind !== "core" ||
+      row.kind.name !== "correction"
+    ) {
+      continue;
+    }
     for (const refId of row.refs) {
       withdrawn.add(refId);
     }
@@ -158,7 +164,8 @@ export function uncitedFactRowsForSection(input: {
     ) {
       continue;
     }
-    const bearingKind = factBearingKindOf(row.kind);
+    const bearingKind =
+      row.kind.kind === "core" ? factBearingKindOf(row.kind.name) : null;
     if (bearingKind === null) continue;
     if (cited.has(row.id) || withdrawn.has(row.id)) continue;
     if (privacyLevelExceeds(row.level, input.noteLevel)) continue;

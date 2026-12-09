@@ -9,6 +9,7 @@ import {
   parseLogWeek,
   parseWeeklyLogFileKey,
 } from "../src/shared/local-day/rules.ts";
+import type { ArchetypeName } from "../src/relationship/archetypes/table/text/rules.ts";
 import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
 import {
   type CoreLogKind,
@@ -72,7 +73,10 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     expectTypeOf<EventDatePoint["kind"]>().toEqualTypeOf<
       "day" | "month" | "year"
     >();
-    expectTypeOf<LogRowArchetype>().toEqualTypeOf<{ readonly kind: "core" }>();
+    expectTypeOf<LogRowArchetype>().toEqualTypeOf<
+      | { readonly kind: "core" }
+      | { readonly kind: "named"; readonly name: ArchetypeName }
+    >();
     expectTypeOf<LogRowSeal>().toEqualTypeOf<
       | { readonly kind: "unsealed" }
       | { readonly kind: "sealed"; readonly value: RowSealValue }

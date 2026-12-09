@@ -9,9 +9,9 @@ import {
 } from "../../chapter-plan/evidence-mix/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import {
-  type CoreLogKind,
   type CountedRowTotal,
   type LogEventDate,
+  type LogKind,
   type LogRowId,
   type WeeklyLogRow,
   logRowNumberOf,
@@ -37,7 +37,7 @@ type WeeklyLogUncitedItem = {
 };
 
 type WeeklyLogCountRow = {
-  readonly kind: CoreLogKind;
+  readonly kind: LogKind["name"];
   readonly count: number;
 };
 
@@ -53,7 +53,7 @@ type WeeklyLogWindowCounts = {
 type WeeklyLogComingUpRow = {
   readonly id: LogRowId;
   readonly date: LocalDay;
-  readonly kind: CoreLogKind;
+  readonly kind: LogKind["name"];
   readonly eventDate: string;
   readonly what: string;
 };
@@ -110,14 +110,14 @@ function countRowsInSpan(
   firstLocalDate: string,
   lastLocalDate: string,
 ): WeeklyLogWindowCounts {
-  const counts = new Map<CoreLogKind, CountedRowTotal>();
+  const counts = new Map<LogKind["name"], CountedRowTotal>();
   let total = 0;
   for (const row of rows) {
     if (row.date < firstLocalDate || row.date > lastLocalDate) continue;
     total += 1;
-    const next = parseCountedRowTotal((counts.get(row.kind) ?? 0) + 1);
+    const next = parseCountedRowTotal((counts.get(row.kind.name) ?? 0) + 1);
     if (next !== null) {
-      counts.set(row.kind, next);
+      counts.set(row.kind.name, next);
     }
   }
   const byKind: WeeklyLogCountRow[] = [...counts.entries()]
@@ -187,7 +187,7 @@ function comingUpRowsFor(
       entry: {
         id: row.id,
         date: row.date,
-        kind: row.kind,
+        kind: row.kind.name,
         eventDate: bounds.raw,
         what: redactContactValues(row.what),
       },
