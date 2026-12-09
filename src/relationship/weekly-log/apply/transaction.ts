@@ -6,6 +6,10 @@ import {
   WikiWriteRefusal,
   writeRootedBytes,
 } from "../../../shared/wiki-write.ts";
+import {
+  type ArchetypeTable,
+  archetypeTableStateOf,
+} from "../../archetypes/table/rules.ts";
 import type { WeeklyLogRelativePath } from "../rules.ts";
 import type {
   PrepareWeeklyLogApplyOutcome,
@@ -39,8 +43,11 @@ function verifyWeeklyLogApplyReadBack(
   wikiRoot: string,
   targetFile: WeeklyLogRelativePath,
   draftRows: NonEmptyDraftLogRows,
+  archetypeTable: ArchetypeTable | null,
 ): boolean {
-  const read = readWeeklyLog(wikiRoot);
+  const read = readWeeklyLog(wikiRoot, {
+    archetypeTable: archetypeTableStateOf(archetypeTable),
+  });
   if (read.kind !== "valid") return false;
   const targetChainRows = read.chainRows.filter(
     (row) => row.path === targetFile,
@@ -172,6 +179,7 @@ export async function runWeeklyLogApplyTransaction(
               prepared.wikiRoot,
               prepared.targetFile,
               prepared.draftRows,
+              prepared.archetypeTable,
             ),
           );
         },
