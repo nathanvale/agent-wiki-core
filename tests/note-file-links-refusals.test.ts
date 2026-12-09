@@ -139,24 +139,26 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
   });
 
   test("property check: every non-code escaping link is refused and every in-wiki or code-protected link succeeds", () => {
-    const sourcePaths = [
+    const sourcePaths: readonly string[] = [
       "wiki/inbox/a.md",
       "wiki/inbox/sub/a.md",
       "wiki/inbox/sub/deep/a.md",
-    ] as const;
-    const syntaxes = [
+    ];
+    const syntaxes: readonly ((dest: string) => string)[] = [
       (dest: string) => `[link](${dest})`,
+      (dest: string) => `[link](<${dest}>)`,
       (dest: string) => `[ref]: ${dest}`,
       (dest: string) => `> [qref]: ${dest}`,
       (dest: string) => `<a href="${dest}">html</a>`,
       (dest: string) => `<a href='${dest}'>html</a>`,
-    ] as const;
-    const protectedWrappers = [
+      (dest: string) => `<A HREF=${dest}>html</A>`,
+    ];
+    const protectedWrappers: readonly ((snippet: string) => string)[] = [
       (snippet: string) => `\`\`\`md\n${snippet}\n\`\`\``,
       (snippet: string) => `    ${snippet}`,
       (snippet: string) => `\t${snippet}`,
-      (snippet: string) => `\`open\n${snippet}\``,
-    ] as const;
+      (snippet: string) => `\`open\nsee ${snippet}\``,
+    ];
 
     let checkedCases = 0;
     for (const sourcePath of sourcePaths) {
@@ -190,6 +192,175 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
         }
       }
     }
-    expect(checkedCases).toBe(240);
+    expect(checkedCases).toBe(336);
+  });
+
+  test("rebases links in loose list continuations and nested sub-bullets while preserving deeper indented code", () => {
+    const body = [
+      "1. Step one",
+      "",
+      "    See [peer](./peer.md).",
+      "",
+      "       [code-in-ordered](./peer.md)",
+      "",
+      "- a",
+      "",
+      "    - b [peer](./peer.md)",
+      "",
+      "\t- c [peer](./peer.md)",
+      "",
+      "Regular paragraph",
+      "",
+      "    [code-after-list](./peer.md)",
+    ].join("\n");
+
+    const outcome = updateRelativeMarkdownLinks(
+      body,
+      "wiki/inbox/list-links.md",
+      "wiki/projects/list-links.md",
+    );
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    expect(outcome.body).toContain(
+      "1. Step one\n\n    See [peer](../inbox/peer.md).",
+    );
+    expect(outcome.body).toContain("\n       [code-in-ordered](./peer.md)\n");
+    expect(outcome.body).toContain("- a\n\n    - b [peer](../inbox/peer.md)");
+    expect(outcome.body).toContain("\n\t- c [peer](../inbox/peer.md)\n");
+    expect(outcome.body).toContain("\n    [code-after-list](./peer.md)");
+
+    const escapingContinuation = [
+      "1. Step one",
+      "",
+      "    See [outside](../../../../outside.md).",
+    ].join("\n");
+    expect(
+      updateRelativeMarkdownLinks(
+        escapingContinuation,
+        "wiki/inbox/list-links.md",
+        "wiki/projects/list-links.md",
+      ),
+    ).toEqual({ kind: "refused", destination: "../../../../outside.md" });
+  });
+
+  test("stops multiline code-span lookahead at CommonMark block starters", () => {
+    const body = [
+      "- Press the ` key",
+      "- See [peer](./peer.md)",
+      "- Run `npm test`",
+    ].join("\n");
+
+    const outcome = updateRelativeMarkdownLinks(
+      body,
+      "wiki/inbox/list-backtick.md",
+      "wiki/projects/list-backtick.md",
+    );
+    expect(outcome).toEqual({
+      kind: "ok",
+      body: [
+        "- Press the ` key",
+        "- See [peer](../inbox/peer.md)",
+        "- Run `npm test`",
+      ].join("\n"),
+    });
+
+    const escapingAfterBlockStarter = [
+      "- Press the ` key",
+      "- See [outside](../../../../outside.md)",
+      "- Run `npm test`",
+    ].join("\n");
+    expect(
+      updateRelativeMarkdownLinks(
+        escapingAfterBlockStarter,
+        "wiki/inbox/list-backtick.md",
+        "wiki/projects/list-backtick.md",
+      ),
+    ).toEqual({ kind: "refused", destination: "../../../../outside.md" });
+  });
+
+  test("refuses encoded, backslash-escaped, HTML-entity, and backslash-separated escaping links", () => {
+    const cases: readonly {
+      readonly snippet: string;
+      readonly dest: string;
+    }[] = [
+      {
+        snippet: "[x](%2e%2e/%2e%2e/%2e%2e/%2e%2e/outside.md)",
+        dest: "%2e%2e/%2e%2e/%2e%2e/%2e%2e/outside.md",
+      },
+      {
+        snippet: "[x](\\.\\./\\.\\./\\.\\./\\.\\./outside.md)",
+        dest: "\\.\\./\\.\\./\\.\\./\\.\\./outside.md",
+      },
+      {
+        snippet:
+          '<a href="&#46;&#46;/&#46;&#46;/&#46;&#46;/&#46;&#46;/o.md">o</a>',
+        dest: "&#46;&#46;/&#46;&#46;/&#46;&#46;/&#46;&#46;/o.md",
+      },
+      {
+        snippet:
+          '<a href="&#x2e;&#x2e;/&#x2e;&#x2e;/&#x2e;&#x2e;/&#x2e;&#x2e;/o.md">o</a>',
+        dest: "&#x2e;&#x2e;/&#x2e;&#x2e;/&#x2e;&#x2e;/&#x2e;&#x2e;/o.md",
+      },
+      {
+        snippet: "[x](..\\..\\..\\..\\outside.md)",
+        dest: "..\\..\\..\\..\\outside.md",
+      },
+      {
+        snippet: "[x](<../../../../outside.md>)",
+        dest: "../../../../outside.md",
+      },
+    ];
+
+    for (const item of cases) {
+      expect(
+        updateRelativeMarkdownLinks(
+          item.snippet,
+          "wiki/inbox/encoded.md",
+          "wiki/projects/encoded.md",
+        ),
+        item.dest,
+      ).toEqual({ kind: "refused", destination: item.dest });
+    }
+  });
+
+  test("refuses escaping links on same-folder moves and rebases uppercase and unquoted HTML hrefs", async () => {
+    const sameFolderTable = {
+      ...createWikiTable,
+      families: createWikiTable.families.map((entry) =>
+        entry.family === "project"
+          ? { ...entry, folder: "wiki/inbox/" }
+          : entry,
+      ),
+    };
+    const sourceText = inboxNote(
+      "Same Folder Escape",
+      "See [outside](../../../../outside.md).",
+    );
+    const wiki = familyWikiFixture({
+      table: sameFolderTable,
+      notes: { "wiki/inbox/same-folder-escape.md": sourceText },
+    });
+    const cli = createNoteCli();
+
+    const run = await cli.inProcess(
+      noteFileArgs(wiki, "wiki/inbox/same-folder-escape.md", "project"),
+    );
+    expect(run.kind).toBe("envelope");
+    if (run.kind !== "envelope") return;
+    expect(run.exitCode).toBe(3);
+    expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
+    expect(
+      readFileSync(join(wiki, "wiki/inbox/same-folder-escape.md"), "utf8"),
+    ).toBe(sourceText);
+
+    const htmlOutcome = updateRelativeMarkdownLinks(
+      '<A HREF="./peer.md">upper</A> and <a href=./peer.md>unquoted</a>',
+      "wiki/inbox/html-forms.md",
+      "wiki/projects/html-forms.md",
+    );
+    expect(htmlOutcome).toEqual({
+      kind: "ok",
+      body: '<A HREF="../inbox/peer.md">upper</A> and <a href=../inbox/peer.md>unquoted</a>',
+    });
   });
 });

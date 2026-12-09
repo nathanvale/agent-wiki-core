@@ -175,6 +175,13 @@ export function sectionContentLines(text: string): readonly NumberedLine[] {
   return result;
 }
 
+const markdownBlockStarterPattern =
+  /^ {0,3}(?:#{1,6}(?:\s|$)|[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|>|(?:\*\s*){3,}$|(?:-\s*){3,}$|(?:_\s*){3,}$)/;
+
+export function isMarkdownBlockStart(cleanLine: string): boolean {
+  return markdownBlockStarterPattern.test(cleanLine);
+}
+
 export { nextFence };
 
 const namedHtmlEntities: Readonly<Record<string, string>> = {
@@ -184,6 +191,10 @@ const namedHtmlEntities: Readonly<Record<string, string>> = {
   quot: '"',
   apos: "'",
   nbsp: " ",
+  period: ".",
+  sol: "/",
+  bsol: "\\",
+  colon: ":",
   mdash: "\u2014",
   ndash: "\u2013",
   rsquo: "\u2019",
@@ -203,7 +214,7 @@ function decodeCodePoint(raw: string, radix: 10 | 16): string | null {
 
 export function decodeEntities(text: string): string {
   return text.replace(
-    /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));/g,
+    /&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));/g,
     (
       match,
       hex: string | undefined,

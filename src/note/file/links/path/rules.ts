@@ -1,6 +1,9 @@
 import { posix } from "node:path";
+import { decodeEntities } from "../../../../shared/rules.ts";
 
 const schemePattern = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const commonMarkEscapePattern = /\\([!"#$%&'()*+,-./:;<=>?@[\\\]^_`{|}~])/g;
+const percentBytePattern = /%([0-9a-fA-F]{2})/g;
 
 export type RelativeLinkContext = {
   readonly sourceFile: readonly string[];
@@ -115,11 +118,57 @@ function isRelativeLinkPath(pathPart: string): boolean {
   return !schemePattern.test(pathPart);
 }
 
+function decodePercentOnce(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    return value.replace(percentBytePattern, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+  }
+}
+
+function decodePathForEscapeCheck(
+  destination: string,
+  unescapeBackslashes: boolean,
+): string | null {
+  const htmlDecoded = decodeEntities(destination);
+  const { pathPart } = splitDestinationSuffix(htmlDecoded);
+  if (!isRelativeLinkPath(pathPart)) return null;
+  const step1 = unescapeBackslashes
+    ? pathPart.replace(commonMarkEscapePattern, "$1")
+    : pathPart.replace(/\\/g, "/");
+  const step2 = decodePercentOnce(decodePercentOnce(step1));
+  return step2.replace(/\\/g, "/");
+}
+
+function escapesWikiRoot(
+  sourceDir: readonly string[],
+  destination: string,
+): boolean {
+  const unescaped = decodePathForEscapeCheck(destination, true);
+  if (
+    unescaped !== null &&
+    normalizeRelativeTarget(sourceDir, unescaped)[0] === ".."
+  ) {
+    return true;
+  }
+  const slashNormalized = decodePathForEscapeCheck(destination, false);
+  return (
+    slashNormalized !== null &&
+    normalizeRelativeTarget(sourceDir, slashNormalized)[0] === ".."
+  );
+}
+
 export function updateRelativeLinkPath(input: {
   readonly destination: string;
   readonly context: RelativeLinkContext;
 }): LinkPathOutcome {
   const { destination, context } = input;
+  if (escapesWikiRoot(context.sourceDir, destination)) {
+    return { kind: "refused", destination };
+  }
   const { pathPart, suffix } = splitDestinationSuffix(destination);
   if (!isRelativeLinkPath(pathPart)) return { kind: "ok", destination };
   const hadTrailingSlash = pathPart.endsWith("/");

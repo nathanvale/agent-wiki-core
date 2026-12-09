@@ -413,4 +413,77 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
       expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
     }
   });
+
+  test("adds a single Repair prefix when an unavailable record fault carries a plain sentence", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki({
+      noteText: chapterApplyPersonNote({
+        summary: "Ada has been a close friend across our regular catch-ups.",
+        relationship: "",
+      }),
+    });
+    const baseCli = showCli(stateHome);
+    await pushAprilChatBatch(baseCli, wiki);
+
+    const refusingCli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      calendar: {
+        timeZone: "Australia/Sydney",
+        clock: () => new Date("2026-01-02T10:00:00Z"),
+      },
+      noteSurface: (mount) => {
+        const inner = obsidianNoteSurface(mount);
+        return {
+          ...inner,
+          list: async function* () {
+            for await (const entry of inner.list()) {
+              if (entry.kind === "record" && entry.recordId === "person_ada") {
+                yield {
+                  kind: "refused",
+                  recordId: entry.recordId,
+                  fault: {
+                    kind: "unavailable",
+                    repair:
+                      "Restore the missing volume file and run chapter show again.",
+                  },
+                };
+                continue;
+              }
+              yield entry;
+            }
+          },
+        };
+      },
+      relationship: {
+        sectionHeading: "Relationship",
+        writtenSources: ["chat", "mail"],
+        reflectionSource: "reflection",
+        chapterLength: "quarterly",
+        labelWords: ["flaky"],
+        toneWords: ["warm"],
+        healthWords: ["allergy"],
+        emptyHeadings: ["Notes"],
+      },
+    });
+
+    const run = await refusingCli.inProcess([
+      "chapter",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--chapter-key",
+      "2025-07",
+    ]);
+    expect(run.kind).toBe("envelope");
+    if (run.kind === "envelope") {
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.message).toBe(
+        'Record "person_ada" could not be read. Repair: Restore the missing volume file and run chapter show again.',
+      );
+      expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
+    }
+  });
 });

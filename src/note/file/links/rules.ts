@@ -1,4 +1,5 @@
-import { nextFence } from "../../../shared/rules.ts";
+import { isMarkdownBlockStart, nextFence } from "../../../shared/rules.ts";
+import { leadingColumns, listItemContentColumns } from "./block/rules.ts";
 import { updateHtmlLinkAt } from "./html/rules.ts";
 import {
   type RelativeLinkContext,
@@ -10,7 +11,6 @@ import {
 
 const referenceDefinitionPattern =
   /^((?: {0,3}>[ \t]?)* {0,3}\[(?!\^)(?:\\.|[^\]])+\]:[ \t]*)(<[^>\r\n]+>|\S+)(.*)$/;
-const indentedCodeLinePattern = /^(?: {4}| {0,3}\t)/;
 
 type UpdateRelativeLinksOutcome =
   | { readonly kind: "ok"; readonly body: string }
@@ -69,7 +69,13 @@ function hasClosingBackticksInParagraph(input: {
 }): boolean {
   for (let i = input.startLineIndex; i < input.lines.length; i += 1) {
     const clean = (input.lines[i] ?? "").replace(/\r$/, "");
-    if (clean.trim() === "" || nextFence(null, clean) !== null) return false;
+    if (
+      clean.trim() === "" ||
+      nextFence(null, clean) !== null ||
+      isMarkdownBlockStart(clean)
+    ) {
+      return false;
+    }
     if (findCodeSpanEnd(clean, 0, input.tickCount) !== null) return true;
   }
   return false;
@@ -299,6 +305,7 @@ type LineScanState = {
   readonly bracketDepth: number;
   readonly openCodeTicks: number;
   readonly canStartIndentedCode: boolean;
+  readonly listContentIndent: number | null;
 };
 
 type LineProcessOutcome =
@@ -309,18 +316,39 @@ type LineProcessOutcome =
     }
   | { readonly kind: "refused"; readonly destination: string };
 
-function processMarkdownLine(input: {
-  readonly line: string;
-  readonly lineIndex: number;
-  readonly lines: readonly string[];
+function nextListContentColumns(input: {
+  readonly clean: string;
+  readonly indent: { readonly columns: number; readonly index: number };
+  readonly startsBlock: boolean;
   readonly state: LineScanState;
-  readonly context: RelativeLinkContext;
-}): LineProcessOutcome {
-  const { line, lineIndex, lines, state, context } = input;
-  const clean = line.replace(/\r$/, "");
-  const carriageReturn = line.endsWith("\r") ? "\r" : "";
+}): number | null {
+  const { clean, indent, startsBlock, state } = input;
+  const markerIndent = listItemContentColumns(clean, indent);
+  if (markerIndent !== null) return markerIndent;
+  if (state.listContentIndent === null) return null;
+  if (indent.columns >= state.listContentIndent) {
+    return state.listContentIndent;
+  }
+  if (!state.canStartIndentedCode && !startsBlock) {
+    return state.listContentIndent;
+  }
+  return null;
+}
+
+function skipNonLinkLine(input: {
+  readonly line: string;
+  readonly clean: string;
+  readonly indentColumns: number;
+  readonly state: LineScanState;
+}): LineProcessOutcome | null {
+  const { line, clean, indentColumns, state } = input;
   const updatedFence = nextFence(state.fence, clean);
   if (state.fence !== null || updatedFence !== null) {
+    const nextListIndent =
+      state.listContentIndent !== null &&
+      indentColumns >= state.listContentIndent
+        ? state.listContentIndent
+        : null;
     return {
       kind: "ok",
       line,
@@ -329,6 +357,7 @@ function processMarkdownLine(input: {
         bracketDepth: 0,
         openCodeTicks: 0,
         canStartIndentedCode: false,
+        listContentIndent: nextListIndent,
       },
     };
   }
@@ -341,13 +370,15 @@ function processMarkdownLine(input: {
         bracketDepth: 0,
         openCodeTicks: 0,
         canStartIndentedCode: true,
+        listContentIndent: state.listContentIndent,
       },
     };
   }
+  const indentedCodeThreshold = (state.listContentIndent ?? 0) + 4;
   if (
     state.openCodeTicks === 0 &&
     state.canStartIndentedCode &&
-    indentedCodeLinePattern.test(clean)
+    indentColumns >= indentedCodeThreshold
   ) {
     return {
       kind: "ok",
@@ -355,7 +386,37 @@ function processMarkdownLine(input: {
       state: { ...state, fence: null, bracketDepth: 0 },
     };
   }
-  if (state.openCodeTicks === 0) {
+  return null;
+}
+
+function processMarkdownLine(input: {
+  readonly line: string;
+  readonly lineIndex: number;
+  readonly lines: readonly string[];
+  readonly state: LineScanState;
+  readonly context: RelativeLinkContext;
+}): LineProcessOutcome {
+  const { line, lineIndex, lines, state, context } = input;
+  const clean = line.replace(/\r$/, "");
+  const carriageReturn = line.endsWith("\r") ? "\r" : "";
+  const indent = leadingColumns(clean);
+  const skipped = skipNonLinkLine({
+    line,
+    clean,
+    indentColumns: indent.columns,
+    state,
+  });
+  if (skipped !== null) return skipped;
+  const startsBlock = isMarkdownBlockStart(clean);
+  const effectiveOpenCodeTicks = startsBlock ? 0 : state.openCodeTicks;
+  const effectiveBracketDepth = startsBlock ? 0 : state.bracketDepth;
+  const nextListIndent = nextListContentColumns({
+    clean,
+    indent,
+    startsBlock,
+    state,
+  });
+  if (effectiveOpenCodeTicks === 0) {
     const refOutcome = rebaseReferenceDefinitionLine(clean, context);
     if (refOutcome.kind === "refused") return refOutcome;
     if (refOutcome.kind === "ok") {
@@ -367,6 +428,7 @@ function processMarkdownLine(input: {
           bracketDepth: 0,
           openCodeTicks: 0,
           canStartIndentedCode: false,
+          listContentIndent: nextListIndent,
         },
       };
     }
@@ -375,8 +437,8 @@ function processMarkdownLine(input: {
     line: clean,
     lineIndex,
     lines,
-    initialBracketDepth: state.bracketDepth,
-    initialOpenCodeTicks: state.openCodeTicks,
+    initialBracketDepth: effectiveBracketDepth,
+    initialOpenCodeTicks: effectiveOpenCodeTicks,
     context,
   });
   if (inlineResult.kind === "refused") return inlineResult;
@@ -388,6 +450,7 @@ function processMarkdownLine(input: {
       bracketDepth: inlineResult.bracketDepth,
       openCodeTicks: inlineResult.openCodeTicks,
       canStartIndentedCode: false,
+      listContentIndent: nextListIndent,
     },
   };
 }
@@ -405,6 +468,7 @@ export function updateRelativeMarkdownLinks(
     bracketDepth: 0,
     openCodeTicks: 0,
     canStartIndentedCode: true,
+    listContentIndent: null,
   };
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const processed = processMarkdownLine({
