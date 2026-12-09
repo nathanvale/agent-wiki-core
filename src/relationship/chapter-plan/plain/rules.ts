@@ -169,10 +169,17 @@ function patternCandidateSightingLines(
     const sighting = readRecord(rawSighting);
     if (sighting === null) continue;
     const id = readStringField(sighting, "id");
+    const week = readStringField(sighting, "week");
     const date = readStringField(sighting, "date");
+    const spanId = readStringField(sighting, "spanId");
     const what = readStringField(sighting, "what");
-    if (id === null || date === null || what === null) continue;
-    lines.push(`  - ${id} (${date}): ${what}`);
+    const label = week ?? date;
+    if (id === null || label === null || what === null) continue;
+    lines.push(
+      spanId === null
+        ? `  - ${id} (${label}): ${what}`
+        : `  - ${id} (${label}, ${spanId}): ${what}`,
+    );
   }
   return lines;
 }

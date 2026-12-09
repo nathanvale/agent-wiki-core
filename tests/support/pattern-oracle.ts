@@ -1,7 +1,11 @@
 import { contactValues } from "../../src/contact-values/rules.ts";
 import type { PrivacyLevel } from "../../src/note-surface/rules.ts";
 import type { ApprovedChapterWindow } from "../../src/relationship/chapter-plan/rules.ts";
-import { addLocalDays } from "../../src/shared/local-day/rules.ts";
+import {
+  addLocalDays,
+  isoWeekOfLocalDay,
+  parseLocalDay,
+} from "../../src/shared/local-day/rules.ts";
 
 type OracleSpan =
   | {
@@ -38,6 +42,7 @@ type OracleBucket = {
   readonly sightings: {
     readonly id: string;
     readonly date: string;
+    readonly week: string;
     readonly spanId: string;
     readonly what: string;
     readonly evidence: readonly string[];
@@ -245,10 +250,13 @@ function oracleCollectBuckets(input: {
       spans: new Map<string, OracleSpan>(),
       sightings: [],
     };
+    const day = parseLocalDay(row.date);
+    if (day === null) throw new Error(`Invalid local day: ${row.date}`);
     bucket.spans.set(span.spanId, span);
     bucket.sightings.push({
       id: row.id,
       date: row.date,
+      week: isoWeekOfLocalDay(day).week,
       spanId: span.spanId,
       what: oracleRedact(row.what),
       evidence: row.evidence,

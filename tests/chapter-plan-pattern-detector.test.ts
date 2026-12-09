@@ -180,7 +180,10 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
         expect(cliPlain.stdout).toContain("Pattern candidates:");
         expect(cliPlain.stdout).toContain("- conflict (2 sightings)");
         expect(cliPlain.stdout).toContain(
-          "  - L1 (2025-01-15): Late arrival caused tension.",
+          "  - L1 (2025-W03, chapter:2025-01:2025-01-01..2025-03-31): Late arrival caused tension.",
+        );
+        expect(cliPlain.stdout).toContain(
+          "  - L2 (2025-W29, chapter:2025-07:2025-07-01..2025-09-30): Missed call reopened tension.",
         );
         expect(cliPlain.stdout).toContain("Confirmed patterns:");
         expect(cliPlain.stdout).toContain(
@@ -302,6 +305,7 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
             {
               id: "L3",
               date: "2026-01-12",
+              week: "2026-W03",
               spanId: "before-first",
               what: "Mentor check-in via [redacted-email] before first.",
               evidence: ["chat:m1"],
@@ -309,6 +313,7 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
             {
               id: "L4",
               date: "2026-02-14",
+              week: "2026-W07",
               spanId: "chapter:2026-02:2026-02-01..2026-02-28",
               what: "Mentor check-in on [redacted-phone] in first chapter.",
               evidence: ["chat:m2"],

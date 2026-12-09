@@ -271,6 +271,7 @@ export const threeSourceExpectedCandidates = [
       {
         id: "L1",
         date: "2025-01-15",
+        week: "2025-W03",
         spanId: "chapter:2025-01:2025-01-01..2025-03-31",
         what: "Late arrival caused tension.",
         evidence: ["chat:c1"],
@@ -278,6 +279,7 @@ export const threeSourceExpectedCandidates = [
       {
         id: "L2",
         date: "2025-07-15",
+        week: "2025-W29",
         spanId: "chapter:2025-07:2025-07-01..2025-09-30",
         what: "Missed call reopened tension.",
         evidence: ["chat:c2"],

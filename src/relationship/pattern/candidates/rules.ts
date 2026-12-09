@@ -1,5 +1,5 @@
 import type { RecordId } from "../../../note-surface/rules.ts";
-import type { LocalDay } from "../../../shared/local-day/rules.ts";
+import type { LocalDay, LogWeek } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
 import type { PrivacyLogRowProjection } from "../../privacy/rules.ts";
 import { withoutContactValues } from "../../weekly-log/plan/rules.ts";
@@ -16,6 +16,7 @@ import {
 type PatternCandidateSighting = {
   readonly id: LogRowId;
   readonly date: LocalDay;
+  readonly week: LogWeek;
   readonly spanId: DetectorSpan["spanId"];
   readonly what: string;
   readonly evidence: readonly string[];
@@ -90,6 +91,7 @@ function collectVisibleSightingBuckets(input: {
     bucket.sightings.push({
       id: row.id,
       date: row.date,
+      week: row.week,
       spanId: span.spanId,
       what: withoutContactValues(row.what),
       evidence: row.evidence.map((entry) => entry.raw),

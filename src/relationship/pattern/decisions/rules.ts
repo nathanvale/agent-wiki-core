@@ -11,7 +11,10 @@ import {
   type ChapterKey,
   parseChapterKey,
 } from "../../evidence-show/reference/rules.ts";
-import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
+import {
+  type PrivacyLogRowProjection,
+  projectLogRowsByPrivacy,
+} from "../../privacy/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import {
   type CoreLogKind,
@@ -340,6 +343,21 @@ export function isPatternDecisionLogRow(input: {
   return decisionKindOf(input.row) !== null;
 }
 
+function projectionForLevel(
+  cache: Map<PrivacyLevel, PrivacyLogRowProjection>,
+  recordRows: readonly WeeklyLogRow[],
+  level: PrivacyLevel,
+): PrivacyLogRowProjection {
+  const cached = cache.get(level);
+  if (cached !== undefined) return cached;
+  const projection = projectLogRowsByPrivacy({
+    rows: recordRows,
+    noteLevel: level,
+  });
+  cache.set(level, projection);
+  return projection;
+}
+
 export function latestPatternDecisionByKind(input: {
   readonly recordId: RecordId;
   readonly rows: readonly WeeklyLogRow[];
@@ -349,18 +367,21 @@ export function latestPatternDecisionByKind(input: {
   const rowsById = new Map<LogRowId, WeeklyLogRow>(
     recordRows.map((row) => [row.id, row]),
   );
-  const { withdrawnIds } = projectLogRowsByPrivacy({
-    rows: recordRows,
-    noteLevel: "strictest",
-  });
+  const projectionsByLevel = new Map<PrivacyLevel, PrivacyLogRowProjection>();
+  const { withdrawnIds } = projectionForLevel(
+    projectionsByLevel,
+    recordRows,
+    "strictest",
+  );
   const byKind = new Map<string, InForcePatternDecision>();
   for (const row of recordRows) {
     const decision = decisionKindOf(row);
     if (decision === null || withdrawnIds.has(row.id)) continue;
-    const { withheldIds } = projectLogRowsByPrivacy({
-      rows: recordRows,
-      noteLevel: row.level,
-    });
+    const { withheldIds } = projectionForLevel(
+      projectionsByLevel,
+      recordRows,
+      row.level,
+    );
     const outcome = patternDecisionKindOf({
       recordId: input.recordId,
       refs: row.refs,
