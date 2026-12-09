@@ -1,11 +1,88 @@
 import type { FamilyField } from "../../../family-table/fields/rules.ts";
-import type { PrivacyLevel } from "../../../note-surface/rules.ts";
+import type {
+  EverydayPrivacyLevel,
+  PrivacyLevel,
+} from "../../../note-surface/rules.ts";
 import { sameArchetypeFieldDefinition } from "../table/check/rules.ts";
 import {
+  type ArchetypeChapterLength,
+  type ArchetypeCue,
+  type ArchetypeEntry,
   type ArchetypeField,
+  type ArchetypeKind,
+  type ArchetypeKindName,
+  type ArchetypeLens,
+  type ArchetypeName,
   type ArchetypePrivacyLevel,
+  type ArchetypeSection,
+  type ArchetypeTable,
+  type ArchetypeVersion,
   archetypeFieldToFamilyField,
 } from "../table/rules.ts";
+
+const sharedChapterQuestions = [
+  "What changed?",
+  "What held steady?",
+  "What is sustaining the current pattern?",
+  "What helps?",
+  "What is coming?",
+] as const;
+
+const chapterQuestionLimit = 12;
+
+type ArchetypeNoteFindingKind =
+  | "archetype-unknown"
+  | "archetype-retired"
+  | "no-own-level";
+
+type ArchetypeNoteFinding = {
+  readonly path: string;
+  readonly check: "archetype";
+  readonly kind: ArchetypeNoteFindingKind;
+  readonly detail: string;
+};
+
+type ComposedArchetypeVersion = {
+  readonly name: ArchetypeName;
+  readonly version: ArchetypeVersion;
+};
+
+export type ComposedArchetype = {
+  readonly names: readonly ArchetypeName[];
+  readonly versions: readonly ComposedArchetypeVersion[];
+  readonly privacyLevel: PrivacyLevel;
+  readonly chapterLength?: ArchetypeChapterLength;
+  readonly sections: readonly ArchetypeSection[];
+  readonly kinds: readonly ArchetypeKind[];
+  readonly questions: readonly string[];
+  readonly prompts: readonly string[];
+  readonly lenses: readonly ArchetypeLens[];
+  readonly fields: readonly ArchetypeField[];
+  readonly cues: readonly ArchetypeCue[];
+};
+
+type ComposedArchetypeOutcome =
+  | { readonly kind: "composed"; readonly composed: ComposedArchetype }
+  | {
+      readonly kind: "refused";
+      readonly findings: readonly [
+        ArchetypeNoteFinding,
+        ...ArchetypeNoteFinding[],
+      ];
+    };
+
+const emptyComposedArchetype: ComposedArchetype = {
+  names: [],
+  versions: [],
+  privacyLevel: "normal",
+  sections: [],
+  kinds: [],
+  questions: [],
+  prompts: [],
+  lenses: [],
+  fields: [],
+  cues: [],
+};
 
 function stringListFrom(value: unknown): readonly string[] {
   if (!Array.isArray(value)) return [];
@@ -104,24 +181,283 @@ const privacyRank: Readonly<Record<ArchetypePrivacyLevel, number>> = {
   strictest: 3,
 };
 
-export function composedPrivacyLevelFor(
-  headerFields: Readonly<Record<string, unknown>>,
-  table: {
-    readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
-    readonly archetypes: ReadonlyMap<
-      string,
-      { readonly privacyLevel: ArchetypePrivacyLevel }
-    >;
-  },
-): PrivacyLevel {
-  let highest = 1;
-  for (const name of composedArchetypesFor(headerFields, table)) {
-    const level = table.archetypes.get(name)?.privacyLevel;
-    if (level !== undefined && privacyRank[level] > highest) {
-      highest = privacyRank[level];
+type ResolvedArchetypeEntry = {
+  readonly name: ArchetypeName;
+  readonly entry: ArchetypeEntry;
+};
+
+function dedupeStrings(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const value of values) {
+    if (!seen.has(value)) {
+      seen.add(value);
+      unique.push(value);
     }
   }
-  if (highest >= 3) return "strictest";
-  if (highest === 2) return "high";
+  return unique;
+}
+
+function dedupeByKey<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string,
+): readonly T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(item);
+    }
+  }
+  return unique;
+}
+
+function appendCueKinds(
+  target: ArchetypeKindName[],
+  kinds: readonly ArchetypeKindName[],
+): void {
+  for (const kind of kinds) {
+    if (!target.includes(kind)) target.push(kind);
+  }
+}
+
+function recordCueTurn(
+  cue: ArchetypeCue,
+  labelOrder: string[],
+  kindsByLabel: Map<string, ArchetypeKindName[]>,
+): void {
+  const existing = kindsByLabel.get(cue.label);
+  if (existing !== undefined) {
+    appendCueKinds(existing, cue.kinds);
+    return;
+  }
+  const initial: ArchetypeKindName[] = [];
+  appendCueKinds(initial, cue.kinds);
+  labelOrder.push(cue.label);
+  kindsByLabel.set(cue.label, initial);
+}
+
+function composeCuesByTurn(
+  resolved: readonly ResolvedArchetypeEntry[],
+): readonly ArchetypeCue[] {
+  const maxTurns = resolved.reduce(
+    (limit, item) => Math.max(limit, item.entry.cues?.length ?? 0),
+    0,
+  );
+  const labelOrder: string[] = [];
+  const kindsByLabel = new Map<string, ArchetypeKindName[]>();
+  for (let turn = 0; turn < maxTurns; turn += 1) {
+    for (const { entry } of resolved) {
+      const cue = entry.cues?.[turn];
+      if (cue !== undefined) {
+        recordCueTurn(cue, labelOrder, kindsByLabel);
+      }
+    }
+  }
+  return labelOrder.flatMap((label) => {
+    const kinds = kindsByLabel.get(label);
+    return kinds === undefined ? [] : [{ label, kinds }];
+  });
+}
+
+function shortestChapterLengthOf(
+  resolved: readonly ResolvedArchetypeEntry[],
+): ArchetypeChapterLength | undefined {
+  let shortest: ArchetypeChapterLength | undefined;
+  for (const { entry } of resolved) {
+    if (entry.chapterLength === "monthly") return "monthly";
+    if (entry.chapterLength === "quarterly") shortest = "quarterly";
+  }
+  return shortest;
+}
+
+function privacyLevelFromRank(rank: number): PrivacyLevel {
+  if (rank >= 3) return "strictest";
+  if (rank === 2) return "high";
   return "normal";
+}
+
+function buildComposedArchetype(
+  resolved: readonly ResolvedArchetypeEntry[],
+  highestRank: number,
+): ComposedArchetype {
+  const chapterLength = shortestChapterLengthOf(resolved);
+  const lenses: ArchetypeLens[] = [];
+  for (const { entry } of resolved) {
+    if (entry.lens !== undefined) lenses.push(entry.lens);
+  }
+  return {
+    names: resolved.map((item) => item.name),
+    versions: resolved.map((item) => ({
+      name: item.name,
+      version: item.entry.version,
+    })),
+    privacyLevel: privacyLevelFromRank(highestRank),
+    ...(chapterLength === undefined ? {} : { chapterLength }),
+    sections: dedupeByKey(
+      resolved.flatMap((item) => item.entry.sections),
+      (section) => section.id,
+    ),
+    kinds: dedupeByKey(
+      resolved.flatMap((item) => item.entry.kinds),
+      (kind) => kind.name,
+    ),
+    questions: dedupeStrings(resolved.flatMap((item) => item.entry.questions)),
+    prompts: dedupeStrings(
+      resolved.flatMap((item) => item.entry.prompts ?? []),
+    ),
+    lenses: dedupeByKey(lenses, (lens) =>
+      JSON.stringify([lens.book, lens.author, lens.grounding ?? null]),
+    ),
+    fields: dedupeByKey(
+      resolved.flatMap((item) => item.entry.fields ?? []),
+      (field) => field.name,
+    ),
+    cues: composeCuesByTurn(resolved),
+  };
+}
+
+function resolveNamedArchetypes(
+  uniqueNames: readonly string[],
+  table: ArchetypeTable,
+  path: string,
+): {
+  readonly resolved: readonly ResolvedArchetypeEntry[];
+  readonly findings: ArchetypeNoteFinding[];
+} {
+  const byName = new Map<string, ResolvedArchetypeEntry>();
+  for (const [name, entry] of table.archetypes) {
+    byName.set(name, { name, entry });
+  }
+  const findings: ArchetypeNoteFinding[] = [];
+  const resolved: ResolvedArchetypeEntry[] = [];
+  for (const rawName of uniqueNames) {
+    const found = byName.get(rawName);
+    if (found === undefined) {
+      findings.push({
+        path,
+        check: "archetype",
+        kind: "archetype-unknown",
+        detail: `Archetype "${rawName}" is not declared in archetypes.json. Repair: declare "${rawName}" in archetypes.json or remove it from the note's archetypes header.`,
+      });
+    } else if (found.entry.retired === true) {
+      findings.push({
+        path,
+        check: "archetype",
+        kind: "archetype-retired",
+        detail: `Archetype "${rawName}" is retired and cannot be named on a note. Repair: replace "${rawName}" with an active archetype in the note's archetypes header.`,
+      });
+    } else {
+      resolved.push(found);
+    }
+  }
+  return { resolved, findings };
+}
+
+function highestOwnPrivacyRank(resolved: readonly ResolvedArchetypeEntry[]): {
+  readonly hasOwnLevel: boolean;
+  readonly highestRank: number;
+} {
+  let hasOwnLevel = false;
+  let highestRank = 0;
+  for (const { entry } of resolved) {
+    if (entry.privacyLevel === "inherit") continue;
+    hasOwnLevel = true;
+    highestRank = Math.max(highestRank, privacyRank[entry.privacyLevel]);
+  }
+  return { hasOwnLevel, highestRank };
+}
+
+export function composedArchetypeFor(input: {
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly table: ArchetypeTable;
+  readonly path?: string;
+}): ComposedArchetypeOutcome {
+  const path = input.path ?? "";
+  const uniqueNames = dedupeStrings(
+    composedArchetypesFor(input.headerFields, input.table),
+  );
+  if (uniqueNames.length === 0) {
+    return { kind: "composed", composed: emptyComposedArchetype };
+  }
+  const { resolved, findings } = resolveNamedArchetypes(
+    uniqueNames,
+    input.table,
+    path,
+  );
+  const { hasOwnLevel, highestRank } = highestOwnPrivacyRank(resolved);
+  if (findings.length === 0 && !hasOwnLevel) {
+    findings.push({
+      path,
+      check: "archetype",
+      kind: "no-own-level",
+      detail:
+        'Composed archetypes all use privacyLevel "inherit" and provide no own privacy level. Repair: add at least one archetype with privacyLevel "normal" or "high" to the note.',
+    });
+  }
+  const firstFinding = findings[0];
+  if (firstFinding !== undefined) {
+    return {
+      kind: "refused",
+      findings: [firstFinding, ...findings.slice(1)],
+    };
+  }
+  return {
+    kind: "composed",
+    composed: buildComposedArchetype(resolved, highestRank),
+  };
+}
+
+export function composedArchetypeForPlan(input: {
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly table: ArchetypeTable | null;
+  readonly path: string;
+}):
+  | {
+      readonly ok: true;
+      readonly composedArchetype: ComposedArchetype | null;
+      readonly noteLevel: EverydayPrivacyLevel;
+    }
+  | { readonly ok: false; readonly message: string } {
+  if (input.table === null) {
+    return { ok: true, composedArchetype: null, noteLevel: "normal" };
+  }
+  const outcome = composedArchetypeFor({
+    headerFields: input.headerFields,
+    table: input.table,
+    path: input.path,
+  });
+  if (outcome.kind === "refused") {
+    return { ok: false, message: outcome.findings[0].detail };
+  }
+  if (outcome.composed.privacyLevel === "strictest") {
+    return {
+      ok: false,
+      message:
+        'Note composes privacy level "strictest" from archetypes.json, which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage before running plan.',
+    };
+  }
+  return {
+    ok: true,
+    composedArchetype: outcome.composed,
+    noteLevel: outcome.composed.privacyLevel,
+  };
+}
+
+export function selectChapterQuestions(composedQuestions: readonly string[]): {
+  readonly chapterQuestions: readonly string[];
+  readonly chapterQuestionsOmitted: number;
+} {
+  const combined = dedupeStrings([
+    ...sharedChapterQuestions,
+    ...composedQuestions,
+  ]);
+  const chapterQuestions = combined.slice(0, chapterQuestionLimit);
+  const chapterQuestionsOmitted = Math.max(
+    0,
+    combined.length - chapterQuestionLimit,
+  );
+  return { chapterQuestions, chapterQuestionsOmitted };
 }
