@@ -5,11 +5,13 @@ import type {
   FamilyTable,
 } from "../family-table/rules.ts";
 import {
-  archetypeFieldsFor,
-  composedPrivacyLevelFor,
+  composedArchetypeFor,
   noteNamesArchetypes,
 } from "../relationship/archetypes/composed/rules.ts";
-import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
+import {
+  type ArchetypeTableRead,
+  archetypeFieldToFamilyField,
+} from "../relationship/archetypes/table/rules.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
@@ -209,10 +211,16 @@ export function noteArchetypeFindings(
       : [];
     return { fields: new Map(), findings };
   }
+  const composedOutcome = composedArchetypeFor({
+    headerFields,
+    table: archetypeTable.table,
+    path,
+  });
+  if (composedOutcome.kind === "refused") {
+    return { fields: new Map(), findings: composedOutcome.findings };
+  }
   const findings: Finding[] = [];
-  if (
-    composedPrivacyLevelFor(headerFields, archetypeTable.table) === "strictest"
-  ) {
+  if (composedOutcome.composed.privacyLevel === "strictest") {
     findings.push({
       path,
       check: "archetype",
@@ -221,17 +229,11 @@ export function noteArchetypeFindings(
         'Composed privacy level is "strictest", which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage.',
     });
   }
-  const resolvedFields = archetypeFieldsFor(headerFields, archetypeTable.table);
-  if (!resolvedFields.ok) {
-    findings.push({
-      path,
-      check: "archetype",
-      kind: "field-conflict",
-      detail: `Conflicting archetype field definition for "${resolvedFields.conflictingNames[0]}".`,
-    });
-    return { fields: new Map(), findings };
+  const fields = new Map<string, FamilyField>();
+  for (const field of composedOutcome.composed.fields) {
+    fields.set(field.name, archetypeFieldToFamilyField(field));
   }
-  return { fields: resolvedFields.fields, findings };
+  return { fields, findings };
 }
 
 export function checkRecords(

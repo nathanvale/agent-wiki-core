@@ -26,6 +26,7 @@ const coverageGapRangePattern =
   /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
 const coverageGapSingleDayPattern = /^([a-z][a-z0-9-]*) (\d{4}-\d{2}-\d{2})$/;
 const evidenceBasisPattern = /^v[12]:sha256:[0-9a-f]{64}$/;
+const archetypeVersionEntryPattern = /^([^@]+)@([1-9]\d*)$/;
 const recalledIdeasItemPattern = /^([^:]+): ([^/]+) \/ ([^/]+) \/ ([^/]+)$/;
 const approvedPattern = /^(\d{4}-\d{2}-\d{2}) by (.+)$/;
 
@@ -164,6 +165,48 @@ export function formatProvenanceCountedPart(
   return counted
     .map((entry) => `${String(entry.count)} ${entry.name}`)
     .join(", ");
+}
+
+export type ArchetypeVersionEntry = {
+  readonly name: string;
+  readonly version: number;
+};
+
+export function parseArchetypeVersions(
+  value: string,
+): readonly ArchetypeVersionEntry[] | null {
+  if (value.length === 0 || value.trim() !== value) return null;
+  const parts = value.split(", ");
+  const seen = new Set<string>();
+  const entries: ArchetypeVersionEntry[] = [];
+  for (const part of parts) {
+    const matched = archetypeVersionEntryPattern.exec(part);
+    if (matched === null) return null;
+    const name = matched[1] ?? "";
+    const versionText = matched[2] ?? "";
+    if (!sourceNamePattern.test(name) || seen.has(name)) return null;
+    const version = Number(versionText);
+    if (
+      !Number.isSafeInteger(version) ||
+      version < 1 ||
+      String(version) !== versionText
+    ) {
+      return null;
+    }
+    seen.add(name);
+    entries.push({ name, version });
+  }
+  return entries.length > 0 ? entries : null;
+}
+
+export function formatArchetypeVersions(
+  versions: readonly ArchetypeVersionEntry[],
+): string | null {
+  if (versions.length === 0) return null;
+  const entries = versions.map(
+    (entry) => `${entry.name}@${String(entry.version)}`,
+  );
+  return `archetype versions ${entries.join(", ")}`;
 }
 
 export function formatProvenanceCoverageGap(

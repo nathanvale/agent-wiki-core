@@ -3,6 +3,7 @@ import { parseClaimEvidence } from "../claim-evidence/rules.ts";
 import type { ClaimEvidenceMap } from "../claim-evidence/rules.ts";
 import type { CountedKindEntry } from "../summary-line/rules.ts";
 import {
+  formatArchetypeVersions,
   formatProvenanceCountedPart,
   formatProvenanceCoverageGap,
   isValidProvenanceCount,
@@ -10,12 +11,14 @@ import {
   isValidRecalledIdeas,
   isValidReservedProvenanceField,
   parseApprovedField,
+  parseArchetypeVersions,
   parseCoverageGapCount,
   parseProvenanceCounted,
   parseProvenanceSkipped,
   parseProvenanceWindow,
 } from "./fields/rules.ts";
 import type {
+  ArchetypeVersionEntry,
   ChapterWindowSpan,
   ParsedProvenanceWindow,
   ProvenanceCoverageGap,
@@ -63,6 +66,7 @@ export const provenanceStemFieldKeys = [
   "reflections",
   "remembered later",
   "log rows",
+  "archetype versions",
   "coverage gaps",
   "read-through",
   "evidence basis",
@@ -120,7 +124,7 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "archetype versions",
       order: 8,
       required: false,
-      validate: isValidReservedProvenanceField,
+      validate: (value) => parseArchetypeVersions(value) !== null,
     },
     {
       key: "coverage gaps",
@@ -455,12 +459,17 @@ export function formatProvenanceStem(input: {
   readonly reflections: number;
   readonly rememberedLater: number;
   readonly logRows?: LogRowsProvenance;
+  readonly archetypeVersions?: readonly ArchetypeVersionEntry[];
   readonly coverageGaps: readonly ProvenanceCoverageGap[];
   readonly readThrough: number;
   readonly evidenceBasis: string;
 }): string {
   const logRowsPart =
     input.logRows === undefined ? null : formatLogRowsProvenance(input.logRows);
+  const archetypeVersionsPart =
+    input.archetypeVersions === undefined
+      ? null
+      : formatArchetypeVersions(input.archetypeVersions);
   const parts = [
     `window ${input.window.firstLocalDate} to ${input.window.lastLocalDate} ${input.window.timeZone}`,
     ...(input.skippedSpan === null
@@ -476,6 +485,7 @@ export function formatProvenanceStem(input: {
       ? [`remembered later ${String(input.rememberedLater)}`]
       : []),
     ...(logRowsPart === null ? [] : [logRowsPart]),
+    ...(archetypeVersionsPart === null ? [] : [archetypeVersionsPart]),
     `coverage gaps ${
       input.coverageGaps.length === 0
         ? "none"

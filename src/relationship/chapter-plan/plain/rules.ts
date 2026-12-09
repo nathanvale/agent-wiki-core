@@ -139,15 +139,41 @@ function volumeStemsPlainLines(value: unknown): readonly string[] {
   });
 }
 
-function questionPlainLines(value: unknown): readonly string[] {
+function stringListPlainLines(
+  heading: string,
+  value: unknown,
+): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const formatted: string[] = [];
-  for (const question of value) {
-    if (typeof question === "string") {
-      formatted.push(`- ${question}`);
+  for (const item of value) {
+    if (typeof item === "string") {
+      formatted.push(`- ${item}`);
     }
   }
-  return formatted.length === 0 ? [] : ["Questions:", ...formatted];
+  return formatted.length === 0 ? [] : [heading, ...formatted];
+}
+
+function questionPlainLines(value: unknown): readonly string[] {
+  return stringListPlainLines("Questions:", value);
+}
+
+function chapterQuestionsPlainLines(
+  questionsValue: unknown,
+  omittedValue: unknown,
+): readonly string[] {
+  const lines = [...stringListPlainLines("Chapter questions:", questionsValue)];
+  if (
+    typeof omittedValue === "number" &&
+    Number.isInteger(omittedValue) &&
+    omittedValue > 0
+  ) {
+    lines.push(`Chapter questions omitted: ${String(omittedValue)}`);
+  }
+  return lines;
+}
+
+function interviewPromptsPlainLines(value: unknown): readonly string[] {
+  return stringListPlainLines("Interview prompts:", value);
 }
 
 function readPlainHeader(data: Record<string, unknown>): {
@@ -292,6 +318,10 @@ export function chapterPlanPlainLines(envelope: {
     header.due ? "Status: due" : `Status: not due (due on ${header.dueOn})`,
     `Window label: ${header.windowLabel}`,
   ];
+  const noteLevel = readStringField(data, "noteLevel");
+  if (noteLevel !== null) {
+    lines.push(`Note level: ${noteLevel}`);
+  }
   const summaryStem = readStringField(data, "summaryStem");
   if (summaryStem !== null) {
     lines.push(`Summary stem: ${summaryStem}`);
@@ -310,6 +340,11 @@ export function chapterPlanPlainLines(envelope: {
     ...volumeStemsPlainLines(data["volumeStems"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
+    ...chapterQuestionsPlainLines(
+      data["chapterQuestions"],
+      data["chapterQuestionsOmitted"],
+    ),
+    ...interviewPromptsPlainLines(data["interviewPrompts"]),
     ...draftPlainLines(data["draft"], header),
   );
   return lines;

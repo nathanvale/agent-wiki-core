@@ -41,7 +41,10 @@ import {
   readWeeklyLog,
   readWeeklyLogForPlan,
 } from "../shared/weekly-log.ts";
-import { composedPrivacyLevelFor } from "./archetypes/composed/rules.ts";
+import {
+  type ComposedArchetype,
+  composedArchetypeForPlan,
+} from "./archetypes/composed/rules.ts";
 import type { ArchetypeTable } from "./archetypes/table/rules.ts";
 import {
   type ChapterPlanWindow,
@@ -129,6 +132,7 @@ export type RelationshipPlanContext = {
   readonly plan: ChapterPlanWindow;
   readonly weeklyLog: PlanWeeklyLog;
   readonly archetypeTable: ArchetypeTable | null;
+  readonly composedArchetype: ComposedArchetype | null;
   readonly noteLevel: EverydayPrivacyLevel;
 };
 
@@ -316,10 +320,19 @@ function buildPlanContext(input: {
   readonly section: SectionRead;
   readonly relationship: RelationshipSettings;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly composedArchetype: ComposedArchetype | null;
   readonly noteLevel: EverydayPrivacyLevel;
 }): RelationshipPlanContext {
-  const { inputs, access, filed, section, relationship, weeklyLog, noteLevel } =
-    input;
+  const {
+    inputs,
+    access,
+    filed,
+    section,
+    relationship,
+    weeklyLog,
+    composedArchetype,
+    noteLevel,
+  } = input;
   const parsedSection = parseRelationshipSection(
     section,
     relationship.sectionHeading,
@@ -331,7 +344,10 @@ function buildPlanContext(input: {
   const plan = planChapterWindow({
     today,
     timeZone: inputs.timeZone,
-    chapterLength: relationship.chapterLength ?? "quarterly",
+    chapterLength:
+      composedArchetype?.chapterLength ??
+      relationship.chapterLength ??
+      "quarterly",
     latestApprovedWindow: latestApproved?.window ?? null,
   });
   const { eligibleItems, heldSourceLocators } = resolveItemsAndHeldLocators(
@@ -359,6 +375,7 @@ function buildPlanContext(input: {
     plan,
     weeklyLog,
     archetypeTable: inputs.archetypeTable,
+    composedArchetype,
     noteLevel,
   };
 }
@@ -388,13 +405,12 @@ export async function prepareRelationshipPlanContext(
   );
   if (sectionOutcome.kind === "refused") {
     const storeRefusal = storeRefusalFromFault(sectionOutcome.fault);
-    if (storeRefusal !== null) {
-      return mapStoreRefusal(
-        storeRefusal,
-        surfaceRefusalMessage(sectionOutcome.fault),
-      );
-    }
-    return { kind: "surface-fault", fault: sectionOutcome.fault };
+    return storeRefusal !== null
+      ? mapStoreRefusal(
+          storeRefusal,
+          surfaceRefusalMessage(sectionOutcome.fault),
+        )
+      : { kind: "surface-fault", fault: sectionOutcome.fault };
   }
   let weeklyLog: PlanWeeklyLog;
   if (request.weeklyLogMode === "return-problem") {
@@ -410,19 +426,13 @@ export async function prepareRelationshipPlanContext(
     }
     weeklyLog = weeklyLogOutcome.weeklyLog;
   }
-  const notePrivacyLevel =
-    inputs.archetypeTable === null
-      ? "normal"
-      : composedPrivacyLevelFor(
-          sectionOutcome.section.note.context.headerFields,
-          inputs.archetypeTable,
-        );
-  if (notePrivacyLevel === "strictest") {
-    return {
-      kind: "precondition",
-      message:
-        'Note composes privacy level "strictest" from archetypes.json, which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage before running plan.',
-    };
+  const archetypeOutcome = composedArchetypeForPlan({
+    headerFields: sectionOutcome.section.note.context.headerFields,
+    table: inputs.archetypeTable,
+    path: sectionOutcome.section.note.location.label,
+  });
+  if (!archetypeOutcome.ok) {
+    return { kind: "precondition", message: archetypeOutcome.message };
   }
   return {
     kind: "ok",
@@ -433,7 +443,8 @@ export async function prepareRelationshipPlanContext(
       section: sectionOutcome.section,
       relationship: request.relationship,
       weeklyLog,
-      noteLevel: notePrivacyLevel,
+      composedArchetype: archetypeOutcome.composedArchetype,
+      noteLevel: archetypeOutcome.noteLevel,
     }),
   };
 }
