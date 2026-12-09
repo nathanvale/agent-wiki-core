@@ -92,8 +92,9 @@ finding.
 _Avoid_: duplicate kernel, kernel conflict
 
 **Agent guard**:
-The check an agent harness runs before an agent's file tool writes. It refuses
-a direct write to a note or to the weekly log and names the route to use.
+The check an agent harness runs before an agent's file tool writes, and the
+git pre-commit check that runs when an agent commits. It refuses a direct
+write or commit to a note or to the weekly log and names the route to use.
 _Avoid_: hook (the harness's word), write lock; guard (unqualified: the
 consumer guard checks an install, the link guard answers for a cross-note
 link)

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -18,11 +18,14 @@ function runGit(cwd: string, args: readonly string[]): string {
     cwd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: 10_000,
   });
-  if (result.exitCode !== 0) {
-    process.stderr.write(
-      `Refused by agent guard: git ${args.join(" ")} failed.\n`,
-    );
+  if (
+    result.exitedDueToTimeout === true ||
+    (result.signalCode !== null && result.signalCode !== undefined) ||
+    result.exitCode !== 0
+  ) {
+    writeSync(2, `Refused by agent guard: git ${args.join(" ")} failed.\n`);
     process.exit(1);
   }
   return result.stdout.toString();
@@ -63,13 +66,13 @@ function main(): void {
 
   for (const stagedPath of staged) {
     if (editDecision(wikiRoot, stagedPath).kind === "refused") {
-      process.stderr.write(`${agentGuardRefusalMessage}\n`);
+      writeSync(2, `${agentGuardRefusalMessage}\n`);
       process.exit(1);
     }
   }
 
   if (staged.length > 0 && refusesUnderRecordedLayout(staged)) {
-    process.stderr.write(`${agentGuardRefusalMessage}\n`);
+    writeSync(2, `${agentGuardRefusalMessage}\n`);
     process.exit(1);
   }
 }

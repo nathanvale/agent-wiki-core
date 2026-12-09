@@ -17,6 +17,7 @@ import {
   expectFixedRefusalMessage,
   fixtureFamilyTable,
   fixtureNoteContent,
+  runHookCommand,
   withTempFolder,
 } from "./support/agent-guard.ts";
 import {
@@ -295,5 +296,92 @@ describe("Git pre-commit hook example", () => {
       }
     },
     testTimeoutForCommands(9, gitTimeoutMilliseconds),
+  );
+
+  test(
+    "refuses a staged unfiled note and ignores WIKI_COMMAND_WRITE in repo-root .env while honoring the real environment",
+    () => {
+      const repoRoot = gitFixture("agent-guard-pre-commit-env-");
+      try {
+        setupGuardedGitWiki(repoRoot);
+        writeFileSync(
+          join(repoRoot, ".env"),
+          `${expectedWikiCommandMarkerOracle}=1\n`,
+        );
+        writeFileSync(
+          join(repoRoot, "wiki/inbox/waiting.md"),
+          "# Waiting note\n\nAgent edit.\n",
+        );
+        git(repoRoot, "add", "--", "wiki/inbox/waiting.md");
+
+        const refusedFromDotEnv = runGitCommit(repoRoot, "agent unfiled edit", {
+          CLAUDECODE: "1",
+        });
+        expect(refusedFromDotEnv.exitCode).not.toBe(0);
+        expectFixedRefusalMessage(refusedFromDotEnv.stderr.trim());
+
+        const allowedFromRealEnv = runGitCommit(
+          repoRoot,
+          "command unfiled edit",
+          {
+            CLAUDECODE: "1",
+            [expectedWikiCommandMarkerOracle]: "1",
+          },
+        );
+        expect(allowedFromRealEnv.exitCode).toBe(0);
+      } finally {
+        rmSync(repoRoot, { recursive: true, force: true });
+      }
+    },
+    testTimeoutForCommands(6, gitTimeoutMilliseconds),
+  );
+
+  test(
+    "fails closed with exit 1 and stderr when git exits non-zero or dies by signal",
+    () => {
+      const cases: readonly {
+        readonly name: string;
+        readonly script: string;
+      }[] = [
+        { name: "non-zero exit", script: "#!/bin/sh\nexit 7\n" },
+        { name: "SIGKILL", script: "#!/bin/sh\nkill -9 $$\n" },
+        { name: "SIGTERM", script: "#!/bin/sh\nkill -TERM $$\n" },
+      ];
+
+      withTempFolder("agent-guard-fake-git-", (fakeBin) => {
+        const repoRoot = gitFixture("agent-guard-pre-commit-gitfail-");
+        try {
+          setupGuardedGitWiki(repoRoot);
+          const fakeGitPath = join(fakeBin, "git");
+          const hookPath = join(repoRoot, ".git/hooks/pre-commit");
+          const cleanEnv = Object.fromEntries(
+            Object.entries(process.env).filter(
+              ([key]) =>
+                !expectedHarnessMarkersOracle.includes(key) &&
+                key !== expectedWikiCommandMarkerOracle,
+            ),
+          );
+
+          for (const testCase of cases) {
+            writeFileSync(fakeGitPath, testCase.script);
+            chmodSync(fakeGitPath, 0o755);
+
+            const run = runHookCommand([hookPath], "", {
+              cwd: repoRoot,
+              env: {
+                ...cleanEnv,
+                PATH: `${fakeBin}:${dirname(process.execPath)}:${process.env["PATH"] ?? ""}`,
+                CLAUDECODE: "1",
+              },
+            });
+            expect(run.exitCode).toBe(1);
+            expect(run.stderr).toContain("Refused by agent guard:");
+          }
+        } finally {
+          rmSync(repoRoot, { recursive: true, force: true });
+        }
+      });
+    },
+    testTimeoutForCommands(6, gitTimeoutMilliseconds),
   );
 });

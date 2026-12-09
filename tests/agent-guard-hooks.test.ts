@@ -120,6 +120,11 @@ describe("Claude Code PreToolUse hook example", () => {
             join(wikiRoot, "wiki/people/new-person.md"),
             wikiRoot,
           ),
+          recordedPreToolUseRequest(
+            "Write",
+            join(wikiRoot, "wiki/inbox/waiting.md"),
+            wikiRoot,
+          ),
           minimalPreToolUseRequest(
             "Write",
             join(wikiRoot, "weekly-log/2026.md"),

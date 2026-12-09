@@ -1,0 +1,84 @@
+# Privacy and repair
+
+This reference covers note seals, weekly-log row seals, exact finding repairs, privacy levels, locked storage, commit checks, and installing the agent guard.
+
+## Seals and exact repairs
+
+Always run the repair the finding names. As an agent, never edit a note or weekly log directly to clear a seal finding.
+
+### Note seals
+
+A **Sealed block** is a command-written block whose **Seal** (SHA-256 of its text as the note surface holds it) is stored in its **Block entry** inside the item store. When `family check` reports `seal-broken` or `seal-missing` on a note:
+
+- **Approved chapter**: run `chapter apply --repair` to restore the approved chapter from its **Block entry**. `chapter apply --repair` takes no `--draft` file.
+- **Never-approved chapter**: run `chapter apply --draft <path>` with a draft file holding the intended text.
+- **Other command-written block**: follow the finding's named repair. The wiki owner may restore what the command wrote, or remove the block and its markers by hand before re-running the route; an agent stops and hands off to the owner rather than editing the note directly.
+
+### Weekly-log row seals
+
+Each weekly-log row carries a **Row seal** chained across the **Seal chain**. When `family check` reports `seal-broken` or `seal-malformed` on a weekly log file:
+
+- Inspect changes from the wiki root with `git diff -- <path>` and restore the file with `git restore -- <path>` (or restore the changed row from the wiki's version history). Warning: `git restore` drops rows appended since the last commit.
+- To fix a wrong row, never edit the file in place; append a `correction` row through `weekly-log apply`.
+
+## Privacy levels and locked storage
+
+A consumer wiki sets its **Wiki highest level** in `relationship.highestLevel` to `normal`, `high`, or `strictest` (defaulting to `high`, and never exceeding the active note surface's surface profile ceiling).
+
+- **`level-above-wiki`**: reported by `family check` when a note or weekly-log row carries a privacy level above the wiki highest level.
+- **Withheld row** (`row-withheld`): a weekly-log row whose privacy level exceeds the active reading or drafting level is omitted from plan output without revealing its text, and draft audit reports `row-withheld` if a draft cites it.
+- **Strictest note** and **Locked storage**: a strictest note lives only in **Locked storage** outside every everyday wiki (for example, a separate encrypted repository opened only on purpose). No shipped note surface writes a strictest note.
+- **Cross-note link** and **Link guard**: an everyday wiki reaches a strictest note only via an owner-approved **Cross-note link** checked through the **Link guard**, which answers with the approved **Released form** or the single fixed **Unavailable placeholder** (`(unavailable)`).
+
+## What blocks a commit
+
+Keep the two commit layers distinct:
+
+- **Shipped by `agent-wiki-core`**: the **Agent guard** git pre-commit check (`examples/agent-guard/pre-commit` and `examples/agent-guard/pre-commit.ts`) refuses staged note or weekly-log edits whenever any agent harness marker (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `ANTIGRAVITY_AGENT`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`) is set without `WIKI_COMMAND_WRITE`.
+- **Consumer-wired gate**: `agent-wiki-core` ships `note check` and `family check` (checking the note contract, note seals, weekly-log row seals, and `level-above-wiki`). Each consumer wiki wires those checks into its own commit check or Hosted check.
+
+## Agent guard setup and limits
+
+The **Agent guard** blocks direct agent writes and commits to notes (including the unfiled folder), the weekly log, and symbolic links or hard links inside guarded folders. Reading a note and writing drafts or non-note files stay allowed.
+
+### Copy-and-own install
+
+Both example scripts run with `bun --no-env-file run`, which requires Bun `1.1+` in the consumer wiki's Bun installation (`agent-wiki-core` is pinned to `1.4.5` in `package.json`). See `examples/agent-guard/README.md` for full details.
+
+1. **Claude Code PreToolUse**: copy `examples/agent-guard/claude-pre-tool-use.ts` to `.claude/hooks/agent-guard.ts` in the wiki root and merge `examples/agent-guard/claude-settings.json` into `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file run \"$CLAUDE_PROJECT_DIR/.claude/hooks/agent-guard.ts\" \"$CLAUDE_PROJECT_DIR\" || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+2. **Git pre-commit**: copy `examples/agent-guard/pre-commit` and `examples/agent-guard/pre-commit.ts` into `.git/hooks/` and make `.git/hooks/pre-commit` executable (`chmod +x .git/hooks/pre-commit`). Line 3 runs:
+
+```sh
+exec bun --no-env-file run "$(dirname "$0")/pre-commit.ts" "$@"
+```
+
+### What the agent guard does not see
+
+Treat the agent guard as defense in depth, not a sandbox. It does not block:
+
+- shell redirects and in-place shell edits (such as `cat >`, `sed -i`, or scripts writing files directly)
+- unhooked harnesses that do not run the pre-write check or set a harness marker
+- `git commit --no-verify`
+- a working-directory `bunfig.toml` `preload` script
+- edits to `.git/hooks/pre-commit` or `.claude/settings.json`
+- `WIKI_COMMAND_WRITE` set in an agent's shell environment
+- direct writes to hand-kept text, new notes, or My notes, which carry no seal
