@@ -13,6 +13,7 @@ import type {
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
 import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import {
   readAllSectionStoreState,
   resolveOptionalItemStore,
@@ -44,6 +45,7 @@ type RelationshipCheckOption = {
   readonly labelWords?: readonly string[];
   readonly highestLevel?: PrivacyLevel;
   readonly chapterLength?: "monthly" | "quarterly";
+  readonly calendar?: WikiCalendar;
 };
 
 export type SurfaceCheckOptions = {

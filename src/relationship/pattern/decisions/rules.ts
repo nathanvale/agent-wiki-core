@@ -75,7 +75,12 @@ type DecidedKindOutcome =
     }
   | {
       readonly kind: "invalid";
-      readonly reason: "empty" | "mixed" | "one-window" | "withheld";
+      readonly reason:
+        | "empty"
+        | "mixed"
+        | "one-window"
+        | "outside-span"
+        | "withheld";
     };
 
 type PatternDecisionKind = "confirmed" | "dismissed";
@@ -268,12 +273,13 @@ function sharedCandidateKindOf(rows: readonly WeeklyLogRow[]): string | null {
 function distinctPlacedSpansOf(
   rows: readonly WeeklyLogRow[],
   spans: readonly DetectorSpan[],
-): readonly DetectorSpan[] {
+): readonly DetectorSpan[] | null {
   const seen = new Set<DetectorSpanId>();
   const placed: DetectorSpan[] = [];
   for (const row of rows) {
     const span = detectorSpanForDate({ date: row.date, spans });
-    if (span === null || seen.has(span.spanId)) continue;
+    if (span === null) return null;
+    if (seen.has(span.spanId)) continue;
     seen.add(span.spanId);
     placed.push(span);
   }
@@ -300,6 +306,9 @@ export function patternDecisionKindOf(input: {
     return { kind: "invalid", reason: "mixed" };
   }
   const distinctSpans = distinctPlacedSpansOf(citedRows, input.spans);
+  if (distinctSpans === null) {
+    return { kind: "invalid", reason: "outside-span" };
+  }
   if (!hasNonOverlappingSpanPair(distinctSpans)) {
     return { kind: "invalid", reason: "one-window" };
   }

@@ -31,7 +31,7 @@ type PatternDecisionRowFinding = {
 type PatternDecisionAuditMode = "draft" | "audit";
 
 function repairTextFor(
-  reason: "empty" | "mixed" | "one-window" | "withheld",
+  reason: "empty" | "mixed" | "one-window" | "outside-span" | "withheld",
   rowId: LogRowId,
   mode: PatternDecisionAuditMode,
 ): string {
@@ -44,6 +44,10 @@ function repairTextFor(
       return mode === "audit"
         ? `Repair: append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing sightings of one candidate-eligible log kind.`
         : "Repair: cite only sightings of one candidate-eligible log kind in refs.";
+    case "outside-span":
+      return mode === "audit"
+        ? `Repair: append a correction row withdrawing "${rowId}" and, if needed, record a new decision citing only sightings inside at least two non-overlapping detector spans.`
+        : "Repair: cite only sightings inside at least two non-overlapping chapter windows or spans.";
     case "one-window":
     case "empty":
       return mode === "audit"
@@ -90,6 +94,11 @@ export function patternDecisionFindingForRow(input: {
           return {
             kind: "pattern-kind-mixed",
             detail: `Pattern decision row "${input.row.id}" refs must all share one candidate-eligible log kind. ${repair}`,
+          };
+        case "outside-span":
+          return {
+            kind: "pattern-refs-one-window",
+            detail: `Pattern decision row "${input.row.id}" cites a row that falls outside any detector span. ${repair}`,
           };
         case "one-window":
         case "empty":

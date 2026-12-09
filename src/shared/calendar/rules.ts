@@ -177,6 +177,12 @@ function createDefaultUtcCalendar(source: ClockSource): DefaultUtcCalendar {
   };
 }
 
+export function defaultUtcCalendar(
+  key: ClockSettingKey = "calendar.clock",
+): DefaultUtcCalendar {
+  return createDefaultUtcCalendar({ clock: undefined, key });
+}
+
 export function assertCalendars(settings: CalendarSettings): Calendars {
   const timeZone = resolveDeclaredTimeZone(settings);
   const calendarClock = parseOptionalClock(

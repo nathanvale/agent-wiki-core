@@ -34,6 +34,10 @@ import type {
   WeeklyLogRow,
   WeeklyLogRowRecords,
 } from "../relationship/weekly-log/rules.ts";
+import {
+  type WikiCalendar,
+  defaultUtcCalendar,
+} from "../shared/calendar/rules.ts";
 import type { LocalDay } from "../shared/local-day/rules.ts";
 import { readStoredBlockVersions } from "../shared/item-store/block-read.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
@@ -277,11 +281,12 @@ function candidateSectionRecords(
 
 function detectorSpansForSummary(
   summary: RecordSectionSummary,
-  referenceDate: LocalDay,
+  today: LocalDay,
+  timeZone: string,
 ): readonly DetectorSpan[] {
   const plan = planChapterWindow({
-    today: referenceDate,
-    timeZone: "UTC",
+    today,
+    timeZone,
     chapterLength: summary.chapterLength,
     latestApprovedWindow: summary.latestApproved?.window ?? null,
   });
@@ -289,6 +294,47 @@ function detectorSpansForSummary(
     approvedChapters: summary.approvedChapters,
     openWindow: plan.window,
   });
+}
+
+type DetectorSpansLookup =
+  | {
+      readonly kind: "ok";
+      readonly detectorSpansForRecord?: (
+        recordId: RecordId,
+      ) => readonly DetectorSpan[] | null;
+    }
+  | { readonly kind: "refused"; readonly message: string };
+
+function resolveDetectorSpansLookup(
+  rowsToAudit: readonly WeeklyLogRow[],
+  sectionByRecord: ReadonlyMap<RecordId, RecordSectionSummary>,
+  calendarOption: WikiCalendar | undefined,
+): DetectorSpansLookup {
+  if (!rowsToAudit.some((row) => isPatternDecisionLogRow({ row }))) {
+    return { kind: "ok" };
+  }
+  const calendar = calendarOption ?? defaultUtcCalendar("relationship.clock");
+  const clockOutcome = calendar.read();
+  if (!clockOutcome.ok)
+    return { kind: "refused", message: clockOutcome.message };
+  const timeZone = calendar.kind === "declared" ? calendar.timeZone : "UTC";
+  const spansByRecord = new Map<RecordId, readonly DetectorSpan[]>();
+  return {
+    kind: "ok",
+    detectorSpansForRecord: (recordId) => {
+      const cached = spansByRecord.get(recordId);
+      if (cached !== undefined) return cached;
+      const summary = sectionByRecord.get(recordId);
+      if (summary === undefined) return null;
+      const spans = detectorSpansForSummary(
+        summary,
+        clockOutcome.day,
+        timeZone,
+      );
+      spansByRecord.set(recordId, spans);
+      return spans;
+    },
+  };
 }
 
 type WeeklyLogCheckOptions = SurfaceCheckOptions & {
@@ -363,17 +409,20 @@ async function auditRowsAgainstSurface(input: {
     input.options.ingestion?.sources === undefined
       ? undefined
       : new Set(Object.keys(input.options.ingestion.sources));
+  const spansLookup = resolveDetectorSpansLookup(
+    input.rowsToAudit,
+    listed.sectionByRecord,
+    input.relationship.calendar,
+  );
+  if (spansLookup.kind === "refused") return spansLookup;
   const auditFindings = auditWeeklyLog({
     rows: input.rowsToAudit,
     resolveRecord: listed.resolveRecord,
     chapterKeysForRecord: (recordId) =>
       listed.sectionByRecord.get(recordId)?.keys ?? null,
-    detectorSpansForRecord: (recordId, referenceDate) => {
-      const summary = listed.sectionByRecord.get(recordId);
-      return summary === undefined
-        ? null
-        : detectorSpansForSummary(summary, referenceDate);
-    },
+    ...(spansLookup.detectorSpansForRecord === undefined
+      ? {}
+      : { detectorSpansForRecord: spansLookup.detectorSpansForRecord }),
     ...(declaredSources === undefined ? {} : { declaredSources }),
     labelWords: input.relationship.labelWords ?? [],
   }).map(toFamilyFinding);

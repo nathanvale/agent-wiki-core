@@ -1,6 +1,5 @@
 import { contactValues } from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
-import type { LocalDay } from "../../../shared/local-day/rules.ts";
 import type { ChapterKeySet } from "../../chapter-keys/rules.ts";
 import { patternDecisionFindingForRow } from "../../pattern/decisions/audit/rules.ts";
 import {
@@ -22,7 +21,6 @@ type AuditWeeklyLogInput = {
   readonly chapterKeysForRecord: (recordId: RecordId) => ChapterKeySet | null;
   readonly detectorSpansForRecord?: (
     recordId: RecordId,
-    referenceDate: LocalDay,
   ) => readonly DetectorSpan[] | null;
   readonly declaredSources?: ReadonlySet<string>;
   readonly labelWords: readonly string[];
@@ -175,20 +173,6 @@ function indexRowsByRecord(rows: readonly WeeklyLogRow[]): {
   return { rowsByRecord, rowsByIdByRecord };
 }
 
-function referenceDateForDecisionRow(
-  row: WeeklyLogRow,
-  rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>,
-): LocalDay {
-  let latest = row.date;
-  for (const refId of row.refs) {
-    const cited = rowsById.get(refId);
-    if (cited !== undefined && cited.date > latest) {
-      latest = cited.date;
-    }
-  }
-  return latest;
-}
-
 function decisionFindingIfApplicable(input: {
   readonly row: WeeklyLogRow;
   readonly recordState: "found" | "missing";
@@ -211,8 +195,7 @@ function decisionFindingIfApplicable(input: {
   if (recordRows === undefined || rowsById === undefined) {
     return null;
   }
-  const referenceDate = referenceDateForDecisionRow(input.row, rowsById);
-  const spans = input.detectorSpansForRecord(input.row.record, referenceDate);
+  const spans = input.detectorSpansForRecord(input.row.record);
   if (spans === null) {
     return null;
   }
