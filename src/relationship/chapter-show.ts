@@ -259,6 +259,16 @@ function chapterShowPlainLines(envelope: {
   return [`Placement: ${placement}`, ...plainText.split("\n")];
 }
 
+function unavailableRecordMessage(
+  recordId: string,
+  fault: SurfaceFault,
+): string {
+  if (fault.repair.includes("Repair:")) {
+    return `Record "${recordId}" could not be read: ${fault.repair}`;
+  }
+  return `Record "${recordId}" could not be read. Repair: ${fault.repair}`;
+}
+
 async function runChapterShow(input: {
   readonly cli: string;
   readonly wikiRoot: string;
@@ -293,7 +303,7 @@ async function runChapterShow(input: {
   if (recordOutcome.kind === "unavailable") {
     return {
       kind: "refused",
-      message: `Record "${recordId}" could not be read. Repair: ${recordOutcome.fault.repair}`,
+      message: unavailableRecordMessage(recordId, recordOutcome.fault),
     };
   }
   const stored = readStoredBlockVersions({
