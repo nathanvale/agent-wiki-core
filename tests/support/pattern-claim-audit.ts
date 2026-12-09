@@ -12,6 +12,9 @@ import {
 } from "./draft-audit.ts";
 import { parseJsonRecord, readObject, readString } from "./json.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
+import { root, spawnCliJson, spawnCliPlain } from "./wiki.ts";
+
+const consumerCliPath = join(root, "tests", "fixtures", "consumer-cli.ts");
 
 export function createPatternCli(stateHome: string) {
   return fixtureWiki({
@@ -25,7 +28,7 @@ export function createPatternCli(stateHome: string) {
   });
 }
 
-export function consumerEnvForPatternClaim(
+function consumerEnvForPatternClaim(
   stateHome: string,
 ): Readonly<Record<string, string>> {
   return {
@@ -36,6 +39,38 @@ export function consumerEnvForPatternClaim(
     FIXTURE_WIKI_CLOCK: draftAuditClock,
     FIXTURE_WIKI_TIME_ZONE: "Europe/Lisbon",
   };
+}
+
+type ChapterDraftCliInput = {
+  readonly subcommand: "plan" | "apply";
+  readonly wiki: string;
+  readonly draftPath: string;
+  readonly stateHome: string;
+};
+
+function chapterDraftCliArgs(input: ChapterDraftCliInput): readonly string[] {
+  return [
+    "chapter",
+    input.subcommand,
+    "--wiki",
+    input.wiki,
+    "--record",
+    "person_ada",
+    "--draft",
+    input.draftPath,
+  ];
+}
+
+export function spawnChapterDraftJson(input: ChapterDraftCliInput) {
+  return spawnCliJson(consumerCliPath, chapterDraftCliArgs(input), {
+    extraEnv: consumerEnvForPatternClaim(input.stateHome),
+  });
+}
+
+export function spawnChapterDraftPlain(input: ChapterDraftCliInput) {
+  return spawnCliPlain(consumerCliPath, chapterDraftCliArgs(input), {
+    extraEnv: consumerEnvForPatternClaim(input.stateHome),
+  });
 }
 
 export function writeWeeklyLogRows(
@@ -49,6 +84,10 @@ export function writeWeeklyLogRows(
     `${[weeklyLogHeader, ...rows].join("\n")}\n`,
     "utf8",
   );
+}
+
+export function createEmptyWeeklyLogFolder(wiki: string): void {
+  mkdirSync(join(wiki, "weekly-log"), { recursive: true });
 }
 
 export function patternLogRow(input: {
@@ -105,6 +144,13 @@ export function addSecondPersonNote(wiki: string): void {
     ].join("\n"),
     "utf8",
   );
+}
+
+export function readEnvelopeStatus(stdout: string): string {
+  const envelope = parseJsonRecord(stdout, "cli stdout");
+  const result = readObject(envelope["result"], "result", (r) => r);
+  const data = readObject(result["data"], "result.data", (r) => r);
+  return readString(data["status"], "status");
 }
 
 export function readEnvelopeFindings(

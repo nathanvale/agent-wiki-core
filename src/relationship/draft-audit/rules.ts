@@ -73,7 +73,8 @@ type DraftAuditFindingKind =
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
 
-type DraftAuditWeeklyLog =
+export type DraftAuditWeeklyLog =
+  | { readonly kind: "no-folder" }
   | {
       readonly kind: "ready";
       readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
@@ -167,24 +168,44 @@ function weeklyLogAuditInputs(
   if (weeklyLog === undefined) {
     return { logRowRecords: undefined, findings: [] };
   }
-  if (weeklyLog.kind === "ready") {
-    return {
-      logRowRecords: { kind: "available", records: weeklyLog.logRowRecords },
-      findings: [],
-    };
+  switch (weeklyLog.kind) {
+    case "no-folder":
+      return {
+        logRowRecords: { kind: "available", records: new Map() },
+        findings: [],
+      };
+    case "ready":
+      return {
+        logRowRecords: { kind: "available", records: weeklyLog.logRowRecords },
+        findings: [],
+      };
+    case "invalid":
+      return {
+        logRowRecords: { kind: "unavailable" },
+        findings: [
+          auditFinding(
+            "weekly-log-invalid",
+            sectionHeadingLine,
+            weeklyLog.detail,
+          ),
+        ],
+      };
+    case "unreadable":
+      return {
+        logRowRecords: { kind: "unavailable" },
+        findings: [
+          auditFinding(
+            "weekly-log-unreadable",
+            sectionHeadingLine,
+            weeklyLog.detail,
+          ),
+        ],
+      };
+    default: {
+      const unhandled: never = weeklyLog;
+      return unhandled;
+    }
   }
-  return {
-    logRowRecords: { kind: "unavailable" },
-    findings: [
-      auditFinding(
-        weeklyLog.kind === "invalid"
-          ? "weekly-log-invalid"
-          : "weekly-log-unreadable",
-        sectionHeadingLine,
-        weeklyLog.detail,
-      ),
-    ],
-  };
 }
 
 function relationshipRulesForDraft(
@@ -215,26 +236,31 @@ function patternClaimFindingsForDraft(input: {
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly withdrawnIds: ReadonlySet<LogRowId>;
 }): readonly DraftAuditFinding[] {
-  if (
-    input.weeklyLog?.kind === "invalid" ||
-    input.weeklyLog?.kind === "unreadable"
-  ) {
+  if (input.weeklyLog === undefined) {
     return [];
   }
-  return patternClaimAuditFindings({
-    singleNewChapter: input.singleNewChapter,
-    section: input.section,
-    sectionHeading: input.sectionHeading,
-    openWindow: input.openWindow,
-    recordId: input.section.note.recordId,
-    logRowRecords:
-      input.weeklyLog?.kind === "ready"
-        ? input.weeklyLog.logRowRecords
-        : new Map(),
-    recordLogRows: input.recordLogRows,
-    withheldIds: input.withheldIds,
-    withdrawnIds: input.withdrawnIds,
-  });
+  switch (input.weeklyLog.kind) {
+    case "no-folder":
+    case "invalid":
+    case "unreadable":
+      return [];
+    case "ready":
+      return patternClaimAuditFindings({
+        singleNewChapter: input.singleNewChapter,
+        section: input.section,
+        sectionHeading: input.sectionHeading,
+        openWindow: input.openWindow,
+        recordId: input.section.note.recordId,
+        logRowRecords: input.weeklyLog.logRowRecords,
+        recordLogRows: input.recordLogRows,
+        withheldIds: input.withheldIds,
+        withdrawnIds: input.withdrawnIds,
+      });
+    default: {
+      const unhandled: never = input.weeklyLog;
+      return unhandled;
+    }
+  }
 }
 
 export async function auditChapterDraft(

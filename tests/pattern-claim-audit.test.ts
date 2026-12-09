@@ -17,27 +17,24 @@ import {
   addSecondPersonNote,
   baseConfirmedRows,
   buildPatternDraftPath,
-  consumerEnvForPatternClaim,
+  createEmptyWeeklyLogFolder,
   createPatternCli,
   dismissedRow,
   patternLogRow,
   readEnvelopeFindings,
+  readEnvelopeStatus,
   sightingFeb,
   sightingMar,
+  spawnChapterDraftJson,
+  spawnChapterDraftPlain,
   writeWeeklyLogRows,
 } from "./support/pattern-claim-audit.ts";
 import {
   approvedChapterPlainWith,
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
-import {
-  root,
-  spawnCliJson,
-  spawnCliPlain,
-  testTimeoutForCommands,
-} from "./support/wiki.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
-const consumerCliPath = join(root, "tests", "fixtures", "consumer-cli.ts");
 const realCliTimeout = testTimeoutForCommands(4);
 
 describe("spec N ticket 3: pattern-not-in-force claim check", () => {
@@ -358,65 +355,133 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         febPlain: fixture.febPlain,
         claimEvidence: "chapter 2026-02, chapter 2026-03, log L3",
       });
-      const env = consumerEnvForPatternClaim(fixture.stateHome);
       const notePath = join(fixture.wiki, "wiki", "people", "ada-mercer.md");
       const beforeNote = readFileSync(notePath, "utf8");
 
-      const planJson = spawnCliJson(
-        consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          draftPath,
-        ],
-        { extraEnv: env },
-      );
+      const planJson = spawnChapterDraftJson({
+        subcommand: "plan",
+        wiki: fixture.wiki,
+        draftPath,
+        stateHome: fixture.stateHome,
+      });
       expect(planJson.exitCode).toBe(0);
       expect(readEnvelopeFindings(planJson.stdout)).toEqual([]);
 
       writeWeeklyLogRows(fixture.wiki, [...baseConfirmedRows, dismissedRow]);
 
-      const applyJson = spawnCliJson(
-        consumerCliPath,
-        [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          draftPath,
-        ],
-        { extraEnv: env },
-      );
+      const applyJson = spawnChapterDraftJson({
+        subcommand: "apply",
+        wiki: fixture.wiki,
+        draftPath,
+        stateHome: fixture.stateHome,
+      });
       expect(applyJson.exitCode).not.toBe(0);
       expect(
         readEnvelopeFindings(applyJson.stdout).map((finding) => finding.kind),
       ).toContain("pattern-not-in-force");
 
-      const applyPlain = spawnCliPlain(
-        consumerCliPath,
-        [
-          "chapter",
-          "apply",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          draftPath,
-        ],
-        { extraEnv: env },
-      );
+      const applyPlain = spawnChapterDraftPlain({
+        subcommand: "apply",
+        wiki: fixture.wiki,
+        draftPath,
+        stateHome: fixture.stateHome,
+      });
       expect(applyPlain.exitCode).not.toBe(0);
       expect(applyPlain.stderr).toContain("pattern-not-in-force");
       expect(readFileSync(notePath, "utf8")).toBe(beforeNote);
+    },
+    realCliTimeout,
+  );
+
+  test("no weekly-log folder keeps spec C alone in-process, while an empty weekly-log folder enforces pattern-not-in-force", async () => {
+    const fixture = await setupTwoChapterDraftAuditWiki();
+    const cli = createPatternCli(fixture.stateHome);
+    const draftPath = await buildPatternDraftPath({
+      cli,
+      wiki: fixture.wiki,
+      marchPlain: fixture.marchPlain,
+      febPlain: fixture.febPlain,
+      claimEvidence: "chapter 2026-02, chapter 2026-03",
+    });
+
+    const noFolderAudit = await runChapterPlanDraftInProcess(
+      cli,
+      fixture.wiki,
+      draftPath,
+    );
+    expect(noFolderAudit).toEqual({
+      status: "awaiting-approval",
+      findings: [],
+    });
+
+    const missingLogDraftPath = await buildPatternDraftPath({
+      cli,
+      wiki: fixture.wiki,
+      marchPlain: fixture.marchPlain,
+      febPlain: fixture.febPlain,
+      claimEvidence: "chapter 2026-02, chapter 2026-03, log L1",
+    });
+    const missingLogAudit = await runChapterPlanDraftInProcess(
+      cli,
+      fixture.wiki,
+      missingLogDraftPath,
+    );
+    expect(missingLogAudit.findings.map((finding) => finding.kind)).toEqual([
+      "evidence-log-missing",
+    ]);
+
+    createEmptyWeeklyLogFolder(fixture.wiki);
+    const emptyFolderDraftPath = await buildPatternDraftPath({
+      cli,
+      wiki: fixture.wiki,
+      marchPlain: fixture.marchPlain,
+      febPlain: fixture.febPlain,
+      claimEvidence: "chapter 2026-02, chapter 2026-03",
+    });
+    const emptyFolderAudit = await runChapterPlanDraftInProcess(
+      cli,
+      fixture.wiki,
+      emptyFolderDraftPath,
+    );
+    expect(emptyFolderAudit.findings.map((finding) => finding.kind)).toEqual([
+      "pattern-not-in-force",
+    ]);
+  });
+
+  test(
+    "no weekly-log folder via real CLI: chapter plan --draft and chapter apply pass with spec C Pattern claim alone",
+    async () => {
+      const fixture = await setupTwoChapterDraftAuditWiki();
+      const cli = createPatternCli(fixture.stateHome);
+      const draftPath = await buildPatternDraftPath({
+        cli,
+        wiki: fixture.wiki,
+        marchPlain: fixture.marchPlain,
+        febPlain: fixture.febPlain,
+        claimEvidence: "chapter 2026-02, chapter 2026-03",
+      });
+      const notePath = join(fixture.wiki, "wiki", "people", "ada-mercer.md");
+
+      const planJson = spawnChapterDraftJson({
+        subcommand: "plan",
+        wiki: fixture.wiki,
+        draftPath,
+        stateHome: fixture.stateHome,
+      });
+      expect(planJson.exitCode).toBe(0);
+      expect(readEnvelopeFindings(planJson.stdout)).toEqual([]);
+
+      const applyJson = spawnChapterDraftJson({
+        subcommand: "apply",
+        wiki: fixture.wiki,
+        draftPath,
+        stateHome: fixture.stateHome,
+      });
+      expect(applyJson.exitCode).toBe(0);
+      expect(readEnvelopeStatus(applyJson.stdout)).toBe("written");
+      expect(readFileSync(notePath, "utf8")).toContain(
+        "- Pattern: We repair quickly after a short pause; Owner confirmed 2026-05-15",
+      );
     },
     realCliTimeout,
   );
