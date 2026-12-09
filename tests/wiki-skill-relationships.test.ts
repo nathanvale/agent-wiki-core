@@ -79,6 +79,16 @@ describe("spec E check 1: relationships page", () => {
     }
   });
 
+  test("spec L2 ticket 3: lenses section requires checking a real lens against the book before citing recalled ideas while keeping the three ideas first rule", () => {
+    const page = readRelationshipsReference();
+    const lensesSection = sectionLinesUnder(page, "Lenses").join("\n");
+    expect(lensesSection).toMatch(/three core ideas.*one line each/i);
+    expect(lensesSection).toContain("`recalled ideas`");
+    expect(lensesSection).toMatch(
+      /check.*real lens.*against the book.*before.*recalled ideas/i,
+    );
+  });
+
   test("worked example holds two consecutive monthly chapters newest first and passes family check and note check with zero findings", async () => {
     const page = readRelationshipsReference();
     const workedExample = extractWorkedExampleMarkdown(page);

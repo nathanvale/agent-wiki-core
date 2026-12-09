@@ -10,7 +10,7 @@ import {
 } from "./support/person-front-matter.ts";
 import {
   allPersonNoteFiles,
-  effectiveChapterLengthFor,
+  selectedPersonChapterLength,
   expectedApprovedChapterKeys,
   expectedVolumeYears,
   extractH2Section,
@@ -285,7 +285,7 @@ describe("person-note fixture wiki", () => {
         cursor += 1;
       }
 
-      const chapterLength = effectiveChapterLengthFor(
+      const chapterLength = selectedPersonChapterLength(
         frontMatter,
         archetypes,
         archetypeTable,

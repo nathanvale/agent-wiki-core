@@ -1,10 +1,8 @@
 # Relationship
 
-How a wiki keeps a short, dated, evidenced account of what happens between its
-owner and one other person, inside that person's record, and how each
-chapter is drafted, audited and approved. The same account can be kept for a
-project or a trip. Archetypes shape that account; the
-steps that draft it are the same for every record.
+How a wiki keeps a dated, evidenced account between its owner and one person,
+project or trip, and how each chapter is drafted, audited and approved.
+Archetypes shape it; the drafting steps stay the same.
 
 ## Language
 
@@ -250,7 +248,7 @@ The fixed steps every chapter draft goes through, the same for every
 archetype: gather the chapter window, count the evidence, ask the chapter
 questions, check the draft (the rules, the earlier chapters, the new
 chapter, the fact-retention check and the evidence), then wait for approval.
-An archetype fills in only its questions.
+An archetype fills in its questions and lenses.
 _Avoid_: template method (the pattern's name), pipeline, workflow; template
 (unqualified)
 
@@ -407,4 +405,4 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |
 | Chapter key | `src/relationship/chapter-keys/rules.ts`, `src/relationship/chapter-show.ts` | route `chapter show`, option `--chapter-key`, `chapterShowFor`, `readApprovedChapter`, `recordChapterKeysForSection`, `hasChapterKey`, types `RecordChapterKeys`, `ChapterShowOutcome`, `ChapterShowRefusalReason`, `ApprovedChapterView`, `ChapterShowPlacement` |
 | Volume, Volume summary, Fold | `src/relationship/volume/rules.ts`, `src/relationship/volume/plan/rules.ts`, `src/relationship/volume/shape/rules.ts`, `src/relationship/draft-audit/fold/rules.ts`, `src/shared/item-store/block-read.ts` | `VolumeKey`, `volumeKeySchema`, `NonEmptyFoldedChapters`, `parseVolumeTitle`, `parseVolumeBlock`, `parseVolumeBlockEntry`, `formatVolumeTitlePrefix`, `formatVolumeSummaryStem`, `foldDueForSection`, `volumeStemsForSection`, `foldAuditFindings`, `readStoredBlockVersions`, `isVolumeHeading`, types `VolumeTitle`, `ParsedVolumeBlock`, `VolumeBlockEntry`, `VolumeStem`, `VolumeParseOutcome`, `VolumeBlockEntryOutcome`, `StoredBlockVersionsOutcome`; chapter plan outputs `foldDue`, `volumeStems`; provenance field `foldedChapters`; kinds `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`, `shape-volume-title`, `shape-volume-summary`, `shape-volume-claims` |
-| Pattern candidate, Sighting, Pattern decision, Detector span | `src/relationship/pattern/decisions/`, `src/relationship/pattern/candidates/`, `src/relationship/pattern/claim-audit/` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `hasDetectorSpanPair`, `patternDecisionKindOf`, `latestPatternDecisionByKind`, `sightingEvidenceOf`, `patternDecisionFindingForRow`, `patternDecisionFindingsForDraft`, `patternCandidatesFor`, `patternClaimAuditFindings`, types `PatternCandidate`, `ConfirmedPatternEntry`; outputs `patternCandidates`, `confirmedPatterns`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld`, `pattern-not-in-force` |
+| Pattern candidate, Sighting, Pattern decision, Detector span | `src/relationship/pattern/decisions/`, `src/relationship/pattern/candidates/`, `src/relationship/pattern/claim-audit/`, `src/relationship/pattern/shared-kinds/` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `hasDetectorSpanPair`, `patternDecisionKindOf`, `latestPatternDecisionByKind`, `sightingEvidenceOf`, `patternDecisionFindingForRow`, `patternDecisionFindingsForDraft`, `patternCandidatesFor`, `patternClaimAuditFindings`, `readSharedKinds`, types `PatternCandidate`, `ConfirmedPatternEntry`, `SharedKindEntry`, `OtherRecordSharedKindOutcome`; outputs `patternCandidates`, `confirmedPatterns`, `sharedKinds`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld`, `pattern-not-in-force` |

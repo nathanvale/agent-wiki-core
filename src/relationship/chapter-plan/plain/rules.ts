@@ -1,3 +1,9 @@
+import {
+  archetypeFieldsPlainLines,
+  cuesPlainLines,
+  lensesPlainLines,
+} from "./archetype/rules.ts";
+
 export function readPlainRecord(
   value: unknown,
 ): Record<string, unknown> | null {
@@ -198,7 +204,14 @@ function patternCandidateSightingLines(
   return lines;
 }
 
-function patternCandidatesPlainLines(value: unknown): readonly string[] {
+function plainKindGroupSection(
+  heading: string,
+  value: unknown,
+  formatKind: (
+    kind: string,
+    entry: Record<string, unknown>,
+  ) => readonly string[],
+): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const lines: string[] = [];
   for (const raw of value) {
@@ -206,14 +219,21 @@ function patternCandidatesPlainLines(value: unknown): readonly string[] {
     if (entry === null) continue;
     const kind = readStringField(entry, "kind");
     if (kind === null) continue;
-    const sightingLines = patternCandidateSightingLines(entry["sightings"]);
-    if (sightingLines.length === 0) continue;
-    lines.push(
-      `- ${kind} (${String(sightingLines.length)} sightings)`,
-      ...sightingLines,
-    );
+    lines.push(...formatKind(kind, entry));
   }
-  return lines.length === 0 ? [] : ["Pattern candidates:", ...lines];
+  return lines.length === 0 ? [] : [heading, ...lines];
+}
+
+function patternCandidatesPlainLines(value: unknown): readonly string[] {
+  return plainKindGroupSection("Pattern candidates:", value, (kind, entry) => {
+    const sightingLines = patternCandidateSightingLines(entry["sightings"]);
+    return sightingLines.length === 0
+      ? []
+      : [
+          `- ${kind} (${String(sightingLines.length)} sightings)`,
+          ...sightingLines,
+        ];
+  });
 }
 
 function confirmedPatternsPlainLines(value: unknown): readonly string[] {
@@ -227,22 +247,49 @@ function confirmedPatternsPlainLines(value: unknown): readonly string[] {
   });
 }
 
+function sharedKindRecordLines(rawRecords: unknown): readonly string[] {
+  if (!Array.isArray(rawRecords)) return [];
+  const lines: string[] = [];
+  for (const rawRecord of rawRecords) {
+    const record = readRecord(rawRecord);
+    if (record === null) continue;
+    const recordId = readStringField(record, "recordId");
+    if (recordId === null) continue;
+    const sightingLines = patternCandidateSightingLines(record["sightings"]);
+    if (sightingLines.length === 0) continue;
+    lines.push(
+      `  - ${recordId} (${String(sightingLines.length)} sightings)`,
+      ...sightingLines.map((line) => `  ${line}`),
+    );
+  }
+  return lines;
+}
+
+function positiveIntegerOf(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
+    : 0;
+}
+
+function sharedKindsPlainLines(value: unknown): readonly string[] {
+  return plainKindGroupSection("Shared kinds:", value, (kind, entry) => {
+    const recordLines = sharedKindRecordLines(entry["records"]);
+    if (recordLines.length === 0) return [];
+    const omitted = positiveIntegerOf(entry["omitted"]);
+    const suffix = omitted > 0 ? ` (${String(omitted)} omitted)` : "";
+    return [`- ${kind}${suffix}`, ...recordLines];
+  });
+}
+
 function stringListPlainLines(
   heading: string,
   value: unknown,
 ): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
-  const formatted: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      formatted.push(`- ${item}`);
-    }
-  }
+  const formatted = value.flatMap((item) =>
+    typeof item === "string" ? [`- ${item}`] : [],
+  );
   return formatted.length === 0 ? [] : [heading, ...formatted];
-}
-
-function questionPlainLines(value: unknown): readonly string[] {
-  return stringListPlainLines("Questions:", value);
 }
 
 function chapterQuestionsPlainLines(
@@ -250,18 +297,11 @@ function chapterQuestionsPlainLines(
   omittedValue: unknown,
 ): readonly string[] {
   const lines = [...stringListPlainLines("Chapter questions:", questionsValue)];
-  if (
-    typeof omittedValue === "number" &&
-    Number.isInteger(omittedValue) &&
-    omittedValue > 0
-  ) {
-    lines.push(`Chapter questions omitted: ${String(omittedValue)}`);
+  const omitted = positiveIntegerOf(omittedValue);
+  if (omitted > 0) {
+    lines.push(`Chapter questions omitted: ${String(omitted)}`);
   }
   return lines;
-}
-
-function interviewPromptsPlainLines(value: unknown): readonly string[] {
-  return stringListPlainLines("Interview prompts:", value);
 }
 
 function readPlainHeader(data: Record<string, unknown>): {
@@ -441,13 +481,17 @@ export function chapterPlanPlainLines(envelope: {
     ...volumeStemsPlainLines(data["volumeStems"]),
     ...patternCandidatesPlainLines(data["patternCandidates"]),
     ...confirmedPatternsPlainLines(data["confirmedPatterns"]),
+    ...sharedKindsPlainLines(data["sharedKinds"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
-    ...questionPlainLines(data["questions"]),
+    ...stringListPlainLines("Questions:", data["questions"]),
     ...chapterQuestionsPlainLines(
       data["chapterQuestions"],
       data["chapterQuestionsOmitted"],
     ),
-    ...interviewPromptsPlainLines(data["interviewPrompts"]),
+    ...stringListPlainLines("Interview prompts:", data["interviewPrompts"]),
+    ...cuesPlainLines({ value: data["cues"] }),
+    ...lensesPlainLines({ value: data["lenses"] }),
+    ...archetypeFieldsPlainLines({ value: data["archetypeFields"] }),
     ...draftPlainLines(data["draft"], header),
   );
   return lines;

@@ -34,7 +34,10 @@ import {
   readWeeklyLogForPlan,
 } from "../shared/weekly-log.ts";
 import type { ComposedArchetype } from "./archetypes/composed/rules.ts";
-import type { ArchetypeSelectionSource } from "./archetypes/selection/rules.ts";
+import {
+  type ArchetypeSelectionSource,
+  effectiveChapterLengthFor,
+} from "./archetypes/selection/rules.ts";
 import {
   type ArchetypeChapterLength,
   type ArchetypeName,
@@ -325,11 +328,11 @@ function buildPlanContext(input: {
   const plan = planChapterWindow({
     today,
     timeZone: inputs.timeZone,
-    chapterLength:
-      noteChapterLength ??
-      composedArchetype?.chapterLength ??
-      relationship.chapterLength ??
-      "quarterly",
+    chapterLength: effectiveChapterLengthFor({
+      noteChapterLength,
+      composedChapterLength: composedArchetype?.chapterLength,
+      settingsChapterLength: relationship.chapterLength,
+    }),
     latestApprovedWindow: latestApproved?.window ?? null,
   });
   const { eligibleItems, heldSourceLocators } = resolveItemsAndHeldLocators(
