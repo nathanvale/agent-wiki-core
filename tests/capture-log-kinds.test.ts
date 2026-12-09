@@ -1,234 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { isOwnerLogKind, isOwnerLogRow } from "agent-wiki-core/commands";
 import { parseArchetypeKindName } from "../src/relationship/archetypes/table/text/rules.ts";
 import { parseSuggestionKind } from "../src/relationship/weekly-log/kind-rules/rules.ts";
-import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
 import {
   type LogKind,
   type LogRowId,
   type WeeklyLogRow,
   coreLogKindNames,
   parseLogKind,
-  parseWeeklyLogRelativePath,
-  weeklyLogHeader,
 } from "../src/relationship/weekly-log/rules.ts";
-import { parseWeeklyLogFileKey } from "../src/shared/local-day/rules.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
-import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
-import { readObject } from "./support/json.ts";
-import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 import {
-  defaultCombinedRelationshipSettings,
-  relationshipPersonNote,
-} from "./support/relationship.ts";
-import { readFamilyCheckFindings } from "./support/seal-check.ts";
-import { testFolder } from "./support/test-folder.ts";
-import { root, spawnCliJson, testTimeoutForCommands } from "./support/wiki.ts";
-
-const fixedClock = "2026-05-15T12:00:00Z";
-const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
-const cliTimeout = testTimeoutForCommands(6);
-
-const archetypesWithPetOwner = JSON.stringify({
-  formatVersion: 1,
-  archetypes: {
-    "pet-owner": {
-      version: 1,
-      about: "Fictional pet-owner archetype.",
-      privacyLevel: "normal",
-      sections: [],
-      kinds: [
-        { name: "pet-clash", means: "A disagreement about a shared pet." },
-      ],
-      questions: [],
-    },
-    neighbour: {
-      version: 1,
-      about: "Fictional neighbour archetype.",
-      privacyLevel: "normal",
-      sections: [],
-      kinds: [{ name: "favour", means: "A neighbourly favour." }],
-      questions: [],
-    },
-  },
-});
-
-const defaultRow: Readonly<Record<string, string>> = {
-  id: "L1",
-  date: "2026-05-10",
-  week: "2026-W19",
-  record: "person_ada",
-  kind: "interaction",
-  what: "Met at the garden gate.",
-  event: "-",
-  evidence: "chat:held-1",
-  refs: "-",
-  archetype: "-",
-  level: "normal",
-  seal: "-",
-};
-
-function makeRow(overrides: Readonly<Record<string, string>> = {}): string {
-  const fields: Readonly<Record<string, string>> = {
-    ...defaultRow,
-    ...overrides,
-  };
-  return Object.keys(defaultRow)
-    .map((key) => fields[key])
-    .join("\t");
-}
-
-function writeLogFile(wiki: string, rows: readonly string[]): void {
-  const dir = join(wiki, "weekly-log");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "2026.tsv"),
-    `${[weeklyLogHeader, ...rows].join("\n")}\n`,
-    "utf8",
-  );
-}
-
-function writeDraftFile(rows: readonly string[]): string {
-  const filePath = join(testFolder("capture-draft-"), "draft.tsv");
-  writeFileSync(filePath, `${rows.join("\n")}\n`, "utf8");
-  return filePath;
-}
-
-function mountedCli(stateHome: string) {
-  return fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    relationship: {
-      ...defaultCombinedRelationshipSettings,
-      chapterLength: "monthly",
-      labelWords: ["toxic"],
-      clock: () => new Date(fixedClock),
-    },
-  });
-}
-
-async function seedWiki(options?: {
-  readonly adaArchetypes?: readonly string[];
-}) {
-  const seeded = await writeRecordedBlocks([
-    recordedChapter({
-      key: "2026-04 April",
-      heading: "2026-04 April · Spring notes",
-      summaryLine:
-        "1 Apr to 30 Apr 2026 · 12 texts · no gaps · approved by Ada",
-      window: "2026-04-01 to 2026-04-30 Europe/Lisbon",
-      approved: "2026-05-01 by Ada",
-      appearance: "approved",
-    }),
-  ]);
-  writeFileSync(join(seeded.wiki, "archetypes.json"), archetypesWithPetOwner);
-  if (options?.adaArchetypes !== undefined) {
-    const adaPath = join(seeded.wiki, "wiki/people/ada-mercer.md");
-    const archetypeList = options.adaArchetypes
-      .map((name) => `  - ${name}`)
-      .join("\n");
-    writeFileSync(
-      adaPath,
-      readFileSync(adaPath, "utf8").replace(
-        'record_id: "person_ada"\n---',
-        `record_id: "person_ada"\narchetypes:\n${archetypeList}\n---`,
-      ),
-    );
-  }
-  writeFileSync(
-    join(seeded.wiki, "wiki/people/grace-hopper.md"),
-    relationshipPersonNote({ recordId: "person_grace" })
-      .replaceAll("Ada Mercer", "Grace Hopper")
-      .replace('summary: "Ada ', 'summary: "Grace '),
-  );
-  const cli = mountedCli(seeded.stateHome);
-  await pushBatchInProcess(cli, seeded.wiki, {
-    version: 1,
-    source: "chat",
-    window: { from: "2026-05-01T00:00:00Z", through: "2026-05-15T12:00:00Z" },
-    records: ["person_ada"],
-    items: [
-      {
-        id: "held-1",
-        kind: "interaction",
-        record: "person_ada",
-        locator: "chat:held-1",
-        occurred: "2026-05-10T10:00:00Z",
-        channel: "direct",
-      },
-    ],
-  });
-  return { ...seeded, cli };
-}
-
-async function runFamilyCheckKinds(
-  cli: ReturnType<typeof fixtureWiki>,
-  wiki: string,
-): Promise<readonly { readonly kind: string; readonly detail: string }[]> {
-  const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope from family check.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  return readFamilyCheckFindings(outcome.envelope.result.data).map((item) => ({
-    kind: item.kind,
-    detail: item.detail,
-  }));
-}
-
-async function runDraftAuditFindings(
-  cli: ReturnType<typeof fixtureWiki>,
-  wiki: string,
-  draftRows: readonly string[],
-): Promise<{
-  readonly status: string;
-  readonly findings: readonly {
-    readonly kind: string;
-    readonly detail: string;
-  }[];
-}> {
-  const outcome = await cli.inProcess([
-    "weekly-log",
-    "plan",
-    "--wiki",
-    wiki,
-    "--record",
-    "person_ada",
-    "--draft",
-    writeDraftFile(draftRows),
-  ]);
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope from weekly-log plan --draft.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  const data = readObject(outcome.envelope.result.data, "data", (row) => row);
-  const draft = readObject(data["draft"], "draft", (row) => row);
-  const rawFindings = draft["findings"];
-  if (!Array.isArray(rawFindings)) throw new Error("Expected draft.findings.");
-  const findings = rawFindings.map((entry) => {
-    const record = readObject(entry, "finding", (row) => row);
-    return { kind: String(record["kind"]), detail: String(record["detail"]) };
-  });
-  return { status: String(draft["status"]), findings };
-}
-
-function parseRowsForTest(rows: readonly string[]): {
-  readonly rows: readonly WeeklyLogRow[];
-  readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
-} {
-  const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
-  const fileKey = parseWeeklyLogFileKey("2026");
-  if (path === null || fileKey === null) throw new Error("Invalid path/key.");
-  const parsed = parseWeeklyLogFiles([
-    { path, fileKey, text: `${[weeklyLogHeader, ...rows].join("\n")}\n` },
-  ]);
-  expect(parsed.findings).toEqual([]);
-  const rowsById = new Map<LogRowId, WeeklyLogRow>();
-  for (const row of parsed.rows) rowsById.set(row.id, row);
-  return { rows: parsed.rows, rowsById };
-}
+  cliTimeout,
+  consumerCliPath,
+  fixedClock,
+  makeRow,
+  parseRowsForTest,
+  runDraftAuditFindings,
+  runFamilyCheckKinds,
+  seedWiki,
+  writeDraftFile,
+} from "./support/capture-log-kinds.ts";
+import { writeWeeklyLogRows } from "./support/pattern-claim-audit.ts";
+import { spawnCliJson } from "./support/wiki.ts";
 
 describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", () => {
   test(
@@ -294,7 +87,7 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     "labelRule checked rejects banned label word on $kind",
     async ({ kind, what, refs }) => {
       const { wiki, cli } = await seedWiki();
-      writeLogFile(wiki, [
+      writeWeeklyLogRows(wiki, [
         makeRow({ id: "L1", kind: "next-time", what: "Ask about books." }),
         makeRow({ id: "L2", kind, what, refs }),
       ]);
@@ -366,7 +159,46 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     ]);
   });
 
-  test("next-time-dated emits once in family check and weekly-log plan --draft; event '-' passes", async () => {
+  test("isOwnerLogRow ignores cross-record suggestion targets in a two-record rowsById map", () => {
+    const adaParsed = parseRowsForTest([
+      makeRow({
+        id: "L1",
+        record: "person_ada",
+        kind: "suggestion",
+        what: "plan: Visit coast.",
+      }),
+    ]);
+    const graceParsed = parseRowsForTest([
+      makeRow({
+        id: "L1",
+        record: "person_grace",
+        kind: "interaction",
+        what: "Earlier note.",
+      }),
+      makeRow({
+        id: "L2",
+        record: "person_grace",
+        kind: "plan",
+        what: "Visit coast.",
+        refs: "L1",
+      }),
+    ]);
+    const adaSuggestion = adaParsed.rows[0];
+    const gracePlan = graceParsed.rows[1];
+    expect(adaSuggestion).toBeDefined();
+    expect(gracePlan).toBeDefined();
+    if (adaSuggestion !== undefined && gracePlan !== undefined) {
+      const twoRecordMap = new Map<LogRowId, WeeklyLogRow>([
+        [adaSuggestion.id, adaSuggestion],
+        [gracePlan.id, gracePlan],
+      ]);
+      expect(isOwnerLogRow({ row: gracePlan, rowsById: twoRecordMap })).toBe(
+        false,
+      );
+    }
+  });
+
+  test("next-time-dated emits once with line in family check and weekly-log plan --draft; event '-' passes", async () => {
     const { wiki, cli } = await seedWiki();
     const datedRow = makeRow({
       id: "L1",
@@ -389,15 +221,44 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     const draftGood = await runDraftAuditFindings(cli, wiki, [cleanRow]);
     expect(draftGood.status).toBe("awaiting-approval");
     expect(draftGood.findings).toEqual([]);
-    writeLogFile(wiki, [datedRow]);
-    expect((await runFamilyCheckKinds(cli, wiki)).map((i) => i.kind)).toEqual([
-      "next-time-dated",
-    ]);
-    writeLogFile(wiki, [cleanRow]);
+    writeWeeklyLogRows(wiki, [datedRow]);
+    const checkBad = await runFamilyCheckKinds(cli, wiki);
+    expect(checkBad.map((i) => i.kind)).toEqual(["next-time-dated"]);
+    expect(checkBad[0]?.line).toBe(2);
+    writeWeeklyLogRows(wiki, [cleanRow]);
     expect(await runFamilyCheckKinds(cli, wiki)).toEqual([]);
   });
 
-  test("done-refs fires unmasked for empty refs, non-openable trip target, and cross-record target", async () => {
+  test.each([
+    { label: "empty refs", what: "Empty ref.", refs: "-" },
+    { label: "non-openable stored trip target", what: "Trip ref.", refs: "L1" },
+    { label: "cross-record target", what: "Grace ref.", refs: "L2" },
+  ])(
+    "done-refs fires unmasked for $label in family check and weekly-log plan --draft",
+    async ({ what, refs }) => {
+      const { wiki, cli } = await seedWiki();
+      const storedTrip = makeRow({
+        id: "L1",
+        kind: "trip",
+        what: "Porto trip.",
+      });
+      const graceNextTime = makeRow({
+        id: "L2",
+        record: "person_grace",
+        kind: "next-time",
+        what: "Ask Grace about seeds.",
+      });
+      writeWeeklyLogRows(wiki, [storedTrip, graceNextTime]);
+      const badRow = makeRow({ id: "L3", kind: "done", what, refs });
+      const draftRes = await runDraftAuditFindings(cli, wiki, [badRow]);
+      writeWeeklyLogRows(wiki, [storedTrip, graceNextTime, badRow]);
+      const checkRes = await runFamilyCheckKinds(cli, wiki);
+      expect(draftRes.findings.map((item) => item.kind)).toEqual(["done-refs"]);
+      expect(checkRes.map((item) => item.kind)).toEqual(["done-refs"]);
+    },
+  );
+
+  test("done-refs fires once in weekly-log plan --draft when done names a draft trip row", async () => {
     const { wiki, cli } = await seedWiki();
     const storedTrip = makeRow({ id: "L1", kind: "trip", what: "Porto trip." });
     const graceNextTime = makeRow({
@@ -406,23 +267,19 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
       kind: "next-time",
       what: "Ask Grace about seeds.",
     });
-    writeLogFile(wiki, [storedTrip, graceNextTime]);
-
-    const badDoneRows = [
-      makeRow({ id: "L3", kind: "done", what: "Empty ref.", refs: "-" }),
-      makeRow({ id: "L3", kind: "done", what: "Trip ref.", refs: "L1" }),
-      makeRow({ id: "L3", kind: "done", what: "Grace ref.", refs: "L2" }),
+    writeWeeklyLogRows(wiki, [storedTrip, graceNextTime]);
+    const draftRows = [
+      makeRow({ id: "L3", kind: "trip", what: "Lisbon weekend trip." }),
+      makeRow({
+        id: "L4",
+        kind: "done",
+        what: "Closed draft trip.",
+        refs: "L3",
+      }),
     ];
-    for (const badRow of badDoneRows) {
-      const draftRes = await runDraftAuditFindings(cli, wiki, [badRow]);
-      writeLogFile(wiki, [storedTrip, graceNextTime, badRow]);
-      const checkRes = await runFamilyCheckKinds(cli, wiki);
-      writeLogFile(wiki, [storedTrip, graceNextTime]);
-      expect({
-        draft: draftRes.findings.map((item) => item.kind),
-        check: checkRes.map((item) => item.kind),
-      }).toEqual({ draft: ["done-refs"], check: ["done-refs"] });
-    }
+    const draftRes = await runDraftAuditFindings(cli, wiki, draftRows);
+    expect(draftRes.status).toBe("findings");
+    expect(draftRes.findings.map((item) => item.kind)).toEqual(["done-refs"]);
   });
 
   test("draft done closes stored openable kinds and allows idempotent second done", async () => {
@@ -434,7 +291,7 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
       makeRow({ id: "L4", kind: "booking", what: "Dinner table booked." }),
       makeRow({ id: "L5", kind: "care", what: "Check in after flight." }),
     ];
-    writeLogFile(wiki, storedOpenRows);
+    writeWeeklyLogRows(wiki, storedOpenRows);
     const draftDoneRows = [
       makeRow({
         id: "L6",
@@ -452,7 +309,7 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     const draftAudit = await runDraftAuditFindings(cli, wiki, draftDoneRows);
     expect(draftAudit.status).toBe("awaiting-approval");
     expect(draftAudit.findings).toEqual([]);
-    writeLogFile(wiki, [...storedOpenRows, ...draftDoneRows]);
+    writeWeeklyLogRows(wiki, [...storedOpenRows, ...draftDoneRows]);
     expect(await runFamilyCheckKinds(cli, wiki)).toEqual([]);
   });
 
@@ -474,7 +331,7 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
       expect(draftAudit.findings.map((i) => i.kind)).toEqual([
         "suggestion-kind",
       ]);
-      writeLogFile(wiki, [badRow]);
+      writeWeeklyLogRows(wiki, [badRow]);
       const checkFindings = await runFamilyCheckKinds(cli, wiki);
       expect(checkFindings.map((i) => i.kind)).toEqual(["suggestion-kind"]);
     },
@@ -490,7 +347,32 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     const draftAudit = await runDraftAuditFindings(cli, wiki, goodRows);
     expect(draftAudit.status).toBe("awaiting-approval");
     expect(draftAudit.findings).toEqual([]);
-    writeLogFile(wiki, goodRows);
+    writeWeeklyLogRows(wiki, goodRows);
     expect(await runFamilyCheckKinds(cli, wiki)).toEqual([]);
+  });
+
+  test("missing record skips suggestion-kind while keeping next-time-dated", async () => {
+    const { wiki, cli } = await seedWiki();
+    writeWeeklyLogRows(wiki, [
+      makeRow({
+        id: "L1",
+        record: "person_missing",
+        kind: "suggestion",
+        what: "pet-clash: Leash rule.",
+      }),
+      makeRow({
+        id: "L2",
+        record: "person_missing",
+        kind: "next-time",
+        what: "Ask about roof.",
+        event: "2026-06-15",
+      }),
+    ]);
+    const findings = await runFamilyCheckKinds(cli, wiki);
+    expect(findings.map((item) => item.kind)).toEqual([
+      "log-record-missing",
+      "log-record-missing",
+      "next-time-dated",
+    ]);
   });
 });

@@ -20,17 +20,21 @@ export type ResolvedLogKind =
     }
   | {
       readonly ok: true;
-      readonly kind:
-        | {
-            readonly kind: "core";
-            readonly name: ReferenceOptionalLogKind;
-          }
-        | {
-            readonly kind: "archetype";
-            readonly name: ArchetypeKindName;
-          };
+      readonly kind: {
+        readonly kind: "core";
+        readonly name: ReferenceOptionalLogKind;
+      };
       readonly requiresRefs: false;
       readonly ownerKind: boolean;
+    }
+  | {
+      readonly ok: true;
+      readonly kind: {
+        readonly kind: "archetype";
+        readonly name: ArchetypeKindName;
+      };
+      readonly requiresRefs: false;
+      readonly ownerKind: false;
     }
   | {
       readonly ok: false;

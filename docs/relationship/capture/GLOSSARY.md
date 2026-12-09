@@ -8,17 +8,20 @@ check-in terms for the relationship capability.
 ### Capture and check-in
 
 **Capture**:
-Recording a new weekly log row directly from an owner note or check-in, outside
-a full chapter drafting run. Capture appends rows to the weekly log through the
-same log-row validation and seal rules as any other weekly log write. See also
-Weekly log, Log row and Weekly check-in.
+Storing one **Reflection** (the owner's words, for one record, dated now, with
+an optional refers-to span) in the item store through `reflection add` and the
+push's own function, replying with the locator a log row can cite. Capture never
+writes a weekly-log row directly; rows are audited and appended through
+`weekly-log plan --draft` and `weekly-log apply`. See also Reflection and
+Weekly check-in.
 _Avoid_: quick note, jot, log entry
 
 **Next-time note**:
-A weekly log row of kind `next-time` left for the next meeting or conversation
-with a person. A next-time note holds no event date (its event cell is `-`) and
-stays an open row until closed by a `done` row or withdrawn by a `correction`
-row. See also Open row, Event date and Log row.
+A weekly log row of kind `next-time` for something to raise or do the next time
+the owner sees the person. A next-time note holds no event date (its event cell
+is `-`), may cite the locator of one item from a scheduled source in `evidence`,
+and stays an open row until closed by a `done` row or withdrawn by a
+`correction` row. See also Open row, Event date and Log row.
 _Avoid_: reminder, next-time task, `next_time`
 
 **Open row**:
@@ -41,7 +44,8 @@ review. Its summary opens with `<proposed-kind>: ` naming a core log kind or an
 archetype kind active on that record, and never names `suggestion`, `done`,
 `correction`, `pattern-confirmed`, or `pattern-dismissed`. Accepting a
 suggestion writes a new row of the proposed kind citing the suggestion row in
-`refs`. See also Owner kind and Log row.
+`refs`; declining a suggestion writes a `correction` row naming it in `refs`.
+See also Owner kind and Log row.
 _Avoid_: draft row, candidate, proposal
 
 **Owner kind**:
@@ -53,8 +57,11 @@ owner-kind row. See also Log kind and Suggestion.
 _Avoid_: protected kind, human kind, approval kind, manual kind
 
 **Weekly check-in**:
-A recurring owner review of open rows, pending suggestions, and recent capture
-activity across relationship records. See also Capture, Open row and Suggestion.
+A listing of the records seen in an ISO week (most contact first), produced by
+`weekly-log plan --check-in`, with at most three fixed questions for each
+record, reflections already captured for that week, rows appended in that week,
+pending suggestions, and overdue next-time notes. See also Capture, Reflection,
+Open row and Suggestion.
 _Avoid_: weekly review, interview, check-in survey
 
 ### Capture log kinds
@@ -66,15 +73,17 @@ check-in.
 | --- | --- |
 | `next-time` | A next-time note left for the next meeting, with no event date (`-`). |
 | `done` | Owner closure of one or more earlier open rows for the same record, citing them in `refs`. |
-| `care` | A care action, support need, or check-in commitment for the person. |
+| `care` | A reason to go gently with the person for now, in the owner's words. |
 | `suggestion` | A proposed row for owner review whose summary opens with `<proposed-kind>: `. |
 
 ## Names in code
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
+| Next-time note, Open row, Suggestion | `src/relationship/weekly-log/kind-rules/rules.ts` | folder `kind-rules`, `kindRuleFindings` |
 | Next-time note | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts` | core log kind `next-time`; finding kind `next-time-dated` |
 | Open row, Openable kind | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/weekly-log/parse/fields/rules.ts` | `openableLogKinds`, core log kinds `done`, `care`; finding kind `done-refs` |
 | Suggestion | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/family/weekly-log-section-read.ts` | core log kind `suggestion`, `parseSuggestionKind`; finding kind `suggestion-kind` |
 | Owner kind | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/archetypes/log-kinds/rules.ts`, `src/commands/mount.ts` | field `ownerKind`, `isOwnerLogKind`, `isOwnerLogRow` (re-exported on `./commands`) |
-| Capture, Weekly check-in | `src/relationship/weekly-log/kind-rules/rules.ts` | folder `kind-rules`, `kindRuleFindings` |
+| Capture |  | route `reflection add` |
+| Weekly check-in |  | option `--check-in` on `weekly-log plan` |

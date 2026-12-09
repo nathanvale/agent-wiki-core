@@ -36,6 +36,7 @@ export function isOwnerLogRow(input: {
     const target = input.rowsById.get(refId);
     if (
       target !== undefined &&
+      target.record === input.row.record &&
       target.kind.kind === "core" &&
       target.kind.name === "suggestion" &&
       parseSuggestionKind(target.what) === input.row.kind.name

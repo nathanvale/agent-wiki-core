@@ -238,16 +238,23 @@ export function auditWeeklyLog(
         detail: `${row.file}:${String(row.line)}: Record "${row.record}" does not resolve to one filed record.`,
       });
     }
+    const kindFindings =
+      recordState === "missing" &&
+      row.kind.kind === "core" &&
+      row.kind.name === "suggestion"
+        ? []
+        : kindRuleFindings({
+            row,
+            rowsById: rowsByIdByRecord.get(row.record) ?? emptyRowsById,
+            archetypeTable: input.archetypeTable ?? null,
+            activeArchetypes:
+              input.activeArchetypesForRecord?.(row.record) ??
+              emptyArchetypeSet,
+          });
     findings.push(
       ...auditRowEvidence({ row, recordState, input }),
       ...auditRowWords(row, labelPattern),
-      ...kindRuleFindings({
-        row,
-        rowsById: rowsByIdByRecord.get(row.record) ?? emptyRowsById,
-        archetypeTable: input.archetypeTable ?? null,
-        activeArchetypes:
-          input.activeArchetypesForRecord?.(row.record) ?? emptyArchetypeSet,
-      }),
+      ...kindFindings,
     );
     const decisionFinding = decisionFindingIfApplicable({
       row,

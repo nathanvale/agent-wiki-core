@@ -371,6 +371,8 @@ function splitDraftText(
   return { ok: true, lines, shapeFindings };
 }
 
+const emptyArchetypeSet: ReadonlySet<ArchetypeName> = new Set();
+
 export async function auditWeeklyLogDraft(input: {
   readonly draftText: string;
   readonly today: LocalDay;
@@ -418,7 +420,6 @@ export async function auditWeeklyLogDraft(input: {
     archetypeTable: input.archetypeTable,
   });
   findings.push(...parsed.findings);
-  const emptyArchetypeSet: ReadonlySet<ArchetypeName> = new Set();
   const semanticFindings = auditWeeklyLog({
     rows: parsed.rows,
     existingRows: input.existingRows,

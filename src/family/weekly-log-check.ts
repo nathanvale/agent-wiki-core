@@ -56,12 +56,7 @@ type WeeklyLogCheckOutcome =
     };
 
 function toFamilyFinding(finding: WeeklyLogFinding): Finding {
-  return {
-    path: finding.path,
-    check: "weekly-log",
-    kind: finding.kind,
-    detail: finding.detail,
-  };
+  return { ...finding, check: "weekly-log" };
 }
 
 type DetectorSpansLookup =

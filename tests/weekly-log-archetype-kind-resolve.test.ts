@@ -1,5 +1,8 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { resolveLogKind } from "../src/relationship/archetypes/log-kinds/rules.ts";
+import {
+  type ResolvedLogKind,
+  resolveLogKind,
+} from "../src/relationship/archetypes/log-kinds/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import {
   type ArchetypeKindName,
@@ -106,6 +109,12 @@ describe("spec L ticket 3: resolveLogKind exhaustive tests", () => {
     expectTypeOf<LogRowPrivacyLevel>().toEqualTypeOf<
       "normal" | "high" | "strictest"
     >();
+    expectTypeOf<
+      Extract<
+        ResolvedLogKind,
+        { readonly ok: true; readonly kind: { readonly kind: "archetype" } }
+      >["ownerKind"]
+    >().toEqualTypeOf<false>();
     expect(coreLogKindNames.length).toBe(21);
   });
 

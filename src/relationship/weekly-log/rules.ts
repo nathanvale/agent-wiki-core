@@ -173,29 +173,32 @@ const logKindRules = {
   ...referenceOptionalLogKinds,
 } as const satisfies Record<CoreLogKind, LogKindRule>;
 
-export const coreLogKindNames: readonly CoreLogKind[] = [
-  "correction",
-  "done",
-  "fact-change",
-  "pattern-confirmed",
-  "pattern-dismissed",
-  "fact-new",
-  "plan",
-  "commitment",
-  "booking",
-  "trip",
-  "health",
-  "life-event",
-  "milestone",
-  "interaction",
-  "preference",
-  "gift",
-  "conflict",
-  "repair",
-  "next-time",
-  "care",
-  "suggestion",
-];
+const coreLogKindTable = {
+  correction: "correction",
+  done: "done",
+  "fact-change": "fact-change",
+  "pattern-confirmed": "pattern-confirmed",
+  "pattern-dismissed": "pattern-dismissed",
+  "fact-new": "fact-new",
+  plan: "plan",
+  commitment: "commitment",
+  booking: "booking",
+  trip: "trip",
+  health: "health",
+  "life-event": "life-event",
+  milestone: "milestone",
+  interaction: "interaction",
+  preference: "preference",
+  gift: "gift",
+  conflict: "conflict",
+  repair: "repair",
+  "next-time": "next-time",
+  care: "care",
+  suggestion: "suggestion",
+} as const satisfies { readonly [K in CoreLogKind]: K };
+
+export const coreLogKindNames: readonly CoreLogKind[] =
+  Object.values(coreLogKindTable);
 
 const logKindByRaw: ReadonlyMap<string, CoreLogKind> = new Map(
   coreLogKindNames.map((kind) => [kind, kind]),
