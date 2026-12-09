@@ -10,6 +10,7 @@ import type {
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
+import { briefHeadingContextFor } from "../relationship/brief-headings/rules.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
 import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
@@ -45,6 +46,7 @@ type RelationshipCheckOption = {
   readonly labelWords?: readonly string[];
   readonly highestLevel?: PrivacyLevel;
   readonly chapterLength?: "monthly" | "quarterly";
+  readonly briefHeadings?: Readonly<Record<string, string>>;
   readonly calendar?: WikiCalendar;
 };
 
@@ -270,12 +272,17 @@ function recordRelationshipRead(
   findings: Finding[],
 ): void {
   if (config.relationship === undefined || relationshipRead === null) return;
-  const runtimeOptions = relationshipRuntimeOptionsOf(
-    relationshipRead.note.context.headerFields,
-    config.logRowRecords,
-    config.archetypeTable,
-    config.familiesByName.get(familyName) ?? null,
-  );
+  const { activeHeading } = briefHeadingContextFor({
+    familyName,
+    briefHeadings: config.relationship.briefHeadings,
+  });
+  const runtimeOptions = relationshipRuntimeOptionsOf({
+    headerFields: relationshipRead.note.context.headerFields,
+    logRowRecords: config.logRowRecords,
+    archetypeTable: config.archetypeTable,
+    family: config.familiesByName.get(familyName) ?? null,
+    briefHeading: activeHeading,
+  });
   findings.push(
     ...config.relationship
       .rules(relationshipRead, runtimeOptions)
@@ -388,20 +395,23 @@ async function runSurfaceCheck(
     table.families.map((entry) => [entry.family, entry]),
   );
   const onRecord = input.buildOnRecord?.(surface);
-  const outcome = await walkSurfaceRecords({
-    surface,
-    familiesByName,
-    storeIndex: store.index,
-    commandOwnedSections,
-    ...(options.relationship === undefined
-      ? {}
-      : { relationship: options.relationship }),
+  const shared = {
     ...(options.logRowRecords === undefined
       ? {}
       : { logRowRecords: options.logRowRecords }),
     ...(input.archetypeTable === undefined
       ? {}
       : { archetypeTable: input.archetypeTable }),
+  };
+  const outcome = await walkSurfaceRecords({
+    surface,
+    familiesByName,
+    storeIndex: store.index,
+    commandOwnedSections,
+    ...shared,
+    ...(options.relationship === undefined
+      ? {}
+      : { relationship: options.relationship }),
     ...(onRecord === undefined ? {} : { onRecord }),
   });
   if (outcome.kind === "refused" || options.relationship === undefined) {
@@ -415,12 +425,10 @@ async function runSurfaceCheck(
     sectionHeading: options.relationship.sectionHeading,
     rules: options.relationship.rules,
     storeIndex: store.index,
-    ...(options.logRowRecords === undefined
+    ...shared,
+    ...(options.relationship.briefHeadings === undefined
       ? {}
-      : { logRowRecords: options.logRowRecords }),
-    ...(input.archetypeTable === undefined
-      ? {}
-      : { archetypeTable: input.archetypeTable }),
+      : { briefHeadings: options.relationship.briefHeadings }),
   });
   if (extraOutcome.kind === "refused") {
     return extraOutcome;

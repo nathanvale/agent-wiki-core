@@ -10,6 +10,7 @@ import {
 } from "../archetypes/composed/rules.ts";
 import { effectiveFamilyOf } from "../archetypes/selection/rules.ts";
 import type { ArchetypeTable } from "../archetypes/table/rules.ts";
+import { briefHeadingContextFor } from "../brief-headings/rules.ts";
 import { readPlanTables } from "../plan-store.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { wikiHighestLevelOf } from "./rules.ts";
@@ -38,7 +39,10 @@ export function notePrivacyLevelForWiki(input: {
     familyTable = input.familyTable;
     archetypeTable = input.archetypeTable;
   } else {
-    const tables = readPlanTables(input.wikiRoot);
+    const { reservedHeadings } = briefHeadingContextFor({
+      briefHeadings: input.relationship.briefHeadings,
+    });
+    const tables = readPlanTables(input.wikiRoot, { reservedHeadings });
     if (!tables.ok) return tables;
     familyTable =
       input.familyTable === undefined ? tables.familyTable : input.familyTable;

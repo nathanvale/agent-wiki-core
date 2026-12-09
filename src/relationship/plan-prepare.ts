@@ -44,6 +44,7 @@ import {
   type ArchetypeTable,
   archetypeTableStateOf,
 } from "./archetypes/table/rules.ts";
+import { briefHeadingContextFor } from "./brief-headings/rules.ts";
 import {
   type ChapterPlanWindow,
   approvedChaptersOf,
@@ -138,6 +139,7 @@ export type RelationshipPlanContext = {
   readonly archetypes: readonly ArchetypeName[];
   readonly archetypesFrom: ArchetypeSelectionSource;
   readonly noteLevel: PrivacyLevel;
+  readonly briefHeading: string;
 };
 
 type WeeklyLogProblemOutcome = Extract<
@@ -260,7 +262,10 @@ function validatePlanInputs(
   if (!peopleListOutcome.ok) {
     return preconditionFailure(peopleListOutcome.message);
   }
-  const tables = readPlanTables(request.wikiRoot);
+  const { reservedHeadings } = briefHeadingContextFor({
+    briefHeadings: request.relationship.briefHeadings,
+  });
+  const tables = readPlanTables(request.wikiRoot, { reservedHeadings });
   if (!tables.ok) return preconditionFailure(tables.message);
   return {
     ok: true,
@@ -291,6 +296,7 @@ function buildPlanContext(input: {
   readonly archetypesFrom: ArchetypeSelectionSource;
   readonly noteChapterLength: ArchetypeChapterLength | null;
   readonly noteLevel: PrivacyLevel;
+  readonly listedFamily: string;
 }): RelationshipPlanContext {
   const {
     inputs,
@@ -305,11 +311,16 @@ function buildPlanContext(input: {
     archetypesFrom,
     noteChapterLength,
     noteLevel,
+    listedFamily,
   } = input;
+  const { activeHeading: briefHeading } = briefHeadingContextFor({
+    briefHeadings: relationship.briefHeadings,
+    familyName: effectiveFamily?.family ?? listedFamily,
+  });
   const parsedSection = parseRelationshipSection(
     section,
     relationship.sectionHeading,
-    { sealOf: sealOfBlock },
+    { sealOf: sealOfBlock, briefHeading },
   );
   const approvedChapters = approvedChaptersOf(parsedSection, section.leftNote);
   const latestApproved = lastApprovedChapter(parsedSection, section.leftNote);
@@ -355,6 +366,7 @@ function buildPlanContext(input: {
     archetypes,
     archetypesFrom,
     noteLevel,
+    briefHeading,
   };
 }
 
@@ -444,6 +456,7 @@ export async function prepareRelationshipPlanContext(
       section: sectionOutcome.section,
       relationship: request.relationship,
       weeklyLog: weeklyLogResult.weeklyLog,
+      listedFamily: recordOutcome.listedFamily,
       ...noteConfig,
     }),
   };

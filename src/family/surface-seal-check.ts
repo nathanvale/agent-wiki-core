@@ -10,6 +10,7 @@ import type {
 import { selectRecordArchetypes } from "../relationship/archetypes/selection/rules.ts";
 import { archetypeSectionsForNote } from "../relationship/archetypes/sections/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
+import { briefHeadingContextFor } from "../relationship/brief-headings/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
 import { chapterKeyOf } from "../relationship/section/title/rules.ts";
 import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
@@ -185,12 +186,15 @@ export function surfaceFindingsForSection(
   return findings;
 }
 
-export function relationshipRuntimeOptionsOf(
-  headerFields: Readonly<Record<string, unknown>>,
-  logRowRecords: WeeklyLogRowRecords | undefined,
-  archetypeTable: ArchetypeTableRead | undefined,
-  family: Family | null,
-) {
+export function relationshipRuntimeOptionsOf(input: {
+  readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly logRowRecords: WeeklyLogRowRecords | undefined;
+  readonly archetypeTable: ArchetypeTableRead | undefined;
+  readonly family: Family | null;
+  readonly briefHeading?: string;
+}) {
+  const { headerFields, logRowRecords, archetypeTable, family, briefHeading } =
+    input;
   const archetypeSections = archetypeSectionsForNote(
     headerFields,
     archetypeTable,
@@ -209,6 +213,7 @@ export function relationshipRuntimeOptionsOf(
     ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(archetypeSections.length === 0 ? {} : { archetypeSections }),
     ...(archetypeTableInvalid ? { archetypeTableInvalid: true } : {}),
+    ...(briefHeading === undefined ? {} : { briefHeading }),
   };
 }
 
@@ -222,6 +227,7 @@ export async function walkRelationshipOnlyFamilies(input: {
   readonly storeIndex: StoreSectionIndex;
   readonly logRowRecords?: WeeklyLogRowRecords;
   readonly archetypeTable?: ArchetypeTableRead;
+  readonly briefHeadings?: Readonly<Record<string, string>>;
 }): Promise<
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string }
@@ -266,12 +272,17 @@ export async function walkRelationshipOnlyFamilies(input: {
         decision,
       ),
     );
-    const runtimeOptions = relationshipRuntimeOptionsOf(
-      readOutcome.note.context.headerFields,
-      input.logRowRecords,
-      input.archetypeTable,
-      familiesByName.get(entry.family) ?? null,
-    );
+    const { activeHeading } = briefHeadingContextFor({
+      briefHeadings: input.briefHeadings,
+      familyName: entry.family,
+    });
+    const runtimeOptions = relationshipRuntimeOptionsOf({
+      headerFields: readOutcome.note.context.headerFields,
+      logRowRecords: input.logRowRecords,
+      archetypeTable: input.archetypeTable,
+      family: familiesByName.get(entry.family) ?? null,
+      briefHeading: activeHeading,
+    });
     findings.push(
       ...input
         .rules(

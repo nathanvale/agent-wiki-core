@@ -41,6 +41,7 @@ type RelationshipRulesRuntimeOptions = {
   readonly logRowRecords?: WeeklyLogRowRecords;
   readonly archetypeSections?: readonly ArchetypeSection[];
   readonly archetypeTableInvalid?: boolean;
+  readonly briefHeading?: string;
 };
 
 export type RelationshipRules = (
@@ -54,6 +55,7 @@ type RelationshipRuleOptions = {
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords?: WeeklyLogRowRecords;
   readonly archetypeSections?: readonly ArchetypeSection[];
+  readonly briefHeading?: string;
 };
 
 export type RelationshipAuditFindingLocation = {
@@ -317,11 +319,11 @@ function evaluateRelationshipSection(input: {
   readonly runtimeOptions: RelationshipRulesRuntimeOptions | undefined;
 }): readonly RelationshipAuditFinding[] {
   const { section, settings, compiled, options, runtimeOptions } = input;
-  const parsed = parseRelationshipSection(
-    section,
-    settings.sectionHeading,
-    compiled.parseOptions,
-  );
+  const briefHeading = runtimeOptions?.briefHeading ?? options.briefHeading;
+  const parsed = parseRelationshipSection(section, settings.sectionHeading, {
+    ...compiled.parseOptions,
+    ...(briefHeading === undefined ? {} : { briefHeading }),
+  });
   if (!parsed.carriesSection) return [];
   const logRowRecords: WeeklyLogRowRecords = runtimeOptions?.logRowRecords ??
     options.logRowRecords ?? {
@@ -425,7 +427,7 @@ function evaluateRelationshipSection(input: {
         : [],
     ),
     ...patternFindingsForSection(parsed, section),
-    ...blockOrderFindings(parsed, composedTitles),
+    ...blockOrderFindings(parsed, composedTitles, briefHeading),
     ...nonComposedBlocks.flatMap((block) =>
       locateShapeFindings(block, blockShapeFindings(block)),
     ),

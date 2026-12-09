@@ -126,6 +126,7 @@ type AuditChapterDraftInput = {
   readonly provenanceStem: string;
   readonly today: string;
   readonly relationship: RelationshipSettings;
+  readonly briefHeading?: string;
   readonly declaredSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly staleFacts: readonly StaleFactEntry[];
@@ -219,10 +220,12 @@ function relationshipRulesForDraft(
   input: AuditChapterDraftInput,
   logRowRecords: ReturnType<typeof weeklyLogAuditInputs>["logRowRecords"],
   auditedChapterKey: string | undefined,
+  briefHeading: string,
 ) {
   return relationshipAuditRulesFor(input.relationship, {
     sealOf: input.sealOf,
     declaredSources: input.declaredSources,
+    briefHeading,
     ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(auditedChapterKey === undefined ? {} : { auditedChapterKey }),
     ...(input.archetypeSections === undefined
@@ -273,10 +276,13 @@ function patternClaimFindingsForDraft(input: {
 export async function auditChapterDraft(
   input: AuditChapterDraftInput,
 ): Promise<DraftAuditAnswer> {
+  const briefHeading =
+    input.briefHeading ?? relationshipSectionWords.briefHeading;
   const parsedDraft = parseDraftSection(
     input.draftText,
     input.relationship.sectionHeading,
     input.parseHeader,
+    { briefHeading },
   );
   if (parsedDraft.kind === "invalid-header") {
     return {
@@ -317,6 +323,7 @@ export async function auditChapterDraft(
     draftBlocks: parsedDraft.blocks,
     unmarkedBlocks: parsedDraft.unmarkedBlocks,
     due: input.plan.due,
+    briefHeading,
     sealForText: input.sealForText,
   });
 
@@ -330,6 +337,7 @@ export async function auditChapterDraft(
     input,
     logRowRecords,
     auditedChapterKey,
+    briefHeading,
   );
 
   const relationshipFindings: DraftAuditFinding[] = relationshipRules(
@@ -351,9 +359,7 @@ export async function auditChapterDraft(
     noteLevel: input.noteLevel,
   });
   const draftBrief =
-    parsedDraft.blocks.find(
-      (block) => block.heading === relationshipSectionWords.briefHeading,
-    ) ?? null;
+    parsedDraft.blocks.find((block) => block.heading === briefHeading) ?? null;
 
   const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
   const foldedChapterKeys = draftFoldedChapterKeys(
@@ -437,6 +443,7 @@ export async function auditChapterDraft(
       draftBlocks: parsedDraft.blocks,
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,
+      briefHeading,
       heldSourceLocators: input.heldSourceLocators,
       ...(input.archetypeSections === undefined
         ? {}

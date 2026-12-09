@@ -1,5 +1,6 @@
 import { reservedFieldNames } from "../../../../family-table/fields/rules.ts";
 import { relationshipSectionHeadings } from "../../../section/rules.ts";
+import { isChapterHeading } from "../../../section/title/rules.ts";
 import { isVolumeHeading } from "../../../volume/rules.ts";
 import { coreLogKindNames } from "../../../weekly-log/rules.ts";
 import { type ArchetypeTableFinding, tableFinding } from "../text/rules.ts";
@@ -142,18 +143,31 @@ function checkKindSemantics(
   return findings;
 }
 
-function checkSingleSection(
-  section: CheckedArchetypeSection,
-  position: string,
-  byId: Map<string, CheckedArchetypeSection>,
-  idByTitle: Map<string, string>,
-): ArchetypeTableFinding[] {
+function checkSingleSection(input: {
+  readonly section: CheckedArchetypeSection;
+  readonly position: string;
+  readonly byId: Map<string, CheckedArchetypeSection>;
+  readonly idByTitle: Map<string, string>;
+  readonly reservedHeadingsLower: ReadonlySet<string>;
+}): ArchetypeTableFinding[] {
+  const { section, position, byId, idByTitle, reservedHeadingsLower } = input;
   const findings: ArchetypeTableFinding[] = [];
-  if (sectionHeadingSet.has(section.title) || isVolumeHeading(section.title)) {
+  if (
+    sectionHeadingSet.has(section.title) ||
+    isVolumeHeading(section.title) ||
+    isChapterHeading(section.title)
+  ) {
     findings.push(
       tableFinding(
         "section-title-conflict",
         `At ${position}: section title "${section.title}" collides with a built-in relationship block.`,
+      ),
+    );
+  } else if (reservedHeadingsLower.has(section.title.toLowerCase())) {
+    findings.push(
+      tableFinding(
+        "section-title-conflict",
+        `At ${position}: section title "${section.title}" collides with a reserved brief heading.`,
       ),
     );
   }
@@ -187,21 +201,26 @@ function checkSingleSection(
 
 function checkSectionSemantics(
   archetypes: ReadonlyMap<string, CheckedArchetypeEntry>,
+  reservedHeadings: ReadonlySet<string> | undefined,
 ): ArchetypeTableFinding[] {
   const findings: ArchetypeTableFinding[] = [];
   const byId = new Map<string, CheckedArchetypeSection>();
   const idByTitle = new Map<string, string>();
+  const reservedHeadingsLower = new Set<string>(
+    [...(reservedHeadings ?? [])].map((heading) => heading.toLowerCase()),
+  );
   for (const [name, entry] of archetypes) {
     for (let index = 0; index < entry.sections.length; index += 1) {
       const section = entry.sections[index];
       if (section === undefined) continue;
       findings.push(
-        ...checkSingleSection(
+        ...checkSingleSection({
           section,
-          `archetypes.${name}.sections[${String(index)}]`,
+          position: `archetypes.${name}.sections[${String(index)}]`,
           byId,
           idByTitle,
-        ),
+          reservedHeadingsLower,
+        }),
       );
     }
   }
@@ -430,10 +449,11 @@ function checkDefaultSemantics(
 export function archetypeTableRuleFindings(
   table: CheckedArchetypeTable,
   familyFieldNames: ReadonlySet<string>,
+  reservedHeadings?: ReadonlySet<string>,
 ): ArchetypeTableFinding[] {
   return [
     ...checkKindSemantics(table.archetypes),
-    ...checkSectionSemantics(table.archetypes),
+    ...checkSectionSemantics(table.archetypes, reservedHeadings),
     ...checkFieldSemantics(table.archetypes, familyFieldNames),
     ...checkCueSemantics(table.archetypes),
     ...checkLensWordingSemantics(table),

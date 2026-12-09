@@ -259,6 +259,7 @@ async function auditAndPlanApply(
     draftText,
     options.relationship.sectionHeading,
     parseHeaderOutcome,
+    { briefHeading: context.briefHeading },
   );
   const draftSummary =
     parsedDraft.kind === "invalid-header"
@@ -314,6 +315,7 @@ async function auditAndPlanApply(
     projection,
     weeklyLog: context.weeklyLog,
     relationship: options.relationship,
+    briefHeading: context.briefHeading,
     sources: options.sources,
   });
   if (audit.findings.length > 0 || parsedDraft.kind !== "ok") {

@@ -214,6 +214,7 @@ export function archetypeFieldToFamilyField(
 export function parseArchetypeTable(input: {
   readonly rawText: string | null;
   readonly familyFieldNames?: ReadonlySet<string>;
+  readonly reservedHeadings?: ReadonlySet<string>;
 }): ArchetypeTableRead {
   if (input.rawText === null) return { kind: "absent" };
   let rawValue: unknown;
@@ -259,6 +260,7 @@ export function parseArchetypeTable(input: {
     ...archetypeTableRuleFindings(
       table,
       input.familyFieldNames ?? new Set<string>(),
+      input.reservedHeadings,
     ),
   ];
   const nonEmpty = toNonEmptyFindings(semanticFindings);
