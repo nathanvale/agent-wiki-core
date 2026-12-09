@@ -415,13 +415,19 @@ function knownBlockOrderFindings(
 
 export function blockOrderFindings(
   parsed: ParsedRelationshipSection,
+  composedSectionTitles?: ReadonlySet<string>,
 ): ShapeFinding[] {
-  const unknownFindings: ShapeFinding[] = parsed.blocks
-    .filter((block) => block.kind === "unknown")
-    .map((block) => ({
-      kind: "shape-unknown-heading",
-      detail: `Third-level heading "${block.heading}" is not a known relationship block.`,
-    }));
+  const unknownFindings: ShapeFinding[] = parsed.blocks.flatMap((block) =>
+    block.kind === "unknown" &&
+    !(composedSectionTitles?.has(block.heading) ?? false)
+      ? [
+          {
+            kind: "shape-unknown-heading",
+            detail: `Third-level heading "${block.heading}" is not a known relationship block.`,
+          },
+        ]
+      : [],
+  );
   const knownBlocks = parsed.blocks.flatMap((block) =>
     block.kind === "brief" ||
     block.kind === "standing-facts" ||

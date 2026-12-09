@@ -1,5 +1,8 @@
+import { contactValues } from "../../../contact-values/rules.ts";
 import type { PlainBlock, SectionRead } from "../../../note-surface/rules.ts";
 import { sectionContentLines } from "../../../shared/rules.ts";
+import { archetypeSectionEvidenceRows } from "../../archetypes/sections/evidence/rules.ts";
+import type { ArchetypeSection } from "../../archetypes/table/rules.ts";
 import {
   parsePlansBlock,
   parsePlansBlockEntry,
@@ -54,11 +57,15 @@ function notHeldFindingsForEntries(
     switch (entry.kind) {
       case "locator":
         if (!heldSourceLocators.has(entry.raw)) {
+          const locatorLabel =
+            contactValues(entry.raw, { mode: "strict" }).length > 0
+              ? "A source locator containing a contact value"
+              : `Source locator "${entry.raw}"`;
           findings.push({
             check: "draft-audit",
             kind: "locator-not-held",
             line,
-            detail: `Source locator "${entry.raw}" is not held as an eligible item for this record. Repair: cite a source locator from chapter plan or link the item's party key in people-list.json.`,
+            detail: `${locatorLabel} is not held as an eligible item for this record. Repair: cite a source locator from chapter plan or link the item's party key in people-list.json.`,
           });
         }
         break;
@@ -214,6 +221,7 @@ function tableLocatorFindings(input: {
   readonly section: SectionRead;
   readonly sectionHeading: string;
   readonly heldSourceLocators: ReadonlySet<string>;
+  readonly archetypeSections?: readonly ArchetypeSection[];
 }): readonly LocatorAuditFinding[] {
   const standingDraft = input.draftBlocks.find(
     (block) => block.heading === standingFactsHeading,
@@ -224,10 +232,16 @@ function tableLocatorFindings(input: {
   const supersededDraft = input.draftBlocks.find(
     (block) => block.heading === supersededFactsHeading,
   );
+  const composedSections = input.archetypeSections ?? [];
+  const draftComposedRows = archetypeSectionEvidenceRows({
+    blocks: input.draftBlocks,
+    composedSections,
+  });
   if (
     standingDraft === undefined &&
     plansDraft === undefined &&
-    supersededDraft === undefined
+    supersededDraft === undefined &&
+    draftComposedRows.length === 0
   ) {
     return [];
   }
@@ -235,11 +249,33 @@ function tableLocatorFindings(input: {
     input.section,
     input.sectionHeading,
   );
-  const existingNoteLocators = existingTableLocatorsOf([
-    standingFactsBlockOf(noteParsed)?.blockEntry ?? null,
-    plansBlockOf(noteParsed)?.blockEntry ?? null,
-    supersededFactsBlockOf(noteParsed)?.blockEntry ?? null,
+  const noteComposedRows = archetypeSectionEvidenceRows({
+    blocks: noteParsed.blocks.filter((block) => block.kind === "unknown"),
+    composedSections,
+  });
+  const existingNoteLocators = new Set<string>([
+    ...existingTableLocatorsOf([
+      standingFactsBlockOf(noteParsed)?.blockEntry ?? null,
+      plansBlockOf(noteParsed)?.blockEntry ?? null,
+      supersededFactsBlockOf(noteParsed)?.blockEntry ?? null,
+    ]),
+    ...noteComposedRows.flatMap((row) =>
+      row.evidence
+        .filter((entry) => entry.kind === "locator")
+        .map((entry) => entry.raw),
+    ),
   ]);
+  const composedFindings = draftComposedRows.flatMap((row) => {
+    const addedEntries = row.evidence.filter(
+      (entry) =>
+        entry.kind !== "locator" || !existingNoteLocators.has(entry.raw),
+    );
+    return notHeldFindingsForEntries(
+      addedEntries,
+      row.line,
+      input.heldSourceLocators,
+    );
+  });
   return [
     ...oneTableLocatorFindings({
       draftBlock: standingDraft,
@@ -262,6 +298,7 @@ function tableLocatorFindings(input: {
       existingNoteLocators,
       heldSourceLocators: input.heldSourceLocators,
     }),
+    ...composedFindings,
   ];
 }
 
@@ -273,6 +310,7 @@ export function evidenceLocatorFindings(input: {
   readonly section: SectionRead;
   readonly sectionHeading: string;
   readonly heldSourceLocators: ReadonlySet<string>;
+  readonly archetypeSections?: readonly ArchetypeSection[];
 }): LocatorAuditFinding[] {
   const findings: LocatorAuditFinding[] = [];
   if (input.singleNewChapter !== null) {
@@ -298,6 +336,9 @@ export function evidenceLocatorFindings(input: {
       section: input.section,
       sectionHeading: input.sectionHeading,
       heldSourceLocators: input.heldSourceLocators,
+      ...(input.archetypeSections === undefined
+        ? {}
+        : { archetypeSections: input.archetypeSections }),
     }),
   );
   return findings;

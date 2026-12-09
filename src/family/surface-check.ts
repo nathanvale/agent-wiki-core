@@ -31,6 +31,7 @@ import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 import {
   type StoreSectionIndex,
   familyNoteSurface,
+  relationshipRuntimeOptionsOf,
   sealFindingsForSection,
   sectionKey,
   surfaceFindingsForSection,
@@ -248,6 +249,7 @@ type SurfaceWalkConfig = {
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly relationship?: RelationshipCheckOption;
   readonly logRowRecords?: WeeklyLogRowRecords;
+  readonly archetypeTable?: ArchetypeTableRead;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -257,19 +259,20 @@ type SurfaceWalkConfig = {
   >;
 };
 
-function runtimeOptionsOf(logRowRecords: WeeklyLogRowRecords | undefined) {
-  return logRowRecords === undefined ? undefined : { logRowRecords };
-}
-
 function recordRelationshipRead(
   config: SurfaceWalkConfig,
   relationshipRead: SectionRead | null,
   findings: Finding[],
 ): void {
   if (config.relationship === undefined || relationshipRead === null) return;
+  const runtimeOptions = relationshipRuntimeOptionsOf(
+    relationshipRead.note.context.headerFields,
+    config.logRowRecords,
+    config.archetypeTable,
+  );
   findings.push(
     ...config.relationship
-      .rules(relationshipRead, runtimeOptionsOf(config.logRowRecords))
+      .rules(relationshipRead, runtimeOptions)
       .map((finding) => ({ ...finding, check: "relationship" as const })),
   );
 }
@@ -335,6 +338,7 @@ type RunSurfaceCheckInput = {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly table: FamilyTable;
+  readonly archetypeTable?: ArchetypeTableRead;
   readonly options: SurfaceCheckOptions;
   readonly skipWhenEmptyStore: boolean;
   readonly buildOnRecord?: (
@@ -380,6 +384,9 @@ async function runSurfaceCheck(
     ...(options.logRowRecords === undefined
       ? {}
       : { logRowRecords: options.logRowRecords }),
+    ...(input.archetypeTable === undefined
+      ? {}
+      : { archetypeTable: input.archetypeTable }),
     ...(onRecord === undefined ? {} : { onRecord }),
   });
   if (outcome.kind === "refused" || options.relationship === undefined) {
@@ -395,6 +402,9 @@ async function runSurfaceCheck(
     ...(options.logRowRecords === undefined
       ? {}
       : { logRowRecords: options.logRowRecords }),
+    ...(input.archetypeTable === undefined
+      ? {}
+      : { archetypeTable: input.archetypeTable }),
   });
   if (extraOutcome.kind === "refused") {
     return extraOutcome;
@@ -411,6 +421,7 @@ export async function surfaceCheckFindings(
   wikiRoot: string,
   table: FamilyTable,
   options: SurfaceCheckOptions,
+  archetypeTable?: ArchetypeTableRead,
 ): Promise<SurfaceCheckOutcome> {
   if (options.ingestion === undefined && options.relationship === undefined) {
     return { kind: "ok", findings: [] };
@@ -419,6 +430,7 @@ export async function surfaceCheckFindings(
     cli,
     wikiRoot,
     table,
+    ...(archetypeTable === undefined ? {} : { archetypeTable }),
     options,
     skipWhenEmptyStore: true,
   });
@@ -444,6 +456,7 @@ export async function surfaceRecordsCheckFindings(
     cli,
     wikiRoot,
     table,
+    archetypeTable,
     options,
     skipWhenEmptyStore: false,
     buildOnRecord: (surface) => (entry, firstNote) =>

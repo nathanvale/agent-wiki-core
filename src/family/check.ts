@@ -76,6 +76,7 @@ async function answerFileFamilyCheck(
     wikiRoot,
     table,
     options,
+    archetypeTable,
   );
   if (surfaceOutcome.kind === "refused") {
     return surfaceOutcome.storeRefusal === undefined
