@@ -50,7 +50,11 @@ function hasParentStep(path: string): boolean {
   return path.replaceAll("\\", "/").split("/").includes("..");
 }
 
-function readLimitBytes(wikiRoot: string, relativePath: string): number {
+function readLimitBytes(
+  wikiRoot: string,
+  relativePath: string,
+  maxBytes = maxWikiReadBytes,
+): number {
   if (hasParentStep(relativePath)) {
     return 0;
   }
@@ -59,7 +63,7 @@ function readLimitBytes(wikiRoot: string, relativePath: string): number {
       throwIfNoEntry: false,
     });
     if (info === undefined || !info.isFile()) return 0;
-    return Math.min(maxWikiReadBytes, info.size + 1);
+    return Math.min(maxBytes, info.size + 1);
   } catch {
     return 0;
   }
@@ -80,11 +84,12 @@ function decodeUtf8Strict(relativePath: string, bytes: Uint8Array): string {
 function readRootedRawBytes(
   wikiRoot: string,
   relativePath: string,
+  maxBytes = maxWikiReadBytes,
 ): Uint8Array | null {
   const result = readRootedFile(
     wikiRoot,
     relativePath,
-    readLimitBytes(wikiRoot, relativePath),
+    readLimitBytes(wikiRoot, relativePath, maxBytes),
   );
   if (result.kind === "missing") return null;
   if (result.kind === "refused") {
@@ -104,8 +109,9 @@ export function readRootedBytesOptional(
 export function readRootedTextOptional(
   wikiRoot: string,
   relativePath: string,
+  maxBytes = maxWikiReadBytes,
 ): string | null {
-  const bytes = readRootedRawBytes(wikiRoot, relativePath);
+  const bytes = readRootedRawBytes(wikiRoot, relativePath, maxBytes);
   return bytes === null ? null : decodeUtf8Strict(relativePath, bytes);
 }
 

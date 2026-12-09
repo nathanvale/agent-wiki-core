@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { archetypeExtrasTableFrom } from "../src/note-contract/archetypes/rules.ts";
+import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import {
   plansHeader,
   plansHeading,
@@ -458,17 +458,13 @@ describe("spec K ticket 2 AC 4: uncited fact rows and privacy guard with plan/ap
   });
 
   test("citing a high-privacy log row in a normal note gives fact-privacy-exceeds-note in both plan --draft and chapter apply", async () => {
-    const archetypesJson = archetypeExtrasTableFrom([
-      { archetype: "friend", privacyLevel: "normal", fields: [] },
-    ]);
+    const archetypesJson =
+      '{"formatVersion":1,"archetypes":{"friend":{"version":1,"about":"Friendship.","privacyLevel":"normal","sections":[],"kinds":[],"questions":[]}}}';
+    expect(parseArchetypeTable({ rawText: archetypesJson }).kind).toBe("valid");
     const wiki = createChapterApplyWiki({
       noteText: chapterApplyPersonNote({ relationship: "" }),
     });
-    writeFileSync(
-      join(wiki, "archetypes.json"),
-      `${JSON.stringify(archetypesJson, null, 2)}\n`,
-      "utf8",
-    );
+    writeFileSync(join(wiki, "archetypes.json"), `${archetypesJson}\n`, "utf8");
     writeLogRows(wiki, [
       "L1\t2026-05-10\t2026-W19\tperson_ada\thealth\tPrivate clinic visit\t-\tchat:m1\t-\t-\thigh\t-",
     ]);

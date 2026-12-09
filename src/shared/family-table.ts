@@ -1,13 +1,26 @@
 import { join } from "node:path";
 import { familyTableFrom } from "../family-table/rules.ts";
 import type { FamilyTable } from "../family-table/rules.ts";
-import { archetypeExtrasTableFrom } from "../note-contract/archetypes/rules.ts";
-import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import {
+  type ArchetypeTableRead,
+  archetypeTableFileName,
+  archetypeTableLimitBytes,
+  parseArchetypeTable,
+} from "../relationship/archetypes/table/rules.ts";
 import { errorReason } from "./rumdl-config.ts";
-import { readRootedTextOptional } from "./wiki-read.ts";
+import { WikiReadRefusal, readRootedTextOptional } from "./wiki-read.ts";
 
 export const familyTableFileName = "family-table.json";
-const archetypeTableFileName = "archetypes.json";
+
+export function familyFieldNamesOf(table: FamilyTable): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const family of table.families) {
+    for (const field of family.familyFields) {
+      names.add(field.name);
+    }
+  }
+  return names;
+}
 
 export function readFamilyTable(
   wikiRoot: string,
@@ -36,27 +49,36 @@ export function readFamilyTable(
   return { ok: true, table: validated.table };
 }
 
-export function readArchetypeExtras(
+export function readArchetypeTable(
   wikiRoot: string,
-):
-  | { readonly ok: true; readonly table: ArchetypeExtrasTable | null }
-  | { readonly ok: false; readonly path: string; readonly detail: string } {
-  const path = join(wikiRoot, archetypeTableFileName);
-  const raw = readRootedTextOptional(wikiRoot, archetypeTableFileName);
-  if (raw === null) return { ok: true, table: null };
-  let parsed: unknown;
+  options: { readonly familyFieldNames?: ReadonlySet<string> } = {},
+): ArchetypeTableRead {
+  let rawText: string | null;
   try {
-    parsed = JSON.parse(raw);
+    rawText = readRootedTextOptional(
+      wikiRoot,
+      archetypeTableFileName,
+      archetypeTableLimitBytes,
+    );
   } catch (error) {
-    return {
-      ok: false,
-      path,
-      detail: `Invalid JSON: ${errorReason(error)}`,
-    };
+    if (error instanceof WikiReadRefusal) {
+      return {
+        kind: "invalid",
+        findings: [
+          {
+            path: archetypeTableFileName,
+            kind: "shape",
+            detail: error.message,
+          },
+        ],
+      };
+    }
+    throw error;
   }
-  const checked = archetypeExtrasTableFrom(parsed);
-  if (!checked.ok) {
-    return { ok: false, path, detail: checked.detail };
-  }
-  return { ok: true, table: checked.value };
+  return parseArchetypeTable({
+    rawText,
+    ...(options.familyFieldNames === undefined
+      ? {}
+      : { familyFieldNames: options.familyFieldNames }),
+  });
 }

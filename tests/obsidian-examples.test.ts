@@ -232,12 +232,17 @@ const typeKeyAllowedExampleFiles: ReadonlySet<string> = new Set([
   "agent-guard/claude-settings.json",
 ]);
 
-const typeKeyAllowedExampleFolder = "ingestion/";
+const typeKeyAllowedExampleFolders: readonly string[] = [
+  "archetypes/",
+  "ingestion/",
+];
 
 function allowsTypeKey(relativeFile: string): boolean {
   return (
     typeKeyAllowedExampleFiles.has(relativeFile) ||
-    relativeFile.startsWith(typeKeyAllowedExampleFolder)
+    typeKeyAllowedExampleFolders.some((folder) =>
+      relativeFile.startsWith(folder),
+    )
   );
 }
 

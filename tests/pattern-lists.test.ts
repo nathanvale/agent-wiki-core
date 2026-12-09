@@ -188,7 +188,6 @@ const testBodyClaimsPatternList: readonly string[] = [
   "tests/note-surface-seal-check.test.ts",
   "tests/note-surface-upgrade-and-compat.test.ts",
   "tests/note-surface-write.test.ts",
-  "tests/person-note-header-contract.test.ts",
   "tests/wiki-skill.test.ts",
 ];
 

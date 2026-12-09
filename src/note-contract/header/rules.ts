@@ -257,7 +257,7 @@ function checkRequiredFields(
 function checkOrderAndNames(
   note: HeaderContractNote,
   family: Family,
-  declaredExtras: ReadonlyMap<string, FamilyField>,
+  archetypeFields: ReadonlyMap<string, FamilyField>,
   checkKeyOrder: boolean,
 ): HeaderFieldFinding[] {
   const fixedKeys = headerKeyOrderFor(family);
@@ -266,12 +266,15 @@ function checkOrderAndNames(
   );
   const findings: HeaderFieldFinding[] = [];
   let maxFixed = -1;
-  let lastExtra: string | null = null;
+  let lastArchetypeField: string | null = null;
 
   for (const key of Object.keys(note.headerFields)) {
     const position = fixedIndex.get(key);
     if (position !== undefined) {
-      if (checkKeyOrder && (lastExtra !== null || position < maxFixed)) {
+      if (
+        checkKeyOrder &&
+        (lastArchetypeField !== null || position < maxFixed)
+      ) {
         findings.push(
           finding(
             note.path,
@@ -284,7 +287,7 @@ function checkOrderAndNames(
       maxFixed = Math.max(maxFixed, position);
       continue;
     }
-    if (!declaredExtras.has(key)) {
+    if (!archetypeFields.has(key)) {
       findings.push(
         finding(
           note.path,
@@ -295,17 +298,21 @@ function checkOrderAndNames(
       );
       continue;
     }
-    if (checkKeyOrder && lastExtra !== null && key < lastExtra) {
+    if (
+      checkKeyOrder &&
+      lastArchetypeField !== null &&
+      key < lastArchetypeField
+    ) {
       findings.push(
         finding(
           note.path,
           key,
           "order",
-          "extra key must follow code-point order.",
+          "archetype field key must follow code-point order.",
         ),
       );
     }
-    lastExtra = key;
+    lastArchetypeField = key;
   }
   return findings;
 }
@@ -356,7 +363,7 @@ export function checkPersonSummaryFirstWord(
 
 export function descriptorMapFor(
   family: Family,
-  declaredExtras: ReadonlyMap<string, FamilyField>,
+  archetypeFields: ReadonlyMap<string, FamilyField>,
 ): Map<string, FamilyField> {
   const descriptors = new Map<string, FamilyField>();
   descriptors.set("aliases", { name: "aliases", valueType: "list" });
@@ -369,7 +376,7 @@ export function descriptorMapFor(
   for (const field of family.familyFields) {
     descriptors.set(field.name, field);
   }
-  for (const [name, field] of declaredExtras) {
+  for (const [name, field] of archetypeFields) {
     if (!descriptors.has(name)) {
       descriptors.set(name, field);
     }
@@ -380,17 +387,17 @@ export function descriptorMapFor(
 export function headerContractFindings(
   note: HeaderContractNote,
   family: Family | null,
-  declaredExtras: ReadonlyMap<string, FamilyField> = new Map(),
+  archetypeFields: ReadonlyMap<string, FamilyField> = new Map(),
   options: HeaderContractOptions = {},
 ): HeaderFieldFinding[] {
   if (family === null || !hasHeaderContract(family)) return [];
   const checkKeyOrder = options.checkKeyOrder ?? true;
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
-    ...checkOrderAndNames(note, family, declaredExtras, checkKeyOrder),
+    ...checkOrderAndNames(note, family, archetypeFields, checkKeyOrder),
     ...checkPersonSummaryFirstWord(note, family, options.title),
   ];
-  const descriptors = descriptorMapFor(family, declaredExtras);
+  const descriptors = descriptorMapFor(family, archetypeFields);
   for (const [key, value] of Object.entries(note.headerFields)) {
     const descriptor = descriptors.get(key);
     if (descriptor === undefined) continue;

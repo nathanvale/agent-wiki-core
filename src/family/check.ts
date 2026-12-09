@@ -1,6 +1,8 @@
 import { noteNameNotApplicableCount } from "../note-name/rules.ts";
+import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import {
-  readArchetypeExtras,
+  familyFieldNamesOf,
+  readArchetypeTable,
   readFamilyTable,
 } from "../shared/family-table.ts";
 import { storeReadRefusalAnswer } from "../shared/item-store/store-refusals.ts";
@@ -43,10 +45,7 @@ type FileFamilyCheckInput = {
     ReturnType<typeof readFamilyTable>,
     { readonly ok: true }
   >["table"];
-  readonly archetypeTable: Extract<
-    ReturnType<typeof readArchetypeExtras>,
-    { readonly ok: true }
-  >["table"];
+  readonly archetypeTable: ArchetypeTableRead;
   readonly options: FamilyCheckCommandOptions;
   readonly orphanFindings: readonly Finding[];
   readonly weeklyLogFindings: readonly Finding[];
@@ -129,7 +128,15 @@ async function answerSurfaceFamilyCheck(
       ? { kind: "refused", message: surfaceOutcome.message }
       : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
   }
+  const tableFindings: Finding[] =
+    archetypeTable.kind === "invalid"
+      ? archetypeTable.findings.map((finding) => ({
+          ...finding,
+          check: "archetype" as const,
+        }))
+      : [];
   const findings = [
+    ...tableFindings,
     ...surfaceOutcome.findings,
     ...orphanFindings,
     ...weeklyLogFindings,
@@ -159,13 +166,9 @@ async function answerFamilyCheck(
       message: `${loaded.path}: ${loaded.detail} Repair: Fix the JSON in ${loaded.path}, then run family check again.`,
     };
   }
-  const archetypeExtras = readArchetypeExtras(wikiRoot);
-  if (!archetypeExtras.ok) {
-    return {
-      kind: "refused",
-      message: `${archetypeExtras.path}: ${archetypeExtras.detail} Repair: Fix the JSON in ${archetypeExtras.path}, then run family check again.`,
-    };
-  }
+  const archetypeTable = readArchetypeTable(wikiRoot, {
+    familyFieldNames: familyFieldNamesOf(loaded.table),
+  });
   const orphanOutcome = await orphanCheckFindings(
     cli,
     wikiRoot,
@@ -196,7 +199,7 @@ async function answerFamilyCheck(
         cli,
         wikiRoot,
         table: loaded.table,
-        archetypeTable: archetypeExtras.table,
+        archetypeTable,
         options: checkOptions,
         orphanFindings: orphanOutcome.findings,
         weeklyLogFindings: weeklyLogOutcome.findings,
@@ -207,7 +210,7 @@ async function answerFamilyCheck(
         wikiRoot,
         surfaceName: profile.surface,
         table: loaded.table,
-        archetypeTable: archetypeExtras.table,
+        archetypeTable,
         options: checkOptions,
         orphanFindings: orphanOutcome.findings,
         weeklyLogFindings: weeklyLogOutcome.findings,

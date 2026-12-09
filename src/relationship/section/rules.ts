@@ -55,6 +55,14 @@ export const relationshipSectionLimits = {
   briefLines: 5,
 } as const;
 
+export const relationshipSectionHeadings: readonly string[] = [
+  relationshipSectionWords.briefHeading,
+  "Coming up",
+  standingFactsHeading,
+  plansHeading,
+  supersededFactsHeading,
+];
+
 export type ParsedBriefBlock = {
   readonly kind: "brief";
   readonly entry: BlockEntry | null;

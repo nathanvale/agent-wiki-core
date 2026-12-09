@@ -363,40 +363,40 @@ describe("header contract class checks (PR 168 round 1)", () => {
         "{ not valid json",
         "utf8",
       );
-      const badJsonRun = runCoreCli(["family", "check", "--wiki", badJsonWiki]);
-      expect(badJsonRun.exitCode).toBe(3);
-      expect(badJsonRun.envelope.result.causeCode).toBe(
-        "DOMAIN_PRECONDITION_UNMET",
+      const badJsonRun = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", badJsonWiki]),
       );
-      expect(badJsonRun.envelope.message).toContain("archetypes.json");
+      expect(badJsonRun.exitCode).toBe(0);
+      expect(
+        badJsonRun.findings.some(
+          (f) =>
+            f.check === "archetype" &&
+            f.path === "archetypes.json" &&
+            f.kind === "shape",
+        ),
+      ).toBe(true);
 
-      const badExtraWiki = copyFixtureWiki("person-note-bad-archetype-extra-");
+      const badFieldWiki = copyFixtureWiki("person-note-bad-archetype-field-");
+      const badFieldJson =
+        '{"formatVersion":1,"relationshipDefaults":{"friend":["friend"]},"archetypes":{"friend":{"version":1,"about":"Warmth.","privacyLevel":"normal","sections":[],"kinds":[],"questions":[],"fields":[{"name":"ask_about","means":"Topics.","valueType":"text","required":false,"writer":"owner","leadingDate":true}]}}}';
       writeFileSync(
-        join(badExtraWiki, "archetypes.json"),
-        JSON.stringify({
-          relationshipDefaults: { friend: ["friend"] },
-          archetypes: {
-            friend: {
-              extras: [{ name: "ask_about", leadingDate: true }],
-            },
-          },
-        }),
+        join(badFieldWiki, "archetypes.json"),
+        badFieldJson,
         "utf8",
       );
-      const badExtraRun = runCoreCli([
-        "family",
-        "check",
-        "--wiki",
-        badExtraWiki,
-      ]);
-      expect(badExtraRun.exitCode).toBe(3);
-      expect(badExtraRun.envelope.result.causeCode).toBe(
-        "DOMAIN_PRECONDITION_UNMET",
+      const badFieldRun = readFamilyCheckRun(
+        runCoreCli(["family", "check", "--wiki", badFieldWiki]),
       );
-      expect(badExtraRun.envelope.message).toContain("archetypes.json");
-      expect(badExtraRun.envelope.message).toContain(
-        "archetypes.friend.extras[0]",
-      );
+      expect(badFieldRun.exitCode).toBe(0);
+      expect(
+        badFieldRun.findings.some(
+          (f) =>
+            f.check === "archetype" &&
+            f.path === "archetypes.json" &&
+            f.kind === "unknown-key" &&
+            f.detail.includes("archetypes.friend.fields[0]"),
+        ),
+      ).toBe(true);
     },
     testTimeoutForCommands(5),
   );

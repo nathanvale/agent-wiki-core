@@ -30,7 +30,7 @@
     "build": "bun scripts/build-bundles.ts",
     "build:bundles": "bun scripts/build-bundles.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
-    "regenerate": "bun run build:bundles && bun scripts/generate-batch-json-schema.ts",
+    "regenerate": "bun run build:bundles && bun scripts/generate-batch-json-schema.ts && bun --no-env-file scripts/generate-archetype-json-schema.ts",
     "surface:record": "bun scripts/record-public-surface.ts",
     "check:changesets": "bun scripts/check-gated-paths.ts && bun run --bun changeset status --since \"${BASE:-origin/main}\"",
     "check:recorded-health-sizes": "bun scripts/check-recorded-health-sizes.ts",

@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "lensWording": "Use the lens of <BOOK> by <AUTHOR>. First state the book's three core ideas in one line each, then apply them.",
+  "relationshipDefaults": {
+    "neighbour": ["neighbour"]
+  },
+  "archetypes": {
+    "neighbour": {
+      "version": 1,
+      "about": "Practical goodwill and shared upkeep across a fence or hallway.",
+      "privacyLevel": "normal",
+      "chapterLength": "quarterly",
+      "sections": [
+        {
+          "id": "shared-upkeep",
+          "title": "Shared upkeep",
+          "columns": ["Item", "Last checked"]
+        }
+      ],
+      "kinds": [
+        {
+          "name": "favour",
+          "means": "A small practical favour lent or returned between neighbours."
+        }
+      ],
+      "questions": [
+        "What favours or shared chores stayed balanced this quarter?",
+        "Did any boundary around noise, deliveries or shared space need care?"
+      ],
+      "prompts": ["Is there a small favour to return before the season turns?"],
+      "cues": [
+        {
+          "label": "Return favour",
+          "kinds": ["favour"]
+        }
+      ],
+      "lens": {
+        "book": "Porchlight Notes on Good Neighbours",
+        "author": "Maren Halvorsen",
+        "grounding": "Notice small steady kindnesses before asking for anything larger."
+      },
+      "fields": [
+        {
+          "name": "spare_key",
+          "means": "Whether this neighbour currently holds a spare key or parcel permission.",
+          "valueType": "text",
+          "required": false,
+          "writer": "owner",
+          "maxLength": 120
+        }
+      ]
+    }
+  }
+}

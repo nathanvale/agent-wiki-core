@@ -1,0 +1,190 @@
+import { textRefusal } from "../../../../shared/text/rules.ts";
+
+export const archetypeTableFileName = "archetypes.json";
+
+type ArchetypeTableFindingKind =
+  | "shape"
+  | "unknown-key"
+  | "duplicate-archetype"
+  | "kind-conflict"
+  | "section-conflict"
+  | "section-title-conflict"
+  | "field-conflict"
+  | "field-contact-fact"
+  | "cue-reserved"
+  | "lens-wording"
+  | "default-unknown";
+
+export type ArchetypeTableFinding = {
+  readonly path: string;
+  readonly kind: ArchetypeTableFindingKind;
+  readonly detail: string;
+};
+
+export function tableFinding(
+  kind: ArchetypeTableFindingKind,
+  detail: string,
+): ArchetypeTableFinding {
+  return { path: archetypeTableFileName, kind, detail };
+}
+
+function readJsonStringEnd(raw: string, start: number): number {
+  let index = start + 1;
+  while (index < raw.length) {
+    const ch = raw.charCodeAt(index);
+    if (ch === 0x5c) {
+      index += 2;
+      continue;
+    }
+    if (ch === 0x22) return index + 1;
+    index += 1;
+  }
+  return raw.length;
+}
+
+function nextNonSpace(raw: string, start: number): number {
+  let index = start;
+  while (index < raw.length) {
+    const ch = raw.charCodeAt(index);
+    if (ch !== 0x20 && ch !== 0x09 && ch !== 0x0a && ch !== 0x0d) break;
+    index += 1;
+  }
+  return index;
+}
+
+type JsonContainer = {
+  readonly kind: "object" | "array";
+  readonly inArchetypes: boolean;
+  expectKey: boolean;
+  pendingArchetypesKey: boolean;
+};
+
+type ScannerState = {
+  readonly stack: JsonContainer[];
+  readonly seen: Set<string>;
+  readonly findings: ArchetypeTableFinding[];
+};
+
+function handleObjectKey(
+  rawKey: string,
+  state: ScannerState,
+  top: JsonContainer,
+): void {
+  const key: unknown = JSON.parse(rawKey);
+  if (typeof key !== "string") return;
+  if (state.stack.length === 1 && key === "archetypes") {
+    top.pendingArchetypesKey = true;
+    return;
+  }
+  if (!top.inArchetypes) return;
+  if (state.seen.has(key)) {
+    state.findings.push(
+      tableFinding(
+        "duplicate-archetype",
+        `Key "archetypes.${key}" is declared more than once.`,
+      ),
+    );
+    return;
+  }
+  state.seen.add(key);
+}
+
+function stepPunctuation(ch: string, state: ScannerState): boolean {
+  const top = state.stack.at(-1);
+  if (ch === "{") {
+    const inArchetypes =
+      state.stack.length === 1 && top?.pendingArchetypesKey === true;
+    if (top !== undefined) top.pendingArchetypesKey = false;
+    state.stack.push({
+      kind: "object",
+      inArchetypes,
+      expectKey: true,
+      pendingArchetypesKey: false,
+    });
+    return true;
+  }
+  if (ch === "[") {
+    if (top !== undefined) top.pendingArchetypesKey = false;
+    state.stack.push({
+      kind: "array",
+      inArchetypes: false,
+      expectKey: false,
+      pendingArchetypesKey: false,
+    });
+    return true;
+  }
+  if (ch === "}" || ch === "]") {
+    state.stack.pop();
+    return true;
+  }
+  if (ch === "," && top?.kind === "object") {
+    top.expectKey = true;
+    top.pendingArchetypesKey = false;
+    return true;
+  }
+  if (ch === ":" && top !== undefined) {
+    top.expectKey = false;
+    return true;
+  }
+  return false;
+}
+
+export function duplicateArchetypeKeyFindings(
+  rawText: string,
+): ArchetypeTableFinding[] {
+  const state: ScannerState = { stack: [], seen: new Set(), findings: [] };
+  let index = 0;
+  while (index < rawText.length) {
+    index = nextNonSpace(rawText, index);
+    if (index >= rawText.length) break;
+    const ch = rawText[index] ?? "";
+    if (stepPunctuation(ch, state)) {
+      index += 1;
+      continue;
+    }
+    if (ch === '"') {
+      const end = readJsonStringEnd(rawText, index);
+      const top = state.stack.at(-1);
+      if (top?.kind === "object" && top.expectKey) {
+        handleObjectKey(rawText.slice(index, end), state, top);
+      }
+      index = end;
+      continue;
+    }
+    index += 1;
+  }
+  return state.findings;
+}
+
+function collectObjectTextFindings(
+  entries: readonly [string, unknown][],
+  path: string,
+): ArchetypeTableFinding[] {
+  const findings: ArchetypeTableFinding[] = [];
+  for (const [key, child] of entries) {
+    const childPath = path === "" ? key : `${path}.${key}`;
+    const keyRefusal = textRefusal(key, childPath);
+    if (keyRefusal !== null) findings.push(tableFinding("shape", keyRefusal));
+    findings.push(...archetypeTextFindings(child, childPath));
+  }
+  return findings;
+}
+
+export function archetypeTextFindings(
+  value: unknown,
+  path: string,
+): ArchetypeTableFinding[] {
+  if (typeof value === "string") {
+    const refusal = textRefusal(value, path);
+    return refusal === null ? [] : [tableFinding("shape", refusal)];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      archetypeTextFindings(item, `${path}[${String(index)}]`),
+    );
+  }
+  if (typeof value === "object" && value !== null) {
+    return collectObjectTextFindings(Object.entries(value), path);
+  }
+  return [];
+}

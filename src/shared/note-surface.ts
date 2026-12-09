@@ -17,7 +17,11 @@ import type {
   SurfaceFault,
   SurfaceRevision,
 } from "../note-surface/rules.ts";
-import { readArchetypeExtras, readFamilyTable } from "./family-table.ts";
+import {
+  familyFieldNamesOf,
+  readArchetypeTable,
+  readFamilyTable,
+} from "./family-table.ts";
 import { WikiReadRefusal, wikiReadRepairText } from "./wiki-read.ts";
 
 const temporaryNamePattern = /^\.[^/]+\.[A-Za-z0-9_-]+\.tmp$/;
@@ -275,14 +279,21 @@ export function planSurfaceHeaderWrites(
       },
     };
   }
-  const loadedExtras =
-    wikiRoot === undefined ? null : readArchetypeExtras(wikiRoot);
-  if (loadedExtras !== null && !loadedExtras.ok) {
+  const loadedArchetypes =
+    wikiRoot === undefined
+      ? null
+      : readArchetypeTable(
+          wikiRoot,
+          loadedTable === null
+            ? {}
+            : { familyFieldNames: familyFieldNamesOf(loadedTable.table) },
+        );
+  if (loadedArchetypes !== null && loadedArchetypes.kind === "invalid") {
     return {
       ok: false,
       fault: {
         kind: "unavailable",
-        repair: `Fix ${loadedExtras.path}: ${loadedExtras.detail}`,
+        repair: `Fix archetypes.json: ${loadedArchetypes.findings[0].detail}`,
       },
     };
   }
@@ -295,7 +306,10 @@ export function planSurfaceHeaderWrites(
     writes: input.headerFields,
     commandIdentity: input.commandIdentity,
     table: loadedTable === null ? null : loadedTable.table,
-    archetypeExtras: loadedExtras === null ? null : loadedExtras.table,
+    archetypeTable:
+      loadedArchetypes !== null && loadedArchetypes.kind === "valid"
+        ? loadedArchetypes.table
+        : null,
     ...(options.unsupportedKeys === undefined
       ? {}
       : { unsupportedKeys: options.unsupportedKeys }),

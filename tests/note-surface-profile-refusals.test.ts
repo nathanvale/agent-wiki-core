@@ -221,7 +221,7 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     expect(driftRun.envelope.message).not.toContain("not a wiki root");
   });
 
-  test("spec Z check 7 malformed archetypes refusal: remote wiki with malformed archetypes.json refuses with Repair", async () => {
+  test("spec Z check 7 malformed archetypes findings: remote wiki with malformed archetypes.json reports check archetype finding with Repair", async () => {
     const wiki = remoteWikiRoot("remote-bad-archetypes-");
     writeFileSync(join(wiki, "archetypes.json"), "{ malformed json");
     const surface = remoteAdaSurface(wiki);
@@ -235,11 +235,17 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
-    expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
-    expect(run.envelope.message).toContain("archetypes.json");
-    expect(run.envelope.message).toContain("Invalid JSON");
-    expect(run.envelope.message).toContain("Repair:");
+    expect(run.exitCode).toBe(0);
+    const findings = readFamilyCheckFindings(run.envelope.result.data);
+    const tableFinding = findings.find(
+      (finding) =>
+        finding.check === "archetype" &&
+        finding.path === "archetypes.json" &&
+        finding.kind === "shape",
+    );
+    expect(tableFinding).toBeDefined();
+    expect(tableFinding?.detail).toContain("Invalid JSON");
+    expect(tableFinding?.detail).toContain("Repair:");
   });
 });
 

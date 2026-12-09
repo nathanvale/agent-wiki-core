@@ -4,8 +4,12 @@ import type {
   FamilyField,
   FamilyTable,
 } from "../family-table/rules.ts";
-import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
-import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import {
+  archetypeFieldsFor,
+  composedPrivacyLevelFor,
+  noteNamesArchetypes,
+} from "../relationship/archetypes/composed/rules.ts";
+import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import { baseFieldFindings } from "../note-contract/rules.ts";
@@ -17,6 +21,7 @@ import { rawSectionsOf, sectionContent } from "../shared/rules.ts";
 import type { Note } from "../shared/rules.ts";
 
 export type Check =
+  | "archetype"
   | "base-fields"
   | "heading-rule"
   | "item-store"
@@ -124,11 +129,11 @@ function tagWikiRuleFindings(findings: readonly WikiRuleFinding[]): Finding[] {
   }));
 }
 
-function checkNoteWithExtras(
+function checkNoteWithArchetypeFields(
   note: Note,
   table: FamilyTable,
   options: CheckNoteOptions | undefined,
-  declaredExtras: ReadonlyMap<string, FamilyField>,
+  archetypeFields: ReadonlyMap<string, FamilyField>,
 ): Finding[] {
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
@@ -141,7 +146,7 @@ function checkNoteWithExtras(
     ...headerContractFindings(
       note,
       placement.effectiveFamily,
-      declaredExtras,
+      archetypeFields,
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
@@ -176,25 +181,89 @@ export function checkNote(
   table: FamilyTable,
   options?: CheckNoteOptions,
 ): Finding[] {
-  return checkNoteWithExtras(note, table, options, new Map());
+  return checkNoteWithArchetypeFields(note, table, options, new Map());
+}
+
+function noteArchetypeFindings(
+  note: Note,
+  archetypeTable: ArchetypeTableRead,
+): {
+  readonly fields: ReadonlyMap<string, FamilyField>;
+  readonly findings: readonly Finding[];
+} {
+  if (archetypeTable.kind === "absent") {
+    return { fields: new Map(), findings: [] };
+  }
+  if (archetypeTable.kind === "invalid") {
+    const findings: Finding[] = noteNamesArchetypes(note.headerFields)
+      ? [
+          {
+            path: note.path,
+            check: "archetype",
+            kind: "archetype-table-invalid",
+            detail:
+              "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
+          },
+        ]
+      : [];
+    return { fields: new Map(), findings };
+  }
+  const findings: Finding[] = [];
+  if (
+    composedPrivacyLevelFor(note.headerFields, archetypeTable.table) ===
+    "strictest"
+  ) {
+    findings.push({
+      path: note.path,
+      check: "archetype",
+      kind: "archetype-strictest",
+      detail:
+        'Composed privacy level is "strictest", which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage.',
+    });
+  }
+  const resolvedFields = archetypeFieldsFor(
+    note.headerFields,
+    archetypeTable.table,
+  );
+  if (!resolvedFields.ok) {
+    findings.push({
+      path: note.path,
+      check: "archetype",
+      kind: "field-conflict",
+      detail: `Conflicting archetype field definition for "${resolvedFields.conflictingNames[0]}".`,
+    });
+    return { fields: new Map(), findings };
+  }
+  return { fields: resolvedFields.fields, findings };
 }
 
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
   options?: FamilyCheckOptions,
-  archetypeExtras: ArchetypeExtrasTable | null = null,
+  archetypeTable: ArchetypeTableRead = { kind: "absent" },
 ): Finding[] {
-  const perNote = records.flatMap((note) =>
-    checkNoteWithExtras(
-      note,
-      table,
-      options,
-      archetypeExtras === null
-        ? new Map()
-        : declaredExtrasFor(note.headerFields, archetypeExtras),
-    ),
-  );
+  const tableFindings: Finding[] =
+    archetypeTable.kind === "invalid"
+      ? archetypeTable.findings.map((finding) => ({
+          ...finding,
+          check: "archetype" as const,
+        }))
+      : [];
+  const perNote = records.flatMap((note) => {
+    const placement = placementOf(note, table);
+    if (placement.kind === "unfiled") return [];
+    const archetypeCheck = noteArchetypeFindings(note, archetypeTable);
+    return [
+      ...checkNoteWithArchetypeFields(
+        note,
+        table,
+        options,
+        archetypeCheck.fields,
+      ),
+      ...archetypeCheck.findings,
+    ];
+  });
   const crossNoteName = crossRecordNoteNameFindings(records, table).map(
     (finding) => ({
       ...finding,
@@ -205,7 +274,7 @@ export function checkRecords(
     options?.crossRecordRules === undefined
       ? []
       : tagWikiRuleFindings(options.crossRecordRules(records, table));
-  return [...perNote, ...crossNoteName, ...crossWiki];
+  return [...tableFindings, ...perNote, ...crossNoteName, ...crossWiki];
 }
 
 export type InstalledFamilyTemplate = {

@@ -47,8 +47,8 @@ function allowedPersonPropertiesFromTable(): Set<string> {
   }
   const archetypeTable = loadArchetypeTable();
   for (const entry of Object.values(archetypeTable.archetypes)) {
-    for (const extra of entry.extras ?? []) {
-      allowed.add(extra.name);
+    for (const field of entry.fields ?? []) {
+      allowed.add(field.name);
     }
   }
   return allowed;

@@ -17,7 +17,7 @@ import {
   parseRumdlFindings,
 } from "../../src/note/rules.ts";
 import {
-  readArchetypeExtras,
+  readArchetypeTable,
   readFamilyTable,
 } from "../../src/shared/family-table.ts";
 import { readItemStoreId } from "../../src/shared/item-store/identity.ts";
@@ -360,7 +360,7 @@ export async function assertGeneratedHostileSample(
   expect(readFamilyTable(workspace).ok).toBe(false);
 
   writeFileSync(join(workspace, "archetypes.json"), sample.jsonText, "utf8");
-  readArchetypeExtras(workspace);
+  readArchetypeTable(workspace);
 
   writeFileSync(join(workspace, "item-store-id.json"), sample.jsonText, "utf8");
   expect(readItemStoreId(workspace).ok).toBe(false);

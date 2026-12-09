@@ -24,7 +24,7 @@ export const alwaysRenderedFields = [
   "tags",
 ] as const satisfies readonly (keyof typeof baseFields)[];
 
-const reservedFieldNames: ReadonlySet<string> = new Set([
+export const reservedFieldNames: ReadonlySet<string> = new Set([
   ...Object.keys(baseFields),
   "contact_sources",
 ]);
@@ -289,18 +289,6 @@ function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
   });
 }
 
-function checkExtraFieldDescriptor(
-  value: unknown,
-  prefix: string,
-): Check<FamilyField> {
-  const record = toRecord(value);
-  if (record === null) return fail(`Key "${prefix}" must be an object.`);
-  const cleaned = Object.fromEntries(
-    Object.entries(record).filter(([key]) => key !== "means"),
-  );
-  return checkFamilyField(cleaned, prefix);
-}
-
 function checkFieldList(
   value: unknown,
   prefix: string,
@@ -322,13 +310,6 @@ function checkFieldList(
     items.push(item.value);
   }
   return ok(items);
-}
-
-export function checkExtraFieldDescriptors(
-  value: unknown,
-  prefix: string,
-): Check<readonly FamilyField[]> {
-  return checkFieldList(value, prefix, checkExtraFieldDescriptor);
 }
 
 export function checkFamilyFields(

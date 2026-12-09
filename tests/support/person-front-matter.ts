@@ -1,4 +1,4 @@
-import { declaredExtrasFor } from "../../src/note-contract/archetypes/rules.ts";
+import { archetypeFieldsFor } from "../../src/relationship/archetypes/composed/rules.ts";
 import { isRealIsoDay } from "../../src/shared/rules.ts";
 import {
   archetypeMapsOf,
@@ -9,7 +9,7 @@ import {
   parseFrontMatterRecord,
   shortMonthNames,
 } from "./person-note.ts";
-import type { ArchetypeTable } from "./person-note.ts";
+import type { PersonFixtureArchetypeTable } from "./person-note.ts";
 
 const acceptedBaseAndFamilyOrder: readonly string[] = [
   "family",
@@ -411,7 +411,7 @@ function checkAllListFields(frontMatter: Record<string, unknown>): string[] {
 export function validatePersonNoteFrontMatter(
   relativePath: string,
   noteText: string,
-  archetypeTable: ArchetypeTable,
+  archetypeTable: PersonFixtureArchetypeTable,
   rebuildDay = "2026-11-30",
 ): string[] {
   const keys = frontMatterKeyOrder(noteText);
@@ -425,12 +425,13 @@ export function validatePersonNoteFrontMatter(
     }
   }
 
-  const allowedExtras = declaredExtrasFor(
+  const resolvedFields = archetypeFieldsFor(
     frontMatter,
     archetypeMapsOf(archetypeTable),
   );
+  const allowedFields = resolvedFields.ok ? resolvedFields.fields : new Map();
   issues.push(
-    ...checkKeyOrderAndAllowedNames(keys, allowedExtras),
+    ...checkKeyOrderAndAllowedNames(keys, allowedFields),
     ...checkQuotingAndEmptyValues(keys, frontMatter, rawLines),
     ...checkSummaryValue(relativePath, frontMatter["summary"]),
     ...checkScalarFields(frontMatter),
