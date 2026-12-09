@@ -1,5 +1,4 @@
 import type { Family, FamilyTable } from "../family-table/rules.ts";
-import { archetypeSectionsForNote } from "../relationship/archetypes/sections/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import type {
   NoteRead,
@@ -30,6 +29,7 @@ import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 import {
   type StoreSectionIndex,
   familyNoteSurface,
+  relationshipRuntimeOptionsOf,
   sealFindingsForSection,
   sectionKey,
   surfaceFindingsForSection,
@@ -262,19 +262,11 @@ function recordRelationshipRead(
   findings: Finding[],
 ): void {
   if (config.relationship === undefined || relationshipRead === null) return;
-  const archetypeSections = archetypeSectionsForNote(
+  const runtimeOptions = relationshipRuntimeOptionsOf(
     relationshipRead.note.context.headerFields,
+    config.logRowRecords,
     config.archetypeTable,
   );
-  const runtimeOptions = {
-    ...(config.logRowRecords === undefined
-      ? {}
-      : { logRowRecords: config.logRowRecords }),
-    ...(archetypeSections.length === 0 ? {} : { archetypeSections }),
-    ...(config.archetypeTable?.kind === "invalid"
-      ? { archetypeTableInvalid: true }
-      : {}),
-  };
   findings.push(
     ...config.relationship
       .rules(relationshipRead, runtimeOptions)

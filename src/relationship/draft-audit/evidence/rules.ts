@@ -1,3 +1,4 @@
+import { contactValues } from "../../../contact-values/rules.ts";
 import type { PlainBlock, SectionRead } from "../../../note-surface/rules.ts";
 import { sectionContentLines } from "../../../shared/rules.ts";
 import { archetypeSectionEvidenceRows } from "../../archetypes/sections/evidence/rules.ts";
@@ -56,11 +57,15 @@ function notHeldFindingsForEntries(
     switch (entry.kind) {
       case "locator":
         if (!heldSourceLocators.has(entry.raw)) {
+          const locatorLabel =
+            contactValues(entry.raw, { mode: "strict" }).length > 0
+              ? "A source locator containing a contact value"
+              : `Source locator "${entry.raw}"`;
           findings.push({
             check: "draft-audit",
             kind: "locator-not-held",
             line,
-            detail: `Source locator "${entry.raw}" is not held as an eligible item for this record. Repair: cite a source locator from chapter plan or link the item's party key in people-list.json.`,
+            detail: `${locatorLabel} is not held as an eligible item for this record. Repair: cite a source locator from chapter plan or link the item's party key in people-list.json.`,
           });
         }
         break;

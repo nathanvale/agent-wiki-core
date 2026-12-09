@@ -41,6 +41,10 @@ export function archetypeSectionsForNote(
   return outcome.kind === "composed" ? outcome.composed.sections : [];
 }
 
+export function normalizedSectionTitle(section: ArchetypeSection): string {
+  return section.title.trim();
+}
+
 export function composedSectionTitleSet(
   composedSections: readonly ArchetypeSection[],
   parsed?: ParsedRelationshipSection,
@@ -53,7 +57,7 @@ export function composedSectionTitleSet(
         .map((block) => block.heading),
     );
   }
-  return new Set(composedSections.map((section) => section.title));
+  return new Set(composedSections.map(normalizedSectionTitle));
 }
 
 function archetypeRowFindings(input: {
@@ -76,7 +80,7 @@ function archetypeRowFindings(input: {
     hasQuoteRun,
     labelPattern,
   } = input;
-  const tableHeading = section.title;
+  const tableHeading = normalizedSectionTitle(section);
   const entries = extractValidRowEntries(raw, expectedHeader.length);
   if (entries === null) {
     const rawEntries = raw.rawEntries ?? [];
@@ -195,13 +199,14 @@ function archetypeTableFindings(input: {
   readonly labelPattern: RegExp | null;
 }): ArchetypeSectionFinding[] {
   const { block, section } = input;
+  const tableHeading = normalizedSectionTitle(section);
   const expectedHeader = [...section.columns, "Evidence"];
   const shell = parseFactTableLines({
     bodyLines: block.bodyLines,
     expectedHeader,
   });
   const findings: ArchetypeSectionFinding[] = headerAndUnexpectedFindingsFor({
-    tableHeading: section.title,
+    tableHeading,
     expectedHeader,
     headerLine: shell.headerLine,
     headingLine: block.headingLine,
@@ -212,7 +217,7 @@ function archetypeTableFindings(input: {
     kind: finding.kind,
     detail: finding.detail,
     location: {
-      blockHeading: section.title,
+      blockHeading: tableHeading,
       ...(finding.line === undefined ? {} : { line: finding.line }),
     },
   }));
@@ -370,7 +375,7 @@ export function archetypeSectionFindings(input: {
     { readonly section: ArchetypeSection; readonly index: number }
   >(
     input.composedSections.map((section, index) => [
-      section.title,
+      normalizedSectionTitle(section),
       { section, index },
     ]),
   );

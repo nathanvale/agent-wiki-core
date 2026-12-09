@@ -12,6 +12,7 @@ import type { SectionBodyLine } from "../../../section/body/rules.ts";
 import type { EvidenceEntry } from "../../../section/claim-evidence/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../../../weekly-log/rules.ts";
 import type { ArchetypeSection } from "../../table/rules.ts";
+import { normalizedSectionTitle } from "../rules.ts";
 
 type ArchetypeSectionEvidenceRow = {
   readonly heading: string;
@@ -29,7 +30,10 @@ export function archetypeSectionEvidenceRows(input: {
 }): readonly ArchetypeSectionEvidenceRow[] {
   if (input.composedSections.length === 0) return [];
   const sectionsByTitle = new Map(
-    input.composedSections.map((section) => [section.title, section]),
+    input.composedSections.map((section) => [
+      normalizedSectionTitle(section),
+      section,
+    ]),
   );
   const rows: ArchetypeSectionEvidenceRow[] = [];
   for (const block of input.blocks) {
