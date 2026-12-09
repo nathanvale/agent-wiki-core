@@ -33,6 +33,11 @@ import {
 import { newChapterFindings } from "./new-chapter/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type { DraftHeaderParseOutcome } from "./parse/rules.ts";
+import {
+  type LensBook,
+  type RecalledIdeasAuditFindingKind,
+  recalledIdeasAuditFindings,
+} from "./recalled-ideas/rules.ts";
 import { draftAuditSection } from "./section/rules.ts";
 import type { DraftChangedLine } from "./section/rules.ts";
 import {
@@ -69,6 +74,7 @@ type DraftAuditFindingKind =
   | "link-only-claim"
   | "row-withheld"
   | "pattern-not-in-force"
+  | RecalledIdeasAuditFindingKind
   | FoldAuditFindingKind
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
@@ -128,6 +134,7 @@ type AuditChapterDraftInput = {
   readonly foldDue?: readonly string[];
   readonly noteLevel: PrivacyLevel;
   readonly archetypeSections?: readonly ArchetypeSection[];
+  readonly activeLenses?: readonly LensBook[];
   readonly weeklyLog?: DraftAuditWeeklyLog;
   readonly summaryMaxLength: number | null;
   readonly isPersonRecord: boolean;
@@ -459,6 +466,10 @@ export async function auditChapterDraft(
       recordLogRows,
       withheldIds: logProjection.withheldIds,
       withdrawnIds: logProjection.withdrawnIds,
+    }),
+    ...recalledIdeasAuditFindings({
+      singleNewChapter: dueNewChapter,
+      activeLenses: input.activeLenses ?? [],
     }),
   ];
 

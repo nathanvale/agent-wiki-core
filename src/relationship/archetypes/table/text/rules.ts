@@ -40,6 +40,8 @@ type ArchetypeTableFindingKind =
   | "field-contact-fact"
   | "cue-reserved"
   | "lens-wording"
+  | "lens-book"
+  | "lens-conflict"
   | "default-unknown";
 
 export type ArchetypeTableFinding = {

@@ -450,6 +450,7 @@ export async function auditDraftForPlan(input: {
     foldDue: input.projection.foldDue,
     noteLevel: input.projection.noteLevel,
     archetypeSections: input.projection.archetypeSections,
+    activeLenses: input.projection.lenses,
     weeklyLog: draftAuditWeeklyLogFromPlan(input.weeklyLog),
     summaryMaxLength: input.familyTable?.summaryMaxLength ?? null,
     isPersonRecord: familyName === "person",
