@@ -419,3 +419,16 @@ export function selectRecordChapterLength(input: {
       'Header field "chapter_length" breaks rule values: expected one of monthly, quarterly. Repair: set "chapter_length" to "monthly" or "quarterly" or remove it from the note header.',
   };
 }
+
+export function effectiveChapterLengthFor(input: {
+  readonly noteChapterLength?: ArchetypeChapterLength | null | undefined;
+  readonly composedChapterLength?: ArchetypeChapterLength | null | undefined;
+  readonly settingsChapterLength?: ArchetypeChapterLength | null | undefined;
+}): ArchetypeChapterLength {
+  return (
+    input.noteChapterLength ??
+    input.composedChapterLength ??
+    input.settingsChapterLength ??
+    "quarterly"
+  );
+}
