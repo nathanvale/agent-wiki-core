@@ -1,4 +1,7 @@
-import { contactValues } from "../../../../contact-values/rules.ts";
+import {
+  contactValues,
+  withoutContactValues,
+} from "../../../../contact-values/rules.ts";
 import { ingestionStringShapes } from "../../../../ingestion/rules.ts";
 import type { RecordId } from "../../../../note-surface/rules.ts";
 import {
@@ -33,16 +36,6 @@ import {
 
 const recordIdPattern = new RegExp(ingestionStringShapes.recordId);
 
-function redactContactValues(message: string): string {
-  const matches = contactValues(message, { mode: "note-body" });
-  if (matches.length === 0) return message;
-  let redacted = message;
-  for (const match of matches) {
-    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
-  }
-  return redacted;
-}
-
 export function rowFinding(input: {
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
@@ -54,7 +47,7 @@ export function rowFinding(input: {
     path,
     line,
     kind,
-    detail: `${path}:${String(line)}: ${redactContactValues(message)}`,
+    detail: `${path}:${String(line)}: ${withoutContactValues(message, { mode: "note-body" })}`,
   };
 }
 

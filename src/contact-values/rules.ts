@@ -112,3 +112,16 @@ export function contactValues(
   if (options.mode === "strict") return strictValues(text);
   return noteBodyValues(text, options.adapterPrefixes);
 }
+
+export function withoutContactValues(
+  text: string,
+  options: ContactValueOptions,
+): string {
+  const matches = contactValues(text, options);
+  if (matches.length === 0) return text;
+  let redacted = text;
+  for (const match of matches) {
+    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
+  }
+  return redacted;
+}

@@ -337,6 +337,31 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     },
   );
 
+  test("suggestion-kind redacts contact values in proposed kind detail", async () => {
+    const { wiki, cli } = await seedWiki();
+    const badRow = makeRow({
+      id: "L1",
+      kind: "suggestion",
+      what: "alice@example.com: Ask about garden.",
+    });
+    const draftAudit = await runDraftAuditFindings(cli, wiki, [badRow]);
+    const draftFinding = draftAudit.findings.find(
+      (item) => item.kind === "suggestion-kind",
+    );
+    expect(draftFinding).toBeDefined();
+    expect(draftFinding?.detail).not.toContain("alice@example.com");
+    expect(draftFinding?.detail).toContain("[redacted-email]");
+
+    writeWeeklyLogRows(wiki, [badRow]);
+    const checkFindings = await runFamilyCheckKinds(cli, wiki);
+    const checkFinding = checkFindings.find(
+      (item) => item.kind === "suggestion-kind",
+    );
+    expect(checkFinding).toBeDefined();
+    expect(checkFinding?.detail).not.toContain("alice@example.com");
+    expect(checkFinding?.detail).toContain("[redacted-email]");
+  });
+
   test("suggestion-kind passes for core kinds and active archetype kind", async () => {
     const { wiki, cli } = await seedWiki({ adaArchetypes: ["pet-owner"] });
     const goodRows = [

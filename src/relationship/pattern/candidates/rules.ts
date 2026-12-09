@@ -1,8 +1,8 @@
+import { withoutContactValues } from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
 import type { LocalDay, LogWeek } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
 import type { PrivacyLogRowProjection } from "../../privacy/rules.ts";
-import { withoutContactValues } from "../../weekly-log/plan/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../../weekly-log/rules.ts";
 import {
   type DetectorSpan,
@@ -68,7 +68,7 @@ export function sightingFromLogRow(input: {
     date: input.row.date,
     week: input.row.week,
     spanId: input.spanId,
-    what: withoutContactValues(input.row.what),
+    what: withoutContactValues(input.row.what, { mode: "note-body" }),
     evidence: input.row.evidence.map((entry) => entry.raw),
   };
 }
@@ -147,7 +147,7 @@ function buildConfirmedPatterns(input: {
       id: visibleRow.id,
       date: visibleRow.date,
       kind,
-      what: withoutContactValues(visibleRow.what),
+      what: withoutContactValues(visibleRow.what, { mode: "note-body" }),
       evidence: visibleRow.evidence.map((entry) => entry.raw),
       refs: visibleRow.refs,
     });

@@ -1,3 +1,4 @@
+import { withoutContactValues } from "../../../contact-values/rules.ts";
 import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
 import type { ArchetypeName } from "../../archetypes/table/text/rules.ts";
 import {
@@ -150,12 +151,13 @@ function suggestionFindings(input: {
     activeArchetypes,
   });
   if (validCore || validArchetype) return [];
+  const safeProposed = withoutContactValues(proposed, { mode: "strict" });
   return [
     {
       path: row.file,
       line: row.line,
       kind: "suggestion-kind",
-      detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" proposes "${proposed}", which is neither a core log kind nor an active archetype kind for record "${row.record}". Repair: prefix the summary with a valid core log kind or an archetype kind active on record "${row.record}".`,
+      detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" proposes "${safeProposed}", which is neither a core log kind nor an active archetype kind for record "${row.record}". Repair: prefix the summary with a valid core log kind or an archetype kind active on record "${row.record}".`,
     },
   ];
 }

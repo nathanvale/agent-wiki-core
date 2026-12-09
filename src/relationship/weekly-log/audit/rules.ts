@@ -1,4 +1,7 @@
-import { contactValues } from "../../../contact-values/rules.ts";
+import {
+  contactValues,
+  withoutContactValues,
+} from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
 import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
 import type { ArchetypeName } from "../../archetypes/table/text/rules.ts";
@@ -37,16 +40,6 @@ type AuditWeeklyLogInput = {
 const emptyRowsById: ReadonlyMap<LogRowId, WeeklyLogRow> = new Map();
 const emptyArchetypeSet: ReadonlySet<ArchetypeName> = new Set();
 
-function redactContactValues(value: string): string {
-  const matches = contactValues(value, { mode: "strict" });
-  if (matches.length === 0) return value;
-  let redacted = value;
-  for (const match of matches) {
-    redacted = redacted.replaceAll(match.value, `[redacted-${match.kind}]`);
-  }
-  return redacted;
-}
-
 function auditRowEvidence(options: {
   readonly row: WeeklyLogRow;
   readonly recordState: "found" | "missing";
@@ -67,7 +60,7 @@ function auditRowEvidence(options: {
             path: row.file,
             line: row.line,
             kind: "log-evidence-undeclared-source",
-            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${redactContactValues(entry.source)}".`,
+            detail: `${row.file}:${String(row.line)}: Source locator names undeclared source "${withoutContactValues(entry.source, { mode: "strict" })}".`,
           });
         }
         break;
