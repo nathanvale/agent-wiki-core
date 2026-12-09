@@ -311,6 +311,7 @@ async function runChapterShow(input: {
     recordId,
     note: noteOutcome.note,
     relationship: input.options.relationship,
+    listedFamily: recordOutcome.listedFamily,
   });
   if (!privacy.ok) {
     return { kind: "refused", message: privacy.message };

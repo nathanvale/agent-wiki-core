@@ -1,22 +1,18 @@
 import { basename } from "node:path";
-import { placementOf } from "../../family-table/rules.ts";
+import type { Family, FamilyTable } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type {
   PrivacyLevel,
   RecordId,
   SectionRead,
 } from "../../note-surface/rules.ts";
-import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
   type PlanWeeklyLog,
   logRowRecordMapFromOutcome,
 } from "../../shared/weekly-log.ts";
-import {
-  composedArchetypeForPlan,
-  selectChapterQuestions,
-} from "../archetypes/composed/rules.ts";
+import { selectChapterQuestions } from "../archetypes/composed/rules.ts";
 import type { ArchetypeSection } from "../archetypes/table/rules.ts";
 import {
   auditChapterDraft,
@@ -44,10 +40,10 @@ import type {
   RelationshipPlanCommandOptions,
   RelationshipPlanContext,
 } from "../plan-prepare.ts";
+import { resolveNotePlanArchetypes } from "../plan-store.ts";
 import {
   type WithheldRowSummary,
   projectLogRowsByPrivacy,
-  wikiHighestLevelOf,
   withheldRowSummaries,
 } from "../privacy/rules.ts";
 import { logRowsProvenanceFor } from "../section/provenance/log-rows/rules.ts";
@@ -79,33 +75,6 @@ import {
   lastApprovedChapter,
   planChapterWindow,
 } from "./rules.ts";
-
-function summaryMaxLengthForWiki(wikiRoot: string): number | null {
-  const loaded = readFamilyTable(wikiRoot);
-  return loaded.ok ? loaded.table.summaryMaxLength : null;
-}
-
-export function effectiveFamilyForSection(
-  wikiRoot: string,
-  section: SectionRead,
-): string | null {
-  const rawFamily = section.note.context.headerFields["family"];
-  const explicitFamily =
-    typeof rawFamily === "string" && rawFamily.trim() !== ""
-      ? rawFamily.trim()
-      : null;
-  const loaded = readFamilyTable(wikiRoot);
-  if (!loaded.ok) return explicitFamily;
-  const placement = placementOf(
-    { path: section.note.location.label, family: explicitFamily },
-    loaded.table,
-  );
-  return (
-    placement.effectiveFamily?.family ??
-    placement.expectedFamily ??
-    explicitFamily
-  );
-}
 
 function noteNameForSection(section: SectionRead): string | null {
   const title = section.note.context.title;
@@ -337,7 +306,6 @@ export async function sharedKindsForPlan(input: {
     ...input.projection.patternCandidates.map((entry) => entry.kind),
     ...input.projection.confirmedPatterns.map((entry) => entry.kind),
   ];
-  const highestLevel = wikiHighestLevelOf(input.relationship);
   const readOtherRecordState = async (
     otherRecordId: RecordId,
   ): Promise<OtherRecordSharedKindOutcome> => {
@@ -349,12 +317,13 @@ export async function sharedKindsForPlan(input: {
     if (sectionOutcome.kind === "refused") {
       return { kind: "refused" };
     }
-    const archetypeOutcome = composedArchetypeForPlan({
-      headerFields: sectionOutcome.section.note.context.headerFields,
-      table: input.context.archetypeTable,
-      path: sectionOutcome.section.note.location.label,
+    const archetypeOutcome = resolveNotePlanArchetypes({
       recordId: otherRecordId,
-      highestLevel,
+      filed: input.context.filed,
+      section: sectionOutcome.section,
+      familyTable: input.context.familyTable,
+      archetypeTable: input.context.archetypeTable,
+      relationship: input.relationship,
     });
     if (!archetypeOutcome.ok) {
       return { kind: "refused" };
@@ -376,6 +345,7 @@ export async function sharedKindsForPlan(input: {
       today: input.context.today,
       timeZone: input.context.timeZone,
       chapterLength:
+        archetypeOutcome.noteChapterLength ??
         archetypeOutcome.composedArchetype?.chapterLength ??
         input.relationship.chapterLength ??
         "quarterly",
@@ -403,11 +373,19 @@ export async function auditDraftForPlan(input: {
   readonly wikiRoot: string;
   readonly draftText: string;
   readonly section: SectionRead;
+  readonly familyTable: FamilyTable | null;
+  readonly effectiveFamily: Family | null;
   readonly projection: ChapterPlanProjection;
   readonly weeklyLog: PlanWeeklyLog;
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
 }): Promise<DraftAuditAnswer> {
+  const rawFamily = input.section.note.context.headerFields["family"];
+  const familyName =
+    input.effectiveFamily?.family ??
+    (typeof rawFamily === "string" && rawFamily.trim() !== ""
+      ? rawFamily.trim()
+      : null);
   return auditChapterDraft({
     draftText: input.draftText,
     section: input.section,
@@ -424,9 +402,8 @@ export async function auditDraftForPlan(input: {
     noteLevel: input.projection.noteLevel,
     archetypeSections: input.projection.archetypeSections,
     weeklyLog: draftAuditWeeklyLogFromPlan(input.weeklyLog),
-    summaryMaxLength: summaryMaxLengthForWiki(input.wikiRoot),
-    isPersonRecord:
-      effectiveFamilyForSection(input.wikiRoot, input.section) === "person",
+    summaryMaxLength: input.familyTable?.summaryMaxLength ?? null,
+    isPersonRecord: familyName === "person",
     noteName: noteNameForSection(input.section),
     parseHeader: parseHeaderOutcome,
     sealOf: sealOfBlock,

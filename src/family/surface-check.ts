@@ -248,6 +248,7 @@ function findingForRefusedListEntry(
 
 type SurfaceWalkConfig = {
   readonly surface: NoteSurface;
+  readonly familiesByName: ReadonlyMap<string, Family>;
   readonly storeIndex: StoreSectionIndex;
   readonly commandOwnedSections: readonly SectionHeading[];
   readonly relationship?: RelationshipCheckOption;
@@ -264,6 +265,7 @@ type SurfaceWalkConfig = {
 
 function recordRelationshipRead(
   config: SurfaceWalkConfig,
+  familyName: string,
   relationshipRead: SectionRead | null,
   findings: Finding[],
 ): void {
@@ -272,6 +274,7 @@ function recordRelationshipRead(
     relationshipRead.note.context.headerFields,
     config.logRowRecords,
     config.archetypeTable,
+    config.familiesByName.get(familyName) ?? null,
   );
   findings.push(
     ...config.relationship
@@ -310,7 +313,12 @@ async function walkSurfaceRecords(
     );
     if (sectionOutcome.kind === "refused") return sectionOutcome;
     findings.push(...sectionOutcome.findings);
-    recordRelationshipRead(config, sectionOutcome.relationshipRead, findings);
+    recordRelationshipRead(
+      config,
+      entry.family,
+      sectionOutcome.relationshipRead,
+      findings,
+    );
     if (config.onRecord !== undefined) {
       const extraOutcome = await config.onRecord(
         entry,
@@ -376,9 +384,13 @@ async function runSurfaceCheck(
       ? {}
       : { enabledFamilies: options.ingestion.families }),
   });
+  const familiesByName = new Map<string, Family>(
+    table.families.map((entry) => [entry.family, entry]),
+  );
   const onRecord = input.buildOnRecord?.(surface);
   const outcome = await walkSurfaceRecords({
     surface,
+    familiesByName,
     storeIndex: store.index,
     commandOwnedSections,
     ...(options.relationship === undefined
@@ -398,6 +410,7 @@ async function runSurfaceCheck(
   const extraOutcome = await walkRelationshipOnlyFamilies({
     noteSurface: options.noteSurface,
     wikiRoot,
+    table,
     families: extraRelationshipFamiliesFor(table, options),
     sectionHeading: options.relationship.sectionHeading,
     rules: options.relationship.rules,

@@ -15,6 +15,20 @@ export function readPlainStringField(
   return typeof value === "string" ? value : null;
 }
 
+function readPlainStringArrayField(
+  record: Record<string, unknown>,
+  key: string,
+): readonly string[] | null {
+  const value = record[key];
+  if (!Array.isArray(value)) return null;
+  const items: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") return null;
+    items.push(entry);
+  }
+  return items;
+}
+
 const readRecord = readPlainRecord;
 const readStringField = readPlainStringField;
 
@@ -245,16 +259,17 @@ function sharedKindRecordLines(rawRecords: unknown): readonly string[] {
   return lines;
 }
 
+function positiveIntegerOf(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
+    : 0;
+}
+
 function sharedKindsPlainLines(value: unknown): readonly string[] {
   return plainKindGroupSection("Shared kinds:", value, (kind, entry) => {
     const recordLines = sharedKindRecordLines(entry["records"]);
     if (recordLines.length === 0) return [];
-    const omitted =
-      typeof entry["omitted"] === "number" &&
-      Number.isInteger(entry["omitted"]) &&
-      entry["omitted"] > 0
-        ? entry["omitted"]
-        : 0;
+    const omitted = positiveIntegerOf(entry["omitted"]);
     const suffix = omitted > 0 ? ` (${String(omitted)} omitted)` : "";
     return [`- ${kind}${suffix}`, ...recordLines];
   });
@@ -265,17 +280,10 @@ function stringListPlainLines(
   value: unknown,
 ): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
-  const formatted: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      formatted.push(`- ${item}`);
-    }
-  }
+  const formatted = value.flatMap((item) =>
+    typeof item === "string" ? [`- ${item}`] : [],
+  );
   return formatted.length === 0 ? [] : [heading, ...formatted];
-}
-
-function questionPlainLines(value: unknown): readonly string[] {
-  return stringListPlainLines("Questions:", value);
 }
 
 function chapterQuestionsPlainLines(
@@ -283,18 +291,11 @@ function chapterQuestionsPlainLines(
   omittedValue: unknown,
 ): readonly string[] {
   const lines = [...stringListPlainLines("Chapter questions:", questionsValue)];
-  if (
-    typeof omittedValue === "number" &&
-    Number.isInteger(omittedValue) &&
-    omittedValue > 0
-  ) {
-    lines.push(`Chapter questions omitted: ${String(omittedValue)}`);
+  const omitted = positiveIntegerOf(omittedValue);
+  if (omitted > 0) {
+    lines.push(`Chapter questions omitted: ${String(omitted)}`);
   }
   return lines;
-}
-
-function interviewPromptsPlainLines(value: unknown): readonly string[] {
-  return stringListPlainLines("Interview prompts:", value);
 }
 
 function readPlainHeader(data: Record<string, unknown>): {
@@ -439,6 +440,14 @@ export function chapterPlanPlainLines(envelope: {
     header.due ? "Status: due" : `Status: not due (due on ${header.dueOn})`,
     `Window label: ${header.windowLabel}`,
   ];
+  const archetypes = readPlainStringArrayField(data, "archetypes");
+  const archetypesFrom = readStringField(data, "archetypesFrom");
+  if (archetypes !== null && archetypesFrom !== null) {
+    lines.push(
+      `Archetypes: ${archetypes.length === 0 ? "none" : archetypes.join(", ")}`,
+      `Archetypes from: ${archetypesFrom}`,
+    );
+  }
   const noteLevel = readStringField(data, "noteLevel");
   if (noteLevel !== null) {
     lines.push(`Note level: ${noteLevel}`);
@@ -468,12 +477,12 @@ export function chapterPlanPlainLines(envelope: {
     ...confirmedPatternsPlainLines(data["confirmedPatterns"]),
     ...sharedKindsPlainLines(data["sharedKinds"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
-    ...questionPlainLines(data["questions"]),
+    ...stringListPlainLines("Questions:", data["questions"]),
     ...chapterQuestionsPlainLines(
       data["chapterQuestions"],
       data["chapterQuestionsOmitted"],
     ),
-    ...interviewPromptsPlainLines(data["interviewPrompts"]),
+    ...stringListPlainLines("Interview prompts:", data["interviewPrompts"]),
     ...draftPlainLines(data["draft"], header),
   );
   return lines;

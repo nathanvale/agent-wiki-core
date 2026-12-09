@@ -102,11 +102,11 @@ async function seedPatternDecisionWiki() {
     [
       "---",
       "family: person",
-      "record_id: person_grace",
-      "created: 2026-01-01",
       "summary: Grace note.",
+      "created: 2026-01-01",
       "tags:",
       "  - example-wiki",
+      "record_id: person_grace",
       "---",
       "",
       "# Grace",

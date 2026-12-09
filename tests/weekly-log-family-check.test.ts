@@ -47,7 +47,9 @@ function twoPersonWiki(): string {
       }),
       "wiki/people/ben-okafor.md": relationshipPersonNote({
         recordId: "person_ben_okafor",
-      }).replaceAll("Ada Mercer", "Ben Okafor"),
+      })
+        .replaceAll("Ada Mercer", "Ben Okafor")
+        .replace('summary: "Ada ', 'summary: "Ben '),
     },
   });
 }

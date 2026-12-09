@@ -1,18 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { familyTableFrom } from "../src/family-table/rules.ts";
 import { composedArchetypeFor } from "../src/relationship/archetypes/composed/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  type RawArchetype,
   createSeededRandom,
+  generateArchetypePool,
+  oracleChapterLength,
+  oracleDedupedOrder,
+  oraclePrivacyLevel,
+  oracleTurnTakenCues,
   resolveArchetypeSeed,
   seedFailureLabel,
-  type SeededRandom,
 } from "./support/archetype-seed.ts";
 import { readObject, readString, readStringArray } from "./support/json.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const testFile = "tests/archetype-composed-rules.test.ts";
@@ -28,164 +37,6 @@ const oracleSharedQuestions = [
   "What is coming?",
 ] as const;
 
-type RawCue = { readonly label: string; readonly kinds: readonly string[] };
-type RawSection = {
-  readonly id: string;
-  readonly title: string;
-  readonly columns: readonly string[];
-};
-type RawArchetype = {
-  readonly version: number;
-  readonly about: string;
-  readonly privacyLevel: "normal" | "high" | "inherit";
-  readonly chapterLength?: "monthly" | "quarterly";
-  readonly sections: readonly RawSection[];
-  readonly kinds: readonly { readonly name: string; readonly means: string }[];
-  readonly questions: readonly string[];
-  readonly prompts: readonly string[];
-  readonly cues: readonly RawCue[];
-};
-
-function oraclePrivacyLevel(
-  names: readonly string[],
-  entries: Readonly<Record<string, RawArchetype>>,
-): "normal" | "high" {
-  let high = false;
-  for (const name of names) {
-    if (entries[name]?.privacyLevel === "high") high = true;
-  }
-  return high ? "high" : "normal";
-}
-
-function oracleChapterLength(
-  names: readonly string[],
-  entries: Readonly<Record<string, RawArchetype>>,
-  fallback: "monthly" | "quarterly",
-): "monthly" | "quarterly" {
-  let found: "monthly" | "quarterly" | undefined;
-  for (const name of names) {
-    const length = entries[name]?.chapterLength;
-    if (length === "monthly") return "monthly";
-    if (length === "quarterly") found = "quarterly";
-  }
-  return found ?? fallback;
-}
-
-function oracleDedupedOrder(
-  names: readonly string[],
-  pick: (entry: RawArchetype) => readonly string[],
-  entries: Readonly<Record<string, RawArchetype>>,
-): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const name of names) {
-    const entry = entries[name];
-    if (entry === undefined) continue;
-    for (const item of pick(entry)) {
-      if (!seen.has(item)) {
-        seen.add(item);
-        out.push(item);
-      }
-    }
-  }
-  return out;
-}
-
-function mergeOracleCue(
-  order: string[],
-  kindsMap: Map<string, string[]>,
-  cue: RawCue,
-): void {
-  const existing = kindsMap.get(cue.label);
-  if (existing === undefined) {
-    order.push(cue.label);
-    kindsMap.set(cue.label, [...new Set(cue.kinds)]);
-    return;
-  }
-  for (const kind of cue.kinds) {
-    if (!existing.includes(kind)) existing.push(kind);
-  }
-}
-
-function oracleTurnTakenCues(
-  names: readonly string[],
-  entries: Readonly<Record<string, RawArchetype>>,
-): RawCue[] {
-  const uniqueNames = [...new Set(names)];
-  const maxTurns = uniqueNames.reduce(
-    (limit, name) => Math.max(limit, entries[name]?.cues.length ?? 0),
-    0,
-  );
-  const order: string[] = [];
-  const kindsMap = new Map<string, string[]>();
-  for (let turn = 0; turn < maxTurns; turn += 1) {
-    for (const name of uniqueNames) {
-      const cue = entries[name]?.cues[turn];
-      if (cue !== undefined) mergeOracleCue(order, kindsMap, cue);
-    }
-  }
-  return order.map((label) => ({
-    label,
-    kinds: kindsMap.get(label) ?? [],
-  }));
-}
-
-function generateArchetypePool(
-  rng: SeededRandom,
-): Readonly<Record<string, RawArchetype>> {
-  const levels: readonly ("normal" | "high")[] = ["normal", "high"];
-  const lengths: readonly ("monthly" | "quarterly" | "none")[] = [
-    "monthly",
-    "quarterly",
-    "none",
-  ];
-  const entries: Record<string, RawArchetype> = {
-    "inherit-layer": {
-      version: 1,
-      about: "Layer that inherits privacy level.",
-      privacyLevel: "inherit",
-      sections: [],
-      kinds: [],
-      questions: ["What quiet signal showed up?"],
-      prompts: ["Any small detail to note?"],
-      cues: [{ label: "Check rhythm", kinds: ["rhythm-note"] }],
-    },
-  };
-  for (const label of ["alpha", "beta", "gamma"] as const) {
-    const rawLength = rng.pick(lengths);
-    const chapterLength = rawLength === "none" ? undefined : rawLength;
-    entries[label] = {
-      version: 1 + rng.nextInt(4),
-      about: `Generated ${label} archetype.`,
-      privacyLevel: rng.pick(levels),
-      ...(chapterLength === undefined ? {} : { chapterLength }),
-      sections: [
-        {
-          id: `${label}-box`,
-          title: `${label.toUpperCase()} Box`,
-          columns: ["Item", "Note"],
-        },
-        { id: "shared-box", title: "Shared Box", columns: ["Item", "Note"] },
-      ],
-      kinds: [
-        { name: `${label}-kind`, means: `Event recorded for ${label}.` },
-        { name: "shared-kind", means: "Shared event across archetypes." },
-      ],
-      questions: [
-        `Question one for ${label}?`,
-        "Shared generated question?",
-        `Question two for ${label}?`,
-      ],
-      prompts: [`Prompt for ${label}?`],
-      cues: [
-        { label: `Cue ${label} first`, kinds: [`${label}-kind`] },
-        { label: "Shared cue", kinds: [`${label}-kind`] },
-      ],
-    };
-  }
-  return entries;
-}
-
 function createPlanRunner(stateHome: string) {
   return fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
@@ -198,18 +49,20 @@ function createPlanRunner(stateHome: string) {
   });
 }
 
-function writeArchetypesOnNote(
+const dupDefaults = { dupA: ["alpha"], dupB: ["alpha"] } as const;
+
+function writeHeaderListOnNote(
   wiki: string,
   baseNoteText: string,
+  field: "archetypes" | "relationship_types",
   names: readonly string[],
 ): void {
-  const notePath = join(wiki, "wiki/people/ada-mercer.md");
   const block = names.map((name) => `  - ${name}`).join("\n");
   writeFileSync(
-    notePath,
+    join(wiki, "wiki/people/ada-mercer.md"),
     baseNoteText.replace(
       'record_id: "person_ada"\n',
-      `record_id: "person_ada"\narchetypes:\n${block}\n`,
+      `record_id: "person_ada"\n${field}:\n${block}\n`,
     ),
     "utf8",
   );
@@ -253,8 +106,18 @@ async function runPlan(
   };
 }
 
+function composePersonFamily() {
+  const outcome = familyTableFrom(relationshipPersonTable);
+  if (!outcome.ok || outcome.table.families[0] === undefined) {
+    throw new Error("Expected valid person family");
+  }
+  return outcome.table.families[0];
+}
+
+const personFamily = composePersonFamily();
+
 function composeValid(
-  names: readonly string[],
+  headerFields: Readonly<Record<string, unknown>>,
   table: ReturnType<typeof parseArchetypeTable>,
   label: string,
 ) {
@@ -262,7 +125,8 @@ function composeValid(
     throw new Error(`Generated table invalid (${label})`);
   }
   const outcome = composedArchetypeFor({
-    headerFields: { archetypes: names },
+    headerFields,
+    family: personFamily,
     table: table.table,
   });
   if (outcome.kind !== "composed") {
@@ -288,14 +152,27 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
         "utf8",
       );
       const cli = createPlanRunner(stateHome);
-      const planFor = (names: readonly string[], tag: string) => {
-        writeArchetypesOnNote(wiki, baseNoteText, names);
+      const planFor = (
+        names: readonly string[],
+        tag: string,
+        field: "archetypes" | "relationship_types" = "archetypes",
+      ) => {
+        writeHeaderListOnNote(wiki, baseNoteText, field, names);
         return runPlan(cli, wiki, `${label} ${tag}`);
       };
-      const writeTable = (entries: Readonly<Record<string, RawArchetype>>) =>
+      const writeTable = (
+        entries: Readonly<Record<string, RawArchetype>>,
+        relationshipDefaults?: Readonly<Record<string, readonly string[]>>,
+      ) =>
         writeFileSync(
           join(wiki, "archetypes.json"),
-          JSON.stringify({ formatVersion: 1, archetypes: entries }),
+          JSON.stringify({
+            formatVersion: 1,
+            archetypes: entries,
+            ...(relationshipDefaults === undefined
+              ? {}
+              : { relationshipDefaults }),
+          }),
           "utf8",
         );
       const groupEntry = (
@@ -317,13 +194,17 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
       let verifiedCount = 0;
       for (let index = 0; index < generatedCaseCount; index += 1) {
         const pool = generateArchetypePool(rng);
-        writeTable(pool);
+        writeTable(pool, dupDefaults);
 
         const prefix = `case=${String(index)}`;
         const ab = await planFor(["alpha", "beta"], `${prefix} AB`);
         const ba = await planFor(["beta", "alpha"], `${prefix} BA`);
         const bc = await planFor(["beta", "gamma"], `${prefix} BC`);
-        const aa = await planFor(["alpha", "alpha"], `${prefix} AA`);
+        const aa = await planFor(
+          ["dupA", "dupB"],
+          `${prefix} AA`,
+          "relationship_types",
+        );
         const aOnly = await planFor(["alpha"], `${prefix} A`);
         const aInherit = await planFor(
           ["alpha", "inherit-layer"],
@@ -397,9 +278,12 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
           chapterLength: "monthly",
         }),
       });
-      writeArchetypesOnNote(wiki, baseNoteText, ["base"]);
+      writeHeaderListOnNote(wiki, baseNoteText, "archetypes", ["base"]);
       const normalRun = await runPlan(cli, wiki, `${label} positive-normal`);
-      writeArchetypesOnNote(wiki, baseNoteText, ["base", "elevated"]);
+      writeHeaderListOnNote(wiki, baseNoteText, "archetypes", [
+        "base",
+        "elevated",
+      ]);
       const highRun = await runPlan(cli, wiki, `${label} positive-high`);
 
       expect(normalRun.noteLevel, label).toBe("normal");
@@ -426,17 +310,37 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
       let verifiedCount = 0;
       for (let index = 0; index < generatedCaseCount; index += 1) {
         const pool = generateArchetypePool(rng);
-        const rawJson = JSON.stringify({ formatVersion: 1, archetypes: pool });
+        const rawJson = JSON.stringify({
+          formatVersion: 1,
+          archetypes: pool,
+          relationshipDefaults: dupDefaults,
+        });
         writeFileSync(join(wiki, "archetypes.json"), rawJson, "utf8");
 
-        writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "beta"]);
-        const abPlan = await runPlan(cli, wiki, `${label} order-AB`);
-        writeArchetypesOnNote(wiki, baseNoteText, ["beta", "alpha"]);
-        const baPlan = await runPlan(cli, wiki, `${label} order-BA`);
-        writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "alpha"]);
-        const aaPlan = await runPlan(cli, wiki, `${label} idemp-AA`);
-        writeArchetypesOnNote(wiki, baseNoteText, ["alpha"]);
-        const aPlan = await runPlan(cli, wiki, `${label} idemp-A`);
+        const runList = (
+          field: "archetypes" | "relationship_types",
+          names: readonly string[],
+          tag: string,
+        ) => {
+          writeHeaderListOnNote(wiki, baseNoteText, field, names);
+          return runPlan(cli, wiki, `${label} ${tag}`);
+        };
+        const abPlan = await runList(
+          "archetypes",
+          ["alpha", "beta"],
+          "order-AB",
+        );
+        const baPlan = await runList(
+          "archetypes",
+          ["beta", "alpha"],
+          "order-BA",
+        );
+        const aaPlan = await runList(
+          "relationship_types",
+          ["dupA", "dupB"],
+          "idemp-AA",
+        );
+        const aPlan = await runList("archetypes", ["alpha"], "idemp-A");
 
         const expectedAbQuestions = [
           ...oracleSharedQuestions,
@@ -448,10 +352,26 @@ describe("spec L ticket 2: seeded property tests for composition laws", () => {
         ].slice(0, 12);
 
         const parsedTable = parseArchetypeTable({ rawText: rawJson });
-        const composedAb = composeValid(["alpha", "beta"], parsedTable, label);
-        const composedBa = composeValid(["beta", "alpha"], parsedTable, label);
-        const composedAa = composeValid(["alpha", "alpha"], parsedTable, label);
-        const composedA = composeValid(["alpha"], parsedTable, label);
+        const composedAb = composeValid(
+          { archetypes: ["alpha", "beta"] },
+          parsedTable,
+          label,
+        );
+        const composedBa = composeValid(
+          { archetypes: ["beta", "alpha"] },
+          parsedTable,
+          label,
+        );
+        const composedAa = composeValid(
+          { relationship_types: ["dupA", "dupB"] },
+          parsedTable,
+          label,
+        );
+        const composedA = composeValid(
+          { archetypes: ["alpha"] },
+          parsedTable,
+          label,
+        );
 
         const expectedAbCues = oracleTurnTakenCues(["alpha", "beta"], pool);
         const expectedBaCues = oracleTurnTakenCues(["beta", "alpha"], pool);

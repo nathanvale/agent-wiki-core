@@ -14,7 +14,11 @@ type HeaderContractNote = Pick<Note, "path" | "headerFields">;
 type HeaderContractOptions = {
   readonly checkKeyOrder?: boolean;
   readonly title?: string | null;
+  readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
+  readonly skipArchetypeUndeclared?: boolean;
 };
+
+const optInRelationshipHeaderFields = ["archetypes", "chapter_length"] as const;
 
 export function familyOmitsTitle(family: Family): boolean {
   return family.family === "person" && family.recordIdRequired === true;
@@ -178,46 +182,73 @@ function checkListConstraints(
   return findings;
 }
 
+function checkEnumValue(
+  path: string,
+  field: FamilyField,
+  value: unknown,
+): HeaderFieldFinding[] {
+  const text = singleLineText(value);
+  if (text === null) {
+    return [
+      finding(
+        path,
+        field.name,
+        "valueType",
+        "expected non-empty single-line text.",
+      ),
+    ];
+  }
+  if (field.values !== undefined && !field.values.includes(text)) {
+    return [
+      finding(
+        path,
+        field.name,
+        "values",
+        `expected one of ${field.values.join(", ")}.`,
+      ),
+    ];
+  }
+  return [];
+}
+
 export function checkDescriptorValue(
   path: string,
   field: FamilyField,
   value: unknown,
 ): HeaderFieldFinding[] {
   if (field.valueType === "date") {
-    if (typeof value !== "string" || !isRealIsoDay(value)) {
-      return [
-        finding(path, field.name, "valueType", "expected real ISO date."),
-      ];
-    }
-    return [];
+    return typeof value === "string" && isRealIsoDay(value)
+      ? []
+      : [finding(path, field.name, "valueType", "expected real ISO date.")];
   }
   if (field.valueType === "list") {
     const items = uniqueStringList(value);
-    if (items === null) {
-      return [
-        finding(
-          path,
-          field.name,
-          "valueType",
-          "expected non-empty list of unique single-line strings.",
-        ),
-      ];
-    }
-    return checkListConstraints(path, field, items);
+    return items === null
+      ? [
+          finding(
+            path,
+            field.name,
+            "valueType",
+            "expected non-empty list of unique single-line strings.",
+          ),
+        ]
+      : checkListConstraints(path, field, items);
+  }
+  if (field.valueType === "enum") {
+    return checkEnumValue(path, field, value);
   }
   if (field.valueType === "text") {
     const text = singleLineText(value);
-    if (text === null) {
-      return [
-        finding(
-          path,
-          field.name,
-          "valueType",
-          "expected non-empty single-line text.",
-        ),
-      ];
-    }
-    return checkTextConstraints(path, field, text);
+    return text === null
+      ? [
+          finding(
+            path,
+            field.name,
+            "valueType",
+            "expected non-empty single-line text.",
+          ),
+        ]
+      : checkTextConstraints(path, field, text);
   }
   return [];
 }
@@ -254,15 +285,54 @@ function checkRequiredFields(
   return findings;
 }
 
+function undeclaredFieldReason(
+  key: string,
+  familyName: string,
+  fieldArchetypes?: ReadonlyMap<string, readonly string[]>,
+): string {
+  const archetypes = fieldArchetypes?.get(key);
+  if (archetypes !== undefined && archetypes.length > 0) {
+    const label =
+      archetypes.length === 1
+        ? `archetype "${archetypes[0]}"`
+        : `archetypes ${archetypes.map((name) => `"${name}"`).join(", ")}`;
+    return `key is declared by ${label}, which this note does not compose. Repair: remove "${key}" from the note header or add ${label} to the note's archetypes.`;
+  }
+  if (key === "archetypes" || key === "chapter_length") {
+    return `key is not declared for family "${familyName}". Repair: remove "${key}" from the note header or declare "${key}" on family "${familyName}" in family-table.json.`;
+  }
+  return `key is not declared for family "${familyName}".`;
+}
+
+function undeclaredFieldFindings(
+  path: string,
+  key: string,
+  familyName: string,
+  options: HeaderContractOptions,
+): readonly HeaderFieldFinding[] {
+  if (
+    options.skipArchetypeUndeclared === true &&
+    options.fieldArchetypes?.has(key) === true
+  ) {
+    return [];
+  }
+  const reason = undeclaredFieldReason(
+    key,
+    familyName,
+    options.fieldArchetypes,
+  );
+  return [finding(path, key, "undeclared", reason)];
+}
+
 function checkOrderAndNames(
   note: HeaderContractNote,
   family: Family,
   archetypeFields: ReadonlyMap<string, FamilyField>,
-  checkKeyOrder: boolean,
+  options: HeaderContractOptions,
 ): HeaderFieldFinding[] {
-  const fixedKeys = headerKeyOrderFor(family);
+  const checkKeyOrder = options.checkKeyOrder ?? true;
   const fixedIndex = new Map<string, number>(
-    fixedKeys.map((key, index) => [key, index]),
+    headerKeyOrderFor(family).map((key, index) => [key, index]),
   );
   const findings: HeaderFieldFinding[] = [];
   let maxFixed = -1;
@@ -289,12 +359,7 @@ function checkOrderAndNames(
     }
     if (!archetypeFields.has(key)) {
       findings.push(
-        finding(
-          note.path,
-          key,
-          "undeclared",
-          `key is not declared for family "${family.family}".`,
-        ),
+        ...undeclaredFieldFindings(note.path, key, family.family, options),
       );
       continue;
     }
@@ -384,26 +449,46 @@ export function descriptorMapFor(
   return descriptors;
 }
 
+function uncontractedRelationshipFieldFindings(
+  note: HeaderContractNote,
+  family: Family,
+  fieldArchetypes?: ReadonlyMap<string, readonly string[]>,
+): HeaderFieldFinding[] {
+  const declared = new Set(family.familyFields.map((field) => field.name));
+  const findings: HeaderFieldFinding[] = [];
+  for (const key of optInRelationshipHeaderFields) {
+    if (declared.has(key) || !Object.hasOwn(note.headerFields, key)) continue;
+    const reason = undeclaredFieldReason(key, family.family, fieldArchetypes);
+    findings.push(finding(note.path, key, "undeclared", reason));
+  }
+  return findings;
+}
+
 export function headerContractFindings(
   note: HeaderContractNote,
   family: Family | null,
   archetypeFields: ReadonlyMap<string, FamilyField> = new Map(),
   options: HeaderContractOptions = {},
 ): HeaderFieldFinding[] {
-  if (family === null || !hasHeaderContract(family)) return [];
-  const checkKeyOrder = options.checkKeyOrder ?? true;
+  if (family === null) return [];
+  if (!hasHeaderContract(family)) {
+    return uncontractedRelationshipFieldFindings(
+      note,
+      family,
+      options.fieldArchetypes,
+    );
+  }
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
-    ...checkOrderAndNames(note, family, archetypeFields, checkKeyOrder),
+    ...checkOrderAndNames(note, family, archetypeFields, options),
     ...checkPersonSummaryFirstWord(note, family, options.title),
   ];
   const descriptors = descriptorMapFor(family, archetypeFields);
   for (const [key, value] of Object.entries(note.headerFields)) {
     const descriptor = descriptors.get(key);
-    if (descriptor === undefined) continue;
     if (
-      descriptor.required === true &&
-      (value === null || value === undefined)
+      descriptor === undefined ||
+      (descriptor.required === true && (value === null || value === undefined))
     ) {
       continue;
     }

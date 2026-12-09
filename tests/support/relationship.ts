@@ -16,6 +16,26 @@ export const relationshipPersonTable = {
     {
       family: "person",
       folder: "wiki/people/",
+      familyFields: [
+        {
+          name: "archetypes",
+          valueType: "list",
+          required: false,
+          writer: "owner",
+        },
+        {
+          name: "chapter_length",
+          valueType: "enum",
+          values: ["monthly", "quarterly"],
+          required: false,
+          writer: "owner",
+        },
+        {
+          name: "relationship_types",
+          valueType: "list",
+          required: false,
+        },
+      ],
       headings: [
         { name: "Context", hint: "Say who this person is.", optional: false },
         {
