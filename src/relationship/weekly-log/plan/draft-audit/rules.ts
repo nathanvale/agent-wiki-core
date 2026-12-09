@@ -13,6 +13,13 @@ import {
   parseArchetypeName,
 } from "../../../archetypes/table/text/rules.ts";
 import type { ChapterKeySet } from "../../../chapter-keys/rules.ts";
+import {
+  type LinkGuard,
+  type LinkGuardAnswer,
+  type LinkReference,
+  checkLinkReferences,
+  linkUnavailableText,
+} from "../../../link-guard/rules.ts";
 import { auditWeeklyLog } from "../../audit/rules.ts";
 import {
   type ParsedWeeklyLogFile,
@@ -36,6 +43,7 @@ type WeeklyLogDraftAuditKind =
   | "row-other-record"
   | "row-date-future"
   | "locator-not-held"
+  | "link-unavailable"
   | "row-archetype-wrong"
   | "row-level-wrong";
 
@@ -117,6 +125,7 @@ function auditSingleDraftRow(input: {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: PrivacyLevel;
+  readonly linkGuardAnswers: ReadonlyMap<LinkReference, LinkGuardAnswer>;
 }): readonly WeeklyLogDraftFinding[] {
   const { row } = input;
   const findings: WeeklyLogDraftFinding[] = [];
@@ -163,6 +172,17 @@ function auditSingleDraftRow(input: {
         line: row.line,
         detail: `Source locator is not held as an eligible item for record "${input.targetRecordId}".`,
       });
+    } else if (
+      entry.kind === "link" &&
+      (input.linkGuardAnswers.get(entry.reference) ?? "unavailable") ===
+        "unavailable"
+    ) {
+      findings.push({
+        check: "draft-audit",
+        kind: "link-unavailable",
+        line: row.line,
+        detail: linkUnavailableText(entry.reference),
+      });
     }
   }
   return findings;
@@ -175,6 +195,7 @@ function draftAuditRowFindings(input: {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: PrivacyLevel;
+  readonly linkGuardAnswers: ReadonlyMap<LinkReference, LinkGuardAnswer>;
 }): readonly WeeklyLogDraftFinding[] {
   return input.rows.flatMap((row) =>
     auditSingleDraftRow({
@@ -184,6 +205,7 @@ function draftAuditRowFindings(input: {
       heldSourceLocators: input.heldSourceLocators,
       recordArchetypes: input.recordArchetypes,
       expectedLevel: input.expectedLevel,
+      linkGuardAnswers: input.linkGuardAnswers,
     }),
   );
 }
@@ -342,7 +364,7 @@ function splitDraftText(
   return { ok: true, lines, shapeFindings };
 }
 
-export function auditWeeklyLogDraft(input: {
+export async function auditWeeklyLogDraft(input: {
   readonly draftText: string;
   readonly today: LocalDay;
   readonly targetRecordId: RecordId;
@@ -356,7 +378,9 @@ export function auditWeeklyLogDraft(input: {
   readonly archetypeTable: ArchetypeTable | null;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: PrivacyLevel;
-}): WeeklyLogDraftAuditAnswer {
+  readonly linkGuard?: LinkGuard;
+  readonly linkGuardTimeoutMs?: number;
+}): Promise<WeeklyLogDraftAuditAnswer> {
   const todayIso = isoWeekOfLocalDay(input.today);
   const targetFile = parseWeeklyLogRelativePath(
     `weekly-log/${todayIso.fileKey}.tsv`,
@@ -394,6 +418,20 @@ export function auditWeeklyLogDraft(input: {
     labelWords: input.labelWords,
   }).map((finding) => toDraftWeeklyLogFinding(finding, targetFile));
   findings.push(...semanticFindings);
+  const linkReferences = parsed.rows.flatMap((row) =>
+    row.evidence.flatMap((entry) =>
+      entry.kind === "link" ? [entry.reference] : [],
+    ),
+  );
+  const linkGuardAnswers = await checkLinkReferences({
+    references: linkReferences,
+    citingRecord: input.targetRecordId,
+    purpose: "audit",
+    ...(input.linkGuard === undefined ? {} : { guard: input.linkGuard }),
+    ...(input.linkGuardTimeoutMs === undefined
+      ? {}
+      : { timeoutMs: input.linkGuardTimeoutMs }),
+  });
   findings.push(
     ...draftAuditRowFindings({
       rows: parsed.rows,
@@ -402,6 +440,7 @@ export function auditWeeklyLogDraft(input: {
       heldSourceLocators: input.heldSourceLocators,
       recordArchetypes: input.recordArchetypes,
       expectedLevel: input.expectedLevel,
+      linkGuardAnswers,
     }),
   );
   return draftAuditOutcomeFor(split.lines.length, targetFile, findings);

@@ -94,6 +94,33 @@ function newChapterSummaryFindings(
   ];
 }
 
+function chapterLinksProvenanceFindings(
+  parsed: ReturnType<typeof parseChapterProvenance>,
+  provenanceLine: number,
+): NewChapterAuditFinding[] {
+  const distinctLinks = new Set<string>();
+  for (const entries of parsed.claimEvidence?.values() ?? []) {
+    for (const entry of entries) {
+      if (entry.kind === "link") distinctLinks.add(entry.reference);
+    }
+  }
+  const expectedLinks =
+    distinctLinks.size > 0 ? String(distinctLinks.size) : undefined;
+  const actualLinks = parsed.fields.get("links");
+  if (actualLinks === expectedLinks) return [];
+  const repair =
+    expectedLinks === undefined
+      ? 'remove the "links" field from the provenance line'
+      : `set "links ${expectedLinks}" at the end of the provenance line`;
+  return [
+    auditFinding(
+      "provenance-differs",
+      provenanceLine,
+      `Provenance field "links" differs from the drafted chapter's distinct link references (draft has "${actualLinks ?? "none"}", claims cite "${expectedLinks ?? "none"}"). Repair: ${repair}.`,
+    ),
+  ];
+}
+
 function newChapterProvenanceFindings(
   chapter: ParsedDraftBlock,
   provenanceStem: string,
@@ -137,6 +164,8 @@ function newChapterProvenanceFindings(
       );
     }
   }
+
+  findings.push(...chapterLinksProvenanceFindings(parsed, provenanceLine));
 
   if (parsed.approvedDate !== null && parsed.approvedDate !== today) {
     findings.push(

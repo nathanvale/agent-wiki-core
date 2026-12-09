@@ -233,7 +233,9 @@ function publishPlannedApply(
   };
 }
 
-function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
+async function auditAndPlanApply(
+  input: AuditAndPlanApplyInput,
+): Promise<PrepareApplyOutcome> {
   const { identity, wikiRoot, context, draftText, options } = input;
   const { access, section } = context;
   const approvedSealFaults = approvedChapterSealFindings(section, options);
@@ -297,7 +299,7 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
     relationship: options.relationship,
     sources: options.sources,
   });
-  const audit = auditDraftForPlan({
+  const audit = await auditDraftForPlan({
     wikiRoot,
     draftText,
     section,

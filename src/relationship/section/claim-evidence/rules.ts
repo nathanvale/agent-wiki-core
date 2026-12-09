@@ -1,5 +1,9 @@
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
 import { hasControlCharacter } from "../../../shared/text/rules.ts";
+import {
+  type LinkReference,
+  parseLinkReference,
+} from "../../link-guard/rules.ts";
 import { type LogRowId, parseLogRowId } from "../../weekly-log/rules.ts";
 import { parseCountNumber } from "../summary-line/rules.ts";
 
@@ -21,6 +25,15 @@ export type EvidenceEntry =
       readonly raw: string;
     }
   | {
+      readonly kind: "link";
+      readonly reference: LinkReference;
+      readonly raw: string;
+    }
+  | {
+      readonly kind: "link-malformed";
+      readonly raw: string;
+    }
+  | {
       readonly kind: "unknown";
       readonly raw: string;
     };
@@ -31,6 +44,16 @@ const locatorPattern = new RegExp(ingestionStringShapes.locator);
 const claimEvidenceEntryPattern = /^([1-9]\d*):(.*)$/;
 const chapterReferencePattern = /^chapter (\d{4})-(\d{2})$/;
 const logReferencePrefix = "log ";
+const linkReferencePrefix = "link ";
+
+function parseLinkEvidenceEntry(raw: string): EvidenceEntry | null {
+  if (raw !== "link" && !raw.startsWith(linkReferencePrefix)) return null;
+  const candidate = raw === "link" ? "" : raw.slice(linkReferencePrefix.length);
+  const reference = parseLinkReference(candidate);
+  return reference === null
+    ? { kind: "link-malformed", raw }
+    : { kind: "link", reference, raw };
+}
 
 export function parseEvidenceEntry(raw: string): EvidenceEntry {
   const chapterMatch = chapterReferencePattern.exec(raw);
@@ -47,11 +70,10 @@ export function parseEvidenceEntry(raw: string): EvidenceEntry {
   }
   if (raw.startsWith(logReferencePrefix)) {
     const id = parseLogRowId(raw.slice(logReferencePrefix.length));
-    if (id !== null) {
-      return { kind: "log", id, raw };
-    }
-    return { kind: "unknown", raw };
+    return id === null ? { kind: "unknown", raw } : { kind: "log", id, raw };
   }
+  const linkEntry = parseLinkEvidenceEntry(raw);
+  if (linkEntry !== null) return linkEntry;
   if (locatorPattern.test(raw)) {
     const colonIndex = raw.indexOf(":");
     return {

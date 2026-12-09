@@ -239,7 +239,7 @@ export function buildChapterPlan(input: {
   };
 }
 
-export function auditDraftForPlan(input: {
+export async function auditDraftForPlan(input: {
   readonly wikiRoot: string;
   readonly draftText: string;
   readonly section: SectionRead;
@@ -247,7 +247,7 @@ export function auditDraftForPlan(input: {
   readonly weeklyLog: PlanWeeklyLog;
   readonly relationship: RelationshipSettings;
   readonly sources: IngestionDeclarations["sources"];
-}): DraftAuditAnswer {
+}): Promise<DraftAuditAnswer> {
   return auditChapterDraft({
     draftText: input.draftText,
     section: input.section,

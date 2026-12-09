@@ -317,7 +317,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         rows: [makeRow({ evidence: "not_a_locator" })],
         expectedKind: "log-row-evidence",
         expectedDetail:
-          "weekly-log/2026.tsv:2: Malformed evidence entry; expected a source locator or chapter reference.",
+          "weekly-log/2026.tsv:2: Malformed evidence entry; expected a source locator, chapter reference, or link reference.",
       },
       {
         name: "record with no filed note",

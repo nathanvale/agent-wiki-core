@@ -63,6 +63,8 @@ function auditRowEvidence(options: {
           });
         }
         break;
+      case "link":
+        break;
       default: {
         const unhandled: never = entry;
         void unhandled;

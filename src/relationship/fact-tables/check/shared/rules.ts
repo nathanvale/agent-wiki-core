@@ -27,6 +27,7 @@ type FactTableFindingKind =
   | "evidence-log-missing"
   | "evidence-log-other-record"
   | "evidence-undeclared-source"
+  | "evidence-link-malformed"
   | "evidence-unknown-entry"
   | "shape-provenance-malformed"
   | "quote-run"
@@ -184,6 +185,14 @@ export function evidenceEntryFinding(input: {
         };
       }
       return null;
+    case "link":
+      return null;
+    case "link-malformed":
+      return {
+        kind: "evidence-link-malformed",
+        detail: `${tableHeading} row ${String(rowNumber)} carries malformed link reference "${entry.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+        isProvenance: true,
+      };
     case "unknown":
       return {
         kind: "evidence-unknown-entry",

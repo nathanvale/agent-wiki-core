@@ -17,6 +17,7 @@ import type { RelationshipSettings } from "../settings/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../weekly-log/rules.ts";
 import { earlierChapterFindings } from "./earlier-chapters/rules.ts";
 import { evidenceLocatorFindings } from "./evidence/rules.ts";
+import { chapterLinkAuditFindings } from "./links/rules.ts";
 import { factRetentionAuditFindings } from "./fact-retention/rules.ts";
 import { factTableAuditFindings } from "./fact-tables/rules.ts";
 import {
@@ -59,6 +60,8 @@ type DraftAuditFindingKind =
   | "superseded-fact-changed"
   | "fact-not-retained"
   | "locator-not-held"
+  | "link-unavailable"
+  | "link-only-claim"
   | FoldAuditFindingKind
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
@@ -193,9 +196,9 @@ function relationshipRulesForDraft(
   });
 }
 
-export function auditChapterDraft(
+export async function auditChapterDraft(
   input: AuditChapterDraftInput,
-): DraftAuditAnswer {
+): Promise<DraftAuditAnswer> {
   const parsedDraft = parseDraftSection(
     input.draftText,
     input.relationship.sectionHeading,
@@ -274,10 +277,19 @@ export function auditChapterDraft(
       (block) => block.heading === relationshipSectionWords.briefHeading,
     ) ?? null;
 
+  const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
   const foldedChapterKeys = draftFoldedChapterKeys(
     parsedDraft.blocks,
     input.section,
   );
+  const linkAuditFindings = await chapterLinkAuditFindings({
+    singleNewChapter: dueNewChapter,
+    citingRecord: input.section.note.recordId,
+    heldSourceLocators: input.heldSourceLocators,
+    reflectionSource: input.relationship.reflectionSource,
+    linkGuard: input.relationship.linkGuard,
+    linkGuardTimeoutMs: input.relationship.linkGuardTimeoutMs,
+  });
   const findings: DraftAuditFinding[] = [
     ...weeklyLogFindings,
     ...relationshipFindings,
@@ -316,7 +328,7 @@ export function auditChapterDraft(
     ...factTableAuditFindings({
       staleFacts: input.staleFacts,
       uncitedFactRows: input.uncitedFactRows,
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       draftBlocks: parsedDraft.blocks,
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,
@@ -325,7 +337,7 @@ export function auditChapterDraft(
       noteLevel: input.noteLevel,
     }),
     ...factRetentionAuditFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       header: parsedDraft.header,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
@@ -341,7 +353,7 @@ export function auditChapterDraft(
       noteLevel: input.noteLevel,
     }),
     ...evidenceLocatorFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
       draftBlocks: parsedDraft.blocks,
@@ -352,6 +364,7 @@ export function auditChapterDraft(
         ? {}
         : { archetypeSections: input.archetypeSections }),
     }),
+    ...linkAuditFindings,
   ];
 
   return {

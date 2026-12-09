@@ -85,6 +85,7 @@ export const remainingErasureSteps: readonly string[] = [
   "Remove or keep the note's relationship section (its blocks now read as hand-kept because their block entries are gone).",
   "Re-export batches from sources at the new store epoch before pushing again.",
   "Repeat the erasure on each other machine that holds a copy of the item store.",
+  "Strictest notes kept in locked storage are not reached by erasure.",
 ];
 
 function recordHasContactValue(raw: unknown): boolean {

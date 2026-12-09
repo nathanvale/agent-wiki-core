@@ -68,7 +68,13 @@ async function answerFileFamilyCheck(
   const recordFindings = checkRecords(
     records,
     table,
-    { ...options, highestLevel: wikiHighestLevelOf(options.relationship) },
+    {
+      ...options,
+      highestLevel: wikiHighestLevelOf(options.relationship),
+      ...(options.relationship === undefined
+        ? {}
+        : { relationshipSectionHeading: options.relationship.sectionHeading }),
+    },
     archetypeTable,
   );
   const surfaceOutcome = await surfaceCheckFindings(

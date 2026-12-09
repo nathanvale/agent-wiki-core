@@ -20,6 +20,7 @@ export type ParsedProvenanceWindow = ChapterWindowSpan & {
 
 const sourceNamePattern = new RegExp(ingestionStringShapes.name);
 const nonNegativeIntegerPattern = /^(?:0|[1-9]\d*)$/;
+const positiveIntegerPattern = /^[1-9]\d*$/;
 const windowPattern = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2}) (\S+)$/;
 const skippedPattern = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/;
 const coverageGapRangePattern =
@@ -34,6 +35,14 @@ export function isValidProvenanceCount(value: string): boolean {
   if (!nonNegativeIntegerPattern.test(value)) return false;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && String(parsed) === value;
+}
+
+export function isValidLinksProvenanceCount(value: string): boolean {
+  if (!positiveIntegerPattern.test(value)) return false;
+  const parsed = Number(value);
+  return (
+    Number.isSafeInteger(parsed) && parsed >= 1 && String(parsed) === value
+  );
 }
 
 export function parseProvenanceWindow(

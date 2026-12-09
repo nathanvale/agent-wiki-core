@@ -117,7 +117,7 @@ async function runChapterPlan(
   const draft =
     context.draftText === undefined
       ? undefined
-      : auditDraftForPlan({
+      : await auditDraftForPlan({
           wikiRoot,
           draftText: context.draftText,
           section: context.section,
