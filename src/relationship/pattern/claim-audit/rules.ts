@@ -1,0 +1,210 @@
+import type { RecordId, SectionRead } from "../../../note-surface/rules.ts";
+import { approvedChaptersOf } from "../../chapter-plan/rules.ts";
+import type { ParsedDraftBlock } from "../../draft-audit/parse/rules.ts";
+import type { EvidenceEntry } from "../../section/claim-evidence/rules.ts";
+import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
+import { parseChapterProvenance } from "../../section/provenance/rules.ts";
+import { parseRelationshipSection } from "../../section/rules.ts";
+import type { LogRowId, WeeklyLogRow } from "../../weekly-log/rules.ts";
+import {
+  type DetectorSpan,
+  detectorSpansFor,
+  isPatternDecisionLogRow,
+  latestPatternDecisionByKind,
+  patternDecisionKindOf,
+} from "../decisions/rules.ts";
+
+type PatternClaimAuditFinding = {
+  readonly check: "draft-audit";
+  readonly kind: "pattern-not-in-force";
+  readonly line: number;
+  readonly detail: string;
+};
+
+function citedLogIdsOf(entries: readonly EvidenceEntry[]): readonly LogRowId[] {
+  const ids: LogRowId[] = [];
+  for (const entry of entries) {
+    switch (entry.kind) {
+      case "log":
+        ids.push(entry.id);
+        break;
+      case "locator":
+      case "chapter":
+      case "link":
+      case "link-malformed":
+      case "unknown":
+        break;
+      default: {
+        const unhandled: never = entry;
+        void unhandled;
+      }
+    }
+  }
+  return ids;
+}
+
+function hasOtherRecordLogRef(
+  logIds: readonly LogRowId[],
+  logRowRecords: ReadonlyMap<LogRowId, RecordId>,
+  recordId: RecordId,
+): boolean {
+  for (const id of logIds) {
+    const owner = logRowRecords.get(id);
+    if (owner !== undefined && owner !== recordId) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isInForceConfirmationRow(input: {
+  readonly rowId: LogRowId;
+  readonly recordId: RecordId;
+  readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
+  readonly spans: readonly DetectorSpan[];
+  readonly withheldIds: ReadonlySet<LogRowId>;
+  readonly withdrawnIds: ReadonlySet<LogRowId>;
+  readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
+}): boolean {
+  if (
+    input.withheldIds.has(input.rowId) ||
+    input.withdrawnIds.has(input.rowId)
+  ) {
+    return false;
+  }
+  const row = input.rowsById.get(input.rowId);
+  if (row === undefined || !isPatternDecisionLogRow({ row })) {
+    return false;
+  }
+  if (row.kind.kind !== "core" || row.kind.name !== "pattern-confirmed") {
+    return false;
+  }
+  const outcome = patternDecisionKindOf({
+    recordId: input.recordId,
+    refs: row.refs,
+    rowsById: input.rowsById,
+    spans: input.spans,
+    withheldIds: input.withheldIds,
+    withdrawnIds: input.withdrawnIds,
+  });
+  switch (outcome.kind) {
+    case "invalid":
+      return false;
+    case "decided": {
+      const winning = input.latestByKind.get(outcome.logKind);
+      return (
+        winning !== undefined &&
+        winning.decision === "confirmed" &&
+        winning.rowId === row.id
+      );
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
+function patternClaimFindingForLine(input: {
+  readonly chapter: ParsedDraftBlock;
+  readonly index: number;
+  readonly entries: readonly EvidenceEntry[] | undefined;
+  readonly recordId: RecordId;
+  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
+  readonly spans: readonly DetectorSpan[];
+  readonly withheldIds: ReadonlySet<LogRowId>;
+  readonly withdrawnIds: ReadonlySet<LogRowId>;
+  readonly latestByKind: ReturnType<typeof latestPatternDecisionByKind>;
+}): PatternClaimAuditFinding | null {
+  if (input.entries === undefined || input.entries.length === 0) return null;
+  const logIds = citedLogIdsOf(input.entries);
+  if (hasOtherRecordLogRef(logIds, input.logRowRecords, input.recordId)) {
+    return null;
+  }
+  if (logIds.some((id) => input.withheldIds.has(id))) {
+    return null;
+  }
+  const backed = logIds.some((id) =>
+    isInForceConfirmationRow({
+      rowId: id,
+      recordId: input.recordId,
+      rowsById: input.rowsById,
+      spans: input.spans,
+      withheldIds: input.withheldIds,
+      withdrawnIds: input.withdrawnIds,
+      latestByKind: input.latestByKind,
+    }),
+  );
+  if (backed) return null;
+  const position = input.index + 1;
+  const line =
+    input.chapter.claimLines[input.index] ??
+    input.chapter.provenanceLine ??
+    input.chapter.headingLine;
+  return {
+    check: "draft-audit",
+    kind: "pattern-not-in-force",
+    line,
+    detail: `Chapter "${input.chapter.heading}" pattern line ${String(position)} has no in-force pattern-confirmed log row in claim evidence. Repair: append a pattern-confirmed weekly log row for this pattern via weekly-log apply and cite "log <id>" in claim evidence, or remove the Pattern: claim.`,
+  };
+}
+
+export function patternClaimAuditFindings(input: {
+  readonly singleNewChapter: ParsedDraftBlock | null;
+  readonly section: SectionRead;
+  readonly sectionHeading: string;
+  readonly openWindow: ChapterWindowSpan;
+  readonly recordId: RecordId;
+  readonly logRowRecords: ReadonlyMap<LogRowId, RecordId>;
+  readonly recordLogRows: readonly WeeklyLogRow[];
+  readonly withheldIds: ReadonlySet<LogRowId>;
+  readonly withdrawnIds: ReadonlySet<LogRowId>;
+}): readonly PatternClaimAuditFinding[] {
+  const { singleNewChapter } = input;
+  if (singleNewChapter === null || singleNewChapter.provenanceRaw === null) {
+    return [];
+  }
+  if (!singleNewChapter.claims.some((claim) => claim.mark === "Pattern")) {
+    return [];
+  }
+  const parsed = parseChapterProvenance(singleNewChapter.provenanceRaw, false);
+  if (parsed.claimEvidence === null) {
+    return [];
+  }
+  const parsedSection = parseRelationshipSection(
+    input.section,
+    input.sectionHeading,
+  );
+  const spans = detectorSpansFor({
+    approvedChapters: approvedChaptersOf(parsedSection, input.section.leftNote),
+    openWindow: input.openWindow,
+  });
+  const latestByKind = latestPatternDecisionByKind({
+    recordId: input.recordId,
+    rows: input.recordLogRows,
+    spans,
+  });
+  const rowsById = new Map<LogRowId, WeeklyLogRow>(
+    input.recordLogRows.map((row) => [row.id, row]),
+  );
+  const findings: PatternClaimAuditFinding[] = [];
+  for (let index = 0; index < singleNewChapter.claims.length; index += 1) {
+    const claim = singleNewChapter.claims[index];
+    if (claim === undefined || claim.mark !== "Pattern") continue;
+    const finding = patternClaimFindingForLine({
+      chapter: singleNewChapter,
+      index,
+      entries: parsed.claimEvidence.get(index + 1),
+      recordId: input.recordId,
+      logRowRecords: input.logRowRecords,
+      rowsById,
+      spans,
+      withheldIds: input.withheldIds,
+      withdrawnIds: input.withdrawnIds,
+      latestByKind,
+    });
+    if (finding !== null) findings.push(finding);
+  }
+  return findings;
+}

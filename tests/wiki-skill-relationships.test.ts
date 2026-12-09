@@ -362,6 +362,40 @@ describe("spec E check 4: format reference matches code", () => {
     expect(handEditInstructionFindings(page)).toEqual([]);
   });
 
+  test("spec N ticket 3: relationships page states the pattern closing order and before-first rule", () => {
+    const page = readRelationshipsReference();
+    expect(page).toMatch(/between us.*not a trait inside one person/i);
+
+    const closingSection = sectionLinesUnder(page, "Pattern closing order");
+    const numberedSteps = closingSection.flatMap((line) => {
+      const match = /^(\d+)\.\s+(.+)$/.exec(line);
+      return match?.[1] === undefined || match[2] === undefined
+        ? []
+        : [{ step: match[1], text: match[2] }];
+    });
+    expect(numberedSteps.map((entry) => entry.step)).toEqual(["1", "2", "3"]);
+
+    const step1 = numberedSteps[0]?.text ?? "";
+    expect(step1).toContain("weekly-log apply");
+    expect(step1).toContain("`pattern-confirmed`");
+    expect(step1).toContain("`pattern-dismissed`");
+    expect(step1).toMatch(/deduplicated evidence/i);
+    expect(step1).toMatch(/never citing the open window as a chapter/i);
+    expect(step1).toContain("`log rows`");
+
+    const step2 = numberedSteps[1]?.text ?? "";
+    expect(step2).toContain("chapter plan --draft");
+    expect(step2).toContain("`log <id>`");
+    expect(step2).toContain("`Pattern:`");
+    expect(step2).toMatch(/two non-overlapping chapters/i);
+    expect(step2).toMatch(/before-first/i);
+    expect(step2).toMatch(/second chapter/i);
+
+    const step3 = numberedSteps[2]?.text ?? "";
+    expect(step3).toContain("chapter apply");
+    expect(handEditInstructionFindings(page)).toEqual([]);
+  });
+
   test("recorded-surface.json lists skills/wiki/references/relationships.md under skills", () => {
     const surface = parseJsonRecord(
       readFileSync(publicSurfacePath, "utf8"),

@@ -13,6 +13,7 @@ import type { ArchetypeSection } from "../archetypes/table/rules.ts";
 import {
   auditChapterDraft,
   type DraftAuditAnswer,
+  type DraftAuditWeeklyLog,
 } from "../draft-audit/rules.ts";
 import {
   type StaleFactEntry,
@@ -232,6 +233,25 @@ export function buildChapterPlan(input: {
   };
 }
 
+function draftAuditWeeklyLogFromPlan(
+  weeklyLog: PlanWeeklyLog,
+): DraftAuditWeeklyLog {
+  switch (weeklyLog.kind) {
+    case "no-folder":
+      return { kind: "no-folder" };
+    case "valid":
+      return {
+        kind: "ready",
+        logRowRecords: logRowRecordMapFromOutcome(weeklyLog),
+        rows: weeklyLog.rows,
+      };
+    default: {
+      const unhandled: never = weeklyLog;
+      return unhandled;
+    }
+  }
+}
+
 export async function auditDraftForPlan(input: {
   readonly wikiRoot: string;
   readonly draftText: string;
@@ -264,11 +284,7 @@ export async function auditDraftForPlan(input: {
     foldDue: input.projection.foldDue,
     noteLevel: input.projection.noteLevel,
     archetypeSections: input.projection.archetypeSections,
-    weeklyLog: {
-      kind: "ready",
-      logRowRecords: logRowRecordMapFromOutcome(input.weeklyLog),
-      rows: input.weeklyLog.kind === "valid" ? input.weeklyLog.rows : [],
-    },
+    weeklyLog: draftAuditWeeklyLogFromPlan(input.weeklyLog),
     summaryMaxLength: input.familyTable?.summaryMaxLength ?? null,
     isPersonRecord: familyName === "person",
     noteName: noteNameForSection(input.section),
