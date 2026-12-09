@@ -1,3 +1,4 @@
+import type { EverydayPrivacyLevel } from "../note-surface/rules.ts";
 import type { StoreRefusalAnswer } from "../shared/item-store/store-refusals.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import {
@@ -51,6 +52,10 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly evidenceBasis: string;
     readonly summaryStem: string;
     readonly provenanceStem: string;
+    readonly noteLevel?: EverydayPrivacyLevel;
+    readonly chapterQuestions?: readonly string[];
+    readonly chapterQuestionsOmitted?: number;
+    readonly interviewPrompts?: readonly string[];
     readonly draft?: DraftAuditAnswer;
   };
 
@@ -136,6 +141,9 @@ async function runChapterPlan(
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,
     provenanceStem: projection.provenanceStem,
+    ...(projection.archetypeOutputs === undefined
+      ? {}
+      : projection.archetypeOutputs),
     ...(draft === undefined ? {} : { draft }),
   };
   return {

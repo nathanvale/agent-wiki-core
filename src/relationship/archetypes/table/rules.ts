@@ -3,6 +3,7 @@ import type { FamilyField } from "../../../family-table/fields/rules.ts";
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
 import { archetypeTableRuleFindings } from "./check/rules.ts";
 import {
+  type ArchetypeKindName,
   type ArchetypeName,
   type ArchetypeTableFinding,
   archetypeKindNameSchema,
@@ -14,6 +15,7 @@ import {
 } from "./text/rules.ts";
 
 export { archetypeTableFileName };
+export type { ArchetypeKindName, ArchetypeName };
 
 export const archetypeTableLimitBytes = 1_048_576;
 
@@ -92,9 +94,17 @@ export const archetypeTableShape = z.strictObject({
     .optional(),
 });
 
+export type ArchetypeVersion = z.infer<typeof archetypeVersionSchema>;
 export type ArchetypePrivacyLevel = z.infer<typeof archetypePrivacyLevelSchema>;
+export type ArchetypeChapterLength = z.infer<
+  typeof archetypeChapterLengthSchema
+>;
+export type ArchetypeSection = z.infer<typeof archetypeSectionSchema>;
+export type ArchetypeKind = z.infer<typeof archetypeKindSchema>;
+export type ArchetypeCue = z.infer<typeof archetypeCueSchema>;
+export type ArchetypeLens = z.infer<typeof archetypeLensSchema>;
 export type ArchetypeField = z.infer<typeof archetypeFieldSchema>;
-type ArchetypeEntry = z.infer<typeof archetypeEntrySchema>;
+export type ArchetypeEntry = z.infer<typeof archetypeEntrySchema>;
 
 export type ArchetypeTable = {
   readonly formatVersion: 1;

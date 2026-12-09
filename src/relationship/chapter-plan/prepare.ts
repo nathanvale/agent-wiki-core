@@ -12,6 +12,7 @@ import {
   type PlanWeeklyLog,
   logRowRecordMapFromOutcome,
 } from "../../shared/weekly-log.ts";
+import { selectChapterQuestions } from "../archetypes/composed/rules.ts";
 import {
   auditChapterDraft,
   type DraftAuditAnswer,
@@ -83,6 +84,13 @@ function noteNameForSection(section: SectionRead): string | null {
   return withoutDate === "" ? null : withoutDate;
 }
 
+type ArchetypeChapterPlanOutputs = {
+  readonly noteLevel: EverydayPrivacyLevel;
+  readonly chapterQuestions: readonly string[];
+  readonly chapterQuestionsOmitted: number;
+  readonly interviewPrompts: readonly string[];
+};
+
 type ChapterPlanProjection = {
   readonly today: string;
   readonly plan: ChapterPlanWindow;
@@ -94,6 +102,7 @@ type ChapterPlanProjection = {
   readonly foldDue: readonly string[];
   readonly volumeStems: readonly VolumeStem[];
   readonly noteLevel: EverydayPrivacyLevel;
+  readonly archetypeOutputs?: ArchetypeChapterPlanOutputs;
   readonly evidenceBasis: string;
   readonly summaryStem: string;
   readonly provenanceStem: string;
@@ -196,10 +205,21 @@ export function buildChapterPlan(input: {
     reflections: selectedEvidence.reflectionCount,
     rememberedLater: selectedEvidence.rememberedLaterCount,
     logRows,
+    ...(context.composedArchetype === null
+      ? {}
+      : { archetypeVersions: context.composedArchetype.versions }),
     coverageGaps: gaps.localGaps,
     readThrough: context.store.readThrough,
     evidenceBasis,
   });
+  const archetypeOutputs: ArchetypeChapterPlanOutputs | undefined =
+    context.composedArchetype === null
+      ? undefined
+      : {
+          noteLevel,
+          ...selectChapterQuestions(context.composedArchetype.questions),
+          interviewPrompts: context.composedArchetype.prompts,
+        };
   return {
     today: context.today,
     plan: context.plan,
@@ -211,6 +231,7 @@ export function buildChapterPlan(input: {
     foldDue,
     volumeStems,
     noteLevel,
+    ...(archetypeOutputs === undefined ? {} : { archetypeOutputs }),
     evidenceBasis,
     summaryStem,
     provenanceStem,
