@@ -6,6 +6,10 @@ import {
   type WeeklyLogFileKey,
   parseLocalDay,
 } from "../../shared/local-day/rules.ts";
+import type {
+  ArchetypeKindName,
+  ArchetypeName,
+} from "../archetypes/table/text/rules.ts";
 
 export function hasWeeklyLogControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -152,7 +156,10 @@ const referenceOptionalLogKinds = {
 export type ReferenceRequiredLogKind = keyof typeof referenceRequiredLogKinds;
 export type ReferenceOptionalLogKind = keyof typeof referenceOptionalLogKinds;
 export type CoreLogKind = ReferenceRequiredLogKind | ReferenceOptionalLogKind;
-type LogKindLabelRule = LogKindRule["labelRule"];
+export type LogKindLabelRule = LogKindRule["labelRule"];
+export type LogKind =
+  | { readonly kind: "core"; readonly name: CoreLogKind }
+  | { readonly kind: "archetype"; readonly name: ArchetypeKindName };
 
 const logKindRules = {
   ...referenceRequiredLogKinds,
@@ -291,12 +298,14 @@ export type WeeklyLogEvidenceEntry =
       readonly raw: string;
     };
 
-export type LogRowArchetype = { readonly kind: "core" };
+export type LogRowArchetype =
+  | { readonly kind: "core" }
+  | { readonly kind: "named"; readonly name: ArchetypeName };
 export type LogRowSeal =
   | { readonly kind: "unsealed" }
   | { readonly kind: "sealed"; readonly value: RowSealValue }
   | { readonly kind: "malformed" };
-export type LogRowPrivacyLevel = "normal" | "high";
+export type LogRowPrivacyLevel = "normal" | "high" | "strictest";
 
 type WeeklyLogRowBase = {
   readonly id: LogRowId;
@@ -319,11 +328,22 @@ type WeeklyLogRowBase = {
 
 export type WeeklyLogRow =
   | (WeeklyLogRowBase & {
-      readonly kind: ReferenceRequiredLogKind;
+      readonly kind: {
+        readonly kind: "core";
+        readonly name: ReferenceRequiredLogKind;
+      };
       readonly refs: readonly [LogRowId, ...LogRowId[]];
     })
   | (WeeklyLogRowBase & {
-      readonly kind: ReferenceOptionalLogKind;
+      readonly kind:
+        | {
+            readonly kind: "core";
+            readonly name: ReferenceOptionalLogKind;
+          }
+        | {
+            readonly kind: "archetype";
+            readonly name: ArchetypeKindName;
+          };
       readonly refs: readonly LogRowId[];
     });
 

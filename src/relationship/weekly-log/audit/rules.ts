@@ -95,8 +95,10 @@ function auditRowWords(
       detail: `${row.file}:${String(row.line)}: Row summary contains a contact value (${kinds}).`,
     });
   }
+  const labelRule =
+    row.kind.kind === "core" ? logKindLabelRule(row.kind.name) : "checked";
   if (
-    logKindLabelRule(row.kind) === "checked" &&
+    labelRule === "checked" &&
     labelPattern !== null &&
     labelPattern.test(row.what)
   ) {

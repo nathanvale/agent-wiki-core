@@ -3,7 +3,10 @@ import type { FamilyField } from "../../../family-table/fields/rules.ts";
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
 import { archetypeTableRuleFindings } from "./check/rules.ts";
 import {
+  type ArchetypeName,
   type ArchetypeTableFinding,
+  archetypeKindNameSchema,
+  archetypeNameSchema,
   archetypeTableFileName,
   archetypeTextFindings,
   duplicateArchetypeKeyFindings,
@@ -19,18 +22,10 @@ const oneLineStringPattern = /^[^\r\n]*\S[^\r\n]*$/;
 const snakeCaseFieldPattern = /^[a-z][a-z0-9_]*$/;
 
 const oneLineStringSchema = z.string().regex(oneLineStringPattern);
-const archetypeNameSchema = z
-  .string()
-  .regex(nameShapePattern)
-  .brand<"ArchetypeName">();
-const archetypeVersionSchema = z.int().min(1).brand<"ArchetypeVersion">();
-const archetypeKindNameSchema = z
-  .string()
-  .regex(nameShapePattern)
-  .brand<"ArchetypeKindName">();
 const sectionIdSchema = z.string().regex(nameShapePattern).brand<"SectionId">();
 const snakeCaseFieldNameSchema = z.string().regex(snakeCaseFieldPattern);
 
+const archetypeVersionSchema = z.int().min(1).brand<"ArchetypeVersion">();
 const archetypePrivacyLevelSchema = z.enum([
   "normal",
   "high",
@@ -97,7 +92,6 @@ export const archetypeTableShape = z.strictObject({
     .optional(),
 });
 
-type ArchetypeName = z.infer<typeof archetypeNameSchema>;
 export type ArchetypePrivacyLevel = z.infer<typeof archetypePrivacyLevelSchema>;
 export type ArchetypeField = z.infer<typeof archetypeFieldSchema>;
 type ArchetypeEntry = z.infer<typeof archetypeEntrySchema>;

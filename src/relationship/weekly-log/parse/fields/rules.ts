@@ -9,9 +9,9 @@ import {
   parseLocalDay,
   parseLogWeek,
 } from "../../../../shared/local-day/rules.ts";
+import type { ResolvedLogKind } from "../../../archetypes/log-kinds/rules.ts";
 import { parseEvidenceEntry } from "../../../section/claim-evidence/rules.ts";
 import {
-  type CoreLogKind,
   type LogEventDate,
   type LogRowId,
   type LogRowPrivacyLevel,
@@ -21,7 +21,6 @@ import {
   type WeeklyLogFinding,
   type WeeklyLogFindingKind,
   type WeeklyLogRelativePath,
-  isReferenceRequiredLogKind,
   logRowNumberOf,
   parseEventDate,
   parseLogRowId,
@@ -285,7 +284,7 @@ function parseSingleRefPart(input: {
 
 export function parseRowReferences(input: {
   readonly rawRefs: string;
-  readonly kind: CoreLogKind | null;
+  readonly kind: Extract<ResolvedLogKind, { readonly ok: true }> | null;
   readonly record: RecordId | null;
   readonly currentRowNumber: number | null;
   readonly seenRowsById: ReadonlyMap<LogRowId, RecordId>;
@@ -298,7 +297,7 @@ export function parseRowReferences(input: {
   const { rawRefs, kind, record, currentRowNumber, seenRowsById, path, line } =
     input;
   if (rawRefs === "-") {
-    if (kind !== null && isReferenceRequiredLogKind(kind)) {
+    if (kind !== null && kind.requiresRefs) {
       return {
         refs: [],
         findings: [
@@ -306,7 +305,7 @@ export function parseRowReferences(input: {
             path,
             line,
             kind: "log-row-refs",
-            message: `Log kind "${kind}" requires at least one earlier row ID in refs.`,
+            message: `Log kind "${kind.kind.name}" requires at least one earlier row ID in refs.`,
           }),
         ],
       };
@@ -406,16 +405,6 @@ export function parseRowTextFields(input: {
         kind: "log-row-event-date",
         message:
           "Invalid event date; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
-      }),
-    );
-  }
-  if (raw.archetype !== "-") {
-    findings.push(
-      rowFinding({
-        path,
-        line,
-        kind: "log-row-archetype",
-        message: "Archetype cell must be '-'.",
       }),
     );
   }

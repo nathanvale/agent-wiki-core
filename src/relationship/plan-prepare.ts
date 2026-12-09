@@ -398,13 +398,17 @@ export async function prepareRelationshipPlanContext(
   }
   let weeklyLog: PlanWeeklyLog;
   if (request.weeklyLogMode === "return-problem") {
-    const rawLog = readWeeklyLog(request.wikiRoot);
+    const rawLog = readWeeklyLog(request.wikiRoot, {
+      archetypeTable: inputs.archetypeTable,
+    });
     if (rawLog.kind === "unreadable" || rawLog.kind === "invalid") {
       return { kind: "weekly-log-problem", weeklyLog: rawLog };
     }
     weeklyLog = rawLog;
   } else {
-    const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot);
+    const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot, {
+      archetypeTable: inputs.archetypeTable,
+    });
     if (!weeklyLogOutcome.ok) {
       return { kind: "precondition", message: weeklyLogOutcome.message };
     }

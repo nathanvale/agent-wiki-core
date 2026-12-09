@@ -1,4 +1,6 @@
 import { resolveFiledRecord } from "../../shared/record-resolution.ts";
+import { composedArchetypesFor } from "../archetypes/composed/rules.ts";
+import { parseArchetypeName } from "../archetypes/table/text/rules.ts";
 import { recordChapterKeysForSection } from "../chapter-keys/rules.ts";
 import type {
   RelationshipPlanCommandOptions,
@@ -8,6 +10,24 @@ import {
   type WeeklyLogDraftAuditAnswer,
   auditWeeklyLogDraft,
 } from "./plan/draft-audit/rules.ts";
+
+function activeRecordArchetypesOf(
+  context: RelationshipPlanContext,
+): ReadonlySet<string> {
+  const table = context.archetypeTable;
+  if (table === null) return new Set();
+  const active = new Set<string>();
+  for (const name of composedArchetypesFor(
+    context.section.note.context.headerFields,
+    table,
+  )) {
+    const parsed = parseArchetypeName(name);
+    if (parsed !== null && table.archetypes.get(parsed)?.retired !== true) {
+      active.add(parsed);
+    }
+  }
+  return active;
+}
 
 export function auditWeeklyLogDraftInContext(input: {
   readonly context: RelationshipPlanContext;
@@ -38,5 +58,8 @@ export function auditWeeklyLogDraftInContext(input: {
     declaredSources: new Set(Object.keys(options.sources)),
     heldSourceLocators: context.heldSourceLocators,
     labelWords: options.relationship.labelWords ?? [],
+    archetypeTable: context.archetypeTable,
+    recordArchetypes: activeRecordArchetypesOf(context),
+    expectedLevel: context.noteLevel,
   });
 }

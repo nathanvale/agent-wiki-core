@@ -1,6 +1,7 @@
 import type { RecordId } from "../../../note-surface/rules.ts";
 import type { WeeklyLogFileKey } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
+import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
 import {
   type LogRowCount,
   type LogRowId,
@@ -25,7 +26,11 @@ import {
   rowFinding,
 } from "./fields/rules.ts";
 import { parseRawRowLine } from "./line/rules.ts";
-import { buildWeeklyLogRowFromParsed, parseRowKindField } from "./row/rules.ts";
+import {
+  buildWeeklyLogRowFromParsed,
+  parseRowArchetypeField,
+  parseRowKindField,
+} from "./row/rules.ts";
 
 export type ParsedWeeklyLogFile = {
   readonly path: WeeklyLogRelativePath;
@@ -45,6 +50,7 @@ type WeeklyLogParseOutcome = {
 
 type WeeklyLogParseState = {
   readonly sealCell: "stored" | "draft";
+  readonly archetypeTable: ArchetypeTable | null;
   expectedNextIdNumber: number;
   readonly seenRowsById: Map<LogRowId, RecordId>;
   readonly seenIdNumbers: Set<number>;
@@ -150,7 +156,19 @@ function parseRowCells(input: {
     line,
   });
   const recordResult = parseRowRecord({ rawRecord: raw.record, path, line });
-  const kindResult = parseRowKindField({ rawKind: raw.kind, path, line });
+  const archetypeResult = parseRowArchetypeField({
+    rawArchetype: raw.archetype,
+    table: state.archetypeTable,
+    path,
+    line,
+  });
+  const kindResult = parseRowKindField({
+    rawKind: raw.kind,
+    archetype: archetypeResult.archetype,
+    table: state.archetypeTable,
+    path,
+    line,
+  });
   const trailing = parseRowTextFields({
     raw,
     path,
@@ -160,7 +178,7 @@ function parseRowCells(input: {
   const evidence = parseRowEvidenceField({ raw: raw.evidence, path, line });
   const refsResult = parseRowReferences({
     rawRefs: raw.refs,
-    kind: kindResult.kind,
+    kind: kindResult.resolved,
     record: recordResult.record,
     currentRowNumber: idResult.rowNumber,
     seenRowsById: state.seenRowsById,
@@ -173,6 +191,7 @@ function parseRowCells(input: {
     ...recordResult.findings,
     ...kindResult.findings,
     ...trailing.findings,
+    ...archetypeResult.findings,
     ...(evidence.ok ? [] : [evidence.finding]),
     ...refsResult.findings,
   ];
@@ -182,11 +201,12 @@ function parseRowCells(input: {
     date: dateResult.date,
     week: dateResult.week,
     record: recordResult.record,
-    kind: kindResult.kind,
+    resolvedKind: kindResult.resolved,
     what: trailing.what,
     eventDate: trailing.eventDate,
     evidence,
     refs: refsResult.refs,
+    archetype: archetypeResult.archetype,
     level: trailing.level,
     seal,
     file: path,
@@ -237,9 +257,11 @@ function parseDataLine(input: {
 
 export function createWeeklyLogParseState(
   sealCell: "stored" | "draft",
+  archetypeTable: ArchetypeTable | null = null,
 ): WeeklyLogParseState {
   return {
     sealCell,
+    archetypeTable,
     expectedNextIdNumber: 1,
     seenRowsById: new Map(),
     seenIdNumbers: new Set(),
@@ -252,6 +274,7 @@ export function createWeeklyLogParseState(
 export function seedWeeklyLogParseState(
   existingRows: readonly WeeklyLogRow[],
   sealCell: "stored" | "draft",
+  archetypeTable: ArchetypeTable | null = null,
 ): WeeklyLogParseState {
   const seenRowsById = new Map<LogRowId, RecordId>();
   const seenIdNumbers = new Set<number>();
@@ -264,6 +287,7 @@ export function seedWeeklyLogParseState(
   }
   return {
     sealCell,
+    archetypeTable,
     expectedNextIdNumber: highestIdNumber + 1,
     seenRowsById,
     seenIdNumbers,
@@ -387,12 +411,18 @@ export function weeklyLogParseOutcome(
 
 export function parseWeeklyLogFiles(
   files: readonly WeeklyLogFileInput[],
-  options?: { readonly sealCell?: "stored" | "draft" },
+  options?: {
+    readonly sealCell?: "stored" | "draft";
+    readonly archetypeTable?: ArchetypeTable | null;
+  },
 ): WeeklyLogParseOutcome {
   const ordered = files.toSorted((left, right) =>
     textOrder(left.fileKey, right.fileKey),
   );
-  const state = createWeeklyLogParseState(options?.sealCell ?? "stored");
+  const state = createWeeklyLogParseState(
+    options?.sealCell ?? "stored",
+    options?.archetypeTable ?? null,
+  );
   for (const file of ordered) {
     parseWeeklyLogFile(file, state);
   }

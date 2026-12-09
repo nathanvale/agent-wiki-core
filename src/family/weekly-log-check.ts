@@ -6,6 +6,7 @@ import type {
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
+import type { ArchetypeTable } from "../relationship/archetypes/table/rules.ts";
 import {
   type ChapterKeySet,
   recordChapterKeysForSection,
@@ -173,6 +174,7 @@ export async function weeklyLogCheckFindings(
   wikiRoot: string,
   table: FamilyTable,
   options: SurfaceCheckOptions,
+  archetypeTable: ArchetypeTable | null = null,
 ): Promise<WeeklyLogCheckOutcome> {
   if (options.relationship === undefined) {
     return {
@@ -181,7 +183,7 @@ export async function weeklyLogCheckFindings(
       logRowRecords: { kind: "available", records: new Map() },
     };
   }
-  const read = readWeeklyLog(wikiRoot);
+  const read = readWeeklyLog(wikiRoot, { archetypeTable });
   const logRowRecords = weeklyLogRowRecordsFromOutcome(read);
   if (read.kind === "no-folder") {
     return { kind: "ok", findings: [], logRowRecords };
