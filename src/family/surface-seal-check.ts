@@ -7,6 +7,8 @@ import type {
   RecordId,
   SectionHeading,
 } from "../note-surface/rules.ts";
+import { archetypeSectionsForNote } from "../relationship/archetypes/sections/rules.ts";
+import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
 import { chapterKeyOf } from "../relationship/section/title/rules.ts";
 import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
@@ -182,6 +184,21 @@ export function surfaceFindingsForSection(
   return findings;
 }
 
+function relationshipRuntimeOptionsOf(
+  headerFields: Readonly<Record<string, unknown>>,
+  logRowRecords: WeeklyLogRowRecords | undefined,
+  archetypeTable: ArchetypeTableRead | undefined,
+) {
+  const archetypeSections = archetypeSectionsForNote(
+    headerFields,
+    archetypeTable,
+  );
+  return {
+    ...(logRowRecords === undefined ? {} : { logRowRecords }),
+    ...(archetypeSections.length === 0 ? {} : { archetypeSections }),
+  };
+}
+
 export async function walkRelationshipOnlyFamilies(input: {
   readonly noteSurface: NoteSurfaceFactory;
   readonly wikiRoot: string;
@@ -190,6 +207,7 @@ export async function walkRelationshipOnlyFamilies(input: {
   readonly rules: RelationshipRules;
   readonly storeIndex: StoreSectionIndex;
   readonly logRowRecords?: WeeklyLogRowRecords;
+  readonly archetypeTable?: ArchetypeTableRead;
 }): Promise<
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string }
@@ -201,10 +219,6 @@ export async function walkRelationshipOnlyFamilies(input: {
     families: input.families,
   });
   const findings: Finding[] = [];
-  const runtimeOptions =
-    input.logRowRecords === undefined
-      ? undefined
-      : { logRowRecords: input.logRowRecords };
   for await (const entry of surface.list()) {
     if (entry.kind === "refused") {
       if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
@@ -234,6 +248,11 @@ export async function walkRelationshipOnlyFamilies(input: {
         input.storeIndex.entriesBySection.get(key) ?? [],
         decision,
       ),
+    );
+    const runtimeOptions = relationshipRuntimeOptionsOf(
+      readOutcome.note.context.headerFields,
+      input.logRowRecords,
+      input.archetypeTable,
     );
     findings.push(
       ...input

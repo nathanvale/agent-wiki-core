@@ -1,13 +1,15 @@
 import type { ObservedBlock, SectionRead } from "../note-surface/rules.ts";
+import {
+  archetypeSectionFindings,
+  composedSectionTitleSet,
+} from "./archetypes/sections/rules.ts";
+import type { ArchetypeSection } from "./archetypes/table/rules.ts";
 import { evidenceFindingsForChapter } from "./evidence/rules.ts";
 import {
   plansFindings,
   standingFactsFindings,
   supersededFactsFindings,
 } from "./fact-tables/check/rules.ts";
-import type { PlansCheckSource } from "./fact-tables/plans/rules.ts";
-import type { FactTableCheckSource } from "./fact-tables/rules.ts";
-import type { SupersededFactsCheckSource } from "./fact-tables/superseded/rules.ts";
 import type { WeeklyLogRowRecords } from "./weekly-log/rules.ts";
 import { labelFindingsForBlock } from "./label/rules.ts";
 import { patternFindingsForSection } from "./pattern/rules.ts";
@@ -37,6 +39,7 @@ type RelationshipFinding = {
 
 type RelationshipRulesRuntimeOptions = {
   readonly logRowRecords?: WeeklyLogRowRecords;
+  readonly archetypeSections?: readonly ArchetypeSection[];
 };
 
 export type RelationshipRules = (
@@ -49,6 +52,7 @@ type RelationshipRuleOptions = {
   readonly auditedChapterKey?: string;
   readonly declaredSources?: ReadonlySet<string>;
   readonly logRowRecords?: WeeklyLogRowRecords;
+  readonly archetypeSections?: readonly ArchetypeSection[];
 };
 
 export type RelationshipAuditFindingLocation = {
@@ -225,6 +229,20 @@ function locateFactTableFindings(
   }));
 }
 
+function factTableSourceOf<T>(
+  heading: string,
+  entry: T | null,
+):
+  | { readonly kind: "markdown-only" }
+  | {
+      readonly kind: "with-store";
+      readonly blockEntries: ReadonlyMap<string, T>;
+    } {
+  return entry === null
+    ? { kind: "markdown-only" }
+    : { kind: "with-store", blockEntries: new Map([[heading, entry]]) };
+}
+
 function factTableFindingsForBlock(input: {
   readonly block: ParsedRelationshipBlock;
   readonly recordId: SectionRead["note"]["recordId"];
@@ -237,20 +255,13 @@ function factTableFindingsForBlock(input: {
   const declaredOption =
     declaredSources === undefined ? {} : { declaredSources };
   if (block.kind === "standing-facts") {
-    const source: FactTableCheckSource =
-      block.blockEntry === null
-        ? { kind: "markdown-only" }
-        : {
-            kind: "with-store",
-            blockEntries: new Map([[block.heading, block.blockEntry]]),
-          };
     return locateFactTableFindings(
       block.heading,
       standingFactsFindings({
         parsed: block.table,
         headingLine: block.headingLine,
         recordId,
-        source,
+        source: factTableSourceOf(block.heading, block.blockEntry),
         ...declaredOption,
         logRowRecords,
         hasQuoteRun: hasRelationshipWordRun,
@@ -258,20 +269,13 @@ function factTableFindingsForBlock(input: {
     );
   }
   if (block.kind === "plans") {
-    const source: PlansCheckSource =
-      block.blockEntry === null
-        ? { kind: "markdown-only" }
-        : {
-            kind: "with-store",
-            blockEntries: new Map([[block.heading, block.blockEntry]]),
-          };
     return locateFactTableFindings(
       block.heading,
       plansFindings({
         parsed: block.table,
         headingLine: block.headingLine,
         recordId,
-        source,
+        source: factTableSourceOf(block.heading, block.blockEntry),
         ...declaredOption,
         logRowRecords,
         hasQuoteRun: hasRelationshipWordRun,
@@ -280,20 +284,13 @@ function factTableFindingsForBlock(input: {
     );
   }
   if (block.kind === "superseded-facts") {
-    const source: SupersededFactsCheckSource =
-      block.blockEntry === null
-        ? { kind: "markdown-only" }
-        : {
-            kind: "with-store",
-            blockEntries: new Map([[block.heading, block.blockEntry]]),
-          };
     return locateFactTableFindings(
       block.heading,
       supersededFactsFindings({
         parsed: block.table,
         headingLine: block.headingLine,
         recordId,
-        source,
+        source: factTableSourceOf(block.heading, block.blockEntry),
         ...declaredOption,
         logRowRecords,
         hasQuoteRun: hasRelationshipWordRun,
@@ -331,8 +328,14 @@ function evaluateRelationshipSection(input: {
       records: new Map(),
     };
   const chapters = parsed.blocks.filter((block) => block.kind === "chapter");
+  const archetypeSections =
+    runtimeOptions?.archetypeSections ?? options.archetypeSections ?? [];
+  const composedTitles = composedSectionTitleSet(archetypeSections);
+  const nonComposedBlocks = parsed.blocks.filter(
+    (block) => block.kind !== "unknown" || !composedTitles.has(block.heading),
+  );
   const reported: Reported[] = [
-    ...parsed.blocks.flatMap((block) =>
+    ...nonComposedBlocks.flatMap((block) =>
       locateOnBlock(block, quoteFindingsForItems(block.items)),
     ),
     ...readModelFindingsForSection({
@@ -383,7 +386,7 @@ function evaluateRelationshipSection(input: {
         },
       })),
     ),
-    ...parsed.blocks.flatMap((block) =>
+    ...nonComposedBlocks.flatMap((block) =>
       block.kind === "chapter" &&
       skipsWordLists(block, options.auditedChapterKey)
         ? []
@@ -421,10 +424,20 @@ function evaluateRelationshipSection(input: {
         : [],
     ),
     ...patternFindingsForSection(parsed, section),
-    ...blockOrderFindings(parsed),
-    ...parsed.blocks.flatMap((block) =>
+    ...blockOrderFindings(parsed, composedTitles),
+    ...nonComposedBlocks.flatMap((block) =>
       locateShapeFindings(block, blockShapeFindings(block)),
     ),
+    ...archetypeSectionFindings({
+      parsed,
+      composedSections: archetypeSections,
+      recordId: section.note.recordId,
+      ...(options.declaredSources === undefined
+        ? {}
+        : { declaredSources: options.declaredSources }),
+      logRowRecords,
+      hasQuoteRun: hasRelationshipWordRun,
+    }),
     ...emptyHeadingFindings(section, settings.emptyHeadings).map((finding) => ({
       ...finding,
       location: { line: 1 },

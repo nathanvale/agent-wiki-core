@@ -158,7 +158,7 @@ export function headerAndUnexpectedFindingsFor(input: {
   return findings;
 }
 
-function evidenceEntryFinding(input: {
+export function evidenceEntryFinding(input: {
   readonly tableHeading: string;
   readonly rowNumber: TableRowNumber;
   readonly entry: EvidenceEntry;

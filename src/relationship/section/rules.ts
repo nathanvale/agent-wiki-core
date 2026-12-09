@@ -120,10 +120,11 @@ export type ParsedSupersededFactsSectionBlock = {
   readonly items: readonly BlockBodyItem[];
 };
 
-type ParsedUnknownBlock = {
+export type ParsedUnknownBlock = {
   readonly kind: "unknown";
   readonly heading: string;
   readonly headingLine: number;
+  readonly bodyLines: readonly SectionBodyLine[];
   readonly items: readonly BlockBodyItem[];
 };
 
@@ -371,6 +372,7 @@ export function parseBlockLines(
     kind: "unknown",
     heading,
     headingLine: firstEntry.line,
+    bodyLines,
     items: scanBodyItems(bodyLines, "plain-lines").items,
   };
 }

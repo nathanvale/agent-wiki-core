@@ -1,0 +1,375 @@
+import type { RecordId } from "../../../note-surface/rules.ts";
+import {
+  contactValueFindingsForRow,
+  evidenceEntryFinding,
+  headerAndUnexpectedFindingsFor,
+} from "../../fact-tables/check/shared/rules.ts";
+import {
+  type RawTableRowEntry,
+  extractValidRowEntries,
+  parseFactTableLines,
+  parseNonEmptyEvidence,
+} from "../../fact-tables/shared/rules.ts";
+import type {
+  ParsedRelationshipSection,
+  ParsedUnknownBlock,
+} from "../../section/rules.ts";
+import type { WeeklyLogRowRecords } from "../../weekly-log/rules.ts";
+import { composedArchetypeFor } from "../composed/rules.ts";
+import type { ArchetypeSection, ArchetypeTableRead } from "../table/rules.ts";
+
+type ArchetypeSectionFinding = {
+  readonly kind: string;
+  readonly detail: string;
+  readonly location: {
+    readonly blockHeading: string;
+    readonly line?: number;
+  };
+};
+
+export function archetypeSectionsForNote(
+  headerFields: Readonly<Record<string, unknown>>,
+  archetypeTable: ArchetypeTableRead | undefined,
+): readonly ArchetypeSection[] {
+  if (archetypeTable === undefined || archetypeTable.kind !== "valid") {
+    return [];
+  }
+  const outcome = composedArchetypeFor({
+    headerFields,
+    table: archetypeTable.table,
+  });
+  return outcome.kind === "composed" ? outcome.composed.sections : [];
+}
+
+export function composedSectionTitleSet(
+  composedSections: readonly ArchetypeSection[],
+): ReadonlySet<string> {
+  return new Set(composedSections.map((section) => section.title));
+}
+
+function archetypeRowFindings(input: {
+  readonly section: ArchetypeSection;
+  readonly expectedHeader: readonly string[];
+  readonly raw: RawTableRowEntry;
+  readonly recordId: RecordId;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: WeeklyLogRowRecords;
+  readonly hasQuoteRun: (text: string) => boolean;
+}): ArchetypeSectionFinding[] {
+  const {
+    section,
+    expectedHeader,
+    raw,
+    recordId,
+    declaredSources,
+    logRowRecords,
+    hasQuoteRun,
+  } = input;
+  const tableHeading = section.title;
+  const entries = extractValidRowEntries(raw, expectedHeader.length);
+  if (entries === null) {
+    const rawEntries = raw.rawEntries ?? [];
+    const contacts = contactValueFindingsForRow({
+      tableHeading,
+      rowNumber: raw.rowNumber,
+      line: raw.line,
+      rawEntries,
+    }).map((finding) => ({
+      kind: finding.kind,
+      detail: finding.detail,
+      location: { blockHeading: tableHeading, line: raw.line },
+    }));
+    return [
+      ...contacts,
+      {
+        kind: "fact-row-shape",
+        detail: `${tableHeading} row ${String(raw.rowNumber)} has ${String(rawEntries.length)} entries; expected ${String(expectedHeader.length)} (${expectedHeader.join(" | ")}). Repair: keep exactly ${String(expectedHeader.length)} pipe-separated entries on one line.`,
+        location: { blockHeading: tableHeading, line: raw.line },
+      },
+    ];
+  }
+
+  const valueEntries = entries.slice(0, -1);
+  const evidenceRaw = entries[entries.length - 1] ?? "";
+  const findings: ArchetypeSectionFinding[] = [];
+
+  for (const finding of contactValueFindingsForRow({
+    tableHeading,
+    rowNumber: raw.rowNumber,
+    line: raw.line,
+    rawEntries: valueEntries,
+  })) {
+    findings.push({
+      kind: finding.kind,
+      detail: finding.detail,
+      location: { blockHeading: tableHeading, line: raw.line },
+    });
+  }
+
+  const evidenceContacts = contactValueFindingsForRow({
+    tableHeading,
+    rowNumber: raw.rowNumber,
+    line: raw.line,
+    rawEntries: [evidenceRaw],
+  });
+  for (const finding of evidenceContacts) {
+    findings.push({
+      kind: finding.kind,
+      detail: finding.detail,
+      location: { blockHeading: tableHeading, line: raw.line },
+    });
+  }
+
+  if (valueEntries.some((cell) => hasQuoteRun(cell))) {
+    findings.push({
+      kind: "quote-run",
+      detail: `${tableHeading} row ${String(raw.rowNumber)} carries a double-quoted run of four or more words. Repair: paraphrase the entry in plain words.`,
+      location: { blockHeading: tableHeading, line: raw.line },
+    });
+  }
+
+  if (evidenceContacts.length > 0) {
+    return findings;
+  }
+
+  const evidence = parseNonEmptyEvidence(evidenceRaw);
+  if (evidence === null) {
+    findings.push({
+      kind: "fact-evidence-empty",
+      detail: `${tableHeading} row ${String(raw.rowNumber)} must carry at least one evidence entry in the Evidence column. Repair: cite a source locator, chapter reference, or weekly log reference.`,
+      location: { blockHeading: tableHeading, line: raw.line },
+    });
+    return findings;
+  }
+
+  for (const entry of evidence) {
+    const entryFinding = evidenceEntryFinding({
+      tableHeading,
+      rowNumber: raw.rowNumber,
+      entry,
+      recordId,
+      ...(declaredSources === undefined ? {} : { declaredSources }),
+      logRowRecords,
+    });
+    if (entryFinding !== null) {
+      findings.push({
+        kind: entryFinding.kind,
+        detail: entryFinding.detail,
+        location: { blockHeading: tableHeading, line: raw.line },
+      });
+    }
+  }
+
+  return findings;
+}
+
+function archetypeTableFindings(input: {
+  readonly block: ParsedUnknownBlock;
+  readonly section: ArchetypeSection;
+  readonly recordId: RecordId;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: WeeklyLogRowRecords;
+  readonly hasQuoteRun: (text: string) => boolean;
+}): ArchetypeSectionFinding[] {
+  const { block, section } = input;
+  const expectedHeader = [...section.columns, "Evidence"];
+  const shell = parseFactTableLines({
+    bodyLines: block.bodyLines,
+    expectedHeader,
+  });
+  const findings: ArchetypeSectionFinding[] = headerAndUnexpectedFindingsFor({
+    tableHeading: section.title,
+    expectedHeader,
+    headerLine: shell.headerLine,
+    headingLine: block.headingLine,
+    headerValid: shell.headerValid,
+    separatorValid: shell.separatorValid,
+    unexpectedLines: shell.unexpectedLines,
+  }).map((finding) => ({
+    kind: finding.kind,
+    detail: finding.detail,
+    location: {
+      blockHeading: section.title,
+      ...(finding.line === undefined ? {} : { line: finding.line }),
+    },
+  }));
+
+  for (const raw of shell.rawRows) {
+    findings.push(
+      ...archetypeRowFindings({
+        section,
+        expectedHeader,
+        raw,
+        recordId: input.recordId,
+        ...(input.declaredSources === undefined
+          ? {}
+          : { declaredSources: input.declaredSources }),
+        logRowRecords: input.logRowRecords,
+        hasQuoteRun: input.hasQuoteRun,
+      }),
+    );
+  }
+  return findings;
+}
+
+type BoxOrderState = {
+  readonly seenTitles: Set<string>;
+  seenAnyBox: boolean;
+  seenAfterBox: boolean;
+  maxComposedIndex: number;
+  lastComposedTitle: string | null;
+  lastComposedLine: number | undefined;
+};
+
+function orderFindingsForComposedBox(input: {
+  readonly block: ParsedUnknownBlock;
+  readonly index: number;
+  readonly state: BoxOrderState;
+}): ArchetypeSectionFinding[] {
+  const { block, index, state } = input;
+  const findings: ArchetypeSectionFinding[] = [];
+  if (state.seenTitles.has(block.heading)) {
+    findings.push({
+      kind: "shape-block-order",
+      detail: `Composed archetype section "${block.heading}" appears more than once. Repair: keep only one "### ${block.heading}" block in the relationship section.`,
+      location: { blockHeading: block.heading, line: block.headingLine },
+    });
+    return findings;
+  }
+  state.seenTitles.add(block.heading);
+  if (state.seenAfterBox) {
+    findings.push({
+      kind: "shape-block-order",
+      detail: `Composed archetype section "${block.heading}" must appear before chapters, volumes, and "Superseded facts". Repair: move "### ${block.heading}" after "Standing facts" and "Plans" and before any chapter.`,
+      location: { blockHeading: block.heading, line: block.headingLine },
+    });
+  }
+  if (index < state.maxComposedIndex) {
+    findings.push({
+      kind: "shape-block-order",
+      detail: `Composed archetype section "${block.heading}" is out of composed archetype order. Repair: order composed archetype sections to match the note's archetypes header.`,
+      location: { blockHeading: block.heading, line: block.headingLine },
+    });
+  }
+  if (index > state.maxComposedIndex) {
+    state.maxComposedIndex = index;
+  }
+  return findings;
+}
+
+function beforeBoxOrderFinding(
+  heading: string,
+  state: BoxOrderState,
+): ArchetypeSectionFinding | null {
+  if (!state.seenAnyBox || state.lastComposedTitle === null) return null;
+  return {
+    kind: "shape-block-order",
+    detail: `Composed archetype section "${state.lastComposedTitle}" must appear after "${heading}" and before chapters. Repair: move composed archetype sections after "Standing facts" and "Plans" and before any chapter.`,
+    location: {
+      blockHeading: state.lastComposedTitle,
+      ...(state.lastComposedLine === undefined
+        ? {}
+        : { line: state.lastComposedLine }),
+    },
+  };
+}
+
+function isAfterBoxBlock(
+  kind: ParsedRelationshipSection["blocks"][number]["kind"],
+): boolean {
+  return kind === "chapter" || kind === "volume" || kind === "superseded-facts";
+}
+
+function evaluateSectionBlock(input: {
+  readonly block: ParsedRelationshipSection["blocks"][number];
+  readonly composedByTitle: ReadonlyMap<
+    string,
+    { readonly section: ArchetypeSection; readonly index: number }
+  >;
+  readonly state: BoxOrderState;
+  readonly recordId: RecordId;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: WeeklyLogRowRecords;
+  readonly hasQuoteRun: (text: string) => boolean;
+}): ArchetypeSectionFinding[] {
+  const { block, composedByTitle, state } = input;
+  if (
+    block.kind === "brief" ||
+    block.kind === "standing-facts" ||
+    block.kind === "plans"
+  ) {
+    const finding = beforeBoxOrderFinding(block.heading, state);
+    return finding === null ? [] : [finding];
+  }
+  if (isAfterBoxBlock(block.kind)) {
+    state.seenAfterBox = true;
+    return [];
+  }
+  if (block.kind !== "unknown") return [];
+  const matched = composedByTitle.get(block.heading);
+  if (matched === undefined) return [];
+  const orderFindings = orderFindingsForComposedBox({
+    block,
+    index: matched.index,
+    state,
+  });
+  state.seenAnyBox = true;
+  state.lastComposedTitle = block.heading;
+  state.lastComposedLine = block.headingLine;
+  const tableFindings = archetypeTableFindings({
+    block,
+    section: matched.section,
+    recordId: input.recordId,
+    ...(input.declaredSources === undefined
+      ? {}
+      : { declaredSources: input.declaredSources }),
+    logRowRecords: input.logRowRecords,
+    hasQuoteRun: input.hasQuoteRun,
+  });
+  return [...orderFindings, ...tableFindings];
+}
+
+export function archetypeSectionFindings(input: {
+  readonly parsed: ParsedRelationshipSection;
+  readonly composedSections: readonly ArchetypeSection[];
+  readonly recordId: RecordId;
+  readonly declaredSources?: ReadonlySet<string>;
+  readonly logRowRecords: WeeklyLogRowRecords;
+  readonly hasQuoteRun: (text: string) => boolean;
+}): readonly ArchetypeSectionFinding[] {
+  if (input.composedSections.length === 0) return [];
+  const composedByTitle = new Map<
+    string,
+    { readonly section: ArchetypeSection; readonly index: number }
+  >(
+    input.composedSections.map((section, index) => [
+      section.title,
+      { section, index },
+    ]),
+  );
+  const state: BoxOrderState = {
+    seenTitles: new Set<string>(),
+    seenAnyBox: false,
+    seenAfterBox: false,
+    maxComposedIndex: -1,
+    lastComposedTitle: null,
+    lastComposedLine: undefined,
+  };
+  const findings: ArchetypeSectionFinding[] = [];
+  for (const block of input.parsed.blocks) {
+    findings.push(
+      ...evaluateSectionBlock({
+        block,
+        composedByTitle,
+        state,
+        recordId: input.recordId,
+        ...(input.declaredSources === undefined
+          ? {}
+          : { declaredSources: input.declaredSources }),
+        logRowRecords: input.logRowRecords,
+        hasQuoteRun: input.hasQuoteRun,
+      }),
+    );
+  }
+  return findings;
+}
