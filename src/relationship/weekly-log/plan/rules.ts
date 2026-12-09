@@ -1,12 +1,21 @@
 import { contactValues } from "../../../contact-values/rules.ts";
-import type { RecordId } from "../../../note-surface/rules.ts";
-import type { LocalDay, LogWeek } from "../../../shared/local-day/rules.ts";
-import { parseLocalDay } from "../../../shared/local-day/rules.ts";
+import type { PrivacyLevel, RecordId } from "../../../note-surface/rules.ts";
+import {
+  type LocalDay,
+  type LogWeek,
+  isoWeekOfLocalDay,
+  parseLocalDay,
+} from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
 import {
   type StoredChapterPlanItem,
   partitionWindowEntries,
 } from "../../chapter-plan/evidence-mix/rules.ts";
+import {
+  type WithheldRowSummary,
+  projectLogRowsByPrivacy,
+  withheldRowSummaries,
+} from "../../privacy/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import {
   type CountedRowTotal,
@@ -64,6 +73,7 @@ type WeeklyLogDanglingRows = {
 };
 
 export type WeeklyLogPlan = {
+  readonly draftLevel: PrivacyLevel;
   readonly loggedThrough: WeeklyLogLatest;
   readonly uncited: readonly WeeklyLogUncitedItem[];
   readonly counts: {
@@ -71,11 +81,14 @@ export type WeeklyLogPlan = {
     readonly yearToDate: WeeklyLogWindowCounts;
   };
   readonly comingUp: readonly WeeklyLogComingUpRow[];
+  readonly withheldRows: readonly WithheldRowSummary[];
   readonly danglingRows: WeeklyLogDanglingRows;
 };
 
-function latestRowForRecord(rows: readonly WeeklyLogRow[]): WeeklyLogLatest {
-  let latest: WeeklyLogRow | null = null;
+function latestRowForRecord(
+  rows: readonly { readonly id: LogRowId; readonly date: LocalDay }[],
+): WeeklyLogLatest {
+  let latest: { readonly id: LogRowId; readonly date: LocalDay } | null = null;
   let latestNumber = 0;
   for (const row of rows) {
     const rowNumber = logRowNumberOf(row.id);
@@ -89,20 +102,8 @@ function latestRowForRecord(rows: readonly WeeklyLogRow[]): WeeklyLogLatest {
     kind: "row",
     id: latest.id,
     date: latest.date,
-    week: latest.week,
+    week: isoWeekOfLocalDay(latest.date).week,
   };
-}
-
-function citedLocatorsOf(rows: readonly WeeklyLogRow[]): ReadonlySet<string> {
-  const cited = new Set<string>();
-  for (const row of rows) {
-    for (const entry of row.evidence) {
-      if (entry.kind === "locator") {
-        cited.add(entry.raw);
-      }
-    }
-  }
-  return cited;
 }
 
 function countRowsInSpan(
@@ -223,6 +224,7 @@ function danglingRowsFor(
 
 export function buildWeeklyLogPlan(input: {
   readonly recordId: RecordId;
+  readonly noteLevel: PrivacyLevel;
   readonly today: LocalDay;
   readonly cutoffMilliseconds: number;
   readonly timeZone: string;
@@ -234,7 +236,10 @@ export function buildWeeklyLogPlan(input: {
   readonly rows: readonly WeeklyLogRow[];
 }): WeeklyLogPlan {
   const recordRows = input.rows.filter((row) => row.record === input.recordId);
-  const citedLocators = citedLocatorsOf(recordRows);
+  const projection = projectLogRowsByPrivacy({
+    rows: recordRows,
+    noteLevel: input.noteLevel,
+  });
   const { selected } = partitionWindowEntries({
     items: input.eligibleItems,
     recordId: input.recordId,
@@ -247,7 +252,7 @@ export function buildWeeklyLogPlan(input: {
   });
   const uncited: WeeklyLogUncitedItem[] = [];
   for (const { item, localDay } of selected) {
-    if (citedLocators.has(item.locator)) continue;
+    if (projection.citedLocators.has(item.locator)) continue;
     uncited.push({
       localDay,
       source: item.source,
@@ -262,17 +267,22 @@ export function buildWeeklyLogPlan(input: {
   const startOfYear = parseLocalDay(`${input.today.slice(0, 4)}-01-01`);
   const yearStart = startOfYear ?? input.today;
   return {
-    loggedThrough: latestRowForRecord(recordRows),
+    draftLevel: input.noteLevel,
+    loggedThrough: latestRowForRecord([
+      ...projection.visible,
+      ...projection.withheld,
+    ]),
     uncited,
     counts: {
       chapterWindow: countRowsInSpan(
-        recordRows,
+        projection.visible,
         input.window.firstLocalDate,
         input.window.lastLocalDate,
       ),
-      yearToDate: countRowsInSpan(recordRows, yearStart, input.today),
+      yearToDate: countRowsInSpan(projection.visible, yearStart, input.today),
     },
-    comingUp: comingUpRowsFor(recordRows, input.today),
-    danglingRows: danglingRowsFor(recordRows, input.heldSourceLocators),
+    comingUp: comingUpRowsFor(projection.visible, input.today),
+    withheldRows: withheldRowSummaries(projection),
+    danglingRows: danglingRowsFor(projection.visible, input.heldSourceLocators),
   };
 }

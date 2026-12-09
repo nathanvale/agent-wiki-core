@@ -126,8 +126,9 @@ export function logIdsOfBlockEntries(
 function withdrawnLogIdsOf(
   rows: readonly WeeklyLogRow[],
   recordId: RecordId,
+  extraWithdrawnIds?: ReadonlySet<LogRowId>,
 ): ReadonlySet<LogRowId> {
-  const withdrawn = new Set<LogRowId>();
+  const withdrawn = new Set<LogRowId>(extraWithdrawnIds);
   for (const row of rows) {
     if (
       row.record !== recordId ||
@@ -152,9 +153,14 @@ export function uncitedFactRowsForSection(input: {
   };
   readonly blockEntries: readonly (EvidencedBlockEntry | null)[];
   readonly noteLevel: PrivacyLevel;
+  readonly withdrawnIds?: ReadonlySet<LogRowId>;
 }): readonly UncitedFactRowEntry[] {
   const cited = logIdsOfBlockEntries(input.blockEntries);
-  const withdrawn = withdrawnLogIdsOf(input.rows, input.recordId);
+  const withdrawn = withdrawnLogIdsOf(
+    input.rows,
+    input.recordId,
+    input.withdrawnIds,
+  );
   const uncited: UncitedFactRowEntry[] = [];
   for (const row of input.rows) {
     if (row.record !== input.recordId) continue;

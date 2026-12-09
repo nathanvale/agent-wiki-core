@@ -11,12 +11,16 @@ import type {
   StaleFactEntry,
   UncitedFactRowEntry,
 } from "../fact-tables/plan/rules.ts";
+import { projectLogRowsByPrivacy } from "../privacy/rules.ts";
 import { relationshipAuditRulesFor } from "../rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../weekly-log/rules.ts";
 import { earlierChapterFindings } from "./earlier-chapters/rules.ts";
-import { evidenceLocatorFindings } from "./evidence/rules.ts";
+import {
+  evidenceLocatorFindings,
+  withheldRowClaimFindings,
+} from "./evidence/rules.ts";
 import { factRetentionAuditFindings } from "./fact-retention/rules.ts";
 import { factTableAuditFindings } from "./fact-tables/rules.ts";
 import {
@@ -59,6 +63,7 @@ type DraftAuditFindingKind =
   | "superseded-fact-changed"
   | "fact-not-retained"
   | "locator-not-held"
+  | "row-withheld"
   | FoldAuditFindingKind
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
@@ -269,6 +274,10 @@ export function auditChapterDraft(
   const recordLogRows = weeklyLogRows.filter(
     (row) => row.record === input.section.note.recordId,
   );
+  const logProjection = projectLogRowsByPrivacy({
+    rows: recordLogRows,
+    noteLevel: input.noteLevel,
+  });
   const draftBrief =
     parsedDraft.blocks.find(
       (block) => block.heading === relationshipSectionWords.briefHeading,
@@ -278,6 +287,7 @@ export function auditChapterDraft(
     parsedDraft.blocks,
     input.section,
   );
+  const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
   const findings: DraftAuditFinding[] = [
     ...weeklyLogFindings,
     ...relationshipFindings,
@@ -294,7 +304,7 @@ export function auditChapterDraft(
       sectionHeadingLine: parsedDraft.sectionHeadingLine,
       today: input.today,
       foldDue: input.foldDue ?? [],
-      recordLogRows,
+      recordLogRows: logProjection.visible,
       ordinaryWords: input.relationship.ordinaryWords ?? [],
       ...(input.relationship.healthWords === undefined
         ? {}
@@ -316,7 +326,7 @@ export function auditChapterDraft(
     ...factTableAuditFindings({
       staleFacts: input.staleFacts,
       uncitedFactRows: input.uncitedFactRows,
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       draftBlocks: parsedDraft.blocks,
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,
@@ -325,12 +335,12 @@ export function auditChapterDraft(
       noteLevel: input.noteLevel,
     }),
     ...factRetentionAuditFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       header: parsedDraft.header,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
       draftBlocks: parsedDraft.blocks,
-      recordLogRows,
+      recordLogRows: logProjection.visible,
       ordinaryWords: input.relationship.ordinaryWords ?? [],
       sectionHeadingLine: parsedDraft.sectionHeadingLine,
     }),
@@ -341,7 +351,7 @@ export function auditChapterDraft(
       noteLevel: input.noteLevel,
     }),
     ...evidenceLocatorFindings({
-      singleNewChapter: input.plan.due ? spliced.singleNewChapter : null,
+      singleNewChapter: dueNewChapter,
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
       draftBlocks: parsedDraft.blocks,
@@ -351,6 +361,13 @@ export function auditChapterDraft(
       ...(input.archetypeSections === undefined
         ? {}
         : { archetypeSections: input.archetypeSections }),
+    }),
+    ...withheldRowClaimFindings({
+      singleNewChapter: dueNewChapter,
+      noteBriefPlain: spliced.noteBriefPlain,
+      draftBrief,
+      withheldRowIds: logProjection.withheldIds,
+      noteLevel: input.noteLevel,
     }),
   ];
 

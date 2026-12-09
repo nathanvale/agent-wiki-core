@@ -139,6 +139,7 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
     if (outcome.kind !== "envelope") return;
     expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     expect(outcome.envelope.result.data).toEqual({
+      draftLevel: "normal",
       loggedThrough: { kind: "none" },
       uncited: [],
       counts: {
@@ -160,6 +161,7 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
         },
       },
       comingUp: [],
+      withheldRows: [],
       danglingRows: { count: 0, ids: [] },
     });
   });
@@ -274,6 +276,7 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
       ]);
 
       const expectedData = {
+        draftLevel: "normal",
         loggedThrough: {
           kind: "row",
           id: "L6",
@@ -347,6 +350,7 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
             what: "Coast trip booked.",
           },
         ],
+        withheldRows: [],
         danglingRows: { count: 0, ids: [] },
       };
 

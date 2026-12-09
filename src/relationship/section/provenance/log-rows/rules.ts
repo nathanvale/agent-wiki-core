@@ -1,8 +1,8 @@
 import type { RecordId } from "../../../../note-surface/rules.ts";
+import type { LocalDay } from "../../../../shared/local-day/rules.ts";
 import {
   type LogRowCount,
   type LogRowId,
-  type WeeklyLogRow,
   logRowNumberOf,
   parseLogRowCount,
   parseLogRowId,
@@ -57,7 +57,11 @@ export function formatLogRowsProvenance(
 
 export function logRowsProvenanceFor(input: {
   readonly hasWeeklyLog: boolean;
-  readonly rows: readonly WeeklyLogRow[];
+  readonly rows: readonly {
+    readonly id: LogRowId;
+    readonly date: LocalDay;
+    readonly record?: RecordId;
+  }[];
   readonly recordId: RecordId;
   readonly window: ChapterWindowSpan;
 }): LogRowsProvenance {
@@ -66,7 +70,7 @@ export function logRowsProvenanceFor(input: {
   let highestId: LogRowId | null = null;
   let highestNumber = 0;
   for (const row of input.rows) {
-    if (row.record !== input.recordId) continue;
+    if (row.record !== undefined && row.record !== input.recordId) continue;
     if (
       row.date >= input.window.firstLocalDate &&
       row.date <= input.window.lastLocalDate

@@ -135,6 +135,7 @@ describe("spec J ticket 2: weekly-log plan plain output through real CLI", () =>
       expect(plainRun.stdout).toBe(
         [
           "Weekly log plan for person_ada: 3 uncited items.",
+          "Draft level: normal",
           "Logged through: L4 (2026-05-05, 2026-W19)",
           "Uncited items by source:",
           "- chat: 2",
@@ -164,7 +165,13 @@ describe("spec J ticket 2: weekly-log plan plain output through real CLI", () =>
         .slice(1)
         .join("\n");
       expectPlainCovers(jsonRun.envelope.result.data, bodyLines, {
-        omit: ["loggedThrough.kind", "uncited", "comingUp", "danglingRows"],
+        omit: [
+          "loggedThrough.kind",
+          "uncited",
+          "comingUp",
+          "withheldRows",
+          "danglingRows",
+        ],
         allowPlainLines: [
           "Uncited items by source:",
           "- chat: 2",

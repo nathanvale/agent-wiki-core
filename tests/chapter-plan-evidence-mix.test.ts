@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
+  emptyFactLists,
   expectedThreeQuestions,
   oracleBasis,
   oracleItemFingerprint,
@@ -172,10 +173,7 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
         })),
         questions: [...expectedThreeQuestions],
         danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
-        staleFacts: [],
-        uncitedFactRows: [],
-        foldDue: [],
-        volumeStems: [],
+        ...emptyFactLists,
         readThrough: 6,
       };
 
@@ -474,10 +472,7 @@ describe("spec D check 3: counts by kind, contact episodes and selected items", 
           localGap("mail", "2026-04-15", "2026-04-30"),
         ],
         danglingLocators: [{ chapterKey: "2026-03", count: 1 }],
-        staleFacts: [],
-        uncitedFactRows: [],
-        foldDue: [],
-        volumeStems: [],
+        ...emptyFactLists,
         readThrough: 11,
         evidenceBasis: fullBasis,
         summaryStem: "1 Apr to 30 Apr 2026 · 8 texts, 1 email · 7 gaps",
