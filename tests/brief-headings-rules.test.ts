@@ -37,6 +37,14 @@ describe("briefHeadings settings validation and context resolution", () => {
       { name: "null value", briefHeadings: null },
       { name: "blank key", briefHeadings: { "  ": "Before you go" } },
       { name: "padded key", briefHeadings: { " trip ": "Before you go" } },
+      {
+        name: "multiline key with LF",
+        briefHeadings: { "trip\narchive": "Before you go" },
+      },
+      {
+        name: "multiline key with CR",
+        briefHeadings: { "trip\rarchive": "Before you go" },
+      },
       { name: "non-string value", briefHeadings: { trip: 42 } },
       { name: "blank value", briefHeadings: { trip: "   " } },
       { name: "padded value", briefHeadings: { trip: " Before you go " } },
@@ -79,6 +87,57 @@ describe("briefHeadings settings validation and context resolution", () => {
       }, testCase.name).toThrow(
         /Invalid relationship settings:.*briefHeadings.*Repair:/s,
       );
+    }
+  });
+
+  test("wikiCoreFor rejects multiline briefHeadings keys and includes briefHeadings-specific Repair guidance", () => {
+    const base = briefHeadingsRelationshipSettings();
+    const repairPattern =
+      /Repair:.*briefHeadings.*single-line.*unpadded.*reserved/s;
+    const cases: readonly {
+      readonly name: string;
+      readonly briefHeadings: Readonly<Record<string, string>>;
+      readonly faultPattern: RegExp;
+    }[] = [
+      {
+        name: "multiline key with LF",
+        briefHeadings: { "trip\narchive": "Before you go" },
+        faultPattern:
+          /Invalid relationship settings: briefHeadings family key "trip\narchive" must be a single line\./,
+      },
+      {
+        name: "multiline key with CR",
+        briefHeadings: { "trip\rarchive": "Before you go" },
+        faultPattern:
+          /Invalid relationship settings: briefHeadings family key "trip\rarchive" must be a single line\./,
+      },
+      {
+        name: "padded heading value",
+        briefHeadings: { trip: " Before you go " },
+        faultPattern:
+          /Invalid relationship settings: briefHeadings\["trip"\] must not carry surrounding whitespace\./,
+      },
+      {
+        name: "built-in heading collision",
+        briefHeadings: { trip: "Standing facts" },
+        faultPattern:
+          /Invalid relationship settings: briefHeadings\["trip"\] \("Standing facts"\) collides with a built-in relationship block heading\./,
+      },
+    ];
+
+    for (const testCase of cases) {
+      let thrown = "";
+      try {
+        wikiCoreFor("example-wiki", {
+          repoRoot: root,
+          environment: {},
+          relationship: { ...base, briefHeadings: testCase.briefHeadings },
+        });
+      } catch (error) {
+        thrown = error instanceof Error ? error.message : String(error);
+      }
+      expect(thrown, testCase.name).toMatch(testCase.faultPattern);
+      expect(thrown, testCase.name).toMatch(repairPattern);
     }
   });
 

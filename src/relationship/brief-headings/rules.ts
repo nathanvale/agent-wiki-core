@@ -40,6 +40,9 @@ function singleBriefHeadingFault(
   if (family.trim() !== family) {
     return `briefHeadings family key "${family}" must not carry surrounding whitespace`;
   }
+  if (lineBreakPattern.test(family)) {
+    return `briefHeadings family key "${family}" must be a single line`;
+  }
   if (typeof value !== "string") {
     return `briefHeadings["${family}"] must be a string`;
   }

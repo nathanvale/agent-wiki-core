@@ -323,4 +323,83 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
     },
     cliTimeout,
   );
+
+  test(
+    "chapter plan on trip_tasman_loop emits composed cues, worded lenses, and archetypeFields in JSON and --plain",
+    () => {
+      const { wiki, stateHome } = createBriefHeadingsFixture(
+        "trip-fixture-cues-lenses-",
+      );
+      const cli = runBriefHeadingsCliJsonAndPlain({
+        args: [
+          "chapter",
+          "plan",
+          "--wiki",
+          wiki,
+          "--record",
+          "trip_tasman_loop",
+        ],
+        stateHome,
+        timeoutMilliseconds: cliTimeout,
+      });
+      expect(cli.jsonRun.exitCode).toBe(0);
+      expect(cli.plainRun.exitCode).toBe(0);
+      expect(cli.plainRun.stderr).toBe("");
+      expect(cli.parsed.data?.["cues"]).toEqual([
+        { label: "Next", kinds: [] },
+        { label: "Route check", kinds: ["route-detour"] },
+        { label: "Pet prep", kinds: ["pet-clash"] },
+        { label: "Open loop", kinds: [] },
+      ]);
+      expect(cli.parsed.data?.["lenses"]).toEqual([
+        {
+          book: "Salt Roads and Ferry Schedules",
+          author: "Elowen Carrick",
+          wording:
+            "Use the lens of Salt Roads and Ferry Schedules by Elowen Carrick. First state the book's three core ideas in one line each, then apply them.",
+          grounding: null,
+        },
+        {
+          book: "Ferries and Four Paws",
+          author: "Gideon Halstead",
+          wording:
+            "Use the lens of Ferries and Four Paws by Gideon Halstead. First state the book's three core ideas in one line each, then apply them.",
+          grounding: "verify kennel rules before departure",
+        },
+      ]);
+      expect(cli.parsed.data?.["archetypeFields"]).toEqual([
+        {
+          name: "pet_policy",
+          means: "Summary of pet access rules for the trip",
+          valueType: "text",
+          required: false,
+          writer: "owner",
+          maxLength: 120,
+        },
+      ]);
+      expect(cli.plainRun.stdout).toContain(
+        [
+          "Cues:",
+          "- Next",
+          "- Route check (route-detour)",
+          "- Pet prep (pet-clash)",
+          "- Open loop",
+        ].join("\n"),
+      );
+      expect(cli.plainRun.stdout).toContain(
+        [
+          "Lenses:",
+          "- Salt Roads and Ferry Schedules by Elowen Carrick: Use the lens of Salt Roads and Ferry Schedules by Elowen Carrick. First state the book's three core ideas in one line each, then apply them.",
+          "- Ferries and Four Paws by Gideon Halstead (verify kennel rules before departure): Use the lens of Ferries and Four Paws by Gideon Halstead. First state the book's three core ideas in one line each, then apply them.",
+        ].join("\n"),
+      );
+      expect(cli.plainRun.stdout).toContain(
+        [
+          "Archetype fields:",
+          "- pet_policy (text, owner): Summary of pet access rules for the trip",
+        ].join("\n"),
+      );
+    },
+    cliTimeout,
+  );
 });
