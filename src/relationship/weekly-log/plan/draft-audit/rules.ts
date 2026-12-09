@@ -20,6 +20,11 @@ import {
   checkLinkReferences,
   linkUnavailableText,
 } from "../../../link-guard/rules.ts";
+import {
+  type DetectorSpan,
+  type PatternDecisionFindingKind,
+  patternDecisionFindingsForDraft,
+} from "../../../pattern/decisions/rules.ts";
 import { auditWeeklyLog } from "../../audit/rules.ts";
 import {
   type ParsedWeeklyLogFile,
@@ -45,7 +50,8 @@ type WeeklyLogDraftAuditKind =
   | "locator-not-held"
   | "link-unavailable"
   | "row-archetype-wrong"
-  | "row-level-wrong";
+  | "row-level-wrong"
+  | PatternDecisionFindingKind;
 
 type WeeklyLogDraftFinding = {
   readonly check: "weekly-log" | "draft-audit";
@@ -379,6 +385,7 @@ export async function auditWeeklyLogDraft(input: {
   readonly archetypeTable: ArchetypeTable | null;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: PrivacyLevel;
+  readonly detectorSpans: readonly DetectorSpan[];
   readonly linkGuard?: LinkGuard;
   readonly linkGuardTimeoutMs?: number;
 }): Promise<WeeklyLogDraftAuditAnswer> {
@@ -445,6 +452,20 @@ export async function auditWeeklyLogDraft(input: {
       expectedLevel: input.expectedLevel,
       linkGuardAnswers,
     }),
+    ...patternDecisionFindingsForDraft({
+      draftRows: parsed.rows,
+      existingRows: input.existingRows,
+      targetRecordId: input.targetRecordId,
+      expectedLevel: input.expectedLevel,
+      spans: input.detectorSpans,
+    }).map(
+      (finding): WeeklyLogDraftFinding => ({
+        check: "draft-audit",
+        kind: finding.kind,
+        line: finding.line,
+        detail: finding.detail,
+      }),
+    ),
   );
   return draftAuditOutcomeFor(split.lines.length, targetFile, findings);
 }

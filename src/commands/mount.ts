@@ -216,6 +216,9 @@ function baseCommandsFor<const Cli extends string>(
           sectionHeading: relationship.sectionHeading,
           labelWords: relationship.labelWords,
           highestLevel: wikiHighestLevelOf(relationship),
+          ...(relationship.chapterLength === undefined
+            ? {}
+            : { chapterLength: relationship.chapterLength }),
           rules: relationshipRulesFor(relationship, {
             sealOf: sealOfBlock,
             ...(declaredSources === undefined ? {} : { declaredSources }),

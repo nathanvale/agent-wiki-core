@@ -5,6 +5,7 @@ import {
   parseArchetypeName,
 } from "../archetypes/table/text/rules.ts";
 import { recordChapterKeysForSection } from "../chapter-keys/rules.ts";
+import { detectorSpansFor } from "../pattern/decisions/rules.ts";
 import type {
   RelationshipPlanCommandOptions,
   RelationshipPlanContext,
@@ -64,6 +65,10 @@ export async function auditWeeklyLogDraftInContext(input: {
     archetypeTable: context.archetypeTable,
     recordArchetypes: activeRecordArchetypesOf(context),
     expectedLevel: context.noteLevel,
+    detectorSpans: detectorSpansFor({
+      approvedChapters: context.approvedChapters,
+      openWindow: context.plan.window,
+    }),
     ...(options.relationship.linkGuard === undefined
       ? {}
       : { linkGuard: options.relationship.linkGuard }),

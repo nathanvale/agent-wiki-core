@@ -55,7 +55,7 @@ function earliestWindowWithinLookback(
   return chapterWindowForLocalDay(earliestAllowedEnd, chapterLength);
 }
 
-type ApprovedChapterWindow = {
+export type ApprovedChapterWindow = {
   readonly chapterKey: string;
   readonly window: ChapterWindowSpan;
   readonly readThrough: number | null;

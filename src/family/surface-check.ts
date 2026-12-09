@@ -43,6 +43,7 @@ type RelationshipCheckOption = {
   readonly rules: RelationshipRules;
   readonly labelWords?: readonly string[];
   readonly highestLevel?: PrivacyLevel;
+  readonly chapterLength?: "monthly" | "quarterly";
 };
 
 export type SurfaceCheckOptions = {
