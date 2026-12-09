@@ -79,6 +79,7 @@ const editorReservedFieldNames: ReadonlySet<string> = new Set([
   "cssclass",
 ]);
 const reservedCueLabels: ReadonlySet<string> = new Set(["Next", "Open loop"]);
+const lensBookDelimiterPattern = /[:|;/]/;
 
 function sameStringList(
   left: readonly string[] | undefined,
@@ -351,6 +352,44 @@ function checkLensWordingSemantics(
   return [];
 }
 
+function checkLensSemantics(
+  archetypes: ReadonlyMap<string, CheckedArchetypeEntry>,
+): ArchetypeTableFinding[] {
+  const findings: ArchetypeTableFinding[] = [];
+  const seenByBook = new Map<
+    string,
+    { readonly author: string; readonly grounding: string | null }
+  >();
+  for (const [name, entry] of archetypes) {
+    const lens = entry.lens;
+    if (lens === undefined) continue;
+    if (lensBookDelimiterPattern.test(lens.book)) {
+      findings.push(
+        tableFinding(
+          "lens-wording",
+          `At archetypes.${name}.lens.book: book title "${lens.book}" contains a delimiter (":", "|", ";", or "/") that breaks recalled ideas provenance. Repair: remove ":", "|", ";", and "/" from the book title.`,
+        ),
+      );
+    }
+    const grounding = lens.grounding ?? null;
+    const existing = seenByBook.get(lens.book);
+    if (existing === undefined) {
+      seenByBook.set(lens.book, { author: lens.author, grounding });
+    } else if (
+      existing.author !== lens.author ||
+      existing.grounding !== grounding
+    ) {
+      findings.push(
+        tableFinding(
+          "lens-conflict",
+          `At archetypes.${name}.lens: book "${lens.book}" is declared with a conflicting author or grounding. Repair: align the lens author and grounding across archetypes or use distinct book titles.`,
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
 function checkDefaultSemantics(
   table: CheckedArchetypeTable,
 ): ArchetypeTableFinding[] {
@@ -390,6 +429,7 @@ export function archetypeTableRuleFindings(
     ...checkFieldSemantics(table.archetypes, familyFieldNames),
     ...checkCueSemantics(table.archetypes),
     ...checkLensWordingSemantics(table),
+    ...checkLensSemantics(table.archetypes),
     ...checkDefaultSemantics(table),
   ];
 }
