@@ -18,11 +18,9 @@ it too)
 
 **Relationship section**:
 The optional part of a record about the wiki's owner and the record's
-subject: most often a person, and equally a project or a trip. On a person's
-record its claims describe what happens between the two, never the person
-alone; its
-fact tables keep the standing facts and plans, and its generated blocks show
-the brief and the coming-up entries.
+subject: most often a person, and equally a project or a trip. On a person's record its claims describe what happens between the two, never the
+person alone; fact tables keep standing facts and plans, and generated blocks
+show the brief and coming-up entries.
 _Avoid_: profile, dossier, relationship notes
 
 **Chapter**:
@@ -30,8 +28,7 @@ A dated entry in the relationship section that reads one chapter window of
 evidence: one period of the relationship, a calendar month or quarter. It holds
 a summary line and claims, with its provenance fields kept in its block entry.
 An approved chapter is never edited: it changes only through a chapter revision,
-a new approved version made on purpose with a reason, and the earlier version is
-kept. Code may say snapshot and entry.
+a new approved version with a reason, keeping the earlier version. Code may say snapshot and entry.
 _Avoid_: season snapshot; episode (a contact episode is a counted contact),
 review, report
 
@@ -53,10 +50,9 @@ _Avoid_: chapter ID, period key, slug
 
 **Chapter window**:
 The local days a chapter reads: its calendar month or quarter, by the
-record's chapter length; after an earlier approved chapter whose window did not
-end on a calendar boundary, it starts the day after that window and runs to the
-end of the next calendar month or quarter. The day the chapter is closed never
-moves it.
+record's chapter length; after an earlier approved chapter not ending on a
+calendar boundary, it starts the next day through the next calendar month or
+quarter end. The day the chapter is closed never moves it.
 _Avoid_: season window, period; covered window (a batch's)
 
 **Chapter length**:
@@ -104,10 +100,9 @@ _Avoid_: caption, header, metadata; summary (a base field)
 **Brief**:
 The lines headed "The story so far": at most five labelled lines, from the
 next cue to an open loop, each
-pointing forward and about the person, never the owner's own tasks. A command
-generates it from the weekly log and
-items from a **Scheduled source** ([docs/ingestion/GLOSSARY.md](../ingestion/GLOSSARY.md)),
-nightly or on request; nobody writes it by hand. On a record
+pointing forward and about the person, never the owner's own tasks. Generated
+from the weekly log and **Scheduled source** ([docs/ingestion/GLOSSARY.md](../ingestion/GLOSSARY.md))
+items nightly or on request; never hand-written. On a record
 that is not a person its heading reads for that family, such as "Before you
 go" on a trip.
 _Avoid_: prep notes, cheat sheet; summary (a base field)
@@ -412,4 +407,4 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |
 | Chapter key | `src/relationship/chapter-keys/rules.ts`, `src/relationship/chapter-show.ts` | route `chapter show`, option `--chapter-key`, `chapterShowFor`, `readApprovedChapter`, `recordChapterKeysForSection`, `hasChapterKey`, types `RecordChapterKeys`, `ChapterShowOutcome`, `ChapterShowRefusalReason`, `ApprovedChapterView`, `ChapterShowPlacement` |
 | Volume, Volume summary, Fold | `src/relationship/volume/rules.ts`, `src/relationship/volume/plan/rules.ts`, `src/relationship/volume/shape/rules.ts`, `src/relationship/draft-audit/fold/rules.ts`, `src/shared/item-store/block-read.ts` | `VolumeKey`, `volumeKeySchema`, `NonEmptyFoldedChapters`, `parseVolumeTitle`, `parseVolumeBlock`, `parseVolumeBlockEntry`, `formatVolumeTitlePrefix`, `formatVolumeSummaryStem`, `foldDueForSection`, `volumeStemsForSection`, `foldAuditFindings`, `readStoredBlockVersions`, `isVolumeHeading`, types `VolumeTitle`, `ParsedVolumeBlock`, `VolumeBlockEntry`, `VolumeStem`, `VolumeParseOutcome`, `VolumeBlockEntryOutcome`, `StoredBlockVersionsOutcome`; chapter plan outputs `foldDue`, `volumeStems`; provenance field `foldedChapters`; kinds `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`, `shape-volume-title`, `shape-volume-summary`, `shape-volume-claims` |
-| Pattern candidate, Sighting, Pattern decision, Detector span | `src/relationship/pattern/decisions/rules.ts`, `src/relationship/pattern/decisions/audit/rules.ts`, `src/relationship/pattern/claim-audit/rules.ts` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `patternDecisionKindOf`, `latestPatternDecisionByKind`, `sightingEvidenceOf`, `patternDecisionFindingForRow`, `patternDecisionFindingsForDraft`, `patternClaimAuditFindings`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld`, `pattern-not-in-force` |
+| Pattern candidate, Sighting, Pattern decision, Detector span | `src/relationship/pattern/decisions/`, `src/relationship/pattern/candidates/`, `src/relationship/pattern/claim-audit/` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `hasDetectorSpanPair`, `patternDecisionKindOf`, `latestPatternDecisionByKind`, `sightingEvidenceOf`, `patternDecisionFindingForRow`, `patternDecisionFindingsForDraft`, `patternCandidatesFor`, `patternClaimAuditFindings`, types `PatternCandidate`, `ConfirmedPatternEntry`; outputs `patternCandidates`, `confirmedPatterns`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld`, `pattern-not-in-force` |

@@ -45,6 +45,8 @@ export const emptyFactLists = {
   withheldRows: [],
   foldDue: [],
   volumeStems: [],
+  patternCandidates: [],
+  confirmedPatterns: [],
   draftLevel: "normal",
 } as const;
 
