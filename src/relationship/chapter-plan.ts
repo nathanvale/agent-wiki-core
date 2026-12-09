@@ -1,4 +1,4 @@
-import type { EverydayPrivacyLevel } from "../note-surface/rules.ts";
+import type { PrivacyLevel } from "../note-surface/rules.ts";
 import type { StoreRefusalAnswer } from "../shared/item-store/store-refusals.ts";
 import { formatInstantInTimeZone } from "../shared/local-day/rules.ts";
 import {
@@ -52,7 +52,7 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly evidenceBasis: string;
     readonly summaryStem: string;
     readonly provenanceStem: string;
-    readonly noteLevel?: EverydayPrivacyLevel;
+    readonly noteLevel?: PrivacyLevel;
     readonly chapterQuestions?: readonly string[];
     readonly chapterQuestionsOmitted?: number;
     readonly interviewPrompts?: readonly string[];

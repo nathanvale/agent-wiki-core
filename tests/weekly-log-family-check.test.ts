@@ -348,11 +348,11 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
           "weekly-log/2026.tsv:2: Invalid event date; expected '-', a date (YYYY, YYYY-MM, YYYY-MM-DD), or an ascending span.",
       },
       {
-        name: "level outside normal | high",
-        rows: [makeRow({ level: "strictest" })],
+        name: "level outside normal | high | strictest",
+        rows: [makeRow({ level: "secret" })],
         expectedKind: "log-row-level",
         expectedDetail:
-          'weekly-log/2026.tsv:2: Invalid privacy level; expected "normal" or "high".',
+          'weekly-log/2026.tsv:2: Invalid privacy level; expected "normal", "high" or "strictest".',
       },
       {
         name: "non-hyphen archetype",

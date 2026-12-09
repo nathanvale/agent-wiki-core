@@ -5,6 +5,14 @@ import type {
   FamilyTable,
 } from "../family-table/rules.ts";
 import {
+  type PrivacyLevel,
+  privacyLevelExceeds,
+} from "../note-surface/rules.ts";
+import {
+  defaultWikiHighestLevel,
+  wikiHighestLevelFinding,
+} from "../relationship/privacy/rules.ts";
+import {
   composedArchetypeFor,
   noteNamesArchetypes,
 } from "../relationship/archetypes/composed/rules.ts";
@@ -70,6 +78,10 @@ export type CheckNoteOptions = {
 
 export type FamilyCheckOptions = CheckNoteOptions & {
   readonly crossRecordRules?: CrossRecordRules;
+};
+
+type RecordCheckOptions = FamilyCheckOptions & {
+  readonly highestLevel?: PrivacyLevel;
 };
 
 export type Finding = {
@@ -190,6 +202,7 @@ export function noteArchetypeFindings(
   path: string,
   headerFields: Readonly<Record<string, unknown>>,
   archetypeTable: ArchetypeTableRead,
+  highestLevel: PrivacyLevel = defaultWikiHighestLevel,
 ): {
   readonly fields: ReadonlyMap<string, FamilyField>;
   readonly findings: readonly Finding[];
@@ -220,14 +233,17 @@ export function noteArchetypeFindings(
     return { fields: new Map(), findings: composedOutcome.findings };
   }
   const findings: Finding[] = [];
-  if (composedOutcome.composed.privacyLevel === "strictest") {
-    findings.push({
-      path,
-      check: "archetype",
-      kind: "archetype-strictest",
-      detail:
-        'Composed privacy level is "strictest", which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage.',
-    });
+  if (
+    privacyLevelExceeds(composedOutcome.composed.privacyLevel, highestLevel)
+  ) {
+    findings.push(
+      wikiHighestLevelFinding({
+        subject: "note",
+        path,
+        level: composedOutcome.composed.privacyLevel,
+        highestLevel,
+      }),
+    );
   }
   const fields = new Map<string, FamilyField>();
   for (const field of composedOutcome.composed.fields) {
@@ -239,9 +255,10 @@ export function noteArchetypeFindings(
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
-  options?: FamilyCheckOptions,
+  options?: RecordCheckOptions,
   archetypeTable: ArchetypeTableRead = { kind: "absent" },
 ): Finding[] {
+  const highestLevel = options?.highestLevel ?? defaultWikiHighestLevel;
   const tableFindings: Finding[] =
     archetypeTable.kind === "invalid"
       ? archetypeTable.findings.map((finding) => ({
@@ -256,6 +273,7 @@ export function checkRecords(
       note.path,
       note.headerFields,
       archetypeTable,
+      highestLevel,
     );
     return [
       ...checkNoteWithArchetypeFields(

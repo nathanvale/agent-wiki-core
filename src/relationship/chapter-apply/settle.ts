@@ -1,5 +1,6 @@
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type {
+  PrivacyLevel,
   SectionAccess,
   SectionRead,
   SurfaceFault,
@@ -112,14 +113,24 @@ type UnchangedApplyInput = {
   readonly section: SectionRead;
   readonly recordId: string;
   readonly now: Date;
+  readonly privacy: PrivacyLevel;
   readonly options: ChapterApplyCommandOptions;
 };
 
 export function unchangedApplyOutcome(
   input: UnchangedApplyInput,
 ): PrepareApplyOutcome {
-  const { mode, identity, wikiRoot, access, section, recordId, now, options } =
-    input;
+  const {
+    mode,
+    identity,
+    wikiRoot,
+    access,
+    section,
+    recordId,
+    now,
+    privacy,
+    options,
+  } = input;
   if (section.pending === null) {
     return {
       kind: "unchanged",
@@ -135,7 +146,7 @@ export function unchangedApplyOutcome(
     edit: section.note.blocks.map((block) => ({ kind: "keep", block })),
     headerFields: [],
     fields: {},
-    privacy: "normal",
+    privacy,
     commandIdentity: identity,
   });
   if (published.kind === "refused") {

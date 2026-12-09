@@ -1,5 +1,5 @@
 import {
-  type EverydayPrivacyLevel,
+  type PrivacyLevel,
   privacyLevelExceeds,
 } from "../../../../note-surface/rules.ts";
 import {
@@ -68,7 +68,7 @@ export function archetypeSectionPrivacyFindings(input: {
   }[];
   readonly composedSections: readonly ArchetypeSection[];
   readonly weeklyLogRows: readonly WeeklyLogRow[];
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
 }): readonly {
   readonly check: "draft-audit";
   readonly kind: "fact-privacy-exceeds-note";

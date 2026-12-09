@@ -1,7 +1,6 @@
 # Relationship archetypes
 
-Archetypes, standing facts, the weekly log and cross-note links for the
-relationship capability.
+Archetypes, standing facts and the weekly log for the relationship capability.
 
 ## Language
 
@@ -86,6 +85,7 @@ _Avoid_: book notes, lens summary, takeaways
 How strictly the notes an archetype describes are kept: normal, high or
 strictest, or the level of the record's other archetypes. Anything drawn from a
 note keeps at least its level until the owner releases it. Code may say label.
+See also Wiki highest level and Withheld row.
 _Avoid_: security label, confidentiality, sensitivity
 
 ### Facts and the weekly log
@@ -170,7 +170,8 @@ _Avoid_: journal (the kernel's), diary, activity log, timeline, ledger; log
 **Log row**:
 One event in the weekly log, with its log week, its log kind, the one record
 it concerns, an optional event date, its evidence, any earlier log references
-and the privacy level it was written under. Code may say entry.
+and the privacy level it was written under. Code may say entry. See also
+Withheld row.
 _Avoid_: event, item (an ingested item is pushed evidence)
 
 **Log kind**:
@@ -214,7 +215,8 @@ _Avoid_: event time (an ingested item's instant), scheduled date; date
 
 **Log reference**:
 An entry in a claim's evidence list that cites a log row of the same record by
-its row identifier. See also Log row, Weekly log and Evidence list.
+its row identifier. See also Log row, Weekly log, Evidence list and Withheld
+row.
 _Avoid_: row link, log pointer; chapter reference (cites a chapter),
 cross-note link (cites another record's note)
 
@@ -255,42 +257,11 @@ coming-up entries, and is not checked here.
 _Avoid_: retention check (retention also means how long evidence is kept),
 fact check, recall check
 
-### Links between records
-
-**Cross-note link**:
-An owner-approved reference from one record's chapter or log row to
-a note kept elsewhere, such as a strictest note, written as an opaque link
-reference that names nothing and never as the cited text. A notes app cannot
-show the cited note through it.
-_Avoid_: pointer (a shipped pointer is a skill), embed, transclusion,
-wikilink, backlink; chapter reference (that stays in one record)
-
-**Released form**:
-How much of a cited note an approved cross-note link lets the citing record
-show: the link alone, the cited note to the owner, or a paraphrase in a claim.
-_Avoid_: share level, visibility, permission
-
-**Link guard**:
-The one way a cross-note link is checked. It answers with the link's released
-form only when the cited note exists and the owner's approval stands; otherwise it
-gives one answer that is the same in every case. It never hands the cited
-text to the wiki core.
-_Avoid_: proxy, resolver, gate; guard (unqualified: the consumer guard checks
-an install)
-
-**Locked storage**:
-The place that holds strictest notes, outside every wiki that may not hold
-them: for example a second wiki in its own repository, encrypted before it
-reaches version control and opened only on purpose. Such a wiki reaches it
-only through the link guard and holds at most cross-note links to it.
-_Avoid_: vault, private vault, secure store, safe, holder; store (unqualified:
-an item store holds pushed evidence)
-
 ## Names in code
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
-| Archetype, Archetype table, Archetype field, Archetype section, Lens wording, Composed archetype | `src/relationship/archetypes/`, `src/relationship/archetypes/table/`, `src/relationship/archetypes/composed/`, `src/relationship/archetypes/sections/`, `src/shared/family-table.ts`, `examples/archetypes/archetype-table.schema.json`, `examples/archetypes/neighbour.json`, `scripts/generate-archetype-json-schema.ts` | `archetypeTableShape`, `archetypeTableFileName`, `archetypeTableLimitBytes`, `parseArchetypeTable`, `parseArchetypeName`, `readArchetypeTable`, `composedArchetypesFor`, `archetypeFieldsFor`, `composedArchetypeFor`, `composedArchetypeForPlan`, `selectChapterQuestions`, `noteNamesArchetypes`, `parseArchetypeVersions`, `formatArchetypeVersions`, `archetypeSectionsForNote`, `composedSectionTitleSet`, `archetypeSectionFindings`; types `ArchetypeName`, `ArchetypeVersion`, `ArchetypeKindName`, `SectionId`, `ArchetypePrivacyLevel`, `ArchetypeChapterLength`, `ArchetypeSection`, `ArchetypeKind`, `ArchetypeCue`, `ArchetypeLens`, `ArchetypeField`, `ArchetypeEntry`, `ArchetypeTable`, `ArchetypeTableState`, `ArchetypeTableFindingKind`, `ArchetypeTableFinding`, `ArchetypeTableRead`, `ComposedArchetype`, `ArchetypeVersionEntry`; check name `archetype`; kinds `shape`, `unknown-key`, `duplicate-archetype`, `kind-conflict`, `section-conflict`, `section-title-conflict`, `field-conflict`, `field-contact-fact`, `cue-reserved`, `lens-wording`, `default-unknown`, `archetype-strictest`, `archetype-table-invalid`, `archetype-unknown`, `archetype-retired`, `no-own-level` |
+| Archetype, Archetype table, Archetype field, Archetype section, Lens wording, Composed archetype | `src/relationship/archetypes/`, `src/relationship/archetypes/table/`, `src/relationship/archetypes/composed/`, `src/relationship/archetypes/sections/`, `src/shared/family-table.ts`, `examples/archetypes/archetype-table.schema.json`, `examples/archetypes/neighbour.json`, `scripts/generate-archetype-json-schema.ts` | `archetypeTableShape`, `archetypeTableFileName`, `archetypeTableLimitBytes`, `parseArchetypeTable`, `parseArchetypeName`, `readArchetypeTable`, `composedArchetypesFor`, `archetypeFieldsFor`, `composedArchetypeFor`, `composedArchetypeForPlan`, `selectChapterQuestions`, `noteNamesArchetypes`, `parseArchetypeVersions`, `formatArchetypeVersions`, `archetypeSectionsForNote`, `composedSectionTitleSet`, `archetypeSectionFindings`; types `ArchetypeName`, `ArchetypeVersion`, `ArchetypeKindName`, `SectionId`, `ArchetypePrivacyLevel`, `ArchetypeChapterLength`, `ArchetypeSection`, `ArchetypeKind`, `ArchetypeCue`, `ArchetypeLens`, `ArchetypeField`, `ArchetypeEntry`, `ArchetypeTable`, `ArchetypeTableState`, `ArchetypeTableFindingKind`, `ArchetypeTableFinding`, `ArchetypeTableRead`, `ComposedArchetype`, `ArchetypeVersionEntry`; check name `archetype`; kinds `shape`, `unknown-key`, `duplicate-archetype`, `kind-conflict`, `section-conflict`, `section-title-conflict`, `field-conflict`, `field-contact-fact`, `cue-reserved`, `lens-wording`, `default-unknown`, `archetype-table-invalid`, `archetype-unknown`, `archetype-retired`, `no-own-level` |
 | Weekly log | `src/relationship/weekly-log/`, `src/shared/weekly-log.ts`, `src/shared/weekly-log-write.ts`, `src/family/weekly-log-check.ts` | routes `weekly-log plan`, `weekly-log apply`, effect `weekly-log.append`, `weeklyLogPlanFor`, `weeklyLogApplyFor`, `buildWeeklyLogPlan`, `auditWeeklyLogDraft`, `weeklyLogPlanPlainLines`, `weeklyLogApplyPlainLines`, check name `weekly-log`; `readWeeklyLog`, `parseWeeklyLogFiles`, `auditWeeklyLog`, `weeklyLogCheckFindings`, `maxWeeklyLogFiles`, `weeklyLogFileLimitBytes`; types `WeeklyLogFileKey`, `WeeklyLogRelativePath`, `WeeklyLogReadOutcome`, `WeeklyLogReadFailure`, `WeeklyLogFileInput`, `RawWeeklyLogFields`, `WeeklyLogFinding`, `WeeklyLogFindingKind`, `WeeklyLogLatest`, `WeeklyLogPlan`, `WeeklyLogDraftAuditAnswer`, `Bytes`, `LogRowCount`, `CountedRowTotal`; kinds `log-unreadable`, `log-file-shape`, `log-header-invalid`, `log-row-shape`, `log-row-id`, `log-row-week`, `log-row-date`, `log-row-record`, `log-row-kind`, `log-row-refs`, `log-row-what`, `log-row-event-date`, `log-row-evidence`, `log-row-archetype`, `log-row-level`, `log-row-seal`, `log-record-missing`, `log-evidence-undeclared-source`, `log-evidence-chapter-missing`, `log-quote-run`, `log-label-word`, `log-contact-value`; draft-audit kinds `row-id-gap`, `row-other-record`, `row-date-future`, `locator-not-held`, `row-archetype-wrong`, `row-level-wrong` |
 | Log row | `src/relationship/weekly-log/rules.ts` | `parseLogRowId`, `logRowNumberOf`, `parseLogRowSummaryText`, types `LogRowId`, `LogRowSummaryText`, `LogRowArchetype`, `LogRowSeal`, `LogRowPrivacyLevel`, `WeeklyLogRow` |
 | Log kind, Kind registry | `src/relationship/weekly-log/rules.ts`, `src/relationship/archetypes/log-kinds/rules.ts` | `parseLogKind`, `resolveLogKind`, `isReferenceRequiredLogKind`, `logKindLabelRule`, `coreLogKindNames`, types `ReferenceRequiredLogKind`, `ReferenceOptionalLogKind`, `CoreLogKind`, `LogKind`, `LogKindLabelRule`, `ResolvedLogKind` |

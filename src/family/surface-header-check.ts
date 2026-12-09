@@ -4,6 +4,7 @@ import { headerContractFindings } from "../note-contract/header/rules.ts";
 import type {
   NoteRead,
   NoteSurface,
+  PrivacyLevel,
   RecordListEntry,
 } from "../note-surface/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
@@ -43,11 +44,13 @@ function surfaceHeaderFindingsFor(
   note: NoteRead,
   family: Family,
   archetypeTable: ArchetypeTableRead,
+  highestLevel?: PrivacyLevel,
 ): Finding[] {
   const archetypeCheck = noteArchetypeFindings(
     note.location.label,
     note.context.headerFields,
     archetypeTable,
+    highestLevel,
   );
   return [
     ...headerContractFindings(
@@ -72,6 +75,7 @@ type SurfaceRecordHeaderCheckInput = {
   readonly familiesByName: ReadonlyMap<string, Family>;
   readonly reservedFamilies: ReadonlySet<string>;
   readonly archetypeTable: ArchetypeTableRead;
+  readonly highestLevel?: PrivacyLevel;
   readonly firstNote: NoteRead | null;
 };
 
@@ -115,7 +119,12 @@ export async function checkSurfaceRecordHeader(
     kind: "ok",
     findings: [
       ...(mismatchFinding === null ? [] : [mismatchFinding]),
-      ...surfaceHeaderFindingsFor(headerNote, family, input.archetypeTable),
+      ...surfaceHeaderFindingsFor(
+        headerNote,
+        family,
+        input.archetypeTable,
+        input.highestLevel,
+      ),
     ],
   };
 }

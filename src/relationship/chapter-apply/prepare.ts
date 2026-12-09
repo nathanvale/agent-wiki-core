@@ -212,7 +212,7 @@ function publishPlannedApply(
     edit: editPlan.edit,
     headerFields: editPlan.headerFields,
     fields: editPlan.fields,
-    privacy: "normal",
+    privacy: context.noteLevel,
     commandIdentity: identity,
     ...(editPlan.replaceBrokenSealKeys.length === 0
       ? {}
@@ -287,6 +287,7 @@ function auditAndPlanApply(input: AuditAndPlanApplyInput): PrepareApplyOutcome {
       section,
       recordId: context.recordId,
       now: context.now,
+      privacy: context.noteLevel,
       options,
     });
   }

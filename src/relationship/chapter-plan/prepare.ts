@@ -1,10 +1,7 @@
 import { basename } from "node:path";
 import { placementOf } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
-import type {
-  EverydayPrivacyLevel,
-  SectionRead,
-} from "../../note-surface/rules.ts";
+import type { PrivacyLevel, SectionRead } from "../../note-surface/rules.ts";
 import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
@@ -86,7 +83,7 @@ function noteNameForSection(section: SectionRead): string | null {
 }
 
 type ArchetypeChapterPlanOutputs = {
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
   readonly chapterQuestions: readonly string[];
   readonly chapterQuestionsOmitted: number;
   readonly interviewPrompts: readonly string[];
@@ -102,7 +99,7 @@ type ChapterPlanProjection = {
   readonly uncitedFactRows: readonly UncitedFactRowEntry[];
   readonly foldDue: readonly string[];
   readonly volumeStems: readonly VolumeStem[];
-  readonly noteLevel: EverydayPrivacyLevel;
+  readonly noteLevel: PrivacyLevel;
   readonly archetypeSections: readonly ArchetypeSection[];
   readonly archetypeOutputs?: ArchetypeChapterPlanOutputs;
   readonly evidenceBasis: string;

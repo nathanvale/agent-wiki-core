@@ -24,10 +24,18 @@ import type {
   NoteSurfaceFactory,
   SectionAccess,
   SectionHeading,
+  SurfaceProfile,
 } from "../note-surface/rules.ts";
-import { createSectionAccessFor } from "../note-section/access.ts";
-import { obsidianNoteSurface } from "../note-surface/obsidian.ts";
+import {
+  assertRelationshipHighestLevel,
+  createSectionAccessFor,
+} from "../note-section/access.ts";
+import {
+  obsidianNoteSurface,
+  obsidianSurfaceProfile,
+} from "../note-surface/obsidian.ts";
 import { relationshipCauses } from "../relationship/causes.ts";
+import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import { relationshipRulesFor } from "../relationship/rules.ts";
 import { assertRelationshipSettings } from "../relationship/settings/rules.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
@@ -105,24 +113,46 @@ function declaredIngestionFor(
   return ingestion;
 }
 
+function probeSurfaceProfile(
+  noteSurface: NoteSurfaceFactory,
+): SurfaceProfile | null {
+  try {
+    return noteSurface({ wikiRoot: "", families: [] }).profile;
+  } catch (error) {
+    if (error instanceof Error) return null;
+    throw error;
+  }
+}
+
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
+  wikiRoot?: string,
 ): ResolvedWikiCoreOptions {
   if (options.family !== undefined) {
     assertFamilyOptions(options.family);
   }
+  const noteSurface = options.noteSurface ?? obsidianNoteSurface;
   if (options.relationship !== undefined) {
     assertRelationshipSettings(
       options.relationship,
       declaredIngestionFor(options.ingestion),
     );
+    const highestLevel = wikiHighestLevelOf(options.relationship);
+    if (options.noteSurface === undefined) {
+      assertRelationshipHighestLevel(highestLevel, obsidianSurfaceProfile);
+    } else if (wikiRoot === undefined) {
+      const surfaceProfile = probeSurfaceProfile(options.noteSurface);
+      if (surfaceProfile !== null) {
+        assertRelationshipHighestLevel(highestLevel, surfaceProfile);
+      }
+    }
   }
   const calendars = assertCalendars(calendarSettingsFrom(options));
   const commandOwnedSections = commandOwnedSectionsFor(options);
   return {
     ...options,
     calendars,
-    noteSurface: options.noteSurface ?? obsidianNoteSurface,
+    noteSurface,
     ...(commandOwnedSections === undefined ? {} : { commandOwnedSections }),
   };
 }
@@ -131,9 +161,19 @@ export function sectionAccessFor(
   options: WikiCoreOptions,
   wikiRoot: string,
 ): SectionAccess {
-  const resolved = withDefaultNoteSurface(options);
+  const resolved = withDefaultNoteSurface(options, wikiRoot);
+  const relationshipHighestLevel =
+    options.relationship === undefined
+      ? undefined
+      : wikiHighestLevelOf(options.relationship);
   return createSectionAccessFor(
-    { ...resolved, calendar: resolved.calendars.ingestion },
+    {
+      ...resolved,
+      calendar: resolved.calendars.ingestion,
+      ...(relationshipHighestLevel === undefined
+        ? {}
+        : { relationshipHighestLevel }),
+    },
     wikiRoot,
   );
 }
@@ -153,6 +193,7 @@ function baseCommandsFor<const Cli extends string>(
       : {
           sectionHeading: relationship.sectionHeading,
           labelWords: relationship.labelWords,
+          highestLevel: wikiHighestLevelOf(relationship),
           rules: relationshipRulesFor(relationship, {
             sealOf: sealOfBlock,
             ...(declaredSources === undefined ? {} : { declaredSources }),

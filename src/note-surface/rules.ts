@@ -64,7 +64,7 @@ export type SurfaceProfile = {
   readonly notes: "files" | "remote";
   readonly publication: "atomic-file" | "recoverable-steps";
   readonly folding: "default" | "available";
-  readonly highestLevel: EverydayPrivacyLevel;
+  readonly highestLevel: PrivacyLevel;
   readonly history: "git" | "store-only";
   readonly limits: readonly string[];
 };
@@ -468,7 +468,7 @@ const privacyRank: Readonly<Record<PrivacyLevel, number>> = {
 
 export function privacyLevelExceeds(
   level: PrivacyLevel,
-  highest: EverydayPrivacyLevel,
+  highest: PrivacyLevel,
 ): boolean {
   return privacyRank[level] > privacyRank[highest];
 }

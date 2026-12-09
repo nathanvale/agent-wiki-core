@@ -1,5 +1,6 @@
 import { noteNameNotApplicableCount } from "../note-name/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
+import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import {
   familyFieldNamesOf,
   readArchetypeTable,
@@ -64,7 +65,12 @@ async function answerFileFamilyCheck(
     weeklyLogFindings,
   } = input;
   const records = readRecords(wikiRoot);
-  const recordFindings = checkRecords(records, table, options, archetypeTable);
+  const recordFindings = checkRecords(
+    records,
+    table,
+    { ...options, highestLevel: wikiHighestLevelOf(options.relationship) },
+    archetypeTable,
+  );
   const surfaceOutcome = await surfaceCheckFindings(
     cli,
     wikiRoot,

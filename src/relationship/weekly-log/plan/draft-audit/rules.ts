@@ -1,7 +1,4 @@
-import type {
-  EverydayPrivacyLevel,
-  RecordId,
-} from "../../../../note-surface/rules.ts";
+import type { PrivacyLevel, RecordId } from "../../../../note-surface/rules.ts";
 import {
   type LocalDay,
   isoWeekOfLocalDay,
@@ -119,7 +116,7 @@ function auditSingleDraftRow(input: {
   readonly today: LocalDay;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
-  readonly expectedLevel: EverydayPrivacyLevel;
+  readonly expectedLevel: PrivacyLevel;
 }): readonly WeeklyLogDraftFinding[] {
   const { row } = input;
   const findings: WeeklyLogDraftFinding[] = [];
@@ -177,7 +174,7 @@ function draftAuditRowFindings(input: {
   readonly today: LocalDay;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
-  readonly expectedLevel: EverydayPrivacyLevel;
+  readonly expectedLevel: PrivacyLevel;
 }): readonly WeeklyLogDraftFinding[] {
   return input.rows.flatMap((row) =>
     auditSingleDraftRow({
@@ -358,7 +355,7 @@ export function auditWeeklyLogDraft(input: {
   readonly labelWords: readonly string[];
   readonly archetypeTable: ArchetypeTable | null;
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
-  readonly expectedLevel: EverydayPrivacyLevel;
+  readonly expectedLevel: PrivacyLevel;
 }): WeeklyLogDraftAuditAnswer {
   const todayIso = isoWeekOfLocalDay(input.today);
   const targetFile = parseWeeklyLogRelativePath(

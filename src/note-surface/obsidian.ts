@@ -57,7 +57,7 @@ import type {
 export { obsidianWriteFaultPoints };
 export type { ObsidianSurfaceHooks, ObsidianWriteStage };
 
-const obsidianSurfaceProfile: SurfaceProfile = Object.freeze({
+export const obsidianSurfaceProfile: SurfaceProfile = Object.freeze({
   surface: "obsidian",
   notes: "files",
   publication: "atomic-file",

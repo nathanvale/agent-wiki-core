@@ -3,6 +3,7 @@ import {
   isCountNameWord,
 } from "../../ingestion/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
+import type { PrivacyLevel } from "../../note-surface/rules.ts";
 import { clockFault } from "../../shared/clock/rules.ts";
 
 type DeclaredSourceMap = ReadonlyMap<
@@ -21,6 +22,7 @@ export type RelationshipSettings = {
   readonly timeZone?: string;
   readonly reflectionSource?: string;
   readonly chapterLength?: "monthly" | "quarterly";
+  readonly highestLevel?: PrivacyLevel;
   readonly clock?: () => Date;
 };
 
@@ -128,6 +130,18 @@ function chapterLengthFault(chapterLength: unknown): string | null {
     : `chapterLength "${chapterLength}" must be "monthly" or "quarterly"`;
 }
 
+function highestLevelFault(highestLevel: unknown): string | null {
+  if (highestLevel === undefined) return null;
+  if (typeof highestLevel !== "string") {
+    return 'highestLevel must be "normal", "high" or "strictest"';
+  }
+  return highestLevel === "normal" ||
+    highestLevel === "high" ||
+    highestLevel === "strictest"
+    ? null
+    : `highestLevel "${highestLevel}" must be "normal", "high" or "strictest"`;
+}
+
 function settingsFault(
   settings: unknown,
   ingestion: DeclaredIngestion | undefined,
@@ -158,6 +172,7 @@ function settingsFault(
     writtenSourcesFault(fields.get("writtenSources"), ingestion?.sources) ??
     reflectionSourceFault(fields.get("reflectionSource"), ingestion) ??
     chapterLengthFault(fields.get("chapterLength")) ??
+    highestLevelFault(fields.get("highestLevel")) ??
     clockFault(fields.get("clock"))
   );
 }
@@ -177,7 +192,7 @@ export function assertRelationshipSettings(
   );
   if (fault !== null) {
     throw new Error(
-      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), and an optional clock function.`,
+      `Invalid relationship settings: ${fault}. Repair: give non-blank heading names, word entries, written and reflection source names declared in ingestion.sources (with ingestion.ownWordsSource matching relationship.reflectionSource, and a countName for any written source whose name is not one to three lower-case words), chapterLength ("monthly" or "quarterly"), highestLevel ("normal", "high" or "strictest"), and an optional clock function.`,
     );
   }
 }

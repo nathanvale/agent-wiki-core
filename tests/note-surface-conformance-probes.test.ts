@@ -207,6 +207,37 @@ describe("spec X check 2: lying probe surfaces produce findings for every claime
     expect(findings).toEqual([]);
   });
 
+  test("highestLevel strictest surface passes noteSurfaceConformance with zero findings", async () => {
+    const findings = await noteSurfaceConformance(
+      conformanceSubjectFor({ profile: { highestLevel: "strictest" } }),
+    );
+    expect(findings).toEqual([]);
+  });
+
+  test("highestLevel normal surface passes conformance and still requires refusing high", async () => {
+    const cleanFindings = await noteSurfaceConformance(
+      conformanceSubjectFor({ profile: { highestLevel: "normal" } }),
+    );
+    expect(cleanFindings).toEqual([]);
+    const leakyFindings = await noteSurfaceConformance(
+      conformanceSubjectFor(
+        { profile: { highestLevel: "normal" } },
+        (surface) =>
+          forwardSurface(surface, {
+            prepare(input: PrepareInput): PrepareOutcome {
+              if (input.privacy === "high") {
+                return surface.prepare({ ...input, privacy: "normal" });
+              }
+              return surface.prepare(input);
+            },
+          }),
+      ),
+    );
+    expect(leakyFindings.map((finding) => finding.check)).toEqual([
+      "prepare-privacy-refused",
+    ]);
+  });
+
   test.each(lyingProbes)(
     "$name triggers expected conformance finding",
     async ({ expectedChecks, subject }) => {

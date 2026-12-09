@@ -48,7 +48,7 @@ _Avoid_: headline, subtitle, summary (a base field)
 
 **Chapter key**:
 `yyyy-mm`, the first month of a chapter's window: the start of its title, its
-chapter reference and its block ID `^c-yyyy-mm`.
+chapter reference and its block ID `^c-yyyy-mm`. See also Claim address.
 _Avoid_: chapter ID, period key, slug
 
 **Chapter window**:
@@ -148,7 +148,8 @@ _Avoid_: source of truth; record (a record is a note)
 
 **Claim**:
 One line of a chapter that opens with its memo mark. It shows no
-evidence; its evidence list is kept in the provenance fields.
+evidence; its evidence list is kept in the provenance fields. See also Claim
+address.
 _Avoid_: statement; finding (a check reports findings); coverage claim (the
 item store's)
 

@@ -8,10 +8,14 @@ import {
   asyncIterableFrom,
   familyTableOrFault,
 } from "../shared/note-surface.ts";
-import { createBrandedSectionAccess } from "../note-surface/rules.ts";
+import {
+  createBrandedSectionAccess,
+  privacyLevelExceeds,
+} from "../note-surface/rules.ts";
 import type {
   NoteSurface,
   NoteSurfaceFactory,
+  PrivacyLevel,
   SectionAccess,
   SectionHeading,
   SurfaceFault,
@@ -38,7 +42,19 @@ type SectionAccessOptions = {
   };
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
+  readonly relationshipHighestLevel?: PrivacyLevel;
 };
+
+export function assertRelationshipHighestLevel(
+  highestLevel: PrivacyLevel,
+  profile: Pick<SurfaceProfile, "surface" | "highestLevel">,
+): void {
+  if (privacyLevelExceeds(highestLevel, profile.highestLevel)) {
+    throw new Error(
+      `Invalid relationship settings: relationship.highestLevel "${highestLevel}" exceeds surface "${profile.surface}" highestLevel "${profile.highestLevel}". Repair: lower relationship.highestLevel to "${profile.highestLevel}" or below, or mount a note surface whose SurfaceProfile.highestLevel is at least "${highestLevel}".`,
+    );
+  }
+}
 
 type SectionStoreConfig = {
   readonly cli: string;
@@ -157,6 +173,12 @@ export function createSectionAccessFor(
     wikiRoot,
     families: mountedFamilies.ok ? mountedFamilies.families : [],
   });
+  if (options.relationshipHighestLevel !== undefined) {
+    assertRelationshipHighestLevel(
+      options.relationshipHighestLevel,
+      baseSurface.profile,
+    );
+  }
   const surface = mountedFamilies.ok
     ? baseSurface
     : refusingSurfaceFor(baseSurface.profile, mountedFamilies.fault);
