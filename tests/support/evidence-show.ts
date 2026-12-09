@@ -34,6 +34,50 @@ export function sha256File(filePath: string): string {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
 }
 
+export async function captureProcessRun(
+  cli: ReturnType<typeof fixtureWiki>,
+  argv: readonly string[],
+): Promise<{
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  const stdoutChunks: string[] = [];
+  const stderrChunks: string[] = [];
+  const stdoutWrite = process.stdout.write.bind(process.stdout);
+  const stderrWrite = process.stderr.write.bind(process.stderr);
+  const captureWrite =
+    (chunks: string[]) =>
+    (
+      chunk: string | Uint8Array,
+      encodingOrCb?: BufferEncoding | ((error?: Error | null) => void),
+      cb?: (error?: Error | null) => void,
+    ): boolean => {
+      chunks.push(
+        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+      );
+      if (typeof encodingOrCb === "function") {
+        encodingOrCb(null);
+      } else if (typeof cb === "function") {
+        cb(null);
+      }
+      return true;
+    };
+  process.stdout.write = captureWrite(stdoutChunks);
+  process.stderr.write = captureWrite(stderrChunks);
+  try {
+    const exitCode = await cli.process(argv);
+    return {
+      exitCode,
+      stdout: stdoutChunks.join(""),
+      stderr: stderrChunks.join(""),
+    };
+  } finally {
+    process.stdout.write = stdoutWrite;
+    process.stderr.write = stderrWrite;
+  }
+}
+
 export function evidenceShowCli(options: {
   readonly stateHome: string;
   readonly linkGuard?: LinkGuard;

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { unavailablePlaceholder } from "../src/commands/mount.ts";
-import { evidenceShowPlainLines } from "../src/relationship/evidence-show/plain/rules.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import {
+  captureProcessRun,
   evidenceShowConsumerCliPath,
   consumerEnvForEvidenceShow,
   evidenceShowCli,
@@ -287,7 +287,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
           ? {}
           : { linkGuardTimeoutMs: mode.timeoutMs }),
       });
-      const modeRun = await modeCli.inProcess([
+      const modeArgs = [
         "evidence",
         "show",
         "--wiki",
@@ -296,7 +296,8 @@ describe("spec M ticket 4: single-reference resolution", () => {
         "person_ada",
         "--reference",
         `link ${linkRefA}`,
-      ]);
+      ];
+      const modeRun = await modeCli.inProcess(modeArgs);
       expect(modeRun.kind).toBe("envelope");
       if (modeRun.kind === "envelope") {
         const modeData = readObject(
@@ -315,8 +316,10 @@ describe("spec M ticket 4: single-reference resolution", () => {
             },
           }),
         );
-        renderedPlains.add(evidenceShowPlainLines(modeRun.envelope).join("\n"));
       }
+      const plainRun = await captureProcessRun(modeCli, modeArgs);
+      expect(plainRun.exitCode).toBe(0);
+      renderedPlains.add(plainRun.stdout);
     }
     expect(renderedEnvelopes.size).toBe(1);
     expect(renderedPlains.size).toBe(1);

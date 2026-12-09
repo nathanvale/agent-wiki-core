@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { blockKeyFromPlainBlock } from "../src/note-surface/rules.ts";
-import { evidenceShowPlainLines } from "../src/relationship/evidence-show/plain/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   chapterApplyPersonNote,
@@ -13,6 +12,7 @@ import {
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import { writeDraftFile } from "./support/draft-audit.ts";
 import {
+  captureProcessRun,
   evidenceShowConsumerCliPath,
   consumerEnvForEvidenceShow,
   evidenceShowCli,
@@ -392,6 +392,7 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
     const seeded = await seedEvidenceShowWiki();
     const captures = [];
     const plainOutputs: string[] = [];
+    const plainStderrs: string[] = [];
     const wholeEnvelopes = new Set<string>();
     const wholePlains = new Set<string>();
     const linkEnvelopes = new Set<string>();
@@ -404,21 +405,17 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
           ? {}
           : { linkGuardTimeoutMs: mode.timeoutMs }),
       });
-      const wholeCap = await captureInProcessRun(modeCli, [
+      const wholeArgs = [
         "evidence",
         "show",
         "--wiki",
         seeded.wiki,
         "--record",
         "person_ada",
-      ]);
+      ];
+      const wholeCap = await captureInProcessRun(modeCli, wholeArgs);
       captures.push(wholeCap);
       if (wholeCap.outcome.kind === "envelope") {
-        const plain = evidenceShowPlainLines(wholeCap.outcome.envelope).join(
-          "\n",
-        );
-        plainOutputs.push(plain);
-        wholePlains.add(plain);
         wholeEnvelopes.add(
           JSON.stringify({
             ...wholeCap.outcome.envelope,
@@ -429,7 +426,13 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
           }),
         );
       }
-      const linkCap = await captureInProcessRun(modeCli, [
+      const wholePlainCap = await captureProcessRun(modeCli, wholeArgs);
+      if (wholePlainCap.exitCode === 0) {
+        plainOutputs.push(wholePlainCap.stdout);
+        plainStderrs.push(wholePlainCap.stderr);
+        wholePlains.add(wholePlainCap.stdout);
+      }
+      const linkArgs = [
         "evidence",
         "show",
         "--wiki",
@@ -438,14 +441,10 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
         "person_ada",
         "--reference",
         `link ${linkRefA}`,
-      ]);
+      ];
+      const linkCap = await captureInProcessRun(modeCli, linkArgs);
       captures.push(linkCap);
       if (linkCap.outcome.kind === "envelope") {
-        const plain = evidenceShowPlainLines(linkCap.outcome.envelope).join(
-          "\n",
-        );
-        plainOutputs.push(plain);
-        linkPlains.add(plain);
         linkEnvelopes.add(
           JSON.stringify({
             ...linkCap.outcome.envelope,
@@ -456,11 +455,18 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
           }),
         );
       }
+      const linkPlainCap = await captureProcessRun(modeCli, linkArgs);
+      if (linkPlainCap.exitCode === 0) {
+        plainOutputs.push(linkPlainCap.stdout);
+        plainStderrs.push(linkPlainCap.stderr);
+        linkPlains.add(linkPlainCap.stdout);
+      }
     }
 
     const combinedText = [
       collectZeroLeakText(captures, seeded.stateHome),
       ...plainOutputs,
+      ...plainStderrs,
     ].join("\n");
     const leaked = [...allLinkGuardSentinels, withheldLogSentinel].filter(
       (sentinel) => combinedText.includes(sentinel),
