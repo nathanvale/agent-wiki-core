@@ -11,6 +11,7 @@ import type {
   StaleFactEntry,
   UncitedFactRowEntry,
 } from "../fact-tables/plan/rules.ts";
+import { patternClaimAuditFindings } from "../pattern/claim-audit/rules.ts";
 import { projectLogRowsByPrivacy } from "../privacy/rules.ts";
 import { relationshipAuditRulesFor } from "../rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
@@ -67,6 +68,7 @@ type DraftAuditFindingKind =
   | "link-unavailable"
   | "link-only-claim"
   | "row-withheld"
+  | "pattern-not-in-force"
   | FoldAuditFindingKind
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
@@ -198,6 +200,40 @@ function relationshipRulesForDraft(
     ...(input.archetypeSections === undefined
       ? {}
       : { archetypeSections: input.archetypeSections }),
+  });
+}
+
+function patternClaimFindingsForDraft(input: {
+  readonly weeklyLog: DraftAuditWeeklyLog | undefined;
+  readonly singleNewChapter: ReturnType<
+    typeof draftAuditSection
+  >["singleNewChapter"];
+  readonly section: SectionRead;
+  readonly sectionHeading: string;
+  readonly openWindow: ChapterPlanWindow["window"];
+  readonly recordLogRows: readonly WeeklyLogRow[];
+  readonly withheldIds: ReadonlySet<LogRowId>;
+  readonly withdrawnIds: ReadonlySet<LogRowId>;
+}): readonly DraftAuditFinding[] {
+  if (
+    input.weeklyLog?.kind === "invalid" ||
+    input.weeklyLog?.kind === "unreadable"
+  ) {
+    return [];
+  }
+  return patternClaimAuditFindings({
+    singleNewChapter: input.singleNewChapter,
+    section: input.section,
+    sectionHeading: input.sectionHeading,
+    openWindow: input.openWindow,
+    recordId: input.section.note.recordId,
+    logRowRecords:
+      input.weeklyLog?.kind === "ready"
+        ? input.weeklyLog.logRowRecords
+        : new Map(),
+    recordLogRows: input.recordLogRows,
+    withheldIds: input.withheldIds,
+    withdrawnIds: input.withdrawnIds,
   });
 }
 
@@ -380,6 +416,16 @@ export async function auditChapterDraft(
       draftBrief,
       withheldRowIds: logProjection.withheldIds,
       noteLevel: input.noteLevel,
+    }),
+    ...patternClaimFindingsForDraft({
+      weeklyLog: input.weeklyLog,
+      singleNewChapter: dueNewChapter,
+      section: input.section,
+      sectionHeading: input.relationship.sectionHeading,
+      openWindow: input.plan.window,
+      recordLogRows,
+      withheldIds: logProjection.withheldIds,
+      withdrawnIds: logProjection.withdrawnIds,
     }),
   ];
 

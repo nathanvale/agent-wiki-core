@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
 import {
@@ -154,14 +157,26 @@ describe("spec I check 2: inferred health", () => {
 
   test("negative control: the same health word in a Pattern claim gives no findings", async () => {
     const fixture = await setupTwoChapterDraftAuditWiki();
+    mkdirSync(join(fixture.wiki, "weekly-log"), { recursive: true });
+    writeFileSync(
+      join(fixture.wiki, "weekly-log", "2026.tsv"),
+      `${[
+        weeklyLogHeader,
+        "L1\t2026-02-10\t2026-W07\tperson_ada\thealth\tChecked in during winter illness.\t-\tchapter 2026-02\t-\t-\tnormal\t-",
+        "L2\t2026-03-10\t2026-W11\tperson_ada\thealth\tChecked in during March illness.\t-\tchapter 2026-03\t-\t-\tnormal\t-",
+        "L3\t2026-03-20\t2026-W12\tperson_ada\tpattern-confirmed\tOwner confirmed closer check-ins during illness weeks.\t-\tchapter 2026-02, chapter 2026-03\tL1, L2\t-\tnormal\t-",
+      ].join("\n")}\n`,
+      "utf8",
+    );
     const cli = createHealthAuditCli(fixture.stateHome, fixtureHealthWords);
+    const stems = await readPlanStems(cli, fixture.wiki);
     const block = buildChapterBlock({
       heading: "2026-04 April · Seedlings planted",
-      summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
+      summaryLine: `${stems.summaryStem} · approved by Ada`,
       claims: [
         "- Pattern: We check in more closely during illness weeks; Owner confirmed 2026-05-15",
       ],
-      provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chapter 2026-02, chapter 2026-03; approved ${draftAuditClosingDay} by Ada`,
+      provenanceLine: `${stems.provenanceStem}; claim evidence 1: chapter 2026-02, chapter 2026-03, log L3; approved ${draftAuditClosingDay} by Ada`,
     });
     const draftPath = writeDraftFile(
       draftWithHeader(
