@@ -196,7 +196,7 @@ async function answerFamilyCheck(
   const weeklyLogOutcome = await weeklyLogCheckFindings(
     wikiRoot,
     loaded.table,
-    options,
+    { ...options, cli },
     archetypeTable,
   );
   if (weeklyLogOutcome.kind === "refused") {

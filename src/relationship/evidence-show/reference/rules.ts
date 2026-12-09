@@ -59,7 +59,7 @@ type EvidenceShowTargetOutcome =
   | { readonly ok: true; readonly target: EvidenceShowTarget }
   | { readonly ok: false; readonly message: string };
 
-function parseChapterKey(raw: string): ChapterKey | null {
+export function parseChapterKey(raw: string): ChapterKey | null {
   const parsed = chapterKeySchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }

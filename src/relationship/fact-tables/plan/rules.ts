@@ -65,6 +65,8 @@ function factBearingKindOf(kind: CoreLogKind): FactBearingLogKind | null {
     case "interaction":
     case "life-event":
     case "milestone":
+    case "pattern-confirmed":
+    case "pattern-dismissed":
     case "preference":
     case "repair":
     case "trip":

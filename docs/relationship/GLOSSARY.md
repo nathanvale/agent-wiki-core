@@ -176,11 +176,34 @@ overlap and carries the owner's dated confirmation.
 _Avoid_: trait, tendency, habit, theme
 
 **Pattern candidate**:
-A possible pattern proposed from log rows of one log kind seen in two or more
-chapter windows, listing every sighting, until the owner confirms or dismisses
-it. A dismissed candidate is not proposed again; only the owner's later
+A possible pattern proposed from log rows of one candidate-eligible log kind
+across two or more non-overlapping detector spans, listing every sighting,
+until the owner records a pattern decision (`interaction`, `correction`,
+`fact-new`, `fact-change`, `pattern-confirmed` and `pattern-dismissed` are
+excluded). A dismissed candidate is not proposed again; only a later
 confirmation reverses a dismissal.
 _Avoid_: suggestion, insight, trend; pattern (unqualified)
+
+**Sighting**:
+A non-withdrawn, candidate-eligible log row placed by its `date` into the
+earliest detector span holding it: an approved chapter's window, the open
+window, or the before-first span before the earliest chapter window. Scope
+note: gap, post-window and withdrawn rows are excluded; a before-first span is
+distinct from a **Chapter window**.
+_Avoid_: occurrence, instance, hit
+
+**Pattern decision**:
+A `pattern-confirmed` or `pattern-dismissed` row citing readable, non-withdrawn
+sightings of one candidate-eligible kind across two or more non-overlapping
+detector spans, copying deduplicated sighting evidence without releasing
+withheld rows.
+_Avoid_: pattern verdict, pattern override, pattern status
+
+**Detector span**:
+One of three non-overlapping date buckets for placing sightings: the
+`before-first` span before the earliest chapter window, each approved **Chapter
+window**, and the open plan window.
+_Avoid_: detection window, pattern bucket
 
 ### Words and sources the rules read
 
@@ -283,17 +306,8 @@ _Avoid_: provenance prefix, provenance header
 The check of a proposed relationship section against the relationship rules,
 the item store and the record's earlier chapters, before the owner
 reads it. A clean audit reports `awaiting-approval`; otherwise it reports
-`findings` with `draft-audit` kinds (`draft-without-section`,
-`header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`,
-`earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`,
-`new-chapter-key`, `summary-differs`, `provenance-missing`,
-`provenance-malformed`, `provenance-differs`, `approval-date`,
-`inferred-health`, `through-line-missing`, `through-line-too-long`,
-`through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`,
-`fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`,
-`fact-not-retained`, `locator-not-held`, `fold-not-due`, `fold-not-approved`,
-`fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`)
-and `relationship` findings, each naming a line of the draft file.
+`findings` with `draft-audit` kinds (listed under `Names in code`) and
+`relationship` findings, each naming a line of the draft file.
 _Avoid_: validation, review, dry run
 
 **Changed line**:
@@ -335,12 +349,7 @@ through the draft audit and writes it through the note surface under effect
 `relationship-section.write`, sealing each written block in the item store and
 updating `summary`, `last_chapter` and `updated` at closing; with `--repair`,
 it restores approved chapters whose block is missing or no longer matches its
-seal. It declares causes `DOMAIN_WIKI_WRITE_REFUSED`,
-`DOMAIN_WIKI_WRITE_UNAVAILABLE`, `DOMAIN_WIKI_WRITE_HELD`,
-`DOMAIN_WIKI_WRITE_UNRESOLVED` and `DOMAIN_WIKI_WRITE_UNCONFIRMED`, and replies
-with `status` (`written`, `unchanged` or `repaired`), `record`,
-`headingsWritten`, `chapterKey` and `location` (or `chapterKeys` and
-`repairedChapters` on `repaired`).
+seal.
 _Avoid_: note writer, section saver, chapter saver
 
 **Voice rule**:
@@ -398,8 +407,9 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | --- | --- | --- |
 | Health word | `examples/relationship/health-words.json`, `src/relationship/settings/rules.ts` | option `healthWords` on `RelationshipSettings`; kind `inferred-health` |
 | Ordinary word | `src/relationship/settings/rules.ts`, `src/relationship/draft-audit/fact-retention/rules.ts` | option `ordinaryWords` on `RelationshipSettings`; `factRetentionAuditFindings`; kind `fact-not-retained` |
-| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`, `fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`, `fact-not-retained`, `locator-not-held`, `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs` |
+| Draft audit | `src/relationship/draft-audit/` | `auditChapterDraft`, `parseDraftSection`, `draftSummaryFromHeader`, `isHeaderFieldInvalidFinding`, `evidenceLocatorFindings`, types `DraftHeaderParseOutcome`, `ValidParsedDraftHeader`, `DraftAuditAnswer`, `DraftThroughLineChange`, field `proposedSummary`; kinds `draft-without-section`, `header-field-invalid`, `earlier-chapter-changed`, `earlier-chapter-missing`, `earlier-chapter-out-of-order`, `new-chapter-count`, `new-chapter-too-soon`, `new-chapter-key`, `summary-differs`, `provenance-missing`, `provenance-malformed`, `provenance-differs`, `approval-date`, `inferred-health`, `through-line-missing`, `through-line-too-long`, `through-line-name`, `stale-fact-unflagged`, `fact-row-uncited`, `fact-privacy-exceeds-note`, `fact-dropped`, `superseded-fact-changed`, `fact-not-retained`, `locator-not-held` |
 | Changed line | `src/relationship/draft-audit/section/changed-lines/rules.ts` | `changedLinesForOtherBlocks`, type `DraftChangedLine`, field `changedLines` |
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |
 | Chapter key | `src/relationship/chapter-keys/rules.ts`, `src/relationship/chapter-show.ts` | route `chapter show`, option `--chapter-key`, `chapterShowFor`, `readApprovedChapter`, `recordChapterKeysForSection`, `hasChapterKey`, types `RecordChapterKeys`, `ChapterShowOutcome`, `ChapterShowRefusalReason`, `ApprovedChapterView`, `ChapterShowPlacement` |
 | Volume, Volume summary, Fold | `src/relationship/volume/rules.ts`, `src/relationship/volume/plan/rules.ts`, `src/relationship/volume/shape/rules.ts`, `src/relationship/draft-audit/fold/rules.ts`, `src/shared/item-store/block-read.ts` | `VolumeKey`, `volumeKeySchema`, `NonEmptyFoldedChapters`, `parseVolumeTitle`, `parseVolumeBlock`, `parseVolumeBlockEntry`, `formatVolumeTitlePrefix`, `formatVolumeSummaryStem`, `foldDueForSection`, `volumeStemsForSection`, `foldAuditFindings`, `readStoredBlockVersions`, `isVolumeHeading`, types `VolumeTitle`, `ParsedVolumeBlock`, `VolumeBlockEntry`, `VolumeStem`, `VolumeParseOutcome`, `VolumeBlockEntryOutcome`, `StoredBlockVersionsOutcome`; chapter plan outputs `foldDue`, `volumeStems`; provenance field `foldedChapters`; kinds `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`, `shape-volume-title`, `shape-volume-summary`, `shape-volume-claims` |
+| Pattern candidate, Sighting, Pattern decision, Detector span | `src/relationship/pattern/decisions/rules.ts`, `src/relationship/pattern/decisions/audit/rules.ts` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `patternDecisionKindOf`, `latestPatternDecisionByKind`, `sightingEvidenceOf`, `patternDecisionFindingForRow`, `patternDecisionFindingsForDraft`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld` |

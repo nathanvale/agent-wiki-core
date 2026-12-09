@@ -86,10 +86,10 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "no-folder" | "unreadable" | "invalid" | "valid"
     >();
     expectTypeOf<WeeklyLogReadFailure["kind"]>().toExtend<string>();
-    expect(coreLogKindNames.length).toBe(15);
+    expect(coreLogKindNames.length).toBe(17);
   });
 
-  test("closed 15-kind registry matches Kind registry table in archetypes GLOSSARY.md", () => {
+  test("closed 17-kind registry matches Kind registry table in archetypes GLOSSARY.md", () => {
     const glossaryPath = join(root, "docs/relationship/archetypes/GLOSSARY.md");
     const glossaryText = readFileSync(glossaryPath, "utf8");
     const glossaryKinds = readGlossaryKindRegistryNames(glossaryText);
@@ -109,6 +109,8 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "gift",
       "conflict",
       "repair",
+      "pattern-confirmed",
+      "pattern-dismissed",
     ];
     expect([...glossaryKinds].sort()).toEqual([...expectedKinds].sort());
     expect(coreLogKindNames.map(String).sort()).toEqual(
@@ -121,7 +123,7 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     );
   });
 
-  test("all 15 registry kinds enforce reference requirement and label rule class", () => {
+  test("all 17 registry kinds enforce reference requirement and label rule class", () => {
     const expectedTable: readonly {
       readonly kind: CoreLogKind;
       readonly requiresRefs: boolean;
@@ -129,6 +131,8 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     }[] = [
       { kind: "correction", requiresRefs: true, labelRule: "checked" },
       { kind: "fact-change", requiresRefs: true, labelRule: "exempt" },
+      { kind: "pattern-confirmed", requiresRefs: true, labelRule: "checked" },
+      { kind: "pattern-dismissed", requiresRefs: true, labelRule: "checked" },
       { kind: "fact-new", requiresRefs: false, labelRule: "exempt" },
       { kind: "plan", requiresRefs: false, labelRule: "checked" },
       { kind: "commitment", requiresRefs: false, labelRule: "checked" },
