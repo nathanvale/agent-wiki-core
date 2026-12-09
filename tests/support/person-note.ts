@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Family } from "../../src/family-table/rules.ts";
-import { selectRecordArchetypes } from "../../src/relationship/archetypes/selection/rules.ts";
+import {
+  effectiveChapterLengthFor,
+  selectRecordArchetypes,
+  selectRecordChapterLength,
+} from "../../src/relationship/archetypes/selection/rules.ts";
 import {
   type ArchetypeField,
   type ArchetypeTable,
@@ -388,17 +392,32 @@ export function parseStrictDraftTitle(
   return match[1];
 }
 
-export function effectiveChapterLengthFor(
-  frontMatter: Record<string, unknown>,
+export function selectedPersonChapterLength(
+  frontMatter: Readonly<Record<string, unknown>>,
   archetypes: readonly string[],
   archetypeTable: PersonFixtureArchetypeTable,
 ): ChapterLength {
-  const override = frontMatter["chapter_length"];
-  if (override === "monthly" || override === "quarterly") return override;
-  const hasMonthly = archetypes.some(
+  const override = selectRecordChapterLength({
+    headerFields: frontMatter,
+    family: loadPersonFixtureFamily(),
+  });
+  if (override.kind === "malformed") {
+    throw new Error(`Malformed chapter_length: ${override.detail}`);
+  }
+  const composedChapterLength = archetypes.some(
     (name) => archetypeTable.archetypes[name]?.chapterLength === "monthly",
-  );
-  return hasMonthly ? "monthly" : "quarterly";
+  )
+    ? "monthly"
+    : archetypes.some(
+          (name) =>
+            archetypeTable.archetypes[name]?.chapterLength === "quarterly",
+        )
+      ? "quarterly"
+      : null;
+  return effectiveChapterLengthFor({
+    noteChapterLength: override.kind === "selected" ? override.value : null,
+    composedChapterLength,
+  });
 }
 
 export function expectedApprovedChapterKeys(
