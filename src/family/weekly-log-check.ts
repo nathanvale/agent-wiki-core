@@ -8,6 +8,7 @@ import type {
 } from "../note-surface/rules.ts";
 import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
 import {
+  effectiveChapterLengthFor,
   effectiveFamilyOf,
   selectRecordChapterLength,
 } from "../relationship/archetypes/selection/rules.ts";
@@ -93,21 +94,26 @@ function recordChapterLengthOf(input: {
   readonly family: Family | null;
   readonly path: string;
   readonly archetypeTable: ArchetypeTableState;
-  readonly defaultChapterLength: "monthly" | "quarterly";
+  readonly defaultChapterLength?: "monthly" | "quarterly" | undefined;
 }): "monthly" | "quarterly" {
   const override = selectRecordChapterLength(input);
-  if (override.kind === "selected") return override.value;
-  if (input.archetypeTable.kind !== "valid") return input.defaultChapterLength;
-  const composed = composedArchetypeFor({
-    headerFields: input.headerFields,
-    family: input.family,
-    path: input.path,
-    table: input.archetypeTable.table,
+  const composed =
+    override.kind === "selected" || input.archetypeTable.kind !== "valid"
+      ? null
+      : composedArchetypeFor({
+          headerFields: input.headerFields,
+          family: input.family,
+          path: input.path,
+          table: input.archetypeTable.table,
+        });
+  return effectiveChapterLengthFor({
+    noteChapterLength: override.kind === "selected" ? override.value : null,
+    composedChapterLength:
+      composed !== null && composed.kind === "composed"
+        ? composed.composed.chapterLength
+        : null,
+    settingsChapterLength: input.defaultChapterLength,
   });
-  return composed.kind === "composed" &&
-    composed.composed.chapterLength !== undefined
-    ? composed.composed.chapterLength
-    : input.defaultChapterLength;
 }
 
 type BlockStoreContext = {
@@ -123,7 +129,7 @@ async function readRecordSectionSummary(input: {
   readonly familyTable: FamilyTable;
   readonly sectionHeading: SectionHeading;
   readonly archetypeTable: ArchetypeTableState;
-  readonly defaultChapterLength: "monthly" | "quarterly";
+  readonly defaultChapterLength?: "monthly" | "quarterly" | undefined;
   readonly blockStore: BlockStoreContext | null;
 }): Promise<
   | { readonly kind: "ok"; readonly summary: RecordSectionSummary }
@@ -214,7 +220,7 @@ async function listRecordsAndSectionSummaries(input: {
   readonly sectionHeading: SectionHeading;
   readonly candidateRecords: ReadonlySet<RecordId>;
   readonly archetypeTable: ArchetypeTableState;
-  readonly defaultChapterLength: "monthly" | "quarterly";
+  readonly defaultChapterLength?: "monthly" | "quarterly" | undefined;
   readonly blockStore: BlockStoreContext | null;
 }): Promise<
   | {
@@ -396,7 +402,7 @@ async function auditRowsAgainstSurface(input: {
     sectionHeading: input.relationship.sectionHeading,
     candidateRecords: candidateSectionRecords(input.rowsToAudit),
     archetypeTable: input.archetypeTable,
-    defaultChapterLength: input.relationship.chapterLength ?? "quarterly",
+    defaultChapterLength: input.relationship.chapterLength,
     blockStore: storeContext.blockStore,
   });
   if (listed.kind === "refused") return listed;
