@@ -116,7 +116,7 @@ export type WithheldRowSummary = {
   readonly kind: LogKind["name"];
 };
 
-type PrivacyLogRowProjection = {
+export type PrivacyLogRowProjection = {
   readonly visible: readonly WeeklyLogRow[];
   readonly withheld: readonly WithheldLogRow[];
   readonly withheldIds: ReadonlySet<LogRowId>;

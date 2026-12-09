@@ -109,14 +109,18 @@ export function spawnCliJson(
   cliPath: string,
   args: readonly string[],
   options: SpawnCliOptions = {},
-): { readonly exitCode: number; readonly stdout: string } {
+): {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+} {
   const run = spawnCliPlain(cliPath, [...args, "--json"], options);
   if (run.stdout.trim() === "") {
     throw new Error(
       `Expected JSON stdout, got exit=${String(run.exitCode)} stderr=${run.stderr}`,
     );
   }
-  return { exitCode: run.exitCode, stdout: run.stdout };
+  return { exitCode: run.exitCode, stdout: run.stdout, stderr: run.stderr };
 }
 
 export function spawnCoreCliPlain(
@@ -133,7 +137,11 @@ export function spawnCoreCliPlain(
 export function spawnCoreCliJson(
   args: readonly string[],
   options: SpawnCliOptions = {},
-): { readonly exitCode: number; readonly stdout: string } {
+): {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+} {
   return spawnCliJson(join(root, "src/cli.ts"), args, options);
 }
 

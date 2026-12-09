@@ -21,6 +21,12 @@ import {
   staleFactsForSection,
   uncitedFactRowsForSection,
 } from "../fact-tables/plan/rules.ts";
+import {
+  type ConfirmedPatternEntry,
+  type PatternCandidate,
+  patternCandidatesFor,
+} from "../pattern/candidates/rules.ts";
+import { detectorSpansFor } from "../pattern/decisions/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
 import {
   type WithheldRowSummary,
@@ -78,6 +84,8 @@ type ChapterPlanProjection = {
   readonly withheldRows: readonly WithheldRowSummary[];
   readonly foldDue: readonly string[];
   readonly volumeStems: readonly VolumeStem[];
+  readonly patternCandidates: readonly PatternCandidate[];
+  readonly confirmedPatterns: readonly ConfirmedPatternEntry[];
   readonly noteLevel: PrivacyLevel;
   readonly draftLevel: PrivacyLevel;
   readonly archetypeSections: readonly ArchetypeSection[];
@@ -132,6 +140,16 @@ export function buildChapterPlan(input: {
     parsed: context.parsedSection,
     foldDue,
     today: context.today,
+  });
+  const detectorSpans = detectorSpansFor({
+    approvedChapters: context.approvedChapters,
+    openWindow: context.plan.window,
+  });
+  const { patternCandidates, confirmedPatterns } = patternCandidatesFor({
+    recordId: context.recordId,
+    rows: recordWeeklyLogRows,
+    logProjection,
+    spans: detectorSpans,
   });
   const danglingLocators = danglingLocatorsFor(
     context.parsedSection,
@@ -222,6 +240,8 @@ export function buildChapterPlan(input: {
     withheldRows: withheldRowSummaries(logProjection),
     foldDue,
     volumeStems,
+    patternCandidates,
+    confirmedPatterns,
     noteLevel,
     draftLevel: noteLevel,
     archetypeSections: context.composedArchetype?.sections ?? [],

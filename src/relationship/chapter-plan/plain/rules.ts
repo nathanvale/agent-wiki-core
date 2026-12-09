@@ -138,15 +138,24 @@ function uncitedFactRowsPlainLines(value: unknown): readonly string[] {
   });
 }
 
+function readIdDateKind(entry: Record<string, unknown>): {
+  readonly id: string;
+  readonly date: string;
+  readonly kind: string;
+} | null {
+  const id = readStringField(entry, "id");
+  const date = readStringField(entry, "date");
+  const kind = readStringField(entry, "kind");
+  if (id === null || date === null || kind === null) return null;
+  return { id, date, kind };
+}
+
 function withheldRowsPlainLines(value: unknown): readonly string[] {
   return plainRecordSection("Withheld rows:", value, (entry) => {
-    const id = readStringField(entry, "id");
-    const date = readStringField(entry, "date");
-    const kind = readStringField(entry, "kind");
-    if (id === null || date === null || kind === null) {
-      return null;
-    }
-    return `- ${id} (${date}, ${kind})`;
+    const fields = readIdDateKind(entry);
+    return fields === null
+      ? null
+      : `- ${fields.id} (${fields.date}, ${fields.kind})`;
   });
 }
 
@@ -162,6 +171,59 @@ function volumeStemsPlainLines(value: unknown): readonly string[] {
     const summaryStem = readStringField(entry, "summaryStem");
     if (titlePrefix === null || summaryStem === null) return null;
     return `- ${titlePrefix} | ${summaryStem}`;
+  });
+}
+
+function patternCandidateSightingLines(
+  rawSightings: unknown,
+): readonly string[] {
+  if (!Array.isArray(rawSightings)) return [];
+  const lines: string[] = [];
+  for (const rawSighting of rawSightings) {
+    const sighting = readRecord(rawSighting);
+    if (sighting === null) continue;
+    const id = readStringField(sighting, "id");
+    const week = readStringField(sighting, "week");
+    const date = readStringField(sighting, "date");
+    const spanId = readStringField(sighting, "spanId");
+    const what = readStringField(sighting, "what");
+    const label = week ?? date;
+    if (id === null || label === null || what === null) continue;
+    lines.push(
+      spanId === null
+        ? `  - ${id} (${label}): ${what}`
+        : `  - ${id} (${label}, ${spanId}): ${what}`,
+    );
+  }
+  return lines;
+}
+
+function patternCandidatesPlainLines(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const lines: string[] = [];
+  for (const raw of value) {
+    const entry = readRecord(raw);
+    if (entry === null) continue;
+    const kind = readStringField(entry, "kind");
+    if (kind === null) continue;
+    const sightingLines = patternCandidateSightingLines(entry["sightings"]);
+    if (sightingLines.length === 0) continue;
+    lines.push(
+      `- ${kind} (${String(sightingLines.length)} sightings)`,
+      ...sightingLines,
+    );
+  }
+  return lines.length === 0 ? [] : ["Pattern candidates:", ...lines];
+}
+
+function confirmedPatternsPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Confirmed patterns:", value, (entry) => {
+    const fields = readIdDateKind(entry);
+    if (fields === null) return null;
+    const what = readStringField(entry, "what");
+    return what === null
+      ? `- ${fields.id} (${fields.date}, ${fields.kind})`
+      : `- ${fields.id} (${fields.date}, ${fields.kind}): ${what}`;
   });
 }
 
@@ -377,6 +439,8 @@ export function chapterPlanPlainLines(envelope: {
     ...withheldRowsPlainLines(data["withheldRows"]),
     ...foldDuePlainLines(data["foldDue"]),
     ...volumeStemsPlainLines(data["volumeStems"]),
+    ...patternCandidatesPlainLines(data["patternCandidates"]),
+    ...confirmedPatternsPlainLines(data["confirmedPatterns"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
     ...questionPlainLines(data["questions"]),
     ...chapterQuestionsPlainLines(

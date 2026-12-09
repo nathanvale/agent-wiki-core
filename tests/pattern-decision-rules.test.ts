@@ -417,6 +417,48 @@ describe("pattern decisions: latestPatternDecisionByKind, sighting evidence, and
     expect(openState.get("conflict")).toBeUndefined();
   });
 
+  test("latestPatternDecisionByKind validates each decision row at its own privacy level across repeated levels", () => {
+    const rows = parseRows([
+      makeRowLine({
+        id: "L1",
+        date: "2026-01-10",
+        kind: "conflict",
+        level: "high",
+      }),
+      makeRowLine({ id: "L2", date: "2026-03-10", kind: "conflict" }),
+      makeRowLine({ id: "L3", date: "2026-01-12", kind: "repair" }),
+      makeRowLine({ id: "L4", date: "2026-03-12", kind: "repair" }),
+      makeRowLine({
+        id: "L5",
+        date: "2026-03-20",
+        kind: "pattern-confirmed",
+        refs: "L1, L2",
+        level: "high",
+      }),
+      makeRowLine({
+        id: "L6",
+        date: "2026-04-05",
+        kind: "pattern-dismissed",
+        refs: "L1, L2",
+      }),
+      makeRowLine({
+        id: "L7",
+        date: "2026-04-06",
+        kind: "pattern-confirmed",
+        refs: "L3, L4",
+      }),
+    ]);
+    const latest = latestPatternDecisionByKind({
+      recordId: "person_ada",
+      rows,
+      spans: standardSpans,
+    });
+    expect(latest.get("conflict")?.decision).toBe("confirmed");
+    expect(latest.get("conflict")?.rowId).toBe(mustRowId("L5"));
+    expect(latest.get("repair")?.decision).toBe("confirmed");
+    expect(latest.get("repair")?.rowId).toBe(mustRowId("L7"));
+  });
+
   test("sightingEvidenceOf deduplicates sighting evidence and archetypes.json declaring pattern decision kinds gets kind-conflict", () => {
     const rows = parseRows([
       makeRowLine({

@@ -21,6 +21,10 @@ import type {
   StaleFactEntry,
   UncitedFactRowEntry,
 } from "./fact-tables/plan/rules.ts";
+import type {
+  ConfirmedPatternEntry,
+  PatternCandidate,
+} from "./pattern/candidates/rules.ts";
 import {
   type RelationshipPlanCommandOptions,
   preparePlanCommandContext,
@@ -52,6 +56,8 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly withheldRows: readonly WithheldRowSummary[];
     readonly foldDue: readonly string[];
     readonly volumeStems: readonly VolumeStem[];
+    readonly patternCandidates: readonly PatternCandidate[];
+    readonly confirmedPatterns: readonly ConfirmedPatternEntry[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
@@ -147,6 +153,8 @@ async function runChapterPlan(
     withheldRows: projection.withheldRows,
     foldDue: projection.foldDue,
     volumeStems: projection.volumeStems,
+    patternCandidates: projection.patternCandidates,
+    confirmedPatterns: projection.confirmedPatterns,
     readThrough: context.store.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,

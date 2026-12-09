@@ -47,6 +47,8 @@ export const emptyFactLists = {
   volumeStems: [],
   archetypes: [],
   archetypesFrom: "none",
+  patternCandidates: [],
+  confirmedPatterns: [],
   draftLevel: "normal",
 } as const;
 
