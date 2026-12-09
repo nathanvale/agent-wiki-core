@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wikiCoreFor } from "agent-wiki-core/commands";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
@@ -8,80 +8,26 @@ import {
   privacyLevelExceeds,
 } from "../src/note-surface/rules.ts";
 import { wikiHighestLevelOf } from "../src/relationship/privacy/rules.ts";
-import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import { runConsumerCli } from "./support/family-wiki.ts";
-import { readObject } from "./support/json.ts";
 import {
-  chapterFields,
-  writeRecordedBlocks,
-} from "./support/relationship-recorded.ts";
+  addArchetypeToAda,
+  assertNoSentinels,
+  fixedClock,
+  seedStrictestRecordWithSentinels,
+  writeArchetypeTable,
+  writeLogRow,
+} from "./support/highest-level.ts";
+import { readNumber, readObject } from "./support/json.ts";
+import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
-import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import { readFamilyCheckOutcome } from "./support/seal-check.ts";
 import {
   cleanDraftRow,
   writeWeeklyLogDraft,
 } from "./support/weekly-log-apply.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
-const fixedClock = "2026-05-15T12:00:00Z";
 const realProcessTimeout = testTimeoutForCommands(5);
-
-const reflectionSentinel = "SENTINEL_REFLECTION_SECRET_991";
-const claimSentinel = "SENTINEL_CLAIM_SECRET_992";
-const logRowSentinel = "SENTINEL_LOGROW_SECRET_993";
-
-function archetypeEntry(about: string, privacyLevel: PrivacyLevel) {
-  return {
-    version: 1,
-    about,
-    privacyLevel,
-    sections: [],
-    kinds: [],
-    questions: [],
-  };
-}
-
-function archetypeTableWithLevels(): string {
-  return JSON.stringify({
-    formatVersion: 1,
-    archetypes: {
-      "normal-layer": archetypeEntry("Normal layer.", "normal"),
-      "high-layer": archetypeEntry("High layer.", "high"),
-      "strictest-layer": archetypeEntry(
-        "Strictest layer kept in locked storage.",
-        "strictest",
-      ),
-    },
-  });
-}
-
-function writeArchetypeTable(wiki: string): void {
-  writeFileSync(
-    join(wiki, "archetypes.json"),
-    archetypeTableWithLevels(),
-    "utf8",
-  );
-}
-function addArchetypeToAda(wiki: string, name: string): void {
-  const notePath = join(wiki, "wiki/people/ada-mercer.md");
-  const noteText = readFileSync(notePath, "utf8");
-  writeFileSync(
-    notePath,
-    noteText.replace(
-      'record_id: "person_ada"\n',
-      `record_id: "person_ada"\narchetypes:\n  - ${name}\n`,
-    ),
-    "utf8",
-  );
-}
-
-function writeLogRow(wiki: string, level: PrivacyLevel, what: string): void {
-  const dir = join(wiki, "weekly-log");
-  mkdirSync(dir, { recursive: true });
-  const row = cleanDraftRow({ level, what });
-  writeFileSync(join(dir, "2026.tsv"), `${weeklyLogHeader}\n${row}\n`, "utf8");
-}
 
 function createRunner(stateHome: string, highestLevel?: PrivacyLevel) {
   return fixtureWiki({
@@ -94,12 +40,6 @@ function createRunner(stateHome: string, highestLevel?: PrivacyLevel) {
       ...(highestLevel === undefined ? {} : { highestLevel }),
     },
   });
-}
-
-function assertNoSentinels(text: string): void {
-  expect(text).not.toContain(reflectionSentinel);
-  expect(text).not.toContain(claimSentinel);
-  expect(text).not.toContain(logRowSentinel);
 }
 
 function createStrictestSurfaceFixture(wiki: string, stateHome: string) {
@@ -219,16 +159,33 @@ describe("spec M ticket 1: privacyLevelExceeds and startup validation", () => {
       }),
     ).not.toThrow();
   });
+
+  test("wikiCoreFor throws when default highestLevel high exceeds a custom normal surface ceiling", () => {
+    const normalSurface = memoryNoteSurface({
+      wikiRoot: "",
+      profile: { highestLevel: "normal" },
+    });
+    expect(() =>
+      wikiCoreFor("test-wiki", {
+        repoRoot: "",
+        environment: {},
+        noteSurface: () => normalSurface,
+        relationship: {
+          ...defaultCombinedRelationshipSettings,
+        },
+      }),
+    ).toThrow(/high.*normal.*Repair:/);
+  });
 });
 
-async function familyCheckFindingsFor(
+async function familyCheckOutcomeFor(
   cli: ReturnType<typeof fixtureWiki>,
   wiki: string,
 ) {
   const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
   expect(run.kind).toBe("envelope");
   if (run.kind !== "envelope") throw new Error("Expected envelope");
-  return readFamilyCheckFindings(run.envelope.result.data);
+  return readFamilyCheckOutcome(run.envelope.result.data);
 }
 
 describe("spec M ticket 1: family check level-above-wiki boundary matrix", () => {
@@ -237,7 +194,7 @@ describe("spec M ticket 1: family check level-above-wiki boundary matrix", () =>
     writeArchetypeTable(wiki);
     addArchetypeToAda(wiki, "strictest-layer");
     writeLogRow(wiki, "strictest", "Strictest log row.");
-    const findings = await familyCheckFindingsFor(
+    const { findings } = await familyCheckOutcomeFor(
       createRunner(stateHome),
       wiki,
     );
@@ -262,7 +219,7 @@ describe("spec M ticket 1: family check level-above-wiki boundary matrix", () =>
     writeArchetypeTable(highWiki);
     addArchetypeToAda(highWiki, "high-layer");
     writeLogRow(highWiki, "high", "High log row.");
-    const highFindings = await familyCheckFindingsFor(
+    const { findings: highFindings } = await familyCheckOutcomeFor(
       createRunner(highState),
       highWiki,
     );
@@ -276,7 +233,7 @@ describe("spec M ticket 1: family check level-above-wiki boundary matrix", () =>
     writeArchetypeTable(wiki);
     addArchetypeToAda(wiki, "high-layer");
     writeLogRow(wiki, "high", "High row in normal wiki.");
-    const findings = await familyCheckFindingsFor(
+    const { findings } = await familyCheckOutcomeFor(
       createRunner(stateHome, "normal"),
       wiki,
     );
@@ -303,9 +260,10 @@ describe("spec M ticket 1: family check level-above-wiki boundary matrix", () =>
     writeArchetypeTable(wiki);
     writeLogRow(wiki, "strictest", "Allowed in strictest wiki.");
     const cli = createStrictestSurfaceFixture(wiki, stateHome);
-    const findings = await familyCheckFindingsFor(cli, wiki);
+    const outcome = await familyCheckOutcomeFor(cli, wiki);
+    expect(outcome.notes).toBe(1);
     expect(
-      findings.filter((finding) => finding.kind === "level-above-wiki"),
+      outcome.findings.filter((finding) => finding.kind === "level-above-wiki"),
     ).toEqual([]);
 
     const planRun = await cli.inProcess([
@@ -324,76 +282,52 @@ describe("spec M ticket 1: family check level-above-wiki boundary matrix", () =>
   });
 });
 
-async function seedStrictestRecordWithSentinels() {
-  const { wiki, stateHome } = await writeRecordedBlocks([
-    {
-      key: "2026-03 March",
-      appearance: "approved",
-      plain: [
-        "### 2026-03 March · Seedlings",
-        "",
-        "1 Mar to 31 Mar 2026 · 1 text · no gaps · approved by Ada",
-        "",
-        `- Observed: ${claimSentinel}`,
-      ].join("\n"),
-      fields: chapterFields({
-        window: "2026-03-01..2026-03-31",
-        counted: "1 text",
-        claimEvidence: "1: chat:1",
-        approved: "2026-04-01 by Ada",
-      }),
-    },
-  ]);
-  writeFileSync(
-    join(wiki, "archetypes.json"),
-    archetypeTableWithLevels(),
-    "utf8",
-  );
-  addArchetypeToAda(wiki, "strictest-layer");
-  writeLogRow(wiki, "strictest", logRowSentinel);
-  return { wiki, stateHome };
-}
-
-describe("spec M ticket 1: zero-leak privacy-refused across reading and apply commands", () => {
+describe("spec M ticket 1: in-process zero-leak privacy-refused across reading and apply commands", () => {
   test(
-    "chapter plan, weekly-log plan, chapter show, chapter apply, and weekly-log apply refuse strictest records with exit 3 and zero sentinel leaks",
+    "chapter plan, weekly-log plan, chapter show, chapter apply, and weekly-log apply refuse strictest records with exit 3 and zero envelope sentinel leaks",
     async () => {
-      const { wiki, stateHome } = await seedStrictestRecordWithSentinels();
+      const { wiki, stateHome, batchPath } =
+        await seedStrictestRecordWithSentinels();
       const cli = createRunner(stateHome);
 
-      const batchPath = join(wiki, "reflection-batch.json");
-      writeFileSync(
-        batchPath,
-        JSON.stringify({
-          contractVersion: 1,
-          source: "reflection",
-          batchId: "batch-strictest-sentinel",
-          coveredWindow: {
-            start: "2026-04-01T00:00:00Z",
-            end: "2026-05-01T00:00:00Z",
-          },
-          items: [
-            {
-              itemId: "ref-sentinel-1",
-              itemKind: "reflection",
-              occurredAt: "2026-04-10T10:00:00Z",
-              subjectRecordIds: ["person_ada"],
-              locator: "reflection:sentinel-1",
-              text: reflectionSentinel,
-            },
-          ],
-        }),
-        "utf8",
-      );
-      await cli.inProcess([
-        "ingestion",
-        "batch",
+      const pushRun = await cli.inProcess([
+        "ingestion-batch",
         "push",
         "--wiki",
         wiki,
         "--batch",
         batchPath,
       ]);
+      expect(pushRun.kind).toBe("envelope");
+      if (pushRun.kind !== "envelope") throw new Error("Expected envelope");
+      expect(pushRun.exitCode, pushRun.envelope.message).toBe(0);
+      const pushData = readObject(
+        pushRun.envelope.result.data,
+        "pushData",
+        (record) => record,
+      );
+      expect(readNumber(pushData["added"], "pushData.added")).toBe(1);
+
+      const summaryRun = await cli.inProcess([
+        "item-store",
+        "summary",
+        "--wiki",
+        wiki,
+      ]);
+      expect(summaryRun.kind).toBe("envelope");
+      if (summaryRun.kind !== "envelope") throw new Error("Expected envelope");
+      expect(summaryRun.exitCode, summaryRun.envelope.message).toBe(0);
+      const summaryData = readObject(
+        summaryRun.envelope.result.data,
+        "summaryData",
+        (record) => record,
+      );
+      const summaryCounts = readObject(
+        summaryData["counts"],
+        "summaryData.counts",
+        (record) => record,
+      );
+      expect(readNumber(summaryCounts["items"], "summaryCounts.items")).toBe(1);
 
       const logDraftPath = writeWeeklyLogDraft([
         cleanDraftRow({ id: "L2", what: "New row." }),
@@ -401,7 +335,7 @@ describe("spec M ticket 1: zero-leak privacy-refused across reading and apply co
       const draftPath = join(wiki, "draft.md");
       writeFileSync(draftPath, "## Relationship\n", "utf8");
 
-      const commands = [
+      const commands: readonly (readonly string[])[] = [
         ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
         ["weekly-log", "plan", "--wiki", wiki, "--record", "person_ada"],
         [
@@ -443,7 +377,7 @@ describe("spec M ticket 1: zero-leak privacy-refused across reading and apply co
           "--draft",
           logDraftPath,
         ],
-      ] as const;
+      ];
 
       for (const argv of commands) {
         const run = await cli.inProcess([...argv]);
@@ -452,41 +386,6 @@ describe("spec M ticket 1: zero-leak privacy-refused across reading and apply co
         expect(run.exitCode).toBe(3);
         expect(run.envelope.message).toContain("privacy-refused");
         assertNoSentinels(JSON.stringify(run.envelope));
-      }
-    },
-    realProcessTimeout,
-  );
-
-  test(
-    "real CLI chapter plan, weekly-log plan, and chapter show refuse strictest record with exit 3 and zero sentinel leaks",
-    async () => {
-      const { wiki, stateHome } = await seedStrictestRecordWithSentinels();
-      const cliEnv = {
-        XDG_STATE_HOME: stateHome,
-        FIXTURE_WIKI_INGESTION: "on",
-        FIXTURE_WIKI_RELATIONSHIP: "on",
-        FIXTURE_WIKI_CLOCK: fixedClock,
-        FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
-      };
-
-      for (const argv of [
-        ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
-        ["weekly-log", "plan", "--wiki", wiki, "--record", "person_ada"],
-        [
-          "chapter",
-          "show",
-          "--wiki",
-          wiki,
-          "--record",
-          "person_ada",
-          "--chapter-key",
-          "2026-03",
-        ],
-      ]) {
-        const result = runConsumerCli(argv, realProcessTimeout, cliEnv);
-        expect(result.exitCode).toBe(3);
-        expect(result.envelope.message).toContain("privacy-refused");
-        assertNoSentinels(JSON.stringify(result.envelope));
       }
     },
     realProcessTimeout,

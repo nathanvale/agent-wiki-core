@@ -78,6 +78,9 @@ export type CheckNoteOptions = {
 
 export type FamilyCheckOptions = CheckNoteOptions & {
   readonly crossRecordRules?: CrossRecordRules;
+};
+
+type RecordCheckOptions = FamilyCheckOptions & {
   readonly highestLevel?: PrivacyLevel;
 };
 
@@ -252,7 +255,7 @@ export function noteArchetypeFindings(
 export function checkRecords(
   records: readonly Note[],
   table: FamilyTable,
-  options?: FamilyCheckOptions,
+  options?: RecordCheckOptions,
   archetypeTable: ArchetypeTableRead = { kind: "absent" },
 ): Finding[] {
   const highestLevel = options?.highestLevel ?? defaultWikiHighestLevel;

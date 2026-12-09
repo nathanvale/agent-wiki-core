@@ -12,13 +12,14 @@ that wiki's notes app, sync, search, backups and agents cannot open. A second
 wiki in its own repository is valid locked storage only when everyday-wiki tools
 cannot open its working copy and, in addition, its contents are encrypted before
 they reach version control and no agent is started in it except on purpose. No
-shipped note surface writes a strictest note. From an everyday wiki the link guard is the only way to a strictest
-note. The wiki holds at most cross-note links, each written as an opaque link
-reference that a notes app cannot resolve, and the guard never hands the cited
-text to the wiki core: it answers with the link's released form, or with one
-"unavailable" that is the same whether the cited note is private, erased, revoked
-or missing. The core states only this contract; which form of locked storage a
-consumer keeps is the consumer's choice.
+shipped note surface writes a strictest note. From an everyday wiki the link
+guard is the only way to a strictest note. The wiki holds at most cross-note
+links, each written as an opaque link reference that a notes app cannot resolve,
+and the guard never hands the cited text to the wiki core: it answers with the
+link's released form, or with one "unavailable" that is the same whether the
+cited note is private, erased, revoked or missing. The core states only this
+contract; which form of locked storage a consumer keeps is the consumer's
+choice.
 
 ## Considered options
 
