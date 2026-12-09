@@ -225,6 +225,26 @@ export function checkNote(
   });
 }
 
+function uncoveredSelectionFindings(
+  findings: readonly Finding[],
+  family: Family | null,
+): Finding[] {
+  const relationshipTypesField = family?.familyFields.find(
+    (field) => field.name === "relationship_types",
+  );
+  const relationshipTypesUntyped =
+    relationshipTypesField !== undefined &&
+    relationshipTypesField.valueType === undefined;
+  return findings.filter((finding) => {
+    if (finding.check === "archetype") return true;
+    if (family === null) return true;
+    return (
+      relationshipTypesUntyped &&
+      finding.detail.startsWith('Header field "relationship_types" ')
+    );
+  });
+}
+
 export function noteArchetypeFindings(input: {
   readonly path: string;
   readonly headerFields: Readonly<Record<string, unknown>>;
@@ -249,17 +269,28 @@ export function noteArchetypeFindings(input: {
     const namesArchetypes =
       selection.kind === "malformed" &&
       selection.findings.some((finding) => finding.check === "archetype");
-    const findings: Finding[] = namesArchetypes
-      ? [
-          {
-            path,
-            check: "archetype",
-            kind: "archetype-table-invalid",
-            detail:
-              "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
-          },
-        ]
-      : [];
+    const findings: Finding[] =
+      selection.kind === "malformed"
+        ? [
+            ...(namesArchetypes
+              ? [
+                  {
+                    path,
+                    check: "archetype" as const,
+                    kind: "archetype-table-invalid",
+                    detail:
+                      "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
+                  },
+                ]
+              : []),
+            ...uncoveredSelectionFindings(
+              selection.findings.filter(
+                (finding) => finding.check !== "archetype",
+              ),
+              family,
+            ),
+          ]
+        : [];
     return { fields: new Map(), findings, selectionRefused: false };
   }
   if (archetypeTable.kind === "absent") {
@@ -271,7 +302,7 @@ export function noteArchetypeFindings(input: {
     });
     const findings: Finding[] =
       selection.kind === "malformed"
-        ? selection.findings.filter((finding) => finding.check === "archetype")
+        ? uncoveredSelectionFindings(selection.findings, family)
         : [];
     return {
       fields: new Map(),
@@ -288,9 +319,7 @@ export function noteArchetypeFindings(input: {
   if (composedOutcome.kind === "refused") {
     return {
       fields: new Map(),
-      findings: composedOutcome.findings.filter(
-        (finding) => finding.check === "archetype",
-      ),
+      findings: uncoveredSelectionFindings(composedOutcome.findings, family),
       selectionRefused: true,
     };
   }

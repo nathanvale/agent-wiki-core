@@ -249,11 +249,15 @@ export function resolveNotePlanArchetypes(input: {
   const resolvedEntry = resolveFiledRecord(filed, recordId);
   const listedFamily =
     resolvedEntry.kind === "one" ? resolvedEntry.record.family : undefined;
-  const effectiveFamily = effectiveFamilyOf(familyTable, {
+  const resolvedFamily = effectiveFamilyOf(familyTable, {
     path: section.note.location.label,
     headerFields: section.note.context.headerFields,
     ...(listedFamily === undefined ? {} : { listedFamily }),
   });
+  if (resolvedFamily.kind === "unknown-family") {
+    return { ok: false, message: resolvedFamily.detail };
+  }
+  const effectiveFamily = resolvedFamily.family;
   const archetypeOutcome = composedArchetypeForPlan({
     headerFields: section.note.context.headerFields,
     family: effectiveFamily,

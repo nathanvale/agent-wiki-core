@@ -7,7 +7,10 @@ import type {
   SectionRead,
 } from "../note-surface/rules.ts";
 import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
-import { effectiveFamilyOf } from "../relationship/archetypes/selection/rules.ts";
+import {
+  effectiveFamilyOf,
+  selectRecordChapterLength,
+} from "../relationship/archetypes/selection/rules.ts";
 import type { ArchetypeTableState } from "../relationship/archetypes/table/rules.ts";
 import {
   type ChapterKeySet,
@@ -92,6 +95,8 @@ function recordChapterLengthOf(input: {
   readonly archetypeTable: ArchetypeTableState;
   readonly defaultChapterLength: "monthly" | "quarterly";
 }): "monthly" | "quarterly" {
+  const override = selectRecordChapterLength(input);
+  if (override.kind === "selected") return override.value;
   if (input.archetypeTable.kind !== "valid") return input.defaultChapterLength;
   const composed = composedArchetypeFor({
     headerFields: input.headerFields,
@@ -162,13 +167,15 @@ async function readRecordSectionSummary(input: {
     pending: null,
   };
   const parsed = parseRelationshipSection(sectionRead, input.sectionHeading);
-  const family = effectiveFamilyOf(input.familyTable, {
+  const resolvedFamily = effectiveFamilyOf(input.familyTable, {
     path: readOutcome.note.location.label,
     headerFields: readOutcome.note.context.headerFields,
     ...(input.listedFamily === null
       ? {}
       : { listedFamily: input.listedFamily }),
   });
+  const family =
+    resolvedFamily.kind === "resolved" ? resolvedFamily.family : null;
   return {
     kind: "ok",
     summary: {
@@ -190,9 +197,7 @@ function recordRefusedListEntry(
   state: RecordChapterState,
   entry: Extract<RecordListEntry, { readonly kind: "refused" }>,
 ): string | null {
-  if (entry.recordId === null) {
-    return surfaceRefusalMessage(entry.fault);
-  }
+  if (entry.recordId === null) return surfaceRefusalMessage(entry.fault);
   state.sectionByRecord.delete(entry.recordId);
   if (entry.fault.kind === "ambiguous-record") {
     state.records.delete(entry.recordId);
@@ -305,9 +310,8 @@ function resolveDetectorSpansLookup(
   }
   const calendar = calendarOption ?? defaultUtcCalendar("relationship.clock");
   const clockOutcome = calendar.read();
-  if (!clockOutcome.ok) {
+  if (!clockOutcome.ok)
     return { kind: "refused", message: clockOutcome.message };
-  }
   const timeZone = calendar.kind === "declared" ? calendar.timeZone : "UTC";
   const spansByRecord = new Map<RecordId, readonly DetectorSpan[]>();
   return {
@@ -343,9 +347,7 @@ function resolveWeeklyLogBlockStore(
 ):
   | { readonly kind: "ok"; readonly blockStore: BlockStoreContext | null }
   | { readonly kind: "refused"; readonly message: string } {
-  if (options.cli === undefined) {
-    return { kind: "ok", blockStore: null };
-  }
+  if (options.cli === undefined) return { kind: "ok", blockStore: null };
   const storeResolved = resolveFamilyItemStore(options.cli, wikiRoot, options);
   if (storeResolved.kind === "refused") {
     return { kind: "refused", message: storeResolved.message };
@@ -379,9 +381,7 @@ async function auditRowsAgainstSurface(input: {
     input.wikiRoot,
     input.options,
   );
-  if (storeContext.kind === "refused") {
-    return storeContext;
-  }
+  if (storeContext.kind === "refused") return storeContext;
   const surface = familyNoteSurface({
     noteSurface: input.noteSurface,
     wikiRoot: input.wikiRoot,
@@ -399,9 +399,7 @@ async function auditRowsAgainstSurface(input: {
     defaultChapterLength: input.relationship.chapterLength ?? "quarterly",
     blockStore: storeContext.blockStore,
   });
-  if (listed.kind === "refused") {
-    return listed;
-  }
+  if (listed.kind === "refused") return listed;
   const declaredSources =
     input.options.ingestion?.sources === undefined
       ? undefined
@@ -441,9 +439,8 @@ export async function weeklyLogCheckFindings(
   }
   const read = readWeeklyLog(wikiRoot, { archetypeTable });
   const logRowRecords = weeklyLogRowRecordsFromOutcome(read);
-  if (read.kind === "no-folder") {
+  if (read.kind === "no-folder")
     return { kind: "ok", findings: [], logRowRecords };
-  }
   if (read.kind === "unreadable") {
     return {
       kind: "ok",
@@ -486,9 +483,7 @@ export async function weeklyLogCheckFindings(
     archetypeTable,
     rowsToAudit,
   });
-  if (surfaceAudit.kind === "refused") {
-    return surfaceAudit;
-  }
+  if (surfaceAudit.kind === "refused") return surfaceAudit;
   return {
     kind: "ok",
     findings: [...preAuditFindings, ...surfaceAudit.findings],

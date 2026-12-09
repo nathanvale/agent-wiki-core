@@ -51,11 +51,15 @@ export function notePrivacyLevelForWiki(input: {
     input.listedFamily === null || input.listedFamily === undefined
       ? undefined
       : input.listedFamily;
-  const effectiveFamily = effectiveFamilyOf(familyTable, {
+  const resolvedFamily = effectiveFamilyOf(familyTable, {
     path: input.note.location.label,
     headerFields: input.note.context.headerFields,
     ...(listedFamily === undefined ? {} : { listedFamily }),
   });
+  if (resolvedFamily.kind === "unknown-family") {
+    return { ok: false, message: resolvedFamily.detail };
+  }
+  const effectiveFamily = resolvedFamily.family;
   const composed = composedArchetypeForPlan({
     headerFields: input.note.context.headerFields,
     family: effectiveFamily,

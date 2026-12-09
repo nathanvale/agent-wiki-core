@@ -118,7 +118,16 @@ export function selectedPersonArchetypes(
     family: loadPersonFixtureFamily(),
     table: table.parsed,
   });
-  return selection.kind === "selected" ? selection.names : [];
+  switch (selection.kind) {
+    case "selected":
+      return selection.names;
+    case "none":
+      return [];
+    case "malformed":
+      throw new Error(
+        `Malformed archetype selection: ${selection.findings.map((finding) => finding.detail).join("; ")}`,
+      );
+  }
 }
 
 export function readPersonNote(relativePath: string): string {

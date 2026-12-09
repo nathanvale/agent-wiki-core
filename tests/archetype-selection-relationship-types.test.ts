@@ -358,4 +358,95 @@ describe("malformed relationship_types selection guard", () => {
     },
     cliTimeout,
   );
+
+  test(
+    "absent archetypes.json still refuses malformed declared relationship_types in selection, privacy, and chapter plan",
+    async () => {
+      const family = personFamily();
+      const scalar = selectRecordArchetypes({
+        headerFields: { relationship_types: "partner" },
+        family,
+        table: null,
+        path: "wiki/people/ada-mercer.md",
+      });
+      expect(scalar.kind).toBe("malformed");
+      const mixed = selectRecordArchetypes({
+        headerFields: { relationship_types: ["friend", 42] },
+        family,
+        table: null,
+        path: "wiki/people/ada-mercer.md",
+      });
+      expect(mixed.kind).toBe("malformed");
+      expect(
+        selectRecordArchetypes({
+          headerFields: { relationship_types: ["friend"] },
+          family,
+          table: null,
+          path: "wiki/people/ada-mercer.md",
+        }),
+      ).toEqual({ kind: "none", names: [], from: "none" });
+
+      const wiki = familyWikiFixture({
+        table: relationshipPersonTable,
+        notes: {},
+      });
+      const surface = memoryNoteSurface({
+        wikiRoot: wiki,
+        adapterKeys: true,
+        profile: {
+          surface: "remote-memory",
+          notes: "remote",
+          publication: "recoverable-steps",
+          folding: "available",
+          history: "store-only",
+        },
+        records: [
+          {
+            recordId: "person_ada",
+            family: "person",
+            location: { label: "Remote / Ada Mercer", href: null },
+            title: "Ada Mercer",
+            headerFields: {
+              family: "person",
+              relationship_types: ["friend", 42],
+            },
+            sections: { Relationship: [] },
+          },
+        ],
+      });
+      const read = await surface.read("person_ada", "Relationship");
+      if (read.kind !== "read") throw new Error("Expected read");
+      const privacy = notePrivacyLevelForWiki({
+        wikiRoot: wiki,
+        recordId: "person_ada",
+        note: read.note,
+        relationship: defaultCombinedRelationshipSettings,
+      });
+      expect(privacy.ok).toBe(false);
+      if (!privacy.ok) {
+        expect(privacy.message).toContain("relationship_types");
+        expect(privacy.message).toContain("Repair:");
+      }
+
+      const seeded = await writeRecordedBlocks([]);
+      const notePath = join(seeded.wiki, "wiki/people/ada-mercer.md");
+      writeFileSync(
+        notePath,
+        readFileSync(notePath, "utf8").replace(
+          'record_id: "person_ada"\n',
+          'record_id: "person_ada"\nrelationship_types: partner\n',
+        ),
+        "utf8",
+      );
+      const chapterPlan = runConsumerRoute(
+        ["chapter", "plan"],
+        seeded.wiki,
+        seeded.stateHome,
+      );
+      expect(chapterPlan.exitCode).toBe(3);
+      expect(chapterPlan.message).toContain("relationship_types");
+      expect(chapterPlan.message).toContain("Repair:");
+    },
+    cliTimeout,
+  );
 });

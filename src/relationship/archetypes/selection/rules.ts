@@ -50,6 +50,14 @@ type ChapterLengthSelection =
   | { readonly kind: "none" }
   | { readonly kind: "malformed"; readonly detail: string };
 
+type EffectiveFamilyResolution =
+  | { readonly kind: "resolved"; readonly family: Family | null }
+  | {
+      readonly kind: "unknown-family";
+      readonly familyName: string;
+      readonly detail: string;
+    };
+
 export function effectiveFamilyOf(
   table: FamilyTable | null,
   input: {
@@ -57,22 +65,38 @@ export function effectiveFamilyOf(
     readonly headerFields: Readonly<Record<string, unknown>>;
     readonly listedFamily?: string;
   },
-): Family | null {
-  if (table === null) return null;
+): EffectiveFamilyResolution {
+  if (table === null) return { kind: "resolved", family: null };
   const rawFamily = input.headerFields["family"];
   const explicitFamily =
     typeof rawFamily === "string" && rawFamily.trim() !== ""
       ? rawFamily.trim()
       : null;
-  const placement = placementOf(
-    { path: input.path, family: explicitFamily },
-    table,
-  );
-  if (placement.effectiveFamily !== null) return placement.effectiveFamily;
+  if (explicitFamily !== null) {
+    const declared =
+      table.families.find((entry) => entry.family === explicitFamily) ?? null;
+    if (declared !== null) return { kind: "resolved", family: declared };
+    return {
+      kind: "unknown-family",
+      familyName: explicitFamily,
+      detail: `Unknown family "${explicitFamily}" in note header. Repair: fix the family header or declare "${explicitFamily}" in family-table.json.`,
+    };
+  }
+  const placement = placementOf({ path: input.path, family: null }, table);
+  if (placement.effectiveFamily !== null) {
+    return { kind: "resolved", family: placement.effectiveFamily };
+  }
+  const headerAbsent =
+    !Object.hasOwn(input.headerFields, "family") || rawFamily === undefined;
   const fallbackName =
-    explicitFamily ?? placement.expectedFamily ?? input.listedFamily ?? null;
-  if (fallbackName === null) return null;
-  return table.families.find((entry) => entry.family === fallbackName) ?? null;
+    placement.expectedFamily ??
+    (headerAbsent ? (input.listedFamily ?? null) : null);
+  if (fallbackName === null) return { kind: "resolved", family: null };
+  return {
+    kind: "resolved",
+    family:
+      table.families.find((entry) => entry.family === fallbackName) ?? null,
+  };
 }
 
 function hasFamilyField(family: Family | null, fieldName: string): boolean {
@@ -285,7 +309,7 @@ function resolveExplicitArchetypes(
 
 function selectFromRelationshipTypes(
   headerFields: Readonly<Record<string, unknown>>,
-  table: ArchetypeTable,
+  table: ArchetypeTable | null,
   path: string,
 ): ArchetypeSelection {
   if (!Object.hasOwn(headerFields, "relationship_types")) {
@@ -298,6 +322,9 @@ function selectFromRelationshipTypes(
   );
   if (!parsedItems.ok) {
     return { kind: "malformed", findings: parsedItems.findings };
+  }
+  if (table === null) {
+    return { kind: "none", names: [], from: "none" };
   }
   const seen = new Set<ArchetypeName>();
   const names: ArchetypeName[] = [];
@@ -353,10 +380,7 @@ export function selectRecordArchetypes(input: {
     }
     return resolveExplicitArchetypes(parsedItems.items, input.table, path);
   }
-  if (
-    input.table === null ||
-    !hasFamilyField(input.family, "relationship_types")
-  ) {
+  if (!hasFamilyField(input.family, "relationship_types")) {
     return { kind: "none", names: [], from: "none" };
   }
   return selectFromRelationshipTypes(input.headerFields, input.table, path);
