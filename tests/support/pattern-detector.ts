@@ -15,6 +15,7 @@ const adaNoteRelPath = "wiki/people/ada-mercer.md";
 export function makePatternLogLine(input: {
   readonly id: string;
   readonly date: string;
+  readonly record?: string;
   readonly kind: string;
   readonly what: string;
   readonly evidence?: string;
@@ -29,7 +30,7 @@ export function makePatternLogLine(input: {
     input.id,
     input.date,
     week,
-    "person_ada",
+    input.record ?? "person_ada",
     input.kind,
     input.what,
     "-",

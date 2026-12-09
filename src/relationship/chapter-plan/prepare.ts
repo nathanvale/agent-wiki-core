@@ -1,7 +1,11 @@
 import { basename } from "node:path";
 import type { Family, FamilyTable } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
-import type { PrivacyLevel, SectionRead } from "../../note-surface/rules.ts";
+import type {
+  PrivacyLevel,
+  RecordId,
+  SectionRead,
+} from "../../note-surface/rules.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
@@ -27,7 +31,16 @@ import {
   patternCandidatesFor,
 } from "../pattern/candidates/rules.ts";
 import { detectorSpansFor } from "../pattern/decisions/rules.ts";
-import type { RelationshipPlanContext } from "../plan-prepare.ts";
+import {
+  type OtherRecordSharedKindOutcome,
+  type SharedKindEntry,
+  readSharedKinds,
+} from "../pattern/shared-kinds/read.ts";
+import type {
+  RelationshipPlanCommandOptions,
+  RelationshipPlanContext,
+} from "../plan-prepare.ts";
+import { resolveNotePlanArchetypes } from "../plan-store.ts";
 import {
   type WithheldRowSummary,
   projectLogRowsByPrivacy,
@@ -39,6 +52,7 @@ import {
   type ProvenanceCoverageGap,
 } from "../section/provenance/rules.ts";
 import {
+  parseRelationshipSection,
   plansBlockOf,
   standingFactsBlockOf,
   supersededFactsBlockOf,
@@ -53,8 +67,14 @@ import {
 import { coverageGapsForPlan, evidenceBasisForPlan } from "./evidence-basis.ts";
 import type { ChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
 import { selectChapterPlanEvidenceMix } from "./evidence-mix/rules.ts";
-import type { ChapterPlanWindow, DanglingLocatorChapter } from "./rules.ts";
-import { danglingLocatorsFor } from "./rules.ts";
+import {
+  type ChapterPlanWindow,
+  type DanglingLocatorChapter,
+  approvedChaptersOf,
+  danglingLocatorsFor,
+  lastApprovedChapter,
+  planChapterWindow,
+} from "./rules.ts";
 
 function noteNameForSection(section: SectionRead): string | null {
   const title = section.note.context.title;
@@ -270,6 +290,83 @@ function draftAuditWeeklyLogFromPlan(
       return unhandled;
     }
   }
+}
+
+export async function sharedKindsForPlan(input: {
+  readonly context: RelationshipPlanContext;
+  readonly projection: Pick<
+    ChapterPlanProjection,
+    "patternCandidates" | "confirmedPatterns"
+  >;
+  readonly relationship: RelationshipSettings;
+  readonly readSection: RelationshipPlanCommandOptions["readSection"];
+}): Promise<readonly SharedKindEntry[]> {
+  if (input.context.weeklyLog.kind !== "valid") return [];
+  const targetCandidateKinds = [
+    ...input.projection.patternCandidates.map((entry) => entry.kind),
+    ...input.projection.confirmedPatterns.map((entry) => entry.kind),
+  ];
+  const readOtherRecordState = async (
+    otherRecordId: RecordId,
+  ): Promise<OtherRecordSharedKindOutcome> => {
+    const sectionOutcome = await input.readSection(
+      input.context.access,
+      otherRecordId,
+      input.relationship.sectionHeading,
+    );
+    if (sectionOutcome.kind === "refused") {
+      return { kind: "refused" };
+    }
+    const archetypeOutcome = resolveNotePlanArchetypes({
+      recordId: otherRecordId,
+      filed: input.context.filed,
+      section: sectionOutcome.section,
+      familyTable: input.context.familyTable,
+      archetypeTable: input.context.archetypeTable,
+      relationship: input.relationship,
+    });
+    if (!archetypeOutcome.ok) {
+      return { kind: "refused" };
+    }
+    const parsedSection = parseRelationshipSection(
+      sectionOutcome.section,
+      input.relationship.sectionHeading,
+      { sealOf: sealOfBlock },
+    );
+    const approvedChapters = approvedChaptersOf(
+      parsedSection,
+      sectionOutcome.section.leftNote,
+    );
+    const latestApproved = lastApprovedChapter(
+      parsedSection,
+      sectionOutcome.section.leftNote,
+    );
+    const otherPlan = planChapterWindow({
+      today: input.context.today,
+      timeZone: input.context.timeZone,
+      chapterLength:
+        archetypeOutcome.noteChapterLength ??
+        archetypeOutcome.composedArchetype?.chapterLength ??
+        input.relationship.chapterLength ??
+        "quarterly",
+      latestApprovedWindow: latestApproved?.window ?? null,
+    });
+    return {
+      kind: "readable",
+      noteLevel: archetypeOutcome.noteLevel,
+      spans: detectorSpansFor({
+        approvedChapters,
+        openWindow: otherPlan.window,
+      }),
+    };
+  };
+  return readSharedKinds({
+    targetRecordId: input.context.recordId,
+    targetNoteLevel: input.context.noteLevel,
+    targetCandidateKinds,
+    weeklyLogRows: input.context.weeklyLog.rows,
+    readOtherRecordState,
+  });
 }
 
 export async function auditDraftForPlan(input: {

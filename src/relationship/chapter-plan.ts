@@ -11,7 +11,11 @@ import type { ArchetypeSelectionSource } from "./archetypes/selection/rules.ts";
 import type { ArchetypeName } from "./archetypes/table/rules.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import { chapterPlanPlainLines } from "./chapter-plan/plain/rules.ts";
-import { auditDraftForPlan, buildChapterPlan } from "./chapter-plan/prepare.ts";
+import {
+  auditDraftForPlan,
+  buildChapterPlan,
+  sharedKindsForPlan,
+} from "./chapter-plan/prepare.ts";
 import type {
   ChapterPlanWindow,
   DanglingLocatorChapter,
@@ -25,6 +29,7 @@ import type {
   ConfirmedPatternEntry,
   PatternCandidate,
 } from "./pattern/candidates/rules.ts";
+import type { SharedKindEntry } from "./pattern/shared-kinds/read.ts";
 import {
   type RelationshipPlanCommandOptions,
   preparePlanCommandContext,
@@ -58,6 +63,7 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly volumeStems: readonly VolumeStem[];
     readonly patternCandidates: readonly PatternCandidate[];
     readonly confirmedPatterns: readonly ConfirmedPatternEntry[];
+    readonly sharedKinds: readonly SharedKindEntry[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
@@ -127,6 +133,12 @@ async function runChapterPlan(
     relationship: options.relationship,
     sources: options.sources,
   });
+  const sharedKinds = await sharedKindsForPlan({
+    context,
+    projection,
+    relationship: options.relationship,
+    readSection: options.readSection,
+  });
   const draft =
     context.draftText === undefined
       ? undefined
@@ -155,6 +167,7 @@ async function runChapterPlan(
     volumeStems: projection.volumeStems,
     patternCandidates: projection.patternCandidates,
     confirmedPatterns: projection.confirmedPatterns,
+    sharedKinds,
     readThrough: context.store.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,
