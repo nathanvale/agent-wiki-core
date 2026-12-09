@@ -241,4 +241,43 @@ describe("Spec M ticket 3: weekly-log link guard re-ask and erasure locked-stora
     );
     expect(lockedLine).not.toMatch(/person_/);
   });
+
+  test("weekly-log plan --draft does not call linkGuard or emit link-unavailable for a row belonging to another record", async () => {
+    const setup = await setupWeeklyLogLinkWiki();
+    const draftPath = writeDraftFile(
+      `L1\t2026-04-12\t2026-W15\tperson_other\tinteraction\tChecked in mid-April.\t2026-04-12\tchat:ada-april, link ${linkRefA}\t-\t-\tnormal\t-\n`,
+      "weekly-log-other-record.tsv",
+    );
+
+    let callCount = 0;
+    const cli = createLinkGuardCli({
+      stateHome: setup.stateHome,
+      linkGuard: () => {
+        callCount += 1;
+        return Promise.resolve("unavailable");
+      },
+    });
+
+    const captured = await captureInProcessRun(cli, [
+      "weekly-log",
+      "plan",
+      "--wiki",
+      setup.wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(callCount).toBe(0);
+    expect(captured.outcome.kind).toBe("envelope");
+    if (captured.outcome.kind === "envelope") {
+      const draft = readWeeklyLogDraftFindings(
+        captured.outcome.envelope.result.data,
+      );
+      expect(draft.status).toBe("findings");
+      const kinds = draft.findings.map((item) => item.kind);
+      expect(kinds).toContain("row-other-record");
+      expect(kinds).not.toContain("link-unavailable");
+    }
+  });
 });

@@ -350,4 +350,56 @@ describe("Spec M ticket 3: chapter draft-audit, links provenance, apply-time re-
       allLinkGuardSentinels.filter((sentinel) => allBytes.includes(sentinel)),
     ).toEqual([]);
   });
+
+  test("newly drafted chapter with malformed link reference fails chapter plan --draft with evidence-link-malformed without calling linkGuard", async () => {
+    const setup = await setupChapterLinkWiki();
+    let callCount = 0;
+    const cli = createLinkGuardCli({
+      stateHome: setup.stateHome,
+      linkGuard: () => {
+        callCount += 1;
+        return Promise.resolve("link-only");
+      },
+    });
+
+    const draftPath = writeAprilDraft({
+      noteBriefPlain: setup.noteBriefPlain,
+      marchPlain: setup.marchPlain,
+      summaryStem: setup.stems.summaryStem,
+      provenanceStem: setup.stems.provenanceStem,
+      claims: ["- Observed: Checked in mid-April."],
+      claimEvidence: "1: link not-a-ref",
+    });
+
+    const audit = await runChapterPlanDraftInProcess(
+      cli,
+      setup.wiki,
+      draftPath,
+    );
+    expect(callCount).toBe(0);
+    expect(audit.status).toBe("findings");
+    expect(
+      audit.findings.filter((item) => item.kind === "evidence-link-malformed")
+        .length,
+    ).toBe(1);
+
+    const applied = await captureInProcessRun(cli, [
+      "chapter",
+      "apply",
+      "--wiki",
+      setup.wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(callCount).toBe(0);
+    expect(applied.outcome.kind).toBe("envelope");
+    if (applied.outcome.kind === "envelope") {
+      expect(applied.outcome.envelope.result.causeCode).toBe(
+        "DOMAIN_WIKI_WRITE_REFUSED",
+      );
+      expect(applied.envelopeJson).toContain("evidence-link-malformed");
+    }
+  });
 });

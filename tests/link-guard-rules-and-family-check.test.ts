@@ -240,6 +240,29 @@ describe("Spec M ticket 3: LinkReference, LinkGuard seam, and family check rules
     ).toBe(false);
   });
 
+  test("family check rejects a valid link reference in a fact-table block entry with evidence-unknown-entry", async () => {
+    const base = await writeRecordedBlocks([
+      {
+        key: "Standing facts",
+        plain: [
+          "### Standing facts",
+          "",
+          "| Fact | Value | Since | As of |",
+          "| --- | --- | --- | --- |",
+          "| Role | Designer | 2023 | 2026-06-01 |",
+        ].join("\n"),
+        appearance: "command",
+        fields: `row 1: group=situation; known-by=said; evidence=chat:m1, link ${validLinkRef}`,
+      },
+    ]);
+
+    const findings = await runFamilyCheckFindings(base.wiki, base.stateHome);
+    expect(findings).toContainEqual({
+      check: "relationship",
+      kind: "evidence-unknown-entry",
+    });
+  });
+
   test("family check reports shape-link-wrapped for wikilink, embed, and Markdown link wrappers individually", async () => {
     const wrappers = [
       `[[${validLinkRef}]]`,

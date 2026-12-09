@@ -216,7 +216,7 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
       },
       { field: "revised 2026-10-05 by Ada", validIndex: 10, wrongIndex: 9 },
       { field: "replaces 2026-07@1", validIndex: 10, wrongIndex: 9 },
-      { field: "links l-1", validIndex: 10, wrongIndex: 9 },
+      { field: "links 1", validIndex: 10, wrongIndex: 9 },
     ];
 
     for (const entry of reservedInsertions) {
@@ -247,6 +247,19 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
         `misplaced reserved: ${entry.field}`,
       ).toContain("shape-provenance-order");
     }
+
+    const malformedLinksFindings = await checkRecordedBlocks([
+      {
+        key: "2026-07 Q3 Jul to Sep",
+        plain: singleClaimApprovedChapterPlain,
+        appearance: "approved",
+        fields: [...baseOrderedFields, "links l-1"].join("; "),
+      },
+    ]);
+    expect(
+      malformedLinksFindings.map((finding) => finding.kind),
+      "malformed links field",
+    ).toEqual(["shape-provenance-malformed"]);
 
     const validEntries = [
       "chat:m-1",
@@ -282,7 +295,7 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
       "chapter 2026-13",
       "chapter 2026-00",
       "log 2026-W30-01",
-      "link l-0001",
+      "memo l-0001",
     ] as const;
 
     for (const entry of invalidEntries) {
@@ -302,5 +315,21 @@ describe("spec C check 3: provenance field shape and generated matrix", () => {
         `invalid evidence entry: ${entry}`,
       ).toEqual(["evidence-unknown-entry"]);
     }
+
+    const malformedLinkEntryFindings = await checkRecordedBlocks([
+      {
+        key: "2026-07 Q3 Jul to Sep",
+        plain: singleClaimApprovedChapterPlain,
+        appearance: "approved",
+        fields: chapterFields({
+          counted: "12 texts",
+          claimEvidence: "1: link l-0001",
+        }),
+      },
+    ]);
+    expect(
+      malformedLinkEntryFindings.map((finding) => finding.kind),
+      "malformed link evidence entry",
+    ).toEqual(["evidence-link-malformed"]);
   });
 });

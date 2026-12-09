@@ -173,6 +173,7 @@ function auditSingleDraftRow(input: {
         detail: `Source locator is not held as an eligible item for record "${input.targetRecordId}".`,
       });
     } else if (
+      row.record === input.targetRecordId &&
       entry.kind === "link" &&
       (input.linkGuardAnswers.get(entry.reference) ?? "unavailable") ===
         "unavailable"
@@ -418,11 +419,13 @@ export async function auditWeeklyLogDraft(input: {
     labelWords: input.labelWords,
   }).map((finding) => toDraftWeeklyLogFinding(finding, targetFile));
   findings.push(...semanticFindings);
-  const linkReferences = parsed.rows.flatMap((row) =>
-    row.evidence.flatMap((entry) =>
-      entry.kind === "link" ? [entry.reference] : [],
-    ),
-  );
+  const linkReferences = parsed.rows
+    .filter((row) => row.record === input.targetRecordId)
+    .flatMap((row) =>
+      row.evidence.flatMap((entry) =>
+        entry.kind === "link" ? [entry.reference] : [],
+      ),
+    );
   const linkGuardAnswers = await checkLinkReferences({
     references: linkReferences,
     citingRecord: input.targetRecordId,

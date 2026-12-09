@@ -70,7 +70,7 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
           "approved 2026-10-03 by Ada",
           "revised 2026-10-04 by Ada",
           "replaces 2026-07@1",
-          "links l-0001",
+          "links 1",
         ].join("; "),
       },
       {
@@ -150,8 +150,15 @@ describe("spec C check 3: recorded blocks and evidence grammar", () => {
         name: "unknown entry spelling alongside a valid locator",
         plain: singleClaimApprovedChapterPlain,
         counted: "12 texts",
-        claimEvidence: "1: chat:m-1, link opaque-77",
+        claimEvidence: "1: chat:m-1, memo foo",
         expectedKinds: ["evidence-unknown-entry"],
+      },
+      {
+        name: "malformed link entry alongside a valid locator",
+        plain: singleClaimApprovedChapterPlain,
+        counted: "12 texts",
+        claimEvidence: "1: chat:m-1, link opaque-77",
+        expectedKinds: ["evidence-link-malformed"],
       },
       {
         name: "claim unnamed in claim evidence map",
