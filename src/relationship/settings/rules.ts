@@ -17,6 +17,11 @@ type DeclaredSourceMap = ReadonlyMap<
   IngestionDeclarations["sources"][string]
 >;
 
+type DeclaredKindMap = ReadonlyMap<
+  string,
+  IngestionDeclarations["kinds"][string]
+>;
+
 export type RelationshipSettings = {
   readonly sectionHeading: string;
   readonly labelWords: readonly string[];
@@ -28,6 +33,7 @@ export type RelationshipSettings = {
   readonly briefHeadings?: Readonly<Record<string, string>>;
   readonly timeZone?: string;
   readonly reflectionSource?: string;
+  readonly reflectionKind?: string;
   readonly chapterLength?: "monthly" | "quarterly";
   readonly highestLevel?: PrivacyLevel;
   readonly linkGuard?: LinkGuard;
@@ -97,6 +103,7 @@ function writtenSourcesFault(
 
 type DeclaredIngestion = {
   readonly sources: DeclaredSourceMap;
+  readonly kinds: DeclaredKindMap;
   readonly ownWordsSource: string | undefined;
 };
 
@@ -125,6 +132,33 @@ function reflectionSourceFault(
     return ingestion.ownWordsSource === undefined
       ? `ingestion.ownWordsSource is missing while relationship.reflectionSource is "${reflectionSource}"`
       : `ingestion.ownWordsSource "${ingestion.ownWordsSource}" does not match relationship.reflectionSource "${reflectionSource}"`;
+  }
+  return null;
+}
+
+function reflectionKindFault(
+  reflectionKind: unknown,
+  ingestion: DeclaredIngestion | undefined,
+): string | null {
+  if (reflectionKind === undefined) {
+    return ingestion === undefined
+      ? null
+      : "reflectionKind is required when both ingestion and relationship are enabled";
+  }
+  if (
+    typeof reflectionKind !== "string" ||
+    !sourceNamePattern.test(reflectionKind)
+  ) {
+    return "reflectionKind is outside the name shape";
+  }
+  if (ingestion !== undefined) {
+    const kind = ingestion.kinds.get(reflectionKind);
+    if (kind === undefined) {
+      return `reflectionKind "${reflectionKind}" is not declared in ingestion.kinds`;
+    }
+    if (kind.text === false) {
+      return `reflectionKind "${reflectionKind}" disallows text in ingestion.kinds`;
+    }
   }
   return null;
 }
@@ -161,6 +195,9 @@ const defaultSettingsRepair =
 
 const briefHeadingsRepair =
   "map each family key (non-blank, single-line, unpadded) in relationship.briefHeadings to a single-line, non-blank, unpadded heading string that does not collide with reserved built-in relationship block headings (or chapter/volume headings).";
+
+const reflectionKindRepair =
+  "set relationship.reflectionKind to a lower-case item kind name declared in ingestion.kinds whose text rule allows text (maxCharacters).";
 
 function settingsFault(
   settings: unknown,
@@ -209,9 +246,16 @@ function settingsFault(
     linkGuardFault(fields.get("linkGuard")) ??
     linkGuardTimeoutMsFault(fields.get("linkGuardTimeoutMs")) ??
     clockFault(fields.get("clock"));
-  return otherFault === null
+  if (otherFault !== null) {
+    return { fault: otherFault, repair: defaultSettingsRepair };
+  }
+  const kindFault = reflectionKindFault(
+    fields.get("reflectionKind"),
+    ingestion,
+  );
+  return kindFault === null
     ? null
-    : { fault: otherFault, repair: defaultSettingsRepair };
+    : { fault: kindFault, repair: reflectionKindRepair };
 }
 
 export function assertRelationshipSettings(
@@ -224,6 +268,7 @@ export function assertRelationshipSettings(
       ? undefined
       : {
           sources: new Map(Object.entries(ingestion.sources)),
+          kinds: new Map(Object.entries(ingestion.kinds)),
           ownWordsSource: ingestion.ownWordsSource,
         },
   );

@@ -20,7 +20,10 @@ export function parseJson(text: string, path: string): unknown {
   }
 }
 
-function readRecord(value: unknown, path: string): Record<string, unknown> {
+export function readRecord(
+  value: unknown,
+  path: string,
+): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     wrongShape(path, "object", value);
   return Object.fromEntries(Object.entries(value));
@@ -72,7 +75,7 @@ export function readOptionalRecord(
   return Object.fromEntries(Object.entries(value));
 }
 
-function readList(value: unknown, path: string): unknown[] {
+export function readList(value: unknown, path: string): unknown[] {
   if (!Array.isArray(value)) wrongShape(path, "array", value);
   const items: unknown[] = value;
   return items;

@@ -59,6 +59,7 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
     ...(briefHeadings === undefined ? {} : { briefHeadings }),
     timeZone,
     reflectionSource: "reflection",
+    reflectionKind: "own-words",
     ...(chapterLength === undefined ? {} : { chapterLength }),
     ...(clock === undefined ? {} : { clock }),
   };

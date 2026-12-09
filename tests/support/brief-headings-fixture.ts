@@ -73,6 +73,7 @@ export function briefHeadingsRelationshipSettings(
     briefHeadings: briefHeadingsSetting,
     timeZone: "Europe/Lisbon",
     reflectionSource: "reflection",
+    reflectionKind: "own-words",
     clock: () => new Date(fixtureClock),
     ...overrides,
   };

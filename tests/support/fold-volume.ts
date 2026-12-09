@@ -19,21 +19,7 @@ export function sydneyFoldCli(
   stateHome: string,
   clockIso = sydneyNewYearClock,
 ) {
-  return fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    calendar: { timeZone: "Australia/Sydney", clock: () => new Date(clockIso) },
-    relationship: {
-      sectionHeading: "Relationship",
-      writtenSources: ["chat", "mail"],
-      reflectionSource: "reflection",
-      chapterLength: "quarterly",
-      labelWords: ["flaky"],
-      toneWords: ["warm"],
-      healthWords: ["allergy"],
-      emptyHeadings: ["Notes"],
-    },
-  });
+  return foldRefusalCli(stateHome, clockIso);
 }
 
 async function putBlockAndExpectOk(
@@ -267,6 +253,7 @@ export function foldRefusalCli(
       sectionHeading: "Relationship",
       writtenSources: ["chat", "mail"],
       reflectionSource: "reflection",
+      reflectionKind: "own-words",
       chapterLength: "quarterly",
       labelWords: ["flaky"],
       toneWords: ["warm"],

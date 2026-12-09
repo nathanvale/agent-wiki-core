@@ -455,6 +455,33 @@ export function writeBatchToItemStore(
   );
 }
 
+type OpenStoreCaptureContext = {
+  readonly storeEpoch: StoreEpoch;
+  readonly existingOccurred: string | null;
+};
+
+export function readOpenStoreCaptureContext(
+  store: OpenItemStore,
+  source: string,
+  itemId: string,
+): BatchWriteOutcome<OpenStoreCaptureContext> {
+  return store.read((database, formatVersion, floorEpoch) => {
+    if (database === null) {
+      return { storeEpoch: floorEpoch, existingOccurred: null };
+    }
+    const storeEpoch = readStoreEpoch(database, formatVersion);
+    const existing = database
+      .query<{ occurred: string }, [string, string]>(
+        "SELECT occurred FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
+      )
+      .get(source, itemId);
+    return {
+      storeEpoch,
+      existingOccurred: existing?.occurred ?? null,
+    };
+  });
+}
+
 export function writeBatchToOpenItemStore(
   store: OpenItemStore,
   batch: BatchV1,

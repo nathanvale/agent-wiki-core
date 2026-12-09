@@ -46,6 +46,7 @@ function relationshipWithoutZone(): RelationshipSettings {
   return {
     ...defaultRelationshipSettings,
     reflectionSource: "reflection",
+    reflectionKind: "own-words",
   };
 }
 

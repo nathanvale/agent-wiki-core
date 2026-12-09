@@ -42,7 +42,7 @@ The item store keeps no message, mail or transcript text: only items from the on
 
 - When an item carries `text` and its kind disallows text (`text: false`), `checkBatch` refuses it with `text-not-allowed` at `items.N.text`.
 - When an item carries `text` from a source other than `ownWordsSource` (even if its kind allows text, or when `ownWordsSource` is omitted), `checkBatch` refuses it with `text-not-own-words` at `items.N.text`, and `connectorConformance` fails any sample batch that sends text on a non-own-words source (`sample-batch-invalid`).
-- When both `ingestion` and `relationship` are enabled, `wikiCoreFor` requires `ingestion.ownWordsSource` to equal `relationship.reflectionSource`.
+- When both `ingestion` and `relationship` are enabled, `wikiCoreFor` requires `ingestion.ownWordsSource` to equal `relationship.reflectionSource`, and requires `relationship.reflectionKind` to name a declared item kind in `ingestion.kinds` whose `text` rule allows text (`maxCharacters`).
 - `item-store summary` reports `nonOwnWordsTextRows` for any pre-existing eligible item revisions holding text from another source so they can be removed by erasure.
 
 A transcript is a source like any other: the item store holds a source locator to the transcript (or to one line of it) and never its words. When the owner's own tools make a transcript from audio that has none, keep the transcript file beside its audio at the source, at the same privacy level, and point the source locator at that file.

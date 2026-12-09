@@ -6,7 +6,11 @@ import type {
 import type { NoteSurface } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
-import type { BatchWriteOutcome } from "../shared/item-store/database.ts";
+import type {
+  BatchWriteOutcome,
+  OpenItemStore,
+} from "../shared/item-store/database.ts";
+import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
   checkBatchRetractionsInOpenStore,
   readPushReceipt,
@@ -153,31 +157,51 @@ function refusalFromRetractionCheck(
   }
 }
 
-async function runPushTransaction(
-  state: IngestionOption["state"],
-  stateContext: StateCapability<typeof writeEffect>,
-  identity: string,
-  ready: PreparedBatchPush,
-) {
+type PushScopeResource =
+  | { readonly resource: string; readonly path: string }
+  | { readonly resource: string; readonly key: string };
+
+type PreparedBatchPushSource =
+  | { readonly kind: "prepared"; readonly ready: PreparedBatchPush }
+  | {
+      readonly kind: "open-store";
+      readonly selection: ItemStoreSelection;
+      readonly prepareInOpenStore: (
+        openedStore: OpenItemStore,
+      ) =>
+        | { readonly kind: "ready"; readonly ready: PreparedBatchPush }
+        | { readonly kind: "refused"; readonly refusal: StoreWriteRefusal };
+    };
+
+export async function runPreparedBatchPush(input: {
+  readonly state: Pick<IngestionOption["state"], "transaction">;
+  readonly stateContext: StateCapability<typeof writeEffect>;
+  readonly identity: string;
+  readonly resources: readonly [PushScopeResource, ...PushScopeResource[]];
+  readonly facts?: Readonly<Record<string, unknown>>;
+  readonly source: PreparedBatchPushSource;
+}) {
   const written: PushTransactionState = {
     result: null,
     refusal: null,
     confirmed: false,
   };
-  const outcome = await state.transaction(
-    stateContext,
+  const selection =
+    input.source.kind === "prepared"
+      ? input.source.ready.selection
+      : input.source.selection;
+  const outcome = await input.state.transaction(
+    input.stateContext,
     {
-      command: identity,
+      command: input.identity,
       scope: {
-        resources: [
-          { resource: "item-store", path: ready.selection.path },
-          { resource: "item-store", key: ready.selection.storeId },
-        ],
+        resources: input.resources,
       },
+      ...(input.facts === undefined ? {} : { facts: input.facts }),
       supersedeUnresolved: true,
     },
     async (transaction, published) => {
-      const opened = openItemStoreForPush(ready.selection);
+      const opened = openItemStoreForPush(selection);
       if (opened.kind === "refused") {
         written.refusal = {
           kind: "store",
@@ -190,6 +214,17 @@ async function runPushTransaction(
         return;
       }
       try {
+        let ready: PreparedBatchPush;
+        if (input.source.kind === "prepared") {
+          ready = input.source.ready;
+        } else {
+          const prepared = input.source.prepareInOpenStore(opened.store);
+          if (prepared.kind === "refused") {
+            written.refusal = prepared.refusal;
+            return;
+          }
+          ready = prepared.ready;
+        }
         const checked = checkBatchRetractionsInOpenStore(
           opened.store,
           ready.batch,
@@ -316,12 +351,16 @@ export async function runBatchPushCommand(input: {
   if (push.kind !== "ready") {
     return preparedBatchRefusalOutcome(push);
   }
-  const { outcome, written } = await runPushTransaction(
-    input.ingestion.state,
-    input.stateContext,
-    input.identity,
-    push,
-  );
+  const { outcome, written } = await runPreparedBatchPush({
+    state: input.ingestion.state,
+    stateContext: input.stateContext,
+    identity: input.identity,
+    resources: [
+      { resource: "item-store", path: push.selection.path },
+      { resource: "item-store", key: push.selection.storeId },
+    ],
+    source: { kind: "prepared", ready: push },
+  });
   if (outcome.kind !== "ran") {
     const causeCode = pushStateCauseCode(outcome.kind);
     return {
