@@ -175,7 +175,7 @@ export function buildChapterPlan(input: {
   const { patternCandidates, confirmedPatterns } = patternCandidatesFor({
     recordId: context.recordId,
     rows: recordWeeklyLogRows,
-    noteLevel,
+    logProjection,
     spans: detectorSpans,
   });
   const danglingLocators = danglingLocatorsFor(

@@ -178,7 +178,14 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
         });
         expect(cliPlain.exitCode).toBe(0);
         expect(cliPlain.stdout).toContain("Pattern candidates:");
+        expect(cliPlain.stdout).toContain("- conflict (2 sightings)");
+        expect(cliPlain.stdout).toContain(
+          "  - L1 (2025-01-15): Late arrival caused tension.",
+        );
         expect(cliPlain.stdout).toContain("Confirmed patterns:");
+        expect(cliPlain.stdout).toContain(
+          "- L5 (2026-04-05, repair): Confirmed recurring repair after tension.",
+        );
       }
     },
     realProcessTimeout,
@@ -281,25 +288,13 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
           id: "L7",
           date: "2026-03-05",
           kind: "pattern-confirmed",
-          what: "Confirmed recurring thoughtful gifts.",
+          what: "Confirmed recurring thoughtful gifts via confirm.secret@example.org.",
           evidence: "chat:g1, chat:g2",
           refs: "L5, L6",
         }),
       ]);
 
-      const data = readObject(
-        await runChapterPlanInProcess(
-          patternPlanCli({
-            stateHome,
-            clock: "2026-03-20T12:00:00Z",
-            chapterLength: "monthly",
-          }),
-          wiki,
-        ),
-        "planData",
-        (value) => value,
-      );
-      expect(data["patternCandidates"]).toEqual([
+      const expectedCandidates = [
         {
           kind: "check-in",
           spanCount: 2,
@@ -320,21 +315,56 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
             },
           ],
         },
-      ]);
-      expect(data["confirmedPatterns"]).toEqual([
+      ];
+      const expectedConfirmed = [
         {
           id: "L7",
           date: "2026-03-05",
           kind: "gift",
-          what: "Confirmed recurring thoughtful gifts.",
+          what: "Confirmed recurring thoughtful gifts via [redacted-email].",
           evidence: ["chat:g1", "chat:g2"],
           refs: ["L5", "L6"],
         },
-      ]);
-      expectNoLeak(JSON.stringify(data), [
+      ];
+      const secrets = [
         "ada.secret@example.org",
         "+351 912 345 678",
-      ]);
+        "confirm.secret@example.org",
+      ];
+
+      const data = readObject(
+        await runChapterPlanInProcess(
+          patternPlanCli({
+            stateHome,
+            clock: "2026-03-20T12:00:00Z",
+            chapterLength: "monthly",
+          }),
+          wiki,
+        ),
+        "planData",
+        (value) => value,
+      );
+      expect(data["patternCandidates"]).toEqual(expectedCandidates);
+      expect(data["confirmedPatterns"]).toEqual(expectedConfirmed);
+      expectNoLeak(JSON.stringify(data), secrets);
+
+      const cliJson = spawnCliJson(
+        consumerCliPath,
+        ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
+        {
+          extraEnv: patternPlanCliEnv({
+            stateHome,
+            clock: "2026-03-20T12:00:00Z",
+            chapterLength: "monthly",
+          }),
+        },
+      );
+      expect(cliJson.exitCode).toBe(0);
+      const cliData = readPlanDataFromCliJson(cliJson.stdout);
+      expect(cliData["patternCandidates"]).toEqual(expectedCandidates);
+      expect(cliData["confirmedPatterns"]).toEqual(expectedConfirmed);
+      expectNoLeak(cliJson.stdout, secrets, { context: "redacted CLI stdout" });
+      expectNoLeak(cliJson.stderr, secrets, { context: "redacted CLI stderr" });
     },
     realProcessTimeout,
   );
@@ -430,12 +460,17 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
       expect(normalPlain.stdout).toContain("- L3 (2026-03-05, conflict)");
 
       expectNoLeak(normalJson.stdout, [sentinel], { context: "normal JSON" });
+      expectNoLeak(normalJson.stderr, [sentinel], {
+        context: "normal JSON stderr",
+      });
       expectNoLeak(normalPlain.stdout, [sentinel], { context: "normal plain" });
       expectNoLeak(normalPlain.stderr, [sentinel], {
-        context: "normal stderr",
+        context: "normal plain stderr",
       });
 
-      for (const stateFile of collectFilesRecursively(stateHome)) {
+      const stateFiles = collectFilesRecursively(stateHome);
+      expect(stateFiles.length).toBeGreaterThan(0);
+      for (const stateFile of stateFiles) {
         const bytes = readFileSync(stateFile);
         expect(bytes.includes(Buffer.from(sentinel, "utf8"))).toBe(false);
       }

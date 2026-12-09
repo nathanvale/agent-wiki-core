@@ -1,7 +1,7 @@
-import type { PrivacyLevel, RecordId } from "../../../note-surface/rules.ts";
+import type { RecordId } from "../../../note-surface/rules.ts";
 import type { LocalDay } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
-import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
+import type { PrivacyLogRowProjection } from "../../privacy/rules.ts";
 import { withoutContactValues } from "../../weekly-log/plan/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../../weekly-log/rules.ts";
 import {
@@ -64,6 +64,7 @@ type KindSightingBucket = {
 };
 
 function collectVisibleSightingBuckets(input: {
+  readonly recordId: RecordId;
   readonly visibleRows: readonly WeeklyLogRow[];
   readonly withdrawnIds: ReadonlySet<LogRowId>;
   readonly spans: readonly DetectorSpan[];
@@ -72,6 +73,7 @@ function collectVisibleSightingBuckets(input: {
 }): ReadonlyMap<string, KindSightingBucket> {
   const buckets = new Map<string, KindSightingBucket>();
   for (const row of input.visibleRows) {
+    if (row.record !== input.recordId) continue;
     if (input.withdrawnIds.has(row.id)) continue;
     if (isPatternDecisionLogRow({ row })) continue;
     const kindName = row.kind.name;
@@ -147,38 +149,39 @@ function buildConfirmedPatterns(input: {
 export function patternCandidatesFor(input: {
   readonly recordId: RecordId;
   readonly rows: readonly WeeklyLogRow[];
-  readonly noteLevel: PrivacyLevel;
+  readonly logProjection: PrivacyLogRowProjection;
   readonly spans: readonly DetectorSpan[];
   readonly excludedKinds?: ReadonlySet<string>;
 }): PatternCandidatesOutcome {
-  const recordRows = input.rows.filter((row) => row.record === input.recordId);
-  const logProjection = projectLogRowsByPrivacy({
-    rows: recordRows,
-    noteLevel: input.noteLevel,
-  });
   const decisionsByKind = latestPatternDecisionByKind({
     recordId: input.recordId,
-    rows: recordRows,
+    rows: input.rows,
     spans: input.spans,
   });
   const decidedKinds = new Set(decisionsByKind.keys());
-  const excludedKinds = input.excludedKinds ?? defaultExcludedKinds;
+  const excludedKinds =
+    input.excludedKinds === undefined
+      ? defaultExcludedKinds
+      : new Set([...defaultExcludedKinds, ...input.excludedKinds]);
   const buckets = collectVisibleSightingBuckets({
-    visibleRows: logProjection.visible,
-    withdrawnIds: logProjection.withdrawnIds,
+    recordId: input.recordId,
+    visibleRows: input.logProjection.visible,
+    withdrawnIds: input.logProjection.withdrawnIds,
     spans: input.spans,
     excludedKinds,
     decidedKinds,
   });
   const visibleById = new Map<LogRowId, WeeklyLogRow>(
-    logProjection.visible.map((row) => [row.id, row]),
+    input.logProjection.visible
+      .filter((row) => row.record === input.recordId)
+      .map((row) => [row.id, row]),
   );
   return {
     patternCandidates: buildPatternCandidates(buckets),
     confirmedPatterns: buildConfirmedPatterns({
       decisionsByKind,
       visibleById,
-      withheldIds: logProjection.withheldIds,
+      withheldIds: input.logProjection.withheldIds,
     }),
   };
 }

@@ -3,7 +3,11 @@ import type { PrivacyLevel } from "../src/note-surface/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import type { ApprovedChapterWindow } from "../src/relationship/chapter-plan/rules.ts";
 import { patternCandidatesFor } from "../src/relationship/pattern/candidates/rules.ts";
-import { detectorSpansFor } from "../src/relationship/pattern/decisions/rules.ts";
+import {
+  type DetectorSpan,
+  detectorSpansFor,
+} from "../src/relationship/pattern/decisions/rules.ts";
+import { projectLogRowsByPrivacy } from "../src/relationship/privacy/rules.ts";
 import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
 import {
   type WeeklyLogRow,
@@ -105,8 +109,12 @@ const boundaryDates = [
   "2025-12-30",
   "2025-12-31",
   "2026-01-01",
+  "2026-01-15",
+  "2026-01-20",
   "2026-01-31",
   "2026-02-01",
+  "2026-02-10",
+  "2026-02-15",
   "2026-02-28",
   "2026-03-01",
   "2026-03-31",
@@ -169,7 +177,10 @@ function generateTrialRows(rng: () => number): readonly OracleRow[] {
       date: pick(rng, boundaryDates),
       record: "person_ada",
       kind: rng() < 0.5 ? "pattern-confirmed" : "pattern-dismissed",
-      what: `Decision L${String(rowNumber)} summary.`,
+      what:
+        rng() < 0.35
+          ? `Decision L${String(rowNumber)} via confirm${String(rowNumber)}@example.org.`
+          : `Decision L${String(rowNumber)} summary.`,
       evidence: [...new Set([...first.evidence, ...second.evidence])],
       refs: first.id === second.id ? [first.id] : [first.id, second.id],
       level: pick(rng, privacyLevels),
@@ -193,38 +204,118 @@ function generateTrialRows(rng: () => number): readonly OracleRow[] {
   return rows;
 }
 
+function detectForAda(input: {
+  readonly rows: readonly OracleRow[];
+  readonly noteLevel: PrivacyLevel;
+  readonly spans: readonly DetectorSpan[];
+  readonly excludedKinds?: ReadonlySet<string>;
+}) {
+  const parsedRows = parseGeneratedRows(input.rows);
+  const recordRows = parsedRows.filter((row) => row.record === "person_ada");
+  const logProjection = projectLogRowsByPrivacy({
+    rows: recordRows,
+    noteLevel: input.noteLevel,
+  });
+  return patternCandidatesFor({
+    recordId: "person_ada",
+    rows: recordRows,
+    logProjection,
+    spans: input.spans,
+    ...(input.excludedKinds === undefined
+      ? {}
+      : { excludedKinds: input.excludedKinds }),
+  });
+}
+
+type SpanLayoutFixture = {
+  readonly name: string;
+  readonly approvedChapters: readonly ApprovedChapterWindow[];
+  readonly openWindow: {
+    readonly firstLocalDate: string;
+    readonly lastLocalDate: string;
+  } | null;
+};
+
+function approvedWindow(
+  chapterKey: string,
+  firstLocalDate: string,
+  lastLocalDate: string,
+): ApprovedChapterWindow {
+  return {
+    chapterKey,
+    window: { firstLocalDate, lastLocalDate },
+    readThrough: null,
+  };
+}
+
+function makeOracleRow(
+  id: string,
+  rowNumber: number,
+  date: string,
+  kind: string,
+  what: string,
+  refs: readonly string[] = [],
+): OracleRow {
+  return {
+    id,
+    rowNumber,
+    date,
+    record: "person_ada",
+    kind,
+    what,
+    evidence: [`chat:f-${String(rowNumber)}`],
+    refs,
+    level: "normal",
+  };
+}
+
+const propertySpanLayouts: readonly SpanLayoutFixture[] = [
+  {
+    name: "non-overlapping-with-gap",
+    approvedChapters: [
+      approvedWindow("2026-01", "2026-01-01", "2026-01-31"),
+      approvedWindow("2026-03", "2026-03-01", "2026-03-31"),
+    ],
+    openWindow: { firstLocalDate: "2026-04-01", lastLocalDate: "2026-04-20" },
+  },
+  {
+    name: "overlapping-chain-with-open",
+    approvedChapters: [
+      approvedWindow("2026-01", "2026-01-01", "2026-01-31"),
+      approvedWindow("2026-02", "2026-01-15", "2026-02-15"),
+    ],
+    openWindow: { firstLocalDate: "2026-02-01", lastLocalDate: "2026-02-28" },
+  },
+  {
+    name: "overlapping-chain-plus-gap-open",
+    approvedChapters: [
+      approvedWindow("2026-01", "2026-01-01", "2026-01-31"),
+      approvedWindow("2026-02", "2026-01-15", "2026-02-15"),
+      approvedWindow("2026-03", "2026-02-01", "2026-02-28"),
+    ],
+    openWindow: { firstLocalDate: "2026-04-01", lastLocalDate: "2026-04-20" },
+  },
+];
+
 describe("patternCandidatesFor: boundary and seeded property tests", () => {
   test("single sighting inside two overlapping spans never creates a candidate alone", () => {
     const overlappingApproved: readonly ApprovedChapterWindow[] = [
-      {
-        chapterKey: "2026-01",
-        window: { firstLocalDate: "2026-01-01", lastLocalDate: "2026-01-31" },
-        readThrough: null,
-      },
-      {
-        chapterKey: "2026-02",
-        window: { firstLocalDate: "2026-01-15", lastLocalDate: "2026-02-15" },
-        readThrough: null,
-      },
+      approvedWindow("2026-01", "2026-01-01", "2026-01-31"),
+      approvedWindow("2026-02", "2026-01-15", "2026-02-15"),
     ];
     const spans = detectorSpansFor({
       approvedChapters: overlappingApproved,
       openWindow: null,
     });
-    const oracleRow: OracleRow = {
-      id: "L1",
-      rowNumber: 1,
-      date: "2026-01-20",
-      record: "person_ada",
-      kind: "conflict",
-      what: "Single sighting sitting in overlapping span range.",
-      evidence: ["chat:overlap-1"],
-      refs: [],
-      level: "normal",
-    };
-    const actual = patternCandidatesFor({
-      recordId: "person_ada",
-      rows: parseGeneratedRows([oracleRow]),
+    const oracleRow = makeOracleRow(
+      "L1",
+      1,
+      "2026-01-20",
+      "conflict",
+      "Single sighting sitting in overlapping span range.",
+    );
+    const actual = detectForAda({
+      rows: [oracleRow],
       noteLevel: "normal",
       spans,
     });
@@ -239,45 +330,116 @@ describe("patternCandidatesFor: boundary and seeded property tests", () => {
     expect(actual.confirmedPatterns).toEqual([]);
   });
 
-  test("seeded property test matches independent oracle across span boundaries, gaps, withdrawals, privacy levels, and confirm/dismiss sequences", () => {
-    const rng = makePrng(20260380);
-    const approvedChapters: readonly ApprovedChapterWindow[] = [
-      {
-        chapterKey: "2026-01",
-        window: { firstLocalDate: "2026-01-01", lastLocalDate: "2026-01-31" },
-        readThrough: null,
-      },
-      {
-        chapterKey: "2026-03",
-        window: { firstLocalDate: "2026-03-01", lastLocalDate: "2026-03-31" },
-        readThrough: null,
-      },
+  test("earliest-holding-span placement keeps two sightings in three chained overlapping spans from creating a candidate", () => {
+    const chainedApproved: readonly ApprovedChapterWindow[] = [
+      approvedWindow("2026-01", "2026-01-01", "2026-01-31"),
+      approvedWindow("2026-02", "2026-01-15", "2026-02-15"),
+      approvedWindow("2026-03", "2026-02-01", "2026-02-28"),
     ];
-    const openWindow = {
-      firstLocalDate: "2026-04-01",
-      lastLocalDate: "2026-04-20",
-    };
-    const spans = detectorSpansFor({ approvedChapters, openWindow });
-    const oracleSpans = oracleBuildSpans(approvedChapters, openWindow);
+    const spans = detectorSpansFor({
+      approvedChapters: chainedApproved,
+      openWindow: null,
+    });
+    const oracleRows: readonly OracleRow[] = [
+      makeOracleRow(
+        "L1",
+        1,
+        "2026-01-20",
+        "conflict",
+        "First sighting in Jan and Feb overlap.",
+      ),
+      makeOracleRow(
+        "L2",
+        2,
+        "2026-02-10",
+        "conflict",
+        "Second sighting in Feb and third span overlap.",
+      ),
+    ];
+    const actual = detectForAda({
+      rows: oracleRows,
+      noteLevel: "normal",
+      spans,
+    });
+    const expected = oracleDetect({
+      recordId: "person_ada",
+      rows: oracleRows,
+      noteLevel: "normal",
+      spans: oracleBuildSpans(chainedApproved, null),
+    });
+    expect<unknown>(actual).toEqual(expected);
+    expect(actual.patternCandidates).toEqual([]);
+    expect(actual.confirmedPatterns).toEqual([]);
+  });
+
+  test("custom excludedKinds always preserves core excludedCandidateKinds exclusions", () => {
+    const spans = detectorSpansFor({
+      approvedChapters: [
+        approvedWindow("2026-01", "2026-01-01", "2026-01-31"),
+        approvedWindow("2026-02", "2026-02-01", "2026-02-28"),
+      ],
+      openWindow: null,
+    });
+    const rows: readonly OracleRow[] = [
+      makeOracleRow("L1", 1, "2026-01-10", "gift", "First gift."),
+      makeOracleRow("L2", 2, "2026-02-10", "gift", "Second gift."),
+      makeOracleRow("L3", 3, "2026-01-12", "interaction", "First interaction."),
+      makeOracleRow(
+        "L4",
+        4,
+        "2026-02-12",
+        "interaction",
+        "Second interaction.",
+      ),
+      makeOracleRow("L5", 5, "2026-01-15", "correction", "First correction.", [
+        "L3",
+      ]),
+      makeOracleRow("L6", 6, "2026-02-15", "correction", "Second correction.", [
+        "L4",
+      ]),
+    ];
+    const actual = detectForAda({
+      rows,
+      noteLevel: "normal",
+      spans,
+      excludedKinds: new Set(["gift"]),
+    });
+    expect(actual.patternCandidates).toEqual([]);
+  });
+
+  test("seeded property test matches independent oracle across overlapping and non-overlapping span layouts, gaps, withdrawals, privacy levels, and confirm/dismiss sequences", () => {
+    const rng = makePrng(20260380);
+    const preparedLayouts = propertySpanLayouts.map((layout) => ({
+      name: layout.name,
+      spans: detectorSpansFor({
+        approvedChapters: layout.approvedChapters,
+        openWindow: layout.openWindow,
+      }),
+      oracleSpans: oracleBuildSpans(layout.approvedChapters, layout.openWindow),
+    }));
     let checkedTrials = 0;
 
     for (let trial = 0; trial < 60; trial += 1) {
+      const layout = preparedLayouts[trial % preparedLayouts.length];
+      if (layout === undefined) throw new Error("Missing span layout.");
       const rows = generateTrialRows(rng);
       const noteLevel = pick(rng, privacyLevels);
-      const actual = patternCandidatesFor({
-        recordId: "person_ada",
-        rows: parseGeneratedRows(rows),
+      const actual = detectForAda({
+        rows,
         noteLevel,
-        spans,
+        spans: layout.spans,
       });
       const expected = oracleDetect({
         recordId: "person_ada",
         rows,
         noteLevel,
-        spans: oracleSpans,
+        spans: layout.oracleSpans,
       });
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-        expect<unknown>(actual).toEqual(expected);
+        expect<unknown>(
+          actual,
+          `trial=${String(trial)} layout=${layout.name} noteLevel=${noteLevel}`,
+        ).toEqual(expected);
       }
       checkedTrials += 1;
     }
