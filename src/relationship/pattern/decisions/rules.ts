@@ -14,6 +14,7 @@ import {
 import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import {
+  type CoreLogKind,
   type LogRowId,
   type WeeklyLogEvidenceEntry,
   type WeeklyLogRow,
@@ -56,7 +57,7 @@ export const excludedCandidateKinds = [
   "fact-change",
   "pattern-confirmed",
   "pattern-dismissed",
-] as const satisfies readonly string[];
+] as const satisfies readonly CoreLogKind[];
 
 const excludedCandidateKindSet: ReadonlySet<string> = new Set(
   excludedCandidateKinds,
@@ -90,20 +91,6 @@ type InForcePatternDecision = {
     DetectorSpanId,
     ...DetectorSpanId[],
   ];
-};
-
-export type PatternDecisionFindingKind =
-  | "pattern-kind-mixed"
-  | "pattern-refs-one-window"
-  | "row-withheld";
-
-type PatternDecisionFinding = {
-  readonly kind: PatternDecisionFindingKind;
-  readonly detail: string;
-};
-
-type PatternDecisionRowFinding = PatternDecisionFinding & {
-  readonly line: number;
 };
 
 function compareBoundedSpans(
@@ -293,7 +280,7 @@ function distinctPlacedSpansOf(
   return placed;
 }
 
-export function decidedKindOf(input: {
+export function patternDecisionKindOf(input: {
   readonly recordId: RecordId;
   readonly refs: readonly LogRowId[];
   readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
@@ -341,56 +328,7 @@ export function isPatternDecisionLogRow(input: {
   return decisionKindOf(input.row) !== null;
 }
 
-export function patternDecisionFindingForRow(input: {
-  readonly row: WeeklyLogRow;
-  readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
-  readonly spans: readonly DetectorSpan[];
-  readonly withheldIds: ReadonlySet<LogRowId>;
-  readonly withdrawnIds: ReadonlySet<LogRowId>;
-}): PatternDecisionFinding | null {
-  if (!isPatternDecisionLogRow({ row: input.row })) return null;
-  const outcome = decidedKindOf({
-    recordId: input.row.record,
-    refs: input.row.refs,
-    rowsById: input.rowsById,
-    spans: input.spans,
-    withheldIds: input.withheldIds,
-    withdrawnIds: input.withdrawnIds,
-  });
-  switch (outcome.kind) {
-    case "decided":
-      return null;
-    case "invalid":
-      switch (outcome.reason) {
-        case "withheld":
-          return {
-            kind: "row-withheld",
-            detail: `Pattern decision row "${input.row.id}" cites a withheld or withdrawn row; pattern decisions never release withheld rows. Repair: cite only readable, non-withdrawn sightings of this record at or below the active privacy level.`,
-          };
-        case "mixed":
-          return {
-            kind: "pattern-kind-mixed",
-            detail: `Pattern decision row "${input.row.id}" refs must all share one candidate-eligible log kind. Repair: cite only sightings of one candidate-eligible log kind in refs.`,
-          };
-        case "one-window":
-        case "empty":
-          return {
-            kind: "pattern-refs-one-window",
-            detail: `Pattern decision row "${input.row.id}" refs must span at least two non-overlapping detector spans. Repair: cite sightings from at least two non-overlapping chapter windows or spans.`,
-          };
-        default: {
-          const unhandled: never = outcome.reason;
-          return unhandled;
-        }
-      }
-    default: {
-      const unhandled: never = outcome;
-      return unhandled;
-    }
-  }
-}
-
-export function inForceDecisionByKind(input: {
+export function latestPatternDecisionByKind(input: {
   readonly recordId: RecordId;
   readonly rows: readonly WeeklyLogRow[];
   readonly spans: readonly DetectorSpan[];
@@ -411,7 +349,7 @@ export function inForceDecisionByKind(input: {
       rows: recordRows,
       noteLevel: row.level,
     });
-    const outcome = decidedKindOf({
+    const outcome = patternDecisionKindOf({
       recordId: input.recordId,
       refs: row.refs,
       rowsById,
@@ -436,42 +374,6 @@ export function inForceDecisionByKind(input: {
     }
   }
   return byKind;
-}
-
-export function patternDecisionFindingsForDraft(input: {
-  readonly draftRows: readonly WeeklyLogRow[];
-  readonly existingRows: readonly WeeklyLogRow[];
-  readonly targetRecordId: RecordId;
-  readonly expectedLevel: PrivacyLevel;
-  readonly spans: readonly DetectorSpan[];
-}): readonly PatternDecisionRowFinding[] {
-  const recordRows = [...input.existingRows, ...input.draftRows].filter(
-    (row) => row.record === input.targetRecordId,
-  );
-  const rowsById = new Map(recordRows.map((row) => [row.id, row]));
-  const { withheldIds, withdrawnIds } = projectLogRowsByPrivacy({
-    rows: recordRows,
-    noteLevel: input.expectedLevel,
-  });
-  const findings: PatternDecisionRowFinding[] = [];
-  for (const row of input.draftRows) {
-    if (row.record !== input.targetRecordId) continue;
-    const finding = patternDecisionFindingForRow({
-      row,
-      rowsById,
-      spans: input.spans,
-      withheldIds,
-      withdrawnIds,
-    });
-    if (finding !== null) {
-      findings.push({
-        line: row.line,
-        kind: finding.kind,
-        detail: finding.detail,
-      });
-    }
-  }
-  return findings;
 }
 
 export function sightingEvidenceOf(input: {

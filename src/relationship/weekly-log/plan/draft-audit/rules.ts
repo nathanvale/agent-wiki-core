@@ -21,10 +21,10 @@ import {
   linkUnavailableText,
 } from "../../../link-guard/rules.ts";
 import {
-  type DetectorSpan,
   type PatternDecisionFindingKind,
   patternDecisionFindingsForDraft,
-} from "../../../pattern/decisions/rules.ts";
+} from "../../../pattern/decisions/audit/rules.ts";
+import type { DetectorSpan } from "../../../pattern/decisions/rules.ts";
 import { auditWeeklyLog } from "../../audit/rules.ts";
 import {
   type ParsedWeeklyLogFile,

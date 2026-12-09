@@ -35,7 +35,9 @@ import type {
   WeeklyLogRowRecords,
 } from "../relationship/weekly-log/rules.ts";
 import type { LocalDay } from "../shared/local-day/rules.ts";
+import { readStoredBlockVersions } from "../shared/item-store/block-read.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
+import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
 import {
   readWeeklyLog,
   readWikiGitHistory,
@@ -43,7 +45,10 @@ import {
   weeklyLogRowRecordsFromOutcome,
 } from "../shared/weekly-log.ts";
 import type { Finding } from "./rules.ts";
-import type { SurfaceCheckOptions } from "./surface-check.ts";
+import {
+  type SurfaceCheckOptions,
+  resolveFamilyItemStore,
+} from "./surface-check.ts";
 import { familyNoteSurface } from "./surface-seal-check.ts";
 import { weeklyLogSealFindings } from "./weekly-log-seal-check.ts";
 
@@ -102,12 +107,19 @@ function recordChapterLengthOf(input: {
   return input.defaultChapterLength;
 }
 
+type BlockStoreContext = {
+  readonly cli: string;
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly wikiRoot: string;
+};
+
 async function readRecordSectionSummary(input: {
   readonly surface: NoteSurface;
   readonly recordId: RecordId;
   readonly sectionHeading: SectionHeading;
   readonly archetypeTable: ArchetypeTableState;
   readonly defaultChapterLength: "monthly" | "quarterly";
+  readonly blockStore: BlockStoreContext | null;
 }): Promise<
   | { readonly kind: "ok"; readonly summary: RecordSectionSummary }
   | { readonly kind: "refused"; readonly message: string }
@@ -122,10 +134,32 @@ async function readRecordSectionSummary(input: {
       message: surfaceRefusalMessage(readOutcome.fault),
     };
   }
+  let entries: SectionRead["entries"] = new Map();
+  let leftNote: SectionRead["leftNote"] = [];
+  if (input.blockStore !== null) {
+    const stored = readStoredBlockVersions({
+      cli: input.blockStore.cli,
+      environment: input.blockStore.environment,
+      wikiRoot: input.blockStore.wikiRoot,
+      recordId: input.recordId,
+      section: input.sectionHeading,
+    });
+    if (stored.kind === "refused") {
+      return { kind: "refused", message: stored.message };
+    }
+    if (stored.kind === "ok") {
+      const matched = matchLiveBlocksToEntries(
+        readOutcome.note.blocks,
+        stored.entries,
+      );
+      entries = matched.entriesByKey;
+      leftNote = matched.leftNote;
+    }
+  }
   const sectionRead: SectionRead = {
     note: readOutcome.note,
-    entries: new Map(),
-    leftNote: [],
+    entries,
+    leftNote,
     pending: null,
   };
   const parsed = parseRelationshipSection(sectionRead, input.sectionHeading);
@@ -167,6 +201,7 @@ async function listRecordsAndSectionSummaries(input: {
   readonly candidateRecords: ReadonlySet<RecordId>;
   readonly archetypeTable: ArchetypeTableState;
   readonly defaultChapterLength: "monthly" | "quarterly";
+  readonly blockStore: BlockStoreContext | null;
 }): Promise<
   | {
       readonly kind: "ok";
@@ -207,6 +242,7 @@ async function listRecordsAndSectionSummaries(input: {
       sectionHeading: input.sectionHeading,
       archetypeTable: input.archetypeTable,
       defaultChapterLength: input.defaultChapterLength,
+      blockStore: input.blockStore,
     });
     if (readSummary.kind === "refused") return readSummary;
     state.sectionByRecord.set(entry.recordId, readSummary.summary);
@@ -255,10 +291,99 @@ function detectorSpansForSummary(
   });
 }
 
+type WeeklyLogCheckOptions = SurfaceCheckOptions & {
+  readonly cli?: string;
+};
+
+function resolveWeeklyLogBlockStore(
+  wikiRoot: string,
+  options: WeeklyLogCheckOptions,
+):
+  | { readonly kind: "ok"; readonly blockStore: BlockStoreContext | null }
+  | { readonly kind: "refused"; readonly message: string } {
+  if (options.cli === undefined) {
+    return { kind: "ok", blockStore: null };
+  }
+  const storeResolved = resolveFamilyItemStore(options.cli, wikiRoot, options);
+  if (storeResolved.kind === "refused") {
+    return { kind: "refused", message: storeResolved.message };
+  }
+  return {
+    kind: "ok",
+    blockStore:
+      storeResolved.kind === "store"
+        ? {
+            cli: options.cli,
+            environment: options.environment ?? {},
+            wikiRoot,
+          }
+        : null,
+  };
+}
+
+async function auditRowsAgainstSurface(input: {
+  readonly wikiRoot: string;
+  readonly table: FamilyTable;
+  readonly options: WeeklyLogCheckOptions;
+  readonly relationship: NonNullable<WeeklyLogCheckOptions["relationship"]>;
+  readonly noteSurface: NonNullable<WeeklyLogCheckOptions["noteSurface"]>;
+  readonly archetypeTable: ArchetypeTableState;
+  readonly rowsToAudit: readonly WeeklyLogRow[];
+}): Promise<
+  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  const storeContext = resolveWeeklyLogBlockStore(
+    input.wikiRoot,
+    input.options,
+  );
+  if (storeContext.kind === "refused") {
+    return storeContext;
+  }
+  const surface = familyNoteSurface({
+    noteSurface: input.noteSurface,
+    wikiRoot: input.wikiRoot,
+    table: input.table,
+    ...(input.options.ingestion === undefined
+      ? {}
+      : { enabledFamilies: input.options.ingestion.families }),
+  });
+  const listed = await listRecordsAndSectionSummaries({
+    surface,
+    sectionHeading: input.relationship.sectionHeading,
+    candidateRecords: candidateSectionRecords(input.rowsToAudit),
+    archetypeTable: input.archetypeTable,
+    defaultChapterLength: input.relationship.chapterLength ?? "quarterly",
+    blockStore: storeContext.blockStore,
+  });
+  if (listed.kind === "refused") {
+    return listed;
+  }
+  const declaredSources =
+    input.options.ingestion?.sources === undefined
+      ? undefined
+      : new Set(Object.keys(input.options.ingestion.sources));
+  const auditFindings = auditWeeklyLog({
+    rows: input.rowsToAudit,
+    resolveRecord: listed.resolveRecord,
+    chapterKeysForRecord: (recordId) =>
+      listed.sectionByRecord.get(recordId)?.keys ?? null,
+    detectorSpansForRecord: (recordId, referenceDate) => {
+      const summary = listed.sectionByRecord.get(recordId);
+      return summary === undefined
+        ? null
+        : detectorSpansForSummary(summary, referenceDate);
+    },
+    ...(declaredSources === undefined ? {} : { declaredSources }),
+    labelWords: input.relationship.labelWords ?? [],
+  }).map(toFamilyFinding);
+  return { kind: "ok", findings: auditFindings };
+}
+
 export async function weeklyLogCheckFindings(
   wikiRoot: string,
   table: FamilyTable,
-  options: SurfaceCheckOptions,
+  options: WeeklyLogCheckOptions,
   archetypeTable: ArchetypeTableState = { kind: "absent" },
 ): Promise<WeeklyLogCheckOutcome> {
   if (options.relationship === undefined) {
@@ -306,45 +431,21 @@ export async function weeklyLogCheckFindings(
   if (rowsToAudit.length === 0 || options.noteSurface === undefined) {
     return { kind: "ok", findings: preAuditFindings, logRowRecords };
   }
-  const surface = familyNoteSurface({
-    noteSurface: options.noteSurface,
+  const surfaceAudit = await auditRowsAgainstSurface({
     wikiRoot,
     table,
-    ...(options.ingestion === undefined
-      ? {}
-      : { enabledFamilies: options.ingestion.families }),
-  });
-  const listed = await listRecordsAndSectionSummaries({
-    surface,
-    sectionHeading: options.relationship.sectionHeading,
-    candidateRecords: candidateSectionRecords(rowsToAudit),
+    options,
+    relationship: options.relationship,
+    noteSurface: options.noteSurface,
     archetypeTable,
-    defaultChapterLength: options.relationship.chapterLength ?? "quarterly",
+    rowsToAudit,
   });
-  if (listed.kind === "refused") {
-    return listed;
+  if (surfaceAudit.kind === "refused") {
+    return surfaceAudit;
   }
-  const declaredSources =
-    options.ingestion?.sources === undefined
-      ? undefined
-      : new Set(Object.keys(options.ingestion.sources));
-  const auditFindings = auditWeeklyLog({
-    rows: rowsToAudit,
-    resolveRecord: listed.resolveRecord,
-    chapterKeysForRecord: (recordId) =>
-      listed.sectionByRecord.get(recordId)?.keys ?? null,
-    detectorSpansForRecord: (recordId, referenceDate) => {
-      const summary = listed.sectionByRecord.get(recordId);
-      return summary === undefined
-        ? null
-        : detectorSpansForSummary(summary, referenceDate);
-    },
-    ...(declaredSources === undefined ? {} : { declaredSources }),
-    labelWords: options.relationship.labelWords ?? [],
-  }).map(toFamilyFinding);
   return {
     kind: "ok",
-    findings: [...preAuditFindings, ...auditFindings],
+    findings: [...preAuditFindings, ...surfaceAudit.findings],
     logRowRecords,
   };
 }

@@ -2,10 +2,10 @@ import { contactValues } from "../../../contact-values/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
 import type { LocalDay } from "../../../shared/local-day/rules.ts";
 import type { ChapterKeySet } from "../../chapter-keys/rules.ts";
+import { patternDecisionFindingForRow } from "../../pattern/decisions/audit/rules.ts";
 import {
   type DetectorSpan,
   isPatternDecisionLogRow,
-  patternDecisionFindingForRow,
 } from "../../pattern/decisions/rules.ts";
 import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
 import { hasRelationshipWordRun, wordsPattern } from "../../rules.ts";
@@ -136,12 +136,14 @@ function auditPatternDecisionRow(input: {
     rows: input.recordRows,
     noteLevel: input.row.level,
   });
+  if (withdrawnIds.has(input.row.id)) return null;
   const finding = patternDecisionFindingForRow({
     row: input.row,
     rowsById: input.rowsById,
     spans: input.spans,
     withheldIds,
     withdrawnIds,
+    mode: "audit",
   });
   if (finding === null) return null;
   return {
@@ -173,6 +175,20 @@ function indexRowsByRecord(rows: readonly WeeklyLogRow[]): {
   return { rowsByRecord, rowsByIdByRecord };
 }
 
+function referenceDateForDecisionRow(
+  row: WeeklyLogRow,
+  rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>,
+): LocalDay {
+  let latest = row.date;
+  for (const refId of row.refs) {
+    const cited = rowsById.get(refId);
+    if (cited !== undefined && cited.date > latest) {
+      latest = cited.date;
+    }
+  }
+  return latest;
+}
+
 function decisionFindingIfApplicable(input: {
   readonly row: WeeklyLogRow;
   readonly recordState: "found" | "missing";
@@ -190,10 +206,14 @@ function decisionFindingIfApplicable(input: {
   ) {
     return null;
   }
-  const spans = input.detectorSpansForRecord(input.row.record, input.row.date);
   const recordRows = input.rowsByRecord.get(input.row.record);
   const rowsById = input.rowsByIdByRecord.get(input.row.record);
-  if (spans === null || recordRows === undefined || rowsById === undefined) {
+  if (recordRows === undefined || rowsById === undefined) {
+    return null;
+  }
+  const referenceDate = referenceDateForDecisionRow(input.row, rowsById);
+  const spans = input.detectorSpansForRecord(input.row.record, referenceDate);
+  if (spans === null) {
     return null;
   }
   return auditPatternDecisionRow({

@@ -199,14 +199,11 @@ detector spans, copying deduplicated sighting evidence without releasing
 withheld rows.
 _Avoid_: pattern verdict, pattern override, pattern status
 
-**Decided kind**:
-The one candidate-eligible log kind shared by every sighting a pattern decision
-cites.
-
-**In-force decision**:
-The highest-numbered valid non-withdrawn pattern decision for a log kind
-(visible or withheld). Withdrawing it falls back to the next-highest valid
-decision or leaves the kind open.
+**Detector span**:
+One of three non-overlapping date buckets for placing sightings: the
+`before-first` span before the earliest chapter window, each approved **Chapter
+window**, and the open plan window.
+_Avoid_: detection window, pattern bucket
 
 ### Words and sources the rules read
 
@@ -415,4 +412,4 @@ _Avoid_: people list (the ingestion people list maps record IDs), CRM, directory
 | Late closing | `src/relationship/draft-audit/rules.ts` | kinds `approval-date`, `new-chapter-key` |
 | Chapter key | `src/relationship/chapter-keys/rules.ts`, `src/relationship/chapter-show.ts` | route `chapter show`, option `--chapter-key`, `chapterShowFor`, `readApprovedChapter`, `recordChapterKeysForSection`, `hasChapterKey`, types `RecordChapterKeys`, `ChapterShowOutcome`, `ChapterShowRefusalReason`, `ApprovedChapterView`, `ChapterShowPlacement` |
 | Volume, Volume summary, Fold | `src/relationship/volume/rules.ts`, `src/relationship/volume/plan/rules.ts`, `src/relationship/volume/shape/rules.ts`, `src/relationship/draft-audit/fold/rules.ts`, `src/shared/item-store/block-read.ts` | `VolumeKey`, `volumeKeySchema`, `NonEmptyFoldedChapters`, `parseVolumeTitle`, `parseVolumeBlock`, `parseVolumeBlockEntry`, `formatVolumeTitlePrefix`, `formatVolumeSummaryStem`, `foldDueForSection`, `volumeStemsForSection`, `foldAuditFindings`, `readStoredBlockVersions`, `isVolumeHeading`, types `VolumeTitle`, `ParsedVolumeBlock`, `VolumeBlockEntry`, `VolumeStem`, `VolumeParseOutcome`, `VolumeBlockEntryOutcome`, `StoredBlockVersionsOutcome`; chapter plan outputs `foldDue`, `volumeStems`; provenance field `foldedChapters`; kinds `fold-not-due`, `fold-not-approved`, `fold-too-recent`, `fold-loses-fact`, `fold-key-dropped`, `fold-title-differs`, `shape-volume-title`, `shape-volume-summary`, `shape-volume-claims` |
-| Pattern candidate, Sighting, Pattern decision | `src/relationship/pattern/decisions/rules.ts` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `decidedKindOf`, `inForceDecisionByKind`, `sightingEvidenceOf`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld` |
+| Pattern candidate, Sighting, Pattern decision, Detector span | `src/relationship/pattern/decisions/rules.ts`, `src/relationship/pattern/decisions/audit/rules.ts` | `DetectorSpan`, `DetectorSpanId`, `excludedCandidateKinds`, `detectorSpansFor`, `patternDecisionKindOf`, `latestPatternDecisionByKind`, `sightingEvidenceOf`, `patternDecisionFindingForRow`, `patternDecisionFindingsForDraft`; log kinds `pattern-confirmed`, `pattern-dismissed`; kinds `pattern-kind-mixed`, `pattern-refs-one-window`, `row-withheld` |

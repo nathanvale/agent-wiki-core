@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import type { ApprovedChapterWindow } from "../src/relationship/chapter-plan/rules.ts";
 import {
-  decidedKindOf,
   detectorSpanForDate,
   detectorSpansFor,
   excludedCandidateKinds,
-  inForceDecisionByKind,
+  latestPatternDecisionByKind,
+  patternDecisionKindOf,
   sightingEvidenceOf,
 } from "../src/relationship/pattern/decisions/rules.ts";
 import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
@@ -175,7 +175,7 @@ describe("pattern decisions: detector spans and row placement", () => {
       makeRowLine({ id: "L2", date: "2026-02-20", kind: "conflict" }),
     ]);
     const rowsById = new Map(rows.map((row) => [row.id, row]));
-    const outcome = decidedKindOf({
+    const outcome = patternDecisionKindOf({
       recordId: "person_ada",
       refs: [mustRowId("L1"), mustRowId("L2")],
       rowsById,
@@ -187,7 +187,7 @@ describe("pattern decisions: detector spans and row placement", () => {
   });
 });
 
-describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
+describe("pattern decisions: patternDecisionKindOf guards and excluded kinds", () => {
   test("excludedCandidateKinds rejects structural and decision kinds", () => {
     expect([...excludedCandidateKinds]).toEqual([
       "interaction",
@@ -203,7 +203,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     ]);
     const rowsById = new Map(rows.map((row) => [row.id, row]));
     expect(
-      decidedKindOf({
+      patternDecisionKindOf({
         recordId: "person_ada",
         refs: [mustRowId("L1"), mustRowId("L2")],
         rowsById,
@@ -214,7 +214,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     ).toEqual({ kind: "invalid", reason: "mixed" });
   });
 
-  test("decidedKindOf distinguishes empty, withheld, withdrawn, mixed, one-window, and decided", () => {
+  test("patternDecisionKindOf distinguishes empty, withheld, withdrawn, mixed, one-window, and decided", () => {
     const rows = parseRows([
       makeRowLine({ id: "L1", date: "2026-01-10", kind: "conflict" }),
       makeRowLine({ id: "L2", date: "2026-01-20", kind: "conflict" }),
@@ -224,7 +224,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     const rowsById = new Map(rows.map((row) => [row.id, row]));
 
     expect(
-      decidedKindOf({
+      patternDecisionKindOf({
         recordId: "person_ada",
         refs: [],
         rowsById,
@@ -235,7 +235,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     ).toEqual({ kind: "invalid", reason: "empty" });
 
     expect(
-      decidedKindOf({
+      patternDecisionKindOf({
         recordId: "person_ada",
         refs: [mustRowId("L1"), mustRowId("L3")],
         rowsById,
@@ -246,7 +246,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     ).toEqual({ kind: "invalid", reason: "withheld" });
 
     expect(
-      decidedKindOf({
+      patternDecisionKindOf({
         recordId: "person_ada",
         refs: [mustRowId("L1"), mustRowId("L3")],
         rowsById,
@@ -257,7 +257,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     ).toEqual({ kind: "invalid", reason: "withheld" });
 
     expect(
-      decidedKindOf({
+      patternDecisionKindOf({
         recordId: "person_ada",
         refs: [mustRowId("L1"), mustRowId("L4")],
         rowsById,
@@ -268,7 +268,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
     ).toEqual({ kind: "invalid", reason: "mixed" });
 
     expect(
-      decidedKindOf({
+      patternDecisionKindOf({
         recordId: "person_ada",
         refs: [mustRowId("L1"), mustRowId("L2")],
         rowsById,
@@ -278,7 +278,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
       }),
     ).toEqual({ kind: "invalid", reason: "one-window" });
 
-    const valid = decidedKindOf({
+    const valid = patternDecisionKindOf({
       recordId: "person_ada",
       refs: [mustRowId("L1"), mustRowId("L3")],
       rowsById,
@@ -294,7 +294,7 @@ describe("pattern decisions: decidedKindOf guards and excluded kinds", () => {
   });
 });
 
-describe("pattern decisions: inForceDecisionByKind, sighting evidence, and archetype conflict", () => {
+describe("pattern decisions: latestPatternDecisionByKind, sighting evidence, and archetype conflict", () => {
   test("highest valid row number wins across confirm, dismiss, confirm, including withheld decisions", () => {
     const rows = parseRows([
       makeRowLine({ id: "L1", date: "2026-01-10", kind: "conflict" }),
@@ -314,7 +314,7 @@ describe("pattern decisions: inForceDecisionByKind, sighting evidence, and arche
         level: "high",
       }),
     ]);
-    const afterDismiss = inForceDecisionByKind({
+    const afterDismiss = latestPatternDecisionByKind({
       recordId: "person_ada",
       rows,
       spans: standardSpans,
@@ -345,7 +345,7 @@ describe("pattern decisions: inForceDecisionByKind, sighting evidence, and arche
         refs: "L1, L2",
       }),
     ]);
-    const afterReconfirm = inForceDecisionByKind({
+    const afterReconfirm = latestPatternDecisionByKind({
       recordId: "person_ada",
       rows: withReconfirm,
       spans: standardSpans,
@@ -385,7 +385,7 @@ describe("pattern decisions: inForceDecisionByKind, sighting evidence, and arche
         refs: "L1, L3",
       }),
     ]);
-    const fallback = inForceDecisionByKind({
+    const fallback = latestPatternDecisionByKind({
       recordId: "person_ada",
       rows,
       spans: standardSpans,
@@ -409,7 +409,7 @@ describe("pattern decisions: inForceDecisionByKind, sighting evidence, and arche
         refs: "L3",
       }),
     ]);
-    const openState = inForceDecisionByKind({
+    const openState = latestPatternDecisionByKind({
       recordId: "person_ada",
       rows: openRows,
       spans: standardSpans,
