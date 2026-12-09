@@ -432,6 +432,9 @@ export function composedArchetypeForPlan(input: {
   if (outcome.kind === "refused") {
     return { ok: false, message: outcome.findings[0].detail };
   }
+  if (outcome.composed.names.length === 0) {
+    return { ok: true, composedArchetype: null, noteLevel: "normal" };
+  }
   if (outcome.composed.privacyLevel === "strictest") {
     return {
       ok: false,

@@ -338,4 +338,31 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
       "Remote / Inherit:no-own-level",
     ]);
   });
+
+  test("weekly-log plan refuses with exit 3 for archetype-unknown, archetype-retired, and no-own-level", async () => {
+    const cases = [
+      { name: "missing-role", expectedText: "missing-role" },
+      { name: "old-role", expectedText: "old-role" },
+      { name: "inherit-only", expectedText: "inherit" },
+    ] as const;
+
+    for (const item of cases) {
+      const { wiki, stateHome } = await writeRecordedBlocks([]);
+      writeFileSync(join(wiki, "archetypes.json"), baseTableJson(), "utf8");
+      setArchetypesHeader(wiki, [item.name]);
+      const cli = createPlanRunner(stateHome);
+      const run = await cli.inProcess([
+        "weekly-log",
+        "plan",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada",
+      ]);
+      expect(run.kind, item.name).toBe("envelope");
+      if (run.kind !== "envelope") throw new Error("Expected envelope");
+      expect(run.exitCode, item.name).toBe(3);
+      expect(run.envelope.message, item.name).toContain(item.expectedText);
+    }
+  });
 });

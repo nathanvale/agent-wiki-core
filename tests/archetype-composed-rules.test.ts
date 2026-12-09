@@ -13,10 +13,12 @@ import {
 import { readObject, readString, readStringArray } from "./support/json.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const testFile = "tests/archetype-composed-rules.test.ts";
 const fixedClock = "2026-05-15T12:00:00Z";
 const generatedCaseCount = 54;
+const propertyTestTimeout = testTimeoutForCommands(12);
 
 const oracleSharedQuestions = [
   "What changed?",
@@ -163,9 +165,17 @@ function generateArchetypePool(
           title: `${label.toUpperCase()} Box`,
           columns: ["Item", "Note"],
         },
+        { id: "shared-box", title: "Shared Box", columns: ["Item", "Note"] },
       ],
-      kinds: [{ name: `${label}-kind`, means: `Event recorded for ${label}.` }],
-      questions: [`Question one for ${label}?`, `Question two for ${label}?`],
+      kinds: [
+        { name: `${label}-kind`, means: `Event recorded for ${label}.` },
+        { name: "shared-kind", means: "Shared event across archetypes." },
+      ],
+      questions: [
+        `Question one for ${label}?`,
+        "Shared generated question?",
+        `Question two for ${label}?`,
+      ],
       prompts: [`Prompt for ${label}?`],
       cues: [
         { label: `Cue ${label} first`, kinds: [`${label}-kind`] },
@@ -243,236 +253,229 @@ async function runPlan(
   };
 }
 
-describe("spec L ticket 2: seeded property tests for composition laws", () => {
-  test("privacy join and shortest chapterLength obey commutativity, associativity, idempotence, and inherit neutrality across 54 generated sets", async () => {
-    const seed = resolveArchetypeSeed();
-    const rng = createSeededRandom(seed);
-    const label = seedFailureLabel(seed, testFile);
-    const { wiki, stateHome } = await writeRecordedBlocks([]);
-    const baseNoteText = readFileSync(
-      join(wiki, "wiki/people/ada-mercer.md"),
-      "utf8",
-    );
-    const cli = createPlanRunner(stateHome);
+function composeValid(
+  names: readonly string[],
+  table: ReturnType<typeof parseArchetypeTable>,
+  label: string,
+) {
+  if (table.kind !== "valid") {
+    throw new Error(`Generated table invalid (${label})`);
+  }
+  const outcome = composedArchetypeFor({
+    headerFields: { archetypes: names },
+    table: table.table,
+  });
+  if (outcome.kind !== "composed") {
+    throw new Error(`Expected composed outcome (${label})`);
+  }
+  return outcome.composed;
+}
 
-    let verifiedCount = 0;
-    for (let index = 0; index < generatedCaseCount; index += 1) {
-      const pool = generateArchetypePool(rng);
-      writeFileSync(
-        join(wiki, "archetypes.json"),
-        JSON.stringify({ formatVersion: 1, archetypes: pool }),
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+describe("spec L ticket 2: seeded property tests for composition laws", () => {
+  test(
+    "privacy join and shortest chapterLength obey commutativity, associativity, idempotence, and inherit neutrality across 54 generated sets",
+    async () => {
+      const seed = resolveArchetypeSeed();
+      const rng = createSeededRandom(seed);
+      const label = seedFailureLabel(seed, testFile);
+      const { wiki, stateHome } = await writeRecordedBlocks([]);
+      const baseNoteText = readFileSync(
+        join(wiki, "wiki/people/ada-mercer.md"),
         "utf8",
       );
+      const cli = createPlanRunner(stateHome);
+      const planFor = (names: readonly string[], tag: string) => {
+        writeArchetypesOnNote(wiki, baseNoteText, names);
+        return runPlan(cli, wiki, `${label} ${tag}`);
+      };
 
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "beta"]);
-      const ab = await runPlan(cli, wiki, `${label} case=${String(index)} AB`);
-
-      writeArchetypesOnNote(wiki, baseNoteText, ["beta", "alpha"]);
-      const ba = await runPlan(cli, wiki, `${label} case=${String(index)} BA`);
-
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "alpha"]);
-      const aa = await runPlan(cli, wiki, `${label} case=${String(index)} AA`);
-
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha"]);
-      const aOnly = await runPlan(
-        cli,
-        wiki,
-        `${label} case=${String(index)} A`,
-      );
-
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "inherit-layer"]);
-      const aInherit = await runPlan(
-        cli,
-        wiki,
-        `${label} case=${String(index)} A+inherit`,
-      );
-
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "beta", "gamma"]);
-      const abc = await runPlan(
-        cli,
-        wiki,
-        `${label} case=${String(index)} ABC`,
-      );
-
-      writeArchetypesOnNote(wiki, baseNoteText, ["gamma", "beta", "alpha"]);
-      const cba = await runPlan(
-        cli,
-        wiki,
-        `${label} case=${String(index)} CBA`,
-      );
-
-      const expectedAbLevel = oraclePrivacyLevel(["alpha", "beta"], pool);
-      const expectedAbLen = oracleChapterLength(
-        ["alpha", "beta"],
-        pool,
-        "quarterly",
-      );
-      const expectedAbcLevel = oraclePrivacyLevel(
-        ["alpha", "beta", "gamma"],
-        pool,
-      );
-      const expectedAbcLen = oracleChapterLength(
-        ["alpha", "beta", "gamma"],
-        pool,
-        "quarterly",
-      );
-
-      if (
-        ab.noteLevel !== expectedAbLevel ||
-        ba.noteLevel !== expectedAbLevel ||
-        ab.chapterLength !== expectedAbLen ||
-        ba.chapterLength !== expectedAbLen ||
-        aa.noteLevel !== aOnly.noteLevel ||
-        aa.chapterLength !== aOnly.chapterLength ||
-        aInherit.noteLevel !== aOnly.noteLevel ||
-        abc.noteLevel !== expectedAbcLevel ||
-        cba.noteLevel !== expectedAbcLevel ||
-        abc.chapterLength !== expectedAbcLen ||
-        cba.chapterLength !== expectedAbcLen
-      ) {
-        throw new Error(
-          `Composition law violation at case=${String(index)} (${label})`,
+      let verifiedCount = 0;
+      for (let index = 0; index < generatedCaseCount; index += 1) {
+        const pool = generateArchetypePool(rng);
+        writeFileSync(
+          join(wiki, "archetypes.json"),
+          JSON.stringify({ formatVersion: 1, archetypes: pool }),
+          "utf8",
         );
+
+        const prefix = `case=${String(index)}`;
+        const ab = await planFor(["alpha", "beta"], `${prefix} AB`);
+        const ba = await planFor(["beta", "alpha"], `${prefix} BA`);
+        const aa = await planFor(["alpha", "alpha"], `${prefix} AA`);
+        const aOnly = await planFor(["alpha"], `${prefix} A`);
+        const aInherit = await planFor(
+          ["alpha", "inherit-layer"],
+          `${prefix} A+inherit`,
+        );
+        const abc = await planFor(["alpha", "beta", "gamma"], `${prefix} ABC`);
+        const cba = await planFor(["gamma", "beta", "alpha"], `${prefix} CBA`);
+
+        const expectedAbLevel = oraclePrivacyLevel(["alpha", "beta"], pool);
+        const expectedAbLen = oracleChapterLength(
+          ["alpha", "beta"],
+          pool,
+          "quarterly",
+        );
+        const expectedAbcLevel = oraclePrivacyLevel(
+          ["alpha", "beta", "gamma"],
+          pool,
+        );
+        const expectedAbcLen = oracleChapterLength(
+          ["alpha", "beta", "gamma"],
+          pool,
+          "quarterly",
+        );
+
+        if (
+          ab.noteLevel !== expectedAbLevel ||
+          ba.noteLevel !== expectedAbLevel ||
+          ab.chapterLength !== expectedAbLen ||
+          ba.chapterLength !== expectedAbLen ||
+          aa.noteLevel !== aOnly.noteLevel ||
+          aa.chapterLength !== aOnly.chapterLength ||
+          aInherit.noteLevel !== aOnly.noteLevel ||
+          abc.noteLevel !== expectedAbcLevel ||
+          cba.noteLevel !== expectedAbcLevel ||
+          abc.chapterLength !== expectedAbcLen ||
+          cba.chapterLength !== expectedAbcLen
+        ) {
+          throw new Error(
+            `Composition law violation at case=${String(index)} (${label})`,
+          );
+        }
+        verifiedCount += 1;
       }
-      verifiedCount += 1;
-    }
 
-    expect(verifiedCount, label).toBe(generatedCaseCount);
+      expect(verifiedCount, label).toBe(generatedCaseCount);
 
-    const positivePool: Record<string, RawArchetype> = {
-      base: {
-        version: 1,
-        about: "Normal quarterly base.",
-        privacyLevel: "normal",
-        chapterLength: "quarterly",
+      const emptyLists = {
         sections: [],
         kinds: [],
         questions: [],
         prompts: [],
         cues: [],
-      },
-      elevated: {
-        version: 1,
-        about: "High monthly layer.",
-        privacyLevel: "high",
-        chapterLength: "monthly",
-        sections: [],
-        kinds: [],
-        questions: [],
-        prompts: [],
-        cues: [],
-      },
-    };
-    writeFileSync(
-      join(wiki, "archetypes.json"),
-      JSON.stringify({ formatVersion: 1, archetypes: positivePool }),
-      "utf8",
-    );
-    writeArchetypesOnNote(wiki, baseNoteText, ["base"]);
-    const normalRun = await runPlan(cli, wiki, `${label} positive-normal`);
-    writeArchetypesOnNote(wiki, baseNoteText, ["base", "elevated"]);
-    const highRun = await runPlan(cli, wiki, `${label} positive-high`);
+      };
+      const positivePool: Record<string, RawArchetype> = {
+        base: {
+          version: 1,
+          about: "Normal quarterly base.",
+          privacyLevel: "normal",
+          chapterLength: "quarterly",
+          ...emptyLists,
+        },
+        elevated: {
+          version: 1,
+          about: "High monthly layer.",
+          privacyLevel: "high",
+          chapterLength: "monthly",
+          ...emptyLists,
+        },
+      };
+      writeFileSync(
+        join(wiki, "archetypes.json"),
+        JSON.stringify({ formatVersion: 1, archetypes: positivePool }),
+        "utf8",
+      );
+      writeArchetypesOnNote(wiki, baseNoteText, ["base"]);
+      const normalRun = await runPlan(cli, wiki, `${label} positive-normal`);
+      writeArchetypesOnNote(wiki, baseNoteText, ["base", "elevated"]);
+      const highRun = await runPlan(cli, wiki, `${label} positive-high`);
 
-    expect(normalRun.noteLevel, label).toBe("normal");
-    expect(normalRun.chapterLength, label).toBe("quarterly");
-    expect(highRun.noteLevel, label).toBe("high");
-    expect(highRun.chapterLength, label).toBe("monthly");
-  });
+      expect(normalRun.noteLevel, label).toBe("normal");
+      expect(normalRun.chapterLength, label).toBe("quarterly");
+      expect(highRun.noteLevel, label).toBe("high");
+      expect(highRun.chapterLength, label).toBe("monthly");
+    },
+    propertyTestTimeout,
+  );
 
-  test("unions and cue turn-taking are idempotent and order-sensitive while preserving noteLevel and chapterLength across 54 generated sets", async () => {
-    const seed = resolveArchetypeSeed();
-    const rng = createSeededRandom(seed ^ 0x51a7);
-    const label = seedFailureLabel(seed, testFile);
-    const { wiki, stateHome } = await writeRecordedBlocks([]);
-    const baseNoteText = readFileSync(
-      join(wiki, "wiki/people/ada-mercer.md"),
-      "utf8",
-    );
-    const cli = createPlanRunner(stateHome);
+  test(
+    "unions and cue turn-taking are idempotent and order-sensitive while preserving noteLevel and chapterLength across 54 generated sets",
+    async () => {
+      const seed = resolveArchetypeSeed();
+      const rng = createSeededRandom(seed ^ 0x51a7);
+      const label = seedFailureLabel(seed, testFile);
+      const { wiki, stateHome } = await writeRecordedBlocks([]);
+      const baseNoteText = readFileSync(
+        join(wiki, "wiki/people/ada-mercer.md"),
+        "utf8",
+      );
+      const cli = createPlanRunner(stateHome);
 
-    let verifiedCount = 0;
-    for (let index = 0; index < generatedCaseCount; index += 1) {
-      const pool = generateArchetypePool(rng);
-      const rawJson = JSON.stringify({ formatVersion: 1, archetypes: pool });
-      writeFileSync(join(wiki, "archetypes.json"), rawJson, "utf8");
+      let verifiedCount = 0;
+      for (let index = 0; index < generatedCaseCount; index += 1) {
+        const pool = generateArchetypePool(rng);
+        const rawJson = JSON.stringify({ formatVersion: 1, archetypes: pool });
+        writeFileSync(join(wiki, "archetypes.json"), rawJson, "utf8");
 
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "beta"]);
-      const abPlan = await runPlan(cli, wiki, `${label} order-AB`);
-      writeArchetypesOnNote(wiki, baseNoteText, ["beta", "alpha"]);
-      const baPlan = await runPlan(cli, wiki, `${label} order-BA`);
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "alpha"]);
-      const aaPlan = await runPlan(cli, wiki, `${label} idemp-AA`);
-      writeArchetypesOnNote(wiki, baseNoteText, ["alpha"]);
-      const aPlan = await runPlan(cli, wiki, `${label} idemp-A`);
+        writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "beta"]);
+        const abPlan = await runPlan(cli, wiki, `${label} order-AB`);
+        writeArchetypesOnNote(wiki, baseNoteText, ["beta", "alpha"]);
+        const baPlan = await runPlan(cli, wiki, `${label} order-BA`);
+        writeArchetypesOnNote(wiki, baseNoteText, ["alpha", "alpha"]);
+        const aaPlan = await runPlan(cli, wiki, `${label} idemp-AA`);
+        writeArchetypesOnNote(wiki, baseNoteText, ["alpha"]);
+        const aPlan = await runPlan(cli, wiki, `${label} idemp-A`);
 
-      const expectedAbQuestions = [
-        ...oracleSharedQuestions,
-        ...oracleDedupedOrder(["alpha", "beta"], (e) => e.questions, pool),
-      ].slice(0, 12);
-      const expectedBaQuestions = [
-        ...oracleSharedQuestions,
-        ...oracleDedupedOrder(["beta", "alpha"], (e) => e.questions, pool),
-      ].slice(0, 12);
+        const expectedAbQuestions = [
+          ...oracleSharedQuestions,
+          ...oracleDedupedOrder(["alpha", "beta"], (e) => e.questions, pool),
+        ].slice(0, 12);
+        const expectedBaQuestions = [
+          ...oracleSharedQuestions,
+          ...oracleDedupedOrder(["beta", "alpha"], (e) => e.questions, pool),
+        ].slice(0, 12);
 
-      const parsedTable = parseArchetypeTable({ rawText: rawJson });
-      if (parsedTable.kind !== "valid") {
-        throw new Error(`Generated table invalid (${label})`);
+        const parsedTable = parseArchetypeTable({ rawText: rawJson });
+        const composedAb = composeValid(["alpha", "beta"], parsedTable, label);
+        const composedBa = composeValid(["beta", "alpha"], parsedTable, label);
+        const composedAa = composeValid(["alpha", "alpha"], parsedTable, label);
+        const composedA = composeValid(["alpha"], parsedTable, label);
+
+        const expectedAbCues = oracleTurnTakenCues(["alpha", "beta"], pool);
+        const expectedBaCues = oracleTurnTakenCues(["beta", "alpha"], pool);
+        const sectionIds = (e: RawArchetype) => e.sections.map((s) => s.id);
+        const kindNames = (e: RawArchetype) => e.kinds.map((k) => k.name);
+
+        if (
+          !sameJson(abPlan.chapterQuestions, expectedAbQuestions) ||
+          !sameJson(baPlan.chapterQuestions, expectedBaQuestions) ||
+          sameJson(abPlan.chapterQuestions, baPlan.chapterQuestions) ||
+          !sameJson(aaPlan.chapterQuestions, aPlan.chapterQuestions) ||
+          !sameJson(composedAb.cues, expectedAbCues) ||
+          !sameJson(composedBa.cues, expectedBaCues) ||
+          sameJson(composedAb.cues, composedBa.cues) ||
+          !sameJson(composedAa.cues, composedA.cues) ||
+          !sameJson(
+            composedAb.sections.map((s) => s.id),
+            oracleDedupedOrder(["alpha", "beta"], sectionIds, pool),
+          ) ||
+          !sameJson(
+            composedBa.sections.map((s) => s.id),
+            oracleDedupedOrder(["beta", "alpha"], sectionIds, pool),
+          ) ||
+          !sameJson(
+            composedAb.kinds.map((k) => k.name),
+            oracleDedupedOrder(["alpha", "beta"], kindNames, pool),
+          ) ||
+          !sameJson(
+            composedBa.kinds.map((k) => k.name),
+            oracleDedupedOrder(["beta", "alpha"], kindNames, pool),
+          )
+        ) {
+          throw new Error(
+            `Order/turn-taking law violation at case=${String(index)} (${label})`,
+          );
+        }
+        verifiedCount += 1;
       }
-      const composedAb = composedArchetypeFor({
-        headerFields: { archetypes: ["alpha", "beta"] },
-        table: parsedTable.table,
-      });
-      const composedBa = composedArchetypeFor({
-        headerFields: { archetypes: ["beta", "alpha"] },
-        table: parsedTable.table,
-      });
-      const composedAa = composedArchetypeFor({
-        headerFields: { archetypes: ["alpha", "alpha"] },
-        table: parsedTable.table,
-      });
-      const composedA = composedArchetypeFor({
-        headerFields: { archetypes: ["alpha"] },
-        table: parsedTable.table,
-      });
-      if (
-        composedAb.kind !== "composed" ||
-        composedBa.kind !== "composed" ||
-        composedAa.kind !== "composed" ||
-        composedA.kind !== "composed"
-      ) {
-        throw new Error(`Expected composed outcome (${label})`);
-      }
 
-      const expectedAbCues = oracleTurnTakenCues(["alpha", "beta"], pool);
-      const expectedBaCues = oracleTurnTakenCues(["beta", "alpha"], pool);
-      const abQuestionsJson = JSON.stringify(abPlan.chapterQuestions);
-      const baQuestionsJson = JSON.stringify(baPlan.chapterQuestions);
-      const abCuesJson = JSON.stringify(composedAb.composed.cues);
-      const baCuesJson = JSON.stringify(composedBa.composed.cues);
-
-      if (
-        abQuestionsJson !== JSON.stringify(expectedAbQuestions) ||
-        baQuestionsJson !== JSON.stringify(expectedBaQuestions) ||
-        abQuestionsJson === baQuestionsJson ||
-        JSON.stringify(aaPlan.chapterQuestions) !==
-          JSON.stringify(aPlan.chapterQuestions) ||
-        abCuesJson !== JSON.stringify(expectedAbCues) ||
-        baCuesJson !== JSON.stringify(expectedBaCues) ||
-        abCuesJson === baCuesJson ||
-        JSON.stringify(composedAa.composed.cues) !==
-          JSON.stringify(composedA.composed.cues) ||
-        JSON.stringify(composedAb.composed.sections.map((s) => s.id)) !==
-          JSON.stringify(["alpha-box", "beta-box"]) ||
-        JSON.stringify(composedBa.composed.sections.map((s) => s.id)) !==
-          JSON.stringify(["beta-box", "alpha-box"])
-      ) {
-        throw new Error(
-          `Order/turn-taking law violation at case=${String(index)} (${label})`,
-        );
-      }
-      verifiedCount += 1;
-    }
-
-    expect(verifiedCount, label).toBe(generatedCaseCount);
-  });
+      expect(verifiedCount, label).toBe(generatedCaseCount);
+    },
+    propertyTestTimeout,
+  );
 });

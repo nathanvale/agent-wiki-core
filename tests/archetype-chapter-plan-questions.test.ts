@@ -76,6 +76,50 @@ function makeQuestions(prefix: string, count: number): string[] {
   );
 }
 
+function alphaTableJson(input: {
+  readonly version: number;
+  readonly privacyLevel: "normal" | "high";
+  readonly questions: readonly string[];
+  readonly prompts: readonly string[];
+}): string {
+  return JSON.stringify({
+    formatVersion: 1,
+    archetypes: {
+      alpha: {
+        version: input.version,
+        about: "Alpha layer.",
+        privacyLevel: input.privacyLevel,
+        sections: [],
+        kinds: [],
+        questions: input.questions,
+        prompts: input.prompts,
+      },
+    },
+  });
+}
+
+async function pushNovChatBatch(
+  cli: ReturnType<typeof fixtureWiki>,
+  wiki: string,
+): Promise<void> {
+  await pushBatchInProcess(cli, wiki, {
+    version: 1,
+    source: "chat",
+    window: { from: "2025-11-01T00:00:00Z", through: "2025-11-30T23:59:59Z" },
+    records: ["person_ada"],
+    items: [
+      {
+        id: "nov-1",
+        kind: "interaction",
+        record: "person_ada",
+        locator: "chat:nov-1",
+        occurred: "2025-11-10T10:00:00Z",
+        channel: "direct",
+      },
+    ],
+  });
+}
+
 describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fixed drafting flow", () => {
   test("11, 12, and 13 total questions obey the 12-question cap and dedupe before capping while keeping evidenceMix.questions untouched", async () => {
     const cases = [
@@ -103,19 +147,11 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
       const { wiki, stateHome } = await writeRecordedBlocks([]);
       writeFileSync(
         join(wiki, "archetypes.json"),
-        JSON.stringify({
-          formatVersion: 1,
-          archetypes: {
-            alpha: {
-              version: 1,
-              about: "Alpha layer.",
-              privacyLevel: "normal",
-              sections: [],
-              kinds: [],
-              questions: item.archetypeQuestions,
-              prompts: ["Prompt one?", "Prompt two?"],
-            },
-          },
+        alphaTableJson({
+          version: 1,
+          privacyLevel: "normal",
+          questions: item.archetypeQuestions,
+          prompts: ["Prompt one?", "Prompt two?"],
         }),
         "utf8",
       );
@@ -256,19 +292,11 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
       const { wiki, stateHome } = await writeRecordedBlocks([]);
       writeFileSync(
         join(wiki, "archetypes.json"),
-        JSON.stringify({
-          formatVersion: 1,
-          archetypes: {
-            alpha: {
-              version: 2,
-              about: "Alpha layer.",
-              privacyLevel: "high",
-              sections: [],
-              kinds: [],
-              questions: makeQuestions("Alpha", 8),
-              prompts: ["Check in on pacing?", "Anything still unsaid?"],
-            },
-          },
+        alphaTableJson({
+          version: 2,
+          privacyLevel: "high",
+          questions: makeQuestions("Alpha", 8),
+          prompts: ["Check in on pacing?", "Anything still unsaid?"],
         }),
         "utf8",
       );
@@ -310,6 +338,28 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
       expect(plainRun.stdout).toContain(
         "Interview prompts:\n- Check in on pacing?\n- Anything still unsaid?",
       );
+
+      writeFileSync(
+        join(wiki, "archetypes.json"),
+        alphaTableJson({
+          version: 2,
+          privacyLevel: "high",
+          questions: makeQuestions("Alpha", 2),
+          prompts: [],
+        }),
+        "utf8",
+      );
+      const plainZeroRun = spawnCliPlain(
+        consumerCliPath,
+        ["chapter", "plan", "--wiki", wiki, "--record", "person_ada"],
+        { timeoutMilliseconds: realProcessTimeout, extraEnv: cliEnv },
+      );
+      expect(plainZeroRun.exitCode, plainZeroRun.stderr).toBe(0);
+      expect(plainZeroRun.stderr).toBe("");
+      expect(plainZeroRun.stdout).toContain(
+        "Chapter questions:\n- What changed?",
+      );
+      expect(plainZeroRun.stdout).not.toContain("Chapter questions omitted:");
     },
     realProcessTimeout,
   );
@@ -334,25 +384,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
       },
     ]);
     const baseCli = createPlanRunner(baseline.stateHome);
-    await pushBatchInProcess(baseCli, baseline.wiki, {
-      version: 1,
-      source: "chat",
-      window: {
-        from: "2025-11-01T00:00:00Z",
-        through: "2025-11-30T23:59:59Z",
-      },
-      records: ["person_ada"],
-      items: [
-        {
-          id: "nov-1",
-          kind: "interaction",
-          record: "person_ada",
-          locator: "chat:nov-1",
-          occurred: "2025-11-10T10:00:00Z",
-          channel: "direct",
-        },
-      ],
-    });
+    await pushNovChatBatch(baseCli, baseline.wiki);
     const baseStems = await readPlanStems(baseCli, baseline.wiki);
     const faultyDraftBody = buildDraftWithFrontMatter(defaultDraftThroughLine, [
       [
@@ -421,25 +453,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
       );
       setArchetypesOnNote(withArchetype.wiki, ["generated-role"]);
       const cli = createPlanRunner(withArchetype.stateHome);
-      await pushBatchInProcess(cli, withArchetype.wiki, {
-        version: 1,
-        source: "chat",
-        window: {
-          from: "2025-11-01T00:00:00Z",
-          through: "2025-11-30T23:59:59Z",
-        },
-        records: ["person_ada"],
-        items: [
-          {
-            id: "nov-1",
-            kind: "interaction",
-            record: "person_ada",
-            locator: "chat:nov-1",
-            occurred: "2025-11-10T10:00:00Z",
-            channel: "direct",
-          },
-        ],
-      });
+      await pushNovChatBatch(cli, withArchetype.wiki);
       const stems = await readPlanStems(cli, withArchetype.wiki);
       const draftPath = writeDraftFile(
         buildDraftWithFrontMatter(defaultDraftThroughLine, [

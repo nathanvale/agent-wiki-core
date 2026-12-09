@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArchetypeVersions } from "../src/relationship/section/provenance/fields/rules.ts";
 import { parseChapterProvenance } from "../src/relationship/section/provenance/rules.ts";
@@ -15,14 +15,18 @@ import {
 } from "./support/draft-audit.ts";
 import { runConsumerCli } from "./support/family-wiki.ts";
 import { readObject, readString } from "./support/json.ts";
-import {
-  checkRecordedBlocks,
-  writeRecordedBlocks,
-} from "./support/relationship-recorded.ts";
+import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import {
+  root,
+  spawnCliJson,
+  spawnCliPlain,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 const fixedClock = "2026-05-15T12:00:00Z";
+const consumerCliPath = join(root, "tests/fixtures/consumer-cli.ts");
 const realProcessTimeout = testTimeoutForCommands(5);
 
 function createPlanRunner(stateHome: string) {
@@ -315,9 +319,9 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
   });
 
   test(
-    "earlier approved chapter without archetype versions passes Spec C shape check and real CLI chapter plan emits archetype versions",
+    "earlier approved chapter without archetype versions passes Spec C shape check with archetypes.json present and real CLI chapter plan emits archetype versions",
     async () => {
-      const shapeFindings = await checkRecordedBlocks([
+      const migrationWiki = await writeRecordedBlocks([
         recordedChapter({
           key: "2025-09 September",
           heading: "2025-09 September · Earlier chapter",
@@ -328,7 +332,28 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
           appearance: "approved",
         }),
       ]);
-      expect(shapeFindings).toEqual([]);
+      writeFileSync(
+        join(migrationWiki.wiki, "archetypes.json"),
+        twoArchetypesTableJson(3, 1),
+        "utf8",
+      );
+      setArchetypesOnNote(migrationWiki.wiki, ["alpha", "beta"]);
+      const checkRun = await migrationWiki.writer.inProcess([
+        "family",
+        "check",
+        "--wiki",
+        migrationWiki.wiki,
+      ]);
+      expect(checkRun.kind).toBe("envelope");
+      if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
+      expect(checkRun.exitCode).toBe(0);
+      const relevantFindings = readFamilyCheckFindings(
+        checkRun.envelope.result.data,
+      ).filter(
+        (finding) =>
+          finding.check === "relationship" || finding.check === "archetype",
+      );
+      expect(relevantFindings).toEqual([]);
 
       const { wiki, stateHome } = await writeRecordedBlocks([]);
       writeFileSync(
@@ -357,6 +382,79 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
       expect(readString(data["provenanceStem"], "provenanceStem")).toContain(
         "archetype versions alpha@3, beta@1",
       );
+    },
+    realProcessTimeout,
+  );
+
+  test(
+    "note naming no archetypes produces byte-identical JSON and plain chapter plan output whether archetypes.json exists or is absent",
+    async () => {
+      const { wiki, stateHome } = await writeRecordedBlocks([]);
+      const tablePath = join(wiki, "archetypes.json");
+      writeFileSync(tablePath, twoArchetypesTableJson(1, 2), "utf8");
+      const cliEnv = {
+        XDG_STATE_HOME: stateHome,
+        FIXTURE_WIKI_INGESTION: "on",
+        FIXTURE_WIKI_RELATIONSHIP: "on",
+        FIXTURE_WIKI_CLOCK: fixedClock,
+        FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
+      };
+      const argv = [
+        "chapter",
+        "plan",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada",
+      ];
+
+      const withTableJson = spawnCliJson(consumerCliPath, argv, {
+        timeoutMilliseconds: realProcessTimeout,
+        extraEnv: cliEnv,
+      });
+      const withTablePlain = spawnCliPlain(consumerCliPath, argv, {
+        timeoutMilliseconds: realProcessTimeout,
+        extraEnv: cliEnv,
+      });
+      const withTableEnvelope = runConsumerCli(
+        argv,
+        realProcessTimeout,
+        cliEnv,
+      );
+      expect(withTableJson.exitCode).toBe(0);
+      expect(withTablePlain.exitCode, withTablePlain.stderr).toBe(0);
+      expect(withTablePlain.stderr).toBe("");
+      const data = readObject(
+        withTableEnvelope.envelope.result.data,
+        "noArchetypePlanData",
+        (f) => f,
+      );
+      expect(Object.hasOwn(data, "noteLevel")).toBe(false);
+      expect(Object.hasOwn(data, "chapterQuestions")).toBe(false);
+      expect(Object.hasOwn(data, "chapterQuestionsOmitted")).toBe(false);
+      expect(Object.hasOwn(data, "interviewPrompts")).toBe(false);
+      expect(
+        readString(data["provenanceStem"], "provenanceStem"),
+      ).not.toContain("archetype versions");
+
+      rmSync(tablePath);
+      const withoutTableJson = spawnCliJson(consumerCliPath, argv, {
+        timeoutMilliseconds: realProcessTimeout,
+        extraEnv: cliEnv,
+      });
+      const withoutTablePlain = spawnCliPlain(consumerCliPath, argv, {
+        timeoutMilliseconds: realProcessTimeout,
+        extraEnv: cliEnv,
+      });
+      expect(withoutTableJson.exitCode).toBe(0);
+      expect(withoutTablePlain.exitCode, withoutTablePlain.stderr).toBe(0);
+      expect(withoutTablePlain.stderr).toBe("");
+      const normalizeRunId = (raw: string): string =>
+        raw.replace(/"runId":"[^"]+"/, '"runId":"<runId>"');
+      expect(normalizeRunId(withTableJson.stdout)).toBe(
+        normalizeRunId(withoutTableJson.stdout),
+      );
+      expect(withTablePlain.stdout).toBe(withoutTablePlain.stdout);
     },
     realProcessTimeout,
   );
