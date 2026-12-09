@@ -10,6 +10,7 @@ import {
 } from "../../shared/family-table.ts";
 import type { ArchetypeTable } from "../archetypes/table/rules.ts";
 import { composedArchetypeForPlan } from "../archetypes/composed/rules.ts";
+import { effectiveFamilyOf } from "../archetypes/selection/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { wikiHighestLevelOf } from "./rules.ts";
 
@@ -26,10 +27,11 @@ export function notePrivacyLevelForWiki(input: {
     }
   | { readonly ok: false; readonly message: string } {
   const familyTableOutcome = readFamilyTable(input.wikiRoot);
+  const familyTable = familyTableOutcome.ok ? familyTableOutcome.table : null;
   const archetypeOutcome = readArchetypeTable(
     input.wikiRoot,
-    familyTableOutcome.ok
-      ? { familyFieldNames: familyFieldNamesOf(familyTableOutcome.table) }
+    familyTable !== null
+      ? { familyFieldNames: familyFieldNamesOf(familyTable) }
       : {},
   );
   if (archetypeOutcome.kind === "invalid") {
@@ -40,8 +42,13 @@ export function notePrivacyLevelForWiki(input: {
   }
   const archetypeTable =
     archetypeOutcome.kind === "valid" ? archetypeOutcome.table : null;
+  const effectiveFamily = effectiveFamilyOf(familyTable, {
+    path: input.note.location.label,
+    headerFields: input.note.context.headerFields,
+  });
   const composed = composedArchetypeForPlan({
     headerFields: input.note.context.headerFields,
+    family: effectiveFamily,
     table: archetypeTable,
     path: input.note.location.label,
     recordId: input.recordId,

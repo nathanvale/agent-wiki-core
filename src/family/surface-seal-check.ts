@@ -1,4 +1,4 @@
-import type { FamilyTable } from "../family-table/rules.ts";
+import type { Family, FamilyTable } from "../family-table/rules.ts";
 import type {
   NoteRead,
   NoteSurface,
@@ -7,7 +7,7 @@ import type {
   RecordId,
   SectionHeading,
 } from "../note-surface/rules.ts";
-import { noteNamesArchetypes } from "../relationship/archetypes/composed/rules.ts";
+import { noteNamesArchetypes } from "../relationship/archetypes/selection/rules.ts";
 import { archetypeSectionsForNote } from "../relationship/archetypes/sections/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
@@ -189,13 +189,16 @@ export function relationshipRuntimeOptionsOf(
   headerFields: Readonly<Record<string, unknown>>,
   logRowRecords: WeeklyLogRowRecords | undefined,
   archetypeTable: ArchetypeTableRead | undefined,
+  family?: Family | null,
 ) {
   const archetypeSections = archetypeSectionsForNote(
     headerFields,
     archetypeTable,
+    family,
   );
   const archetypeTableInvalid =
-    archetypeTable?.kind === "invalid" && noteNamesArchetypes(headerFields);
+    archetypeTable?.kind === "invalid" &&
+    noteNamesArchetypes(headerFields, family);
   return {
     ...(logRowRecords === undefined ? {} : { logRowRecords }),
     ...(archetypeSections.length === 0 ? {} : { archetypeSections }),
@@ -206,6 +209,7 @@ export function relationshipRuntimeOptionsOf(
 export async function walkRelationshipOnlyFamilies(input: {
   readonly noteSurface: NoteSurfaceFactory;
   readonly wikiRoot: string;
+  readonly table: FamilyTable;
   readonly families: readonly string[];
   readonly sectionHeading: SectionHeading;
   readonly rules: RelationshipRules;
@@ -218,6 +222,9 @@ export async function walkRelationshipOnlyFamilies(input: {
 > {
   if (input.families.length === 0) return { kind: "ok", findings: [] };
   const allowedFamilies = new Set(input.families);
+  const familiesByName = new Map<string, Family>(
+    input.table.families.map((entry) => [entry.family, entry]),
+  );
   const surface = input.noteSurface({
     wikiRoot: input.wikiRoot,
     families: input.families,
@@ -257,6 +264,7 @@ export async function walkRelationshipOnlyFamilies(input: {
       readOutcome.note.context.headerFields,
       input.logRowRecords,
       input.archetypeTable,
+      familiesByName.get(entry.family) ?? null,
     );
     findings.push(
       ...input

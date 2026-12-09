@@ -14,7 +14,10 @@ type HeaderContractNote = Pick<Note, "path" | "headerFields">;
 type HeaderContractOptions = {
   readonly checkKeyOrder?: boolean;
   readonly title?: string | null;
+  readonly allArchetypeFieldOwners?: ReadonlyMap<string, readonly string[]>;
 };
+
+const optInRelationshipHeaderFields = ["archetypes", "chapter_length"] as const;
 
 export function familyOmitsTitle(family: Family): boolean {
   return family.family === "person" && family.recordIdRequired === true;
@@ -205,6 +208,30 @@ export function checkDescriptorValue(
     }
     return checkListConstraints(path, field, items);
   }
+  if (field.valueType === "enum") {
+    const text = singleLineText(value);
+    if (text === null) {
+      return [
+        finding(
+          path,
+          field.name,
+          "valueType",
+          "expected non-empty single-line text.",
+        ),
+      ];
+    }
+    if (field.values !== undefined && !field.values.includes(text)) {
+      return [
+        finding(
+          path,
+          field.name,
+          "values",
+          `expected one of ${field.values.join(", ")}.`,
+        ),
+      ];
+    }
+    return [];
+  }
   if (field.valueType === "text") {
     const text = singleLineText(value);
     if (text === null) {
@@ -254,11 +281,31 @@ function checkRequiredFields(
   return findings;
 }
 
+function undeclaredFieldReason(
+  key: string,
+  familyName: string,
+  allArchetypeFieldOwners?: ReadonlyMap<string, readonly string[]>,
+): string {
+  const owners = allArchetypeFieldOwners?.get(key);
+  if (owners !== undefined && owners.length > 0) {
+    const ownerLabel =
+      owners.length === 1
+        ? `archetype "${owners[0]}"`
+        : `archetypes ${owners.map((name) => `"${name}"`).join(", ")}`;
+    return `key is declared by ${ownerLabel}, which this note does not compose. Repair: remove "${key}" from the note header or add ${ownerLabel} to the note's archetypes.`;
+  }
+  if (key === "archetypes" || key === "chapter_length") {
+    return `key is not declared for family "${familyName}". Repair: remove "${key}" from the note header or declare "${key}" on family "${familyName}" in family-table.json.`;
+  }
+  return `key is not declared for family "${familyName}".`;
+}
+
 function checkOrderAndNames(
   note: HeaderContractNote,
   family: Family,
   archetypeFields: ReadonlyMap<string, FamilyField>,
   checkKeyOrder: boolean,
+  allArchetypeFieldOwners?: ReadonlyMap<string, readonly string[]>,
 ): HeaderFieldFinding[] {
   const fixedKeys = headerKeyOrderFor(family);
   const fixedIndex = new Map<string, number>(
@@ -293,7 +340,7 @@ function checkOrderAndNames(
           note.path,
           key,
           "undeclared",
-          `key is not declared for family "${family.family}".`,
+          undeclaredFieldReason(key, family.family, allArchetypeFieldOwners),
         ),
       );
       continue;
@@ -390,11 +437,38 @@ export function headerContractFindings(
   archetypeFields: ReadonlyMap<string, FamilyField> = new Map(),
   options: HeaderContractOptions = {},
 ): HeaderFieldFinding[] {
-  if (family === null || !hasHeaderContract(family)) return [];
+  if (family === null) return [];
+  if (!hasHeaderContract(family)) {
+    const declared = new Set(family.familyFields.map((field) => field.name));
+    const findings: HeaderFieldFinding[] = [];
+    for (const key of optInRelationshipHeaderFields) {
+      if (!declared.has(key) && Object.hasOwn(note.headerFields, key)) {
+        findings.push(
+          finding(
+            note.path,
+            key,
+            "undeclared",
+            undeclaredFieldReason(
+              key,
+              family.family,
+              options.allArchetypeFieldOwners,
+            ),
+          ),
+        );
+      }
+    }
+    return findings;
+  }
   const checkKeyOrder = options.checkKeyOrder ?? true;
   const findings: HeaderFieldFinding[] = [
     ...checkRequiredFields(note, family),
-    ...checkOrderAndNames(note, family, archetypeFields, checkKeyOrder),
+    ...checkOrderAndNames(
+      note,
+      family,
+      archetypeFields,
+      checkKeyOrder,
+      options.allArchetypeFieldOwners,
+    ),
     ...checkPersonSummaryFirstWord(note, family, options.title),
   ];
   const descriptors = descriptorMapFor(family, archetypeFields);

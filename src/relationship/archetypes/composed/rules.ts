@@ -1,6 +1,15 @@
 import type { FamilyField } from "../../../family-table/fields/rules.ts";
+import type { Family } from "../../../family-table/rules.ts";
 import type { PrivacyLevel } from "../../../note-surface/rules.ts";
 import { notePrivacyRefusal } from "../../privacy/rules.ts";
+import {
+  type ArchetypeSelectionFinding,
+  type ArchetypeSelectionSource,
+  defaultCompositionFamily,
+  familyDeclaresField,
+  noteNamesArchetypes,
+  selectRecordArchetypes,
+} from "../selection/rules.ts";
 import { sameArchetypeFieldDefinition } from "../table/check/rules.ts";
 import {
   type ArchetypeChapterLength,
@@ -18,6 +27,8 @@ import {
   archetypeFieldToFamilyField,
 } from "../table/rules.ts";
 
+export { noteNamesArchetypes };
+
 export const sharedChapterQuestions = [
   "What changed?",
   "What held steady?",
@@ -28,17 +39,14 @@ export const sharedChapterQuestions = [
 
 const chapterQuestionLimit = 12;
 
-type ArchetypeNoteFindingKind =
-  | "archetype-unknown"
-  | "archetype-retired"
-  | "no-own-level";
-
-type ArchetypeNoteFinding = {
-  readonly path: string;
-  readonly check: "archetype";
-  readonly kind: ArchetypeNoteFindingKind;
-  readonly detail: string;
-};
+type ArchetypeNoteFinding =
+  | ArchetypeSelectionFinding
+  | {
+      readonly path: string;
+      readonly check: "archetype";
+      readonly kind: "no-own-level";
+      readonly detail: string;
+    };
 
 type ComposedArchetypeVersion = {
   readonly name: ArchetypeName;
@@ -60,7 +68,11 @@ export type ComposedArchetype = {
 };
 
 type ComposedArchetypeOutcome =
-  | { readonly kind: "composed"; readonly composed: ComposedArchetype }
+  | {
+      readonly kind: "composed";
+      readonly composed: ComposedArchetype;
+      readonly from: ArchetypeSelectionSource;
+    }
   | {
       readonly kind: "refused";
       readonly findings: readonly [
@@ -93,25 +105,23 @@ function stringListFrom(value: unknown): readonly string[] {
   return items;
 }
 
-export function noteNamesArchetypes(
-  headerFields: Readonly<Record<string, unknown>>,
-): boolean {
-  if (!Object.hasOwn(headerFields, "archetypes")) return false;
-  const raw = headerFields["archetypes"];
-  if (typeof raw === "string") return raw.trim() !== "";
-  return stringListFrom(raw).length > 0;
-}
-
 export function composedArchetypesFor(
   headerFields: Readonly<Record<string, unknown>>,
   table: {
     readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
   },
+  family?: Family | null,
 ): string[] {
-  const explicit = Object.hasOwn(headerFields, "archetypes")
-    ? stringListFrom(headerFields["archetypes"])
-    : [];
+  const allowsArchetypes =
+    family === undefined || familyDeclaresField(family, "archetypes");
+  const explicit =
+    allowsArchetypes && Object.hasOwn(headerFields, "archetypes")
+      ? stringListFrom(headerFields["archetypes"])
+      : [];
   if (explicit.length > 0) return [...explicit];
+  const allowsRelationshipTypes =
+    family === undefined || familyDeclaresField(family, "relationship_types");
+  if (!allowsRelationshipTypes) return [];
   const relationships = Object.hasOwn(headerFields, "relationship_types")
     ? stringListFrom(headerFields["relationship_types"])
     : [];
@@ -144,10 +154,11 @@ export function archetypeFieldsFor(
       { readonly fields?: readonly ArchetypeField[] | undefined }
     >;
   },
+  family?: Family | null,
 ): ArchetypeFieldsOutcome {
   const rawFields = new Map<string, ArchetypeField>();
   const conflicts = new Set<string>();
-  for (const archetype of composedArchetypesFor(headerFields, table)) {
+  for (const archetype of composedArchetypesFor(headerFields, table, family)) {
     for (const descriptor of table.archetypes.get(archetype)?.fields ?? []) {
       const existing = rawFields.get(descriptor.name);
       if (existing === undefined) {
@@ -317,43 +328,6 @@ function buildComposedArchetype(
   };
 }
 
-function resolveNamedArchetypes(
-  uniqueNames: readonly string[],
-  table: ArchetypeTable,
-  path: string,
-): {
-  readonly resolved: readonly ResolvedArchetypeEntry[];
-  readonly findings: ArchetypeNoteFinding[];
-} {
-  const byName = new Map<string, ResolvedArchetypeEntry>();
-  for (const [name, entry] of table.archetypes) {
-    byName.set(name, { name, entry });
-  }
-  const findings: ArchetypeNoteFinding[] = [];
-  const resolved: ResolvedArchetypeEntry[] = [];
-  for (const rawName of uniqueNames) {
-    const found = byName.get(rawName);
-    if (found === undefined) {
-      findings.push({
-        path,
-        check: "archetype",
-        kind: "archetype-unknown",
-        detail: `Archetype "${rawName}" is not declared in archetypes.json. Repair: declare "${rawName}" in archetypes.json or remove it from the note's archetypes header.`,
-      });
-    } else if (found.entry.retired === true) {
-      findings.push({
-        path,
-        check: "archetype",
-        kind: "archetype-retired",
-        detail: `Archetype "${rawName}" is retired and cannot be named on a note. Repair: replace "${rawName}" with an active archetype in the note's archetypes header.`,
-      });
-    } else {
-      resolved.push(found);
-    }
-  }
-  return { resolved, findings };
-}
-
 function highestOwnPrivacyRank(resolved: readonly ResolvedArchetypeEntry[]): {
   readonly hasOwnLevel: boolean;
   readonly highestRank: number;
@@ -368,75 +342,59 @@ function highestOwnPrivacyRank(resolved: readonly ResolvedArchetypeEntry[]): {
   return { hasOwnLevel, highestRank };
 }
 
-function malformedArchetypeFindings(
-  headerFields: Readonly<Record<string, unknown>>,
-  path: string,
-): ArchetypeNoteFinding[] {
-  const raw = Object.hasOwn(headerFields, "archetypes")
-    ? headerFields["archetypes"]
-    : undefined;
-  if (!Array.isArray(raw)) return [];
-  const findings: ArchetypeNoteFinding[] = [];
-  for (const item of raw) {
-    if (typeof item === "string" && item.trim() !== "") continue;
-    const rendered =
-      item === undefined ? "undefined" : (JSON.stringify(item) ?? String(item));
-    findings.push({
-      path,
-      check: "archetype",
-      kind: "archetype-unknown",
-      detail: `Archetypes header contains malformed member ${rendered}. Repair: replace ${rendered} with a declared archetype name or remove it from the note's archetypes header.`,
-    });
-  }
-  return findings;
-}
-
 export function composedArchetypeFor(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly table: ArchetypeTable;
+  readonly family?: Family | null;
   readonly path?: string;
 }): ComposedArchetypeOutcome {
   const path = input.path ?? "";
-  const malformed = malformedArchetypeFindings(input.headerFields, path);
-  if (malformed[0] !== undefined) {
-    return { kind: "refused", findings: [malformed[0], ...malformed.slice(1)] };
-  }
-  const uniqueNames = dedupeStrings(
-    composedArchetypesFor(input.headerFields, input.table),
-  );
-  if (uniqueNames.length === 0) {
-    return { kind: "composed", composed: emptyComposedArchetype };
-  }
-  const { resolved, findings } = resolveNamedArchetypes(
-    uniqueNames,
-    input.table,
+  const family =
+    input.family === undefined ? defaultCompositionFamily : input.family;
+  const selection = selectRecordArchetypes({
+    headerFields: input.headerFields,
+    family,
+    table: input.table,
     path,
-  );
-  const { hasOwnLevel, highestRank } = highestOwnPrivacyRank(resolved);
-  if (findings.length === 0 && !hasOwnLevel) {
-    findings.push({
-      path,
-      check: "archetype",
-      kind: "no-own-level",
-      detail:
-        'Composed archetypes all use privacyLevel "inherit" and provide no own privacy level. Repair: add at least one archetype with privacyLevel "normal" or "high" to the note.',
-    });
+  });
+  if (selection.kind === "malformed") {
+    return { kind: "refused", findings: selection.findings };
   }
-  const firstFinding = findings[0];
-  if (firstFinding !== undefined) {
+  if (selection.kind === "none") {
+    return { kind: "composed", composed: emptyComposedArchetype, from: "none" };
+  }
+  const resolved: ResolvedArchetypeEntry[] = [];
+  for (const name of selection.names) {
+    const entry = input.table.archetypes.get(name);
+    if (entry !== undefined) {
+      resolved.push({ name, entry });
+    }
+  }
+  const { hasOwnLevel, highestRank } = highestOwnPrivacyRank(resolved);
+  if (!hasOwnLevel) {
     return {
       kind: "refused",
-      findings: [firstFinding, ...findings.slice(1)],
+      findings: [
+        {
+          path,
+          check: "archetype",
+          kind: "no-own-level",
+          detail:
+            'Composed archetypes all use privacyLevel "inherit" and provide no own privacy level. Repair: add at least one archetype with privacyLevel "normal" or "high" to the note.',
+        },
+      ],
     };
   }
   return {
     kind: "composed",
     composed: buildComposedArchetype(resolved, highestRank),
+    from: selection.from,
   };
 }
 
 export function composedArchetypeForPlan(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
+  readonly family: Family | null;
   readonly table: ArchetypeTable | null;
   readonly path: string;
   readonly recordId?: string;
@@ -445,14 +403,32 @@ export function composedArchetypeForPlan(input: {
   | {
       readonly ok: true;
       readonly composedArchetype: ComposedArchetype | null;
+      readonly archetypes: readonly ArchetypeName[];
+      readonly archetypesFrom: ArchetypeSelectionSource;
       readonly noteLevel: PrivacyLevel;
     }
   | { readonly ok: false; readonly message: string } {
   if (input.table === null) {
-    return { ok: true, composedArchetype: null, noteLevel: "normal" };
+    const selection = selectRecordArchetypes({
+      headerFields: input.headerFields,
+      family: input.family,
+      table: null,
+      path: input.path,
+    });
+    if (selection.kind === "malformed") {
+      return { ok: false, message: selection.findings[0].detail };
+    }
+    return {
+      ok: true,
+      composedArchetype: null,
+      archetypes: [],
+      archetypesFrom: "none",
+      noteLevel: "normal",
+    };
   }
   const outcome = composedArchetypeFor({
     headerFields: input.headerFields,
+    family: input.family,
     table: input.table,
     path: input.path,
   });
@@ -460,7 +436,13 @@ export function composedArchetypeForPlan(input: {
     return { ok: false, message: outcome.findings[0].detail };
   }
   if (outcome.composed.names.length === 0) {
-    return { ok: true, composedArchetype: null, noteLevel: "normal" };
+    return {
+      ok: true,
+      composedArchetype: null,
+      archetypes: [],
+      archetypesFrom: "none",
+      noteLevel: "normal",
+    };
   }
   const refusal = notePrivacyRefusal({
     ...(input.recordId === undefined ? {} : { recordId: input.recordId }),
@@ -474,6 +456,8 @@ export function composedArchetypeForPlan(input: {
   return {
     ok: true,
     composedArchetype: outcome.composed,
+    archetypes: outcome.composed.names,
+    archetypesFrom: outcome.from,
     noteLevel: outcome.composed.privacyLevel,
   };
 }

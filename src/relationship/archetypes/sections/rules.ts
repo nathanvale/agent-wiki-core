@@ -1,3 +1,4 @@
+import type { Family } from "../../../family-table/rules.ts";
 import type { RecordId } from "../../../note-surface/rules.ts";
 import {
   contactValueFindingsForRow,
@@ -30,6 +31,7 @@ type ArchetypeSectionFinding = {
 export function archetypeSectionsForNote(
   headerFields: Readonly<Record<string, unknown>>,
   archetypeTable: ArchetypeTableRead | undefined,
+  family?: Family | null,
 ): readonly ArchetypeSection[] {
   if (archetypeTable === undefined || archetypeTable.kind !== "valid") {
     return [];
@@ -37,6 +39,7 @@ export function archetypeSectionsForNote(
   const outcome = composedArchetypeFor({
     headerFields,
     table: archetypeTable.table,
+    ...(family === undefined ? {} : { family }),
   });
   return outcome.kind === "composed" ? outcome.composed.sections : [];
 }

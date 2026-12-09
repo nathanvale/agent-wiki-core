@@ -1,4 +1,5 @@
 import type { Family } from "../family-table/rules.ts";
+import { allArchetypeFieldOwners } from "../relationship/archetypes/selection/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import type {
@@ -51,6 +52,7 @@ function surfaceHeaderFindingsFor(
     note.context.headerFields,
     archetypeTable,
     highestLevel,
+    family,
   );
   return [
     ...headerContractFindings(
@@ -60,7 +62,11 @@ function surfaceHeaderFindingsFor(
       },
       family,
       archetypeCheck.fields,
-      { checkKeyOrder: false, title: note.context.title },
+      {
+        checkKeyOrder: false,
+        title: note.context.title,
+        allArchetypeFieldOwners: allArchetypeFieldOwners(archetypeTable),
+      },
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,

@@ -298,7 +298,9 @@ function hasPresentRequiredValue(
   const raw = headerFields[descriptor.name];
   if (raw === null || raw === undefined) return false;
   if (descriptor.valueType === "list") return uniqueStringList(raw) !== null;
-  if (descriptor.valueType === "text") return singleLineText(raw) !== null;
+  if (descriptor.valueType === "text" || descriptor.valueType === "enum") {
+    return singleLineText(raw) !== null;
+  }
   return true;
 }
 
@@ -399,7 +401,7 @@ export function planHeaderFieldWrites(
   );
   let archetypeFields: ReadonlyMap<string, FamilyField> = new Map();
   if (input.archetypeTable !== null) {
-    const resolved = archetypeFieldsFor(preview, input.archetypeTable);
+    const resolved = archetypeFieldsFor(preview, input.archetypeTable, family);
     if (!resolved.ok) {
       return refusalFor(
         resolved.conflictingNames[0],

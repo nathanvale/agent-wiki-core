@@ -1,3 +1,4 @@
+import type { Family, FamilyTable } from "../family-table/rules.ts";
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
   NoteSurfaceFactory,
@@ -12,11 +13,6 @@ import type {
 } from "../note-surface/rules.ts";
 import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
-import {
-  familyFieldNamesOf,
-  readArchetypeTable,
-  readFamilyTable,
-} from "../shared/family-table.ts";
 import { scheduledSourcesOf } from "../shared/item-store/late-item.ts";
 import {
   type PeopleListRow,
@@ -30,10 +26,7 @@ import {
 } from "../shared/item-store/store-refusals.ts";
 import { type LocalDay, localDayOf } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import {
-  filedRecords,
-  resolveFiledRecord,
-} from "../shared/record-resolution.ts";
+import { resolveFiledRecord } from "../shared/record-resolution.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import {
   type PlanWeeklyLog,
@@ -46,6 +39,13 @@ import {
   composedArchetypeForPlan,
 } from "./archetypes/composed/rules.ts";
 import {
+  type ArchetypeSelectionSource,
+  effectiveFamilyOf,
+  selectRecordChapterLength,
+} from "./archetypes/selection/rules.ts";
+import {
+  type ArchetypeChapterLength,
+  type ArchetypeName,
   type ArchetypeTable,
   archetypeTableStateOf,
 } from "./archetypes/table/rules.ts";
@@ -56,11 +56,16 @@ import {
   planChapterWindow,
 } from "./chapter-plan/rules.ts";
 import {
+  type FiledRecords,
   type LoadedPlanStore,
   type ResolvedStoredItem,
   readItemStoreForPlan,
+  readPlanTables,
   resolveItemsAndHeldLocators,
+  resolveRecordForPlan,
 } from "./plan-store.ts";
+
+export { resolveRecordForPlan };
 import { parseRelationshipSection } from "./section/rules.ts";
 import { wikiHighestLevelOf } from "./privacy/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
@@ -108,10 +113,6 @@ type RelationshipPlanRequest = Pick<
   readonly calendar: Pick<DeclaredCalendar, "timeZone" | "read">;
 };
 
-type FiledRecords = Extract<
-  Awaited<ReturnType<typeof filedRecords>>,
-  { readonly ok: true }
->["filed"];
 type ParsedSection = ReturnType<typeof parseRelationshipSection>;
 type ApprovedChapters = ReturnType<typeof approvedChaptersOf>;
 type LatestApprovedChapter = ReturnType<typeof lastApprovedChapter>;
@@ -135,8 +136,12 @@ export type RelationshipPlanContext = {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly plan: ChapterPlanWindow;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly familyTable: FamilyTable | null;
+  readonly effectiveFamily: Family | null;
   readonly archetypeTable: ArchetypeTable | null;
   readonly composedArchetype: ComposedArchetype | null;
+  readonly archetypes: readonly ArchetypeName[];
+  readonly archetypesFrom: ArchetypeSelectionSource;
   readonly noteLevel: PrivacyLevel;
 };
 
@@ -154,36 +159,6 @@ type RelationshipPlanContextOutcome =
       readonly weeklyLog: WeeklyLogProblemOutcome;
     }
   | StoreRefusalAnswer;
-
-type RecordResolutionOutcome =
-  | { readonly kind: "ok"; readonly filed: FiledRecords }
-  | { readonly kind: "refused"; readonly message: string }
-  | { readonly kind: "unavailable"; readonly fault: SurfaceFault };
-
-function surfaceRecordFault(fault: SurfaceFault): RecordResolutionOutcome {
-  return fault.kind === "unavailable"
-    ? { kind: "unavailable", fault }
-    : { kind: "refused", message: surfaceRefusalMessage(fault) };
-}
-
-export async function resolveRecordForPlan(
-  access: SectionAccess,
-  recordId: string,
-  families: readonly string[],
-): Promise<RecordResolutionOutcome> {
-  const listed = await filedRecords(access.surface);
-  if (!listed.ok) return surfaceRecordFault(listed.fault);
-  const resolution = resolveFiledRecord(listed.filed, recordId);
-  if (resolution.kind === "one") return { kind: "ok", filed: listed.filed };
-  if (resolution.kind === "refused") {
-    return surfaceRecordFault(resolution.fault);
-  }
-  const message =
-    resolution.kind === "shared"
-      ? `Record "${recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run the command again.`
-      : `Record "${recordId}" was not found among filed records of enabled families (${families.join(", ")}). Repair: pass --record the record_id of one filed record in an enabled family and run the command again.`;
-  return { kind: "refused", message };
-}
 
 function mapStoreRefusal(
   storeRefusal: StoreRefusalInfo | undefined,
@@ -209,6 +184,7 @@ type ValidatedPlanInputs = {
   readonly timeZone: string;
   readonly store: LoadedPlanStore;
   readonly peopleListRows: readonly PeopleListRow[];
+  readonly familyTable: FamilyTable | null;
   readonly archetypeTable: ArchetypeTable | null;
 };
 
@@ -289,18 +265,8 @@ function validatePlanInputs(
   if (!peopleListOutcome.ok) {
     return preconditionFailure(peopleListOutcome.message);
   }
-  const familyTableOutcome = readFamilyTable(request.wikiRoot);
-  const archetypeOutcome = readArchetypeTable(
-    request.wikiRoot,
-    familyTableOutcome.ok
-      ? { familyFieldNames: familyFieldNamesOf(familyTableOutcome.table) }
-      : {},
-  );
-  if (archetypeOutcome.kind === "invalid") {
-    return preconditionFailure(
-      `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}). Repair: fix archetypes.json and run family check before retrying.`,
-    );
-  }
+  const tables = readPlanTables(request.wikiRoot);
+  if (!tables.ok) return preconditionFailure(tables.message);
   return {
     ok: true,
     value: {
@@ -311,8 +277,8 @@ function validatePlanInputs(
       timeZone: request.calendar.timeZone,
       store: storeOutcome,
       peopleListRows: peopleListOutcome.rows,
-      archetypeTable:
-        archetypeOutcome.kind === "valid" ? archetypeOutcome.table : null,
+      familyTable: tables.familyTable,
+      archetypeTable: tables.archetypeTable,
     },
   };
 }
@@ -324,7 +290,11 @@ function buildPlanContext(input: {
   readonly section: SectionRead;
   readonly relationship: RelationshipSettings;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly effectiveFamily: Family | null;
   readonly composedArchetype: ComposedArchetype | null;
+  readonly archetypes: readonly ArchetypeName[];
+  readonly archetypesFrom: ArchetypeSelectionSource;
+  readonly noteChapterLength: ArchetypeChapterLength | null;
   readonly noteLevel: PrivacyLevel;
 }): RelationshipPlanContext {
   const {
@@ -334,7 +304,11 @@ function buildPlanContext(input: {
     section,
     relationship,
     weeklyLog,
+    effectiveFamily,
     composedArchetype,
+    archetypes,
+    archetypesFrom,
+    noteChapterLength,
     noteLevel,
   } = input;
   const parsedSection = parseRelationshipSection(
@@ -349,6 +323,7 @@ function buildPlanContext(input: {
     today,
     timeZone: inputs.timeZone,
     chapterLength:
+      noteChapterLength ??
       composedArchetype?.chapterLength ??
       relationship.chapterLength ??
       "quarterly",
@@ -378,8 +353,12 @@ function buildPlanContext(input: {
     heldSourceLocators,
     plan,
     weeklyLog,
+    familyTable: inputs.familyTable,
+    effectiveFamily,
     archetypeTable: inputs.archetypeTable,
     composedArchetype,
+    archetypes,
+    archetypesFrom,
     noteLevel,
   };
 }
@@ -416,8 +395,17 @@ export async function prepareRelationshipPlanContext(
         )
       : { kind: "surface-fault", fault: sectionOutcome.fault };
   }
+  const resolvedEntry = resolveFiledRecord(recordOutcome.filed, inputs.recordId);
+  const listedFamily =
+    resolvedEntry.kind === "one" ? resolvedEntry.record.family : undefined;
+  const effectiveFamily = effectiveFamilyOf(inputs.familyTable, {
+    path: sectionOutcome.section.note.location.label,
+    headerFields: sectionOutcome.section.note.context.headerFields,
+    ...(listedFamily === undefined ? {} : { listedFamily }),
+  });
   const archetypeOutcome = composedArchetypeForPlan({
     headerFields: sectionOutcome.section.note.context.headerFields,
+    family: effectiveFamily,
     table: inputs.archetypeTable,
     path: sectionOutcome.section.note.location.label,
     recordId: inputs.recordId,
@@ -425,6 +413,13 @@ export async function prepareRelationshipPlanContext(
   });
   if (!archetypeOutcome.ok) {
     return { kind: "precondition", message: archetypeOutcome.message };
+  }
+  const chapterLengthOutcome = selectRecordChapterLength({
+    headerFields: sectionOutcome.section.note.context.headerFields,
+    family: effectiveFamily,
+  });
+  if (chapterLengthOutcome.kind === "malformed") {
+    return { kind: "precondition", message: chapterLengthOutcome.detail };
   }
   let weeklyLog: PlanWeeklyLog;
   if (request.weeklyLogMode === "return-problem") {
@@ -453,7 +448,14 @@ export async function prepareRelationshipPlanContext(
       section: sectionOutcome.section,
       relationship: request.relationship,
       weeklyLog,
+      effectiveFamily,
       composedArchetype: archetypeOutcome.composedArchetype,
+      archetypes: archetypeOutcome.archetypes,
+      archetypesFrom: archetypeOutcome.archetypesFrom,
+      noteChapterLength:
+        chapterLengthOutcome.kind === "selected"
+          ? chapterLengthOutcome.value
+          : null,
       noteLevel: archetypeOutcome.noteLevel,
     }),
   };
