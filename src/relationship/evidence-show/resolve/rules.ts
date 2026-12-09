@@ -1,3 +1,4 @@
+import type { OriginalAccess } from "../../../ingestion/locator/rules.ts";
 import type { PrivacyLevel } from "../../../note-surface/rules.ts";
 import { type LocalDay, localDayOf } from "../../../shared/local-day/rules.ts";
 import { sectionContentLines } from "../../../shared/rules.ts";
@@ -55,6 +56,7 @@ export type ResolvedEvidenceEntry =
       readonly source: string;
       readonly channel: string | null;
       readonly itemKind: string;
+      readonly original: OriginalAccess;
       readonly text?: string;
     }
   | {
@@ -104,7 +106,13 @@ export type ResolvedEvidenceEntry =
     }
   | {
       readonly kind: "not-held";
-      readonly entryKind: "locator" | "chapter" | "log" | "unknown";
+      readonly entryKind: "locator";
+      readonly raw: string;
+      readonly original: "none";
+    }
+  | {
+      readonly kind: "not-held";
+      readonly entryKind: "chapter" | "log" | "unknown";
       readonly raw: string;
     };
 
@@ -126,8 +134,10 @@ type ChapterSummaryResolution =
 
 export type EvidenceResolutionContext = {
   readonly recordId: string;
+  readonly draftLevel: PrivacyLevel;
   readonly timeZone: string;
   readonly reflectionSource: string;
+  readonly sourcesWithLocatorScheme: ReadonlySet<string>;
   readonly itemsByLocator: ReadonlyMap<string, EvidenceRecordItem>;
   readonly chaptersByKey: ReadonlyMap<string, ChapterSummaryResolution>;
   readonly visibleLogById: ReadonlyMap<LogRowId, WeeklyLogRow>;
@@ -231,13 +241,23 @@ export function distinctLinkReferencesOf(
   return ordered;
 }
 
+function originalAccessFor(
+  source: string,
+  context: EvidenceResolutionContext,
+): OriginalAccess {
+  if (!context.sourcesWithLocatorScheme.has(source)) {
+    return "none";
+  }
+  return context.draftLevel === "strictest" ? "ask-owner" : "open";
+}
+
 function resolveLocatorEntry(
   raw: string,
   context: EvidenceResolutionContext,
 ): ResolvedEvidenceEntry {
   const item = context.itemsByLocator.get(raw);
   if (item === undefined) {
-    return { kind: "not-held", entryKind: "locator", raw };
+    return { kind: "not-held", entryKind: "locator", raw, original: "none" };
   }
   const isReflection = item.source === context.reflectionSource;
   return {
@@ -248,6 +268,7 @@ function resolveLocatorEntry(
     source: item.source,
     channel: item.channel,
     itemKind: item.kind,
+    original: originalAccessFor(item.source, context),
     ...(isReflection && item.text !== null ? { text: item.text } : {}),
   };
 }

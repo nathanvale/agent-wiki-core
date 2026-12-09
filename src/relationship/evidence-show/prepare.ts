@@ -239,6 +239,11 @@ export async function prepareEvidenceShowContext(input: {
     rows: recordLogRows,
     noteLevel: privacy.noteLevel,
   });
+  const sourcesWithLocatorScheme = new Set(
+    Object.entries(input.options.sources).flatMap(([name, declaration]) =>
+      declaration.locator === undefined ? [] : [name],
+    ),
+  );
   return {
     kind: "ok",
     prepared: {
@@ -249,8 +254,10 @@ export async function prepareEvidenceShowContext(input: {
       sealMatchesByKey,
       baseContext: {
         recordId: input.recordId,
+        draftLevel: privacy.noteLevel,
         timeZone: input.options.calendar.timeZone,
         reflectionSource: input.reflectionSource,
+        sourcesWithLocatorScheme,
         itemsByLocator: indexEligibleRecordItems(eligibleItems, input.recordId),
         chaptersByKey: indexChapterSummaries({
           parsedSection,

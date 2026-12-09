@@ -128,6 +128,16 @@ A resolver never throws. Every failure returns one of three fixed statuses:
 
 Nothing a resolver returns is written to a note, the weekly log or the item store.
 
+## Ask-then-open for source originals
+
+When `evidence show` returns a source-locator entry, it includes an `original` field (`OriginalAccess`: `"open" | "ask-owner" | "none"`), computed strictly from the source's declared `locator` scheme, whether the item is held as eligible for this record in the item store, and the reply's `draftLevel`:
+
+1. `none`: the item's source declares no `locator` scheme, or the item is not held as eligible for this record in the item store (absent, retracted, or belonging to another record). Do not call an original resolver.
+2. `ask-owner`: the source declares a `locator` scheme, the item is held as eligible for this record, and the reply's `draftLevel` is `"strictest"` (a strictest note in a wiki whose `highestLevel` is `"strictest"`). Ask the owner before calling the consumer wiki's own original resolver.
+3. `open`: the source declares a `locator` scheme, the item is held as eligible for this record, and `draftLevel` is not `"strictest"`. The consumer wiki's own original resolver may be called live for the owner.
+
+Link reference entries, chapter references, and weekly log entries carry no `original` field. The wiki core never calls an original resolver, and nothing a resolver returns is written to a note, the weekly log or the item store.
+
 ## Worked examples
 
 All examples below are fictional.

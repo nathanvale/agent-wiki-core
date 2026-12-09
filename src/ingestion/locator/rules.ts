@@ -41,6 +41,8 @@ export type OpaqueBytesOutcome =
         | "over-limit";
     };
 
+export type OriginalAccess = "open" | "ask-owner" | "none";
+
 export type OriginalOutcome =
   | { readonly status: "found"; readonly text: string }
   | { readonly status: "not-found" }
