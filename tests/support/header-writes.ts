@@ -23,15 +23,6 @@ export function personHeaderWiki(prefix = "header-write-wiki-"): string {
     )
     .replaceAll('"writer": "nightly"', `"writer": "${fixtureCommandIdentity}"`);
   writeFileSync(tablePath, updatedTable);
-  const archetypesPath = join(folder, "archetypes.json");
-  const rawArchetypes = readFileSync(archetypesPath, "utf8");
-  writeFileSync(
-    archetypesPath,
-    rawArchetypes.replaceAll(
-      '"writer": "nightly"',
-      `"writer": "${fixtureCommandIdentity}"`,
-    ),
-  );
   return folder;
 }
 

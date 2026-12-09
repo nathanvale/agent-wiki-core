@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { familyTableFrom } from "../src/family-table/rules.ts";
 import { loadCoreExamples } from "../src/family/examples.ts";
 import {
-  readArchetypeExtras,
+  readArchetypeTable,
   readFamilyTable,
 } from "../src/shared/family-table.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -386,27 +386,18 @@ describe("family table lone surrogate refusal", () => {
     },
   );
 
-  test("refuses lone surrogate in archetype extra field value through readArchetypeExtras without echo", () => {
-    const wikiRoot = testFolder("archetype-extras-surrogate-");
+  test("refuses lone surrogate in archetype field value through readArchetypeTable without echo", () => {
+    const wikiRoot = testFolder("archetype-fields-surrogate-");
     try {
-      const rawArchetypes = JSON.stringify({
-        relationshipDefaults: { friend: ["mentor"] },
-        archetypes: {
-          mentor: {
-            extras: [
-              { name: "context", value: unknownKeyValue, required: true },
-            ],
-          },
-        },
-      });
+      const rawArchetypes = `{"formatVersion":1,"relationshipDefaults":{"friend":["mentor"]},"archetypes":{"mentor":{"version":1,"about":"Guidance.","privacyLevel":"normal","sections":[],"kinds":[],"questions":[],"fields":[{"name":"context_note","means":${JSON.stringify(unknownKeyValue)},"valueType":"text","required":false,"writer":"owner"}]}}}`;
       writeFileSync(join(wikiRoot, "archetypes.json"), rawArchetypes, "utf8");
-      const result = readArchetypeExtras(wikiRoot);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.path).toBe(join(wikiRoot, "archetypes.json"));
+      const result = readArchetypeTable(wikiRoot);
+      expect(result.kind).toBe("invalid");
+      if (result.kind === "invalid") {
+        expect(result.findings[0].path).toBe("archetypes.json");
         assertLoneSurrogateRefusal(
-          result.detail,
-          "archetypes.mentor.extras[0].value",
+          result.findings[0].detail,
+          "archetypes.mentor.fields[0].means",
           unknownKeyValue,
         );
       }

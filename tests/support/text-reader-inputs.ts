@@ -66,12 +66,26 @@ const validPendingTargetsBody = `"route":"chapter apply",${validPendingTargetsWi
 
 export const validPendingTargetsText = `{${validPendingTargetsBody}}`;
 
-export const validArchetypeExtrasEntry = {
-  extras: [{ name: "context", value: '"active"', required: true }],
+export const validArchetypeEntry = {
+  version: 1,
+  about: "Guidance across seasons.",
+  privacyLevel: "normal",
+  sections: [],
+  kinds: [],
+  questions: [],
+  fields: [
+    {
+      name: "context_note",
+      means: "Short note on mentoring context.",
+      valueType: "text",
+      required: false,
+      writer: "owner",
+    },
+  ],
 } as const;
 
 const validArchetypesBody =
-  '"relationshipDefaults":{"friend":["mentor"]},"archetypes":{"mentor":{"extras":[{"name":"context","value":"\\"active\\"","required":true}]}}';
+  '"formatVersion":1,"relationshipDefaults":{"friend":["mentor"]},"archetypes":{"mentor":{"version":1,"about":"Guidance across seasons.","privacyLevel":"normal","sections":[],"kinds":[],"questions":[],"fields":[{"name":"context_note","means":"Short note on mentoring context.","valueType":"text","required":false,"writer":"owner"}]}}';
 
 export const validArchetypesText = `{${validArchetypesBody}}`;
 
@@ -175,10 +189,17 @@ const crlfPendingTargetsText = [
 
 const crlfArchetypesText = [
   "{",
+  '  "formatVersion": 1,',
   '  "relationshipDefaults": { "friend": ["mentor"] },',
   '  "archetypes": {',
   '    "mentor": {',
-  '      "extras": [{ "name": "context", "value": "\\"active\\"", "required": true }]',
+  '      "version": 1,',
+  '      "about": "Guidance across seasons.",',
+  '      "privacyLevel": "normal",',
+  '      "sections": [],',
+  '      "kinds": [],',
+  '      "questions": [],',
+  '      "fields": [{ "name": "context_note", "means": "Short note on mentoring context.", "valueType": "text", "required": false, "writer": "owner" }]',
   "    }",
   "  }",
   "}",
@@ -235,7 +256,7 @@ export const hostileTextInputs: readonly HostileTextRow[] = [
     pendingTargetsText:
       '{"writtenAt":"2026-12-06T00:00:00Z","route":"chapter apply","puts":[{"blockKey":"2026-01 January","seal":"seal-1","fields":"[]","plainText":"bad\\uD800value"}],"leftNoteKeys":["2025-12 December"],"headerValues":[{"name":"summary","value":"Clean summary."}]}',
     archetypesText:
-      '{"relationshipDefaults":{"friend":["mentor\\uD800"]},"archetypes":{"mentor":{"extras":[{"name":"context","value":"\\"active\\"","required":true}]}}}',
+      '{"formatVersion":1,"relationshipDefaults":{"friend":["mentor\\uD800"]},"archetypes":{"mentor":{"version":1,"about":"Guidance across seasons.","privacyLevel":"normal","sections":[],"kinds":[],"questions":[]}}}',
     rawNoteText: '---\ntitle: "\uD800"\n---\nBody\n',
     scalarValue: "bad\uD800value",
     cutOutputText: '{"file":"\\uD800"}',
@@ -334,6 +355,8 @@ export const coveredTextReaderFiles: readonly string[] = [
   "src/note-surface/obsidian-header-renderings.ts",
   "src/note-surface/obsidian-header.ts",
   "src/note/rules.ts",
+  "src/relationship/archetypes/table/rules.ts",
+  "src/relationship/archetypes/table/text/rules.ts",
   "src/shared/family-table.ts",
   "src/shared/item-store/identity.ts",
   "src/shared/item-store/people-list.ts",

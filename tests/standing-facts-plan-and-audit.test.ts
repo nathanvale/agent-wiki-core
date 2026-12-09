@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { archetypeExtrasTableFrom } from "../src/note-contract/archetypes/rules.ts";
+import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
 import {
   standingFactsHeader,
   standingFactsHeading,
@@ -459,12 +459,7 @@ describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => 
 
     writeFileSync(
       join(wiki, "archetypes.json"),
-      JSON.stringify({
-        relationshipDefaults: { friend: ["care"] },
-        archetypes: {
-          care: { privacyLevel: "high" },
-        },
-      }),
+      '{"formatVersion":1,"relationshipDefaults":{"friend":["care"]},"archetypes":{"care":{"version":1,"about":"Care.","privacyLevel":"high","sections":[],"kinds":[],"questions":[]}}}',
       "utf8",
     );
     const notePath = join(wiki, "wiki/people/ada-mercer.md");
@@ -488,10 +483,10 @@ describe("spec K ticket 1 AC 4: uncitedFactRows and privacy-level guard", () => 
       "L8",
     ]);
 
-    const badPrivacy = archetypeExtrasTableFrom({
-      relationshipDefaults: {},
-      archetypes: { care: { privacyLevel: "High" } },
+    const badPrivacy = parseArchetypeTable({
+      rawText:
+        '{"formatVersion":1,"relationshipDefaults":{},"archetypes":{"care":{"version":1,"about":"Care.","privacyLevel":"High","sections":[],"kinds":[],"questions":[]}}}',
     });
-    expect(badPrivacy.ok).toBe(false);
+    expect(badPrivacy.kind).toBe("invalid");
   });
 });

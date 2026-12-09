@@ -230,14 +230,17 @@ function viewNamesOf(
 
 const typeKeyAllowedExampleFiles: ReadonlySet<string> = new Set([
   "agent-guard/claude-settings.json",
+  "archetypes/archetype-table.schema.json",
 ]);
 
-const typeKeyAllowedExampleFolder = "ingestion/";
+const typeKeyAllowedExampleFolders: readonly string[] = ["ingestion/"];
 
 function allowsTypeKey(relativeFile: string): boolean {
   return (
     typeKeyAllowedExampleFiles.has(relativeFile) ||
-    relativeFile.startsWith(typeKeyAllowedExampleFolder)
+    typeKeyAllowedExampleFolders.some((folder) =>
+      relativeFile.startsWith(folder),
+    )
   );
 }
 

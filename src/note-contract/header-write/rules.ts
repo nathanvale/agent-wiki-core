@@ -8,8 +8,8 @@ import type {
 import type { HeaderFieldWrite } from "../../note-surface/rules.ts";
 import { baseFields } from "../../shared/rules.ts";
 import { routeFromCommandIdentity } from "../../shared/text/rules.ts";
-import { declaredExtrasFor } from "../archetypes/rules.ts";
-import type { ArchetypeExtrasTable } from "../archetypes/rules.ts";
+import { archetypeFieldsFor } from "../../relationship/archetypes/composed/rules.ts";
+import type { ArchetypeTable } from "../../relationship/archetypes/table/rules.ts";
 import {
   applyOrderedHeaderWrites,
   cloneHeaderFields,
@@ -47,7 +47,7 @@ type HeaderFieldWriteInput = {
   readonly writes: readonly HeaderFieldWrite[];
   readonly commandIdentity: string;
   readonly table: FamilyTable | null;
-  readonly archetypeExtras: ArchetypeExtrasTable | null;
+  readonly archetypeTable: ArchetypeTable | null;
   readonly unsupportedKeys?: ReadonlySet<string>;
 };
 
@@ -105,7 +105,7 @@ function fullDescriptorMapFor(
   family: Family | null,
   inFamilyFolder: boolean,
   fixedIndex: ReadonlyMap<string, number>,
-  declaredExtras: ReadonlyMap<string, FamilyField>,
+  archetypeFields: ReadonlyMap<string, FamilyField>,
 ): Map<string, FamilyField> {
   const descriptors = new Map<string, FamilyField>();
   for (const [name, kind] of Object.entries(baseFields)) {
@@ -124,7 +124,10 @@ function fullDescriptorMapFor(
     });
   }
   if (family !== null) {
-    for (const [name, descriptor] of descriptorMapFor(family, declaredExtras)) {
+    for (const [name, descriptor] of descriptorMapFor(
+      family,
+      archetypeFields,
+    )) {
       descriptors.set(name, descriptor);
     }
   }
@@ -212,7 +215,7 @@ function validateSingleContractWrite(
     readonly commandIdentity: string;
     readonly table: FamilyTable;
     readonly fixedIndex: ReadonlyMap<string, number>;
-    readonly declaredExtras: ReadonlyMap<string, FamilyField>;
+    readonly archetypeFields: ReadonlyMap<string, FamilyField>;
     readonly descriptors: ReadonlyMap<string, FamilyField>;
     readonly unsupportedKeys: ReadonlySet<string> | undefined;
   },
@@ -226,7 +229,7 @@ function validateSingleContractWrite(
   }
   if (
     !context.fixedIndex.has(write.name) &&
-    !context.declaredExtras.has(write.name)
+    !context.archetypeFields.has(write.name)
   ) {
     return refusalFor(
       write.name,
@@ -394,16 +397,24 @@ export function planHeaderFieldWrites(
     input.writes,
     null,
   );
-  const declaredExtras =
-    input.archetypeExtras === null
-      ? new Map<string, FamilyField>()
-      : declaredExtrasFor(preview, input.archetypeExtras);
+  let archetypeFields: ReadonlyMap<string, FamilyField> = new Map();
+  if (input.archetypeTable !== null) {
+    const resolved = archetypeFieldsFor(preview, input.archetypeTable);
+    if (!resolved.ok) {
+      return refusalFor(
+        resolved.conflictingNames[0],
+        "field-conflict",
+        "conflicting archetype field definitions in archetypes.json.",
+      );
+    }
+    archetypeFields = resolved.fields;
+  }
   const descriptors = fullDescriptorMapFor(
     input.table,
     family,
     inFamilyFolder,
     fixedIndex,
-    declaredExtras,
+    archetypeFields,
   );
   for (const write of input.writes) {
     const refusal = validateSingleContractWrite(write, {
@@ -413,7 +424,7 @@ export function planHeaderFieldWrites(
       commandIdentity: input.commandIdentity,
       table: input.table,
       fixedIndex,
-      declaredExtras,
+      archetypeFields,
       descriptors,
       unsupportedKeys: input.unsupportedKeys,
     });

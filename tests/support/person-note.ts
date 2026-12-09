@@ -1,14 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  parseJsonRecord,
-  readObject,
-  readString,
-  readStringArray,
-} from "./json.ts";
 import { root } from "./wiki.ts";
 
-export { composedArchetypesFor } from "../../src/note-contract/archetypes/rules.ts";
+export { composedArchetypesFor } from "../../src/relationship/archetypes/composed/rules.ts";
+import {
+  type ArchetypeField,
+  parseArchetypeTable,
+} from "../../src/relationship/archetypes/table/rules.ts";
 
 export const personNoteWikiRoot = join(root, "tests/fixtures/person-note-wiki");
 
@@ -75,35 +73,26 @@ export type CalloutBlock = {
   readonly blockId: string | null;
 };
 
-type ArchetypeExtra = {
-  readonly name: string;
-  readonly means: string;
-  readonly valueType: string;
-  readonly required: boolean;
-  readonly writer: string;
-  readonly maxLength?: number;
-};
-
 type ArchetypeEntry = {
   readonly chapterLength: string;
   readonly privacyLevel: string;
   readonly cues: readonly string[];
   readonly sections: readonly string[];
-  readonly extras?: readonly ArchetypeExtra[];
+  readonly fields?: readonly ArchetypeField[];
   readonly lens?: {
     readonly book: string;
     readonly author: string;
-    readonly grounding?: string;
+    readonly grounding?: string | undefined;
   };
 };
 
-export type ArchetypeTable = {
+export type PersonFixtureArchetypeTable = {
   readonly lensWording: string;
   readonly relationshipDefaults: Readonly<Record<string, readonly string[]>>;
   readonly archetypes: Readonly<Record<string, ArchetypeEntry>>;
 };
 
-export function archetypeMapsOf(table: ArchetypeTable): {
+export function archetypeMapsOf(table: PersonFixtureArchetypeTable): {
   readonly relationshipDefaults: ReadonlyMap<string, readonly string[]>;
   readonly archetypes: ReadonlyMap<string, ArchetypeEntry>;
 } {
@@ -235,99 +224,39 @@ export function recalledIdeasInDraft(noteText: string): readonly string[] {
     .filter((idea) => idea !== "");
 }
 
-function readArchetypeExtras(
-  raw: unknown,
-  prefix: string,
-): readonly ArchetypeExtra[] | undefined {
-  if (raw === undefined) return undefined;
-  if (!Array.isArray(raw)) throw new Error(`Expected array at ${prefix}.`);
-  return raw.map((item, index) =>
-    readObject(item, `${prefix}[${String(index)}]`, (record, path) => ({
-      name: readString(record["name"], `${path}.name`),
-      means: readString(record["means"], `${path}.means`),
-      valueType: readString(record["valueType"], `${path}.valueType`),
-      required: Boolean(record["required"]),
-      writer: readString(record["writer"], `${path}.writer`),
-      ...(typeof record["maxLength"] === "number"
-        ? { maxLength: record["maxLength"] }
-        : {}),
-    })),
-  );
-}
-
-export function loadArchetypeTable(): ArchetypeTable {
+export function loadArchetypeTable(): PersonFixtureArchetypeTable {
   const raw = readFileSync(join(personNoteWikiRoot, "archetypes.json"), "utf8");
-  const parsed = parseJsonRecord(raw, "archetypes.json");
-  const lensWording = readString(
-    parsed["lensWording"],
-    "archetypes.lensWording",
-  );
-  const defaultsRecord = readObject(
-    parsed["relationshipDefaults"],
-    "relationshipDefaults",
-    (record) => record,
-  );
-  const relationshipDefaults: Record<string, readonly string[]> = {};
-  for (const [key, value] of Object.entries(defaultsRecord)) {
-    relationshipDefaults[key] = readStringArray(
-      value,
-      `relationshipDefaults.${key}`,
+  const parsed = parseArchetypeTable({ rawText: raw });
+  if (parsed.kind !== "valid") {
+    throw new Error(
+      `Invalid fixture archetypes.json: ${parsed.kind === "invalid" ? parsed.findings.map((finding) => finding.detail).join("; ") : "absent"}`,
     );
   }
-  const archetypesRecord = readObject(
-    parsed["archetypes"],
-    "archetypes",
-    (record) => record,
-  );
-  const archetypes: Record<string, ArchetypeEntry> = {};
-  for (const [name, entry] of Object.entries(archetypesRecord)) {
-    archetypes[name] = readObject(entry, `archetypes.${name}`, (record) => {
-      const rawLens = record["lens"];
-      const lens =
-        rawLens === undefined
-          ? undefined
-          : readObject(rawLens, `archetypes.${name}.lens`, (lensRecord) => ({
-              book: readString(
-                lensRecord["book"],
-                `archetypes.${name}.lens.book`,
-              ),
-              author: readString(
-                lensRecord["author"],
-                `archetypes.${name}.lens.author`,
-              ),
-              ...(typeof lensRecord["grounding"] === "string"
-                ? { grounding: lensRecord["grounding"] }
-                : {}),
-            }));
-      const extras = readArchetypeExtras(
-        record["extras"],
-        `archetypes.${name}.extras`,
-      );
-      return {
-        chapterLength: readString(
-          record["chapterLength"],
-          `archetypes.${name}.chapterLength`,
-        ),
-        privacyLevel: readString(
-          record["privacyLevel"],
-          `archetypes.${name}.privacyLevel`,
-        ),
-        cues: readStringArray(record["cues"], `archetypes.${name}.cues`),
-        sections: readStringArray(
-          record["sections"],
-          `archetypes.${name}.sections`,
-        ),
-        ...(extras === undefined ? {} : { extras }),
-        ...(lens === undefined ? {} : { lens }),
-      };
-    });
+  const relationshipDefaults: Record<string, readonly string[]> = {};
+  for (const [key, value] of parsed.table.relationshipDefaults) {
+    relationshipDefaults[key] = value;
   }
-  return { lensWording, relationshipDefaults, archetypes };
+  const archetypes: Record<string, ArchetypeEntry> = {};
+  for (const [name, entry] of parsed.table.archetypes) {
+    archetypes[name] = {
+      chapterLength: entry.chapterLength ?? "quarterly",
+      privacyLevel: entry.privacyLevel,
+      cues: (entry.cues ?? []).map((cue) => cue.label),
+      sections: entry.sections.map((section) => section.title),
+      ...(entry.fields === undefined ? {} : { fields: entry.fields }),
+      ...(entry.lens === undefined ? {} : { lens: entry.lens }),
+    };
+  }
+  return {
+    lensWording: parsed.table.lensWording ?? "",
+    relationshipDefaults,
+    archetypes,
+  };
 }
 
 export function turnOrderCuesFor(
   archetypeNames: readonly string[],
-  table: ArchetypeTable,
+  table: PersonFixtureArchetypeTable,
 ): string[] {
   const cueLists = archetypeNames.map(
     (name) => table.archetypes[name]?.cues ?? [],
@@ -433,7 +362,7 @@ export function parseStrictDraftTitle(
 export function effectiveChapterLengthFor(
   frontMatter: Record<string, unknown>,
   archetypes: readonly string[],
-  archetypeTable: ArchetypeTable,
+  archetypeTable: PersonFixtureArchetypeTable,
 ): ChapterLength {
   const override = frontMatter["chapter_length"];
   if (override === "monthly" || override === "quarterly") return override;

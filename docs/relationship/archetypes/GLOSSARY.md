@@ -9,17 +9,44 @@ relationship capability.
 
 **Archetype**:
 A named, data-only description of one way a record is kept, such as partner,
-manager or trip planner: the archetype sections, brief cues, log kinds,
-chapter questions, interview prompts, lens, front matter extras and privacy
+manager, neighbour or trip planner: the archetype sections, brief cues, log kinds,
+chapter questions, interview prompts, lens, front matter fields and privacy
 level it adds, and how long its chapters usually run. A record of any family names one or more: a person, a
 project or a trip.
 _Avoid_: adapter (a contact adapter is the core's), plugin, profile type,
 manifest, persona; template (unqualified)
 
+**Archetype table**:
+The wiki-root JSON file (`archetypes.json`) holding a wiki's archetypes, its
+lens wording and its relationship defaults. A missing file means no archetypes.
+_Avoid_: archetype manifest, archetype registry, archetype config
+
+**Archetype table schema**:
+The generated JSON Schema Draft 2020-12 file (`examples/archetypes/archetype-table.schema.json`) that validates an archetype table's closed structure for consumer wikis.
+
+**Neighbour example**:
+The one fictional archetype table (`examples/archetypes/neighbour.json`) shipped with the wiki core, naming a fictional book and author.
+
+**Archetype field**:
+One optional front matter field an archetype declares for records that name it,
+kept in code-point order after family fields and never holding a contact fact.
+_Avoid_: archetype extra, extra
+
+**Lens wording**:
+The one sentence in the archetype table that frames every archetype's lens,
+holding `<BOOK>` and `<AUTHOR>` once each.
+_Avoid_: lens prompt, lens template
+
+**Archetype versions**:
+The provenance field naming each archetype and version that drafted a chapter,
+in composed order.
+_Avoid_: archetypes (for the provenance field)
+
 **Composed archetype**:
 What the archetypes one record names act as together: the union of what each
-adds, in the order named, at the strictest privacy level and the shortest
-chapter length among them. One
+adds, in the order named, at the strictest privacy level among them (the privacy
+join: `normal`, then `high`, then `strictest`, with `inherit` adding nothing)
+and the shortest chapter length among them. One
 archetype never removes another's part, and two different meanings under one
 name are refused.
 _Avoid_: composed adapter, bundle, mixin, stack
@@ -153,9 +180,9 @@ own, and one log kind means the same under every archetype. Code may say kind.
 _Avoid_: event type, category; item kind (an ingested item's)
 
 **Kind registry**:
-The closed set of log kinds the relationship capability owns, each with one
-domain meaning shared across every wiki. See also Log kind, Log row and Weekly
-log.
+The set of log kinds a wiki uses: the core kinds the relationship capability
+owns plus every kind declared in its archetype table, each with one domain
+meaning shared across every wiki. See also Log kind, Log row and Weekly log.
 _Avoid_: kind list, event catalog, taxonomy
 
 | Log kind | Meaning |
@@ -261,6 +288,7 @@ an item store holds pushed evidence)
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
+| Archetype, Archetype table, Archetype field, Lens wording, Composed archetype | `src/relationship/archetypes/`, `src/relationship/archetypes/table/`, `src/relationship/archetypes/composed/`, `src/shared/family-table.ts`, `examples/archetypes/archetype-table.schema.json`, `examples/archetypes/neighbour.json`, `scripts/generate-archetype-json-schema.ts` | `archetypeTableShape`, `archetypeTableFileName`, `archetypeTableLimitBytes`, `parseArchetypeTable`, `readArchetypeTable`, `composedArchetypesFor`, `archetypeFieldsFor`, `composedPrivacyLevelFor`, `noteNamesArchetypes`; types `ArchetypeName`, `ArchetypeVersion`, `ArchetypeKindName`, `SectionId`, `ArchetypePrivacyLevel`, `ArchetypeChapterLength`, `ArchetypeSection`, `ArchetypeKind`, `ArchetypeCue`, `ArchetypeLens`, `ArchetypeField`, `ArchetypeEntry`, `ArchetypeTable`, `ArchetypeTableFindingKind`, `ArchetypeTableFinding`, `ArchetypeTableRead`; check name `archetype`; kinds `shape`, `unknown-key`, `duplicate-archetype`, `kind-conflict`, `section-conflict`, `section-title-conflict`, `field-conflict`, `field-contact-fact`, `cue-reserved`, `lens-wording`, `default-unknown`, `archetype-strictest`, `archetype-table-invalid` |
 | Weekly log | `src/relationship/weekly-log/`, `src/shared/weekly-log.ts`, `src/shared/weekly-log-write.ts`, `src/family/weekly-log-check.ts` | routes `weekly-log plan`, `weekly-log apply`, effect `weekly-log.append`, `weeklyLogPlanFor`, `weeklyLogApplyFor`, `buildWeeklyLogPlan`, `auditWeeklyLogDraft`, `weeklyLogPlanPlainLines`, `weeklyLogApplyPlainLines`, check name `weekly-log`; `readWeeklyLog`, `parseWeeklyLogFiles`, `auditWeeklyLog`, `weeklyLogCheckFindings`, `maxWeeklyLogFiles`, `weeklyLogFileLimitBytes`; types `WeeklyLogFileKey`, `WeeklyLogRelativePath`, `WeeklyLogReadOutcome`, `WeeklyLogReadFailure`, `WeeklyLogFileInput`, `RawWeeklyLogFields`, `WeeklyLogFinding`, `WeeklyLogFindingKind`, `WeeklyLogLatest`, `WeeklyLogPlan`, `WeeklyLogDraftAuditAnswer`, `Bytes`, `LogRowCount`, `CountedRowTotal`; kinds `log-unreadable`, `log-file-shape`, `log-header-invalid`, `log-row-shape`, `log-row-id`, `log-row-week`, `log-row-date`, `log-row-record`, `log-row-kind`, `log-row-refs`, `log-row-what`, `log-row-event-date`, `log-row-evidence`, `log-row-archetype`, `log-row-level`, `log-row-seal`, `log-record-missing`, `log-evidence-undeclared-source`, `log-evidence-chapter-missing`, `log-quote-run`, `log-label-word`, `log-contact-value`; draft-audit kinds `row-id-gap`, `row-other-record`, `row-date-future`, `locator-not-held` |
 | Log row | `src/relationship/weekly-log/rules.ts` | `parseLogRowId`, `logRowNumberOf`, `parseLogRowSummaryText`, types `LogRowId`, `LogRowSummaryText`, `LogRowArchetype`, `LogRowSeal`, `LogRowPrivacyLevel`, `WeeklyLogRow` |
 | Log kind, Kind registry | `src/relationship/weekly-log/rules.ts` | `parseLogKind`, `isReferenceRequiredLogKind`, `logKindLabelRule`, `coreLogKindNames`, types `ReferenceRequiredLogKind`, `ReferenceOptionalLogKind`, `CoreLogKind` |

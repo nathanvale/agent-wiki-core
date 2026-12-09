@@ -1,5 +1,6 @@
 import type { IngestionDeclarations } from "../ingestion/rules.ts";
 import type {
+  EverydayPrivacyLevel,
   NoteSurfaceFactory,
   ReadOptions,
   RecordId,
@@ -11,6 +12,11 @@ import type {
 } from "../note-surface/rules.ts";
 import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
+import {
+  familyFieldNamesOf,
+  readArchetypeTable,
+  readFamilyTable,
+} from "../shared/family-table.ts";
 import { scheduledSourcesOf } from "../shared/item-store/late-item.ts";
 import {
   type PeopleListRow,
@@ -35,6 +41,8 @@ import {
   readWeeklyLog,
   readWeeklyLogForPlan,
 } from "../shared/weekly-log.ts";
+import { composedPrivacyLevelFor } from "./archetypes/composed/rules.ts";
+import type { ArchetypeTable } from "./archetypes/table/rules.ts";
 import {
   type ChapterPlanWindow,
   approvedChaptersOf,
@@ -120,6 +128,8 @@ export type RelationshipPlanContext = {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly plan: ChapterPlanWindow;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly archetypeTable: ArchetypeTable | null;
+  readonly noteLevel: EverydayPrivacyLevel;
 };
 
 type WeeklyLogProblemOutcome = Extract<
@@ -191,6 +201,7 @@ type ValidatedPlanInputs = {
   readonly timeZone: string;
   readonly store: LoadedPlanStore;
   readonly peopleListRows: readonly PeopleListRow[];
+  readonly archetypeTable: ArchetypeTable | null;
 };
 
 type PlanInputFailure = {
@@ -270,6 +281,18 @@ function validatePlanInputs(
   if (!peopleListOutcome.ok) {
     return preconditionFailure(peopleListOutcome.message);
   }
+  const familyTableOutcome = readFamilyTable(request.wikiRoot);
+  const archetypeOutcome = readArchetypeTable(
+    request.wikiRoot,
+    familyTableOutcome.ok
+      ? { familyFieldNames: familyFieldNamesOf(familyTableOutcome.table) }
+      : {},
+  );
+  if (archetypeOutcome.kind === "invalid") {
+    return preconditionFailure(
+      `Archetype table archetypes.json is invalid (${archetypeOutcome.findings[0].detail}). Repair: fix archetypes.json and run family check before retrying.`,
+    );
+  }
   return {
     ok: true,
     value: {
@@ -280,6 +303,8 @@ function validatePlanInputs(
       timeZone: request.calendar.timeZone,
       store: storeOutcome,
       peopleListRows: peopleListOutcome.rows,
+      archetypeTable:
+        archetypeOutcome.kind === "valid" ? archetypeOutcome.table : null,
     },
   };
 }
@@ -291,8 +316,10 @@ function buildPlanContext(input: {
   readonly section: SectionRead;
   readonly relationship: RelationshipSettings;
   readonly weeklyLog: PlanWeeklyLog;
+  readonly noteLevel: EverydayPrivacyLevel;
 }): RelationshipPlanContext {
-  const { inputs, access, filed, section, relationship, weeklyLog } = input;
+  const { inputs, access, filed, section, relationship, weeklyLog, noteLevel } =
+    input;
   const parsedSection = parseRelationshipSection(
     section,
     relationship.sectionHeading,
@@ -331,6 +358,8 @@ function buildPlanContext(input: {
     heldSourceLocators,
     plan,
     weeklyLog,
+    archetypeTable: inputs.archetypeTable,
+    noteLevel,
   };
 }
 
@@ -381,6 +410,20 @@ export async function prepareRelationshipPlanContext(
     }
     weeklyLog = weeklyLogOutcome.weeklyLog;
   }
+  const notePrivacyLevel =
+    inputs.archetypeTable === null
+      ? "normal"
+      : composedPrivacyLevelFor(
+          sectionOutcome.section.note.context.headerFields,
+          inputs.archetypeTable,
+        );
+  if (notePrivacyLevel === "strictest") {
+    return {
+      kind: "precondition",
+      message:
+        'Note composes privacy level "strictest" from archetypes.json, which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage before running plan.',
+    };
+  }
   return {
     kind: "ok",
     context: buildPlanContext({
@@ -390,6 +433,7 @@ export async function prepareRelationshipPlanContext(
       section: sectionOutcome.section,
       relationship: request.relationship,
       weeklyLog,
+      noteLevel: notePrivacyLevel,
     }),
   };
 }

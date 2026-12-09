@@ -7,52 +7,22 @@
       "approved": "PR #179: predates the names check; recorded as names debt, not renamed"
     },
     {
+      "path": "examples/archetypes/archetype-table.schema.json",
+      "word": "schema",
+      "reason": "JSON Schema Draft 2020-12 file name (*.schema.json) matching examples/ingestion/batch-v1.schema.json",
+      "approved": "Issue #354 (Spec L, ticket 1): JSON Schema file name required by ticket and tooling convention"
+    },
+    {
       "path": "examples/obsidian/core-plugins.json",
       "word": "plugin",
       "reason": "Obsidian's own file name for its core plugin settings; Obsidian reads it by this name",
       "approved": "PR #179: Obsidian's own file name, kept as a permanent exception"
     },
     {
-      "path": "src/family-table/fields/rules.ts",
-      "word": "extra",
-      "declaration": "checkExtraFieldDescriptors",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/family/rules.ts",
-      "word": "extra",
-      "declaration": "checkRecords.archetypeExtras",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/note-contract/archetypes/rules.ts",
-      "word": "extra",
-      "declaration": "ArchetypeExtrasTable",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/note-contract/archetypes/rules.ts",
-      "word": "extra",
-      "declaration": "archetypeExtrasTableFrom",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/note-contract/archetypes/rules.ts",
-      "word": "extra",
-      "declaration": "declaredExtrasFor",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/note-contract/header/rules.ts",
-      "word": "extra",
-      "declaration": "descriptorMapFor.declaredExtras",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/note-contract/header/rules.ts",
-      "word": "extra",
-      "declaration": "headerContractFindings.declaredExtras",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
+      "path": "scripts/generate-archetype-json-schema.ts",
+      "word": "schema",
+      "reason": "JSON Schema generator script cloned from scripts/generate-batch-json-schema.ts",
+      "approved": "Issue #354 (Spec L, ticket 1): generator script name required by ticket"
     },
     {
       "path": "src/note/check.ts",
@@ -76,12 +46,6 @@
       "path": "src/note/rules.ts",
       "word": "external link",
       "declaration": "partitionExternalRelativeLinks.return.skippedExternalLinks",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/shared/family-table.ts",
-      "word": "extra",
-      "declaration": "readArchetypeExtras",
       "reason": "in the public surface before the template upgrade to 4f7d059"
     },
     {

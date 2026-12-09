@@ -1,6 +1,5 @@
 import type { Family } from "../family-table/rules.ts";
-import { declaredExtrasFor } from "../note-contract/archetypes/rules.ts";
-import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import type {
   NoteRead,
@@ -8,6 +7,7 @@ import type {
   RecordListEntry,
 } from "../note-surface/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
+import { noteArchetypeFindings } from "./rules.ts";
 import type { Finding } from "./rules.ts";
 
 type SurfaceHeaderCheckOutcome =
@@ -42,24 +42,28 @@ function headerFamilyMismatchFinding(
 function surfaceHeaderFindingsFor(
   note: NoteRead,
   family: Family,
-  archetypeTable: ArchetypeExtrasTable | null,
+  archetypeTable: ArchetypeTableRead,
 ): Finding[] {
-  const declaredFields =
-    archetypeTable === null
-      ? new Map()
-      : declaredExtrasFor(note.context.headerFields, archetypeTable);
-  return headerContractFindings(
-    {
-      path: note.location.label,
-      headerFields: note.context.headerFields,
-    },
-    family,
-    declaredFields,
-    { checkKeyOrder: false, title: note.context.title },
-  ).map((finding) => ({
-    ...finding,
-    check: "base-fields" as const,
-  }));
+  const archetypeCheck = noteArchetypeFindings(
+    note.location.label,
+    note.context.headerFields,
+    archetypeTable,
+  );
+  return [
+    ...headerContractFindings(
+      {
+        path: note.location.label,
+        headerFields: note.context.headerFields,
+      },
+      family,
+      archetypeCheck.fields,
+      { checkKeyOrder: false, title: note.context.title },
+    ).map((finding) => ({
+      ...finding,
+      check: "base-fields" as const,
+    })),
+    ...archetypeCheck.findings,
+  ];
 }
 
 type SurfaceRecordHeaderCheckInput = {
@@ -67,7 +71,7 @@ type SurfaceRecordHeaderCheckInput = {
   readonly entry: Extract<RecordListEntry, { readonly kind: "record" }>;
   readonly familiesByName: ReadonlyMap<string, Family>;
   readonly reservedFamilies: ReadonlySet<string>;
-  readonly archetypeTable: ArchetypeExtrasTable | null;
+  readonly archetypeTable: ArchetypeTableRead;
   readonly firstNote: NoteRead | null;
 };
 

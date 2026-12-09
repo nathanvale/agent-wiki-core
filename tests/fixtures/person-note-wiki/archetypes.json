@@ -1,4 +1,5 @@
 {
+  "formatVersion": 1,
   "lensWording": "Use the lens of <BOOK> by <AUTHOR>. First state the book's three core ideas in one line each, then apply them.",
   "relationshipDefaults": {
     "mum": ["parent"],
@@ -9,11 +10,23 @@
   },
   "archetypes": {
     "friend": {
+      "version": 1,
+      "about": "Warmth, shared stories and easy rhythm across seasons.",
       "chapterLength": "quarterly",
       "privacyLevel": "normal",
-      "cues": ["Ask about", "Watch for"],
       "sections": [],
-      "extras": [
+      "kinds": [
+        {
+          "name": "catch-up",
+          "means": "An unhurried conversation or shared outing with a friend."
+        }
+      ],
+      "questions": ["What kept the friendship easy and mutual this quarter?"],
+      "cues": [
+        { "label": "Ask about", "kinds": ["catch-up"] },
+        { "label": "Watch for", "kinds": ["catch-up"] }
+      ],
+      "fields": [
         {
           "name": "ask_about",
           "means": "Open Ask about rows I want to raise",
@@ -29,10 +42,28 @@
       }
     },
     "partner": {
+      "version": 1,
+      "about": "Shared home life, steady rituals and quick repair.",
       "chapterLength": "monthly",
       "privacyLevel": "normal",
-      "cues": ["Protect", "Appreciate"],
-      "sections": ["Rituals"],
+      "sections": [
+        {
+          "id": "rituals",
+          "title": "Rituals",
+          "columns": ["Ritual", "Cadence"]
+        }
+      ],
+      "kinds": [
+        {
+          "name": "ritual",
+          "means": "A recurring shared habit or tradition kept together."
+        }
+      ],
+      "questions": ["Which shared rituals felt nourishing this month?"],
+      "cues": [
+        { "label": "Protect", "kinds": ["ritual"] },
+        { "label": "Appreciate", "kinds": ["ritual"] }
+      ],
       "lens": {
         "book": "Two Kettles on a Rainy Sill",
         "author": "Soraia Veldman",
@@ -40,11 +71,23 @@
       }
     },
     "parent": {
+      "version": 1,
+      "about": "Family continuity, check-ins and care across generations.",
       "chapterLength": "quarterly",
       "privacyLevel": "normal",
-      "cues": ["Ask about", "Check in on"],
       "sections": [],
-      "extras": [
+      "kinds": [
+        {
+          "name": "family-check-in",
+          "means": "A regular call or visit checking in on family news."
+        }
+      ],
+      "questions": ["What mattered most to them in recent check-ins?"],
+      "cues": [
+        { "label": "Ask about", "kinds": ["family-check-in"] },
+        { "label": "Check in on", "kinds": ["family-check-in"] }
+      ],
+      "fields": [
         {
           "name": "ask_about",
           "means": "Open Ask about rows I want to raise",
@@ -60,10 +103,28 @@
       }
     },
     "care": {
+      "version": 1,
+      "about": "Practical care coordination and health follow-through.",
       "chapterLength": "quarterly",
       "privacyLevel": "high",
-      "cues": ["Care focus", "Follow up"],
-      "sections": ["Care"],
+      "sections": [
+        {
+          "id": "care",
+          "title": "Care",
+          "columns": ["Area", "Current plan"]
+        }
+      ],
+      "kinds": [
+        {
+          "name": "care-step",
+          "means": "A practical care task, appointment follow-up or support step."
+        }
+      ],
+      "questions": ["What care details need confirmation before next quarter?"],
+      "cues": [
+        { "label": "Care focus", "kinds": ["care-step"] },
+        { "label": "Follow up", "kinds": ["care-step"] }
+      ],
       "lens": {
         "book": "Quiet Checklists for Gentle Care",
         "author": "Tamsin Oakhurst",
@@ -71,10 +132,22 @@
       }
     },
     "work": {
+      "version": 1,
+      "about": "Shared work cadence, alignment and unblocking.",
       "chapterLength": "quarterly",
       "privacyLevel": "normal",
-      "cues": ["Align on", "Unblock"],
       "sections": [],
+      "kinds": [
+        {
+          "name": "handoff",
+          "means": "A work decision, alignment point or handoff."
+        }
+      ],
+      "questions": ["Where did collaboration move cleanly or stall?"],
+      "cues": [
+        { "label": "Align on", "kinds": ["handoff"] },
+        { "label": "Unblock", "kinds": ["handoff"] }
+      ],
       "lens": {
         "book": "Lanterns Across the Drafting Table",
         "author": "Kieran Aldermere"

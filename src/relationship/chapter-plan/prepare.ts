@@ -1,15 +1,11 @@
 import { basename } from "node:path";
 import { placementOf } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
-import { composedArchetypesFor } from "../../note-contract/archetypes/rules.ts";
 import type {
   EverydayPrivacyLevel,
   SectionRead,
 } from "../../note-surface/rules.ts";
-import {
-  readArchetypeExtras,
-  readFamilyTable,
-} from "../../shared/family-table.ts";
+import { readFamilyTable } from "../../shared/family-table.ts";
 import { parseHeaderOutcome } from "../../shared/markdown-sections.ts";
 import { sealForSealedText, sealOfBlock } from "../../shared/section-seals.ts";
 import {
@@ -87,22 +83,6 @@ function noteNameForSection(section: SectionRead): string | null {
   return withoutDate === "" ? null : withoutDate;
 }
 
-function notePrivacyLevelFor(
-  wikiRoot: string,
-  section: SectionRead,
-): EverydayPrivacyLevel {
-  const loaded = readArchetypeExtras(wikiRoot);
-  if (!loaded.ok || loaded.table === null) return "normal";
-  for (const name of composedArchetypesFor(
-    section.note.context.headerFields,
-    loaded.table,
-  )) {
-    const level = loaded.table.archetypes.get(name)?.privacyLevel;
-    if (level === "high" || level === "strictest") return "high";
-  }
-  return "normal";
-}
-
 type ChapterPlanProjection = {
   readonly today: string;
   readonly plan: ChapterPlanWindow;
@@ -130,7 +110,7 @@ export function buildChapterPlan(input: {
   const standingFactsBlock = standingFactsBlockOf(context.parsedSection);
   const plansBlock = plansBlockOf(context.parsedSection);
   const supersededFactsBlock = supersededFactsBlockOf(context.parsedSection);
-  const noteLevel = notePrivacyLevelFor(input.wikiRoot, context.section);
+  const noteLevel = context.noteLevel;
   const staleFacts = staleFactsForSection({
     standingFacts: standingFactsBlock?.table ?? null,
     blockEntry: standingFactsBlock?.blockEntry ?? null,

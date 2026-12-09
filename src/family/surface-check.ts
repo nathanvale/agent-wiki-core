@@ -1,5 +1,5 @@
 import type { Family, FamilyTable } from "../family-table/rules.ts";
-import type { ArchetypeExtrasTable } from "../note-contract/archetypes/rules.ts";
+import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import type {
   NoteRead,
   NoteSurface,
@@ -428,7 +428,7 @@ export async function surfaceRecordsCheckFindings(
   cli: string,
   wikiRoot: string,
   table: FamilyTable,
-  archetypeTable: ArchetypeExtrasTable | null,
+  archetypeTable: ArchetypeTableRead,
   options: SurfaceCheckOptions,
 ): Promise<RemoteSurfaceCheckOutcome> {
   const familiesByName = new Map<string, Family>(

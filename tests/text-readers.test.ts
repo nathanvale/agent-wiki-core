@@ -11,7 +11,7 @@ import {
   parseRumdlFindings,
 } from "../src/note/rules.ts";
 import {
-  readArchetypeExtras,
+  readArchetypeTable,
   readFamilyTable,
 } from "../src/shared/family-table.ts";
 import { parseHeaderOutcome } from "../src/shared/markdown-sections.ts";
@@ -19,9 +19,13 @@ import { readPendingTargets } from "../src/shared/section-settle.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
+  runArchetypeTableHostileCheck,
+  runArchetypeTableTextHostileCheck,
+} from "./support/archetype-table-checks.ts";
+import {
   coveredTextReaderFiles,
   hostileTextInputs,
-  validArchetypeExtrasEntry,
+  validArchetypeEntry,
   validArchetypesText,
   validPendingTargets,
   validPendingTargetsText,
@@ -308,7 +312,17 @@ const textReaderChecks: readonly ReaderCheck[] = [
     },
   },
   {
-    id: "readArchetypeExtras",
+    id: "parseArchetypeTable",
+    sourceFile: "src/relationship/archetypes/table/rules.ts",
+    run: runArchetypeTableHostileCheck,
+  },
+  {
+    id: "duplicateArchetypeKeyFindings",
+    sourceFile: "src/relationship/archetypes/table/text/rules.ts",
+    run: runArchetypeTableTextHostileCheck,
+  },
+  {
+    id: "readArchetypeTable",
     sourceFile: "src/shared/family-table.ts",
     run: (row, workspace) => {
       writeFileSync(
@@ -316,30 +330,16 @@ const textReaderChecks: readonly ReaderCheck[] = [
         row.archetypesText,
         "utf8",
       );
-      const result = readArchetypeExtras(workspace);
-      if (syntaxFailureRows.has(row.id)) {
-        expect(result.ok).toBe(false);
-        if (!result.ok) {
-          expect(result.detail).toContain("Invalid JSON");
+      const result = readArchetypeTable(workspace);
+      if (row.id === "crlf-line-ends") {
+        expect(result.kind).toBe("valid");
+        if (result.kind === "valid") {
+          expect<readonly string[] | undefined>(
+            result.table.relationshipDefaults.get("friend"),
+          ).toEqual(["mentor"]);
         }
       } else {
-        expect(result.ok).toBe(true);
-        if (result.ok) {
-          expect(result.table).not.toBeNull();
-          if (row.id === "missing-field") {
-            expect(result.table?.archetypes.size).toBe(0);
-            expect(result.table?.relationshipDefaults.size).toBe(0);
-          } else {
-            const expectedDefault =
-              row.id === "lone-surrogate" ? "mentor\uD800" : "mentor";
-            expect(result.table?.relationshipDefaults.get("friend")).toEqual([
-              expectedDefault,
-            ]);
-            expect(result.table?.archetypes.get("mentor")).toEqual(
-              validArchetypeExtrasEntry,
-            );
-          }
-        }
+        expect(result.kind).toBe("invalid");
       }
       return Promise.resolve();
     },
@@ -431,7 +431,7 @@ describe("text readers hostile input table", () => {
     );
   });
 
-  test("readArchetypeExtras positive control parses a valid archetypes table", () => {
+  test("readArchetypeTable positive control parses a valid archetypes table", () => {
     const workspace = testFolder("text-reader-archetypes-positive-");
     try {
       writeFileSync(
@@ -439,16 +439,16 @@ describe("text readers hostile input table", () => {
         validArchetypesText,
         "utf8",
       );
-      const result = readArchetypeExtras(workspace);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.table).not.toBeNull();
-        expect(result.table?.relationshipDefaults.get("friend")).toEqual([
-          "mentor",
-        ]);
-        expect(result.table?.archetypes.get("mentor")).toEqual(
-          validArchetypeExtrasEntry,
-        );
+      const result = readArchetypeTable(workspace);
+      expect(result.kind).toBe("valid");
+      if (result.kind === "valid") {
+        expect<readonly string[] | undefined>(
+          result.table.relationshipDefaults.get("friend"),
+        ).toEqual(["mentor"]);
+        const entry = [...result.table.archetypes.entries()].find(
+          ([name]) => name === "mentor",
+        )?.[1];
+        expect<unknown>(entry).toEqual(validArchetypeEntry);
       }
     } finally {
       rmSync(workspace, { recursive: true, force: true });
