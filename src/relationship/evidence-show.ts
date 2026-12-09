@@ -127,14 +127,13 @@ async function showWholeNote(
     ...prepared.baseContext,
     linkAnswers,
   };
-  const blocks = prepared.parsedSection.blocks.flatMap((block) => {
-    const built = buildEvidenceShowBlock({
+  const blocks = prepared.parsedSection.blocks.map((block) =>
+    buildEvidenceShowBlock({
       block,
       sealMatchesByKey: prepared.sealMatchesByKey,
       context,
-    });
-    return built === null ? [] : [built];
-  });
+    }),
+  );
   return {
     kind: "ok",
     message: `Evidence for ${prepared.recordId} (${String(blocks.length)} blocks, draftLevel ${prepared.noteLevel}).`,
@@ -177,12 +176,6 @@ async function showChapter(
     sealMatchesByKey: prepared.sealMatchesByKey,
     context: { ...prepared.baseContext, linkAnswers },
   });
-  if (block === null) {
-    return {
-      kind: "refused",
-      message: `No chapter "${chapterKey}" exists for record "${prepared.recordId}". Repair: check the chapter key and run evidence show again.`,
-    };
-  }
   return {
     kind: "ok",
     message: `Evidence for chapter ${chapterKey} of ${prepared.recordId} (draftLevel ${prepared.noteLevel}).`,
@@ -297,6 +290,16 @@ async function runEvidenceShow(input: {
         input.options.relationship,
       );
     case "entry": {
+      if (
+        target.entry.kind === "chapter" &&
+        prepared.baseContext.chaptersByKey.get(target.entry.key)?.kind ===
+          "ambiguous"
+      ) {
+        return {
+          kind: "refused",
+          message: `Chapter reference "${target.entry.raw}" is ambiguous because multiple chapters in record "${prepared.recordId}" share chapter key "${target.entry.key}". Repair: fix the duplicate chapter key before running evidence show.`,
+        };
+      }
       const linkAnswers = await resolveLinksForShow({
         references: distinctLinkReferencesOf([[target.entry]]),
         recordId: prepared.recordId,

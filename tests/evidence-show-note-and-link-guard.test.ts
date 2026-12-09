@@ -397,6 +397,8 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
     const wholePlains = new Set<string>();
     const linkEnvelopes = new Set<string>();
     const linkPlains = new Set<string>();
+    let wholeEnvelopeCount = 0;
+    let linkEnvelopeCount = 0;
     for (const mode of buildLinkGuardFailureModes()) {
       const modeCli = evidenceShowCli({
         stateHome: seeded.stateHome,
@@ -416,6 +418,7 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
       const wholeCap = await captureInProcessRun(modeCli, wholeArgs);
       captures.push(wholeCap);
       if (wholeCap.outcome.kind === "envelope") {
+        wholeEnvelopeCount += 1;
         wholeEnvelopes.add(
           JSON.stringify({
             ...wholeCap.outcome.envelope,
@@ -445,6 +448,7 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
       const linkCap = await captureInProcessRun(modeCli, linkArgs);
       captures.push(linkCap);
       if (linkCap.outcome.kind === "envelope") {
+        linkEnvelopeCount += 1;
         linkEnvelopes.add(
           JSON.stringify({
             ...linkCap.outcome.envelope,
@@ -475,8 +479,10 @@ describe("spec M ticket 4: zero-leak byte scan across all 8 link-guard failure m
     expect(captures.length).toBe(16);
     expect(plainOutputs.length).toBe(16);
     expect(wholeEnvelopes.size).toBe(1);
+    expect(wholeEnvelopeCount).toBe(8);
     expect(wholePlains.size).toBe(1);
     expect(linkEnvelopes.size).toBe(1);
+    expect(linkEnvelopeCount).toBe(8);
     expect(linkPlains.size).toBe(1);
   });
 });

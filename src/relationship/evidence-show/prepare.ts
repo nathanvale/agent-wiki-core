@@ -152,6 +152,7 @@ function readStoreForEvidence(input: {
     environment: input.options.environment,
     wikiRoot: input.wikiRoot,
     scheduledSources: scheduledSourcesOf(input.options.sources),
+    readOnly: true,
   });
   if (!storedItems.ok) {
     if (storedItems.storeRefusal !== undefined) {

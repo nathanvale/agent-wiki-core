@@ -136,6 +136,10 @@ function formatResolvedEntryLines(
       const display = readPlainStringField(entry, "display") ?? "(unavailable)";
       return [`${indent}- link ${reference}: ${display}`];
     }
+    case "ambiguous": {
+      const entryKind = readPlainStringField(entry, "entryKind") ?? "chapter";
+      return [`${indent}- ${raw} (ambiguous: ${entryKind})`];
+    }
     case "not-held": {
       const entryKind = readPlainStringField(entry, "entryKind") ?? "unknown";
       return [`${indent}- ${raw} (not held: ${entryKind})`];
@@ -198,14 +202,18 @@ function formatProvenanceWindowAndEpisodes(
   const writtenEpisodes = readPlainNumberField(provenance, "writtenEpisodes");
   const otherEpisodes = readPlainNumberField(provenance, "otherEpisodes");
   const reflections = readPlainNumberField(provenance, "reflections");
-  if (
-    writtenEpisodes !== null ||
-    otherEpisodes !== null ||
-    reflections !== null
-  ) {
-    lines.push(
-      `  Episodes: written ${String(writtenEpisodes ?? 0)}, other ${String(otherEpisodes ?? 0)}, reflections ${String(reflections ?? 0)}`,
-    );
+  const episodeParts: string[] = [];
+  if (writtenEpisodes !== null) {
+    episodeParts.push(`written ${String(writtenEpisodes)}`);
+  }
+  if (otherEpisodes !== null) {
+    episodeParts.push(`other ${String(otherEpisodes)}`);
+  }
+  if (reflections !== null) {
+    episodeParts.push(`reflections ${String(reflections)}`);
+  }
+  if (episodeParts.length > 0) {
+    lines.push(`  Episodes: ${episodeParts.join(", ")}`);
   }
   const rememberedLater = readPlainNumberField(provenance, "rememberedLater");
   if (rememberedLater !== null) {

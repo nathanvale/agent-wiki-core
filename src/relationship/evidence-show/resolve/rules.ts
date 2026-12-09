@@ -98,6 +98,11 @@ export type ResolvedEvidenceEntry =
       readonly display: typeof unavailablePlaceholder;
     }
   | {
+      readonly kind: "ambiguous";
+      readonly entryKind: "chapter";
+      readonly raw: string;
+    }
+  | {
       readonly kind: "not-held";
       readonly entryKind: "locator" | "chapter" | "log" | "unknown";
       readonly raw: string;
@@ -115,12 +120,16 @@ type ChapterSummaryTarget = {
   readonly summaryLine: string;
 };
 
+type ChapterSummaryResolution =
+  | { readonly kind: "unique"; readonly target: ChapterSummaryTarget }
+  | { readonly kind: "ambiguous" };
+
 export type EvidenceResolutionContext = {
   readonly recordId: string;
   readonly timeZone: string;
   readonly reflectionSource: string;
   readonly itemsByLocator: ReadonlyMap<string, EvidenceRecordItem>;
-  readonly chaptersByKey: ReadonlyMap<string, ChapterSummaryTarget>;
+  readonly chaptersByKey: ReadonlyMap<string, ChapterSummaryResolution>;
   readonly visibleLogById: ReadonlyMap<LogRowId, WeeklyLogRow>;
   readonly withheldLogById: ReadonlyMap<LogRowId, WithheldRowSummary>;
   readonly linkAnswers: ReadonlyMap<LinkReference, LinkGuardAnswer>;
@@ -152,21 +161,35 @@ export function indexEligibleRecordItems(
   return byLocator;
 }
 
+function recordChapterSummary(
+  byKey: Map<string, ChapterSummaryResolution>,
+  target: ChapterSummaryTarget,
+): void {
+  if (byKey.has(target.chapterKey)) {
+    byKey.set(target.chapterKey, { kind: "ambiguous" });
+    return;
+  }
+  byKey.set(target.chapterKey, { kind: "unique", target });
+}
+
 function collectFoldedChapterSummaries(
   storedEntries: readonly EvidenceStoredBlock[],
-  byKey: Map<string, ChapterSummaryTarget>,
+  byKey: Map<string, ChapterSummaryResolution>,
 ): void {
+  const seenBlockKeys = new Set<string>();
   for (const entry of storedEntries.toSorted(latestStoredBlockOrder)) {
+    if (seenBlockKeys.has(entry.blockKey)) continue;
+    seenBlockKeys.add(entry.blockKey);
     if (entry.state !== "left-note" || entry.plainText === null) continue;
     const key = chapterKeyOf(entry.blockKey);
-    if (key === null || byKey.has(key)) continue;
+    if (key === null) continue;
     const parsed = parseBlockLines(
       sectionContentLines(entry.plainText),
       null,
       false,
     );
     if (parsed !== null && parsed.kind === "chapter") {
-      byKey.set(key, {
+      recordChapterSummary(byKey, {
         chapterKey: key,
         title: parsed.heading,
         summaryLine: parsed.summaryLineRaw ?? "",
@@ -178,17 +201,15 @@ function collectFoldedChapterSummaries(
 export function indexChapterSummaries(input: {
   readonly parsedSection: ParsedRelationshipSection;
   readonly storedEntries: readonly EvidenceStoredBlock[];
-}): ReadonlyMap<string, ChapterSummaryTarget> {
-  const byKey = new Map<string, ChapterSummaryTarget>();
+}): ReadonlyMap<string, ChapterSummaryResolution> {
+  const byKey = new Map<string, ChapterSummaryResolution>();
   for (const block of input.parsedSection.blocks) {
     if (block.kind !== "chapter" || block.title.key === null) continue;
-    if (!byKey.has(block.title.key)) {
-      byKey.set(block.title.key, {
-        chapterKey: block.title.key,
-        title: block.heading,
-        summaryLine: block.summaryLineRaw ?? "",
-      });
-    }
+    recordChapterSummary(byKey, {
+      chapterKey: block.title.key,
+      title: block.heading,
+      summaryLine: block.summaryLineRaw ?? "",
+    });
   }
   collectFoldedChapterSummaries(input.storedEntries, byKey);
   return byKey;
@@ -291,16 +312,20 @@ export function resolveEvidenceEntry(
     case "locator":
       return resolveLocatorEntry(entry.raw, context);
     case "chapter": {
-      const target = context.chaptersByKey.get(entry.key);
-      return target === undefined
-        ? { kind: "not-held", entryKind: "chapter", raw: entry.raw }
-        : {
-            kind: "chapter",
-            raw: entry.raw,
-            chapterKey: target.chapterKey,
-            title: target.title,
-            summaryLine: target.summaryLine,
-          };
+      const lookup = context.chaptersByKey.get(entry.key);
+      if (lookup === undefined) {
+        return { kind: "not-held", entryKind: "chapter", raw: entry.raw };
+      }
+      if (lookup.kind === "ambiguous") {
+        return { kind: "ambiguous", entryKind: "chapter", raw: entry.raw };
+      }
+      return {
+        kind: "chapter",
+        raw: entry.raw,
+        chapterKey: lookup.target.chapterKey,
+        title: lookup.target.title,
+        summaryLine: lookup.target.summaryLine,
+      };
     }
     case "log":
       return resolveLogEntry(entry.id, entry.raw, context);

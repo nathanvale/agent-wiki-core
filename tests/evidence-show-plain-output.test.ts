@@ -245,4 +245,60 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
     },
     realProcessTimeout,
   );
+
+  test(
+    "omits unrecorded episode counts while preserving explicitly recorded zero counts in real CLI plain output",
+    async () => {
+      const reflectionOnlyPlain = [
+        "### 2026-04 April · Reflection only",
+        "",
+        "1 Apr to 30 Apr 2026 · 2 reflections · no gaps · approved by Ada",
+        "",
+        "- Observed: Reflection only month.",
+      ].join("\n");
+      const explicitZeroPlain = [
+        "### 2026-03 March · Explicit zero written",
+        "",
+        "1 Mar to 31 Mar 2026 · 1 reflection · no gaps · approved by Ada",
+        "",
+        "- Observed: Explicit zero written episodes.",
+      ].join("\n");
+      const seeded = await writeRecordedBlocks([
+        {
+          key: "2026-04 April",
+          plain: reflectionOnlyPlain,
+          appearance: "approved",
+          fields:
+            "window 2026-04-01 to 2026-04-30 Europe/Lisbon; reflections 2; approved 2026-05-01 by Ada",
+        },
+        {
+          key: "2026-03 March",
+          plain: explicitZeroPlain,
+          appearance: "approved",
+          fields:
+            "window 2026-03-01 to 2026-03-31 Europe/Lisbon; written episodes 0; reflections 1; approved 2026-04-01 by Ada",
+        },
+      ]);
+      writeArchetypeTable(seeded.wiki);
+      setAdaArchetype(seeded.wiki, "normal-layer");
+
+      const realRun = spawnCliPlain(
+        evidenceShowConsumerCliPath,
+        ["evidence", "show", "--wiki", seeded.wiki, "--record", "person_ada"],
+        {
+          timeoutMilliseconds: realProcessTimeout,
+          extraEnv: consumerEnvForEvidenceShow(seeded.stateHome),
+        },
+      );
+      expect(realRun.exitCode, realRun.stderr).toBe(0);
+      const [aprilSection, marchSection] =
+        realRun.stdout.split("### 2026-03 March");
+      expect(aprilSection).toContain("Episodes: reflections 2");
+      expect(aprilSection).not.toContain("written 0");
+      expect(aprilSection).not.toContain("other 0");
+      expect(marchSection).toContain("Episodes: written 0, reflections 1");
+      expect(marchSection).not.toContain("other 0");
+    },
+    realProcessTimeout,
+  );
 });

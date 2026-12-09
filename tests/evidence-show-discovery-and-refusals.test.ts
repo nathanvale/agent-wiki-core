@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import {
+  captureProcessRun,
   evidenceShowCli,
   seedEvidenceShowWiki,
 } from "./support/evidence-show.ts";
@@ -265,6 +266,77 @@ describe("spec M ticket 4: evidence show refusals", () => {
         /2026-04.*ambiguous.*Repair:/,
       );
     }
+
+    const chapterRefOutcome = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "chapter 2026-04",
+    ]);
+    expect(chapterRefOutcome.kind).toBe("envelope");
+    if (chapterRefOutcome.kind === "envelope") {
+      expect(chapterRefOutcome.exitCode).not.toBe(0);
+      expect(chapterRefOutcome.envelope.message).toMatch(
+        /ambiguous.*2026-04.*Repair:/,
+      );
+    }
+  });
+
+  test("marks chapter evidence entry as ambiguous on claim resolution when two chapters share a key", async () => {
+    const { wiki, cli, notePath } = await seedEvidenceShowWiki();
+    const current = readFileSync(notePath, "utf8");
+    const duplicateMarch = [
+      "### 2026-03 March · Duplicate March chapter",
+      "",
+      "1 Mar to 31 Mar 2026 · 1 text · no gaps · approved by Ada",
+      "",
+      "- Observed: Duplicate March entry.",
+    ].join("\n");
+    const updated = current.includes("\n## Evidence")
+      ? current.replace("\n## Evidence", `\n${duplicateMarch}\n\n## Evidence`)
+      : `${current.trimEnd()}\n\n${duplicateMarch}\n`;
+    writeFileSync(notePath, updated, "utf8");
+
+    const claimRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "brief 1",
+    ]);
+    expect(claimRun.kind).toBe("envelope");
+    if (claimRun.kind !== "envelope") return;
+    expect(claimRun.exitCode, claimRun.envelope.message).toBe(0);
+    const data = readObject(claimRun.envelope.result.data, "data", (r) => r);
+    const claim = readObject(data["claim"], "claim", (r) => r);
+    const entries = readRecordsArray(claim["entries"], "claim.entries");
+    expect(entries).toEqual([
+      {
+        kind: "ambiguous",
+        entryKind: "chapter",
+        raw: "chapter 2026-03",
+      },
+    ]);
+
+    const plainRun = await captureProcessRun(cli, [
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "brief 1",
+    ]);
+    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.stdout).toContain("chapter 2026-03 (ambiguous: chapter)");
   });
 
   test("refuses privacy-refused records above wiki highestLevel and invalid archetypes.json", async () => {

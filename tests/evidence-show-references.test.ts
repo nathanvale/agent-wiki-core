@@ -1,4 +1,6 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import { unavailablePlaceholder } from "../src/commands/mount.ts";
 import { readRecordsArray } from "./support/chapter-plan.ts";
 import {
@@ -371,4 +373,109 @@ describe("spec M ticket 4: single-reference resolution", () => {
     },
     realProcessTimeout,
   );
+
+  test("includes unheaded loose Relationship text as an unrecorded block in note order", async () => {
+    const { wiki, cli, notePath } = await seedEvidenceShowWiki();
+    const current = readFileSync(notePath, "utf8");
+    const updated = current.replace(
+      "## Relationship\n\n### The story so far",
+      "## Relationship\n\nLoose hand-kept intro paragraph.\n\n### The story so far",
+    );
+    writeFileSync(notePath, updated, "utf8");
+
+    const wholeRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(wholeRun.kind).toBe("envelope");
+    if (wholeRun.kind !== "envelope") return;
+    expect(wholeRun.exitCode, wholeRun.envelope.message).toBe(0);
+    const data = readObject(wholeRun.envelope.result.data, "data", (r) => r);
+    const blocks = readRecordsArray(data["blocks"], "blocks");
+    expect(blocks[0]).toEqual({
+      kind: "unrecorded",
+      recorded: false,
+      heading: "(unheaded)",
+    });
+    expect(blocks[1]?.["heading"]).toBe("The story so far");
+  });
+
+  test("does not fall back to an older folded chapter version when the latest version does not parse as a chapter", async () => {
+    const { wiki, cli, storePath } = await seedEvidenceShowWiki();
+    const staleSummary =
+      "1 Jul to 30 Sep 2025 · 4 texts · no gaps · approved by Ada";
+    const v1Plain = [
+      "### 2025-07 Q3 Jul to Sep · Stale folded chapter",
+      "",
+      staleSummary,
+      "",
+      "- Observed: Stale folded claim.",
+    ].join("\n");
+    const database = new Database(storePath);
+    try {
+      const insert = database.query(
+        "INSERT INTO block_entries (record_id, section, block_key, version, seal, fields, written_at, route, operation_id, state, adapter_key, plain_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      );
+      insert.run(
+        "person_ada",
+        "Relationship",
+        "2025-07 Q3",
+        1,
+        "v1:sha256:0000000000000000000000000000000000000000000000000000000000000001",
+        "window 2025-07-01 to 2025-09-30 Europe/Lisbon",
+        "2025-10-01T10:00:00Z",
+        "chapter.apply",
+        "op-folded-v1",
+        "left-note",
+        null,
+        v1Plain,
+      );
+      insert.run(
+        "person_ada",
+        "Relationship",
+        "2025-07 Q3",
+        2,
+        "v1:sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "",
+        "2025-10-02T10:00:00Z",
+        "chapter.apply",
+        "op-folded-v2",
+        "left-note",
+        null,
+        "Unheaded non-chapter replacement text.",
+      );
+    } finally {
+      database.close();
+    }
+
+    const chapterRefRun = await cli.inProcess([
+      "evidence",
+      "show",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--reference",
+      "chapter 2025-07",
+    ]);
+    expect(chapterRefRun.kind).toBe("envelope");
+    if (chapterRefRun.kind !== "envelope") return;
+    expect(chapterRefRun.exitCode, chapterRefRun.envelope.message).toBe(0);
+    const data = readObject(
+      chapterRefRun.envelope.result.data,
+      "data",
+      (r) => r,
+    );
+    const entry = readObject(data["entry"], "entry", (r) => r);
+    expect(entry).toEqual({
+      kind: "not-held",
+      entryKind: "chapter",
+      raw: "chapter 2025-07",
+    });
+    expect(JSON.stringify(chapterRefRun.envelope)).not.toContain(staleSummary);
+  });
 });

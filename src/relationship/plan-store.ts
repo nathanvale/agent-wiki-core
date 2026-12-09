@@ -40,6 +40,7 @@ export function readItemStoreForPlan(input: {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly wikiRoot: string;
   readonly scheduledSources: ReadonlySet<string>;
+  readonly readOnly?: boolean;
 }): StoreReadOutcome {
   const resolved = resolveRequiredItemStore({
     cli: input.cli,
@@ -51,6 +52,7 @@ export function readItemStoreForPlan(input: {
   }
   const stored = readItemStore(resolved.selection, {
     scheduledSources: input.scheduledSources,
+    ...(input.readOnly === undefined ? {} : { readOnly: input.readOnly }),
   });
   if (stored.kind === "refused") {
     return { ok: false, message: stored.message, storeRefusal: stored };

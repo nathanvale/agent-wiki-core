@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseErasureRequestId } from "../src/ingestion/erasure/rules.ts";
 import { runItemStoreErasure } from "../src/shared/item-store/erasure.ts";
 import {
   evidenceShowCli,
   seedEvidenceShowWiki,
+  sha256File,
 } from "./support/evidence-show.ts";
+import { readObject } from "./support/json.ts";
 import {
   epochFloorPathIn,
   firstErasureRequestId,
@@ -165,5 +167,56 @@ describe("spec M ticket 4: evidence show store and wiki refusals", () => {
       );
       expect(notAWikiRun.envelope.message).toMatch(/wiki root.*wiki\//i);
     }
+  });
+
+  test("reads a chmod 0444 read-only SQLite store for whole-note and locator lookup with zero mutation", async () => {
+    const { wiki, cli, storePath } = await seedEvidenceShowWiki();
+    const storeBefore = sha256File(storePath);
+    chmodSync(storePath, 0o444);
+    try {
+      const wholeRun = await cli.inProcess([
+        "evidence",
+        "show",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada",
+      ]);
+      expect(wholeRun.kind).toBe("envelope");
+      if (wholeRun.kind === "envelope") {
+        expect(wholeRun.exitCode, wholeRun.envelope.message).toBe(0);
+        const data = readObject(
+          wholeRun.envelope.result.data,
+          "data",
+          (r) => r,
+        );
+        expect(data["kind"]).toBe("whole-note");
+      }
+
+      const locatorRun = await cli.inProcess([
+        "evidence",
+        "show",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada",
+        "--reference",
+        "chat:ada-april",
+      ]);
+      expect(locatorRun.kind).toBe("envelope");
+      if (locatorRun.kind === "envelope") {
+        expect(locatorRun.exitCode, locatorRun.envelope.message).toBe(0);
+        const data = readObject(
+          locatorRun.envelope.result.data,
+          "data",
+          (r) => r,
+        );
+        const entry = readObject(data["entry"], "entry", (r) => r);
+        expect(entry["kind"]).toBe("locator");
+      }
+    } finally {
+      chmodSync(storePath, 0o644);
+    }
+    expect(sha256File(storePath)).toBe(storeBefore);
   });
 });

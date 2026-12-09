@@ -259,6 +259,7 @@ function pushReceiptOrderIn(itemStore: Database): Map<string, number> {
 
 type ReadItemStoreOptions = {
   readonly scheduledSources?: ReadonlySet<string>;
+  readonly readOnly?: boolean;
 };
 
 const emptyScheduledSources: ReadonlySet<string> = new Set();
@@ -329,37 +330,41 @@ export function readItemStore(
   options: ReadItemStoreOptions = {},
 ): StoreOutcome<ItemStoreContents> {
   const scheduledSources = options.scheduledSources ?? emptyScheduledSources;
-  return readingStore(selection, (database) => {
-    const formatVersion = storeFormatVersionOf(database);
-    const revisions = revisionsIn(database, formatVersion);
-    const retractions = retractionsIn(database, formatVersion);
-    const coverage = coverageClaimsIn(database, formatVersion);
-    const recordMarks = recordMarksIn(database);
-    const sequences = pushReceiptOrderIn(database);
-    const blockEntries = blockEntriesIn(database);
-    const pendingPublications = pendingPublicationsIn(database);
-    return {
-      formatVersion,
-      storeEpoch: readStoreEpoch(database, formatVersion),
-      revisions,
-      retractions,
-      retractionCount: retractions.length,
-      coverage,
-      recordMarks,
-      receiptCount: sequences.size,
-      receipts: [...sequences]
-        .map(([operationId, sequence]) => ({ operationId, sequence }))
-        .toSorted((left, right) => left.sequence - right.sequence),
-      readThrough: readHighestArrival(database, formatVersion),
-      items: currentItemRevisions({
+  return readingStore(
+    selection,
+    (database) => {
+      const formatVersion = storeFormatVersionOf(database);
+      const revisions = revisionsIn(database, formatVersion);
+      const retractions = retractionsIn(database, formatVersion);
+      const coverage = coverageClaimsIn(database, formatVersion);
+      const recordMarks = recordMarksIn(database);
+      const sequences = pushReceiptOrderIn(database);
+      const blockEntries = blockEntriesIn(database);
+      const pendingPublications = pendingPublicationsIn(database);
+      return {
+        formatVersion,
+        storeEpoch: readStoreEpoch(database, formatVersion),
         revisions,
+        retractions,
+        retractionCount: retractions.length,
         coverage,
-        sequences,
-        retractedKeys: retractionKeysOf(retractions),
-        scheduledSources,
-      }),
-      blockEntries,
-      pendingPublications,
-    };
-  });
+        recordMarks,
+        receiptCount: sequences.size,
+        receipts: [...sequences]
+          .map(([operationId, sequence]) => ({ operationId, sequence }))
+          .toSorted((left, right) => left.sequence - right.sequence),
+        readThrough: readHighestArrival(database, formatVersion),
+        items: currentItemRevisions({
+          revisions,
+          coverage,
+          sequences,
+          retractedKeys: retractionKeysOf(retractions),
+          scheduledSources,
+        }),
+        blockEntries,
+        pendingPublications,
+      };
+    },
+    options.readOnly === undefined ? {} : { readOnly: options.readOnly },
+  );
 }

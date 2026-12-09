@@ -164,11 +164,11 @@ export function buildEvidenceShowBlock(input: {
   readonly block: ParsedRelationshipBlock;
   readonly sealMatchesByKey: ReadonlyMap<BlockKey, boolean>;
   readonly context: EvidenceResolutionContext;
-}): EvidenceShowBlock | null {
+}): EvidenceShowBlock {
   const { block, sealMatchesByKey, context } = input;
   switch (block.kind) {
     case "loose":
-      return null;
+      return { kind: "unrecorded", recorded: false, heading: "(unheaded)" };
     case "unknown":
       return { kind: "unrecorded", recorded: false, heading: block.heading };
     case "chapter": {
