@@ -55,13 +55,13 @@ function nextNonSpace(raw: string, start: number): number {
 type JsonContainer = {
   readonly kind: "object" | "array";
   readonly inArchetypes: boolean;
+  readonly seen: Set<string>;
   expectKey: boolean;
   pendingArchetypesKey: boolean;
 };
 
 type ScannerState = {
   readonly stack: JsonContainer[];
-  readonly seen: Set<string>;
   readonly findings: ArchetypeTableFinding[];
 };
 
@@ -70,23 +70,45 @@ function handleObjectKey(
   state: ScannerState,
   top: JsonContainer,
 ): void {
-  const key: unknown = JSON.parse(rawKey);
-  if (typeof key !== "string") return;
-  if (state.stack.length === 1 && key === "archetypes") {
-    top.pendingArchetypesKey = true;
-    return;
-  }
-  if (!top.inArchetypes) return;
-  if (state.seen.has(key)) {
+  let key: unknown;
+  try {
+    key = JSON.parse(rawKey);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     state.findings.push(
       tableFinding(
-        "duplicate-archetype",
-        `Key "archetypes.${key}" is declared more than once.`,
+        "shape",
+        "Invalid JSON string key in archetypes.json. Repair: fix the JSON syntax in archetypes.json and run again.",
       ),
     );
     return;
   }
-  state.seen.add(key);
+  if (typeof key !== "string") return;
+  if (top.seen.has(key)) {
+    if (top.inArchetypes) {
+      state.findings.push(
+        tableFinding(
+          "duplicate-archetype",
+          `Key "archetypes.${key}" is declared more than once.`,
+        ),
+      );
+    } else {
+      state.findings.push(
+        tableFinding(
+          "shape",
+          `Key "${key}" is declared more than once in archetypes.json.`,
+        ),
+      );
+    }
+    if (state.stack.length === 1 && key === "archetypes") {
+      top.pendingArchetypesKey = true;
+    }
+    return;
+  }
+  top.seen.add(key);
+  if (state.stack.length === 1 && key === "archetypes") {
+    top.pendingArchetypesKey = true;
+  }
 }
 
 function stepPunctuation(ch: string, state: ScannerState): boolean {
@@ -98,6 +120,7 @@ function stepPunctuation(ch: string, state: ScannerState): boolean {
     state.stack.push({
       kind: "object",
       inArchetypes,
+      seen: new Set(),
       expectKey: true,
       pendingArchetypesKey: false,
     });
@@ -108,6 +131,7 @@ function stepPunctuation(ch: string, state: ScannerState): boolean {
     state.stack.push({
       kind: "array",
       inArchetypes: false,
+      seen: new Set(),
       expectKey: false,
       pendingArchetypesKey: false,
     });
@@ -132,7 +156,7 @@ function stepPunctuation(ch: string, state: ScannerState): boolean {
 export function duplicateArchetypeKeyFindings(
   rawText: string,
 ): ArchetypeTableFinding[] {
-  const state: ScannerState = { stack: [], seen: new Set(), findings: [] };
+  const state: ScannerState = { stack: [], findings: [] };
   let index = 0;
   while (index < rawText.length) {
     index = nextNonSpace(rawText, index);
@@ -161,10 +185,12 @@ function collectObjectTextFindings(
   path: string,
 ): ArchetypeTableFinding[] {
   const findings: ArchetypeTableFinding[] = [];
+  const parentPath = path === "" ? archetypeTableFileName : path;
   for (const [key, child] of entries) {
-    const childPath = path === "" ? key : `${path}.${key}`;
-    const keyRefusal = textRefusal(key, childPath);
+    const keyRefusal = textRefusal(key, parentPath);
     if (keyRefusal !== null) findings.push(tableFinding("shape", keyRefusal));
+    const childPath =
+      keyRefusal !== null ? parentPath : path === "" ? key : `${path}.${key}`;
     findings.push(...archetypeTextFindings(child, childPath));
   }
   return findings;

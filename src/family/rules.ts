@@ -184,8 +184,9 @@ export function checkNote(
   return checkNoteWithArchetypeFields(note, table, options, new Map());
 }
 
-function noteArchetypeFindings(
-  note: Note,
+export function noteArchetypeFindings(
+  path: string,
+  headerFields: Readonly<Record<string, unknown>>,
   archetypeTable: ArchetypeTableRead,
 ): {
   readonly fields: ReadonlyMap<string, FamilyField>;
@@ -195,10 +196,10 @@ function noteArchetypeFindings(
     return { fields: new Map(), findings: [] };
   }
   if (archetypeTable.kind === "invalid") {
-    const findings: Finding[] = noteNamesArchetypes(note.headerFields)
+    const findings: Finding[] = noteNamesArchetypes(headerFields)
       ? [
           {
-            path: note.path,
+            path,
             check: "archetype",
             kind: "archetype-table-invalid",
             detail:
@@ -210,24 +211,20 @@ function noteArchetypeFindings(
   }
   const findings: Finding[] = [];
   if (
-    composedPrivacyLevelFor(note.headerFields, archetypeTable.table) ===
-    "strictest"
+    composedPrivacyLevelFor(headerFields, archetypeTable.table) === "strictest"
   ) {
     findings.push({
-      path: note.path,
+      path,
       check: "archetype",
       kind: "archetype-strictest",
       detail:
         'Composed privacy level is "strictest", which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage.',
     });
   }
-  const resolvedFields = archetypeFieldsFor(
-    note.headerFields,
-    archetypeTable.table,
-  );
+  const resolvedFields = archetypeFieldsFor(headerFields, archetypeTable.table);
   if (!resolvedFields.ok) {
     findings.push({
-      path: note.path,
+      path,
       check: "archetype",
       kind: "field-conflict",
       detail: `Conflicting archetype field definition for "${resolvedFields.conflictingNames[0]}".`,
@@ -253,7 +250,11 @@ export function checkRecords(
   const perNote = records.flatMap((note) => {
     const placement = placementOf(note, table);
     if (placement.kind === "unfiled") return [];
-    const archetypeCheck = noteArchetypeFindings(note, archetypeTable);
+    const archetypeCheck = noteArchetypeFindings(
+      note.path,
+      note.headerFields,
+      archetypeTable,
+    );
     return [
       ...checkNoteWithArchetypeFields(
         note,

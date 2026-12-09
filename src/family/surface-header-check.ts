@@ -1,9 +1,4 @@
-import type { Family, FamilyField } from "../family-table/rules.ts";
-import {
-  archetypeFieldsFor,
-  composedPrivacyLevelFor,
-  noteNamesArchetypes,
-} from "../relationship/archetypes/composed/rules.ts";
+import type { Family } from "../family-table/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import { headerContractFindings } from "../note-contract/header/rules.ts";
 import type {
@@ -12,6 +7,7 @@ import type {
   RecordListEntry,
 } from "../note-surface/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
+import { noteArchetypeFindings } from "./rules.ts";
 import type { Finding } from "./rules.ts";
 
 type SurfaceHeaderCheckOutcome =
@@ -48,48 +44,11 @@ function surfaceHeaderFindingsFor(
   family: Family,
   archetypeTable: ArchetypeTableRead,
 ): Finding[] {
-  const archetypeFindings: Finding[] = [];
-  let declaredFields: ReadonlyMap<string, FamilyField> = new Map();
-  if (archetypeTable.kind === "invalid") {
-    if (noteNamesArchetypes(note.context.headerFields)) {
-      archetypeFindings.push({
-        path: note.location.label,
-        check: "archetype",
-        kind: "archetype-table-invalid",
-        detail:
-          "Archetype table archetypes.json is invalid and must be fixed first. Repair: fix the findings at archetypes.json and run family check again.",
-      });
-    }
-  } else if (archetypeTable.kind === "valid") {
-    if (
-      composedPrivacyLevelFor(
-        note.context.headerFields,
-        archetypeTable.table,
-      ) === "strictest"
-    ) {
-      archetypeFindings.push({
-        path: note.location.label,
-        check: "archetype",
-        kind: "archetype-strictest",
-        detail:
-          'Composed privacy level is "strictest", which is not allowed in this wiki. Repair: remove the strictest archetype or move the note to locked storage.',
-      });
-    }
-    const resolved = archetypeFieldsFor(
-      note.context.headerFields,
-      archetypeTable.table,
-    );
-    if (resolved.ok) {
-      declaredFields = resolved.fields;
-    } else {
-      archetypeFindings.push({
-        path: note.location.label,
-        check: "archetype",
-        kind: "field-conflict",
-        detail: `Conflicting archetype field definition for "${resolved.conflictingNames[0]}".`,
-      });
-    }
-  }
+  const archetypeCheck = noteArchetypeFindings(
+    note.location.label,
+    note.context.headerFields,
+    archetypeTable,
+  );
   return [
     ...headerContractFindings(
       {
@@ -97,13 +56,13 @@ function surfaceHeaderFindingsFor(
         headerFields: note.context.headerFields,
       },
       family,
-      declaredFields,
+      archetypeCheck.fields,
       { checkKeyOrder: false, title: note.context.title },
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
     })),
-    ...archetypeFindings,
+    ...archetypeCheck.findings,
   ];
 }
 

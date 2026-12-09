@@ -19,6 +19,10 @@ import { readPendingTargets } from "../src/shared/section-settle.ts";
 import { fixedTestDay } from "./support/seal-check.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
+  runArchetypeTableHostileCheck,
+  runArchetypeTableTextHostileCheck,
+} from "./support/archetype-table-checks.ts";
+import {
   coveredTextReaderFiles,
   hostileTextInputs,
   validArchetypeEntry,
@@ -306,6 +310,16 @@ const textReaderChecks: readonly ReaderCheck[] = [
       }
       return Promise.resolve();
     },
+  },
+  {
+    id: "parseArchetypeTable",
+    sourceFile: "src/relationship/archetypes/table/rules.ts",
+    run: runArchetypeTableHostileCheck,
+  },
+  {
+    id: "duplicateArchetypeKeyFindings",
+    sourceFile: "src/relationship/archetypes/table/text/rules.ts",
+    run: runArchetypeTableTextHostileCheck,
   },
   {
     id: "readArchetypeTable",

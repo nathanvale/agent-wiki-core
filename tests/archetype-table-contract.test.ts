@@ -8,6 +8,7 @@ import {
   generatedArchetypeJsonSchema,
 } from "../scripts/generate-archetype-json-schema.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
+import { duplicateArchetypeKeyFindings } from "../src/relationship/archetypes/table/text/rules.ts";
 import { readArchetypeTable } from "../src/shared/family-table.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { parseJsonRecord } from "./support/json.ts";
@@ -282,6 +283,55 @@ describe("spec L ticket 1: JSON Schema, surface, cap boundary, and generated cla
         expect(joined.includes(aboutSecret)).toBe(false);
         expect(joined.includes(meansSecret)).toBe(false);
       }
+    }
+  });
+
+  test("duplicateArchetypeKeyFindings fails closed on malformed JSON instead of throwing", () => {
+    const findings = duplicateArchetypeKeyFindings('{"unterminatedKey');
+    expect(findings.length).toBeGreaterThanOrEqual(1);
+    expect(findings[0]?.kind).toBe("shape");
+    expect(findings[0]?.detail.isWellFormed()).toBe(true);
+  });
+
+  test("lone surrogates in JSON keys are refused without echoing surrogates in any finding", () => {
+    const cases = [
+      '{"formatVersion":1,"archetypes":{},"relationshipDefaults":{"fr\\uD800":["x"]}}',
+      '{"formatVersion":1,"archetypes":{},"bad\\uD800key":true}',
+      '{"formatVersion":1,"archetypes":{},"relationshipDefaults":{"fr\\uD800":["bad\\uD800"]}}',
+    ];
+    for (const rawText of cases) {
+      const result = parseArchetypeTable({ rawText });
+      expect(result.kind).toBe("invalid");
+      if (result.kind !== "invalid") {
+        throw new Error("Expected invalid archetype table.");
+      }
+      expect(result.findings.length).toBeGreaterThanOrEqual(1);
+      expect(
+        result.findings.every((finding) => finding.detail.isWellFormed()),
+      ).toBe(true);
+    }
+  });
+
+  test("duplicate keys in any object container of archetypes.json are refused as invalid", () => {
+    const duplicatePrivacy =
+      '{"formatVersion":1,"archetypes":{"alpha":{"version":1,"about":"Alpha.","privacyLevel":"strictest","privacyLevel":"normal","sections":[],"kinds":[],"questions":[]}}}';
+    const duplicateTopLevel =
+      '{"formatVersion":1,"archetypes":{},"archetypes":{"alpha":{"version":1,"about":"Alpha.","privacyLevel":"normal","sections":[],"kinds":[],"questions":[]}}}';
+    const duplicateInSection =
+      '{"formatVersion":1,"archetypes":{"alpha":{"version":1,"about":"Alpha.","privacyLevel":"normal","sections":[{"id":"a","id":"b","title":"T","columns":["C"]}],"kinds":[],"questions":[]}}}';
+    for (const rawText of [
+      duplicatePrivacy,
+      duplicateTopLevel,
+      duplicateInSection,
+    ]) {
+      const result = parseArchetypeTable({ rawText });
+      expect(result.kind).toBe("invalid");
+      if (result.kind !== "invalid") {
+        throw new Error("Expected invalid archetype table.");
+      }
+      expect(result.findings.some((finding) => finding.kind === "shape")).toBe(
+        true,
+      );
     }
   });
 });

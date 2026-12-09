@@ -214,13 +214,16 @@ export function parseArchetypeTable(input: {
       ],
     };
   }
-  const duplicateFindings = duplicateArchetypeKeyFindings(input.rawText);
   const surrogateFindings = archetypeTextFindings(rawValue, "");
+  const nonEmptySurrogates = toNonEmptyFindings(surrogateFindings);
+  if (nonEmptySurrogates !== null) {
+    return { kind: "invalid", findings: nonEmptySurrogates };
+  }
+  const duplicateFindings = duplicateArchetypeKeyFindings(input.rawText);
   const schemaResult = archetypeTableShape.safeParse(rawValue);
   if (!schemaResult.success) {
     const combined = [
       ...duplicateFindings,
-      ...surrogateFindings,
       ...schemaResult.error.issues.map(issueToFinding),
     ];
     const nonEmpty = toNonEmptyFindings(combined);
@@ -236,7 +239,6 @@ export function parseArchetypeTable(input: {
   const table = buildArchetypeTable(schemaResult.data);
   const semanticFindings = [
     ...duplicateFindings,
-    ...surrogateFindings,
     ...archetypeTableRuleFindings(
       table,
       input.familyFieldNames ?? new Set<string>(),
