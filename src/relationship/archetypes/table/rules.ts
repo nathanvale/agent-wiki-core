@@ -103,6 +103,19 @@ export type ArchetypeTable = {
   readonly relationshipDefaults: ReadonlyMap<string, readonly ArchetypeName[]>;
 };
 
+export type ArchetypeTableState =
+  | { readonly kind: "absent" }
+  | { readonly kind: "valid"; readonly table: ArchetypeTable }
+  | { readonly kind: "invalid" };
+
+export function archetypeTableStateOf(
+  table: ArchetypeTable | null | undefined,
+): ArchetypeTableState {
+  return table === null || table === undefined
+    ? { kind: "absent" }
+    : { kind: "valid", table };
+}
+
 export type ArchetypeTableRead =
   | { readonly kind: "absent" }
   | { readonly kind: "valid"; readonly table: ArchetypeTable }

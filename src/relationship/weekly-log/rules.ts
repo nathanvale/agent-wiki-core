@@ -156,7 +156,7 @@ const referenceOptionalLogKinds = {
 export type ReferenceRequiredLogKind = keyof typeof referenceRequiredLogKinds;
 export type ReferenceOptionalLogKind = keyof typeof referenceOptionalLogKinds;
 export type CoreLogKind = ReferenceRequiredLogKind | ReferenceOptionalLogKind;
-export type LogKindLabelRule = LogKindRule["labelRule"];
+type LogKindLabelRule = LogKindRule["labelRule"];
 export type LogKind =
   | { readonly kind: "core"; readonly name: CoreLogKind }
   | { readonly kind: "archetype"; readonly name: ArchetypeKindName };

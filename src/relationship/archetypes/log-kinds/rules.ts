@@ -1,10 +1,8 @@
 import {
-  type LogKindLabelRule,
   type LogRowArchetype,
   type ReferenceOptionalLogKind,
   type ReferenceRequiredLogKind,
   logKindEntry,
-  logKindLabelRule,
   parseLogKind,
 } from "../../weekly-log/rules.ts";
 import type { ArchetypeTable } from "../table/rules.ts";
@@ -17,7 +15,6 @@ export type ResolvedLogKind =
         readonly kind: "core";
         readonly name: ReferenceRequiredLogKind;
       };
-      readonly labelRule: LogKindLabelRule;
       readonly requiresRefs: true;
     }
   | {
@@ -31,7 +28,6 @@ export type ResolvedLogKind =
             readonly kind: "archetype";
             readonly name: ArchetypeKindName;
           };
-      readonly labelRule: LogKindLabelRule;
       readonly requiresRefs: false;
     }
   | {
@@ -65,19 +61,16 @@ export function resolveLogKind(input: {
     const core = parseLogKind(input.rawKind);
     if (core !== null) {
       const entry = logKindEntry(core);
-      const labelRule = logKindLabelRule(core);
       if (entry.requiresRefs) {
         return {
           ok: true,
           kind: { kind: "core", name: entry.kind },
-          labelRule,
           requiresRefs: true,
         };
       }
       return {
         ok: true,
         kind: { kind: "core", name: entry.kind },
-        labelRule,
         requiresRefs: false,
       };
     }
@@ -94,7 +87,6 @@ export function resolveLogKind(input: {
     return {
       ok: true,
       kind: { kind: "archetype", name: declared.name },
-      labelRule: "checked",
       requiresRefs: false,
     };
   }

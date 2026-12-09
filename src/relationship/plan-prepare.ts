@@ -42,7 +42,10 @@ import {
   readWeeklyLogForPlan,
 } from "../shared/weekly-log.ts";
 import { composedPrivacyLevelFor } from "./archetypes/composed/rules.ts";
-import type { ArchetypeTable } from "./archetypes/table/rules.ts";
+import {
+  type ArchetypeTable,
+  archetypeTableStateOf,
+} from "./archetypes/table/rules.ts";
 import {
   type ChapterPlanWindow,
   approvedChaptersOf,
@@ -399,7 +402,7 @@ export async function prepareRelationshipPlanContext(
   let weeklyLog: PlanWeeklyLog;
   if (request.weeklyLogMode === "return-problem") {
     const rawLog = readWeeklyLog(request.wikiRoot, {
-      archetypeTable: inputs.archetypeTable,
+      archetypeTable: archetypeTableStateOf(inputs.archetypeTable),
     });
     if (rawLog.kind === "unreadable" || rawLog.kind === "invalid") {
       return { kind: "weekly-log-problem", weeklyLog: rawLog };

@@ -8,8 +8,11 @@ import {
   type ResolvedLogKind,
   resolveLogKind,
 } from "../../../archetypes/log-kinds/rules.ts";
-import type { ArchetypeTable } from "../../../archetypes/table/rules.ts";
-import { parseArchetypeName } from "../../../archetypes/table/text/rules.ts";
+import type { ArchetypeTableState } from "../../../archetypes/table/rules.ts";
+import {
+  parseArchetypeKindName,
+  parseArchetypeName,
+} from "../../../archetypes/table/text/rules.ts";
 import type {
   LogEventDate,
   LogRowArchetype,
@@ -33,13 +36,16 @@ function kindFailureMessage(
 ): string {
   switch (reason) {
     case "archetype-kind-requires-archetype":
-      return `Log kind "${rawKind}" belongs to an archetype and cannot be used with archetype '-'.`;
+      return `Log kind "${rawKind}" belongs to an archetype and cannot be used with archetype '-'. Repair: set the archetype column to the archetype that declares "${rawKind}", or use a core log kind.`;
     case "kind-not-defined-by-archetype":
       return archetype.kind === "named"
-        ? `Archetype "${archetype.name}" does not define log kind "${rawKind}".`
+        ? `Archetype "${archetype.name}" does not define log kind "${rawKind}". Repair: use a log kind declared by "${archetype.name}" in archetypes.json, or set archetype to '-' for a core log kind.`
         : "Unknown log kind.";
-    case "unknown-kind":
     case "unknown-archetype":
+      return archetype.kind === "named"
+        ? `Archetype "${archetype.name}" is not declared in archetypes.json, so log kind "${rawKind}" cannot be resolved. Repair: declare "${archetype.name}" in archetypes.json or use a declared archetype.`
+        : "Unknown archetype in archetypes.json. Repair: declare the archetype in archetypes.json or use '-'.";
+    case "unknown-kind":
       return "Unknown log kind.";
     default: {
       const unhandled: never = reason;
@@ -50,18 +56,18 @@ function kindFailureMessage(
 
 export function parseRowArchetypeField(input: {
   readonly rawArchetype: string;
-  readonly table: ArchetypeTable | null;
+  readonly tableState: ArchetypeTableState;
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
 }): {
   readonly archetype: LogRowArchetype | null;
   readonly findings: readonly WeeklyLogFinding[];
 } {
-  const { rawArchetype, table, path, line } = input;
+  const { rawArchetype, tableState, path, line } = input;
   if (rawArchetype === "-") {
     return { archetype: { kind: "core" }, findings: [] };
   }
-  if (table === null) {
+  if (tableState.kind === "absent") {
     return {
       archetype: null,
       findings: [
@@ -75,7 +81,24 @@ export function parseRowArchetypeField(input: {
     };
   }
   const parsedName = parseArchetypeName(rawArchetype);
-  if (parsedName === null || !table.archetypes.has(parsedName)) {
+  if (tableState.kind === "invalid") {
+    if (parsedName === null) {
+      return {
+        archetype: null,
+        findings: [
+          rowFinding({
+            path,
+            line,
+            kind: "log-row-archetype",
+            message:
+              "Invalid archetype cell; expected '-' or an archetype name from archetypes.json.",
+          }),
+        ],
+      };
+    }
+    return { archetype: { kind: "named", name: parsedName }, findings: [] };
+  }
+  if (parsedName === null || !tableState.table.archetypes.has(parsedName)) {
     return {
       archetype: null,
       findings: [
@@ -97,7 +120,7 @@ export function parseRowArchetypeField(input: {
 export function parseRowKindField(input: {
   readonly rawKind: string;
   readonly archetype: LogRowArchetype | null;
-  readonly table: ArchetypeTable | null;
+  readonly tableState: ArchetypeTableState;
   readonly path: WeeklyLogRelativePath;
   readonly line: number;
 }): {
@@ -107,10 +130,34 @@ export function parseRowKindField(input: {
   if (input.archetype === null) {
     return { resolved: null, findings: [] };
   }
+  if (input.tableState.kind === "invalid" && input.archetype.kind === "named") {
+    const parsedKind = parseArchetypeKindName(input.rawKind);
+    if (parsedKind !== null) {
+      return {
+        resolved: {
+          ok: true,
+          kind: { kind: "archetype", name: parsedKind },
+          requiresRefs: false,
+        },
+        findings: [],
+      };
+    }
+    return {
+      resolved: null,
+      findings: [
+        rowFinding({
+          path: input.path,
+          line: input.line,
+          kind: "log-row-kind",
+          message: "Unknown log kind.",
+        }),
+      ],
+    };
+  }
   const resolved = resolveLogKind({
     rawKind: input.rawKind,
     archetype: input.archetype,
-    table: input.table,
+    table: input.tableState.kind === "valid" ? input.tableState.table : null,
   });
   if (resolved.ok) return { resolved, findings: [] };
   return {

@@ -44,7 +44,6 @@ function tableWithRetiredArchetype(): string {
   });
 }
 
-const coreExemptKinds = new Set(["fact-new", "fact-change", "health"]);
 const coreRefRequiredKinds = new Set(["correction", "fact-change"]);
 const coreKindSet = new Set<string>(coreLogKindNames);
 const ownedArchetypeKinds = new Map<string, ReadonlySet<string>>([
@@ -59,9 +58,8 @@ function expectedResolutionKey(
 ): string {
   if (archetype.kind === "core") {
     if (coreKindSet.has(rawKind)) {
-      const rule = coreExemptKinds.has(rawKind) ? "exempt" : "checked";
       const refs = coreRefRequiredKinds.has(rawKind);
-      return `ok:core:${rawKind}:${rule}:${String(refs)}`;
+      return `ok:core:${rawKind}:${String(refs)}`;
     }
     return allArchetypeKindNames.has(rawKind)
       ? "err:archetype-kind-requires-archetype"
@@ -70,7 +68,7 @@ function expectedResolutionKey(
   const owned = ownedArchetypeKinds.get(archetype.name);
   if (owned === undefined) return "err:unknown-archetype";
   return owned.has(rawKind)
-    ? `ok:archetype:${rawKind}:checked:false`
+    ? `ok:archetype:${rawKind}:false`
     : "err:kind-not-defined-by-archetype";
 }
 
@@ -89,7 +87,7 @@ function buildArchetypePool(): readonly LogRowArchetype[] {
   ];
 }
 
-describe("spec L ticket 3: resolveLogKind property tests", () => {
+describe("spec L ticket 3: resolveLogKind exhaustive tests", () => {
   test("widened log-row types include archetype names, archetype kinds, and strictest level", () => {
     expectTypeOf<LogRowArchetype>().toEqualTypeOf<
       | { readonly kind: "core" }
@@ -105,7 +103,7 @@ describe("spec L ticket 3: resolveLogKind property tests", () => {
     expect(coreLogKindNames.length).toBe(15);
   });
 
-  test("seeded property test verifies resolveLogKind across generated archetypes, retired entries, and core kinds against independent oracle", () => {
+  test("exhaustive test verifies resolveLogKind across all 72 (archetype, kind) pairs against independent oracle", () => {
     const parsedTable = parseArchetypeTable({
       rawText: tableWithRetiredArchetype(),
     });
@@ -120,32 +118,28 @@ describe("spec L ticket 3: resolveLogKind property tests", () => {
       "not-declared",
     ];
 
-    let seed = 0x51a7_2026;
-    const nextInt = (bound: number): number => {
-      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
-      return (seed >>> 16) % bound;
-    };
-
     const mismatches: string[] = [];
-    for (let trial = 0; trial < 160; trial += 1) {
-      const archetype = archetypePool[nextInt(archetypePool.length)];
-      const rawKind = kindPool[nextInt(kindPool.length)];
-      if (archetype === undefined || rawKind === undefined) continue;
-      const actual = resolveLogKind({
-        rawKind,
-        archetype,
-        table: parsedTable.table,
-      });
-      const expectedKey = expectedResolutionKey(archetype, rawKind);
-      const actualKey = actual.ok
-        ? `ok:${actual.kind.kind}:${actual.kind.name}:${actual.labelRule}:${String(actual.requiresRefs)}`
-        : `err:${actual.reason}`;
-      if (actualKey !== expectedKey) {
-        mismatches.push(
-          `trial ${String(trial)} (${archetype.kind === "core" ? "-" : archetype.name}, ${rawKind}): got ${actualKey}, expected ${expectedKey}`,
-        );
+    let checkedPairs = 0;
+    for (const archetype of archetypePool) {
+      for (const rawKind of kindPool) {
+        checkedPairs += 1;
+        const actual = resolveLogKind({
+          rawKind,
+          archetype,
+          table: parsedTable.table,
+        });
+        const expectedKey = expectedResolutionKey(archetype, rawKind);
+        const actualKey = actual.ok
+          ? `ok:${actual.kind.kind}:${actual.kind.name}:${String(actual.requiresRefs)}`
+          : `err:${actual.reason}`;
+        if (actualKey !== expectedKey) {
+          mismatches.push(
+            `(${archetype.kind === "core" ? "-" : archetype.name}, ${rawKind}): got ${actualKey}, expected ${expectedKey}`,
+          );
+        }
       }
     }
+    expect(checkedPairs).toBe(72);
     expect(mismatches).toEqual([]);
   });
 });

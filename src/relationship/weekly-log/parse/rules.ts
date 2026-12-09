@@ -1,7 +1,7 @@
 import type { RecordId } from "../../../note-surface/rules.ts";
 import type { WeeklyLogFileKey } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
-import type { ArchetypeTable } from "../../archetypes/table/rules.ts";
+import type { ArchetypeTableState } from "../../archetypes/table/rules.ts";
 import {
   type LogRowCount,
   type LogRowId,
@@ -50,7 +50,7 @@ type WeeklyLogParseOutcome = {
 
 type WeeklyLogParseState = {
   readonly sealCell: "stored" | "draft";
-  readonly archetypeTable: ArchetypeTable | null;
+  readonly archetypeTable: ArchetypeTableState;
   expectedNextIdNumber: number;
   readonly seenRowsById: Map<LogRowId, RecordId>;
   readonly seenIdNumbers: Set<number>;
@@ -158,14 +158,14 @@ function parseRowCells(input: {
   const recordResult = parseRowRecord({ rawRecord: raw.record, path, line });
   const archetypeResult = parseRowArchetypeField({
     rawArchetype: raw.archetype,
-    table: state.archetypeTable,
+    tableState: state.archetypeTable,
     path,
     line,
   });
   const kindResult = parseRowKindField({
     rawKind: raw.kind,
     archetype: archetypeResult.archetype,
-    table: state.archetypeTable,
+    tableState: state.archetypeTable,
     path,
     line,
   });
@@ -257,7 +257,7 @@ function parseDataLine(input: {
 
 export function createWeeklyLogParseState(
   sealCell: "stored" | "draft",
-  archetypeTable: ArchetypeTable | null = null,
+  archetypeTable: ArchetypeTableState = { kind: "absent" },
 ): WeeklyLogParseState {
   return {
     sealCell,
@@ -274,7 +274,7 @@ export function createWeeklyLogParseState(
 export function seedWeeklyLogParseState(
   existingRows: readonly WeeklyLogRow[],
   sealCell: "stored" | "draft",
-  archetypeTable: ArchetypeTable | null = null,
+  archetypeTable: ArchetypeTableState = { kind: "absent" },
 ): WeeklyLogParseState {
   const seenRowsById = new Map<LogRowId, RecordId>();
   const seenIdNumbers = new Set<number>();
@@ -413,7 +413,7 @@ export function parseWeeklyLogFiles(
   files: readonly WeeklyLogFileInput[],
   options?: {
     readonly sealCell?: "stored" | "draft";
-    readonly archetypeTable?: ArchetypeTable | null;
+    readonly archetypeTable?: ArchetypeTableState;
   },
 ): WeeklyLogParseOutcome {
   const ordered = files.toSorted((left, right) =>
@@ -421,7 +421,7 @@ export function parseWeeklyLogFiles(
   );
   const state = createWeeklyLogParseState(
     options?.sealCell ?? "stored",
-    options?.archetypeTable ?? null,
+    options?.archetypeTable ?? { kind: "absent" },
   );
   for (const file of ordered) {
     parseWeeklyLogFile(file, state);

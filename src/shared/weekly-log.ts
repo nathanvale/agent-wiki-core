@@ -3,7 +3,11 @@ import type { Dir, Dirent, Stats } from "node:fs";
 import { join } from "node:path";
 import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { RecordId } from "../note-surface/rules.ts";
-import type { ArchetypeTable } from "../relationship/archetypes/table/rules.ts";
+import {
+  type ArchetypeTable,
+  type ArchetypeTableState,
+  archetypeTableStateOf,
+} from "../relationship/archetypes/table/rules.ts";
 import {
   type ParsedWeeklyLogFile,
   type WeeklyLogFileInput,
@@ -172,7 +176,7 @@ function decodeUtf8YearBytes(
 
 type WeeklyLogReadSeam = {
   readonly readFile?: typeof readRootedFile;
-  readonly archetypeTable?: ArchetypeTable | null;
+  readonly archetypeTable?: ArchetypeTableState;
 };
 
 function readSingleYearFile(
@@ -359,7 +363,7 @@ export function readWeeklyLog(
   }
   const parseState = createWeeklyLogParseState(
     "stored",
-    seam?.archetypeTable ?? null,
+    seam?.archetypeTable ?? { kind: "absent" },
   );
   const files: ParsedWeeklyLogFile[] = [];
   const fileBytes = new Map<WeeklyLogRelativePath, Uint8Array>();
@@ -455,12 +459,9 @@ export function readWeeklyLogForPlan(
 ):
   | { readonly ok: true; readonly weeklyLog: PlanWeeklyLog }
   | { readonly ok: false; readonly message: string } {
-  const outcome = readWeeklyLog(
-    wikiRoot,
-    options?.archetypeTable === undefined
-      ? undefined
-      : { archetypeTable: options.archetypeTable },
-  );
+  const outcome = readWeeklyLog(wikiRoot, {
+    archetypeTable: archetypeTableStateOf(options?.archetypeTable),
+  });
   switch (outcome.kind) {
     case "no-folder":
     case "valid":

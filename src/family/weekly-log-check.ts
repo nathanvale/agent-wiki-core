@@ -6,7 +6,7 @@ import type {
   SectionHeading,
   SectionRead,
 } from "../note-surface/rules.ts";
-import type { ArchetypeTable } from "../relationship/archetypes/table/rules.ts";
+import type { ArchetypeTableState } from "../relationship/archetypes/table/rules.ts";
 import {
   type ChapterKeySet,
   recordChapterKeysForSection,
@@ -174,7 +174,7 @@ export async function weeklyLogCheckFindings(
   wikiRoot: string,
   table: FamilyTable,
   options: SurfaceCheckOptions,
-  archetypeTable: ArchetypeTable | null = null,
+  archetypeTable: ArchetypeTableState = { kind: "absent" },
 ): Promise<WeeklyLogCheckOutcome> {
   if (options.relationship === undefined) {
     return {

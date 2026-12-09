@@ -1,6 +1,9 @@
 import { resolveFiledRecord } from "../../shared/record-resolution.ts";
 import { composedArchetypesFor } from "../archetypes/composed/rules.ts";
-import { parseArchetypeName } from "../archetypes/table/text/rules.ts";
+import {
+  type ArchetypeName,
+  parseArchetypeName,
+} from "../archetypes/table/text/rules.ts";
 import { recordChapterKeysForSection } from "../chapter-keys/rules.ts";
 import type {
   RelationshipPlanCommandOptions,
@@ -13,10 +16,10 @@ import {
 
 function activeRecordArchetypesOf(
   context: RelationshipPlanContext,
-): ReadonlySet<string> {
+): ReadonlySet<ArchetypeName> {
   const table = context.archetypeTable;
   if (table === null) return new Set();
-  const active = new Set<string>();
+  const active = new Set<ArchetypeName>();
   for (const name of composedArchetypesFor(
     context.section.note.context.headerFields,
     table,

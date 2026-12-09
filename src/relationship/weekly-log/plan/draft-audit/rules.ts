@@ -7,8 +7,14 @@ import {
   isoWeekOfLocalDay,
 } from "../../../../shared/local-day/rules.ts";
 import { resolveLogKind } from "../../../archetypes/log-kinds/rules.ts";
-import type { ArchetypeTable } from "../../../archetypes/table/rules.ts";
-import { parseArchetypeName } from "../../../archetypes/table/text/rules.ts";
+import {
+  type ArchetypeTable,
+  archetypeTableStateOf,
+} from "../../../archetypes/table/rules.ts";
+import {
+  type ArchetypeName,
+  parseArchetypeName,
+} from "../../../archetypes/table/text/rules.ts";
 import type { ChapterKeySet } from "../../../chapter-keys/rules.ts";
 import { auditWeeklyLog } from "../../audit/rules.ts";
 import {
@@ -112,7 +118,7 @@ function auditSingleDraftRow(input: {
   readonly targetRecordId: RecordId;
   readonly today: LocalDay;
   readonly heldSourceLocators: ReadonlySet<string>;
-  readonly recordArchetypes: ReadonlySet<string>;
+  readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: EverydayPrivacyLevel;
 }): readonly WeeklyLogDraftFinding[] {
   const { row } = input;
@@ -170,7 +176,7 @@ function draftAuditRowFindings(input: {
   readonly targetRecordId: RecordId;
   readonly today: LocalDay;
   readonly heldSourceLocators: ReadonlySet<string>;
-  readonly recordArchetypes: ReadonlySet<string>;
+  readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: EverydayPrivacyLevel;
 }): readonly WeeklyLogDraftFinding[] {
   return input.rows.flatMap((row) =>
@@ -231,7 +237,7 @@ function parseDraftLines(input: {
   const state = seedWeeklyLogParseState(
     input.existingRows,
     "draft",
-    input.archetypeTable,
+    archetypeTableStateOf(input.archetypeTable),
   );
   const expectedFirstIdNumber = state.expectedNextIdNumber;
   const findings: WeeklyLogDraftFinding[] = [];
@@ -351,7 +357,7 @@ export function auditWeeklyLogDraft(input: {
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly labelWords: readonly string[];
   readonly archetypeTable: ArchetypeTable | null;
-  readonly recordArchetypes: ReadonlySet<string>;
+  readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: EverydayPrivacyLevel;
 }): WeeklyLogDraftAuditAnswer {
   const todayIso = isoWeekOfLocalDay(input.today);

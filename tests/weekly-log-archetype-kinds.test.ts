@@ -151,6 +151,21 @@ async function seedArchetypeWiki(options?: {
   return { ...seeded, cli };
 }
 
+async function familyCheckFindingsFor(
+  cli: ReturnType<typeof createRunner>,
+  wiki: string,
+): Promise<readonly unknown[]> {
+  const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
+  expect(outcome.kind).toBe("envelope");
+  if (outcome.kind !== "envelope") throw new Error("Expected envelope.");
+  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+  const data = readObject(outcome.envelope.result.data, "data", (r) => r);
+  const findings: readonly unknown[] = Array.isArray(data["findings"])
+    ? data["findings"]
+    : [];
+  return findings;
+}
+
 async function draftAuditFindingsFor(
   cli: ReturnType<typeof createRunner>,
   wiki: string,
@@ -208,8 +223,8 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
         testCase.row,
         testCase.name,
       );
-      expect(result.status).toBe("findings");
-      expect(result.findings).toEqual([
+      expect(result.status, testCase.name).toBe("findings");
+      expect(result.findings, testCase.name).toEqual([
         expect.objectContaining({
           check: "draft-audit",
           kind: "row-archetype-wrong",
@@ -304,60 +319,61 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
     ]);
 
     setAdaHeader(wiki, {});
-    const afterDrop = await cli.inProcess(["family", "check", "--wiki", wiki]);
-    expect(afterDrop.kind).toBe("envelope");
-    if (afterDrop.kind !== "envelope") throw new Error("Expected envelope.");
-    expect(afterDrop.exitCode).toBe(0);
-    const dropData = readObject(
-      afterDrop.envelope.result.data,
-      "data",
-      (r) => r,
-    );
-    expect(dropData["findings"]).toEqual([]);
+    expect(await familyCheckFindingsFor(cli, wiki)).toEqual([]);
 
     writeFileSync(
       join(wiki, "archetypes.json"),
       archetypeTableText({ retireNeighbour: true }),
       "utf8",
     );
-    const afterRetire = await cli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      wiki,
-    ]);
-    expect(afterRetire.kind).toBe("envelope");
-    if (afterRetire.kind !== "envelope") throw new Error("Expected envelope.");
-    const retireData = readObject(
-      afterRetire.envelope.result.data,
-      "data",
-      (r) => r,
-    );
-    expect(retireData["findings"]).toEqual([]);
+    expect(await familyCheckFindingsFor(cli, wiki)).toEqual([]);
 
     writeFileSync(
       join(wiki, "archetypes.json"),
       archetypeTableText({ omitNeighbour: true }),
       "utf8",
     );
-    const afterDelete = await cli.inProcess([
-      "family",
-      "check",
-      "--wiki",
-      wiki,
-    ]);
-    expect(afterDelete.kind).toBe("envelope");
-    if (afterDelete.kind !== "envelope") throw new Error("Expected envelope.");
-    const deleteData = readObject(
-      afterDelete.envelope.result.data,
-      "data",
-      (r) => r,
-    );
-    expect(deleteData["findings"]).toEqual([
+    expect(await familyCheckFindingsFor(cli, wiki)).toEqual([
       expect.objectContaining({
         check: "weekly-log",
         kind: "log-row-archetype",
         path: "weekly-log/2026.tsv",
+      }),
+    ]);
+  });
+
+  test("family check with invalid archetypes.json reports archetype error without false weekly-log findings on sealed archetype history", async () => {
+    const { wiki, cli } = await seedArchetypeWiki({
+      archetypes: ["neighbour"],
+    });
+    const draftPath = writeDraftFile(
+      "L1\t2026-05-10\t2026-W19\tperson_ada\tfavour\tLent a garden ladder.\t-\tchat:held-1\t-\tneighbour\tnormal\t-\n",
+      "sealed-archetype.tsv",
+    );
+    const applied = await cli.inProcess([
+      "weekly-log",
+      "apply",
+      "--wiki",
+      wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(applied.kind === "envelope" && applied.exitCode === 0).toBe(true);
+
+    writeFileSync(join(wiki, "archetypes.json"), "{ invalid json", "utf8");
+    const findings = await familyCheckFindingsFor(cli, wiki);
+    expect(findings).toEqual([
+      expect.objectContaining({
+        check: "archetype",
+        path: "archetypes.json",
+        kind: "shape",
+      }),
+      expect.objectContaining({
+        check: "archetype",
+        path: "wiki/people/ada-mercer.md",
+        kind: "archetype-table-invalid",
       }),
     ]);
   });
@@ -375,54 +391,35 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
         FIXTURE_WIKI_CLOCK: fixedClock,
         FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
       };
-      const validDraft = writeDraftFile(
-        "L1\t2026-05-10\t2026-W19\tperson_ada\tfavour\tLent a garden ladder.\t-\tchat:held-1\t-\tneighbour\tnormal\t-\n",
+      const runCliDraft = (row: string, name: string) => {
+        const draftPath = writeDraftFile(`${row}\n`, name);
+        const run = runConsumerCli(
+          [
+            "weekly-log",
+            "plan",
+            "--wiki",
+            wiki,
+            "--record",
+            "person_ada",
+            "--draft",
+            draftPath,
+          ],
+          realProcessTimeout,
+          cliEnv,
+        );
+        expect(run.exitCode).toBe(0);
+        const data = readObject(run.envelope.result.data, "data", (r) => r);
+        return readObject(data["draft"], "draft", (r) => r);
+      };
+      const validDraftData = runCliDraft(
+        "L1\t2026-05-10\t2026-W19\tperson_ada\tfavour\tLent a garden ladder.\t-\tchat:held-1\t-\tneighbour\tnormal\t-",
         "cli-valid.tsv",
       );
-      const validRun = runConsumerCli(
-        [
-          "weekly-log",
-          "plan",
-          "--wiki",
-          wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          validDraft,
-        ],
-        realProcessTimeout,
-        cliEnv,
-      );
-      expect(validRun.exitCode).toBe(0);
-      const validData = readObject(
-        validRun.envelope.result.data,
-        "data",
-        (r) => r,
-      );
-      const validDraftData = readObject(validData["draft"], "draft", (r) => r);
       expect(validDraftData["status"]).toBe("awaiting-approval");
-
-      const badDraft = writeDraftFile(
-        "L1\t2026-05-10\t2026-W19\tperson_ada\tfavour\tLent a ladder.\t-\tchat:held-1\t-\t-\tnormal\t-\n",
+      const badDraftData = runCliDraft(
+        "L1\t2026-05-10\t2026-W19\tperson_ada\tfavour\tLent a ladder.\t-\tchat:held-1\t-\t-\tnormal\t-",
         "cli-bad.tsv",
       );
-      const badRun = runConsumerCli(
-        [
-          "weekly-log",
-          "plan",
-          "--wiki",
-          wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          badDraft,
-        ],
-        realProcessTimeout,
-        cliEnv,
-      );
-      expect(badRun.exitCode).toBe(0);
-      const badData = readObject(badRun.envelope.result.data, "data", (r) => r);
-      const badDraftData = readObject(badData["draft"], "draft", (r) => r);
       expect(badDraftData["findings"]).toEqual([
         expect.objectContaining({
           check: "draft-audit",
@@ -471,12 +468,8 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
       "L1\t2026-05-10\t2026-W19\tperson_ada\tfavour\tLent a ladder.\t-\tchat:held-1\t-\t-\tnormal\t-",
       "L2\t2026-05-10\t2026-W19\tperson_ada\tguidance\tShared advice.\t-\tchat:held-1\t-\tneighbour\tnormal\t-",
     ]);
-    const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
-    expect(outcome.kind).toBe("envelope");
-    if (outcome.kind !== "envelope") throw new Error("Expected envelope.");
-    expect(outcome.exitCode).toBe(0);
-    const data = readObject(outcome.envelope.result.data, "data", (r) => r);
-    expect(data["findings"]).toEqual([
+    const findings = await familyCheckFindingsFor(cli, wiki);
+    expect(findings).toEqual([
       expect.objectContaining({
         check: "weekly-log",
         kind: "log-row-kind",

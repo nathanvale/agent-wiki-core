@@ -22,6 +22,13 @@ export function parseArchetypeName(value: unknown): ArchetypeName | null {
   return parsed.success ? parsed.data : null;
 }
 
+export function parseArchetypeKindName(
+  value: unknown,
+): ArchetypeKindName | null {
+  const parsed = archetypeKindNameSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 type ArchetypeTableFindingKind =
   | "shape"
   | "unknown-key"
