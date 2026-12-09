@@ -1,5 +1,9 @@
 import { contactValues } from "../../../contact-values/rules.ts";
-import type { PlainBlock, SectionRead } from "../../../note-surface/rules.ts";
+import type {
+  PlainBlock,
+  PrivacyLevel,
+  SectionRead,
+} from "../../../note-surface/rules.ts";
 import { sectionContentLines } from "../../../shared/rules.ts";
 import { archetypeSectionEvidenceRows } from "../../archetypes/sections/evidence/rules.ts";
 import type { ArchetypeSection } from "../../archetypes/table/rules.ts";
@@ -31,11 +35,19 @@ import {
   standingFactsBlockOf,
   supersededFactsBlockOf,
 } from "../../section/rules.ts";
+import type { LogRowId } from "../../weekly-log/rules.ts";
 import type { ParsedDraftBlock } from "../parse/rules.ts";
 
 type LocatorAuditFinding = {
   readonly check: "draft-audit";
   readonly kind: "locator-not-held";
+  readonly line: number;
+  readonly detail: string;
+};
+
+type WithheldRowAuditFinding = {
+  readonly check: "draft-audit";
+  readonly kind: "row-withheld";
   readonly line: number;
   readonly detail: string;
 };
@@ -341,5 +353,39 @@ export function evidenceLocatorFindings(input: {
         : { archetypeSections: input.archetypeSections }),
     }),
   );
+  return findings;
+}
+
+export function withheldRowClaimFindings(input: {
+  readonly singleNewChapter: ParsedDraftBlock | null;
+  readonly withheldRowIds: ReadonlySet<LogRowId>;
+  readonly noteLevel: PrivacyLevel;
+}): readonly WithheldRowAuditFinding[] {
+  const { singleNewChapter, withheldRowIds, noteLevel } = input;
+  if (
+    singleNewChapter === null ||
+    singleNewChapter.provenanceRaw === null ||
+    withheldRowIds.size === 0
+  ) {
+    return [];
+  }
+  const parsed = parseChapterProvenance(singleNewChapter.provenanceRaw, false);
+  if (parsed.claimEvidence === null) return [];
+  const findings: WithheldRowAuditFinding[] = [];
+  for (const [position, entries] of parsed.claimEvidence) {
+    const line =
+      singleNewChapter.claimLines[position - 1] ??
+      singleNewChapter.provenanceLine ??
+      singleNewChapter.headingLine;
+    for (const entry of entries) {
+      if (entry.kind !== "log" || !withheldRowIds.has(entry.id)) continue;
+      findings.push({
+        check: "draft-audit",
+        kind: "row-withheld",
+        line,
+        detail: `Claim cites withheld log row "${entry.id}", which exceeds this note's privacy level "${noteLevel}". Repair: remove "log ${entry.id}" from claim evidence, raise the note's archetype privacy level, or draft a new weekly log row at "${noteLevel}" naming "${entry.id}" in refs.`,
+      });
+    }
+  }
   return findings;
 }

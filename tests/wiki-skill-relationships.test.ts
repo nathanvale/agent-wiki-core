@@ -284,6 +284,10 @@ describe("spec E check 3: flow table and memo marks", () => {
     const flowSection = sectionLinesUnder(page, "Flow table").join("\n");
     expect(flowSection).toMatch(/item store.*nowhere else/i);
     expect(flowSection).toMatch(/consumer/i);
+    expect(flowSection).toContain("`draftLevel`");
+    expect(flowSection).toMatch(
+      /plan output and a draft go only where `draftLevel` allows/i,
+    );
   });
 
   test("memo discipline states all three memo marks plus Pattern with the separation rule", () => {

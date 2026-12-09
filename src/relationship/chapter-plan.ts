@@ -23,6 +23,7 @@ import {
   type RelationshipPlanCommandOptions,
   preparePlanCommandContext,
 } from "./plan-prepare.ts";
+import type { WithheldRowSummary } from "./privacy/rules.ts";
 import type { ProvenanceCoverageGap } from "./section/provenance/rules.ts";
 import type { VolumeStem } from "./volume/plan/rules.ts";
 
@@ -46,12 +47,14 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly danglingLocators: readonly DanglingLocatorChapter[];
     readonly staleFacts: readonly StaleFactEntry[];
     readonly uncitedFactRows: readonly UncitedFactRowEntry[];
+    readonly withheldRows: readonly WithheldRowSummary[];
     readonly foldDue: readonly string[];
     readonly volumeStems: readonly VolumeStem[];
     readonly readThrough: number;
     readonly evidenceBasis: string;
     readonly summaryStem: string;
     readonly provenanceStem: string;
+    readonly draftLevel: PrivacyLevel;
     readonly noteLevel?: PrivacyLevel;
     readonly chapterQuestions?: readonly string[];
     readonly chapterQuestionsOmitted?: number;
@@ -135,12 +138,14 @@ async function runChapterPlan(
     danglingLocators: projection.danglingLocators,
     staleFacts: projection.staleFacts,
     uncitedFactRows: projection.uncitedFactRows,
+    withheldRows: projection.withheldRows,
     foldDue: projection.foldDue,
     volumeStems: projection.volumeStems,
     readThrough: context.store.readThrough,
     evidenceBasis: projection.evidenceBasis,
     summaryStem: projection.summaryStem,
     provenanceStem: projection.provenanceStem,
+    draftLevel: projection.draftLevel,
     ...(projection.archetypeOutputs === undefined
       ? {}
       : projection.archetypeOutputs),

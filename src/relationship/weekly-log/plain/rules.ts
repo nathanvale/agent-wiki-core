@@ -12,6 +12,28 @@ function readIntegerField(
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
+function draftLevelLine(value: unknown): readonly string[] {
+  return typeof value === "string" && value !== ""
+    ? [`Draft level: ${value}`]
+    : [];
+}
+
+function withheldRowsPlainLines(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const lines: string[] = [];
+  for (const raw of value) {
+    const entry = readPlainRecord(raw);
+    if (entry === null) continue;
+    const id = readPlainStringField(entry, "id");
+    const date = readPlainStringField(entry, "date");
+    const kind = readPlainStringField(entry, "kind");
+    if (id !== null && date !== null && kind !== null) {
+      lines.push(`- ${id} (${date}, ${kind})`);
+    }
+  }
+  return lines.length === 0 ? [] : ["Withheld rows:", ...lines];
+}
+
 function loggedThroughLine(value: unknown): readonly string[] {
   const latest = readPlainRecord(value);
   if (latest === null) return [];
@@ -169,10 +191,12 @@ export function weeklyLogPlanPlainLines(envelope: {
   const data = readPlainRecord(envelope.result.data);
   if (data === null) return [];
   return [
+    ...draftLevelLine(data["draftLevel"]),
     ...loggedThroughLine(data["loggedThrough"]),
     ...uncitedPlainLines(data["uncited"]),
     ...countsPlainLines(data["counts"]),
     ...comingUpPlainLines(data["comingUp"]),
+    ...withheldRowsPlainLines(data["withheldRows"]),
     ...danglingRowsPlainLines(data["danglingRows"]),
     ...draftPlainLines(data["draft"]),
   ];
