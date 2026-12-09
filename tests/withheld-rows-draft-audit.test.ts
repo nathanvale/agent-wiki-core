@@ -46,6 +46,7 @@ function buildDueChapterDraft(input: {
   readonly provenanceStem: string;
   readonly claimLine: string;
   readonly claimEvidence: string;
+  readonly briefSection?: readonly string[];
   readonly standingFactRow?: {
     readonly fact: string;
     readonly value: string;
@@ -72,6 +73,7 @@ function buildDueChapterDraft(input: {
     "",
     "## Relationship",
     "",
+    ...(input.briefSection ?? []),
     ...standingSection,
     "### 2026-04 April · Steady spring rhythm",
     "",
@@ -363,5 +365,109 @@ describe("spec M ticket 2: draft audit row-withheld, fact-retention isolation, a
     expect(
       chapterFindings.filter((finding) => finding.kind === "row-withheld"),
     ).toHaveLength(0);
+  });
+
+  test("added brief line citing withheld log row L2 emits row-withheld with zero sentinel leak", async () => {
+    const seeded = await seedWikiWithNormalAndHighRows({ chapterDue: true });
+    setAdaArchetype(seeded.wiki, "normal-layer");
+
+    const planRun = await seeded.cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      seeded.wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind !== "envelope") return;
+    const stems = readChapterPlanStems(planRun.envelope.result.data);
+    const draftPath = join(testFolder("withheld-brief-"), "brief-withheld.md");
+    writeFileSync(
+      draftPath,
+      buildDueChapterDraft({
+        summaryStem: stems.summaryStem,
+        provenanceStem: stems.provenanceStem,
+        claimLine: "Observed: We had an ordinary lunch.",
+        claimEvidence: "log L1",
+        briefSection: [
+          "### The story so far",
+          "",
+          "- **Current note:** Keep an eye on upcoming spring plans.",
+          "",
+          "provenance: claim evidence 1: log L2; read 2026-05-15",
+          "",
+        ],
+      }),
+      "utf8",
+    );
+
+    const auditRun = await seeded.cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      seeded.wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(auditRun.kind).toBe("envelope");
+    if (auditRun.kind !== "envelope") return;
+    const findings = readDraftFindings(auditRun.envelope.result.data);
+    const withheldFindings = findings.filter(
+      (finding) => finding.kind === "row-withheld",
+    );
+    expect(withheldFindings).toHaveLength(1);
+    expect(withheldFindings[0]?.check).toBe("draft-audit");
+    expect(JSON.stringify(auditRun.envelope)).not.toContain(highRowSentinel);
+  });
+
+  test("chapter apply refuses a draft citing a withheld log row with row-withheld, zero sentinel leak, and target note unchanged", async () => {
+    const seeded = await seedWikiWithNormalAndHighRows({ chapterDue: true });
+    setAdaArchetype(seeded.wiki, "normal-layer");
+    const notePath = join(seeded.wiki, "wiki/people/ada-mercer.md");
+    const beforeNote = readFileSync(notePath, "utf8");
+
+    const planRun = await seeded.cli.inProcess([
+      "chapter",
+      "plan",
+      "--wiki",
+      seeded.wiki,
+      "--record",
+      "person_ada",
+    ]);
+    expect(planRun.kind).toBe("envelope");
+    if (planRun.kind !== "envelope") return;
+    const stems = readChapterPlanStems(planRun.envelope.result.data);
+    const draftPath = join(testFolder("withheld-apply-"), "apply-withheld.md");
+    writeFileSync(
+      draftPath,
+      buildDueChapterDraft({
+        summaryStem: stems.summaryStem,
+        provenanceStem: stems.provenanceStem,
+        claimLine: "Observed: We made a quiet spring check-in.",
+        claimEvidence: "log L2",
+      }),
+      "utf8",
+    );
+
+    const applyRun = await seeded.cli.inProcess([
+      "chapter",
+      "apply",
+      "--wiki",
+      seeded.wiki,
+      "--record",
+      "person_ada",
+      "--draft",
+      draftPath,
+    ]);
+    expect(applyRun.kind).toBe("envelope");
+    if (applyRun.kind !== "envelope") return;
+    expect(applyRun.exitCode).not.toBe(0);
+    const serialized = JSON.stringify(applyRun.envelope);
+    expect(serialized).toContain("row-withheld");
+    expect(serialized).not.toContain(highRowSentinel);
+    expect(readFileSync(notePath, "utf8")).toBe(beforeNote);
   });
 });

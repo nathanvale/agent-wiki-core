@@ -364,6 +364,8 @@ export function auditChapterDraft(
     }),
     ...withheldRowClaimFindings({
       singleNewChapter: dueNewChapter,
+      noteBriefPlain: spliced.noteBriefPlain,
+      draftBrief,
       withheldRowIds: logProjection.withheldIds,
       noteLevel: input.noteLevel,
     }),

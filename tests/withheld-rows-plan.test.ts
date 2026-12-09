@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { projectLogRowsByPrivacy } from "../src/relationship/privacy/rules.ts";
 import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
@@ -13,6 +14,7 @@ import {
   readObject,
   readString,
 } from "./support/json.ts";
+import { testFolder } from "./support/test-folder.ts";
 import { cleanDraftRow } from "./support/weekly-log-apply.ts";
 import { root, spawnCliPlain, testTimeoutForCommands } from "./support/wiki.ts";
 import {
@@ -167,6 +169,24 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
       expect(
         readString(chapterData["provenanceStem"], "provenanceStem"),
       ).toContain("log rows 2 through L2");
+
+      const logPlain = spawnCliPlain(
+        consumerCliPath,
+        ["weekly-log", "plan", "--wiki", seeded.wiki, "--record", "person_ada"],
+        { extraEnv: env, timeoutMilliseconds: processTimeout },
+      );
+      expect(logPlain.exitCode, logPlain.stderr).toBe(0);
+      expect(logPlain.stdout).toContain("Draft level: high");
+      expect(logPlain.stdout).toContain(highRowSentinel);
+
+      const chapterPlain = spawnCliPlain(
+        consumerCliPath,
+        ["chapter", "plan", "--wiki", seeded.wiki, "--record", "person_ada"],
+        { extraEnv: env, timeoutMilliseconds: processTimeout },
+      );
+      expect(chapterPlain.exitCode, chapterPlain.stderr).toBe(0);
+      expect(chapterPlain.stdout).toContain("Draft level: high");
+      expect(chapterPlain.stdout).toContain(highRowSentinel);
     },
     processTimeout,
   );
@@ -298,6 +318,118 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
       expect(plainRun.stdout).toContain(
         `Withheld rows:\n- L2 (${seeded.rowDate}, plan)`,
       );
+    },
+    processTimeout,
+  );
+
+  test(
+    "withheld high correction row L2 withdraws normal fact-new row L1 without leaking L2 text or emitting fact-row-uncited",
+    async () => {
+      const seeded = await seedWikiWithNormalAndHighRows({
+        chapterDue: true,
+        l1: {
+          kind: "fact-new",
+          what: "Started cycling to work.",
+          event: "-",
+        },
+        l2: {
+          kind: "correction",
+          what: `Withdrawn private detail ${highRowSentinel}.`,
+          event: "-",
+          refs: "L1",
+        },
+      });
+      setAdaArchetype(seeded.wiki, "normal-layer");
+      const env = realEnv(seeded.stateHome);
+
+      const jsonRun = spawnCliPlain(
+        consumerCliPath,
+        [
+          "chapter",
+          "plan",
+          "--wiki",
+          seeded.wiki,
+          "--record",
+          "person_ada",
+          "--json",
+        ],
+        { extraEnv: env, timeoutMilliseconds: processTimeout },
+      );
+      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.stdout + jsonRun.stderr).not.toContain(highRowSentinel);
+      const data = readEnvelopeData(jsonRun.stdout);
+      expect(data["uncitedFactRows"]).toEqual([]);
+      expect(data["withheldRows"]).toEqual([
+        { id: "L2", date: seeded.rowDate, kind: "correction" },
+      ]);
+
+      const summaryStem = readString(data["summaryStem"], "summaryStem");
+      const provenanceStem = readString(
+        data["provenanceStem"],
+        "provenanceStem",
+      );
+      const draftPath = join(testFolder("withheld-correction-"), "draft.md");
+      writeFileSync(
+        draftPath,
+        `${[
+          "---",
+          "summary: Ada kept a steady rhythm through April with ordinary plans.",
+          "---",
+          "",
+          "## Relationship",
+          "",
+          "### 2026-04 April · Steady spring rhythm",
+          "",
+          `${summaryStem} · approved by Ada`,
+          "",
+          "- Observed: We checked in during April.",
+          "",
+          `provenance: ${provenanceStem}; claim evidence 1: chat:normal-1; approved 2026-05-15 by Ada`,
+          "",
+          "### 2026-03 March · Late winter",
+          "",
+          "1 Mar to 31 Mar 2026 · 1 text · no gaps · approved by Ada",
+          "",
+          "- Observed: We checked in once during March.",
+        ].join("\n")}\n`,
+        "utf8",
+      );
+
+      const draftRun = spawnCliPlain(
+        consumerCliPath,
+        [
+          "chapter",
+          "plan",
+          "--wiki",
+          seeded.wiki,
+          "--record",
+          "person_ada",
+          "--draft",
+          draftPath,
+          "--json",
+        ],
+        { extraEnv: env, timeoutMilliseconds: processTimeout },
+      );
+      expect(draftRun.exitCode, draftRun.stderr).toBe(0);
+      expect(draftRun.stdout + draftRun.stderr).not.toContain(highRowSentinel);
+      const draftData = readEnvelopeData(draftRun.stdout);
+      const draftObj = readObject(
+        draftData["draft"],
+        "draft",
+        (fields) => fields,
+      );
+      const findings = draftObj["findings"];
+      expect(Array.isArray(findings)).toBe(true);
+      if (Array.isArray(findings)) {
+        const uncitedFindings = findings
+          .map((entry, index) =>
+            readObject(entry, `findings[${String(index)}]`, (fields) => ({
+              kind: readString(fields["kind"], "kind"),
+            })),
+          )
+          .filter((finding) => finding.kind === "fact-row-uncited");
+        expect(uncitedFindings).toEqual([]);
+      }
     },
     processTimeout,
   );

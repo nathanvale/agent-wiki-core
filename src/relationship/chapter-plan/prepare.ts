@@ -149,6 +149,7 @@ export function buildChapterPlan(input: {
       supersededFactsBlock?.blockEntry ?? null,
     ],
     noteLevel,
+    withdrawnIds: logProjection.withdrawnIds,
   });
   const foldDue = foldDueForSection({
     parsed: context.parsedSection,

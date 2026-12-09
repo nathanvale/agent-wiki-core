@@ -40,19 +40,39 @@ function createWithheldCli(stateHome: string, clock = withheldClock) {
   });
 }
 
-export async function seedWikiWithNormalAndHighRows(options?: {
-  readonly clock?: string;
-  readonly windowStart?: string;
-  readonly rowDate?: string;
-  readonly rowWeek?: string;
-  readonly chapterDue?: boolean;
-}) {
-  const clock = options?.clock ?? withheldClock;
-  const chapterDue = options?.chapterDue ?? false;
-  const rowDate =
-    options?.rowDate ?? (chapterDue ? "2026-04-12" : "2026-05-05");
-  const rowWeek = options?.rowWeek ?? (chapterDue ? "2026-W15" : "2026-W19");
-  const priorChapter = chapterDue
+type SeedRowOverrides = {
+  readonly kind?: string;
+  readonly what?: string;
+  readonly event?: string;
+  readonly refs?: string;
+};
+
+async function applySeedRow(input: {
+  readonly cli: ReturnType<typeof createWithheldCli>;
+  readonly wiki: string;
+  readonly draftDir: string;
+  readonly fileName: string;
+  readonly fields: Parameters<typeof cleanDraftRow>[0];
+}): Promise<void> {
+  const draftPath = join(input.draftDir, input.fileName);
+  writeFileSync(draftPath, `${cleanDraftRow(input.fields)}\n`, "utf8");
+  const outcome = await input.cli.inProcess([
+    "weekly-log",
+    "apply",
+    "--wiki",
+    input.wiki,
+    "--record",
+    "person_ada",
+    "--draft",
+    draftPath,
+  ]);
+  if (outcome.kind !== "envelope" || outcome.exitCode !== 0) {
+    throw new Error(`Failed to apply ${input.fileName} seed row.`);
+  }
+}
+
+function priorChapterFor(chapterDue: boolean) {
+  return chapterDue
     ? recordedChapter({
         key: "2026-03 March",
         heading: "2026-03 March · Late winter",
@@ -71,22 +91,45 @@ export async function seedWikiWithNormalAndHighRows(options?: {
         approved: "2026-05-01 by Ada",
         appearance: "approved",
       });
-  const seeded = await writeRecordedBlocks([priorChapter]);
+}
+
+export async function seedWikiWithNormalAndHighRows(options?: {
+  readonly clock?: string;
+  readonly windowStart?: string;
+  readonly rowDate?: string;
+  readonly rowWeek?: string;
+  readonly chapterDue?: boolean;
+  readonly l1?: SeedRowOverrides;
+  readonly l2?: SeedRowOverrides;
+}) {
+  const clock = options?.clock ?? withheldClock;
+  const chapterDue = options?.chapterDue ?? false;
+  const defaults = chapterDue
+    ? {
+        rowDate: "2026-04-12",
+        rowWeek: "2026-W15",
+        batchFrom: "2026-04-01T00:00:00Z",
+        batchThrough: "2026-05-01T00:00:00Z",
+        itemDay: "2026-04-10",
+      }
+    : {
+        rowDate: "2026-05-05",
+        rowWeek: "2026-W19",
+        batchFrom: "2026-05-01T00:00:00Z",
+        batchThrough: "2026-05-15T12:00:00Z",
+        itemDay: "2026-05-04",
+      };
+  const rowDate = options?.rowDate ?? defaults.rowDate;
+  const rowWeek = options?.rowWeek ?? defaults.rowWeek;
+  const seeded = await writeRecordedBlocks([priorChapterFor(chapterDue)]);
   writeArchetypeTable(seeded.wiki);
   setAdaArchetype(seeded.wiki, "normal-layer");
 
   const cli = createWithheldCli(seeded.stateHome, clock);
-  const batchFrom = chapterDue
-    ? "2026-04-01T00:00:00Z"
-    : "2026-05-01T00:00:00Z";
-  const batchThrough = chapterDue
-    ? "2026-05-01T00:00:00Z"
-    : "2026-05-15T12:00:00Z";
-  const itemDay = chapterDue ? "2026-04-10" : "2026-05-04";
   await pushBatchInProcess(cli, seeded.wiki, {
     version: 1,
     source: "chat",
-    window: { from: batchFrom, through: batchThrough },
+    window: { from: defaults.batchFrom, through: defaults.batchThrough },
     records: ["person_ada"],
     items: [
       {
@@ -94,7 +137,7 @@ export async function seedWikiWithNormalAndHighRows(options?: {
         kind: "interaction",
         record: "person_ada",
         locator: "chat:normal-1",
-        occurred: `${itemDay}T09:00:00Z`,
+        occurred: `${defaults.itemDay}T09:00:00Z`,
         channel: "direct",
       },
       {
@@ -102,7 +145,7 @@ export async function seedWikiWithNormalAndHighRows(options?: {
         kind: "interaction",
         record: "person_ada",
         locator: "chat:high-secret-1",
-        occurred: `${itemDay}T11:00:00Z`,
+        occurred: `${defaults.itemDay}T11:00:00Z`,
         channel: "direct",
       },
       {
@@ -110,17 +153,19 @@ export async function seedWikiWithNormalAndHighRows(options?: {
         kind: "interaction",
         record: "person_ada",
         locator: "chat:uncited-open-1",
-        occurred: `${itemDay}T14:00:00Z`,
+        occurred: `${defaults.itemDay}T14:00:00Z`,
         channel: "direct",
       },
     ],
   });
 
   const draftDir = testFolder("withheld-seed-");
-  const draftL1 = join(draftDir, "l1.tsv");
-  writeFileSync(
-    draftL1,
-    `${cleanDraftRow({
+  await applySeedRow({
+    cli,
+    wiki: seeded.wiki,
+    draftDir,
+    fileName: "l1.tsv",
+    fields: {
       id: "L1",
       date: rowDate,
       week: rowWeek,
@@ -129,28 +174,17 @@ export async function seedWikiWithNormalAndHighRows(options?: {
       event: "2026-06-01",
       evidence: "chat:normal-1",
       level: "normal",
-    })}\n`,
-    "utf8",
-  );
-  const applyL1 = await cli.inProcess([
-    "weekly-log",
-    "apply",
-    "--wiki",
-    seeded.wiki,
-    "--record",
-    "person_ada",
-    "--draft",
-    draftL1,
-  ]);
-  if (applyL1.kind !== "envelope" || applyL1.exitCode !== 0) {
-    throw new Error("Failed to apply L1 seed row.");
-  }
+      ...options?.l1,
+    },
+  });
 
   setAdaArchetype(seeded.wiki, "high-layer");
-  const draftL2 = join(draftDir, "l2.tsv");
-  writeFileSync(
-    draftL2,
-    `${cleanDraftRow({
+  await applySeedRow({
+    cli,
+    wiki: seeded.wiki,
+    draftDir,
+    fileName: "l2.tsv",
+    fields: {
       id: "L2",
       date: rowDate,
       week: rowWeek,
@@ -159,22 +193,9 @@ export async function seedWikiWithNormalAndHighRows(options?: {
       event: "2026-06-15",
       evidence: "chat:high-secret-1",
       level: "high",
-    })}\n`,
-    "utf8",
-  );
-  const applyL2 = await cli.inProcess([
-    "weekly-log",
-    "apply",
-    "--wiki",
-    seeded.wiki,
-    "--record",
-    "person_ada",
-    "--draft",
-    draftL2,
-  ]);
-  if (applyL2.kind !== "envelope" || applyL2.exitCode !== 0) {
-    throw new Error("Failed to apply L2 seed row.");
-  }
+      ...options?.l2,
+    },
+  });
 
   return {
     wiki: seeded.wiki,

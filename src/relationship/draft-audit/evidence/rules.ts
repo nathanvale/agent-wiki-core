@@ -128,16 +128,20 @@ function noteBriefLineCounts(
   return counts;
 }
 
-function addedBriefLocatorFindings(
+type AddedBriefClaimEntry = {
+  readonly line: number;
+  readonly entries: readonly EvidenceEntry[];
+};
+
+function addedBriefClaimEntries(
   noteBriefPlain: PlainBlock | null,
   draftBrief: ParsedDraftBlock,
-  heldSourceLocators: ReadonlySet<string>,
-): LocatorAuditFinding[] {
+): readonly AddedBriefClaimEntry[] {
   if (draftBrief.provenanceRaw === null) return [];
   const parsed = parseBriefProvenance(draftBrief.provenanceRaw);
   if (parsed.claimEvidence === null) return [];
   const remainingNoteCounts = noteBriefLineCounts(noteBriefPlain);
-  const findings: LocatorAuditFinding[] = [];
+  const added: AddedBriefClaimEntry[] = [];
   for (let index = 0; index < draftBrief.briefLines.length; index += 1) {
     const briefLine = draftBrief.briefLines[index];
     if (briefLine === undefined) continue;
@@ -148,11 +152,20 @@ function addedBriefLocatorFindings(
     }
     const entries = parsed.claimEvidence.get(index + 1);
     if (entries === undefined) continue;
-    findings.push(
-      ...notHeldFindingsForEntries(entries, briefLine.line, heldSourceLocators),
-    );
+    added.push({ line: briefLine.line, entries });
   }
-  return findings;
+  return added;
+}
+
+function addedBriefLocatorFindings(
+  noteBriefPlain: PlainBlock | null,
+  draftBrief: ParsedDraftBlock,
+  heldSourceLocators: ReadonlySet<string>,
+): LocatorAuditFinding[] {
+  return addedBriefClaimEntries(noteBriefPlain, draftBrief).flatMap(
+    ({ line, entries }) =>
+      notHeldFindingsForEntries(entries, line, heldSourceLocators),
+  );
 }
 
 function existingTableLocatorsOf(
@@ -356,36 +369,78 @@ export function evidenceLocatorFindings(input: {
   return findings;
 }
 
+function withheldFindingsForEntries(
+  entries: readonly EvidenceEntry[],
+  line: number,
+  withheldRowIds: ReadonlySet<LogRowId>,
+  noteLevel: PrivacyLevel,
+): WithheldRowAuditFinding[] {
+  const findings: WithheldRowAuditFinding[] = [];
+  for (const entry of entries) {
+    if (entry.kind !== "log" || !withheldRowIds.has(entry.id)) continue;
+    findings.push({
+      check: "draft-audit",
+      kind: "row-withheld",
+      line,
+      detail: `Claim cites withheld log row "${entry.id}", which exceeds this note's privacy level "${noteLevel}". Repair: remove "log ${entry.id}" from claim evidence, raise the note's archetype privacy level, or draft a new weekly log row at "${noteLevel}" naming "${entry.id}" in refs.`,
+    });
+  }
+  return findings;
+}
+
+function addedBriefWithheldFindings(
+  noteBriefPlain: PlainBlock | null,
+  draftBrief: ParsedDraftBlock,
+  withheldRowIds: ReadonlySet<LogRowId>,
+  noteLevel: PrivacyLevel,
+): WithheldRowAuditFinding[] {
+  return addedBriefClaimEntries(noteBriefPlain, draftBrief).flatMap(
+    ({ line, entries }) =>
+      withheldFindingsForEntries(entries, line, withheldRowIds, noteLevel),
+  );
+}
+
 export function withheldRowClaimFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
+  readonly noteBriefPlain?: PlainBlock | null;
+  readonly draftBrief?: ParsedDraftBlock | null;
   readonly withheldRowIds: ReadonlySet<LogRowId>;
   readonly noteLevel: PrivacyLevel;
 }): readonly WithheldRowAuditFinding[] {
   const { singleNewChapter, withheldRowIds, noteLevel } = input;
-  if (
-    singleNewChapter === null ||
-    singleNewChapter.provenanceRaw === null ||
-    withheldRowIds.size === 0
-  ) {
-    return [];
-  }
-  const parsed = parseChapterProvenance(singleNewChapter.provenanceRaw, false);
-  if (parsed.claimEvidence === null) return [];
+  if (withheldRowIds.size === 0) return [];
   const findings: WithheldRowAuditFinding[] = [];
-  for (const [position, entries] of parsed.claimEvidence) {
-    const line =
-      singleNewChapter.claimLines[position - 1] ??
-      singleNewChapter.provenanceLine ??
-      singleNewChapter.headingLine;
-    for (const entry of entries) {
-      if (entry.kind !== "log" || !withheldRowIds.has(entry.id)) continue;
-      findings.push({
-        check: "draft-audit",
-        kind: "row-withheld",
-        line,
-        detail: `Claim cites withheld log row "${entry.id}", which exceeds this note's privacy level "${noteLevel}". Repair: remove "log ${entry.id}" from claim evidence, raise the note's archetype privacy level, or draft a new weekly log row at "${noteLevel}" naming "${entry.id}" in refs.`,
-      });
+  if (singleNewChapter !== null && singleNewChapter.provenanceRaw !== null) {
+    const parsed = parseChapterProvenance(
+      singleNewChapter.provenanceRaw,
+      false,
+    );
+    if (parsed.claimEvidence !== null) {
+      for (const [position, entries] of parsed.claimEvidence) {
+        const line =
+          singleNewChapter.claimLines[position - 1] ??
+          singleNewChapter.provenanceLine ??
+          singleNewChapter.headingLine;
+        findings.push(
+          ...withheldFindingsForEntries(
+            entries,
+            line,
+            withheldRowIds,
+            noteLevel,
+          ),
+        );
+      }
     }
+  }
+  if (input.draftBrief !== undefined && input.draftBrief !== null) {
+    findings.push(
+      ...addedBriefWithheldFindings(
+        input.noteBriefPlain ?? null,
+        input.draftBrief,
+        withheldRowIds,
+        noteLevel,
+      ),
+    );
   }
   return findings;
 }

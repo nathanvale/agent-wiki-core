@@ -121,6 +121,7 @@ type PrivacyLogRowProjection = {
   readonly withheld: readonly WithheldLogRow[];
   readonly withheldIds: ReadonlySet<LogRowId>;
   readonly citedLocators: ReadonlySet<string>;
+  readonly withdrawnIds: ReadonlySet<LogRowId>;
   readonly totalRowCount: number;
 };
 
@@ -132,10 +133,16 @@ export function projectLogRowsByPrivacy(input: {
   const withheld: WithheldLogRow[] = [];
   const withheldIds = new Set<LogRowId>();
   const citedLocators = new Set<string>();
+  const withdrawnIds = new Set<LogRowId>();
   for (const row of input.rows) {
     for (const entry of row.evidence) {
       if (entry.kind === "locator") {
         citedLocators.add(entry.raw);
+      }
+    }
+    if (row.kind.kind === "core" && row.kind.name === "correction") {
+      for (const refId of row.refs) {
+        withdrawnIds.add(refId);
       }
     }
     if (privacyLevelExceeds(row.level, input.noteLevel)) {
@@ -150,6 +157,7 @@ export function projectLogRowsByPrivacy(input: {
     withheld,
     withheldIds,
     citedLocators,
+    withdrawnIds,
     totalRowCount: input.rows.length,
   };
 }

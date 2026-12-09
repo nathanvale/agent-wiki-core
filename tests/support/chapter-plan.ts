@@ -42,8 +42,10 @@ export const emptyEvidenceMix = {
 export const emptyFactLists = {
   staleFacts: [],
   uncitedFactRows: [],
+  withheldRows: [],
   foldDue: [],
   volumeStems: [],
+  draftLevel: "normal",
 } as const;
 
 export function oracleBasis(tuple: readonly unknown[]): string {
@@ -135,10 +137,7 @@ export function oracleEmptyPlanFields(options: {
       },
     ],
     danglingLocators: options.danglingLocators ?? [],
-    staleFacts: [],
-    uncitedFactRows: [],
-    foldDue: [],
-    volumeStems: [],
+    ...emptyFactLists,
     readThrough: 0,
     evidenceBasis,
     summaryStem: `${options.summaryDates} · no messages · 2 gaps`,
