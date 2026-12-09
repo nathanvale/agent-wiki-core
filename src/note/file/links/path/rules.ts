@@ -118,6 +118,15 @@ function isRelativeLinkPath(pathPart: string): boolean {
   return !schemePattern.test(pathPart);
 }
 
+function isDecodedRelativeLinkPath(destination: string): boolean {
+  const htmlDecoded = decodeEntities(destination);
+  const htmlPath = splitDestinationSuffix(htmlDecoded).pathPart;
+  if (!isRelativeLinkPath(htmlPath)) return false;
+  const unescaped = htmlDecoded.replace(commonMarkEscapePattern, "$1");
+  const unescapedPath = splitDestinationSuffix(unescaped).pathPart;
+  return isRelativeLinkPath(unescapedPath);
+}
+
 function decodePercentOnce(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -170,7 +179,12 @@ export function updateRelativeLinkPath(input: {
     return { kind: "refused", destination };
   }
   const { pathPart, suffix } = splitDestinationSuffix(destination);
-  if (!isRelativeLinkPath(pathPart)) return { kind: "ok", destination };
+  if (
+    !isRelativeLinkPath(pathPart) ||
+    !isDecodedRelativeLinkPath(destination)
+  ) {
+    return { kind: "ok", destination };
+  }
   const hadTrailingSlash = pathPart.endsWith("/");
   const resolved = normalizeRelativeTarget(context.sourceDir, pathPart);
   if (resolved[0] === "..") {

@@ -363,4 +363,36 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
       body: '<A HREF="../inbox/peer.md">upper</A> and <a href=../inbox/peer.md>unquoted</a>',
     });
   });
+
+  test("preserves HTML-entity absolute, scheme, and fragment destinations verbatim while rebasing relative hrefs", () => {
+    const positiveControl = updateRelativeMarkdownLinks(
+      '<a href="./peer.md">peer</a>',
+      "wiki/inbox/entity-links.md",
+      "wiki/projects/entity-links.md",
+    );
+    expect(positiveControl).toEqual({
+      kind: "ok",
+      body: '<a href="../inbox/peer.md">peer</a>',
+    });
+
+    const verbatimSnippets: readonly string[] = [
+      '<a href="&sol;/peer.md">sol</a>',
+      '<a href="&#47;peer.md">slash</a>',
+      '<a href="http&colon;//example.com/peer.md">http</a>',
+      '<a href="mailto&#58;a@b.example">mail</a>',
+      '<a href="&#35;section">hash</a>',
+      "[abs](\\/peer.md)",
+      "[http](http\\://example.com/peer.md)",
+    ];
+    for (const snippet of verbatimSnippets) {
+      expect(
+        updateRelativeMarkdownLinks(
+          snippet,
+          "wiki/inbox/entity-links.md",
+          "wiki/projects/entity-links.md",
+        ),
+        snippet,
+      ).toEqual({ kind: "ok", body: snippet });
+    }
+  });
 });
