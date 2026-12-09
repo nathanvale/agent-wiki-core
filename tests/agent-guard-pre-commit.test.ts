@@ -342,10 +342,23 @@ describe("Git pre-commit hook example", () => {
       const cases: readonly {
         readonly name: string;
         readonly script: string;
+        readonly expectedCause: string;
       }[] = [
-        { name: "non-zero exit", script: "#!/bin/sh\nexit 7\n" },
-        { name: "SIGKILL", script: "#!/bin/sh\nkill -9 $$\n" },
-        { name: "SIGTERM", script: "#!/bin/sh\nkill -TERM $$\n" },
+        {
+          name: "non-zero exit",
+          script: "#!/bin/sh\nexit 7\n",
+          expectedCause: "exited with code 7",
+        },
+        {
+          name: "SIGKILL",
+          script: "#!/bin/sh\nkill -9 $$\n",
+          expectedCause: "terminated by signal SIGKILL",
+        },
+        {
+          name: "SIGTERM",
+          script: "#!/bin/sh\nkill -TERM $$\n",
+          expectedCause: "terminated by signal SIGTERM",
+        },
       ];
 
       withTempFolder("agent-guard-fake-git-", (fakeBin) => {
@@ -376,6 +389,8 @@ describe("Git pre-commit hook example", () => {
             });
             expect(run.exitCode).toBe(1);
             expect(run.stderr).toContain("Refused by agent guard:");
+            expect(run.stderr).toContain(testCase.expectedCause);
+            expect(run.stderr).toContain("Repair:");
           }
         } finally {
           rmSync(repoRoot, { recursive: true, force: true });

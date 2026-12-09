@@ -1,6 +1,6 @@
 # Agent guard examples
 
-Copy these files into a consumer wiki and own your copies. Both hooks run with `bun --no-env-file run` so a repo-root `.env` file cannot set `WIKI_COMMAND_WRITE` or alter the hook environment. The `--no-env-file` flag requires Bun `1.1+` in the consumer wiki's Bun installation (`agent-wiki-core` is pinned to `1.4.5` in `package.json`).
+Copy these files into a consumer wiki and own your copies. Both hooks run with `bun --no-env-file run` so a repo-root `.env` file cannot set `WIKI_COMMAND_WRITE` or alter the hook environment. The `--no-env-file` flag requires Bun `1.3.3+` in the consumer wiki's Bun installation (`agent-wiki-core` pins Bun `1.4.5` in `package.json`).
 
 ## Claude Code PreToolUse hook
 

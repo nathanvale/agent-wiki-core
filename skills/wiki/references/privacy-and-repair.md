@@ -26,7 +26,7 @@ Each weekly-log row carries a **Row seal** chained across the **Seal chain**. Wh
 A consumer wiki sets its **Wiki highest level** in `relationship.highestLevel` to `normal`, `high`, or `strictest` (defaulting to `high`, and never exceeding the active note surface's surface profile ceiling).
 
 - **`level-above-wiki`**: reported by `family check` when a note or weekly-log row carries a privacy level above the wiki highest level.
-- **Withheld row** (`row-withheld`): a weekly-log row whose privacy level exceeds the active reading or drafting level is omitted from plan output without revealing its text, and draft audit reports `row-withheld` if a draft cites it.
+- **Withheld row** (`row-withheld`): a weekly-log row whose privacy level exceeds the active reading or drafting level is omitted from plan output without revealing its text; draft audit reports `row-withheld` when a chapter claim cites a withheld row, and `fact-privacy-exceeds-note` when a fact table cites one.
 - **Strictest note** and **Locked storage**: a strictest note lives only in **Locked storage** outside every everyday wiki (for example, a separate encrypted repository opened only on purpose). No shipped note surface writes a strictest note.
 - **Cross-note link** and **Link guard**: an everyday wiki reaches a strictest note only via an owner-approved **Cross-note link** checked through the **Link guard**, which answers with the approved **Released form** or the single fixed **Unavailable placeholder** (`(unavailable)`).
 
@@ -39,11 +39,11 @@ Keep the two commit layers distinct:
 
 ## Agent guard setup and limits
 
-The **Agent guard** blocks direct agent writes and commits to notes (including the unfiled folder), the weekly log, and symbolic links or hard links inside guarded folders. Reading a note and writing drafts or non-note files stay allowed.
+The **Agent guard** blocks direct agent writes and commits to notes (including the unfiled folder), the weekly log, symbolic links inside guarded folders, and symbolic links or hard links outside guarded folders that reach a guarded file. Reading a note and writing drafts or non-note files stay allowed.
 
 ### Copy-and-own install
 
-Both example scripts run with `bun --no-env-file run`, which requires Bun `1.1+` in the consumer wiki's Bun installation (`agent-wiki-core` is pinned to `1.4.5` in `package.json`). See `examples/agent-guard/README.md` for full details.
+Both example scripts run with `bun --no-env-file run`, which requires Bun `1.3.3+` in the consumer wiki's Bun installation (`agent-wiki-core` pins Bun `1.4.5` in `package.json`). See `examples/agent-guard/README.md` for full details.
 
 1. **Claude Code PreToolUse**: copy `examples/agent-guard/claude-pre-tool-use.ts` to `.claude/hooks/agent-guard.ts` in the wiki root and merge `examples/agent-guard/claude-settings.json` into `.claude/settings.json`:
 
@@ -80,6 +80,6 @@ Treat the agent guard as defense in depth, not a sandbox. It does not block:
 - `git commit --no-verify`
 - a working-directory `bunfig.toml` `preload` script
 - edits to `.git/hooks/pre-commit` or `.claude/settings.json`
-- `WIKI_COMMAND_WRITE` set in an agent's shell environment
+- `WIKI_COMMAND_WRITE` set in an agent's shell environment (bypasses the git pre-commit check only; the Claude Code file-tool check still calls `editDecision` and refuses note writes)
 
 Once the **Agent guard** is bypassed (for example via a shell write or `git commit --no-verify`), seal checks only catch edits to sealed blocks and sealed weekly-log rows; direct changes to hand-kept text, new notes, or My notes carry no seal.

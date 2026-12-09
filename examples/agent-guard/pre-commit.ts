@@ -20,12 +20,19 @@ function runGit(cwd: string, args: readonly string[]): string {
     stderr: "pipe",
     timeout: 10_000,
   });
-  if (
-    result.exitedDueToTimeout === true ||
-    (result.signalCode !== null && result.signalCode !== undefined) ||
-    result.exitCode !== 0
-  ) {
-    writeSync(2, `Refused by agent guard: git ${args.join(" ")} failed.\n`);
+  let cause: string | null = null;
+  if (result.exitedDueToTimeout === true) {
+    cause = "timed out after 10s";
+  } else if (result.signalCode !== null && result.signalCode !== undefined) {
+    cause = `terminated by signal ${result.signalCode}`;
+  } else if (result.exitCode !== 0) {
+    cause = `exited with code ${String(result.exitCode)}`;
+  }
+  if (cause !== null) {
+    writeSync(
+      2,
+      `Refused by agent guard: git ${args.join(" ")} ${cause}. Repair: inspect git in this repository and retry the commit.\n`,
+    );
     process.exit(1);
   }
   return result.stdout.toString();

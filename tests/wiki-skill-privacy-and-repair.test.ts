@@ -208,6 +208,7 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
       "level-above-wiki",
       "Withheld row",
       "row-withheld",
+      "fact-privacy-exceeds-note",
       "Strictest note",
       "Locked storage",
       "Cross-note link",
@@ -220,6 +221,9 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
     }
     expect(page).toMatch(/default(?:s|ing)?\s+(?:to\s+)?`?high`?/i);
     expect(page).toMatch(/no shipped note surface writes a strictest note/i);
+    expect(page).toMatch(
+      /chapter claim cites a withheld row[^\n.]*fact-privacy-exceeds-note[^\n.]*fact table/i,
+    );
   });
 
   test("covers commit blockers, harness markers, Bun requirement, install lines, and guard limits", () => {
@@ -231,7 +235,8 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
       "WIKI_COMMAND_WRITE",
       "note check",
       "family check",
-      "1.1+",
+      "1.3.3+",
+      "pins Bun",
       "1.4.5",
       "examples/agent-guard/README.md",
       "examples/agent-guard/pre-commit",
@@ -249,9 +254,11 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
     }
 
     const requiredLimitPatterns: readonly RegExp[] = [
+      /symbolic links or hard links outside guarded folders that reach a guarded file/i,
       /shell redirects?/i,
       /unhooked harness/i,
-      /WIKI_COMMAND_WRITE[^\n.]*agent'?s shell/i,
+      /WIKI_COMMAND_WRITE[^\n.]*agent'?s shell[^\n.]*bypasses the git pre-commit check only/i,
+      /Claude Code file-tool check still calls `?editDecision`? and refuses note writes/i,
       /hand-kept text/i,
       /My notes/i,
       /no seal/i,
@@ -276,10 +283,11 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
     expect(page).not.toContain("Line 3 runs:");
   });
 
-  test("examples/agent-guard/README.md documents Bun 1.1+, --no-env-file, synthetic layout, and unreadable-request refusals", () => {
+  test("examples/agent-guard/README.md documents Bun 1.3.3+, pins Bun, --no-env-file, synthetic layout, and unreadable-request refusals", () => {
     const readme = readFileSync(agentGuardReadmePath, "utf8");
 
-    expect(readme).toContain("1.1+");
+    expect(readme).toContain("1.3.3+");
+    expect(readme).toContain("pins Bun");
     expect(readme).toContain("--no-env-file");
     expect(readme).toContain("synthetic");
     expect(readme).toMatch(

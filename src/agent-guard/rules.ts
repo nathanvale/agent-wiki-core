@@ -1,7 +1,7 @@
 export const weeklyLogFolderName = "weekly-log";
 
 export const agentGuardRefusalMessage =
-  "Refused by agent guard: this file is a wiki note or the weekly log and is written only through the wiki's command-line tool. Run the tool with --help and use the route for this change. Only commands write a note's Relationship section (chapter apply from an audited draft file, or chapter apply --repair for a broken approved chapter). The weekly log is written only by weekly-log apply from an audited draft file. My notes is the owner's and is never edited directly by an agent; use a mounted append route when available, otherwise stop and report the missing route. If no route fits, stop and report the missing route. Do not write the file another way.";
+  "Refused by agent guard: this file is a wiki note or the weekly log and is written only through the wiki's command-line tool. Repair: run the tool with --help and use the route for this change. Only commands write a note's Relationship section (chapter apply from an audited draft file, or chapter apply --repair for a broken approved chapter). The weekly log is written only by weekly-log apply from an audited draft file. My notes is the owner's and is never edited directly by an agent; use a mounted append route when available, otherwise stop and report the missing route. If no route fits, stop and report the missing route. Do not write the file another way.";
 
 export const agentGuardUnreadableRequestMessage =
   "Refused by agent guard: the guard could not read the request. Check the hook input and retry.";
