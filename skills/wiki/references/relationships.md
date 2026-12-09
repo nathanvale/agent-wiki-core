@@ -40,6 +40,14 @@ An archetype may declare a lens (a book and its author). When a record's archety
 
 Each week, append discrete events and disclosures to the weekly log through `weekly-log apply`, then feed the fact tables (`Standing facts`, `Plans`, and `Superseded facts`) from any `fact-new`, `fact-change`, `health`, or `plan` rows before closing a chapter. Copy facts verbatim into their table rows and rewrite only interpretation (chapters and the through-line): never leave a concrete name, date, or number in prose alone, and move changed standing facts to `Superseded facts` with an `Until` date instead of overwriting or dropping them.
 
+## Pattern closing order
+
+Describe any pattern as what happens between two people, never as a trait of one person. When closing a chapter with a pattern decision, follow this order:
+
+1. Append the `pattern-confirmed` or `pattern-dismissed` row to the weekly log through `weekly-log apply`, copying deduplicated evidence from its sightings and never citing the open window as a chapter; the appended decision row counts toward `log rows` provenance.
+2. Run `chapter plan --draft`, citing `log <id>` on any `Pattern:` claim once two non-overlapping chapters exist; a confirmation built on `before-first` and the first chapter waits until a second chapter exists before becoming a `Pattern:` line.
+3. Run `chapter apply`.
+
 ## January fold
 
 This volume's chapters stay in full. From 1 January in the wiki's declared local time zone, `chapter plan` lists earlier approved chapters under `foldDue` and prints `volumeStems` (the volume title prefix and summary stem to copy verbatim). Hand-kept chapters are never listed in `foldDue` and are never folded. Draft a volume summary for each due volume in the scratch file (either as a fold-only draft when `due` is false or alongside the next closing), audit with `chapter plan --draft`, and write through `chapter apply`. `chapter apply` renders each volume collapsed with block ID `^v-<volume>` and marks each folded chapter `left-note` in the item store while keeping its full text, seal, and provenance fields whole. Update brief links pointing to folded chapters to `#^v-<volume>` while keeping the chapter key as link text (for example, `[2025-07](#^v-2025)`). To inspect any approved chapter from the item store, whether `in-note` or `folded`, run the read-only `chapter show --wiki <root> --record <ID> --chapter-key <yyyy-mm>` command.
