@@ -1,3 +1,4 @@
+import { writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -5,11 +6,12 @@ import {
   agentGuardUnreadableRequestMessage,
   editDecision,
 } from "agent-wiki-core/agent-guard";
+import type { EditDecision } from "agent-wiki-core/agent-guard";
 
 const maxRequestBytes = 64 * 1024;
 
 function failClosed(message: string): never {
-  process.stderr.write(`${message}\n`);
+  writeSync(2, `${message}\n`);
   process.exit(2);
 }
 
@@ -89,7 +91,7 @@ async function main(): Promise<void> {
     failClosed(agentGuardUnreadableRequestMessage);
   }
 
-  let decision;
+  let decision: EditDecision;
   try {
     decision = editDecision(wikiRoot, targetPath);
   } catch {

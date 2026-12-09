@@ -235,7 +235,7 @@ describe("spec E check 2: no hand edit and skill pointer", () => {
     ).toEqual([]);
   });
 
-  test("wiki SKILL.md keeps its three steps unchanged, adds one relationships reference line, and ships no second skill folder or pointer", () => {
+  test("wiki SKILL.md keeps its three steps with the step 2 agent-guard finality rule, adds one relationships reference line, and ships no second skill folder or pointer", () => {
     const fullSkill = readFileSync(fullSkillPath, "utf8");
     const steps = fullSkill
       .split("\n")

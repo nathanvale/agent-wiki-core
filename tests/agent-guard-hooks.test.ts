@@ -120,6 +120,11 @@ describe("Claude Code PreToolUse hook example", () => {
             join(wikiRoot, "wiki/people/new-person.md"),
             wikiRoot,
           ),
+          recordedPreToolUseRequest(
+            "Write",
+            join(wikiRoot, "wiki/inbox/waiting.md"),
+            wikiRoot,
+          ),
           minimalPreToolUseRequest(
             "Write",
             join(wikiRoot, "weekly-log/2026.md"),
@@ -344,7 +349,7 @@ describe("Claude Code PreToolUse hook example", () => {
     testTimeoutForCommands(9),
   );
 
-  test("example settings register the PreToolUse hook for Write and Edit only", () => {
+  test("example settings register the PreToolUse hook for Write and Edit only with bun --no-env-file run", () => {
     const settings = parseJsonRecord(
       readFileSync(claudeSettingsPath, "utf8"),
       "examples/agent-guard/claude-settings.json",
@@ -361,6 +366,7 @@ describe("Claude Code PreToolUse hook example", () => {
         readString(entry["matcher"], `${entryPath}.matcher`),
     );
     expect(matchers).toEqual(["Write|Edit"]);
+    expect(shippedSettingsCommand()).toContain("bun --no-env-file run");
     const matcher = matchers[0] ?? "";
     const pattern = new RegExp(`^(?:${matcher})$`);
     expect(pattern.test("Write")).toBe(true);

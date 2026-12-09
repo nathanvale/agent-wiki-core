@@ -50,7 +50,7 @@ These pairs are easy to cross:
 - **Drift** is an installed family template that differs from its render. A **Summary mismatch** and a **Stale fact** are relationship findings, and a sealed block changed by hand has a broken **Seal**; none is drift.
 - **Note surface** is where a wiki's notes live. **Locked storage** is where strictest notes live, outside every everyday wiki; no shipped note surface writes a strictest note.
 - **Block key** names a block by its heading text before the first ` · `. A notes app's own block ID is an adapter's, kept beside it and never read by a rule.
-- **Consumer guard** checks a consumer wiki's install. The **Link guard** answers for cross-note links. The **Agent guard** refuses an agent's direct write to a note.
+- **Consumer guard** checks a consumer wiki's install. The **Link guard** answers for cross-note links. The **Agent guard** refuses an agent's direct write or commit to a note or the weekly log.
 - **Wiki root** is what Obsidian calls a vault. **Locked storage** is outside every wiki that may not hold strictest notes; a second, encrypted wiki can be one.
 - **Item store** holds pushed evidence. The **Weekly log** holds the owner's own dated events. The kernel's **Journal** holds a command's cases.
 - **Item kind** classifies ingested items. **Log kind** classifies log rows.
