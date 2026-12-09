@@ -26,6 +26,7 @@ const claudeSettingsPath = join(
   "claude-settings.json",
 );
 const preCommitScriptPath = join(root, "examples", "agent-guard", "pre-commit");
+const agentGuardReadmePath = join(root, "examples", "agent-guard", "README.md");
 
 const expectedHarnessMarkersOracle: readonly string[] = [
   "CLAUDECODE",
@@ -118,6 +119,23 @@ function readPreCommitExecLine(): string {
     .map((line) => line.trim())
     .filter((line) => line !== "");
   return lines.at(-1) ?? "";
+}
+
+function readDoesNotBlockBullets(page: string): string[] {
+  const lines = page.split("\n");
+  const introIndex = lines.findIndex((line) =>
+    line.includes("It does not block:"),
+  );
+  if (introIndex === -1) return [];
+  const bullets: string[] = [];
+  for (const line of lines.slice(introIndex + 1)) {
+    if (line.startsWith("- ")) {
+      bullets.push(line);
+      continue;
+    }
+    if (bullets.length > 0) break;
+  }
+  return bullets;
 }
 
 describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
@@ -241,6 +259,34 @@ describe("spec Q ticket 1: wiki skill privacy and repair reference", () => {
     for (const pattern of requiredLimitPatterns) {
       expect(page).toMatch(pattern);
     }
+  });
+
+  test("keeps new notes and My notes out of the agent-guard non-block list and states post-bypass seal limits", () => {
+    const page = readPrivacyAndRepairPage();
+    const nonBlockList = readDoesNotBlockBullets(page).join("\n");
+
+    expect(nonBlockList).not.toBe("");
+    expect(nonBlockList).not.toMatch(/new notes/i);
+    expect(nonBlockList).not.toMatch(/My notes/i);
+    expect(nonBlockList).not.toMatch(/hand-kept text/i);
+    expect(page).toMatch(
+      /Once the \*\*Agent guard\*\* is bypassed[\s\S]*seal checks only catch edits to sealed blocks and sealed weekly-log rows; direct changes to hand-kept text, new notes, or My notes carry no seal\./,
+    );
+    expect(page).toContain("The script runs:");
+    expect(page).not.toContain("Line 3 runs:");
+  });
+
+  test("examples/agent-guard/README.md documents Bun 1.1+, --no-env-file, synthetic layout, and unreadable-request refusals", () => {
+    const readme = readFileSync(agentGuardReadmePath, "utf8");
+
+    expect(readme).toContain("1.1+");
+    expect(readme).toContain("--no-env-file");
+    expect(readme).toContain("synthetic");
+    expect(readme).toMatch(
+      /unreadable[^\n.]*unparsable, oversized, or target-less requests/i,
+    );
+    expect(readme).not.toMatch(/committed layout/i);
+    expect(readme).not.toMatch(/staged layout/i);
   });
 
   test("keeps glossary hygiene, zero em or en dashes, and records privacy-and-repair in recorded-surface.json", () => {

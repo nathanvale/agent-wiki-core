@@ -65,7 +65,7 @@ Both example scripts run with `bun --no-env-file run`, which requires Bun `1.1+`
 }
 ```
 
-2. **Git pre-commit**: copy `examples/agent-guard/pre-commit` and `examples/agent-guard/pre-commit.ts` into `.git/hooks/` and make `.git/hooks/pre-commit` executable (`chmod +x .git/hooks/pre-commit`). Line 3 runs:
+2. **Git pre-commit**: copy `examples/agent-guard/pre-commit` and `examples/agent-guard/pre-commit.ts` into `.git/hooks/` and make `.git/hooks/pre-commit` executable (`chmod +x .git/hooks/pre-commit`). The script runs:
 
 ```sh
 exec bun --no-env-file run "$(dirname "$0")/pre-commit.ts" "$@"
@@ -81,4 +81,5 @@ Treat the agent guard as defense in depth, not a sandbox. It does not block:
 - a working-directory `bunfig.toml` `preload` script
 - edits to `.git/hooks/pre-commit` or `.claude/settings.json`
 - `WIKI_COMMAND_WRITE` set in an agent's shell environment
-- direct writes to hand-kept text, new notes, or My notes, which carry no seal
+
+Once the **Agent guard** is bypassed (for example via a shell write or `git commit --no-verify`), seal checks only catch edits to sealed blocks and sealed weekly-log rows; direct changes to hand-kept text, new notes, or My notes carry no seal.
