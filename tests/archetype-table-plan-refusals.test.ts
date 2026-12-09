@@ -12,7 +12,10 @@ import {
 } from "./support/family-wiki.ts";
 import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
+import {
+  defaultCombinedRelationshipSettings,
+  relationshipPersonTable,
+} from "./support/relationship.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -284,6 +287,11 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
     const stateHome = newStateHome();
     const wiki = ingestionWiki({});
     rmSync(join(wiki, "wiki"), { recursive: true, force: true });
+    writeFileSync(
+      join(wiki, "family-table.json"),
+      JSON.stringify(relationshipPersonTable),
+      "utf8",
+    );
     const surface = memoryNoteSurface({
       wikiRoot: wiki,
       adapterKeys: true,

@@ -15,7 +15,7 @@ import { parseArchetypeName } from "../table/text/rules.ts";
 
 export type ArchetypeSelectionSource = "note" | "relationship_types" | "none";
 
-export type ArchetypeSelectionFindingKind =
+type ArchetypeSelectionFindingKind =
   | "header-field-invalid"
   | "archetype-unknown"
   | "archetype-retired";
@@ -27,7 +27,7 @@ export type ArchetypeSelectionFinding = {
   readonly detail: string;
 };
 
-export type ArchetypeSelection =
+type ArchetypeSelection =
   | {
       readonly kind: "selected";
       readonly names: readonly [ArchetypeName, ...ArchetypeName[]];
@@ -46,7 +46,7 @@ export type ArchetypeSelection =
       ];
     };
 
-export type ChapterLengthSelection =
+type ChapterLengthSelection =
   | { readonly kind: "selected"; readonly value: ArchetypeChapterLength }
   | { readonly kind: "none" }
   | { readonly kind: "malformed"; readonly detail: string };
@@ -76,7 +76,7 @@ export function effectiveFamilyOf(
   return table.families.find((entry) => entry.family === fallbackName) ?? null;
 }
 
-export function familyDeclaresField(
+export function hasFamilyField(
   family: Family | null,
   fieldName: string,
 ): boolean {
@@ -84,30 +84,38 @@ export function familyDeclaresField(
   return family.familyFields.some((field) => field.name === fieldName);
 }
 
-export function allArchetypeFieldOwners(
+export function archetypeFieldArchetypes(
   archetypeTable: ArchetypeTableRead | undefined,
 ): ReadonlyMap<string, readonly ArchetypeName[]> {
-  const owners = new Map<string, ArchetypeName[]>();
+  const byField = new Map<string, ArchetypeName[]>();
   if (archetypeTable === undefined || archetypeTable.kind !== "valid") {
-    return owners;
+    return byField;
   }
   for (const [archetypeName, entry] of archetypeTable.table.archetypes) {
     for (const field of entry.fields ?? []) {
-      const existing = owners.get(field.name);
+      const existing = byField.get(field.name);
       if (existing === undefined) {
-        owners.set(field.name, [archetypeName]);
+        byField.set(field.name, [archetypeName]);
       } else if (!existing.includes(archetypeName)) {
         existing.push(archetypeName);
       }
     }
   }
-  return owners;
+  return byField;
 }
 
 function renderMalformedMember(item: unknown): string {
-  return item === undefined
-    ? "undefined"
-    : (JSON.stringify(item) ?? String(item));
+  if (typeof item === "string") return JSON.stringify(item);
+  if (
+    typeof item === "number" ||
+    typeof item === "boolean" ||
+    typeof item === "bigint"
+  ) {
+    return String(item);
+  }
+  if (item === null) return "null";
+  if (item === undefined) return "undefined";
+  return JSON.stringify(item) ?? typeof item;
 }
 
 function parseExplicitArchetypeItems(
@@ -278,11 +286,9 @@ export function selectRecordArchetypes(input: {
 }): ArchetypeSelection {
   const path = input.path ?? "";
   if (Object.hasOwn(input.headerFields, "archetypes")) {
-    if (!familyDeclaresField(input.family, "archetypes")) {
+    if (!hasFamilyField(input.family, "archetypes")) {
       const familyLabel =
-        input.family === null
-          ? "this note"
-          : `family "${input.family.family}"`;
+        input.family === null ? "this note" : `family "${input.family.family}"`;
       return {
         kind: "malformed",
         findings: [
@@ -306,14 +312,14 @@ export function selectRecordArchetypes(input: {
   }
   if (
     input.table === null ||
-    !familyDeclaresField(input.family, "relationship_types")
+    !hasFamilyField(input.family, "relationship_types")
   ) {
     return { kind: "none", names: [], from: "none" };
   }
   return selectFromRelationshipTypes(input.headerFields, input.table);
 }
 
-export const defaultCompositionFamily: Family = {
+export const defaultComposedFamily: Family = {
   family: "default",
   folder: "wiki/",
   familyFields: [
@@ -327,7 +333,7 @@ export function noteNamesArchetypes(
   headerFields: Readonly<Record<string, unknown>>,
   family?: Family | null,
 ): boolean {
-  if (family !== undefined && !familyDeclaresField(family, "archetypes")) {
+  if (family !== undefined && !hasFamilyField(family, "archetypes")) {
     return false;
   }
   if (!Object.hasOwn(headerFields, "archetypes")) return false;
@@ -343,15 +349,28 @@ export function selectRecordChapterLength(input: {
   readonly headerFields: Readonly<Record<string, unknown>>;
   readonly family: Family | null;
 }): ChapterLengthSelection {
-  if (!familyDeclaresField(input.family, "chapter_length")) {
-    return { kind: "none" };
-  }
   if (!Object.hasOwn(input.headerFields, "chapter_length")) {
     return { kind: "none" };
   }
+  if (!hasFamilyField(input.family, "chapter_length")) {
+    const familyLabel =
+      input.family === null ? "this note" : `family "${input.family.family}"`;
+    return {
+      kind: "malformed",
+      detail: `Header field "chapter_length" breaks rule undeclared: key is not declared for ${familyLabel}. Repair: remove "chapter_length" from the note header or declare "chapter_length" on ${familyLabel} in family-table.json.`,
+    };
+  }
   const raw = input.headerFields["chapter_length"];
-  if (raw === "monthly" || raw === "quarterly") {
-    return { kind: "selected", value: raw };
+  const text = singleLineText(raw);
+  if (text === null) {
+    return {
+      kind: "malformed",
+      detail:
+        'Header field "chapter_length" breaks rule valueType: expected non-empty single-line text. Repair: set "chapter_length" to "monthly" or "quarterly" or remove it from the note header.',
+    };
+  }
+  if (text === "monthly" || text === "quarterly") {
+    return { kind: "selected", value: text };
   }
   return {
     kind: "malformed",

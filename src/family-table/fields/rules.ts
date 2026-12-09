@@ -323,16 +323,23 @@ function checkFixedFamilyField(
   return null;
 }
 
+function checkUnknownFieldKeys(
+  record: Record<string, unknown>,
+  prefix: string,
+): string | null {
+  for (const key of Object.keys(record)) {
+    if (!familyFieldKeys.has(key)) {
+      return textRefusal(key, prefix) ?? `Unknown key "${prefix}.${key}".`;
+    }
+  }
+  return null;
+}
+
 function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
   const record = toRecord(value);
   if (record === null) return fail(`Key "${prefix}" must be an object.`);
-  for (const key of Object.keys(record)) {
-    if (!familyFieldKeys.has(key)) {
-      const refusal = textRefusal(key, prefix);
-      if (refusal !== null) return fail(refusal);
-      return fail(`Unknown key "${prefix}.${key}".`);
-    }
-  }
+  const unknownKey = checkUnknownFieldKeys(record, prefix);
+  if (unknownKey !== null) return fail(unknownKey);
   const name = checkFieldName(record["name"], prefix);
   if (!name.ok) return name;
   const valueType = checkValueType(record["valueType"], `${prefix}.valueType`);
@@ -358,8 +365,7 @@ function checkFamilyField(value: unknown, prefix: string): Check<FamilyField> {
     ...constraints.value,
   };
   const fixedFailure = checkFixedFamilyField(field, prefix);
-  if (fixedFailure !== null) return fail(fixedFailure);
-  return ok(field);
+  return fixedFailure === null ? ok(field) : fail(fixedFailure);
 }
 
 function checkFieldList(

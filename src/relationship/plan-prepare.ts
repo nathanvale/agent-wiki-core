@@ -26,7 +26,6 @@ import {
 } from "../shared/item-store/store-refusals.ts";
 import { type LocalDay, localDayOf } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import { resolveFiledRecord } from "../shared/record-resolution.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import {
   type PlanWeeklyLog,
@@ -34,15 +33,8 @@ import {
   readWeeklyLog,
   readWeeklyLogForPlan,
 } from "../shared/weekly-log.ts";
-import {
-  type ComposedArchetype,
-  composedArchetypeForPlan,
-} from "./archetypes/composed/rules.ts";
-import {
-  type ArchetypeSelectionSource,
-  effectiveFamilyOf,
-  selectRecordChapterLength,
-} from "./archetypes/selection/rules.ts";
+import type { ComposedArchetype } from "./archetypes/composed/rules.ts";
+import type { ArchetypeSelectionSource } from "./archetypes/selection/rules.ts";
 import {
   type ArchetypeChapterLength,
   type ArchetypeName,
@@ -62,12 +54,12 @@ import {
   readItemStoreForPlan,
   readPlanTables,
   resolveItemsAndHeldLocators,
+  resolveNotePlanArchetypes,
   resolveRecordForPlan,
 } from "./plan-store.ts";
 
 export { resolveRecordForPlan };
 import { parseRelationshipSection } from "./section/rules.ts";
-import { wikiHighestLevelOf } from "./privacy/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
 const draftLimitBytes = 4 * 1024 * 1024;
@@ -363,6 +355,35 @@ function buildPlanContext(input: {
   };
 }
 
+function readWeeklyLogForContext(
+  request: RelationshipPlanRequest,
+  archetypeTable: ArchetypeTable | null,
+):
+  | { readonly ok: true; readonly weeklyLog: PlanWeeklyLog }
+  | { readonly ok: false; readonly outcome: RelationshipPlanContextOutcome } {
+  if (request.weeklyLogMode === "return-problem") {
+    const rawLog = readWeeklyLog(request.wikiRoot, {
+      archetypeTable: archetypeTableStateOf(archetypeTable),
+    });
+    if (rawLog.kind === "unreadable" || rawLog.kind === "invalid") {
+      return {
+        ok: false,
+        outcome: { kind: "weekly-log-problem", weeklyLog: rawLog },
+      };
+    }
+    return { ok: true, weeklyLog: rawLog };
+  }
+  const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot, {
+    archetypeTable,
+  });
+  return weeklyLogOutcome.ok
+    ? { ok: true, weeklyLog: weeklyLogOutcome.weeklyLog }
+    : {
+        ok: false,
+        outcome: { kind: "precondition", message: weeklyLogOutcome.message },
+      };
+}
+
 export async function prepareRelationshipPlanContext(
   request: RelationshipPlanRequest,
 ): Promise<RelationshipPlanContextOutcome> {
@@ -395,50 +416,22 @@ export async function prepareRelationshipPlanContext(
         )
       : { kind: "surface-fault", fault: sectionOutcome.fault };
   }
-  const resolvedEntry = resolveFiledRecord(recordOutcome.filed, inputs.recordId);
-  const listedFamily =
-    resolvedEntry.kind === "one" ? resolvedEntry.record.family : undefined;
-  const effectiveFamily = effectiveFamilyOf(inputs.familyTable, {
-    path: sectionOutcome.section.note.location.label,
-    headerFields: sectionOutcome.section.note.context.headerFields,
-    ...(listedFamily === undefined ? {} : { listedFamily }),
-  });
-  const archetypeOutcome = composedArchetypeForPlan({
-    headerFields: sectionOutcome.section.note.context.headerFields,
-    family: effectiveFamily,
-    table: inputs.archetypeTable,
-    path: sectionOutcome.section.note.location.label,
+  const noteConfig = resolveNotePlanArchetypes({
     recordId: inputs.recordId,
-    highestLevel: wikiHighestLevelOf(request.relationship),
+    filed: recordOutcome.filed,
+    section: sectionOutcome.section,
+    familyTable: inputs.familyTable,
+    archetypeTable: inputs.archetypeTable,
+    relationship: request.relationship,
   });
-  if (!archetypeOutcome.ok) {
-    return { kind: "precondition", message: archetypeOutcome.message };
+  if (!noteConfig.ok) {
+    return { kind: "precondition", message: noteConfig.message };
   }
-  const chapterLengthOutcome = selectRecordChapterLength({
-    headerFields: sectionOutcome.section.note.context.headerFields,
-    family: effectiveFamily,
-  });
-  if (chapterLengthOutcome.kind === "malformed") {
-    return { kind: "precondition", message: chapterLengthOutcome.detail };
-  }
-  let weeklyLog: PlanWeeklyLog;
-  if (request.weeklyLogMode === "return-problem") {
-    const rawLog = readWeeklyLog(request.wikiRoot, {
-      archetypeTable: archetypeTableStateOf(inputs.archetypeTable),
-    });
-    if (rawLog.kind === "unreadable" || rawLog.kind === "invalid") {
-      return { kind: "weekly-log-problem", weeklyLog: rawLog };
-    }
-    weeklyLog = rawLog;
-  } else {
-    const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot, {
-      archetypeTable: inputs.archetypeTable,
-    });
-    if (!weeklyLogOutcome.ok) {
-      return { kind: "precondition", message: weeklyLogOutcome.message };
-    }
-    weeklyLog = weeklyLogOutcome.weeklyLog;
-  }
+  const weeklyLogResult = readWeeklyLogForContext(
+    request,
+    inputs.archetypeTable,
+  );
+  if (!weeklyLogResult.ok) return weeklyLogResult.outcome;
   return {
     kind: "ok",
     context: buildPlanContext({
@@ -447,16 +440,8 @@ export async function prepareRelationshipPlanContext(
       filed: recordOutcome.filed,
       section: sectionOutcome.section,
       relationship: request.relationship,
-      weeklyLog,
-      effectiveFamily,
-      composedArchetype: archetypeOutcome.composedArchetype,
-      archetypes: archetypeOutcome.archetypes,
-      archetypesFrom: archetypeOutcome.archetypesFrom,
-      noteChapterLength:
-        chapterLengthOutcome.kind === "selected"
-          ? chapterLengthOutcome.value
-          : null,
-      noteLevel: archetypeOutcome.noteLevel,
+      weeklyLog: weeklyLogResult.weeklyLog,
+      ...noteConfig,
     }),
   };
 }

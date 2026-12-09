@@ -5,9 +5,8 @@ import { notePrivacyRefusal } from "../../privacy/rules.ts";
 import {
   type ArchetypeSelectionFinding,
   type ArchetypeSelectionSource,
-  defaultCompositionFamily,
-  familyDeclaresField,
-  noteNamesArchetypes,
+  defaultComposedFamily,
+  hasFamilyField,
   selectRecordArchetypes,
 } from "../selection/rules.ts";
 import { sameArchetypeFieldDefinition } from "../table/check/rules.ts";
@@ -26,8 +25,6 @@ import {
   type ArchetypeVersion,
   archetypeFieldToFamilyField,
 } from "../table/rules.ts";
-
-export { noteNamesArchetypes };
 
 export const sharedChapterQuestions = [
   "What changed?",
@@ -113,14 +110,13 @@ export function composedArchetypesFor(
   family?: Family | null,
 ): string[] {
   const allowsArchetypes =
-    family === undefined || familyDeclaresField(family, "archetypes");
-  const explicit =
-    allowsArchetypes && Object.hasOwn(headerFields, "archetypes")
-      ? stringListFrom(headerFields["archetypes"])
-      : [];
-  if (explicit.length > 0) return [...explicit];
+    family === undefined || hasFamilyField(family, "archetypes");
+  if (Object.hasOwn(headerFields, "archetypes")) {
+    if (!allowsArchetypes) return [];
+    return [...stringListFrom(headerFields["archetypes"])];
+  }
   const allowsRelationshipTypes =
-    family === undefined || familyDeclaresField(family, "relationship_types");
+    family === undefined || hasFamilyField(family, "relationship_types");
   if (!allowsRelationshipTypes) return [];
   const relationships = Object.hasOwn(headerFields, "relationship_types")
     ? stringListFrom(headerFields["relationship_types"])
@@ -350,7 +346,7 @@ export function composedArchetypeFor(input: {
 }): ComposedArchetypeOutcome {
   const path = input.path ?? "";
   const family =
-    input.family === undefined ? defaultCompositionFamily : input.family;
+    input.family === undefined ? defaultComposedFamily : input.family;
   const selection = selectRecordArchetypes({
     headerFields: input.headerFields,
     family,

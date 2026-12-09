@@ -110,10 +110,9 @@ async function setupBriefAndChapterWiki(
 function writeBenNote(wiki: string): void {
   writeFileSync(
     join(wiki, "wiki/people/ben-okafor.md"),
-    relationshipPersonNote({ recordId: "person_ben_okafor" }).replaceAll(
-      "Ada Mercer",
-      "Ben Okafor",
-    ),
+    relationshipPersonNote({ recordId: "person_ben_okafor" })
+      .replaceAll("Ada Mercer", "Ben Okafor")
+      .replace('summary: "Ada ', 'summary: "Ben '),
   );
 }
 

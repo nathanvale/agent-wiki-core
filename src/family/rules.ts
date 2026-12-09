@@ -18,7 +18,7 @@ import {
 } from "../relationship/link-guard/rules.ts";
 import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
 import {
-  allArchetypeFieldOwners,
+  archetypeFieldArchetypes,
   noteNamesArchetypes,
   selectRecordArchetypes,
 } from "../relationship/archetypes/selection/rules.ts";
@@ -155,9 +155,9 @@ function checkNoteWithArchetypeFields(input: {
   readonly table: FamilyTable;
   readonly options?: CheckNoteOptions;
   readonly archetypeFields: ReadonlyMap<string, FamilyField>;
-  readonly archetypeFieldOwners?: ReadonlyMap<string, readonly string[]>;
+  readonly fieldArchetypes?: ReadonlyMap<string, readonly string[]>;
 }): Finding[] {
-  const { note, table, options, archetypeFields, archetypeFieldOwners } = input;
+  const { note, table, options, archetypeFields, fieldArchetypes } = input;
   const placement = placementOf(note, table);
   if (placement.kind === "unfiled") return [];
 
@@ -170,9 +170,7 @@ function checkNoteWithArchetypeFields(input: {
       note,
       placement.effectiveFamily,
       archetypeFields,
-      archetypeFieldOwners === undefined
-        ? {}
-        : { allArchetypeFieldOwners: archetypeFieldOwners },
+      fieldArchetypes === undefined ? {} : { fieldArchetypes },
     ).map((finding) => ({
       ...finding,
       check: "base-fields" as const,
@@ -331,7 +329,7 @@ export function checkRecords(
           check: "archetype" as const,
         }))
       : [];
-  const archetypeFieldOwners = allArchetypeFieldOwners(archetypeTable);
+  const fieldArchetypes = archetypeFieldArchetypes(archetypeTable);
   const perNote = records.flatMap((note) => {
     const placement = placementOf(note, table);
     if (placement.kind === "unfiled") return [];
@@ -348,7 +346,7 @@ export function checkRecords(
         table,
         ...(options === undefined ? {} : { options }),
         archetypeFields: archetypeCheck.fields,
-        archetypeFieldOwners,
+        fieldArchetypes,
       }),
       ...archetypeCheck.findings,
       ...wrappedLinkFindingsForNoteBody(

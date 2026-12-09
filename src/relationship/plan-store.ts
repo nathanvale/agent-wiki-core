@@ -1,9 +1,11 @@
-import type { FamilyTable } from "../family-table/rules.ts";
+import type { Family, FamilyTable } from "../family-table/rules.ts";
 import { initialStoreEpoch } from "../ingestion/batch/retractions/rules.ts";
 import type { StoreEpoch } from "../ingestion/batch/rules.ts";
 import type {
+  PrivacyLevel,
   RecordId,
   SectionAccess,
+  SectionRead,
   SurfaceFault,
 } from "../note-surface/rules.ts";
 import {
@@ -28,7 +30,22 @@ import {
   filedRecords,
   resolveFiledRecord,
 } from "../shared/record-resolution.ts";
-import type { ArchetypeTable } from "./archetypes/table/rules.ts";
+import {
+  type ComposedArchetype,
+  composedArchetypeForPlan,
+} from "./archetypes/composed/rules.ts";
+import {
+  type ArchetypeSelectionSource,
+  effectiveFamilyOf,
+  selectRecordChapterLength,
+} from "./archetypes/selection/rules.ts";
+import type {
+  ArchetypeChapterLength,
+  ArchetypeName,
+  ArchetypeTable,
+} from "./archetypes/table/rules.ts";
+import { wikiHighestLevelOf } from "./privacy/rules.ts";
+import type { RelationshipSettings } from "./settings/rules.ts";
 
 export type LoadedPlanStore = {
   readonly storeId: string;
@@ -190,5 +207,69 @@ export function readPlanTables(wikiRoot: string):
     familyTable,
     archetypeTable:
       archetypeOutcome.kind === "valid" ? archetypeOutcome.table : null,
+  };
+}
+
+export function resolveNotePlanArchetypes(input: {
+  readonly recordId: RecordId;
+  readonly filed: FiledRecords;
+  readonly section: SectionRead;
+  readonly familyTable: FamilyTable | null;
+  readonly archetypeTable: ArchetypeTable | null;
+  readonly relationship: RelationshipSettings;
+}):
+  | {
+      readonly ok: true;
+      readonly effectiveFamily: Family | null;
+      readonly composedArchetype: ComposedArchetype | null;
+      readonly archetypes: readonly ArchetypeName[];
+      readonly archetypesFrom: ArchetypeSelectionSource;
+      readonly noteChapterLength: ArchetypeChapterLength | null;
+      readonly noteLevel: PrivacyLevel;
+    }
+  | { readonly ok: false; readonly message: string } {
+  const {
+    recordId,
+    filed,
+    section,
+    familyTable,
+    archetypeTable,
+    relationship,
+  } = input;
+  const resolvedEntry = resolveFiledRecord(filed, recordId);
+  const listedFamily =
+    resolvedEntry.kind === "one" ? resolvedEntry.record.family : undefined;
+  const effectiveFamily = effectiveFamilyOf(familyTable, {
+    path: section.note.location.label,
+    headerFields: section.note.context.headerFields,
+    ...(listedFamily === undefined ? {} : { listedFamily }),
+  });
+  const archetypeOutcome = composedArchetypeForPlan({
+    headerFields: section.note.context.headerFields,
+    family: effectiveFamily,
+    table: archetypeTable,
+    path: section.note.location.label,
+    recordId,
+    highestLevel: wikiHighestLevelOf(relationship),
+  });
+  if (!archetypeOutcome.ok) return archetypeOutcome;
+  const chapterLengthOutcome = selectRecordChapterLength({
+    headerFields: section.note.context.headerFields,
+    family: effectiveFamily,
+  });
+  if (chapterLengthOutcome.kind === "malformed") {
+    return { ok: false, message: chapterLengthOutcome.detail };
+  }
+  return {
+    ok: true,
+    effectiveFamily,
+    composedArchetype: archetypeOutcome.composedArchetype,
+    archetypes: archetypeOutcome.archetypes,
+    archetypesFrom: archetypeOutcome.archetypesFrom,
+    noteChapterLength:
+      chapterLengthOutcome.kind === "selected"
+        ? chapterLengthOutcome.value
+        : null,
+    noteLevel: archetypeOutcome.noteLevel,
   };
 }
