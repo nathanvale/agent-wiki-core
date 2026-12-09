@@ -248,7 +248,7 @@ The fixed steps every chapter draft goes through, the same for every
 archetype: gather the chapter window, count the evidence, ask the chapter
 questions, check the draft (the rules, the earlier chapters, the new
 chapter, the fact-retention check and the evidence), then wait for approval.
-An archetype fills in only its questions.
+An archetype fills in its questions and lenses.
 _Avoid_: template method (the pattern's name), pipeline, workflow; template
 (unqualified)
 

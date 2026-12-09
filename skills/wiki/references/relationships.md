@@ -34,7 +34,7 @@ Write every chapter under eleven voice rules, informed by James Baldwin's publis
 
 ## Lenses
 
-An archetype may declare a lens (a book and its author). When a record's archetypes declare one or more lenses, follow the archetype table's lens wording word for word (the archetype table owns that wording; this page keeps no copy of it). State the book's three core ideas in one line each before applying them, and record them in `recalled ideas`. For example, with a fictional book such as *The Quiet Harbour* by M. Solis, state its three core ideas first, apply them to the window, and record them in `recalled ideas`.
+An archetype may declare a lens (a book and its author). When a record's archetypes declare one or more lenses, follow the archetype table's lens wording word for word (the archetype table owns that wording; this page keeps no copy of it). State the book's three core ideas in one line each before applying them, and record them in `recalled ideas`. When a lens names a real book, check a real lens against the book before citing `recalled ideas` so no recalled idea is invented or misattributed. For example, with a fictional book such as *The Quiet Harbour* by M. Solis, state its three core ideas first, apply them to the window, and record them in `recalled ideas`.
 
 ## Weekly step
 

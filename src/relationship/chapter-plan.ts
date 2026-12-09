@@ -7,8 +7,12 @@ import {
   wikiOption,
   wikiStoreReadCommand,
 } from "../shared/wiki-command.ts";
+import type { PlanCue, PlanLens } from "./archetypes/plan-outputs/rules.ts";
 import type { ArchetypeSelectionSource } from "./archetypes/selection/rules.ts";
-import type { ArchetypeName } from "./archetypes/table/rules.ts";
+import type {
+  ArchetypeField,
+  ArchetypeName,
+} from "./archetypes/table/rules.ts";
 import type { ChapterPlanEvidenceMix } from "./chapter-plan/evidence-mix/rules.ts";
 import { chapterPlanPlainLines } from "./chapter-plan/plain/rules.ts";
 import {
@@ -71,6 +75,9 @@ type ChapterPlanData = ChapterPlanWindow &
     readonly archetypes: readonly ArchetypeName[];
     readonly archetypesFrom: ArchetypeSelectionSource;
     readonly draftLevel: PrivacyLevel;
+    readonly cues: readonly PlanCue[];
+    readonly lenses: readonly PlanLens[];
+    readonly archetypeFields: readonly ArchetypeField[];
     readonly noteLevel?: PrivacyLevel;
     readonly chapterQuestions?: readonly string[];
     readonly chapterQuestionsOmitted?: number;
@@ -175,6 +182,9 @@ async function runChapterPlan(
     archetypes: context.archetypes,
     archetypesFrom: context.archetypesFrom,
     draftLevel: projection.draftLevel,
+    cues: projection.cues,
+    lenses: projection.lenses,
+    archetypeFields: projection.archetypeFields,
     ...(projection.archetypeOutputs === undefined
       ? {}
       : projection.archetypeOutputs),

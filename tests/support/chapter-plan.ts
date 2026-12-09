@@ -51,6 +51,12 @@ export const emptyFactLists = {
   confirmedPatterns: [],
   sharedKinds: [],
   draftLevel: "normal",
+  cues: [
+    { label: "Next", kinds: [] },
+    { label: "Open loop", kinds: [] },
+  ],
+  lenses: [],
+  archetypeFields: [],
 } as const;
 
 export function oracleBasis(tuple: readonly unknown[]): string {

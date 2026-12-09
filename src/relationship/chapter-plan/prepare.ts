@@ -13,7 +13,17 @@ import {
   logRowRecordMapFromOutcome,
 } from "../../shared/weekly-log.ts";
 import { selectChapterQuestions } from "../archetypes/composed/rules.ts";
-import type { ArchetypeSection } from "../archetypes/table/rules.ts";
+import {
+  type PlanCue,
+  type PlanLens,
+  planArchetypeFieldsFor,
+  planCuesFor,
+  planLensesFor,
+} from "../archetypes/plan-outputs/rules.ts";
+import type {
+  ArchetypeField,
+  ArchetypeSection,
+} from "../archetypes/table/rules.ts";
 import {
   auditChapterDraft,
   type DraftAuditAnswer,
@@ -108,6 +118,9 @@ type ChapterPlanProjection = {
   readonly confirmedPatterns: readonly ConfirmedPatternEntry[];
   readonly noteLevel: PrivacyLevel;
   readonly draftLevel: PrivacyLevel;
+  readonly cues: readonly PlanCue[];
+  readonly lenses: readonly PlanLens[];
+  readonly archetypeFields: readonly ArchetypeField[];
   readonly archetypeSections: readonly ArchetypeSection[];
   readonly archetypeOutputs?: ArchetypeChapterPlanOutputs;
   readonly evidenceBasis: string;
@@ -115,6 +128,46 @@ type ChapterPlanProjection = {
   readonly provenanceStem: string;
   readonly heldSourceLocators: ReadonlySet<string>;
 };
+
+function archetypePlanFieldsFor(context: RelationshipPlanContext): {
+  readonly cues: readonly PlanCue[];
+  readonly lenses: readonly PlanLens[];
+  readonly archetypeFields: readonly ArchetypeField[];
+  readonly archetypeSections: readonly ArchetypeSection[];
+  readonly archetypeOutputs?: ArchetypeChapterPlanOutputs;
+} {
+  const composed = context.composedArchetype;
+  const lensWording = context.archetypeTable?.lensWording;
+  const cues = planCuesFor({
+    composedCues: composed?.cues ?? [],
+  });
+  const lenses = planLensesFor({
+    composedLenses: composed?.lenses ?? [],
+    ...(lensWording === undefined ? {} : { lensWording }),
+  });
+  const archetypeFields = planArchetypeFieldsFor({
+    composedFields: composed?.fields ?? [],
+  });
+  if (composed === null) {
+    return {
+      cues,
+      lenses,
+      archetypeFields,
+      archetypeSections: [],
+    };
+  }
+  return {
+    cues,
+    lenses,
+    archetypeFields,
+    archetypeSections: composed.sections,
+    archetypeOutputs: {
+      noteLevel: context.noteLevel,
+      ...selectChapterQuestions(composed.questions),
+      interviewPrompts: composed.prompts,
+    },
+  };
+}
 
 export function buildChapterPlan(input: {
   readonly wikiRoot: string;
@@ -241,14 +294,7 @@ export function buildChapterPlan(input: {
     readThrough: context.store.readThrough,
     evidenceBasis,
   });
-  const archetypeOutputs: ArchetypeChapterPlanOutputs | undefined =
-    context.composedArchetype === null
-      ? undefined
-      : {
-          noteLevel,
-          ...selectChapterQuestions(context.composedArchetype.questions),
-          interviewPrompts: context.composedArchetype.prompts,
-        };
+  const archetypePlan = archetypePlanFieldsFor(context);
   return {
     today: context.today,
     plan: context.plan,
@@ -264,8 +310,7 @@ export function buildChapterPlan(input: {
     confirmedPatterns,
     noteLevel,
     draftLevel: noteLevel,
-    archetypeSections: context.composedArchetype?.sections ?? [],
-    ...(archetypeOutputs === undefined ? {} : { archetypeOutputs }),
+    ...archetypePlan,
     evidenceBasis,
     summaryStem,
     provenanceStem,
