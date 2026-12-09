@@ -278,6 +278,9 @@ describe("spec D check 7: chapter plan plain output", () => {
         "- 2025-09 (2025-09-12): reflection:sep-note",
         "Questions:",
         ...expectedThreeQuestions.map((question) => `- ${question}`),
+        "Cues:",
+        "- Next",
+        "- Open loop",
       ];
 
       expect(chapterPlanPlainLines(inProcess.envelope)).toEqual(expectedLines);
@@ -357,6 +360,9 @@ describe("spec D check 7: chapter plan plain output", () => {
         `Provenance stem: ${notDueProvenance}`,
         "Dangling locators:",
         "- 2026-04: 1 dangling locator",
+        "Cues:",
+        "- Next",
+        "- Open loop",
       ];
 
       expect(chapterPlanPlainLines(notDueInProcess.envelope)).toEqual(

@@ -1,3 +1,9 @@
+import {
+  archetypeFieldsPlainLines,
+  cuesPlainLines,
+  lensesPlainLines,
+} from "./archetype/rules.ts";
+
 export function readPlainRecord(
   value: unknown,
 ): Record<string, unknown> | null {
@@ -448,6 +454,9 @@ export function chapterPlanPlainLines(envelope: {
       data["chapterQuestionsOmitted"],
     ),
     ...interviewPromptsPlainLines(data["interviewPrompts"]),
+    ...cuesPlainLines({ value: data["cues"] }),
+    ...lensesPlainLines({ value: data["lenses"] }),
+    ...archetypeFieldsPlainLines({ value: data["archetypeFields"] }),
     ...draftPlainLines(data["draft"], header),
   );
   return lines;
