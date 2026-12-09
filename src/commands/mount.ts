@@ -124,6 +124,27 @@ function probeSurfaceProfile(
   }
 }
 
+function assertStrictestIngestionKinds(
+  ingestion: IngestionDeclarations,
+  relationship: RelationshipSettings | undefined,
+): void {
+  const hasStrictestKind = Object.values(ingestion.kinds).some(
+    (kind) => kind.holds === "strictest",
+  );
+  if (!hasStrictestKind) return;
+  if (relationship === undefined) {
+    throw new Error(
+      'Invalid ingestion declarations: an item kind with holds "strictest" requires a wiki that may hold strictest notes, but relationship settings are not enabled. Repair: remove holds "strictest" from this wiki\'s ingestion declarations, or enable relationship with highestLevel "strictest" on a note surface whose SurfaceProfile.highestLevel is "strictest".',
+    );
+  }
+  const highestLevel = wikiHighestLevelOf(relationship);
+  if (highestLevel !== "strictest") {
+    throw new Error(
+      `Invalid ingestion declarations: an item kind with holds "strictest" requires a wiki that may hold strictest notes, but wiki highest level is "${highestLevel}". Repair: remove holds "strictest" from this wiki's ingestion declarations, or raise relationship.highestLevel to "strictest" on a note surface whose SurfaceProfile.highestLevel is "strictest".`,
+    );
+  }
+}
+
 function withDefaultNoteSurface(
   options: WikiCoreOptions,
   wikiRoot?: string,
@@ -132,11 +153,9 @@ function withDefaultNoteSurface(
     assertFamilyOptions(options.family);
   }
   const noteSurface = options.noteSurface ?? obsidianNoteSurface;
+  const ingestionDeclarations = declaredIngestionFor(options.ingestion);
   if (options.relationship !== undefined) {
-    assertRelationshipSettings(
-      options.relationship,
-      declaredIngestionFor(options.ingestion),
-    );
+    assertRelationshipSettings(options.relationship, ingestionDeclarations);
     const highestLevel = wikiHighestLevelOf(options.relationship);
     if (options.noteSurface === undefined) {
       assertRelationshipHighestLevel(highestLevel, obsidianSurfaceProfile);
@@ -146,6 +165,9 @@ function withDefaultNoteSurface(
         assertRelationshipHighestLevel(highestLevel, surfaceProfile);
       }
     }
+  }
+  if (ingestionDeclarations !== undefined) {
+    assertStrictestIngestionKinds(ingestionDeclarations, options.relationship);
   }
   const calendars = assertCalendars(calendarSettingsFrom(options));
   const commandOwnedSections = commandOwnedSectionsFor(options);

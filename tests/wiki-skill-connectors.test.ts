@@ -101,3 +101,15 @@ test("ingestion-and-connectors reference covers scheduled sources, read-time lat
   expect(page).toMatch(/same item ID and source locator/i);
   expect(page).toMatch(/never write back to calendars or propose events/i);
 });
+
+test("ingestion-and-connectors reference documents holds strictest with wiki-that-may-hold-strictest-notes wording", () => {
+  const page = readFileSync(referencePath, "utf8");
+
+  expect(page).toMatch(/## Strictest-only item kinds/);
+  expect(page).toContain('holds: "strictest"');
+  expect(page).toContain("a wiki that may hold strictest notes");
+  expect(page).toContain('relationship.highestLevel: "strictest"');
+  expect(page).toContain("SurfaceProfile.highestLevel");
+  expect(page).toMatch(/never echoes the item kind name/i);
+  expect(page).not.toMatch(/not locked storage/i);
+});

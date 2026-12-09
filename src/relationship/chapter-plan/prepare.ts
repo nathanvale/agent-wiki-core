@@ -22,6 +22,11 @@ import {
   uncitedFactRowsForSection,
 } from "../fact-tables/plan/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
+import {
+  type WithheldRowSummary,
+  projectLogRowsByPrivacy,
+  withheldRowSummaries,
+} from "../privacy/rules.ts";
 import { logRowsProvenanceFor } from "../section/provenance/log-rows/rules.ts";
 import {
   formatProvenanceStem,
@@ -97,9 +102,11 @@ type ChapterPlanProjection = {
   readonly danglingLocators: readonly DanglingLocatorChapter[];
   readonly staleFacts: readonly StaleFactEntry[];
   readonly uncitedFactRows: readonly UncitedFactRowEntry[];
+  readonly withheldRows: readonly WithheldRowSummary[];
   readonly foldDue: readonly string[];
   readonly volumeStems: readonly VolumeStem[];
   readonly noteLevel: PrivacyLevel;
+  readonly draftLevel: PrivacyLevel;
   readonly archetypeSections: readonly ArchetypeSection[];
   readonly archetypeOutputs?: ArchetypeChapterPlanOutputs;
   readonly evidenceBasis: string;
@@ -119,13 +126,21 @@ export function buildChapterPlan(input: {
   const plansBlock = plansBlockOf(context.parsedSection);
   const supersededFactsBlock = supersededFactsBlockOf(context.parsedSection);
   const noteLevel = context.noteLevel;
+  const recordWeeklyLogRows =
+    context.weeklyLog.kind === "valid"
+      ? context.weeklyLog.rows.filter((row) => row.record === context.recordId)
+      : [];
+  const logProjection = projectLogRowsByPrivacy({
+    rows: recordWeeklyLogRows,
+    noteLevel,
+  });
   const staleFacts = staleFactsForSection({
     standingFacts: standingFactsBlock?.table ?? null,
     blockEntry: standingFactsBlock?.blockEntry ?? null,
     today: context.today,
   });
   const uncitedFactRows = uncitedFactRowsForSection({
-    rows: context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [],
+    rows: logProjection.visible,
     recordId: context.recordId,
     window: context.plan.window,
     blockEntries: [
@@ -134,6 +149,7 @@ export function buildChapterPlan(input: {
       supersededFactsBlock?.blockEntry ?? null,
     ],
     noteLevel,
+    withdrawnIds: logProjection.withdrawnIds,
   });
   const foldDue = foldDueForSection({
     parsed: context.parsedSection,
@@ -191,7 +207,10 @@ export function buildChapterPlan(input: {
   });
   const logRows = logRowsProvenanceFor({
     hasWeeklyLog: context.weeklyLog.kind === "valid",
-    rows: context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [],
+    rows:
+      logProjection.totalRowCount === 0
+        ? []
+        : [...logProjection.visible, ...logProjection.withheld],
     recordId: context.recordId,
     window: context.plan.window,
   });
@@ -227,9 +246,11 @@ export function buildChapterPlan(input: {
     danglingLocators,
     staleFacts,
     uncitedFactRows,
+    withheldRows: withheldRowSummaries(logProjection),
     foldDue,
     volumeStems,
     noteLevel,
+    draftLevel: noteLevel,
     archetypeSections: context.composedArchetype?.sections ?? [],
     ...(archetypeOutputs === undefined ? {} : { archetypeOutputs }),
     evidenceBasis,

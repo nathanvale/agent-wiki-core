@@ -11,12 +11,16 @@ import type {
   StaleFactEntry,
   UncitedFactRowEntry,
 } from "../fact-tables/plan/rules.ts";
+import { projectLogRowsByPrivacy } from "../privacy/rules.ts";
 import { relationshipAuditRulesFor } from "../rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import type { LogRowId, WeeklyLogRow } from "../weekly-log/rules.ts";
 import { earlierChapterFindings } from "./earlier-chapters/rules.ts";
-import { evidenceLocatorFindings } from "./evidence/rules.ts";
+import {
+  evidenceLocatorFindings,
+  withheldRowClaimFindings,
+} from "./evidence/rules.ts";
 import { chapterLinkAuditFindings } from "./links/rules.ts";
 import { factRetentionAuditFindings } from "./fact-retention/rules.ts";
 import { factTableAuditFindings } from "./fact-tables/rules.ts";
@@ -62,6 +66,7 @@ type DraftAuditFindingKind =
   | "locator-not-held"
   | "link-unavailable"
   | "link-only-claim"
+  | "row-withheld"
   | FoldAuditFindingKind
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
@@ -272,6 +277,10 @@ export async function auditChapterDraft(
   const recordLogRows = weeklyLogRows.filter(
     (row) => row.record === input.section.note.recordId,
   );
+  const logProjection = projectLogRowsByPrivacy({
+    rows: recordLogRows,
+    noteLevel: input.noteLevel,
+  });
   const draftBrief =
     parsedDraft.blocks.find(
       (block) => block.heading === relationshipSectionWords.briefHeading,
@@ -306,7 +315,7 @@ export async function auditChapterDraft(
       sectionHeadingLine: parsedDraft.sectionHeadingLine,
       today: input.today,
       foldDue: input.foldDue ?? [],
-      recordLogRows,
+      recordLogRows: logProjection.visible,
       ordinaryWords: input.relationship.ordinaryWords ?? [],
       ...(input.relationship.healthWords === undefined
         ? {}
@@ -342,7 +351,7 @@ export async function auditChapterDraft(
       noteBriefPlain: spliced.noteBriefPlain,
       draftBrief,
       draftBlocks: parsedDraft.blocks,
-      recordLogRows,
+      recordLogRows: logProjection.visible,
       ordinaryWords: input.relationship.ordinaryWords ?? [],
       sectionHeadingLine: parsedDraft.sectionHeadingLine,
     }),
@@ -365,6 +374,13 @@ export async function auditChapterDraft(
         : { archetypeSections: input.archetypeSections }),
     }),
     ...linkAuditFindings,
+    ...withheldRowClaimFindings({
+      singleNewChapter: dueNewChapter,
+      noteBriefPlain: spliced.noteBriefPlain,
+      draftBrief,
+      withheldRowIds: logProjection.withheldIds,
+      noteLevel: input.noteLevel,
+    }),
   ];
 
   return {

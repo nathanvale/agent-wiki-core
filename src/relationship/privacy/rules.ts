@@ -2,7 +2,8 @@ import {
   type PrivacyLevel,
   privacyLevelExceeds,
 } from "../../note-surface/rules.ts";
-import type { WeeklyLogRow } from "../weekly-log/rules.ts";
+import type { LocalDay } from "../../shared/local-day/rules.ts";
+import type { LogKind, LogRowId, WeeklyLogRow } from "../weekly-log/rules.ts";
 
 export const defaultWikiHighestLevel: PrivacyLevel = "high";
 
@@ -101,4 +102,72 @@ export function notePrivacyRefusal(input: {
         highestLevel,
       })
     : null;
+}
+
+type WithheldLogRow = {
+  readonly id: LogRowId;
+  readonly date: LocalDay;
+  readonly kind: LogKind;
+};
+
+export type WithheldRowSummary = {
+  readonly id: LogRowId;
+  readonly date: LocalDay;
+  readonly kind: LogKind["name"];
+};
+
+type PrivacyLogRowProjection = {
+  readonly visible: readonly WeeklyLogRow[];
+  readonly withheld: readonly WithheldLogRow[];
+  readonly withheldIds: ReadonlySet<LogRowId>;
+  readonly citedLocators: ReadonlySet<string>;
+  readonly withdrawnIds: ReadonlySet<LogRowId>;
+  readonly totalRowCount: number;
+};
+
+export function projectLogRowsByPrivacy(input: {
+  readonly rows: readonly WeeklyLogRow[];
+  readonly noteLevel: PrivacyLevel;
+}): PrivacyLogRowProjection {
+  const visible: WeeklyLogRow[] = [];
+  const withheld: WithheldLogRow[] = [];
+  const withheldIds = new Set<LogRowId>();
+  const citedLocators = new Set<string>();
+  const withdrawnIds = new Set<LogRowId>();
+  for (const row of input.rows) {
+    for (const entry of row.evidence) {
+      if (entry.kind === "locator") {
+        citedLocators.add(entry.raw);
+      }
+    }
+    if (row.kind.kind === "core" && row.kind.name === "correction") {
+      for (const refId of row.refs) {
+        withdrawnIds.add(refId);
+      }
+    }
+    if (privacyLevelExceeds(row.level, input.noteLevel)) {
+      withheld.push({ id: row.id, date: row.date, kind: row.kind });
+      withheldIds.add(row.id);
+    } else {
+      visible.push(row);
+    }
+  }
+  return {
+    visible,
+    withheld,
+    withheldIds,
+    citedLocators,
+    withdrawnIds,
+    totalRowCount: input.rows.length,
+  };
+}
+
+export function withheldRowSummaries(
+  projection: PrivacyLogRowProjection,
+): readonly WithheldRowSummary[] {
+  return projection.withheld.map((row) => ({
+    id: row.id,
+    date: row.date,
+    kind: row.kind.name,
+  }));
 }

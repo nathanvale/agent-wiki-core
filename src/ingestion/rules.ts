@@ -37,6 +37,7 @@ type TextRule = false | { readonly maxCharacters: number };
 type KindDeclaration = {
   readonly text: TextRule;
   readonly consent?: "required";
+  readonly holds?: "strictest";
 };
 
 type SourceCountName = {
@@ -187,6 +188,13 @@ function isKindConsentRule(value: unknown): boolean {
   return consent === undefined || consent === "required";
 }
 
+function isKindHoldsRule(value: unknown): boolean {
+  const entries = new Map(namedEntries(value));
+  if (!entries.has("holds")) return true;
+  const holds = entries.get("holds");
+  return holds === undefined || holds === "strictest";
+}
+
 function kindsFault(kinds: unknown): string | null {
   const entries = namedEntries(kinds);
   if (entries.length === 0) return "no item kind is declared";
@@ -196,6 +204,8 @@ function kindsFault(kinds: unknown): string | null {
     return `an item kind's text rule is not false or a whole-number limit from 1 to ${String(ingestionLimits.textCharacters)}`;
   if (entries.some(([, kind]) => !isKindConsentRule(kind)))
     return 'an item kind\'s consent rule must be "required" when set';
+  if (entries.some(([, kind]) => !isKindHoldsRule(kind)))
+    return 'an item kind\'s holds rule must be "strictest" when set';
   return null;
 }
 
@@ -237,6 +247,6 @@ export function assertIngestionDeclarations(declarations: unknown): void {
     ownWordsSourceFault(declarations, sources);
   if (fault !== null)
     throw new Error(
-      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", and any ownWordsSource naming a declared non-scheduled source.`,
+      `Invalid ingestion declarations: ${fault}. Repair: declare at least one source, item kind and enabled family, with names of lower-case letters, digits and hyphens that start with a letter, any countName as { one, many } of one to three lower-case words, any locator as { identity, versions } with unique positive whole numbers, any source scheduled as true, any kind consent as "required", any kind holds as "strictest", and any ownWordsSource naming a declared non-scheduled source.`,
     );
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   addDaysUtc,
+  emptyFactLists,
   expectedThreeQuestions,
   oracleBasis,
   oracleEmptyPlanFields,
@@ -141,10 +142,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         },
       ],
       danglingLocators: [{ chapterKey: "2026-01", count: 1 }],
-      staleFacts: [],
-      uncitedFactRows: [],
-      foldDue: [],
-      volumeStems: [],
+      ...emptyFactLists,
       items: [
         planChatItem("2026-02-10", "feb-1"),
         planChatItem("2026-03-18", "mar-1"),
@@ -243,10 +241,7 @@ describe("spec D check 2: irregular chapter windows read skipped days", () => {
         },
       ],
       danglingLocators: [],
-      staleFacts: [],
-      uncitedFactRows: [],
-      foldDue: [],
-      volumeStems: [],
+      ...emptyFactLists,
       items: [
         planChatItem("2026-04-24", "apr-24"),
         planChatItem("2026-05-10", "may-10"),

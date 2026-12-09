@@ -63,6 +63,7 @@ async function buildWeeklyLogPlanAnswer(input: {
   const existingRows = logRead.kind === "valid" ? logRead.rows : [];
   const plan = buildWeeklyLogPlan({
     recordId: context.recordId,
+    noteLevel: context.noteLevel,
     today: context.today,
     cutoffMilliseconds: context.now.getTime(),
     timeZone: context.timeZone,

@@ -124,6 +124,18 @@ function uncitedFactRowsPlainLines(value: unknown): readonly string[] {
   });
 }
 
+function withheldRowsPlainLines(value: unknown): readonly string[] {
+  return plainRecordSection("Withheld rows:", value, (entry) => {
+    const id = readStringField(entry, "id");
+    const date = readStringField(entry, "date");
+    const kind = readStringField(entry, "kind");
+    if (id === null || date === null || kind === null) {
+      return null;
+    }
+    return `- ${id} (${date}, ${kind})`;
+  });
+}
+
 function foldDuePlainLines(value: unknown): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const keys = value.filter((item): boolean => typeof item === "string");
@@ -322,6 +334,10 @@ export function chapterPlanPlainLines(envelope: {
   if (noteLevel !== null) {
     lines.push(`Note level: ${noteLevel}`);
   }
+  const draftLevel = readStringField(data, "draftLevel");
+  if (draftLevel !== null) {
+    lines.push(`Draft level: ${draftLevel}`);
+  }
   const summaryStem = readStringField(data, "summaryStem");
   if (summaryStem !== null) {
     lines.push(`Summary stem: ${summaryStem}`);
@@ -336,6 +352,7 @@ export function chapterPlanPlainLines(envelope: {
     ...danglingLocatorPlainLines(data["danglingLocators"]),
     ...staleFactsPlainLines(data["staleFacts"]),
     ...uncitedFactRowsPlainLines(data["uncitedFactRows"]),
+    ...withheldRowsPlainLines(data["withheldRows"]),
     ...foldDuePlainLines(data["foldDue"]),
     ...volumeStemsPlainLines(data["volumeStems"]),
     ...earlierChapterPlainLines(data["forEarlierChapters"]),
