@@ -218,7 +218,10 @@ function spansDoNotOverlap(left: DetectorSpan, right: DetectorSpan): boolean {
   }
 }
 
-function hasNonOverlappingSpanPair(spans: readonly DetectorSpan[]): boolean {
+export function hasDetectorSpanPair(input: {
+  readonly spans: readonly DetectorSpan[];
+}): boolean {
+  const { spans } = input;
   for (let leftIndex = 0; leftIndex < spans.length; leftIndex += 1) {
     const left = spans[leftIndex];
     if (left === undefined) continue;
@@ -309,7 +312,7 @@ export function patternDecisionKindOf(input: {
   if (distinctSpans === null) {
     return { kind: "invalid", reason: "outside-span" };
   }
-  if (!hasNonOverlappingSpanPair(distinctSpans)) {
+  if (!hasDetectorSpanPair({ spans: distinctSpans })) {
     return { kind: "invalid", reason: "one-window" };
   }
   const spanIds = distinctSpans.map((span) => span.spanId);

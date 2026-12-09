@@ -158,7 +158,7 @@ function eventDateBoundsOf(eventDate: LogEventDate): {
   }
 }
 
-function redactContactValues(summary: string): string {
+export function withoutContactValues(summary: string): string {
   const matches = contactValues(summary, { mode: "note-body" });
   if (matches.length === 0) return summary;
   let redacted = summary;
@@ -190,7 +190,7 @@ function comingUpRowsFor(
         date: row.date,
         kind: row.kind.name,
         eventDate: bounds.raw,
-        what: redactContactValues(row.what),
+        what: withoutContactValues(row.what),
       },
     });
   }
