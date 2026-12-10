@@ -66,7 +66,10 @@ type GeneratedBlockApplyState =
       readonly kind: "preserve-unmarked";
       readonly blockKey: BlockKey;
     }
-  | { readonly kind: "leave-missing-before-unmarked" };
+  | {
+      readonly kind: "leave-missing-before-unmarked";
+      readonly blockKey: BlockKey;
+    };
 
 export type GeneratedBlocksApplyPlan = {
   readonly editEntries: readonly SectionEditEntry[];
@@ -198,7 +201,7 @@ function classifyOneGeneratedBlock(input: {
     return { kind: "preserve-unmarked", blockKey: input.built.key };
   }
   if (existingBlock === null && input.precedesUnmarkedBlock) {
-    return { kind: "leave-missing-before-unmarked" };
+    return { kind: "leave-missing-before-unmarked", blockKey: input.built.key };
   }
   if (existingBlock === null) {
     return {
@@ -359,9 +362,8 @@ export function planGeneratedBlocksForApply(input: {
         if (state.finding !== null) findings.push(state.finding);
         break;
       case "preserve-unmarked":
-        preservedHandEditedKeys.add(state.blockKey);
-        break;
       case "leave-missing-before-unmarked":
+        preservedHandEditedKeys.add(state.blockKey);
         break;
       case "rebuild":
         if (!state.changed && state.existingBlock !== null) {
