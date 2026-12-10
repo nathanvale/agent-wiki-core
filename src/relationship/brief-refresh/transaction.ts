@@ -37,7 +37,11 @@ type WritePlan = Extract<PublishingPlan, { readonly kind: "write" }>;
 export type RecordStepAnswer =
   | { readonly kind: "preflight-refused"; readonly fault: SurfaceFault }
   | { readonly kind: "store-refused"; readonly message: string }
-  | { readonly kind: "write-refused"; readonly message: string }
+  | {
+      readonly kind: "write-refused";
+      readonly message: string;
+      readonly afterWrite: boolean;
+    }
   | {
       readonly kind: "committed";
       readonly outcome: SectionCommitOutcome | null;
@@ -101,15 +105,22 @@ function storeAndLogWrites(
   input: TransactionInput,
   operationId: string,
 ):
-  | { readonly ok: true; readonly receiptIds: readonly string[] }
+  | {
+      readonly ok: true;
+      readonly receiptIds: readonly string[];
+      readonly logAppended: boolean;
+    }
   | {
       readonly ok: false;
       readonly message: string;
+      readonly afterWrite: boolean;
     } {
   const [first, ...rest] = plan.rescues;
-  if (first === undefined) return { ok: true, receiptIds: [] };
+  if (first === undefined) {
+    return { ok: true, receiptIds: [], logAppended: false };
+  }
   if (input.selection === null) {
-    return { ok: false, message: unselectedStoreMessage };
+    return { ok: false, message: unselectedStoreMessage, afterWrite: false };
   }
   const receiptIds: string[] = [];
   for (const rescue of [first, ...rest]) {
@@ -121,6 +132,7 @@ function storeAndLogWrites(
       return {
         ok: false,
         message: `The rescued edit to ${rescue.heading} could not be stored (${written.refusal.kind}). Repair: run state report, fix the item store, then run brief refresh --rescue again.`,
+        afterWrite: receiptIds.length > 0,
       };
     }
     if (written.kind === "written") receiptIds.push(written.receiptId);
@@ -137,9 +149,14 @@ function storeAndLogWrites(
       ? {}
       : { fileSeam: input.options.fileSeam }),
   });
-  if (appended.kind === "refused")
-    return { ok: false, message: appended.message };
-  return { ok: true, receiptIds };
+  if (appended.kind === "refused") {
+    return {
+      ok: false,
+      message: appended.message,
+      afterWrite: receiptIds.length > 0,
+    };
+  }
+  return { ok: true, receiptIds, logAppended: appended.kind === "appended" };
 }
 
 function commitConfirmed(
@@ -202,6 +219,9 @@ async function verifyRecordReadBack(
   result: RecordStepAnswer,
   input: TransactionInput,
 ): Promise<boolean> {
+  if (result.kind === "write-refused") {
+    return input.isolateRecords && !result.afterWrite;
+  }
   if (result.kind !== "committed") return input.isolateRecords;
   if (!commitConfirmed(plan, result)) return false;
   if (plan.kind !== "write") return true;
@@ -273,7 +293,13 @@ async function publishPlan(
     return { kind: "committed", outcome, receiptIds: [] };
   }
   const stored = storeAndLogWrites(plan, input, operationId);
-  if (!stored.ok) return { kind: "write-refused", message: stored.message };
+  if (!stored.ok) {
+    return {
+      kind: "write-refused",
+      message: stored.message,
+      afterWrite: stored.afterWrite,
+    };
+  }
   const outcome = await plan.publication.commit({
     operationId,
     writtenAt: plan.writtenAt.toISOString(),
@@ -282,6 +308,7 @@ async function publishPlan(
     return {
       kind: "write-refused",
       message: surfaceRefusalMessage(outcome.fault),
+      afterWrite: stored.receiptIds.length > 0 || stored.logAppended,
     };
   }
   return { kind: "committed", outcome, receiptIds: stored.receiptIds };
