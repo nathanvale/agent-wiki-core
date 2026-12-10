@@ -40,7 +40,7 @@ export function hasBlockingSealFindings(
   );
 }
 
-export async function auditUnlandedDraftForApply(input: {
+export async function auditDraftForApply(input: {
   readonly wikiRoot: string;
   readonly context: RelationshipPlanContext;
   readonly draftText: string;

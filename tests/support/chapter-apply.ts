@@ -362,6 +362,18 @@ export function standingFactsBlock(
   ].join("\n");
 }
 
+export function standingFactsWithExtraRow(extraRow: string): string {
+  return [
+    "### Standing facts",
+    "",
+    "| Fact | Value | Since | As of |",
+    "| --- | --- | --- | --- |",
+    "| Meeting spot | Saturday morning at the allotment gate | 2026-04-10 | 2026-04-12 |",
+    extraRow,
+    "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
+  ].join("\n");
+}
+
 export function readLatestBlockEntries(stateHome: string) {
   const store = readItemStore(storeSelectionIn(stateHome));
   expect(store.kind).toBe("ok");

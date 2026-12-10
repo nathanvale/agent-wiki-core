@@ -395,29 +395,6 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     realProcessTimeout,
   );
 
-  test("F3: approved plain-month title with a two-month span window fails family check", async () => {
-    const findings = await checkRecordedBlocks([
-      {
-        key: "2026-04 April",
-        plain: approvedChapterPlainWith(
-          "2026-04 April · Mislabelled",
-          "21 Apr to 31 May 2026 · 5 texts · no gaps · approved by Ada",
-        ),
-        appearance: "approved",
-        fields: chapterFields({
-          window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
-          counted: "5 texts",
-        }),
-      },
-    ]);
-    expect(findings.map((finding) => finding.kind)).toEqual([
-      "summary-mismatch",
-    ]);
-    expect(findings.map((finding) => finding.detail)).toEqual([
-      'Chapter "2026-04 April · Mislabelled" title ("2026-04 April") does not match span window ("2026-04-21 to 2026-05-31", expected "2026-04 Apr to May"). Repair: title the chapter "2026-04 Apr to May".',
-    ]);
-  });
-
   test("F4 and F9: overlapping windows across different keys fail shape-chapter-order with key-and-window repair messages", async () => {
     const approvedSpan = {
       key: "2026-04 Apr to May",

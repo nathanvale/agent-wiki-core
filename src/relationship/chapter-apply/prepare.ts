@@ -35,7 +35,7 @@ import {
 } from "../plan-prepare.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import {
-  auditUnlandedDraftForApply,
+  auditDraftForApply,
   hasBlockingSealFindings,
   prepareGeneratedBlocksPlan,
 } from "./generated/prepare.ts";
@@ -340,7 +340,7 @@ async function auditAndPlanApply(
     });
   }
   if (!draftLanded) {
-    const audit = await auditUnlandedDraftForApply(input);
+    const audit = await auditDraftForApply(input);
     if (audit.findings.length > 0) {
       return {
         kind: "refused",

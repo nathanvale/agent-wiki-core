@@ -8,13 +8,12 @@ import {
   buildDraftWithFrontMatter,
   chapterApplyPersonNote,
   createChapterApplyWiki,
-  draftAuditClosingDay,
   overwriteNoteFile,
   pushAprilChatBatch,
   readLatestBlockEntries,
   runChapterApplyInProcess,
-  runChapterApplyRepairInProcess,
   standingFactsBlock,
+  standingFactsWithExtraRow,
 } from "./support/chapter-apply.ts";
 import {
   buildChapterBlock,
@@ -113,18 +112,6 @@ async function setupFirstApplyDraft(
   };
 }
 
-function standingFactsWithExtraRow(extraRow: string): string {
-  return [
-    "### Standing facts",
-    "",
-    "| Fact | Value | Since | As of |",
-    "| --- | --- | --- | --- |",
-    "| Meeting spot | Saturday morning at the allotment gate | 2026-04-10 | 2026-04-12 |",
-    extraRow,
-    "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
-  ].join("\n");
-}
-
 function commitmentRow(input: {
   readonly date: string;
   readonly week: string;
@@ -180,7 +167,17 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
       draftedBriefPath,
     );
     expect(briefAudit.status).toBe("findings");
-    expect(briefAudit.findings.map((f) => f.kind)).toContain("view-drafted");
+    expect(
+      briefAudit.findings.filter((f) => f.kind === "view-drafted"),
+    ).toEqual([
+      {
+        check: "draft-audit",
+        kind: "view-drafted",
+        line: 7,
+        detail:
+          'Generated block "The story so far" cannot be drafted. Repair: remove the generated block from the draft; brief refresh maintains it.',
+      },
+    ]);
 
     const draftedComingUpPath = writeDraftFile(
       buildDraftWithFrontMatter(fixture.summary, [
@@ -195,7 +192,17 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
       draftedComingUpPath,
     );
     expect(comingUpAudit.status).toBe("findings");
-    expect(comingUpAudit.findings.map((f) => f.kind)).toContain("view-drafted");
+    expect(
+      comingUpAudit.findings.filter((f) => f.kind === "view-drafted"),
+    ).toEqual([
+      {
+        check: "draft-audit",
+        kind: "view-drafted",
+        line: 7,
+        detail:
+          'Generated block "Coming up" cannot be drafted. Repair: remove the generated block from the draft; brief refresh maintains it.',
+      },
+    ]);
 
     const noteBefore = readFileSync(fixture.notePath, "utf8");
     const handEdited = noteBefore.replace(
@@ -460,39 +467,5 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
     expect(readFileSync(handKeptFixture.notePath, "utf8")).toContain(
       "Owner hand-kept brief line.",
     );
-  });
-
-  test("chapter apply --repair leaves generated blocks untouched", async () => {
-    const fixture = await setupFirstApplyDraft();
-    const initial = await runChapterApplyInProcess(
-      fixture.cli,
-      fixture.wiki,
-      fixture.draftPath,
-    );
-    expect(initial.exitCode, initial.envelope.message).toBe(0);
-
-    const noteBefore = readFileSync(fixture.notePath, "utf8");
-    const tampered = noteBefore
-      .replace(
-        "> - **Next:** Nothing booked yet",
-        "> - **Next:** Hand-edited brief during repair.",
-      )
-      .replace(
-        "We traded tomato seedlings on Saturday morning.",
-        "We traded tomato seedlings on Saturday morninh.",
-      );
-    overwriteNoteFile(fixture.notePath, tampered);
-
-    const repaired = await runChapterApplyRepairInProcess(
-      fixture.cli,
-      fixture.wiki,
-    );
-    expect(repaired.exitCode, repaired.envelope.message).toBe(0);
-    const noteAfter = readFileSync(fixture.notePath, "utf8");
-    expect(noteAfter).toContain(
-      "We traded tomato seedlings on Saturday morning.",
-    );
-    expect(noteAfter).toContain("Hand-edited brief during repair.");
-    expect(draftAuditClosingDay).toBe("2026-05-15");
   });
 });

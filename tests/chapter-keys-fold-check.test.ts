@@ -152,7 +152,7 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
     }
   });
 
-  test("generated brief after folding omits chapter links for folded 2025 chapters while keeping links to retained 2026 chapters", async () => {
+  test("generated brief after folding omits the chapter link for a row recorded in a folded 2025 chapter", async () => {
     const stateHome = newStateHome();
     const { wiki, notePath } = await seedFourChaptersOf2025({
       stateHome,
@@ -188,7 +188,7 @@ describe("spec K ticket 3 AC 2: all four chapter-key readers survive a fold", ()
     expect(applied.exitCode, applied.envelope.message).toBe(0);
 
     const noteText = readFileSync(notePath, "utf8");
-    expect(noteText).toContain("- **Open loop:** Share rain hike photos");
+    expect(noteText).toContain("> - **Open loop:** Share rain hike photos\n");
     expect(noteText).not.toContain("#^c-2025-07");
     expect(noteText).not.toContain("([2025-07]");
 
