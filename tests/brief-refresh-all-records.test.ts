@@ -31,6 +31,12 @@ type ListWatch = {
   failingBirthdays: string | null;
   refuseAfterFirst: boolean;
   throwingPublish: boolean;
+  laterListing: LaterListing | null;
+};
+
+type LaterListing = {
+  readonly recordId: string;
+  readonly placement: "refusal-before" | "refusal-after" | "listed-twice";
 };
 
 function newWatch(): ListWatch {
@@ -41,7 +47,36 @@ function newWatch(): ListWatch {
     failingBirthdays: null,
     refuseAfterFirst: false,
     throwingPublish: false,
+    laterListing: null,
   };
+}
+
+function* withLaterListing(
+  entry: RecordListEntry,
+  later: LaterListing | null,
+): Generator<RecordListEntry> {
+  if (
+    later === null ||
+    entry.kind !== "record" ||
+    entry.recordId !== later.recordId
+  ) {
+    yield entry;
+    return;
+  }
+  const refusal: RecordListEntry = {
+    kind: "refused",
+    recordId: entry.recordId,
+    fault: {
+      kind: "privacy-refused",
+      repair: "Move the note out of the private folder.",
+    },
+  };
+  const listing = {
+    "refusal-before": [refusal, entry],
+    "refusal-after": [entry, refusal],
+    "listed-twice": [entry, entry],
+  } satisfies Record<LaterListing["placement"], RecordListEntry[]>;
+  yield* listing[later.placement];
 }
 
 async function* watchedList(
@@ -61,7 +96,7 @@ async function* watchedList(
           fault: { kind: "unavailable", repair: "List the wiki again." },
         };
       }
-      yield entry;
+      yield* withLaterListing(entry, watch.laterListing);
       listed += 1;
     }
   } finally {
@@ -171,6 +206,36 @@ describe("brief refresh --all over four records", () => {
     expect(readFileSync(paths.cy)).toEqual(before.cy);
     expect(readFileSync(paths.dee)).toEqual(before.dee);
   });
+
+  test.each([
+    ["refusal-after", "Move the note out of the private folder."],
+    ["refusal-before", "Move the note out of the private folder."],
+    ["listed-twice", "shared by more than one filed record"],
+  ] as const)(
+    "a changed record the list also refuses (%s) is refused alone and its note is not written, as a single --record read would refuse it",
+    async (placement, findingPart) => {
+      const { wiki, cli, watch, paths } = await fourRecordWiki();
+      await pushCalendarItems(cli, wiki, [
+        { id: "cal-2", record: "person_bea", occurred: "2026-05-21T09:00:00Z" },
+      ]);
+      const beaBytes = readFileSync(paths.bea);
+      watch.laterListing = { recordId: "person_bea", placement };
+      const outcome = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+      const records = briefRefreshRecords(outcome.envelope.result.data)[
+        "records"
+      ];
+      const beaFinding = fieldAt(records, [1, "finding"]);
+      expect(String(beaFinding)).toContain(findingPart);
+      expect(records).toEqual([
+        { status: "unchanged", record: "person_ada" },
+        { status: "refused", record: "person_bea", finding: beaFinding },
+        { status: "unchanged", record: "person_cy" },
+        { status: "unchanged", record: "person_dee" },
+      ]);
+      expect(readFileSync(paths.bea)).toEqual(beaBytes);
+    },
+  );
 
   test("the list signal is aborted once the run has read every record", async () => {
     const { wiki, cli, watch } = await fourRecordWiki();

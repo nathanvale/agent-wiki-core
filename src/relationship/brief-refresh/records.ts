@@ -1,6 +1,11 @@
 import type { commonCauses } from "agent-cli-kernel";
 import { ingestionLimits } from "../../ingestion/rules.ts";
-import type { RecordId, SectionAccess } from "../../note-surface/rules.ts";
+import type {
+  RecordId,
+  RecordListEntry,
+  SectionAccess,
+  SurfaceFault,
+} from "../../note-surface/rules.ts";
 import {
   type ItemStoreSelection,
   selectItemStore,
@@ -30,9 +35,8 @@ import {
   type RefusalCause,
   planRecordRefresh,
 } from "./prepare.ts";
+import { ListedPlans, type TodayEntry } from "./listed-plans.ts";
 import type { BriefRefreshMode } from "./rules.ts";
-
-type TodayEntry = { readonly record: RecordId; readonly at: string };
 
 export type BriefRefreshRun = {
   readonly plans: readonly RecordRefreshPlan[];
@@ -288,6 +292,62 @@ async function prepareOneRecord(
   };
 }
 
+function putListRefusal(
+  listed: ListedPlans,
+  recordId: RecordId,
+  fault: SurfaceFault,
+): void {
+  listed.put(fault.kind === "ambiguous-record" ? "shared" : "refused", {
+    kind: "refused",
+    recordId,
+    causeCode: "DOMAIN_WIKI_WRITE_REFUSED",
+    message: surfaceRefusalMessage(fault),
+  });
+}
+
+async function putListedRecord(
+  shared: RunShared,
+  listed: ListedPlans,
+  entry: Extract<RecordListEntry, { readonly kind: "record" }>,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!listed.listOnce(entry.recordId)) {
+    listed.put("shared", {
+      kind: "refused",
+      recordId: entry.recordId,
+      causeCode:
+        "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
+      message: `Record "${entry.recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run brief refresh again.`,
+    });
+    return;
+  }
+  if (listed.isRefused(entry.recordId)) return;
+  const found = await contextForRecord(shared, {
+    recordId: entry.recordId,
+    filed: {
+      records: new Map([[entry.recordId, entry]]),
+      shared: new Set(),
+      refused: new Map(),
+    },
+    listedFamily: entry.family,
+    signal,
+  });
+  if (found.kind === "plan") {
+    listed.put(
+      found.plan.kind === "refused" ? "refused" : "planned",
+      found.plan,
+    );
+    return;
+  }
+  const sources = scheduledSourcesOf(shared.options.sources);
+  if (!isListedForAll(found.context, sources)) return;
+  listed.put(
+    "planned",
+    await planFor(shared, found.context, false),
+    todayEntriesOf(found.context, sources),
+  );
+}
+
 async function prepareAllRecords(shared: RunShared): Promise<
   | {
       readonly plans: readonly RecordRefreshPlan[];
@@ -295,66 +355,30 @@ async function prepareAllRecords(shared: RunShared): Promise<
     }
   | BriefRefreshPrepareOutcome
 > {
-  const sources = scheduledSourcesOf(shared.options.sources);
-  const plans: RecordRefreshPlan[] = [];
-  const today: TodayEntry[] = [];
-  const seen = new Set<RecordId>();
+  const listed = new ListedPlans();
   const controller = new AbortController();
   try {
     for await (const entry of shared.access.surface.list({
       signal: controller.signal,
     })) {
-      if (entry.kind === "refused") {
-        if (entry.recordId === null) {
-          controller.abort();
-          return {
-            kind: "refused",
-            causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
-            message: surfaceRefusalMessage(entry.fault),
-          };
-        }
-        plans.push({
+      if (entry.kind === "record") {
+        await putListedRecord(shared, listed, entry, controller.signal);
+        continue;
+      }
+      if (entry.recordId === null) {
+        controller.abort();
+        return {
           kind: "refused",
-          recordId: entry.recordId,
-          causeCode: "DOMAIN_WIKI_WRITE_REFUSED",
+          causeCode: "DOMAIN_WIKI_WRITE_UNAVAILABLE",
           message: surfaceRefusalMessage(entry.fault),
-        });
-        continue;
+        };
       }
-      if (seen.has(entry.recordId)) {
-        plans.push({
-          kind: "refused",
-          recordId: entry.recordId,
-          causeCode:
-            "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-          message: `Record "${entry.recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run brief refresh again.`,
-        });
-        continue;
-      }
-      seen.add(entry.recordId);
-      const filed: FiledRecords = {
-        records: new Map([[entry.recordId, entry]]),
-        shared: new Set(),
-        refused: new Map(),
-      };
-      const found = await contextForRecord(shared, {
-        recordId: entry.recordId,
-        filed,
-        listedFamily: entry.family,
-        signal: controller.signal,
-      });
-      if (found.kind === "plan") {
-        plans.push(found.plan);
-        continue;
-      }
-      if (!isListedForAll(found.context, sources)) continue;
-      today.push(...todayEntriesOf(found.context, sources));
-      plans.push(await planFor(shared, found.context, false));
+      putListRefusal(listed, entry.recordId, entry.fault);
     }
   } finally {
     controller.abort();
   }
-  return { plans, today };
+  return listed.result();
 }
 
 export async function prepareBriefRefresh(input: {
