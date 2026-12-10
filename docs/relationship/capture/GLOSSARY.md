@@ -85,5 +85,5 @@ check-in.
 | Open row, Openable kind | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/weekly-log/parse/fields/rules.ts` | `openableLogKinds`, core log kinds `done`, `care`; finding kind `done-refs` |
 | Suggestion | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/family/weekly-log-section-read.ts` | core log kind `suggestion`, `parseSuggestionKind`; finding kind `suggestion-kind` |
 | Owner kind | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/archetypes/log-kinds/rules.ts`, `src/commands/mount.ts` | field `ownerKind`, `isOwnerLogKind`, `isOwnerLogRow` (re-exported on `./commands`) |
-| Capture |  | route `reflection add` |
+| Capture | `src/relationship/reflection/rules.ts`, `src/relationship/reflection/add.ts`, `src/relationship/reflection/outcomes.ts`, `src/relationship/reflection/stations.ts`, `src/relationship/reflection/plain/rules.ts`, `src/ingestion/state-plain.ts` | route `reflection add`, setting `reflectionKind`, type `CaptureId`, `reflectionAddFor`, `buildCaptureLocator`, `captureIdFor`, `parseRefersToOption`, `runPreparedBatchPush` |
 | Weekly check-in |  | option `--check-in` on `weekly-log plan` |

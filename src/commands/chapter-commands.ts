@@ -1,5 +1,6 @@
 import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
+import { runPreparedBatchPush } from "../ingestion/push-batch.ts";
 import type {
   NoteSurfaceFactory,
   SectionHeading,
@@ -15,6 +16,7 @@ import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
 import { evidenceShowFor } from "../relationship/evidence-show.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
+import { reflectionAddFor } from "../relationship/reflection/add.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
 import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
@@ -124,6 +126,15 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       ...(options.weeklyLogApplyFileSeam === undefined
         ? {}
         : { fileSeam: options.weeklyLogApplyFileSeam }),
+    }),
+    reflectionAddFor(cli, {
+      environment: options.environment,
+      declarations: ingestion,
+      state: ingestion.state,
+      relationship,
+      calendar,
+      noteSurface: options.noteSurface,
+      runPreparedBatchPush,
     }),
   ] as const;
 }

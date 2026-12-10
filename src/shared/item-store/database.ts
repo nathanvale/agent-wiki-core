@@ -88,13 +88,16 @@ export type BatchWriteOutcome<T> =
     }
   | { readonly kind: "epoch-stale"; readonly storeEpoch: StoreEpoch };
 
+type OpenStoreInspector<T> = (
+  store: Database | null,
+  formatVersion: number,
+  floorEpoch: StoreEpoch,
+) => T;
+
 export type OpenItemStore = {
+  readonly read: <T>(inspect: OpenStoreInspector<T>) => BatchWriteOutcome<T>;
   readonly check: (
-    inspect: (
-      store: Database | null,
-      formatVersion: number,
-      floorEpoch: StoreEpoch,
-    ) => readonly BatchFinding[],
+    inspect: OpenStoreInspector<readonly BatchFinding[]>,
   ) => BatchWriteOutcome<null>;
   readonly commit: <T>(write: (store: Database) => T) => BatchWriteOutcome<T>;
   readonly close: () => void;
@@ -196,27 +199,32 @@ function rollbackIfActive(database: Database): void {
   database.run("ROLLBACK");
 }
 
-function runOpenStoreCheck(
-  inspect: (
-    store: Database | null,
-    formatVersion: number,
-    floorEpoch: StoreEpoch,
-  ) => readonly BatchFinding[],
+function runOpenStoreRead<T>(
+  inspect: OpenStoreInspector<T>,
   store: Database | null,
   formatVersion: number,
   floorEpoch: StoreEpoch,
-): BatchWriteOutcome<null> {
+): BatchWriteOutcome<T> {
   try {
-    const findings = inspect(store, formatVersion, floorEpoch);
-    return findings.length === 0
-      ? { kind: "ok", value: null }
-      : { kind: "batch-refused", findings };
+    return { kind: "ok", value: inspect(store, formatVersion, floorEpoch) };
   } catch (error) {
+    if (error instanceof ItemStoreBatchFindings) {
+      return { kind: "batch-refused", findings: error.findings };
+    }
     if (error instanceof ItemStoreEpochStale) {
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
     return { kind: "refused", ...storeRefusalFrom(error) };
   }
+}
+
+function checkFromRead(
+  outcome: BatchWriteOutcome<readonly BatchFinding[]>,
+): BatchWriteOutcome<null> {
+  if (outcome.kind !== "ok") return outcome;
+  return outcome.value.length === 0
+    ? { kind: "ok", value: null }
+    : { kind: "batch-refused", findings: outcome.value };
 }
 
 export function openItemStoreForPush(
@@ -230,10 +238,11 @@ export function openItemStoreForPush(
       return {
         kind: "ok",
         store: {
-          check: (inspect): BatchWriteOutcome<null> =>
-            runOpenStoreCheck(inspect, null, 0, floorState.floor),
-          commit: <T>(write: (store: Database) => T): BatchWriteOutcome<T> =>
-            writingBatchStore(selection, write),
+          read: (inspect) =>
+            runOpenStoreRead(inspect, null, 0, floorState.floor),
+          check: (inspect) =>
+            checkFromRead(runOpenStoreRead(inspect, null, 0, floorState.floor)),
+          commit: (write) => writingBatchStore(selection, write),
           close: () => {},
         },
       };
@@ -259,18 +268,20 @@ export function openItemStoreForPush(
       rollbackIfActive(opened);
       opened.close();
     };
+    const read = <T>(inspect: OpenStoreInspector<T>): BatchWriteOutcome<T> =>
+      state === "empty"
+        ? runOpenStoreRead(inspect, null, 0, floorState.floor)
+        : runOpenStoreRead(
+            inspect,
+            opened,
+            storeFormatVersionOf(opened),
+            floorState.floor,
+          );
     return {
       kind: "ok",
       store: {
-        check: (inspect): BatchWriteOutcome<null> =>
-          state === "empty"
-            ? runOpenStoreCheck(inspect, null, 0, floorState.floor)
-            : runOpenStoreCheck(
-                inspect,
-                opened,
-                storeFormatVersionOf(opened),
-                floorState.floor,
-              ),
+        read,
+        check: (inspect) => checkFromRead(read(inspect)),
         commit: <T>(write: (store: Database) => T): BatchWriteOutcome<T> => {
           try {
             runStoreFormatSteps(

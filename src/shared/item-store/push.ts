@@ -32,12 +32,16 @@ import {
   assertHighestArrivalLimit,
   assertMatchingStoreEpoch,
   countNewRetractionsIn,
+  readCaptureContextInStore,
   readHighestArrival,
   readStoreEpoch,
   retractionSubjectFindingsIn,
   storeBatchRetractions,
 } from "./retractions.ts";
-import type { RetractionCounts } from "./retractions.ts";
+import type {
+  OpenStoreCaptureContext,
+  RetractionCounts,
+} from "./retractions.ts";
 export { readPushReceipt } from "./receipts.ts";
 
 type RecordCoverageReply = {
@@ -453,6 +457,19 @@ export function writeBatchToItemStore(
   return writingBatchStore(selection, (database) =>
     writeBatchOnStore(database, batch, operationId, arrivedAt, recordState),
   );
+}
+
+export function readOpenStoreCaptureContext(
+  store: OpenItemStore,
+  source: string,
+  itemId: string,
+): BatchWriteOutcome<OpenStoreCaptureContext> {
+  return store.read((database, formatVersion, floorEpoch) => {
+    if (database === null) {
+      return { kind: "ready", storeEpoch: floorEpoch, existingOccurred: null };
+    }
+    return readCaptureContextInStore(database, formatVersion, source, itemId);
+  });
 }
 
 export function writeBatchToOpenItemStore(

@@ -71,6 +71,7 @@ export const defaultCombinedRelationshipSettings: RelationshipSettings = {
   ...defaultRelationshipSettings,
   timeZone: "Europe/Lisbon",
   reflectionSource: "reflection",
+  reflectionKind: "own-words",
 };
 
 export function relationshipPersonNote(options: {

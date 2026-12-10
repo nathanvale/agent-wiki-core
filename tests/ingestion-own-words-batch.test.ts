@@ -51,6 +51,7 @@ const combinedRelationshipSettings = {
   ...defaultRelationshipSettings,
   timeZone: "Australia/Sydney",
   reflectionSource: "reflection",
+  reflectionKind: "own-words",
 };
 
 describe("AC 1: checkBatch ownWordsSource rule, precedence, and deliberate tightening", () => {

@@ -2176,6 +2176,7 @@
       "fixture-wiki.ingestion-batch.push",
       "fixture-wiki.item-store.summary",
       "fixture-wiki.note.check",
+      "fixture-wiki.reflection.add",
       "fixture-wiki.state.report",
       "fixture-wiki.weekly-log.apply",
       "fixture-wiki.weekly-log.plan"
@@ -4710,6 +4711,330 @@
                 "exitCode": 1,
                 "retryable": false,
                 "effectClass": "inspect"
+              }
+            ]
+          },
+          {
+            "command": {
+              "commandIdentity": "fixture-wiki.reflection.add",
+              "route": ["reflection", "add"],
+              "summary": "Capture one reflection for a filed record into the wiki's item store.",
+              "effectClass": "external"
+            },
+            "semantics": "possible-outcomes",
+            "ifNoResult": {
+              "kind": "command",
+              "command": "fixture-wiki.state.report",
+              "args": []
+            },
+            "input": {
+              "arguments": [],
+              "options": [
+                {
+                  "name": "--wiki",
+                  "aliases": [],
+                  "summary": "Path to the wiki root: the folder that has the wiki/ folder inside it.",
+                  "required": true,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--record",
+                  "aliases": [],
+                  "summary": "Record ID of one filed record in an enabled family.",
+                  "required": true,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--text-file",
+                  "aliases": [],
+                  "summary": "Path to one regular UTF-8 file holding the reflection words, at most 16 KiB.",
+                  "required": true,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                },
+                {
+                  "name": "--refers-to",
+                  "aliases": [],
+                  "summary": "Optional local date (YYYY-MM-DD) or span (YYYY-MM-DD..YYYY-MM-DD) the reflection is about.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "choices": null,
+                    "pattern": null
+                  }
+                }
+              ],
+              "constraints": [],
+              "deadlineSupported": false,
+              "additionalArguments": false,
+              "additionalOptions": false
+            },
+            "stations": [
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "SUCCESS_COMPLETED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "success",
+                "transactionState": "completed",
+                "failureClass": null,
+                "exitCode": 0,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_PRECONDITION_UNMET",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_BATCH_REFUSED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_EPOCH_STALE",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_ERASURE_PENDING",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "carriesData": true,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_HELD",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_UNRESOLVED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_UNAVAILABLE",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_INGESTION_UNCONFIRMED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "unknown",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "USAGE_INVALID_INVOCATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "usage",
+                "exitCode": 2,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "SCHEMA_INVALID_INPUT",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "schema",
+                "exitCode": 4,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "INTERNAL_PREPARATION",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "INTERNAL_RESULT_UNCHANGED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "unchanged",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "INTERNAL_RESULT_COMPLETED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "completed",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "INTERNAL_RESULT_UNKNOWN",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "failed",
+                "transactionState": "unknown",
+                "failureClass": "internal",
+                "exitCode": 1,
+                "retryable": false,
+                "effectClass": "external"
               }
             ]
           },

@@ -210,6 +210,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
         sectionHeading: "Relationship",
         writtenSources: ["chat", "mail"],
         reflectionSource: "reflection",
+        reflectionKind: "own-words",
         chapterLength: "quarterly",
         labelWords: ["flaky"],
         toneWords: ["warm"],

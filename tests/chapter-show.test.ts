@@ -58,6 +58,7 @@ function showCli(stateHome: string, clockIso = "2026-01-02T10:00:00Z") {
       sectionHeading: "Relationship",
       writtenSources: ["chat", "mail"],
       reflectionSource: "reflection",
+      reflectionKind: "own-words",
       chapterLength: "quarterly",
       labelWords: ["flaky"],
       toneWords: ["warm"],

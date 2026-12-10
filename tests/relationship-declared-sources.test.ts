@@ -153,6 +153,7 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
         settings: {
           ...defaultRelationshipSettings,
           reflectionSource: "reflection",
+          reflectionKind: "own-words",
         },
         expectedPattern: /timeZone.*Repair:/is,
       },
@@ -161,6 +162,7 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
         settings: {
           ...defaultRelationshipSettings,
           timeZone: "Europe/Lisbon",
+          reflectionKind: "own-words",
         },
         expectedPattern: /reflectionSource.*Repair:/is,
       },

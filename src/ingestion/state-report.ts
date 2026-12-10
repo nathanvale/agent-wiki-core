@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { command, commonCauses, station } from "agent-cli-kernel";
+import { z } from "zod";
 import { inspectItemStoreErasure } from "../shared/item-store/erasure-inspect.ts";
 import { textOrder } from "../shared/text/rules.ts";
 import type {
@@ -21,11 +22,12 @@ import {
 } from "../shared/wiki-command.ts";
 import type { ErasureRequestId, ErasureStep } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
-import {
-  stateCommandKind,
-  stateReportPlainLines,
-  stateReportRefusalMessage,
-} from "./plain.ts";
+import { stateReportRefusalMessage } from "./plain.ts";
+import { stateCommandKind, statePlainLines } from "./state-plain.ts";
+
+const reflectionCaptureFactsSchema = z.strictObject({
+  wikiRoot: z.string().min(1),
+});
 
 type UnfinishedResource = {
   readonly kind: string;
@@ -135,6 +137,20 @@ async function scopeSummaryOf(
             ...(storePath === undefined ? {} : { storePath }),
             storeId: storeKey ?? storeIdFromPath(store),
           };
+    }
+    case "reflection-add": {
+      const parsedFacts = reflectionCaptureFactsSchema.safeParse(
+        result.history.facts,
+      );
+      return parsedFacts.success
+        ? {
+            store: null,
+            resource: {
+              kind: "reflection-capture",
+              path: parsedFacts.data.wikiRoot,
+            },
+          }
+        : { store: null };
     }
     case "chapter-apply":
     case "weekly-log-apply":
@@ -332,7 +348,7 @@ export function stateReportFor<const Cli extends string>(
         guidance: {
           next: {
             kind: "instruction",
-            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each pending or unconfirmed erasure, run ingestion-batch push --resume-erase <requestId>. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For each unfinished weekly-log apply, run the same weekly-log apply command again with the same draft. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
+            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each pending or unconfirmed erasure, run ingestion-batch push --resume-erase <requestId>. For each unfinished reflection add, nothing is blocked and the next capture closes it: run the same capture again today, or on a later day read captured in the check-in for that week and capture the words again only if they are absent. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For each unfinished weekly-log apply, run the same weekly-log apply command again with the same draft. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
           },
         },
         independentObservable: `${identity}:read`,
@@ -354,7 +370,7 @@ export function stateReportFor<const Cli extends string>(
         independentObservable: `${identity}:unreadable`,
       }),
     ],
-    plain: stateReportPlainLines,
+    plain: statePlainLines,
     run: async (_input, context) => {
       const folders = wikiStateFolders(cli, environment);
       if (!folders.resolved)
