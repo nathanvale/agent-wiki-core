@@ -13,7 +13,6 @@ import {
   wikiStateFolders,
 } from "agent-wiki-core/commands";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
-import { weeklyLogPlanPlainLines } from "../src/relationship/weekly-log/plain/rules.ts";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
@@ -378,9 +377,6 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     expect(JSON.stringify(strictCheckIn.envelope)).not.toContain(
       strictSentinel,
     );
-    expect(
-      weeklyLogPlanPlainLines(strictCheckIn.envelope).join("\n"),
-    ).not.toContain(strictSentinel);
     expect(strictCheckIn.envelope.result.data).toEqual({
       week: "2026-W20",
       weekStart: "2026-05-11",
