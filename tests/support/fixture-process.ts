@@ -196,7 +196,7 @@ export async function runFixtureCliProcess(
   }
 }
 
-async function readUntilBarrier(
+export async function readUntilBarrier(
   stream: ReadableStream<Uint8Array>,
   barrier: string,
 ): Promise<string> {
@@ -207,11 +207,15 @@ async function readUntilBarrier(
     while (!prefix.includes(barrier)) {
       const chunk = await reader.read();
       if (chunk.done) {
-        throw new Error(`Fixture process ended before "${barrier}": ${prefix}`);
+        throw new Error(
+          `Fixture process ended before "${barrier}". Repair: check that FIXTURE_PAUSE_AT names a pause point that tests/fixtures/crash-consumer-cli.ts still writes "${barrier}" for, or raise timeoutMilliseconds if it was still running; stderr so far: ${prefix}`,
+        );
       }
       prefix += decoder.decode(chunk.value, { stream: true });
       if (Buffer.byteLength(prefix, "utf8") > fixtureOutputByteLimit) {
-        throw new Error(`Fixture process passed the cap before "${barrier}".`);
+        throw new Error(
+          `Fixture process passed the ${String(fixtureOutputByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what the fixture writes to stderr before its pause point, or raise fixtureOutputByteLimit in tests/support/fixture-process.ts.`,
+        );
       }
     }
     return prefix + decoder.decode();
