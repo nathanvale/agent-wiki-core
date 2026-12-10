@@ -89,6 +89,9 @@ test("ingestion-and-connectors reference covers ownWordsSource enforcement, lega
   expect(page).toContain("text-not-own-words");
   expect(page).toContain("reflectionSource");
   expect(page).toContain("reflectionKind");
+  expect(page).toMatch(
+    /separate text-enabled kind without `consent: "required"`/i,
+  );
   expect(page).toContain("nonOwnWordsTextRows");
   expect(page).toContain("sample-batch-invalid");
   expect(page).toMatch(/transcript.*beside.*audio.*source/i);

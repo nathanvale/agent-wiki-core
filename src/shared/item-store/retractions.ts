@@ -359,3 +359,43 @@ export function storeBatchRetractions(
   }
   return { retracted, retractionsUnchanged };
 }
+
+export type OpenStoreCaptureContext =
+  | {
+      readonly kind: "ready";
+      readonly storeEpoch: StoreEpoch;
+      readonly existingOccurred: string | null;
+    }
+  | {
+      readonly kind: "retracted";
+      readonly storeEpoch: StoreEpoch;
+    };
+
+export function readCaptureContextInStore(
+  itemStore: Database,
+  formatVersion: number,
+  source: string,
+  itemId: string,
+): OpenStoreCaptureContext {
+  const storeEpoch = readStoreEpoch(itemStore, formatVersion);
+  if (
+    formatVersion >= 6 &&
+    itemStore
+      .query<{ id: string }, [string, string]>(
+        "SELECT id FROM retractions WHERE source = ? AND id = ?",
+      )
+      .get(source, itemId) !== null
+  ) {
+    return { kind: "retracted", storeEpoch };
+  }
+  const existing = itemStore
+    .query<{ occurred: string }, [string, string]>(
+      "SELECT occurred FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
+    )
+    .get(source, itemId);
+  return {
+    kind: "ready",
+    storeEpoch,
+    existingOccurred: existing?.occurred ?? null,
+  };
+}

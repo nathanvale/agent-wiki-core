@@ -19,14 +19,11 @@ import {
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readList, readRecord, readString } from "./support/json.ts";
+import {
+  distinctItemCountIn,
+  writeTextFile,
+} from "./support/reflection-add.ts";
 import { testFolder } from "./support/test-folder.ts";
-
-function writeTextFile(folder: string, name: string, content: string): string {
-  mkdirSync(folder, { recursive: true });
-  const filePath = join(folder, name);
-  writeFileSync(filePath, content, "utf8");
-  return filePath;
-}
 
 function writeChatBatch(folder: string): string {
   mkdirSync(folder, { recursive: true });
@@ -250,5 +247,84 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
       ? readdirSync(itemStoreFolder).filter((name) => name.endsWith(".sqlite"))
       : [];
     expect(sqliteFiles).toHaveLength(0);
+  });
+
+  test("later-day capture with new words supersedes an earlier unfinished capture and keeps both items", () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki();
+    const folder = testFolder("reflection-later-day-");
+    const firstFile = writeTextFile(
+      folder,
+      "day1.txt",
+      "First day captured thought.",
+    );
+    const secondFile = writeTextFile(
+      folder,
+      "day2.txt",
+      "Second day new reflection.",
+    );
+    const dayOneEnv = {
+      FIXTURE_WIKI_RELATIONSHIP: "on",
+      FIXTURE_WIKI_TIME_ZONE: "UTC",
+      FIXTURE_WIKI_CLOCK: "2026-05-01T12:00:00Z",
+    };
+    const dayTwoEnv = {
+      FIXTURE_WIKI_RELATIONSHIP: "on",
+      FIXTURE_WIKI_TIME_ZONE: "UTC",
+      FIXTURE_WIKI_CLOCK: "2026-05-02T12:00:00Z",
+    };
+
+    const crashed = runCrashFixtureProcess(
+      stateHome,
+      [
+        "reflection",
+        "add",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada",
+        "--text-file",
+        firstFile,
+      ],
+      "saved-not-confirmed",
+      dayOneEnv,
+    );
+    expect(crashed.killed).toBe(true);
+
+    const laterDayRun = runFixtureProcess(
+      stateHome,
+      [
+        "reflection",
+        "add",
+        "--wiki",
+        wiki,
+        "--record",
+        "person_ada",
+        "--text-file",
+        secondFile,
+        "--json",
+      ],
+      { extraEnv: dayTwoEnv },
+    );
+    expect(laterDayRun.exitCode).toBe(0);
+
+    const afterReport = runFixtureProcess(
+      stateHome,
+      ["state", "report", "--json"],
+      { extraEnv: dayTwoEnv },
+    );
+    expect(afterReport.exitCode).toBe(0);
+    const afterData = readRecord(
+      readRecord(parseProcessEnvelope(afterReport)["result"], "result")["data"],
+      "data",
+    );
+    expect(readList(afterData["unfinished"], "unfinished")).toHaveLength(0);
+
+    const storePath = storePathIn(stateHome);
+    expect(distinctItemCountIn(storePath)).toBe(2);
+    expect(readReflectionTexts(storePath)).toEqual([
+      "First day captured thought.",
+      "Second day new reflection.",
+    ]);
   });
 });

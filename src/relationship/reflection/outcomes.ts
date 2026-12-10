@@ -43,7 +43,8 @@ export type CaptureWriteRefusal =
   | {
       readonly kind: "batch-refused";
       readonly findings: readonly BatchFinding[];
-    };
+    }
+  | { readonly kind: "retracted" };
 
 type CaptureRefusalCause =
   | "DOMAIN_PRECONDITION_UNMET"
@@ -187,6 +188,14 @@ function mapWriteRefusal(
         data: { storeEpoch: refusal.storeEpoch },
         diagnosticReason: "epoch-stale",
       };
+    case "retracted":
+      return preconditionRefusal(
+        captureRefusalLine(
+          "This reflection capture was already retracted today and cannot be re-captured under the same ID.",
+          "capture on a later day or with updated wording, then run reflection add again.",
+        ),
+        "capture-retracted",
+      );
     case "store": {
       const causePart = stripRepairSuffix(refusal.message);
       switch (refusal.reason) {
@@ -207,7 +216,7 @@ function mapWriteRefusal(
             causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
             message: captureRefusalLine(
               causePart,
-              "run state report to resume and finish the pending erasure, then run reflection add again.",
+              "run state report and follow its step to finish the pending erasure, then run reflection add again.",
             ),
             data:
               refusal.pendingRequestId === undefined
@@ -261,9 +270,8 @@ export function readReflectionText(
       readonly message: string;
       readonly reason: string;
     } {
-  const trimmedPath = rawTextFile.trim();
   const fileRepair = `pass --text-file one regular UTF-8 file of at most ${String(reflectionTextLimitBytes)} bytes, then run reflection add again.`;
-  if (trimmedPath === "") {
+  if (rawTextFile.trim() === "") {
     return {
       ok: false,
       message: captureRefusalLine(
@@ -273,7 +281,17 @@ export function readReflectionText(
       reason: "text-file-blank",
     };
   }
-  const absolute = resolve(trimmedPath);
+  if (rawTextFile.endsWith("/") || rawTextFile.endsWith("\\")) {
+    return {
+      ok: false,
+      message: captureRefusalLine(
+        "The --text-file path cannot name a directory.",
+        fileRepair,
+      ),
+      reason: "text-file-not-file",
+    };
+  }
+  const absolute = resolve(rawTextFile);
   const read = readBoundedUtf8File(
     dirname(absolute),
     basename(absolute),
@@ -368,6 +386,9 @@ export function prepareCaptureInOpenStore(input: {
       kind: "refused",
       refusal: { kind: "batch-refused", findings: contextRead.findings },
     };
+  }
+  if (contextRead.value.kind === "retracted") {
+    return { kind: "refused", refusal: { kind: "retracted" } };
   }
   const occurred = contextRead.value.existingOccurred ?? input.nowIso;
   const rawBatch = buildCaptureBatchRaw({

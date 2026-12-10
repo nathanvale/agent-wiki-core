@@ -1,6 +1,5 @@
-import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { stateAddon } from "agent-cli-kernel/addons/state";
@@ -33,31 +32,16 @@ import {
   defaultRelationshipSettings,
   relationshipPersonNote,
 } from "./support/relationship.ts";
+import {
+  readStoredRevisions,
+  reflectionAddArgs,
+  writeTextFile,
+} from "./support/reflection-add.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { root } from "./support/wiki.ts";
 
 const uuidV8Pattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
-function writeTextFile(folder: string, name: string, content: string): string {
-  mkdirSync(folder, { recursive: true });
-  const filePath = join(folder, name);
-  writeFileSync(filePath, content, "utf8");
-  return filePath;
-}
-
-function readStoredRevisions(storePath: string) {
-  const database = new Database(storePath, { readonly: true });
-  try {
-    return database
-      .query<{ locator: string; text: string | null }, []>(
-        "SELECT locator, text FROM revisions ORDER BY arrival ASC",
-      )
-      .all();
-  } finally {
-    database.close();
-  }
-}
 
 function independentCaptureId(input: {
   readonly recordId: string;
@@ -141,6 +125,32 @@ describe("reflectionKind startup validation and mounting", () => {
         }),
       ).toThrow(entry.pattern);
     }
+  });
+
+  test("wikiCoreFor rejects reflectionKind when its kind declares consent required", () => {
+    const ingestion = {
+      ...ingestionOptionWithState(),
+      kinds: {
+        ...exampleDeclarationsOracle.kinds,
+        "consented-words": {
+          text: { maxCharacters: 2000 },
+          consent: "required" as const,
+        },
+      },
+    };
+    expect(() =>
+      wikiCoreFor("example-wiki", {
+        repoRoot: root,
+        environment: {},
+        ingestion,
+        relationship: {
+          ...defaultCombinedRelationshipSettings,
+          reflectionKind: "consented-words",
+        },
+      }),
+    ).toThrow(
+      /reflectionKind "consented-words".*consent.*Repair:.*select or declare a text-enabled item kind that does not require item consent/is,
+    );
   });
 
   test("single-option CLIs omit reflection add, while combined CLI mounts it and recorded-surface lists it", () => {
@@ -395,18 +405,9 @@ describe("reflection add happy path, locator schemes, and chapter plan integrati
       },
     });
 
-    const singleDay = await cli.inProcess([
-      "reflection",
-      "add",
-      "--wiki",
-      wiki,
-      "--record",
-      "person_ada",
-      "--text-file",
-      textFile,
-      "--refers-to",
-      "2025-11-12",
-    ]);
+    const singleDay = await cli.inProcess(
+      reflectionAddArgs(wiki, textFile, { refersTo: "2025-11-12" }),
+    );
     expect(singleDay.kind).toBe("envelope");
     if (singleDay.kind !== "envelope") return;
     expect(singleDay.envelope.message).toBe(
@@ -417,18 +418,9 @@ describe("reflection add happy path, locator schemes, and chapter plan integrati
       /^reflection:v2\.r[0-9a-f]{32}$/,
     );
 
-    const spanRun = await cli.inProcess([
-      "reflection",
-      "add",
-      "--wiki",
-      wiki,
-      "--record",
-      "person_ada",
-      "--text-file",
-      textFile,
-      "--refers-to",
-      "2025-11-10..2025-11-15",
-    ]);
+    const spanRun = await cli.inProcess(
+      reflectionAddArgs(wiki, textFile, { refersTo: "2025-11-10..2025-11-15" }),
+    );
     expect(spanRun.kind).toBe("envelope");
     if (spanRun.kind !== "envelope") return;
     expect(spanRun.envelope.message).toBe(

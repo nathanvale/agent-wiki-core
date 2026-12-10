@@ -160,14 +160,19 @@ function resolveCaptureConfig(options: ReflectionAddOptions):
     reflectionKind === undefined ||
     sourceDeclaration === undefined ||
     kindDeclaration === undefined ||
-    kindDeclaration.text === false
+    kindDeclaration.text === false ||
+    kindDeclaration.consent === "required"
   ) {
+    const cause =
+      kindDeclaration?.consent === "required"
+        ? "Reflection kind requires item consent and cannot be used for reflection capture."
+        : "Reflection source or reflection kind is not configured for text capture.";
     return {
       ok: false,
       refusal: preconditionRefusal(
         captureRefusalLine(
-          "Reflection source or reflection kind is not configured for text capture.",
-          "configure relationship.reflectionSource and relationship.reflectionKind in wikiCoreFor, then run reflection add again.",
+          cause,
+          "select or declare a text-enabled item kind that does not require item consent, configure relationship.reflectionSource and relationship.reflectionKind in wikiCoreFor, then run reflection add again.",
         ),
         "reflection-config",
       ),
@@ -257,13 +262,7 @@ async function runReflectionAdd(input: {
     input.wikiRoot,
   );
   if (!folders.resolved) {
-    return preconditionRefusal(
-      captureRefusalLine(
-        stripRepairSuffix(folders.message),
-        "set XDG_STATE_HOME or HOME to a writable folder, then run reflection add again.",
-      ),
-      null,
-    );
+    return preconditionRefusal(folders.message, null);
   }
   const configOutcome = resolveCaptureConfig(options);
   if (!configOutcome.ok) return configOutcome.refusal;

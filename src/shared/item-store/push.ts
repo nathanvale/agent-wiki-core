@@ -32,12 +32,16 @@ import {
   assertHighestArrivalLimit,
   assertMatchingStoreEpoch,
   countNewRetractionsIn,
+  readCaptureContextInStore,
   readHighestArrival,
   readStoreEpoch,
   retractionSubjectFindingsIn,
   storeBatchRetractions,
 } from "./retractions.ts";
-import type { RetractionCounts } from "./retractions.ts";
+import type {
+  OpenStoreCaptureContext,
+  RetractionCounts,
+} from "./retractions.ts";
 export { readPushReceipt } from "./receipts.ts";
 
 type RecordCoverageReply = {
@@ -455,11 +459,6 @@ export function writeBatchToItemStore(
   );
 }
 
-type OpenStoreCaptureContext = {
-  readonly storeEpoch: StoreEpoch;
-  readonly existingOccurred: string | null;
-};
-
 export function readOpenStoreCaptureContext(
   store: OpenItemStore,
   source: string,
@@ -467,18 +466,9 @@ export function readOpenStoreCaptureContext(
 ): BatchWriteOutcome<OpenStoreCaptureContext> {
   return store.read((database, formatVersion, floorEpoch) => {
     if (database === null) {
-      return { storeEpoch: floorEpoch, existingOccurred: null };
+      return { kind: "ready", storeEpoch: floorEpoch, existingOccurred: null };
     }
-    const storeEpoch = readStoreEpoch(database, formatVersion);
-    const existing = database
-      .query<{ occurred: string }, [string, string]>(
-        "SELECT occurred FROM revisions WHERE source = ? AND id = ? ORDER BY arrival DESC LIMIT 1",
-      )
-      .get(source, itemId);
-    return {
-      storeEpoch,
-      existingOccurred: existing?.occurred ?? null,
-    };
+    return readCaptureContextInStore(database, formatVersion, source, itemId);
   });
 }
 

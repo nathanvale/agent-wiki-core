@@ -90,14 +90,14 @@ export type BatchPushCommandOutcome =
       readonly diagnostic: BatchPushDiagnostic | null;
     };
 
-type PushTransactionState = {
+type PushTransactionState<PrepareRefusal = never> = {
   result: PushWriteOutcome | null;
-  refusal: StoreWriteRefusal | null;
+  refusal: StoreWriteRefusal | PrepareRefusal | null;
   confirmed: boolean;
 };
 
-function recordWriteOutcome(
-  written: PushTransactionState,
+function recordWriteOutcome<PrepareRefusal>(
+  written: PushTransactionState<PrepareRefusal>,
   writeOutcome: BatchWriteOutcome<PushWriteOutcome>,
 ): void {
   switch (writeOutcome.kind) {
@@ -161,27 +161,28 @@ type PushScopeResource =
   | { readonly resource: string; readonly path: string }
   | { readonly resource: string; readonly key: string };
 
-type PreparedBatchPushSource =
+type PreparedBatchPushSource<PrepareRefusal = never> =
   | { readonly kind: "prepared"; readonly ready: PreparedBatchPush }
   | {
       readonly kind: "open-store";
       readonly selection: ItemStoreSelection;
-      readonly prepareInOpenStore: (
-        openedStore: OpenItemStore,
-      ) =>
+      readonly prepareInOpenStore: (openedStore: OpenItemStore) =>
         | { readonly kind: "ready"; readonly ready: PreparedBatchPush }
-        | { readonly kind: "refused"; readonly refusal: StoreWriteRefusal };
+        | {
+            readonly kind: "refused";
+            readonly refusal: StoreWriteRefusal | PrepareRefusal;
+          };
     };
 
-export async function runPreparedBatchPush(input: {
+export async function runPreparedBatchPush<PrepareRefusal = never>(input: {
   readonly state: Pick<IngestionOption["state"], "transaction">;
   readonly stateContext: StateCapability<typeof writeEffect>;
   readonly identity: string;
   readonly resources: readonly [PushScopeResource, ...PushScopeResource[]];
   readonly facts?: Readonly<Record<string, unknown>>;
-  readonly source: PreparedBatchPushSource;
+  readonly source: PreparedBatchPushSource<PrepareRefusal>;
 }) {
-  const written: PushTransactionState = {
+  const written: PushTransactionState<PrepareRefusal> = {
     result: null,
     refusal: null,
     confirmed: false,

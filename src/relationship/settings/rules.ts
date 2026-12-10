@@ -159,6 +159,9 @@ function reflectionKindFault(
     if (kind.text === false) {
       return `reflectionKind "${reflectionKind}" disallows text in ingestion.kinds`;
     }
+    if (kind.consent === "required") {
+      return `reflectionKind "${reflectionKind}" requires item consent in ingestion.kinds`;
+    }
   }
   return null;
 }
@@ -197,7 +200,7 @@ const briefHeadingsRepair =
   "map each family key (non-blank, single-line, unpadded) in relationship.briefHeadings to a single-line, non-blank, unpadded heading string that does not collide with reserved built-in relationship block headings (or chapter/volume headings).";
 
 const reflectionKindRepair =
-  "set relationship.reflectionKind to a lower-case item kind name declared in ingestion.kinds whose text rule allows text (maxCharacters).";
+  "select or declare a text-enabled item kind that does not require item consent in ingestion.kinds (lower-case name with maxCharacters), and set relationship.reflectionKind to it.";
 
 function settingsFault(
   settings: unknown,

@@ -93,11 +93,11 @@ export function reflectionAddStationsFor<const Cli extends string>(
       causeCode: "DOMAIN_INGESTION_ERASURE_PENDING",
       trigger: "An earlier erasure on this item store is still pending.",
       repairAction:
-        "Run state report to resume and finish the pending erasure, then run reflection add again.",
+        "Run state report and follow its step to finish the pending erasure, then run reflection add again.",
       guidance: {
         next: {
           kind: "instruction",
-          text: "Run state report to resume and finish the pending erasure, then run reflection add again.",
+          text: "Run state report and follow its step to finish the pending erasure, then run reflection add again.",
         },
       },
       independentObservable: `${identity}:erasure-pending`,
