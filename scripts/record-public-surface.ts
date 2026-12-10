@@ -218,6 +218,7 @@ function readHeaderFields(): Readonly<Record<string, string>> {
 }
 
 const coreMountedFixtureIdentities = new Set([
+  "fixture-wiki.brief.refresh",
   "fixture-wiki.chapter.apply",
   "fixture-wiki.chapter.plan",
   "fixture-wiki.chapter.show",

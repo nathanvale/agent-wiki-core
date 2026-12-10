@@ -1,0 +1,284 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  appliedBriefWiki,
+  briefRefreshRecords,
+  handEditBrief,
+  markedBlockText,
+  runBriefRefreshInProcess,
+} from "./support/brief-refresh.ts";
+import {
+  deleteMarkedBlock,
+  draftAuditClock,
+  overwriteNoteFile,
+} from "./support/chapter-apply.ts";
+import { readRawPendingAndEntries } from "./support/chapter-apply-settle.ts";
+import { storeFingerprint } from "./support/reflection-add.ts";
+import {
+  runFixtureCliProcess,
+  startPausedFixtureProcess,
+} from "./support/fixture-process.ts";
+import {
+  storePathIn,
+  storedIn,
+  unfinishedCountIn,
+} from "./support/ingestion-wiki.ts";
+import { parseJsonRecord, readObject } from "./support/json.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
+
+function briefProcessEnv(
+  stateHome: string,
+  crashAt: string,
+): Record<string, string> {
+  return {
+    XDG_STATE_HOME: stateHome,
+    HOME: stateHome,
+    FIXTURE_CRASH_AT: crashAt,
+    FIXTURE_WIKI_INGESTION: "on",
+    FIXTURE_WIKI_RELATIONSHIP: "on",
+    FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
+    FIXTURE_WIKI_CLOCK: draftAuditClock,
+  };
+}
+
+async function deletedComingUpWiki() {
+  const fixture = await appliedBriefWiki();
+  const applied = readFileSync(fixture.notePath, "utf8");
+  overwriteNoteFile(fixture.notePath, deleteMarkedBlock(applied, "Coming up"));
+  return { ...fixture, applied };
+}
+
+function ownerNoteRowCount(wiki: string): number {
+  const folder = join(wiki, "weekly-log");
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".tsv"))
+    .flatMap((name) => readFileSync(join(folder, name), "utf8").split("\n"))
+    .filter((line) => line.split("\t")[4] === "owner-note").length;
+}
+
+function briefArgs(wiki: string): readonly string[] {
+  return [
+    "brief",
+    "refresh",
+    "--wiki",
+    wiki,
+    "--record",
+    "person_ada",
+    "--json",
+  ];
+}
+
+describe("brief refresh in a real process", () => {
+  test(
+    "a crash after the rename settles on the next run as unchanged",
+    async () => {
+      const fixture = await deletedComingUpWiki();
+      const crashed = await runFixtureCliProcess({
+        script: "crash-consumer-cli.ts",
+        argv: briefArgs(fixture.wiki),
+        env: briefProcessEnv(fixture.stateHome, "after-rename"),
+      });
+      expect(crashed.kind, crashed.stderr).toBe("signalled");
+      const written = readFileSync(fixture.notePath, "utf8");
+      expect(markedBlockText(written, "Coming up")).toBe(
+        markedBlockText(fixture.applied, "Coming up"),
+      );
+      const storePath = storePathIn(fixture.stateHome);
+      expect(readRawPendingAndEntries(storePath).pendingRows).toHaveLength(1);
+      expect(await unfinishedCountIn(fixture.stateHome)).toBe(1);
+
+      const again = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
+        "--record",
+        "person_ada",
+      ]);
+      expect(again.exitCode, again.envelope.message).toBe(0);
+      expect(
+        briefRefreshRecords(again.envelope.result.data)["records"],
+      ).toEqual([{ status: "unchanged", record: "person_ada" }]);
+      expect(readRawPendingAndEntries(storePath).pendingRows).toEqual([]);
+      expect(await unfinishedCountIn(fixture.stateHome)).toBe(0);
+      expect(readFileSync(fixture.notePath, "utf8")).toBe(written);
+    },
+    testTimeoutForCommands(3),
+  );
+
+  test(
+    "a crash before the temp file leaves the note as it was and state report names the unfinished brief refresh",
+    async () => {
+      const fixture = await deletedComingUpWiki();
+      const deletedBytes = readFileSync(fixture.notePath);
+      const crashed = await runFixtureCliProcess({
+        script: "crash-consumer-cli.ts",
+        argv: briefArgs(fixture.wiki),
+        env: briefProcessEnv(fixture.stateHome, "before-temp-file"),
+      });
+      expect(crashed.kind, crashed.stderr).toBe("signalled");
+      expect(readFileSync(fixture.notePath)).toEqual(deletedBytes);
+      const report = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: ["state", "report", "--json"],
+        env: briefProcessEnv(fixture.stateHome, "never"),
+      });
+      expect(report.kind).toBe("exited");
+      const envelope = parseJsonRecord(report.stdout, "state report stdout");
+      const data = readObject(
+        readObject(envelope["result"], "result", (value) => value)["data"],
+        "data",
+        (value) => value,
+      );
+      expect(data["unfinished"]).toEqual([
+        expect.objectContaining({
+          commandIdentity: "fixture-wiki.brief.refresh",
+          resource: { kind: "wiki", path: fixture.wiki },
+        }),
+      ]);
+      const plain = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: ["state", "report"],
+        env: briefProcessEnv(fixture.stateHome, "never"),
+      });
+      expect(plain.stdout).toContain(
+        "Next step: run the same brief refresh command again.",
+      );
+      const rerun = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: briefArgs(fixture.wiki),
+        env: briefProcessEnv(fixture.stateHome, "never"),
+      });
+      expect(
+        rerun.kind === "exited" ? rerun.exitCode : null,
+        rerun.stdout,
+      ).toBe(0);
+      expect(
+        markedBlockText(readFileSync(fixture.notePath, "utf8"), "Coming up"),
+      ).toBe(markedBlockText(fixture.applied, "Coming up"));
+      expect(await unfinishedCountIn(fixture.stateHome)).toBe(0);
+    },
+    testTimeoutForCommands(4),
+  );
+
+  test(
+    "a second run while the wiki lock is held is refused as held and changes nothing",
+    async () => {
+      const fixture = await deletedComingUpWiki();
+      const deletedBytes = readFileSync(fixture.notePath);
+      const paused = await startPausedFixtureProcess({
+        script: "crash-consumer-cli.ts",
+        argv: briefArgs(fixture.wiki),
+        env: {
+          ...briefProcessEnv(fixture.stateHome, "never"),
+          FIXTURE_PAUSE_AT: "in-transaction",
+        },
+        barrier: "paused in transaction",
+      });
+      try {
+        const held = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
+          "--record",
+          "person_ada",
+        ]);
+        expect(held.exitCode).not.toBe(0);
+        expect(held.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
+        expect(readFileSync(fixture.notePath)).toEqual(deletedBytes);
+      } finally {
+        const released = await paused.release();
+        expect(released.kind === "exited" ? released.exitCode : null).toBe(0);
+      }
+      expect(
+        markedBlockText(readFileSync(fixture.notePath, "utf8"), "Coming up"),
+      ).toBe(markedBlockText(fixture.applied, "Coming up"));
+    },
+    testTimeoutForCommands(4),
+  );
+
+  test(
+    "plain output names each written record, the unchanged count and today",
+    async () => {
+      const fixture = await deletedComingUpWiki();
+      const run = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [
+          "brief",
+          "refresh",
+          "--wiki",
+          fixture.wiki,
+          "--record",
+          "person_ada",
+        ],
+        env: briefProcessEnv(fixture.stateHome, "never"),
+      });
+      expect(run.kind === "exited" ? run.exitCode : null, run.stderr).toBe(0);
+      expect(run.stdout).toBe(
+        [
+          "Brief refresh: written 1, rescued 0, unchanged 0, refused 0.",
+          "Written: person_ada (Coming up).",
+          "Unchanged: 0 records.",
+          "Today: none.",
+          "",
+        ].join("\n"),
+      );
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test(
+    "a note changed before preflight is refused with nothing captured",
+    async () => {
+      const fixture = await appliedBriefWiki();
+      handEditBrief(fixture.notePath);
+      const storePath = storePathIn(fixture.stateHome);
+      const storeBefore = storeFingerprint(storePath);
+      const paused = await startPausedFixtureProcess({
+        script: "crash-consumer-cli.ts",
+        argv: [...briefArgs(fixture.wiki), "--rescue"],
+        env: {
+          ...briefProcessEnv(fixture.stateHome, "never"),
+          FIXTURE_PAUSE_AT: "in-transaction",
+        },
+        barrier: "paused in transaction",
+      });
+      const changed = `${readFileSync(fixture.notePath, "utf8")}\nA late line.\n`;
+      overwriteNoteFile(fixture.notePath, changed);
+      const released = await paused.release();
+      expect(released.kind === "exited" ? released.exitCode : null).not.toBe(0);
+      const result = readObject(
+        parseJsonRecord(released.stdout, "brief refresh stdout")["result"],
+        "result",
+        (value) => value,
+      );
+      expect(result["causeCode"]).toBe("DOMAIN_WIKI_WRITE_REFUSED");
+      expect(readFileSync(fixture.notePath, "utf8")).toBe(changed);
+      expect(storeFingerprint(storePath)).toBe(storeBefore);
+    },
+    testTimeoutForCommands(3),
+  );
+
+  test(
+    "a rescue stopped after the log append and before the note write ends with one reflection and one row",
+    async () => {
+      const fixture = await appliedBriefWiki();
+      handEditBrief(fixture.notePath);
+      const crashed = await runFixtureCliProcess({
+        script: "crash-consumer-cli.ts",
+        argv: [...briefArgs(fixture.wiki), "--rescue"],
+        env: briefProcessEnv(fixture.stateHome, "before-temp-file"),
+      });
+      expect(crashed.kind, crashed.stderr).toBe("signalled");
+      expect(ownerNoteRowCount(fixture.wiki)).toBe(1);
+      const again = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
+        "--record",
+        "person_ada",
+        "--rescue",
+      ]);
+      expect(again.exitCode, again.envelope.message).toBe(0);
+      expect(
+        storedIn(fixture.stateHome).items.filter(
+          (item) => item.source === "reflection",
+        ),
+      ).toHaveLength(1);
+      expect(ownerNoteRowCount(fixture.wiki)).toBe(1);
+      expect(await unfinishedCountIn(fixture.stateHome)).toBe(0);
+    },
+    testTimeoutForCommands(3),
+  );
+});

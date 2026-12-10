@@ -1,0 +1,322 @@
+import type { StateCapability } from "agent-cli-kernel";
+import type {
+  BlockKey,
+  SectionCommitOutcome,
+  SectionRead,
+  SurfaceFault,
+} from "../../note-surface/rules.ts";
+import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
+import { readPushReceipt } from "../../shared/item-store/push.ts";
+import { sealOfBlock } from "../../shared/section-seals.ts";
+import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
+import { readWeeklyLog } from "../../shared/weekly-log.ts";
+import { archetypeTableStateOf } from "../archetypes/table/rules.ts";
+import { captureStoreRefusal, writeCaptureItem } from "../reflection/write.ts";
+import {
+  type OwnerNoteLogRow,
+  writeWeeklyLogRows,
+} from "../weekly-log/apply/rows-write.ts";
+import type {
+  BriefRefreshCommandOptions,
+  CaptureSettings,
+  RecordRefreshPlan,
+  RescueCapture,
+} from "./prepare.ts";
+import { ownerNoteWhatOf } from "./rules.ts";
+
+export const generatedBlocksWriteEffect = "generated-blocks.write";
+
+type PublishingPlan = Extract<
+  RecordRefreshPlan,
+  { readonly kind: "write" | "unchanged" }
+>;
+
+export type RecordStepAnswer =
+  | { readonly kind: "preflight-refused"; readonly fault: SurfaceFault }
+  | { readonly kind: "store-refused"; readonly message: string }
+  | { readonly kind: "write-refused"; readonly message: string }
+  | {
+      readonly kind: "committed";
+      readonly outcome: SectionCommitOutcome | null;
+      readonly receiptIds: readonly string[];
+    };
+
+type BriefRefreshTransaction = {
+  readonly txOutcome: Awaited<
+    ReturnType<BriefRefreshCommandOptions["state"]["transaction"]>
+  >;
+  readonly results: ReadonlyMap<string, RecordStepAnswer>;
+};
+
+type TransactionInput = {
+  readonly identity: string;
+  readonly stateContext: StateCapability<typeof generatedBlocksWriteEffect>;
+  readonly wikiRoot: string;
+  readonly plans: readonly PublishingPlan[];
+  readonly selection: ItemStoreSelection | null;
+  readonly capture: CaptureSettings;
+  readonly options: BriefRefreshCommandOptions;
+  readonly isolateRecords: boolean;
+};
+
+function ownerNoteRowOf(
+  plan: Extract<PublishingPlan, { readonly kind: "write" }>,
+  rescue: RescueCapture,
+): OwnerNoteLogRow {
+  return {
+    record: plan.recordId,
+    what: ownerNoteWhatOf(rescue.heading),
+    evidence: rescue.locator,
+    level: plan.context.noteLevel,
+  };
+}
+
+function storeAndLogWrites(
+  plan: Extract<PublishingPlan, { readonly kind: "write" }>,
+  input: TransactionInput,
+  operationId: string,
+):
+  | { readonly ok: true; readonly receiptIds: readonly string[] }
+  | {
+      readonly ok: false;
+      readonly message: string;
+    } {
+  const [first, ...rest] = plan.rescues;
+  if (first === undefined) return { ok: true, receiptIds: [] };
+  if (input.selection === null) {
+    return {
+      ok: false,
+      message:
+        "The item store cannot be selected for this wiki. Repair: run state report, then run brief refresh --rescue again.",
+    };
+  }
+  const receiptIds: string[] = [];
+  for (const rescue of [first, ...rest]) {
+    const written = writeCaptureItem({
+      selection: input.selection,
+      declarations: input.options.declarations,
+      reflectionSource: input.capture.reflectionSource,
+      reflectionKind: input.capture.reflectionKind,
+      recordId: plan.recordId,
+      captureId: rescue.captureId,
+      locator: rescue.locator,
+      text: rescue.text,
+      nowIso: plan.writtenAt.toISOString(),
+      operationId,
+    });
+    if (written.kind === "refused") {
+      return {
+        ok: false,
+        message: `The rescued edit to ${rescue.heading} could not be stored (${written.refusal.kind}). Repair: run state report, fix the item store, then run brief refresh --rescue again.`,
+      };
+    }
+    if (written.kind === "written") receiptIds.push(written.receiptId);
+  }
+  const appended = writeWeeklyLogRows({
+    wikiRoot: input.wikiRoot,
+    today: plan.context.today,
+    rows: [
+      ownerNoteRowOf(plan, first),
+      ...rest.map((rescue) => ownerNoteRowOf(plan, rescue)),
+    ],
+    archetypeTable: plan.context.archetypeTable,
+    ...(input.options.fileSeam === undefined
+      ? {}
+      : { fileSeam: input.options.fileSeam }),
+  });
+  if (appended.kind === "refused")
+    return { ok: false, message: appended.message };
+  return { ok: true, receiptIds };
+}
+
+function commitConfirmed(
+  plan: PublishingPlan,
+  result: Extract<RecordStepAnswer, { readonly kind: "committed" }>,
+): boolean {
+  if (plan.kind !== "write" && plan.settle === null) return true;
+  return (
+    result.outcome !== null &&
+    (result.outcome.kind === "written" || result.outcome.kind === "unchanged")
+  );
+}
+
+function writtenSealsVerify(
+  section: SectionRead,
+  writtenKeys: readonly BlockKey[],
+  input: TransactionInput,
+): boolean {
+  if (section.pending !== null) return false;
+  const matched = input.options.matchedEntriesOf(section);
+  if (matched === null) return false;
+  return writtenKeys.every((key) => {
+    const pair = matched.matched.find(
+      (candidate) => candidate.block.key === key,
+    );
+    return pair !== undefined && sealOfBlock(pair.block) === pair.entry.seal;
+  });
+}
+
+function rescuesStored(
+  plan: Extract<PublishingPlan, { readonly kind: "write" }>,
+  receiptIds: readonly string[],
+  input: TransactionInput,
+): boolean {
+  if (plan.rescues.length === 0) return true;
+  const { selection } = input;
+  const receiptsFound =
+    selection === null ||
+    receiptIds.every((receiptId) => {
+      const receipt = readPushReceipt(selection, receiptId);
+      return receipt.kind === "ok" && receipt.value !== null;
+    });
+  if (!receiptsFound) return false;
+  const log = readWeeklyLog(input.wikiRoot, {
+    archetypeTable: archetypeTableStateOf(plan.context.archetypeTable),
+  });
+  if (log.kind !== "valid") return false;
+  return plan.rescues.every((rescue) =>
+    log.rows.some(
+      (row) =>
+        row.kind.kind === "core" &&
+        row.kind.name === "owner-note" &&
+        row.evidence.some((entry) => entry.raw === rescue.locator),
+    ),
+  );
+}
+
+async function verifyRecordReadBack(
+  plan: PublishingPlan,
+  result: RecordStepAnswer,
+  input: TransactionInput,
+): Promise<boolean> {
+  if (result.kind !== "committed") return input.isolateRecords;
+  if (!commitConfirmed(plan, result)) return false;
+  if (plan.kind !== "write") return true;
+  const readBack = await input.options.readSection(
+    plan.context.access,
+    plan.recordId,
+    input.options.relationship.sectionHeading,
+  );
+  return (
+    readBack.kind === "read" &&
+    writtenSealsVerify(readBack.section, plan.writtenKeys, input) &&
+    rescuesStored(plan, result.receiptIds, input)
+  );
+}
+
+function rescueStoreRefusal(
+  plan: PublishingPlan,
+  input: TransactionInput,
+): RecordStepAnswer | null {
+  if (plan.kind !== "write" || plan.rescues.length === 0) return null;
+  const refusal =
+    input.selection === null ? null : captureStoreRefusal(input.selection);
+  if (refusal === null) return null;
+  return {
+    kind: "store-refused",
+    message:
+      refusal.kind === "store"
+        ? refusal.message
+        : `The item store refused the rescue (${refusal.kind}). Repair: run state report, then run brief refresh --rescue again.`,
+  };
+}
+
+async function publishPlan(
+  plan: PublishingPlan,
+  input: TransactionInput,
+  operationId: string,
+): Promise<RecordStepAnswer> {
+  if (plan.kind === "unchanged") {
+    const outcome =
+      plan.settle === null ? null : await plan.settle.commit({ operationId });
+    return { kind: "committed", outcome, receiptIds: [] };
+  }
+  const stored = storeAndLogWrites(plan, input, operationId);
+  if (!stored.ok) return { kind: "write-refused", message: stored.message };
+  const outcome = await plan.publication.commit({
+    operationId,
+    writtenAt: plan.writtenAt.toISOString(),
+  });
+  if (outcome.kind === "refused") {
+    return {
+      kind: "write-refused",
+      message: surfaceRefusalMessage(outcome.fault),
+    };
+  }
+  return { kind: "committed", outcome, receiptIds: stored.receiptIds };
+}
+
+async function publishIsolated(
+  plan: PublishingPlan,
+  input: TransactionInput,
+  operationId: string,
+): Promise<RecordStepAnswer> {
+  if (!input.isolateRecords) return publishPlan(plan, input, operationId);
+  try {
+    return await publishPlan(plan, input, operationId);
+  } catch (error) {
+    return {
+      kind: "write-refused",
+      message: `${error instanceof Error ? error.message : "The write did not finish."} Repair: run state report, then run brief refresh again.`,
+    };
+  }
+}
+
+export async function runBriefRefreshTransaction(
+  input: TransactionInput,
+): Promise<BriefRefreshTransaction> {
+  const results = new Map<string, RecordStepAnswer>();
+  const txOutcome = await input.options.state.transaction(
+    input.stateContext,
+    {
+      command: input.identity,
+      scope: { resources: [{ resource: "wiki", path: input.wikiRoot }] },
+      supersedeUnresolved: true,
+    },
+    async (transaction, published) => {
+      const ready: PublishingPlan[] = [];
+      for (const plan of input.plans) {
+        const publication =
+          plan.kind === "write" ? plan.publication : plan.settle;
+        if (publication !== null) {
+          const preflight = await publication.preflight();
+          if (preflight.kind === "refused") {
+            results.set(plan.recordId, {
+              kind: "preflight-refused",
+              fault: preflight.fault,
+            });
+            continue;
+          }
+        }
+        const storeRefusal = rescueStoreRefusal(plan, input);
+        if (storeRefusal !== null) {
+          results.set(plan.recordId, storeRefusal);
+          continue;
+        }
+        ready.push(plan);
+      }
+      if (ready.length === 0 && !input.isolateRecords) return;
+      await transaction.record(
+        generatedBlocksWriteEffect,
+        async () => {
+          for (const plan of ready) {
+            results.set(
+              plan.recordId,
+              await publishIsolated(plan, input, published.operationId),
+            );
+          }
+        },
+        async () => {
+          for (const plan of ready) {
+            const result = results.get(plan.recordId);
+            if (result === undefined) return false;
+            if (!(await verifyRecordReadBack(plan, result, input)))
+              return false;
+          }
+          return true;
+        },
+      );
+    },
+  );
+  return { txOutcome, results };
+}

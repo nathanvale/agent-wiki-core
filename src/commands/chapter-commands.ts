@@ -12,7 +12,9 @@ import {
   publishSection,
   readSection,
 } from "../note-section/section.ts";
+import { briefRefreshFor } from "../relationship/brief-refresh.ts";
 import { chapterApplyFor } from "../relationship/chapter-apply.ts";
+import type { ChapterApplyCommandOptions } from "../relationship/chapter-apply/prepare.ts";
 import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
 import { evidenceShowFor } from "../relationship/evidence-show.ts";
@@ -50,6 +52,35 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       },
       wikiRoot,
     );
+  const applyOptions: ChapterApplyCommandOptions = {
+    environment: options.environment,
+    sources: ingestion.sources,
+    families: ingestion.families,
+    state: ingestion.state,
+    relationship,
+    calendar,
+    noteSurface: options.noteSurface,
+    sectionAccessFor: accessFor,
+    readSection,
+    publishSection,
+    matchedEntriesOf: matchedSectionEntriesOf,
+    formatSectionFindingLine,
+    sealFindingsFor: (note, matched, missing, sealOptions) =>
+      sealFindingsForSection(note, matched, missing, sealOptions).flatMap(
+        (finding) =>
+          finding.check === "seal" &&
+          (finding.kind === "seal-broken" || finding.kind === "seal-missing")
+            ? [
+                {
+                  path: finding.path,
+                  check: finding.check,
+                  kind: finding.kind,
+                  detail: finding.detail,
+                },
+              ]
+            : [],
+      ),
+  };
   return [
     chapterPlanFor(cli, {
       environment: options.environment,
@@ -61,34 +92,14 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       sectionAccessFor: accessFor,
       readSection,
     }),
-    chapterApplyFor(cli, {
-      environment: options.environment,
-      sources: ingestion.sources,
-      families: ingestion.families,
-      state: ingestion.state,
-      relationship,
-      calendar,
-      noteSurface: options.noteSurface,
-      sectionAccessFor: accessFor,
-      readSection,
-      publishSection,
-      matchedEntriesOf: matchedSectionEntriesOf,
-      formatSectionFindingLine,
-      sealFindingsFor: (note, matched, missing, sealOptions) =>
-        sealFindingsForSection(note, matched, missing, sealOptions).flatMap(
-          (finding) =>
-            finding.check === "seal" &&
-            (finding.kind === "seal-broken" || finding.kind === "seal-missing")
-              ? [
-                  {
-                    path: finding.path,
-                    check: finding.check,
-                    kind: finding.kind,
-                    detail: finding.detail,
-                  },
-                ]
-              : [],
-        ),
+    chapterApplyFor(cli, applyOptions),
+    briefRefreshFor(cli, {
+      ...applyOptions,
+      cli,
+      declarations: ingestion,
+      ...(options.weeklyLogApplyFileSeam === undefined
+        ? {}
+        : { fileSeam: options.weeklyLogApplyFileSeam }),
     }),
     chapterShowFor(cli, {
       environment: options.environment,

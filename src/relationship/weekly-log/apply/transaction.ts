@@ -3,14 +3,11 @@ import { removeWeeklyLogTempFiles } from "../../../shared/weekly-log-write.ts";
 import { readWeeklyLog } from "../../../shared/weekly-log.ts";
 import { checkExpectedRootedFile } from "../../../shared/wiki-write-expected.ts";
 import {
-  WikiWriteRefusal,
-  writeRootedBytes,
-} from "../../../shared/wiki-write.ts";
-import {
   type ArchetypeTable,
   archetypeTableStateOf,
 } from "../../archetypes/table/rules.ts";
 import type { WeeklyLogRelativePath } from "../rules.ts";
+import { writeWeeklyLogFile } from "./rows-write.ts";
 import type {
   PrepareWeeklyLogApplyOutcome,
   WeeklyLogApplyCommandOptions,
@@ -131,43 +128,18 @@ export async function runWeeklyLogApplyTransaction(
           if (prepared.kind === "unchanged") {
             return Promise.resolve();
           }
-          try {
-            writeRootedBytes(
-              prepared.wikiRoot,
-              prepared.targetFile,
-              prepared.nextBytes,
-              {
-                tempRelativePath: prepared.tempRelativePath,
-                createParents: true,
-                verifyReadBack: true,
-                expectedTarget: prepared.expectedTarget,
-                ...(prepared.previousYearTarget === null
-                  ? {}
-                  : { additionalExpectedFiles: [prepared.previousYearTarget] }),
-                ...(options.fileSeam === undefined
-                  ? {}
-                  : { fileSeam: options.fileSeam }),
-              },
-            );
-          } catch (error) {
-            if (
-              error instanceof WikiWriteRefusal &&
-              error.reason === "target-changed"
-            ) {
-              holder.writeFailure = {
-                kind: "target-changed",
-                message: error.message,
-              };
-            } else {
-              holder.writeFailure = {
-                kind: "write-error",
-                message:
-                  error instanceof Error
-                    ? error.message
-                    : "Weekly log write did not finish.",
-              };
-            }
-          }
+          const written = writeWeeklyLogFile({
+            wikiRoot: prepared.wikiRoot,
+            targetFile: prepared.targetFile,
+            tempRelativePath: prepared.tempRelativePath,
+            nextBytes: prepared.nextBytes,
+            expectedTarget: prepared.expectedTarget,
+            previousYearTarget: prepared.previousYearTarget,
+            ...(options.fileSeam === undefined
+              ? {}
+              : { fileSeam: options.fileSeam }),
+          });
+          if (written.kind !== "written") holder.writeFailure = written;
           return Promise.resolve();
         },
         () => {

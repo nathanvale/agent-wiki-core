@@ -341,6 +341,7 @@ export function publishSection(
     fields: write.fields,
     repairApprovedKeys: write.repairApprovedKeys,
     replaceBrokenSealKeys: write.replaceBrokenSealKeys,
+    adoptHandKeptKeys: write.adoptHandKeptKeys,
   });
   if (preconditionFault !== null) {
     return { kind: "refused", fault: preconditionFault };

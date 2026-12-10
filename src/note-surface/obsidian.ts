@@ -275,16 +275,12 @@ export function createObsidianNoteSurface(
                 activeListScope = scope;
                 entries = listFiledRecordEntries(loaded);
               }
-              if (index >= entries.length) {
-                release();
-                return Promise.resolve({ done: true, value: undefined });
-              }
               const value = entries[index];
-              index += 1;
-              if (value === undefined) {
+              if (value === undefined || options?.signal?.aborted === true) {
                 release();
                 return Promise.resolve({ done: true, value: undefined });
               }
+              index += 1;
               return Promise.resolve({ done: false, value });
             },
             return(): Promise<IteratorResult<RecordListEntry>> {

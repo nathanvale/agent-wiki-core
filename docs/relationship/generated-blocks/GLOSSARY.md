@@ -37,6 +37,15 @@ legacy sealed brief without a `ReadThroughState` or a hand-kept block with no bl
 entry produces zero findings. See also Generated block and Seal.
 _Avoid_: view, diff check, staleness check, drift check
 
+**Brief refresh**:
+The changing command `brief refresh --wiki <root> (--record <ID> | --all)
+[--rescue]` that rebuilds each record's generated blocks from the weekly log,
+the item store and the clock, and replies `written`, `unchanged`, `rescued` or
+`refused` per record with the records that have a scheduled item today. A
+refused record never stops the others under `--all`. See also Generated block
+and Rescue.
+_Avoid_: brief update, nightly job, regenerate
+
 **Birthday**:
 An upcoming contact birthday occurrence within 30 local days of the build date,
 supplied at rebuild time by the optional `birthdays` reader on
@@ -74,3 +83,7 @@ This core log kind extends the log kind registry for generated-block rescue.
 | View check | `src/family/rules.ts`, `src/family/view-check.ts`, `src/family/surface-section-check.ts`, `src/family/section-finding-line.ts`, `src/relationship/draft-audit/generated/rules.ts`, `src/relationship/chapter-apply/generated/rules.ts`, `src/relationship/chapter-apply/generated/prepare.ts`, `src/relationship/chapter-apply/generated/chapter-links/rules.ts`, `src/relationship/section/unmarked/rules.ts` | check name `view`, finding kinds `view-differs` and `view-drafted`, `viewFindingsForRecord`, `readViewCheckContext`, `formatSectionFindingLine`, `sectionSealRuleLine`, `skipGeneratedBlockKeys`, `isGeneratedBlockHeading`, `draftGeneratedBlockFindings`, `extractNoteGeneratedBlocks`, `approvedSectionFromSpliced`, `SplicedDraftBlock`, `ViewFinding`, `GeneratedBlocksApplyPlan`, `FormatFindingLine`, `buildMinuteOf`, `hasDraftGeneratedBlock`, `sectionWithoutGeneratedBlocks`, `planGeneratedBlocksForApply`, `withGeneratedBlocksPlan`, `prepareGeneratedBlocksPlan`, `hasBlockingSealFindings`, `auditDraftForApply`, `GeneratedBlockApplyState`, `preservedHandEditedKeys`, `chapterLinksOf`, `withoutUnmarkedBlocks` |
 | View check | `src/shared/item-store/read-through.ts`, `src/shared/item-store/rules.ts` | `readStoreItemsThrough`, `StoreReadThroughOutcome`, `StoreReadThroughItem` |
 | `owner-note` | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/weekly-log/plan/draft-audit/rules.ts`, `src/relationship/pattern/decisions/rules.ts`, `src/relationship/fact-tables/plan/rules.ts` | core log kind `owner-note` |
+| Brief refresh | `src/relationship/brief-refresh.ts`, `src/relationship/brief-refresh/rules.ts`, `src/relationship/brief-refresh/prepare.ts`, `src/relationship/brief-refresh/records.ts`, `src/relationship/brief-refresh/transaction.ts`, `src/relationship/brief-refresh/stations.ts`, `src/relationship/brief-refresh/plain/rules.ts` | folder `brief-refresh`, route `brief refresh`, effect `generated-blocks.write`, `briefRefreshFor`, `BriefRefreshMode`, `BriefRefreshRecordOutcome`, `BriefRefreshCommandOptions`, `RecordRefreshPlan`, `planRecordRefresh`, `BriefRefreshRun`, `BriefRefreshPrepareOutcome`, `prepareBriefRefresh`, `TodayEntry`, `BriefRefreshTransaction`, `runBriefRefreshTransaction`, `RecordStepAnswer`, `generatedBlocksWriteEffect`, `briefRefreshStations`, `briefRefreshPlainLines`, `oneLineFinding`, `findingLineLimit`, state kind `brief-refresh` |
+| Rescue | `src/relationship/brief-refresh/rules.ts`, `src/relationship/brief-refresh/prepare.ts`, `src/relationship/reflection/rules.ts`, `src/relationship/reflection/write.ts`, `src/note-surface/rules.ts`, `src/note-section/edit-precondition.ts` | `RescueBlockPlan`, `planRescueBlock`, `RescueKeptLines`, `RescueCapture`, `CaptureSettings`, `ownerNoteWhatOf`, `rescueCaptureIdFor`, `rescueReceiptIdOf`, `writeCaptureItem`, `CaptureItemWrite`, `CaptureItemWriteOutcome`, `captureStoreRefusal`, `adoptHandKeptKeys` |
+| `owner-note` | `src/relationship/weekly-log/apply/rows-write.ts`, `src/relationship/weekly-log/apply/prepare.ts` | `writeWeeklyLogRows`, `resolveWeeklyLogFiles`, `WeeklyLogRowsOutcome`, `OwnerNoteLogRow`, `writeWeeklyLogFile`, `WeeklyLogFileWrite`, `WeeklyLogFileWriteOutcome` |
+| Generated block | `src/relationship/chapter-apply/generated/rules.ts`, `src/relationship/chapter-apply/generated/prepare.ts`, `src/relationship/plan-prepare.ts`, `src/relationship/plan-prepare/inputs.ts` | `generatedBlockStatesFor`, `GeneratedBlockStatesInput`, `generatedBlocksInputFor`, `GeneratedBlockApplyState`, `relationshipPlanContextFor`, `PlanInputs`, `PlanInputsRequest`, `PlanInputsRefusal`, `readPlanInputs`, `readWeeklyLogForContext` |
