@@ -68,6 +68,21 @@ describe("brief refresh surface and mounting", () => {
     ).toEqual([false, false, true]);
   });
 
+  test("with both on and no wiki time zone declared, no tool is built, so brief refresh is never offered", () => {
+    const { timeZone, ...relationshipWithoutZone } =
+      defaultCombinedRelationshipSettings;
+    expect(timeZone).toBe("Europe/Lisbon");
+    expect(() =>
+      fixtureWiki({
+        environment: { XDG_STATE_HOME: newStateHome() },
+        ingestion: true,
+        relationship: relationshipWithoutZone,
+      }),
+    ).toThrow(
+      "Invalid calendar settings: timeZone is required when both ingestion and relationship are enabled.",
+    );
+  });
+
   test("a run with neither --record nor --all is refused and changes nothing", async () => {
     const wiki = createChapterApplyWiki();
     const cli = createChapterApplyCli({ stateHome: newStateHome() });
