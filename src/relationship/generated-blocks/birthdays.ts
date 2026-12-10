@@ -71,15 +71,15 @@ function parseBirthdayRowsOrRefuse(
   value: unknown,
   from: LocalDay,
   to: LocalDay,
-): BirthdaysReadOutcome {
-  try {
-    return parseBirthdayRows(value, from, to);
-  } catch {
-    return {
-      kind: "refused",
-      reason: "Birthdays reader returned rows that threw when read.",
-    };
-  }
+): Promise<BirthdaysReadOutcome> {
+  return Promise.resolve()
+    .then(() => parseBirthdayRows(value, from, to))
+    .catch(
+      (): BirthdaysReadOutcome => ({
+        kind: "refused",
+        reason: "Birthdays reader returned rows that threw when read.",
+      }),
+    );
 }
 
 type RaceOutcome =
