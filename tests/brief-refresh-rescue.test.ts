@@ -228,6 +228,7 @@ describe("brief refresh --rescue", () => {
     const noteBytes = readFileSync(fixture.notePath);
     const storePath = storePathIn(fixture.stateHome);
     const storeBefore = storeFingerprint(storePath);
+    const logBefore = weeklyLogText(fixture.wiki);
     const outcome = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
       "--record",
       "person_ada",
@@ -238,6 +239,7 @@ describe("brief refresh --rescue", () => {
     expect(outcome.envelope.message).toContain("My notes");
     expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
     expect(storeFingerprint(storePath)).toBe(storeBefore);
+    expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
   });
 
   test("rescuing the same hand edit after its reflection was retracted is refused before the write and changes nothing", async () => {
@@ -307,6 +309,7 @@ describe("brief refresh --rescue", () => {
     const storePath = storePathIn(fixture.stateHome);
     seedPendingErasure(storePath);
     const storeBefore = storeFingerprint(storePath);
+    const logBefore = weeklyLogText(fixture.wiki);
     const outcome = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
       "--record",
       "person_ada",
@@ -318,5 +321,6 @@ describe("brief refresh --rescue", () => {
     );
     expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
     expect(storeFingerprint(storePath)).toBe(storeBefore);
+    expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
   });
 });

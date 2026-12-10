@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import {
@@ -62,6 +69,51 @@ function ownerNoteRowCount(wiki: string): number {
     .filter((line) => line.split("\t")[4] === "owner-note").length;
 }
 
+function weeklyLogText(wiki: string): string {
+  const folder = join(wiki, "weekly-log");
+  if (!existsSync(folder)) return "no weekly-log folder";
+  return readdirSync(folder)
+    .toSorted()
+    .map((name) => `${name}\n${readFileSync(join(folder, name), "utf8")}`)
+    .join("\n");
+}
+
+async function expectUnfinishedBriefRefresh(fixture: {
+  readonly wiki: string;
+  readonly stateHome: string;
+}): Promise<void> {
+  const report = await runFixtureCliProcess({
+    script: "consumer-cli.ts",
+    argv: ["state", "report", "--json"],
+    env: briefProcessEnv(fixture.stateHome, "never"),
+  });
+  expect(report.kind === "exited" ? report.exitCode : null, report.stderr).toBe(
+    0,
+  );
+
+  const envelope = parseJsonRecord(report.stdout, "state report stdout");
+  const data = readObject(
+    readObject(envelope["result"], "result", (value) => value)["data"],
+    "data",
+    (value) => value,
+  );
+  expect(data["unfinished"]).toEqual([
+    expect.objectContaining({
+      commandIdentity: "fixture-wiki.brief.refresh",
+      resource: { kind: "wiki", path: fixture.wiki },
+      store: null,
+    }),
+  ]);
+  const plain = await runFixtureCliProcess({
+    script: "consumer-cli.ts",
+    argv: ["state", "report"],
+    env: briefProcessEnv(fixture.stateHome, "never"),
+  });
+  expect(plain.stdout).toContain(
+    "Next step: run the same brief refresh command again.",
+  );
+}
+
 function briefArgs(wiki: string): readonly string[] {
   return [
     "brief",
@@ -120,32 +172,19 @@ describe("brief refresh in a real process", () => {
       });
       expect(crashed.kind, crashed.stderr).toBe("signalled");
       expect(readFileSync(fixture.notePath)).toEqual(deletedBytes);
-      const report = await runFixtureCliProcess({
-        script: "consumer-cli.ts",
-        argv: ["state", "report", "--json"],
-        env: briefProcessEnv(fixture.stateHome, "never"),
-      });
-      expect(report.kind).toBe("exited");
-      const envelope = parseJsonRecord(report.stdout, "state report stdout");
-      const data = readObject(
-        readObject(envelope["result"], "result", (value) => value)["data"],
-        "data",
-        (value) => value,
-      );
-      expect(data["unfinished"]).toEqual([
-        expect.objectContaining({
-          commandIdentity: "fixture-wiki.brief.refresh",
-          resource: { kind: "wiki", path: fixture.wiki },
-        }),
-      ]);
-      const plain = await runFixtureCliProcess({
-        script: "consumer-cli.ts",
-        argv: ["state", "report"],
-        env: briefProcessEnv(fixture.stateHome, "never"),
-      });
-      expect(plain.stdout).toContain(
-        "Next step: run the same brief refresh command again.",
-      );
+      const storePath = storePathIn(fixture.stateHome);
+      chmodSync(storePath, 0o000);
+      try {
+        const summary = await runFixtureCliProcess({
+          script: "consumer-cli.ts",
+          argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
+          env: briefProcessEnv(fixture.stateHome, "never"),
+        });
+        expect(summary.kind === "exited" ? summary.exitCode : null).not.toBe(0);
+        await expectUnfinishedBriefRefresh(fixture);
+      } finally {
+        chmodSync(storePath, 0o600);
+      }
       const rerun = await runFixtureCliProcess({
         script: "consumer-cli.ts",
         argv: briefArgs(fixture.wiki),
@@ -164,13 +203,17 @@ describe("brief refresh in a real process", () => {
   );
 
   test(
-    "a second run while the wiki lock is held is refused as held and changes nothing",
+    "a second --rescue run while the wiki lock is held is refused as held and changes no note, store or log byte",
     async () => {
-      const fixture = await deletedComingUpWiki();
-      const deletedBytes = readFileSync(fixture.notePath);
+      const fixture = await appliedBriefWiki();
+      handEditBrief(fixture.notePath);
+      const editedBytes = readFileSync(fixture.notePath);
+      const storePath = storePathIn(fixture.stateHome);
+      const storeBefore = storeFingerprint(storePath);
+      const logBefore = weeklyLogText(fixture.wiki);
       const paused = await startPausedFixtureProcess({
         script: "crash-consumer-cli.ts",
-        argv: briefArgs(fixture.wiki),
+        argv: [...briefArgs(fixture.wiki), "--rescue"],
         env: {
           ...briefProcessEnv(fixture.stateHome, "never"),
           FIXTURE_PAUSE_AT: "in-transaction",
@@ -181,17 +224,23 @@ describe("brief refresh in a real process", () => {
         const held = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
           "--record",
           "person_ada",
+          "--rescue",
         ]);
         expect(held.exitCode).not.toBe(0);
         expect(held.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
-        expect(readFileSync(fixture.notePath)).toEqual(deletedBytes);
+        expect(readFileSync(fixture.notePath)).toEqual(editedBytes);
+        expect(storeFingerprint(storePath)).toBe(storeBefore);
+        expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
       } finally {
         const released = await paused.release();
         expect(released.kind === "exited" ? released.exitCode : null).toBe(0);
       }
+      expect(ownerNoteRowCount(fixture.wiki)).toBe(1);
       expect(
-        markedBlockText(readFileSync(fixture.notePath, "utf8"), "Coming up"),
-      ).toBe(markedBlockText(fixture.applied, "Coming up"));
+        storedIn(fixture.stateHome).items.filter(
+          (item) => item.source === "reflection",
+        ),
+      ).toHaveLength(1);
     },
     testTimeoutForCommands(4),
   );
@@ -289,6 +338,7 @@ describe("brief refresh in a real process", () => {
       handEditBrief(fixture.notePath);
       const storePath = storePathIn(fixture.stateHome);
       const storeBefore = storeFingerprint(storePath);
+      const logBefore = weeklyLogText(fixture.wiki);
       const paused = await startPausedFixtureProcess({
         script: "crash-consumer-cli.ts",
         argv: [...briefArgs(fixture.wiki), "--rescue"],
@@ -310,6 +360,7 @@ describe("brief refresh in a real process", () => {
       expect(result["causeCode"]).toBe("DOMAIN_WIKI_WRITE_REFUSED");
       expect(readFileSync(fixture.notePath, "utf8")).toBe(changed);
       expect(storeFingerprint(storePath)).toBe(storeBefore);
+      expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
     },
     testTimeoutForCommands(3),
   );
