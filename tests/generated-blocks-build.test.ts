@@ -50,34 +50,10 @@ const mustCue = (label: string, kinds: readonly string[]): ArchetypeCue => ({
   kinds: kinds.map((raw) => must(parseArchetypeKindName(raw), raw)),
 });
 
-function makeRowLine(input: {
-  readonly id: string;
-  readonly date: string;
-  readonly record?: string;
-  readonly kind: string;
-  readonly what: string;
-  readonly event?: string;
-  readonly evidence?: string;
-  readonly refs?: string;
-  readonly level?: string;
-}): string {
-  const day = mustDay(input.date);
-  const week = isoWeekOfLocalDay(day).week;
-  return [
-    input.id,
-    input.date,
-    week,
-    input.record ?? "person_ada",
-    input.kind,
-    input.what,
-    input.event ?? "-",
-    input.evidence ?? "chat:msg-1",
-    input.refs ?? "-",
-    "-",
-    input.level ?? "normal",
-    "-",
-  ].join("\t");
-}
+const readThroughAt = (id: string, store: number): ReadThroughState => ({
+  logRow: { kind: "row", id: mustRowId(id) },
+  store: mustArrival(store),
+});
 
 function rowLine(
   id: string,
@@ -90,7 +66,21 @@ function rowLine(
     readonly level?: string;
   },
 ): string {
-  return makeRowLine({ id, date, kind, what, ...extra });
+  const week = isoWeekOfLocalDay(mustDay(date)).week;
+  return [
+    id,
+    date,
+    week,
+    "person_ada",
+    kind,
+    what,
+    extra?.event ?? "-",
+    "chat:msg-1",
+    extra?.refs ?? "-",
+    "-",
+    extra?.level ?? "normal",
+    "-",
+  ].join("\t");
 }
 function parseRows(lines: readonly string[]): readonly WeeklyLogRow[] {
   const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
@@ -339,18 +329,14 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
 
   test("redacts contact values, escapes brackets including angle-bracket links in brief, escapes pipes in Coming up, and hides withheld high rows on normal notes", () => {
     const rows = parseRows([
-      makeRowLine({
-        id: "L1",
-        date: "2026-11-10",
-        kind: "commitment",
-        what: "See [x](<#^c-2026-10>) | email ada@example.com",
-        event: "2026-12-10",
-      }),
-      makeRowLine({
-        id: "L2",
-        date: "2026-11-12",
-        kind: "care",
-        what: "Private medical note",
+      rowLine(
+        "L1",
+        "2026-11-10",
+        "commitment",
+        "See [x](<#^c-2026-10>) | email ada@example.com",
+        { event: "2026-12-10" },
+      ),
+      rowLine("L2", "2026-11-12", "care", "Private medical note", {
         level: "high",
       }),
     ]);
@@ -379,18 +365,10 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
 
   test("generatedBlockMatch ignores read-through state and re-keys positions when ignoreBirthdays drops a sandwiched birthday row", () => {
     const rows = parseRows([
-      makeRowLine({
-        id: "L1",
-        date: "2026-11-01",
-        kind: "commitment",
-        what: "Early item",
+      rowLine("L1", "2026-11-01", "commitment", "Early item", {
         event: "2026-12-05",
       }),
-      makeRowLine({
-        id: "L2",
-        date: "2026-11-02",
-        kind: "commitment",
-        what: "Late item",
+      rowLine("L2", "2026-11-02", "commitment", "Late item", {
         event: "2026-12-20",
       }),
     ]);
@@ -403,19 +381,13 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
             contactSource: mustContactSource("google"),
           },
         ],
-        readThrough: {
-          logRow: { kind: "row", id: mustRowId("L2") },
-          store: mustArrival(1),
-        },
+        readThrough: readThroughAt("L2", 1),
       }),
     );
     const withoutBirthday = buildGeneratedBlocks(
       defaultBuildInput({
         allRecordRows: rows,
-        readThrough: {
-          logRow: { kind: "row", id: mustRowId("L2") },
-          store: mustArrival(9),
-        },
+        readThrough: readThroughAt("L2", 9),
       }),
     );
     expect(
@@ -434,28 +406,54 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
     ).toEqual({ equal: false });
   });
 
+  test("generatedBlockMatch does not drop non-Birthday or mixed-evidence rows citing contact when ignoreBirthdays is true", () => {
+    const rows = parseRows([
+      rowLine("L1", "2026-11-01", "commitment", "Early item", {
+        event: "2026-12-05",
+      }),
+    ]);
+    const clean = buildGeneratedBlocks(
+      defaultBuildInput({
+        allRecordRows: rows,
+        readThrough: readThroughAt("L1", 1),
+      }),
+    );
+    const comingUpWith = (extraRow: string, fields: string) => ({
+      plain: `### Coming up\n| Date | What |\n| --- | --- |\n| 2026-12-05 | Early item |\n${extraRow}`,
+      fields,
+    });
+    const malformedCoffee = comingUpWith(
+      "| 2026-12-12 | Coffee |",
+      "claim evidence 1: log L1 | 2: contact google; read log L1, store 1",
+    );
+    expect(
+      generatedBlockMatch({
+        existing: malformedCoffee,
+        rebuilt: clean.comingUp,
+        ignoreBirthdays: true,
+      }),
+    ).toEqual({ equal: false });
+
+    const mixedEvidenceBirthday = comingUpWith(
+      "| 2026-12-12 | Birthday |",
+      "claim evidence 1: log L1 | 2: log L1, contact google; read log L1, store 1",
+    );
+    expect(
+      generatedBlockMatch({
+        existing: mixedEvidenceBirthday,
+        rebuilt: clean.comingUp,
+        ignoreBirthdays: true,
+      }),
+    ).toEqual({ equal: false });
+  });
+
   test("property check: buildGeneratedBlocks Coming up sort is permutation-invariant across input orders", () => {
     const rows = parseRows([
-      makeRowLine({
-        id: "L1",
-        date: "2026-11-01",
-        kind: "commitment",
-        what: "Alpha task",
+      rowLine("L1", "2026-11-01", "commitment", "Alpha task", {
         event: "2026-12-10",
       }),
-      makeRowLine({
-        id: "L2",
-        date: "2026-11-02",
-        kind: "plan",
-        what: "Beta task",
-        event: "2026-12-10",
-      }),
-      makeRowLine({
-        id: "L3",
-        date: "2026-11-03",
-        kind: "care",
-        what: "Undated care",
-      }),
+      rowLine("L2", "2026-11-02", "plan", "Beta task", { event: "2026-12-10" }),
+      rowLine("L3", "2026-11-03", "care", "Undated care"),
     ]);
     const items = [
       {

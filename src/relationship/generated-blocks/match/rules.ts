@@ -33,6 +33,30 @@ function serializeClaimEvidenceMap(map: ClaimEvidenceMap): string {
     .join(" | ");
 }
 
+function isContactBirthdayRow(
+  whatCell: string,
+  entries: readonly { readonly kind: string }[],
+): boolean {
+  return (
+    whatCell.trim() === "Birthday" &&
+    entries.length > 0 &&
+    entries.every((entry) => entry.kind === "contact")
+  );
+}
+
+function serializeRekeyedEvidence(
+  rekeyed: ReadonlyMap<number, readonly string[]>,
+): string {
+  const positions = [...rekeyed.keys()].toSorted((left, right) => left - right);
+  if (positions.length === 0) return "none";
+  return positions
+    .map(
+      (position) =>
+        `${String(position)}: ${(rekeyed.get(position) ?? []).join(", ")}`,
+    )
+    .join(" | ");
+}
+
 function projectComingUpWithoutBirthdays(input: {
   readonly plain: PlainBlock;
   readonly claimEvidence: ClaimEvidenceMap;
@@ -54,7 +78,7 @@ function projectComingUpWithoutBirthdays(input: {
   const rekeyed = new Map<number, readonly string[]>();
   for (const row of parsed.rows) {
     const entries = input.claimEvidence.get(row.position) ?? [];
-    if (entries.some((entry) => entry.kind === "contact")) continue;
+    if (isContactBirthdayRow(row.whatCell, entries)) continue;
     const parsedDate =
       row.dateCell === "no date" ? null : parseLocalDay(row.dateCell);
     if (row.dateCell !== "no date" && parsedDate === null) return null;
@@ -67,21 +91,11 @@ function projectComingUpWithoutBirthdays(input: {
       );
     }
   }
-  const positions = [...rekeyed.keys()].toSorted((left, right) => left - right);
-  const evidenceSignature =
-    positions.length === 0
-      ? "none"
-      : positions
-          .map(
-            (position) =>
-              `${String(position)}: ${(rekeyed.get(position) ?? []).join(", ")}`,
-          )
-          .join(" | ");
   return {
     plain: normalizePlainBlock(
       formatComingUpTable({ heading: comingUpHeading, rows: keptRows }),
     ),
-    evidenceSignature,
+    evidenceSignature: serializeRekeyedEvidence(rekeyed),
   };
 }
 

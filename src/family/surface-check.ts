@@ -68,7 +68,11 @@ type SurfaceRefusal = {
 };
 
 type SurfaceCheckOutcome =
-  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
+    }
   | SurfaceRefusal;
 
 type RemoteSurfaceCheckOutcome =
@@ -76,6 +80,7 @@ type RemoteSurfaceCheckOutcome =
       readonly kind: "ok";
       readonly notes: number;
       readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
     }
   | SurfaceRefusal;
 
@@ -143,7 +148,11 @@ async function walkSurfaceRecord(
   commandOwnedSet: ReadonlySet<SectionHeading>,
   entry: Extract<RecordListEntry, { readonly kind: "record" }>,
 ): Promise<
-  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
+    }
   | { readonly kind: "refused"; readonly message: string }
 > {
   const sections = sectionsForRecord(
@@ -182,7 +191,11 @@ async function walkSurfaceRecord(
     if (extraOutcome.kind === "refused") return extraOutcome;
     findings.push(...extraOutcome.findings);
   }
-  return { kind: "ok", findings };
+  return {
+    kind: "ok",
+    findings,
+    hasRelationshipSectionSeal: sectionOutcome.hasRelationshipSectionSeal,
+  };
 }
 
 async function walkSurfaceRecords(
@@ -191,6 +204,7 @@ async function walkSurfaceRecords(
   const commandOwnedSet = new Set<SectionHeading>(config.commandOwnedSections);
   const findings: Finding[] = [];
   let notes = 0;
+  let hasRelationshipSectionSeal = false;
 
   for await (const entry of config.surface.list()) {
     if (entry.kind === "refused") {
@@ -207,9 +221,10 @@ async function walkSurfaceRecords(
     );
     if (recordOutcome.kind === "refused") return recordOutcome;
     findings.push(...recordOutcome.findings);
+    hasRelationshipSectionSeal ||= recordOutcome.hasRelationshipSectionSeal;
   }
 
-  return { kind: "ok", notes, findings };
+  return { kind: "ok", notes, findings, hasRelationshipSectionSeal };
 }
 
 function extraRelationshipFamiliesFor(
@@ -313,7 +328,11 @@ async function runExtraRelationshipFamilies(input: {
   readonly archetypeTable?: ArchetypeTableRead;
   readonly viewContext: ViewCheckContext | null;
 }): Promise<
-  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
+    }
   | { readonly kind: "refused"; readonly message: string }
 > {
   return walkRelationshipOnlyFamilies({
@@ -343,7 +362,12 @@ async function runSurfaceCheck(
   const { cli, wikiRoot, table, options } = input;
   const noteSurface = options.noteSurface;
   if (noteSurface === undefined) {
-    return { kind: "ok", notes: 0, findings: [] };
+    return {
+      kind: "ok",
+      notes: 0,
+      findings: [],
+      hasRelationshipSectionSeal: false,
+    };
   }
   const store = readStoreIndexForSelection(
     resolveFamilyItemStore(cli, wikiRoot, options),
@@ -355,7 +379,12 @@ async function runSurfaceCheck(
     store.index.sectionsByRecord.size === 0 &&
     commandOwnedSections.length === 0
   ) {
-    return { kind: "ok", notes: 0, findings: [] };
+    return {
+      kind: "ok",
+      notes: 0,
+      findings: [],
+      hasRelationshipSectionSeal: false,
+    };
   }
   const surface = familyNoteSurface({
     noteSurface,
@@ -399,6 +428,9 @@ async function runSurfaceCheck(
     kind: "ok",
     notes: outcome.notes,
     findings: [...outcome.findings, ...extraOutcome.findings],
+    hasRelationshipSectionSeal:
+      outcome.hasRelationshipSectionSeal ||
+      extraOutcome.hasRelationshipSectionSeal,
   };
 }
 
@@ -410,7 +442,7 @@ export async function surfaceCheckFindings(
   archetypeTable?: ArchetypeTableRead,
 ): Promise<SurfaceCheckOutcome> {
   if (options.ingestion === undefined && options.relationship === undefined) {
-    return { kind: "ok", findings: [] };
+    return { kind: "ok", findings: [], hasRelationshipSectionSeal: false };
   }
   const outcome = await runSurfaceCheck({
     cli,
@@ -422,7 +454,11 @@ export async function surfaceCheckFindings(
   });
   return outcome.kind === "refused"
     ? outcome
-    : { kind: "ok", findings: outcome.findings };
+    : {
+        kind: "ok",
+        findings: outcome.findings,
+        hasRelationshipSectionSeal: outcome.hasRelationshipSectionSeal,
+      };
 }
 
 export async function surfaceRecordsCheckFindings(

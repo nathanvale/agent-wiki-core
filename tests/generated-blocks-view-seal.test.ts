@@ -33,7 +33,11 @@ import {
   pushArguments,
   runFixtureProcess,
 } from "./support/ingestion-wiki.ts";
-import { readFamilyCheckFindings } from "./support/seal-check.ts";
+import {
+  fixedTestDay,
+  putFixtureBlock,
+  readFamilyCheckFindings,
+} from "./support/seal-check.ts";
 
 function makeBatchWithOneItem(recordId: string) {
   return chatBatch([chatItem("msg-1", { record: recordId })], {
@@ -420,5 +424,61 @@ describe("family check view findings, missing blocks, and footer counts", () => 
         ),
       ).toEqual([]);
     }
+  });
+
+  test("broken seal in non-Relationship command-owned section emits 0 Relationship footers while broken seal in Relationship emits 1", async () => {
+    const runBrokenSealPlain = async (
+      section: string,
+      key: string,
+      body: string,
+    ) => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
+      const cli = fixtureWiki({
+        environment: { XDG_STATE_HOME: stateHome },
+        ingestion: true,
+        relationship: testRelationshipSettings("UTC"),
+        calendar: {
+          timeZone: "UTC",
+          clock: () => new Date("2026-12-05T00:00:00Z"),
+        },
+      });
+      await putFixtureBlock(cli, wiki, {
+        section,
+        key,
+        plain: `### ${key}\n${body}`,
+        writtenOn: fixedTestDay,
+      });
+      const notePath = join(wiki, "wiki/people/ada-example.md");
+      writeFileSync(
+        notePath,
+        readFileSync(notePath, "utf8").replace(body, `${body}!`),
+      );
+      return runFixtureProcess(stateHome, ["family", "check", "--wiki", wiki], {
+        ingestion: true,
+        extraEnv: {
+          FIXTURE_WIKI_RELATIONSHIP: "on",
+          FIXTURE_WIKI_TIME_ZONE: "UTC",
+        },
+      });
+    };
+
+    const fixturePlain = await runBrokenSealPlain(
+      "Fixture blocks",
+      "2027-03 March",
+      "Fixture block text.",
+    );
+    expect(fixturePlain.exitCode).toBe(0);
+    expect(fixturePlain.stdout).toContain("[seal] seal-broken");
+    expect(fixturePlain.stdout.split(sectionSealRuleLine).length - 1).toBe(0);
+
+    const relPlain = await runBrokenSealPlain(
+      "Relationship",
+      "2027-04 April",
+      "Relationship block text.",
+    );
+    expect(relPlain.exitCode).toBe(0);
+    expect(relPlain.stdout).toContain("[seal] seal-broken");
+    expect(relPlain.stdout.split(sectionSealRuleLine).length - 1).toBe(1);
   });
 });
