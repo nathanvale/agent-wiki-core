@@ -3,6 +3,7 @@ import {
   readPlainRecord,
   readPlainStringField,
 } from "../../chapter-plan/plain/rules.ts";
+import { weeklyCheckInPlainLines } from "../check-in/plain/rules.ts";
 
 function readIntegerField(
   record: Record<string, unknown>,
@@ -18,7 +19,15 @@ function draftLevelLine(value: unknown): readonly string[] {
     : [];
 }
 
-function withheldRowsPlainLines(value: unknown): readonly string[] {
+function formatDatedEntryLines(
+  heading: string,
+  value: unknown,
+  formatEntry: (
+    entry: Record<string, unknown>,
+    id: string,
+    date: string,
+  ) => string | null,
+): readonly string[] {
   if (!Array.isArray(value) || value.length === 0) return [];
   const lines: string[] = [];
   for (const raw of value) {
@@ -26,12 +35,18 @@ function withheldRowsPlainLines(value: unknown): readonly string[] {
     if (entry === null) continue;
     const id = readPlainStringField(entry, "id");
     const date = readPlainStringField(entry, "date");
-    const kind = readPlainStringField(entry, "kind");
-    if (id !== null && date !== null && kind !== null) {
-      lines.push(`- ${id} (${date}, ${kind})`);
-    }
+    if (id === null || date === null) continue;
+    const line = formatEntry(entry, id, date);
+    if (line !== null) lines.push(line);
   }
-  return lines.length === 0 ? [] : ["Withheld rows:", ...lines];
+  return lines.length === 0 ? [] : [heading, ...lines];
+}
+
+function withheldRowsPlainLines(value: unknown): readonly string[] {
+  return formatDatedEntryLines("Withheld rows:", value, (entry, id, date) => {
+    const kind = readPlainStringField(entry, "kind");
+    return kind === null ? null : `- ${id} (${date}, ${kind})`;
+  });
 }
 
 function loggedThroughLine(value: unknown): readonly string[] {
@@ -185,17 +200,47 @@ function draftPlainLines(value: unknown): readonly string[] {
   return [];
 }
 
+function dueNotesPlainLines(value: unknown): readonly string[] {
+  return formatDatedEntryLines(
+    "Due next-time notes:",
+    value,
+    (entry, id, date) => {
+      const dueDate = readPlainStringField(entry, "dueDate");
+      const what = readPlainStringField(entry, "what");
+      return dueDate === null || what === null
+        ? null
+        : `- ${id} (${date}, due ${dueDate}): ${what}`;
+    },
+  );
+}
+
+function pendingSuggestionsPlainLines(value: unknown): readonly string[] {
+  return formatDatedEntryLines(
+    "Pending suggestions:",
+    value,
+    (entry, id, date) => {
+      const what = readPlainStringField(entry, "what");
+      return what === null ? null : `- ${id} (${date}): ${what}`;
+    },
+  );
+}
+
 export function weeklyLogPlanPlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
   const data = readPlainRecord(envelope.result.data);
   if (data === null) return [];
+  if (typeof data["week"] === "string" && Array.isArray(data["seen"])) {
+    return weeklyCheckInPlainLines(data);
+  }
   return [
     ...draftLevelLine(data["draftLevel"]),
     ...loggedThroughLine(data["loggedThrough"]),
     ...uncitedPlainLines(data["uncited"]),
     ...countsPlainLines(data["counts"]),
     ...comingUpPlainLines(data["comingUp"]),
+    ...dueNotesPlainLines(data["dueNotes"]),
+    ...pendingSuggestionsPlainLines(data["pendingSuggestions"]),
     ...withheldRowsPlainLines(data["withheldRows"]),
     ...danglingRowsPlainLines(data["danglingRows"]),
     ...draftPlainLines(data["draft"]),

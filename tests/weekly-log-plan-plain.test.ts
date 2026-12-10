@@ -169,6 +169,8 @@ describe("spec J ticket 2: weekly-log plan plain output through real CLI", () =>
           "loggedThrough.kind",
           "uncited",
           "comingUp",
+          "dueNotes",
+          "pendingSuggestions",
           "withheldRows",
           "danglingRows",
         ],

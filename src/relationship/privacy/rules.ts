@@ -3,7 +3,12 @@ import {
   privacyLevelExceeds,
 } from "../../note-surface/rules.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
-import type { LogKind, LogRowId, WeeklyLogRow } from "../weekly-log/rules.ts";
+import {
+  type LogKind,
+  type LogRowId,
+  type WeeklyLogRow,
+  logRowNumberOf,
+} from "../weekly-log/rules.ts";
 
 export const defaultWikiHighestLevel: PrivacyLevel = "high";
 
@@ -125,6 +130,33 @@ export type PrivacyLogRowProjection = {
   readonly totalRowCount: number;
 };
 
+export function withdrawnLogRowIds(
+  rows: readonly WeeklyLogRow[],
+): ReadonlySet<LogRowId> {
+  const rowsById = new Map<LogRowId, WeeklyLogRow>(
+    rows.map((row) => [row.id, row]),
+  );
+  const descendingRows = rows.toSorted(
+    (left, right) => logRowNumberOf(right.id) - logRowNumberOf(left.id),
+  );
+  const withdrawnIds = new Set<LogRowId>();
+  for (const row of descendingRows) {
+    if (row.kind.kind !== "core" || row.kind.name !== "correction") continue;
+    if (withdrawnIds.has(row.id)) continue;
+    const correctionNumber = logRowNumberOf(row.id);
+    for (const refId of row.refs) {
+      const target = rowsById.get(refId);
+      if (
+        logRowNumberOf(refId) < correctionNumber &&
+        (target === undefined || target.record === row.record)
+      ) {
+        withdrawnIds.add(refId);
+      }
+    }
+  }
+  return withdrawnIds;
+}
+
 export function projectLogRowsByPrivacy(input: {
   readonly rows: readonly WeeklyLogRow[];
   readonly noteLevel: PrivacyLevel;
@@ -133,16 +165,11 @@ export function projectLogRowsByPrivacy(input: {
   const withheld: WithheldLogRow[] = [];
   const withheldIds = new Set<LogRowId>();
   const citedLocators = new Set<string>();
-  const withdrawnIds = new Set<LogRowId>();
+  const withdrawnIds = withdrawnLogRowIds(input.rows);
   for (const row of input.rows) {
     for (const entry of row.evidence) {
       if (entry.kind === "locator") {
         citedLocators.add(entry.raw);
-      }
-    }
-    if (row.kind.kind === "core" && row.kind.name === "correction") {
-      for (const refId of row.refs) {
-        withdrawnIds.add(refId);
       }
     }
     if (privacyLevelExceeds(row.level, input.noteLevel)) {

@@ -5432,7 +5432,7 @@
             "command": {
               "commandIdentity": "fixture-wiki.weekly-log.plan",
               "route": ["weekly-log", "plan"],
-              "summary": "Plan weekly log updates for one record without changing the wiki or item store.",
+              "summary": "Plan weekly log updates for one record or run a weekly check-in without changing the wiki or item store.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",
@@ -5458,7 +5458,7 @@
                   "name": "--record",
                   "aliases": [],
                   "summary": "Record ID of one filed record in an enabled family.",
-                  "required": true,
+                  "required": false,
                   "repeatable": false,
                   "value": {
                     "kind": "string",
@@ -5481,9 +5481,46 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--check-in",
+                  "aliases": [],
+                  "summary": "List records seen in an ISO week with check-in questions, captured reflections, rows, pending suggestions, and overdue next-time notes.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
+                },
+                {
+                  "name": "--week",
+                  "aliases": [],
+                  "summary": "Target ISO week (YYYY-Www) for --check-in. Defaults to the current ISO week.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": {
+                    "kind": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "choices": null,
+                    "pattern": null
+                  }
                 }
               ],
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "exclusive",
+                  "members": ["--record", "--check-in"]
+                },
+                {
+                  "kind": "requires",
+                  "ifPresent": "--week",
+                  "thenPresent": "--check-in"
+                },
+                {
+                  "kind": "requires",
+                  "ifPresent": "--draft",
+                  "thenPresent": "--record"
+                }
+              ],
               "deadlineSupported": false,
               "additionalArguments": false,
               "additionalOptions": false

@@ -106,6 +106,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     weeklyLogPlanFor(cli, {
       environment: options.environment,
       sources: ingestion.sources,
+      kinds: ingestion.kinds,
       families: ingestion.families,
       relationship,
       calendar,
