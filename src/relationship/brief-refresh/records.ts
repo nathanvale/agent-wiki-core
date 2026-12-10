@@ -61,7 +61,9 @@ type RunShared = {
   readonly capture: CaptureSettings;
 };
 
-function inputsRefusal(outcome: PlanInputsRefusal): BriefRefreshPrepareOutcome {
+function inputsRefusal(
+  outcome: PlanInputsRefusal,
+): Extract<BriefRefreshPrepareOutcome, { readonly kind: "refused" }> {
   switch (outcome.kind) {
     case "erasure-pending":
       return {
@@ -182,11 +184,14 @@ type RecordContextOutcome =
 
 async function contextForRecord(
   shared: RunShared,
-  recordId: RecordId,
-  filed: FiledRecords,
-  listedFamily: string,
-  signal?: AbortSignal,
+  record: {
+    readonly recordId: RecordId;
+    readonly filed: FiledRecords;
+    readonly listedFamily: string;
+    readonly signal?: AbortSignal;
+  },
 ): Promise<RecordContextOutcome> {
+  const { recordId, filed, listedFamily, signal } = record;
   const outcome = await relationshipPlanContextFor({
     request: shared.options,
     inputs: { ...shared.inputs, recordId },
@@ -216,21 +221,12 @@ async function contextForRecord(
   const refusal = inputsRefusal(outcome);
   return {
     kind: "plan",
-    plan:
-      refusal.kind === "refused"
-        ? {
-            kind: "refused",
-            recordId,
-            causeCode: refusal.causeCode,
-            message: refusal.message,
-          }
-        : {
-            kind: "refused",
-            recordId,
-            causeCode:
-              "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
-            message: "Record could not be read.",
-          },
+    plan: {
+      kind: "refused",
+      recordId,
+      causeCode: refusal.causeCode,
+      message: refusal.message,
+    },
   };
 }
 
@@ -279,12 +275,11 @@ async function prepareOneRecord(
       message: surfaceRefusalMessage(resolved.fault),
     };
   }
-  const found = await contextForRecord(
-    shared,
+  const found = await contextForRecord(shared, {
     recordId,
-    resolved.filed,
-    resolved.listedFamily,
-  );
+    filed: resolved.filed,
+    listedFamily: resolved.listedFamily,
+  });
   if (found.kind === "plan") return { plans: [found.plan], today: [] };
   const sources = scheduledSourcesOf(shared.options.sources);
   return {
@@ -342,13 +337,12 @@ async function prepareAllRecords(shared: RunShared): Promise<
         shared: new Set(),
         refused: new Map(),
       };
-      const found = await contextForRecord(
-        shared,
-        entry.recordId,
+      const found = await contextForRecord(shared, {
+        recordId: entry.recordId,
         filed,
-        entry.family,
-        controller.signal,
-      );
+        listedFamily: entry.family,
+        signal: controller.signal,
+      });
       if (found.kind === "plan") {
         plans.push(found.plan);
         continue;

@@ -118,8 +118,8 @@ function nextRowNumber(rows: readonly WeeklyLogRow[]): number {
   );
 }
 
-const refusalRepair =
-  "Repair: run family check, fix the weekly-log finding, then run brief refresh --rescue again.";
+const repairStep =
+  "run family check, fix the weekly-log finding, then run brief refresh --rescue again.";
 
 type DraftedRows =
   | { readonly kind: "refused"; readonly message: string }
@@ -175,7 +175,7 @@ function draftOwnerNoteRows(input: {
   if (failed !== undefined) {
     return {
       kind: "refused",
-      message: `The owner-note row for ${failed.row.record} cannot be written as a weekly-log row. ${refusalRepair}`,
+      message: `The owner-note row for ${failed.row.record} cannot be written as a weekly-log row. Repair: ${repairStep}`,
     };
   }
   const ready = drafted.flatMap((entry) =>
@@ -183,7 +183,10 @@ function draftOwnerNoteRows(input: {
   );
   const [first, ...rest] = ready;
   if (first === undefined) {
-    return { kind: "refused", message: `No owner-note row. ${refusalRepair}` };
+    return {
+      kind: "refused",
+      message: `No owner-note row. Repair: ${repairStep}`,
+    };
   }
   return {
     kind: "drafted",
@@ -216,7 +219,7 @@ export function writeWeeklyLogRows(input: {
   if (read.kind === "unreadable" || read.kind === "invalid") {
     return {
       kind: "refused",
-      message: `The weekly log cannot be read or its seals do not verify. ${refusalRepair}`,
+      message: `The weekly log cannot be read or its seals do not verify. Repair: ${repairStep}`,
     };
   }
   const existingRows = read.kind === "valid" ? read.rows : [];
@@ -248,7 +251,7 @@ export function writeWeeklyLogRows(input: {
   if (!sealed.ok) {
     return {
       kind: "refused",
-      message: `The owner-note row cannot be sealed. ${refusalRepair}`,
+      message: `The owner-note row cannot be sealed. Repair: ${repairStep}`,
     };
   }
   const targets = resolveWeeklyLogFiles({
@@ -260,7 +263,7 @@ export function writeWeeklyLogRows(input: {
   if (!targets.ok) {
     return {
       kind: "refused",
-      message: `${targets.message} ${refusalRepair}`,
+      message: `${targets.message} Repair: ${repairStep}`,
     };
   }
   const { existingBytes } = targets;
