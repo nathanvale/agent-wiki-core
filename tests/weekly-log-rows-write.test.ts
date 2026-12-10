@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import { writeWeeklyLogRows } from "../src/relationship/weekly-log/apply/rows-write.ts";
+import { readWeeklyLog } from "../src/shared/weekly-log.ts";
 import { createChapterApplyWiki } from "./support/chapter-apply.ts";
 
 function ownerNoteWriteWith(renameError: Error) {
@@ -40,5 +41,37 @@ describe("writing owner-note rows when the weekly log file cannot be renamed int
     const named = "The disk is read-only. Repair: remount it as writable.";
     const outcome = ownerNoteWriteWith(new Error(named));
     expect(outcome).toEqual({ kind: "refused", message: named });
+  });
+});
+
+describe("writing an owner-note row the weekly log would not read back", () => {
+  test("a summary over the 200-character limit is refused before the log is changed", () => {
+    const today = parseLocalDay("2026-05-30");
+    if (today === null) throw new Error("Expected a local day.");
+    const wikiRoot = createChapterApplyWiki();
+    const before = readWeeklyLog(wikiRoot, {
+      archetypeTable: { kind: "absent" },
+    });
+    const outcome = writeWeeklyLogRows({
+      wikiRoot,
+      today,
+      rows: [
+        {
+          record: "person_ada",
+          what: "w".repeat(201),
+          evidence: "reflection:00000000-0000-8000-8000-000000000000",
+          level: "normal",
+        },
+      ],
+      archetypeTable: null,
+    });
+    expect(outcome.kind).toBe("refused");
+    const message = outcome.kind === "refused" ? outcome.message : "";
+    expect(message).toMatch(
+      /^The owner-note row for person_ada cannot be written as a weekly-log row: Row summary must be 1 to 200 visible characters and not '-'\. Repair: /,
+    );
+    expect(
+      readWeeklyLog(wikiRoot, { archetypeTable: { kind: "absent" } }),
+    ).toEqual(before);
   });
 });

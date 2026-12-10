@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   oneLineFinding,
+  ownerNoteWhatOf,
   planRescueBlock,
 } from "../src/relationship/brief-refresh/rules.ts";
 import { rescueCaptureIdFor } from "../src/relationship/reflection/rules.ts";
@@ -142,5 +143,19 @@ describe("rescue capture ID and finding line", () => {
     expect(oneLineFinding("short\nsecond")).toBe("short");
     expect(oneLineFinding("x".repeat(120))).toBe("x".repeat(120));
     expect(oneLineFinding("x".repeat(121))).toBe(`${"x".repeat(117)}...`);
+  });
+
+  test("the owner-note summary names the heading whole up to the 200-character log limit, and shortens a longer one", () => {
+    const prefix = "Kept from a hand edit to ";
+    const fits = "h".repeat(200 - prefix.length - 1);
+    expect(ownerNoteWhatOf(fits)).toBe(`${prefix}${fits}.`);
+    expect([...ownerNoteWhatOf(fits)]).toHaveLength(200);
+    const long = "é".repeat(190);
+    const what = ownerNoteWhatOf(long);
+    expect([...what]).toHaveLength(200);
+    expect(what).toBe(`${prefix}${"é".repeat(171)}....`);
+    expect(ownerNoteWhatOf("The story so far")).toBe(
+      "Kept from a hand edit to The story so far.",
+    );
   });
 });

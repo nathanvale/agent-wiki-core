@@ -117,6 +117,16 @@ export function oneLineFinding(detail: string): string {
   return `${codePoints.slice(0, findingLineLimit - 3).join("")}...`;
 }
 
+const ownerNoteWhatPrefix = "Kept from a hand edit to ";
+
+const logSummaryLimit = 200;
+
 export function ownerNoteWhatOf(heading: string): string {
-  return `Kept from a hand edit to ${heading}.`;
+  const headingLimit = logSummaryLimit - [...ownerNoteWhatPrefix].length - 1;
+  const codePoints = [...heading];
+  const shown =
+    codePoints.length <= headingLimit
+      ? heading
+      : `${codePoints.slice(0, headingLimit - 3).join("")}...`;
+  return `${ownerNoteWhatPrefix}${shown}.`;
 }

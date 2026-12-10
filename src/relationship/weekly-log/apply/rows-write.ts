@@ -18,6 +18,10 @@ import {
   type ArchetypeTable,
   archetypeTableStateOf,
 } from "../../archetypes/table/rules.ts";
+import {
+  parseRowEvidenceField,
+  parseRowTextFields,
+} from "../parse/fields/rules.ts";
 import { parseRawRowLine } from "../parse/line/rules.ts";
 import {
   type LogRowId,
@@ -139,6 +143,24 @@ type DraftedRows =
 
 type DraftLogRow = Parameters<typeof sealDraftLogRows>[0]["rows"][number];
 
+function ownerNoteFieldFinding(input: {
+  readonly raw: Parameters<typeof parseRowTextFields>[0]["raw"];
+  readonly path: WeeklyLogRelativePath;
+  readonly line: number;
+}): string | null {
+  const text = parseRowTextFields({ ...input, sealCell: "draft" });
+  const evidence = parseRowEvidenceField({ ...input, raw: input.raw.evidence });
+  const [first] = [
+    ...text.findings,
+    ...(evidence.ok ? [] : [evidence.finding]),
+  ];
+  if (first === undefined) return null;
+  const location = `${first.path}:${String(first.line)}: `;
+  return first.detail.startsWith(location)
+    ? first.detail.slice(location.length)
+    : first.detail;
+}
+
 function draftOwnerNoteRows(input: {
   readonly wanted: readonly [OwnerNoteLogRow, ...OwnerNoteLogRow[]];
   readonly firstNumber: number;
@@ -166,8 +188,16 @@ function draftOwnerNoteRows(input: {
       path: input.targetFile,
       line: index + 1,
     });
-    return id === null || !parsed.ok
-      ? { row, draft: null }
+    if (id === null || !parsed.ok) {
+      return { row, draft: null, finding: null };
+    }
+    const fieldFinding = ownerNoteFieldFinding({
+      raw: parsed.raw,
+      path: input.targetFile,
+      line: index + 1,
+    });
+    return fieldFinding !== null
+      ? { row, draft: null, finding: fieldFinding }
       : {
           row,
           draft: {
@@ -177,13 +207,15 @@ function draftOwnerNoteRows(input: {
               seal: { kind: "unsealed" } as const,
             },
           },
+          finding: null,
         };
   });
   const failed = drafted.find((entry) => entry.draft === null);
   if (failed !== undefined) {
+    const cause = failed.finding === null ? "" : `: ${failed.finding}`;
     return {
       kind: "refused",
-      message: `The owner-note row for ${failed.row.record} cannot be written as a weekly-log row. Repair: ${repairStep}`,
+      message: `The owner-note row for ${failed.row.record} cannot be written as a weekly-log row${cause.replace(/\.$/, "")}. Repair: ${repairStep}`,
     };
   }
   const ready = drafted.flatMap((entry) =>
