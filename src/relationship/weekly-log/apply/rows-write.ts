@@ -1,10 +1,10 @@
+import { readRootedFile } from "agent-cli-kernel/rooted-file";
 import type { PrivacyLevel, RecordId } from "../../../note-surface/rules.ts";
 import {
   type LocalDay,
   isoWeekOfLocalDay,
 } from "../../../shared/local-day/rules.ts";
 import { removeWeeklyLogTempFiles } from "../../../shared/weekly-log-write.ts";
-import { readRootedBytesOptional } from "../../../shared/wiki-read.ts";
 import {
   readWeeklyLog,
   weeklyLogTempRelativePath,
@@ -242,13 +242,14 @@ function fileStillHolds(
   targetFile: WeeklyLogRelativePath,
   expected: Uint8Array | null,
 ): boolean {
-  try {
-    const onDisk = readRootedBytesOptional(wikiRoot, targetFile);
-    if (onDisk === null || expected === null) return onDisk === expected;
-    return Buffer.from(expected).equals(onDisk);
-  } catch {
-    return false;
-  }
+  const onDisk = readRootedFile(
+    wikiRoot,
+    targetFile,
+    weeklyLogFileLimitBytes + 1,
+  );
+  if (onDisk.kind === "missing") return expected === null;
+  if (onDisk.kind === "refused" || expected === null) return false;
+  return Buffer.from(expected).equals(onDisk.bytes);
 }
 
 function targetFileOf(input: {
