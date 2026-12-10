@@ -237,7 +237,7 @@ describe("readBirthdaysForRecord", () => {
       kind: "refused",
       reason:
         "Birthdays reader returned invalid rows (expected an array of at most 64 entries with string date and contactSource).",
-    };
+    } as const;
     expect(invalidDate).toEqual({
       kind: "refused",
       reason: 'Birthdays reader row 1 has invalid calendar date "2026-02-29".',
