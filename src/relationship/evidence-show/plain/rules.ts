@@ -133,6 +133,10 @@ function formatResolvedEntryLines(
       return formatWithheldLogLines(entry, raw, indent);
     case "link":
       return formatLinkEntryLines(entry, indent);
+    case "contact": {
+      const source = readPlainStringField(entry, "source") ?? "";
+      return [`${indent}- ${raw} (contact source: ${source})`];
+    }
     case "link-unavailable": {
       const reference = readPlainStringField(entry, "reference") ?? "";
       const display = readPlainStringField(entry, "display") ?? "(unavailable)";

@@ -241,7 +241,7 @@ _Avoid_: managed section, system section, owned heading
 The lines between a matching pair of block markers in a note the owner also
 edits. On Obsidian every sealed block is a marked block; a marked block whose
 key has no block entry is hand-kept. See also Sealed block.
-_Avoid_: agent block, managed block, code block, generated block, region
+_Avoid_: agent block, managed block, code block, region
 
 **Block marker**:
 One of the two HTML comment lines the Obsidian note surface writes around a

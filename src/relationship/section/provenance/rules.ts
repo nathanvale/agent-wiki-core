@@ -29,6 +29,7 @@ import {
   parseLogRowsProvenance,
   type LogRowsProvenance,
 } from "./log-rows/rules.ts";
+import { parseReadField, type ReadThroughState } from "./read-through/rules.ts";
 
 export type {
   ChapterWindowSpan,
@@ -52,6 +53,7 @@ export type ParsedProvenance = {
   readonly counted: readonly CountedKindEntry[] | null;
   readonly coverageGapCount: number | null;
   readonly readThrough: number | null;
+  readonly readState: ReadThroughState | null;
   readonly attribution: string | null;
   readonly approvedDate: string | null;
   readonly claimEvidence: ClaimEvidenceMap | null;
@@ -180,15 +182,24 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
   ];
 }
 
-const briefFieldSpecs: readonly ProvenanceFieldSpec[] = [
-  { key: "claim evidence", order: 0, required: true, validate: () => true },
-  {
-    key: "read",
-    order: 1,
-    required: false,
-    validate: isValidReservedProvenanceField,
-  },
-];
+function generatedFieldSpecs(
+  allowLegacyDate: boolean,
+): readonly ProvenanceFieldSpec[] {
+  return [
+    { key: "claim evidence", order: 0, required: true, validate: () => true },
+    {
+      key: "read",
+      order: 1,
+      required: false,
+      validate: (value) => {
+        const parsed = parseReadField(value);
+        return allowLegacyDate
+          ? parsed.kind !== "malformed"
+          : parsed.kind === "read-through";
+      },
+    },
+  ];
+}
 
 function matchFieldSpec(
   segment: string,
@@ -217,6 +228,7 @@ type ProvenanceScanState = {
   counted: readonly CountedKindEntry[] | null;
   coverageGapCount: number | null;
   readThrough: number | null;
+  readState: ReadThroughState | null;
   attribution: string | null;
   approvedDate: string | null;
   claimEvidence: ClaimEvidenceMap | null;
@@ -266,6 +278,13 @@ const structuredFieldHandlers: Readonly<
     if (!isValidProvenanceCount(value)) return false;
     if (state.readThrough === null) state.readThrough = Number(value);
     return true;
+  },
+  read: (value, state) => {
+    const parsed = parseReadField(value);
+    if (parsed.kind === "read-through" && state.readState === null) {
+      state.readState = parsed.readThrough;
+    }
+    return parsed.kind !== "malformed";
   },
   approved: (value, state) => {
     const parsed = parseApprovedField(value);
@@ -363,27 +382,6 @@ function parseProvenanceWithSpecs(
   raw: string,
   specs: readonly ProvenanceFieldSpec[],
 ): ParsedProvenance {
-  if (raw.length === 0 || raw.trim() !== raw || hasControlCharacter(raw)) {
-    return {
-      faults: [
-        {
-          kind: "shape-provenance-malformed",
-          detail:
-            "Provenance fields must be a non-empty single line with no surrounding whitespace or control characters.",
-        },
-      ],
-      fields: new Map(),
-      window: null,
-      counted: null,
-      coverageGapCount: null,
-      readThrough: null,
-      attribution: null,
-      approvedDate: null,
-      claimEvidence: null,
-      approved: false,
-    };
-  }
-
   const state: ProvenanceScanState = {
     faults: [],
     fields: new Map<string, string>(),
@@ -393,11 +391,20 @@ function parseProvenanceWithSpecs(
     counted: null,
     coverageGapCount: null,
     readThrough: null,
+    readState: null,
     attribution: null,
     approvedDate: null,
     claimEvidence: null,
     approved: false,
   };
+  if (raw.length === 0 || raw.trim() !== raw || hasControlCharacter(raw)) {
+    state.faults.push({
+      kind: "shape-provenance-malformed",
+      detail:
+        "Provenance fields must be a non-empty single line with no surrounding whitespace or control characters.",
+    });
+    return state;
+  }
 
   for (const segment of raw.split("; ")) {
     processProvenanceSegment(segment, specs, state);
@@ -412,18 +419,7 @@ function parseProvenanceWithSpecs(
     }
   }
 
-  return {
-    faults: state.faults,
-    fields: state.fields,
-    window: state.window,
-    counted: state.counted,
-    coverageGapCount: state.coverageGapCount,
-    readThrough: state.readThrough,
-    attribution: state.attribution,
-    approvedDate: state.approvedDate,
-    claimEvidence: state.claimEvidence,
-    approved: state.approved,
-  };
+  return state;
 }
 
 export function parseProvenanceStemFields(
@@ -448,7 +444,11 @@ export function parseChapterProvenance(
 }
 
 export function parseBriefProvenance(raw: string): ParsedProvenance {
-  return parseProvenanceWithSpecs(raw, briefFieldSpecs);
+  return parseProvenanceWithSpecs(raw, generatedFieldSpecs(true));
+}
+
+export function parseComingUpProvenance(raw: string): ParsedProvenance {
+  return parseProvenanceWithSpecs(raw, generatedFieldSpecs(false));
 }
 
 export function formatProvenanceStem(input: {

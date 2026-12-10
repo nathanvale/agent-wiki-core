@@ -86,10 +86,10 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "no-folder" | "unreadable" | "invalid" | "valid"
     >();
     expectTypeOf<WeeklyLogReadFailure["kind"]>().toExtend<string>();
-    expect(coreLogKindNames.length).toBe(21);
+    expect(coreLogKindNames.length).toBe(22);
   });
 
-  test("closed 21-kind registry matches Kind registry tables in archetypes and capture glossaries", () => {
+  test("closed 22-kind registry matches Kind registry tables in archetypes, capture, and generated-blocks glossaries", () => {
     const archetypesGlossaryText = readFileSync(
       join(root, "docs/relationship/archetypes/GLOSSARY.md"),
       "utf8",
@@ -98,9 +98,14 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       join(root, "docs/relationship/capture/GLOSSARY.md"),
       "utf8",
     );
+    const generatedBlocksGlossaryText = readFileSync(
+      join(root, "docs/relationship/generated-blocks/GLOSSARY.md"),
+      "utf8",
+    );
     const glossaryKinds = [
       ...readGlossaryKindRegistryNames(archetypesGlossaryText),
       ...readGlossaryKindRegistryNames(captureGlossaryText),
+      ...readGlossaryKindRegistryNames(generatedBlocksGlossaryText),
     ];
     const expectedKinds = [
       "fact-new",
@@ -122,6 +127,7 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       "next-time",
       "care",
       "suggestion",
+      "owner-note",
       "pattern-confirmed",
       "pattern-dismissed",
     ];
@@ -136,7 +142,7 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
     );
   });
 
-  test("all 21 registry kinds enforce reference requirement and label rule class", () => {
+  test("all 22 registry kinds enforce reference requirement and label rule class", () => {
     const expectedTable: readonly (readonly [
       CoreLogKind,
       boolean,
@@ -163,6 +169,7 @@ describe("weekly-log types, registry, glossary sync, and ISO week class tests", 
       ["next-time", false, "checked"],
       ["care", false, "checked"],
       ["suggestion", false, "checked"],
+      ["owner-note", false, "checked"],
     ];
     const observed = expectedTable.map(([kind]) => {
       const parsed = parseLogKind(kind);

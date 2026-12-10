@@ -45,6 +45,7 @@ export type Check =
   | "seal"
   | "surface"
   | "variant"
+  | "view"
   | "weekly-log"
   | "wiki-rule";
 

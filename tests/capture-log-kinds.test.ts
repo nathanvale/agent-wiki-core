@@ -96,17 +96,17 @@ describe("Spec T ticket 1: capture log kinds, ownerKind mark, and row rules", ()
     },
   );
 
-  test("isOwnerLogKind matches literal oracle across all 21 core kinds and archetype kinds", () => {
+  test("isOwnerLogKind matches literal oracle across all 22 core kinds and archetype kinds", () => {
     const expectedOwnerKinds = new Set(
       "conflict repair care correction done pattern-confirmed pattern-dismissed".split(
         " ",
       ),
     );
     const expectedNonOwnerKinds =
-      "fact-new fact-change plan commitment booking trip health life-event milestone interaction preference gift next-time suggestion".split(
+      "fact-new fact-change plan commitment booking trip health life-event milestone interaction preference gift next-time suggestion owner-note".split(
         " ",
       );
-    expect(coreLogKindNames.length).toBe(21);
+    expect(coreLogKindNames.length).toBe(22);
     const mismatches: string[] = [];
     for (const rawKind of [...expectedOwnerKinds, ...expectedNonOwnerKinds]) {
       const coreKind = parseLogKind(rawKind);

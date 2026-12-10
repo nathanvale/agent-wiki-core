@@ -54,18 +54,63 @@ type LocalTimeParts = {
   readonly minute: number;
 };
 
-function localTimeParts(raw: string): LocalTimeParts | null {
+function partsInTimeZone(
+  instant: Date,
+  timeZone: string,
+): LocalTimeParts | null {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const values = new Map<string, number>();
+  for (const part of formatter.formatToParts(instant)) {
+    if (
+      part.type === "year" ||
+      part.type === "month" ||
+      part.type === "day" ||
+      part.type === "hour" ||
+      part.type === "minute"
+    ) {
+      values.set(part.type, Number.parseInt(part.value, 10));
+    }
+  }
+  const year = values.get("year");
+  const month = values.get("month");
+  const day = values.get("day");
+  const hour = values.get("hour");
+  const minute = values.get("minute");
+  if (
+    year === undefined ||
+    month === undefined ||
+    day === undefined ||
+    hour === undefined ||
+    minute === undefined
+  ) {
+    return null;
+  }
+  return { year, month, day, hour, minute };
+}
+
+function localTimeParts(raw: string, timeZone?: string): LocalTimeParts | null {
   const matched = isoDateTimePattern.exec(raw);
   if (matched === null) return null;
   if (matched[6] !== undefined) {
     const instant = new Date(raw.replace(" ", "T"));
     if (Number.isNaN(instant.getTime())) return null;
+    if (timeZone !== undefined) {
+      return partsInTimeZone(instant, timeZone);
+    }
     return {
-      year: instant.getFullYear(),
-      month: instant.getMonth() + 1,
-      day: instant.getDate(),
-      hour: instant.getHours(),
-      minute: instant.getMinutes(),
+      year: instant.getUTCFullYear(),
+      month: instant.getUTCMonth() + 1,
+      day: instant.getUTCDate(),
+      hour: instant.getUTCHours(),
+      minute: instant.getUTCMinutes(),
     };
   }
   return {
@@ -95,9 +140,9 @@ function formatWrittenDate(raw: string): string {
   return `${String(day)} ${month} ${year}`;
 }
 
-function formatRebuiltTime(raw: string): string {
+function formatRebuiltTime(raw: string, timeZone?: string): string {
   const trimmed = raw.trim();
-  const local = localTimeParts(trimmed);
+  const local = localTimeParts(trimmed, timeZone);
   if (local === null) return trimmed;
   const month = shortMonthName(local.month);
   if (month === null) return trimmed;
@@ -130,6 +175,7 @@ export function extractThirdLevelHeading(plain: PlainBlock): string | null {
 function calloutTitleLine(
   headingText: string,
   appearance: BlockAppearance,
+  timeZone?: string,
 ): string {
   switch (appearance.kind) {
     case "approved":
@@ -139,7 +185,7 @@ function calloutTitleLine(
     case "command":
       return `> [!info] ${headingText} · written ${formatWrittenDate(appearance.writtenOn)}`;
     case "generated":
-      return `> [!info] ${headingText} · rebuilt nightly, last ${formatRebuiltTime(appearance.rebuiltAt)}`;
+      return `> [!info] ${headingText} · rebuilt nightly, last ${formatRebuiltTime(appearance.rebuiltAt, timeZone)}`;
   }
 }
 
@@ -147,12 +193,15 @@ export function renderCalloutBlock(
   key: BlockKey,
   plain: PlainBlock,
   appearance: BlockAppearance,
+  timeZone?: string,
 ): string {
   const normalized = normalizePlainBlock(plain);
   const lines = normalized.split("\n");
   const headingText = extractThirdLevelHeading(normalized) ?? key;
   const bodyLines = lines.slice(1);
-  const rendered: string[] = [calloutTitleLine(headingText, appearance)];
+  const rendered: string[] = [
+    calloutTitleLine(headingText, appearance, timeZone),
+  ];
   if (bodyLines.length > 0) {
     rendered.push(">");
     for (const line of bodyLines) {

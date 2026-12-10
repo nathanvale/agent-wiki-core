@@ -1,0 +1,467 @@
+import { describe, expect, expectTypeOf, test } from "bun:test";
+import type { Check } from "../src/family/rules.ts";
+import { normalizePlainBlock } from "../src/note-surface/rules.ts";
+import type { ArchetypeCue } from "../src/relationship/archetypes/table/rules.ts";
+import { parseArchetypeKindName } from "../src/relationship/archetypes/table/text/rules.ts";
+import { generatedBlockMatch } from "../src/relationship/generated-blocks/match/rules.ts";
+import { buildGeneratedBlocks } from "../src/relationship/generated-blocks/rules.ts";
+import type { ReadThroughState } from "../src/relationship/section/provenance/read-through/rules.ts";
+import {
+  type RelationshipSettings,
+  assertRelationshipSettings,
+} from "../src/relationship/settings/rules.ts";
+import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
+import {
+  type LogRowId,
+  type WeeklyLogRow,
+  parseLogRowId,
+  parseWeeklyLogRelativePath,
+  weeklyLogHeader,
+} from "../src/relationship/weekly-log/rules.ts";
+import {
+  type ContactSourceName,
+  type StoreArrival,
+  parseContactSourceName,
+  parseStoreArrival,
+} from "../src/shared/generated-blocks/rules.ts";
+import {
+  type LocalDay,
+  type TimeZoneName,
+  isoWeekOfLocalDay,
+  parseLocalDay,
+  parseTimeZoneName,
+  parseWeeklyLogFileKey,
+} from "../src/shared/local-day/rules.ts";
+
+function mustDay(raw: string): LocalDay {
+  const day = parseLocalDay(raw);
+  if (day === null) throw new Error(`Invalid day: ${raw}`);
+  return day;
+}
+
+function mustZone(raw: string): TimeZoneName {
+  const zone = parseTimeZoneName(raw);
+  if (zone === null) throw new Error(`Invalid timeZone: ${raw}`);
+  return zone;
+}
+
+function mustRowId(raw: string): LogRowId {
+  const id = parseLogRowId(raw);
+  if (id === null) throw new Error(`Invalid row id: ${raw}`);
+  return id;
+}
+
+function mustArrival(value: number): StoreArrival {
+  const parsed = parseStoreArrival(value);
+  if (parsed === null) throw new Error(`Invalid arrival: ${String(value)}`);
+  return parsed;
+}
+
+function mustContactSource(raw: string): ContactSourceName {
+  const parsed = parseContactSourceName(raw);
+  if (parsed === null) throw new Error(`Invalid contact source: ${raw}`);
+  return parsed;
+}
+
+function mustCue(label: string, kinds: readonly string[]): ArchetypeCue {
+  const parsedKinds = kinds.map((raw) => {
+    const kind = parseArchetypeKindName(raw);
+    if (kind === null) throw new Error(`Invalid cue kind: ${raw}`);
+    return kind;
+  });
+  return { label, kinds: parsedKinds };
+}
+
+function makeRowLine(input: {
+  readonly id: string;
+  readonly date: string;
+  readonly record?: string;
+  readonly kind: string;
+  readonly what: string;
+  readonly event?: string;
+  readonly evidence?: string;
+  readonly refs?: string;
+  readonly level?: string;
+}): string {
+  const day = mustDay(input.date);
+  const week = isoWeekOfLocalDay(day).week;
+  return [
+    input.id,
+    input.date,
+    week,
+    input.record ?? "person_ada",
+    input.kind,
+    input.what,
+    input.event ?? "-",
+    input.evidence ?? "chat:msg-1",
+    input.refs ?? "-",
+    "-",
+    input.level ?? "normal",
+    "-",
+  ].join("\t");
+}
+
+function parseRows(lines: readonly string[]): readonly WeeklyLogRow[] {
+  const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
+  const fileKey = parseWeeklyLogFileKey("2026");
+  if (path === null || fileKey === null) throw new Error("Invalid file meta.");
+  const outcome = parseWeeklyLogFiles([
+    { path, fileKey, text: `${[weeklyLogHeader, ...lines].join("\n")}\n` },
+  ]);
+  if (outcome.findings.length > 0) {
+    throw new Error(outcome.findings.map((f) => f.detail).join("; "));
+  }
+  return outcome.rows;
+}
+
+describe("generated-blocks types and RelationshipSettings.birthdays", () => {
+  test("Check accepts view and RelationshipSettings validates optional birthdays callback", () => {
+    expectTypeOf<"view">().toExtend<Check>();
+    expectTypeOf<RelationshipSettings["birthdays"]>().toEqualTypeOf<
+      | ((
+          recordId: string,
+          from: LocalDay,
+          to: LocalDay,
+        ) => Promise<
+          readonly {
+            readonly date: string;
+            readonly contactSource: string;
+          }[]
+        >)
+      | undefined
+    >();
+    const validSettings: RelationshipSettings = {
+      sectionHeading: "Relationship",
+      labelWords: ["needy"],
+      toneWords: ["always"],
+      writtenSources: ["chat"],
+      emptyHeadings: ["Notes"],
+      birthdays: () => Promise.resolve([]),
+    };
+    expect(() => assertRelationshipSettings(validSettings)).not.toThrow();
+    expect(() => {
+      Reflect.apply(assertRelationshipSettings, undefined, [
+        { ...validSettings, birthdays: "not-a-function" },
+      ]);
+    }).toThrow(/birthdays must be a function/);
+  });
+});
+
+describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
+  test("builds 5-line brief with Next phrasing, composed cues in turn, Open loop last, chapter links only when present, and Coming up table", () => {
+    const rows = parseRows([
+      makeRowLine({ id: "L1", date: "2026-10-12", kind: "plan", what: "Multi-day weekend plan", event: "2026-12-05..2026-12-07" }),
+      makeRowLine({ id: "L2", date: "2026-10-15", kind: "plan", what: "Walk, trail entrance at 9", event: "2026-12-06" }),
+      makeRowLine({ id: "L3", date: "2026-10-18", kind: "care", what: "Studio lease is up next month" }),
+      makeRowLine({ id: "L4", date: "2026-10-20", kind: "next-time", what: "How the pottery kiln repair went" }),
+      makeRowLine({ id: "L5", date: "2026-11-01", kind: "commitment", what: "I still owe the podcast recommendation", event: "2026-11-15" }),
+      makeRowLine({ id: "L6", date: "2026-11-02", kind: "suggestion", what: "care: Pending suggestion must never appear" }),
+      makeRowLine({ id: "L7", date: "2026-11-03", kind: "commitment", what: "Closed item must disappear", event: "2026-12-10" }),
+      makeRowLine({ id: "L8", date: "2026-11-04", kind: "done", what: "Returned the book", refs: "L7" }),
+    ]);
+    const readThrough: ReadThroughState = {
+      logRow: { kind: "row", id: mustRowId("L8") },
+      store: mustArrival(4),
+    };
+    const result = buildGeneratedBlocks({
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:15:42Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "normal",
+      allRecordRows: rows,
+      eligibleItems: [
+        {
+          source: "calendar",
+          record: "person_ada",
+          kind: "event",
+          locator: "calendar:evt-1",
+          occurredMilliseconds: Date.parse("2026-12-06T09:00:00Z"),
+        },
+      ],
+      scheduledSources: new Set(["calendar"]),
+      cues: [
+        mustCue("Go gently", ["care"]),
+        mustCue("Ask about", ["next-time"]),
+        mustCue("Go gently", ["care"]),
+      ],
+      existingChapterKeys: new Set(["2026-10"]),
+      chapterWindows: [
+        {
+          key: "2026-10",
+          firstLocalDate: mustDay("2026-10-01"),
+          lastLocalDate: mustDay("2026-10-31"),
+        },
+      ],
+      birthdays: [
+        {
+          date: mustDay("2026-12-21"),
+          contactSource: mustContactSource("google"),
+        },
+        {
+          date: mustDay("2027-01-10"),
+          contactSource: mustContactSource("google"),
+        },
+      ],
+      readThrough,
+    });
+
+    expect(result.buildMinuteMs).toBe(Date.parse("2026-12-01T09:15:00Z"));
+    expect(result.nextTimeField).toBe("2026-12-06 · Walk, trail entrance at 9");
+    expect(result.brief.plain).toBe(
+      normalizePlainBlock(
+        [
+          "### The story so far",
+          "- **Next:** Walk on Sunday 6 December, trail entrance at 9 ([2026-10](#^c-2026-10))",
+          "- **Go gently:** Studio lease is up next month ([2026-10](#^c-2026-10))",
+          "- **Ask about:** How the pottery kiln repair went ([2026-10](#^c-2026-10))",
+          "- **Open loop:** I still owe the podcast recommendation",
+        ].join("\n"),
+      ),
+    );
+    expect(result.brief.fields).toBe(
+      "claim evidence 1: calendar:evt-1, log L2 | 2: log L3 | 3: log L4 | 4: log L5; read log L8, store 4",
+    );
+    expect(result.comingUp.plain).toBe(
+      normalizePlainBlock(
+        [
+          "### Coming up",
+          "| Date | What |",
+          "| --- | --- |",
+          "| 2026-11-15 | I still owe the podcast recommendation |",
+          "| 2026-12-05 | Multi-day weekend plan |",
+          "| 2026-12-06 | event |",
+          "| 2026-12-06 | How the pottery kiln repair went |",
+          "| 2026-12-06 | Walk, trail entrance at 9 |",
+          "| 2026-12-21 | Birthday |",
+          "| no date | Studio lease is up next month |",
+        ].join("\n"),
+      ),
+    );
+    expect(result.comingUp.fields).toBe(
+      "claim evidence 1: log L5 | 2: log L1 | 3: calendar:evt-1 | 4: log L4 | 5: log L2 | 6: contact google | 7: log L3; read log L8, store 4",
+    );
+  });
+
+  test("emits Nothing booked yet omitted from map and header-only Coming up when empty", () => {
+    const result = buildGeneratedBlocks({
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:15:00Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "normal",
+      allRecordRows: [],
+      eligibleItems: [],
+      scheduledSources: new Set(["calendar"]),
+      cues: [],
+      existingChapterKeys: new Set(),
+      readThrough: { logRow: { kind: "none" }, store: mustArrival(0) },
+    });
+    expect(result.nextTimeField).toBeNull();
+    expect(result.brief.plain).toBe(
+      normalizePlainBlock(
+        "### The story so far\n- **Next:** Nothing booked yet",
+      ),
+    );
+    expect(result.brief.fields).toBe(
+      "claim evidence none; read log none, store 0",
+    );
+    expect(result.comingUp.plain).toBe(
+      normalizePlainBlock("### Coming up\n| Date | What |\n| --- | --- |"),
+    );
+    expect(result.comingUp.fields).toBe(
+      "claim evidence none; read log none, store 0",
+    );
+  });
+
+  test("redacts contact values, escapes brackets including angle-bracket links in brief, escapes pipes in Coming up, and hides withheld high rows on normal notes", () => {
+    const rows = parseRows([
+      makeRowLine({
+        id: "L1",
+        date: "2026-11-10",
+        kind: "commitment",
+        what: "See [x](<#^c-2026-10>) | email ada@example.com",
+        event: "2026-12-10",
+      }),
+      makeRowLine({
+        id: "L2",
+        date: "2026-11-12",
+        kind: "care",
+        what: "Private medical note",
+        level: "high",
+      }),
+    ]);
+    const normalResult = buildGeneratedBlocks({
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:00:00Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "normal",
+      allRecordRows: rows,
+      eligibleItems: [],
+      scheduledSources: new Set(["calendar"]),
+      cues: [mustCue("Go gently", ["care"])],
+      existingChapterKeys: new Set(),
+      readThrough: {
+        logRow: { kind: "row", id: mustRowId("L2") },
+        store: mustArrival(0),
+      },
+    });
+    expect(normalResult.brief.plain).toContain("\\[x\\](<#^c-2026-10>)");
+    expect(normalResult.brief.plain).not.toContain("ada@example.com");
+    expect(normalResult.brief.plain).not.toContain("Private medical note");
+    expect(normalResult.comingUp.plain).toContain("\\|");
+    expect(normalResult.comingUp.plain).not.toContain("ada@example.com");
+
+    const highResult = buildGeneratedBlocks({
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:00:00Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "high",
+      allRecordRows: rows,
+      eligibleItems: [],
+      scheduledSources: new Set(["calendar"]),
+      cues: [mustCue("Go gently", ["care"])],
+      existingChapterKeys: new Set(),
+      readThrough: {
+        logRow: { kind: "row", id: mustRowId("L2") },
+        store: mustArrival(0),
+      },
+    });
+    expect(highResult.brief.plain).toContain(
+      "- **Go gently:** Private medical note",
+    );
+  });
+
+  test("generatedBlockMatch ignores read-through state and re-keys positions when ignoreBirthdays drops a sandwiched birthday row", () => {
+    const rows = parseRows([
+      makeRowLine({
+        id: "L1",
+        date: "2026-11-01",
+        kind: "commitment",
+        what: "Early item",
+        event: "2026-12-05",
+      }),
+      makeRowLine({
+        id: "L2",
+        date: "2026-11-02",
+        kind: "commitment",
+        what: "Late item",
+        event: "2026-12-20",
+      }),
+    ]);
+    const baseInput = {
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:00:00Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "normal" as const,
+      allRecordRows: rows,
+      eligibleItems: [],
+      scheduledSources: new Set(["calendar"]),
+      cues: [],
+      existingChapterKeys: new Set<string>(),
+    };
+    const withBirthday = buildGeneratedBlocks({
+      ...baseInput,
+      birthdays: [
+        {
+          date: mustDay("2026-12-12"),
+          contactSource: mustContactSource("google"),
+        },
+      ],
+      readThrough: {
+        logRow: { kind: "row", id: mustRowId("L2") },
+        store: mustArrival(1),
+      },
+    });
+    const withoutBirthday = buildGeneratedBlocks({
+      ...baseInput,
+      readThrough: {
+        logRow: { kind: "row", id: mustRowId("L2") },
+        store: mustArrival(9),
+      },
+    });
+    expect(
+      generatedBlockMatch({
+        existing: withBirthday.comingUp,
+        rebuilt: withoutBirthday.comingUp,
+        ignoreBirthdays: true,
+      }),
+    ).toEqual({ equal: true });
+    expect(
+      generatedBlockMatch({
+        existing: withBirthday.comingUp,
+        rebuilt: withoutBirthday.comingUp,
+        ignoreBirthdays: false,
+      }),
+    ).toEqual({ equal: false });
+  });
+
+  test("property check: buildGeneratedBlocks Coming up sort is permutation-invariant across input orders", () => {
+    const rows = parseRows([
+      makeRowLine({
+        id: "L1",
+        date: "2026-11-01",
+        kind: "commitment",
+        what: "Alpha task",
+        event: "2026-12-10",
+      }),
+      makeRowLine({
+        id: "L2",
+        date: "2026-11-02",
+        kind: "plan",
+        what: "Beta task",
+        event: "2026-12-10",
+      }),
+      makeRowLine({
+        id: "L3",
+        date: "2026-11-03",
+        kind: "care",
+        what: "Undated care",
+      }),
+    ]);
+    const items = [
+      {
+        source: "calendar",
+        record: "person_ada",
+        kind: "event",
+        locator: "calendar:evt-b",
+        occurredMilliseconds: Date.parse("2026-12-10T10:00:00Z"),
+      },
+      {
+        source: "calendar",
+        record: "person_ada",
+        kind: "event",
+        locator: "calendar:evt-a",
+        occurredMilliseconds: Date.parse("2026-12-10T10:00:00Z"),
+      },
+    ];
+    const readThrough: ReadThroughState = {
+      logRow: { kind: "row", id: mustRowId("L3") },
+      store: mustArrival(2),
+    };
+    const first = buildGeneratedBlocks({
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:00:00Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "normal",
+      allRecordRows: rows,
+      eligibleItems: items,
+      scheduledSources: new Set(["calendar"]),
+      cues: [],
+      existingChapterKeys: new Set(),
+      readThrough,
+    });
+    const reversed = buildGeneratedBlocks({
+      recordId: "person_ada",
+      now: new Date("2026-12-01T09:00:00Z"),
+      timeZone: mustZone("UTC"),
+      noteLevel: "normal",
+      allRecordRows: [...rows].reverse(),
+      eligibleItems: [...items].reverse(),
+      scheduledSources: new Set(["calendar"]),
+      cues: [],
+      existingChapterKeys: new Set(),
+      readThrough,
+    });
+    expect(reversed.comingUp).toEqual(first.comingUp);
+    expect(reversed.brief).toEqual(first.brief);
+  });
+});

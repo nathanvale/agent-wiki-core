@@ -189,16 +189,11 @@ describe("pattern decisions: detector spans and row placement", () => {
 
 describe("pattern decisions: patternDecisionKindOf guards and excluded kinds", () => {
   test("excludedCandidateKinds rejects structural and decision kinds", () => {
-    expect([...excludedCandidateKinds]).toEqual([
-      "interaction",
-      "correction",
-      "fact-new",
-      "fact-change",
-      "pattern-confirmed",
-      "pattern-dismissed",
-      "suggestion",
-      "done",
-    ]);
+    expect(excludedCandidateKinds.map(String)).toEqual(
+      "interaction correction fact-new fact-change pattern-confirmed pattern-dismissed suggestion done owner-note".split(
+        " ",
+      ),
+    );
     const rows = parseRows([
       makeRowLine({ id: "L1", date: "2026-01-10", kind: "interaction" }),
       makeRowLine({ id: "L2", date: "2026-03-10", kind: "interaction" }),

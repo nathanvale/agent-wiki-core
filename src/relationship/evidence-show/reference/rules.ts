@@ -141,6 +141,7 @@ export function parseEvidenceShowReference(
     case "chapter":
     case "log":
     case "link":
+    case "contact":
       return { ok: true, target: { kind: "entry", entry } };
     case "link-malformed":
       return {

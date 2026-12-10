@@ -135,6 +135,14 @@ function auditSingleDraftRow(input: {
 }): readonly WeeklyLogDraftFinding[] {
   const { row } = input;
   const findings: WeeklyLogDraftFinding[] = [];
+  if (row.kind.kind === "core" && row.kind.name === "owner-note") {
+    findings.push({
+      check: "draft-audit",
+      kind: "log-row-kind",
+      line: row.line,
+      detail: `Row "${row.id}" uses kind "owner-note", which cannot be drafted. Repair: owner-note rows are written only by brief refresh --rescue.`,
+    });
+  }
   if (row.record !== input.targetRecordId) {
     findings.push({
       check: "draft-audit",

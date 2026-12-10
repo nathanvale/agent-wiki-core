@@ -1,5 +1,6 @@
 import type { OriginalAccess } from "../../../ingestion/locator/rules.ts";
 import type { PrivacyLevel } from "../../../note-surface/rules.ts";
+import type { ContactSourceName } from "../../../shared/generated-blocks/rules.ts";
 import { type LocalDay, localDayOf } from "../../../shared/local-day/rules.ts";
 import { sectionContentLines } from "../../../shared/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
@@ -92,6 +93,11 @@ export type ResolvedEvidenceEntry =
       readonly reference: LinkReference;
       readonly releasedForm: Exclude<LinkGuardAnswer, "unavailable">;
       readonly note?: string;
+    }
+  | {
+      readonly kind: "contact";
+      readonly raw: string;
+      readonly source: ContactSourceName;
     }
   | {
       readonly kind: "link-unavailable";
@@ -352,6 +358,8 @@ export function resolveEvidenceEntry(
       return resolveLogEntry(entry.id, entry.raw, context);
     case "link":
       return resolveLinkEntry(entry.reference, entry.raw, context);
+    case "contact":
+      return { kind: "contact", raw: entry.raw, source: entry.source };
     case "link-malformed":
     case "unknown":
       return { kind: "not-held", entryKind: "unknown", raw: entry.raw };

@@ -68,6 +68,7 @@ const factBearingKindTable: Readonly<
   "life-event": null,
   milestone: null,
   "next-time": null,
+  "owner-note": null,
   "pattern-confirmed": null,
   "pattern-dismissed": null,
   preference: null,

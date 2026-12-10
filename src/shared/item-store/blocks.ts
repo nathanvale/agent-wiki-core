@@ -201,10 +201,14 @@ export function pendingPublicationsIn(
 export function readAllSectionStoreState(
   selection: ItemStoreSelection,
 ): StoreOutcome<AllSectionStoreState> {
-  return readingStore(selection, (database) => ({
-    entries: blockEntriesIn(database),
-    pendingPublications: pendingPublicationsIn(database),
-  }));
+  return readingStore(
+    selection,
+    (database) => ({
+      entries: blockEntriesIn(database),
+      pendingPublications: pendingPublicationsIn(database),
+    }),
+    { readOnly: true },
+  );
 }
 
 export function sectionBlockEntriesIn(
@@ -225,20 +229,24 @@ export function readSectionStoreState(
   recordId: string,
   section: string,
 ): StoreOutcome<SectionStoreState> {
-  return readingStore(selection, (database) => {
-    const entries = sectionBlockEntriesIn(database, { recordId, section });
-    const pendingRow = hasTable(database, "pending_publications")
-      ? database
-          .query<PendingPublicationRow, [string, string]>(
-            "SELECT * FROM pending_publications WHERE record_id = ? AND section = ?",
-          )
-          .get(recordId, section)
-      : null;
-    return {
-      entries,
-      pending: pendingRow === null ? null : pendingFromRow(pendingRow),
-    };
-  });
+  return readingStore(
+    selection,
+    (database) => {
+      const entries = sectionBlockEntriesIn(database, { recordId, section });
+      const pendingRow = hasTable(database, "pending_publications")
+        ? database
+            .query<PendingPublicationRow, [string, string]>(
+              "SELECT * FROM pending_publications WHERE record_id = ? AND section = ?",
+            )
+            .get(recordId, section)
+        : null;
+      return {
+        entries,
+        pending: pendingRow === null ? null : pendingFromRow(pendingRow),
+      };
+    },
+    { readOnly: true },
+  );
 }
 
 export function recordPendingPublication(

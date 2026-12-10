@@ -23,6 +23,7 @@ import type {
   WikiReadAnswer,
   WikiStoreReadAnswer,
 } from "../shared/wiki-command.ts";
+import { sectionSealRuleLine } from "./section-finding-line.ts";
 import { orphanCheckFindings } from "./orphan-check.ts";
 import { checkRecords } from "./rules.ts";
 import type { FamilyCheckOptions, Finding } from "./rules.ts";
@@ -224,6 +225,7 @@ async function answerFamilyCheck(
   const checkOptions: FamilyCheckCommandOptions = {
     ...options,
     logRowRecords: weeklyLogOutcome.logRowRecords,
+    weeklyLogRows: weeklyLogOutcome.rows,
   };
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {
@@ -265,6 +267,29 @@ function findingField(
   return typeof candidate === "string" ? candidate : null;
 }
 
+function parsePlainFinding(raw: unknown): {
+  readonly line: string;
+  readonly isSectionSealOrView: boolean;
+} | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const fields = new Map(Object.entries(raw));
+  const path = findingField(fields, "path");
+  const check = findingField(fields, "check");
+  const kind = findingField(fields, "kind");
+  const detail = findingField(fields, "detail");
+  if (path === null || check === null || kind === null || detail === null) {
+    return null;
+  }
+  return {
+    line: `  ${path} [${check}] ${kind}: ${detail}`,
+    isSectionSealOrView:
+      check === "view" ||
+      (check === "seal" && !path.startsWith("weekly-log/")),
+  };
+}
+
 function familyCheckPlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
@@ -276,21 +301,13 @@ function familyCheckPlainLines(envelope: {
   if (!Array.isArray(findings) || findings.length === 0) {
     return [];
   }
-  const items: readonly unknown[] = findings;
-  const lines: string[] = [];
-  for (const raw of items) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      continue;
-    }
-    const fields = new Map(Object.entries(raw));
-    const path = findingField(fields, "path");
-    const check = findingField(fields, "check");
-    const kind = findingField(fields, "kind");
-    const detail = findingField(fields, "detail");
-    if (path === null || check === null || kind === null || detail === null) {
-      continue;
-    }
-    lines.push(`  ${path} [${check}] ${kind}: ${detail}`);
+  const parsed = findings.flatMap((raw) => {
+    const entry = parsePlainFinding(raw);
+    return entry === null ? [] : [entry];
+  });
+  const lines = parsed.map((entry) => entry.line);
+  if (parsed.some((entry) => entry.isSectionSealOrView)) {
+    lines.push(sectionSealRuleLine);
   }
   return lines;
 }

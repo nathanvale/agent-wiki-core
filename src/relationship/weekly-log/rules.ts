@@ -158,6 +158,7 @@ const referenceOptionalLogKinds = {
   "next-time": { labelRule: "checked", ownerKind: false },
   care: { labelRule: "checked", ownerKind: true },
   suggestion: { labelRule: "checked", ownerKind: false },
+  "owner-note": { labelRule: "checked", ownerKind: false },
 } as const satisfies Record<string, LogKindRule>;
 
 export type ReferenceRequiredLogKind = keyof typeof referenceRequiredLogKinds;
@@ -195,6 +196,7 @@ const coreLogKindTable = {
   "next-time": "next-time",
   care: "care",
   suggestion: "suggestion",
+  "owner-note": "owner-note",
 } as const satisfies { readonly [K in CoreLogKind]: K };
 
 export const coreLogKindNames: readonly CoreLogKind[] =

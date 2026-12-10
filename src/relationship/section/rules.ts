@@ -50,6 +50,13 @@ import {
   parseVolumeBlock,
   type ParsedVolumeBlock,
 } from "../volume/rules.ts";
+import {
+  comingUpHeading,
+  parseComingUpBlock,
+  type ParsedComingUpBlock,
+} from "../shape/coming-up/rules.ts";
+
+export type { ParsedComingUpBlock };
 
 export const relationshipSectionLimits = {
   briefLines: 5,
@@ -148,7 +155,7 @@ export function chapterClaimsOf(
 }
 
 export function recordedClaimEvidenceOf(
-  block: ParsedBriefBlock | ParsedChapterBlock,
+  block: ParsedBriefBlock | ParsedComingUpBlock | ParsedChapterBlock,
 ): ClaimEvidenceMap | null {
   return block.entry === null
     ? null
@@ -157,6 +164,7 @@ export function recordedClaimEvidenceOf(
 
 export type ParsedRelationshipBlock =
   | ParsedBriefBlock
+  | ParsedComingUpBlock
   | ParsedStandingFactsSectionBlock
   | ParsedPlansSectionBlock
   | ParsedSupersededFactsSectionBlock
@@ -345,6 +353,14 @@ export function parseBlockLines(
       headingLine: firstEntry.line,
       ...scanned,
     };
+  }
+  if (heading === comingUpHeading) {
+    return parseComingUpBlock({
+      heading,
+      headingLine: firstEntry.line,
+      bodyLines,
+      entry,
+    });
   }
   const factTableBlock = parseFactTableSectionBlock(
     heading,

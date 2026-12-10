@@ -98,6 +98,11 @@ function entryFinding(input: EntryFindingInput): EvidenceFinding | null {
         kind: "evidence-link-malformed",
         detail: `Chapter "${heading}" claim ${String(position)} carries malformed link reference "${entry.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
       };
+    case "contact":
+      return {
+        kind: "evidence-unknown-entry",
+        detail: `Chapter "${heading}" claim ${String(position)} cites "${entry.raw}", which is allowed only on Coming up birthday rows.`,
+      };
     case "unknown":
       return {
         kind: "evidence-unknown-entry",

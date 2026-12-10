@@ -32,7 +32,11 @@ async function findingKinds(setup: RouteSetup): Promise<readonly string[]> {
   }).inProcess(["family", "check", "--wiki", setup.wiki]);
   if (outcome.kind !== "envelope") return ["no envelope"];
   return readFamilyCheckFindings(outcome.envelope.result.data).map(
-    (finding) => `${finding.kind}:${finding.detail.split('"')[1] ?? ""}`,
+    (finding) => {
+      const subject =
+        finding.detail.split(/ (?:changed|is missing) on /)[0] ?? "";
+      return `${finding.kind}:${subject}`;
+    },
   );
 }
 
@@ -121,9 +125,7 @@ describe("block markers check 3: hand edits win", () => {
           line === "> - Likes coffee" ? "> - Likes strong coffee" : line,
         ),
       );
-      expect(await findingKinds(setup)).toEqual([
-        `seal-broken:### ${factsKey}`,
-      ]);
+      expect(await findingKinds(setup)).toEqual([`seal-broken:${factsKey}`]);
     },
     testTimeoutForCommands(3),
   );
@@ -145,8 +147,6 @@ describe("block markers check 3: hand edits win", () => {
       const facts = latestEntry(setup, factsKey);
       const chapter = latestEntry(setup, chapterKey);
       if (facts === null || chapter === null) throw new Error("no entries");
-      const day = (writtenAt: string) =>
-        new Date(writtenAt).toISOString().slice(0, 10);
       const outcome = await fixtureWiki({
         environment: { XDG_STATE_HOME: setup.stateHome },
         ingestion: true,
@@ -158,8 +158,8 @@ describe("block markers check 3: hand edits win", () => {
           (finding) => `${finding.kind}: ${finding.detail}`,
         ),
       ).toEqual([
-        `seal-broken: Block "### ${factsKey}" in section "${factsSection}" (written ${day(facts.writtenAt)}) no longer matches its seal, so its text is the owner's and \`${facts.route}\` refuses to replace or leave it out. Repair: put back what the command wrote, or remove the block and its markers by hand, then run \`${facts.route}\` with the text you intend.`,
-        `seal-broken: Block "### ${chapterKey}" in section "${relationshipSection}" (written ${day(chapter.writtenAt)}) no longer matches its seal, so its text is the owner's and \`${chapter.route}\` refuses to replace or leave it out. Repair: put back what the command wrote. Its approved text is kept in its block entry, and a command does not write it back.`,
+        `seal-broken: ${factsKey} changed on Ada Example. Run: ${facts.route}`,
+        `seal-broken: ${chapterKey} changed on Ada Example. Run: ${chapter.route}`,
       ]);
     },
     testTimeoutForCommands(3),

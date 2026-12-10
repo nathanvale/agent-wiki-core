@@ -1,4 +1,5 @@
 import type { RecordId } from "../../note-surface/rules.ts";
+import { emptyNextCueLine } from "../../shared/generated-blocks/rules.ts";
 import {
   type RecordChapterKeys,
   recordChapterKeysForSection,
@@ -12,6 +13,7 @@ import type {
 import { recordedClaimEvidenceOf } from "../section/rules.ts";
 import type {
   ParsedBriefBlock,
+  ParsedComingUpBlock,
   ParsedRelationshipSection,
 } from "../section/rules.ts";
 import type { WeeklyLogRowRecords } from "../weekly-log/rules.ts";
@@ -84,13 +86,13 @@ function firstBrokenBriefLinkDetail(
   return null;
 }
 
-function logEntryFindingForBriefLine(input: {
-  readonly position: number;
+function logEntryFindingForEntry(input: {
+  readonly label: string;
   readonly entries: readonly EvidenceEntry[];
   readonly recordId: RecordId;
   readonly logRowRecords: WeeklyLogRowRecords;
 }): ReadModelFinding | null {
-  const { position, entries, recordId, logRowRecords } = input;
+  const { label, entries, recordId, logRowRecords } = input;
   if (logRowRecords.kind === "unavailable") return null;
   for (const entry of entries) {
     if (entry.kind !== "log") continue;
@@ -98,17 +100,75 @@ function logEntryFindingForBriefLine(input: {
     if (rowRecord === undefined) {
       return {
         kind: "read-model-log-missing",
-        detail: `Brief line ${String(position)} cites "${entry.raw}", which does not match any weekly log row.`,
+        detail: `${label} cites "${entry.raw}", which does not match any weekly log row.`,
       };
     }
     if (rowRecord !== recordId) {
       return {
         kind: "read-model-log-other-record",
-        detail: `Brief line ${String(position)} cites "${entry.raw}", which belongs to record "${rowRecord}", not "${recordId}".`,
+        detail: `${label} cites "${entry.raw}", which belongs to record "${rowRecord}", not "${recordId}".`,
       };
     }
   }
   return null;
+}
+
+function entryListFinding(input: {
+  readonly label: string;
+  readonly entries: readonly EvidenceEntry[];
+  readonly chapterKeys: RecordChapterKeys;
+  readonly recordId: RecordId;
+  readonly logRowRecords: WeeklyLogRowRecords;
+  readonly allowContact: boolean;
+}): ReadModelFinding | null {
+  const { label, entries, chapterKeys, recordId, logRowRecords, allowContact } =
+    input;
+  if (entries.length === 0) {
+    return {
+      kind: "read-model-evidence-missing",
+      detail: `${label} has an empty evidence list.`,
+    };
+  }
+  const malformedLink = entries.find(
+    (entry) => entry.kind === "link-malformed",
+  );
+  if (malformedLink !== undefined) {
+    return {
+      kind: "evidence-link-malformed",
+      detail: `${label} carries malformed link reference "${malformedLink.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
+    };
+  }
+  const unknownEntry = entries.find((entry) => entry.kind === "unknown");
+  if (unknownEntry !== undefined) {
+    return {
+      kind: "read-model-unknown-entry",
+      detail: `${label} carries unknown evidence entry "${unknownEntry.raw}".`,
+    };
+  }
+  if (!allowContact) {
+    const contactEntry = entries.find((entry) => entry.kind === "contact");
+    if (contactEntry !== undefined) {
+      return {
+        kind: "read-model-unknown-entry",
+        detail: `${label} cites "${contactEntry.raw}", which is allowed only on Coming up birthday rows.`,
+      };
+    }
+  }
+  const missingChapter = entries.find(
+    (entry) => entry.kind === "chapter" && !chapterKeys.has(entry.key),
+  );
+  if (missingChapter !== undefined && missingChapter.kind === "chapter") {
+    return {
+      kind: "read-model-unknown-chapter",
+      detail: `${label} cites chapter "${missingChapter.key}", which this note does not hold.`,
+    };
+  }
+  return logEntryFindingForEntry({
+    label,
+    entries,
+    recordId,
+    logRowRecords,
+  });
 }
 
 function findingForBriefLine(input: {
@@ -127,52 +187,25 @@ function findingForBriefLine(input: {
     recordId,
     logRowRecords,
   } = input;
+  const label = `Brief line ${String(position)}`;
   if (claimEvidence !== null) {
     const entries = claimEvidence.get(position);
     if (entries === undefined) {
+      if (line.raw === emptyNextCueLine) return null;
       return {
         kind: "read-model-evidence-missing",
-        detail: `Brief line ${String(position)} is not named in its claim evidence map.`,
+        detail: `${label} is not named in its claim evidence map.`,
       };
     }
-    if (entries.length === 0) {
-      return {
-        kind: "read-model-evidence-missing",
-        detail: `Brief line ${String(position)} has an empty evidence list.`,
-      };
-    }
-    const malformedLink = entries.find(
-      (entry) => entry.kind === "link-malformed",
-    );
-    if (malformedLink !== undefined) {
-      return {
-        kind: "evidence-link-malformed",
-        detail: `Brief line ${String(position)} carries malformed link reference "${malformedLink.raw}". Repair: cite a valid link reference ("link x" followed by 24 lowercase hex digits) or remove it.`,
-      };
-    }
-    const unknownEntry = entries.find((entry) => entry.kind === "unknown");
-    if (unknownEntry !== undefined) {
-      return {
-        kind: "read-model-unknown-entry",
-        detail: `Brief line ${String(position)} carries unknown evidence entry "${unknownEntry.raw}".`,
-      };
-    }
-    const missingChapter = entries.find(
-      (entry) => entry.kind === "chapter" && !chapterKeys.has(entry.key),
-    );
-    if (missingChapter !== undefined && missingChapter.kind === "chapter") {
-      return {
-        kind: "read-model-unknown-chapter",
-        detail: `Brief line ${String(position)} cites chapter "${missingChapter.key}", which this note does not hold.`,
-      };
-    }
-    const logFinding = logEntryFindingForBriefLine({
-      position,
+    const entryFinding = entryListFinding({
+      label,
       entries,
+      chapterKeys,
       recordId,
       logRowRecords,
+      allowContact: false,
     });
-    if (logFinding !== null) return logFinding;
+    if (entryFinding !== null) return entryFinding;
   }
   const brokenLinkDetail = firstBrokenBriefLinkDetail(
     position,
@@ -186,6 +219,48 @@ function findingForBriefLine(input: {
     };
   }
   return null;
+}
+
+function readModelFindingsForComingUp(input: {
+  readonly block: ParsedComingUpBlock;
+  readonly chapterKeys: RecordChapterKeys;
+  readonly recordId: RecordId;
+  readonly logRowRecords: WeeklyLogRowRecords;
+}): ReadModelFinding[] {
+  const { block, chapterKeys, recordId, logRowRecords } = input;
+  if (block.entry === null) return [];
+  const claimEvidence = recordedClaimEvidenceOf(block);
+  if (claimEvidence === null) return [];
+  const findings: ReadModelFinding[] = [];
+  for (const row of block.rows) {
+    const label = `Coming up row ${String(row.position)}`;
+    const entries = claimEvidence.get(row.position);
+    if (entries === undefined) {
+      findings.push({
+        kind: "read-model-evidence-missing",
+        detail: `${label} is not named in its claim evidence map.`,
+      });
+      continue;
+    }
+    const entryFinding = entryListFinding({
+      label,
+      entries,
+      chapterKeys,
+      recordId,
+      logRowRecords,
+      allowContact: row.whatCell === "Birthday",
+    });
+    if (entryFinding !== null) findings.push(entryFinding);
+  }
+  for (const position of claimEvidence.keys()) {
+    if (position > block.rows.length) {
+      findings.push({
+        kind: "read-model-map-entry",
+        detail: `Coming up claim evidence entry ${String(position)} names no Coming up row.`,
+      });
+    }
+  }
+  return findings;
 }
 
 function readModelFindingsForBrief(input: {
@@ -230,14 +305,23 @@ export function readModelFindingsForSection(input: {
 }): ReadModelFinding[] {
   const { parsed, recordId, logRowRecords } = input;
   const chapterKeys = recordChapterKeysForSection(parsed);
-  return parsed.blocks.flatMap((block) =>
-    block.kind === "brief"
-      ? readModelFindingsForBrief({
-          block,
-          chapterKeys,
-          recordId,
-          logRowRecords,
-        })
-      : [],
-  );
+  return parsed.blocks.flatMap((block) => {
+    if (block.kind === "brief") {
+      return readModelFindingsForBrief({
+        block,
+        chapterKeys,
+        recordId,
+        logRowRecords,
+      });
+    }
+    if (block.kind === "coming-up") {
+      return readModelFindingsForComingUp({
+        block,
+        chapterKeys,
+        recordId,
+        logRowRecords,
+      });
+    }
+    return [];
+  });
 }

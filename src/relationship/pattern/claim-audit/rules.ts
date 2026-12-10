@@ -31,6 +31,7 @@ function citedLogIdsOf(entries: readonly EvidenceEntry[]): readonly LogRowId[] {
       case "locator":
       case "chapter":
       case "link":
+      case "contact":
       case "link-malformed":
       case "unknown":
         break;

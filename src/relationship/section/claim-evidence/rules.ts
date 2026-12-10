@@ -1,4 +1,8 @@
 import { ingestionStringShapes } from "../../../ingestion/rules.ts";
+import {
+  type ContactSourceName,
+  parseContactSourceName,
+} from "../../../shared/generated-blocks/rules.ts";
 import { hasControlCharacter } from "../../../shared/text/rules.ts";
 import {
   type LinkReference,
@@ -30,6 +34,11 @@ export type EvidenceEntry =
       readonly raw: string;
     }
   | {
+      readonly kind: "contact";
+      readonly source: ContactSourceName;
+      readonly raw: string;
+    }
+  | {
       readonly kind: "link-malformed";
       readonly raw: string;
     }
@@ -45,6 +54,7 @@ const claimEvidenceEntryPattern = /^([1-9]\d*):(.*)$/;
 const chapterReferencePattern = /^chapter (\d{4})-(\d{2})$/;
 const logReferencePrefix = "log ";
 const linkReferencePrefix = "link ";
+const contactReferencePrefix = "contact ";
 
 function parseLinkEvidenceEntry(raw: string): EvidenceEntry | null {
   if (raw !== "link" && !raw.startsWith(linkReferencePrefix)) return null;
@@ -71,6 +81,14 @@ export function parseEvidenceEntry(raw: string): EvidenceEntry {
   if (raw.startsWith(logReferencePrefix)) {
     const id = parseLogRowId(raw.slice(logReferencePrefix.length));
     return id === null ? { kind: "unknown", raw } : { kind: "log", id, raw };
+  }
+  if (raw.startsWith(contactReferencePrefix)) {
+    const source = parseContactSourceName(
+      raw.slice(contactReferencePrefix.length),
+    );
+    return source === null
+      ? { kind: "unknown", raw }
+      : { kind: "contact", source, raw };
   }
   const linkEntry = parseLinkEvidenceEntry(raw);
   if (linkEntry !== null) return linkEntry;
