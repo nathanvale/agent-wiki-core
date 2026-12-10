@@ -158,4 +158,32 @@ describe("Spec U ticket 2: chapter apply birthdays window and refusal wording", 
     },
     testTimeoutForCommands(10),
   );
+
+  test(
+    "a reader whose resolved row throws when read still completes the apply with birthdays-unavailable",
+    async () => {
+      const { outcome } = await applyWithReader(() =>
+        Promise.resolve([
+          {
+            contactSource: "google-contacts",
+            get date(): string {
+              throw new Error(contactLikeErrorText);
+            },
+          },
+        ]),
+      );
+      expect(outcome.envelope.message).not.toContain(contactLikeErrorText);
+      const data = readObject(outcome.envelope.result.data, "data", (r) => r);
+      expect(data["findings"]).toEqual([
+        {
+          path: "wiki/people/ada-mercer.md",
+          check: "view",
+          kind: "birthdays-unavailable",
+          detail:
+            "Birthdays reader returned rows that threw when read. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+        },
+      ]);
+    },
+    testTimeoutForCommands(3),
+  );
 });

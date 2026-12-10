@@ -194,6 +194,34 @@ describe("readBirthdaysForRecord", () => {
     });
   });
 
+  test("fails closed with a fixed reason when reading a resolved row throws, from a getter or a Proxy trap", async () => {
+    const leakedText = "Ada Mercer +61 400 111 222";
+    const throwingGetterRow = {
+      contactSource: "google-contacts",
+      get date(): string {
+        throw new Error(leakedText);
+      },
+    };
+    const throwingTrapRows = new Proxy([], {
+      get(_target, property) {
+        if (property === "then") return undefined;
+        throw new Error(leakedText);
+      },
+    });
+    for (const rows of [[throwingGetterRow], throwingTrapRows]) {
+      const outcome = await readBirthdaysForRecord({
+        recordId: "alice",
+        from,
+        to,
+        birthdays: () => Promise.resolve(rows),
+      });
+      expect(outcome).toEqual({
+        kind: "refused",
+        reason: "Birthdays reader returned rows that threw when read.",
+      });
+    }
+  });
+
   test("an Infinity timeoutMs clamps to the longest timer, so a reader slower than the 5 second default still answers", async () => {
     const slowReaderMs = 5_100;
     const outcome = await readBirthdaysForRecord({

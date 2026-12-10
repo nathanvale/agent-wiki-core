@@ -67,6 +67,21 @@ function parseBirthdayRows(
   return { kind: "ok", rows };
 }
 
+function parseBirthdayRowsOrRefuse(
+  value: unknown,
+  from: LocalDay,
+  to: LocalDay,
+): BirthdaysReadOutcome {
+  try {
+    return parseBirthdayRows(value, from, to);
+  } catch {
+    return {
+      kind: "refused",
+      reason: "Birthdays reader returned rows that threw when read.",
+    };
+  }
+}
+
 type RaceOutcome =
   | { readonly kind: "resolved"; readonly value: unknown }
   | { readonly kind: "rejected" }
@@ -112,7 +127,7 @@ export async function readBirthdaysForRecord(input: {
       case "rejected":
         return { kind: "refused", reason: "Birthdays reader threw." };
       case "resolved":
-        return parseBirthdayRows(raced.value, input.from, input.to);
+        return parseBirthdayRowsOrRefuse(raced.value, input.from, input.to);
       default: {
         const unhandled: never = raced;
         return unhandled;
