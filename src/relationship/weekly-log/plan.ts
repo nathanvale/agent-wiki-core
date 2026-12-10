@@ -1,4 +1,5 @@
 import type { RecordId } from "../../note-surface/rules.ts";
+import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import {
   noInput,
@@ -7,10 +8,14 @@ import {
   wikiStoreReadCommand,
 } from "../../shared/wiki-command.ts";
 import {
-  type RelationshipPlanCommandOptions,
   type RelationshipPlanContext,
   preparePlanCommandContext,
 } from "../plan-prepare.ts";
+import {
+  type WeeklyCheckInAnswer,
+  type WeeklyCheckInCommandOptions,
+  runWeeklyLogCheckIn,
+} from "./check-in/prepare.ts";
 import { auditWeeklyLogDraftInContext } from "./plan-audit.ts";
 import { weeklyLogPlanPlainLines } from "./plain/rules.ts";
 import type { WeeklyLogDraftAuditAnswer } from "./plan/draft-audit/rules.ts";
@@ -19,7 +24,7 @@ import { type WeeklyLogPlan, buildWeeklyLogPlan } from "./plan/rules.ts";
 const recordOption = stringOption(
   "--record",
   "Record ID of one filed record in an enabled family.",
-  true,
+  false,
 );
 
 const draftOption = stringOption(
@@ -27,6 +32,40 @@ const draftOption = stringOption(
   "Path to a headerless TSV file of weekly log rows to audit before appending.",
   false,
 );
+
+const checkInOption = {
+  name: "--check-in",
+  aliases: [],
+  summary:
+    "List records seen in an ISO week with check-in questions, captured reflections, rows, pending suggestions, and overdue next-time notes.",
+  required: false,
+  repeatable: false,
+  value: null,
+} as const;
+
+const weekOption = stringOption(
+  "--week",
+  "Target ISO week (YYYY-Www) for --check-in. Defaults to the current ISO week.",
+  false,
+  16,
+);
+
+const weeklyLogPlanConstraints = [
+  { kind: "exclusive", members: ["--record", "--check-in"] },
+  { kind: "requires", ifPresent: "--week", thenPresent: "--check-in" },
+  { kind: "requires", ifPresent: "--draft", thenPresent: "--record" },
+] as const;
+
+type WeeklyLogPlanMode =
+  | {
+      readonly kind: "record";
+      readonly rawRecordId: string;
+      readonly rawDraftPath: string | undefined;
+    }
+  | {
+      readonly kind: "check-in";
+      readonly rawWeek: string | undefined;
+    };
 
 type WeeklyLogPlanData = WeeklyLogPlan & {
   readonly draft?: WeeklyLogDraftAuditAnswer;
@@ -38,8 +77,31 @@ type WeeklyLogPlanAnswer =
       readonly message: string;
       readonly data: WeeklyLogPlanData;
     }
+  | WeeklyCheckInAnswer
   | { readonly kind: "refused"; readonly message: string }
   | StoreRefusalAnswer;
+
+function parseWeeklyLogPlanMode(parsed: {
+  readonly "--record"?: string;
+  readonly "--draft"?: string;
+  readonly "--check-in"?: boolean;
+  readonly "--week"?: string;
+}): WeeklyLogPlanMode | null {
+  if (parsed["--check-in"] === true) {
+    return {
+      kind: "check-in",
+      rawWeek: parsed["--week"],
+    };
+  }
+  if (parsed["--record"] !== undefined) {
+    return {
+      kind: "record",
+      rawRecordId: parsed["--record"],
+      rawDraftPath: parsed["--draft"],
+    };
+  }
+  return null;
+}
 
 function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
   const uncitedCount = data.uncited.length;
@@ -56,7 +118,7 @@ function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
 
 async function buildWeeklyLogPlanAnswer(input: {
   readonly context: RelationshipPlanContext;
-  readonly options: RelationshipPlanCommandOptions;
+  readonly options: WeeklyCheckInCommandOptions;
 }): Promise<WeeklyLogPlanAnswer> {
   const { context, options } = input;
   const logRead = context.weeklyLog;
@@ -71,6 +133,7 @@ async function buildWeeklyLogPlanAnswer(input: {
     window: context.plan.window,
     chapterLength: context.plan.chapterLength,
     eligibleItems: context.eligibleItems,
+    scheduledSources: scheduledSourcesOf(options.sources),
     heldSourceLocators: context.heldSourceLocators,
     rows: existingRows,
   });
@@ -93,12 +156,12 @@ async function buildWeeklyLogPlanAnswer(input: {
   };
 }
 
-async function runWeeklyLogPlan(input: {
+async function runWeeklyLogPlanForRecord(input: {
   readonly cli: string;
   readonly wikiRoot: string;
   readonly rawRecordId: string;
   readonly rawDraftPath: string | undefined;
-  readonly options: RelationshipPlanCommandOptions;
+  readonly options: WeeklyCheckInCommandOptions;
 }): Promise<WeeklyLogPlanAnswer> {
   const { cli, wikiRoot, rawRecordId, rawDraftPath, options } = input;
   const prepared = await preparePlanCommandContext({
@@ -126,7 +189,7 @@ async function runWeeklyLogPlan(input: {
 
 export function weeklyLogPlanFor<const Cli extends string>(
   cli: Cli,
-  options: RelationshipPlanCommandOptions,
+  options: WeeklyCheckInCommandOptions,
 ) {
   const identity: `${Cli}.weekly-log.plan` = `${cli}.weekly-log.plan`;
   return wikiStoreReadCommand(
@@ -134,18 +197,51 @@ export function weeklyLogPlanFor<const Cli extends string>(
       identity,
       route: ["weekly-log", "plan"],
       summary:
-        "Plan weekly log updates for one record without changing the wiki or item store.",
+        "Plan weekly log updates for one record or run a weekly check-in without changing the wiki or item store.",
       noteSurface: options.noteSurface,
       plain: weeklyLogPlanPlainLines,
     },
-    { ...noInput, options: [wikiOption, recordOption, draftOption] } as const,
-    (wikiRoot, parsed) =>
-      runWeeklyLogPlan({
-        cli,
-        wikiRoot,
-        rawRecordId: parsed["--record"],
-        rawDraftPath: parsed["--draft"],
-        options,
-      }),
+    {
+      ...noInput,
+      options: [
+        wikiOption,
+        recordOption,
+        draftOption,
+        checkInOption,
+        weekOption,
+      ],
+      constraints: weeklyLogPlanConstraints,
+    } as const,
+    (wikiRoot, parsed) => {
+      const mode = parseWeeklyLogPlanMode(parsed);
+      if (mode === null) {
+        return {
+          kind: "refused",
+          message:
+            "Choose either --record <ID> or --check-in. Repair: pass --record <record_id> to plan one record, or --check-in to run a weekly check-in.",
+        };
+      }
+      switch (mode.kind) {
+        case "record":
+          return runWeeklyLogPlanForRecord({
+            cli,
+            wikiRoot,
+            rawRecordId: mode.rawRecordId,
+            rawDraftPath: mode.rawDraftPath,
+            options,
+          });
+        case "check-in":
+          return runWeeklyLogCheckIn({
+            cli,
+            wikiRoot,
+            rawWeek: mode.rawWeek,
+            options,
+          });
+        default: {
+          const unhandled: never = mode;
+          return unhandled;
+        }
+      }
+    },
   );
 }

@@ -18,6 +18,17 @@ import {
 } from "../../privacy/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import {
+  type DueNextTimeNote,
+  type PendingSuggestion,
+  dueNextTimeNotes,
+  isOpenableLogKind,
+  nextTimeDueDate,
+  nextTimeDueDatePlaceholder,
+  openRowsFor,
+  pendingSuggestionsFor,
+  suggestionStatesFor,
+} from "../open-rows/rules.ts";
+import {
   type CountedRowTotal,
   type LogEventDate,
   type LogKind,
@@ -81,6 +92,8 @@ export type WeeklyLogPlan = {
     readonly yearToDate: WeeklyLogWindowCounts;
   };
   readonly comingUp: readonly WeeklyLogComingUpRow[];
+  readonly dueNotes: readonly DueNextTimeNote[];
+  readonly pendingSuggestions: readonly PendingSuggestion[];
   readonly withheldRows: readonly WithheldRowSummary[];
   readonly danglingRows: WeeklyLogDanglingRows;
 };
@@ -114,6 +127,7 @@ function countRowsInSpan(
   const counts = new Map<LogKind["name"], CountedRowTotal>();
   let total = 0;
   for (const row of rows) {
+    if (row.kind.kind === "core" && row.kind.name === "suggestion") continue;
     if (row.date < firstLocalDate || row.date > lastLocalDate) continue;
     total += 1;
     const next = parseCountedRowTotal((counts.get(row.kind.name) ?? 0) + 1);
@@ -158,33 +172,104 @@ function eventDateBoundsOf(eventDate: LogEventDate): {
   }
 }
 
-function comingUpRowsFor(
-  rows: readonly WeeklyLogRow[],
-  today: LocalDay,
-): readonly WeeklyLogComingUpRow[] {
-  const candidates: {
-    readonly earliest: LocalDay;
-    readonly latest: LocalDay;
-    readonly rowNumber: number;
-    readonly entry: WeeklyLogComingUpRow;
-  }[] = [];
-  for (const row of rows) {
-    const bounds = eventDateBoundsOf(row.eventDate);
-    if (bounds === null || bounds.latest < today) continue;
-    candidates.push({
-      earliest: bounds.earliest,
-      latest: bounds.latest,
-      rowNumber: logRowNumberOf(row.id),
-      entry: {
-        id: row.id,
-        date: row.date,
-        kind: row.kind.name,
-        eventDate: bounds.raw,
-        what: withoutContactValues(row.what, { mode: "note-body" }),
-      },
+function comingUpEntryFor(
+  row: WeeklyLogRow,
+  eventDate: string,
+): WeeklyLogComingUpRow {
+  return {
+    id: row.id,
+    date: row.date,
+    kind: row.kind.name,
+    eventDate,
+    what: withoutContactValues(row.what, { mode: "note-body" }),
+  };
+}
+
+type ComingUpCandidate =
+  | {
+      readonly kind: "dated";
+      readonly earliest: LocalDay;
+      readonly latest: LocalDay;
+      readonly rowNumber: number;
+      readonly entry: WeeklyLogComingUpRow;
+    }
+  | {
+      readonly kind: "undated";
+      readonly rowNumber: number;
+      readonly entry: WeeklyLogComingUpRow;
+    };
+
+function comingUpCandidateForRow(
+  row: WeeklyLogRow,
+  input: {
+    readonly openRowIds: ReadonlySet<LogRowId>;
+    readonly today: LocalDay;
+    readonly eligibleItems: readonly StoredChapterPlanItem[];
+    readonly scheduledSources: ReadonlySet<string>;
+    readonly cutoffMilliseconds: number;
+    readonly timeZone: string;
+  },
+): ComingUpCandidate | null {
+  const rowNumber = logRowNumberOf(row.id);
+  if (row.kind.kind === "core" && row.kind.name === "next-time") {
+    if (!input.openRowIds.has(row.id)) return null;
+    const dueDate = nextTimeDueDate({
+      row,
+      eligibleItems: input.eligibleItems,
+      scheduledSources: input.scheduledSources,
+      nowMilliseconds: input.cutoffMilliseconds,
+      timeZone: input.timeZone,
     });
+    return dueDate === nextTimeDueDatePlaceholder
+      ? { kind: "undated", rowNumber, entry: comingUpEntryFor(row, dueDate) }
+      : {
+          kind: "dated",
+          earliest: dueDate,
+          latest: dueDate,
+          rowNumber,
+          entry: comingUpEntryFor(row, dueDate),
+        };
   }
-  return candidates
+  if (
+    row.kind.kind === "core" &&
+    isOpenableLogKind(row.kind.name) &&
+    !input.openRowIds.has(row.id)
+  ) {
+    return null;
+  }
+  const bounds = eventDateBoundsOf(row.eventDate);
+  if (bounds === null || bounds.latest < input.today) return null;
+  return {
+    kind: "dated",
+    earliest: bounds.earliest,
+    latest: bounds.latest,
+    rowNumber,
+    entry: comingUpEntryFor(row, bounds.raw),
+  };
+}
+
+function comingUpRowsFor(input: {
+  readonly rows: readonly WeeklyLogRow[];
+  readonly openRowIds: ReadonlySet<LogRowId>;
+  readonly today: LocalDay;
+  readonly eligibleItems: readonly StoredChapterPlanItem[];
+  readonly scheduledSources: ReadonlySet<string>;
+  readonly cutoffMilliseconds: number;
+  readonly timeZone: string;
+}): readonly WeeklyLogComingUpRow[] {
+  const dated: Extract<ComingUpCandidate, { readonly kind: "dated" }>[] = [];
+  const undated: Extract<ComingUpCandidate, { readonly kind: "undated" }>[] =
+    [];
+  for (const row of input.rows) {
+    const candidate = comingUpCandidateForRow(row, input);
+    if (candidate === null) continue;
+    if (candidate.kind === "dated") {
+      dated.push(candidate);
+    } else {
+      undated.push(candidate);
+    }
+  }
+  const orderedDated = dated
     .toSorted(
       (left, right) =>
         textOrder(left.earliest, right.earliest) ||
@@ -192,6 +277,10 @@ function comingUpRowsFor(
         left.rowNumber - right.rowNumber,
     )
     .map((item) => item.entry);
+  const orderedUndated = undated
+    .toSorted((left, right) => left.rowNumber - right.rowNumber)
+    .map((item) => item.entry);
+  return [...orderedDated, ...orderedUndated];
 }
 
 function danglingRowsFor(
@@ -222,6 +311,7 @@ export function buildWeeklyLogPlan(input: {
   readonly window: ChapterWindowSpan;
   readonly chapterLength: "monthly" | "quarterly";
   readonly eligibleItems: readonly StoredChapterPlanItem[];
+  readonly scheduledSources: ReadonlySet<string>;
   readonly heldSourceLocators: ReadonlySet<string>;
   readonly rows: readonly WeeklyLogRow[];
 }): WeeklyLogPlan {
@@ -256,6 +346,24 @@ export function buildWeeklyLogPlan(input: {
   }
   const startOfYear = parseLocalDay(`${input.today.slice(0, 4)}-01-01`);
   const yearStart = startOfYear ?? input.today;
+  const openRows = openRowsFor({
+    rows: projection.visible,
+    withdrawnIds: projection.withdrawnIds,
+  });
+  const openRowIds = new Set(openRows.map((row) => row.id));
+  const dueNotes = dueNextTimeNotes({
+    openRows,
+    eligibleItems: input.eligibleItems,
+    scheduledSources: input.scheduledSources,
+    nowMilliseconds: input.cutoffMilliseconds,
+    timeZone: input.timeZone,
+  });
+  const pendingSuggestions = pendingSuggestionsFor(
+    suggestionStatesFor({
+      rows: projection.visible,
+      withdrawnIds: projection.withdrawnIds,
+    }),
+  );
   return {
     draftLevel: input.noteLevel,
     loggedThrough: latestRowForRecord([
@@ -271,7 +379,17 @@ export function buildWeeklyLogPlan(input: {
       ),
       yearToDate: countRowsInSpan(projection.visible, yearStart, input.today),
     },
-    comingUp: comingUpRowsFor(projection.visible, input.today),
+    comingUp: comingUpRowsFor({
+      rows: projection.visible,
+      openRowIds,
+      today: input.today,
+      eligibleItems: input.eligibleItems,
+      scheduledSources: input.scheduledSources,
+      cutoffMilliseconds: input.cutoffMilliseconds,
+      timeZone: input.timeZone,
+    }),
+    dueNotes,
+    pendingSuggestions,
     withheldRows: withheldRowSummaries(projection),
     danglingRows: danglingRowsFor(projection.visible, input.heldSourceLocators),
   };

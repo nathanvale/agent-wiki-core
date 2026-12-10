@@ -406,6 +406,24 @@ describe("spec E check 4: format reference matches code", () => {
     expect(handEditInstructionFindings(page)).toEqual([]);
   });
 
+  test("spec T ticket 3: relationships page states reflection add, capture log kinds, owner-kind rule, and suggestion rule", () => {
+    const page = readRelationshipsReference();
+    const captureSection = sectionLinesUnder(page, "Capture and check-in").join(
+      "\n",
+    );
+    expect(captureSection).toContain("reflection add");
+    expect(captureSection).toContain("weekly-log plan --check-in");
+    expect(captureSection).toContain("`next-time`");
+    expect(captureSection).toContain("`done`");
+    expect(captureSection).toContain("`care`");
+    expect(captureSection).toContain("`suggestion`");
+    expect(captureSection).toMatch(/owner('s| )approval|owner kind/i);
+    expect(captureSection).toMatch(/accept.*refs|matching.*kind.*refs/i);
+    expect(captureSection).toMatch(/declin.*`correction`|`correction`/i);
+    expect(captureSection).toMatch(/never edit/i);
+    expect(handEditInstructionFindings(page)).toEqual([]);
+  });
+
   test("recorded-surface.json lists skills/wiki/references/relationships.md under skills", () => {
     const surface = parseJsonRecord(
       readFileSync(publicSurfacePath, "utf8"),

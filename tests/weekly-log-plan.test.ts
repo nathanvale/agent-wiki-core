@@ -90,7 +90,13 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
       const optionNames = (
         Array.isArray(input["options"]) ? input["options"] : []
       ).map((option) => readObject(option, "option", (r) => r)["name"]);
-      expect(optionNames).toEqual(["--wiki", "--record", "--draft"]);
+      expect(optionNames).toEqual([
+        "--wiki",
+        "--record",
+        "--draft",
+        "--check-in",
+        "--week",
+      ]);
       const stations = (
         Array.isArray(entryRecord["stations"]) ? entryRecord["stations"] : []
       ).map((station) => readObject(station, "station", (r) => r)["causeCode"]);
@@ -161,6 +167,8 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
         },
       },
       comingUp: [],
+      dueNotes: [],
+      pendingSuggestions: [],
       withheldRows: [],
       danglingRows: { count: 0, ids: [] },
     });
@@ -350,6 +358,8 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
             what: "Coast trip booked.",
           },
         ],
+        dueNotes: [],
+        pendingSuggestions: [],
         withheldRows: [],
         danglingRows: { count: 0, ids: [] },
       };

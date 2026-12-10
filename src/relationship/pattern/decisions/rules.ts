@@ -60,6 +60,8 @@ export const excludedCandidateKinds = [
   "fact-change",
   "pattern-confirmed",
   "pattern-dismissed",
+  "suggestion",
+  "done",
 ] as const satisfies readonly CoreLogKind[];
 
 const excludedCandidateKindSet: ReadonlySet<string> = new Set(

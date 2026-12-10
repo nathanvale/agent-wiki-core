@@ -196,6 +196,8 @@ describe("pattern decisions: patternDecisionKindOf guards and excluded kinds", (
       "fact-change",
       "pattern-confirmed",
       "pattern-dismissed",
+      "suggestion",
+      "done",
     ]);
     const rows = parseRows([
       makeRowLine({ id: "L1", date: "2026-01-10", kind: "interaction" }),

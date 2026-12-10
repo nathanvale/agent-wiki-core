@@ -40,6 +40,21 @@ An archetype may declare a lens (a book and its author). When a record's archety
 
 Each week, append discrete events and disclosures to the weekly log through `weekly-log apply`, then feed the fact tables (`Standing facts`, `Plans`, and `Superseded facts`) from any `fact-new`, `fact-change`, `health`, or `plan` rows before closing a chapter. Copy facts verbatim into their table rows and rewrite only interpretation (chapters and the through-line): never leave a concrete name, date, or number in prose alone, and move changed standing facts to `Superseded facts` with an `Until` date instead of overwriting or dropping them.
 
+## Capture and check-in
+
+Capture the owner's own words as a reflection through `reflection add` (dated now, with an optional `--refers-to` span); capture never writes a weekly-log row directly. Run `weekly-log plan --check-in` (optionally with `--week <YYYY-Www>`) to list records seen in the week with check-in questions, captured reflections, appended rows, pending suggestions, and overdue next-time notes.
+
+Four core log kinds support capture and check-in:
+
+- `next-time`: something to raise or do at the next meeting, with `-` in the event cell; stays open until closed by `done` or withdrawn by `correction`.
+- `done`: owner closure citing one or more earlier open rows (`next-time`, `commitment`, `plan`, `booking`, or `care`) in `refs`.
+- `care`: a reason to go gently with the person for now, in the owner's words.
+- `suggestion`: a proposed row whose summary opens with `<proposed-kind>: ` for owner review.
+
+**Owner-kind rule**: only the owner's approval appends an owner kind (`conflict`, `repair`, `care`, `correction`, `done`, `pattern-confirmed`, `pattern-dismissed`) or a row that accepts a suggestion.
+
+**Suggestion rule**: a `suggestion` row is never edited and is never counted in plan totals or pattern sightings; accept it by appending a new row of the matching proposed kind citing the suggestion in `refs`, or decline it by appending a `correction` row citing it in `refs`.
+
 ## Pattern closing order
 
 Describe any pattern as what happens between two people, never as a trait of one person. When closing a chapter with a pattern decision, follow this order:
