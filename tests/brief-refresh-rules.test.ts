@@ -158,4 +158,14 @@ describe("rescue capture ID and finding line", () => {
       "Kept from a hand edit to The story so far.",
     );
   });
+
+  test("a finding over 120 characters that names a Repair is kept whole on its one line", () => {
+    const refusal = `${"c".repeat(100)}. Repair: run brief refresh --record person_ada --rescue.`;
+    expect(oneLineFinding(`${refusal}\nsecond`)).toBe(refusal);
+    expect(oneLineFinding(`${"c".repeat(130)} Repair:`)).toBe(
+      `${"c".repeat(117)}...`,
+    );
+    const short = "Short cause. Repair: run brief refresh again.";
+    expect(oneLineFinding(short)).toBe(short);
+  });
 });

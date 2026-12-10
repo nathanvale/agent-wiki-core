@@ -113,7 +113,12 @@ export function planRescueBlock(input: {
 export function oneLineFinding(detail: string): string {
   const firstLine = detail.split("\n")[0] ?? "";
   const codePoints = [...firstLine];
-  if (codePoints.length <= findingLineLimit) return firstLine;
+  if (
+    codePoints.length <= findingLineLimit ||
+    firstLine.includes(" Repair: ")
+  ) {
+    return firstLine;
+  }
   return `${codePoints.slice(0, findingLineLimit - 3).join("")}...`;
 }
 
