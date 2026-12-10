@@ -1,17 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
 import {
   appliedBriefWiki,
   briefRefreshRecords,
+  fieldAt,
   handEditBrief,
   markedBlockText,
   runBriefRefreshInProcess,
+  writeSecondPerson,
 } from "./support/brief-refresh.ts";
 import {
   deleteMarkedBlock,
   draftAuditClock,
   overwriteNoteFile,
+  readLatestBlockEntries,
 } from "./support/chapter-apply.ts";
 import { readRawPendingAndEntries } from "./support/chapter-apply-settle.ts";
 import { storeFingerprint } from "./support/reflection-add.ts";
@@ -25,6 +29,7 @@ import {
   unfinishedCountIn,
 } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
+import { cleanDraftRow } from "./support/weekly-log-apply.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function briefProcessEnv(
@@ -217,6 +222,62 @@ describe("brief refresh in a real process", () => {
           "",
         ].join("\n"),
       );
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test(
+    "the fixture birthdays reader lists a birthday 20 days away and not 40, and a failing reader refuses only its record under --all",
+    async () => {
+      const fixture = await appliedBriefWiki();
+      const beaPath = writeSecondPerson(fixture.wiki, "person_bea");
+      mkdirSync(join(fixture.wiki, "weekly-log"));
+      writeFileSync(
+        join(fixture.wiki, "weekly-log", "2026.tsv"),
+        `${weeklyLogHeader}\n${cleanDraftRow({ record: "person_bea", evidence: "chat:1" })}\n`,
+        "utf8",
+      );
+      const beaBytes = readFileSync(beaPath);
+      const run = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: ["brief", "refresh", "--wiki", fixture.wiki, "--all", "--json"],
+        env: {
+          ...briefProcessEnv(fixture.stateHome, "never"),
+          FIXTURE_WIKI_BIRTHDAYS: JSON.stringify({
+            rows: [
+              { date: "2026-06-04", contactSource: "google" },
+              { date: "2026-06-24", contactSource: "google" },
+            ],
+            failsFor: ["person_bea"],
+          }),
+        },
+      });
+      expect(run.kind === "exited" ? run.exitCode : null, run.stderr).toBe(0);
+      const result = readObject(
+        parseJsonRecord(run.stdout, "brief refresh stdout")["result"],
+        "result",
+        (value) => value,
+      );
+      expect(result["causeCode"]).toBe("SUCCESS_COMPLETED");
+      const records = briefRefreshRecords(result["data"])["records"];
+      const beaFinding = fieldAt(records, [1, "finding"]);
+      expect(String(beaFinding)).toContain("Birthdays reader threw.");
+      expect(records).toEqual([
+        {
+          status: "written",
+          record: "person_ada",
+          headingsWritten: ["Coming up"],
+        },
+        { status: "refused", record: "person_bea", finding: beaFinding },
+      ]);
+      const adaText = readFileSync(fixture.notePath, "utf8");
+      expect(adaText).toContain("> | 2026-06-04 | Birthday |");
+      expect(adaText).not.toContain("2026-06-24");
+      const comingUpEntry = readLatestBlockEntries(fixture.stateHome).findLast(
+        (entry) => entry.blockKey === "Coming up",
+      );
+      expect(comingUpEntry?.fields).toContain("contact google");
+      expect(readFileSync(beaPath)).toEqual(beaBytes);
     },
     testTimeoutForCommands(2),
   );

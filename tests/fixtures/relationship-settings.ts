@@ -65,7 +65,25 @@ function birthdaysFromEnv(): RelationshipSettings["birthdays"] {
       ),
     };
   });
-  return () => Promise.resolve(answer);
+  const failsFor = readFailingRecords(reader["failsFor"]);
+  return (recordId, from, to) =>
+    failsFor.includes(recordId)
+      ? Promise.reject(new Error(`The contacts reader failed for ${recordId}.`))
+      : Promise.resolve(
+          answer.filter((row) => row.date >= from && row.date <= to),
+        );
+}
+
+function readFailingRecords(value: unknown): readonly string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(
+      'Expected "failsFor" to be an array of record IDs in FIXTURE_WIKI_BIRTHDAYS.',
+    );
+  }
+  return value.map((entry: unknown, index) =>
+    readString(entry, `FIXTURE_WIKI_BIRTHDAYS.failsFor[${String(index)}]`),
+  );
 }
 
 export function fixtureRelationshipSettings(): RelationshipSettings {
