@@ -21,7 +21,9 @@ import type {
 import { headerParseRefusal, writeHeaderFieldText } from "./obsidian-header.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
+  stoppedBeforeListRefusal,
   buildObsidianNoteRead,
+  stoppedListRefusal,
   listFiledRecordEntries,
   loadFiledRecords,
   resolveFiledRecordTarget,
@@ -243,22 +245,14 @@ export function createObsidianNoteSurface(
 
     list(options?: ReadOptions): AsyncIterable<RecordListEntry> {
       if (options?.signal?.aborted === true) {
-        return asyncIterableFrom([
-          {
-            kind: "refused",
-            recordId: null,
-            fault: {
-              kind: "unavailable",
-              repair: "Retry listing without an aborted signal.",
-            },
-          },
-        ]);
+        return asyncIterableFrom([stoppedBeforeListRefusal]);
       }
       return {
         [Symbol.asyncIterator](): AsyncIterator<RecordListEntry> {
           let scope: ActiveListScope | null = null;
           let entries: readonly RecordListEntry[] | null = null;
           let index = 0;
+          let cancelReported = false;
 
           const release = (): void => {
             if (scope !== null && activeListScope === scope) {
@@ -275,16 +269,20 @@ export function createObsidianNoteSurface(
                 activeListScope = scope;
                 entries = listFiledRecordEntries(loaded);
               }
-              if (index >= entries.length) {
-                release();
-                return Promise.resolve({ done: true, value: undefined });
-              }
               const value = entries[index];
-              index += 1;
-              if (value === undefined) {
+              if (value === undefined || cancelReported) {
                 release();
                 return Promise.resolve({ done: true, value: undefined });
               }
+              if (options?.signal?.aborted === true) {
+                release();
+                cancelReported = true;
+                return Promise.resolve({
+                  done: false,
+                  value: stoppedListRefusal,
+                });
+              }
+              index += 1;
               return Promise.resolve({ done: false, value });
             },
             return(): Promise<IteratorResult<RecordListEntry>> {

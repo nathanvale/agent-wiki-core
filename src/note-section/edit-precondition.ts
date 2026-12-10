@@ -17,6 +17,7 @@ type RepairCheckContext = {
   readonly fields: Readonly<Record<BlockKey, string>>;
   readonly repairKeys: ReadonlySet<BlockKey>;
   readonly replaceBrokenSealKeys: ReadonlySet<BlockKey>;
+  readonly adoptHandKeptKeys: ReadonlySet<BlockKey>;
 };
 
 function entriesInForce(
@@ -68,6 +69,12 @@ function uncheckedBaseBlockFault(
 ): SurfaceFault | null {
   const entry = context.inForce.get(block.key);
   if (entry === undefined) {
+    if (
+      context.adoptHandKeptKeys.has(block.key) &&
+      context.putByKey.has(block.key)
+    ) {
+      return null;
+    }
     return invalidEdit(
       `Block "${block.key}" has no block entry in force for this record and section, so its bytes are the owner's; keep it in the edit, or move or remove it by hand.`,
     );
@@ -106,6 +113,7 @@ type EditPreconditionInput = {
   readonly fields?: Readonly<Record<BlockKey, string>> | undefined;
   readonly repairApprovedKeys?: readonly BlockKey[] | undefined;
   readonly replaceBrokenSealKeys?: readonly BlockKey[] | undefined;
+  readonly adoptHandKeptKeys?: readonly BlockKey[] | undefined;
 };
 
 export function editPreconditionFault(
@@ -118,6 +126,7 @@ export function editPreconditionFault(
     fields = {},
     repairApprovedKeys = [],
     replaceBrokenSealKeys = [],
+    adoptHandKeptKeys = [],
   } = input;
   const putByKey = new Map<BlockKey, PutBlock>();
   const keptHandles = new Set<NativeBlockHandle>();
@@ -134,6 +143,7 @@ export function editPreconditionFault(
     fields,
     repairKeys: new Set(repairApprovedKeys),
     replaceBrokenSealKeys: new Set(replaceBrokenSealKeys),
+    adoptHandKeptKeys: new Set(adoptHandKeptKeys),
   };
   for (const block of baseBlocks) {
     if (keptHandles.has(block.handle)) continue;

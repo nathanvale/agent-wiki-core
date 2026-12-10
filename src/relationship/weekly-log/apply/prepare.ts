@@ -109,7 +109,7 @@ export type PrepareWeeklyLogApplyOutcome =
       readonly archetypeTable: ArchetypeTable | null;
     };
 
-function resolveTargetAndPreviousBytes(input: {
+export function resolveWeeklyLogFiles(input: {
   readonly weeklyLog: PlanWeeklyLog;
   readonly targetFile: WeeklyLogRelativePath;
   readonly todayFileKey: WeeklyLogFileKey;
@@ -237,7 +237,7 @@ function sealAndAssembleApply(input: {
       message: `Draft row ${String(sealed.index + 1)} must carry "-" in its seal cell. Repair: set the seal cell to "-" and run weekly-log apply again.`,
     };
   }
-  const targets = resolveTargetAndPreviousBytes({
+  const targets = resolveWeeklyLogFiles({
     weeklyLog: context.weeklyLog,
     targetFile,
     todayFileKey,

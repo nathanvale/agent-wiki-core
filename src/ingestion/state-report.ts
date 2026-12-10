@@ -154,6 +154,7 @@ async function scopeSummaryOf(
     }
     case "chapter-apply":
     case "weekly-log-apply":
+    case "brief-refresh":
       return namedResourceSummary(resources, "wiki");
     case "note":
       return namedResourceSummary(resources, "note");
@@ -348,7 +349,7 @@ export function stateReportFor<const Cli extends string>(
         guidance: {
           next: {
             kind: "instruction",
-            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each pending or unconfirmed erasure, run ingestion-batch push --resume-erase <requestId>. For each unfinished reflection add, nothing is blocked and the next capture closes it: run the same capture again today, or on a later day read captured in the check-in for that week and capture the words again only if they are absent. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For each unfinished weekly-log apply, run the same weekly-log apply command again with the same draft. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
+            text: "For each unfinished push, push the same batch again: an identical re-send is harmless and heals it. For each pending or unconfirmed erasure, run ingestion-batch push --resume-erase <requestId>. For each unfinished reflection add, nothing is blocked and the next capture closes it: run the same capture again today, or on a later day read captured in the check-in for that week and capture the words again only if they are absent. For each unfinished chapter apply, run the same chapter apply command again with the same draft, or rerun chapter apply --repair. For each unfinished weekly-log apply, run the same weekly-log apply command again with the same draft. For each unfinished brief refresh, run the same brief refresh command again. For an unfinished note create or note file, inspect the reported note path on disk by hand.",
           },
         },
         independentObservable: `${identity}:read`,

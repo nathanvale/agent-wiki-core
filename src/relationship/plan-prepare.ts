@@ -13,36 +13,24 @@ import type {
 } from "../note-surface/rules.ts";
 import { readDraftUtf8File } from "../shared/bounded-file.ts";
 import type { DeclaredCalendar } from "../shared/calendar/rules.ts";
-import { scheduledSourcesOf } from "../shared/item-store/late-item.ts";
-import {
-  type PeopleListRow,
-  readPeopleList,
-} from "../shared/item-store/people-list.ts";
+import type { PeopleListRow } from "../shared/item-store/people-list.ts";
 import {
   type StoreRefusalAnswer,
-  type StoreRefusalInfo,
-  storeReadRefusalAnswer,
   storeRefusalFromFault,
 } from "../shared/item-store/store-refusals.ts";
 import { type LocalDay, localDayOf } from "../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../shared/note-surface.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
-import {
-  type PlanWeeklyLog,
-  type WeeklyLogReadOutcome,
-  readWeeklyLog,
-  readWeeklyLogForPlan,
-} from "../shared/weekly-log.ts";
+import type { PlanWeeklyLog } from "../shared/weekly-log.ts";
 import type { ComposedArchetype } from "./archetypes/composed/rules.ts";
 import {
   type ArchetypeSelectionSource,
   effectiveChapterLengthFor,
 } from "./archetypes/selection/rules.ts";
-import {
-  type ArchetypeChapterLength,
-  type ArchetypeName,
-  type ArchetypeTable,
-  archetypeTableStateOf,
+import type {
+  ArchetypeChapterLength,
+  ArchetypeName,
+  ArchetypeTable,
 } from "./archetypes/table/rules.ts";
 import { briefHeadingContextFor } from "./brief-headings/rules.ts";
 import {
@@ -55,14 +43,19 @@ import {
   type FiledRecords,
   type LoadedPlanStore,
   type ResolvedStoredItem,
-  readItemStoreForPlan,
-  readPlanTables,
   resolveItemsAndHeldLocators,
   resolveNotePlanArchetypes,
   resolveRecordForPlan,
 } from "./plan-store.ts";
 
 export { resolveRecordForPlan };
+import {
+  type PlanInputs,
+  type PlanInputsRefusal,
+  readPlanInputs,
+  mapStoreRefusal,
+  readWeeklyLogForContext,
+} from "./plan-prepare/inputs.ts";
 import { parseRelationshipSection } from "./section/rules.ts";
 import type { RelationshipSettings } from "./settings/rules.ts";
 
@@ -142,149 +135,18 @@ export type RelationshipPlanContext = {
   readonly briefHeading: string;
 };
 
-type WeeklyLogProblemOutcome = Extract<
-  WeeklyLogReadOutcome,
-  { readonly kind: "unreadable" | "invalid" }
->;
-
 type RelationshipPlanContextOutcome =
   | { readonly kind: "ok"; readonly context: RelationshipPlanContext }
-  | { readonly kind: "precondition"; readonly message: string }
   | { readonly kind: "surface-fault"; readonly fault: SurfaceFault }
-  | {
-      readonly kind: "weekly-log-problem";
-      readonly weeklyLog: WeeklyLogProblemOutcome;
-    }
-  | StoreRefusalAnswer;
+  | PlanInputsRefusal;
 
-function mapStoreRefusal(
-  storeRefusal: StoreRefusalInfo | undefined,
-  fallbackMessage: string,
-): Extract<
-  RelationshipPlanContextOutcome,
-  { readonly kind: "precondition" | "erasure-pending" | "below-floor" }
-> {
-  if (storeRefusal !== undefined) {
-    const mapped = storeReadRefusalAnswer(storeRefusal);
-    if (mapped.kind === "erasure-pending" || mapped.kind === "below-floor") {
-      return mapped;
-    }
-  }
-  return { kind: "precondition", message: fallbackMessage };
-}
-
-type ValidatedPlanInputs = {
+type RecordPlanInputs = PlanInputs & {
   readonly recordId: RecordId;
   readonly draftText?: string;
-  readonly reflectionSource: string;
-  readonly now: Date;
-  readonly timeZone: string;
-  readonly store: LoadedPlanStore;
-  readonly peopleListRows: readonly PeopleListRow[];
-  readonly familyTable: FamilyTable | null;
-  readonly archetypeTable: ArchetypeTable | null;
 };
-
-type PlanInputFailure = {
-  readonly ok: false;
-  readonly outcome: Exclude<
-    RelationshipPlanContextOutcome,
-    { readonly kind: "ok" }
-  >;
-};
-
-function preconditionFailure(message: string): PlanInputFailure {
-  return { ok: false, outcome: { kind: "precondition", message } };
-}
-
-function validateRequestHead(request: RelationshipPlanRequest):
-  | {
-      readonly ok: true;
-      readonly recordId: RecordId;
-      readonly draftText?: string;
-      readonly reflectionSource: string;
-      readonly now: Date;
-    }
-  | PlanInputFailure {
-  const recordId = request.rawRecordId.trim();
-  if (recordId === "") {
-    return preconditionFailure(
-      "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
-    );
-  }
-  let draftText: string | undefined;
-  if (request.draftMode.kind === "audit-draft") {
-    const draftRead = readDraftUtf8File(
-      request.draftMode.draftPath,
-      draftLimitBytes,
-      request.draftMode.rejectBom === true ? { rejectBom: true } : undefined,
-    );
-    if (!draftRead.ok) return preconditionFailure(draftRead.message);
-    draftText = draftRead.text;
-  }
-  const reflectionSource = request.relationship.reflectionSource;
-  if (reflectionSource === undefined) {
-    return preconditionFailure(
-      "Relationship reflectionSource is missing. Repair: set relationship.reflectionSource and run the command again.",
-    );
-  }
-  const clockOutcome = request.calendar.read();
-  if (!clockOutcome.ok) return preconditionFailure(clockOutcome.message);
-  return {
-    ok: true,
-    recordId,
-    ...(draftText === undefined ? {} : { draftText }),
-    reflectionSource,
-    now: clockOutcome.instant,
-  };
-}
-
-function validatePlanInputs(
-  request: RelationshipPlanRequest,
-):
-  | { readonly ok: true; readonly value: ValidatedPlanInputs }
-  | PlanInputFailure {
-  const head = validateRequestHead(request);
-  if (!head.ok) return head;
-  const storeOutcome = readItemStoreForPlan({
-    cli: request.cli,
-    environment: request.environment,
-    wikiRoot: request.wikiRoot,
-    scheduledSources: scheduledSourcesOf(request.sources),
-  });
-  if (!storeOutcome.ok) {
-    return {
-      ok: false,
-      outcome: mapStoreRefusal(storeOutcome.storeRefusal, storeOutcome.message),
-    };
-  }
-  const peopleListOutcome = readPeopleList(request.wikiRoot);
-  if (!peopleListOutcome.ok) {
-    return preconditionFailure(peopleListOutcome.message);
-  }
-  const { reservedHeadings } = briefHeadingContextFor({
-    briefHeadings: request.relationship.briefHeadings,
-  });
-  const tables = readPlanTables(request.wikiRoot, { reservedHeadings });
-  if (!tables.ok) return preconditionFailure(tables.message);
-  return {
-    ok: true,
-    value: {
-      recordId: head.recordId,
-      ...(head.draftText === undefined ? {} : { draftText: head.draftText }),
-      reflectionSource: head.reflectionSource,
-      now: head.now,
-      timeZone: request.calendar.timeZone,
-      store: storeOutcome,
-      peopleListRows: peopleListOutcome.rows,
-      familyTable: tables.familyTable,
-      archetypeTable: tables.archetypeTable,
-    },
-  };
-}
 
 function buildPlanContext(input: {
-  readonly inputs: ValidatedPlanInputs;
+  readonly inputs: RecordPlanInputs;
   readonly access: SectionAccess;
   readonly filed: FiledRecords;
   readonly section: SectionRead;
@@ -370,57 +232,24 @@ function buildPlanContext(input: {
   };
 }
 
-function readWeeklyLogForContext(
-  request: RelationshipPlanRequest,
-  archetypeTable: ArchetypeTable | null,
-):
-  | { readonly ok: true; readonly weeklyLog: PlanWeeklyLog }
-  | { readonly ok: false; readonly outcome: RelationshipPlanContextOutcome } {
-  if (request.weeklyLogMode === "return-problem") {
-    const rawLog = readWeeklyLog(request.wikiRoot, {
-      archetypeTable: archetypeTableStateOf(archetypeTable),
-    });
-    if (rawLog.kind === "unreadable" || rawLog.kind === "invalid") {
-      return {
-        ok: false,
-        outcome: { kind: "weekly-log-problem", weeklyLog: rawLog },
-      };
-    }
-    return { ok: true, weeklyLog: rawLog };
-  }
-  const weeklyLogOutcome = readWeeklyLogForPlan(request.wikiRoot, {
-    archetypeTable,
-  });
-  return weeklyLogOutcome.ok
-    ? { ok: true, weeklyLog: weeklyLogOutcome.weeklyLog }
-    : {
-        ok: false,
-        outcome: { kind: "precondition", message: weeklyLogOutcome.message },
-      };
-}
-
-export async function prepareRelationshipPlanContext(
-  request: RelationshipPlanRequest,
-): Promise<RelationshipPlanContextOutcome> {
-  const validated = validatePlanInputs(request);
-  if (!validated.ok) return validated.outcome;
-  const inputs = validated.value;
-  const access = request.sectionAccessFor(request.wikiRoot);
-  const recordOutcome = await resolveRecordForPlan(
-    access,
-    inputs.recordId,
-    request.families,
-  );
-  if (recordOutcome.kind === "refused") {
-    return { kind: "precondition", message: recordOutcome.message };
-  }
-  if (recordOutcome.kind === "unavailable") {
-    return { kind: "surface-fault", fault: recordOutcome.fault };
-  }
+export async function relationshipPlanContextFor(input: {
+  readonly request: Pick<
+    RelationshipPlanRequest,
+    "relationship" | "readSection"
+  >;
+  readonly inputs: RecordPlanInputs;
+  readonly weeklyLog: () => ReturnType<typeof readWeeklyLogForContext>;
+  readonly access: SectionAccess;
+  readonly filed: FiledRecords;
+  readonly listedFamily: string;
+  readonly readOptions?: ReadOptions;
+}): Promise<RelationshipPlanContextOutcome> {
+  const { request, inputs } = input;
   const sectionOutcome = await request.readSection(
-    access,
+    input.access,
     inputs.recordId,
     request.relationship.sectionHeading,
+    input.readOptions,
   );
   if (sectionOutcome.kind === "refused") {
     const storeRefusal = storeRefusalFromFault(sectionOutcome.fault);
@@ -433,7 +262,7 @@ export async function prepareRelationshipPlanContext(
   }
   const noteConfig = resolveNotePlanArchetypes({
     recordId: inputs.recordId,
-    filed: recordOutcome.filed,
+    filed: input.filed,
     section: sectionOutcome.section,
     familyTable: inputs.familyTable,
     archetypeTable: inputs.archetypeTable,
@@ -442,24 +271,81 @@ export async function prepareRelationshipPlanContext(
   if (!noteConfig.ok) {
     return { kind: "precondition", message: noteConfig.message };
   }
-  const weeklyLogResult = readWeeklyLogForContext(
-    request,
-    inputs.archetypeTable,
-  );
+  const weeklyLogResult = input.weeklyLog();
   if (!weeklyLogResult.ok) return weeklyLogResult.outcome;
   return {
     kind: "ok",
     context: buildPlanContext({
       inputs,
-      access,
-      filed: recordOutcome.filed,
+      access: input.access,
+      filed: input.filed,
       section: sectionOutcome.section,
       relationship: request.relationship,
       weeklyLog: weeklyLogResult.weeklyLog,
-      listedFamily: recordOutcome.listedFamily,
+      listedFamily: input.listedFamily,
       ...noteConfig,
     }),
   };
+}
+
+function recordHeadOf(request: RelationshipPlanRequest):
+  | {
+      readonly ok: true;
+      readonly recordId: RecordId;
+      readonly draftText?: string;
+    }
+  | { readonly ok: false; readonly message: string } {
+  const recordId = request.rawRecordId.trim();
+  if (recordId === "") {
+    return {
+      ok: false,
+      message:
+        "Record ID cannot be blank. Repair: pass --record a non-empty record_id and run the command again.",
+    };
+  }
+  if (request.draftMode.kind !== "audit-draft") return { ok: true, recordId };
+  const draftRead = readDraftUtf8File(
+    request.draftMode.draftPath,
+    draftLimitBytes,
+    request.draftMode.rejectBom === true ? { rejectBom: true } : undefined,
+  );
+  return draftRead.ok
+    ? { ok: true, recordId, draftText: draftRead.text }
+    : { ok: false, message: draftRead.message };
+}
+
+export async function prepareRelationshipPlanContext(
+  request: RelationshipPlanRequest,
+): Promise<RelationshipPlanContextOutcome> {
+  const head = recordHeadOf(request);
+  if (!head.ok) return { kind: "precondition", message: head.message };
+  const loaded = readPlanInputs(request);
+  if (!loaded.ok) return loaded.outcome;
+  const inputs: RecordPlanInputs = {
+    ...loaded.value,
+    recordId: head.recordId,
+    ...(head.draftText === undefined ? {} : { draftText: head.draftText }),
+  };
+  const access = request.sectionAccessFor(request.wikiRoot);
+  const recordOutcome = await resolveRecordForPlan(
+    access,
+    inputs.recordId,
+    request.families,
+  );
+  if (recordOutcome.kind === "refused") {
+    return { kind: "precondition", message: recordOutcome.message };
+  }
+  if (recordOutcome.kind === "unavailable") {
+    return { kind: "surface-fault", fault: recordOutcome.fault };
+  }
+  return relationshipPlanContextFor({
+    request,
+    inputs,
+    weeklyLog: () => readWeeklyLogForContext(request, inputs.archetypeTable),
+    access,
+    filed: recordOutcome.filed,
+    listedFamily: recordOutcome.listedFamily,
+  });
 }
 
 export async function preparePlanCommandContext(

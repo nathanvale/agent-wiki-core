@@ -408,3 +408,22 @@ export function buildObsidianNoteRead(input: ObsidianNoteReadInput): NoteRead {
     ...(unmarkedBlocks.length === 0 ? {} : { unmarkedBlocks }),
   };
 }
+
+export const stoppedBeforeListRefusal: RecordListEntry = {
+  kind: "refused",
+  recordId: null,
+  fault: {
+    kind: "unavailable",
+    repair: "Retry listing without an aborted signal.",
+  },
+};
+
+export const stoppedListRefusal: RecordListEntry = {
+  kind: "refused",
+  recordId: null,
+  fault: {
+    kind: "unavailable",
+    repair:
+      "The listing was cancelled before its last record. Repair: run the command again without cancelling it.",
+  },
+};

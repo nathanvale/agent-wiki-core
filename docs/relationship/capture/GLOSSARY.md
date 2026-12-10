@@ -60,8 +60,10 @@ _Avoid_: protected kind, human kind, approval kind, manual kind
 A listing of the records seen in an ISO week (most contact first), produced by
 `weekly-log plan --check-in`, with at most three fixed questions for each
 record, reflections already captured for that week, rows appended in that week,
-pending suggestions, and overdue next-time notes. See also Capture, Reflection,
-Open row and Suggestion.
+pending suggestions, and overdue next-time notes. A reflection that an
+`owner-note` row cites is withheld whenever that row is a withheld row, as well
+as by its item kind's `holds`. See also Capture, Reflection, Open row and
+Suggestion.
 _Avoid_: weekly review, interview, check-in survey
 
 ### Capture log kinds
@@ -87,4 +89,4 @@ check-in.
 | Owner kind | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/archetypes/log-kinds/rules.ts`, `src/commands/mount.ts` | field `ownerKind`, `isOwnerLogKind`, `isOwnerLogRow` (re-exported on `./commands`) |
 | Capture | `src/relationship/reflection/rules.ts`, `src/relationship/reflection/add.ts`, `src/relationship/reflection/outcomes.ts`, `src/relationship/reflection/stations.ts`, `src/relationship/reflection/plain/rules.ts`, `src/ingestion/state-plain.ts` | route `reflection add`, setting `reflectionKind`, type `CaptureId`, `reflectionAddFor`, `buildCaptureLocator`, `captureIdFor`, `parseRefersToOption`, `runPreparedBatchPush` |
 | Open row, Next-time note, Suggestion | `src/relationship/weekly-log/open-rows/rules.ts` | folder `open-rows`, `openRowsFor`, `nextTimeDueDate`, `dueNextTimeNotes`, `suggestionStatesFor`, `pendingSuggestionsFor`, `isOpenableLogKind`, `nextTimeDueDatePlaceholder`, types `NextTimeDueDate`, `ScheduledItem`, `DueNextTimeNote`, `PendingSuggestion`, `SuggestionState`; outputs `dueNotes`, `pendingSuggestions` |
-| Weekly check-in | `src/relationship/weekly-log/check-in/rules.ts`, `src/relationship/weekly-log/check-in/prepare.ts`, `src/relationship/weekly-log/check-in/plain/rules.ts` | folder `check-in`, options `--check-in` and `--week` on `weekly-log plan`, `checkInQuestions`, `isoWeekLocalDaySpan`, `seenRecordsForWeek`, `buildWeeklyCheckIn`, `runWeeklyLogCheckIn`, `weeklyCheckInPlainLines`, types `WeeklyCheckIn`, `CheckInRecordEntry`, `CheckInReflection`, `CheckInWeekRow`, `CheckInSeenRecord`, `PreparedCheckInRecord`, `WeeklyCheckInCommandOptions`, `WeeklyCheckInAnswer`; output `checkInDone` |
+| Weekly check-in | `src/relationship/weekly-log/check-in/rules.ts`, `src/relationship/weekly-log/check-in/prepare.ts`, `src/relationship/weekly-log/check-in/plain/rules.ts` | folder `check-in`, options `--check-in` and `--week` on `weekly-log plan`, `checkInQuestions`, `isoWeekLocalDaySpan`, `seenRecordsForWeek`, `buildWeeklyCheckIn`, `withheldOwnerNoteLocators`, `runWeeklyLogCheckIn`, `weeklyCheckInPlainLines`, types `WeeklyCheckIn`, `CheckInRecordEntry`, `CheckInReflection`, `CheckInWeekRow`, `CheckInSeenRecord`, `PreparedCheckInRecord`, `WeeklyCheckInCommandOptions`, `WeeklyCheckInAnswer`; output `checkInDone` |

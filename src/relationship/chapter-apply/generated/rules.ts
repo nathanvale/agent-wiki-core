@@ -49,7 +49,7 @@ type BuiltGeneratedBlock = {
   readonly fields: string;
 };
 
-type GeneratedBlockApplyState =
+export type GeneratedBlockApplyState =
   | {
       readonly kind: "rebuild";
       readonly block: BuiltGeneratedBlock;
@@ -59,6 +59,7 @@ type GeneratedBlockApplyState =
   | {
       readonly kind: "preserve-hand-edited";
       readonly blockKey: BlockKey;
+      readonly block: BuiltGeneratedBlock;
       readonly existingBlock: ObservedBlock;
       readonly finding: ViewFinding | null;
     }
@@ -216,6 +217,7 @@ function classifyOneGeneratedBlock(input: {
     return {
       kind: "preserve-hand-edited",
       blockKey: existingBlock.key,
+      block: input.built,
       existingBlock,
       finding: null,
     };
@@ -227,6 +229,7 @@ function classifyOneGeneratedBlock(input: {
     return {
       kind: "preserve-hand-edited",
       blockKey: existingBlock.key,
+      block: input.built,
       existingBlock,
       finding: {
         path: input.section.note.location.label,
@@ -235,7 +238,7 @@ function classifyOneGeneratedBlock(input: {
         detail: input.formatFindingLine({
           summary: `${input.built.heading} changed`,
           noteLabel: noteLabelFromSection(input.section),
-          command: `brief refresh --record ${input.section.note.recordId} --rescue`,
+          command: `brief refresh --wiki <root> --record ${input.section.note.recordId} --rescue`,
         }),
       },
     };
@@ -267,7 +270,7 @@ function classifyOneGeneratedBlock(input: {
   };
 }
 
-export function planGeneratedBlocksForApply(input: {
+export type GeneratedBlockStatesInput = {
   readonly recordId: RecordId;
   readonly briefHeading: string;
   readonly roundedNow: Date;
@@ -283,7 +286,12 @@ export function planGeneratedBlocksForApply(input: {
   readonly birthdays: BirthdaysReadOutcome;
   readonly sealOf: (block: ObservedBlock) => string | null;
   readonly formatFindingLine: FormatFindingLine;
-}): GeneratedBlocksApplyPlan {
+};
+
+export function generatedBlockStatesFor(input: GeneratedBlockStatesInput): {
+  readonly states: readonly GeneratedBlockApplyState[];
+  readonly rebuiltAt: string;
+} {
   const timeZone = parseTimeZoneName(input.timeZone) ?? utcTimeZone;
   const readThrough = readThroughStateOf(
     input.weeklyLogRows,
@@ -347,7 +355,16 @@ export function planGeneratedBlocksForApply(input: {
     briefState,
     comingUpState,
   ];
-  const rebuiltAt = localMinuteOf(input.roundedNow, input.timeZone);
+  return {
+    states,
+    rebuiltAt: localMinuteOf(input.roundedNow, input.timeZone),
+  };
+}
+
+export function planGeneratedBlocksForApply(
+  input: GeneratedBlockStatesInput,
+): GeneratedBlocksApplyPlan {
+  const { states, rebuiltAt } = generatedBlockStatesFor(input);
   const editEntries: SectionEditEntry[] = [];
   const fields: Record<BlockKey, string> = {};
   const headingsWritten: string[] = [];

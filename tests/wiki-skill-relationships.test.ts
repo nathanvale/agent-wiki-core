@@ -433,3 +433,31 @@ describe("spec E check 4: format reference matches code", () => {
     expect(skills).toContain("skills/wiki/references/relationships.md");
   });
 });
+
+describe("spec U: generated blocks on the relationships page", () => {
+  test("states the three generated-block rules and drops stale drafted-brief guidance", () => {
+    const page = readRelationshipsReference();
+    const generated = sectionLinesUnder(page, "Generated blocks").join("\n");
+    expect(generated).toContain("Never draft or hand-edit a generated block");
+    expect(generated).toContain(
+      "change the log (a row, `done`, or a capture) and run `brief refresh`",
+    );
+    expect(generated).toContain(
+      "push the scheduled source first, then run `brief refresh`",
+    );
+    expect(page).not.toContain(
+      "Update brief links pointing to folded chapters",
+    );
+    expect(page).not.toContain(
+      "review every read-model line that cites a listed chapter",
+    );
+    expect(generated).toContain(
+      "run the `brief refresh --wiki <root> --record <ID> --rescue` it names",
+    );
+    const blockOrder = page
+      .split("\n")
+      .find((line) => line.startsWith("- **Block order**"));
+    expect(blockOrder).toContain("`### Coming up`");
+    expect(blockOrder).toContain("generated blocks, never drafted");
+  });
+});

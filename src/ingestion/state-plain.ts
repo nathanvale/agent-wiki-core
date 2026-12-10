@@ -5,6 +5,7 @@ type UnfinishedCommandKind =
   | "reflection-add"
   | "chapter-apply"
   | "weekly-log-apply"
+  | "brief-refresh"
   | "note"
   | "other";
 
@@ -15,6 +16,7 @@ export function stateCommandKind(
   if (commandIdentity.endsWith(".reflection.add")) return "reflection-add";
   if (commandIdentity.endsWith(".chapter.apply")) return "chapter-apply";
   if (commandIdentity.endsWith(".weekly-log.apply")) return "weekly-log-apply";
+  if (commandIdentity.endsWith(".brief.refresh")) return "brief-refresh";
   if (
     commandIdentity.endsWith(".note.create") ||
     commandIdentity.endsWith(".note.file")
@@ -70,6 +72,7 @@ function unfinishedTargetLabel(
     case "reflection-add":
     case "chapter-apply":
     case "weekly-log-apply":
+    case "brief-refresh":
       return resourceOrFallbackLabel(kind, path, "unknown wiki");
     case "note":
       return resourceOrFallbackLabel(kind, path, "unknown note");
@@ -170,6 +173,23 @@ function appendStoreScanLines(
   appendStoreConditionLines(fieldOf(data, "storeConditions"), lines);
 }
 
+const laterNextSteps: readonly (readonly [UnfinishedCommandKind, string])[] = [
+  [
+    "chapter-apply",
+    "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
+  ],
+  [
+    "weekly-log-apply",
+    "Next step: run the same weekly-log apply command again with the same draft.",
+  ],
+  ["brief-refresh", "Next step: run the same brief refresh command again."],
+  [
+    "note",
+    "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
+  ],
+  ["other", "Next step: inspect each listed resource by hand before retrying."],
+];
+
 export function statePlainLines(envelope: {
   readonly result: { readonly data: unknown };
 }): readonly string[] {
@@ -212,25 +232,8 @@ export function statePlainLines(envelope: {
   for (const step of resumeStepsById.values()) {
     lines.push(step);
   }
-  if (nonErasureCategories.has("chapter-apply")) {
-    lines.push(
-      "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
-    );
-  }
-  if (nonErasureCategories.has("weekly-log-apply")) {
-    lines.push(
-      "Next step: run the same weekly-log apply command again with the same draft.",
-    );
-  }
-  if (nonErasureCategories.has("note")) {
-    lines.push(
-      "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
-    );
-  }
-  if (nonErasureCategories.has("other")) {
-    lines.push(
-      "Next step: inspect each listed resource by hand before retrying.",
-    );
+  for (const [category, step] of laterNextSteps) {
+    if (nonErasureCategories.has(category)) lines.push(step);
   }
   return lines;
 }

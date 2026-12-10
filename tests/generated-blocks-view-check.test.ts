@@ -281,7 +281,7 @@ describe("family check view: real end-to-end checks, footer, legacy/hand-kept, r
       (viewFinding?.detail.split("\n")[0] ?? "").length,
     ).toBeLessThanOrEqual(120);
     expect(viewFinding?.detail).toContain(
-      "brief refresh --record person_ada_example --rescue",
+      "brief refresh --wiki <root> --record person_ada_example --rescue",
     );
 
     const plainRun = runFixtureProcess(

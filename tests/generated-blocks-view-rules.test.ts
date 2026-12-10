@@ -159,13 +159,14 @@ describe("archetype box contact rejection, evidence show brief/Coming up, and no
     const mediumDetail = formatSectionFindingLine({
       summary: "The story so far differs from its sources",
       noteLabel: "A Very Long Person Display Title That Pushes Line Over Limit",
-      command: "brief refresh --record person_ada_example --rescue",
+      command:
+        "brief refresh --wiki <root> --record person_ada_example --rescue",
     });
     expect(mediumDetail.split("\n")).toHaveLength(1);
     expect(mediumDetail.length).toBeLessThanOrEqual(120);
     expect(mediumDetail).not.toContain("A Very Long Person");
     expect(mediumDetail).toContain(
-      "brief refresh --record person_ada_example --rescue",
+      "brief refresh --wiki <root> --record person_ada_example --rescue",
     );
 
     const converted = renderCalloutBlock(

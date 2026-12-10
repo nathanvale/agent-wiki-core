@@ -8,6 +8,7 @@ import type { LocalDay } from "../../shared/local-day/rules.ts";
 export const reflectionTextLimitBytes = 16 * 1024;
 
 const captureIdNamespace = "agent-wiki-core:reflection-capture:v1";
+const rescueCaptureIdNamespace = "agent-wiki-core:brief-rescue:v1";
 
 const captureIdSchema = z
   .string()
@@ -71,6 +72,31 @@ function formatUuidBytes(bytes: Uint8Array): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
+function captureIdOfFramed(framed: string): CaptureId {
+  const digest = createHash("sha256").update(framed, "utf8").digest();
+  const uuidBytes = Uint8Array.from(digest.subarray(0, 16));
+  const byte6 = uuidBytes[6] ?? 0;
+  const byte8 = uuidBytes[8] ?? 0;
+  uuidBytes[6] = (byte6 & 0x0f) | 0x80;
+  uuidBytes[8] = (byte8 & 0x3f) | 0x80;
+  return captureIdSchema.parse(formatUuidBytes(uuidBytes));
+}
+
+export function rescueCaptureIdFor(input: {
+  readonly recordId: string;
+  readonly heading: string;
+  readonly keptLines: readonly string[];
+}): CaptureId {
+  return captureIdOfFramed(
+    JSON.stringify([
+      rescueCaptureIdNamespace,
+      input.recordId,
+      input.heading,
+      input.keptLines,
+    ]),
+  );
+}
+
 export function captureIdFor(input: {
   readonly recordId: string;
   readonly trimmedText: string;
@@ -88,13 +114,7 @@ export function captureIdFor(input: {
     refersToCanonical,
     input.todayLocalDate,
   ]);
-  const digest = createHash("sha256").update(framed, "utf8").digest();
-  const uuidBytes = Uint8Array.from(digest.subarray(0, 16));
-  const byte6 = uuidBytes[6] ?? 0;
-  const byte8 = uuidBytes[8] ?? 0;
-  uuidBytes[6] = (byte6 & 0x0f) | 0x80;
-  uuidBytes[8] = (byte8 & 0x3f) | 0x80;
-  return captureIdSchema.parse(formatUuidBytes(uuidBytes));
+  return captureIdOfFramed(framed);
 }
 
 export function buildCaptureLocator(input: {

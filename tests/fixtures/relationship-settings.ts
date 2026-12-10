@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RelationshipSettings } from "agent-wiki-core/commands";
+import { parseLocalDay } from "../../src/shared/local-day/rules.ts";
 import { parseJson, readObject, readString } from "../support/json.ts";
 
 function readWordList(path: string): readonly string[] {
@@ -34,8 +35,9 @@ function briefHeadingsFromEnv(): Readonly<Record<string, string>> | undefined {
   return result;
 }
 
-function birthdaysFromEnv(): RelationshipSettings["birthdays"] {
-  const raw = process.env["FIXTURE_WIKI_BIRTHDAYS"];
+export function fixtureBirthdaysReader(
+  raw: string | undefined,
+): RelationshipSettings["birthdays"] {
   if (raw === undefined || raw === "") return undefined;
   const reader = readObject(
     parseJson(raw, "FIXTURE_WIKI_BIRTHDAYS"),
@@ -65,7 +67,29 @@ function birthdaysFromEnv(): RelationshipSettings["birthdays"] {
       ),
     };
   });
-  return () => Promise.resolve(answer);
+  const failsFor = readFailingRecords(reader["failsFor"]);
+  return (recordId, from, to) =>
+    failsFor.includes(recordId)
+      ? Promise.reject(new Error(`The contacts reader failed for ${recordId}.`))
+      : Promise.resolve(
+          answer.filter(
+            (row) =>
+              parseLocalDay(row.date) === null ||
+              (row.date >= from && row.date <= to),
+          ),
+        );
+}
+
+function readFailingRecords(value: unknown): readonly string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(
+      'Expected "failsFor" to be an array of record IDs in FIXTURE_WIKI_BIRTHDAYS. Repair: set FIXTURE_WIKI_BIRTHDAYS.failsFor to an array of record ID strings.',
+    );
+  }
+  return value.map((entry: unknown, index) =>
+    readString(entry, `FIXTURE_WIKI_BIRTHDAYS.failsFor[${String(index)}]`),
+  );
 }
 
 export function fixtureRelationshipSettings(): RelationshipSettings {
@@ -80,7 +104,9 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
   const timeZone =
     rawZone !== undefined && rawZone !== "" ? rawZone : "Europe/Lisbon";
   const briefHeadings = briefHeadingsFromEnv();
-  const birthdays = birthdaysFromEnv();
+  const birthdays = fixtureBirthdaysReader(
+    process.env["FIXTURE_WIKI_BIRTHDAYS"],
+  );
   return {
     sectionHeading: "Relationship",
     labelWords: readWordList(
