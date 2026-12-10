@@ -108,7 +108,12 @@ describe("spec O plain output", () => {
       expect(multiSealReal.stderr).toContain("- (seal-broken):");
       expect(multiSealReal.stderr).toContain("2026-03");
       expect(multiSealReal.stderr).toContain("2026-02");
-      expect(multiSealReal.stderr).toContain("Repair:");
+      expect(multiSealReal.stderr).toContain(
+        "Put back what the command wrote.",
+      );
+      expect(multiSealReal.stderr).not.toContain(
+        "fix the seal-broken finding in the draft",
+      );
       expect(multiSealReal.stderr).not.toContain("  ");
       expect(multiSealReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       expectPlainCovers(
@@ -273,5 +278,46 @@ describe("spec O plain output", () => {
     expect(bounded).toContain("Repair:");
     expect(bounded).not.toContain("  ");
     expect(bounded).not.toContain("\n");
+  });
+
+  test("preserves explicit seal repair actions without appending draft-fix guidance", () => {
+    const sealFindings = [
+      {
+        check: "seal",
+        kind: "seal-broken",
+        detail:
+          "Chapter 2026-04 changed after approval on Ada Mercer. Run: chapter apply --repair",
+      },
+      {
+        check: "seal",
+        kind: "seal-broken",
+        detail:
+          "The story so far changed on Ada Mercer. Put back what the command wrote.",
+      },
+      {
+        check: "seal",
+        kind: "seal-broken",
+        detail:
+          "The story so far changed on Ada Mercer. Remove it and run: brief refresh",
+      },
+    ];
+    const lines = chapterApplyPlainLines({
+      result: { data: { findings: sealFindings } },
+    });
+    expect(lines).toEqual([
+      "- (seal-broken): Chapter 2026-04 changed after approval on Ada Mercer. Run: chapter apply --repair",
+      "- (seal-broken): The story so far changed on Ada Mercer. Put back what the command wrote.",
+      "- (seal-broken): The story so far changed on Ada Mercer. Remove it and run: brief refresh",
+    ]);
+    for (const line of lines) {
+      expect(line).not.toContain("fix the seal-broken finding in the draft");
+    }
+    const refusal = findingsRefusalText(
+      "Approved chapter seal check refused with 1 finding",
+      [sealFindings[0]],
+      "An approved chapter no longer matches its seal. Repair: run chapter apply --repair.",
+    );
+    expect(refusal).toContain("Run: chapter apply --repair");
+    expect(refusal).not.toContain("fix the seal-broken finding in the draft");
   });
 });

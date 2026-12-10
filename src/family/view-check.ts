@@ -265,11 +265,20 @@ function evaluateMatchedGeneratedBlock(input: {
   }
   const storeRead = storeItemsThrough(context, state.store);
   if (storeRead.kind !== "ready") return null;
+  const writtenDate = new Date(pair.entry.writtenAt);
+  if (Number.isNaN(writtenDate.getTime())) {
+    return viewFindingFor(
+      path,
+      `${heading} has an invalid write time`,
+      input.noteLabel,
+      input.command,
+    );
+  }
   const chapters = input.getChapters();
   const built = buildGeneratedBlocks({
     recordId: sectionRead.note.recordId,
     briefHeading,
-    now: new Date(pair.entry.writtenAt),
+    now: writtenDate,
     timeZone: context.timeZone,
     noteLevel: input.archetypeSettings.noteLevel,
     allRecordRows: rowsOutcome.rows,

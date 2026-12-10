@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -388,6 +389,112 @@ describe("view check rebuild, store-behind, unreadable/invalid log, Melbourne ti
       const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
       expect(findings.filter((f) => f.check === "view")).toEqual([]);
       expect(findings.some((f) => f.check === "archetype")).toBe(true);
+    }
+  });
+
+  test("invalid writtenAt on a generated block entry emits view-differs without crashing and still checks a second record", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada-example.md": personNote(
+          "person_ada_example",
+          "Ada Example",
+        ),
+        "wiki/people/ben-example.md": personNote(
+          "person_ben_example",
+          "Ben Example",
+        ),
+      },
+    });
+    const rows = writeWeeklyLog(wiki, [
+      makeLogLine({
+        id: "L1",
+        date: "2026-11-10",
+        record: "person_ada_example",
+        kind: "commitment",
+        what: "Send the book link",
+        event: "2026-12-10",
+      }),
+    ]);
+    await seedGeneratedBlocksOnDisk({
+      wiki,
+      stateHome,
+      timeZone: "UTC",
+      writtenAt: new Date("2026-12-01T00:15:00Z"),
+      rows,
+      storeArrival: 0,
+      recordId: "person_ada_example",
+    });
+    await seedGeneratedBlocksOnDisk({
+      wiki,
+      stateHome,
+      timeZone: "UTC",
+      writtenAt: new Date("2026-12-01T00:15:00Z"),
+      rows: [],
+      storeArrival: 0,
+      recordId: "person_ben_example",
+    });
+
+    const database = new Database(storeSelectionIn(stateHome).path);
+    try {
+      database
+        .query(
+          "UPDATE block_entries SET written_at = 'not-a-date' WHERE record_id = 'person_ada_example' AND block_key = 'The story so far'",
+        )
+        .run();
+    } finally {
+      database.close();
+    }
+
+    const benPath = join(wiki, "wiki/people/ben-example.md");
+    const benText = readFileSync(benPath, "utf8");
+    const editedBen = benText.replace(
+      "Nothing booked yet",
+      "Nothing booked yet!",
+    );
+    expect(editedBen).not.toBe(benText);
+    writeFileSync(benPath, editedBen);
+
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      relationship: testRelationshipSettings("UTC"),
+      commandOwnedSections: ["Relationship"],
+      calendar: {
+        timeZone: "UTC",
+        clock: () => new Date("2026-12-05T00:00:00Z"),
+      },
+    });
+    const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+    expect(checkRun.kind).toBe("envelope");
+    if (checkRun.kind === "envelope") {
+      expect(checkRun.exitCode).toBe(0);
+      const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
+      const adaView = findings.filter(
+        (f) => f.check === "view" && f.path === "wiki/people/ada-example.md",
+      );
+      expect(adaView).toHaveLength(1);
+      expect(adaView[0]?.kind).toBe("view-differs");
+      expect(
+        (adaView[0]?.detail.split("\n")[0] ?? "").length,
+      ).toBeLessThanOrEqual(120);
+      expect(adaView[0]?.detail).toContain(
+        "brief refresh --record person_ada_example --rescue",
+      );
+      expect(
+        findings.filter(
+          (f) => f.check === "seal" && f.path === "wiki/people/ada-example.md",
+        ),
+      ).toEqual([]);
+
+      const benView = findings.filter(
+        (f) => f.check === "view" && f.path === "wiki/people/ben-example.md",
+      );
+      expect(benView).toHaveLength(1);
+      expect(benView[0]?.kind).toBe("view-differs");
+      expect(benView[0]?.detail).toContain(
+        "brief refresh --record person_ben_example --rescue",
+      );
     }
   });
 });

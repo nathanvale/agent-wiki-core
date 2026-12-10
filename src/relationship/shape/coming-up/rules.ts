@@ -89,14 +89,16 @@ function parseComingUpDataRows(contentLines: readonly SectionBodyLine[]): {
 } {
   const faults: ComingUpShapeFault[] = [];
   const rows: ParsedComingUpRow[] = [];
+  let dataRowNumber = 0;
   for (let index = 2; index < contentLines.length; index += 1) {
     const bodyLine = contentLines[index];
     if (bodyLine === undefined) continue;
+    dataRowNumber += 1;
     const cells = splitMarkdownTableRow(bodyLine.text);
     if (cells === null || cells.length !== 2) {
       faults.push({
         kind: "shape-coming-up-table",
-        detail: `"Coming up" row ${String(index - 1)} must have exactly two columns (Date | What).`,
+        detail: `"Coming up" row ${String(dataRowNumber)} must have exactly two columns (Date | What).`,
       });
       continue;
     }
@@ -106,17 +108,17 @@ function parseComingUpDataRows(contentLines: readonly SectionBodyLine[]): {
     if (!validDate) {
       faults.push({
         kind: "shape-coming-up-date",
-        detail: `"Coming up" row ${String(index - 1)} has invalid date "${dateCell}"; expected YYYY-MM-DD or "no date".`,
+        detail: `"Coming up" row ${String(dataRowNumber)} has invalid date "${dateCell}"; expected YYYY-MM-DD or "no date".`,
       });
     }
     if (whatCell.length === 0) {
       faults.push({
         kind: "shape-coming-up-table",
-        detail: `"Coming up" row ${String(index - 1)} has an empty What cell.`,
+        detail: `"Coming up" row ${String(dataRowNumber)} has an empty What cell.`,
       });
     }
     rows.push({
-      position: rows.length + 1,
+      position: dataRowNumber,
       line: bodyLine.line,
       raw: bodyLine.text,
       dateCell,

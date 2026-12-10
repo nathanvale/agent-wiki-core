@@ -252,8 +252,12 @@ function readModelFindingsForComingUp(input: {
     });
     if (entryFinding !== null) findings.push(entryFinding);
   }
+  const maxPosition = block.rows.reduce(
+    (highest, row) => Math.max(highest, row.position),
+    block.rows.length,
+  );
   for (const position of claimEvidence.keys()) {
-    if (position > block.rows.length) {
+    if (position > maxPosition) {
       findings.push({
         kind: "read-model-map-entry",
         detail: `Coming up claim evidence entry ${String(position)} names no Coming up row.`,

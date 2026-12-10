@@ -6,6 +6,8 @@ import { renderCalloutBlock } from "../src/note-surface/obsidian-callout.ts";
 import { normalizePlainBlock } from "../src/note-surface/rules.ts";
 import { archetypeSectionFindings } from "../src/relationship/archetypes/sections/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
+import { evidenceEntriesForBlock } from "../src/relationship/evidence-show/blocks/rules.ts";
+import { readModelFindingsForSection } from "../src/relationship/read-model/rules.ts";
 import { parseBlockLines } from "../src/relationship/section/rules.ts";
 import { readFamilyTable } from "../src/shared/family-table.ts";
 import { sectionContentLines } from "../src/shared/rules.ts";
@@ -330,5 +332,50 @@ describe("Spec M withheld high row during family check view rebuild", () => {
     expect(
       readFileSync(join(highWiki, "wiki/people/ada-example.md"), "utf8"),
     ).toContain("Private medical follow-up");
+  });
+
+  test("Coming up table preserves 1-based data row position across malformed rows and binds row 2 to contact google", () => {
+    const block = parseBlockLines(
+      sectionContentLines(
+        normalizePlainBlock(
+          [
+            "### Coming up",
+            "| Date | What |",
+            "| --- | --- |",
+            "| broken |",
+            "| 2026-12-20 | Birthday |",
+          ].join("\n"),
+        ),
+      ),
+      {
+        seal: "s",
+        fields:
+          "claim evidence 1: log L1 | 2: contact google; read log L1, store 0",
+        writtenAt: "2026-12-01T00:00:00Z",
+        route: "brief refresh",
+        version: 1,
+      },
+      true,
+    );
+    expect(block?.kind).toBe("coming-up");
+    if (block?.kind !== "coming-up") return;
+    expect(block.shapeFaults.map((f) => f.kind)).toEqual([
+      "shape-coming-up-table",
+    ]);
+    expect(block.rows).toHaveLength(1);
+    expect(block.rows[0]?.position).toBe(2);
+    expect(block.rows[0]?.dateCell).toBe("2026-12-20");
+    expect(block.rows[0]?.whatCell).toBe("Birthday");
+
+    const entries = evidenceEntriesForBlock(block);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.map((entry) => entry.raw)).toEqual(["contact google"]);
+
+    const readModelFindings = readModelFindingsForSection({
+      parsed: { carriesSection: true, blocks: [block] },
+      recordId: "person_ada",
+      logRowRecords: { kind: "available", records: new Map() },
+    });
+    expect(readModelFindings).toEqual([]);
   });
 });
