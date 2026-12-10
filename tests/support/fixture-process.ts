@@ -7,20 +7,17 @@ type FixtureProcessRun =
       readonly exitCode: number;
       readonly stdout: string;
       readonly stderr: string;
-      readonly truncated: boolean;
     }
   | {
       readonly kind: "signalled";
       readonly signalCode: string;
       readonly stdout: string;
       readonly stderr: string;
-      readonly truncated: boolean;
     }
   | {
       readonly kind: "timed-out";
       readonly stdout: string;
       readonly stderr: string;
-      readonly truncated: boolean;
     };
 
 type CappedText = { readonly text: string; readonly truncated: boolean };
@@ -133,6 +130,31 @@ function spawnFixture(input: FixtureProcessInput) {
   );
 }
 
+export function fixtureProcessRunOf(input: {
+  readonly timedOut: boolean;
+  readonly signalCode: string | null;
+  readonly exitCode: number | null;
+  readonly stdout: CappedText;
+  readonly stderr: CappedText;
+}): FixtureProcessRun {
+  const streams = [
+    ...(input.stdout.truncated ? ["stdout"] : []),
+    ...(input.stderr.truncated ? ["stderr"] : []),
+  ];
+  if (streams.length > 0) {
+    throw new Error(
+      `Fixture process output passed the ${String(fixtureOutputByteLimit)}-byte capture limit on ${streams.join(" and ")}. Repair: reduce the command's output, or raise fixtureOutputByteLimit in tests/support/fixture-process.ts.`,
+    );
+  }
+  const stdout = input.stdout.text;
+  const stderr = input.stderr.text;
+  if (input.timedOut) return { kind: "timed-out", stdout, stderr };
+  if (input.signalCode !== null) {
+    return { kind: "signalled", signalCode: input.signalCode, stdout, stderr };
+  }
+  return { kind: "exited", exitCode: input.exitCode ?? -1, stdout, stderr };
+}
+
 async function settleChild(
   child: ReturnType<typeof spawnFixture>,
   stderrPrefix: string,
@@ -144,27 +166,16 @@ async function settleChild(
     drainCapped(stderrStream, fixtureOutputByteLimit),
   ]);
   await child.exited;
-  const stderr = stderrPrefix + stderrRest.text;
-  const truncated = stdout.truncated || stderrRest.truncated;
-  if (timedOut()) {
-    return { kind: "timed-out", stdout: stdout.text, stderr, truncated };
-  }
-  if (child.signalCode !== null) {
-    return {
-      kind: "signalled",
-      signalCode: String(child.signalCode),
-      stdout: stdout.text,
-      stderr,
-      truncated,
-    };
-  }
-  return {
-    kind: "exited",
-    exitCode: child.exitCode ?? -1,
-    stdout: stdout.text,
-    stderr,
-    truncated,
-  };
+  return fixtureProcessRunOf({
+    timedOut: timedOut(),
+    signalCode: child.signalCode === null ? null : String(child.signalCode),
+    exitCode: child.exitCode,
+    stdout,
+    stderr: {
+      text: stderrPrefix + stderrRest.text,
+      truncated: stderrRest.truncated,
+    },
+  });
 }
 
 export async function runFixtureCliProcess(
