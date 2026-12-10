@@ -121,4 +121,14 @@ describe("spec T ticket 3: open-row and suggestion settlement across privacy lev
     ]);
     expect(pendingSuggestionsFor(earlierDeclineStates)).toEqual([]);
   });
+
+  test("redacts contact values in pending suggestion proposedKind", () => {
+    const rows = parseTestRows([
+      "L1\t2026-05-11\t2026-W20\tperson_ada\tsuggestion\tsecret@example.com: Dinner.\t-\tchat:c1\t-\t-\tnormal\t-",
+    ]);
+    const pending = pendingSuggestionsFor(suggestionStatesFor({ rows }));
+    expect(pending.length).toBe(1);
+    expect(pending[0]?.proposedKind).not.toContain("secret@example.com");
+    expect(pending[0]?.proposedKind).toContain("[redacted-email]");
+  });
 });

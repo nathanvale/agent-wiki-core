@@ -1,6 +1,7 @@
 import type { IngestionDeclarations } from "../../../ingestion/rules.ts";
 import type {
   PrivacyLevel,
+  RecordId,
   SectionAccess,
 } from "../../../note-surface/rules.ts";
 import { resolveItemSubjects } from "../../../shared/item-store/item-subject.ts";
@@ -23,7 +24,10 @@ import {
   parseLogWeek,
 } from "../../../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../../../shared/note-surface.ts";
-import { filedRecords } from "../../../shared/record-resolution.ts";
+import {
+  filedRecords,
+  resolveFiledRecord,
+} from "../../../shared/record-resolution.ts";
 import { readWeeklyLogForPlan } from "../../../shared/weekly-log.ts";
 import { briefHeadingContextFor } from "../../brief-headings/rules.ts";
 import type { RelationshipPlanCommandOptions } from "../../plan-prepare.ts";
@@ -43,6 +47,7 @@ import {
   type CheckInSeenRecord,
   type PreparedCheckInRecord,
   type WeeklyCheckIn,
+  activeRecordIdsForWeek,
   buildWeeklyCheckIn,
   isoWeekLocalDaySpan,
   seenRecordsForWeek,
@@ -316,6 +321,29 @@ function loadCheckInInputs(input: {
   };
 }
 
+function activeRecordListingFailure(
+  filed: FiledRecords,
+  activeRecordIds: readonly RecordId[],
+): CheckInFailure | null {
+  for (const recordId of activeRecordIds) {
+    const resolution = resolveFiledRecord(filed, recordId);
+    if (resolution.kind === "shared") {
+      return {
+        kind: "refused",
+        message: `Record "${recordId}" is shared by more than one filed record. Repair: give each filed record a unique record_id, then run the command again.`,
+      };
+    }
+    if (resolution.kind === "refused") {
+      const storeRefusal = storeRefusalFromFault(resolution.fault);
+      return mapStoreRefusalOrMessage(
+        storeRefusal ?? undefined,
+        surfaceRefusalMessage(resolution.fault),
+      );
+    }
+  }
+  return null;
+}
+
 export async function runWeeklyLogCheckIn(input: {
   readonly cli: string;
   readonly wikiRoot: string;
@@ -329,6 +357,19 @@ export async function runWeeklyLogCheckIn(input: {
   if (!listed.ok) {
     return { kind: "refused", message: surfaceRefusalMessage(listed.fault) };
   }
+  const activeRecordIds = activeRecordIdsForWeek({
+    eligibleItems: loaded.eligibleItems,
+    rows: loaded.existingRows,
+    reflectionSource: loaded.reflectionSource,
+    weekStart: loaded.weekStart,
+    weekEnd: loaded.weekEnd,
+    timeZone: loaded.timeZone,
+  });
+  const listingFailure = activeRecordListingFailure(
+    listed.filed,
+    activeRecordIds,
+  );
+  if (listingFailure !== null) return listingFailure;
   const seenActivity = seenRecordsForWeek({
     filedRecordIds: new Set(listed.filed.records.keys()),
     eligibleItems: loaded.eligibleItems,

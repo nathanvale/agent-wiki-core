@@ -132,6 +132,28 @@ function dayInRange(
   return day >= weekStart && day <= weekEnd;
 }
 
+export function activeRecordIdsForWeek(input: {
+  readonly eligibleItems: readonly StoredChapterPlanItem[];
+  readonly rows: readonly WeeklyLogRow[];
+  readonly reflectionSource: string;
+  readonly weekStart: LocalDay;
+  readonly weekEnd: LocalDay;
+  readonly timeZone: string;
+}): readonly RecordId[] {
+  const active = new Set<RecordId>();
+  for (const item of input.eligibleItems) {
+    if (item.source === input.reflectionSource) continue;
+    const eventDay = localDayOf(item.occurredMilliseconds, input.timeZone);
+    if (!dayInRange(eventDay, input.weekStart, input.weekEnd)) continue;
+    active.add(item.record);
+  }
+  for (const row of input.rows) {
+    if (!dayInRange(row.date, input.weekStart, input.weekEnd)) continue;
+    active.add(row.record);
+  }
+  return [...active].toSorted(textOrder);
+}
+
 export function seenRecordsForWeek(input: {
   readonly filedRecordIds: ReadonlySet<RecordId>;
   readonly eligibleItems: readonly StoredChapterPlanItem[];
@@ -184,6 +206,44 @@ function reflectionMatchesWeek(input: {
   );
 }
 
+function isReflectionWithheld(
+  kind: string,
+  kinds: IngestionDeclarations["kinds"],
+  noteLevel: PrivacyLevel,
+): boolean {
+  const kindDeclaration = Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
+  if (kindDeclaration === undefined) return true;
+  return (
+    kindDeclaration.holds === "strictest" &&
+    privacyLevelExceeds("strictest", noteLevel)
+  );
+}
+
+function reflectionEntryFor(input: {
+  readonly item: StoredChapterPlanItem;
+  readonly eventDay: LocalDay;
+  readonly kinds: IngestionDeclarations["kinds"];
+  readonly noteLevel: PrivacyLevel;
+}): CheckInReflection {
+  const { item, eventDay, kinds, noteLevel } = input;
+  if (isReflectionWithheld(item.kind, kinds, noteLevel)) {
+    return {
+      localDay: eventDay,
+      source: item.source,
+      kind: item.kind,
+      locator: item.locator,
+      withheld: true,
+    };
+  }
+  return {
+    localDay: eventDay,
+    source: item.source,
+    kind: item.kind,
+    locator: item.locator,
+    ...(item.text !== null ? { text: item.text } : {}),
+  };
+}
+
 function capturedReflectionsForRecord(input: {
   readonly recordId: RecordId;
   readonly noteLevel: PrivacyLevel;
@@ -214,32 +274,16 @@ function capturedReflectionsForRecord(input: {
     ) {
       continue;
     }
-    const kindDeclaration = Object.hasOwn(input.kinds, item.kind)
-      ? input.kinds[item.kind]
-      : undefined;
-    const isWithheld =
-      kindDeclaration?.holds === "strictest" &&
-      privacyLevelExceeds("strictest", input.noteLevel);
-    const entry: CheckInReflection = isWithheld
-      ? {
-          localDay: eventDay,
-          source: item.source,
-          kind: item.kind,
-          locator: item.locator,
-          withheld: true,
-        }
-      : {
-          localDay: eventDay,
-          source: item.source,
-          kind: item.kind,
-          locator: item.locator,
-          ...(item.text !== null ? { text: item.text } : {}),
-        };
     matched.push({
       localDay: eventDay,
       occurredMilliseconds: item.occurredMilliseconds,
       locator: item.locator,
-      entry,
+      entry: reflectionEntryFor({
+        item,
+        eventDay,
+        kinds: input.kinds,
+        noteLevel: input.noteLevel,
+      }),
     });
   }
   return matched

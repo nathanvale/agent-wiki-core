@@ -295,7 +295,9 @@ export function pendingSuggestionsFor(
     pending.push({
       id: state.row.id,
       date: state.row.date,
-      proposedKind: state.proposedKind,
+      proposedKind: withoutContactValues(state.proposedKind, {
+        mode: "strict",
+      }),
       what: withoutContactValues(state.row.what, { mode: "note-body" }),
     });
   }
