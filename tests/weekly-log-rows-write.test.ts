@@ -1,0 +1,44 @@
+import { describe, expect, test } from "bun:test";
+import { parseLocalDay } from "../src/shared/local-day/rules.ts";
+import { writeWeeklyLogRows } from "../src/relationship/weekly-log/apply/rows-write.ts";
+import { createChapterApplyWiki } from "./support/chapter-apply.ts";
+
+function ownerNoteWriteWith(renameError: Error) {
+  const today = parseLocalDay("2026-05-30");
+  if (today === null) throw new Error("Expected a local day.");
+  return writeWeeklyLogRows({
+    wikiRoot: createChapterApplyWiki(),
+    today,
+    rows: [
+      {
+        record: "person_ada",
+        what: "Kept from a hand edit to The story so far.",
+        evidence: "reflection:00000000-0000-8000-8000-000000000000",
+        level: "normal",
+      },
+    ],
+    archetypeTable: null,
+    fileSeam: {
+      rename: () => {
+        throw renameError;
+      },
+    },
+  });
+}
+
+describe("writing owner-note rows when the weekly log file cannot be renamed into place", () => {
+  test("a plain filesystem error is refused with its cause first and one Repair step", () => {
+    const outcome = ownerNoteWriteWith(new Error("EIO: i/o error, rename"));
+    expect(outcome.kind).toBe("refused");
+    const message = outcome.kind === "refused" ? outcome.message : "";
+    expect(message).toMatch(
+      /^EIO: i\/o error, rename\. Repair: (?!.*Repair:).+$/,
+    );
+  });
+
+  test("an error that already names its Repair is refused as it is", () => {
+    const named = "The disk is read-only. Repair: remount it as writable.";
+    const outcome = ownerNoteWriteWith(new Error(named));
+    expect(outcome).toEqual({ kind: "refused", message: named });
+  });
+});

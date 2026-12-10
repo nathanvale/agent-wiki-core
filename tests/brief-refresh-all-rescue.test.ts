@@ -79,7 +79,7 @@ describe("brief refresh --all --rescue when the owner-note row cannot be written
       "records"
     ];
     const finding = fieldAt(records, [0, "finding"]);
-    expect(String(finding)).toContain(renameFault);
+    expect(String(finding)).toMatch(new RegExp(`^${renameFault}\\. Repair: `));
     expect(records).toEqual([
       { status: "refused", record: "person_ada", finding },
     ]);

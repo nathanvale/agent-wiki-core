@@ -118,6 +118,14 @@ function nextRowNumber(rows: readonly WeeklyLogRow[]): number {
   );
 }
 
+const writeRepairStep =
+  "check that the wiki's weekly-log folder can be written, then run brief refresh again.";
+
+function withWriteRepair(message: string): string {
+  if (message.includes("Repair:")) return message;
+  return `${message.replace(/\.$/, "")}. Repair: ${writeRepairStep}`;
+}
+
 const repairStep =
   "run family check, fix the weekly-log finding, then run brief refresh --rescue again.";
 
@@ -287,7 +295,7 @@ export function writeWeeklyLogRows(input: {
     ...(input.fileSeam === undefined ? {} : { fileSeam: input.fileSeam }),
   });
   if (written.kind !== "written") {
-    return { kind: "refused", message: written.message };
+    return { kind: "refused", message: withWriteRepair(written.message) };
   }
   return { kind: "appended", ids: drafted.ids };
 }
