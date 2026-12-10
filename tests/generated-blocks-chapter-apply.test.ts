@@ -366,9 +366,15 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
     );
     expect(firstData["status"]).toBe("written");
     expect(firstData["headingsWritten"]).toContain("Coming up");
-    expect(JSON.stringify(firstData["findings"])).toContain(
-      "birthdays-unavailable",
-    );
+    expect(firstData["findings"]).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "view",
+        kind: "birthdays-unavailable",
+        detail:
+          "Birthdays reader failed: contacts offline. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+      },
+    ]);
     expect(readFileSync(firstFixture.notePath, "utf8")).toContain(
       "> [!info] Coming up",
     );
@@ -398,9 +404,15 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
       seededFixture.draftPath,
     );
     expect(secondData["status"]).toBe("unchanged");
-    expect(JSON.stringify(secondData["findings"])).toContain(
-      "birthdays-unavailable",
-    );
+    expect(secondData["findings"]).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "view",
+        kind: "birthdays-unavailable",
+        detail:
+          "Birthdays reader failed: contacts outage. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+      },
+    ]);
     expect(readFileSync(seededFixture.notePath, "utf8")).toContain(
       "| 2026-05-25 | Birthday |",
     );

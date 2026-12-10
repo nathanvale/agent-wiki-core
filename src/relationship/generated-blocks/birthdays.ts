@@ -130,7 +130,7 @@ export async function readBirthdaysForRecord(input: {
       case "rejected":
         return {
           kind: "refused",
-          reason: `Birthdays reader failed: ${errorMessageOf(raced.error)}`,
+          reason: `Birthdays reader failed: ${errorMessageOf(raced.error).replace(/\.+$/, "")}.`,
         };
       case "resolved":
         return parseBirthdayRows(raced.value, input.from, input.to);

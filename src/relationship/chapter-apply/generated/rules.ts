@@ -177,18 +177,7 @@ export function sectionWithoutGeneratedBlocks(
   const blocks = section.note.blocks.filter(
     (block) => block.key !== briefKey && block.key !== comingUpKey,
   );
-  const unmarkedBlocks = section.note.unmarkedBlocks?.filter((block) => {
-    const heading = headingOfPlainText(block.plain);
-    return heading === null || !isGeneratedBlockHeading(heading, briefHeading);
-  });
-  return {
-    ...section,
-    note: {
-      ...section.note,
-      blocks,
-      ...(unmarkedBlocks === undefined ? {} : { unmarkedBlocks }),
-    },
-  };
+  return { ...section, note: { ...section.note, blocks } };
 }
 
 type ChapterWindowEntry = {
@@ -470,7 +459,7 @@ export function planGeneratedBlocksForApply(input: {
       path: input.section.note.location.label,
       check: "view",
       kind: "birthdays-unavailable",
-      detail: `Birthdays reader failed (${input.birthdays.reason}). Repair: fix the contacts birthdays reader and run brief refresh --record ${input.recordId}.`,
+      detail: `${input.birthdays.reason} Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record ${input.recordId}.`,
     });
   }
   return {

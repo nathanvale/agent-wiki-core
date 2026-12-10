@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { readBirthdaysForRecord } from "../src/relationship/generated-blocks/birthdays.ts";
 import { buildGeneratedBlocks } from "../src/relationship/generated-blocks/rules.ts";
-import { parseStoreArrival } from "../src/shared/generated-blocks/rules.ts";
+import {
+  parseContactSourceName,
+  parseStoreArrival,
+} from "../src/shared/generated-blocks/rules.ts";
 import {
   type LocalDay,
   addLocalDays,
   parseLocalDay,
   parseTimeZoneName,
 } from "../src/shared/local-day/rules.ts";
-import { parseContactSourceName } from "../src/shared/generated-blocks/rules.ts";
 
 function mustLocalDay(raw: string): LocalDay {
   const parsed = parseLocalDay(raw);
@@ -109,8 +111,16 @@ describe("readBirthdaysForRecord", () => {
         },
       ],
     });
-    expect(refusedMinusOne.kind).toBe("refused");
-    expect(refusedThirtyOne.kind).toBe("refused");
+    expect(refusedMinusOne).toEqual({
+      kind: "refused",
+      reason:
+        'Birthdays reader row 1 date "2026-05-31" is outside [2026-06-01, 2026-07-01].',
+    });
+    expect(refusedThirtyOne).toEqual({
+      kind: "refused",
+      reason:
+        'Birthdays reader row 1 date "2026-07-02" is outside [2026-06-01, 2026-07-01].',
+    });
   });
 
   test("accepts December to January rollover boundaries within 30 days", async () => {
@@ -170,12 +180,18 @@ describe("readBirthdaysForRecord", () => {
       birthdays: () => new Promise(() => undefined),
     });
 
-    expect(syncThrow.kind).toBe("refused");
-    expect(asyncReject.kind).toBe("refused");
-    expect(timedOut.kind).toBe("refused");
-    if (timedOut.kind === "refused") {
-      expect(timedOut.reason).toContain("timed out");
-    }
+    expect(syncThrow).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader failed: sync boom.",
+    });
+    expect(asyncReject).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader failed: async boom.",
+    });
+    expect(timedOut).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader timed out after 20ms.",
+    });
   });
 
   test("fails closed on invalid calendar date, invalid contactSource, invalid shape, and row cap overflow", async () => {
@@ -217,11 +233,23 @@ describe("readBirthdaysForRecord", () => {
       birthdays: () => Promise.resolve(sixtyFourRows),
     });
 
-    expect(invalidDate.kind).toBe("refused");
-    expect(invalidSource.kind).toBe("refused");
-    expect(invalidShape.kind).toBe("refused");
-    expect(overflow.kind).toBe("refused");
-    expect(atCap.kind).toBe("ok");
+    const invalidRows = {
+      kind: "refused",
+      reason:
+        "Birthdays reader returned invalid rows (expected an array of at most 64 entries with string date and contactSource).",
+    };
+    expect(invalidDate).toEqual({
+      kind: "refused",
+      reason: 'Birthdays reader row 1 has invalid calendar date "2026-02-29".',
+    });
+    expect(invalidSource).toEqual({
+      kind: "refused",
+      reason:
+        'Birthdays reader row 1 has invalid contactSource "Google Contacts!".',
+    });
+    expect(invalidShape).toEqual(invalidRows);
+    expect(overflow).toEqual(invalidRows);
+    expect(atCap.kind === "ok" ? atCap.rows.length : -1).toBe(64);
   });
 
   test("property check across offsets -5..35 validates exact inclusive [0, 30] window", async () => {
