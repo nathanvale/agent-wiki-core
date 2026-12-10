@@ -110,9 +110,22 @@ describe("spec I check 4: generated brief refusal and non-chapter block change",
       draftedBriefPath,
     );
     expect(draftedAudit.status).toBe("findings");
-    expect(draftedAudit.findings.some((f) => f.kind === "view-drafted")).toBe(
-      true,
-    );
+    expect(draftedAudit.findings).toEqual([
+      {
+        check: "draft-audit",
+        kind: "view-drafted",
+        line: 3,
+        detail:
+          'Generated block "The story so far" cannot be drafted. Repair: remove the generated block from the draft; brief refresh maintains it.',
+      },
+      {
+        check: "draft-audit",
+        kind: "new-chapter-count",
+        line: 1,
+        detail:
+          'Chapter "2026-04" is due, but the draft adds no new chapter and changes no other block. Repair: add the new chapter for "2026-04" built from chapter plan\'s stems.',
+      },
+    ]);
 
     const omittedBriefDraftPath = writeDraftFile(
       buildDraftSection([fixture.marchPlain, fixture.febPlain], {

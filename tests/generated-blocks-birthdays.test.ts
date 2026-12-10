@@ -114,12 +114,12 @@ describe("readBirthdaysForRecord", () => {
     expect(refusedMinusOne).toEqual({
       kind: "refused",
       reason:
-        'Birthdays reader row 1 date "2026-05-31" is outside [2026-06-01, 2026-07-01].',
+        "Birthdays reader row 1 has a date outside 2026-06-01 to 2026-07-01.",
     });
     expect(refusedThirtyOne).toEqual({
       kind: "refused",
       reason:
-        'Birthdays reader row 1 date "2026-07-02" is outside [2026-06-01, 2026-07-01].',
+        "Birthdays reader row 1 has a date outside 2026-06-01 to 2026-07-01.",
     });
   });
 
@@ -182,17 +182,34 @@ describe("readBirthdaysForRecord", () => {
 
     expect(syncThrow).toEqual({
       kind: "refused",
-      reason: "Birthdays reader failed: sync boom.",
+      reason: "Birthdays reader threw.",
     });
     expect(asyncReject).toEqual({
       kind: "refused",
-      reason: "Birthdays reader failed: async boom.",
+      reason: "Birthdays reader threw.",
     });
     expect(timedOut).toEqual({
       kind: "refused",
       reason: "Birthdays reader timed out after 20ms.",
     });
   });
+
+  test("an Infinity timeoutMs clamps to the longest timer, so a reader slower than the 5 second default still answers", async () => {
+    const slowReaderMs = 5_100;
+    const outcome = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      timeoutMs: Number.POSITIVE_INFINITY,
+      birthdays: () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve([]);
+          }, slowReaderMs);
+        }),
+    });
+    expect(outcome).toEqual({ kind: "ok", rows: [] });
+  }, 10_000);
 
   test("fails closed on invalid calendar date, invalid contactSource, invalid shape, and row cap overflow", async () => {
     const invalidDate = await readBirthdaysForRecord({
@@ -240,12 +257,11 @@ describe("readBirthdaysForRecord", () => {
     } as const;
     expect(invalidDate).toEqual({
       kind: "refused",
-      reason: 'Birthdays reader row 1 has invalid calendar date "2026-02-29".',
+      reason: "Birthdays reader row 1 has an invalid date.",
     });
     expect(invalidSource).toEqual({
       kind: "refused",
-      reason:
-        'Birthdays reader row 1 has invalid contactSource "Google Contacts!".',
+      reason: "Birthdays reader row 1 has an invalid contactSource.",
     });
     expect(invalidShape).toEqual(invalidRows);
     expect(overflow).toEqual(invalidRows);

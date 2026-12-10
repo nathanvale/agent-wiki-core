@@ -145,9 +145,14 @@ export function buildDraftWithFrontMatter(
   return `---\nsummary: "${summary}"\n---\n\n${body}`;
 }
 
+type FixtureBirthdaysReader = NonNullable<
+  (typeof defaultCombinedRelationshipSettings)["birthdays"]
+>;
+
 export function createChapterApplyCli(options: {
   readonly stateHome: string;
   readonly clock?: string;
+  readonly birthdays?: FixtureBirthdaysReader;
   readonly chapterLength?: "monthly" | "quarterly";
   readonly noteSurface?: NoteSurfaceFactory;
   readonly stateHandle?: (
@@ -164,6 +169,9 @@ export function createChapterApplyCli(options: {
       ...defaultCombinedRelationshipSettings,
       chapterLength: options.chapterLength ?? "monthly",
       clock: () => new Date(clock),
+      ...(options.birthdays === undefined
+        ? {}
+        : { birthdays: options.birthdays }),
     },
     ...(options.noteSurface === undefined
       ? {}
@@ -278,16 +286,23 @@ export async function setupCleanFirstChapterWiki(
     readonly includeStandingFacts?: boolean;
     readonly recalledIdeas?: string;
     readonly enableFriendLens?: boolean;
+    readonly noteText?: string;
+    readonly birthdays?: FixtureBirthdaysReader;
   } = {},
 ) {
   const stateHome = newStateHome();
-  const wiki = createChapterApplyWiki();
+  const wiki = createChapterApplyWiki(
+    options.noteText === undefined ? {} : { noteText: options.noteText },
+  );
   if (options.enableFriendLens === true) {
     enableFriendLens(wiki);
   }
   const cli = createChapterApplyCli({
     stateHome,
     clock: options.clock ?? draftAuditClock,
+    ...(options.birthdays === undefined
+      ? {}
+      : { birthdays: options.birthdays }),
   });
   await pushAprilChatBatch(cli, wiki);
   const stems = await readPlanStems(cli, wiki);

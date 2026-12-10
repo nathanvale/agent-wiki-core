@@ -1,12 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { RecordId } from "../../note-surface/rules.ts";
-import {
-  type ContactSourceName,
-  parseContactSourceName,
-} from "../../shared/generated-blocks/rules.ts";
+import { parseContactSourceName } from "../../shared/generated-blocks/rules.ts";
 import { type LocalDay, parseLocalDay } from "../../shared/local-day/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
+import type { BirthdayEntry, BirthdaysReadOutcome } from "./rules.ts";
 
 const defaultBirthdaysTimeoutMs = 5_000;
 const maxTimeoutMs = 2_147_483_647;
@@ -21,27 +19,11 @@ const rawBirthdayRowsSchema = z
   )
   .max(maxBirthdayRows);
 
-type BirthdayRow = {
-  readonly date: LocalDay;
-  readonly contactSource: ContactSourceName;
-};
-
-type BirthdaysReadOutcome =
-  | { readonly kind: "ok"; readonly rows: readonly BirthdayRow[] }
-  | { readonly kind: "refused"; readonly reason: string };
-
 function clampTimeoutMs(timeoutMs: number | undefined): number {
-  if (timeoutMs === undefined || !Number.isFinite(timeoutMs)) {
+  if (timeoutMs === undefined || Number.isNaN(timeoutMs)) {
     return defaultBirthdaysTimeoutMs;
   }
   return Math.min(maxTimeoutMs, Math.max(1, Math.trunc(timeoutMs)));
-}
-
-function errorMessageOf(error: unknown): string {
-  if (error instanceof Error && error.message.trim() !== "") {
-    return error.message;
-  }
-  return String(error);
 }
 
 function parseBirthdayRows(
@@ -56,7 +38,7 @@ function parseBirthdayRows(
       reason: `Birthdays reader returned invalid rows (expected an array of at most ${String(maxBirthdayRows)} entries with string date and contactSource).`,
     };
   }
-  const rows: BirthdayRow[] = [];
+  const rows: BirthdayEntry[] = [];
   for (let index = 0; index < parsed.data.length; index += 1) {
     const raw = parsed.data[index];
     if (raw === undefined) continue;
@@ -64,20 +46,20 @@ function parseBirthdayRows(
     if (date === null) {
       return {
         kind: "refused",
-        reason: `Birthdays reader row ${String(index + 1)} has invalid calendar date "${raw.date}".`,
+        reason: `Birthdays reader row ${String(index + 1)} has an invalid date.`,
       };
     }
     if (date < from || date > to) {
       return {
         kind: "refused",
-        reason: `Birthdays reader row ${String(index + 1)} date "${date}" is outside [${from}, ${to}].`,
+        reason: `Birthdays reader row ${String(index + 1)} has a date outside ${from} to ${to}.`,
       };
     }
     const contactSource = parseContactSourceName(raw.contactSource);
     if (contactSource === null) {
       return {
         kind: "refused",
-        reason: `Birthdays reader row ${String(index + 1)} has invalid contactSource "${raw.contactSource}".`,
+        reason: `Birthdays reader row ${String(index + 1)} has an invalid contactSource.`,
       };
     }
     rows.push({ date, contactSource });
@@ -87,7 +69,7 @@ function parseBirthdayRows(
 
 type RaceOutcome =
   | { readonly kind: "resolved"; readonly value: unknown }
-  | { readonly kind: "rejected"; readonly error: unknown }
+  | { readonly kind: "rejected" }
   | { readonly kind: "timed-out" };
 
 export async function readBirthdaysForRecord(input: {
@@ -117,7 +99,7 @@ export async function readBirthdaysForRecord(input: {
   );
   const settledRead: Promise<RaceOutcome> = readPromise.then(
     (value) => ({ kind: "resolved", value }),
-    (error: unknown) => ({ kind: "rejected", error }),
+    () => ({ kind: "rejected" }),
   );
   try {
     const raced = await Promise.race([settledRead, timeoutPromise]);
@@ -128,10 +110,7 @@ export async function readBirthdaysForRecord(input: {
           reason: `Birthdays reader timed out after ${String(effectiveTimeoutMs)}ms.`,
         };
       case "rejected":
-        return {
-          kind: "refused",
-          reason: `Birthdays reader failed: ${errorMessageOf(raced.error).replace(/\.+$/, "")}.`,
-        };
+        return { kind: "refused", reason: "Birthdays reader threw." };
       case "resolved":
         return parseBirthdayRows(raced.value, input.from, input.to);
       default: {

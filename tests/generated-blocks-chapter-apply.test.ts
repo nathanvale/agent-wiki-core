@@ -372,7 +372,7 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
         check: "view",
         kind: "birthdays-unavailable",
         detail:
-          "Birthdays reader failed: contacts offline. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+          "Birthdays reader threw. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
       },
     ]);
     expect(readFileSync(firstFixture.notePath, "utf8")).toContain(
@@ -410,7 +410,7 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
         check: "view",
         kind: "birthdays-unavailable",
         detail:
-          "Birthdays reader failed: contacts outage. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
+          "Birthdays reader threw. Coming up was left without fresh birthday rows. Repair: fix the contacts birthdays reader, then run brief refresh --record person_ada.",
       },
     ]);
     expect(readFileSync(seededFixture.notePath, "utf8")).toContain(
@@ -446,7 +446,15 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
     );
     expect(writeData["status"]).toBe("written");
     expect(writeData["headingsWritten"]).toEqual(["Standing facts"]);
-    expect(JSON.stringify(writeData["findings"])).toContain("view-differs");
+    expect(writeData["findings"]).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "view",
+        kind: "view-differs",
+        detail:
+          "The story so far changed on person_ada. Run: brief refresh --record person_ada --rescue",
+      },
+    ]);
     expect(readFileSync(fixture.notePath, "utf8")).toContain(editedLine);
 
     const secondData = await applyOkData(
@@ -455,7 +463,15 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
       updatedDraft,
     );
     expect(secondData["status"]).toBe("unchanged");
-    expect(JSON.stringify(secondData["findings"])).toContain("view-differs");
+    expect(secondData["findings"]).toEqual([
+      {
+        path: "wiki/people/ada-mercer.md",
+        check: "view",
+        kind: "view-differs",
+        detail:
+          "The story so far changed on person_ada. Run: brief refresh --record person_ada --rescue",
+      },
+    ]);
     expect(readFileSync(fixture.notePath, "utf8")).toContain(editedLine);
 
     const handKeptFixture = await setupFirstApplyDraft({

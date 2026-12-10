@@ -7,38 +7,33 @@ import {
   type SectionEditEntry,
   type SectionRead,
   blockKeyFromHeading,
-  normalizePlainBlock,
-  thirdLevelHeadingPattern,
 } from "../../../note-surface/rules.ts";
 import {
-  type ContactSourceName,
   type StoreArrival,
   parseStoreArrival,
 } from "../../../shared/generated-blocks/rules.ts";
 import {
-  type LocalDay,
   type TimeZoneName,
-  parseLocalDay,
   parseTimeZoneName,
 } from "../../../shared/local-day/rules.ts";
 import type { ArchetypeCue } from "../../archetypes/table/rules.ts";
 import { isGeneratedBlockHeading } from "../../draft-audit/generated/rules.ts";
 import type { ParsedDraftBlock } from "../../draft-audit/parse/rules.ts";
 import { generatedBlockMatch } from "../../generated-blocks/match/rules.ts";
-import { buildGeneratedBlocks } from "../../generated-blocks/rules.ts";
+import {
+  type BirthdaysReadOutcome,
+  buildGeneratedBlocks,
+} from "../../generated-blocks/rules.ts";
 import type { ReadThroughState } from "../../section/provenance/read-through/rules.ts";
 import {
   parseBriefProvenance,
-  parseChapterProvenance,
   parseComingUpProvenance,
 } from "../../section/provenance/rules.ts";
-import {
-  isChapterHeading,
-  parseChapterTitle,
-} from "../../section/title/rules.ts";
+import { withoutUnmarkedBlocks } from "../../section/unmarked/rules.ts";
 import { comingUpHeading } from "../../shape/coming-up/rules.ts";
 import { type WeeklyLogRow, logRowNumberOf } from "../../weekly-log/rules.ts";
 import type { ChapterApplySectionPlan } from "../rules.ts";
+import { chapterLinksOf } from "./chapter-links/rules.ts";
 
 export type ViewFinding = {
   readonly path: string;
@@ -66,10 +61,14 @@ type GeneratedBlockApplyState =
       readonly blockKey: BlockKey;
       readonly existingBlock: ObservedBlock;
       readonly finding: ViewFinding | null;
-    };
+    }
+  | {
+      readonly kind: "preserve-unmarked";
+      readonly blockKey: BlockKey;
+    }
+  | { readonly kind: "leave-missing-before-unmarked" };
 
 export type GeneratedBlocksApplyPlan = {
-  readonly states: readonly GeneratedBlockApplyState[];
   readonly editEntries: readonly SectionEditEntry[];
   readonly fields: Readonly<Record<BlockKey, string>>;
   readonly headingsWritten: readonly string[];
@@ -91,15 +90,6 @@ type GeneratedApplyScheduledItem = {
   readonly locator: string;
   readonly occurredMilliseconds: number;
 };
-
-type GeneratedApplyBirthdayRow = {
-  readonly date: LocalDay;
-  readonly contactSource: ContactSourceName;
-};
-
-type GeneratedApplyBirthdaysAnswer =
-  | { readonly kind: "ok"; readonly rows: readonly GeneratedApplyBirthdayRow[] }
-  | { readonly kind: "refused"; readonly reason: string };
 
 const zeroArrival: StoreArrival = (() => {
   const parsed = parseStoreArrival(0);
@@ -154,11 +144,6 @@ function readThroughStateOf(
   };
 }
 
-function headingOfPlainText(plain: PlainBlock): string | null {
-  const firstLine = normalizePlainBlock(plain).split("\n")[0] ?? "";
-  return thirdLevelHeadingPattern.exec(firstLine)?.[1]?.trim() ?? null;
-}
-
 export function hasDraftGeneratedBlock(
   draftBlocks: readonly ParsedDraftBlock[],
   briefHeading: string,
@@ -172,94 +157,19 @@ export function sectionWithoutGeneratedBlocks(
   section: SectionRead,
   briefHeading: string,
 ): SectionRead {
-  const briefKey = blockKeyFromHeading(briefHeading);
-  const comingUpKey = blockKeyFromHeading(comingUpHeading);
-  const blocks = section.note.blocks.filter(
-    (block) => block.key !== briefKey && block.key !== comingUpKey,
-  );
-  return { ...section, note: { ...section.note, blocks } };
+  const keys = generatedBlockKeysOf(briefHeading);
+  const blocks = section.note.blocks.filter((block) => !keys.has(block.key));
+  return withoutUnmarkedBlocks(
+    { ...section, note: { ...section.note, blocks } },
+    keys,
+  ).section;
 }
 
-type ChapterWindowEntry = {
-  readonly key: string;
-  readonly firstLocalDate: LocalDay;
-  readonly lastLocalDate: LocalDay;
-};
-
-function windowEntryFor(
-  chapterKey: string,
-  provenanceRaw: string | null,
-  isDraft: boolean,
-): ChapterWindowEntry | null {
-  if (provenanceRaw === null) return null;
-  const window = parseChapterProvenance(provenanceRaw, isDraft).window;
-  if (window === null) return null;
-  const firstLocalDate = parseLocalDay(window.firstLocalDate);
-  const lastLocalDate = parseLocalDay(window.lastLocalDate);
-  if (firstLocalDate === null || lastLocalDate === null) return null;
-  return { key: chapterKey, firstLocalDate, lastLocalDate };
-}
-
-function collectDraftChapters(
-  draftBlocks: readonly ParsedDraftBlock[],
-  section: SectionRead,
-  existingChapterKeys: Set<string>,
-  chapterWindows: ChapterWindowEntry[],
-): Set<BlockKey> {
-  const draftBlockKeys = new Set<BlockKey>();
-  for (const block of draftBlocks) {
-    draftBlockKeys.add(block.key);
-    const chapterKey = block.isChapter
-      ? (block.chapterTitle?.key ?? null)
-      : null;
-    if (chapterKey === null) continue;
-    existingChapterKeys.add(chapterKey);
-    const provenanceRaw =
-      block.provenanceRaw ?? section.entries.get(block.key)?.fields ?? null;
-    const entry = windowEntryFor(chapterKey, provenanceRaw, false);
-    if (entry !== null) chapterWindows.push(entry);
-  }
-  return draftBlockKeys;
-}
-
-function keptDraftChapterKeyOf(block: ObservedBlock): string | null {
-  if (block.plain === null) return null;
-  const heading = headingOfPlainText(block.plain);
-  if (heading === null || !isChapterHeading(heading)) return null;
-  const title = parseChapterTitle(heading);
-  const isDraft =
-    title.kind === "draft" || (title.kind === "malformed" && title.isDraft);
-  return isDraft ? title.key : null;
-}
-
-function postApplyChaptersOf(input: {
-  readonly draftBlocks: readonly ParsedDraftBlock[];
-  readonly section: SectionRead;
-}): {
-  readonly existingChapterKeys: ReadonlySet<string>;
-  readonly chapterWindows: readonly ChapterWindowEntry[];
-} {
-  const existingChapterKeys = new Set<string>();
-  const chapterWindows: ChapterWindowEntry[] = [];
-  const draftBlockKeys = collectDraftChapters(
-    input.draftBlocks,
-    input.section,
-    existingChapterKeys,
-    chapterWindows,
-  );
-  for (const block of input.section.note.blocks) {
-    if (draftBlockKeys.has(block.key)) continue;
-    const key = keptDraftChapterKeyOf(block);
-    if (key === null || existingChapterKeys.has(key)) continue;
-    existingChapterKeys.add(key);
-    const entry = windowEntryFor(
-      key,
-      input.section.entries.get(block.key)?.fields ?? null,
-      true,
-    );
-    if (entry !== null) chapterWindows.push(entry);
-  }
-  return { existingChapterKeys, chapterWindows };
+function generatedBlockKeysOf(briefHeading: string): ReadonlySet<BlockKey> {
+  return new Set([
+    blockKeyFromHeading(briefHeading),
+    blockKeyFromHeading(comingUpHeading),
+  ]);
 }
 
 function noteLabelFromSection(section: SectionRead): string {
@@ -277,11 +187,19 @@ function classifyOneGeneratedBlock(input: {
   readonly sealOf: (block: ObservedBlock) => string | null;
   readonly formatFindingLine: FormatFindingLine;
   readonly keepExistingOnBirthdaysRefusal: boolean;
+  readonly unmarkedKeys: ReadonlySet<BlockKey>;
+  readonly precedesUnmarkedBlock: boolean;
 }): GeneratedBlockApplyState {
   const existingBlock =
     input.section.note.blocks.find(
       (candidate) => candidate.key === input.built.key,
     ) ?? null;
+  if (existingBlock === null && input.unmarkedKeys.has(input.built.key)) {
+    return { kind: "preserve-unmarked", blockKey: input.built.key };
+  }
+  if (existingBlock === null && input.precedesUnmarkedBlock) {
+    return { kind: "leave-missing-before-unmarked" };
+  }
   if (existingBlock === null) {
     return {
       kind: "rebuild",
@@ -359,7 +277,7 @@ export function planGeneratedBlocksForApply(input: {
   readonly cues: readonly ArchetypeCue[];
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly section: SectionRead;
-  readonly birthdays: GeneratedApplyBirthdaysAnswer;
+  readonly birthdays: BirthdaysReadOutcome;
   readonly sealOf: (block: ObservedBlock) => string | null;
   readonly formatFindingLine: FormatFindingLine;
 }): GeneratedBlocksApplyPlan {
@@ -368,7 +286,7 @@ export function planGeneratedBlocksForApply(input: {
     input.weeklyLogRows,
     input.storeReadThrough,
   );
-  const chapters = postApplyChaptersOf({
+  const chapters = chapterLinksOf({
     draftBlocks: input.draftBlocks,
     section: input.section,
   });
@@ -387,6 +305,11 @@ export function planGeneratedBlocksForApply(input: {
     birthdays: input.birthdays.kind === "ok" ? input.birthdays.rows : [],
     readThrough,
   });
+  const unmarkedKeys = withoutUnmarkedBlocks(
+    input.section,
+    generatedBlockKeysOf(input.briefHeading),
+  ).matchedKeys;
+  const comingUpKey = blockKeyFromHeading(built.comingUp.heading);
   const briefState = classifyOneGeneratedBlock({
     blockKind: "brief",
     built: {
@@ -399,11 +322,13 @@ export function planGeneratedBlocksForApply(input: {
     sealOf: input.sealOf,
     formatFindingLine: input.formatFindingLine,
     keepExistingOnBirthdaysRefusal: false,
+    unmarkedKeys,
+    precedesUnmarkedBlock: unmarkedKeys.has(comingUpKey),
   });
   const comingUpState = classifyOneGeneratedBlock({
     blockKind: "coming-up",
     built: {
-      key: blockKeyFromHeading(built.comingUp.heading),
+      key: comingUpKey,
       heading: built.comingUp.heading,
       plain: built.comingUp.plain,
       fields: built.comingUp.fields,
@@ -412,6 +337,8 @@ export function planGeneratedBlocksForApply(input: {
     sealOf: input.sealOf,
     formatFindingLine: input.formatFindingLine,
     keepExistingOnBirthdaysRefusal: input.birthdays.kind === "refused",
+    unmarkedKeys,
+    precedesUnmarkedBlock: false,
   });
   const states: readonly GeneratedBlockApplyState[] = [
     briefState,
@@ -430,6 +357,11 @@ export function planGeneratedBlocksForApply(input: {
         editEntries.push({ kind: "keep", block: state.existingBlock });
         preservedHandEditedKeys.add(state.blockKey);
         if (state.finding !== null) findings.push(state.finding);
+        break;
+      case "preserve-unmarked":
+        preservedHandEditedKeys.add(state.blockKey);
+        break;
+      case "leave-missing-before-unmarked":
         break;
       case "rebuild":
         if (!state.changed && state.existingBlock !== null) {
@@ -463,7 +395,6 @@ export function planGeneratedBlocksForApply(input: {
     });
   }
   return {
-    states,
     editEntries,
     fields,
     headingsWritten,
