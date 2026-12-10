@@ -206,16 +206,35 @@ function reflectionMatchesWeek(input: {
   );
 }
 
-function isReflectionWithheld(
-  kind: string,
-  kinds: IngestionDeclarations["kinds"],
-  noteLevel: PrivacyLevel,
-): boolean {
-  const kindDeclaration = Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
+function withheldOwnerNoteLocators(input: {
+  readonly recordRows: readonly WeeklyLogRow[];
+  readonly withheldIds: ReadonlySet<LogRowId>;
+}): ReadonlySet<string> {
+  const locators = new Set<string>();
+  for (const row of input.recordRows) {
+    if (row.kind.kind !== "core" || row.kind.name !== "owner-note") continue;
+    if (!input.withheldIds.has(row.id)) continue;
+    for (const entry of row.evidence) {
+      if (entry.kind === "locator") locators.add(entry.raw);
+    }
+  }
+  return locators;
+}
+
+function isReflectionWithheld(input: {
+  readonly item: StoredChapterPlanItem;
+  readonly kinds: IngestionDeclarations["kinds"];
+  readonly noteLevel: PrivacyLevel;
+  readonly withheldOwnerNoteLocators: ReadonlySet<string>;
+}): boolean {
+  if (input.withheldOwnerNoteLocators.has(input.item.locator)) return true;
+  const kindDeclaration = Object.hasOwn(input.kinds, input.item.kind)
+    ? input.kinds[input.item.kind]
+    : undefined;
   if (kindDeclaration === undefined) return true;
   return (
     kindDeclaration.holds === "strictest" &&
-    privacyLevelExceeds("strictest", noteLevel)
+    privacyLevelExceeds("strictest", input.noteLevel)
   );
 }
 
@@ -224,9 +243,10 @@ function reflectionEntryFor(input: {
   readonly eventDay: LocalDay;
   readonly kinds: IngestionDeclarations["kinds"];
   readonly noteLevel: PrivacyLevel;
+  readonly withheldOwnerNoteLocators: ReadonlySet<string>;
 }): CheckInReflection {
-  const { item, eventDay, kinds, noteLevel } = input;
-  if (isReflectionWithheld(item.kind, kinds, noteLevel)) {
+  const { item, eventDay } = input;
+  if (isReflectionWithheld(input)) {
     return {
       localDay: eventDay,
       source: item.source,
@@ -247,6 +267,7 @@ function reflectionEntryFor(input: {
 function capturedReflectionsForRecord(input: {
   readonly recordId: RecordId;
   readonly noteLevel: PrivacyLevel;
+  readonly withheldOwnerNoteLocators: ReadonlySet<string>;
   readonly eligibleItems: readonly StoredChapterPlanItem[];
   readonly kinds: IngestionDeclarations["kinds"];
   readonly reflectionSource: string;
@@ -283,6 +304,7 @@ function capturedReflectionsForRecord(input: {
         eventDay,
         kinds: input.kinds,
         noteLevel: input.noteLevel,
+        withheldOwnerNoteLocators: input.withheldOwnerNoteLocators,
       }),
     });
   }
@@ -359,6 +381,10 @@ export function buildWeeklyCheckIn(input: {
     const captured = capturedReflectionsForRecord({
       recordId: entry.record,
       noteLevel: entry.noteLevel,
+      withheldOwnerNoteLocators: withheldOwnerNoteLocators({
+        recordRows,
+        withheldIds: projection.withheldIds,
+      }),
       eligibleItems: input.eligibleItems,
       kinds: input.kinds,
       reflectionSource: input.reflectionSource,
