@@ -287,22 +287,6 @@ async function publishPlan(
   return { kind: "committed", outcome, receiptIds: stored.receiptIds };
 }
 
-async function publishIsolated(
-  plan: PublishingPlan,
-  input: TransactionInput,
-  operationId: string,
-): Promise<RecordStepAnswer> {
-  if (!input.isolateRecords) return publishPlan(plan, input, operationId);
-  try {
-    return await publishPlan(plan, input, operationId);
-  } catch (error) {
-    return {
-      kind: "write-refused",
-      message: `${error instanceof Error ? error.message : "The write did not finish."} Repair: run state report, then run brief refresh again.`,
-    };
-  }
-}
-
 export async function runBriefRefreshTransaction(
   input: TransactionInput,
 ): Promise<BriefRefreshTransaction> {
@@ -343,7 +327,7 @@ export async function runBriefRefreshTransaction(
           for (const plan of ready) {
             results.set(
               plan.recordId,
-              await publishIsolated(plan, input, published.operationId),
+              await publishPlan(plan, input, published.operationId),
             );
           }
         },

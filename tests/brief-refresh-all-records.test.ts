@@ -20,7 +20,7 @@ import {
   createChapterApplyWiki,
   draftAuditClock,
 } from "./support/chapter-apply.ts";
-import { newStateHome } from "./support/ingestion-wiki.ts";
+import { newStateHome, unfinishedCountIn } from "./support/ingestion-wiki.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 
@@ -30,6 +30,7 @@ type ListWatch = {
   readonly abortedAtClose: (boolean | null)[];
   failingBirthdays: string | null;
   refuseAfterFirst: boolean;
+  throwingPublish: boolean;
 };
 
 function newWatch(): ListWatch {
@@ -39,6 +40,7 @@ function newWatch(): ListWatch {
     abortedAtClose: [],
     failingBirthdays: null,
     refuseAfterFirst: false,
+    throwingPublish: false,
   };
 }
 
@@ -89,6 +91,12 @@ function watchedCli(stateHome: string, watch: ListWatch) {
       return {
         ...inner,
         list: (options) => watchedList(inner, options, watch),
+        publish: (prepared, run) => {
+          if (watch.throwingPublish) {
+            throw new Error("The surface broke while publishing.");
+          }
+          return inner.publish(prepared, run);
+        },
         read: (recordId, section, options) => {
           watch.reads.set(recordId, (watch.reads.get(recordId) ?? 0) + 1);
           return inner.read(recordId, section, options);
@@ -116,7 +124,7 @@ async function fourRecordWiki() {
   ]);
   const first = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
   expect(first.exitCode, first.envelope.message).toBe(0);
-  return { wiki, cli, watch, paths };
+  return { stateHome, wiki, cli, watch, paths };
 }
 
 describe("brief refresh --all over four records", () => {
@@ -190,5 +198,38 @@ describe("brief refresh --all over four records", () => {
     expect(readFileSync(join(wiki, "wiki/people/ada-mercer.md"))).toEqual(
       adaBytes,
     );
+  });
+
+  test("an unexpected throw while one record is written leaves the run unconfirmed with an unfinished case, and the next run settles it", async () => {
+    const { stateHome, wiki, cli, watch, paths } = await fourRecordWiki();
+    await pushCalendarItems(cli, wiki, [
+      { id: "cal-2", record: "person_bea", occurred: "2026-05-21T09:00:00Z" },
+    ]);
+    const beaBytes = readFileSync(paths.bea);
+    watch.throwingPublish = true;
+    const thrown = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
+    expect(thrown.exitCode).not.toBe(0);
+    expect(thrown.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_UNCONFIRMED",
+    );
+    expect(thrown.envelope.message).toContain("Repair: run state report");
+    expect(readFileSync(paths.bea)).toEqual(beaBytes);
+    expect(await unfinishedCountIn(stateHome)).toBe(1);
+    watch.throwingPublish = false;
+    const settled = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
+    expect(settled.exitCode, settled.envelope.message).toBe(0);
+    expect(
+      briefRefreshRecords(settled.envelope.result.data)["records"],
+    ).toEqual([
+      { status: "unchanged", record: "person_ada" },
+      {
+        status: "written",
+        record: "person_bea",
+        headingsWritten: ["The story so far", "Coming up"],
+      },
+      { status: "unchanged", record: "person_cy" },
+      { status: "unchanged", record: "person_dee" },
+    ]);
+    expect(await unfinishedCountIn(stateHome)).toBe(0);
   });
 });
