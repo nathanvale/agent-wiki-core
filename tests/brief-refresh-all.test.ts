@@ -57,6 +57,27 @@ describe("brief refresh --all", () => {
     expect(readFileSync(quietPath)).toEqual(quietBytes);
   });
 
+  test("names today's item of a record whose only scheduled item was earlier today, without writing that record", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki();
+    const quietPath = writeSecondPerson(wiki, "person_bea");
+    const quietBytes = readFileSync(quietPath);
+    const cli = calendarBriefCli(stateHome);
+    await pushCalendarItems(cli, wiki, [
+      { id: "cal-1", record: "person_bea", occurred: "2026-05-15T09:00:00Z" },
+    ]);
+    const outcome = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+    const data = briefRefreshRecords(outcome.envelope.result.data);
+    expect(data["today"]).toEqual([
+      { record: "person_bea", at: "2026-05-15T09:00:00Z" },
+    ]);
+    expect(data["records"]).not.toContainEqual(
+      expect.objectContaining({ record: "person_bea" }),
+    );
+    expect(readFileSync(quietPath)).toEqual(quietBytes);
+  });
+
   test("a refused record does not stop the others and the run completes", async () => {
     const fixture = await appliedBriefWiki();
     handEditBrief(fixture.notePath);

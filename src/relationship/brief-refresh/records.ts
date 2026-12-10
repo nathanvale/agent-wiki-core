@@ -340,12 +340,12 @@ async function putListedRecord(
     return;
   }
   const sources = scheduledSourcesOf(shared.options.sources);
-  if (!isListedForAll(found.context, sources)) return;
-  listed.put(
-    "planned",
-    await planFor(shared, found.context, false),
-    todayEntriesOf(found.context, sources),
-  );
+  const today = todayEntriesOf(found.context, sources);
+  if (!isListedForAll(found.context, sources)) {
+    listed.putTodayUnplanned(entry.recordId, today);
+    return;
+  }
+  listed.put("planned", await planFor(shared, found.context, false), today);
 }
 
 async function prepareAllRecords(shared: RunShared): Promise<

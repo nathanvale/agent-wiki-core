@@ -21,6 +21,7 @@ export class ListedPlans {
     }
   >();
   readonly #listed = new Set<RecordId>();
+  readonly #todayUnplanned = new Map<RecordId, readonly TodayEntry[]>();
 
   listOnce(recordId: RecordId): boolean {
     if (this.#listed.has(recordId)) return false;
@@ -31,6 +32,10 @@ export class ListedPlans {
   isRefused(recordId: RecordId): boolean {
     const held = this.#plans.get(recordId);
     return held !== undefined && held.standing !== "planned";
+  }
+
+  putTodayUnplanned(recordId: RecordId, today: readonly TodayEntry[]): void {
+    if (today.length > 0) this.#todayUnplanned.set(recordId, today);
   }
 
   put(
@@ -53,9 +58,12 @@ export class ListedPlans {
     readonly today: readonly TodayEntry[];
   } {
     const held = [...this.#plans.values()];
+    const unplanned = [...this.#todayUnplanned].flatMap(([recordId, today]) =>
+      this.#plans.has(recordId) ? [] : today,
+    );
     return {
       plans: held.map((entry) => entry.plan),
-      today: held.flatMap((entry) => entry.today),
+      today: [...held.flatMap((entry) => entry.today), ...unplanned],
     };
   }
 }
