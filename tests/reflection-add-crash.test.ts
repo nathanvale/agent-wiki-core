@@ -15,6 +15,7 @@ import {
   parseProcessEnvelope,
   runCrashFixtureProcess,
   runFixtureProcess,
+  storeFolderIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readList, readRecord, readString } from "./support/json.ts";
@@ -224,10 +225,7 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
     );
     expect(crashed.killed).toBe(true);
 
-    const itemStoreFolder = join(
-      stateHome,
-      "agent-wiki-core/fixture-wiki/item-store",
-    );
+    const itemStoreFolder = storeFolderIn(stateHome);
     const reportJson = runFixtureProcess(
       stateHome,
       ["state", "report", "--json"],

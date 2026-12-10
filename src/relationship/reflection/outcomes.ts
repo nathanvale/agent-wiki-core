@@ -402,7 +402,7 @@ export function prepareCaptureInOpenStore(input: {
   };
 }
 
-export function finalizeCaptureOutcome(input: {
+export function buildCaptureOutcome(input: {
   readonly outcome:
     | {
         readonly kind: "ran";

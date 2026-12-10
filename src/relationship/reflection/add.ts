@@ -31,8 +31,8 @@ import {
   type CaptureCommandOutcome,
   type CaptureWriteRefusal,
   type PreparedCaptureBatch,
+  buildCaptureOutcome,
   captureRefusalLine,
-  finalizeCaptureOutcome,
   preconditionRefusal,
   prepareCaptureInOpenStore,
   readReflectionText,
@@ -352,7 +352,7 @@ async function runReflectionAdd(input: {
         }),
     },
   });
-  return finalizeCaptureOutcome({
+  return buildCaptureOutcome({
     outcome,
     written,
     locator,
