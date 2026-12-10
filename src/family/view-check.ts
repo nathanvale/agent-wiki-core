@@ -7,6 +7,7 @@ import {
   blockKeyFromHeading,
 } from "../note-surface/rules.ts";
 import { composedArchetypeFor } from "../relationship/archetypes/composed/rules.ts";
+import { selectRecordArchetypes } from "../relationship/archetypes/selection/rules.ts";
 import type {
   ArchetypeCue,
   ArchetypeTableRead,
@@ -26,10 +27,11 @@ import {
   logRowNumberOf,
 } from "../relationship/weekly-log/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import type { StoreArrival } from "../shared/generated-blocks/rules.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import {
-  type StoreReadThroughSnapshot,
-  readStoreSnapshotThrough,
+  type StoreReadThroughOutcome,
+  readStoreItemsThrough,
 } from "../shared/item-store/read-through.ts";
 import {
   type LocalDay,
@@ -45,16 +47,17 @@ import {
   noteLabelOf,
 } from "./section-finding-line.ts";
 import type { Finding } from "./rules.ts";
+import type { WeeklyLogReadState } from "./weekly-log-check.ts";
 
 export type ViewCheckContext = {
   readonly timeZone: TimeZoneName;
-  readonly snapshot: Extract<
-    StoreReadThroughSnapshot,
-    { readonly kind: "loaded" }
-  >;
+  readonly selection: ItemStoreSelection;
+  readonly wikiRoot: string;
+  readonly storeReadsByArrival: Map<StoreArrival, StoreReadThroughOutcome>;
   readonly scheduledSources: ReadonlySet<string>;
   readonly allRows: readonly WeeklyLogRow[];
   readonly rowsById: ReadonlyMap<LogRowId, WeeklyLogRow>;
+  readonly weeklyLogReadState: WeeklyLogReadState;
 };
 
 function isScheduledSourceDeclaration(value: unknown): boolean {
@@ -72,6 +75,7 @@ export function readViewCheckContext(input: {
   readonly ingestionSources?: Readonly<Record<string, unknown>>;
   readonly calendar?: WikiCalendar;
   readonly weeklyLogRows?: readonly WeeklyLogRow[];
+  readonly weeklyLogReadState?: WeeklyLogReadState;
 }): ViewCheckContext | null {
   if (
     input.selection === null ||
@@ -81,11 +85,6 @@ export function readViewCheckContext(input: {
   ) {
     return null;
   }
-  const snapshot = readStoreSnapshotThrough({
-    selection: input.selection,
-    wikiRoot: input.wikiRoot,
-  });
-  if (snapshot.kind === "refused") return null;
   const scheduledSources = new Set<string>();
   for (const [name, declaration] of Object.entries(input.ingestionSources)) {
     if (isScheduledSourceDeclaration(declaration)) {
@@ -98,10 +97,13 @@ export function readViewCheckContext(input: {
   );
   return {
     timeZone: input.calendar.timeZone,
-    snapshot,
+    selection: input.selection,
+    wikiRoot: input.wikiRoot,
+    storeReadsByArrival: new Map<StoreArrival, StoreReadThroughOutcome>(),
     scheduledSources,
     allRows,
     rowsById,
+    weeklyLogReadState: input.weeklyLogReadState ?? "ok",
   };
 }
 
@@ -166,14 +168,42 @@ function extractChaptersFromSection(
   return { existingChapterKeys, chapterWindows };
 }
 
+type RowsThroughOutcome =
+  | { readonly kind: "rows"; readonly rows: readonly WeeklyLogRow[] }
+  | { readonly kind: "missing" }
+  | { readonly kind: "skip" };
+
 function rowsThroughStateOf(
   context: ViewCheckContext,
   state: ReadThroughState,
-): readonly WeeklyLogRow[] | null {
-  if (state.logRow.kind === "none") return [];
-  if (!context.rowsById.has(state.logRow.id)) return null;
+): RowsThroughOutcome {
+  if (context.weeklyLogReadState === "unreadable") return { kind: "skip" };
+  if (state.logRow.kind === "none") return { kind: "rows", rows: [] };
+  if (!context.rowsById.has(state.logRow.id)) {
+    return context.weeklyLogReadState === "invalid"
+      ? { kind: "skip" }
+      : { kind: "missing" };
+  }
   const maxNumber = logRowNumberOf(state.logRow.id);
-  return context.allRows.filter((row) => logRowNumberOf(row.id) <= maxNumber);
+  return {
+    kind: "rows",
+    rows: context.allRows.filter((row) => logRowNumberOf(row.id) <= maxNumber),
+  };
+}
+
+function storeItemsThrough(
+  context: ViewCheckContext,
+  maxArrival: StoreArrival,
+): StoreReadThroughOutcome {
+  const cached = context.storeReadsByArrival.get(maxArrival);
+  if (cached !== undefined) return cached;
+  const outcome = readStoreItemsThrough({
+    selection: context.selection,
+    wikiRoot: context.wikiRoot,
+    maxArrival,
+  });
+  context.storeReadsByArrival.set(maxArrival, outcome);
+  return outcome;
 }
 
 function viewFindingFor(
@@ -190,6 +220,11 @@ function viewFindingFor(
   };
 }
 
+type ComposedArchetypeSettings = {
+  readonly cues: readonly ArchetypeCue[];
+  readonly noteLevel: PrivacyLevel;
+};
+
 function evaluateMatchedGeneratedBlock(input: {
   readonly pair: MatchedSectionEntries["matched"][number];
   readonly blockKind: "brief" | "coming-up";
@@ -200,8 +235,7 @@ function evaluateMatchedGeneratedBlock(input: {
   readonly noteLabel: string;
   readonly command: string;
   readonly context: ViewCheckContext;
-  readonly cues: readonly ArchetypeCue[];
-  readonly noteLevel: PrivacyLevel;
+  readonly archetypeSettings: ComposedArchetypeSettings | null;
   readonly getChapters: () => ReturnType<typeof extractChaptersFromSection>;
 }): Finding | null {
   const { pair, blockKind, state, sectionRead, briefHeading, context } = input;
@@ -218,8 +252,10 @@ function evaluateMatchedGeneratedBlock(input: {
       input.command,
     );
   }
-  const rowsThrough = rowsThroughStateOf(context, state);
-  if (rowsThrough === null) {
+  if (input.archetypeSettings === null) return null;
+  const rowsOutcome = rowsThroughStateOf(context, state);
+  if (rowsOutcome.kind === "skip") return null;
+  if (rowsOutcome.kind === "missing") {
     return viewFindingFor(
       path,
       `${heading} cites a missing log row`,
@@ -227,7 +263,7 @@ function evaluateMatchedGeneratedBlock(input: {
       input.command,
     );
   }
-  const storeRead = context.snapshot.itemsThrough(state.store);
+  const storeRead = storeItemsThrough(context, state.store);
   if (storeRead.kind !== "ready") return null;
   const chapters = input.getChapters();
   const built = buildGeneratedBlocks({
@@ -235,11 +271,11 @@ function evaluateMatchedGeneratedBlock(input: {
     briefHeading,
     now: new Date(pair.entry.writtenAt),
     timeZone: context.timeZone,
-    noteLevel: input.noteLevel,
-    allRecordRows: rowsThrough,
+    noteLevel: input.archetypeSettings.noteLevel,
+    allRecordRows: rowsOutcome.rows,
     eligibleItems: storeRead.items,
     scheduledSources: context.scheduledSources,
-    cues: input.cues,
+    cues: input.archetypeSettings.cues,
     existingChapterKeys: chapters.existingChapterKeys,
     chapterWindows: chapters.chapterWindows,
     readThrough: state,
@@ -264,12 +300,21 @@ function composedArchetypeSettings(input: {
   readonly sectionRead: SectionRead;
   readonly family: Family | null;
   readonly archetypeTable: ArchetypeTableRead | undefined;
-}): {
-  readonly cues: readonly ArchetypeCue[];
-  readonly noteLevel: PrivacyLevel;
-} {
-  if (input.archetypeTable?.kind !== "valid") {
-    return { cues: [], noteLevel: "normal" };
+}): ComposedArchetypeSettings | null {
+  if (
+    input.archetypeTable === undefined ||
+    input.archetypeTable.kind === "invalid"
+  ) {
+    return null;
+  }
+  if (input.archetypeTable.kind === "absent") {
+    const selection = selectRecordArchetypes({
+      headerFields: input.sectionRead.note.context.headerFields,
+      family: input.family,
+      table: null,
+      path: input.sectionRead.note.location.label,
+    });
+    return selection.kind === "none" ? { cues: [], noteLevel: "normal" } : null;
   }
   const composed = composedArchetypeFor({
     headerFields: input.sectionRead.note.context.headerFields,
@@ -277,9 +322,7 @@ function composedArchetypeSettings(input: {
     table: input.archetypeTable.table,
     path: input.sectionRead.note.location.label,
   });
-  if (composed.kind !== "composed") {
-    return { cues: [], noteLevel: "normal" };
-  }
+  if (composed.kind !== "composed") return null;
   return {
     cues: composed.composed.cues,
     noteLevel: composed.composed.privacyLevel,
@@ -331,8 +374,7 @@ function collectMatchedGeneratedFindings(input: {
   readonly noteLabel: string;
   readonly command: string;
   readonly context: ViewCheckContext;
-  readonly cues: readonly ArchetypeCue[];
-  readonly noteLevel: PrivacyLevel;
+  readonly archetypeSettings: ComposedArchetypeSettings | null;
   readonly handled: Set<BlockKey>;
 }): readonly Finding[] {
   let chapters: ReturnType<typeof extractChaptersFromSection> | null = null;
@@ -365,8 +407,7 @@ function collectMatchedGeneratedFindings(input: {
       noteLabel: input.noteLabel,
       command: input.command,
       context: input.context,
-      cues: input.cues,
-      noteLevel: input.noteLevel,
+      archetypeSettings: input.archetypeSettings,
       getChapters,
     });
     if (finding !== null) findings.push(finding);
@@ -391,7 +432,7 @@ export function viewFindingsForRecord(input: {
   const noteLabel = noteLabelOf(input.sectionRead.note);
   const command = `brief refresh --record ${input.sectionRead.note.recordId} --rescue`;
   const handled = new Set<BlockKey>();
-  const { cues, noteLevel } = composedArchetypeSettings({
+  const archetypeSettings = composedArchetypeSettings({
     sectionRead: input.sectionRead,
     family: input.family,
     archetypeTable: input.archetypeTable,
@@ -416,8 +457,7 @@ export function viewFindingsForRecord(input: {
     noteLabel,
     command,
     context: input.context,
-    cues,
-    noteLevel,
+    archetypeSettings,
     handled,
   });
   return {

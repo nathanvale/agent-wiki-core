@@ -158,8 +158,8 @@ describe("block markers check 3: hand edits win", () => {
           (finding) => `${finding.kind}: ${finding.detail}`,
         ),
       ).toEqual([
-        `seal-broken: ${factsKey} changed on Ada Example. Run: ${facts.route}`,
-        `seal-broken: ${chapterKey} changed on Ada Example. Run: ${chapter.route}`,
+        `seal-broken: ${factsKey} changed on Ada Example. Remove it and run: ${facts.route}`,
+        `seal-broken: ${chapterKey} changed on Ada Example. Put back what the command wrote.`,
       ]);
     },
     testTimeoutForCommands(3),

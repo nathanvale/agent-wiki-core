@@ -11,21 +11,14 @@ import type {
 import { selectRecordArchetypes } from "../relationship/archetypes/selection/rules.ts";
 import { archetypeSectionsForNote } from "../relationship/archetypes/sections/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
-import { briefHeadingContextFor } from "../relationship/brief-headings/rules.ts";
-import type { RelationshipRules } from "../relationship/rules.ts";
 import { chapterKeyOf } from "../relationship/section/title/rules.ts";
 import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
 import type {
   StoredBlockEntry,
   StoredPendingPublication,
 } from "../shared/item-store/blocks.ts";
-import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import {
-  matchLiveBlocksToEntries,
-  sealOfBlock,
-} from "../shared/section-seals.ts";
+import { sealOfBlock } from "../shared/section-seals.ts";
 import type { MatchedBlockEntry } from "../shared/section-seals.ts";
-import { entriesAfterSettle, settleFor } from "../shared/section-settle.ts";
 import {
   formatSectionFindingLine,
   noteLabelOf,
@@ -207,10 +200,17 @@ function brokenSealDetail(note: NoteRead, pair: MatchedBlockEntry): string {
       command: "chapter apply --draft <path>",
     });
   }
+  if (pair.entry.plainText !== null) {
+    return formatSectionFindingLine({
+      summary: `${heading} changed`,
+      noteLabel,
+      repair: "Put back what the command wrote.",
+    });
+  }
   return formatSectionFindingLine({
     summary: `${heading} changed`,
     noteLabel,
-    command: pair.entry.route,
+    repair: `Remove it and run: ${pair.entry.route}`,
   });
 }
 
@@ -229,6 +229,13 @@ function missingSealDetail(note: NoteRead, entry: StoredBlockEntry): string {
       summary: `${entry.blockKey} is missing`,
       noteLabel,
       command: "chapter apply --draft <path>",
+    });
+  }
+  if (entry.plainText !== null) {
+    return formatSectionFindingLine({
+      summary: `${entry.blockKey} is missing`,
+      noteLabel,
+      repair: "Put back what the command wrote.",
     });
   }
   return formatSectionFindingLine({
@@ -336,89 +343,6 @@ export function relationshipRuntimeOptionsOf(input: {
     ...(archetypeTableInvalid ? { archetypeTableInvalid: true } : {}),
     ...(briefHeading === undefined ? {} : { briefHeading }),
   };
-}
-
-export async function walkRelationshipOnlyFamilies(input: {
-  readonly noteSurface: NoteSurfaceFactory;
-  readonly wikiRoot: string;
-  readonly table: FamilyTable;
-  readonly families: readonly string[];
-  readonly sectionHeading: SectionHeading;
-  readonly rules: RelationshipRules;
-  readonly storeIndex: StoreSectionIndex;
-  readonly logRowRecords?: WeeklyLogRowRecords;
-  readonly archetypeTable?: ArchetypeTableRead;
-  readonly briefHeadings?: Readonly<Record<string, string>>;
-}): Promise<
-  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
-  | { readonly kind: "refused"; readonly message: string }
-> {
-  if (input.families.length === 0) return { kind: "ok", findings: [] };
-  const allowedFamilies = new Set(input.families);
-  const familiesByName = new Map<string, Family>(
-    input.table.families.map((entry) => [entry.family, entry]),
-  );
-  const surface = input.noteSurface({
-    wikiRoot: input.wikiRoot,
-    families: input.families,
-  });
-  const findings: Finding[] = [];
-  for await (const entry of surface.list()) {
-    if (entry.kind === "refused") {
-      if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
-        continue;
-      }
-      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
-    }
-    if (!allowedFamilies.has(entry.family)) continue;
-    const readOutcome = await surface.read(
-      entry.recordId,
-      input.sectionHeading,
-    );
-    if (readOutcome.kind === "refused") {
-      return {
-        kind: "refused",
-        message: surfaceRefusalMessage(readOutcome.fault),
-      };
-    }
-    const key = sectionKey(entry.recordId, input.sectionHeading);
-    const decision = await settleFor(
-      surface,
-      input.storeIndex.pendingBySection.get(key) ?? null,
-    );
-    const matched = matchLiveBlocksToEntries(
-      readOutcome.note.blocks,
-      entriesAfterSettle(
-        input.storeIndex.entriesBySection.get(key) ?? [],
-        decision,
-      ),
-    );
-    const { activeHeading } = briefHeadingContextFor({
-      briefHeadings: input.briefHeadings,
-      familyName: entry.family,
-    });
-    const runtimeOptions = relationshipRuntimeOptionsOf({
-      headerFields: readOutcome.note.context.headerFields,
-      logRowRecords: input.logRowRecords,
-      archetypeTable: input.archetypeTable,
-      family: familiesByName.get(entry.family) ?? null,
-      briefHeading: activeHeading,
-    });
-    findings.push(
-      ...input
-        .rules(
-          {
-            note: readOutcome.note,
-            entries: matched.entriesByKey,
-            leftNote: matched.leftNote,
-            pending: null,
-          },
-          runtimeOptions,
-        )
-        .map((finding) => ({ ...finding, check: "relationship" as const })),
-    );
-  }
-  return { kind: "ok", findings };
 }
 
 export function familyNoteSurface(input: {

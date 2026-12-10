@@ -16,8 +16,6 @@ import {
   normalizePlainBlock,
   surfaceRevision,
 } from "../src/note-surface/rules.ts";
-import { parseStoreArrival } from "../src/shared/generated-blocks/rules.ts";
-import { readStoreItemsThrough } from "../src/shared/item-store/read-through.ts";
 import { storeRefusalFrom } from "../src/shared/item-store/refusals.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -34,14 +32,8 @@ import {
 } from "./support/ingestion-wiki.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
-function mustArrival(value: number) {
-  const arrival = parseStoreArrival(value);
-  if (arrival === null) throw new Error(`Invalid arrival: ${String(value)}`);
-  return arrival;
-}
-
-describe("notice-detail formatting and SQLite busy refusal", () => {
-  test("formatNoticeDetail keeps line 1 <= 120 chars including 100-char record ID with full command on line 2", () => {
+describe("section-finding-line formatting and SQLite busy refusal", () => {
+  test("formatSectionFindingLine keeps line 1 <= 120 chars including 100-char record ID with full command on line 2", () => {
     const shortDetail = formatSectionFindingLine({
       summary: "The story so far changed",
       noteLabel: "Ada Mercer",
@@ -318,13 +310,14 @@ describe("family check view: real end-to-end checks, footer, legacy/hand-kept, r
       expect(readOnlyCheck.kind).toBe("envelope");
       if (readOnlyCheck.kind === "envelope") {
         expect(readOnlyCheck.exitCode).toBe(0);
+        const roFindings = readFamilyCheckFindings(
+          readOnlyCheck.envelope.result.data,
+        );
+        expect(roFindings.filter((f) => f.check === "view")).toHaveLength(1);
+        expect(roFindings.find((f) => f.check === "view")?.kind).toBe(
+          "view-differs",
+        );
       }
-      const histRead = readStoreItemsThrough({
-        selection: storeSelectionIn(stateHome),
-        wikiRoot: wiki,
-        maxArrival: mustArrival(0),
-      });
-      expect(histRead.kind).toBe("ready");
     } finally {
       chmodSync(storePath, 0o644);
     }

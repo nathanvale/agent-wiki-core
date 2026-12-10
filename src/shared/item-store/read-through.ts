@@ -19,7 +19,7 @@ import { type PeopleListRow, readPeopleList } from "./people-list.ts";
 import { readHighestArrival } from "./retractions.ts";
 import type { StoreReadThroughItem } from "./rules.ts";
 
-type StoreReadThroughOutcome =
+export type StoreReadThroughOutcome =
   | {
       readonly kind: "ready";
       readonly currentReadThrough: StoreArrival;
@@ -28,20 +28,6 @@ type StoreReadThroughOutcome =
   | {
       readonly kind: "store-behind";
       readonly currentReadThrough: StoreArrival;
-    }
-  | {
-      readonly kind: "refused";
-      readonly reason: StoreRefusalReason | "people-list";
-      readonly message: string;
-    };
-
-export type StoreReadThroughSnapshot =
-  | {
-      readonly kind: "loaded";
-      readonly currentReadThrough: StoreArrival;
-      readonly itemsThrough: (
-        maxArrival: StoreArrival,
-      ) => StoreReadThroughOutcome;
     }
   | {
       readonly kind: "refused";
@@ -63,7 +49,6 @@ type RawRevisionRow = {
 type RawRetractionRow = {
   readonly source: string;
   readonly id: string;
-  readonly arrival: number;
 };
 
 type StoredRevisionPoint = {
@@ -76,36 +61,24 @@ type StoredRevisionPoint = {
   readonly occurredMilliseconds: number;
 };
 
-type StoredRetractionPoint = {
-  readonly key: string;
-  readonly arrival: number;
-};
-
 const zeroArrival: StoreArrival = (() => {
   const parsed = parseStoreArrival(0);
   if (parsed === null) throw new Error("Failed to parse zero store arrival.");
   return parsed;
 })();
 
-function queryRevisions(
+function queryRevisionsThrough(
   database: Database,
   formatVersion: number,
-  maxArrival: number | null,
+  maxArrival: StoreArrival,
 ): readonly StoredRevisionPoint[] {
   const subjectColumns =
     formatVersion < 5 ? "record, NULL AS party" : "record, party";
-  const rows: RawRevisionRow[] =
-    maxArrival === null
-      ? database
-          .query<RawRevisionRow, []>(
-            `SELECT arrival, source, id, kind, ${subjectColumns}, locator, occurred_ms FROM revisions ORDER BY arrival`,
-          )
-          .all()
-      : database
-          .query<RawRevisionRow, [number]>(
-            `SELECT arrival, source, id, kind, ${subjectColumns}, locator, occurred_ms FROM revisions WHERE arrival <= ? ORDER BY arrival`,
-          )
-          .all(maxArrival);
+  const rows = database
+    .query<RawRevisionRow, [number]>(
+      `SELECT arrival, source, id, kind, ${subjectColumns}, locator, occurred_ms FROM revisions WHERE arrival <= ? ORDER BY arrival`,
+    )
+    .all(maxArrival);
   return rows.flatMap((row): readonly StoredRevisionPoint[] => {
     const arrival = parseStoreArrival(row.arrival);
     if (arrival === null) return [];
@@ -123,50 +96,32 @@ function queryRevisions(
   });
 }
 
-function queryRetractions(
+function queryRetractedKeysThrough(
   database: Database,
   formatVersion: number,
-  maxArrival: number | null,
-): readonly StoredRetractionPoint[] {
-  if (formatVersion < 6) return [];
-  const rows: RawRetractionRow[] =
-    maxArrival === null
-      ? database
-          .query<RawRetractionRow, []>(
-            "SELECT source, id, arrival FROM retractions",
-          )
-          .all()
-      : database
-          .query<RawRetractionRow, [number]>(
-            "SELECT source, id, arrival FROM retractions WHERE arrival <= ?",
-          )
-          .all(maxArrival);
-  return rows.map((row) => ({
-    key: itemKeyOf(row.source, row.id),
-    arrival: row.arrival,
-  }));
+  maxArrival: StoreArrival,
+): ReadonlySet<string> {
+  if (formatVersion < 6) return new Set();
+  const rows = database
+    .query<RawRetractionRow, [number]>(
+      "SELECT source, id FROM retractions WHERE arrival <= ?",
+    )
+    .all(maxArrival);
+  return new Set(rows.map((row) => itemKeyOf(row.source, row.id)));
 }
 
-function resolveAtArrival(input: {
+function resolveEligibleItems(input: {
   readonly revisions: readonly StoredRevisionPoint[];
-  readonly retractions: readonly StoredRetractionPoint[];
+  readonly retractedKeys: ReadonlySet<string>;
   readonly peopleListRows: readonly PeopleListRow[];
-  readonly maxArrival: StoreArrival;
 }): readonly StoreReadThroughItem[] {
-  const retractedKeys = new Set<string>();
-  for (const retraction of input.retractions) {
-    if (retraction.arrival <= input.maxArrival) {
-      retractedKeys.add(retraction.key);
-    }
-  }
   const latestByKey = new Map<string, StoredRevisionPoint>();
   for (const revision of input.revisions) {
-    if (revision.arrival > input.maxArrival) break;
     latestByKey.set(itemKeyOf(revision.source, revision.id), revision);
   }
   const eligible: StoredRevisionPoint[] = [];
   for (const [key, revision] of latestByKey) {
-    if (!retractedKeys.has(key)) {
+    if (!input.retractedKeys.has(key)) {
       eligible.push(revision);
     }
   }
@@ -221,12 +176,12 @@ export function readStoreItemsThrough(input: {
       if (currentReadThrough < input.maxArrival) {
         return { kind: "store-behind", currentReadThrough };
       }
-      const revisions = queryRevisions(
+      const revisions = queryRevisionsThrough(
         database,
         formatVersion,
         input.maxArrival,
       );
-      const retractions = queryRetractions(
+      const retractedKeys = queryRetractedKeysThrough(
         database,
         formatVersion,
         input.maxArrival,
@@ -234,11 +189,10 @@ export function readStoreItemsThrough(input: {
       return {
         kind: "ready",
         currentReadThrough,
-        items: resolveAtArrival({
+        items: resolveEligibleItems({
           revisions,
-          retractions,
+          retractedKeys,
           peopleListRows: people.rows,
-          maxArrival: input.maxArrival,
         }),
       };
     },
@@ -257,65 +211,4 @@ export function readStoreItemsThrough(input: {
     };
   }
   return outcome.value;
-}
-
-export function readStoreSnapshotThrough(input: {
-  readonly selection: ItemStoreSelection;
-  readonly wikiRoot: string;
-  readonly peopleListRows?: readonly PeopleListRow[];
-}): StoreReadThroughSnapshot {
-  const people = readPeopleListRows(input.wikiRoot, input.peopleListRows);
-  if (!people.ok) {
-    return { kind: "refused", reason: "people-list", message: people.message };
-  }
-  const outcome = readingStore(
-    input.selection,
-    (database) => {
-      const formatVersion = storeFormatVersionOf(database);
-      const rawReadThrough = readHighestArrival(database, formatVersion);
-      const currentReadThrough =
-        parseStoreArrival(rawReadThrough) ?? zeroArrival;
-      const revisions = queryRevisions(database, formatVersion, null);
-      const retractions = queryRetractions(database, formatVersion, null);
-      return { currentReadThrough, revisions, retractions };
-    },
-    { readOnly: true },
-  );
-  if (outcome.kind === "missing") {
-    return {
-      kind: "loaded",
-      currentReadThrough: zeroArrival,
-      itemsThrough: (maxArrival) =>
-        maxArrival === 0
-          ? { kind: "ready", currentReadThrough: zeroArrival, items: [] }
-          : { kind: "store-behind", currentReadThrough: zeroArrival },
-    };
-  }
-  if (outcome.kind === "refused") {
-    return {
-      kind: "refused",
-      reason: outcome.reason,
-      message: outcome.message,
-    };
-  }
-  const { currentReadThrough, revisions, retractions } = outcome.value;
-  return {
-    kind: "loaded",
-    currentReadThrough,
-    itemsThrough: (maxArrival) => {
-      if (currentReadThrough < maxArrival) {
-        return { kind: "store-behind", currentReadThrough };
-      }
-      return {
-        kind: "ready",
-        currentReadThrough,
-        items: resolveAtArrival({
-          revisions,
-          retractions,
-          peopleListRows: people.rows,
-          maxArrival,
-        }),
-      };
-    },
-  };
 }

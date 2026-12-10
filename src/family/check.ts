@@ -226,6 +226,7 @@ async function answerFamilyCheck(
     ...options,
     logRowRecords: weeklyLogOutcome.logRowRecords,
     weeklyLogRows: weeklyLogOutcome.rows,
+    weeklyLogReadState: weeklyLogOutcome.readState,
   };
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {

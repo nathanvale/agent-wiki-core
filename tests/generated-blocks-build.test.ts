@@ -32,44 +32,23 @@ import {
   parseWeeklyLogFileKey,
 } from "../src/shared/local-day/rules.ts";
 
-function mustDay(raw: string): LocalDay {
-  const day = parseLocalDay(raw);
-  if (day === null) throw new Error(`Invalid day: ${raw}`);
-  return day;
+function must<T>(value: T | null, label: string): T {
+  if (value === null) throw new Error(`Invalid ${label}`);
+  return value;
 }
 
-function mustZone(raw: string): TimeZoneName {
-  const zone = parseTimeZoneName(raw);
-  if (zone === null) throw new Error(`Invalid timeZone: ${raw}`);
-  return zone;
-}
-
-function mustRowId(raw: string): LogRowId {
-  const id = parseLogRowId(raw);
-  if (id === null) throw new Error(`Invalid row id: ${raw}`);
-  return id;
-}
-
-function mustArrival(value: number): StoreArrival {
-  const parsed = parseStoreArrival(value);
-  if (parsed === null) throw new Error(`Invalid arrival: ${String(value)}`);
-  return parsed;
-}
-
-function mustContactSource(raw: string): ContactSourceName {
-  const parsed = parseContactSourceName(raw);
-  if (parsed === null) throw new Error(`Invalid contact source: ${raw}`);
-  return parsed;
-}
-
-function mustCue(label: string, kinds: readonly string[]): ArchetypeCue {
-  const parsedKinds = kinds.map((raw) => {
-    const kind = parseArchetypeKindName(raw);
-    if (kind === null) throw new Error(`Invalid cue kind: ${raw}`);
-    return kind;
-  });
-  return { label, kinds: parsedKinds };
-}
+const mustDay = (raw: string): LocalDay => must(parseLocalDay(raw), raw);
+const mustZone = (raw: string): TimeZoneName =>
+  must(parseTimeZoneName(raw), raw);
+const mustRowId = (raw: string): LogRowId => must(parseLogRowId(raw), raw);
+const mustArrival = (value: number): StoreArrival =>
+  must(parseStoreArrival(value), String(value));
+const mustContactSource = (raw: string): ContactSourceName =>
+  must(parseContactSourceName(raw), raw);
+const mustCue = (label: string, kinds: readonly string[]): ArchetypeCue => ({
+  label,
+  kinds: kinds.map((raw) => must(parseArchetypeKindName(raw), raw)),
+});
 
 function makeRowLine(input: {
   readonly id: string;
@@ -100,6 +79,19 @@ function makeRowLine(input: {
   ].join("\t");
 }
 
+function rowLine(
+  id: string,
+  date: string,
+  kind: string,
+  what: string,
+  extra?: {
+    readonly event?: string;
+    readonly refs?: string;
+    readonly level?: string;
+  },
+): string {
+  return makeRowLine({ id, date, kind, what, ...extra });
+}
 function parseRows(lines: readonly string[]): readonly WeeklyLogRow[] {
   const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
   const fileKey = parseWeeklyLogFileKey("2026");
@@ -167,62 +159,44 @@ describe("generated-blocks types and RelationshipSettings.birthdays", () => {
 describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
   test("builds 5-line brief with Next phrasing, composed cues in turn, Open loop last, chapter links only when present, and Coming up table", () => {
     const rows = parseRows([
-      makeRowLine({
-        id: "L1",
-        date: "2026-10-12",
-        kind: "plan",
-        what: "Multi-day weekend plan",
+      rowLine("L1", "2026-10-12", "plan", "Multi-day weekend plan", {
         event: "2026-12-05..2026-12-07",
       }),
-      makeRowLine({
-        id: "L2",
-        date: "2026-10-15",
-        kind: "plan",
-        what: "Walk, trail entrance at 9",
+      rowLine("L2", "2026-10-15", "plan", "Walk, trail entrance at 9", {
         event: "2026-12-06",
       }),
-      makeRowLine({
-        id: "L3",
-        date: "2026-10-18",
-        kind: "care",
-        what: "Studio lease is up next month",
-      }),
-      makeRowLine({
-        id: "L4",
-        date: "2026-10-20",
-        kind: "next-time",
-        what: "How the pottery kiln repair went",
-      }),
-      makeRowLine({
-        id: "L5",
-        date: "2026-11-01",
-        kind: "commitment",
-        what: "I still owe the podcast recommendation",
-        event: "2026-11-15",
-      }),
-      makeRowLine({
-        id: "L6",
-        date: "2026-11-02",
-        kind: "suggestion",
-        what: "care: Pending suggestion must never appear",
-      }),
-      makeRowLine({
-        id: "L7",
-        date: "2026-11-03",
-        kind: "commitment",
-        what: "Closed item must disappear",
+      rowLine("L3", "2026-10-18", "care", "Studio lease is up next month"),
+      rowLine(
+        "L4",
+        "2026-10-20",
+        "next-time",
+        "How the pottery kiln repair went",
+      ),
+      rowLine(
+        "L5",
+        "2026-11-01",
+        "commitment",
+        "I still owe the podcast recommendation",
+        {
+          event: "2026-11-15",
+        },
+      ),
+      rowLine(
+        "L6",
+        "2026-11-02",
+        "suggestion",
+        "care: Pending suggestion must never appear",
+      ),
+      rowLine("L7", "2026-11-03", "commitment", "Closed item must disappear", {
         event: "2026-12-10",
       }),
-      makeRowLine({
-        id: "L8",
-        date: "2026-11-04",
-        kind: "done",
-        what: "Returned the book",
-        refs: "L7",
+      rowLine("L8", "2026-11-04", "done", "Returned the book", { refs: "L7" }),
+      rowLine("L9", "2026-10-22", "booking", "Dinner reservation confirmed", {
+        event: "2026-12-14",
       }),
     ]);
     const readThrough: ReadThroughState = {
-      logRow: { kind: "row", id: mustRowId("L8") },
+      logRow: { kind: "row", id: mustRowId("L9") },
       store: mustArrival(4),
     };
     const result = buildGeneratedBlocks({
@@ -244,6 +218,7 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
       cues: [
         mustCue("Go gently", ["care"]),
         mustCue("Ask about", ["next-time"]),
+        mustCue("Booked", ["booking"]),
         mustCue("Go gently", ["care"]),
       ],
       existingChapterKeys: new Set(["2026-10"]),
@@ -275,11 +250,12 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
         "- **Next:** Walk on Sunday 6 December, trail entrance at 9 ([2026-10](#^c-2026-10))",
         "- **Go gently:** Studio lease is up next month ([2026-10](#^c-2026-10))",
         "- **Ask about:** How the pottery kiln repair went ([2026-10](#^c-2026-10))",
+        "- **Booked:** Dinner reservation confirmed ([2026-10](#^c-2026-10))",
         "- **Open loop:** I still owe the podcast recommendation",
       ].join("\n"),
     );
     expect(result.brief.fields).toBe(
-      "claim evidence 1: calendar:evt-1, log L2 | 2: log L3 | 3: log L4 | 4: log L5; read log L8, store 4",
+      "claim evidence 1: calendar:evt-1, log L2 | 2: log L3 | 3: log L4 | 4: log L9 | 5: log L5; read log L9, store 4",
     );
     expect(result.comingUp.plain).toBe(
       [
@@ -291,12 +267,54 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
         "| 2026-12-06 | event |",
         "| 2026-12-06 | How the pottery kiln repair went |",
         "| 2026-12-06 | Walk, trail entrance at 9 |",
+        "| 2026-12-14 | Dinner reservation confirmed |",
         "| 2026-12-21 | Birthday |",
         "| no date | Studio lease is up next month |",
       ].join("\n"),
     );
     expect(result.comingUp.fields).toBe(
-      "claim evidence 1: log L5 | 2: log L1 | 3: calendar:evt-1 | 4: log L4 | 5: log L2 | 6: contact google | 7: log L3; read log L8, store 4",
+      "claim evidence 1: log L5 | 2: log L1 | 3: calendar:evt-1 | 4: log L4 | 5: log L2 | 6: log L9 | 7: contact google | 8: log L3; read log L9, store 4",
+    );
+  });
+
+  test("truncates brief at maxBriefLines (5) when 6 cues are available", () => {
+    const rows = parseRows([
+      rowLine("L1", "2026-11-01", "care", "Care item"),
+      rowLine("L2", "2026-11-02", "next-time", "Next-time item"),
+      rowLine("L3", "2026-11-03", "booking", "Booking item", {
+        event: "2026-12-14",
+      }),
+      rowLine("L4", "2026-11-04", "plan", "Plan item", { event: "2026-12-15" }),
+      rowLine("L5", "2026-11-05", "commitment", "Open loop truncated", {
+        event: "2026-12-16",
+      }),
+    ]);
+    const result = buildGeneratedBlocks(
+      defaultBuildInput({
+        allRecordRows: rows,
+        cues: [
+          mustCue("Go gently", ["care"]),
+          mustCue("Ask about", ["next-time"]),
+          mustCue("Booked", ["booking"]),
+          mustCue("Plans", ["plan"]),
+        ],
+        readThrough: {
+          logRow: { kind: "row", id: mustRowId("L5") },
+          store: mustArrival(0),
+        },
+      }),
+    );
+    expect(result.brief.plain.split("\n")).toEqual([
+      "### The story so far",
+      "- **Next:** Nothing booked yet",
+      "- **Go gently:** Care item",
+      "- **Ask about:** Next-time item",
+      "- **Booked:** Booking item",
+      "- **Plans:** Plan item",
+    ]);
+    expect(result.brief.plain).not.toContain("Open loop truncated");
+    expect(result.brief.fields).toBe(
+      "claim evidence 2: log L1 | 3: log L2 | 4: log L3 | 5: log L4; read log L5, store 0",
     );
   });
 

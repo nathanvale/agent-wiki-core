@@ -13,15 +13,21 @@ export function noteLabelOf(note: NoteRead): string {
   return note.recordId;
 }
 
-export function formatSectionFindingLine(input: {
-  readonly summary: string;
-  readonly noteLabel: string;
-  readonly command: string;
-}): string {
-  const withNote = `${input.summary} on ${input.noteLabel}. Run: ${input.command}`;
+type SectionFindingAction =
+  | { readonly command: string }
+  | { readonly repair: string };
+
+export function formatSectionFindingLine(
+  input: {
+    readonly summary: string;
+    readonly noteLabel: string;
+  } & SectionFindingAction,
+): string {
+  const action = "command" in input ? `Run: ${input.command}` : input.repair;
+  const withNote = `${input.summary} on ${input.noteLabel}. ${action}`;
   if (withNote.length <= maxFindingLineLength) return withNote;
-  const withoutNote = `${input.summary}. Run: ${input.command}`;
+  const withoutNote = `${input.summary}. ${action}`;
   if (withoutNote.length <= maxFindingLineLength) return withoutNote;
   const truncated = `${withoutNote.slice(0, maxFindingLineLength - 3)}...`;
-  return `${truncated}\nRun: ${input.command}`;
+  return `${truncated}\n${action}`;
 }

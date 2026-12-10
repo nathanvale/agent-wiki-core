@@ -90,7 +90,7 @@ function parseRows(lines: readonly string[]): readonly WeeklyLogRow[] {
   return outcome.rows;
 }
 
-describe("generated-blocks provenance, ReadCursor, and Coming up shape", () => {
+describe("generated-blocks provenance, ReadThroughState, and Coming up shape", () => {
   test("parseReadField parses cursors, legacy dates, and rejects malformed inputs", () => {
     const readThrough = parseReadField("log L12, store 34");
     expect(readThrough.kind).toBe("read-through");

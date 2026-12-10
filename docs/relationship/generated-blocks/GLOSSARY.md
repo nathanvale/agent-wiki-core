@@ -33,7 +33,7 @@ in-force generated block from the `read` cursor and timestamp recorded in its
 block entry and compares plain form and `claim evidence` map while leaving
 birthday rows aside. A broken seal, missing in-force generated block, or missing
 cited log row reports `view-differs` without duplicating a `seal` finding; a
-legacy sealed brief without a `ReadCursor` or a hand-kept block with no block
+legacy sealed brief without a `ReadThroughState` or a hand-kept block with no block
 entry produces zero findings. See also Generated block and Seal.
 _Avoid_: view, diff check, staleness check, drift check
 
@@ -72,5 +72,5 @@ This core log kind extends the log kind registry for generated-block rescue.
 | Generated block | `src/relationship/section/provenance/read-through/rules.ts` | `ReadThroughState`, `ReadThroughLogRow`, `ParsedReadField`, `parseReadField`, `formatReadThrough` |
 | Birthday | `src/relationship/settings/rules.ts`, `src/relationship/section/claim-evidence/rules.ts` | setting `birthdays`, evidence entry kind `contact` |
 | View check | `src/family/rules.ts`, `src/family/view-check.ts`, `src/family/surface-section-check.ts`, `src/family/section-finding-line.ts` | check name `view`, finding kind `view-differs`, `viewFindingsForRecord`, `readViewCheckContext`, `formatSectionFindingLine`, `sectionSealRuleLine`, `skipGeneratedBlockKeys` |
-| View check | `src/shared/item-store/read-through.ts`, `src/shared/item-store/rules.ts` | `readStoreItemsThrough`, `readStoreSnapshotThrough`, `StoreReadThroughOutcome`, `StoreReadThroughSnapshot`, `StoreReadThroughItem` |
+| View check | `src/shared/item-store/read-through.ts`, `src/shared/item-store/rules.ts` | `readStoreItemsThrough`, `StoreReadThroughOutcome`, `StoreReadThroughItem` |
 | `owner-note` | `src/relationship/weekly-log/rules.ts`, `src/relationship/weekly-log/kind-rules/rules.ts`, `src/relationship/weekly-log/plan/draft-audit/rules.ts`, `src/relationship/pattern/decisions/rules.ts`, `src/relationship/fact-tables/plan/rules.ts` | core log kind `owner-note` |

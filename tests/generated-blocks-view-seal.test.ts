@@ -25,6 +25,7 @@ import {
   testRelationshipSettings,
   writeWeeklyLog,
 } from "./support/generated-blocks-seed.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
   ingestionWiki,
   newStateHome,
@@ -35,21 +36,9 @@ import {
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 function makeBatchWithOneItem(recordId: string) {
-  return {
-    contractVersion: 1,
-    source: "chat",
-    coveredFrom: "2026-11-01T00:00:00Z",
-    coveredTo: "2026-11-30T00:00:00Z",
-    items: [
-      {
-        id: "msg-1",
-        kind: "message",
-        record: recordId,
-        occurredAt: "2026-11-10T10:00:00Z",
-        locator: "chat:msg-1",
-      },
-    ],
-  };
+  return chatBatch([chatItem("msg-1", { record: recordId })], {
+    records: [recordId],
+  });
 }
 
 function makeSealedLogLines(rawLines: readonly string[]): string[] {
@@ -105,9 +94,13 @@ describe("family check view findings, missing blocks, and footer counts", () => 
         clock: () => new Date("2026-12-05T00:00:00Z"),
       },
     });
-    await cli.inProcess(
+    const pushed = await cli.inProcess(
       pushArguments(wiki, makeBatchWithOneItem("person_ada_example")),
     );
+    expect(pushed.kind).toBe("envelope");
+    if (pushed.kind === "envelope") {
+      expect(pushed.exitCode).toBe(0);
+    }
     const noteLabel = await seedGeneratedBlocksOnDisk({
       wiki,
       stateHome,

@@ -169,9 +169,14 @@ export function createSectionAccessFor(
     );
   }
   const mountedFamilies = familiesForMount(wikiRoot, options);
+  const timeZone =
+    options.calendar.kind === "declared"
+      ? options.calendar.timeZone
+      : undefined;
   const baseSurface = options.noteSurface({
     wikiRoot,
     families: mountedFamilies.ok ? mountedFamilies.families : [],
+    ...(timeZone === undefined ? {} : { timeZone }),
   });
   if (options.relationshipHighestLevel !== undefined) {
     assertRelationshipHighestLevel(

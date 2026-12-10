@@ -21,6 +21,7 @@ export type NativeBlockHandle = { readonly [nativeBlockBrand]: true };
 export type SurfaceMount = {
   readonly wikiRoot: string;
   readonly families: readonly string[];
+  readonly timeZone?: string;
 };
 export type PreparedFacts = {
   readonly recordId: RecordId;

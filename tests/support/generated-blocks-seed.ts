@@ -114,7 +114,10 @@ function parseSeedBirthdays(
   });
 }
 
-function seedReadCursorOf(rows: readonly WeeklyLogRow[], storeArrival: number) {
+function seedReadThroughOf(
+  rows: readonly WeeklyLogRow[],
+  storeArrival: number,
+) {
   const store = parseStoreArrival(storeArrival);
   if (store === null) throw new Error("Invalid store arrival");
   const lastRowId = rows.at(-1)?.id ?? parseLogRowId("L1");
@@ -157,17 +160,17 @@ export async function seedGeneratedBlocksOnDisk(input: {
   const recordId = input.recordId ?? "person_ada_example";
   const zone = parseTimeZoneName(input.timeZone);
   if (zone === null) throw new Error("Invalid seed timeZone");
-  const baseCursor = seedReadCursorOf(input.rows, input.storeArrival);
+  const baseReadThrough = seedReadThroughOf(input.rows, input.storeArrival);
   const overrideId =
     input.overrideReadLogId === undefined
       ? null
       : parseLogRowId(input.overrideReadLogId);
-  const cursor =
+  const readThrough =
     overrideId === null
-      ? baseCursor
+      ? baseReadThrough
       : {
           logRow: { kind: "row" as const, id: overrideId },
-          store: baseCursor.store,
+          store: baseReadThrough.store,
         };
   const built = buildGeneratedBlocks({
     recordId,
@@ -182,7 +185,7 @@ export async function seedGeneratedBlocksOnDisk(input: {
     ...(input.birthdays === undefined
       ? {}
       : { birthdays: parseSeedBirthdays(input.birthdays) }),
-    readThrough: cursor,
+    readThrough,
   });
   const writtenAtIso = new Date(built.buildMinuteMs).toISOString();
   const appearance: BlockAppearance = {

@@ -1,8 +1,9 @@
-import type { Family } from "../family-table/rules.ts";
+import type { Family, FamilyTable } from "../family-table/rules.ts";
 import type {
   BlockKey,
   NoteRead,
   NoteSurface,
+  NoteSurfaceFactory,
   RecordId,
   RecordListEntry,
   SectionHeading,
@@ -10,6 +11,8 @@ import type {
 } from "../note-surface/rules.ts";
 import type { ArchetypeTableRead } from "../relationship/archetypes/table/rules.ts";
 import { briefHeadingContextFor } from "../relationship/brief-headings/rules.ts";
+import type { RelationshipRules } from "../relationship/rules.ts";
+import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
 import {
   type AllSectionStoreState,
   type StoredBlockEntry,
@@ -24,6 +27,7 @@ import { entriesAfterSettle, settleFor } from "../shared/section-settle.ts";
 import type { Finding } from "./rules.ts";
 import {
   type StoreSectionIndex,
+  relationshipRuntimeOptionsOf,
   sealFindingsForSection,
   sectionKey,
   surfaceFindingsForSection,
@@ -244,4 +248,132 @@ export async function checkRecordSections(input: {
     }
   }
   return { kind: "ok", findings, firstNote, relationshipRead };
+}
+
+type WalkRelationshipOnlyFamiliesInput = {
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly wikiRoot: string;
+  readonly table: FamilyTable;
+  readonly families: readonly string[];
+  readonly sectionHeading: SectionHeading;
+  readonly rules: RelationshipRules;
+  readonly storeIndex: StoreSectionIndex;
+  readonly logRowRecords?: WeeklyLogRowRecords;
+  readonly archetypeTable?: ArchetypeTableRead;
+  readonly briefHeadings?: Readonly<Record<string, string>>;
+  readonly viewContext?: ViewCheckContext | null;
+};
+
+async function checkRelationshipOnlyRecord(
+  surface: NoteSurface,
+  entry: Extract<RecordListEntry, { readonly kind: "record" }>,
+  family: Family | null,
+  input: WalkRelationshipOnlyFamiliesInput,
+): Promise<
+  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  const readOutcome = await surface.read(entry.recordId, input.sectionHeading);
+  if (readOutcome.kind === "refused") {
+    return {
+      kind: "refused",
+      message: surfaceRefusalMessage(readOutcome.fault),
+    };
+  }
+  const key = sectionKey(entry.recordId, input.sectionHeading);
+  const decision = await settleFor(
+    surface,
+    input.storeIndex.pendingBySection.get(key) ?? null,
+  );
+  const matched = matchLiveBlocksToEntries(
+    readOutcome.note.blocks,
+    entriesAfterSettle(
+      input.storeIndex.entriesBySection.get(key) ?? [],
+      decision,
+    ),
+  );
+  const { activeHeading } = briefHeadingContextFor({
+    briefHeadings: input.briefHeadings,
+    familyName: entry.family,
+  });
+  const sectionRead = {
+    note: readOutcome.note,
+    entries: matched.entriesByKey,
+    leftNote: matched.leftNote,
+    pending: null,
+  };
+  const findings: Finding[] = [];
+  let skipGeneratedBlockKeys: ReadonlySet<BlockKey> | undefined;
+  if (input.viewContext !== undefined && input.viewContext !== null) {
+    const viewOutcome = viewFindingsForRecord({
+      sectionRead,
+      sectionHeading: input.sectionHeading,
+      matched,
+      briefHeading: activeHeading,
+      family,
+      archetypeTable: input.archetypeTable,
+      context: input.viewContext,
+    });
+    findings.push(...viewOutcome.findings);
+    skipGeneratedBlockKeys = viewOutcome.handledGeneratedBlockKeys;
+  }
+  findings.push(
+    ...sealFindingsForSection(
+      readOutcome.note,
+      matched.matched,
+      matched.missing,
+      skipGeneratedBlockKeys === undefined
+        ? undefined
+        : { skipGeneratedBlockKeys },
+    ),
+  );
+  const runtimeOptions = relationshipRuntimeOptionsOf({
+    headerFields: readOutcome.note.context.headerFields,
+    logRowRecords: input.logRowRecords,
+    archetypeTable: input.archetypeTable,
+    family,
+    briefHeading: activeHeading,
+  });
+  findings.push(
+    ...input
+      .rules(sectionRead, runtimeOptions)
+      .map((finding) => ({ ...finding, check: "relationship" as const })),
+  );
+  return { kind: "ok", findings };
+}
+
+export async function walkRelationshipOnlyFamilies(
+  input: WalkRelationshipOnlyFamiliesInput,
+): Promise<
+  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  if (input.families.length === 0) return { kind: "ok", findings: [] };
+  const allowedFamilies = new Set(input.families);
+  const familiesByName = new Map<string, Family>(
+    input.table.families.map((entry) => [entry.family, entry]),
+  );
+  const surface = input.noteSurface({
+    wikiRoot: input.wikiRoot,
+    families: input.families,
+  });
+  const findings: Finding[] = [];
+  for await (const entry of surface.list()) {
+    if (entry.kind === "refused") {
+      if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
+        continue;
+      }
+      return { kind: "refused", message: surfaceRefusalMessage(entry.fault) };
+    }
+    if (!allowedFamilies.has(entry.family)) continue;
+    const outcome = await checkRelationshipOnlyRecord(
+      surface,
+      entry,
+      familiesByName.get(entry.family) ?? null,
+      input,
+    );
+    if (outcome.kind === "refused") return outcome;
+    findings.push(...outcome.findings);
+  }
+  return { kind: "ok", findings };
 }

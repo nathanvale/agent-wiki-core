@@ -26,15 +26,16 @@ import {
   type StoreSectionIndex,
   familyNoteSurface,
   relationshipRuntimeOptionsOf,
-  walkRelationshipOnlyFamilies,
 } from "./surface-seal-check.ts";
 import {
   checkRecordSections,
   findingForRefusedListEntry,
   readStoreIndexForSelection,
   sectionsForRecord,
+  walkRelationshipOnlyFamilies,
 } from "./surface-section-check.ts";
 import { type ViewCheckContext, readViewCheckContext } from "./view-check.ts";
+import type { WeeklyLogReadState } from "./weekly-log-check.ts";
 
 type RelationshipCheckOption = {
   readonly sectionHeading: SectionHeading;
@@ -57,6 +58,7 @@ export type SurfaceCheckOptions = {
   readonly commandOwnedSections?: readonly SectionHeading[];
   readonly logRowRecords?: WeeklyLogRowRecords;
   readonly weeklyLogRows?: readonly WeeklyLogRow[];
+  readonly weeklyLogReadState?: WeeklyLogReadState;
 };
 
 type SurfaceRefusal = {
@@ -255,6 +257,9 @@ function viewContextForCheck(
     ...(options.weeklyLogRows === undefined
       ? {}
       : { weeklyLogRows: options.weeklyLogRows }),
+    ...(options.weeklyLogReadState === undefined
+      ? {}
+      : { weeklyLogReadState: options.weeklyLogReadState }),
   });
 }
 
@@ -306,6 +311,7 @@ async function runExtraRelationshipFamilies(input: {
   readonly relationship: RelationshipCheckOption;
   readonly storeIndex: StoreSectionIndex;
   readonly archetypeTable?: ArchetypeTableRead;
+  readonly viewContext: ViewCheckContext | null;
 }): Promise<
   | { readonly kind: "ok"; readonly findings: readonly Finding[] }
   | { readonly kind: "refused"; readonly message: string }
@@ -318,6 +324,7 @@ async function runExtraRelationshipFamilies(input: {
     sectionHeading: input.relationship.sectionHeading,
     rules: input.relationship.rules,
     storeIndex: input.storeIndex,
+    viewContext: input.viewContext,
     ...(input.options.logRowRecords === undefined
       ? {}
       : { logRowRecords: input.options.logRowRecords }),
@@ -359,20 +366,19 @@ async function runSurfaceCheck(
       : { enabledFamilies: options.ingestion.families }),
   });
   const onRecord = input.buildOnRecord?.(surface);
-  const outcome = await walkSurfaceRecords(
-    buildWalkConfig({
-      surface,
-      table,
-      storeIndex: store.index,
-      selection: store.selection,
-      wikiRoot,
-      options,
-      ...(input.archetypeTable === undefined
-        ? {}
-        : { archetypeTable: input.archetypeTable }),
-      ...(onRecord === undefined ? {} : { onRecord }),
-    }),
-  );
+  const walkConfig = buildWalkConfig({
+    surface,
+    table,
+    storeIndex: store.index,
+    selection: store.selection,
+    wikiRoot,
+    options,
+    ...(input.archetypeTable === undefined
+      ? {}
+      : { archetypeTable: input.archetypeTable }),
+    ...(onRecord === undefined ? {} : { onRecord }),
+  });
+  const outcome = await walkSurfaceRecords(walkConfig);
   if (outcome.kind === "refused" || options.relationship === undefined) {
     return outcome;
   }
@@ -383,6 +389,7 @@ async function runSurfaceCheck(
     options,
     relationship: options.relationship,
     storeIndex: store.index,
+    viewContext: walkConfig.viewContext,
     ...(input.archetypeTable === undefined
       ? {}
       : { archetypeTable: input.archetypeTable }),

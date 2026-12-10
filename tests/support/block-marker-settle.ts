@@ -357,7 +357,7 @@ export async function deletionAfterRenameFailures(
   );
   if (
     findings.length !== 1 ||
-    findings[0]?.startsWith(`seal-missing:Block "${approvedKey}"`) !== true
+    findings[0]?.startsWith(`seal-missing:${approvedKey} is missing`) !== true
   ) {
     failures.push(
       `after the rename and a deletion the family check reported ${JSON.stringify(findings)}, not one seal-missing for "${approvedKey}"`,
