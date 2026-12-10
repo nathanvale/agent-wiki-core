@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   fieldAt,
@@ -131,5 +131,14 @@ describe("brief refresh --all", () => {
     expect(
       storedIn(stateHome).items.filter((item) => item.source === "reflection"),
     ).toHaveLength(2);
+    const ownerNoteRows = readdirSync(join(wiki, "weekly-log"))
+      .flatMap((name) =>
+        readFileSync(join(wiki, "weekly-log", name), "utf8").split("\n"),
+      )
+      .filter((line) => line.split("\t")[4] === "owner-note");
+    expect(ownerNoteRows.map((line) => line.split("\t")[3])).toEqual([
+      "person_ada",
+      "person_bea",
+    ]);
   });
 });

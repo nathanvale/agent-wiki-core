@@ -18,6 +18,7 @@ import {
   draftAuditClock,
 } from "./support/chapter-apply.ts";
 import { newStateHome, storedIn } from "./support/ingestion-wiki.ts";
+import { pushBatchInProcess } from "./support/chapter-plan.ts";
 import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 
@@ -269,8 +270,47 @@ describe("brief refresh one record at a time", () => {
     ]);
     expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     const text = readFileSync(notePath, "utf8");
+    expect(text).toContain(
+      "> [!info] Coming up · rebuilt nightly, last 15 May 1:00 pm\n>\n> | Date | What |",
+    );
     expect(text).toContain("> | 2026-06-04 | Birthday |");
+    expect(text).not.toContain("%%");
+    expect(text).not.toContain("provenance:");
     expect(text).not.toContain("2026-06-24");
     expect(text.toLowerCase()).not.toContain("birthday:");
+  });
+
+  test("a moved scheduled item moves the Next line, and a retracted one leaves Nothing booked yet", async () => {
+    const stateHome = newStateHome();
+    const wiki = createChapterApplyWiki();
+    const notePath = join(wiki, "wiki/people/ada-mercer.md");
+    const cli = countingCli(stateHome, new Map(), null);
+    const nextLine = async (): Promise<string | undefined> => {
+      const outcome = await runBriefRefreshInProcess(cli, wiki, [
+        "--record",
+        "person_ada",
+      ]);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+      return readFileSync(notePath, "utf8")
+        .split("\n")
+        .find((line) => line.startsWith("> - **Next:**"));
+    };
+    await pushCalendarItems(cli, wiki, [
+      { id: "cal-1", record: "person_ada", occurred: "2026-05-20T09:00:00Z" },
+    ]);
+    expect(await nextLine()).toBe("> - **Next:** Wednesday 20 May");
+    await pushCalendarItems(cli, wiki, [
+      { id: "cal-1", record: "person_ada", occurred: "2026-05-22T09:00:00Z" },
+    ]);
+    expect(await nextLine()).toBe("> - **Next:** Friday 22 May");
+    await pushBatchInProcess(cli, wiki, {
+      version: 1,
+      source: "calendar",
+      window: { from: "2026-05-01T00:00:00Z", through: "2026-07-01T00:00:00Z" },
+      records: ["person_ada"],
+      items: [],
+      retractions: [{ id: "cal-1", record: "person_ada" }],
+    });
+    expect(await nextLine()).toBe("> - **Next:** Nothing booked yet");
   });
 });

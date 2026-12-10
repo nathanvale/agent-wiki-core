@@ -18,6 +18,7 @@ import {
   storePathIn,
   storedIn,
 } from "./support/ingestion-wiki.ts";
+import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import {
   seedPendingErasure,
   storeFingerprint,
@@ -83,6 +84,17 @@ describe("brief refresh --rescue", () => {
       "owner-note\tKept from a hand edit to The story so far.",
     );
     expect(log).toContain(reflections[0]?.locator ?? "missing locator");
+    const familyCheck = await fixture.cli.inProcess([
+      "family",
+      "check",
+      "--wiki",
+      fixture.wiki,
+    ]);
+    expect(
+      familyCheck.kind === "envelope"
+        ? readFamilyCheckFindings(familyCheck.envelope.result.data)
+        : null,
+    ).toEqual([]);
   });
 
   test("the weekly check-in lists the rescued reflection under captured", async () => {
@@ -225,7 +237,7 @@ describe("brief refresh --rescue", () => {
     expect(storeFingerprint(storePath)).toBe(storeBefore);
   });
 
-  test("a pending store erasure refuses the rescue and changes nothing", async () => {
+  test("a pending store erasure refuses the rescue at the plan read and changes nothing", async () => {
     const fixture = await appliedBriefWiki();
     handEditBrief(fixture.notePath);
     const noteBytes = readFileSync(fixture.notePath);

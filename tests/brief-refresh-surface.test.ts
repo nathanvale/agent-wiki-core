@@ -77,11 +77,26 @@ describe("brief refresh surface and mounting", () => {
     expect(neither.envelope.result.transactionState).toBe("unchanged");
     expect(neither.envelope.message).toContain("--record");
     expect(neither.envelope.message).toContain("--all");
+  });
+
+  test("--record and --all together are refused as an invalid invocation", async () => {
+    const wiki = createChapterApplyWiki();
+    const cli = createChapterApplyCli({ stateHome: newStateHome() });
     const both = await runBriefRefreshInProcess(cli, wiki, [
       "--record",
       "person_ada",
       "--all",
     ]);
     expect(both.exitCode).toBe(2);
+    expect(both.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
+  });
+
+  test("a blank --record is refused like a missing one", async () => {
+    const wiki = createChapterApplyWiki();
+    const cli = createChapterApplyCli({ stateHome: newStateHome() });
+    const blank = await runBriefRefreshInProcess(cli, wiki, ["--record", "  "]);
+    expect(blank.exitCode).toBe(3);
+    expect(blank.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(blank.envelope.message).toContain("non-blank --record");
   });
 });

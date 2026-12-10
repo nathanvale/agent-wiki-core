@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import {
   appliedBriefWiki,
   briefRefreshRecords,
@@ -7,11 +8,20 @@ import {
   markedBlockText,
   runBriefRefreshInProcess,
 } from "./support/brief-refresh.ts";
+import { storedIn } from "./support/ingestion-wiki.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import {
   deleteMarkedBlock,
   overwriteNoteFile,
 } from "./support/chapter-apply.ts";
+
+function weeklyLogFiles(wiki: string): readonly string[] {
+  const folder = join(wiki, "weekly-log");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .toSorted()
+    .map((name) => `${name}\n${readFileSync(join(folder, name), "utf8")}`);
+}
 
 describe("brief refresh --record", () => {
   test("an up-to-date brief replies unchanged and changes no byte", async () => {
@@ -61,15 +71,20 @@ describe("brief refresh --record", () => {
     const fixture = await appliedBriefWiki();
     handEditBrief(fixture.notePath);
     const edited = readFileSync(fixture.notePath);
+    const itemsBefore = storedIn(fixture.stateHome).items;
+    const logBefore = weeklyLogFiles(fixture.wiki);
     const outcome = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
       "--record",
       "person_ada",
     ]);
     expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toContain(
       "brief refresh --record person_ada --rescue",
     );
     expect(readFileSync(fixture.notePath)).toEqual(edited);
+    expect(storedIn(fixture.stateHome).items).toEqual(itemsBefore);
+    expect(weeklyLogFiles(fixture.wiki)).toEqual(logBefore);
   });
 
   test("both deleted generated blocks are restored in place and every other byte stays", async () => {
