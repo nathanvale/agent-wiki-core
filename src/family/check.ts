@@ -285,8 +285,7 @@ function parsePlainFinding(raw: unknown): {
   return {
     line: `  ${path} [${check}] ${kind}: ${detail}`,
     isSectionSealOrView:
-      check === "view" ||
-      (check === "seal" && !path.startsWith("weekly-log/")),
+      check === "view" || (check === "seal" && !path.startsWith("weekly-log/")),
   };
 }
 

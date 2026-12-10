@@ -260,6 +260,120 @@ function evaluateMatchedGeneratedBlock(input: {
       );
 }
 
+function composedArchetypeSettings(input: {
+  readonly sectionRead: SectionRead;
+  readonly family: Family | null;
+  readonly archetypeTable: ArchetypeTableRead | undefined;
+}): {
+  readonly cues: readonly ArchetypeCue[];
+  readonly noteLevel: PrivacyLevel;
+} {
+  if (input.archetypeTable?.kind !== "valid") {
+    return { cues: [], noteLevel: "normal" };
+  }
+  const composed = composedArchetypeFor({
+    headerFields: input.sectionRead.note.context.headerFields,
+    family: input.family,
+    table: input.archetypeTable.table,
+    path: input.sectionRead.note.location.label,
+  });
+  if (composed.kind !== "composed") {
+    return { cues: [], noteLevel: "normal" };
+  }
+  return {
+    cues: composed.composed.cues,
+    noteLevel: composed.composed.privacyLevel,
+  };
+}
+
+function collectMissingGeneratedFindings(input: {
+  readonly missing: MatchedSectionEntries["missing"];
+  readonly briefKey: BlockKey;
+  readonly comingUpKey: BlockKey;
+  readonly briefHeading: string;
+  readonly path: string;
+  readonly noteLabel: string;
+  readonly command: string;
+  readonly handled: Set<BlockKey>;
+}): readonly Finding[] {
+  const findings: Finding[] = [];
+  for (const entry of input.missing) {
+    const blockKind = generatedBlockKindOf(
+      entry.blockKey,
+      input.briefKey,
+      input.comingUpKey,
+    );
+    if (blockKind === null || readStateOf(blockKind, entry.fields) === null) {
+      continue;
+    }
+    input.handled.add(entry.blockKey);
+    const heading =
+      blockKind === "brief" ? input.briefHeading : comingUpHeading;
+    findings.push(
+      viewFindingFor(
+        input.path,
+        `${heading} is missing`,
+        input.noteLabel,
+        input.command,
+      ),
+    );
+  }
+  return findings;
+}
+
+function collectMatchedGeneratedFindings(input: {
+  readonly matched: MatchedSectionEntries["matched"];
+  readonly briefKey: BlockKey;
+  readonly comingUpKey: BlockKey;
+  readonly sectionRead: SectionRead;
+  readonly sectionHeading: SectionHeading;
+  readonly briefHeading: string;
+  readonly noteLabel: string;
+  readonly command: string;
+  readonly context: ViewCheckContext;
+  readonly cues: readonly ArchetypeCue[];
+  readonly noteLevel: PrivacyLevel;
+  readonly handled: Set<BlockKey>;
+}): readonly Finding[] {
+  let chapters: ReturnType<typeof extractChaptersFromSection> | null = null;
+  const getChapters = (): ReturnType<typeof extractChaptersFromSection> => {
+    chapters ??= extractChaptersFromSection(
+      input.sectionRead,
+      input.sectionHeading,
+      input.briefHeading,
+    );
+    return chapters;
+  };
+  const findings: Finding[] = [];
+  for (const pair of input.matched) {
+    const blockKind = generatedBlockKindOf(
+      pair.entry.blockKey,
+      input.briefKey,
+      input.comingUpKey,
+    );
+    if (blockKind === null) continue;
+    const state = readStateOf(blockKind, pair.entry.fields);
+    if (state === null) continue;
+    input.handled.add(pair.entry.blockKey);
+    const finding = evaluateMatchedGeneratedBlock({
+      pair,
+      blockKind,
+      state,
+      sectionRead: input.sectionRead,
+      sectionHeading: input.sectionHeading,
+      briefHeading: input.briefHeading,
+      noteLabel: input.noteLabel,
+      command: input.command,
+      context: input.context,
+      cues: input.cues,
+      noteLevel: input.noteLevel,
+      getChapters,
+    });
+    if (finding !== null) findings.push(finding);
+  }
+  return findings;
+}
+
 export function viewFindingsForRecord(input: {
   readonly sectionRead: SectionRead;
   readonly sectionHeading: SectionHeading;
@@ -272,91 +386,42 @@ export function viewFindingsForRecord(input: {
   readonly findings: readonly Finding[];
   readonly handledGeneratedBlockKeys: ReadonlySet<BlockKey>;
 } {
-  const {
-    sectionRead,
-    sectionHeading,
-    matched,
-    briefHeading,
-    family,
-    archetypeTable,
-    context,
-  } = input;
-  const briefKey = blockKeyFromHeading(briefHeading);
+  const briefKey = blockKeyFromHeading(input.briefHeading);
   const comingUpKey = blockKeyFromHeading(comingUpHeading);
-  const noteLabel = noteLabelOf(sectionRead.note);
-  const command = `brief refresh --record ${sectionRead.note.recordId} --rescue`;
+  const noteLabel = noteLabelOf(input.sectionRead.note);
+  const command = `brief refresh --record ${input.sectionRead.note.recordId} --rescue`;
   const handled = new Set<BlockKey>();
-  const findings: Finding[] = [];
-
-  for (const entry of matched.missing) {
-    const blockKind = generatedBlockKindOf(
-      entry.blockKey,
-      briefKey,
-      comingUpKey,
-    );
-    if (blockKind === null || readStateOf(blockKind, entry.fields) === null) {
-      continue;
-    }
-    handled.add(entry.blockKey);
-    const heading = blockKind === "brief" ? briefHeading : comingUpHeading;
-    findings.push(
-      viewFindingFor(
-        sectionRead.note.location.label,
-        `${heading} is missing`,
-        noteLabel,
-        command,
-      ),
-    );
-  }
-
-  let chapters: ReturnType<typeof extractChaptersFromSection> | null = null;
-  const getChapters = (): ReturnType<typeof extractChaptersFromSection> => {
-    chapters ??= extractChaptersFromSection(
-      sectionRead,
-      sectionHeading,
-      briefHeading,
-    );
-    return chapters;
+  const { cues, noteLevel } = composedArchetypeSettings({
+    sectionRead: input.sectionRead,
+    family: input.family,
+    archetypeTable: input.archetypeTable,
+  });
+  const missingFindings = collectMissingGeneratedFindings({
+    missing: input.matched.missing,
+    briefKey,
+    comingUpKey,
+    briefHeading: input.briefHeading,
+    path: input.sectionRead.note.location.label,
+    noteLabel,
+    command,
+    handled,
+  });
+  const matchedFindings = collectMatchedGeneratedFindings({
+    matched: input.matched.matched,
+    briefKey,
+    comingUpKey,
+    sectionRead: input.sectionRead,
+    sectionHeading: input.sectionHeading,
+    briefHeading: input.briefHeading,
+    noteLabel,
+    command,
+    context: input.context,
+    cues,
+    noteLevel,
+    handled,
+  });
+  return {
+    findings: [...missingFindings, ...matchedFindings],
+    handledGeneratedBlockKeys: handled,
   };
-  const composed =
-    archetypeTable?.kind === "valid"
-      ? composedArchetypeFor({
-          headerFields: sectionRead.note.context.headerFields,
-          family,
-          table: archetypeTable.table,
-          path: sectionRead.note.location.label,
-        })
-      : null;
-  const cues = composed?.kind === "composed" ? composed.composed.cues : [];
-  const noteLevel =
-    composed?.kind === "composed" ? composed.composed.privacyLevel : "normal";
-
-  for (const pair of matched.matched) {
-    const blockKind = generatedBlockKindOf(
-      pair.entry.blockKey,
-      briefKey,
-      comingUpKey,
-    );
-    if (blockKind === null) continue;
-    const state = readStateOf(blockKind, pair.entry.fields);
-    if (state === null) continue;
-    handled.add(pair.entry.blockKey);
-    const finding = evaluateMatchedGeneratedBlock({
-      pair,
-      blockKind,
-      state,
-      sectionRead,
-      sectionHeading,
-      briefHeading,
-      noteLabel,
-      command,
-      context,
-      cues,
-      noteLevel,
-      getChapters,
-    });
-    if (finding !== null) findings.push(finding);
-  }
-
-  return { findings, handledGeneratedBlockKeys: handled };
 }

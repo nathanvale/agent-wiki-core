@@ -235,8 +235,10 @@ function compareComingUpRows(left: ComingUpRow, right: ComingUpRow): number {
 function cueQueueFrom(
   cues: readonly ArchetypeCue[],
 ): readonly { readonly label: string; readonly kinds: ReadonlySet<string> }[] {
-  const queue: { readonly label: string; readonly kinds: ReadonlySet<string> }[] =
-    [];
+  const queue: {
+    readonly label: string;
+    readonly kinds: ReadonlySet<string>;
+  }[] = [];
   const seen = new Set<string>(["Next"]);
   for (const cue of cues) {
     if (seen.has(cue.label) || cue.label === "Open loop") continue;
@@ -316,9 +318,7 @@ function buildBriefBlock(input: {
     });
     const linkSuffix =
       chapterKey === null ? "" : ` ([${chapterKey}](#^c-${chapterKey}))`;
-    lines.push(
-      `- **${cue.label}:** ${formatBriefText(row.what)}${linkSuffix}`,
-    );
+    lines.push(`- **${cue.label}:** ${formatBriefText(row.what)}${linkSuffix}`);
     evidence.set(lines.length, [`log ${row.id}`]);
   }
   return {

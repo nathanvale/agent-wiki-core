@@ -1,6 +1,5 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { Check } from "../src/family/rules.ts";
-import { normalizePlainBlock } from "../src/note-surface/rules.ts";
 import type { ArchetypeCue } from "../src/relationship/archetypes/table/rules.ts";
 import { parseArchetypeKindName } from "../src/relationship/archetypes/table/text/rules.ts";
 import { generatedBlockMatch } from "../src/relationship/generated-blocks/match/rules.ts";
@@ -114,6 +113,24 @@ function parseRows(lines: readonly string[]): readonly WeeklyLogRow[] {
   return outcome.rows;
 }
 
+function defaultBuildInput(
+  overrides: Partial<Parameters<typeof buildGeneratedBlocks>[0]> = {},
+): Parameters<typeof buildGeneratedBlocks>[0] {
+  return {
+    recordId: "person_ada",
+    now: new Date("2026-12-01T09:00:00Z"),
+    timeZone: mustZone("UTC"),
+    noteLevel: "normal",
+    allRecordRows: [],
+    eligibleItems: [],
+    scheduledSources: new Set(["calendar"]),
+    cues: [],
+    existingChapterKeys: new Set(),
+    readThrough: { logRow: { kind: "none" }, store: mustArrival(0) },
+    ...overrides,
+  };
+}
+
 describe("generated-blocks types and RelationshipSettings.birthdays", () => {
   test("Check accepts view and RelationshipSettings validates optional birthdays callback", () => {
     expectTypeOf<"view">().toExtend<Check>();
@@ -150,14 +167,59 @@ describe("generated-blocks types and RelationshipSettings.birthdays", () => {
 describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
   test("builds 5-line brief with Next phrasing, composed cues in turn, Open loop last, chapter links only when present, and Coming up table", () => {
     const rows = parseRows([
-      makeRowLine({ id: "L1", date: "2026-10-12", kind: "plan", what: "Multi-day weekend plan", event: "2026-12-05..2026-12-07" }),
-      makeRowLine({ id: "L2", date: "2026-10-15", kind: "plan", what: "Walk, trail entrance at 9", event: "2026-12-06" }),
-      makeRowLine({ id: "L3", date: "2026-10-18", kind: "care", what: "Studio lease is up next month" }),
-      makeRowLine({ id: "L4", date: "2026-10-20", kind: "next-time", what: "How the pottery kiln repair went" }),
-      makeRowLine({ id: "L5", date: "2026-11-01", kind: "commitment", what: "I still owe the podcast recommendation", event: "2026-11-15" }),
-      makeRowLine({ id: "L6", date: "2026-11-02", kind: "suggestion", what: "care: Pending suggestion must never appear" }),
-      makeRowLine({ id: "L7", date: "2026-11-03", kind: "commitment", what: "Closed item must disappear", event: "2026-12-10" }),
-      makeRowLine({ id: "L8", date: "2026-11-04", kind: "done", what: "Returned the book", refs: "L7" }),
+      makeRowLine({
+        id: "L1",
+        date: "2026-10-12",
+        kind: "plan",
+        what: "Multi-day weekend plan",
+        event: "2026-12-05..2026-12-07",
+      }),
+      makeRowLine({
+        id: "L2",
+        date: "2026-10-15",
+        kind: "plan",
+        what: "Walk, trail entrance at 9",
+        event: "2026-12-06",
+      }),
+      makeRowLine({
+        id: "L3",
+        date: "2026-10-18",
+        kind: "care",
+        what: "Studio lease is up next month",
+      }),
+      makeRowLine({
+        id: "L4",
+        date: "2026-10-20",
+        kind: "next-time",
+        what: "How the pottery kiln repair went",
+      }),
+      makeRowLine({
+        id: "L5",
+        date: "2026-11-01",
+        kind: "commitment",
+        what: "I still owe the podcast recommendation",
+        event: "2026-11-15",
+      }),
+      makeRowLine({
+        id: "L6",
+        date: "2026-11-02",
+        kind: "suggestion",
+        what: "care: Pending suggestion must never appear",
+      }),
+      makeRowLine({
+        id: "L7",
+        date: "2026-11-03",
+        kind: "commitment",
+        what: "Closed item must disappear",
+        event: "2026-12-10",
+      }),
+      makeRowLine({
+        id: "L8",
+        date: "2026-11-04",
+        kind: "done",
+        what: "Returned the book",
+        refs: "L7",
+      }),
     ]);
     const readThrough: ReadThroughState = {
       logRow: { kind: "row", id: mustRowId("L8") },
@@ -208,34 +270,30 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
     expect(result.buildMinuteMs).toBe(Date.parse("2026-12-01T09:15:00Z"));
     expect(result.nextTimeField).toBe("2026-12-06 · Walk, trail entrance at 9");
     expect(result.brief.plain).toBe(
-      normalizePlainBlock(
-        [
-          "### The story so far",
-          "- **Next:** Walk on Sunday 6 December, trail entrance at 9 ([2026-10](#^c-2026-10))",
-          "- **Go gently:** Studio lease is up next month ([2026-10](#^c-2026-10))",
-          "- **Ask about:** How the pottery kiln repair went ([2026-10](#^c-2026-10))",
-          "- **Open loop:** I still owe the podcast recommendation",
-        ].join("\n"),
-      ),
+      [
+        "### The story so far",
+        "- **Next:** Walk on Sunday 6 December, trail entrance at 9 ([2026-10](#^c-2026-10))",
+        "- **Go gently:** Studio lease is up next month ([2026-10](#^c-2026-10))",
+        "- **Ask about:** How the pottery kiln repair went ([2026-10](#^c-2026-10))",
+        "- **Open loop:** I still owe the podcast recommendation",
+      ].join("\n"),
     );
     expect(result.brief.fields).toBe(
       "claim evidence 1: calendar:evt-1, log L2 | 2: log L3 | 3: log L4 | 4: log L5; read log L8, store 4",
     );
     expect(result.comingUp.plain).toBe(
-      normalizePlainBlock(
-        [
-          "### Coming up",
-          "| Date | What |",
-          "| --- | --- |",
-          "| 2026-11-15 | I still owe the podcast recommendation |",
-          "| 2026-12-05 | Multi-day weekend plan |",
-          "| 2026-12-06 | event |",
-          "| 2026-12-06 | How the pottery kiln repair went |",
-          "| 2026-12-06 | Walk, trail entrance at 9 |",
-          "| 2026-12-21 | Birthday |",
-          "| no date | Studio lease is up next month |",
-        ].join("\n"),
-      ),
+      [
+        "### Coming up",
+        "| Date | What |",
+        "| --- | --- |",
+        "| 2026-11-15 | I still owe the podcast recommendation |",
+        "| 2026-12-05 | Multi-day weekend plan |",
+        "| 2026-12-06 | event |",
+        "| 2026-12-06 | How the pottery kiln repair went |",
+        "| 2026-12-06 | Walk, trail entrance at 9 |",
+        "| 2026-12-21 | Birthday |",
+        "| no date | Studio lease is up next month |",
+      ].join("\n"),
     );
     expect(result.comingUp.fields).toBe(
       "claim evidence 1: log L5 | 2: log L1 | 3: calendar:evt-1 | 4: log L4 | 5: log L2 | 6: contact google | 7: log L3; read log L8, store 4",
@@ -243,29 +301,18 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
   });
 
   test("emits Nothing booked yet omitted from map and header-only Coming up when empty", () => {
-    const result = buildGeneratedBlocks({
-      recordId: "person_ada",
-      now: new Date("2026-12-01T09:15:00Z"),
-      timeZone: mustZone("UTC"),
-      noteLevel: "normal",
-      allRecordRows: [],
-      eligibleItems: [],
-      scheduledSources: new Set(["calendar"]),
-      cues: [],
-      existingChapterKeys: new Set(),
-      readThrough: { logRow: { kind: "none" }, store: mustArrival(0) },
-    });
+    const result = buildGeneratedBlocks(
+      defaultBuildInput({ now: new Date("2026-12-01T09:15:00Z") }),
+    );
     expect(result.nextTimeField).toBeNull();
     expect(result.brief.plain).toBe(
-      normalizePlainBlock(
-        "### The story so far\n- **Next:** Nothing booked yet",
-      ),
+      "### The story so far\n- **Next:** Nothing booked yet",
     );
     expect(result.brief.fields).toBe(
       "claim evidence none; read log none, store 0",
     );
     expect(result.comingUp.plain).toBe(
-      normalizePlainBlock("### Coming up\n| Date | What |\n| --- | --- |"),
+      "### Coming up\n| Date | What |\n| --- | --- |",
     );
     expect(result.comingUp.fields).toBe(
       "claim evidence none; read log none, store 0",
@@ -289,42 +336,24 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
         level: "high",
       }),
     ]);
-    const normalResult = buildGeneratedBlocks({
-      recordId: "person_ada",
-      now: new Date("2026-12-01T09:00:00Z"),
-      timeZone: mustZone("UTC"),
-      noteLevel: "normal",
+    const shared = {
       allRecordRows: rows,
-      eligibleItems: [],
-      scheduledSources: new Set(["calendar"]),
       cues: [mustCue("Go gently", ["care"])],
-      existingChapterKeys: new Set(),
       readThrough: {
-        logRow: { kind: "row", id: mustRowId("L2") },
+        logRow: { kind: "row" as const, id: mustRowId("L2") },
         store: mustArrival(0),
       },
-    });
+    };
+    const normalResult = buildGeneratedBlocks(defaultBuildInput(shared));
     expect(normalResult.brief.plain).toContain("\\[x\\](<#^c-2026-10>)");
     expect(normalResult.brief.plain).not.toContain("ada@example.com");
     expect(normalResult.brief.plain).not.toContain("Private medical note");
     expect(normalResult.comingUp.plain).toContain("\\|");
     expect(normalResult.comingUp.plain).not.toContain("ada@example.com");
 
-    const highResult = buildGeneratedBlocks({
-      recordId: "person_ada",
-      now: new Date("2026-12-01T09:00:00Z"),
-      timeZone: mustZone("UTC"),
-      noteLevel: "high",
-      allRecordRows: rows,
-      eligibleItems: [],
-      scheduledSources: new Set(["calendar"]),
-      cues: [mustCue("Go gently", ["care"])],
-      existingChapterKeys: new Set(),
-      readThrough: {
-        logRow: { kind: "row", id: mustRowId("L2") },
-        store: mustArrival(0),
-      },
-    });
+    const highResult = buildGeneratedBlocks(
+      defaultBuildInput({ ...shared, noteLevel: "high" }),
+    );
     expect(highResult.brief.plain).toContain(
       "- **Go gently:** Private medical note",
     );
@@ -347,37 +376,30 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
         event: "2026-12-20",
       }),
     ]);
-    const baseInput = {
-      recordId: "person_ada",
-      now: new Date("2026-12-01T09:00:00Z"),
-      timeZone: mustZone("UTC"),
-      noteLevel: "normal" as const,
-      allRecordRows: rows,
-      eligibleItems: [],
-      scheduledSources: new Set(["calendar"]),
-      cues: [],
-      existingChapterKeys: new Set<string>(),
-    };
-    const withBirthday = buildGeneratedBlocks({
-      ...baseInput,
-      birthdays: [
-        {
-          date: mustDay("2026-12-12"),
-          contactSource: mustContactSource("google"),
+    const withBirthday = buildGeneratedBlocks(
+      defaultBuildInput({
+        allRecordRows: rows,
+        birthdays: [
+          {
+            date: mustDay("2026-12-12"),
+            contactSource: mustContactSource("google"),
+          },
+        ],
+        readThrough: {
+          logRow: { kind: "row", id: mustRowId("L2") },
+          store: mustArrival(1),
         },
-      ],
-      readThrough: {
-        logRow: { kind: "row", id: mustRowId("L2") },
-        store: mustArrival(1),
-      },
-    });
-    const withoutBirthday = buildGeneratedBlocks({
-      ...baseInput,
-      readThrough: {
-        logRow: { kind: "row", id: mustRowId("L2") },
-        store: mustArrival(9),
-      },
-    });
+      }),
+    );
+    const withoutBirthday = buildGeneratedBlocks(
+      defaultBuildInput({
+        allRecordRows: rows,
+        readThrough: {
+          logRow: { kind: "row", id: mustRowId("L2") },
+          store: mustArrival(9),
+        },
+      }),
+    );
     expect(
       generatedBlockMatch({
         existing: withBirthday.comingUp,
@@ -437,30 +459,20 @@ describe("buildGeneratedBlocks: brief and Coming up literal oracles", () => {
       logRow: { kind: "row", id: mustRowId("L3") },
       store: mustArrival(2),
     };
-    const first = buildGeneratedBlocks({
-      recordId: "person_ada",
-      now: new Date("2026-12-01T09:00:00Z"),
-      timeZone: mustZone("UTC"),
-      noteLevel: "normal",
-      allRecordRows: rows,
-      eligibleItems: items,
-      scheduledSources: new Set(["calendar"]),
-      cues: [],
-      existingChapterKeys: new Set(),
-      readThrough,
-    });
-    const reversed = buildGeneratedBlocks({
-      recordId: "person_ada",
-      now: new Date("2026-12-01T09:00:00Z"),
-      timeZone: mustZone("UTC"),
-      noteLevel: "normal",
-      allRecordRows: [...rows].reverse(),
-      eligibleItems: [...items].reverse(),
-      scheduledSources: new Set(["calendar"]),
-      cues: [],
-      existingChapterKeys: new Set(),
-      readThrough,
-    });
+    const first = buildGeneratedBlocks(
+      defaultBuildInput({
+        allRecordRows: rows,
+        eligibleItems: items,
+        readThrough,
+      }),
+    );
+    const reversed = buildGeneratedBlocks(
+      defaultBuildInput({
+        allRecordRows: [...rows].reverse(),
+        eligibleItems: [...items].reverse(),
+        readThrough,
+      }),
+    );
     expect(reversed.comingUp).toEqual(first.comingUp);
     expect(reversed.brief).toEqual(first.brief);
   });

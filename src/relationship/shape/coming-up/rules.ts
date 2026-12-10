@@ -83,9 +83,7 @@ function hasValidComingUpHeader(
   );
 }
 
-function parseComingUpDataRows(
-  contentLines: readonly SectionBodyLine[],
-): {
+function parseComingUpDataRows(contentLines: readonly SectionBodyLine[]): {
   readonly rows: readonly ParsedComingUpRow[];
   readonly faults: readonly ComingUpShapeFault[];
 } {

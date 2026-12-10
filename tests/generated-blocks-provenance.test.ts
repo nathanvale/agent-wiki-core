@@ -34,7 +34,6 @@ import {
   parseWeeklyLogRelativePath,
   weeklyLogHeader,
 } from "../src/relationship/weekly-log/rules.ts";
-import { parseContactSourceName } from "../src/shared/generated-blocks/rules.ts";
 import { sectionContentLines } from "../src/shared/rules.ts";
 import {
   isoWeekOfLocalDay,
@@ -357,13 +356,11 @@ describe("contact <source> evidence, Nothing booked yet exemption, and owner-not
         withheldLogById: new Map(),
         linkAnswers: new Map(),
       });
-      const expectedSource = parseContactSourceName("google");
-      if (expectedSource === null) throw new Error("Invalid source");
-      expect(resolved).toEqual({
-        kind: "contact",
-        raw: "contact google",
-        source: expectedSource,
-      });
+      expect(resolved.kind).toBe("contact");
+      if (resolved.kind === "contact") {
+        expect(resolved.raw).toBe("contact google");
+        expect(String(resolved.source)).toBe("google");
+      }
     }
   });
 

@@ -83,58 +83,9 @@ export function writeWeeklyLog(
   return parsed.rows;
 }
 
-export async function seedGeneratedBlocksOnDisk(input: {
-  readonly wiki: string;
-  readonly stateHome: string;
-  readonly timeZone: string;
-  readonly writtenAt: Date;
-  readonly rows: readonly WeeklyLogRow[];
-  readonly storeArrival: number;
-  readonly birthdays?: readonly {
-    readonly date: string;
-    readonly source: string;
-  }[];
-  readonly legacyRead?: string;
-  readonly noteLevel?: "normal" | "high";
-}): Promise<string> {
-  const zone = parseTimeZoneName(input.timeZone);
-  const store = parseStoreArrival(input.storeArrival);
-  if (zone === null || store === null) throw new Error("Invalid seed config");
-  const lastRowId = input.rows.at(-1)?.id ?? parseLogRowId("L1");
-  const cursor = {
-    logRow:
-      input.rows.length === 0 || lastRowId === null
-        ? ({ kind: "none" } as const)
-        : ({ kind: "row", id: lastRowId } as const),
-    store,
-  };
-  const built = buildGeneratedBlocks({
-    recordId: "person_ada_example",
-    now: input.writtenAt,
-    timeZone: zone,
-    noteLevel: input.noteLevel ?? "normal",
-    allRecordRows: input.rows,
-    eligibleItems: [],
-    scheduledSources: new Set(["calendar"]),
-    cues: [],
-    existingChapterKeys: new Set(),
-    ...(input.birthdays === undefined
-      ? {}
-      : {
-          birthdays: input.birthdays.map((b) => {
-            const date = parseLocalDay(b.date);
-            const contactSource = parseContactSourceName(b.source);
-            if (date === null || contactSource === null) {
-              throw new Error("Invalid birthday");
-            }
-            return { date, contactSource };
-          }),
-        }),
-    readThrough: cursor,
-  });
-  const writtenAtIso = new Date(built.buildMinuteMs).toISOString();
+function localWallClockMinute(ms: number, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: input.timeZone,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -142,22 +93,103 @@ export async function seedGeneratedBlocksOnDisk(input: {
     minute: "2-digit",
     hourCycle: "h23",
   })
-    .formatToParts(new Date(built.buildMinuteMs))
+    .formatToParts(new Date(ms))
     .reduce<Record<string, string>>((acc, p) => {
       acc[p.type] = p.value;
       return acc;
     }, {});
-  const rebuiltAt = `${parts["year"]}-${parts["month"]}-${parts["day"]}T${parts["hour"]}:${parts["minute"]}`;
-  const appearance: BlockAppearance = { kind: "generated", rebuiltAt };
-  const briefFields =
-    input.legacyRead === undefined
-      ? built.brief.fields
-      : input.legacyRead === ""
-        ? built.brief.fields.replace(/; read .*$/, "")
-        : built.brief.fields.replace(
-            /; read .*$/,
-            `; read ${input.legacyRead}`,
-          );
+  return `${parts["year"]}-${parts["month"]}-${parts["day"]}T${parts["hour"]}:${parts["minute"]}`;
+}
+
+function parseSeedBirthdays(
+  birthdays: readonly { readonly date: string; readonly source: string }[],
+) {
+  return birthdays.map((entry) => {
+    const date = parseLocalDay(entry.date);
+    const contactSource = parseContactSourceName(entry.source);
+    if (date === null || contactSource === null) {
+      throw new Error("Invalid birthday");
+    }
+    return { date, contactSource };
+  });
+}
+
+function seedReadCursorOf(rows: readonly WeeklyLogRow[], storeArrival: number) {
+  const store = parseStoreArrival(storeArrival);
+  if (store === null) throw new Error("Invalid store arrival");
+  const lastRowId = rows.at(-1)?.id ?? parseLogRowId("L1");
+  return {
+    logRow:
+      rows.length === 0 || lastRowId === null
+        ? ({ kind: "none" } as const)
+        : ({ kind: "row", id: lastRowId } as const),
+    store,
+  };
+}
+
+function seedBriefFieldsOf(
+  defaultFields: string,
+  legacyRead: string | undefined,
+): string {
+  if (legacyRead === undefined) return defaultFields;
+  return legacyRead === ""
+    ? defaultFields.replace(/; read .*$/, "")
+    : defaultFields.replace(/; read .*$/, `; read ${legacyRead}`);
+}
+
+export async function seedGeneratedBlocksOnDisk(input: {
+  readonly wiki: string;
+  readonly stateHome: string;
+  readonly timeZone: string;
+  readonly writtenAt: Date;
+  readonly rows: readonly WeeklyLogRow[];
+  readonly storeArrival: number;
+  readonly recordId?: string;
+  readonly birthdays?: readonly {
+    readonly date: string;
+    readonly source: string;
+  }[];
+  readonly legacyRead?: string;
+  readonly noteLevel?: "normal" | "high";
+  readonly overrideReadLogId?: string;
+  readonly overrideCues?: Parameters<typeof buildGeneratedBlocks>[0]["cues"];
+}): Promise<string> {
+  const recordId = input.recordId ?? "person_ada_example";
+  const zone = parseTimeZoneName(input.timeZone);
+  if (zone === null) throw new Error("Invalid seed timeZone");
+  const baseCursor = seedReadCursorOf(input.rows, input.storeArrival);
+  const overrideId =
+    input.overrideReadLogId === undefined
+      ? null
+      : parseLogRowId(input.overrideReadLogId);
+  const cursor =
+    overrideId === null
+      ? baseCursor
+      : {
+          logRow: { kind: "row" as const, id: overrideId },
+          store: baseCursor.store,
+        };
+  const built = buildGeneratedBlocks({
+    recordId,
+    now: input.writtenAt,
+    timeZone: zone,
+    noteLevel: input.noteLevel ?? "normal",
+    allRecordRows: input.rows,
+    eligibleItems: [],
+    scheduledSources: new Set(["calendar"]),
+    cues: input.overrideCues ?? [],
+    existingChapterKeys: new Set(),
+    ...(input.birthdays === undefined
+      ? {}
+      : { birthdays: parseSeedBirthdays(input.birthdays) }),
+    readThrough: cursor,
+  });
+  const writtenAtIso = new Date(built.buildMinuteMs).toISOString();
+  const appearance: BlockAppearance = {
+    kind: "generated",
+    rebuiltAt: localWallClockMinute(built.buildMinuteMs, input.timeZone),
+  };
+  const briefFields = seedBriefFieldsOf(built.brief.fields, input.legacyRead);
 
   const seedCli = fixtureWiki({
     environment: { XDG_STATE_HOME: input.stateHome },
@@ -166,44 +198,37 @@ export async function seedGeneratedBlocksOnDisk(input: {
     calendar: { timeZone: input.timeZone, clock: () => input.writtenAt },
   });
   const access = seedCli.sectionAccessFor(input.wiki);
-  const baseOutcome = await readSection(
-    access,
-    "person_ada_example",
-    "Relationship",
-  );
+  const baseOutcome = await readSection(access, recordId, "Relationship");
   if (baseOutcome.kind !== "read") {
     throw new Error(`Seed readSection failed: ${baseOutcome.kind}`);
   }
   const fields: Record<string, string> = { "The story so far": briefFields };
+  const edit = [
+    {
+      kind: "put" as const,
+      block: {
+        key: "The story so far",
+        plain: built.brief.plain,
+        appearance,
+      },
+    },
+  ];
   if (input.legacyRead === undefined) {
     fields["Coming up"] = built.comingUp.fields;
+    edit.push({
+      kind: "put" as const,
+      block: {
+        key: "Coming up",
+        plain: built.comingUp.plain,
+        appearance,
+      },
+    });
   }
   const outcome = publishSection(access, {
     commandIdentity: "fixture-wiki.brief.refresh",
     base: baseOutcome.section,
     privacy: input.noteLevel ?? "normal",
-    edit: [
-      {
-        kind: "put",
-        block: {
-          key: "The story so far",
-          plain: built.brief.plain,
-          appearance,
-        },
-      },
-      ...(input.legacyRead === undefined
-        ? [
-            {
-              kind: "put" as const,
-              block: {
-                key: "Coming up",
-                plain: built.comingUp.plain,
-                appearance,
-              },
-            },
-          ]
-        : []),
-    ],
+    edit,
     fields,
     headerFields: [],
   });
