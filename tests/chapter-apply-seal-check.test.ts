@@ -12,9 +12,9 @@ import { readObject } from "./support/json.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 
 describe("spec O check 4: family check seal findings on approved chapter and sealed block", () => {
-  test("reports seal-broken for a one-character edit to an approved chapter's claim and summary line, for an edit to The story so far, and seal-missing for an approved chapter deleted whole", async () => {
+  test("reports seal-broken for a one-character edit to an approved chapter's claim and summary line, for an edit to Standing facts, and seal-missing for an approved chapter deleted whole", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const applied = await runChapterApplyInProcess(
       fixture.cli,
@@ -75,27 +75,27 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     );
     expect(summarySealFindings[0]?.detail).toContain("--repair");
 
-    const editedBrief = cleanNote.replace(
-      "Saturday morning at the allotment gate.",
-      "Sunday morning at the allotment gate.",
+    const editedStanding = cleanNote.replace(
+      "Saturday morning at the allotment gate",
+      "Sunday morning at the allotment gate",
     );
-    expect(editedBrief).not.toBe(cleanNote);
-    overwriteNoteFile(fixture.notePath, editedBrief);
+    expect(editedStanding).not.toBe(cleanNote);
+    overwriteNoteFile(fixture.notePath, editedStanding);
 
-    const briefCheck = await fixture.cli.inProcess([
+    const standingCheck = await fixture.cli.inProcess([
       "family",
       "check",
       "--wiki",
       fixture.wiki,
     ]);
-    expect(briefCheck.kind).toBe("envelope");
-    if (briefCheck.kind !== "envelope") return;
-    const briefSealFindings = readFamilyCheckFindings(
-      briefCheck.envelope.result.data,
+    expect(standingCheck.kind).toBe("envelope");
+    if (standingCheck.kind !== "envelope") return;
+    const standingSealFindings = readFamilyCheckFindings(
+      standingCheck.envelope.result.data,
     ).filter((finding) => finding.check === "seal");
-    expect(briefSealFindings).toHaveLength(1);
-    expect(briefSealFindings[0]?.kind).toBe("seal-broken");
-    expect(briefSealFindings[0]?.detail).toContain("chapter apply --draft");
+    expect(standingSealFindings).toHaveLength(1);
+    expect(standingSealFindings[0]?.kind).toBe("seal-broken");
+    expect(standingSealFindings[0]?.detail).toContain("chapter apply --draft");
 
     const chapterBlockKey = `${chapterKey} ${chapterKey === "2025-11" ? "November" : "April"}`;
     const startMarker = `<!-- BEGIN:agent-wiki-core-block ${chapterBlockKey} -->`;
@@ -155,7 +155,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
 
   test("refuses at step 1 with seal-broken naming the chapter and --repair when an approved chapter's heading is hand-edited", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const applied = await runChapterApplyInProcess(
       fixture.cli,

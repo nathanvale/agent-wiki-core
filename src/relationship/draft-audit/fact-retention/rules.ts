@@ -1,5 +1,3 @@
-import type { PlainBlock } from "../../../note-surface/rules.ts";
-import { sectionContentLines } from "../../../shared/rules.ts";
 import {
   parsePlansBlock,
   plansHeading,
@@ -12,7 +10,6 @@ import {
   parseSupersededFactsBlock,
   supersededFactsHeading,
 } from "../../fact-tables/superseded/rules.ts";
-import { scanBodyItems } from "../../section/body/rules.ts";
 import type { WeeklyLogRow } from "../../weekly-log/rules.ts";
 import {
   type ParsedDraftBlock,
@@ -211,30 +208,6 @@ function mentionMatchesCorpus(
   return corpus.texts.some((text) => pattern.test(text));
 }
 
-function removedBriefTexts(
-  noteBriefPlain: PlainBlock | null,
-  draftBrief: ParsedDraftBlock | null,
-): readonly string[] {
-  if (noteBriefPlain === null) return [];
-  const draftCounts = new Map<string, number>();
-  for (const briefLine of draftBrief?.briefLines ?? []) {
-    draftCounts.set(briefLine.raw, (draftCounts.get(briefLine.raw) ?? 0) + 1);
-  }
-  const rawLines = sectionContentLines(noteBriefPlain).slice(1);
-  const scanned = scanBodyItems(rawLines, "brief");
-  const removed: string[] = [];
-  for (const item of scanned.items) {
-    if (item.kind !== "brief-line") continue;
-    const remaining = draftCounts.get(item.raw) ?? 0;
-    if (remaining > 0) {
-      draftCounts.set(item.raw, remaining - 1);
-      continue;
-    }
-    removed.push(item.text);
-  }
-  return removed;
-}
-
 function retentionFindingDetail(
   kind: RetainedFactKind,
   line: number,
@@ -246,8 +219,6 @@ function retentionFindingDetail(
 function collectRetentionTargets(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
   readonly header: ValidParsedDraftHeader;
-  readonly noteBriefPlain: PlainBlock | null;
-  readonly draftBrief: ParsedDraftBlock | null;
   readonly sectionHeadingLine: number;
 }): readonly { readonly line: number; readonly text: string }[] {
   const targets: { readonly line: number; readonly text: string }[] = [];
@@ -262,14 +233,6 @@ function collectRetentionTargets(input: {
       (input.header.kind === "fields" ? input.header.summaryLine : null) ??
       input.sectionHeadingLine;
     targets.push({ line: summaryLine, text: draftSummary });
-  }
-  const removedBriefLine =
-    input.draftBrief?.headingLine ?? input.sectionHeadingLine;
-  for (const text of removedBriefTexts(
-    input.noteBriefPlain,
-    input.draftBrief,
-  )) {
-    targets.push({ line: removedBriefLine, text });
   }
   return targets;
 }
@@ -334,8 +297,6 @@ export function missingFactRetentionForTexts(input: {
 export function factRetentionAuditFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
   readonly header: ValidParsedDraftHeader;
-  readonly noteBriefPlain: PlainBlock | null;
-  readonly draftBrief: ParsedDraftBlock | null;
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly recordLogRows: readonly WeeklyLogRow[];
   readonly ordinaryWords: readonly string[];

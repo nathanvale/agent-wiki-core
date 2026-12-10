@@ -12,6 +12,12 @@ import type {
 import type { RelationshipAuditFindingLocation } from "../../rules.ts";
 import { relationshipSectionWords } from "../../section/body/rules.ts";
 import { isChapterHeading } from "../../section/title/rules.ts";
+import {
+  type SplicedDraftBlock,
+  approvedSectionFromSpliced,
+  extractNoteGeneratedBlocks,
+  isGeneratedBlockHeading,
+} from "../generated/rules.ts";
 import type {
   ParsedDraftBlock,
   ParsedDraftUnmarkedBlock,
@@ -34,12 +40,12 @@ export type { DraftChangedLine };
 
 export type DraftAuditSection = {
   readonly splicedSection: SectionRead;
+  readonly stepOneSection: SectionRead;
   readonly earlierApproved: readonly NoteApprovedChapter[];
   readonly earlierMatchByNoteKey: ReadonlyMap<BlockKey, ParsedDraftBlock>;
   readonly draftEarlierKeysInOrder: readonly BlockKey[];
   readonly newChapters: readonly ParsedDraftBlock[];
   readonly singleNewChapter: ParsedDraftBlock | null;
-  readonly noteBriefPlain: PlainBlock | null;
   readonly otherBlockChanged: boolean;
   readonly changedLines: readonly DraftChangedLine[];
   readonly resolveLine: (location: RelationshipAuditFindingLocation) => number;
@@ -163,7 +169,6 @@ type SpliceAccumulator = {
   readonly splicedEntries: Map<BlockKey, BlockEntry>;
   readonly blocksByHeading: Map<string, ParsedDraftBlock>;
   readonly sealForText: (sealedText: string) => string;
-  briefKeptUnchanged: boolean;
   otherBlockChanged: boolean;
 };
 
@@ -225,24 +230,6 @@ function spliceOtherDraftBlock(
   draftBlock: ParsedDraftBlock,
   acc: SpliceAccumulator,
 ): void {
-  const brief = acc.noteState.brief;
-  if (
-    draftBlock.heading === acc.briefHeading &&
-    brief !== null &&
-    !acc.briefKeptUnchanged &&
-    draftBlock.plain === brief.plain &&
-    isUnchangedProvenance(draftBlock.provenanceRaw, brief.entry)
-  ) {
-    acc.briefKeptUnchanged = true;
-    if (brief.observedBlock !== null) {
-      acc.splicedBlocks.push(brief.observedBlock);
-      if (brief.entry !== null)
-        acc.splicedEntries.set(brief.observedBlock.key, brief.entry);
-      return;
-    }
-    pushSyntheticBlock(draftBlock, null, acc);
-    return;
-  }
   const existingEntry = tryKeepUnchangedOtherBlock(draftBlock, acc);
   if (existingEntry === "kept") return;
   acc.otherBlockChanged = true;
@@ -254,6 +241,9 @@ function spliceOneDraftBlock(
   acc: SpliceAccumulator,
 ): void {
   acc.blocksByHeading.set(draftBlock.heading, draftBlock);
+  if (isGeneratedBlockHeading(draftBlock.heading, acc.briefHeading)) {
+    return;
+  }
   if (draftBlock.isChapter && !isDraftChapterBlock(draftBlock)) {
     const matched = findMatchingNoteChapter(
       draftBlock,
@@ -391,7 +381,6 @@ export function draftAuditSection(input: {
     splicedEntries: new Map<BlockKey, BlockEntry>(),
     blocksByHeading: new Map<string, ParsedDraftBlock>(),
     sealForText: input.sealForText,
-    briefKeptUnchanged: false,
     otherBlockChanged: false,
   };
 
@@ -404,16 +393,45 @@ export function draftAuditSection(input: {
   const replacedDraftKey = input.due
     ? (singleNewChapter?.chapterTitle?.key ?? null)
     : null;
-  const finalBlocks = orderSplicedBlocks(
-    insertKeptDraftChapters(
-      acc.splicedBlocks,
-      acc.splicedEntries,
-      acc.noteState.draftChapters,
-      replacedDraftKey,
+  const noteGeneratedBlocks = extractNoteGeneratedBlocks(
+    input.section,
+    briefHeading,
+  );
+  for (const generated of noteGeneratedBlocks) {
+    if (generated.entry !== null) {
+      acc.splicedEntries.set(generated.block.key, generated.entry);
+    }
+  }
+  const approvedSplicedBlocks = insertKeptDraftChapters(
+    acc.splicedBlocks,
+    acc.splicedEntries,
+    acc.noteState.draftChapters,
+    replacedDraftKey,
+  );
+  const splicedBeforeOrder: readonly SplicedDraftBlock[] = [
+    ...noteGeneratedBlocks.map(
+      (generated): SplicedDraftBlock => ({
+        kind: "generated",
+        block: generated.block,
+      }),
     ),
+    ...approvedSplicedBlocks.map(
+      (block): SplicedDraftBlock => ({
+        kind: "approved",
+        block,
+      }),
+    ),
+  ];
+  const finalBlocks = orderSplicedBlocks(
+    splicedBeforeOrder.map((entry) => entry.block),
     input.unmarkedBlocks,
     input.sectionHeadingLine,
   );
+  const finalSplicedBlocks: readonly SplicedDraftBlock[] =
+    splicedBeforeOrder.map((entry, index) => ({
+      kind: entry.kind,
+      block: finalBlocks[index] ?? entry.block,
+    }));
 
   const removedLeftNote = acc.noteState.approvedChapters.flatMap((chapter) =>
     !acc.matchedNoteKeys.has(chapter.blockKey) && chapter.entry !== null
@@ -440,18 +458,20 @@ export function draftAuditSection(input: {
     leftNote: [...input.section.leftNote, ...removedLeftNote],
     pending: null,
   };
+  const stepOneSection = approvedSectionFromSpliced(
+    finalSplicedBlocks,
+    splicedSection,
+  );
 
   return {
     splicedSection,
+    stepOneSection,
     earlierApproved: acc.noteState.approvedChapters,
     earlierMatchByNoteKey: acc.earlierMatchByNoteKey,
     draftEarlierKeysInOrder: acc.draftEarlierKeysInOrder,
     newChapters: acc.newChapters,
     singleNewChapter,
-    noteBriefPlain: acc.noteState.brief?.plain ?? null,
-    otherBlockChanged:
-      acc.otherBlockChanged ||
-      (acc.noteState.brief !== null && !acc.briefKeptUnchanged),
+    otherBlockChanged: acc.otherBlockChanged,
     changedLines: changedLinesForOtherBlocks(
       acc.noteState.otherBlocks,
       acc.draftOtherBlocks,

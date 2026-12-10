@@ -1,6 +1,7 @@
 import type { Family, FamilyField } from "../../family-table/rules.ts";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type {
+  BlockKey,
   PrivacyLevel,
   SectionAccess,
   SectionRead,
@@ -11,6 +12,7 @@ import {
   storeRefusalFromFault,
 } from "../../shared/item-store/store-refusals.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
+import type { ViewFinding } from "./generated/rules.ts";
 import type {
   ChapterApplyCommandOptions,
   PrepareApplyOutcome,
@@ -117,6 +119,8 @@ type UnchangedApplyInput = {
   readonly privacy: PrivacyLevel;
   readonly family: Family | null;
   readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+  readonly preservedHandEditedKeys?: ReadonlySet<BlockKey>;
+  readonly findings?: readonly ViewFinding[];
   readonly options: ChapterApplyCommandOptions;
 };
 
@@ -136,6 +140,9 @@ export function unchangedApplyOutcome(
     archetypeFields,
     options,
   } = input;
+  const preservedHandEditedKeys =
+    input.preservedHandEditedKeys ?? new Set<BlockKey>();
+  const findings = input.findings ?? [];
   if (section.pending === null) {
     return {
       kind: "unchanged",
@@ -146,6 +153,8 @@ export function unchangedApplyOutcome(
       location: section.note.location.label,
       family,
       archetypeFields,
+      preservedHandEditedKeys,
+      findings,
     };
   }
   const published = options.publishSection(access, {
@@ -169,6 +178,8 @@ export function unchangedApplyOutcome(
     now,
     family,
     archetypeFields,
+    preservedHandEditedKeys,
+    findings,
     publication: published.publication,
   };
 }

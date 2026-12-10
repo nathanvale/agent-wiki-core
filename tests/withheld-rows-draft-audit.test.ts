@@ -367,7 +367,7 @@ describe("spec M ticket 2: draft audit row-withheld, fact-retention isolation, a
     ).toHaveLength(0);
   });
 
-  test("added brief line citing withheld log row L2 emits row-withheld with zero sentinel leak", async () => {
+  test("drafting The story so far citing withheld log row L2 emits view-drafted with zero sentinel leak", async () => {
     const seeded = await seedWikiWithNormalAndHighRows({ chapterDue: true });
     setAdaArchetype(seeded.wiki, "normal-layer");
 
@@ -415,11 +415,11 @@ describe("spec M ticket 2: draft audit row-withheld, fact-retention isolation, a
     expect(auditRun.kind).toBe("envelope");
     if (auditRun.kind !== "envelope") return;
     const findings = readDraftFindings(auditRun.envelope.result.data);
-    const withheldFindings = findings.filter(
-      (finding) => finding.kind === "row-withheld",
+    const viewDraftedFindings = findings.filter(
+      (finding) => finding.kind === "view-drafted",
     );
-    expect(withheldFindings).toHaveLength(1);
-    expect(withheldFindings[0]?.check).toBe("draft-audit");
+    expect(viewDraftedFindings).toHaveLength(1);
+    expect(viewDraftedFindings[0]?.check).toBe("draft-audit");
     expect(JSON.stringify(auditRun.envelope)).not.toContain(highRowSentinel);
   });
 

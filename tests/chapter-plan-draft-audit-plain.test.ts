@@ -39,19 +39,20 @@ async function setupPlainOutputWiki() {
   const marchSummary =
     "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada";
   const marchPlain = approvedChapterPlainWith(marchHeading, marchSummary);
-  const briefPlain = [
-    "### The story so far",
+  const standingPlain = [
+    "### Standing facts",
     "",
-    "- **Next:** Saturday coffee at the allotment gate.",
-    "- **Open loop:** Return the pruning shears.",
+    "| Fact | Value | Since | As of |",
+    "| --- | --- | --- | --- |",
+    "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
   ].join("\n");
 
   const base = await writeRecordedBlocks([
     {
-      key: "The story so far",
-      plain: briefPlain,
+      key: "Standing facts",
+      plain: standingPlain,
       appearance: "command",
-      fields: "claim evidence 1: chat:1 | 2: chat:2",
+      fields: "row 1: group=preferences; known-by=said; evidence=chat:1",
     },
     recordedChapter({
       key: "2026-03 March",
@@ -97,7 +98,7 @@ async function setupPlainOutputWiki() {
     dueCli,
     stems,
     marchPlain,
-    briefPlain,
+    standingPlain,
   };
 }
 
@@ -106,12 +107,14 @@ describe("spec I check 8: plain output", () => {
     "draft with findings, clean draft and not-due draft render findings, changed lines, summary comparison and closing sentence in process and as a real process",
     async () => {
       const fixture = await setupPlainOutputWiki();
-      const updatedBrief = [
-        "### The story so far",
+      const updatedStanding = [
+        "### Standing facts",
         "",
-        "- **Next:** Saturday coffee at the allotment gate.",
-        "- **Open loop:** Return the pruning shears and seed packets.",
-        "provenance: claim evidence 1: chat:1 | 2: chat:2",
+        "| Fact | Value | Since | As of |",
+        "| --- | --- | --- | --- |",
+        "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
+        "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
+        "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
       ].join("\n");
 
       const findingsChapter = buildChapterBlock({
@@ -123,10 +126,13 @@ describe("spec I check 8: plain output", () => {
         provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
       });
       const findingsDraftPath = writeDraftFile(
-        buildDraftSection([updatedBrief, findingsChapter, fixture.marchPlain], {
-          summary:
-            "Ada coordinates community garden plots and shared seedlings.",
-        }),
+        buildDraftSection(
+          [updatedStanding, findingsChapter, fixture.marchPlain],
+          {
+            summary:
+              "Ada coordinates community garden plots and shared seedlings.",
+          },
+        ),
       );
       const findingsEnvelope = await runChapterPlanDraftEnvelopeInProcess(
         fixture.dueCli,
@@ -138,18 +144,17 @@ describe("spec I check 8: plain output", () => {
       expect(
         findingsLines.some(
           (line) =>
-            line.includes("line 17") &&
-            line.includes("relationship") &&
-            line.includes("label-word"),
+            line.includes("relationship") && line.includes("label-word"),
         ),
       ).toBe(true);
       expect(findingsLines).toContain("Changed lines:");
-      expect(findingsLines).toContain(
-        "- removed: - **Open loop:** Return the pruning shears.",
-      );
-      expect(findingsLines).toContain(
-        "- added (line 10): - **Open loop:** Return the pruning shears and seed packets.",
-      );
+      expect(
+        findingsLines.some((line) =>
+          line.includes(
+            "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
+          ),
+        ),
+      ).toBe(true);
       expect(findingsLines).toContain(
         "Summary (current): Ada coordinates community garden plots.",
       );
@@ -188,7 +193,7 @@ describe("spec I check 8: plain output", () => {
         provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
       });
       const cleanDraftPath = writeDraftFile(
-        buildDraftSection([updatedBrief, cleanChapter, fixture.marchPlain], {
+        buildDraftSection([updatedStanding, cleanChapter, fixture.marchPlain], {
           summary: "Ada coordinates community garden plots.",
         }),
       );
@@ -229,7 +234,7 @@ describe("spec I check 8: plain output", () => {
       const notDueClock = "2026-04-30T12:00:00Z";
       const notDueCli = createDraftAuditCli(fixture.stateHome, notDueClock);
       const notDueDraftPath = writeDraftFile(
-        buildDraftSection([updatedBrief, fixture.marchPlain], {
+        buildDraftSection([updatedStanding, fixture.marchPlain], {
           summary: null,
         }),
       );

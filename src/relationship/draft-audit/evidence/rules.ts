@@ -1,10 +1,5 @@
 import { contactValues } from "../../../contact-values/rules.ts";
-import type {
-  PlainBlock,
-  PrivacyLevel,
-  SectionRead,
-} from "../../../note-surface/rules.ts";
-import { sectionContentLines } from "../../../shared/rules.ts";
+import type { PrivacyLevel, SectionRead } from "../../../note-surface/rules.ts";
 import { archetypeSectionEvidenceRows } from "../../archetypes/sections/evidence/rules.ts";
 import type { ArchetypeSection } from "../../archetypes/table/rules.ts";
 import {
@@ -23,12 +18,8 @@ import {
   parseSupersededFactsBlockEntry,
   supersededFactsHeading,
 } from "../../fact-tables/superseded/rules.ts";
-import { scanBodyItems } from "../../section/body/rules.ts";
 import type { EvidenceEntry } from "../../section/claim-evidence/rules.ts";
-import {
-  parseBriefProvenance,
-  parseChapterProvenance,
-} from "../../section/provenance/rules.ts";
+import { parseChapterProvenance } from "../../section/provenance/rules.ts";
 import {
   parseRelationshipSection,
   plansBlockOf,
@@ -115,60 +106,6 @@ function newChapterLocatorFindings(
     );
   }
   return findings;
-}
-
-function noteBriefLineCounts(
-  noteBriefPlain: PlainBlock | null,
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  if (noteBriefPlain === null) return counts;
-  const rawLines = sectionContentLines(noteBriefPlain).slice(1);
-  const scanned = scanBodyItems(rawLines, "brief");
-  for (const item of scanned.items) {
-    if (item.kind !== "brief-line") continue;
-    counts.set(item.raw, (counts.get(item.raw) ?? 0) + 1);
-  }
-  return counts;
-}
-
-type AddedBriefClaimEntry = {
-  readonly line: number;
-  readonly entries: readonly EvidenceEntry[];
-};
-
-function addedBriefClaimEntries(
-  noteBriefPlain: PlainBlock | null,
-  draftBrief: ParsedDraftBlock,
-): readonly AddedBriefClaimEntry[] {
-  if (draftBrief.provenanceRaw === null) return [];
-  const parsed = parseBriefProvenance(draftBrief.provenanceRaw);
-  if (parsed.claimEvidence === null) return [];
-  const remainingNoteCounts = noteBriefLineCounts(noteBriefPlain);
-  const added: AddedBriefClaimEntry[] = [];
-  for (let index = 0; index < draftBrief.briefLines.length; index += 1) {
-    const briefLine = draftBrief.briefLines[index];
-    if (briefLine === undefined) continue;
-    const existingCount = remainingNoteCounts.get(briefLine.raw) ?? 0;
-    if (existingCount > 0) {
-      remainingNoteCounts.set(briefLine.raw, existingCount - 1);
-      continue;
-    }
-    const entries = parsed.claimEvidence.get(index + 1);
-    if (entries === undefined) continue;
-    added.push({ line: briefLine.line, entries });
-  }
-  return added;
-}
-
-function addedBriefLocatorFindings(
-  noteBriefPlain: PlainBlock | null,
-  draftBrief: ParsedDraftBlock,
-  heldSourceLocators: ReadonlySet<string>,
-): LocatorAuditFinding[] {
-  return addedBriefClaimEntries(noteBriefPlain, draftBrief).flatMap(
-    ({ line, entries }) =>
-      notHeldFindingsForEntries(entries, line, heldSourceLocators),
-  );
 }
 
 function existingTableLocatorsOf(
@@ -336,8 +273,6 @@ function tableLocatorFindings(input: {
 
 export function evidenceLocatorFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
-  readonly noteBriefPlain: PlainBlock | null;
-  readonly draftBrief: ParsedDraftBlock | null;
   readonly draftBlocks: readonly ParsedDraftBlock[];
   readonly section: SectionRead;
   readonly sectionHeading: string;
@@ -350,15 +285,6 @@ export function evidenceLocatorFindings(input: {
     findings.push(
       ...newChapterLocatorFindings(
         input.singleNewChapter,
-        input.heldSourceLocators,
-      ),
-    );
-  }
-  if (input.draftBrief !== null) {
-    findings.push(
-      ...addedBriefLocatorFindings(
-        input.noteBriefPlain,
-        input.draftBrief,
         input.heldSourceLocators,
       ),
     );
@@ -399,22 +325,8 @@ function withheldFindingsForEntries(
   return findings;
 }
 
-function addedBriefWithheldFindings(
-  noteBriefPlain: PlainBlock | null,
-  draftBrief: ParsedDraftBlock,
-  withheldRowIds: ReadonlySet<LogRowId>,
-  noteLevel: PrivacyLevel,
-): WithheldRowAuditFinding[] {
-  return addedBriefClaimEntries(noteBriefPlain, draftBrief).flatMap(
-    ({ line, entries }) =>
-      withheldFindingsForEntries(entries, line, withheldRowIds, noteLevel),
-  );
-}
-
 export function withheldRowClaimFindings(input: {
   readonly singleNewChapter: ParsedDraftBlock | null;
-  readonly noteBriefPlain?: PlainBlock | null;
-  readonly draftBrief?: ParsedDraftBlock | null;
   readonly withheldRowIds: ReadonlySet<LogRowId>;
   readonly noteLevel: PrivacyLevel;
 }): readonly WithheldRowAuditFinding[] {
@@ -442,16 +354,6 @@ export function withheldRowClaimFindings(input: {
         );
       }
     }
-  }
-  if (input.draftBrief !== undefined && input.draftBrief !== null) {
-    findings.push(
-      ...addedBriefWithheldFindings(
-        input.noteBriefPlain ?? null,
-        input.draftBrief,
-        withheldRowIds,
-        noteLevel,
-      ),
-    );
   }
   return findings;
 }

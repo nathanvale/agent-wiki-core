@@ -118,21 +118,25 @@ export function chapterApplyPlainLines(envelope: {
   }
   const record = new Map<string, unknown>(Object.entries(data));
   const status = record.get("status");
+  const findings = record.get("findings");
+  const carriedFindings = Array.isArray(findings)
+    ? findingPlainLines(findings)
+    : [];
   if (status === "unchanged") {
     return [
       ...prefixLines,
       `No changes written (${readStringField(record, "location") ?? "note"}).`,
+      ...carriedFindings,
     ];
   }
   if (status === "written") {
-    return [...prefixLines, ...writtenPlainLines(record)];
+    return [...prefixLines, ...writtenPlainLines(record), ...carriedFindings];
   }
   if (status === "repaired") {
     return [...prefixLines, ...chapterRepairPlainLines(record)];
   }
-  const findings = record.get("findings");
   if (Array.isArray(findings)) {
-    return [...prefixLines, ...findingPlainLines(findings)];
+    return [...prefixLines, ...carriedFindings];
   }
   return [...prefixLines, ...faultPlainLines(record.get("fault"))];
 }

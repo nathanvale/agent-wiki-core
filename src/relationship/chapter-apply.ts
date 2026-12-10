@@ -14,6 +14,7 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../shared/wiki-command.ts";
+import type { ViewFinding } from "./chapter-apply/generated/rules.ts";
 import { prepareChapterApply } from "./chapter-apply/prepare.ts";
 import type {
   ChapterApplyCommandOptions,
@@ -58,6 +59,7 @@ type ChapterApplyData =
       readonly headingsWritten: readonly string[];
       readonly chapterKey: string | null;
       readonly location: string;
+      readonly findings?: readonly ViewFinding[];
     }
   | {
       readonly status: "repaired";
@@ -146,9 +148,16 @@ function readBackPlanOf(prepared: ReadyApplyOutcome): ChapterApplyReadBackPlan {
     case "unchanged-settle":
       return prepared.mode === "repair"
         ? { kind: "unchanged-repair" }
-        : { kind: "unchanged-draft" };
+        : {
+            kind: "unchanged-draft",
+            preservedHandEditedKeys: prepared.preservedHandEditedKeys,
+          };
     case "ready":
-      return { kind: "draft", editPlan: prepared.editPlan };
+      return {
+        kind: "draft",
+        editPlan: prepared.editPlan,
+        preservedHandEditedKeys: prepared.preservedHandEditedKeys,
+      };
     case "ready-repair":
       return { kind: "repair", repairPlan: prepared.repairPlan };
     default: {
@@ -171,6 +180,9 @@ function buildSuccessReply(prepared: ReadyApplyOutcome): {
         headingsWritten: [],
         chapterKey: null,
         location: prepared.location,
+        ...(prepared.findings.length === 0
+          ? {}
+          : { findings: prepared.findings }),
       },
     };
   }
@@ -198,6 +210,9 @@ function buildSuccessReply(prepared: ReadyApplyOutcome): {
       headingsWritten,
       chapterKey: prepared.editPlan.chapterKey,
       location: prepared.location,
+      ...(prepared.findings.length === 0
+        ? {}
+        : { findings: prepared.findings }),
     },
   };
 }

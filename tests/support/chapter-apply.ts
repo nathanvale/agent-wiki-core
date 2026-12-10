@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
@@ -275,12 +275,16 @@ export async function setupCleanFirstChapterWiki(
   options: {
     readonly clock?: string;
     readonly summary?: string;
-    readonly includeStorySoFar?: boolean;
+    readonly includeStandingFacts?: boolean;
     readonly recalledIdeas?: string;
+    readonly enableFriendLens?: boolean;
   } = {},
 ) {
   const stateHome = newStateHome();
   const wiki = createChapterApplyWiki();
+  if (options.enableFriendLens === true) {
+    enableFriendLens(wiki);
+  }
   const cli = createChapterApplyCli({
     stateHome,
     clock: options.clock ?? draftAuditClock,
@@ -298,15 +302,9 @@ export async function setupCleanFirstChapterWiki(
     claims: ["- Observed: We traded tomato seedlings on Saturday morning."],
     provenanceLine: `${stems.provenanceStem}; claim evidence 1: chat:1${recalledPart}; approved ${closingDay} by Ada`,
   });
-  const storySoFarBlock = [
-    "### The story so far",
-    "",
-    "- **Next cue:** Saturday morning at the allotment gate.",
-    "provenance: claim evidence 1: chat:1",
-  ].join("\n");
   const blocks =
-    options.includeStorySoFar === true
-      ? [storySoFarBlock, chapterBlock]
+    options.includeStandingFacts === true
+      ? [standingFactsBlock(), chapterBlock]
       : [chapterBlock];
   const draftSummary =
     options.summary ??
@@ -351,12 +349,16 @@ export const notDueClock = "2025-12-20T12:00:00Z";
 export const notDueWrittenAt = "2025-12-20T12:00:00.000Z";
 export const notDueLocalTitleNote = "written 20 Dec 2025";
 
-export function storySoFarBlock(nextCue: string): string {
+export function standingFactsBlock(
+  value = "Saturday morning at the allotment gate",
+): string {
   return [
-    "### The story so far",
+    "### Standing facts",
     "",
-    `- **Next cue:** ${nextCue}`,
-    "provenance: claim evidence 1: chat:1",
+    "| Fact | Value | Since | As of |",
+    "| --- | --- | --- | --- |",
+    `| Meeting spot | ${value} | 2026-04-10 | 2026-04-12 |`,
+    "provenance: row 1: group=preferences; known-by=said; evidence=chat:1",
   ].join("\n");
 }
 
@@ -376,7 +378,7 @@ export async function readObsidianSection(wiki: string) {
 }
 
 export async function setupNotDueSeededWiki() {
-  const base = await setupCleanFirstChapterWiki({ includeStorySoFar: true });
+  const base = await setupCleanFirstChapterWiki({ includeStandingFacts: true });
   const firstApply = await runChapterApplyInProcess(
     base.cli,
     base.wiki,
@@ -429,6 +431,22 @@ export async function setupNotDueSeededWiki() {
     chapterBlock,
     notePath: base.notePath,
   };
+}
+
+const friendLensTableJson =
+  '{"formatVersion":1,"lensWording":"Use the lens of <BOOK> by <AUTHOR>.","archetypes":{"friend":{"version":1,"about":"Allotment friend.","privacyLevel":"normal","chapterLength":"monthly","sections":[],"kinds":[],"questions":["What shifted?"],"lens":{"book":"Friend lens","author":"Bramwell Fenwick"}}}}';
+
+export function enableFriendLens(wiki: string): void {
+  writeFileSync(join(wiki, "archetypes.json"), friendLensTableJson, "utf8");
+  const notePath = join(wiki, "wiki/people/ada-mercer.md");
+  const text = readFileSync(notePath, "utf8");
+  const updated = text.includes("relationship_types:\n  - friend\n")
+    ? text.replace(
+        "relationship_types:\n  - friend\n",
+        "relationship_types:\n  - friend\narchetypes:\n  - friend\n",
+      )
+    : text.replace("\n---\n", "\narchetypes:\n  - friend\n---\n");
+  writeFileSync(notePath, updated, "utf8");
 }
 
 export { draftAuditClock, draftAuditClosingDay };

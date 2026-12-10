@@ -97,12 +97,6 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
       const foldCli = sydneyFoldCli(stateFolded, "2026-04-03T10:00:00Z");
       const foldDraft = writeDraftFile(
         buildFoldDraft({
-          briefBlock: [
-            "### The story so far",
-            "",
-            "- **Ask about:** Rain hike memories ([2025-07](#^v-2025)).",
-            "provenance: claim evidence 1: chapter 2025-07",
-          ].join("\n"),
           kept2026Block: [
             "### 2026-01 Q1 Jan to Mar · New year walks",
             "",

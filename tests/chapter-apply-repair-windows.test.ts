@@ -15,6 +15,7 @@ import {
   runChapterApplyInProcess,
   runChapterApplyRepairInProcess,
   setupCleanFirstChapterWiki,
+  standingFactsBlock,
 } from "./support/chapter-apply.ts";
 import { recordedChapter } from "./support/chapter-plan.ts";
 import {
@@ -56,7 +57,7 @@ async function familyCheckFindings(
 describe("spec O check 10: repair parity on in-memory surface and multi-chapter window ordering", () => {
   test("gives the same repair reply, zero findings and block entries on the in-memory surface as on Obsidian", async () => {
     const obsidianFixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const obsidianApply = await runChapterApplyInProcess(
       obsidianFixture.cli,
@@ -112,12 +113,7 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
     ].join("\n");
     const memoryDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(obsidianFixture.draftSummary, [
-        [
-          "### The story so far",
-          "",
-          "- **Next cue:** Saturday morning at the allotment gate.",
-          "provenance: claim evidence 1: chat:1",
-        ].join("\n"),
+        standingFactsBlock(),
         buildChapterBlock({
           heading: `${chapterBlockKey} · Seedlings planted`,
           summaryLine: `${stems.summaryStem} · approved by Ada`,
@@ -450,6 +446,8 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
     expect(readAfter.kind).toBe("read");
     if (readAfter.kind !== "read") return;
     expect(readAfter.note.blocks.map((block) => block.key)).toEqual([
+      "The story so far",
+      "Coming up",
       "2026-04 Apr to May",
       "2026-04 April",
     ]);

@@ -294,7 +294,5 @@ export function writeAprilDraft(input: {
     claims: input.claims,
     provenanceLine: `${input.provenanceStem}; claim evidence ${input.claimEvidence}; approved ${draftAuditClosingDay} by Ada${linksPart}`,
   });
-  return writeDraftFile(
-    buildDraftSection([input.noteBriefPlain, aprilBlock, input.marchPlain]),
-  );
+  return writeDraftFile(buildDraftSection([aprilBlock, input.marchPlain]));
 }

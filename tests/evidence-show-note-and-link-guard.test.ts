@@ -272,10 +272,15 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
     const data = readObject(wholeRun.envelope.result.data, "data", (r) => r);
     const blocks = readRecordsArray(data["blocks"], "blocks");
     expect(blocks.map((block) => block["heading"])).toEqual([
+      "The story so far",
+      "Coming up",
       "2025 · volume, 1 chapter · Rainy summer",
     ]);
+    const volumeBlock = blocks.find(
+      (block) => block["heading"] === "2025 · volume, 1 chapter · Rainy summer",
+    );
     const volumeClaims = readRecordsArray(
-      blocks[0]?.["claims"],
+      volumeBlock?.["claims"],
       "volumeClaims",
     );
     const volumeEntries = readRecordsArray(

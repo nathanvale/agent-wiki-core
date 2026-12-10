@@ -2,6 +2,7 @@ import type { Family, FamilyField } from "../../family-table/rules.ts";
 import { headerContractFindings } from "../../note-contract/header/rules.ts";
 import { headerFieldsEqual } from "../../note-contract/header-values/rules.ts";
 import type {
+  BlockKey,
   HeaderFieldWrite,
   SectionAccess,
   SectionRead,
@@ -31,9 +32,16 @@ type HeaderContractContext = {
 };
 
 export type ChapterApplyReadBackPlan =
-  | { readonly kind: "unchanged-draft" }
+  | {
+      readonly kind: "unchanged-draft";
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+    }
   | { readonly kind: "unchanged-repair" }
-  | { readonly kind: "draft"; readonly editPlan: ChapterApplySectionPlan }
+  | {
+      readonly kind: "draft";
+      readonly editPlan: ChapterApplySectionPlan;
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+    }
   | { readonly kind: "repair"; readonly repairPlan: ChapterRepairSectionPlan };
 
 function headerWritesLanded(
@@ -117,9 +125,18 @@ function verifyDraftBlocksSealed(
   matched: MatchedSectionEntries | null,
   editPlan: ChapterApplySectionPlan | null,
   section: SectionRead,
+  preservedHandEditedKeys: ReadonlySet<BlockKey>,
 ): boolean {
-  if (matched === null || matched.missing.length > 0) return false;
+  if (matched === null) return false;
+  if (
+    matched.missing.some(
+      (entry) => !preservedHandEditedKeys.has(entry.blockKey),
+    )
+  ) {
+    return false;
+  }
   for (const pair of matched.matched) {
+    if (preservedHandEditedKeys.has(pair.entry.blockKey)) continue;
     if (sealOfBlock(pair.block) !== pair.entry.seal) return false;
   }
   if (editPlan === null) return true;
@@ -176,13 +193,21 @@ export async function verifyChapterApplyReadBack(
       return headerContractValid(access, readBack.section, headerContract);
     case "unchanged-draft":
       return (
-        verifyDraftBlocksSealed(matched, null, readBack.section) &&
-        headerContractValid(access, readBack.section, headerContract)
+        verifyDraftBlocksSealed(
+          matched,
+          null,
+          readBack.section,
+          plan.preservedHandEditedKeys,
+        ) && headerContractValid(access, readBack.section, headerContract)
       );
     case "draft":
       return (
-        verifyDraftBlocksSealed(matched, plan.editPlan, readBack.section) &&
-        headerContractValid(access, readBack.section, headerContract)
+        verifyDraftBlocksSealed(
+          matched,
+          plan.editPlan,
+          readBack.section,
+          plan.preservedHandEditedKeys,
+        ) && headerContractValid(access, readBack.section, headerContract)
       );
     default: {
       const unhandled: never = plan;

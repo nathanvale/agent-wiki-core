@@ -227,7 +227,7 @@ describe("spec I check 4: locators", () => {
         provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:ada-april | 2: ${testCase.locator}; approved ${draftAuditClosingDay} by Ada`,
       });
       const draftPath = writeDraftFile(
-        buildDraftSection([fixture.noteBriefPlain, block, fixture.marchPlain]),
+        buildDraftSection([block, fixture.marchPlain]),
       );
 
       const audit = await runChapterPlanDraftInProcess(
@@ -239,7 +239,7 @@ describe("spec I check 4: locators", () => {
       expect(
         audit.findings.map(({ check, kind, line }) => ({ check, kind, line })),
         testCase.label,
-      ).toEqual([{ check: "draft-audit", kind: "locator-not-held", line: 16 }]);
+      ).toEqual([{ check: "draft-audit", kind: "locator-not-held", line: 12 }]);
       expect(audit.findings[0]?.detail, testCase.label).toContain(
         testCase.locator,
       );
@@ -247,13 +247,16 @@ describe("spec I check 4: locators", () => {
     }
   });
 
-  test("not-held locator in the map entry of a line added to The story so far gives locator-not-held naming the added brief line", async () => {
+  test("not-held locator in an added Standing facts row gives locator-not-held naming that row, while a held locator passes", async () => {
     const fixture = await setupLocatorAuditWiki();
 
-    const briefWithAddedNotHeld = [
-      fixture.noteBriefPlain,
-      "- **Open loop:** Return the borrowed trowel next week.",
-      "provenance: claim evidence 1: chapter 2026-03 | 2: chat:absent; read 2026-05-15",
+    const standingWithNotHeld = [
+      "### Standing facts",
+      "",
+      "| Fact | Value | Since | As of |",
+      "| --- | --- | --- | --- |",
+      "| Tool loan | Borrowed trowel | 2026-04-10 | 2026-04-15 |",
+      "provenance: row 1: group=situation; known-by=said; evidence=chat:absent",
     ].join("\n");
     const validAprilBlock = buildChapterBlock({
       heading: "2026-04 April · Seedlings planted",
@@ -263,7 +266,7 @@ describe("spec I check 4: locators", () => {
     });
     const faultyDraftPath = writeDraftFile(
       buildDraftSection([
-        briefWithAddedNotHeld,
+        standingWithNotHeld,
         validAprilBlock,
         fixture.marchPlain,
       ]),
@@ -281,17 +284,20 @@ describe("spec I check 4: locators", () => {
         kind,
         line,
       })),
-    ).toEqual([{ check: "draft-audit", kind: "locator-not-held", line: 10 }]);
+    ).toEqual([{ check: "draft-audit", kind: "locator-not-held", line: 11 }]);
     expect(faultyAudit.findings[0]?.detail).toContain("chat:absent");
 
-    const briefWithAddedHeld = [
-      fixture.noteBriefPlain,
-      "- **Open loop:** Return the borrowed trowel next week.",
-      "provenance: claim evidence 1: chapter 2026-03 | 2: chat:party-ada-april; read 2026-05-15",
+    const standingWithHeld = [
+      "### Standing facts",
+      "",
+      "| Fact | Value | Since | As of |",
+      "| --- | --- | --- | --- |",
+      "| Tool loan | Borrowed trowel | 2026-04-10 | 2026-04-15 |",
+      "provenance: row 1: group=situation; known-by=said; evidence=chat:party-ada-april",
     ].join("\n");
     const cleanDraftPath = writeDraftFile(
       buildDraftSection([
-        briefWithAddedHeld,
+        standingWithHeld,
         validAprilBlock,
         fixture.marchPlain,
       ]),
@@ -339,7 +345,7 @@ describe("spec I check 4: locators", () => {
         .join(" | ")}; approved ${draftAuditClosingDay} by Ada`,
     });
     const draftPath = writeDraftFile(
-      buildDraftSection([fixture.noteBriefPlain, block, fixture.marchPlain]),
+      buildDraftSection([block, fixture.marchPlain]),
     );
 
     expect(

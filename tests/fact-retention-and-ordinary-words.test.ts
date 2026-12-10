@@ -340,7 +340,7 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
     );
   });
 
-  test("removing a read-model line whose date is held nowhere else emits fact-not-retained", async () => {
+  test("omitting a generated brief whose date is held nowhere else does not emit fact-not-retained, while drafting it emits view-drafted", async () => {
     const wiki = recordedRelationshipWiki();
     const stateHome = newStateHome();
     const cli = makeCli(stateHome);
@@ -353,13 +353,19 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
           "",
           "- **Next cue:** Dinner planned for 2026-11-20.",
         ].join("\n"),
-        appearance: "command",
+        appearance: "generated",
         fields: "claim evidence none; read 2026-10-04",
       }),
     );
     expect(putBrief.kind).toBe("envelope");
 
-    const draft = writeDraftFile(
+    const cleanDraft = writeDraftFile(buildDraftSection([], { summary: null }));
+    const cleanAudit = await runPlanDraft(cli, wiki, cleanDraft);
+    expect(
+      cleanAudit.findings.some((f) => f["kind"] === "fact-not-retained"),
+    ).toBe(false);
+
+    const draftedBrief = writeDraftFile(
       buildDraftSection(
         [
           [
@@ -372,14 +378,13 @@ describe("spec K ticket 2 AC 2: fact-retention check and ordinaryWords", () => {
         { summary: null },
       ),
     );
-    const audit = await runPlanDraft(cli, wiki, draft);
+    const draftedAudit = await runPlanDraft(cli, wiki, draftedBrief);
     expect(
-      audit.findings.some(
-        (f) =>
-          f["kind"] === "fact-not-retained" &&
-          String(f["detail"]).includes("2026-11-20"),
-      ),
+      draftedAudit.findings.some((f) => f["kind"] === "view-drafted"),
     ).toBe(true);
+    expect(
+      draftedAudit.findings.some((f) => f["kind"] === "fact-not-retained"),
+    ).toBe(false);
   });
 
   test("wikiCoreFor throws on blank ordinaryWords entry and defaults omitted ordinaryWords to empty list", () => {

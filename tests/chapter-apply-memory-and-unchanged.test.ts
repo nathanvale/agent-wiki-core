@@ -13,6 +13,7 @@ import {
   pushAprilChatBatch,
   runChapterApplyInProcess,
   setupCleanFirstChapterWiki,
+  standingFactsBlock,
 } from "./support/chapter-apply.ts";
 import {
   buildChapterBlock,
@@ -25,7 +26,7 @@ import { readFamilyCheckFindings } from "./support/seal-check.ts";
 describe("spec O check 5: in-memory surface parity", () => {
   test("the same clean draft gives the same reply, zero findings and matching block entries on the in-memory surface", async () => {
     const obsidianFixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const obsidianApply = await runChapterApplyInProcess(
       obsidianFixture.cli,
@@ -72,12 +73,7 @@ describe("spec O check 5: in-memory surface parity", () => {
     const memoryStems = await readPlanStems(memoryCli, memoryWiki);
     const memoryDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(obsidianFixture.draftSummary, [
-        [
-          "### The story so far",
-          "",
-          "- **Next cue:** Saturday morning at the allotment gate.",
-          "provenance: claim evidence 1: chat:1",
-        ].join("\n"),
+        standingFactsBlock(),
         buildChapterBlock({
           heading: `${memoryStems.chapterKey} ${memoryStems.chapterKey === "2025-11" ? "November" : "April"} · Seedlings planted`,
           summaryLine: `${memoryStems.summaryStem} · approved by Ada`,
@@ -152,7 +148,7 @@ describe("spec O check 5: in-memory surface parity", () => {
 describe("spec O check 7: second run with the same draft replies unchanged", () => {
   test("a second run with the same draft replies unchanged on SUCCESS_COMPLETED with its effect completed, and changes no byte and no record", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const first = await runChapterApplyInProcess(
       fixture.cli,
@@ -199,7 +195,7 @@ describe("spec O check 7: second run with the same draft replies unchanged", () 
 
   test("does not reply unchanged when matching note blocks have no stored block entries in the item store", async () => {
     const first = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const written = await runChapterApplyInProcess(
       first.cli,
@@ -253,7 +249,7 @@ describe("spec O check 7: second run with the same draft replies unchanged", () 
 
   test("does not reply unchanged when a declared header field such as last_chapter is missing, and restores it", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const first = await runChapterApplyInProcess(
       fixture.cli,

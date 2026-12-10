@@ -44,19 +44,20 @@ async function setupNotDueWiki() {
     "",
     "- Observed: We checked in about the seed trays.",
   ].join("\n");
-  const briefPlain = [
-    "### The story so far",
+  const standingPlain = [
+    "### Standing facts",
     "",
-    "- **Next:** Saturday coffee at the allotment gate.",
-    "- **Open loop:** Return the pruning shears.",
+    "| Fact | Value | Since | As of |",
+    "| --- | --- | --- | --- |",
+    "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
   ].join("\n");
 
   const base = await writeRecordedBlocks([
     {
-      key: "The story so far",
-      plain: briefPlain,
+      key: "Standing facts",
+      plain: standingPlain,
       appearance: "command",
-      fields: "claim evidence 1: chat:1 | 2: chat:2",
+      fields: "row 1: group=preferences; known-by=said; evidence=chat:1",
     },
     {
       key: "2026-04 April",
@@ -116,7 +117,7 @@ async function setupNotDueWiki() {
     notDueCli,
     marchPlain,
     aprilDraftPlain,
-    briefPlain,
+    standingPlain,
   };
 }
 
@@ -151,7 +152,7 @@ describe("spec I check 7: not due", () => {
     });
     const draftPath = writeDraftFile(
       buildDraftSection([
-        fixture.briefPlain,
+        fixture.standingPlain,
         newChapterWithLabel,
         fixture.marchPlain,
       ]),
@@ -173,7 +174,7 @@ describe("spec I check 7: not due", () => {
       {
         check: "draft-audit",
         kind: "new-chapter-too-soon",
-        line: 12,
+        line: 13,
       },
     ]);
     expect(lastDayAudit.findings[0]?.detail).toContain(dueDay);
@@ -209,7 +210,7 @@ describe("spec I check 7: not due", () => {
     ).toEqual([{ check: "relationship", kind: "label-word" }]);
   });
 
-  test("not-due brief-only edit passes with exact changedLines and chapter apply keeps the note draft chapter intact through the note surface", async () => {
+  test("not-due Standing facts edit passes with exact changedLines and chapter apply keeps the note draft chapter intact through the note surface", async () => {
     const fixture = await setupNotDueWiki();
     const draftChapterBefore = await readDraftChapterPlainThroughSurface(
       fixture.wiki,
@@ -218,15 +219,19 @@ describe("spec I check 7: not due", () => {
     expect(draftChapterBefore).not.toBeNull();
     expect(draftChapterBefore).toContain("2026-04 April · draft, closes 1 May");
 
-    const updatedBrief = [
-      "### The story so far",
+    const updatedStanding = [
+      "### Standing facts",
       "",
-      "- **Next:** Saturday coffee at the allotment gate.",
-      "- **Open loop:** Return the pruning shears and seed packets.",
-      "provenance: claim evidence 1: chat:1 | 2: chat:2",
+      "| Fact | Value | Since | As of |",
+      "| --- | --- | --- | --- |",
+      "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
+      "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
+      "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
     ].join("\n");
     const draftPath = writeDraftFile(
-      buildDraftSection([updatedBrief, fixture.marchPlain], { summary: null }),
+      buildDraftSection([updatedStanding, fixture.marchPlain], {
+        summary: null,
+      }),
     );
 
     const audit = await runChapterPlanDraftDetailsInProcess(
@@ -239,13 +244,9 @@ describe("spec I check 7: not due", () => {
       findings: [],
       changedLines: [
         {
-          kind: "removed",
-          text: "- **Open loop:** Return the pruning shears.",
-        },
-        {
           kind: "added",
-          line: 6,
-          text: "- **Open loop:** Return the pruning shears and seed packets.",
+          line: 8,
+          text: "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
         },
       ],
       proposedSummary: {
@@ -287,16 +288,17 @@ describe("spec I check 7: not due", () => {
     ).toEqual([]);
   });
 
-  test("unmarked brief reports empty changedLines when unchanged and exact removed plus added when one line changes", async () => {
+  test("unmarked Standing facts reports empty changedLines when unchanged and exact added when one row is added", async () => {
     const marchHeading = "2026-03 March · Spring beds cleared";
     const marchSummary =
       "1 Mar to 31 Mar 2026 · 12 texts · no gaps · approved by Ada";
     const marchPlain = approvedChapterPlainWith(marchHeading, marchSummary);
-    const unmarkedBrief = [
-      "### The story so far",
+    const unmarkedStanding = [
+      "### Standing facts",
       "",
-      "- **Next:** Saturday coffee at the allotment gate.",
-      "- **Open loop:** Return the pruning shears.",
+      "| Fact | Value | Since | As of |",
+      "| --- | --- | --- | --- |",
+      "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
     ].join("\n");
 
     const wiki = familyWikiFixture({
@@ -304,7 +306,7 @@ describe("spec I check 7: not due", () => {
       notes: {
         "wiki/people/ada-mercer.md": relationshipPersonNote({
           recordId: "person_ada",
-          relationship: [unmarkedBrief, marchPlain].join("\n\n"),
+          relationship: [unmarkedStanding, marchPlain].join("\n\n"),
         }),
       },
       extraFiles: {
@@ -334,7 +336,13 @@ describe("spec I check 7: not due", () => {
     });
 
     const unchangedDraftPath = writeDraftFile(
-      buildDraftSection([unmarkedBrief, marchPlain], { summary: null }),
+      buildDraftSection(
+        [
+          `${unmarkedStanding}\nprovenance: row 1: group=preferences; known-by=said; evidence=chat:1`,
+          marchPlain,
+        ],
+        { summary: null },
+      ),
     );
     const unchangedAudit = await runChapterPlanDraftDetailsInProcess(
       notDueCli,
@@ -345,14 +353,17 @@ describe("spec I check 7: not due", () => {
     expect(unchangedAudit.findings).toEqual([]);
     expect(unchangedAudit.changedLines).toEqual([]);
 
-    const editedBrief = [
-      "### The story so far",
+    const editedStanding = [
+      "### Standing facts",
       "",
-      "- **Next:** Saturday coffee at the allotment gate.",
-      "- **Open loop:** Return the pruning shears and seed packets.",
+      "| Fact | Value | Since | As of |",
+      "| --- | --- | --- | --- |",
+      "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
+      "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
+      "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:1",
     ].join("\n");
     const editedDraftPath = writeDraftFile(
-      buildDraftSection([editedBrief, marchPlain], { summary: null }),
+      buildDraftSection([editedStanding, marchPlain], { summary: null }),
     );
     const editedAudit = await runChapterPlanDraftDetailsInProcess(
       notDueCli,
@@ -363,13 +374,9 @@ describe("spec I check 7: not due", () => {
     expect(editedAudit.findings).toEqual([]);
     expect(editedAudit.changedLines).toEqual([
       {
-        kind: "removed",
-        text: "- **Open loop:** Return the pruning shears.",
-      },
-      {
         kind: "added",
-        line: 6,
-        text: "- **Open loop:** Return the pruning shears and seed packets.",
+        line: 8,
+        text: "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
       },
     ]);
   });
@@ -432,7 +439,7 @@ describe("spec I check 7: not due", () => {
       });
       const parsed = parseDraftSection(
         buildDraftSection(
-          [fixture.briefPlain, proposedChapter, fixture.marchPlain],
+          [fixture.standingPlain, proposedChapter, fixture.marchPlain],
           { summary: null },
         ),
         "Relationship",

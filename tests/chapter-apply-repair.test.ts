@@ -36,7 +36,7 @@ async function familyCheckFindings(
 describe("spec O check 10: chapter apply --repair restores approved chapters", () => {
   test("restores a one-character edit, an added line and a whole-block deletion byte for byte, keeps block entry and version, lists added lines, and replies unchanged on rerun", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const applied = await runChapterApplyInProcess(
       fixture.cli,
@@ -275,7 +275,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
 
   test("writes only approved chapters, leaving a seal-broken non-approved block and an unmarked hand-kept chapter untouched", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const applied = await runChapterApplyInProcess(
       fixture.cli,
@@ -294,8 +294,8 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     const cleanText = readFileSync(fixture.notePath, "utf8");
     const withTampering = cleanText
       .replace(
-        "Saturday morning at the allotment gate.",
-        "Sunday morning at the allotment gate.",
+        "Saturday morning at the allotment gate",
+        "Sunday morning at the allotment gate",
       )
       .replace(
         "We traded tomato seedlings on Saturday morning.",
@@ -315,7 +315,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     expect(afterText).toContain(
       "We traded tomato seedlings on Saturday morning.",
     );
-    expect(afterText).toContain("Sunday morning at the allotment gate.");
+    expect(afterText).toContain("Sunday morning at the allotment gate");
     expect(afterText).toContain(handKeptBlock);
 
     const sealFindings = (
@@ -328,7 +328,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
 
   test("refuses before writing when a required header field is missing, on both tampered and unchanged notes", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const applied = await runChapterApplyInProcess(
       fixture.cli,
@@ -403,7 +403,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
 
   test("ends DOMAIN_WIKI_WRITE_HELD when another chapter apply holds the wiki lock, and does not hold on item-store lock", async () => {
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const applied = await runChapterApplyInProcess(
       fixture.cli,

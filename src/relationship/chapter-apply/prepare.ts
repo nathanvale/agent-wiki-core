@@ -2,6 +2,7 @@ import type { stateAddon } from "agent-cli-kernel/addons/state";
 import type { Family, FamilyField } from "../../family-table/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type {
+  BlockKey,
   NoteSurfaceFactory,
   PreparedSectionPublication,
   PublishSectionOutcome,
@@ -22,10 +23,6 @@ import {
   type MatchedSectionEntries,
 } from "../../shared/section-seals.ts";
 import {
-  auditDraftForPlan,
-  buildChapterPlan,
-} from "../chapter-plan/prepare.ts";
-import {
   draftSummaryFromHeader,
   parseDraftSection,
 } from "../draft-audit/parse/rules.ts";
@@ -37,6 +34,19 @@ import {
   resolveRecordForPlan,
 } from "../plan-prepare.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
+import {
+  auditUnlandedDraftForApply,
+  hasBlockingSealFindings,
+  prepareGeneratedBlocksPlan,
+} from "./generated/prepare.ts";
+import {
+  type FormatFindingLine,
+  type ViewFinding,
+  buildMinuteOf,
+  hasDraftGeneratedBlock,
+  sectionWithoutGeneratedBlocks,
+  withGeneratedBlocksPlan,
+} from "./generated/rules.ts";
 import { findingsRefusalText } from "./plain/rules.ts";
 import { archetypeFieldMapOf } from "./read-back.ts";
 import type { ChapterRepairSectionPlan } from "./repair/rules.ts";
@@ -78,10 +88,12 @@ export type ChapterApplyCommandOptions = {
   readonly matchedEntriesOf: (
     section: SectionRead,
   ) => MatchedSectionEntries | null;
+  readonly formatSectionFindingLine: FormatFindingLine;
   readonly sealFindingsFor: (
     note: SectionRead["note"],
     matched: MatchedSectionEntries["matched"],
     missing: MatchedSectionEntries["missing"],
+    options?: { readonly skipGeneratedBlockKeys?: ReadonlySet<BlockKey> },
   ) => readonly SealFindingView[];
 };
 
@@ -112,6 +124,8 @@ export type PrepareApplyOutcome =
       readonly location: string;
       readonly family: Family | null;
       readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+      readonly findings: readonly ViewFinding[];
     }
   | {
       readonly kind: "unchanged-settle";
@@ -123,6 +137,8 @@ export type PrepareApplyOutcome =
       readonly now: Date;
       readonly family: Family | null;
       readonly archetypeFields: ReadonlyMap<string, FamilyField>;
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+      readonly findings: readonly ViewFinding[];
       readonly publication: PreparedSectionPublication;
     }
   | {
@@ -135,6 +151,8 @@ export type PrepareApplyOutcome =
       readonly family: Family | null;
       readonly archetypeFields: ReadonlyMap<string, FamilyField>;
       readonly editPlan: ChapterApplySectionPlan;
+      readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+      readonly findings: readonly ViewFinding[];
       readonly publication: PreparedSectionPublication;
     }
   | {
@@ -166,14 +184,10 @@ function approvedChapterSealFindings(
   const matched = options.matchedEntriesOf(section);
   if (matched === null) return [];
   const approvedMatched = matched.matched.filter(
-    (pair) => pair.entry.plainText !== null,
+    (p) => p.entry.plainText !== null,
   );
-  const approvedMissing = matched.missing.filter(
-    (entry) => entry.plainText !== null,
-  );
-  if (approvedMatched.length === 0 && approvedMissing.length === 0) {
-    return [];
-  }
+  const approvedMissing = matched.missing.filter((e) => e.plainText !== null);
+  if (approvedMatched.length === 0 && approvedMissing.length === 0) return [];
   return options.sealFindingsFor(
     section.note,
     approvedMatched,
@@ -202,13 +216,25 @@ type AuditAndPlanApplyInput = {
 };
 
 type PublishPlannedApplyInput = AuditAndPlanApplyInput & {
+  readonly roundedNow: Date;
   readonly editPlan: ChapterApplySectionPlan;
+  readonly preservedHandEditedKeys: ReadonlySet<BlockKey>;
+  readonly findings: readonly ViewFinding[];
 };
 
 function publishPlannedApply(
   input: PublishPlannedApplyInput,
 ): PrepareApplyOutcome {
-  const { identity, wikiRoot, context, editPlan, options } = input;
+  const {
+    identity,
+    wikiRoot,
+    context,
+    roundedNow,
+    editPlan,
+    preservedHandEditedKeys,
+    findings,
+    options,
+  } = input;
   const published = options.publishSection(context.access, {
     base: context.section,
     edit: editPlan.edit,
@@ -229,10 +255,12 @@ function publishPlannedApply(
     wikiRoot,
     recordId: context.recordId,
     location: context.section.note.location.label,
-    now: context.now,
+    now: roundedNow,
     family: context.effectiveFamily,
     archetypeFields: archetypeFieldMapOf(context.composedArchetype),
     editPlan,
+    preservedHandEditedKeys,
+    findings,
     publication: published.publication,
   };
 }
@@ -266,26 +294,35 @@ async function auditAndPlanApply(
       ? null
       : draftSummaryFromHeader(parsedDraft.header);
   const declaredHeaderKeys = declaredFamilyHeaderKeys(context);
-  const matchedEntries = options.matchedEntriesOf(section);
-  const hasAnySealFinding =
-    matchedEntries !== null &&
-    options.sealFindingsFor(
-      section.note,
-      matchedEntries.matched,
-      matchedEntries.missing,
-    ).length > 0;
-  if (
+  const roundedNow = buildMinuteOf(context.now);
+  const canPlanGenerated =
     parsedDraft.kind === "ok" &&
+    !hasDraftGeneratedBlock(parsedDraft.blocks, context.briefHeading);
+  const generatedPlan = canPlanGenerated
+    ? await prepareGeneratedBlocksPlan({
+        context,
+        draftBlocks: parsedDraft.blocks,
+        roundedNow,
+        options,
+      })
+    : null;
+  const draftLanded =
+    parsedDraft.kind === "ok" &&
+    generatedPlan !== null &&
     isDraftLanded({
       draftBlocks: parsedDraft.blocks,
       unmarkedDraftCount: parsedDraft.unmarkedBlocks.length,
       draftSummary,
-      section,
+      section: sectionWithoutGeneratedBlocks(section, context.briefHeading),
       sealOf: sealOfBlock,
-      hasAnySealFinding,
+      hasAnySealFinding: hasBlockingSealFindings(
+        section,
+        options,
+        generatedPlan.preservedHandEditedKeys,
+      ),
       declaredHeaderKeys,
-    })
-  ) {
+    });
+  if (draftLanded && !generatedPlan.needsWrite) {
     return unchangedApplyOutcome({
       mode: "draft",
       identity,
@@ -293,43 +330,37 @@ async function auditAndPlanApply(
       access,
       section,
       recordId: context.recordId,
-      now: context.now,
+      now: roundedNow,
       privacy: context.noteLevel,
       family: context.effectiveFamily,
       archetypeFields: archetypeFieldMapOf(context.composedArchetype),
+      preservedHandEditedKeys: generatedPlan.preservedHandEditedKeys,
+      findings: generatedPlan.findings,
       options,
     });
   }
-  const projection = buildChapterPlan({
-    wikiRoot,
-    context,
-    relationship: options.relationship,
-    sources: options.sources,
-  });
-  const audit = await auditDraftForPlan({
-    wikiRoot,
-    draftText,
-    section,
-    familyTable: context.familyTable,
-    effectiveFamily: context.effectiveFamily,
-    projection,
-    weeklyLog: context.weeklyLog,
-    relationship: options.relationship,
-    briefHeading: context.briefHeading,
-    sources: options.sources,
-  });
-  if (audit.findings.length > 0 || parsedDraft.kind !== "ok") {
+  if (!draftLanded) {
+    const audit = await auditUnlandedDraftForApply(input);
+    if (audit.findings.length > 0) {
+      return {
+        kind: "refused",
+        message: auditRefusalMessage(audit.findings),
+        data: { findings: audit.findings },
+      };
+    }
+  }
+  if (parsedDraft.kind !== "ok" || generatedPlan === null) {
     return {
       kind: "refused",
-      message: auditRefusalMessage(audit.findings),
-      data: { findings: audit.findings },
+      message: auditRefusalMessage([]),
+      data: { findings: [] },
     };
   }
-  const editPlan = planChapterApplySection({
+  const rawEditPlan = planChapterApplySection({
     draftBlocks: parsedDraft.blocks,
     draftSummary,
     section,
-    today: projection.today,
+    today: context.today,
     sealOf: sealOfBlock,
     declaredHeaderKeys,
   });
@@ -338,7 +369,10 @@ async function auditAndPlanApply(
     wikiRoot,
     context,
     draftText,
-    editPlan,
+    roundedNow,
+    editPlan: withGeneratedBlocksPlan(rawEditPlan, generatedPlan),
+    preservedHandEditedKeys: generatedPlan.preservedHandEditedKeys,
+    findings: generatedPlan.findings,
     options,
   });
 }

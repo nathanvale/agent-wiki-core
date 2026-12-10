@@ -40,7 +40,7 @@ describe("spec O check 7: wiki scope", () => {
     "records only wiki root in scope, does not hold on item-store lock, and handles SQLITE_BUSY cleanly",
     async () => {
       const fixture = await setupCleanFirstChapterWiki({
-        includeStorySoFar: true,
+        includeStandingFacts: true,
       });
       const applied = await runChapterApplyInProcess(
         fixture.cli,
@@ -122,7 +122,7 @@ describe("spec O check 7: wiki scope", () => {
       );
 
       const busyFixture = await setupCleanFirstChapterWiki({
-        includeStorySoFar: true,
+        includeStandingFacts: true,
       });
       const storePath = storePathIn(busyFixture.stateHome);
       let lockDatabase: Database | null = null;
@@ -183,7 +183,7 @@ describe("spec O check 7: interrupted settle", () => {
       const draftCrashPoints = ["before-temp-file", "after-rename"] as const;
       for (const crashPoint of draftCrashPoints) {
         const fixture = await setupCleanFirstChapterWiki({
-          includeStorySoFar: true,
+          includeStandingFacts: true,
         });
         const crashed = runChapterApplyCrash(
           fixture.stateHome,
@@ -364,7 +364,7 @@ describe("spec O check 7: interrupted settle", () => {
 describe("spec O check 7: preflight conflict", () => {
   test("refuses when note changes between read and preflight, and writes cleanly when untouched", async () => {
     const conflictFixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const externalNoteText = `${readFileSync(conflictFixture.notePath, "utf8")}\nExternal edit line.\n`;
     const conflictCli = createChapterApplyCli({
@@ -399,7 +399,7 @@ describe("spec O check 7: preflight conflict", () => {
     expect(await unfinishedCountIn(conflictFixture.stateHome)).toBe(0);
 
     const cleanFixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
     });
     const written = await runChapterApplyInProcess(
       cleanFixture.cli,
@@ -416,7 +416,7 @@ describe("spec O check 7: concurrent apply", () => {
     "serializes same-wiki apply with DOMAIN_WIKI_WRITE_HELD while allowing another wiki concurrently",
     async () => {
       const wikiA = await setupCleanFirstChapterWiki({
-        includeStorySoFar: true,
+        includeStandingFacts: true,
       });
       const wikiB = await createSecondWikiInStateHome(wikiA.stateHome);
       const pausedA = await startPausedChapterApply(
