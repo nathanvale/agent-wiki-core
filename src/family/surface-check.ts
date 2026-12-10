@@ -5,7 +5,6 @@ import type {
   NoteSurface,
   NoteSurfaceFactory,
   PrivacyLevel,
-  RecordId,
   RecordListEntry,
   SectionHeading,
   SectionRead,
@@ -13,32 +12,30 @@ import type {
 import { briefHeadingContextFor } from "../relationship/brief-headings/rules.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
 import type { RelationshipRules } from "../relationship/rules.ts";
-import type { WeeklyLogRowRecords } from "../relationship/weekly-log/rules.ts";
-import type { WikiCalendar } from "../shared/calendar/rules.ts";
-import {
-  readAllSectionStoreState,
-  resolveOptionalItemStore,
-} from "../shared/item-store/blocks.ts";
 import type {
-  AllSectionStoreState,
-  StoredBlockEntry,
-  StoredPendingPublication,
-} from "../shared/item-store/blocks.ts";
+  WeeklyLogRow,
+  WeeklyLogRowRecords,
+} from "../relationship/weekly-log/rules.ts";
+import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import { resolveOptionalItemStore } from "../shared/item-store/blocks.ts";
+import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import type { StoreRefusalInfo } from "../shared/item-store/store-refusals.ts";
-import { settleFor, entriesAfterSettle } from "../shared/section-settle.ts";
-import { surfaceRefusalMessage } from "../shared/note-surface.ts";
-import { matchLiveBlocksToEntries } from "../shared/section-seals.ts";
 import type { Finding } from "./rules.ts";
 import { checkSurfaceRecordHeader } from "./surface-header-check.ts";
 import {
   type StoreSectionIndex,
   familyNoteSurface,
   relationshipRuntimeOptionsOf,
-  sealFindingsForSection,
-  sectionKey,
-  surfaceFindingsForSection,
-  walkRelationshipOnlyFamilies,
 } from "./surface-seal-check.ts";
+import {
+  checkRecordSections,
+  findingForRefusedListEntry,
+  readStoreIndexForSelection,
+  sectionsForRecord,
+  walkRelationshipOnlyFamilies,
+} from "./surface-section-check.ts";
+import { type ViewCheckContext, readViewCheckContext } from "./view-check.ts";
+import type { WeeklyLogReadState } from "./weekly-log-check.ts";
 
 type RelationshipCheckOption = {
   readonly sectionHeading: SectionHeading;
@@ -60,6 +57,8 @@ export type SurfaceCheckOptions = {
   readonly noteSurface?: NoteSurfaceFactory;
   readonly commandOwnedSections?: readonly SectionHeading[];
   readonly logRowRecords?: WeeklyLogRowRecords;
+  readonly weeklyLogRows?: readonly WeeklyLogRow[];
+  readonly weeklyLogReadState?: WeeklyLogReadState;
 };
 
 type SurfaceRefusal = {
@@ -69,7 +68,11 @@ type SurfaceRefusal = {
 };
 
 type SurfaceCheckOutcome =
-  | { readonly kind: "ok"; readonly findings: readonly Finding[] }
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
+    }
   | SurfaceRefusal;
 
 type RemoteSurfaceCheckOutcome =
@@ -77,36 +80,9 @@ type RemoteSurfaceCheckOutcome =
       readonly kind: "ok";
       readonly notes: number;
       readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
     }
   | SurfaceRefusal;
-
-function indexStoreState(state: AllSectionStoreState): StoreSectionIndex {
-  const entriesBySection = new Map<string, StoredBlockEntry[]>();
-  const pendingBySection = new Map<string, StoredPendingPublication>();
-  const sectionsByRecord = new Map<RecordId, Set<SectionHeading>>();
-
-  const trackSection = (recordId: RecordId, section: SectionHeading): void => {
-    const sections = sectionsByRecord.get(recordId) ?? new Set();
-    sections.add(section);
-    sectionsByRecord.set(recordId, sections);
-  };
-
-  for (const entry of state.entries) {
-    const key = sectionKey(entry.recordId, entry.section);
-    const list = entriesBySection.get(key) ?? [];
-    list.push(entry);
-    entriesBySection.set(key, list);
-    trackSection(entry.recordId, entry.section);
-  }
-  for (const pending of state.pendingPublications) {
-    pendingBySection.set(
-      sectionKey(pending.recordId, pending.section),
-      pending,
-    );
-    trackSection(pending.recordId, pending.section);
-  }
-  return { entriesBySection, pendingBySection, sectionsByRecord };
-}
 
 export function resolveFamilyItemStore(
   cli: string,
@@ -123,131 +99,6 @@ export function resolveFamilyItemStore(
   });
 }
 
-function loadStoreIndex(
-  cli: string,
-  wikiRoot: string,
-  options: SurfaceCheckOptions,
-): { readonly kind: "ok"; readonly index: StoreSectionIndex } | SurfaceRefusal {
-  const empty: StoreSectionIndex = {
-    entriesBySection: new Map(),
-    pendingBySection: new Map(),
-    sectionsByRecord: new Map(),
-  };
-  const resolved = resolveFamilyItemStore(cli, wikiRoot, options);
-  if (resolved.kind === "refused") {
-    return { kind: "refused", message: resolved.message };
-  }
-  if (resolved.kind === "none") return { kind: "ok", index: empty };
-  const storeOutcome = readAllSectionStoreState(resolved.selection);
-  if (storeOutcome.kind === "refused") {
-    return {
-      kind: "refused",
-      message: storeOutcome.message,
-      storeRefusal: storeOutcome,
-    };
-  }
-  if (storeOutcome.kind === "missing") return { kind: "ok", index: empty };
-  return { kind: "ok", index: indexStoreState(storeOutcome.value) };
-}
-
-function sectionsForRecord(
-  recordId: RecordId,
-  index: StoreSectionIndex,
-  commandOwnedSections: readonly SectionHeading[],
-): readonly SectionHeading[] {
-  const sections = new Set<SectionHeading>();
-  for (const section of index.sectionsByRecord.get(recordId) ?? []) {
-    sections.add(section);
-  }
-  for (const section of commandOwnedSections) {
-    sections.add(section);
-  }
-  return [...sections];
-}
-
-async function checkRecordSections(
-  surface: NoteSurface,
-  recordId: RecordId,
-  sections: readonly SectionHeading[],
-  index: StoreSectionIndex,
-  commandOwnedSet: ReadonlySet<SectionHeading>,
-  relationshipHeading: SectionHeading | undefined,
-): Promise<
-  | {
-      readonly kind: "ok";
-      readonly findings: readonly Finding[];
-      readonly firstNote: NoteRead | null;
-      readonly relationshipRead: SectionRead | null;
-    }
-  | { readonly kind: "refused"; readonly message: string }
-> {
-  const findings: Finding[] = [];
-  let firstNote: NoteRead | null = null;
-  let relationshipRead: SectionRead | null = null;
-  for (const section of sections) {
-    const readOutcome = await surface.read(recordId, section);
-    if (readOutcome.kind === "refused") {
-      return {
-        kind: "refused",
-        message: surfaceRefusalMessage(readOutcome.fault),
-      };
-    }
-    firstNote ??= readOutcome.note;
-    const key = sectionKey(recordId, section);
-    const decision = await settleFor(
-      surface,
-      index.pendingBySection.get(key) ?? null,
-    );
-    const matched = matchLiveBlocksToEntries(
-      readOutcome.note.blocks,
-      entriesAfterSettle(index.entriesBySection.get(key) ?? [], decision),
-    );
-    findings.push(
-      ...sealFindingsForSection(
-        readOutcome.note,
-        matched.matched,
-        matched.missing,
-      ),
-    );
-    if (commandOwnedSet.has(section)) {
-      findings.push(
-        ...surfaceFindingsForSection(readOutcome.note, matched.matched),
-      );
-    }
-    if (relationshipHeading !== undefined && section === relationshipHeading) {
-      relationshipRead = {
-        note: readOutcome.note,
-        entries: matched.entriesByKey,
-        leftNote: matched.leftNote,
-        pending: null,
-      };
-    }
-  }
-  return { kind: "ok", findings, firstNote, relationshipRead };
-}
-
-function findingForRefusedListEntry(
-  entry: Extract<RecordListEntry, { readonly kind: "refused" }>,
-):
-  | { readonly kind: "finding"; readonly finding: Finding }
-  | { readonly kind: "refused"; readonly message: string } {
-  if (entry.recordId !== null && entry.fault.kind === "ambiguous-record") {
-    return {
-      kind: "finding",
-      finding: {
-        path: entry.recordId,
-        check: "surface",
-        kind: "record-shared",
-        detail: entry.fault.repair,
-      },
-    };
-  }
-  return {
-    kind: "refused",
-    message: surfaceRefusalMessage(entry.fault),
-  };
-}
-
 type SurfaceWalkConfig = {
   readonly surface: NoteSurface;
   readonly familiesByName: ReadonlyMap<string, Family>;
@@ -256,6 +107,8 @@ type SurfaceWalkConfig = {
   readonly relationship?: RelationshipCheckOption;
   readonly logRowRecords?: WeeklyLogRowRecords;
   readonly archetypeTable?: ArchetypeTableRead;
+  readonly viewContext: ViewCheckContext | null;
+  readonly timeZone?: string;
   readonly onRecord?: (
     entry: Extract<RecordListEntry, { readonly kind: "record" }>,
     firstNote: NoteRead | null,
@@ -290,12 +143,68 @@ function recordRelationshipRead(
   );
 }
 
+async function walkSurfaceRecord(
+  config: SurfaceWalkConfig,
+  commandOwnedSet: ReadonlySet<SectionHeading>,
+  entry: Extract<RecordListEntry, { readonly kind: "record" }>,
+): Promise<
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
+    }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  const sections = sectionsForRecord(
+    entry.recordId,
+    config.storeIndex,
+    config.commandOwnedSections,
+  );
+  const sectionOutcome = await checkRecordSections({
+    surface: config.surface,
+    recordId: entry.recordId,
+    familyName: entry.family,
+    family: config.familiesByName.get(entry.family) ?? null,
+    sections,
+    index: config.storeIndex,
+    commandOwnedSet,
+    relationshipHeading: config.relationship?.sectionHeading,
+    ...(config.relationship?.briefHeadings === undefined
+      ? {}
+      : { briefHeadings: config.relationship.briefHeadings }),
+    ...(config.archetypeTable === undefined
+      ? {}
+      : { archetypeTable: config.archetypeTable }),
+    viewContext: config.viewContext,
+    ...(config.timeZone === undefined ? {} : { timeZone: config.timeZone }),
+  });
+  if (sectionOutcome.kind === "refused") return sectionOutcome;
+  const findings = [...sectionOutcome.findings];
+  recordRelationshipRead(
+    config,
+    entry.family,
+    sectionOutcome.relationshipRead,
+    findings,
+  );
+  if (config.onRecord !== undefined) {
+    const extraOutcome = await config.onRecord(entry, sectionOutcome.firstNote);
+    if (extraOutcome.kind === "refused") return extraOutcome;
+    findings.push(...extraOutcome.findings);
+  }
+  return {
+    kind: "ok",
+    findings,
+    hasRelationshipSectionSeal: sectionOutcome.hasRelationshipSectionSeal,
+  };
+}
+
 async function walkSurfaceRecords(
   config: SurfaceWalkConfig,
 ): Promise<RemoteSurfaceCheckOutcome> {
   const commandOwnedSet = new Set<SectionHeading>(config.commandOwnedSections);
   const findings: Finding[] = [];
   let notes = 0;
+  let hasRelationshipSectionSeal = false;
 
   for await (const entry of config.surface.list()) {
     if (entry.kind === "refused") {
@@ -305,38 +214,17 @@ async function walkSurfaceRecords(
       continue;
     }
     notes += 1;
-    const sections = sectionsForRecord(
-      entry.recordId,
-      config.storeIndex,
-      config.commandOwnedSections,
-    );
-    const sectionOutcome = await checkRecordSections(
-      config.surface,
-      entry.recordId,
-      sections,
-      config.storeIndex,
-      commandOwnedSet,
-      config.relationship?.sectionHeading,
-    );
-    if (sectionOutcome.kind === "refused") return sectionOutcome;
-    findings.push(...sectionOutcome.findings);
-    recordRelationshipRead(
+    const recordOutcome = await walkSurfaceRecord(
       config,
-      entry.family,
-      sectionOutcome.relationshipRead,
-      findings,
+      commandOwnedSet,
+      entry,
     );
-    if (config.onRecord !== undefined) {
-      const extraOutcome = await config.onRecord(
-        entry,
-        sectionOutcome.firstNote,
-      );
-      if (extraOutcome.kind === "refused") return extraOutcome;
-      findings.push(...extraOutcome.findings);
-    }
+    if (recordOutcome.kind === "refused") return recordOutcome;
+    findings.push(...recordOutcome.findings);
+    hasRelationshipSectionSeal ||= recordOutcome.hasRelationshipSectionSeal;
   }
 
-  return { kind: "ok", notes, findings };
+  return { kind: "ok", notes, findings, hasRelationshipSectionSeal };
 }
 
 function extraRelationshipFamiliesFor(
@@ -364,79 +252,185 @@ type RunSurfaceCheckInput = {
   ) => SurfaceWalkConfig["onRecord"];
 };
 
+function viewContextForCheck(
+  selection: ItemStoreSelection | null,
+  wikiRoot: string,
+  options: SurfaceCheckOptions,
+): ViewCheckContext | null {
+  if (options.ingestion === undefined || options.relationship === undefined) {
+    return null;
+  }
+  return readViewCheckContext({
+    selection,
+    wikiRoot,
+    ...(options.ingestion.sources === undefined
+      ? {}
+      : { ingestionSources: options.ingestion.sources }),
+    ...(options.relationship.calendar === undefined
+      ? {}
+      : { calendar: options.relationship.calendar }),
+    ...(options.weeklyLogRows === undefined
+      ? {}
+      : { weeklyLogRows: options.weeklyLogRows }),
+    ...(options.weeklyLogReadState === undefined
+      ? {}
+      : { weeklyLogReadState: options.weeklyLogReadState }),
+  });
+}
+
+function declaredTimeZoneOf(
+  relationship: RelationshipCheckOption | undefined,
+): string | undefined {
+  return relationship?.calendar?.kind === "declared"
+    ? relationship.calendar.timeZone
+    : undefined;
+}
+
+function buildWalkConfig(input: {
+  readonly surface: NoteSurface;
+  readonly table: FamilyTable;
+  readonly storeIndex: StoreSectionIndex;
+  readonly selection: ItemStoreSelection | null;
+  readonly wikiRoot: string;
+  readonly options: SurfaceCheckOptions;
+  readonly archetypeTable?: ArchetypeTableRead;
+  readonly onRecord?: SurfaceWalkConfig["onRecord"];
+}): SurfaceWalkConfig {
+  const { options, archetypeTable, onRecord } = input;
+  const timeZone = declaredTimeZoneOf(options.relationship);
+  return {
+    surface: input.surface,
+    familiesByName: new Map<string, Family>(
+      input.table.families.map((entry) => [entry.family, entry]),
+    ),
+    storeIndex: input.storeIndex,
+    commandOwnedSections: options.commandOwnedSections ?? [],
+    viewContext: viewContextForCheck(input.selection, input.wikiRoot, options),
+    ...(timeZone === undefined ? {} : { timeZone }),
+    ...(options.logRowRecords === undefined
+      ? {}
+      : { logRowRecords: options.logRowRecords }),
+    ...(archetypeTable === undefined ? {} : { archetypeTable }),
+    ...(options.relationship === undefined
+      ? {}
+      : { relationship: options.relationship }),
+    ...(onRecord === undefined ? {} : { onRecord }),
+  };
+}
+
+async function runExtraRelationshipFamilies(input: {
+  readonly noteSurface: NoteSurfaceFactory;
+  readonly wikiRoot: string;
+  readonly table: FamilyTable;
+  readonly options: SurfaceCheckOptions;
+  readonly relationship: RelationshipCheckOption;
+  readonly storeIndex: StoreSectionIndex;
+  readonly archetypeTable?: ArchetypeTableRead;
+  readonly viewContext: ViewCheckContext | null;
+}): Promise<
+  | {
+      readonly kind: "ok";
+      readonly findings: readonly Finding[];
+      readonly hasRelationshipSectionSeal: boolean;
+    }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  return walkRelationshipOnlyFamilies({
+    noteSurface: input.noteSurface,
+    wikiRoot: input.wikiRoot,
+    table: input.table,
+    families: extraRelationshipFamiliesFor(input.table, input.options),
+    sectionHeading: input.relationship.sectionHeading,
+    rules: input.relationship.rules,
+    storeIndex: input.storeIndex,
+    viewContext: input.viewContext,
+    ...(input.options.logRowRecords === undefined
+      ? {}
+      : { logRowRecords: input.options.logRowRecords }),
+    ...(input.archetypeTable === undefined
+      ? {}
+      : { archetypeTable: input.archetypeTable }),
+    ...(input.relationship.briefHeadings === undefined
+      ? {}
+      : { briefHeadings: input.relationship.briefHeadings }),
+  });
+}
+
 async function runSurfaceCheck(
   input: RunSurfaceCheckInput,
 ): Promise<RemoteSurfaceCheckOutcome> {
   const { cli, wikiRoot, table, options } = input;
-  if (options.noteSurface === undefined) {
-    return { kind: "ok", notes: 0, findings: [] };
+  const noteSurface = options.noteSurface;
+  if (noteSurface === undefined) {
+    return {
+      kind: "ok",
+      notes: 0,
+      findings: [],
+      hasRelationshipSectionSeal: false,
+    };
   }
-  const store = loadStoreIndex(cli, wikiRoot, options);
-  if (store.kind === "refused") {
-    return store;
-  }
+  const store = readStoreIndexForSelection(
+    resolveFamilyItemStore(cli, wikiRoot, options),
+  );
+  if (store.kind === "refused") return store;
   const commandOwnedSections = options.commandOwnedSections ?? [];
   if (
     input.skipWhenEmptyStore &&
     store.index.sectionsByRecord.size === 0 &&
     commandOwnedSections.length === 0
   ) {
-    return { kind: "ok", notes: 0, findings: [] };
+    return {
+      kind: "ok",
+      notes: 0,
+      findings: [],
+      hasRelationshipSectionSeal: false,
+    };
   }
   const surface = familyNoteSurface({
-    noteSurface: options.noteSurface,
+    noteSurface,
     wikiRoot,
     table,
     ...(options.ingestion === undefined
       ? {}
       : { enabledFamilies: options.ingestion.families }),
   });
-  const familiesByName = new Map<string, Family>(
-    table.families.map((entry) => [entry.family, entry]),
-  );
   const onRecord = input.buildOnRecord?.(surface);
-  const shared = {
-    ...(options.logRowRecords === undefined
-      ? {}
-      : { logRowRecords: options.logRowRecords }),
+  const walkConfig = buildWalkConfig({
+    surface,
+    table,
+    storeIndex: store.index,
+    selection: store.selection,
+    wikiRoot,
+    options,
     ...(input.archetypeTable === undefined
       ? {}
       : { archetypeTable: input.archetypeTable }),
-  };
-  const outcome = await walkSurfaceRecords({
-    surface,
-    familiesByName,
-    storeIndex: store.index,
-    commandOwnedSections,
-    ...shared,
-    ...(options.relationship === undefined
-      ? {}
-      : { relationship: options.relationship }),
     ...(onRecord === undefined ? {} : { onRecord }),
   });
+  const outcome = await walkSurfaceRecords(walkConfig);
   if (outcome.kind === "refused" || options.relationship === undefined) {
     return outcome;
   }
-  const extraOutcome = await walkRelationshipOnlyFamilies({
-    noteSurface: options.noteSurface,
+  const extraOutcome = await runExtraRelationshipFamilies({
+    noteSurface,
     wikiRoot,
     table,
-    families: extraRelationshipFamiliesFor(table, options),
-    sectionHeading: options.relationship.sectionHeading,
-    rules: options.relationship.rules,
+    options,
+    relationship: options.relationship,
     storeIndex: store.index,
-    ...shared,
-    ...(options.relationship.briefHeadings === undefined
+    viewContext: walkConfig.viewContext,
+    ...(input.archetypeTable === undefined
       ? {}
-      : { briefHeadings: options.relationship.briefHeadings }),
+      : { archetypeTable: input.archetypeTable }),
   });
-  if (extraOutcome.kind === "refused") {
-    return extraOutcome;
-  }
+  if (extraOutcome.kind === "refused") return extraOutcome;
   return {
     kind: "ok",
     notes: outcome.notes,
     findings: [...outcome.findings, ...extraOutcome.findings],
+    hasRelationshipSectionSeal:
+      outcome.hasRelationshipSectionSeal ||
+      extraOutcome.hasRelationshipSectionSeal,
   };
 }
 
@@ -448,7 +442,7 @@ export async function surfaceCheckFindings(
   archetypeTable?: ArchetypeTableRead,
 ): Promise<SurfaceCheckOutcome> {
   if (options.ingestion === undefined && options.relationship === undefined) {
-    return { kind: "ok", findings: [] };
+    return { kind: "ok", findings: [], hasRelationshipSectionSeal: false };
   }
   const outcome = await runSurfaceCheck({
     cli,
@@ -460,7 +454,11 @@ export async function surfaceCheckFindings(
   });
   return outcome.kind === "refused"
     ? outcome
-    : { kind: "ok", findings: outcome.findings };
+    : {
+        kind: "ok",
+        findings: outcome.findings,
+        hasRelationshipSectionSeal: outcome.hasRelationshipSectionSeal,
+      };
 }
 
 export async function surfaceRecordsCheckFindings(

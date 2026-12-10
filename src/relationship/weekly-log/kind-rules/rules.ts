@@ -19,6 +19,7 @@ const disallowedSuggestionKinds: ReadonlySet<string> = new Set([
   "correction",
   "pattern-confirmed",
   "pattern-dismissed",
+  "owner-note",
 ]);
 
 export function parseSuggestionKind(what: string): string | null {
@@ -140,7 +141,7 @@ function suggestionFindings(input: {
         path: row.file,
         line: row.line,
         kind: "suggestion-kind",
-        detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" cannot propose "${proposed}". Repair: propose a core log kind or active archetype kind other than suggestion, done, correction, pattern-confirmed, or pattern-dismissed.`,
+        detail: `${row.file}:${String(row.line)}: Suggestion row "${row.id}" cannot propose "${proposed}". Repair: propose a core log kind or active archetype kind other than suggestion, done, correction, pattern-confirmed, pattern-dismissed, or owner-note.`,
       },
     ];
   }

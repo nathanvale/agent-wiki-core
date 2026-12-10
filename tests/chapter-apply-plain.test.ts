@@ -267,8 +267,10 @@ describe("spec O plain output", () => {
       expect(sealRefusedReal.exitCode).toBe(3);
       expect(sealRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(sealRefusedReal.stderr).toContain("- (seal-broken):");
-      expect(sealRefusedReal.stderr).toContain("--repair");
-      expect(sealRefusedReal.stderr).toContain("Repair:");
+      expect(sealRefusedReal.stderr).toContain("Run: chapter apply --repair");
+      expect(sealRefusedReal.stderr).not.toContain(
+        "fix the seal-broken finding in the draft",
+      );
       expect(sealRefusedReal.stderr).not.toContain("  ");
       expect(sealRefusedReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       const sealRefusedJson = await runChapterApplyInProcess(
@@ -290,7 +292,10 @@ describe("spec O plain output", () => {
       ).join("\n");
       expect(sealRefusedPlain).toContain("- (seal-broken):");
       expect(sealRefusedPlain).not.toContain("  ");
-      expect(sealRefusedPlain).toContain("Repair:");
+      expect(sealRefusedPlain).toContain("Run: chapter apply --repair");
+      expect(sealRefusedPlain).not.toContain(
+        "fix the seal-broken finding in the draft",
+      );
       expectPlainCovers(
         sealRefusedJson.envelope.result.data,
         sealRefusedPlain,

@@ -69,8 +69,6 @@ const catchBindingPatternList: readonly string[] = [
 const refusalRepairPatternList: readonly string[] = [];
 
 const zoneFreeDatesPatternList: readonly string[] = [
-  "src/family/surface-seal-check.ts",
-  "src/note-surface/obsidian-callout.ts",
   "src/shared/rules.ts",
   "src/shared/values.ts",
 ];

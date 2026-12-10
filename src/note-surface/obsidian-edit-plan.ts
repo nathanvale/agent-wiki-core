@@ -44,6 +44,7 @@ function validatePutEntry(
   block: Extract<SectionEditEntry, { readonly kind: "put" }>["block"],
   revision: ObsidianRevisionInfo,
   existingByKey: ReadonlyMap<BlockKey, ObsidianSealedBlock>,
+  timeZone?: string,
 ): ValidatedEditEntry {
   if (!isBlockMarkerKey(block.key)) {
     return invalidEdit(
@@ -71,6 +72,7 @@ function validatePutEntry(
     block.key,
     normalizedPlain,
     block.appearance,
+    timeZone,
   ).split("\n");
   return {
     ok: true,
@@ -91,9 +93,10 @@ function validateEditEntry(
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
   revision: ObsidianRevisionInfo,
   existingByKey: ReadonlyMap<BlockKey, ObsidianSealedBlock>,
+  timeZone?: string,
 ): ValidatedEditEntry {
   if (entry.kind === "put") {
-    return validatePutEntry(entry.block, revision, existingByKey);
+    return validatePutEntry(entry.block, revision, existingByKey, timeZone);
   }
   const validated = validateKeepHandle(
     entry,
@@ -114,6 +117,7 @@ export function validateAndPlanEdit(
   input: PrepareInput,
   revision: ObsidianRevisionInfo,
   handleMap: WeakMap<NativeBlockHandle, ObsidianHandleBinding>,
+  timeZone?: string,
 ):
   | { readonly ok: true; readonly edit: PlannedSectionEdit }
   | { readonly ok: false; readonly fault: SurfaceFault } {
@@ -153,6 +157,7 @@ export function validateAndPlanEdit(
       handleMap,
       revision,
       existingByKey,
+      timeZone,
     );
     if (!validated.ok) return validated;
     if (seenKeys.has(validated.key)) {

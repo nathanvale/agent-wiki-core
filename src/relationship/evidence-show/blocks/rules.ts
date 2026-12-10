@@ -82,6 +82,14 @@ function claimLinesWithEvidenceForBlock(
         entries: claimEvidence?.get(index + 1) ?? [],
       }));
     }
+    case "coming-up": {
+      const claimEvidence = block.provenance?.claimEvidence ?? null;
+      return block.rows.map((row) => ({
+        position: row.position,
+        line: row.raw,
+        entries: claimEvidence?.get(row.position) ?? [],
+      }));
+    }
     case "volume": {
       const claimEvidence = block.blockEntry?.claimEvidence ?? null;
       return block.claims.map((claim, index) => ({
@@ -190,6 +198,7 @@ export function buildEvidenceShowBlock(input: {
       });
     }
     case "brief":
+    case "coming-up":
       return block.entry === null
         ? { kind: "unrecorded", recorded: false, heading: block.heading }
         : buildRecordedBlock({

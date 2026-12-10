@@ -23,6 +23,7 @@ import type {
   WikiReadAnswer,
   WikiStoreReadAnswer,
 } from "../shared/wiki-command.ts";
+import { sectionSealRuleLine } from "./section-finding-line.ts";
 import { orphanCheckFindings } from "./orphan-check.ts";
 import { checkRecords } from "./rules.ts";
 import type { FamilyCheckOptions, Finding } from "./rules.ts";
@@ -58,9 +59,14 @@ type FileFamilyCheckInput = {
   readonly briefHeadingFindings: readonly Finding[];
 };
 
+type FamilyCheckRunOutcome = {
+  readonly answer: WikiStoreReadAnswer;
+  readonly hasRelationshipSectionSeal: boolean;
+};
+
 async function answerFileFamilyCheck(
   input: FileFamilyCheckInput,
-): Promise<WikiStoreReadAnswer> {
+): Promise<FamilyCheckRunOutcome> {
   const {
     cli,
     wikiRoot,
@@ -92,9 +98,13 @@ async function answerFileFamilyCheck(
     archetypeTable,
   );
   if (surfaceOutcome.kind === "refused") {
-    return surfaceOutcome.storeRefusal === undefined
-      ? { kind: "refused", message: surfaceOutcome.message }
-      : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
+    return {
+      answer:
+        surfaceOutcome.storeRefusal === undefined
+          ? { kind: "refused", message: surfaceOutcome.message }
+          : storeReadRefusalAnswer(surfaceOutcome.storeRefusal),
+      hasRelationshipSectionSeal: false,
+    };
   }
   const findings = [
     ...briefHeadingFindings,
@@ -111,12 +121,15 @@ async function answerFileFamilyCheck(
       ? ""
       : ` (note-name not applicable: ${String(noteNameNotApplicable)})`;
   return {
-    message: `Checked ${String(records.length)} ${noteNoun} with ${String(findings.length)} ${findingNoun}${notApplicableSuffix}.`,
-    data: {
-      notes: records.length,
-      findings,
-      noteNameNotApplicable,
+    answer: {
+      message: `Checked ${String(records.length)} ${noteNoun} with ${String(findings.length)} ${findingNoun}${notApplicableSuffix}.`,
+      data: {
+        notes: records.length,
+        findings,
+        noteNameNotApplicable,
+      },
     },
+    hasRelationshipSectionSeal: surfaceOutcome.hasRelationshipSectionSeal,
   };
 }
 
@@ -126,7 +139,7 @@ type SurfaceFamilyCheckInput = FileFamilyCheckInput & {
 
 async function answerSurfaceFamilyCheck(
   input: SurfaceFamilyCheckInput,
-): Promise<WikiStoreReadAnswer> {
+): Promise<FamilyCheckRunOutcome> {
   const {
     cli,
     wikiRoot,
@@ -146,9 +159,13 @@ async function answerSurfaceFamilyCheck(
     options,
   );
   if (surfaceOutcome.kind === "refused") {
-    return surfaceOutcome.storeRefusal === undefined
-      ? { kind: "refused", message: surfaceOutcome.message }
-      : storeReadRefusalAnswer(surfaceOutcome.storeRefusal);
+    return {
+      answer:
+        surfaceOutcome.storeRefusal === undefined
+          ? { kind: "refused", message: surfaceOutcome.message }
+          : storeReadRefusalAnswer(surfaceOutcome.storeRefusal),
+      hasRelationshipSectionSeal: false,
+    };
   }
   const tableFindings: Finding[] =
     archetypeTable.kind === "invalid"
@@ -167,13 +184,16 @@ async function answerSurfaceFamilyCheck(
   const noteNoun = surfaceOutcome.notes === 1 ? "note" : "notes";
   const findingNoun = findings.length === 1 ? "finding" : "findings";
   return {
-    message: `Checked ${String(surfaceOutcome.notes)} ${noteNoun} on surface "${surfaceName}" with ${String(findings.length)} ${findingNoun}. Skipped file-only checks: ${skippedFileChecks.join(", ")}.`,
-    data: {
-      notes: surfaceOutcome.notes,
-      findings,
-      noteNameNotApplicable: 0,
-      skippedChecks: skippedFileChecks,
+    answer: {
+      message: `Checked ${String(surfaceOutcome.notes)} ${noteNoun} on surface "${surfaceName}" with ${String(findings.length)} ${findingNoun}. Skipped file-only checks: ${skippedFileChecks.join(", ")}.`,
+      data: {
+        notes: surfaceOutcome.notes,
+        findings,
+        noteNameNotApplicable: 0,
+        skippedChecks: skippedFileChecks,
+      },
     },
+    hasRelationshipSectionSeal: surfaceOutcome.hasRelationshipSectionSeal,
   };
 }
 
@@ -181,12 +201,15 @@ async function answerFamilyCheck(
   cli: string,
   wikiRoot: string,
   options: FamilyCheckCommandOptions,
-): Promise<WikiStoreReadAnswer> {
+): Promise<FamilyCheckRunOutcome> {
   const loaded = readFamilyTable(wikiRoot);
   if (!loaded.ok) {
     return {
-      kind: "refused",
-      message: `${loaded.path}: ${loaded.detail} Repair: Fix the JSON in ${loaded.path}, then run family check again.`,
+      answer: {
+        kind: "refused",
+        message: `${loaded.path}: ${loaded.detail} Repair: Fix the JSON in ${loaded.path}, then run family check again.`,
+      },
+      hasRelationshipSectionSeal: false,
     };
   }
   const briefHeadings = options.relationship?.briefHeadings;
@@ -208,9 +231,13 @@ async function answerFamilyCheck(
     options,
   );
   if (orphanOutcome.kind === "refused") {
-    return orphanOutcome.storeRefusal === undefined
-      ? { kind: "refused", message: orphanOutcome.message }
-      : storeReadRefusalAnswer(orphanOutcome.storeRefusal);
+    return {
+      answer:
+        orphanOutcome.storeRefusal === undefined
+          ? { kind: "refused", message: orphanOutcome.message }
+          : storeReadRefusalAnswer(orphanOutcome.storeRefusal),
+      hasRelationshipSectionSeal: false,
+    };
   }
   const weeklyLogOutcome = await weeklyLogCheckFindings(
     wikiRoot,
@@ -219,11 +246,16 @@ async function answerFamilyCheck(
     archetypeTable,
   );
   if (weeklyLogOutcome.kind === "refused") {
-    return { kind: "refused", message: weeklyLogOutcome.message };
+    return {
+      answer: { kind: "refused", message: weeklyLogOutcome.message },
+      hasRelationshipSectionSeal: false,
+    };
   }
   const checkOptions: FamilyCheckCommandOptions = {
     ...options,
     logRowRecords: weeklyLogOutcome.logRowRecords,
+    weeklyLogRows: weeklyLogOutcome.rows,
+    weeklyLogReadState: weeklyLogOutcome.readState,
   };
   const profile = surfaceProfileFor(options.noteSurface, wikiRoot);
   switch (profile.notes) {
@@ -265,9 +297,35 @@ function findingField(
   return typeof candidate === "string" ? candidate : null;
 }
 
-function familyCheckPlainLines(envelope: {
-  readonly result: { readonly data: unknown };
-}): readonly string[] {
+function parsePlainFinding(raw: unknown): {
+  readonly line: string;
+  readonly isView: boolean;
+  readonly isSeal: boolean;
+} | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const fields = new Map(Object.entries(raw));
+  const path = findingField(fields, "path");
+  const check = findingField(fields, "check");
+  const kind = findingField(fields, "kind");
+  const detail = findingField(fields, "detail");
+  if (path === null || check === null || kind === null || detail === null) {
+    return null;
+  }
+  return {
+    line: `  ${path} [${check}] ${kind}: ${detail}`,
+    isView: check === "view",
+    isSeal: check === "seal",
+  };
+}
+
+function familyCheckPlainLines(
+  envelope: {
+    readonly result: { readonly data: unknown };
+  },
+  hasRelationshipSectionSeal: boolean,
+): readonly string[] {
   const data = envelope.result.data;
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return [];
@@ -276,21 +334,16 @@ function familyCheckPlainLines(envelope: {
   if (!Array.isArray(findings) || findings.length === 0) {
     return [];
   }
-  const items: readonly unknown[] = findings;
-  const lines: string[] = [];
-  for (const raw of items) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      continue;
-    }
-    const fields = new Map(Object.entries(raw));
-    const path = findingField(fields, "path");
-    const check = findingField(fields, "check");
-    const kind = findingField(fields, "kind");
-    const detail = findingField(fields, "detail");
-    if (path === null || check === null || kind === null || detail === null) {
-      continue;
-    }
-    lines.push(`  ${path} [${check}] ${kind}: ${detail}`);
+  const parsed = findings.flatMap((raw) => {
+    const entry = parsePlainFinding(raw);
+    return entry === null ? [] : [entry];
+  });
+  const lines = parsed.map((entry) => entry.line);
+  const hasRelationshipFooterTrigger =
+    parsed.some((entry) => entry.isView) ||
+    (hasRelationshipSectionSeal && parsed.some((entry) => entry.isSeal));
+  if (hasRelationshipFooterTrigger) {
+    lines.push(sectionSealRuleLine);
   }
   return lines;
 }
@@ -299,18 +352,27 @@ async function answerPlainFamilyCheck(
   cli: string,
   wikiRoot: string,
   options: FamilyCheckCommandOptions,
-): Promise<WikiReadAnswer> {
-  const answer = await answerFamilyCheck(cli, wikiRoot, options);
-  if (answer.kind === "erasure-pending" || answer.kind === "below-floor") {
-    return { kind: "refused", message: answer.message };
-  }
-  return answer;
+): Promise<{
+  readonly answer: WikiReadAnswer;
+  readonly hasRelationshipSectionSeal: boolean;
+}> {
+  const outcome = await answerFamilyCheck(cli, wikiRoot, options);
+  const answer =
+    outcome.answer.kind === "erasure-pending" ||
+    outcome.answer.kind === "below-floor"
+      ? { kind: "refused" as const, message: outcome.answer.message }
+      : outcome.answer;
+  return {
+    answer,
+    hasRelationshipSectionSeal: outcome.hasRelationshipSectionSeal,
+  };
 }
 
 export function familyCheckFor<const Cli extends string>(
   cli: Cli,
   options: FamilyCheckCommandOptions = {},
 ) {
+  let hasRelationshipSectionSeal = false;
   const identity: `${Cli}.family.check` = `${cli}.family.check`;
   const spec = {
     identity,
@@ -320,14 +382,21 @@ export function familyCheckFor<const Cli extends string>(
     ...(options.noteSurface === undefined
       ? {}
       : { noteSurface: options.noteSurface }),
-    plain: familyCheckPlainLines,
+    plain: (envelope: { readonly result: { readonly data: unknown } }) =>
+      familyCheckPlainLines(envelope, hasRelationshipSectionSeal),
   };
   if (options.ingestion !== undefined) {
-    return wikiStoreReadCommand(spec, wikiInput, (wikiRoot) =>
-      answerFamilyCheck(cli, wikiRoot, options),
-    );
+    return wikiStoreReadCommand(spec, wikiInput, async (wikiRoot) => {
+      hasRelationshipSectionSeal = false;
+      const outcome = await answerFamilyCheck(cli, wikiRoot, options);
+      hasRelationshipSectionSeal = outcome.hasRelationshipSectionSeal;
+      return outcome.answer;
+    });
   }
-  return wikiReadCommand(spec, wikiInput, (wikiRoot) =>
-    answerPlainFamilyCheck(cli, wikiRoot, options),
-  );
+  return wikiReadCommand(spec, wikiInput, async (wikiRoot) => {
+    hasRelationshipSectionSeal = false;
+    const outcome = await answerPlainFamilyCheck(cli, wikiRoot, options);
+    hasRelationshipSectionSeal = outcome.hasRelationshipSectionSeal;
+    return outcome.answer;
+  });
 }

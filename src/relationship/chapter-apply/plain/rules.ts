@@ -31,8 +31,17 @@ function writtenPlainLines(
   return [...lines, `Chapter: ${chapterKey} (${location})`];
 }
 
+function hasExplicitRepairAction(detail: string): boolean {
+  return (
+    detail.includes("Repair:") ||
+    /(?:^|[\s.])Run: /.test(detail) ||
+    detail.includes("Put back what the command wrote.") ||
+    detail.includes("Remove it and run:")
+  );
+}
+
 function findingDetailWithRepair(detail: string, kind: string): string {
-  if (detail.includes("Repair:")) return detail;
+  if (hasExplicitRepairAction(detail)) return detail;
   const trimmed = detail.trimEnd();
   const punctuated = /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
   return `${punctuated} Repair: fix the ${kind} finding in the draft and run chapter apply again.`;

@@ -1,131 +1,26 @@
 import type { SectionRead } from "../../note-surface/rules.ts";
 import { noteLinkReferenceFindings } from "../link-guard/rules.ts";
 import { relationshipSectionWords } from "../section/body/rules.ts";
-import type { BlockBodyItem } from "../section/body/rules.ts";
 import { relationshipSectionLimits } from "../section/rules.ts";
 import type {
   ParsedBriefBlock,
   ParsedChapterBlock,
+  ParsedComingUpBlock,
   ParsedPlansSectionBlock,
   ParsedRelationshipBlock,
   ParsedRelationshipSection,
   ParsedStandingFactsSectionBlock,
   ParsedSupersededFactsSectionBlock,
 } from "../section/rules.ts";
+import { comingUpShapeFindings } from "./coming-up/rules.ts";
+import { type ShapeFinding, itemShapeFindings } from "./items/rules.ts";
 import type { ParsedVolumeBlock } from "../volume/rules.ts";
 import {
   volumeOrderFindings,
   volumeShapeFindings,
 } from "../volume/shape/rules.ts";
 
-export type ShapeFinding = {
-  readonly kind: string;
-  readonly detail: string;
-  readonly isProvenance?: true;
-  readonly isSummaryLine?: true;
-  readonly itemIndex?: number;
-};
-
-function itemShapeFindings(
-  item: BlockBodyItem,
-  itemIndex: number,
-): ShapeFinding[] {
-  switch (item.kind) {
-    case "blockquote":
-    case "draft-line":
-      return [];
-    case "fenced-block":
-      return [
-        {
-          kind: "shape-fenced-block",
-          detail:
-            "A fenced code block is not allowed inside the relationship section.",
-          itemIndex,
-        },
-      ];
-    case "unknown-heading":
-      return [
-        {
-          kind: "shape-unknown-heading",
-          detail: `Heading "${item.heading}" is not a known relationship block.`,
-          itemIndex,
-        },
-      ];
-    case "provenance":
-      return [
-        {
-          kind: "shape-provenance-line",
-          detail:
-            "A provenance: line belongs only in a draft file, never in a note.",
-          itemIndex,
-        },
-      ];
-    case "prose":
-      return [
-        {
-          kind: "shape-prose-line",
-          detail:
-            "Every line in a relationship block must be a single-line bullet.",
-          itemIndex,
-        },
-      ];
-    case "wrapped-claim":
-      return [
-        {
-          kind: "shape-wrapped-claim",
-          detail:
-            "A claim or brief line must stay on one physical line and never wrap.",
-          itemIndex,
-        },
-      ];
-    case "draft-line-invalid":
-      return [{ kind: "shape-draft-line", detail: item.detail, itemIndex }];
-    case "brief-line": {
-      const findings: ShapeFinding[] = [];
-      if (!item.cueValid) {
-        findings.push({
-          kind: "shape-brief-cue",
-          detail:
-            'A brief line must open with a bold cue of the form "- **<Cue>:** <text>".',
-          itemIndex,
-        });
-      }
-      if (item.hasVisibleEvidence) {
-        findings.push({
-          kind: "shape-claim-evidence",
-          detail:
-            "A brief line must show no footnote or trailing bracketed evidence list.",
-          itemIndex,
-        });
-      }
-      return findings;
-    }
-    case "chapter-claim": {
-      const findings: ShapeFinding[] = [];
-      if (item.mark === null) {
-        findings.push({
-          kind: "shape-memo-mark",
-          detail:
-            'Every chapter claim must open with "Observed:", "Inferred:", "Owner\'s word:" or "Pattern:".',
-          itemIndex,
-        });
-      }
-      if (item.hasVisibleEvidence) {
-        findings.push({
-          kind: "shape-claim-evidence",
-          detail:
-            "A claim line must show no footnote or trailing bracketed evidence list.",
-          itemIndex,
-        });
-      }
-      return findings;
-    }
-    default: {
-      const unhandled: never = item;
-      return unhandled;
-    }
-  }
-}
+export type { ShapeFinding };
 
 function provenanceAndItemFindings(
   block: ParsedBriefBlock | ParsedChapterBlock,
@@ -261,6 +156,7 @@ function draftKeyOrderFindings(
 
 type KnownOrderedBlock =
   | ParsedBriefBlock
+  | ParsedComingUpBlock
   | ParsedStandingFactsSectionBlock
   | ParsedPlansSectionBlock
   | ParsedSupersededFactsSectionBlock
@@ -271,16 +167,18 @@ function blockRankOf(block: KnownOrderedBlock): number {
   switch (block.kind) {
     case "brief":
       return 0;
-    case "standing-facts":
+    case "coming-up":
       return 1;
-    case "plans":
+    case "standing-facts":
       return 2;
+    case "plans":
+      return 3;
     case "chapter":
-      return block.isDraft ? 3 : 4;
+      return block.isDraft ? 4 : 5;
     case "volume":
-      return 5;
-    case "superseded-facts":
       return 6;
+    case "superseded-facts":
+      return 7;
     default: {
       const unhandled: never = block;
       return unhandled;
@@ -322,6 +220,7 @@ function orderFindingForBlock(
   state: {
     readonly maxRank: number;
     readonly seenBrief: boolean;
+    readonly seenComingUp: boolean;
     readonly seenFactTables: ReadonlySet<FactTableBlockKind>;
     readonly briefHeading: string;
   },
@@ -356,10 +255,14 @@ function orderFindingForBlock(
         'Superseded facts must appear after all chapters and volumes. Repair: move "Superseded facts" below the last chapter or volume.',
     };
   }
-  if (rank < state.maxRank || (block.kind === "brief" && state.seenBrief)) {
+  if (
+    rank < state.maxRank ||
+    (block.kind === "brief" && state.seenBrief) ||
+    (block.kind === "coming-up" && state.seenComingUp)
+  ) {
     return {
       kind: "shape-block-order",
-      detail: `Relationship blocks must appear in order: "${state.briefHeading}", "Standing facts", "Plans", draft chapters, approved chapters, volumes, then "Superseded facts".`,
+      detail: `Relationship blocks must appear in order: "${state.briefHeading}", "Coming up", "Standing facts", "Plans", draft chapters, approved chapters, volumes, then "Superseded facts".`,
     };
   }
   return null;
@@ -383,6 +286,7 @@ function knownBlockOrderFindings(
   const findings: ShapeFinding[] = [];
   let maxRank = -1;
   let seenBrief = false;
+  let seenComingUp = false;
   const seenFactTables = new Set<FactTableBlockKind>();
   const draftEntries: OrderedChapterEntry[] = [];
   const approvedEntries: OrderedChapterEntry[] = [];
@@ -393,11 +297,13 @@ function knownBlockOrderFindings(
     const finding = orderFindingForBlock(block, rank, {
       maxRank,
       seenBrief,
+      seenComingUp,
       seenFactTables,
       briefHeading,
     });
     if (finding !== null) findings.push(finding);
     if (block.kind === "brief") seenBrief = true;
+    if (block.kind === "coming-up") seenComingUp = true;
     const tableKind = factTableKindOf(block.kind);
     if (tableKind !== null) seenFactTables.add(tableKind);
     collectChapterOrderEntry(block, draftEntries, approvedEntries);
@@ -438,6 +344,7 @@ export function blockOrderFindings(
   );
   const knownBlocks = parsed.blocks.flatMap((block) =>
     block.kind === "brief" ||
+    block.kind === "coming-up" ||
     block.kind === "standing-facts" ||
     block.kind === "plans" ||
     block.kind === "superseded-facts" ||
@@ -475,6 +382,8 @@ export function blockShapeFindings(
   switch (block.kind) {
     case "brief":
       return briefShapeFindings(block);
+    case "coming-up":
+      return [...comingUpShapeFindings(block)];
     case "standing-facts":
     case "plans":
     case "superseded-facts":

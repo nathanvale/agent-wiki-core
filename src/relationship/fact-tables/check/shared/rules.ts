@@ -192,6 +192,7 @@ export function evidenceEntryFinding(input: {
         isProvenance: true,
       };
     case "link":
+    case "contact":
     case "unknown":
       return {
         kind: "evidence-unknown-entry",

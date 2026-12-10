@@ -110,7 +110,10 @@ export function storeRefusalFrom(error: unknown): {
     };
   }
   const code: unknown = Reflect.get(Object(error), "code");
-  if (code === "SQLITE_BUSY" || code === "SQLITE_LOCKED") {
+  if (
+    typeof code === "string" &&
+    (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED"))
+  ) {
     return {
       reason: "busy",
       message: `The item store cannot be used: the store is busy. Repair: ${busyStoreRepair}`,

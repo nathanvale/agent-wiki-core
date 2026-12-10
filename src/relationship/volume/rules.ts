@@ -262,7 +262,7 @@ function scanClaimEvidenceSegment(
   let unknownRaw: string | null = null;
   for (const entries of parsed.values()) {
     for (const entry of entries) {
-      if (entry.kind === "unknown") {
+      if (entry.kind === "unknown" || entry.kind === "contact") {
         unknownRaw = entry.raw;
         break;
       }

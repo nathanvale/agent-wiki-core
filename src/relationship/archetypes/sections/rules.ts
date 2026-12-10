@@ -325,6 +325,7 @@ function evaluateSectionBlock(input: {
   const { block, composedByTitle, state } = input;
   if (
     block.kind === "brief" ||
+    block.kind === "coming-up" ||
     block.kind === "standing-facts" ||
     block.kind === "plans"
   ) {

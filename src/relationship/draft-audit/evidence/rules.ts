@@ -84,6 +84,7 @@ function notHeldFindingsForEntries(
       case "chapter":
       case "log":
       case "link":
+      case "contact":
       case "link-malformed":
       case "unknown":
         break;

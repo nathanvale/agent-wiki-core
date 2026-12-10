@@ -115,10 +115,10 @@ describe("spec L ticket 3: resolveLogKind exhaustive tests", () => {
         { readonly ok: true; readonly kind: { readonly kind: "archetype" } }
       >["ownerKind"]
     >().toEqualTypeOf<false>();
-    expect(coreLogKindNames.length).toBe(21);
+    expect(coreLogKindNames.length).toBe(22);
   });
 
-  test("exhaustive test verifies resolveLogKind across all 96 (archetype, kind) pairs against independent oracle", () => {
+  test("exhaustive test verifies resolveLogKind across all 100 (archetype, kind) pairs against independent oracle", () => {
     const parsedTable = parseArchetypeTable({
       rawText: tableWithRetiredArchetype(),
     });
@@ -154,7 +154,7 @@ describe("spec L ticket 3: resolveLogKind exhaustive tests", () => {
         }
       }
     }
-    expect(checkedPairs).toBe(96);
+    expect(checkedPairs).toBe(100);
     expect(mismatches).toEqual([]);
   });
 });

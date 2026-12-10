@@ -46,7 +46,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(claimSealFindings).toHaveLength(1);
     expect(claimSealFindings[0]?.kind).toBe("seal-broken");
     expect(claimSealFindings[0]?.detail).toContain(
-      `chapter ${chapterKey} changed after approval`,
+      `Chapter ${chapterKey} changed after approval`,
     );
     expect(claimSealFindings[0]?.detail).toContain("--repair");
 
@@ -71,7 +71,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(summarySealFindings).toHaveLength(1);
     expect(summarySealFindings[0]?.kind).toBe("seal-broken");
     expect(summarySealFindings[0]?.detail).toContain(
-      `chapter ${chapterKey} changed after approval`,
+      `Chapter ${chapterKey} changed after approval`,
     );
     expect(summarySealFindings[0]?.detail).toContain("--repair");
 
@@ -187,7 +187,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(refused.envelope.result.transactionState).toBe("unchanged");
     expect(refused.envelope.message).toContain(
-      `chapter ${chapterKey} changed after approval`,
+      `Chapter ${chapterKey} changed after approval`,
     );
     expect(refused.envelope.message).toContain("--repair");
     const data = readObject(
@@ -203,7 +203,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
     expect(first["check"]).toBe("seal");
     expect(first["kind"]).toBe("seal-broken");
     expect(first["detail"]).toContain(
-      `chapter ${chapterKey} changed after approval`,
+      `Chapter ${chapterKey} changed after approval`,
     );
     expect(first["detail"]).toContain("--repair");
 

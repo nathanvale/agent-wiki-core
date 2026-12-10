@@ -338,7 +338,12 @@ export function createObsidianNoteSurface(
       }
       const headerPlan = planHeaderFor(input, revisionInfo.fileBytes);
       if (!headerPlan.ok) return { kind: "refused", fault: headerPlan.fault };
-      const planned = validateAndPlanEdit(input, revisionInfo, handleMap);
+      const planned = validateAndPlanEdit(
+        input,
+        revisionInfo,
+        handleMap,
+        mount.timeZone,
+      );
       if (!planned.ok) {
         return { kind: "refused", fault: planned.fault };
       }
@@ -441,14 +446,12 @@ export function createObsidianNoteSurface(
         };
       }
       const targetCheck = checkPreparedPlanTarget(plan);
-      if (!targetCheck.ok) {
+      if (!targetCheck.ok)
         return { kind: "unconfirmed", repair: targetCheck.fault.repair };
-      }
       if (!plan.changed) {
         const reread = readNoteFromDisk(plan.recordId, plan.section);
-        if (reread.kind === "refused") {
+        if (reread.kind === "refused")
           return { kind: "unconfirmed", repair: reread.fault.repair };
-        }
         return { kind: "unchanged", after: reread.note };
       }
 
@@ -460,14 +463,11 @@ export function createObsidianNoteSurface(
         { operationId: run.operationId, checkpoint: run.checkpoint },
         hooks,
       );
-      if (writeOutcome.kind === "unconfirmed") {
-        return writeOutcome;
-      }
+      if (writeOutcome.kind === "unconfirmed") return writeOutcome;
 
       const afterOutcome = readNoteFromDisk(plan.recordId, plan.section);
-      if (afterOutcome.kind === "refused") {
+      if (afterOutcome.kind === "refused")
         return { kind: "unconfirmed", repair: afterOutcome.fault.repair };
-      }
       return { kind: "written", after: afterOutcome.note };
     },
 

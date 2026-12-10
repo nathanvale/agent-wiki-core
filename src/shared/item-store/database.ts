@@ -116,37 +116,39 @@ function storeFileIsMissing(selection: ItemStoreSelection): boolean {
   return statSync(selection.path, { throwIfNoEntry: false }) === undefined;
 }
 
-function openForPush(selection: ItemStoreSelection): Database {
-  mkdirSync(selection.folder, { recursive: true });
-  const database = new Database(selection.path, {
-    create: true,
-    readwrite: true,
-  });
-  database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
-  database.run("PRAGMA journal_mode = DELETE");
-  return database;
-}
-
-function openForRead(selection: ItemStoreSelection): Database {
-  const database = new Database(selection.path, {
-    create: false,
-    readwrite: true,
-  });
-  database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
-  return database;
-}
-
-type ExistingItemStoreOpenMode = "read-transaction" | "erasure";
-
-export function openItemStoreReadOnly(storePath: string): Database {
-  const database = new Database(storePath, { readonly: true });
+function openWithPragmas(
+  database: Database,
+  pragmas: readonly string[],
+): Database {
   try {
     database.run(`PRAGMA busy_timeout = ${String(busyTimeoutMilliseconds)}`);
+    for (const pragma of pragmas) database.run(pragma);
     return database;
   } catch (error) {
     database.close();
     throw error;
   }
+}
+
+function openForPush(selection: ItemStoreSelection): Database {
+  mkdirSync(selection.folder, { recursive: true });
+  return openWithPragmas(
+    new Database(selection.path, { create: true, readwrite: true }),
+    ["PRAGMA journal_mode = DELETE"],
+  );
+}
+
+function openForRead(selection: ItemStoreSelection): Database {
+  return openWithPragmas(
+    new Database(selection.path, { create: false, readwrite: true }),
+    [],
+  );
+}
+
+type ExistingItemStoreOpenMode = "read-transaction" | "erasure";
+
+export function openItemStoreReadOnly(storePath: string): Database {
+  return openWithPragmas(new Database(storePath, { readonly: true }), []);
 }
 
 export function openExistingItemStore(
@@ -197,6 +199,14 @@ function assertWritableFolder(folder: string): void {
 function rollbackIfActive(database: Database): void {
   if (!database.inTransaction) return;
   database.run("ROLLBACK");
+}
+
+function rollbackAndClose(database: Database): void {
+  try {
+    rollbackIfActive(database);
+  } finally {
+    database.close();
+  }
 }
 
 function runOpenStoreRead<T>(
@@ -265,8 +275,7 @@ export function openItemStoreForPush(
     const close = (): void => {
       if (closed) return;
       closed = true;
-      rollbackIfActive(opened);
-      opened.close();
+      rollbackAndClose(opened);
     };
     const read = <T>(inspect: OpenStoreInspector<T>): BatchWriteOutcome<T> =>
       state === "empty"
@@ -311,10 +320,7 @@ export function openItemStoreForPush(
   } catch (error) {
     return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
-    if (database !== null) {
-      rollbackIfActive(database);
-      database.close();
-    }
+    if (database !== null) rollbackAndClose(database);
   }
 }
 
@@ -373,10 +379,7 @@ export function readingStore<T>(
   } catch (error) {
     return { kind: "refused", ...storeRefusalFrom(error) };
   } finally {
-    if (database !== null) {
-      rollbackIfActive(database);
-      database.close();
-    }
+    if (database !== null) rollbackAndClose(database);
   }
 }
 

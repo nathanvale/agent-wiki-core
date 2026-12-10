@@ -44,11 +44,15 @@ import {
   listRecordsAndSectionSummaries,
 } from "./weekly-log-section-read.ts";
 
+export type WeeklyLogReadState = "ok" | "unreadable" | "invalid";
+
 type WeeklyLogCheckOutcome =
   | {
       readonly kind: "ok";
       readonly findings: readonly Finding[];
       readonly logRowRecords: WeeklyLogRowRecords;
+      readonly rows: readonly WeeklyLogRow[];
+      readonly readState: WeeklyLogReadState;
     }
   | {
       readonly kind: "refused";
@@ -210,12 +214,20 @@ export async function weeklyLogCheckFindings(
       kind: "ok",
       findings: [],
       logRowRecords: { kind: "available", records: new Map() },
+      rows: [],
+      readState: "ok",
     };
   }
   const read = readWeeklyLog(wikiRoot, { archetypeTable });
   const logRowRecords = weeklyLogRowRecordsFromOutcome(read);
   if (read.kind === "no-folder")
-    return { kind: "ok", findings: [], logRowRecords };
+    return {
+      kind: "ok",
+      findings: [],
+      logRowRecords,
+      rows: [],
+      readState: "ok",
+    };
   if (read.kind === "unreadable") {
     return {
       kind: "ok",
@@ -228,8 +240,12 @@ export async function weeklyLogCheckFindings(
         },
       ],
       logRowRecords,
+      rows: [],
+      readState: "unreadable",
     };
   }
+  const readState: WeeklyLogReadState =
+    read.kind === "invalid" ? "invalid" : "ok";
   const parseFindings =
     read.kind === "invalid" ? read.findings.map(toFamilyFinding) : [];
   const sealFindings =
@@ -247,7 +263,13 @@ export async function weeklyLogCheckFindings(
     ...levelFindings,
   ];
   if (rowsToAudit.length === 0 || options.noteSurface === undefined) {
-    return { kind: "ok", findings: preAuditFindings, logRowRecords };
+    return {
+      kind: "ok",
+      findings: preAuditFindings,
+      logRowRecords,
+      rows: rowsToAudit,
+      readState,
+    };
   }
   const surfaceAudit = await auditRowsAgainstSurface({
     wikiRoot,
@@ -263,5 +285,7 @@ export async function weeklyLogCheckFindings(
     kind: "ok",
     findings: [...preAuditFindings, ...surfaceAudit.findings],
     logRowRecords,
+    rows: rowsToAudit,
+    readState,
   };
 }

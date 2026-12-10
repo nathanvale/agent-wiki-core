@@ -80,7 +80,7 @@ describe("spec X check 4: seal check findings", () => {
     expect(editFindings[0]?.kind).toBe("seal-broken");
     expect(editFindings[0]?.path).toBe("wiki/people/ada.md");
     expect(editFindings[0]?.detail).toContain("2027-03 March");
-    expect(editFindings[0]?.detail).toContain(fixedTestDay);
+    expect(editFindings[0]?.detail).toContain("person_ada_example");
     expect(editFindings[0]?.detail).toContain("fixture-block put");
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
@@ -359,8 +359,7 @@ describe("spec X check 4: seal check findings", () => {
           item.kind === "seal-broken" &&
           item.path === "wiki/people/ada.md" &&
           item.detail.includes("2027-03 March") &&
-          item.detail.includes("Fixture blocks") &&
-          item.detail.includes(fixedTestDay) &&
+          item.detail.includes("person_ada_example") &&
           item.detail.includes("fixture-block put"),
       ),
     ).toBe(true);
@@ -370,8 +369,7 @@ describe("spec X check 4: seal check findings", () => {
           item.kind === "seal-broken" &&
           item.path === "wiki/people/ada.md" &&
           item.detail.includes("2027-06 June") &&
-          item.detail.includes("Extra section") &&
-          item.detail.includes(fixedTestDay) &&
+          item.detail.includes("person_ada_example") &&
           item.detail.includes("fixture-block put"),
       ),
     ).toBe(true);

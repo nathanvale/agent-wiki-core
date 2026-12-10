@@ -212,9 +212,10 @@ describe("spec Z check 2 (block markers check 9): callout rendering, fixture rou
     const findings = await foldedDraftFindings(obsidianNoteSurface);
     expect(
       findings.map(
-        (finding) => `${finding.kind}:${finding.detail.split('"')[1] ?? ""}`,
+        (finding) =>
+          `${finding.kind}:${finding.detail.split(" changed on ")[0] ?? ""}`,
       ),
-    ).toEqual(["seal-broken:### 2027-03 March · draft, closes 1 Apr"]);
+    ).toEqual(["seal-broken:2027-03 March · draft, closes 1 Apr"]);
   });
 
   test("spec Z check 2 negative control: a seal that ignores the fold sign reads a folded draft with no finding and fails the check", async () => {
