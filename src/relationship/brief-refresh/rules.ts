@@ -41,6 +41,10 @@ type RescueBlockPlan =
 
 const findingLineLimit = 120;
 
+function headingLineOf(plain: string): string {
+  return (plain.split("\n")[0] ?? "").trimEnd();
+}
+
 function bodyLinesOf(plain: string): readonly string[] {
   return plain
     .split("\n")
@@ -67,16 +71,33 @@ function withoutOnce(
   return left;
 }
 
+function linesKeptByHand(
+  existingPlain: string,
+  rebuiltPlain: string,
+): readonly string[] {
+  const keptBody = withoutOnce(
+    bodyLinesOf(existingPlain),
+    bodyLinesOf(rebuiltPlain),
+  );
+  const existingHeading = headingLineOf(existingPlain);
+  return existingHeading === headingLineOf(rebuiltPlain)
+    ? keptBody
+    : [existingHeading, ...keptBody];
+}
+
 export function planRescueBlock(input: {
   readonly existingPlain: string | null;
   readonly rebuiltPlain: string;
   readonly maxCharacters: number;
 }): RescueBlockPlan {
   if (input.existingPlain === null) return { kind: "unreadable-plain" };
-  const existing = bodyLinesOf(input.existingPlain);
-  const rebuilt = bodyLinesOf(input.rebuiltPlain);
-  const [firstKept, ...restKept] = withoutOnce(existing, rebuilt);
+  const [firstKept, ...restKept] = linesKeptByHand(
+    input.existingPlain,
+    input.rebuiltPlain,
+  );
   if (firstKept === undefined) {
+    const existing = bodyLinesOf(input.existingPlain);
+    const rebuilt = bodyLinesOf(input.rebuiltPlain);
     return withoutOnce(rebuilt, existing).length === 0
       ? { kind: "clean" }
       : { kind: "only-removed" };

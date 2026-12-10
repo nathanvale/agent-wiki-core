@@ -78,6 +78,35 @@ describe("planRescueBlock", () => {
     expect(plan(9)).toEqual({ kind: "over-limit", characters: 10 });
   });
 
+  test("a hand-edited heading line is kept, alone or with added lines, and an unchanged heading is not", () => {
+    const edited = "### Call Ada about the invoice";
+    const plan = (existingLines: readonly string[]) =>
+      planRescueBlock({
+        existingPlain: [edited, "", ...existingLines].join("\n"),
+        rebuiltPlain: block(["- a"]),
+        maxCharacters: 2000,
+      });
+    expect(plan(["- a"])).toEqual({
+      kind: "capture-and-append",
+      keptLines: [edited],
+    });
+    expect(plan(["- a", "- b"])).toEqual({
+      kind: "capture-and-append",
+      keptLines: [edited, "- b"],
+    });
+    expect(plan([])).toEqual({
+      kind: "capture-and-append",
+      keptLines: [edited],
+    });
+    expect(
+      planRescueBlock({
+        existingPlain: block(["- a"]),
+        rebuiltPlain: block(["- a"]),
+        maxCharacters: 2000,
+      }),
+    ).toEqual({ kind: "clean" });
+  });
+
   test("a block the surface cannot read as plain form is unreadable", () => {
     expect(
       planRescueBlock({
