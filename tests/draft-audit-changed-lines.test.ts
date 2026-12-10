@@ -4,7 +4,7 @@ import { changedLinesForOtherBlocks } from "../src/relationship/draft-audit/sect
 import { buildDraftSection } from "./support/draft-audit.ts";
 
 function parseOtherBlock(bodyLines: readonly string[]) {
-  const plain = ["### The story so far", "", ...bodyLines].join("\n");
+  const plain = ["### Standing facts", "", ...bodyLines].join("\n");
   const parsed = parseDraftSection(
     buildDraftSection([plain], { summary: null }),
     "Relationship",
@@ -37,11 +37,11 @@ describe("spec I check 7: not due", () => {
       "- Draft middle line",
       ...suffixLines,
     ];
-    const notePlain = ["### The story so far", "", ...noteBodyLines].join("\n");
+    const notePlain = ["### Standing facts", "", ...noteBodyLines].join("\n");
     const draft = parseOtherBlock(draftBodyLines);
 
     const changes = changedLinesForOtherBlocks(
-      new Map([["The story so far", notePlain]]),
+      new Map([["Standing facts", notePlain]]),
       draft.blocks,
     );
     expect(changes).toEqual([
@@ -65,8 +65,8 @@ describe("spec I check 7: not due", () => {
     const atBudgetChanges = changedLinesForOtherBlocks(
       new Map([
         [
-          "The story so far",
-          ["### The story so far", "", ...atBudgetNoteLines].join("\n"),
+          "Standing facts",
+          ["### Standing facts", "", ...atBudgetNoteLines].join("\n"),
         ],
       ]),
       atBudgetDraft.blocks,
@@ -94,8 +94,8 @@ describe("spec I check 7: not due", () => {
     const overBudgetChanges = changedLinesForOtherBlocks(
       new Map([
         [
-          "The story so far",
-          ["### The story so far", "", ...overBudgetNoteLines].join("\n"),
+          "Standing facts",
+          ["### Standing facts", "", ...overBudgetNoteLines].join("\n"),
         ],
       ]),
       overBudgetDraft.blocks,
@@ -125,8 +125,8 @@ describe("spec I check 7: not due", () => {
     const largeChanges = changedLinesForOtherBlocks(
       new Map([
         [
-          "The story so far",
-          ["### The story so far", "", ...largeNoteLines].join("\n"),
+          "Standing facts",
+          ["### Standing facts", "", ...largeNoteLines].join("\n"),
         ],
       ]),
       largeDraft.blocks,

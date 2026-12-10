@@ -1,0 +1,363 @@
+import { describe, expect, test } from "bun:test";
+import { readBirthdaysForRecord } from "../src/relationship/generated-blocks/birthdays.ts";
+import { buildGeneratedBlocks } from "../src/relationship/generated-blocks/rules.ts";
+import {
+  parseContactSourceName,
+  parseStoreArrival,
+} from "../src/shared/generated-blocks/rules.ts";
+import {
+  type LocalDay,
+  addLocalDays,
+  parseLocalDay,
+  parseTimeZoneName,
+} from "../src/shared/local-day/rules.ts";
+
+function mustLocalDay(raw: string): LocalDay {
+  const parsed = parseLocalDay(raw);
+  if (parsed === null) throw new Error(`Invalid test LocalDay: ${raw}`);
+  return parsed;
+}
+
+function shiftDay(day: LocalDay, offsetDays: number): LocalDay {
+  return mustLocalDay(addLocalDays(day, offsetDays));
+}
+
+function mustTimeZone(raw: string) {
+  const parsed = parseTimeZoneName(raw);
+  if (parsed === null) throw new Error(`Invalid test TimeZoneName: ${raw}`);
+  return parsed;
+}
+
+function mustContactSource(raw: string) {
+  const parsed = parseContactSourceName(raw);
+  if (parsed === null)
+    throw new Error(`Invalid test ContactSourceName: ${raw}`);
+  return parsed;
+}
+
+function mustStoreArrival(value: number) {
+  const parsed = parseStoreArrival(value);
+  if (parsed === null)
+    throw new Error(`Invalid test StoreArrival: ${String(value)}`);
+  return parsed;
+}
+
+describe("readBirthdaysForRecord", () => {
+  const from = mustLocalDay("2026-06-01");
+  const to = shiftDay(from, 30);
+
+  test("returns ok with empty rows when birthdays reader is absent", async () => {
+    const outcome = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+    });
+    expect(outcome).toEqual({ kind: "ok", rows: [] });
+  });
+
+  test("accepts day 0 and day 30 inclusive and refuses day -1 and day 31 alone", async () => {
+    const dayMinusOne = shiftDay(from, -1);
+    const dayZero = from;
+    const dayThirty = shiftDay(from, 30);
+    const dayThirtyOne = shiftDay(from, 31);
+
+    const okZero = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () =>
+        Promise.resolve([{ date: dayZero, contactSource: "google-contacts" }]),
+    });
+    const okThirty = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () =>
+        Promise.resolve([
+          { date: dayThirty, contactSource: "google-contacts" },
+        ]),
+    });
+    const refusedMinusOne = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () =>
+        Promise.resolve([
+          { date: dayMinusOne, contactSource: "google-contacts" },
+        ]),
+    });
+    const refusedThirtyOne = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () =>
+        Promise.resolve([
+          { date: dayThirtyOne, contactSource: "google-contacts" },
+        ]),
+    });
+
+    expect(okZero).toEqual({
+      kind: "ok",
+      rows: [
+        { date: dayZero, contactSource: mustContactSource("google-contacts") },
+      ],
+    });
+    expect(okThirty).toEqual({
+      kind: "ok",
+      rows: [
+        {
+          date: dayThirty,
+          contactSource: mustContactSource("google-contacts"),
+        },
+      ],
+    });
+    expect(refusedMinusOne).toEqual({
+      kind: "refused",
+      reason:
+        "Birthdays reader row 1 has a date outside 2026-06-01 to 2026-07-01.",
+    });
+    expect(refusedThirtyOne).toEqual({
+      kind: "refused",
+      reason:
+        "Birthdays reader row 1 has a date outside 2026-06-01 to 2026-07-01.",
+    });
+  });
+
+  test("accepts December to January rollover boundaries within 30 days", async () => {
+    const decFrom = mustLocalDay("2026-12-15");
+    const janTo = shiftDay(decFrom, 30);
+    const outcome = await readBirthdaysForRecord({
+      recordId: "alice",
+      from: decFrom,
+      to: janTo,
+      birthdays: () =>
+        Promise.resolve([
+          { date: "2026-12-31", contactSource: "google-contacts" },
+          { date: "2027-01-01", contactSource: "google-contacts" },
+          { date: "2027-01-14", contactSource: "google-contacts" },
+        ]),
+    });
+    expect(janTo).toBe(mustLocalDay("2027-01-14"));
+    expect(outcome).toEqual({
+      kind: "ok",
+      rows: [
+        {
+          date: mustLocalDay("2026-12-31"),
+          contactSource: mustContactSource("google-contacts"),
+        },
+        {
+          date: mustLocalDay("2027-01-01"),
+          contactSource: mustContactSource("google-contacts"),
+        },
+        {
+          date: mustLocalDay("2027-01-14"),
+          contactSource: mustContactSource("google-contacts"),
+        },
+      ],
+    });
+  });
+
+  test("fails closed on sync throw, async rejection, and cooperative timeout", async () => {
+    const syncThrow = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () => {
+        throw new Error("sync boom");
+      },
+    });
+    const asyncReject = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () => Promise.reject(new Error("async boom")),
+    });
+    const timedOut = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      timeoutMs: 20,
+      birthdays: () => new Promise(() => undefined),
+    });
+
+    expect(syncThrow).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader threw.",
+    });
+    expect(asyncReject).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader threw.",
+    });
+    expect(timedOut).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader timed out after 20ms.",
+    });
+  });
+
+  test("fails closed with a fixed reason when reading a resolved row throws, from a getter or a Proxy trap", async () => {
+    const leakedText = "Ada Mercer +61 400 111 222";
+    const throwingGetterRow = {
+      contactSource: "google-contacts",
+      get date(): string {
+        throw new Error(leakedText);
+      },
+    };
+    const throwingTrapRows = new Proxy([], {
+      get(_target, property) {
+        if (property === "then") return undefined;
+        throw new Error(leakedText);
+      },
+    });
+    for (const rows of [[throwingGetterRow], throwingTrapRows]) {
+      const outcome = await readBirthdaysForRecord({
+        recordId: "alice",
+        from,
+        to,
+        birthdays: () => Promise.resolve(rows),
+      });
+      expect(outcome).toEqual({
+        kind: "refused",
+        reason: "Birthdays reader returned rows that threw when read.",
+      });
+    }
+  });
+
+  test("an Infinity timeoutMs clamps to the longest timer, so a reader slower than the 5 second default still answers", async () => {
+    const slowReaderMs = 5_100;
+    const outcome = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      timeoutMs: Number.POSITIVE_INFINITY,
+      birthdays: () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve([]);
+          }, slowReaderMs);
+        }),
+    });
+    expect(outcome).toEqual({ kind: "ok", rows: [] });
+  }, 10_000);
+
+  test("fails closed on invalid calendar date, invalid contactSource, invalid shape, and row cap overflow", async () => {
+    const invalidDate = await readBirthdaysForRecord({
+      recordId: "alice",
+      from: mustLocalDay("2026-02-01"),
+      to: mustLocalDay("2026-03-03"),
+      birthdays: () =>
+        Promise.resolve([{ date: "2026-02-29", contactSource: "contacts" }]),
+    });
+    const invalidSource = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () =>
+        Promise.resolve([{ date: from, contactSource: "Google Contacts!" }]),
+    });
+    const invalidShape = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () => Promise.resolve(JSON.parse('"not-an-array"')),
+    });
+    const sixtyFiveRows = Array.from({ length: 65 }, () => ({
+      date: from,
+      contactSource: "contacts",
+    }));
+    const overflow = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () => Promise.resolve(sixtyFiveRows),
+    });
+    const sixtyFourRows = sixtyFiveRows.slice(0, 64);
+    const atCap = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      birthdays: () => Promise.resolve(sixtyFourRows),
+    });
+
+    const invalidRows = {
+      kind: "refused",
+      reason:
+        "Birthdays reader returned invalid rows (expected an array of at most 64 entries with string date and contactSource).",
+    } as const;
+    expect(invalidDate).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader row 1 has an invalid date.",
+    });
+    expect(invalidSource).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader row 1 has an invalid contactSource.",
+    });
+    expect(invalidShape).toEqual(invalidRows);
+    expect(overflow).toEqual(invalidRows);
+    expect(atCap.kind === "ok" ? atCap.rows.length : -1).toBe(64);
+  });
+
+  test("property check across offsets -5..35 validates exact inclusive [0, 30] window", async () => {
+    const offsets = Array.from({ length: 41 }, (_, index) => index - 5);
+    const results = await Promise.all(
+      offsets.map(async (offset) => {
+        const candidate = shiftDay(from, offset);
+        const outcome = await readBirthdaysForRecord({
+          recordId: "alice",
+          from,
+          to,
+          birthdays: () =>
+            Promise.resolve([{ date: candidate, contactSource: "contacts" }]),
+        });
+        return { offset, kind: outcome.kind };
+      }),
+    );
+    const expected: { offset: number; kind: "ok" | "refused" }[] = offsets.map(
+      (offset) => ({
+        offset,
+        kind: offset >= 0 && offset <= 30 ? "ok" : "refused",
+      }),
+    );
+    expect(results).toEqual(expected);
+  });
+
+  test("buildGeneratedBlocks includes day 0 and day 30 birthdays and excludes day -1 and day 31", () => {
+    const today = mustLocalDay("2026-12-15");
+    const built = buildGeneratedBlocks({
+      recordId: "alice",
+      now: new Date("2026-12-15T10:00:00.000Z"),
+      timeZone: mustTimeZone("UTC"),
+      noteLevel: "normal",
+      allRecordRows: [],
+      eligibleItems: [],
+      scheduledSources: new Set(),
+      cues: [],
+      existingChapterKeys: new Set(),
+      birthdays: [
+        {
+          date: shiftDay(today, -1),
+          contactSource: mustContactSource("contacts"),
+        },
+        {
+          date: shiftDay(today, 0),
+          contactSource: mustContactSource("contacts"),
+        },
+        {
+          date: shiftDay(today, 30),
+          contactSource: mustContactSource("contacts"),
+        },
+        {
+          date: shiftDay(today, 31),
+          contactSource: mustContactSource("contacts"),
+        },
+      ],
+      readThrough: {
+        logRow: { kind: "none" },
+        store: mustStoreArrival(0),
+      },
+    });
+    expect(built.comingUp.plain).toContain("| 2026-12-15 | Birthday |");
+    expect(built.comingUp.plain).toContain("| 2027-01-14 | Birthday |");
+    expect(built.comingUp.plain).not.toContain("2026-12-14");
+    expect(built.comingUp.plain).not.toContain("2027-01-15");
+  });
+});

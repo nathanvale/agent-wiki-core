@@ -158,10 +158,12 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
       draftText: [
         "## Relationship",
         "",
-        "### The story so far",
+        "### Standing facts",
         "",
-        "- **Next:** Coffee on Sunday.",
-        "provenance: claim evidence 1: chat:1",
+        "| Fact | Value | Since | As of |",
+        "| --- | --- | --- | --- |",
+        "| Meeting spot | Sunday coffee at the bay | 2025-07-10 | 2025-07-12 |",
+        "provenance: row 1: group=preferences; known-by=said; evidence=chat:1",
       ].join("\n"),
     });
     expect(kinds).toContain("earlier-chapter-missing");

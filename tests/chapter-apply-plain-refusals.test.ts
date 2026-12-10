@@ -134,7 +134,7 @@ describe("spec O plain output", () => {
       );
 
       const faultFixture = await setupCleanFirstChapterWiki({
-        includeStorySoFar: true,
+        includeStandingFacts: true,
       });
       const tablePath = join(faultFixture.wiki, "family-table.json");
       const rawTable = readFileSync(tablePath, "utf8");

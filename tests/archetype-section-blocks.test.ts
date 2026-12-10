@@ -203,11 +203,7 @@ async function auditDraftBlocks(
     provenanceLine: `${stems.provenanceStem}; claim evidence 1: log L1; approved ${closingDay} by Ada`,
   });
   const draftPath = writeDraftFile(
-    buildDraftSection([
-      `${cleanBriefPlain}\nprovenance: claim evidence 1: log L1`,
-      ...extraBlocks,
-      chapter,
-    ]),
+    buildDraftSection([...extraBlocks, chapter]),
   );
   return runChapterPlanDraftInProcess(cli, wiki, draftPath);
 }

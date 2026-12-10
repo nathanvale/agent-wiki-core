@@ -35,7 +35,7 @@ import { testTimeoutForCommands } from "./support/wiki.ts";
 
 async function seedTamperedChapterWiki() {
   const fixture = await setupCleanFirstChapterWiki({
-    includeStorySoFar: true,
+    includeStandingFacts: true,
   });
   const seeded = await runChapterApplyInProcess(
     fixture.cli,

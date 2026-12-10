@@ -31,10 +31,14 @@ import {
   formatNextLine,
 } from "./format/rules.ts";
 
-type BirthdayEntry = {
+export type BirthdayEntry = {
   readonly date: LocalDay;
   readonly contactSource: ContactSourceName;
 };
+
+export type BirthdaysReadOutcome =
+  | { readonly kind: "ok"; readonly rows: readonly BirthdayEntry[] }
+  | { readonly kind: "refused"; readonly reason: string };
 
 type GeneratedScheduledItem = {
   readonly source: string;

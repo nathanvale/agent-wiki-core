@@ -1,0 +1,106 @@
+import type { BlockKey, SectionRead } from "../../../note-surface/rules.ts";
+import { scheduledSourcesOf } from "../../../shared/item-store/late-item.ts";
+import {
+  type LocalDay,
+  addLocalDays,
+  localDayOf,
+  parseLocalDay,
+} from "../../../shared/local-day/rules.ts";
+import { sealOfBlock } from "../../../shared/section-seals.ts";
+import {
+  auditDraftForPlan,
+  buildChapterPlan,
+} from "../../chapter-plan/prepare.ts";
+import type { ParsedDraftBlock } from "../../draft-audit/parse/rules.ts";
+import type { DraftAuditAnswer } from "../../draft-audit/rules.ts";
+import { readBirthdaysForRecord } from "../../generated-blocks/birthdays.ts";
+import type { RelationshipPlanContext } from "../../plan-prepare.ts";
+import type { ChapterApplyCommandOptions } from "../prepare.ts";
+import {
+  type GeneratedBlocksApplyPlan,
+  planGeneratedBlocksForApply,
+} from "./rules.ts";
+
+export function hasBlockingSealFindings(
+  section: SectionRead,
+  options: ChapterApplyCommandOptions,
+  preservedHandEditedKeys: ReadonlySet<BlockKey> | undefined,
+): boolean {
+  const matched = options.matchedEntriesOf(section);
+  if (matched === null) return false;
+  return (
+    options.sealFindingsFor(
+      section.note,
+      matched.matched,
+      matched.missing,
+      preservedHandEditedKeys === undefined
+        ? undefined
+        : { skipGeneratedBlockKeys: preservedHandEditedKeys },
+    ).length > 0
+  );
+}
+
+export async function auditDraftForApply(input: {
+  readonly wikiRoot: string;
+  readonly context: RelationshipPlanContext;
+  readonly draftText: string;
+  readonly options: ChapterApplyCommandOptions;
+}): Promise<DraftAuditAnswer> {
+  const { wikiRoot, context, draftText, options } = input;
+  return auditDraftForPlan({
+    wikiRoot,
+    draftText,
+    section: context.section,
+    familyTable: context.familyTable,
+    effectiveFamily: context.effectiveFamily,
+    projection: buildChapterPlan({
+      wikiRoot,
+      context,
+      relationship: options.relationship,
+      sources: options.sources,
+    }),
+    weeklyLog: context.weeklyLog,
+    relationship: options.relationship,
+    briefHeading: context.briefHeading,
+    sources: options.sources,
+  });
+}
+
+function localDayPlus(day: LocalDay, offsetDays: number): LocalDay {
+  return parseLocalDay(addLocalDays(day, offsetDays)) ?? day;
+}
+
+export async function prepareGeneratedBlocksPlan(input: {
+  readonly context: RelationshipPlanContext;
+  readonly draftBlocks: readonly ParsedDraftBlock[];
+  readonly roundedNow: Date;
+  readonly options: ChapterApplyCommandOptions;
+}): Promise<GeneratedBlocksApplyPlan> {
+  const { context, draftBlocks, roundedNow, options } = input;
+  const from = localDayOf(roundedNow, context.timeZone);
+  const to = localDayPlus(from, 30);
+  const birthdays = await readBirthdaysForRecord({
+    birthdays: options.relationship.birthdays,
+    recordId: context.recordId,
+    from,
+    to,
+  });
+  return planGeneratedBlocksForApply({
+    recordId: context.recordId,
+    briefHeading: context.briefHeading,
+    roundedNow,
+    timeZone: context.timeZone,
+    noteLevel: context.noteLevel,
+    weeklyLogRows:
+      context.weeklyLog.kind === "valid" ? context.weeklyLog.rows : [],
+    storeReadThrough: context.store.readThrough,
+    eligibleItems: context.eligibleItems,
+    scheduledSources: scheduledSourcesOf(options.sources),
+    cues: context.composedArchetype?.cues ?? [],
+    draftBlocks,
+    section: context.section,
+    birthdays,
+    sealOf: sealOfBlock,
+    formatFindingLine: options.formatSectionFindingLine,
+  });
+}

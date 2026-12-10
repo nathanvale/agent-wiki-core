@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wikiCoreFor } from "agent-wiki-core/commands";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { surfaceRevision } from "../src/note-surface/rules.ts";
 import { parseArchetypeTable } from "../src/relationship/archetypes/table/rules.ts";
+import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
+import { cleanDraftRow } from "./support/weekly-log-apply.ts";
 import {
   briefHeadingContextFor,
   briefHeadingFamilyFindings,
@@ -350,6 +352,24 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       "utf8",
     );
     await seedBriefHeadingsEvidenceItem(wiki, stateHome);
+    mkdirSync(join(wiki, "weekly-log"), { recursive: true });
+    writeFileSync(
+      join(wiki, "weekly-log", "2026.tsv"),
+      `${weeklyLogHeader}\n${cleanDraftRow({
+        id: "L1",
+        date: "2026-05-01",
+        week: "2026-W18",
+        record: "trip_tasman_loop",
+        kind: "commitment",
+        what: "Pack the folding water bowl and vaccination card",
+        event: "2026-06-05",
+        evidence: "chat:ferry-1",
+        refs: "-",
+        archetype: "-",
+        level: "normal",
+      })}\n`,
+      "utf8",
+    );
     const app = briefHeadingsFixtureWiki(stateHome);
     const draftDir = testFolder("brief-heading-draft-");
     const draftPath = join(draftDir, "trip-draft.md");
@@ -357,12 +377,6 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       draftPath,
       [
         "## Relationship",
-        "",
-        "### Before you go",
-        "",
-        "- **Next:** Morning ferry crossing on 2026-06-05.",
-        "- **Pet prep:** Pack the folding water bowl and vaccination card.",
-        "provenance: claim evidence 1: chat:ferry-1 | 2: chat:ferry-1",
         "",
         "### Standing facts",
         "",
@@ -432,7 +446,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
         "--record",
         "trip_tasman_loop",
         "--reference",
-        "brief 1",
+        "brief 2",
         "--json",
       ],
       "trip evidence show",

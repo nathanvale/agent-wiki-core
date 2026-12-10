@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RelationshipSettings } from "agent-wiki-core/commands";
-import { parseJson, readString } from "../support/json.ts";
+import { parseJson, readObject, readString } from "../support/json.ts";
 
 function readWordList(path: string): readonly string[] {
   const parsed = parseJson(readFileSync(path, "utf8"), path);
@@ -34,6 +34,40 @@ function briefHeadingsFromEnv(): Readonly<Record<string, string>> | undefined {
   return result;
 }
 
+function birthdaysFromEnv(): RelationshipSettings["birthdays"] {
+  const raw = process.env["FIXTURE_WIKI_BIRTHDAYS"];
+  if (raw === undefined || raw === "") return undefined;
+  const reader = readObject(
+    parseJson(raw, "FIXTURE_WIKI_BIRTHDAYS"),
+    "FIXTURE_WIKI_BIRTHDAYS",
+    (fields) => fields,
+  );
+  const thrown = reader["throws"];
+  if (typeof thrown === "string") {
+    return () => {
+      throw new Error(thrown);
+    };
+  }
+  const rows = reader["rows"];
+  if (!Array.isArray(rows)) {
+    throw new Error(
+      'Expected "throws" text or a "rows" array in FIXTURE_WIKI_BIRTHDAYS.',
+    );
+  }
+  const answer = rows.map((row: unknown, index) => {
+    const path = `FIXTURE_WIKI_BIRTHDAYS.rows[${String(index)}]`;
+    const fields = readObject(row, path, (record) => record);
+    return {
+      date: readString(fields["date"], `${path}.date`),
+      contactSource: readString(
+        fields["contactSource"],
+        `${path}.contactSource`,
+      ),
+    };
+  });
+  return () => Promise.resolve(answer);
+}
+
 export function fixtureRelationshipSettings(): RelationshipSettings {
   const repoRoot = resolve(import.meta.dirname, "../..");
   const rawLength = process.env["FIXTURE_WIKI_CHAPTER_LENGTH"];
@@ -46,6 +80,7 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
   const timeZone =
     rawZone !== undefined && rawZone !== "" ? rawZone : "Europe/Lisbon";
   const briefHeadings = briefHeadingsFromEnv();
+  const birthdays = birthdaysFromEnv();
   return {
     sectionHeading: "Relationship",
     labelWords: readWordList(
@@ -62,5 +97,6 @@ export function fixtureRelationshipSettings(): RelationshipSettings {
     reflectionKind: "own-words",
     ...(chapterLength === undefined ? {} : { chapterLength }),
     ...(clock === undefined ? {} : { clock }),
+    ...(birthdays === undefined ? {} : { birthdays }),
   };
 }

@@ -16,6 +16,7 @@ import {
   isChapterHeading,
   parseChapterTitle,
 } from "../../../section/title/rules.ts";
+import { isGeneratedBlockHeading } from "../../generated/rules.ts";
 
 export type NoteApprovedChapter = {
   readonly blockKey: BlockKey;
@@ -31,17 +32,10 @@ export type NoteDraftChapter = {
   readonly entry: BlockEntry | null;
 };
 
-type NoteBriefBlock = {
-  readonly plain: PlainBlock;
-  readonly observedBlock: ObservedBlock | null;
-  readonly entry: BlockEntry | null;
-};
-
 export type NoteSectionBlocks = {
   readonly approvedChapters: NoteApprovedChapter[];
   readonly draftChapters: NoteDraftChapter[];
   readonly otherBlocks: Map<BlockKey, PlainBlock>;
-  brief: NoteBriefBlock | null;
 };
 
 export function firstHeadingOfPlain(plain: PlainBlock): string | null {
@@ -86,12 +80,7 @@ function recordNoteBlock(input: {
   const plain = normalizePlainBlock(plainRaw);
   const heading = firstHeadingOfPlain(plain);
   if (heading === null) return;
-  if (heading === briefHeading) {
-    state.brief = { plain, observedBlock, entry };
-    state.otherBlocks.set(
-      observedBlock?.key ?? blockKeyFromHeading(heading),
-      plain,
-    );
+  if (isGeneratedBlockHeading(heading, briefHeading)) {
     return;
   }
   if (!isChapterHeading(heading)) {
@@ -128,7 +117,6 @@ export function readNoteSectionBlocks(
     approvedChapters: [],
     draftChapters: [],
     otherBlocks: new Map<BlockKey, PlainBlock>(),
-    brief: null,
   };
   for (const item of orderedItems) {
     switch (item.kind) {

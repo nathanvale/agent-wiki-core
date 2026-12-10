@@ -90,59 +90,44 @@ async function setupBriefDraftAuditWiki() {
   };
 }
 
-describe("spec I check 4: brief provenance and brief removal", () => {
-  test("reports new-chapter-count when a due draft repeats the brief with its recorded provenance line and adds no new chapter", async () => {
+describe("spec I check 4: generated brief refusal and non-chapter block change", () => {
+  test("reports view-drafted when a draft carries The story so far and new-chapter-count when a due draft omits it with no other change", async () => {
     const fixture = await setupBriefDraftAuditWiki();
 
-    const unchangedBriefWithProvenance = `${fixture.noteBriefPlain}\nprovenance: ${fixture.briefFields}`;
-    const unchangedDraftPath = writeDraftFile(
+    const draftedBriefPath = writeDraftFile(
       buildDraftSection(
-        [unchangedBriefWithProvenance, fixture.marchPlain, fixture.febPlain],
+        [
+          `${fixture.noteBriefPlain}\nprovenance: ${fixture.briefFields}`,
+          fixture.marchPlain,
+          fixture.febPlain,
+        ],
         { summary: null },
       ),
     );
-    expect(
-      await runChapterPlanDraftInProcess(
-        fixture.cli,
-        fixture.wiki,
-        unchangedDraftPath,
-      ),
-    ).toEqual({
-      status: "findings",
-      findings: [
-        {
-          check: "draft-audit",
-          kind: "new-chapter-count",
-          line: 1,
-          detail:
-            'Chapter "2026-04" is due, but the draft adds no new chapter and changes no other block. Repair: add the new chapter for "2026-04" built from chapter plan\'s stems.',
-        },
-      ],
-    });
-
-    const changedBriefWithProvenance = `${fixture.noteBriefPlain}\nprovenance: claim evidence 1: chapter 2026-03; read 2026-05-15`;
-    const changedDraftPath = writeDraftFile(
-      buildDraftSection(
-        [changedBriefWithProvenance, fixture.marchPlain, fixture.febPlain],
-        { summary: null },
-      ),
+    const draftedAudit = await runChapterPlanDraftInProcess(
+      fixture.cli,
+      fixture.wiki,
+      draftedBriefPath,
     );
-    expect(
-      await runChapterPlanDraftInProcess(
-        fixture.cli,
-        fixture.wiki,
-        changedDraftPath,
-      ),
-    ).toEqual({
-      status: "awaiting-approval",
-      findings: [],
-    });
-  });
+    expect(draftedAudit.status).toBe("findings");
+    expect(draftedAudit.findings).toEqual([
+      {
+        check: "draft-audit",
+        kind: "view-drafted",
+        line: 3,
+        detail:
+          'Generated block "The story so far" cannot be drafted. Repair: remove the generated block from the draft; brief refresh maintains it.',
+      },
+      {
+        check: "draft-audit",
+        kind: "new-chapter-count",
+        line: 1,
+        detail:
+          'Chapter "2026-04" is due, but the draft adds no new chapter and changes no other block. Repair: add the new chapter for "2026-04" built from chapter plan\'s stems.',
+      },
+    ]);
 
-  test("counts removing the note's brief as a block change on a due draft with no new chapter", async () => {
-    const fixture = await setupBriefDraftAuditWiki();
-
-    const removedBriefDraftPath = writeDraftFile(
+    const omittedBriefDraftPath = writeDraftFile(
       buildDraftSection([fixture.marchPlain, fixture.febPlain], {
         summary: null,
       }),
@@ -151,24 +136,7 @@ describe("spec I check 4: brief provenance and brief removal", () => {
       await runChapterPlanDraftInProcess(
         fixture.cli,
         fixture.wiki,
-        removedBriefDraftPath,
-      ),
-    ).toEqual({
-      status: "awaiting-approval",
-      findings: [],
-    });
-
-    const keptBriefDraftPath = writeDraftFile(
-      buildDraftSection(
-        [fixture.noteBriefPlain, fixture.marchPlain, fixture.febPlain],
-        { summary: null },
-      ),
-    );
-    expect(
-      await runChapterPlanDraftInProcess(
-        fixture.cli,
-        fixture.wiki,
-        keptBriefDraftPath,
+        omittedBriefDraftPath,
       ),
     ).toEqual({
       status: "findings",
@@ -181,6 +149,38 @@ describe("spec I check 4: brief provenance and brief removal", () => {
             'Chapter "2026-04" is due, but the draft adds no new chapter and changes no other block. Repair: add the new chapter for "2026-04" built from chapter plan\'s stems.',
         },
       ],
+    });
+  });
+
+  test("allows a due draft without a new chapter when it adds a Standing facts block and omits the generated brief", async () => {
+    const fixture = await setupBriefDraftAuditWiki();
+
+    const standingFactsDraftPath = writeDraftFile(
+      buildDraftSection(
+        [
+          [
+            "### Standing facts",
+            "",
+            "| Fact | Value | Since | As of |",
+            "| --- | --- | --- | --- |",
+            "| Meeting spot | Saturday coffee at the gate | 2026-04-10 | 2026-04-12 |",
+            "provenance: row 1: group=preferences; known-by=said; evidence=chat:1",
+          ].join("\n"),
+          fixture.marchPlain,
+          fixture.febPlain,
+        ],
+        { summary: null },
+      ),
+    );
+    expect(
+      await runChapterPlanDraftInProcess(
+        fixture.cli,
+        fixture.wiki,
+        standingFactsDraftPath,
+      ),
+    ).toEqual({
+      status: "awaiting-approval",
+      findings: [],
     });
   });
 });

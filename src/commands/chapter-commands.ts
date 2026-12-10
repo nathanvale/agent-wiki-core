@@ -1,3 +1,4 @@
+import { formatSectionFindingLine } from "../family/section-finding-line.ts";
 import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
 import { runPreparedBatchPush } from "../ingestion/push-batch.ts";
@@ -72,19 +73,21 @@ export function chapterCommandsFor<const Cli extends string>(input: {
       readSection,
       publishSection,
       matchedEntriesOf: matchedSectionEntriesOf,
-      sealFindingsFor: (note, matched, missing) =>
-        sealFindingsForSection(note, matched, missing).flatMap((finding) =>
-          finding.check === "seal" &&
-          (finding.kind === "seal-broken" || finding.kind === "seal-missing")
-            ? [
-                {
-                  path: finding.path,
-                  check: finding.check,
-                  kind: finding.kind,
-                  detail: finding.detail,
-                },
-              ]
-            : [],
+      formatSectionFindingLine,
+      sealFindingsFor: (note, matched, missing, sealOptions) =>
+        sealFindingsForSection(note, matched, missing, sealOptions).flatMap(
+          (finding) =>
+            finding.check === "seal" &&
+            (finding.kind === "seal-broken" || finding.kind === "seal-missing")
+              ? [
+                  {
+                    path: finding.path,
+                    check: finding.check,
+                    kind: finding.kind,
+                    detail: finding.detail,
+                  },
+                ]
+              : [],
         ),
     }),
     chapterShowFor(cli, {

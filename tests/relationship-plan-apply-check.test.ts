@@ -147,7 +147,7 @@ async function runRelationshipSlice(
   expect(firstApplyData).toEqual({
     status: "written",
     record: person.recordId,
-    headingsWritten: [chapterHeading],
+    headingsWritten: ["The story so far", "Coming up", chapterHeading],
     chapterKey,
     location: person.notePath,
   });

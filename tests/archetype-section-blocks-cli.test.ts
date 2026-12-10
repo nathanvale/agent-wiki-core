@@ -256,7 +256,6 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
       const stems = await readPlanStems(cli, wiki);
       const draftPath = writeDraftFile(
         buildDraftSection([
-          `${cleanBriefPlain}\nprovenance: claim evidence 1: log L1`,
           `${standingPlain}\nprovenance: row 1: group=people-and-animals; known-by=said; evidence=log L1`,
           `${plansPlain}\nprovenance: row 1: evidence=log L1`,
           sharedBoxPlain,
@@ -350,7 +349,6 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
       const stems = await readPlanStems(cli, wiki);
       const draftPath = writeDraftFile(
         buildDraftSection([
-          `${cleanBriefPlain}\nprovenance: claim evidence 1: log L1`,
           `${standingPlain}\nprovenance: row 1: group=people-and-animals; known-by=said; evidence=log L1`,
           `${plansPlain}\nprovenance: row 1: evidence=log L1`,
           badBoxPlain,
@@ -417,7 +415,6 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
       const stems = await readPlanStems(cli, wiki);
       const draftPath = writeDraftFile(
         buildDraftSection([
-          `${cleanBriefPlain}\nprovenance: claim evidence 1: log L1`,
           `${standingPlain}\nprovenance: row 1: group=people-and-animals; known-by=said; evidence=log L1`,
           `${plansPlain}\nprovenance: row 1: evidence=log L1`,
           badBoxPlain,

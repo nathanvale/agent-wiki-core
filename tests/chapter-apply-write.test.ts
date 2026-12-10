@@ -9,6 +9,7 @@ import {
   createChapterApplyWiki,
   draftAuditClock,
   draftAuditClosingDay,
+  enableFriendLens,
   pushAprilChatBatch,
   runChapterApplyInProcess,
   setupCleanFirstChapterWiki,
@@ -38,8 +39,9 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     const recalledIdeas =
       "Friend lens: notice reciprocity / keep commitments visible / name small repairs";
     const fixture = await setupCleanFirstChapterWiki({
-      includeStorySoFar: true,
+      includeStandingFacts: true,
       recalledIdeas,
+      enableFriendLens: true,
     });
 
     const outcome = await runChapterApplyInProcess(
@@ -60,6 +62,8 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
       record: "person_ada",
       headingsWritten: [
         "The story so far",
+        "Coming up",
+        "Standing facts",
         `${fixture.stems.chapterKey} ${fixture.stems.chapterKey === "2025-11" ? "November" : "April"} · Seedlings planted`,
       ],
       chapterKey: fixture.stems.chapterKey,
@@ -72,7 +76,13 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     );
     expect(noteText).toContain(`^c-${fixture.stems.chapterKey}`);
     expect(noteText).toContain(
-      "> [!info] The story so far · written 15 May 2026",
+      "> [!info] Standing facts · written 15 May 2026",
+    );
+    expect(noteText).toContain(
+      "> [!info] The story so far · rebuilt nightly, last 15 May 1:00 pm",
+    );
+    expect(noteText).toContain(
+      "> [!info] Coming up · rebuilt nightly, last 15 May 1:00 pm",
     );
     expect(noteText).not.toContain("Suggested moment:");
     expect(noteText).not.toContain("Recalled ideas:");
@@ -93,6 +103,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
       "updated",
       "status",
       "relationship_types",
+      "archetypes",
       "last_chapter",
       "chapter_closes",
     ]);
@@ -109,16 +120,23 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
       store.value.blockEntries.map((entry) => [entry.blockKey, entry]),
     );
     expect([...entriesByKey.keys()].toSorted()).toEqual(
-      [chapterBlockKey, "The story so far"].toSorted(),
+      [
+        chapterBlockKey,
+        "Coming up",
+        "Standing facts",
+        "The story so far",
+      ].toSorted(),
     );
     const chapterEntry = entriesByKey.get(chapterBlockKey);
     expect(chapterEntry?.fields).toContain(`recalled ideas ${recalledIdeas}`);
     expect(chapterEntry?.plainText).toContain("Seedlings planted");
     expect(chapterEntry?.route).toBe("chapter apply");
-    const briefEntry = entriesByKey.get("The story so far");
-    expect(briefEntry?.fields).toBe("claim evidence 1: chat:1");
-    expect(briefEntry?.plainText).toBeNull();
-    expect(briefEntry?.route).toBe("chapter apply");
+    const standingEntry = entriesByKey.get("Standing facts");
+    expect(standingEntry?.fields).toBe(
+      "row 1: group=preferences; known-by=said; evidence=chat:1",
+    );
+    expect(standingEntry?.plainText).toBeNull();
+    expect(standingEntry?.route).toBe("chapter apply");
 
     const familyCheck = await fixture.cli.inProcess([
       "family",
@@ -190,6 +208,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     ]);
 
     const cli = createChapterApplyCli({ stateHome: base.stateHome });
+    enableFriendLens(base.wiki);
     await pushAprilChatBatch(cli, base.wiki);
     const stems = await readPlanStems(cli, base.wiki);
     expect(stems.chapterKey).toBe("2026-04");
@@ -245,7 +264,11 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     expect(realRun.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: ["2026-04 April · Seedlings planted"],
+      headingsWritten: [
+        "The story so far",
+        "Coming up",
+        "2026-04 April · Seedlings planted",
+      ],
       chapterKey: "2026-04",
       location: "wiki/people/ada-mercer.md",
     });
@@ -378,7 +401,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
       expect(applied.envelope.result.data).toEqual({
         status: "written",
         record: "person_ada",
-        headingsWritten: [heading],
+        headingsWritten: ["The story so far", "Coming up", heading],
         chapterKey: stems.chapterKey,
         location: "wiki/people/ada-mercer.md",
       });
@@ -436,7 +459,7 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     expect(applied.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: [aprilHeading],
+      headingsWritten: ["The story so far", "Coming up", aprilHeading],
       chapterKey: stems.chapterKey,
       location: "wiki/people/ada-mercer.md",
     });
@@ -468,6 +491,8 @@ describe("spec O check 2: clean first chapter, draft replacement, header fields,
     const approvedKey = `${stems.chapterKey} ${stems.chapterKey === "2025-11" ? "November" : "April"}`;
     expect(
       store.value.blockEntries.map((entry) => entry.blockKey).toSorted(),
-    ).toEqual([approvedKey, "2026-05 May"].toSorted());
+    ).toEqual(
+      [approvedKey, "2026-05 May", "Coming up", "The story so far"].toSorted(),
+    );
   });
 });

@@ -8,12 +8,11 @@ import {
   readObsidianSection,
   runChapterApplyInProcess,
   setupNotDueSeededWiki,
-  storySoFarBlock,
 } from "./support/chapter-apply.ts";
 import { writeDraftFile } from "./support/draft-audit.ts";
 
-describe("spec O check 8: brief only", () => {
-  test("on a not-due plan, a brief-only draft updates The story so far to today's local date and version 2 while keeping other blocks unchanged, and rerunning replies unchanged", async () => {
+describe("spec O check 8: non-chapter block only", () => {
+  test("on a not-due plan, a Standing facts draft updates Standing facts to today's local date and version 2 while keeping other blocks unchanged, and rerunning replies unchanged", async () => {
     const fixture = await setupNotDueSeededWiki();
     const sectionBefore = await readObsidianSection(fixture.wiki);
     const chapterBlockBefore = sectionBefore.blocks.find(
@@ -25,9 +24,18 @@ describe("spec O check 8: brief only", () => {
     ).filter((entry) => entry.blockKey === fixture.chapterBlockKey);
     expect(chapterEntriesBefore).toHaveLength(1);
 
-    const briefOnlyDraftPath = writeDraftFile(
+    const updatedStandingFacts = [
+      "### Standing facts",
+      "",
+      "| Fact | Value | Since | As of |",
+      "| --- | --- | --- | --- |",
+      "| Meeting spot | Saturday morning at the allotment gate | 2026-04-10 | 2026-04-12 |",
+      "| Tea spot | Wednesday tea at the allotment shed | 2026-04-12 | 2026-04-12 |",
+      "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
+    ].join("\n");
+    const standingOnlyDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(fixture.summary, [
-        storySoFarBlock("Wednesday tea at the allotment shed."),
+        updatedStandingFacts,
         fixture.chapterBlock,
       ]),
     );
@@ -35,7 +43,7 @@ describe("spec O check 8: brief only", () => {
     const first = await runChapterApplyInProcess(
       fixture.notDueCli,
       fixture.wiki,
-      briefOnlyDraftPath,
+      standingOnlyDraftPath,
     );
     expect(first.exitCode, first.envelope.message).toBe(0);
     expect(first.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
@@ -48,16 +56,16 @@ describe("spec O check 8: brief only", () => {
     expect(first.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: ["The story so far"],
+      headingsWritten: ["Standing facts"],
       chapterKey: null,
       location: "wiki/people/ada-mercer.md",
     });
 
     const sectionAfterFirst = await readObsidianSection(fixture.wiki);
-    const briefBlockAfter = sectionAfterFirst.blocks.find(
-      (block) => block.key === "The story so far",
+    const standingBlockAfter = sectionAfterFirst.blocks.find(
+      (block) => block.key === "Standing facts",
     );
-    expect(briefBlockAfter?.appearance).toEqual({
+    expect(standingBlockAfter?.appearance).toEqual({
       kind: "callout",
       callout: "info",
       titleNote: notDueLocalTitleNote,
@@ -71,11 +79,11 @@ describe("spec O check 8: brief only", () => {
     expect(chapterBlockAfter?.plain).toBe(chapterBlockBefore?.plain);
 
     const entriesAfterFirst = readLatestBlockEntries(fixture.stateHome);
-    const briefLatest = entriesAfterFirst
-      .filter((entry) => entry.blockKey === "The story so far")
+    const standingLatest = entriesAfterFirst
+      .filter((entry) => entry.blockKey === "Standing facts")
       .toSorted((left, right) => right.version - left.version)[0];
-    expect(briefLatest).toMatchObject({
-      blockKey: "The story so far",
+    expect(standingLatest).toMatchObject({
+      blockKey: "Standing facts",
       version: 2,
       writtenAt: notDueWrittenAt,
       state: "in-note",
@@ -91,7 +99,7 @@ describe("spec O check 8: brief only", () => {
     const second = await runChapterApplyInProcess(
       fixture.notDueCli,
       fixture.wiki,
-      briefOnlyDraftPath,
+      standingOnlyDraftPath,
     );
     expect(second.exitCode, second.envelope.message).toBe(0);
     expect(second.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");

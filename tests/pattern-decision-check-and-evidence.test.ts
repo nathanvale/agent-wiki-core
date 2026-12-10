@@ -347,17 +347,9 @@ describe("P2-1: family check builds detector spans including folded approved cha
       "- Observed: We walked along the bay.",
       "- Pattern: We keep returning to quiet walks; Owner confirmed 2026-04-02",
     ].join("\n");
-    const briefUpdated = [
-      "### The story so far",
-      "",
-      "- **Ask about:** Rain hike memories ([2025-07](#^v-2025)).",
-      "provenance: claim evidence 1: chapter 2025-07",
-    ].join("\n");
-
     const foldCli = sydneyFoldCli(stateHome, "2026-04-03T10:00:00Z");
     const foldDraft = writeDraftFile(
       buildFoldDraft({
-        briefBlock: briefUpdated,
         kept2026Block: kept2026,
         volumeSummary:
           "1 Jan to 31 Dec 2025 · 4 approved chapters folded on 3 Apr 2026.",

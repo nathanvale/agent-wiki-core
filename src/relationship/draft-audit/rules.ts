@@ -30,6 +30,7 @@ import {
   draftFoldedChapterKeys,
   foldAuditFindings,
 } from "./fold/rules.ts";
+import { draftGeneratedBlockFindings } from "./generated/rules.ts";
 import { newChapterFindings } from "./new-chapter/rules.ts";
 import { parseDraftSection } from "./parse/rules.ts";
 import type { DraftHeaderParseOutcome } from "./parse/rules.ts";
@@ -76,6 +77,7 @@ type DraftAuditFindingKind =
   | "pattern-not-in-force"
   | RecalledIdeasAuditFindingKind
   | FoldAuditFindingKind
+  | "view-drafted"
   | "weekly-log-invalid"
   | "weekly-log-unreadable";
 
@@ -341,7 +343,7 @@ export async function auditChapterDraft(
   );
 
   const relationshipFindings: DraftAuditFinding[] = relationshipRules(
-    spliced.splicedSection,
+    spliced.stepOneSection,
   ).map((finding) => ({
     check: "relationship",
     kind: finding.kind,
@@ -358,8 +360,6 @@ export async function auditChapterDraft(
     rows: recordLogRows,
     noteLevel: input.noteLevel,
   });
-  const draftBrief =
-    parsedDraft.blocks.find((block) => block.heading === briefHeading) ?? null;
 
   const dueNewChapter = input.plan.due ? spliced.singleNewChapter : null;
   const foldedChapterKeys = draftFoldedChapterKeys(
@@ -376,6 +376,10 @@ export async function auditChapterDraft(
   });
   const findings: DraftAuditFinding[] = [
     ...weeklyLogFindings,
+    ...draftGeneratedBlockFindings({
+      draftBlocks: parsedDraft.blocks,
+      briefHeading,
+    }),
     ...relationshipFindings,
     ...earlierChapterFindings(
       spliced,
@@ -423,8 +427,6 @@ export async function auditChapterDraft(
     ...factRetentionAuditFindings({
       singleNewChapter: dueNewChapter,
       header: parsedDraft.header,
-      noteBriefPlain: spliced.noteBriefPlain,
-      draftBrief,
       draftBlocks: parsedDraft.blocks,
       recordLogRows: logProjection.visible,
       ordinaryWords: input.relationship.ordinaryWords ?? [],
@@ -438,8 +440,6 @@ export async function auditChapterDraft(
     }),
     ...evidenceLocatorFindings({
       singleNewChapter: dueNewChapter,
-      noteBriefPlain: spliced.noteBriefPlain,
-      draftBrief,
       draftBlocks: parsedDraft.blocks,
       section: input.section,
       sectionHeading: input.relationship.sectionHeading,
@@ -452,8 +452,6 @@ export async function auditChapterDraft(
     ...linkAuditFindings,
     ...withheldRowClaimFindings({
       singleNewChapter: dueNewChapter,
-      noteBriefPlain: spliced.noteBriefPlain,
-      draftBrief,
       withheldRowIds: logProjection.withheldIds,
       noteLevel: input.noteLevel,
     }),

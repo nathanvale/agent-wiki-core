@@ -18,7 +18,7 @@ import {
   readObsidianSection,
   runChapterApplyInProcess,
   setupNotDueSeededWiki,
-  storySoFarBlock,
+  standingFactsBlock,
 } from "./support/chapter-apply.ts";
 import {
   buildChapterBlock,
@@ -43,12 +43,12 @@ async function familyCheckFindings(
 }
 
 describe("spec O check 6: hand edits", () => {
-  test("after a hand edit to sealed The story so far on a not-due plan, family check reports seal-broken and chapter apply --draft seals it again with today's local date and version 2", async () => {
+  test("after a hand edit to sealed Standing facts on a not-due plan, family check reports seal-broken and chapter apply --draft seals it again with today's local date and version 2", async () => {
     const fixture = await setupNotDueSeededWiki();
     const noteBefore = readFileSync(fixture.notePath, "utf8");
     const handEditedNote = noteBefore.replace(
-      "Saturday morning at the allotment gate.",
-      "Sunday afternoon by the greenhouse.",
+      "Saturday morning at the allotment gate",
+      "Sunday afternoon by the greenhouse",
     );
     expect(handEditedNote).not.toBe(noteBefore);
     overwriteNoteFile(fixture.notePath, handEditedNote);
@@ -61,7 +61,7 @@ describe("spec O check 6: hand edits", () => {
 
     const editedDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(fixture.summary, [
-        storySoFarBlock("Sunday afternoon by the greenhouse."),
+        standingFactsBlock("Sunday afternoon by the greenhouse"),
         fixture.chapterBlock,
       ]),
     );
@@ -76,16 +76,16 @@ describe("spec O check 6: hand edits", () => {
     expect(applied.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: ["The story so far"],
+      headingsWritten: ["Standing facts"],
       chapterKey: null,
       location: "wiki/people/ada-mercer.md",
     });
 
     const sectionAfter = await readObsidianSection(fixture.wiki);
-    const briefBlockAfter = sectionAfter.blocks.find(
-      (block) => block.key === "The story so far",
+    const standingBlockAfter = sectionAfter.blocks.find(
+      (block) => block.key === "Standing facts",
     );
-    expect(briefBlockAfter?.appearance).toEqual({
+    expect(standingBlockAfter?.appearance).toEqual({
       kind: "callout",
       callout: "info",
       titleNote: notDueLocalTitleNote,
@@ -94,11 +94,11 @@ describe("spec O check 6: hand edits", () => {
     });
 
     const entries = readLatestBlockEntries(fixture.stateHome);
-    const briefEntries = entries
-      .filter((entry) => entry.blockKey === "The story so far")
+    const standingEntries = entries
+      .filter((entry) => entry.blockKey === "Standing facts")
       .toSorted((left, right) => right.version - left.version);
-    expect(briefEntries[0]).toMatchObject({
-      blockKey: "The story so far",
+    expect(standingEntries[0]).toMatchObject({
+      blockKey: "Standing facts",
       version: 2,
       writtenAt: notDueWrittenAt,
       state: "in-note",
@@ -183,7 +183,11 @@ describe("spec O check 6: hand edits", () => {
     expect(applied.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: [`${chapterBlockKey} · Seedlings planted`],
+      headingsWritten: [
+        "The story so far",
+        "Coming up",
+        `${chapterBlockKey} · Seedlings planted`,
+      ],
       chapterKey: stems.chapterKey,
       location: "wiki/people/ada-mercer.md",
     });
@@ -231,8 +235,8 @@ describe("spec O check 6: hand edits", () => {
     const noteBytesTampered = readFileSync(fixture.notePath);
     const storeEntriesBefore = readLatestBlockEntries(fixture.stateHome);
 
-    const briefBlock = storySoFarBlock(
-      "Saturday morning at the allotment gate.",
+    const standingBlock = standingFactsBlock(
+      "Saturday morning at the allotment gate",
     );
     const editedChapterBlock = fixture.chapterBlock.replace(
       "We traded tomato seedlings on Saturday morning.",
@@ -240,13 +244,13 @@ describe("spec O check 6: hand edits", () => {
     );
     const editedDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(fixture.summary, [
-        briefBlock,
+        standingBlock,
         editedChapterBlock,
       ]),
     );
     const originalDraftPath = writeDraftFile(
       buildDraftWithFrontMatter(fixture.summary, [
-        briefBlock,
+        standingBlock,
         fixture.chapterBlock,
       ]),
     );

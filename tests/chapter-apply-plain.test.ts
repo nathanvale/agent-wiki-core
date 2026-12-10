@@ -13,7 +13,7 @@ import {
   runChapterApplyInProcess,
   runChapterApplyRepairInProcess,
   setupCleanFirstChapterWiki,
-  storySoFarBlock,
+  standingFactsBlock,
 } from "./support/chapter-apply.ts";
 import { buildChapterBlock, writeDraftFile } from "./support/draft-audit.ts";
 import { storeSelectionIn } from "./support/ingestion-wiki.ts";
@@ -79,7 +79,7 @@ describe("spec O plain output", () => {
     "covers written with chapter, written without chapter (Chapter: none), unchanged, repaired, and refused (audit, seal, fault) in process and as a real process with stream, coverage and leak checks",
     async () => {
       const fixture = await setupCleanFirstChapterWiki({
-        includeStorySoFar: true,
+        includeStandingFacts: true,
       });
 
       const chapterHeading = `${fixture.stems.chapterKey} ${fixture.stems.chapterKey === "2025-11" ? "November" : "April"} · Seedlings planted`;
@@ -91,6 +91,8 @@ describe("spec O plain output", () => {
       expect(writtenReal.exitCode, writtenReal.stderr).toBe(0);
       expect(writtenReal.stderr).toBe("");
       expect(writtenReal.stdout).toContain("  written: The story so far");
+      expect(writtenReal.stdout).toContain("  written: Coming up");
+      expect(writtenReal.stdout).toContain("  written: Standing facts");
       expect(writtenReal.stdout).toContain(`  written: ${chapterHeading}`);
       expect(writtenReal.stdout).toContain(
         `Chapter: ${fixture.stems.chapterKey} (wiki/people/ada-mercer.md)`,
@@ -99,13 +101,18 @@ describe("spec O plain output", () => {
         {
           status: "written",
           record: "person_ada",
-          headingsWritten: ["The story so far", chapterHeading],
+          headingsWritten: [
+            "The story so far",
+            "Coming up",
+            "Standing facts",
+            chapterHeading,
+          ],
           chapterKey: fixture.stems.chapterKey,
           location: "wiki/people/ada-mercer.md",
         },
         writtenReal.stdout,
         {
-          allowPlainValues: ["2"],
+          allowPlainValues: ["4"],
           context: "written with chapter real process",
         },
       );
@@ -151,35 +158,44 @@ describe("spec O plain output", () => {
         claims: ["- Observed: We traded tomato seedlings on Saturday morning."],
         provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
       });
-      const briefOnlyDraftPath = writeDraftFile(
+      const updatedStandingFacts = [
+        "### Standing facts",
+        "",
+        "| Fact | Value | Since | As of |",
+        "| --- | --- | --- | --- |",
+        "| Meeting spot | Saturday morning at the allotment gate | 2026-04-10 | 2026-04-12 |",
+        "| Compost spot | Sunday morning by the compost bins | 2026-04-12 | 2026-04-12 |",
+        "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
+      ].join("\n");
+      const standingOnlyDraftPath = writeDraftFile(
         buildDraftWithFrontMatter(fixture.draftSummary, [
-          storySoFarBlock("Sunday morning by the compost bins."),
+          updatedStandingFacts,
           chapterBlock,
         ]),
       );
 
-      const briefOnlyReal = runApplyDraftPlain(
+      const standingOnlyReal = runApplyDraftPlain(
         fixture.wiki,
-        briefOnlyDraftPath,
+        standingOnlyDraftPath,
         fixture.stateHome,
         notDueClock,
       );
-      expect(briefOnlyReal.exitCode).toBe(0);
-      expect(briefOnlyReal.stderr).toBe("");
-      expect(briefOnlyReal.stdout).toContain("  written: The story so far");
-      expect(briefOnlyReal.stdout).toContain("Chapter: none");
-      expect(briefOnlyReal.stdout).toContain(
+      expect(standingOnlyReal.exitCode).toBe(0);
+      expect(standingOnlyReal.stderr).toBe("");
+      expect(standingOnlyReal.stdout).toContain("  written: Standing facts");
+      expect(standingOnlyReal.stdout).toContain("Chapter: none");
+      expect(standingOnlyReal.stdout).toContain(
         "Location: wiki/people/ada-mercer.md",
       );
       expectPlainCovers(
         {
           status: "written",
           record: "person_ada",
-          headingsWritten: ["The story so far"],
+          headingsWritten: ["Standing facts"],
           chapterKey: null,
           location: "wiki/people/ada-mercer.md",
         },
-        briefOnlyReal.stdout,
+        standingOnlyReal.stdout,
         {
           format: { chapterKey: () => "none" },
           allowPlainValues: ["1"],
@@ -187,27 +203,27 @@ describe("spec O plain output", () => {
         },
       );
       expectNoLeak(
-        `${briefOnlyReal.stdout}\n${briefOnlyReal.stderr}`,
+        `${standingOnlyReal.stdout}\n${standingOnlyReal.stderr}`,
         leakValues(fixture.stateHome),
         { context: "written without chapter real process" },
       );
 
-      const badBriefDraftPath = writeDraftFile(
+      const badDraftPath = writeDraftFile(
         buildDraftWithFrontMatter(fixture.draftSummary, [
-          storySoFarBlock("Saturday morning felt flaky at the gate."),
+          standingFactsBlock("Saturday morning felt flaky at the gate"),
           chapterBlock,
         ]),
       );
       const auditRefusedReal = runApplyDraftPlain(
         fixture.wiki,
-        badBriefDraftPath,
+        badDraftPath,
         fixture.stateHome,
         notDueClock,
       );
       expect(auditRefusedReal.exitCode).toBe(3);
       expect(auditRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(auditRefusedReal.stderr).toContain("Draft audit refused");
-      expect(auditRefusedReal.stderr).toContain("- line 9 (label-word):");
+      expect(auditRefusedReal.stderr).toContain("(fact-dropped):");
       expect(auditRefusedReal.stderr).toContain("Repair:");
       expect(auditRefusedReal.stderr).not.toContain("  ");
       expect(auditRefusedReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
@@ -218,14 +234,14 @@ describe("spec O plain output", () => {
       const auditRefusedJson = await runChapterApplyInProcess(
         notDueCli,
         fixture.wiki,
-        badBriefDraftPath,
+        badDraftPath,
       );
       expectPlainCovers(
         auditRefusedJson.envelope.result.data,
         auditRefusedReal.stderr,
         {
           omit: ["findings[].check"],
-          allowPlainValues: ["1"],
+          allowPlainValues: ["2"],
           context: "audit refusal real process",
         },
       );
@@ -233,7 +249,7 @@ describe("spec O plain output", () => {
         auditRefusedJson.envelope,
       );
       const auditRefusedPlain = auditRefusedPlainLines.join("\n");
-      expect(auditRefusedPlain).toContain("- line 9 (label-word):");
+      expect(auditRefusedPlain).toContain("(fact-dropped):");
       expect(auditRefusedPlain).toContain("Repair:");
       expect(auditRefusedPlain).not.toContain("  ");
       expectPlainCovers(
@@ -260,7 +276,7 @@ describe("spec O plain output", () => {
 
       const sealRefusedReal = runApplyDraftPlain(
         fixture.wiki,
-        briefOnlyDraftPath,
+        standingOnlyDraftPath,
         fixture.stateHome,
         notDueClock,
       );
@@ -276,7 +292,7 @@ describe("spec O plain output", () => {
       const sealRefusedJson = await runChapterApplyInProcess(
         notDueCli,
         fixture.wiki,
-        briefOnlyDraftPath,
+        standingOnlyDraftPath,
       );
       expectPlainCovers(
         sealRefusedJson.envelope.result.data,

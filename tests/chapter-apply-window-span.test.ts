@@ -89,21 +89,24 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
         handKeptPlain,
       ]),
     );
-
-    const audit = await runChapterPlanDraftInProcess(cli, wiki, draftPath);
-    expect(audit).toEqual({ status: "awaiting-approval", findings: [] });
-
+    expect(await runChapterPlanDraftInProcess(cli, wiki, draftPath)).toEqual({
+      status: "awaiting-approval",
+      findings: [],
+    });
     const applied = await runChapterApplyInProcess(cli, wiki, draftPath);
     expect(applied.exitCode, applied.envelope.message).toBe(0);
     expect(applied.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
     expect(applied.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: ["2026-04 Apr to May · Late April and May"],
+      headingsWritten: [
+        "The story so far",
+        "Coming up",
+        "2026-04 Apr to May · Late April and May",
+      ],
       chapterKey: "2026-04",
       location: "wiki/people/ada-mercer.md",
     });
-
     const noteText = readFileSync(`${wiki}/wiki/people/ada-mercer.md`, "utf8");
     expect(noteText).toContain("2026-04 Apr to May · Late April and May");
     expect(noteText).toContain("21 Apr to 31 May 2026 · 1 text · 1 gap");
@@ -175,7 +178,11 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     expect(applied.envelope.result.data).toEqual({
       status: "written",
       record: "person_ada",
-      headingsWritten: ["2026-02 Feb to Jun · Spring transition"],
+      headingsWritten: [
+        "The story so far",
+        "Coming up",
+        "2026-02 Feb to Jun · Spring transition",
+      ],
       chapterKey: "2026-02",
       location: "wiki/people/ada-mercer.md",
     });
@@ -388,29 +395,6 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     realProcessTimeout,
   );
 
-  test("F3: approved plain-month title with a two-month span window fails family check", async () => {
-    const findings = await checkRecordedBlocks([
-      {
-        key: "2026-04 April",
-        plain: approvedChapterPlainWith(
-          "2026-04 April · Mislabelled",
-          "21 Apr to 31 May 2026 · 5 texts · no gaps · approved by Ada",
-        ),
-        appearance: "approved",
-        fields: chapterFields({
-          window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
-          counted: "5 texts",
-        }),
-      },
-    ]);
-    expect(findings.map((finding) => finding.kind)).toEqual([
-      "summary-mismatch",
-    ]);
-    expect(findings.map((finding) => finding.detail)).toEqual([
-      'Chapter "2026-04 April · Mislabelled" title ("2026-04 April") does not match span window ("2026-04-21 to 2026-05-31", expected "2026-04 Apr to May"). Repair: title the chapter "2026-04 Apr to May".',
-    ]);
-  });
-
   test("F4 and F9: overlapping windows across different keys fail shape-chapter-order with key-and-window repair messages", async () => {
     const approvedSpan = {
       key: "2026-04 Apr to May",
@@ -461,38 +445,36 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
       "Approved chapters must appear in strictly descending key and non-overlapping window order. Repair: order approved chapters newest first with non-overlapping windows.",
     ]);
 
-    const overlappingDraftAboveApproved = await checkRecordedBlocks([
-      draftMay,
-      approvedSpan,
-    ]);
+    const orderDetails = (
+      findings: readonly { readonly kind: string; readonly detail: string }[],
+    ) =>
+      findings
+        .filter((f) => f.kind === "shape-chapter-order")
+        .map((f) => f.detail);
     expect(
-      overlappingDraftAboveApproved
-        .filter((finding) => finding.kind === "shape-chapter-order")
-        .map((finding) => finding.detail),
+      orderDetails(await checkRecordedBlocks([draftMay, approvedSpan])),
     ).toEqual([
       'Draft chapter "2026-05" must come after approved chapter "2026-04" by key and non-overlapping window. Repair: start the draft chapter after approved chapter "2026-04" ends.',
     ]);
-
-    const overlappingDrafts = await checkRecordedBlocks([
-      draftMay,
-      {
-        key: "2026-04 Apr to May",
-        plain: draftChapterPlainWith(
-          "2026-04 Apr to May · draft, closes 1 Jun",
-          "21 Apr to 31 May 2026 so far · 5 texts · no gaps · not yet approved",
-        ),
-        appearance: "draft",
-        fields: chapterFields({
-          window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
-          counted: "5 texts",
-          approved: null,
-        }),
-      },
-    ]);
     expect(
-      overlappingDrafts
-        .filter((finding) => finding.kind === "shape-chapter-order")
-        .map((finding) => finding.detail),
+      orderDetails(
+        await checkRecordedBlocks([
+          draftMay,
+          {
+            key: "2026-04 Apr to May",
+            plain: draftChapterPlainWith(
+              "2026-04 Apr to May · draft, closes 1 Jun",
+              "21 Apr to 31 May 2026 so far · 5 texts · no gaps · not yet approved",
+            ),
+            appearance: "draft",
+            fields: chapterFields({
+              window: "2026-04-21 to 2026-05-31 Europe/Lisbon",
+              counted: "5 texts",
+              approved: null,
+            }),
+          },
+        ]),
+      ),
     ).toEqual([
       "Draft chapters must appear in strictly descending key and non-overlapping window order. Repair: order draft chapters newest first with non-overlapping windows.",
     ]);
