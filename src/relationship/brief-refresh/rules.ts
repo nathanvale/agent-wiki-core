@@ -1,4 +1,5 @@
 import type { RecordId } from "../../note-surface/rules.ts";
+import { hasWeeklyLogControlCharacter } from "../weekly-log/rules.ts";
 
 export type BriefRefreshMode =
   | { readonly kind: "record"; readonly recordId: RecordId }
@@ -110,14 +111,22 @@ export function planRescueBlock(input: {
   return { kind: "capture-and-append", keptLines };
 }
 
+function findingLineOf(detail: string): string {
+  const [firstLine = "", ...laterLines] = detail.split(/\r\n|\r|\n/);
+  if (firstLine.includes("Repair: ")) return firstLine;
+  const repairLine = laterLines
+    .map((line) => line.trim())
+    .find((line) => line.startsWith("Repair: "));
+  return repairLine === undefined
+    ? firstLine
+    : `${firstLine.trimEnd()} ${repairLine}`;
+}
+
 export function oneLineFinding(detail: string): string {
-  const firstLine = detail.split("\n")[0] ?? "";
-  const codePoints = [...firstLine];
-  if (
-    codePoints.length <= findingLineLimit ||
-    firstLine.includes(" Repair: ")
-  ) {
-    return firstLine;
+  const line = findingLineOf(detail);
+  const codePoints = [...line];
+  if (codePoints.length <= findingLineLimit || line.includes(" Repair: ")) {
+    return line;
   }
   return `${codePoints.slice(0, findingLineLimit - 3).join("")}...`;
 }
@@ -128,10 +137,12 @@ const logSummaryLimit = 200;
 
 export function ownerNoteWhatOf(heading: string): string {
   const headingLimit = logSummaryLimit - [...ownerNoteWhatPrefix].length - 1;
-  const codePoints = [...heading];
+  const codePoints = [...heading].map((codePoint) =>
+    hasWeeklyLogControlCharacter(codePoint) ? " " : codePoint,
+  );
   const shown =
     codePoints.length <= headingLimit
-      ? heading
+      ? codePoints.join("")
       : `${codePoints.slice(0, headingLimit - 3).join("")}...`;
   return `${ownerNoteWhatPrefix}${shown}.`;
 }

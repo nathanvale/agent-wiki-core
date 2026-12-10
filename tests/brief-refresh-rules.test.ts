@@ -5,6 +5,12 @@ import {
   planRescueBlock,
 } from "../src/relationship/brief-refresh/rules.ts";
 import { rescueCaptureIdFor } from "../src/relationship/reflection/rules.ts";
+import { parseLogRowSummaryText } from "../src/relationship/weekly-log/rules.ts";
+
+const weeklyLogControlCharacters = [
+  ...Array.from({ length: 0x20 }, (_, code) => code),
+  ...Array.from({ length: 0x21 }, (_, offset) => 0x7f + offset),
+].map((code) => String.fromCharCode(code));
 
 function seededRandom(seed: number): () => number {
   let state = seed;
@@ -156,6 +162,43 @@ describe("rescue capture ID and finding line", () => {
     expect(what).toBe(`${prefix}${"é".repeat(171)}....`);
     expect(ownerNoteWhatOf("The story so far")).toBe(
       "Kept from a hand edit to The story so far.",
+    );
+  });
+
+  test("a control character in a brief heading becomes a space in the owner-note summary, so the weekly log accepts the row", () => {
+    expect(weeklyLogControlCharacters).toHaveLength(65);
+    for (const control of weeklyLogControlCharacters) {
+      const what = ownerNoteWhatOf(`Story${control}so far`);
+      expect(what).toBe("Kept from a hand edit to Story so far.");
+      expect(parseLogRowSummaryText(what)).not.toBeNull();
+    }
+    const long = ownerNoteWhatOf(`${"é".repeat(100)}\t${"é".repeat(89)}`);
+    expect(long).toBe(
+      `Kept from a hand edit to ${"é".repeat(100)} ${"é".repeat(70)}....`,
+    );
+    expect(parseLogRowSummaryText(long)).not.toBeNull();
+  });
+
+  test("a Repair on a later line of a refusal joins the cause on the one-line finding", () => {
+    expect(
+      oneLineFinding(
+        "Record is private.\nRepair: move the note out of the private folder.",
+      ),
+    ).toBe(
+      "Record is private. Repair: move the note out of the private folder.",
+    );
+    expect(
+      oneLineFinding("Record is private.\r\nRepair: run state report."),
+    ).toBe("Record is private. Repair: run state report.");
+    expect(
+      oneLineFinding("Record is private.\rRepair: run state report."),
+    ).toBe("Record is private. Repair: run state report.");
+    const longCause = `${"c".repeat(130)}.`;
+    expect(
+      oneLineFinding(`${longCause}\nRepair: run brief refresh again.`),
+    ).toBe(`${longCause} Repair: run brief refresh again.`);
+    expect(oneLineFinding("Cause.\nsecond\n  Repair: run it.\nthird")).toBe(
+      "Cause. Repair: run it.",
     );
   });
 
