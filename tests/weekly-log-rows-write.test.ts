@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { renameSync } from "node:fs";
 import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import { writeWeeklyLogRows } from "../src/relationship/weekly-log/apply/rows-write.ts";
 import { readWeeklyLog } from "../src/shared/weekly-log.ts";
@@ -73,5 +74,47 @@ describe("writing an owner-note row the weekly log would not read back", () => {
     expect(
       readWeeklyLog(wikiRoot, { archetypeTable: { kind: "absent" } }),
     ).toEqual(before);
+  });
+});
+
+describe("writing owner-note rows when the weekly log folder cannot be committed after the rename", () => {
+  test("the write is unconfirmed, not refused, and the row is in the log", () => {
+    const today = parseLocalDay("2026-05-30");
+    if (today === null) throw new Error("Expected a local day.");
+    const wikiRoot = createChapterApplyWiki();
+    let renamed = false;
+    const outcome = writeWeeklyLogRows({
+      wikiRoot,
+      today,
+      rows: [
+        {
+          record: "person_ada",
+          what: "Kept from a hand edit to The story so far.",
+          evidence: "reflection:00000000-0000-8000-8000-000000000000",
+          level: "normal",
+        },
+      ],
+      archetypeTable: null,
+      fileSeam: {
+        rename: (fromPath, toPath) => {
+          renameSync(fromPath, toPath);
+          renamed = true;
+        },
+        fsyncFolder: () => {
+          if (renamed) throw new Error("EIO: i/o error, fsync");
+        },
+      },
+    });
+    expect(outcome).toEqual({
+      kind: "unconfirmed",
+      message:
+        "EIO: i/o error, fsync. Repair: check that the wiki's weekly-log folder can be written, then run brief refresh again.",
+    });
+    const log = readWeeklyLog(wikiRoot, { archetypeTable: { kind: "absent" } });
+    expect(
+      log.kind === "valid"
+        ? log.rows.map((row) => [row.record, row.what])
+        : log.kind,
+    ).toEqual([["person_ada", "Kept from a hand edit to The story so far."]]);
   });
 });

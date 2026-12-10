@@ -149,11 +149,11 @@ function storeAndLogWrites(
       ? {}
       : { fileSeam: input.options.fileSeam }),
   });
-  if (appended.kind === "refused") {
+  if (appended.kind === "refused" || appended.kind === "unconfirmed") {
     return {
       ok: false,
       message: appended.message,
-      afterWrite: receiptIds.length > 0,
+      afterWrite: appended.kind === "unconfirmed" || receiptIds.length > 0,
     };
   }
   return { ok: true, receiptIds, logAppended: appended.kind === "appended" };

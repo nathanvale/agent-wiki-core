@@ -4,6 +4,7 @@ import {
   isoWeekOfLocalDay,
 } from "../../../shared/local-day/rules.ts";
 import { removeWeeklyLogTempFiles } from "../../../shared/weekly-log-write.ts";
+import { readRootedBytesOptional } from "../../../shared/wiki-read.ts";
 import {
   readWeeklyLog,
   weeklyLogTempRelativePath,
@@ -49,7 +50,8 @@ type WeeklyLogRowsOutcome =
       readonly ids: readonly [LogRowId, ...LogRowId[]];
     }
   | { readonly kind: "unchanged" }
-  | { readonly kind: "refused"; readonly message: string };
+  | { readonly kind: "refused"; readonly message: string }
+  | { readonly kind: "unconfirmed"; readonly message: string };
 
 type WeeklyLogFileWrite = {
   readonly wikiRoot: string;
@@ -235,6 +237,20 @@ function draftOwnerNoteRows(input: {
   };
 }
 
+function fileStillHolds(
+  wikiRoot: string,
+  targetFile: WeeklyLogRelativePath,
+  expected: Uint8Array | null,
+): boolean {
+  try {
+    const onDisk = readRootedBytesOptional(wikiRoot, targetFile);
+    if (onDisk === null || expected === null) return onDisk === expected;
+    return Buffer.from(expected).equals(onDisk);
+  } catch {
+    return false;
+  }
+}
+
 function targetFileOf(input: {
   readonly fileKey: string;
   readonly latestFileKey: string | null;
@@ -326,8 +342,10 @@ export function writeWeeklyLogRows(input: {
     previousYearTarget: targets.previousYearTarget,
     ...(input.fileSeam === undefined ? {} : { fileSeam: input.fileSeam }),
   });
-  if (written.kind !== "written") {
-    return { kind: "refused", message: withWriteRepair(written.message) };
-  }
-  return { kind: "appended", ids: drafted.ids };
+  if (written.kind === "written") return { kind: "appended", ids: drafted.ids };
+  const message = withWriteRepair(written.message);
+  return written.kind === "write-error" &&
+    !fileStillHolds(input.wikiRoot, targetFile, existingBytes)
+    ? { kind: "unconfirmed", message }
+    : { kind: "refused", message };
 }

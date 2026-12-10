@@ -16,6 +16,8 @@ import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 
 const renameFault = "EIO: i/o error, rename";
 
+const folderCommitFault = "EIO: i/o error, fsync";
+
 function ownerNoteRowsIn(wiki: string): readonly string[] {
   const folder = join(wiki, "weekly-log");
   if (!existsSync(folder)) return [];
@@ -34,7 +36,7 @@ function rescuedTexts(stateHome: string): readonly (string | null)[] {
 async function logRenameFailingWiki() {
   const fixture = await appliedBriefWiki();
   handEditBrief(fixture.notePath);
-  const seam = { failing: true };
+  const seam = { failing: true, folderCommitFailing: false };
   const cli = fixtureWiki({
     environment: { XDG_STATE_HOME: fixture.stateHome },
     ingestion: true,
@@ -47,6 +49,9 @@ async function logRenameFailingWiki() {
       rename: (fromPath, toPath) => {
         if (seam.failing) throw new Error(renameFault);
         renameSync(fromPath, toPath);
+      },
+      fsyncFolder: () => {
+        if (seam.folderCommitFailing) throw new Error(folderCommitFault);
       },
     },
   });
@@ -98,6 +103,40 @@ describe("brief refresh --all --rescue when the owner-note row cannot be written
         "status",
       ]),
     ).toBe("rescued");
+    expect(rescuedTexts(stateHome)).toEqual([handEditedPlainLine]);
+    expect(ownerNoteRowsIn(wiki)).toHaveLength(1);
+    expect(await unfinishedCountIn(stateHome)).toBe(0);
+  });
+
+  test("a rerun whose owner-note row is renamed into place but whose folder cannot be committed ends unconfirmed, not a completed refusal", async () => {
+    const { stateHome, wiki, cli, seam } = await logRenameFailingWiki();
+    const stored = await runBriefRefreshInProcess(cli, wiki, [
+      "--all",
+      "--rescue",
+    ]);
+    expect(stored.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_UNCONFIRMED",
+    );
+
+    seam.failing = false;
+    seam.folderCommitFailing = true;
+    const renamed = await runBriefRefreshInProcess(cli, wiki, [
+      "--all",
+      "--rescue",
+    ]);
+    expect(renamed.exitCode).not.toBe(0);
+    expect(renamed.envelope.result.causeCode).toBe(
+      "DOMAIN_WIKI_WRITE_UNCONFIRMED",
+    );
+    expect(ownerNoteRowsIn(wiki)).toHaveLength(1);
+    expect(await unfinishedCountIn(stateHome)).toBe(1);
+
+    seam.folderCommitFailing = false;
+    const settled = await runBriefRefreshInProcess(cli, wiki, [
+      "--all",
+      "--rescue",
+    ]);
+    expect(settled.exitCode, settled.envelope.message).toBe(0);
     expect(rescuedTexts(stateHome)).toEqual([handEditedPlainLine]);
     expect(ownerNoteRowsIn(wiki)).toHaveLength(1);
     expect(await unfinishedCountIn(stateHome)).toBe(0);
