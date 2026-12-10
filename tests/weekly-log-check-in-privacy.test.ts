@@ -1,116 +1,54 @@
 import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { contractFor, runInProcess } from "agent-cli-kernel";
-import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
-import { programsAddon } from "agent-cli-kernel/addons/programs";
-import { stateAddon } from "agent-cli-kernel/addons/state";
-import {
-  stateReportIdentity,
-  wikiCoreCauses,
-  wikiCoreFor,
-  wikiStateFolders,
-} from "agent-wiki-core/commands";
-import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
-import { weeklyLogHeader } from "../src/relationship/weekly-log/rules.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
+import { runInProcess } from "agent-cli-kernel";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
-import { exampleDeclarationsOracle } from "./support/ingestion.ts";
+import { sha256File } from "./support/evidence-show.ts";
 import {
   ingestionWiki,
   newStateHome,
   runFixtureProcess,
+  storeExists,
+  storeFolderIn,
+  storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
+import { relationshipPersonTable } from "./support/relationship.ts";
 import {
-  defaultCombinedRelationshipSettings,
-  relationshipPersonTable,
-} from "./support/relationship.ts";
-import { root } from "./support/wiki.ts";
+  buildStrictCheckInContract,
+  checkInChatItem,
+  checkInPersonNote,
+  checkInPlainEnv,
+  checkInReflectionItem,
+  mountedCheckInCli,
+  writeCheckInLogFile,
+} from "./support/weekly-log-check-in.ts";
+import {
+  fingerprint,
+  runBunEvalAsync,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
-const fixedClock = "2026-05-15T12:00:00Z";
-
-function sha256File(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
-}
-
-function personNote(recordId: string, title: string, extraHeader = ""): string {
-  return `${[
-    "---",
-    "family: person",
-    `title: ${title}`,
-    `summary: ${title} note.`,
-    "created: 2026-01-01",
-    `record_id: ${recordId}`,
-    "tags: [wiki/record]",
-    ...(extraHeader === "" ? [] : [extraHeader]),
-    "---",
-    "",
-    "## Relationship",
-    "",
-  ].join("\n")}\n`;
-}
-
-function writeLogFile(wiki: string, rows: readonly string[]): string {
-  const dir = join(wiki, "weekly-log");
-  mkdirSync(dir, { recursive: true });
-  const filePath = join(dir, "2026.tsv");
-  writeFileSync(filePath, `${[weeklyLogHeader, ...rows].join("\n")}\n`, "utf8");
-  return filePath;
-}
-
-function mountedCli(stateHome: string) {
-  return fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    relationship: {
-      ...defaultCombinedRelationshipSettings,
-      chapterLength: "monthly",
-      clock: () => new Date(fixedClock),
-    },
-  });
-}
-
-function chatItem(id: string, record: string, occurred: string) {
-  return {
-    id,
-    kind: "interaction",
-    record,
-    locator: `chat:${id}`,
-    occurred,
-    channel: "direct",
-  };
-}
-
-function reflectionItem(
-  id: string,
-  record: string,
-  occurred: string,
-  text: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    id,
-    kind: "own-words",
-    record,
-    locator: `reflection:${id}`,
-    occurred,
-    text,
-    ...extra,
-  };
-}
+const realProcessTimeout = testTimeoutForCommands(4);
+const strictPlainEvalScript = [
+  'import { runProcess } from "agent-cli-kernel";',
+  'import { buildStrictCheckInContract } from "./tests/support/weekly-log-check-in.ts";',
+  'const wikiRoot = process.env["STRICT_CHECK_IN_WIKI"] ?? "";',
+  'const argv = ["weekly-log", "plan", "--wiki", wikiRoot, "--check-in"];',
+  "const { contract, setup } = buildStrictCheckInContract(wikiRoot, process.env);",
+  "await runProcess(contract, setup(argv))(argv);",
+].join("\n");
 
 describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in", () => {
-  test("preserves store and log bytes across two wikis and withholds higher-level log row sentinel", async () => {
+  test("preserves item store and log bytes across two wikis and withholds higher-level log row sentinel", async () => {
     const stateHome = newStateHome();
     const wikiA = ingestionWiki({
-      notes: { "wiki/people/Ada.md": personNote("person_ada", "Ada") },
+      notes: { "wiki/people/Ada.md": checkInPersonNote("person_ada", "Ada") },
     });
     const wikiB = ingestionWiki({
-      notes: { "wiki/people/Ben.md": personNote("person_ben", "Ben") },
+      notes: { "wiki/people/Ben.md": checkInPersonNote("person_ben", "Ben") },
     });
-    const cli = mountedCli(stateHome);
+    const cli = mountedCheckInCli(stateHome);
     const withheldSentinel = "WITHHELD_HIGH_ROW_SENTINEL_9482";
 
     await pushBatchInProcess(cli, wikiA, {
@@ -121,14 +59,20 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
         through: "2026-05-16T00:00:00Z",
       },
       records: ["person_ada"],
-      items: [chatItem("ada-1", "person_ada", "2026-05-14T10:00:00Z")],
+      items: [checkInChatItem("ada-1", "person_ada", "2026-05-14T10:00:00Z")],
     });
-    const logPath = writeLogFile(wikiA, [
+    const logPath = writeCheckInLogFile(wikiA, [
       `L1\t2026-05-14\t2026-W20\tperson_ada\tcare\t${withheldSentinel}\t-\tchat:ada-1\t-\t-\thigh\t-`,
     ]);
     expect(readFileSync(logPath, "utf8")).toContain(withheldSentinel);
+    expect(storeExists(stateHome)).toBe(true);
 
+    const storePath = storePathIn(stateHome);
+    const storeFolder = storeFolderIn(stateHome);
+    const storeHashBefore = sha256File(storePath);
+    const storeFingerprintBefore = fingerprint(storeFolder);
     const logHashBefore = sha256File(logPath);
+
     const outcomeA = await cli.inProcess([
       "weekly-log",
       "plan",
@@ -141,20 +85,19 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     expect(outcomeA.exitCode, outcomeA.envelope.message).toBe(0);
     expect(JSON.stringify(outcomeA.envelope)).not.toContain(withheldSentinel);
     expect(sha256File(logPath)).toBe(logHashBefore);
+    expect(sha256File(storePath)).toBe(storeHashBefore);
+    expect(fingerprint(storeFolder)).toBe(storeFingerprintBefore);
 
     const plainA = runFixtureProcess(
       stateHome,
       ["weekly-log", "plan", "--wiki", wikiA, "--check-in"],
-      {
-        extraEnv: {
-          FIXTURE_WIKI_INGESTION: "on",
-          FIXTURE_WIKI_RELATIONSHIP: "on",
-          FIXTURE_WIKI_CLOCK: fixedClock,
-        },
-      },
+      { extraEnv: checkInPlainEnv() },
     );
     expect(plainA.exitCode, plainA.stderr).toBe(0);
-    expect(plainA.stdout).not.toContain(withheldSentinel);
+    expect(plainA.stdout + plainA.stderr).not.toContain(withheldSentinel);
+    expect(sha256File(logPath)).toBe(logHashBefore);
+    expect(sha256File(storePath)).toBe(storeHashBefore);
+    expect(fingerprint(storeFolder)).toBe(storeFingerprintBefore);
 
     const outcomeB = await cli.inProcess([
       "weekly-log",
@@ -170,12 +113,62 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     ).toEqual([]);
   });
 
-  test("refuses whole --check-in run on strictest record above wiki highest level and omits holds strictest reflection text on normal record", async () => {
+  test("refuses whole --check-in run on strictest weekly-log row above wiki highest level in JSON and plain with zero sentinel leak", async () => {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki({
+      notes: { "wiki/people/Ada.md": checkInPersonNote("person_ada", "Ada") },
+    });
+    const cli = mountedCheckInCli(stateHome);
+    const logSentinel = "STRICTEST_LOG_ROW_SENTINEL_8831";
+
+    await pushBatchInProcess(cli, wiki, {
+      version: 1,
+      source: "chat",
+      window: {
+        from: "2026-05-11T00:00:00Z",
+        through: "2026-05-16T00:00:00Z",
+      },
+      records: ["person_ada"],
+      items: [checkInChatItem("ada-1", "person_ada", "2026-05-14T10:00:00Z")],
+    });
+    writeCheckInLogFile(wiki, [
+      `L1\t2026-05-14\t2026-W20\tperson_ada\tcare\t${logSentinel}\t-\tchat:ada-1\t-\t-\tstrictest\t-`,
+    ]);
+
+    const jsonOutcome = await cli.inProcess([
+      "weekly-log",
+      "plan",
+      "--wiki",
+      wiki,
+      "--check-in",
+    ]);
+    expect(jsonOutcome.kind).toBe("envelope");
+    if (jsonOutcome.kind !== "envelope") return;
+    expect(jsonOutcome.exitCode).toBe(3);
+    expect(jsonOutcome.envelope.message).toContain("Log row L1 at line 2");
+    expect(jsonOutcome.envelope.message).toContain("(privacy-refused)");
+    expect(JSON.stringify(jsonOutcome.envelope)).not.toContain(logSentinel);
+
+    const plainOutcome = runFixtureProcess(
+      stateHome,
+      ["weekly-log", "plan", "--wiki", wiki, "--check-in"],
+      { extraEnv: checkInPlainEnv() },
+    );
+    expect(plainOutcome.exitCode).toBe(3);
+    expect(plainOutcome.stdout + plainOutcome.stderr).toContain(
+      "privacy-refused",
+    );
+    expect(plainOutcome.stdout + plainOutcome.stderr).not.toContain(
+      logSentinel,
+    );
+  });
+
+  test("refuses whole --check-in run on strictest record above wiki highest level in JSON and plain with zero sentinel leak", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki({
       notes: {
-        "wiki/people/Ada.md": personNote("person_ada", "Ada"),
-        "wiki/people/Secret.md": personNote(
+        "wiki/people/Ada.md": checkInPersonNote("person_ada", "Ada"),
+        "wiki/people/Secret.md": checkInPersonNote(
           "person_secret",
           "Secret",
           "archetypes: [private-role]",
@@ -204,7 +197,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       }),
       "utf8",
     );
-    const cli = mountedCli(stateHome);
+    const cli = mountedCheckInCli(stateHome);
     const secretSentinel = "STRICTEST_RECORD_CAPTURED_SENTINEL_7711";
 
     await pushBatchInProcess(cli, wiki, {
@@ -215,7 +208,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
         through: "2026-05-16T00:00:00Z",
       },
       records: ["person_secret"],
-      items: [chatItem("s-1", "person_secret", "2026-05-14T10:00:00Z")],
+      items: [checkInChatItem("s-1", "person_secret", "2026-05-14T10:00:00Z")],
     });
     await pushBatchInProcess(cli, wiki, {
       version: 1,
@@ -226,7 +219,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       },
       records: ["person_secret"],
       items: [
-        reflectionItem(
+        checkInReflectionItem(
           "s-ref",
           "person_secret",
           "2026-05-14T11:00:00Z",
@@ -249,79 +242,31 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       secretSentinel,
     );
 
-    const strictEnv = { XDG_STATE_HOME: newStateHome() };
+    const refusedPlain = runFixtureProcess(
+      stateHome,
+      ["weekly-log", "plan", "--wiki", wiki, "--check-in"],
+      { extraEnv: checkInPlainEnv() },
+    );
+    expect(refusedPlain.exitCode).toBe(3);
+    expect(refusedPlain.stdout + refusedPlain.stderr).toContain(
+      "privacy-refused",
+    );
+    expect(refusedPlain.stdout + refusedPlain.stderr).not.toContain(
+      secretSentinel,
+    );
+  });
+
+  test("omits holds strictest reflection text on normal record in both JSON and real CLI plain output", async () => {
+    const strictStateHome = newStateHome();
+    const strictEnv = { XDG_STATE_HOME: strictStateHome };
     const strictWiki = ingestionWiki({});
     rmSync(join(strictWiki, "wiki"), { recursive: true, force: true });
-    const strictState = stateAddon({
-      root: wikiStateFolders("strict-cli", strictEnv).state,
-      report: stateReportIdentity("strict-cli"),
-    });
     const strictSentinel = "HOLDS_STRICTEST_REFLECTION_SENTINEL_5599";
-    const surface = memoryNoteSurface({
-      wikiRoot: strictWiki,
-      profile: {
-        surface: "strict-memory",
-        notes: "remote",
-        publication: "recoverable-steps",
-        folding: "available",
-        highestLevel: "strictest",
-        history: "store-only",
-      },
-      records: [
-        {
-          recordId: "person_ada",
-          family: "person",
-          location: { label: "Remote / Ada", href: null },
-          title: "Ada",
-          headerFields: {
-            record_id: "person_ada",
-            family: "person",
-            title: "Ada",
-          },
-          sections: { Relationship: [] },
-        },
-      ],
-    });
-    const strictContract = contractFor({
-      cli: "strict-cli",
-      commands: wikiCoreFor("strict-cli", {
-        repoRoot: root,
-        environment: strictEnv,
-        noteSurface: () => surface,
-        ingestion: {
-          sources: exampleDeclarationsOracle.sources,
-          families: exampleDeclarationsOracle.families,
-          ownWordsSource: "reflection",
-          kinds: {
-            ...exampleDeclarationsOracle.kinds,
-            "strict-reflection": {
-              text: { maxCharacters: 2000 },
-              holds: "strictest" as const,
-            },
-          },
-          state: strictState,
-        },
-        relationship: {
-          ...defaultCombinedRelationshipSettings,
-          highestLevel: "strictest" as const,
-          clock: () => new Date(fixedClock),
-        },
-      }),
-      causes: wikiCoreCauses,
-      state: strictState.descriptor,
-      installedAddons: ["programs", "diagnostics", "state"],
-    });
-    const runStrict = runInProcess(strictContract, {
-      emergencyRecord: strictState.emergencyRecord,
-      addons: {
-        programs: programsAddon(),
-        diagnostics: diagnosticsAddon({
-          cli: "strict-cli",
-          environment: strictEnv,
-          argv: [],
-        }),
-      },
-    });
+    const { contract, setup } = buildStrictCheckInContract(
+      strictWiki,
+      strictEnv,
+    );
+    const runStrict = runInProcess(contract, setup([]));
 
     const pushJson = async (name: string, payload: unknown) => {
       const path = join(strictWiki, name);
@@ -343,7 +288,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
         through: "2026-05-16T00:00:00Z",
       },
       records: ["person_ada"],
-      items: [chatItem("c1", "person_ada", "2026-05-14T10:00:00Z")],
+      items: [checkInChatItem("c1", "person_ada", "2026-05-14T10:00:00Z")],
     });
     await pushJson("r.json", {
       version: 1,
@@ -354,7 +299,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       },
       records: ["person_ada"],
       items: [
-        reflectionItem(
+        checkInReflectionItem(
           "sr1",
           "person_ada",
           "2026-05-14T11:00:00Z",
@@ -404,5 +349,19 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       ],
       checkInDone: true,
     });
+
+    const strictPlain = await runBunEvalAsync(strictPlainEvalScript, {
+      timeoutMilliseconds: realProcessTimeout,
+      extraEnv: {
+        XDG_STATE_HOME: strictStateHome,
+        STRICT_CHECK_IN_WIKI: strictWiki,
+      },
+    });
+    expect(strictPlain.exitCode, strictPlain.stderr).toBe(0);
+    expect(strictPlain.stderr).toBe("");
+    expect(strictPlain.stdout).toContain("2026-05-14 [withheld]");
+    expect(strictPlain.stdout + strictPlain.stderr).not.toContain(
+      strictSentinel,
+    );
   });
 });

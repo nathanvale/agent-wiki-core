@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { readSharedKinds } from "../src/relationship/pattern/shared-kinds/read.ts";
 import {
   dueNextTimeNotes,
@@ -10,122 +8,25 @@ import {
   pendingSuggestionsFor,
   suggestionStatesFor,
 } from "../src/relationship/weekly-log/open-rows/rules.ts";
-import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
-import {
-  type WeeklyLogRow,
-  openableLogKinds,
-  parseWeeklyLogRelativePath,
-  weeklyLogHeader,
-} from "../src/relationship/weekly-log/rules.ts";
-import { parseWeeklyLogFileKey } from "../src/shared/local-day/rules.ts";
-import { fixtureWiki } from "./fixtures/consumer.ts";
+import { openableLogKinds } from "../src/relationship/weekly-log/rules.ts";
 import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
-import { exampleDeclarationsOracle } from "./support/ingestion.ts";
 import { readObject } from "./support/json.ts";
 import { writeRecordedBlocks } from "./support/relationship-recorded.ts";
-import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
-
-const fixedClock = "2026-05-15T12:00:00Z";
-const scheduledSources = new Set(["calendar"]);
-const ingestionSourcesWithCalendar = {
-  ...exampleDeclarationsOracle.sources,
-  calendar: { channels: ["meeting"], scheduled: true as const },
-};
-
-function mountedCli(stateHome: string, clock = fixedClock) {
-  return fixtureWiki({
-    environment: { XDG_STATE_HOME: stateHome },
-    ingestion: true,
-    ingestionSources: ingestionSourcesWithCalendar,
-    relationship: {
-      ...defaultCombinedRelationshipSettings,
-      chapterLength: "monthly",
-      clock: () => new Date(clock),
-    },
-  });
-}
-
-function writeLogFile(
-  wiki: string,
-  yearFile: string,
-  rows: readonly string[],
-): void {
-  const dir = join(wiki, "weekly-log");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, yearFile),
-    `${[weeklyLogHeader, ...rows].join("\n")}\n`,
-    "utf8",
-  );
-}
-
-function parseTestRows(lines: readonly string[]): readonly WeeklyLogRow[] {
-  const path = parseWeeklyLogRelativePath("weekly-log/2026.tsv");
-  const fileKey = parseWeeklyLogFileKey("2026");
-  if (path === null || fileKey === null) {
-    throw new Error("Invalid test weekly log path.");
-  }
-  const parsed = parseWeeklyLogFiles([
-    { path, fileKey, text: `${[weeklyLogHeader, ...lines].join("\n")}\n` },
-  ]);
-  if (parsed.findings.length > 0) {
-    throw new Error(
-      `Invalid test log rows: ${parsed.findings.map((f) => f.detail).join("; ")}`,
-    );
-  }
-  return parsed.rows;
-}
-
-function calendarItem(id: string, occurred: string) {
-  return {
-    id,
-    kind: "interaction",
-    record: "person_ada",
-    locator: `calendar:${id}`,
-    occurred,
-    channel: "meeting",
-  };
-}
-
-function calendarBatch(
-  items: readonly ReturnType<typeof calendarItem>[],
-  retractions?: readonly { readonly id: string; readonly record: string }[],
-) {
-  return {
-    version: 1,
-    source: "calendar",
-    window: { from: "2026-05-01T00:00:00Z", through: "2026-07-01T00:00:00Z" },
-    records: ["person_ada"],
-    items,
-    ...(retractions === undefined ? {} : { retractions }),
-  };
-}
-
-async function planRecord(
-  cli: ReturnType<typeof mountedCli>,
-  wiki: string,
-  record = "person_ada",
-): Promise<Record<string, unknown>> {
-  const outcome = await cli.inProcess([
-    "weekly-log",
-    "plan",
-    "--wiki",
-    wiki,
-    "--record",
-    record,
-  ]);
-  expect(outcome.kind).toBe("envelope");
-  if (outcome.kind !== "envelope") {
-    throw new Error("Expected envelope outcome.");
-  }
-  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
-  return readObject(outcome.envelope.result.data, "plan data", (r) => r);
-}
+import {
+  calendarBatch,
+  calendarItem,
+  mountedOpenRowsCli,
+  openRowsClock,
+  parseTestRows,
+  planRecord,
+  scheduledSources,
+  writeOpenRowsLogFile,
+} from "./support/weekly-log-open-rows.ts";
 
 describe("spec T ticket 3: dynamic next-time due dates and done closure", () => {
   test("tracks attached next-time across revision, retraction fallback, Nothing booked yet sort order, passed dueNotes, and idempotent done closure", async () => {
     const seeded = await writeRecordedBlocks([]);
-    const cli = mountedCli(seeded.stateHome);
+    const cli = mountedOpenRowsCli(seeded.stateHome);
     await pushBatchInProcess(
       cli,
       seeded.wiki,
@@ -136,7 +37,7 @@ describe("spec T ticket 3: dynamic next-time due dates and done closure", () => 
       ]),
     );
 
-    writeLogFile(seeded.wiki, "2026.tsv", [
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
       "L1\t2026-05-11\t2026-W20\tperson_ada\tnext-time\tAsk about Lisbon move.\t-\tcalendar:m1\t-\t-\tnormal\t-",
       "L2\t2026-05-12\t2026-W20\tperson_ada\tplan\tSummer dinner.\t2026-06-05\tcalendar:m1\t-\t-\tnormal\t-",
     ]);
@@ -229,7 +130,7 @@ describe("spec T ticket 3: dynamic next-time due dates and done closure", () => 
       },
     ]);
 
-    writeLogFile(seeded.wiki, "2026.tsv", [
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
       "L1\t2026-05-08\t2026-W19\tperson_ada\tnext-time\tBring photo album.\t-\tcalendar:m-past\t-\t-\tnormal\t-",
       "L2\t2026-05-12\t2026-W20\tperson_ada\tplan\tSummer dinner.\t2026-06-05\tcalendar:m-past\t-\t-\tnormal\t-",
     ]);
@@ -243,7 +144,7 @@ describe("spec T ticket 3: dynamic next-time due dates and done closure", () => 
       },
     ]);
 
-    writeLogFile(seeded.wiki, "2026.tsv", [
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
       "L1\t2026-05-08\t2026-W19\tperson_ada\tnext-time\tBring photo album.\t-\tcalendar:m-past\t-\t-\tnormal\t-",
       "L2\t2026-05-12\t2026-W20\tperson_ada\tplan\tSummer dinner.\t2026-06-05\tcalendar:m-past\t-\t-\tnormal\t-",
       "L3\t2026-05-15\t2026-W20\tperson_ada\tdone\tBrought photo album and finished dinner.\t-\tcalendar:m-past\tL1, L2\t-\tnormal\t-",
@@ -283,7 +184,7 @@ describe("spec T ticket 3: dynamic next-time due dates and done closure", () => 
         },
       ],
       scheduledSources,
-      nowMilliseconds: Date.parse(fixedClock),
+      nowMilliseconds: Date.parse(openRowsClock),
       timeZone: "Europe/Lisbon",
     });
     expect(String(due)).toBe("2026-05-24");
@@ -303,7 +204,7 @@ describe("spec T ticket 3: suggestion lifecycle across plan counts, patternCandi
         appearance: "approved",
       }),
     ]);
-    const cli = mountedCli(seeded.stateHome);
+    const cli = mountedOpenRowsCli(seeded.stateHome);
     await pushBatchInProcess(cli, seeded.wiki, {
       version: 1,
       source: "chat",
@@ -333,7 +234,7 @@ describe("spec T ticket 3: suggestion lifecycle across plan counts, patternCandi
       "L1\t2026-04-10\t2026-W15\tperson_ada\tsuggestion\tconflict: Missed call tension.\t-\tchat:c1\t-\t-\tnormal\t-",
       "L2\t2026-05-10\t2026-W19\tperson_ada\tsuggestion\tconflict: Follow-up tension.\t-\tchat:c2\t-\t-\tnormal\t-",
     ];
-    writeLogFile(seeded.wiki, "2026.tsv", pendingRows);
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", pendingRows);
     const pendingPlan = await planRecord(cli, seeded.wiki);
     expect(pendingPlan["pendingSuggestions"]).toEqual([
       {
@@ -385,7 +286,7 @@ describe("spec T ticket 3: suggestion lifecycle across plan counts, patternCandi
     });
     expect(shared).toEqual([]);
 
-    writeLogFile(seeded.wiki, "2026.tsv", [
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
       ...pendingRows,
       "L3\t2026-05-11\t2026-W20\tperson_ada\tconflict\tWe talked through the missed call.\t-\tchat:c1\tL1\t-\tnormal\t-",
       "L4\t2026-05-12\t2026-W20\tperson_ada\tcorrection\tDecline second suggestion.\t-\tchat:c2\tL2\t-\tnormal\t-",
@@ -399,6 +300,56 @@ describe("spec T ticket 3: suggestion lifecycle across plan counts, patternCandi
       { kind: "conflict", count: 1 },
       { kind: "correction", count: 1 },
     ]);
+  });
+
+  test("omits dated suggestion rows from comingUp while pending, after decline, and lists accepted once via accepting row", async () => {
+    const seeded = await writeRecordedBlocks([]);
+    const cli = mountedOpenRowsCli(seeded.stateHome);
+    const suggestionRow =
+      "L1\t2026-05-11\t2026-W20\tperson_ada\tsuggestion\tplan: Dinner.\t2026-06-05\tchat:c1\t-\t-\tnormal\t-";
+
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [suggestionRow]);
+    const pending = await planRecord(cli, seeded.wiki);
+    expect(pending["comingUp"]).toEqual([]);
+    expect(pending["pendingSuggestions"]).toEqual([
+      {
+        id: "L1",
+        date: "2026-05-11",
+        proposedKind: "plan",
+        what: "plan: Dinner.",
+      },
+    ]);
+
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
+      suggestionRow,
+      "L2\t2026-05-12\t2026-W20\tperson_ada\tcorrection\tDecline dinner suggestion.\t-\tchat:c1\tL1\t-\tnormal\t-",
+    ]);
+    const declined = await planRecord(cli, seeded.wiki);
+    expect(declined["comingUp"]).toEqual([]);
+    expect(declined["pendingSuggestions"]).toEqual([]);
+
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
+      suggestionRow,
+      "L2\t2026-05-12\t2026-W20\tperson_ada\tplan\tDinner with Ada.\t2026-06-05\tchat:c1\tL1\t-\tnormal\t-",
+    ]);
+    const accepted = await planRecord(cli, seeded.wiki);
+    expect(accepted["comingUp"]).toEqual([
+      {
+        id: "L2",
+        date: "2026-05-12",
+        kind: "plan",
+        eventDate: "2026-06-05",
+        what: "Dinner with Ada.",
+      },
+    ]);
+    expect(accepted["pendingSuggestions"]).toEqual([]);
+
+    writeOpenRowsLogFile(seeded.wiki, "2026.tsv", [
+      "L1\t2026-05-11\t2026-W20\tperson_ada\tplan\tCancelled dinner.\t2026-06-10\tchat:c1\t-\t-\tnormal\t-",
+      "L2\t2026-05-12\t2026-W20\tperson_ada\tcorrection\tWithdraw cancelled dinner.\t-\tchat:c1\tL1\t-\tnormal\t-",
+    ]);
+    const withdrawnPlan = await planRecord(cli, seeded.wiki);
+    expect(withdrawnPlan["comingUp"]).toEqual([]);
   });
 });
 
@@ -449,7 +400,7 @@ describe("spec T ticket 3: property-style open-row and suggestion invariants", (
         openRows: open,
         eligibleItems: [],
         scheduledSources,
-        nowMilliseconds: Date.parse(fixedClock),
+        nowMilliseconds: Date.parse(openRowsClock),
         timeZone: "Europe/Lisbon",
       }),
     ).toEqual([]);

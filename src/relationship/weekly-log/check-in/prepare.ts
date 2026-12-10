@@ -1,8 +1,7 @@
 import type { IngestionDeclarations } from "../../../ingestion/rules.ts";
-import {
-  type PrivacyLevel,
-  type SectionAccess,
-  privacyLevelExceeds,
+import type {
+  PrivacyLevel,
+  SectionAccess,
 } from "../../../note-surface/rules.ts";
 import { resolveItemSubjects } from "../../../shared/item-store/item-subject.ts";
 import { scheduledSourcesOf } from "../../../shared/item-store/late-item.ts";
@@ -35,7 +34,10 @@ import {
   readPlanTables,
   resolveNotePlanArchetypes,
 } from "../../plan-store.ts";
-import { wikiHighestLevelOf } from "../../privacy/rules.ts";
+import {
+  weeklyLogLevelFindings,
+  wikiHighestLevelOf,
+} from "../../privacy/rules.ts";
 import type { WeeklyLogRow } from "../rules.ts";
 import {
   type CheckInSeenRecord,
@@ -96,11 +98,8 @@ function weeklyLogPrivacyRefusal(
   rows: readonly WeeklyLogRow[],
   highestLevel: PrivacyLevel,
 ): string | null {
-  for (const row of rows) {
-    if (!privacyLevelExceeds(row.level, highestLevel)) continue;
-    return `Weekly log row "${row.id}" at line ${String(row.line)} has privacy level "${row.level}", which exceeds wiki highest level "${highestLevel}" (privacy-refused). Repair: keep "${row.level}" events in locked storage instead of this wiki's weekly log, or raise relationship.highestLevel if the note surface allows it.`;
-  }
-  return null;
+  const [finding] = weeklyLogLevelFindings(rows, highestLevel);
+  return finding === undefined ? null : `${finding.detail} (privacy-refused)`;
 }
 
 function eligibleItemsForCheckIn(

@@ -210,6 +210,7 @@ function comingUpCandidateForRow(
     readonly timeZone: string;
   },
 ): ComingUpCandidate | null {
+  if (row.kind.kind === "core" && row.kind.name === "suggestion") return null;
   const rowNumber = logRowNumberOf(row.id);
   if (row.kind.kind === "core" && row.kind.name === "next-time") {
     if (!input.openRowIds.has(row.id)) return null;
@@ -348,7 +349,7 @@ export function buildWeeklyLogPlan(input: {
   const yearStart = startOfYear ?? input.today;
   const openRows = openRowsFor({
     rows: projection.visible,
-    withdrawnIds: projection.withdrawnIds,
+    allRecordRows: recordRows,
   });
   const openRowIds = new Set(openRows.map((row) => row.id));
   const dueNotes = dueNextTimeNotes({
@@ -361,7 +362,7 @@ export function buildWeeklyLogPlan(input: {
   const pendingSuggestions = pendingSuggestionsFor(
     suggestionStatesFor({
       rows: projection.visible,
-      withdrawnIds: projection.withdrawnIds,
+      allRecordRows: recordRows,
     }),
   );
   return {

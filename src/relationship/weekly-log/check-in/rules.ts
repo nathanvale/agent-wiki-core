@@ -50,6 +50,7 @@ type CheckInReflection =
       readonly source: string;
       readonly kind: string;
       readonly locator: string;
+      readonly withheld?: false;
       readonly text?: string;
     };
 
@@ -291,7 +292,7 @@ export function buildWeeklyCheckIn(input: {
     });
     const openRows = openRowsFor({
       rows: projection.visible,
-      withdrawnIds: projection.withdrawnIds,
+      allRecordRows: recordRows,
     });
     const dueNotes = dueNextTimeNotes({
       openRows,
@@ -303,7 +304,7 @@ export function buildWeeklyCheckIn(input: {
     const pendingSuggestions = pendingSuggestionsFor(
       suggestionStatesFor({
         rows: projection.visible,
-        withdrawnIds: projection.withdrawnIds,
+        allRecordRows: recordRows,
       }),
     );
     const rows = weekRowsForRecord({

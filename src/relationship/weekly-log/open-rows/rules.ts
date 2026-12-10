@@ -1,5 +1,6 @@
 import { withoutContactValues } from "../../../contact-values/rules.ts";
 import { type LocalDay, localDayOf } from "../../../shared/local-day/rules.ts";
+import { withdrawnLogRowIds } from "../../privacy/rules.ts";
 import { parseSuggestionKind } from "../kind-rules/rules.ts";
 import {
   type LogRowId,
@@ -49,27 +50,13 @@ type SuggestionState =
       readonly status: "declined";
       readonly row: WeeklyLogRow;
       readonly proposedKind: string;
-      readonly settledBy: LogRowId | null;
+      readonly settledBy: LogRowId;
     };
 
 const openableLogKindSet: ReadonlySet<string> = new Set(openableLogKinds);
 
 export function isOpenableLogKind(kindName: string): boolean {
   return openableLogKindSet.has(kindName);
-}
-
-function withdrawnRowIdsOf(
-  rows: readonly WeeklyLogRow[],
-  extraWithdrawnIds?: ReadonlySet<LogRowId>,
-): ReadonlySet<LogRowId> {
-  const withdrawn = new Set<LogRowId>(extraWithdrawnIds ?? []);
-  for (const row of rows) {
-    if (row.kind.kind !== "core" || row.kind.name !== "correction") continue;
-    for (const refId of row.refs) {
-      withdrawn.add(refId);
-    }
-  }
-  return withdrawn;
 }
 
 function closedRowIdsOf(
@@ -100,10 +87,11 @@ function closedRowIdsOf(
 
 export function openRowsFor(input: {
   readonly rows: readonly WeeklyLogRow[];
-  readonly withdrawnIds?: ReadonlySet<LogRowId>;
+  readonly allRecordRows?: readonly WeeklyLogRow[];
 }): readonly WeeklyLogRow[] {
-  const withdrawn = withdrawnRowIdsOf(input.rows, input.withdrawnIds);
-  const closed = closedRowIdsOf(input.rows, withdrawn);
+  const stateRows = input.allRecordRows ?? input.rows;
+  const withdrawn = withdrawnLogRowIds(stateRows);
+  const closed = closedRowIdsOf(stateRows, withdrawn);
   return input.rows
     .filter(
       (row) =>
@@ -241,6 +229,7 @@ function settleSuggestion(input: {
     if (candidate.record !== input.suggestion.record) continue;
     if (logRowNumberOf(candidate.id) <= suggestionNumber) continue;
     if (!candidate.refs.includes(input.suggestion.id)) continue;
+    if (input.withdrawn.has(candidate.id)) continue;
     if (
       candidate.kind.kind === "core" &&
       candidate.kind.name === "correction"
@@ -252,10 +241,7 @@ function settleSuggestion(input: {
         settledBy: candidate.id,
       };
     }
-    if (
-      !input.withdrawn.has(candidate.id) &&
-      candidate.kind.name === input.proposedKind
-    ) {
+    if (candidate.kind.name === input.proposedKind) {
       return {
         status: "accepted",
         row: input.suggestion,
@@ -263,14 +249,6 @@ function settleSuggestion(input: {
         settledBy: candidate.id,
       };
     }
-  }
-  if (input.withdrawn.has(input.suggestion.id)) {
-    return {
-      status: "declined",
-      row: input.suggestion,
-      proposedKind: input.proposedKind,
-      settledBy: null,
-    };
   }
   return {
     status: "pending",
@@ -281,14 +259,18 @@ function settleSuggestion(input: {
 
 export function suggestionStatesFor(input: {
   readonly rows: readonly WeeklyLogRow[];
-  readonly withdrawnIds?: ReadonlySet<LogRowId>;
+  readonly allRecordRows?: readonly WeeklyLogRow[];
 }): readonly SuggestionState[] {
-  const withdrawn = withdrawnRowIdsOf(input.rows, input.withdrawnIds);
-  const orderedRows = input.rows.toSorted(
+  const stateRows = input.allRecordRows ?? input.rows;
+  const withdrawn = withdrawnLogRowIds(stateRows);
+  const orderedStateRows = stateRows.toSorted(
+    (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
+  );
+  const orderedVisibleRows = input.rows.toSorted(
     (left, right) => logRowNumberOf(left.id) - logRowNumberOf(right.id),
   );
   const states: SuggestionState[] = [];
-  for (const row of orderedRows) {
+  for (const row of orderedVisibleRows) {
     if (row.kind.kind !== "core" || row.kind.name !== "suggestion") continue;
     const proposedKind = parseSuggestionKind(row.what);
     if (proposedKind === null) continue;
@@ -296,7 +278,7 @@ export function suggestionStatesFor(input: {
       settleSuggestion({
         suggestion: row,
         proposedKind,
-        orderedRows,
+        orderedRows: orderedStateRows,
         withdrawn,
       }),
     );
