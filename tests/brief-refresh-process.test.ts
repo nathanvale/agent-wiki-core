@@ -180,7 +180,8 @@ describe("brief refresh in a real process", () => {
           argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
           env: briefProcessEnv(fixture.stateHome, "never"),
         });
-        expect(summary.kind === "exited" ? summary.exitCode : null).not.toBe(0);
+        expect(summary.kind, summary.stderr).toBe("exited");
+        expect(summary.kind === "exited" ? summary.exitCode : 0).not.toBe(0);
         await expectUnfinishedBriefRefresh(fixture);
       } finally {
         chmodSync(storePath, 0o600);
