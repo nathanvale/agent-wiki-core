@@ -105,17 +105,19 @@ describe("spec O plain output", () => {
       );
       expect(multiSealReal.exitCode).toBe(3);
       expect(multiSealReal.stdout).toBe("Diagnostics: no log file\n");
-      expect(multiSealReal.stderr).toContain("- (seal-broken):");
-      expect(multiSealReal.stderr).toContain("2026-03");
-      expect(multiSealReal.stderr).toContain("2026-02");
-      expect(multiSealReal.stderr).toContain(
+      for (const expectedText of [
+        "- (seal-broken):",
+        "2026-03",
+        "2026-02",
         "Put back what the command wrote.",
-      );
+        "[DOMAIN_WIKI_WRITE_REFUSED]",
+      ]) {
+        expect(multiSealReal.stderr).toContain(expectedText);
+      }
       expect(multiSealReal.stderr).not.toContain(
         "fix the seal-broken finding in the draft",
       );
       expect(multiSealReal.stderr).not.toContain("  ");
-      expect(multiSealReal.stderr).toContain("[DOMAIN_WIKI_WRITE_REFUSED]");
       expectPlainCovers(
         multiSealJson.envelope.result.data,
         multiSealReal.stderr,
