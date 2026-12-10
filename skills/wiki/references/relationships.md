@@ -110,7 +110,7 @@ The brief (`The story so far`) and `Coming up` are generated blocks: `brief refr
 - To change one, change the log (a row, `done`, or a capture) and run `brief refresh` (`--wiki <root> --record <ID>`).
 - When asked to refresh a brief, push the scheduled source first, then run `brief refresh`.
 
-When `family check` reports a hand edit to a generated block, run the `brief refresh --record <ID> --rescue` it names: the kept lines become a reflection and an `owner-note` row, and the block is rebuilt.
+When `family check` reports a hand edit to a generated block, run the `brief refresh --wiki <root> --record <ID> --rescue` it names: the kept lines become a reflection and an `owner-note` row, and the block is rebuilt.
 
 ## Inspecting evidence
 

@@ -479,7 +479,7 @@ describe("view check rebuild, store-behind, unreadable/invalid log, Melbourne ti
         (adaView[0]?.detail.split("\n")[0] ?? "").length,
       ).toBeLessThanOrEqual(120);
       expect(adaView[0]?.detail).toContain(
-        "brief refresh --record person_ada_example --rescue",
+        "brief refresh --wiki <root> --record person_ada_example --rescue",
       );
       expect(
         findings.filter(
@@ -493,7 +493,7 @@ describe("view check rebuild, store-behind, unreadable/invalid log, Melbourne ti
       expect(benView).toHaveLength(1);
       expect(benView[0]?.kind).toBe("view-differs");
       expect(benView[0]?.detail).toContain(
-        "brief refresh --record person_ben_example --rescue",
+        "brief refresh --wiki <root> --record person_ben_example --rescue",
       );
     }
   });

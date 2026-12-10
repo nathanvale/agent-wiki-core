@@ -128,7 +128,7 @@ describe("brief refresh replies and quiet runs", () => {
         check: "view",
         kind: "view-differs",
         detail:
-          "Coming up changed on person_ada. Run: brief refresh --record person_ada --rescue",
+          "Coming up changed on person_ada. Run: brief refresh --wiki <root> --record person_ada --rescue",
       },
       {
         path: "wiki/people/ada-mercer.md",

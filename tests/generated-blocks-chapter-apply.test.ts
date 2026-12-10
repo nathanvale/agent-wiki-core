@@ -452,7 +452,7 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
         check: "view",
         kind: "view-differs",
         detail:
-          "The story so far changed on person_ada. Run: brief refresh --record person_ada --rescue",
+          "The story so far changed on person_ada. Run: brief refresh --wiki <root> --record person_ada --rescue",
       },
     ]);
     expect(readFileSync(fixture.notePath, "utf8")).toContain(editedLine);
@@ -469,7 +469,7 @@ describe("Spec U ticket 2: draft audit view-drafted and chapter apply generated 
         check: "view",
         kind: "view-differs",
         detail:
-          "The story so far changed on person_ada. Run: brief refresh --record person_ada --rescue",
+          "The story so far changed on person_ada. Run: brief refresh --wiki <root> --record person_ada --rescue",
       },
     ]);
     expect(readFileSync(fixture.notePath, "utf8")).toContain(editedLine);

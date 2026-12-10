@@ -26,7 +26,7 @@ const briefChangedFinding = {
   check: "view",
   kind: "view-differs",
   detail:
-    "The story so far changed on person_ada. Run: brief refresh --record person_ada --rescue",
+    "The story so far changed on person_ada. Run: brief refresh --wiki <root> --record person_ada --rescue",
 };
 
 function markedBlockText(noteText: string, blockKey: string): string {

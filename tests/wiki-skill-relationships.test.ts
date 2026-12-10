@@ -451,6 +451,9 @@ describe("spec U: generated blocks on the relationships page", () => {
     expect(page).not.toContain(
       "review every read-model line that cites a listed chapter",
     );
+    expect(generated).toContain(
+      "run the `brief refresh --wiki <root> --record <ID> --rescue` it names",
+    );
     const blockOrder = page
       .split("\n")
       .find((line) => line.startsWith("- **Block order**"));

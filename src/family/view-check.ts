@@ -439,7 +439,7 @@ export function viewFindingsForRecord(input: {
   const briefKey = blockKeyFromHeading(input.briefHeading);
   const comingUpKey = blockKeyFromHeading(comingUpHeading);
   const noteLabel = noteLabelOf(input.sectionRead.note);
-  const command = `brief refresh --record ${input.sectionRead.note.recordId} --rescue`;
+  const command = `brief refresh --wiki <root> --record ${input.sectionRead.note.recordId} --rescue`;
   const handled = new Set<BlockKey>();
   const archetypeSettings = composedArchetypeSettings({
     sectionRead: input.sectionRead,

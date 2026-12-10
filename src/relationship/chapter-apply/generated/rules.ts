@@ -238,7 +238,7 @@ function classifyOneGeneratedBlock(input: {
         detail: input.formatFindingLine({
           summary: `${input.built.heading} changed`,
           noteLabel: noteLabelFromSection(input.section),
-          command: `brief refresh --record ${input.section.note.recordId} --rescue`,
+          command: `brief refresh --wiki <root> --record ${input.section.note.recordId} --rescue`,
         }),
       },
     };
