@@ -1,6 +1,7 @@
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import {
   type BatchWriteOutcome,
+  type OpenItemStore,
   openItemStoreForPush,
 } from "../../shared/item-store/database.ts";
 import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
@@ -11,6 +12,7 @@ import {
 } from "../../shared/item-store/push.ts";
 import {
   type CaptureWriteRefusal,
+  type PreparedCaptureBatch,
   prepareCaptureInOpenStore,
 } from "./outcomes.ts";
 import type { CaptureId } from "./rules.ts";
@@ -57,13 +59,57 @@ function refusalOf(
   }
 }
 
+type CheckedCaptureBatch =
+  | { readonly kind: "existing" }
+  | { readonly kind: "refused"; readonly refusal: CaptureWriteRefusal }
+  | { readonly kind: "ready"; readonly ready: PreparedCaptureBatch };
+
+function checkedCaptureBatch(
+  store: OpenItemStore,
+  input: Omit<CaptureItemWrite, "operationId">,
+): CheckedCaptureBatch {
+  const existing = readOpenStoreCaptureContext(
+    store,
+    input.reflectionSource,
+    input.captureId,
+  );
+  if (
+    existing.kind === "ok" &&
+    existing.value.kind === "ready" &&
+    existing.value.existingOccurred !== null
+  ) {
+    return { kind: "existing" };
+  }
+  const prepared = prepareCaptureInOpenStore({
+    openedStore: store,
+    selection: input.selection,
+    declarations: input.declarations,
+    reflectionSource: input.reflectionSource,
+    reflectionKind: input.reflectionKind,
+    recordId: input.recordId,
+    captureId: input.captureId,
+    locator: input.locator,
+    text: input.text,
+    nowIso: input.nowIso,
+  });
+  if (prepared.kind === "refused") return prepared;
+  const checked = checkBatchRetractionsInOpenStore(store, prepared.ready.batch);
+  if (checked.kind !== "ok")
+    return { kind: "refused", refusal: refusalOf(checked) };
+  return prepared;
+}
+
 export function captureStoreRefusal(
-  selection: ItemStoreSelection,
+  input: Omit<CaptureItemWrite, "operationId">,
 ): CaptureWriteRefusal | null {
-  const opened = openItemStoreForPush(selection);
+  const opened = openItemStoreForPush(input.selection);
   if (opened.kind === "refused") return refusalOf(opened);
-  opened.store.close();
-  return null;
+  try {
+    const checked = checkedCaptureBatch(opened.store, input);
+    return checked.kind === "refused" ? checked.refusal : null;
+  } finally {
+    opened.store.close();
+  }
 }
 
 function rescueReceiptIdOf(operationId: string, captureId: CaptureId): string {
@@ -78,43 +124,15 @@ export function writeCaptureItem(
     return { kind: "refused", refusal: refusalOf(opened) };
   }
   try {
-    const existing = readOpenStoreCaptureContext(
-      opened.store,
-      input.reflectionSource,
-      input.captureId,
-    );
-    if (
-      existing.kind === "ok" &&
-      existing.value.kind === "ready" &&
-      existing.value.existingOccurred !== null
-    ) {
-      return { kind: "existing" };
-    }
-    const prepared = prepareCaptureInOpenStore({
-      openedStore: opened.store,
-      selection: input.selection,
-      declarations: input.declarations,
-      reflectionSource: input.reflectionSource,
-      reflectionKind: input.reflectionKind,
-      recordId: input.recordId,
-      captureId: input.captureId,
-      locator: input.locator,
-      text: input.text,
-      nowIso: input.nowIso,
-    });
-    if (prepared.kind === "refused") return prepared;
-    const checked = checkBatchRetractionsInOpenStore(
-      opened.store,
-      prepared.ready.batch,
-    );
-    if (checked.kind !== "ok")
-      return { kind: "refused", refusal: refusalOf(checked) };
+    const checked = checkedCaptureBatch(opened.store, input);
+    if (checked.kind === "existing") return checked;
+    if (checked.kind === "refused") return checked;
     const receiptId = rescueReceiptIdOf(input.operationId, input.captureId);
     const written = writeBatchToOpenItemStore(
       opened.store,
-      prepared.ready.batch,
+      checked.ready.batch,
       receiptId,
-      prepared.ready.arrivedAt,
+      checked.ready.arrivedAt,
     );
     if (written.kind !== "ok")
       return { kind: "refused", refusal: refusalOf(written) };

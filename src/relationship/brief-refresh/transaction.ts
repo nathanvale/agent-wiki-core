@@ -11,6 +11,7 @@ import { sealOfBlock } from "../../shared/section-seals.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import { readWeeklyLog } from "../../shared/weekly-log.ts";
 import { archetypeTableStateOf } from "../archetypes/table/rules.ts";
+import type { CaptureWriteRefusal } from "../reflection/outcomes.ts";
 import { captureStoreRefusal, writeCaptureItem } from "../reflection/write.ts";
 import {
   type OwnerNoteLogRow,
@@ -30,6 +31,8 @@ type PublishingPlan = Extract<
   RecordRefreshPlan,
   { readonly kind: "write" | "unchanged" }
 >;
+
+type WritePlan = Extract<PublishingPlan, { readonly kind: "write" }>;
 
 export type RecordStepAnswer =
   | { readonly kind: "preflight-refused"; readonly fault: SurfaceFault }
@@ -60,7 +63,7 @@ type TransactionInput = {
 };
 
 function ownerNoteRowOf(
-  plan: Extract<PublishingPlan, { readonly kind: "write" }>,
+  plan: WritePlan,
   rescue: RescueCapture,
 ): OwnerNoteLogRow {
   return {
@@ -71,8 +74,30 @@ function ownerNoteRowOf(
   };
 }
 
+const unselectedStoreMessage =
+  "The item store cannot be selected for this wiki. Repair: run state report, then run brief refresh --rescue again.";
+
+function captureItemOf(
+  plan: WritePlan,
+  rescue: RescueCapture,
+  input: TransactionInput,
+  selection: ItemStoreSelection,
+) {
+  return {
+    selection,
+    declarations: input.options.declarations,
+    reflectionSource: input.capture.reflectionSource,
+    reflectionKind: input.capture.reflectionKind,
+    recordId: plan.recordId,
+    captureId: rescue.captureId,
+    locator: rescue.locator,
+    text: rescue.text,
+    nowIso: plan.writtenAt.toISOString(),
+  };
+}
+
 function storeAndLogWrites(
-  plan: Extract<PublishingPlan, { readonly kind: "write" }>,
+  plan: WritePlan,
   input: TransactionInput,
   operationId: string,
 ):
@@ -84,24 +109,12 @@ function storeAndLogWrites(
   const [first, ...rest] = plan.rescues;
   if (first === undefined) return { ok: true, receiptIds: [] };
   if (input.selection === null) {
-    return {
-      ok: false,
-      message:
-        "The item store cannot be selected for this wiki. Repair: run state report, then run brief refresh --rescue again.",
-    };
+    return { ok: false, message: unselectedStoreMessage };
   }
   const receiptIds: string[] = [];
   for (const rescue of [first, ...rest]) {
     const written = writeCaptureItem({
-      selection: input.selection,
-      declarations: input.options.declarations,
-      reflectionSource: input.capture.reflectionSource,
-      reflectionKind: input.capture.reflectionKind,
-      recordId: plan.recordId,
-      captureId: rescue.captureId,
-      locator: rescue.locator,
-      text: rescue.text,
-      nowIso: plan.writtenAt.toISOString(),
+      ...captureItemOf(plan, rescue, input, input.selection),
       operationId,
     });
     if (written.kind === "refused") {
@@ -157,7 +170,7 @@ function writtenSealsVerify(
 }
 
 function rescuesStored(
-  plan: Extract<PublishingPlan, { readonly kind: "write" }>,
+  plan: WritePlan,
   receiptIds: readonly string[],
   input: TransactionInput,
 ): boolean {
@@ -204,21 +217,49 @@ async function verifyRecordReadBack(
   );
 }
 
+function rescueRefusalMessage(
+  plan: WritePlan,
+  rescue: RescueCapture,
+  refusal: CaptureWriteRefusal,
+): string {
+  const rerun = `brief refresh --record ${plan.recordId} --rescue`;
+  switch (refusal.kind) {
+    case "store":
+      return refusal.message;
+    case "retracted":
+      return `The hand edit to ${rescue.heading} was kept once and its reflection was then retracted, so the same lines cannot be kept again. Repair: reword the hand-edited lines and run ${rerun}, or delete the block and run brief refresh --record ${plan.recordId} to rebuild it.`;
+    case "epoch-stale":
+      return `The item store epoch changed to ${String(refusal.storeEpoch)} before the rescue was stored. Repair: run ${rerun} again.`;
+    case "batch-refused":
+      return `The item store refused the rescued edit to ${rescue.heading} (${String(refusal.findings.length)} findings). Repair: run state report, fix the item store, then run ${rerun} again.`;
+    default: {
+      const unhandled: never = refusal;
+      return unhandled;
+    }
+  }
+}
+
 function rescueStoreRefusal(
   plan: PublishingPlan,
   input: TransactionInput,
 ): RecordStepAnswer | null {
   if (plan.kind !== "write" || plan.rescues.length === 0) return null;
-  const refusal =
-    input.selection === null ? null : captureStoreRefusal(input.selection);
-  if (refusal === null) return null;
-  return {
-    kind: "store-refused",
-    message:
-      refusal.kind === "store"
-        ? refusal.message
-        : `The item store refused the rescue (${refusal.kind}). Repair: run state report, then run brief refresh --rescue again.`,
-  };
+  const { selection } = input;
+  if (selection === null) {
+    return { kind: "store-refused", message: unselectedStoreMessage };
+  }
+  for (const rescue of plan.rescues) {
+    const refusal = captureStoreRefusal(
+      captureItemOf(plan, rescue, input, selection),
+    );
+    if (refusal !== null) {
+      return {
+        kind: "store-refused",
+        message: rescueRefusalMessage(plan, rescue, refusal),
+      };
+    }
+  }
+  return null;
 }
 
 async function publishPlan(

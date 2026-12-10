@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   fieldAt,
@@ -18,6 +19,7 @@ import {
   storePathIn,
   storedIn,
 } from "./support/ingestion-wiki.ts";
+import { pushBatchInProcess } from "./support/chapter-plan.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import {
   seedPendingErasure,
@@ -26,6 +28,7 @@ import {
 
 function weeklyLogText(wiki: string): string {
   const folder = join(wiki, "weekly-log");
+  if (!existsSync(folder)) return "no weekly-log folder";
   return readdirSync(folder)
     .filter((name) => name.endsWith(".tsv"))
     .toSorted()
@@ -235,6 +238,66 @@ describe("brief refresh --rescue", () => {
     expect(outcome.envelope.message).toContain("My notes");
     expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
     expect(storeFingerprint(storePath)).toBe(storeBefore);
+  });
+
+  test("rescuing the same hand edit after its reflection was retracted is refused before the write and changes nothing", async () => {
+    const { fixture } = await rescuedWiki();
+    const reflectionId = storedIn(fixture.stateHome).items.find(
+      (item) => item.source === "reflection",
+    )?.id;
+    if (reflectionId === undefined) throw new Error("Expected a reflection.");
+    await pushBatchInProcess(fixture.cli, fixture.wiki, {
+      version: 1,
+      source: "reflection",
+      window: { from: "2026-05-15T00:00:00Z", through: "2026-05-16T00:00:00Z" },
+      records: ["person_ada"],
+      items: [],
+      retractions: [{ id: reflectionId, record: "person_ada" }],
+    });
+    handEditBrief(fixture.notePath);
+    const noteBytes = readFileSync(fixture.notePath);
+    const storePath = storePathIn(fixture.stateHome);
+    const storeBefore = storeFingerprint(storePath);
+    const logBefore = weeklyLogText(fixture.wiki);
+    const outcome = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
+      "--record",
+      "person_ada",
+      "--rescue",
+    ]);
+    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
+    expect(outcome.envelope.message).toMatch(/retracted.*Repair:/s);
+    expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
+    expect(storeFingerprint(storePath)).toBe(storeBefore);
+    expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
+  });
+
+  test("a store at its highest arrival refuses the rescue before the write and changes nothing", async () => {
+    const fixture = await appliedBriefWiki();
+    handEditBrief(fixture.notePath);
+    const storePath = storePathIn(fixture.stateHome);
+    const database = new Database(storePath, { readwrite: true });
+    try {
+      database
+        .query("UPDATE meta SET value = ? WHERE key = 'highest_arrival'")
+        .run(String(Number.MAX_SAFE_INTEGER));
+    } finally {
+      database.close();
+    }
+    const noteBytes = readFileSync(fixture.notePath);
+    const storeBefore = storeFingerprint(storePath);
+    const logBefore = weeklyLogText(fixture.wiki);
+    const outcome = await runBriefRefreshInProcess(fixture.cli, fixture.wiki, [
+      "--record",
+      "person_ada",
+      "--rescue",
+    ]);
+    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
+    expect(outcome.envelope.message).toMatch(/highest_arrival.*Repair:/s);
+    expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
+    expect(storeFingerprint(storePath)).toBe(storeBefore);
+    expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
   });
 
   test("a pending store erasure refuses the rescue at the plan read and changes nothing", async () => {
