@@ -7,7 +7,7 @@ Specs, tickets and Wayfinder maps for this repository live as GitHub issues on `
 - **Spec**: one issue, drafted with `to-spec`, titled `Spec <letter>: <outcome>`.
 - **Ticket**: one issue per vertical slice, titled `Spec <letter>, ticket <n>: <slice>`, a sub-issue of its spec, with blocked-by edges between tickets.
 - **Words**: titles and bodies use glossary words ([domain.md](domain.md)). A GitHub issue is not a **Finding**.
-- **Filing**: file a spec, ticket or map only when the repository owner asks. A support issue that a kernel or template command's own output asks for may be filed to the repository and label that output names.
+- **Filing**: file a spec, ticket or map only when the repository owner asks. File a problem you find on your own as below.
 - **Labels**: one triage label from [triage-labels.md](triage-labels.md) on every ticket, and a `wayfinder:` label on every map and map ticket.
 
 ## Conventions
@@ -25,6 +25,17 @@ Specs, tickets and Wayfinder maps for this repository live as GitHub issues on `
 `gh` infers the repository from `git remote -v` when run inside a clone.
 
 File issues only into `nathanvale/agent-wiki-core`. Before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner`. Work a consumer wiki, the kernel or the template owns goes to that repository's own tracker.
+
+## Found a problem? File it
+
+When you meet a defect, a weak test, a stale doc or a missing gate outside your current task, file it instead of only mentioning it. Do not fix it inside your task.
+
+1. **Pick the owner.** This repository's code, tests and docs go here. A problem in a template-owned path (listed in `public-surface.json` `templatePaths`) goes to `nathanvale/agent-repo-template`; a kernel problem goes to `nathanvale/agent-cli-kernel`; a consumer wiki's problem goes to that wiki.
+2. **Follow a support prompt first.** When a kernel or template command's own output asks for a support issue, file it to the repository and label that output names.
+3. **Search before filing.** `gh issue list --state open --search "<words>"`. When an open issue matches, comment on it with your new evidence instead of filing a duplicate.
+4. **Write it.** Title in glossary words. Body: what you saw, the exact command or `file:line` that shows it, traced or guess, the smallest fix, and the gate that would hold it. No secret, token, personal path or personal data.
+5. **Label it `needs-triage`.** Never `ready-for-agent`: the repository owner or a coordinator decides when it is built.
+6. **Link it.** Name the issue in your report. When it belongs under an open map or spec, add it as a sub-issue there.
 
 ## Pull requests as a triage surface
 
