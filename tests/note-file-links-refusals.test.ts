@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { updateRelativeMarkdownLinks } from "../src/note/file/links/rules.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
+import { relativeLinkGrowth } from "./support/relative-link-growth.ts";
 import {
   createNoteCli,
   createWikiTable,
@@ -455,30 +456,47 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
   });
 
   test("handles unfinished blockquoted reference labels and long unmatched-backtick paragraphs in linear time", () => {
+    const redosBody = (backslashes: number): string =>
+      `> [${"\\".repeat(backslashes)}\n[peer](./peer.md)`;
+    expect(
+      relativeLinkGrowth({
+        body: redosBody,
+        smallSize: 12,
+        largeSize: 24,
+        batch: 20,
+      }),
+    ).toEqual({ smallSize: 12, largeSize: 24, growth: "linear" });
+
+    const longBody = (lineCount: number): string =>
+      `${Array.from(
+        { length: lineCount },
+        (_, idx) => `line ${String(idx)} \` unmatched [peer](./peer.md)`,
+      ).join("\n")}\n\n[end](./peer.md)`;
+    expect(
+      relativeLinkGrowth({
+        body: longBody,
+        smallSize: 50,
+        largeSize: 800,
+        batch: 3,
+      }),
+    ).toEqual({ smallSize: 50, largeSize: 800, growth: "linear" });
+
     const redosLine = `> [${"\\".repeat(200)}`;
-    const redosStart = performance.now();
     const redosOutcome = updateRelativeMarkdownLinks(
       `${redosLine}\n[peer](./peer.md)`,
       "wiki/inbox/redos.md",
       "wiki/projects/redos.md",
     );
-    expect(performance.now() - redosStart).toBeLessThan(500);
     expect(redosOutcome).toEqual({
       kind: "ok",
       body: `${redosLine}\n[peer](../inbox/peer.md)`,
     });
 
-    const longLines = Array.from(
-      { length: 400 },
-      (_, idx) => `line ${String(idx)} \` unmatched [peer](./peer.md)`,
-    );
-    const longStart = performance.now();
     const longOutcome = updateRelativeMarkdownLinks(
-      `${longLines.join("\n")}\n\n[end](./peer.md)`,
+      longBody(400),
       "wiki/inbox/long.md",
       "wiki/projects/long.md",
     );
-    expect(performance.now() - longStart).toBeLessThan(500);
     expect(longOutcome.kind).toBe("ok");
     if (longOutcome.kind === "ok") {
       expect(longOutcome.body).toEndWith("\n\n[end](../inbox/peer.md)");

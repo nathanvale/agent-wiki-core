@@ -1,6 +1,6 @@
 import type * as linkGuardRules from "../../src/relationship/link-guard/rules.ts";
 
-export const hungLinkGuardProbePath = import.meta.filename;
+export const linkGuardProbePath = import.meta.filename;
 
 export type LinkGuardProbeMode = "hung" | "fast-resolve";
 
@@ -98,7 +98,7 @@ async function runLinkGuardProbeOnce(
   const timers = takeWatchedTimers();
   if (timers.length === 0) {
     throw new Error(
-      "The link guard probe saw no timer. Cause: the link guard set no timer, or this Bun's node:timers/promises no longer calls globalThis.setTimeout. Repair: confirm checkLinkReferences still sets its timeout timer, then rerun bun run test tests/link-guard-rules-and-family-check.test.ts.",
+      "The link guard probe saw no timer. Cause: checkLinkReferences set no timeout timer, or node:timers/promises loaded before the timer watch (a static import of rules.ts in this probe, or a preload that imports node:timers/promises), so it kept the unwatched setTimeout. Repair: keep rules.ts behind importLinkGuardRulesAfterWatchingTimers, drop any such preload, then rerun bun run test tests/link-guard-rules-and-family-check.test.ts.",
     );
   }
   return {
@@ -116,6 +116,13 @@ function parseProbeMode(value: string | undefined): LinkGuardProbeMode {
   );
 }
 
+async function importLinkGuardRulesAfterWatchingTimers(): Promise<
+  typeof linkGuardRules
+> {
+  watchTimers();
+  return await import("../../src/relationship/link-guard/rules.ts");
+}
+
 function parseProbeTimeoutMs(value: string): number {
   const timeoutMs = Number(value);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
@@ -129,10 +136,7 @@ function parseProbeTimeoutMs(value: string): number {
 if (import.meta.main) {
   const mode = parseProbeMode(process.argv[2]);
   const budgets = process.argv.slice(3).map(parseProbeTimeoutMs);
-  watchTimers();
-  const rules: typeof linkGuardRules = await import(
-    "../../src/relationship/link-guard/rules.ts"
-  );
+  const rules = await importLinkGuardRulesAfterWatchingTimers();
   const runs: LinkGuardProbeRun[] = [];
   for (const timeoutMs of budgets) {
     runs.push(await runLinkGuardProbeOnce(rules, mode, timeoutMs));

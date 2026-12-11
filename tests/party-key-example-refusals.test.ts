@@ -5,7 +5,7 @@ import { runPartyKeyPrompt } from "../examples/ingestion/party-key-prompt.ts";
 import { readPartyKeySecretFromFile } from "../examples/ingestion/party-key-secret.ts";
 import { expectNoLeak } from "./support/output-checks.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { runBunScriptAsync } from "./support/wiki.ts";
+import { runBunScriptAsync, testTimeoutForCommands } from "./support/wiki.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 const promptScriptPath = join(
@@ -107,11 +107,11 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
       writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
       chmodSync(secretPath, 0o600);
 
-      const run = await runBunScriptAsync(
-        promptScriptPath,
-        ["email", "--secret-file", secretPath],
-        { timeoutMilliseconds: 2_000 },
-      );
+      const run = await runBunScriptAsync(promptScriptPath, [
+        "email",
+        "--secret-file",
+        secretPath,
+      ]);
 
       expect(run.signalCode).toBeNull();
       expect(run.exitCode).toBe(1);
@@ -127,64 +127,66 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
     });
   });
 
-  test("refuses invalid prompt CLI arguments with cause, repair, usage and exit 2 without echoing handles", async () => {
-    const cases: readonly {
-      readonly label: string;
-      readonly argv: readonly string[];
-      readonly expectedCause: string;
-      readonly forbidden: readonly string[];
-    }[] = [
-      {
-        label: "missing kind",
-        argv: [],
-        expectedCause: "handle kind",
-        forbidden: [fixedSecretHex],
-      },
-      {
-        label: "invalid kind carrying a handle",
-        argv: ["ada@example.com"],
-        expectedCause: "handle kind",
-        forbidden: ["ada@example.com", fixedSecretHex],
-      },
-      {
-        label: "unknown flag",
-        argv: ["email", "--bogus", "ada@example.com"],
-        expectedCause: "--bogus",
-        forbidden: ["ada@example.com", fixedSecretHex],
-      },
-      {
-        label: "missing flag value",
-        argv: ["email", "--calling-code"],
-        expectedCause: "--calling-code",
-        forbidden: [fixedSecretHex],
-      },
-      {
-        label: "unexpected positional handle",
-        argv: ["email", "ada@example.com"],
-        expectedCause: "positional",
-        forbidden: ["ada@example.com", fixedSecretHex],
-      },
-    ];
+  test(
+    "refuses invalid prompt CLI arguments with cause, repair, usage and exit 2 without echoing handles",
+    async () => {
+      const cases: readonly {
+        readonly label: string;
+        readonly argv: readonly string[];
+        readonly expectedCause: string;
+        readonly forbidden: readonly string[];
+      }[] = [
+        {
+          label: "missing kind",
+          argv: [],
+          expectedCause: "handle kind",
+          forbidden: [fixedSecretHex],
+        },
+        {
+          label: "invalid kind carrying a handle",
+          argv: ["ada@example.com"],
+          expectedCause: "handle kind",
+          forbidden: ["ada@example.com", fixedSecretHex],
+        },
+        {
+          label: "unknown flag",
+          argv: ["email", "--bogus", "ada@example.com"],
+          expectedCause: "--bogus",
+          forbidden: ["ada@example.com", fixedSecretHex],
+        },
+        {
+          label: "missing flag value",
+          argv: ["email", "--calling-code"],
+          expectedCause: "--calling-code",
+          forbidden: [fixedSecretHex],
+        },
+        {
+          label: "unexpected positional handle",
+          argv: ["email", "ada@example.com"],
+          expectedCause: "positional",
+          forbidden: ["ada@example.com", fixedSecretHex],
+        },
+      ];
 
-    for (const testCase of cases) {
-      const run = await runBunScriptAsync(promptScriptPath, testCase.argv, {
-        timeoutMilliseconds: 2_000,
-      });
+      for (const testCase of cases) {
+        const run = await runBunScriptAsync(promptScriptPath, testCase.argv);
 
-      expect(run.signalCode).toBeNull();
-      expect(run.exitCode).toBe(2);
-      expect(run.stdout).toBe("");
-      expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
-      expect(run.stderr).toContain("Repair:");
-      expect(run.stderr).toContain("Usage: party-key-prompt.ts");
-      expectNoLeak(run.stdout, testCase.forbidden, {
-        context: `prompt usage stdout (${testCase.label})`,
-      });
-      expectNoLeak(run.stderr, testCase.forbidden, {
-        context: `prompt usage stderr (${testCase.label})`,
-      });
-    }
-  });
+        expect(run.signalCode).toBeNull();
+        expect(run.exitCode).toBe(2);
+        expect(run.stdout).toBe("");
+        expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
+        expect(run.stderr).toContain("Repair:");
+        expect(run.stderr).toContain("Usage: party-key-prompt.ts");
+        expectNoLeak(run.stdout, testCase.forbidden, {
+          context: `prompt usage stdout (${testCase.label})`,
+        });
+        expectNoLeak(run.stderr, testCase.forbidden, {
+          context: `prompt usage stderr (${testCase.label})`,
+        });
+      }
+    },
+    testTimeoutForCommands(5),
+  );
 
   test("catches post-open filesystem read errors as unreadable and closes the descriptor", async () => {
     await withSecretFolder(async (folder) => {
@@ -246,84 +248,93 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
     });
   });
 
-  test("refuses excess arguments in verify helper before reading the secret", async () => {
-    await withSecretFolder(async (folder) => {
-      const secretPath = join(folder, "secret.hex");
-      writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
-      chmodSync(secretPath, 0o600);
-      const missingPath = join(folder, "absent.hex");
+  test(
+    "refuses excess arguments in verify helper before reading the secret",
+    async () => {
+      await withSecretFolder(async (folder) => {
+        const secretPath = join(folder, "secret.hex");
+        writeFileSync(secretPath, `${fixedSecretHex}\n`, { mode: 0o600 });
+        chmodSync(secretPath, 0o600);
+        const missingPath = join(folder, "absent.hex");
 
-      for (const [label, path] of [
-        ["valid secret", secretPath],
-        ["missing secret", missingPath],
-      ] as const) {
+        for (const [label, path] of [
+          ["valid secret", secretPath],
+          ["missing secret", missingPath],
+        ] as const) {
+          const run = await runBunScriptAsync(verifyHelperScriptPath, [
+            path,
+            "phone",
+            "0400000001",
+            "+61",
+            "extra-arg-token",
+          ]);
+
+          expect(run.signalCode).toBeNull();
+          expect(run.exitCode).toBe(2);
+          expect(run.stdout).toBe("");
+          expect(run.stderr.toLowerCase()).toContain("too many arguments");
+          expect(run.stderr).toContain("Repair:");
+          expectNoLeak(
+            run.stdout,
+            ["0400000001", fixedSecretHex, "extra-arg-token"],
+            { context: `verify helper excess args stdout (${label})` },
+          );
+          expectNoLeak(
+            run.stderr,
+            ["0400000001", fixedSecretHex, "extra-arg-token"],
+            { context: `verify helper excess args stderr (${label})` },
+          );
+        }
+      });
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test(
+    "refuses missing arguments in verify helper with cause, repair, usage and exit 2",
+    async () => {
+      const cases: readonly {
+        readonly label: string;
+        readonly argv: readonly string[];
+        readonly expectedCause: string;
+      }[] = [
+        {
+          label: "no arguments",
+          argv: [],
+          expectedCause: "missing required arguments",
+        },
+        {
+          label: "missing kind and handle",
+          argv: ["secret.hex"],
+          expectedCause: "handle kind",
+        },
+        {
+          label: "missing handle",
+          argv: ["secret.hex", "email"],
+          expectedCause: "handle",
+        },
+      ];
+
+      for (const testCase of cases) {
         const run = await runBunScriptAsync(
           verifyHelperScriptPath,
-          [path, "phone", "0400000001", "+61", "extra-arg-token"],
-          { timeoutMilliseconds: 2_000 },
+          testCase.argv,
         );
 
         expect(run.signalCode).toBeNull();
         expect(run.exitCode).toBe(2);
         expect(run.stdout).toBe("");
-        expect(run.stderr.toLowerCase()).toContain("too many arguments");
+        expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
         expect(run.stderr).toContain("Repair:");
-        expectNoLeak(
-          run.stdout,
-          ["0400000001", fixedSecretHex, "extra-arg-token"],
-          { context: `verify helper excess args stdout (${label})` },
-        );
-        expectNoLeak(
-          run.stderr,
-          ["0400000001", fixedSecretHex, "extra-arg-token"],
-          { context: `verify helper excess args stderr (${label})` },
-        );
+        expect(run.stderr).toContain("Usage: verify-party-key-example.ts");
+        expectNoLeak(run.stdout, ["ada@example.com", fixedSecretHex], {
+          context: `verify helper missing args stdout (${testCase.label})`,
+        });
+        expectNoLeak(run.stderr, ["ada@example.com", fixedSecretHex], {
+          context: `verify helper missing args stderr (${testCase.label})`,
+        });
       }
-    });
-  });
-
-  test("refuses missing arguments in verify helper with cause, repair, usage and exit 2", async () => {
-    const cases: readonly {
-      readonly label: string;
-      readonly argv: readonly string[];
-      readonly expectedCause: string;
-    }[] = [
-      {
-        label: "no arguments",
-        argv: [],
-        expectedCause: "missing required arguments",
-      },
-      {
-        label: "missing kind and handle",
-        argv: ["secret.hex"],
-        expectedCause: "handle kind",
-      },
-      {
-        label: "missing handle",
-        argv: ["secret.hex", "email"],
-        expectedCause: "handle",
-      },
-    ];
-
-    for (const testCase of cases) {
-      const run = await runBunScriptAsync(
-        verifyHelperScriptPath,
-        testCase.argv,
-        { timeoutMilliseconds: 2_000 },
-      );
-
-      expect(run.signalCode).toBeNull();
-      expect(run.exitCode).toBe(2);
-      expect(run.stdout).toBe("");
-      expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
-      expect(run.stderr).toContain("Repair:");
-      expect(run.stderr).toContain("Usage: verify-party-key-example.ts");
-      expectNoLeak(run.stdout, ["ada@example.com", fixedSecretHex], {
-        context: `verify helper missing args stdout (${testCase.label})`,
-      });
-      expectNoLeak(run.stderr, ["ada@example.com", fixedSecretHex], {
-        context: `verify helper missing args stderr (${testCase.label})`,
-      });
-    }
-  });
+    },
+    testTimeoutForCommands(3),
+  );
 });

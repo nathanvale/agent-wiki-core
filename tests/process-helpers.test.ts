@@ -172,7 +172,6 @@ describe("test support process helpers", () => {
   test("runBunEvalAsync still returns SIGKILL when the child kills itself before the timeout", async () => {
     const killed = await runBunEvalAsync(
       'process.kill(process.pid, "SIGKILL");',
-      { timeoutMilliseconds: 2_000 },
     );
     expect(killed.signalCode).toBe("SIGKILL");
     expect(killed.exitCode).toBeNull();

@@ -15,7 +15,7 @@ import { assertRelationshipSettings } from "../src/relationship/settings/rules.t
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
 import {
-  hungLinkGuardProbePath,
+  linkGuardProbePath,
   type LinkGuardProbeMode,
 } from "./support/link-guard-timeout-probe.ts";
 import {
@@ -90,13 +90,13 @@ function runLinkGuardProbe(
   readonly stderr: string;
   readonly results: unknown;
 } {
-  const run = spawnCliPlain(hungLinkGuardProbePath, [
+  const run = spawnCliPlain(linkGuardProbePath, [
     mode,
     ...timeoutBudgets.map(String),
   ]);
   if (run.exitCode !== 0) {
     throw new Error(
-      `Link guard probe exited ${String(run.exitCode)}: ${run.stderr}. Repair: rerun bun ${hungLinkGuardProbePath} ${mode} ${timeoutBudgets.join(" ")} and read its stderr.`,
+      `Link guard probe exited ${String(run.exitCode)}: ${run.stderr}. Repair: rerun bun ${linkGuardProbePath} ${mode} ${timeoutBudgets.join(" ")} and read its stderr.`,
     );
   }
   return {

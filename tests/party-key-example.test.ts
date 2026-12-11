@@ -273,7 +273,7 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
     });
   });
 
-  test("refuses a FIFO secret path with no writer within a 2000 ms timeout instead of blocking", async () => {
+  test("refuses a FIFO secret path with no writer as unreadable instead of blocking", async () => {
     await withSecretFolder(async (folder) => {
       const pipePath = join(folder, "secret.fifo");
       makeNamedPipe(pipePath);
@@ -285,9 +285,7 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
         "party-key-secret.ts",
       );
       const script = `import { readPartyKeySecretFromFile } from ${JSON.stringify(readerModulePath)}; process.stdout.write(JSON.stringify(readPartyKeySecretFromFile(${JSON.stringify(pipePath)})));`;
-      const run = await runBunEvalAsync(script, {
-        timeoutMilliseconds: 2_000,
-      });
+      const run = await runBunEvalAsync(script);
 
       expect(run.signalCode).toBeNull();
       expect(run.exitCode).toBe(0);
