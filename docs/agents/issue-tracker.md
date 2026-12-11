@@ -1,69 +1,49 @@
 # Issue tracker: GitHub
 
-Specs, tickets and Wayfinder maps for this repository live as GitHub issues on `nathanvale/agent-wiki-core`, never as files in it; Linear syncs them in. Use the `gh` CLI for every operation.
+Specs, tickets and Wayfinder maps for this repository are GitHub issues on `nathanvale/agent-wiki-core`; Linear syncs them in. Keep them out of the repository's files. Use `gh` for every operation.
 
-## This repository's shape
+## Shape
 
-- **Spec**: one issue, drafted with `to-spec`, titled `Spec <letter>: <outcome>`.
-- **Ticket**: one issue per vertical slice, titled `Spec <letter>, ticket <n>: <slice>`, a sub-issue of its spec, with blocked-by edges between tickets.
-- **Words**: titles and bodies use glossary words ([domain.md](domain.md)). A GitHub issue is not a **Finding**.
-- **Filing**: file a spec, ticket or map only when the repository owner asks. File a problem you find on your own as below.
-- **Labels**: one triage label from [triage-labels.md](triage-labels.md) on every ticket, and a `wayfinder:` label on every map and map ticket.
+- **Spec**: one issue drafted with `to-spec`, titled `Spec <letter>: <outcome>`.
+- **Ticket**: one vertical slice, titled `Spec <letter>, ticket <n>: <slice>`, a sub-issue of its spec, with blocked-by edges to the tickets it waits on.
+- **Words**: titles and bodies use glossary words ([domain.md](domain.md)). An issue is the GitHub item; a **Finding** is what a check reports.
+- **Labels**: one triage label from [triage-labels.md](triage-labels.md) on every ticket; a `wayfinder:` label on every map and map ticket.
+- **Filing**: the repository owner asks for specs, tickets and maps. A problem you find yourself follows [Found a problem](#found-a-problem-file-it).
 
-## Conventions
+## Commands
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
+- **Create**: `gh issue create --title "..." --body-file <file> [--label <l>] [--parent <n>] [--blocked-by <n>,<n>]`.
+- **Read**: `gh issue view <n> --json number,title,body,labels,comments`.
+- **List**: `gh issue list --state open --label <l> --json number,title,labels`.
+- **Sub-issue**: `gh issue edit <parent> --add-sub-issue <child>`.
+- **Blocked by**: `gh issue edit <child> --add-blocked-by <n-or-url>`. A blocker in another repository takes its issue URL. A ticket is startable when every blocker is closed.
+- **Open blockers**: `gh api repos/nathanvale/agent-wiki-core/issues/<n> --jq .issue_dependencies_summary.blocked_by` (0 means startable).
+- **Label**: `gh issue edit <n> --add-label <l>` or `--remove-label <l>`.
+- **Close**: `gh issue comment <n> --body-file <file>`, then `gh issue close <n>`. On a closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-`gh` infers the repository from `git remote -v` when run inside a clone.
-
-File issues only into `nathanvale/agent-wiki-core`. Before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner`. Work a consumer wiki, the kernel or the template owns goes to that repository's own tracker.
+A skill that says "publish to the issue tracker" means **Create**; "fetch the relevant ticket" means **Read**.
 
 ## Found a problem? File it
 
-When you meet a defect, a weak test, a stale doc or a missing gate outside your current task, file it instead of only mentioning it. Do not fix it inside your task.
+A defect, weak test, stale doc or missing gate you meet outside your task becomes an issue, so it survives your session. Your task stays on its own scope.
 
-1. **Pick the owner.** This repository's code, tests and docs go here. A problem in a template-owned path (listed in `public-surface.json` `templatePaths`) goes to `nathanvale/agent-repo-template`; a kernel problem goes to `nathanvale/agent-cli-kernel`; a consumer wiki's problem goes to that wiki.
-2. **Follow a support prompt first.** When a kernel or template command's own output asks for a support issue, file it to the repository and label that output names.
-3. **Search before filing.** `gh issue list --state open --search "<words>"`. When an open issue matches, comment on it with your new evidence instead of filing a duplicate.
-4. **Write it.** Title in glossary words. Body: what you saw, the exact command or `file:line` that shows it, traced or guess, the smallest fix, and the gate that would hold it. No secret, token, personal path or personal data.
-5. **Label it `needs-triage`.** Never `ready-for-agent`: the repository owner or a coordinator decides when it is built.
-6. **Link it.** Name the issue in your report. When it belongs under an open map or spec, add it as a sub-issue there.
+1. **Owner.** This repository's code, tests and docs file here. A template-owned path (`public-surface.json`, `templatePaths`) files in `nathanvale/agent-repo-template`; the kernel in `nathanvale/agent-cli-kernel`; a consumer wiki in that wiki.
+2. **Support prompt.** When a kernel or template command's output asks for a support issue, file it to the repository and label that output names.
+3. **Search.** `gh issue list --repo <owner> --state open --search "<words>"`. A match gets your new evidence as a comment.
+4. **Body.** What you saw; the command or `file:line` that shows it; traced or guess; the smallest fix; the gate that would hold it. Keep it to repository facts: no secret, token, personal path or personal data.
+5. **Label `needs-triage`.** The repository owner or a coordinator promotes it to `ready-for-agent`.
+6. **Link.** Name the issue in your report; add it as a sub-issue of an open map or spec it belongs to.
 
-## Pull requests as a triage surface
+## Pull requests
 
-**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
-
-When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
-
-- **Read a PR**: `gh pr view <number>`, then `gh pr view <number> --comments` (off a TTY, `--comments` prints only the comments, not the body), and `gh pr diff <number>` for the diff.
-- **List external PRs for triage**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
-- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
-
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
-
-## When a skill says "publish to the issue tracker"
-
-Create a GitHub issue.
-
-## When a skill says "fetch the relevant ticket"
-
-Read it as in **Read an issue** above.
+**PRs as a request surface: no.** `/triage` reads this flag; pull requests here carry changes, not requests.
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+Used by `/wayfinder`. A **map** is one issue; its **tickets** are sub-issues.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: see **Blocking** under Conventions.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (see **Count open blockers**, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
+- **Map**: labelled `wayfinder:map`; its body holds Notes, Decisions so far and Fog.
+- **Ticket**: a sub-issue of the map, labelled `wayfinder:<type>` (`task`, `research`, `prototype` or `grilling`) plus a triage label.
+- **Frontier**: the map's open sub-issues with zero open blockers and no assignee; the first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Resolve**: comment the answer, close the ticket, then add a one-line gist and link to the map's Decisions so far.

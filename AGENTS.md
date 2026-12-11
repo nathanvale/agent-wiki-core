@@ -76,10 +76,8 @@ The lint rule files in config/ are the template's. Change a lint rule in the tem
 
 ## Agent skills
 
-Read the matching doc before the step:
-
-- Filing, reading, labelling, linking or closing a GitHub issue, spec, ticket or Wayfinder map: read `docs/agents/issue-tracker.md`.
-- Found a defect, weak test, stale doc or missing gate outside your task: read `docs/agents/issue-tracker.md#found-a-problem-file-it`, and file it labelled `needs-triage`.
-- Running a Wayfinder map, its frontier or a claim: read `docs/agents/issue-tracker.md#wayfinding-operations`.
-- A skill names a triage role (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): read `docs/agents/triage-labels.md`.
-- Exploring the code, or naming a concept in an issue, ticket, test or symbol: read `docs/agents/domain.md`.
+- Issue, spec, ticket or label work on GitHub: read `docs/agents/issue-tracker.md`.
+- Problem found outside your task (defect, weak test, stale doc, missing gate): read `docs/agents/issue-tracker.md#found-a-problem-file-it`.
+- Wayfinder map, frontier or claim: read `docs/agents/issue-tracker.md#wayfinding-operations`.
+- Triage role named by a skill: read `docs/agents/triage-labels.md`.
+- Exploring code, or naming a concept: read `docs/agents/domain.md`.
