@@ -33,7 +33,7 @@ type FixtureRunner = (
 
 export const realProcessRunner: FixtureRunner = (stateHome, argv) => {
   const run = runFixtureProcess(stateHome, [...argv, "--json"], {
-    extraEnv: { TZ: melbourneZone },
+    extraEnv: { FIXTURE_WIKI_TIME_ZONE: melbourneZone, TZ: "UTC" },
   });
   const envelope = readObject(
     parseJson(run.stdout, "fixture envelope"),

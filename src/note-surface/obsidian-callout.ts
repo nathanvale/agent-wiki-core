@@ -122,9 +122,9 @@ function localTimeParts(raw: string, timeZone?: string): LocalTimeParts | null {
   };
 }
 
-function formatWrittenDate(raw: string): string {
+function formatWrittenDate(raw: string, timeZone?: string): string {
   const trimmed = raw.trim();
-  const local = localTimeParts(trimmed);
+  const local = localTimeParts(trimmed, timeZone);
   if (local !== null) {
     const month = shortMonthName(local.month);
     if (month !== null) {
@@ -183,7 +183,7 @@ function calloutTitleLine(
     case "draft":
       return `> [!example] ${headingText}`;
     case "command":
-      return `> [!info] ${headingText} · written ${formatWrittenDate(appearance.writtenOn)}`;
+      return `> [!info] ${headingText} · written ${formatWrittenDate(appearance.writtenOn, timeZone)}`;
     case "generated":
       return `> [!info] ${headingText} · rebuilt nightly, last ${formatRebuiltTime(appearance.rebuiltAt, timeZone)}`;
   }

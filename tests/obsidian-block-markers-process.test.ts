@@ -96,7 +96,7 @@ describe("block markers check 1: a real fixture-block put writes a marked comman
   );
 
   test(
-    `block markers check 1: a generated title note shows the local time of the machine that runs the command (${melbourneZone}) while the instant is UTC`,
+    `block markers check 1: a generated title note shows the declared time zone (${melbourneZone}) while the instant and the machine are UTC`,
     async () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki({
