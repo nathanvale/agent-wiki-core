@@ -29,42 +29,44 @@ function parseRequest(filePath: string): WriterRequest {
   return { selection, batch: checked.value, operationId };
 }
 
-const requestPath = process.argv[2];
-if (requestPath === undefined) {
-  process.stderr.write("Missing writer request path.\n");
-  process.exit(2);
-}
+if (import.meta.main) {
+  const requestPath = process.argv[2];
+  if (requestPath === undefined) {
+    process.stderr.write("Missing writer request path.\n");
+    process.exit(2);
+  }
 
-const request = parseRequest(requestPath);
-const startedAt = performance.now();
-const written = writeBatchToItemStore(
-  request.selection,
-  request.batch,
-  request.operationId,
-  new Date().toISOString(),
-);
-const durationMilliseconds = Math.round(performance.now() - startedAt);
-if (written.kind === "ok") {
+  const request = parseRequest(requestPath);
+  const startedAt = performance.now();
+  const written = writeBatchToItemStore(
+    request.selection,
+    request.batch,
+    request.operationId,
+    new Date().toISOString(),
+  );
+  const durationMilliseconds = Math.round(performance.now() - startedAt);
+  if (written.kind === "ok") {
+    process.stdout.write(
+      `${JSON.stringify({
+        ok: true,
+        operationId: request.operationId,
+        added: written.value.reply.added,
+        readThrough: written.value.reply.readThrough,
+        durationMilliseconds,
+      })}\n`,
+    );
+    process.exit(0);
+  }
+  const busy = written.kind === "refused" && written.reason === "busy";
+  const code = written.kind === "refused" ? written.reason : written.kind;
   process.stdout.write(
     `${JSON.stringify({
-      ok: true,
+      ok: false,
       operationId: request.operationId,
-      added: written.value.reply.added,
-      readThrough: written.value.reply.readThrough,
+      busy,
+      code,
       durationMilliseconds,
     })}\n`,
   );
-  process.exit(0);
+  process.exit(busy ? 3 : 1);
 }
-const busy = written.kind === "refused" && written.reason === "busy";
-const code = written.kind === "refused" ? written.reason : written.kind;
-process.stdout.write(
-  `${JSON.stringify({
-    ok: false,
-    operationId: request.operationId,
-    busy,
-    code,
-    durationMilliseconds,
-  })}\n`,
-);
-process.exit(busy ? 3 : 1);

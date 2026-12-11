@@ -81,7 +81,7 @@ async function drainCapped(
   return { text: capped.text, truncated: capped.truncated || overflow };
 }
 
-function minimalEnvironment(
+export function minimalEnvironment(
   extraEnv: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const env: Record<string, string> = {};

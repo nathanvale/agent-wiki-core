@@ -328,4 +328,4 @@ async function main(): Promise<number> {
   return mean >= minimumMeanScore ? 0 : 1;
 }
 
-process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main();

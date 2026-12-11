@@ -102,8 +102,10 @@ async function main(): Promise<void> {
   }
 }
 
-try {
-  await main();
-} catch {
-  failClosed(agentGuardUnreadableRequestMessage);
+if (import.meta.main) {
+  try {
+    await main();
+  } catch {
+    failClosed(agentGuardUnreadableRequestMessage);
+  }
 }
