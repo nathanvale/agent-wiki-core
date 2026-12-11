@@ -147,6 +147,51 @@ describe("pattern list gate rules", () => {
     }
   });
 
+  test("independent-oracle refuses every src/ value import in a tests/support oracle file and allows type imports", () => {
+    const oracleRule = allRules.find(
+      (item) => item.id === "independent-oracle",
+    );
+    expect(oracleRule).toBeDefined();
+    if (oracleRule === undefined) return;
+    const oracleFile = "tests/support/sample-oracle.ts";
+    const valueImports = [
+      'import { isoWeekOfLocalDay } from "../../src/shared/local-day/rules.ts";',
+      'import * as contact from "../../src/contact-values/rules.ts";',
+      'import { noteNameFromTitle } from "agent-wiki-core/note-name";',
+    ];
+    for (const valueImport of valueImports) {
+      expect(
+        matchingLinesForRule(
+          oracleRule,
+          oracleFile,
+          `const kept = 1;\n${valueImport}`,
+          sampleContext,
+        ),
+        valueImport,
+      ).toEqual([2]);
+    }
+    expect(
+      matchingLinesForRule(
+        oracleRule,
+        oracleFile,
+        [
+          'import type { PrivacyLevel } from "../../src/note-surface/rules.ts";',
+          'import { type LocalDay } from "../../src/shared/local-day/rules.ts";',
+          'import { sortedUnique } from "./pattern-list-source-checks.ts";',
+        ].join("\n"),
+        sampleContext,
+      ),
+    ).toEqual([]);
+    expect(
+      matchingLinesForRule(
+        oracleRule,
+        "tests/support/sample-fixture.ts",
+        valueImports.join("\n"),
+        sampleContext,
+      ),
+    ).toEqual([]);
+  });
+
   test("positional-param-clumps allowlists only intentKeyFor in src/note-section/section.ts and catches any arity >= 5", () => {
     const clumpRule = allRules.find(
       (item) => item.id === "positional-param-clumps",

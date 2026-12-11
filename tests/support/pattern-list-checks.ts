@@ -1,7 +1,11 @@
 import ts from "typescript";
 import { nextFence } from "../../src/block-marker/rules.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
-import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
+import {
+  isSupportOracleFile,
+  lineNumberOf,
+  parseTsSource,
+} from "./pattern-lists.ts";
 import type { PatternScanContext } from "./pattern-lists.ts";
 
 const processModules = new Set<string>(["node:child_process", "child_process"]);
@@ -161,11 +165,25 @@ function isExpectAssertionCall(node: ts.CallExpression): boolean {
   );
 }
 
+function srcValueImportLines(sourceFile: ts.SourceFile): readonly number[] {
+  const lines: number[] = [];
+  for (const statement of sourceFile.statements) {
+    const direct = new Set<string>();
+    const namespaces = new Set<string>();
+    recordSrcImportStatement(statement, direct, namespaces);
+    if (direct.size > 0 || namespaces.size > 0) {
+      lines.push(lineNumberOf(sourceFile, statement));
+    }
+  }
+  return lines;
+}
+
 export function findNonIndependentOracleLines(
   file: string,
   text: string,
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
+  if (isSupportOracleFile(file)) return srcValueImportLines(sourceFile);
   const { direct, namespaces } = collectSrcValueImports(sourceFile);
   if (direct.size === 0 && namespaces.size === 0) return [];
   const lines: number[] = [];

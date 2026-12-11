@@ -418,6 +418,8 @@ describe("patternCandidatesFor: boundary and seeded property tests", () => {
       oracleSpans: oracleBuildSpans(layout.approvedChapters, layout.openWindow),
     }));
     let checkedTrials = 0;
+    let yearBoundarySightings = 0;
+    let redactedEmails = 0;
 
     for (let trial = 0; trial < 60; trial += 1) {
       const layout = preparedLayouts[trial % preparedLayouts.length];
@@ -442,8 +444,25 @@ describe("patternCandidatesFor: boundary and seeded property tests", () => {
         ).toEqual(expected);
       }
       checkedTrials += 1;
+      const sightings = expected.patternCandidates.flatMap(
+        (candidate) => candidate.sightings,
+      );
+      yearBoundarySightings += sightings.filter(
+        (sighting) => sighting.date < "2026-01-01",
+      ).length;
+      redactedEmails += sightings.filter((sighting) =>
+        sighting.what.includes("[redacted-email]"),
+      ).length;
     }
 
     expect(checkedTrials).toBe(60);
+    expect(
+      yearBoundarySightings,
+      "no trial compared a 2025 sighting; reseed so the ISO year boundary is reached",
+    ).toBeGreaterThan(0);
+    expect(
+      redactedEmails,
+      "no trial compared a redacted email; reseed so redaction is reached",
+    ).toBeGreaterThan(0);
   });
 });

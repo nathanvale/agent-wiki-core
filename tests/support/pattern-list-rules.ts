@@ -195,13 +195,13 @@ export function buildPatternRules(
     {
       id: "independent-oracle",
       listName: "independentOraclePatternList",
-      scope: "tests",
+      scope: "tests-and-oracles",
       match: { kind: "file", findLines: findNonIndependentOracleLines },
       permanentEntries: [],
       allowedEntries: lists.independentOraclePatternList,
-      rule: "No expect(...) value or const expected in a test is computed by a function imported from src/.",
+      rule: "No expect(...) value or const expected in a test is computed by a function imported from src/, and no tests/support/*oracle*.ts file imports a value from src/.",
       repair:
-        "write the expected value as a literal or build it from test-owned data.",
+        "write the expected value as a literal or build it from test-owned data; an oracle keeps its own arithmetic, tables and literals.",
     },
     {
       id: "script-processes",

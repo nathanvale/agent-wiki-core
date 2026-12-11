@@ -5,7 +5,19 @@ import { runGit } from "./git-fixture.ts";
 
 export const patternListsFile = "tests/pattern-lists.test.ts";
 
-export type PatternScope = "src" | "tests" | "code" | "scripts" | "docs";
+export type PatternScope =
+  | "src"
+  | "tests"
+  | "tests-and-oracles"
+  | "code"
+  | "scripts"
+  | "docs";
+
+const supportOracleFilePattern = /^tests\/support\/[^/]*oracle[^/]*\.ts$/;
+
+export function isSupportOracleFile(file: string): boolean {
+  return supportOracleFilePattern.test(file);
+}
 
 export type PatternScanContext = {
   readonly commandRoutes: ReadonlySet<string>;
@@ -445,6 +457,13 @@ function filesForScope(root: string, scope: PatternScope): string[] {
       return collectFiles(root, "src", true, ".ts");
     case "tests":
       return collectFiles(root, "tests", false, ".test.ts");
+    case "tests-and-oracles":
+      return [
+        ...collectFiles(root, "tests", false, ".test.ts"),
+        ...collectFiles(root, "tests/support", false, ".ts").filter(
+          isSupportOracleFile,
+        ),
+      ].toSorted(byCodeUnit);
     case "code":
       return [
         ...collectFiles(root, "src", true, ".ts"),
