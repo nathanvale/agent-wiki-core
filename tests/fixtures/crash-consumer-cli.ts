@@ -155,6 +155,7 @@ await fixtureWiki({
           }
           await work(
             {
+              ...transaction,
               record: async (effect, operation, readBack) => {
                 dieIf("case-open-nothing-saved");
                 const result = await transaction.record(

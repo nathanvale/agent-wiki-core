@@ -48,24 +48,32 @@ const expectedCoreHelpLines = [
   "Usage: agent-wiki-core <command> [options]",
   "Commands for agent-wiki-core.",
   "",
+  "Family:",
+  "  family check    Check every record in the wiki against the note contract and its family's heading",
+  "                  rule.",
+  "  family drift    Compare installed family templates against the wiki's family table.",
+  "  family example  Print a shipped example family entry with its fingerprint, ready to paste into",
+  "                  family-table.json.",
+  "  family list     List the families, reserved families, tags, folders and renames in the wiki's",
+  "                  family table.",
+  "  family render   Render templates or one: --family, --variant, --title.",
+  "",
+  "Note:",
+  "  note check   Check Markdown in the wiki folder and family templates with pinned rumdl, reporting",
+  "               findings with repairs. It writes nothing.",
+  "  note create  Create a new record from its family template at its expected path.",
+  "  note file    Fill required header fields on an unfiled note and move it to its family folder.",
+  "",
   "Commands:",
-  "  family check (agent-wiki-core.family.check)  Check every record in the wiki against the note contract and its family's heading rule.",
-  "  family drift (agent-wiki-core.family.drift)  Compare installed family templates against the wiki's family table.",
-  "  family example (agent-wiki-core.family.example)  Print a shipped example family entry with its fingerprint, ready to paste into family-table.json.",
-  "  family list (agent-wiki-core.family.list)  List the families, reserved families, tags, folders and renames in the wiki's family table.",
-  "  family render (agent-wiki-core.family.render)  Render templates or one: --family, --variant, --title.",
-  "  note check (agent-wiki-core.note.check)  Check Markdown in the wiki folder and family templates with pinned rumdl, reporting findings with repairs. It writes nothing.",
-  "  note create (agent-wiki-core.note.create)  Create a new record from its family template at its expected path.",
-  "  note file (agent-wiki-core.note.file)  Fill required header fields on an unfiled note and move it to its family folder.",
-  "  state report (agent-wiki-core.state.report)  List the changes that never finished.",
-  "  status (agent-wiki-core.status)  Report that this command-line tool runs.",
+  "  state report  List the changes that never finished.",
+  "  status        Report that this command-line tool runs.",
   "",
   "Options:",
-  "  --json  Emit one machine-readable result.",
-  "  --help  Show help.",
-  "  --version  Show the version.",
-  "  --discover  Discover commands.",
-  "  --discover-all  Discover all commands.",
+  "  --json                         Emit one machine-readable result.",
+  "  --help                         Show help.",
+  "  --version                      Show the version.",
+  "  --discover                     Discover commands.",
+  "  --discover-all                 Discover all commands.",
   "  --discover-command <identity>  Discover one command.",
 ].join("\n");
 
@@ -361,7 +369,9 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
   });
 
   test("core CLI --help output is unchanged", () => {
-    const child = spawnCoreCliPlain(["--help"]);
+    const child = spawnCoreCliPlain(["--help"], {
+      extraEnv: { COLUMNS: "100" },
+    });
     expect(child.exitCode).toBe(0);
     expect(child.stderr).toBe("");
     expect(child.stdout.trimEnd()).toBe(expectedCoreHelpLines);
