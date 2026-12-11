@@ -73,3 +73,11 @@ Lint refuses a comment in code, so say it in a name, a type or a test title.
 A comment that opens with `Platform:` or `Interface:` makes a claim that a reviewer checks. It is not a way to keep a comment.
 
 The lint rule files in config/ are the template's. Change a lint rule in the template, not here.
+
+## Agent skills
+
+- Issue, spec, ticket or label work on GitHub: read `docs/agents/issue-tracker.md`.
+- Problem found outside your task (defect, weak test, stale doc, missing gate), here or upstream in the kernel or template: read `docs/agents/support-tracker.md`.
+- Wayfinder map, frontier or claim: read `docs/agents/issue-tracker.md#wayfinding-operations`.
+- Triage role named by a skill: read `docs/agents/triage-labels.md`.
+- Exploring an area before changing it (its glossaries and decision records): read `docs/agents/domain.md`.

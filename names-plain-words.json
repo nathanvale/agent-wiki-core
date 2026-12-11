@@ -26,6 +26,11 @@
       "approved": "#276: its acceptance criteria require verify/scenarios/spec-h-6-example-flow.json; the owner approved this entry"
     },
     {
+      "word": "domain",
+      "reason": "fixed file name docs/agents/domain.md, which the installed engineering skills read",
+      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
+    },
+    {
       "word": "license",
       "reason": "Standard root file name for the repository's open source licence (LICENSE); a fixed convention, not a domain term.",
       "approved": "PR #189: Owner, 3 December 2026 09:10: allow license now and queue the template fix (rules v101)"
@@ -34,6 +39,16 @@
       "word": "rendering",
       "reason": "the spec's word for one form the Obsidian adapter itself writes a header field in (a plain or double-quoted value, a flow list or a two-space block list); #183's Header fields paragraph says \"the adapter's renderings\"",
       "approved": "#186: the spec's Header fields paragraph and the ticket use the word; the owner confirms this entry in the pull request"
+    },
+    {
+      "word": "tracker",
+      "reason": "fixed file name docs/agents/issue-tracker.md, which the installed engineering skills read",
+      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
+    },
+    {
+      "word": "triage",
+      "reason": "fixed file name docs/agents/triage-labels.md, which the installed engineering skills read",
+      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
     }
   ]
 }
