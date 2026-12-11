@@ -261,11 +261,30 @@ export type EndedProcess = {
   readonly stderr: string;
 };
 
+function recordField(value: unknown, field: string): unknown {
+  return typeof value === "object" && value !== null
+    ? Reflect.get(value, field)
+    : undefined;
+}
+
+function envelopeCauseCode(stdout: string): string | null {
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  const causeCode = recordField(recordField(envelope, "result"), "causeCode");
+  return typeof causeCode === "string" ? causeCode : null;
+}
+
 export function processEnding(run: EndedProcess) {
   return {
     exitCode: run.exitCode,
     signalCode: run.signalCode ?? null,
+    causeCode: envelopeCauseCode(run.stdout),
     stderr: run.stderr,
+    stdout: run.stdout,
   } as const;
 }
 

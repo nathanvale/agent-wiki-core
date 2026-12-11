@@ -145,6 +145,53 @@ describe("a fixture process whose output cannot be read names how it ended", () 
     ).toThrow("store is busy");
   });
 
+  test("a failed exit-code assertion on a process ending prints the cause code of a JSON envelope too long for the matcher to show whole", () => {
+    const stdout = `${JSON.stringify({
+      contractVersion: "3.0.0",
+      message:
+        "The item store cannot be used: the store is busy. Repair: wait for the running write to finish, or run state report to inspect it.",
+      result: {
+        causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
+        transactionState: "unchanged",
+        nextSteps: Array.from(
+          { length: 20 },
+          (_, index) => `step ${String(index)}: run state report`,
+        ),
+        sourceRecords: Array.from({ length: 20 }, (_, index) => ({
+          sourceId: `chat-${String(index)}`,
+          storedRecords: 0,
+        })),
+        countsComplete: true,
+        closed: true,
+      },
+    })}\n`;
+    expect(stdout.length).toBeGreaterThan(1_200);
+    expect(() =>
+      expect(
+        processEnding({
+          exitCode: 3,
+          signalCode: null,
+          stdout,
+          stderr: "paused before transaction\n",
+        }),
+      ).toMatchObject({ exitCode: 0, signalCode: null }),
+    ).toThrow('"causeCode": "DOMAIN_INGESTION_UNAVAILABLE"');
+  });
+
+  test("a failed exit-code assertion on a process ending prints a short JSON stdout that is not an envelope", () => {
+    expect(() =>
+      expect(
+        processEnding({
+          exitCode: 1,
+          signalCode: null,
+          stdout:
+            '{"ok":false,"operationId":"op-busy-writer","busy":false,"code":"store-error","durationMilliseconds":4}\n',
+          stderr: "",
+        }),
+      ).toMatchObject({ exitCode: 3, signalCode: null, causeCode: null }),
+    ).toThrow('"code":"store-error"');
+  });
+
   test("a signalled fixture run keeps its signal and has no exit code", () => {
     expect(
       endedProcessOf({
