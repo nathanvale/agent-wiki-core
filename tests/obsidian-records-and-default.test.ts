@@ -33,7 +33,7 @@ const directFsReadPattern =
   /(?:from\s+["']node:fs(?:\/promises)?["']|\bBun\.file\b)/;
 
 const wikiFolderReferencePattern =
-  /(?<!\.data\.)\bwikiRoot\b(?!\s*:\s*z\.)|["'`]wiki\//;
+  /(?<!\bparsedFacts\.data\.)\bwikiRoot\b(?!\s*:\s*z\.)|["'`]wiki\//;
 
 function sourceReadsWikiFolder(source: string): boolean {
   if (wikiReadHelperPattern.test(source)) {
@@ -187,6 +187,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       'readRootedTextRequired(wikiRoot, "wiki/people/ada.md");',
       'readBytesInWiki(wikiRoot, "wiki/people/ada.md");',
       'import { readdirSync } from "node:fs";\nreaddirSync(wikiRoot);',
+      'import { readdirSync } from "node:fs";\nreaddirSync(parsed.data.wikiRoot);',
       'import { readdirSync } from "node:fs";\nreaddirSync(mount.wikiRoot);',
       'import { readdirSync } from "node:fs";\nreaddirSync(ready ? wikiRoot : other);',
     ];
