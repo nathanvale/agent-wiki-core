@@ -33,7 +33,7 @@ const directFsReadPattern =
   /(?:from\s+["']node:fs(?:\/promises)?["']|\bBun\.file\b)/;
 
 const wikiFolderReferencePattern =
-  /(?<!\bparsedFacts\.data\.)\bwikiRoot\b(?!\s*:\s*z\.)|["'`]wiki\//;
+  /(?<!\bpath\s*:\s*parsedFacts\.data\.)\bwikiRoot\b(?!\s*:\s*z\.)|["'`]wiki\//;
 
 function sourceReadsWikiFolder(source: string): boolean {
   if (wikiReadHelperPattern.test(source)) {
@@ -190,13 +190,14 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       'import { readdirSync } from "node:fs";\nreaddirSync(parsed.data.wikiRoot);',
       'import { readdirSync } from "node:fs";\nreaddirSync(mount.wikiRoot);',
       'import { readdirSync } from "node:fs";\nreaddirSync(ready ? wikiRoot : other);',
+      'import { readdirSync } from "node:fs";\nconst p = parsedFacts.data.wikiRoot;\nreaddirSync(p);',
     ];
     for (const sample of forbiddenSamples) {
       expect(sourceReadsWikiFolder(sample)).toBe(true);
     }
     const reportedPathSamples = [
       'import { readdirSync } from "node:fs";\nconst facts = z.object({ wikiRoot: z.string() });\nreaddirSync(itemStoreFolder);',
-      'import { readdirSync } from "node:fs";\nconst path = parsedFacts.data.wikiRoot;\nreaddirSync(itemStoreFolder);',
+      'import { readdirSync } from "node:fs";\nconst entry = { path: parsedFacts.data.wikiRoot };\nreaddirSync(itemStoreFolder);',
     ];
     for (const sample of reportedPathSamples) {
       expect(sourceReadsWikiFolder(sample)).toBe(false);
