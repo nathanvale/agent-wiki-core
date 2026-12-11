@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
+import { renderCalloutBlock } from "../src/note-surface/obsidian-callout.ts";
+import { normalizePlainBlock } from "../src/note-surface/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -396,3 +398,41 @@ describe("spec Z check 9 (block markers check 9): chapter, draft, volume, genera
     }
   });
 });
+
+describe("command callout written date (#406)", () => {
+  test("an instant written date with no declared time zone renders its UTC day whatever the machine zone, and the declared zone moves it to the next day", () => {
+    const machineZone = process.env.TZ;
+    process.env.TZ = "Pacific/Kiritimati";
+    try {
+      expectUtcDayUndeclaredAndZoneDayDeclared();
+    } finally {
+      if (machineZone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = machineZone;
+      }
+    }
+  });
+});
+
+function expectUtcDayUndeclaredAndZoneDayDeclared(): void {
+  const plain = normalizePlainBlock(
+    "### Standing facts\n- Prefers oat flat white.",
+  );
+  const appearance = {
+    kind: "command",
+    writtenOn: "2026-11-30T15:15:00Z",
+  } as const;
+
+  expect(
+    renderCalloutBlock("Standing facts", plain, appearance).split("\n")[0],
+  ).toBe("> [!info] Standing facts · written 30 Nov 2026");
+  expect(
+    renderCalloutBlock(
+      "Standing facts",
+      plain,
+      appearance,
+      "Australia/Melbourne",
+    ).split("\n")[0],
+  ).toBe("> [!info] Standing facts · written 1 Dec 2026");
+}
