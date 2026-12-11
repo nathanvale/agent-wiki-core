@@ -60,11 +60,15 @@ describe("pattern list gate rules", () => {
           ["clockPatternList"],
         );
         expect(parsedBase.ok).toBe(true);
-        if (parsedBase.ok && parsedBase.lists !== null) {
-          expect(
-            parsedBase.lists.get("clockPatternList")?.map((e) => e.value),
-          ).toEqual(["src/a.ts"]);
+        expect(parsedBase.ok ? parsedBase.lists : null).toBeInstanceOf(Map);
+        if (!parsedBase.ok || parsedBase.lists === null) {
+          expect.unreachable(
+            "readBasePatternLists gave no lists for a base that holds the pattern lists file",
+          );
         }
+        expect(
+          parsedBase.lists.get("clockPatternList")?.map((e) => e.value),
+        ).toEqual(["src/a.ts"]);
       } finally {
         rmSync(fixture, { recursive: true, force: true });
       }
@@ -111,7 +115,12 @@ describe("pattern list gate rules", () => {
           checkedNames,
         );
         expect(baseOutcome.ok).toBe(true);
-        if (!baseOutcome.ok || baseOutcome.lists === null) return;
+        expect(baseOutcome.ok ? baseOutcome.lists : null).toBeInstanceOf(Map);
+        if (!baseOutcome.ok || baseOutcome.lists === null) {
+          expect.unreachable(
+            "readBasePatternLists gave no lists for a base that holds the pattern lists file",
+          );
+        }
 
         const cases = [
           {
