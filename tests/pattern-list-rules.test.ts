@@ -147,46 +147,68 @@ describe("pattern list gate rules", () => {
     }
   });
 
-  test("independent-oracle refuses every src/ value import in a tests/support oracle file and allows type imports", () => {
+  test("independent-oracle refuses every src/ value import, re-export and dynamic import in a tests/support oracle file", () => {
     const oracleRule = allRules.find(
       (item) => item.id === "independent-oracle",
     );
     expect(oracleRule).toBeDefined();
     if (oracleRule === undefined) return;
-    const oracleFile = "tests/support/sample-oracle.ts";
-    const valueImports = [
+    const srcReaches = [
       'import { isoWeekOfLocalDay } from "../../src/shared/local-day/rules.ts";',
       'import * as contact from "../../src/contact-values/rules.ts";',
+      'import rules from "../../src/shared/local-day/rules.ts";',
+      'import { type LocalDay, addLocalDays } from "../../src/shared/local-day/rules.ts";',
       'import { noteNameFromTitle } from "agent-wiki-core/note-name";',
+      'export { addLocalDays } from "../../src/shared/local-day/rules.ts";',
+      'export * from "../../src/shared/local-day/rules.ts";',
+      'const rules = await import("../../src/shared/local-day/rules.ts");',
     ];
-    for (const valueImport of valueImports) {
+    for (const srcReach of srcReaches) {
       expect(
         matchingLinesForRule(
           oracleRule,
-          oracleFile,
-          `const kept = 1;\n${valueImport}`,
+          "tests/support/sample-oracle.ts",
+          `const kept = 1;\n${srcReach}`,
           sampleContext,
         ),
-        valueImport,
+        srcReach,
       ).toEqual([2]);
     }
+  });
+
+  test("independent-oracle allows type-only src/ imports and re-exports in a tests/support oracle file", () => {
+    const oracleRule = allRules.find(
+      (item) => item.id === "independent-oracle",
+    );
+    expect(oracleRule).toBeDefined();
+    if (oracleRule === undefined) return;
     expect(
       matchingLinesForRule(
         oracleRule,
-        oracleFile,
+        "tests/support/sample-oracle.ts",
         [
           'import type { PrivacyLevel } from "../../src/note-surface/rules.ts";',
           'import { type LocalDay } from "../../src/shared/local-day/rules.ts";',
+          'export type { LocalDay } from "../../src/shared/local-day/rules.ts";',
           'import { sortedUnique } from "./pattern-list-source-checks.ts";',
+          'const local = await import("./pattern-lists.ts");',
         ].join("\n"),
         sampleContext,
       ),
     ).toEqual([]);
+  });
+
+  test("independent-oracle holds a tests/support file without oracle in its name only to the expected-value check", () => {
+    const oracleRule = allRules.find(
+      (item) => item.id === "independent-oracle",
+    );
+    expect(oracleRule).toBeDefined();
+    if (oracleRule === undefined) return;
     expect(
       matchingLinesForRule(
         oracleRule,
         "tests/support/sample-fixture.ts",
-        valueImports.join("\n"),
+        'import { addLocalDays } from "../../src/shared/local-day/rules.ts";\nexport { addLocalDays };',
         sampleContext,
       ),
     ).toEqual([]);

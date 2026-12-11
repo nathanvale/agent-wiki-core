@@ -132,6 +132,8 @@ const candidateKinds = [
   "fact-new",
 ] as const;
 
+const propertySeed = 20260380;
+
 const privacyLevels: readonly PrivacyLevel[] = ["normal", "high", "strictest"];
 
 function generateSightingRows(rng: () => number): OracleRow[] {
@@ -408,7 +410,7 @@ describe("patternCandidatesFor: boundary and seeded property tests", () => {
   });
 
   test("seeded property test matches independent oracle across overlapping and non-overlapping span layouts, gaps, withdrawals, privacy levels, and confirm/dismiss sequences", () => {
-    const rng = makePrng(20260380);
+    const rng = makePrng(propertySeed);
     const preparedLayouts = propertySpanLayouts.map((layout) => ({
       name: layout.name,
       spans: detectorSpansFor({
@@ -450,19 +452,22 @@ describe("patternCandidatesFor: boundary and seeded property tests", () => {
       yearBoundarySightings += sightings.filter(
         (sighting) => sighting.date < "2026-01-01",
       ).length;
-      redactedEmails += sightings.filter((sighting) =>
-        sighting.what.includes("[redacted-email]"),
-      ).length;
+      redactedEmails += [
+        ...sightings.map((sighting) => sighting.what),
+        ...expected.confirmedPatterns.map((pattern) =>
+          "what" in pattern ? pattern.what : "",
+        ),
+      ].filter((what) => what.includes("[redacted-email]")).length;
     }
 
     expect(checkedTrials).toBe(60);
     expect(
       yearBoundarySightings,
-      "no trial compared a 2025 sighting; reseed so the ISO year boundary is reached",
+      `no trial compared a 2025 sighting; change the makePrng seed ${String(propertySeed)} so the ISO year boundary is reached, then rerun bun run test tests/pattern-candidates-property.test.ts`,
     ).toBeGreaterThan(0);
     expect(
       redactedEmails,
-      "no trial compared a redacted email; reseed so redaction is reached",
+      `no trial compared a redacted email; change the makePrng seed ${String(propertySeed)} so redaction is reached, then rerun bun run test tests/pattern-candidates-property.test.ts`,
     ).toBeGreaterThan(0);
   });
 });

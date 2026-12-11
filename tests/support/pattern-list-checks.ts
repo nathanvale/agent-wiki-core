@@ -165,17 +165,56 @@ function isExpectAssertionCall(node: ts.CallExpression): boolean {
   );
 }
 
+function isSrcSpecifier(node: ts.Node | undefined): boolean {
+  return (
+    node !== undefined &&
+    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+    srcImportSpecifierPattern.test(node.text)
+  );
+}
+
+function isSrcValueImport(statement: ts.Statement): boolean {
+  const direct = new Set<string>();
+  const namespaces = new Set<string>();
+  recordSrcImportStatement(statement, direct, namespaces);
+  return direct.size > 0 || namespaces.size > 0;
+}
+
+function isSrcValueReexport(statement: ts.Statement): boolean {
+  if (
+    !ts.isExportDeclaration(statement) ||
+    statement.isTypeOnly ||
+    !isSrcSpecifier(statement.moduleSpecifier)
+  ) {
+    return false;
+  }
+  const clause = statement.exportClause;
+  if (clause === undefined || !ts.isNamedExports(clause)) return true;
+  return clause.elements.some((element) => !element.isTypeOnly);
+}
+
+function isDynamicSrcImport(node: ts.Node): boolean {
+  return (
+    ts.isCallExpression(node) &&
+    node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+    isSrcSpecifier(node.arguments[0])
+  );
+}
+
 function srcValueImportLines(sourceFile: ts.SourceFile): readonly number[] {
   const lines: number[] = [];
-  for (const statement of sourceFile.statements) {
-    const direct = new Set<string>();
-    const namespaces = new Set<string>();
-    recordSrcImportStatement(statement, direct, namespaces);
-    if (direct.size > 0 || namespaces.size > 0) {
-      lines.push(lineNumberOf(sourceFile, statement));
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) && isSrcValueImport(node)) ||
+      (ts.isExportDeclaration(node) && isSrcValueReexport(node)) ||
+      isDynamicSrcImport(node)
+    ) {
+      lines.push(lineNumberOf(sourceFile, node));
     }
-  }
-  return lines;
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return sortedUnique(lines);
 }
 
 export function findNonIndependentOracleLines(
