@@ -131,6 +131,12 @@
       "word": "upgrade",
       "reason": "file name before the template upgrade to 4f7d059",
       "approved": "PR #179: predates the names check; recorded as names debt, not renamed"
+    },
+    {
+      "path": "docs/agents/issue-tracker.md",
+      "word": "issue",
+      "reason": "fixed file name that the installed engineering skills read; here it names the GitHub item, not a Finding",
+      "approved": "Nathan 11 Dec 2026 19:46 AEDT: \"Yes, approve all four\""
     }
   ]
 }
