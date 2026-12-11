@@ -42,13 +42,11 @@ const processRunCases = [
 const everyExitTitle =
   "captureProcessRun returns the exit code of every process run and the test carries on";
 const laterTestTitle = "the test after the process runs still runs";
-let returnedLabels: readonly string[] = [];
 
 describe("captureProcessRun leaves the test process running (#406)", () => {
   test(
     everyExitTitle,
     async () => {
-      const labels: string[] = [];
       for (const each of processRunCases) {
         const cli = evidenceShowCli({ stateHome: newStateHome() });
         const run = await captureProcessRun(cli, each.argv);
@@ -57,18 +55,13 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
         else expect(run.stdout, each.label).toContain(each.stdout);
         if (each.stderr === "") expect(run.stderr, each.label).toBe("");
         else expect(run.stderr, each.label).toContain(each.stderr);
-        labels.push(each.label);
       }
-      returnedLabels = labels;
     },
     testTimeoutForCommands(processRunCases.length),
   );
 
   test(laterTestTitle, () => {
-    expect(
-      returnedLabels,
-      `the labels come from "${everyExitTitle}"; run both tests together`,
-    ).toEqual(["help", "usage refusal", "domain refusal"]);
+    expect(process.exitCode ?? 0).toBe(0);
   });
 
   test(
