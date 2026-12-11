@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IngestionDeclarations } from "agent-wiki-core/ingestion";
 import { opaqueCode } from "agent-wiki-core/ingestion";
@@ -7,12 +7,12 @@ import type { PrivacyLevel } from "../../src/note-surface/rules.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { pushBatchInProcess } from "./chapter-plan.ts";
 import { writeArchetypeTable } from "./highest-level.ts";
-import { firstStoreId } from "./ingestion-wiki.ts";
 import { readObject } from "./json.ts";
 import { linkRefA } from "./link-guard.ts";
 import {
   blockPutArgv,
   chapterFields,
+  recordedRelationshipWiki,
   writeRecordedBlocks,
 } from "./relationship-recorded.ts";
 import {
@@ -116,7 +116,7 @@ async function seedSchemedItems(
     window: { from: "2026-04-20T00:00:00Z", through: "2026-05-01T00:00:00Z" },
     records: ["person_ada"],
     items: [],
-    retractions: [{ id: "ada-retracted-1", retracted: "2026-04-21T10:00:00Z" }],
+    retractions: [{ id: "ada-retracted-1", record: "person_ada" }],
   });
   await pushBatchInProcess(cli, wiki, {
     version: 1,
@@ -156,13 +156,9 @@ export async function seedSchemedWiki(options: {
   }).replace("; approved", "; links 1; approved");
 
   if (options.noteLevel === "strictest") {
-    const wiki = testFolder("evidence-show-strictest-");
+    const wiki = recordedRelationshipWiki({ relationship: "" });
+    rmSync(join(wiki, "wiki"), { recursive: true, force: true });
     const stateHome = options.stateHome ?? testFolder("evidence-show-state-");
-    writeFileSync(
-      join(wiki, "item-store-id.json"),
-      JSON.stringify({ version: 1, storeId: firstStoreId }),
-      "utf8",
-    );
     writeArchetypeTable(wiki);
     const surface = memoryNoteSurface({
       wikiRoot: wiki,
@@ -201,7 +197,9 @@ export async function seedSchemedWiki(options: {
       }),
     );
     if (put.kind !== "envelope" || put.exitCode !== 0) {
-      throw new Error("Failed to seed strictest chapter block.");
+      throw new Error(
+        `Failed to seed strictest chapter block: ${put.kind === "envelope" ? put.envelope.message : put.kind}`,
+      );
     }
     await seedSchemedItems(cli, wiki);
     return { wiki, stateHome, cli };

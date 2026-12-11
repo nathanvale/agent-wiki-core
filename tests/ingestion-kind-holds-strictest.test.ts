@@ -25,6 +25,7 @@ function strictestIngestionOption(stateHome: string) {
     reflection: { channels: [] },
   };
   const kinds: IngestionDeclarations["kinds"] = {
+    "own-words": { text: { maxCharacters: 2000 } },
     [sentinelKindName]: { text: false, holds: "strictest" },
   };
   return {

@@ -32,7 +32,7 @@ const wikiReadHelperPattern =
 const directFsReadPattern =
   /(?:from\s+["']node:fs(?:\/promises)?["']|\bBun\.file\b)/;
 
-const wikiFolderReferencePattern = /\bwikiRoot\b|["'`]wiki\//;
+const wikiFolderReferencePattern = /(?<![.\w])wikiRoot\b(?!\s*:)|["'`]wiki\//;
 
 function sourceReadsWikiFolder(source: string): boolean {
   if (wikiReadHelperPattern.test(source)) {
@@ -185,9 +185,17 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
       'readRootedTextOptional(wikiRoot, "wiki/people/ada.md");',
       'readRootedTextRequired(wikiRoot, "wiki/people/ada.md");',
       'readBytesInWiki(wikiRoot, "wiki/people/ada.md");',
+      'import { readdirSync } from "node:fs";\nreaddirSync(wikiRoot);',
     ];
     for (const sample of forbiddenSamples) {
       expect(sourceReadsWikiFolder(sample)).toBe(true);
+    }
+    const reportedPathSamples = [
+      'import { readdirSync } from "node:fs";\nconst facts = z.object({ wikiRoot: z.string() });\nreaddirSync(itemStoreFolder);',
+      'import { readdirSync } from "node:fs";\nconst path = parsedFacts.data.wikiRoot;\nreaddirSync(itemStoreFolder);',
+    ];
+    for (const sample of reportedPathSamples) {
+      expect(sourceReadsWikiFolder(sample)).toBe(false);
     }
   });
 });
