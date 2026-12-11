@@ -306,20 +306,20 @@ describe("spec B check 10 and first-ticket probes", () => {
             [entry.requestPath],
           );
           const payload = parseProcessJson(ran, "writer output");
-          return { ...entry, exitCode: ran.exitCode, payload };
+          return { ...entry, ending: processEnding(ran), payload };
         }),
       );
 
       const busyWorkers: (typeof requests)[number][] = [];
       for (const result of firstWave) {
-        if (result.exitCode === 0) {
+        if (result.ending.exitCode === 0) {
           expect(result.payload["ok"]).toBe(true);
           expect(result.payload["added"]).toBe(itemsPerWorker);
         } else {
-          expect({
-            exitCode: result.exitCode,
-            payload: result.payload,
-          }).toMatchObject({ exitCode: 3 });
+          expect({ ...result.ending, payload: result.payload }).toMatchObject({
+            exitCode: 3,
+            signalCode: null,
+          });
           expect(result.payload["ok"]).toBe(false);
           expect(result.payload["busy"]).toBe(true);
           busyWorkers.push(result);
