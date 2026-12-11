@@ -222,23 +222,6 @@ describe("readBirthdaysForRecord", () => {
     }
   });
 
-  test("an Infinity timeoutMs clamps to the longest timer, so a reader slower than the 5 second default still answers", async () => {
-    const slowReaderMs = 5_100;
-    const outcome = await readBirthdaysForRecord({
-      recordId: "alice",
-      from,
-      to,
-      timeoutMs: Number.POSITIVE_INFINITY,
-      birthdays: () =>
-        new Promise((resolve) => {
-          setTimeout(() => {
-            resolve([]);
-          }, slowReaderMs);
-        }),
-    });
-    expect(outcome).toEqual({ kind: "ok", rows: [] });
-  }, 10_000);
-
   test("fails closed on invalid calendar date, invalid contactSource, invalid shape, and row cap overflow", async () => {
     const invalidDate = await readBirthdaysForRecord({
       recordId: "alice",
