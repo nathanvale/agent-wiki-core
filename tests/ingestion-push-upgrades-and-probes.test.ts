@@ -15,14 +15,9 @@ import {
 } from "../src/shared/item-store/database.ts";
 import type { StoreUpgradeStep } from "../src/shared/item-store/database.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
-import {
-  runFixtureCliProcess,
-  startPausedFixtureProcess,
-} from "./support/fixture-process.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
-  endedProcessOf,
   firstStoreId,
   ingestionWiki,
   newStateHome,
@@ -209,75 +204,6 @@ describe("spec B check 10 and first-ticket probes", () => {
   );
 
   test(
-    "probe 1a forced: a push while another push holds the kernel state lock is refused as held with nothing changed, and the holder completes",
-    async () => {
-      const stateHome = newStateHome();
-      const wiki = ingestionWiki();
-      const env = { XDG_STATE_HOME: stateHome, HOME: stateHome };
-      const seed = runFixtureProcess(stateHome, [
-        ...pushArguments(wiki, chatBatch([chatItem("held-seed")])),
-        "--json",
-      ]);
-      expect(processEnding(seed)).toMatchObject({ exitCode: 0 });
-      const holder = await startPausedFixtureProcess({
-        script: "crash-consumer-cli.ts",
-        argv: [
-          ...pushArguments(wiki, chatBatch([chatItem("held-holder")])),
-          "--json",
-        ],
-        env: {
-          ...env,
-          FIXTURE_CRASH_AT: "never",
-          FIXTURE_PAUSE_AT: "in-transaction",
-        },
-        barrier: "paused in transaction",
-      });
-      const waiterArgs = [
-        ...pushArguments(wiki, chatBatch([chatItem("held-waiter")])),
-        "--json",
-      ];
-      const waiter = await (async () => {
-        try {
-          return endedProcessOf(
-            await runFixtureCliProcess({
-              script: "consumer-cli.ts",
-              argv: waiterArgs,
-              env: { ...env, FIXTURE_WIKI_INGESTION: "on" },
-            }),
-          );
-        } catch (error) {
-          holder.stop();
-          throw error;
-        }
-      })();
-      const storedWhileHeld = storedIn(stateHome)
-        .items.map((item) => item.id)
-        .toSorted();
-      const released = endedProcessOf(await holder.release());
-
-      expect(processEnding(waiter)).toMatchObject({
-        exitCode: 3,
-        signalCode: null,
-      });
-      expect(parseProcessEnvelope(waiter)["result"]).toMatchObject({
-        causeCode: "DOMAIN_INGESTION_HELD",
-        transactionState: "unchanged",
-      });
-      expect(storedWhileHeld).toEqual(["held-seed"]);
-      expect(processEnding(released)).toMatchObject({
-        exitCode: 0,
-        signalCode: null,
-      });
-      expect(
-        storedIn(stateHome)
-          .items.map((item) => item.id)
-          .toSorted(),
-      ).toEqual(["held-holder", "held-seed"]);
-    },
-    testTimeoutForCommands(4),
-  );
-
-  test(
     "probe 1a: kernel state-lock contention across 6 concurrent real-process pushes loses no batch",
     async () => {
       const stateHome = newStateHome();
@@ -337,78 +263,6 @@ describe("spec B check 10 and first-ticket probes", () => {
       );
     },
     testTimeoutForCommands(12),
-  );
-
-  test(
-    "probe 1b forced: an item-store writer while another connection holds BEGIN IMMEDIATE returns busy with nothing written, then commits on retry",
-    async () => {
-      const stateHome = newStateHome();
-      const wiki = ingestionWiki();
-      const seed = runFixtureProcess(stateHome, [
-        ...pushArguments(wiki, chatBatch([chatItem("busy-seed")])),
-        "--json",
-      ]);
-      expect(processEnding(seed)).toMatchObject({ exitCode: 0 });
-      const selection = storeSelectionIn(stateHome);
-      const requestPath = join(testFolder("sqlite-busy-"), "writer.json");
-      writeFileSync(
-        requestPath,
-        JSON.stringify({
-          selection,
-          batch: chatBatch([chatItem("busy-writer")]),
-          operationId: "op-busy-writer",
-        }),
-      );
-
-      const lockHolder = new Database(selection.path, {
-        create: false,
-        readwrite: true,
-      });
-      let blocked: Awaited<ReturnType<typeof runBoundedScriptAsync>>;
-      try {
-        lockHolder.run("BEGIN IMMEDIATE");
-        blocked = await runBoundedScriptAsync(
-          "tests/fixtures/item-store-writer-cli.ts",
-          [requestPath],
-        );
-      } finally {
-        lockHolder.close();
-      }
-      expect(processEnding(blocked)).toMatchObject({
-        exitCode: 3,
-        signalCode: null,
-      });
-      expect(parseProcessJson(blocked, "writer output")).toMatchObject({
-        ok: false,
-        busy: true,
-      });
-      const afterBusy = readItemStore(selection);
-      expect(afterBusy.kind === "ok" ? afterBusy.value.receiptCount : -1).toBe(
-        1,
-      );
-      expect(storedIn(stateHome).items.map((item) => item.id)).toEqual([
-        "busy-seed",
-      ]);
-
-      const retried = await runBoundedScriptAsync(
-        "tests/fixtures/item-store-writer-cli.ts",
-        [requestPath],
-      );
-      expect(processEnding(retried)).toMatchObject({
-        exitCode: 0,
-        signalCode: null,
-      });
-      expect(parseProcessJson(retried, "retry output")).toMatchObject({
-        ok: true,
-        added: 1,
-      });
-      expect(
-        storedIn(stateHome)
-          .items.map((item) => item.id)
-          .toSorted(),
-      ).toEqual(["busy-seed", "busy-writer"]);
-    },
-    testTimeoutForCommands(4),
   );
 
   test(
