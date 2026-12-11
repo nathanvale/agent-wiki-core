@@ -4,7 +4,7 @@ import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
 import { stateFolderEnvironmentVariables } from "../src/shared/state-folders.ts";
-import { commandTimeoutMilliseconds } from "./test-run.ts";
+import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
 export type ExportSymbolKind = "type" | "value";
