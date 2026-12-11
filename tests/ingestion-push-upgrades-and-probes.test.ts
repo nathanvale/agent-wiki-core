@@ -364,17 +364,16 @@ describe("spec B check 10 and first-ticket probes", () => {
         create: false,
         readwrite: true,
       });
-      const blocked = await (async () => {
-        try {
-          lockHolder.run("BEGIN IMMEDIATE");
-          return await runBoundedScriptAsync(
-            "tests/fixtures/item-store-writer-cli.ts",
-            [requestPath],
-          );
-        } finally {
-          lockHolder.close();
-        }
-      })();
+      let blocked: Awaited<ReturnType<typeof runBoundedScriptAsync>>;
+      try {
+        lockHolder.run("BEGIN IMMEDIATE");
+        blocked = await runBoundedScriptAsync(
+          "tests/fixtures/item-store-writer-cli.ts",
+          [requestPath],
+        );
+      } finally {
+        lockHolder.close();
+      }
       expect(processEnding(blocked)).toMatchObject({
         exitCode: 3,
         signalCode: null,
