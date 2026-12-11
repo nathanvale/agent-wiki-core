@@ -271,6 +271,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
             state.transaction(context, declaration, (transaction, published) =>
               work(
                 {
+                  ...transaction,
                   record: (effect, operation) =>
                     transaction.record(effect, operation, () =>
                       Promise.resolve(false),
@@ -394,6 +395,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
                 (transaction, published) =>
                   work(
                     {
+                      ...transaction,
                       record: async (effect, operation, readBack) => {
                         const rival = new Database(storePath, {
                           create: false,
