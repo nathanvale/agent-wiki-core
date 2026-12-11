@@ -16,6 +16,18 @@ describe("withTestTimeout", () => {
     expect(Number(defaultTimeout)).toBeGreaterThan(commandTimeoutMilliseconds);
   });
 
+  test("the default timeout is 15000 ms", () => {
+    expect(withTestTimeout([])).toEqual(["--timeout", "15000"]);
+  });
+
+  test("an option that only starts with --timeout still gets the default", () => {
+    expect(withTestTimeout(["--timeout-ms=1"])).toEqual([
+      "--timeout",
+      "15000",
+      "--timeout-ms=1",
+    ]);
+  });
+
   test.each(otherArgs)("adds the default timeout before %p", (...args) => {
     expect(withTestTimeout(args)).toEqual([
       "--timeout",
