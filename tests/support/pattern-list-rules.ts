@@ -27,6 +27,44 @@ import {
 import type { PatternRule } from "./pattern-lists.ts";
 import { coveredTextReaderFiles } from "./text-reader-inputs.ts";
 
+export const emptyPatternLists = {
+  realClockOwnerEntries: [],
+  clockPatternList: [],
+  storeSetupPatternList: [],
+  processPatternList: [],
+  stationWordsOwnerEntries: [],
+  stationWordsPatternList: [],
+  textParserPatternList: [],
+  markdownReadersOwnerEntries: [],
+  markdownReadersPatternList: [],
+  catchBindingPatternList: [],
+  refusalRepairPatternList: [],
+  zoneFreeDatesPatternList: [],
+  oneBlockOrderOwnerEntries: [],
+  oneBlockOrderPatternList: [],
+  rootedWritesOwnerEntries: [],
+  rootedWritesPatternList: [],
+  independentOraclePatternList: [],
+  scriptProcessesOwnerEntries: [],
+  scriptProcessesPatternList: [],
+  docCommandsPatternList: [],
+  calendarClockOwnerEntries: [],
+  calendarClockPatternList: [],
+  calendarBrandPatternList: [],
+  calendarTimeZoneOwnerEntries: [],
+  calendarTimeZonePatternList: [],
+  sqliteFinallyCloseOwnerEntries: [],
+  sqliteFinallyClosePatternList: [],
+  positionalParamClumpsPatternList: [],
+  noProxyPlainTestsPatternList: [],
+  testBodyClaimsPatternList: [],
+  outcomeRefusalRepairPatternList: [],
+  boundedFileReadsPatternList: [],
+  codeUnitCompareOwnerEntries: [],
+  codeUnitComparePatternList: [],
+  programsInspectTruncationPatternList: [],
+} as const;
+
 type PatternListSet = {
   readonly realClockOwnerEntries: readonly string[];
   readonly clockPatternList: readonly string[];

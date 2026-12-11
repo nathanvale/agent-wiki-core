@@ -7,13 +7,13 @@ import {
   listGrowthProblems,
   patternRuleProblems,
   readBasePatternLists,
-  readScopeContents,
   trackedListNames,
 } from "./support/pattern-lists.ts";
-import type {
-  PatternScanContext,
-  PatternScope,
-} from "./support/pattern-lists.ts";
+import type { PatternScanContext } from "./support/pattern-lists.ts";
+import {
+  type PatternScope,
+  readScopeContents,
+} from "./support/pattern-scopes.ts";
 import {
   root as repositoryRoot,
   testTimeoutForCommands,
