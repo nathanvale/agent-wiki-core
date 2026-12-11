@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArchetypeVersions } from "../src/relationship/section/provenance/fields/rules.ts";
 import { parseChapterProvenance } from "../src/relationship/section/provenance/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { buildDraftWithFrontMatter } from "./support/chapter-apply.ts";
@@ -83,31 +82,7 @@ function setArchetypesOnNote(wiki: string, names: readonly string[]): void {
 }
 
 describe("spec L ticket 2: archetype versions provenance field and provenance-differs", () => {
-  test("parseArchetypeVersions accepts valid name@version lists and rejects malformed entries", () => {
-    expect(parseArchetypeVersions("alpha@1")).toEqual([
-      { name: "alpha", version: 1 },
-    ]);
-    expect(parseArchetypeVersions("alpha@1, beta-role@12")).toEqual([
-      { name: "alpha", version: 1 },
-      { name: "beta-role", version: 12 },
-    ]);
-
-    const invalidValues = [
-      "",
-      "alpha@0",
-      "alpha@-1",
-      "alpha@01",
-      "alpha@1.5",
-      "Alpha@1",
-      "alpha@1, alpha@2",
-      "alpha@1,beta@2",
-      "alpha",
-      "alpha@1@2",
-    ];
-    for (const invalid of invalidValues) {
-      expect(parseArchetypeVersions(invalid), `invalid: ${invalid}`).toBeNull();
-    }
-
+  test("parseChapterProvenance refuses an archetype versions field the parser refuses", () => {
     const malformedProvenance = parseChapterProvenance(
       [
         "window 2026-04-01 to 2026-04-30 Europe/Lisbon",

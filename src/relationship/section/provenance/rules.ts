@@ -121,13 +121,13 @@ function chapterFieldSpecs(isDraft: boolean): readonly ProvenanceFieldSpec[] {
       key: "log rows",
       order: 7,
       required: false,
-      validate: (value) => parseLogRowsProvenance(value) !== null,
+      validate: (value) => parseLogRowsProvenance(value).kind === "ok",
     },
     {
       key: "archetype versions",
       order: 8,
       required: false,
-      validate: (value) => parseArchetypeVersions(value) !== null,
+      validate: (value) => parseArchetypeVersions(value).kind === "ok",
     },
     {
       key: "coverage gaps",

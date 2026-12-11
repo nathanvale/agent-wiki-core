@@ -87,31 +87,38 @@ type RaceOutcome =
   | { readonly kind: "rejected" }
   | { readonly kind: "timed-out" };
 
+function waitOnTimer(milliseconds: number, signal: AbortSignal): Promise<void> {
+  return delay(milliseconds, undefined, { signal });
+}
+
 export async function readBirthdaysForRecord(input: {
   readonly birthdays?: RelationshipSettings["birthdays"];
   readonly recordId: RecordId;
   readonly from: LocalDay;
   readonly to: LocalDay;
   readonly timeoutMs?: number;
+  readonly wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
 }): Promise<BirthdaysReadOutcome> {
   const { birthdays } = input;
   if (birthdays === undefined) {
     return { kind: "ok", rows: [] };
   }
   const effectiveTimeoutMs = clampTimeoutMs(input.timeoutMs);
+  const wait = input.wait ?? waitOnTimer;
+  const readerController = new AbortController();
   const timerController = new AbortController();
   const readPromise = Promise.resolve().then(() =>
-    birthdays(input.recordId, input.from, input.to),
+    birthdays(input.recordId, input.from, input.to, {
+      signal: readerController.signal,
+    }),
   );
   void readPromise.catch(() => undefined);
-  const timeoutPromise: Promise<RaceOutcome> = delay(
-    effectiveTimeoutMs,
-    undefined,
-    { signal: timerController.signal },
-  ).then(
-    () => ({ kind: "timed-out" }),
-    () => ({ kind: "timed-out" }),
-  );
+  const timeoutPromise: Promise<RaceOutcome> = Promise.resolve()
+    .then(() => wait(effectiveTimeoutMs, timerController.signal))
+    .then(
+      () => ({ kind: "timed-out" }),
+      () => ({ kind: "timed-out" }),
+    );
   const settledRead: Promise<RaceOutcome> = readPromise.then(
     (value) => ({ kind: "resolved", value }),
     () => ({ kind: "rejected" }),
@@ -119,11 +126,11 @@ export async function readBirthdaysForRecord(input: {
   try {
     const raced = await Promise.race([settledRead, timeoutPromise]);
     switch (raced.kind) {
-      case "timed-out":
-        return {
-          kind: "refused",
-          reason: `Birthdays reader timed out after ${String(effectiveTimeoutMs)}ms.`,
-        };
+      case "timed-out": {
+        const reason = `Birthdays reader timed out after ${String(effectiveTimeoutMs)}ms.`;
+        readerController.abort(new DOMException(reason, "TimeoutError"));
+        return { kind: "refused", reason };
+      }
       case "rejected":
         return { kind: "refused", reason: "Birthdays reader threw." };
       case "resolved":

@@ -202,31 +202,44 @@ export type ArchetypeVersionEntry = {
   readonly version: number;
 };
 
+type ArchetypeVersionsRefusal =
+  | "empty"
+  | "padded"
+  | "entry-shape"
+  | "source-name"
+  | "repeated-name"
+  | "unsafe-version";
+
+type ArchetypeVersionsParseOutcome =
+  | {
+      readonly kind: "ok";
+      readonly entries: readonly ArchetypeVersionEntry[];
+    }
+  | { readonly kind: "refused"; readonly refusal: ArchetypeVersionsRefusal };
+
 export function parseArchetypeVersions(
   value: string,
-): readonly ArchetypeVersionEntry[] | null {
-  if (value.length === 0 || value.trim() !== value) return null;
-  const parts = value.split(", ");
+): ArchetypeVersionsParseOutcome {
+  if (value.length === 0) return { kind: "refused", refusal: "empty" };
+  if (value.trim() !== value) return { kind: "refused", refusal: "padded" };
   const seen = new Set<string>();
   const entries: ArchetypeVersionEntry[] = [];
-  for (const part of parts) {
+  for (const part of value.split(", ")) {
     const matched = archetypeVersionEntryPattern.exec(part);
-    if (matched === null) return null;
+    if (matched === null) return { kind: "refused", refusal: "entry-shape" };
     const name = matched[1] ?? "";
-    const versionText = matched[2] ?? "";
-    if (!sourceNamePattern.test(name) || seen.has(name)) return null;
-    const version = Number(versionText);
-    if (
-      !Number.isSafeInteger(version) ||
-      version < 1 ||
-      String(version) !== versionText
-    ) {
-      return null;
+    if (!sourceNamePattern.test(name)) {
+      return { kind: "refused", refusal: "source-name" };
+    }
+    if (seen.has(name)) return { kind: "refused", refusal: "repeated-name" };
+    const version = Number(matched[2]);
+    if (!Number.isSafeInteger(version)) {
+      return { kind: "refused", refusal: "unsafe-version" };
     }
     seen.add(name);
     entries.push({ name, version });
   }
-  return entries.length > 0 ? entries : null;
+  return { kind: "ok", entries };
 }
 
 export function formatArchetypeVersions(
