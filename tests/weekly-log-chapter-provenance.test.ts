@@ -126,23 +126,24 @@ async function readPlanData(
 }
 
 describe("spec J AC 7: chapter log rows provenance, family check, and chapter apply", () => {
-  test("parseLogRowsProvenance and formatLogRowsProvenance enforce the exact grammar", () => {
+  test("parseLogRowsProvenance and formatLogRowsProvenance accept and write the exact grammar", () => {
     const zero = parseLogRowCount(0);
     const two = parseLogRowCount(2);
     const l5 = parseLogRowId("L5");
     if (zero === null || two === null || l5 === null) {
       throw new Error("Expected valid test brands.");
     }
-    expect(parseLogRowsProvenance("0")).toEqual({ kind: "empty" });
+    expect(parseLogRowsProvenance("0")).toEqual({
+      kind: "ok",
+      provenance: { kind: "empty" },
+    });
     expect(parseLogRowsProvenance("0 through L5")).toEqual({
-      kind: "through",
-      inWindowCount: zero,
-      throughId: l5,
+      kind: "ok",
+      provenance: { kind: "through", inWindowCount: zero, throughId: l5 },
     });
     expect(parseLogRowsProvenance("2 through L5")).toEqual({
-      kind: "through",
-      inWindowCount: two,
-      throughId: l5,
+      kind: "ok",
+      provenance: { kind: "through", inWindowCount: two, throughId: l5 },
     });
     expect(formatLogRowsProvenance({ kind: "no-log" })).toBeNull();
     expect(formatLogRowsProvenance({ kind: "empty" })).toBe("log rows 0");
@@ -153,19 +154,28 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
         throughId: l5,
       }),
     ).toBe("log rows 2 through L5");
+  });
 
-    for (const invalid of [
-      "2",
-      "0 extra",
-      "00",
-      "01 through L5",
-      "1 through L05",
-      "1 through L0",
-      "1 through X1",
-      "-1 through L1",
-      "",
-    ]) {
-      expect(parseLogRowsProvenance(invalid), invalid).toBeNull();
+  test("parseLogRowsProvenance names the one guard that refuses each value", () => {
+    const refusedValues = [
+      { value: "", refusal: "shape" },
+      { value: "2", refusal: "shape" },
+      { value: "0 extra", refusal: "shape" },
+      { value: "00", refusal: "shape" },
+      { value: "01 through L5", refusal: "shape" },
+      { value: "-1 through L1", refusal: "shape" },
+      { value: "1 through L5 L6", refusal: "shape" },
+      { value: "9007199254740993 through L1", refusal: "unsafe-count" },
+      { value: "1 through L05", refusal: "through-id" },
+      { value: "1 through L0", refusal: "through-id" },
+      { value: "1 through X1", refusal: "through-id" },
+      { value: "1 through L9007199254740993", refusal: "unsafe-through-id" },
+    ] as const;
+    for (const { value, refusal } of refusedValues) {
+      expect(parseLogRowsProvenance(value), `value: "${value}"`).toEqual({
+        kind: "refused",
+        refusal,
+      });
     }
   });
 
