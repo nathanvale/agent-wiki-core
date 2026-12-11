@@ -247,6 +247,7 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
         path: "weekly-log/2026.tsv",
         check: "weekly-log",
         kind: "log-evidence-chapter-missing",
+        line: 2,
         detail:
           'weekly-log/2026.tsv:2: Chapter reference "chapter 2026-06" does not match any chapter in record "person_ada".',
       },

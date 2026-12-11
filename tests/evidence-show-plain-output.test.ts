@@ -11,7 +11,9 @@ import {
 } from "./support/evidence-show.ts";
 import { writeArchetypeTable } from "./support/highest-level.ts";
 import {
+  approvedChapterPlainWith,
   briefPlain,
+  chapterFields,
   writeRecordedBlocks,
 } from "./support/relationship-recorded.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -54,14 +56,14 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
     const aprilPlain = [
       "### 2026-04 April · Quiet planning walk",
       "",
-      "1 Apr to 30 Apr 2026 · 1 reflection, 2 texts · 1 gap · approved by Ada",
+      "1 Apr to 30 Apr 2026 · 2 texts, 1 reflection · 1 gap · approved by Ada",
       "",
       "- Observed: Log row with refs.",
     ].join("\n");
     const aprilFields = [
       "window 2026-04-01 to 2026-04-30 Europe/Lisbon",
       "skipped 2026-03-15 to 2026-03-31",
-      "counted 1 reflection, 2 texts",
+      "counted 2 texts, 1 reflection",
       "written episodes 2",
       "other episodes 1",
       "reflections 1",
@@ -76,7 +78,6 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
       "revised 2026-05-02",
       "replaces 2026-04",
       "links 2",
-      "read 2026-05-01",
     ].join("; ");
     const volumePlain = [
       "### 2025 · volume, 2 chapters · Quiet year",
@@ -96,7 +97,7 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
         fields: aprilFields,
       },
       {
-        key: "2025 volume",
+        key: "2025",
         plain: volumePlain,
         appearance: "approved",
         fields: volumeFields,
@@ -158,11 +159,11 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
         id: "L3",
         date: "2026-04-20",
         week: "2026-W17",
-        kind: "fact-revised",
+        kind: "fact-change",
         level: "normal",
         what: "Updated walk schedule.",
         evidence: "chat:ada-april",
-        refs: "L1,L2",
+        refs: "L1, L2",
       },
     });
 
@@ -181,7 +182,7 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
       /Status: recorded \(approved, seal ok, written \d{4}-\d{2}-\d{2}\)/,
     );
     expect(plain).toContain("Skipped: 2026-03-15 to 2026-03-31");
-    expect(plain).toContain("Counted: 1 reflection, 2 texts");
+    expect(plain).toContain("Counted: 2 texts, 1 reflection");
     expect(plain).toContain("Remembered later: 3");
     expect(plain).toContain("Log rows: 2 through L3");
     expect(plain).toContain("Archetype versions: close-friend@2");
@@ -189,7 +190,6 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
     expect(plain).toContain("Revised: 2026-05-02");
     expect(plain).toContain("Replaces: 2026-04");
     expect(plain).toContain("Links: 2");
-    expect(plain).toContain("Read: 2026-05-01");
     expect(plain).toContain("Folded chapters: 2025-07, 2025-10");
     expect(plain).toContain("Refs: L1, L2");
   });
@@ -202,8 +202,24 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
           key: "The story so far",
           plain: briefPlain.replaceAll("2026-07", "2026-03"),
           appearance: "generated",
-          fields:
-            "counted none; coverage gaps none; log rows 0; read 2026-05-01",
+          fields: "claim evidence 1: chapter 2026-03; read 2026-05-01",
+        },
+        {
+          key: "2026-03 March",
+          plain: approvedChapterPlainWith(
+            "2026-03 March · Spring beds cleared",
+            "1 Mar to 31 Mar 2026 · nothing counted · no gaps · approved by Ada",
+          ),
+          appearance: "approved",
+          fields: chapterFields({
+            window: "2026-03-01 to 2026-03-31 Europe/Lisbon",
+            counted: "none",
+            writtenEpisodes: "0",
+            otherEpisodes: "0",
+            reflections: "0",
+            coverageGaps: "none",
+            approved: "2026-04-01 by Ada",
+          }).replace("; coverage gaps", "; log rows 0; coverage gaps"),
         },
       ]);
       const emptyCli = evidenceShowCli({ stateHome: emptyBase.stateHome });
@@ -216,14 +232,17 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
         "person_ada",
       ]);
       expect(emptyRun.exitCode).toBe(0);
-      expect(emptyRun.stdout).toMatch(
+      const [briefOutput = "", chapterOutput = ""] = emptyRun.stdout
+        .split("### 2026-03 March")
+        .map((part) => part.split("### The story so far").at(-1) ?? "");
+      expect(briefOutput).toMatch(
         /Status: recorded \(seal ok, written \d{4}-\d{2}-\d{2}\)/,
       );
-      expect(emptyRun.stdout).not.toContain("approved");
-      expect(emptyRun.stdout).toContain("Counted: none");
-      expect(emptyRun.stdout).toContain("Coverage gaps: none");
-      expect(emptyRun.stdout).toContain("Log rows: 0");
-      expect(emptyRun.stdout).toContain("Read: 2026-05-01");
+      expect(briefOutput).not.toContain("(approved,");
+      expect(briefOutput).toContain("Read: 2026-05-01");
+      expect(chapterOutput).toContain("Counted: none");
+      expect(chapterOutput).toContain("Coverage gaps: none");
+      expect(chapterOutput).toContain("Log rows: 0");
 
       const { wiki, stateHome } = await seedEvidenceShowWiki();
       const realRun = spawnCliPlain(

@@ -377,9 +377,12 @@ describe("spec M ticket 4: single-reference resolution", () => {
   test("includes unheaded loose Relationship text as an unrecorded block in note order", async () => {
     const { wiki, cli, notePath } = await seedEvidenceShowWiki();
     const current = readFileSync(notePath, "utf8");
+    const briefStart =
+      "## Relationship\n\n<!-- BEGIN:agent-wiki-core-block The story so far -->";
+    expect(current).toContain(briefStart);
     const updated = current.replace(
-      "## Relationship\n\n### The story so far",
-      "## Relationship\n\nLoose hand-kept intro paragraph.\n\n### The story so far",
+      briefStart,
+      briefStart.replace("\n\n", "\n\nLoose hand-kept intro paragraph.\n\n"),
     );
     writeFileSync(notePath, updated, "utf8");
 

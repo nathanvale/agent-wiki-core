@@ -96,8 +96,33 @@ export function writePersonNoteWithChapters(input: {
   );
 }
 
+const logRowIdPattern = /^L[1-9]\d*$/;
+
+function logRowIdToken(rowId: string): RegExp {
+  if (!logRowIdPattern.test(rowId)) {
+    throw new Error(
+      `Row ID sentinel "${rowId}" is not a weekly-log row ID (L1, L2, ...). Repair: pass row IDs only in rowIdSentinels and every other private value in sentinels.`,
+    );
+  }
+  return new RegExp(`(?<![A-Za-z0-9])${rowId}(?![A-Za-z0-9])`);
+}
+
+function expectNoRowIdToken(
+  text: string,
+  rowIdSentinels: readonly string[],
+  context: string,
+): void {
+  for (const rowId of rowIdSentinels) {
+    expect(
+      logRowIdToken(rowId).test(text),
+      `Row ID sentinel "${rowId}" leaked as a whole token into ${context}`,
+    ).toBe(false);
+  }
+}
+
 export function assertZeroLeakAcrossOutputsAndState(input: {
   readonly sentinels: readonly string[];
+  readonly rowIdSentinels: readonly string[];
   readonly jsonStdout: string;
   readonly jsonStderr: string;
   readonly plainStdout: string;
@@ -116,9 +141,24 @@ export function assertZeroLeakAcrossOutputsAndState(input: {
   expectNoLeak(input.plainStderr, input.sentinels, {
     context: "CLI plain stderr",
   });
+  const outputs = [
+    ["in-process JSON", input.inProcessJson],
+    ["CLI JSON", input.jsonStdout],
+    ["CLI JSON stderr", input.jsonStderr],
+    ["CLI plain", input.plainStdout],
+    ["CLI plain stderr", input.plainStderr],
+  ] as const;
+  for (const [context, text] of outputs) {
+    expectNoRowIdToken(text, input.rowIdSentinels, context);
+  }
   const stateFiles = collectFilesRecursively(input.stateHome);
   expect(stateFiles.length).toBeGreaterThan(0);
   for (const stateFile of stateFiles) {
+    expectNoRowIdToken(
+      readFileSync(stateFile, "latin1"),
+      input.rowIdSentinels,
+      stateFile,
+    );
     const bytes = readFileSync(stateFile);
     for (const sentinel of input.sentinels) {
       expect(
