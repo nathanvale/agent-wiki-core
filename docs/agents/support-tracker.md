@@ -8,4 +8,4 @@ A defect, weak test, stale doc or missing gate you meet outside your task become
 4. **File.** `gh issue create --repo <owner/repo> --title "<glossary words>" --body-file <file> --label needs-triage`. Where the target has no `needs-triage` label, file it unlabelled and say so in the body. A kernel or template command whose output asks for a support issue names its own repository and label: use those.
 5. **Report.** Name the issue in your report. The repository owner triages it: promotion to `ready-for-agent` and attaching it to a map or spec are theirs.
 
-A delegated worker returns the drafted title and body to its coordinator; the foreground session files it.
+A subagent returns the drafted title and body to the session that started it; that session files it.
