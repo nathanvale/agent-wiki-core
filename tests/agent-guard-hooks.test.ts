@@ -349,6 +349,15 @@ describe("Claude Code PreToolUse hook example", () => {
     testTimeoutForCommands(9),
   );
 
+  test("the shipped settings command starts the copied hook as the main module, so an import that would allow every write never stands in for it", () => {
+    expect(
+      shippedSettingsCommand(),
+      "examples/agent-guard/claude-settings.json no longer starts the hook with bun --no-env-file run. The hook runs only as the main module: imported or wrapped, it allows every write. Repair: restore the bun --no-env-file run command, then rerun bun run test tests/agent-guard-hooks.test.ts.",
+    ).toBe(
+      'bun --no-env-file run "$CLAUDE_PROJECT_DIR/.claude/hooks/agent-guard.ts" "$CLAUDE_PROJECT_DIR" || exit 2',
+    );
+  });
+
   test("example settings register the PreToolUse hook for Write and Edit only with bun --no-env-file run", () => {
     const settings = parseJsonRecord(
       readFileSync(claudeSettingsPath, "utf8"),
