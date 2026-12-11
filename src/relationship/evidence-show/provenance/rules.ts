@@ -70,15 +70,17 @@ function extractEpisodeAndLogFields(
   const reflections = parseOptionalCount(fields.get("reflections"));
   const rememberedLater = parseOptionalCount(fields.get("remembered later"));
   const logRowsRaw = fields.get("log rows");
+  const logRowsOutcome =
+    logRowsRaw === undefined ? undefined : parseLogRowsProvenance(logRowsRaw);
   const logRows =
-    logRowsRaw === undefined
-      ? undefined
-      : (parseLogRowsProvenance(logRowsRaw) ?? undefined);
+    logRowsOutcome?.kind === "ok" ? logRowsOutcome.provenance : undefined;
   const archetypeRaw = fields.get("archetype versions");
-  const archetypeVersions =
+  const archetypeOutcome =
     archetypeRaw === undefined
       ? undefined
-      : (parseArchetypeVersions(archetypeRaw) ?? undefined);
+      : parseArchetypeVersions(archetypeRaw);
+  const archetypeVersions =
+    archetypeOutcome?.kind === "ok" ? archetypeOutcome.entries : undefined;
   return {
     ...(writtenEpisodes === undefined ? {} : { writtenEpisodes }),
     ...(otherEpisodes === undefined ? {} : { otherEpisodes }),

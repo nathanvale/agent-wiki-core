@@ -18,24 +18,43 @@ export type LogRowsProvenance =
       readonly throughId: LogRowId;
     };
 
-const logRowsThroughPattern = /^(0|[1-9]\d*) through (L[1-9]\d*)$/;
+const logRowsThroughPattern = /^(0|[1-9]\d*) through (\S+)$/;
+
+type LogRowsProvenanceRefusal =
+  | "shape"
+  | "unsafe-count"
+  | "through-id"
+  | "unsafe-through-id";
+
+type LogRowsProvenanceParseOutcome =
+  | {
+      readonly kind: "ok";
+      readonly provenance: Exclude<
+        LogRowsProvenance,
+        { readonly kind: "no-log" }
+      >;
+    }
+  | { readonly kind: "refused"; readonly refusal: LogRowsProvenanceRefusal };
 
 export function parseLogRowsProvenance(
   value: string,
-): Exclude<LogRowsProvenance, { readonly kind: "no-log" }> | null {
-  if (value === "0") return { kind: "empty" };
+): LogRowsProvenanceParseOutcome {
+  if (value === "0") return { kind: "ok", provenance: { kind: "empty" } };
   const matched = logRowsThroughPattern.exec(value);
-  if (matched === null) return null;
-  const countText = matched[1] ?? "";
-  const countNumber = Number(countText);
-  if (!Number.isSafeInteger(countNumber) || String(countNumber) !== countText) {
-    return null;
+  if (matched === null) return { kind: "refused", refusal: "shape" };
+  const inWindowCount = parseLogRowCount(Number(matched[1]));
+  if (inWindowCount === null) {
+    return { kind: "refused", refusal: "unsafe-count" };
   }
-  const inWindowCount = parseLogRowCount(countNumber);
   const throughId = parseLogRowId(matched[2]);
-  if (inWindowCount === null || throughId === null) return null;
-  if (!Number.isSafeInteger(logRowNumberOf(throughId))) return null;
-  return { kind: "through", inWindowCount, throughId };
+  if (throughId === null) return { kind: "refused", refusal: "through-id" };
+  if (!Number.isSafeInteger(logRowNumberOf(throughId))) {
+    return { kind: "refused", refusal: "unsafe-through-id" };
+  }
+  return {
+    kind: "ok",
+    provenance: { kind: "through", inWindowCount, throughId },
+  };
 }
 
 export function formatLogRowsProvenance(
