@@ -207,6 +207,7 @@ export function unconfirmedNoteCli(
           (transaction, published) =>
             work(
               {
+                ...transaction,
                 record: (effect, operation) =>
                   transaction.record(effect, operation, unconfirmedReadBack),
               },

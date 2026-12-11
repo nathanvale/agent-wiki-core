@@ -82,6 +82,7 @@ describe("P1-1: every refusal prints one line on stderr with cause and repair un
                     (tx, published) =>
                       work(
                         {
+                          ...tx,
                           record: (effect, operation) =>
                             tx.record(effect, operation, () =>
                               Promise.resolve(false),

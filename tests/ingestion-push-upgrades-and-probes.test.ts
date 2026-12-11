@@ -176,6 +176,7 @@ describe("spec B check 10 and first-ticket probes", () => {
                 (tx, published) =>
                   work(
                     {
+                      ...tx,
                       record: (effect, operation) =>
                         tx.record(effect, operation, () =>
                           Promise.resolve(false),

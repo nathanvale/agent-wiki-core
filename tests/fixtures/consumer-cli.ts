@@ -323,6 +323,7 @@ await fixtureWiki({
             state.transaction(context, declaration, (transaction, published) =>
               work(
                 {
+                  ...transaction,
                   record: (effect, operation) =>
                     transaction.record(effect, operation, () =>
                       Promise.resolve(false),
