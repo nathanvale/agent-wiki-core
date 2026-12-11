@@ -1,3 +1,4 @@
+import { spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,16 +66,40 @@ export async function captureProcessRun(
     };
   process.stdout.write = captureWrite(stdoutChunks);
   process.stderr.write = captureWrite(stderrChunks);
+  const processExit = spyOn(process, "exit").mockImplementation(
+    (code?: number | string | null): never => {
+      throw new ProcessExitRequest(Number(code ?? 0));
+    },
+  );
   try {
-    const exitCode = await cli.process(argv);
+    const exitCode = await processExitCode(cli.process(argv));
     return {
       exitCode,
       stdout: stdoutChunks.join(""),
       stderr: stderrChunks.join(""),
     };
   } finally {
+    processExit.mockRestore();
     process.stdout.write = stdoutWrite;
     process.stderr.write = stderrWrite;
+  }
+}
+
+class ProcessExitRequest extends Error {
+  readonly exitCode: number;
+
+  constructor(exitCode: number) {
+    super(`the CLI asked to exit the process with code ${String(exitCode)}`);
+    this.exitCode = exitCode;
+  }
+}
+
+async function processExitCode(run: Promise<number>): Promise<number> {
+  try {
+    return await run;
+  } catch (error) {
+    if (error instanceof ProcessExitRequest) return error.exitCode;
+    throw error;
   }
 }
 
