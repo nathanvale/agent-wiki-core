@@ -1,6 +1,6 @@
 # Triage labels
 
-The engineering skills name five triage roles. Each role's label in this repository is the role's own name.
+The engineering skills name five triage roles. Each role's label in this repository is the role's own name. Every issue also carries one category: `bug` or `enhancement`.
 
 | Label             | Meaning                                              |
 | ----------------- | ---------------------------------------------------- |

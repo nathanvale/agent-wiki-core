@@ -1,12 +1,11 @@
 # Support tracker
 
-A defect, weak test, stale doc or missing gate you meet outside your task becomes an issue, so it survives your session. Your task stays on its own scope.
+A defect, weak test, stale doc or missing gate you meet outside your task becomes a `needs-triage` issue, so it outlives your session. Your task keeps its own scope.
 
-1. **Owner.** File where the fault lives. This repository's code, tests and docs file here. Kernel faults file **upstream** in `nathanvale/agent-cli-kernel`, and faults in a template-owned path (`public-surface.json`, `templatePaths`) or in the template's tools file **upstream** in `nathanvale/agent-repo-template`, so every repository gets the fix by upgrade or Pin move. A consumer wiki's fault files in that wiki.
-2. **Support prompt.** When a kernel or template command's output asks for a support issue, file it to the repository and label that output names.
-3. **Search.** `gh issue list --repo <owner> --state open --search "<words>"`. A match gets your new evidence as a comment.
-4. **Body.** What you saw; the command or `file:line` that shows it; traced or guess; the smallest fix; the gate that would hold it. Keep it to repository facts: no secret, token, personal path or personal data.
-5. **Label `needs-triage`.** The repository owner or a coordinator promotes it to `ready-for-agent`. Where the target repository has no `needs-triage` label, file it unlabelled and say so in the body.
-6. **Link.** Name the issue in your report; add it as a sub-issue of an open map or spec it belongs to.
+1. **Owner.** Ask: would every repository made from the template have this fault? Yes, and it lives in the template's tooling (`scripts/`, `config/`, `.githooks/`, `.github/workflows/`, the test runner and its preload): file **upstream** in `nathanvale/agent-repo-template`. A fault in the kernel package: file **upstream** in `nathanvale/agent-cli-kernel`. A fault in this repository's own code, tests, docs or words, including files the template first seeded: file in `nathanvale/agent-wiki-core`. A consumer wiki's fault: file in that wiki.
+2. **Search.** `gh issue list --repo <owner/repo> --state all --search "<words>"`. An open match gets your new evidence as a comment; a closed match gets a comment only when your evidence is new.
+3. **Body.** What you saw; the command or `file:line` that shows it; traced or guess; the smallest fix; the gate that would hold it; `Related: #<n>` for an open map, spec or ticket it touches. Keep it to repository facts: no secret, token, personal path or personal data.
+4. **File.** `gh issue create --repo <owner/repo> --title "<glossary words>" --body-file <file> --label needs-triage`. Where the target has no `needs-triage` label, file it unlabelled and say so in the body. A kernel or template command whose output asks for a support issue names its own repository and label: use those.
+5. **Report.** Name the issue in your report. The repository owner triages it: promotion to `ready-for-agent` and attaching it to a map or spec are theirs.
 
-Commands for creating, labelling and linking issues are in [issue-tracker.md](issue-tracker.md#commands).
+A delegated worker returns the drafted title and body to its coordinator; the foreground session files it.

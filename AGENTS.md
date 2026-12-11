@@ -80,4 +80,4 @@ The lint rule files in config/ are the template's. Change a lint rule in the tem
 - Problem found outside your task (defect, weak test, stale doc, missing gate), here or upstream in the kernel or template: read `docs/agents/support-tracker.md`.
 - Wayfinder map, frontier or claim: read `docs/agents/issue-tracker.md#wayfinding-operations`.
 - Triage role named by a skill: read `docs/agents/triage-labels.md`.
-- Exploring code, or naming a concept: read `docs/agents/domain.md`.
+- Exploring an area before changing it (its glossaries and decision records): read `docs/agents/domain.md`.
