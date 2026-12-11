@@ -65,7 +65,10 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
   );
 
   test(laterTestTitle, () => {
-    expect(returnedLabels).toEqual(["help", "usage refusal", "domain refusal"]);
+    expect(
+      returnedLabels,
+      `the labels come from "${everyExitTitle}"; run both tests together`,
+    ).toEqual(["help", "usage refusal", "domain refusal"]);
   });
 
   test(
@@ -74,6 +77,8 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
       const run = await runBunTestAsync(
         [
           "tests/evidence-show-process-run.test.ts",
+          "--coverage-dir",
+          testFolder("evidence-show-process-run-coverage-"),
           "--test-name-pattern",
           `${everyExitTitle}|${laterTestTitle}`,
         ],

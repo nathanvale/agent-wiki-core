@@ -454,15 +454,10 @@ describe("header contract class checks (PR 168 round 1)", () => {
         runCoreCli(["family", "check", "--wiki", archetypeProtoWiki]),
       );
       expect(archetypeRun.exitCode).toBe(0);
-      expect(
-        archetypeRun.findings.map((finding) => ({
-          path: finding.path,
-          kind: finding.kind,
-          detail: finding.detail,
-        })),
-      ).toEqual([
+      expect(archetypeRun.findings).toEqual([
         {
           path: personNoteFiles.ada,
+          check: "archetype",
           kind: "archetype-unknown",
           detail:
             'Archetype "constructor" is not declared in archetypes.json. Repair: declare "constructor" in archetypes.json or remove it from the note\'s archetypes header.',
