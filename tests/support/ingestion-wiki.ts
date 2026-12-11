@@ -8,6 +8,7 @@ import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
+import type { FixtureProcessRun } from "./fixture-process.ts";
 import { parseJsonRecord } from "./json.ts";
 import { testFolder } from "./test-folder.ts";
 import { commandTimeoutMilliseconds, root } from "./wiki.ts";
@@ -248,9 +249,63 @@ export function runFixtureInProcess(
 
 type ProcessRun = {
   readonly exitCode: number;
+  readonly signalCode?: string | null;
   readonly stdout: string;
   readonly stderr: string;
 };
+
+export type EndedProcess = {
+  readonly exitCode: number | null;
+  readonly signalCode?: string | null;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+export function processEnding(run: EndedProcess) {
+  return {
+    exitCode: run.exitCode,
+    signalCode: run.signalCode ?? null,
+    stderr: run.stderr,
+  } as const;
+}
+
+function endingText(run: EndedProcess): string {
+  return `exit code ${String(run.exitCode)}, signal ${run.signalCode ?? "none"}, stderr: ${run.stderr.trim() === "" ? "(empty)" : run.stderr.trim()}`;
+}
+
+export function parseProcessJson(
+  run: EndedProcess,
+  label: string,
+): Record<string, unknown> {
+  return parseJsonRecord(run.stdout, `${label} (${endingText(run)})`);
+}
+
+export function endedProcessOf(run: FixtureProcessRun): EndedProcess {
+  switch (run.kind) {
+    case "exited":
+      return {
+        exitCode: run.exitCode,
+        signalCode: null,
+        stdout: run.stdout,
+        stderr: run.stderr,
+      };
+    case "signalled":
+      return {
+        exitCode: null,
+        signalCode: run.signalCode,
+        stdout: run.stdout,
+        stderr: run.stderr,
+      };
+    case "timed-out":
+      throw new Error(
+        `Fixture process timed out; stderr: ${run.stderr}. Repair: raise timeoutMilliseconds or find the pause it never left.`,
+      );
+    default: {
+      const unhandled: never = run;
+      return unhandled;
+    }
+  }
+}
 
 function fixtureEnvironment(
   stateHome: string | null,
@@ -298,9 +353,12 @@ export function runFixtureProcess(
     },
   );
   if (run.exitedDueToTimeout)
-    throw new Error(`Fixture CLI timed out: ${argv.join(" ")}`);
+    throw new Error(
+      `Fixture CLI timed out: ${argv.join(" ")}; stderr: ${run.stderr.toString()}`,
+    );
   return {
     exitCode: run.exitCode,
+    signalCode: run.signalCode === undefined ? null : String(run.signalCode),
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),
   };
@@ -329,9 +387,14 @@ export async function runBoundedScriptAsync(
   ]);
   if (child.signalCode === "SIGKILL")
     throw new Error(
-      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}`,
+      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}; stderr: ${stderr}`,
     );
-  return { exitCode, stdout, stderr };
+  return {
+    exitCode,
+    signalCode: child.signalCode === null ? null : String(child.signalCode),
+    stdout,
+    stderr,
+  };
 }
 
 export function runFixtureProcessAsync(
@@ -387,8 +450,10 @@ export function runCrashFixtureProcess(
   };
 }
 
-export function parseProcessEnvelope(run: ProcessRun): Record<string, unknown> {
-  return parseJsonRecord(run.stdout, "fixture CLI stdout");
+export function parseProcessEnvelope(
+  run: EndedProcess,
+): Record<string, unknown> {
+  return parseProcessJson(run, "fixture CLI stdout");
 }
 
 export function recordOfSubject(subject: {

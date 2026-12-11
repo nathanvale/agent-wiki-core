@@ -2,12 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { FixtureStateHandle } from "./fixtures/consumer.ts";
+import {
+  runFixtureCliProcess,
+  startPausedFixtureProcess,
+} from "./support/fixture-process.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
+  endedProcessOf,
   firstStoreId,
   ingestionWiki,
   newStateHome,
   parseProcessEnvelope,
+  processEnding,
   pushArguments,
   readSqlReceipts,
   runCrashFixtureProcess,
@@ -16,8 +22,11 @@ import {
   runFixtureProcessAsync,
   secondStoreId,
   storedIn,
+  storeExists,
+  storeFolderIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
+import type { EndedProcess } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
@@ -53,22 +62,26 @@ async function runFirstPushRaceRound(
     [run1, batchAArgs],
     [run2, batchBArgs],
   ] as const) {
-    const result = parseProcessEnvelope(run)["result"];
     if (run.exitCode === 0) {
-      expect(result).toMatchObject({
+      expect(parseProcessEnvelope(run)["result"]).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
       });
     } else {
-      expect(run.exitCode).toBe(3);
-      expect(result).toMatchObject({
+      expect(processEnding(run)).toMatchObject({
+        exitCode: 3,
+        signalCode: null,
+      });
+      expect(parseProcessEnvelope(run)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_HELD",
         transactionState: "unchanged",
       });
       expect(
-        runFixtureProcess(freshHome, [...args, "--json"], {
-          extraEnv: { HOME: freshHome },
-        }).exitCode,
-      ).toBe(0);
+        processEnding(
+          runFixtureProcess(freshHome, [...args, "--json"], {
+            extraEnv: { HOME: freshHome },
+          }),
+        ),
+      ).toMatchObject({ exitCode: 0, signalCode: null });
     }
   }
   expect(
@@ -77,6 +90,145 @@ async function runFirstPushRaceRound(
       .toSorted(),
   ).toEqual(["from-a", "from-b"]);
 }
+
+type PausedFirstPush = Awaited<ReturnType<typeof startPausedFixtureProcess>>;
+
+async function secondPushWhileFirstPaused(
+  paused: PausedFirstPush,
+  secondPush: () => Promise<EndedProcess>,
+): Promise<{ readonly second: EndedProcess; readonly first: EndedProcess }> {
+  try {
+    const second = await secondPush();
+    return { second, first: endedProcessOf(await paused.release()) };
+  } catch (error) {
+    paused.stop();
+    throw error;
+  }
+}
+
+const heldUnchanged = {
+  exitCode: 3,
+  result: {
+    causeCode: "DOMAIN_INGESTION_HELD",
+    transactionState: "unchanged",
+  },
+} as const;
+
+const firstPushPauses = [
+  {
+    order: "before folder creation",
+    pauseAt: "before-transaction",
+    barrier: "paused before transaction",
+    pathsAtPause: { stateFolder: false, storeFolder: false, storeFile: false },
+    second: {
+      exitCode: 0,
+      result: {
+        causeCode: "SUCCESS_COMPLETED",
+        transactionState: "completed",
+      },
+    },
+    storedBeforeRetry: ["from-a", "from-b"],
+  },
+  {
+    order: "before store creation",
+    pauseAt: "in-transaction",
+    barrier: "paused in transaction",
+    pathsAtPause: { stateFolder: true, storeFolder: false, storeFile: false },
+    second: heldUnchanged,
+    storedBeforeRetry: ["from-a"],
+  },
+  {
+    order: "inside the transaction",
+    pauseAt: "after-store-write",
+    barrier: "paused after store write",
+    pathsAtPause: { stateFolder: true, storeFolder: true, storeFile: true },
+    second: heldUnchanged,
+    storedBeforeRetry: ["from-a"],
+  },
+] as const;
+
+describe("forced first-push race on a new item store", () => {
+  for (const pause of firstPushPauses) {
+    test(
+      `first push paused ${pause.order}: the second push ends ${pause.second.result.causeCode}, the first completes, and a retry stores both`,
+      async () => {
+        const stateHome = newStateHome();
+        const wiki = ingestionWiki();
+        const env = { XDG_STATE_HOME: stateHome, HOME: stateHome };
+        const batchAArgs = [
+          ...pushArguments(wiki, chatBatch([chatItem("from-a")])),
+          "--json",
+        ];
+        const batchBArgs = [
+          ...pushArguments(wiki, chatBatch([chatItem("from-b")])),
+          "--json",
+        ];
+        const paused = await startPausedFixtureProcess({
+          script: "crash-consumer-cli.ts",
+          argv: batchAArgs,
+          env: {
+            ...env,
+            FIXTURE_CRASH_AT: "never",
+            FIXTURE_PAUSE_AT: pause.pauseAt,
+          },
+          barrier: pause.barrier,
+        });
+        const pathsAtPause = {
+          stateFolder: existsSync(join(stateHome, "fixture-wiki")),
+          storeFolder: existsSync(storeFolderIn(stateHome)),
+          storeFile: storeExists(stateHome),
+        };
+        const { second, first } = await secondPushWhileFirstPaused(
+          paused,
+          async () =>
+            endedProcessOf(
+              await runFixtureCliProcess({
+                script: "consumer-cli.ts",
+                argv: batchBArgs,
+                env: { ...env, FIXTURE_WIKI_INGESTION: "on" },
+              }),
+            ),
+        );
+
+        expect(pathsAtPause).toEqual(pause.pathsAtPause);
+        expect(processEnding(second)).toMatchObject({
+          exitCode: pause.second.exitCode,
+          signalCode: null,
+        });
+        expect(parseProcessEnvelope(second)["result"]).toMatchObject(
+          pause.second.result,
+        );
+        expect(processEnding(first)).toMatchObject({
+          exitCode: 0,
+          signalCode: null,
+        });
+        expect(parseProcessEnvelope(first)["result"]).toMatchObject({
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+        });
+        expect(
+          storedIn(stateHome)
+            .items.map((item) => item.id)
+            .toSorted(),
+        ).toEqual([...pause.storedBeforeRetry]);
+
+        const retry = runFixtureProcess(stateHome, batchBArgs, {
+          extraEnv: { HOME: stateHome },
+        });
+        expect(processEnding(retry)).toMatchObject({
+          exitCode: 0,
+          signalCode: null,
+        });
+        expect(
+          storedIn(stateHome)
+            .items.map((item) => item.id)
+            .toSorted(),
+        ).toEqual(["from-a", "from-b"]);
+      },
+      testTimeoutForCommands(4),
+    );
+  }
+});
 
 describe("spec B checks 4 and 7: concurrent races, read-only store recovery, state report and unresolvable state", () => {
   test(
@@ -106,12 +258,11 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       });
       expect(raced.kind).toBe("envelope");
       if (raced.kind === "envelope") {
-        expect([0, 3]).toContain(raced.exitCode);
-        if (raced.exitCode === 3) {
-          expect(raced.envelope.result.causeCode).toBe("DOMAIN_INGESTION_HELD");
-          const retry = await runFixtureInProcess(stateHome, batchAArgs);
-          expect(retry.kind === "envelope" && retry.exitCode === 0).toBe(true);
-        }
+        expect({
+          exitCode: raced.exitCode,
+          causeCode: raced.envelope.result.causeCode,
+          message: raced.envelope.message,
+        }).toMatchObject({ exitCode: 0, causeCode: "SUCCESS_COMPLETED" });
       }
       const ids = storedIn(stateHome)
         .items.map((item) => item.id)
@@ -399,7 +550,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
   );
 
   test(
-    "two first pushes racing on a new item store never report DOMAIN_INGESTION_UNRESOLVED across repeated runs",
+    "two first pushes racing freely on a new item store lose no batch across repeated runs",
     async () => {
       const rounds = 20;
       const wiki = ingestionWiki();
