@@ -372,6 +372,41 @@ describe("readBirthdaysForRecord", () => {
     expect(seenSignal?.aborted).toBe(false);
   });
 
+  test("the timer's signal is aborted once the read returns, whether the reader answered or the timeout fired, so no timer outlives the read", async () => {
+    const timerSignals: AbortSignal[] = [];
+    const answered = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      wait: (_milliseconds, signal) => {
+        timerSignals.push(signal);
+        return new Promise(() => undefined);
+      },
+      birthdays: () => Promise.resolve([]),
+    });
+    const timedOut = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      timeoutMs: 40,
+      wait: (_milliseconds, signal) => {
+        timerSignals.push(signal);
+        return Promise.resolve();
+      },
+      birthdays: () => new Promise(() => undefined),
+    });
+    expect([answered.kind, timedOut.kind]).toEqual(["ok", "refused"]);
+    expect(
+      timerSignals.map((signal, index) => ({
+        path: index === 0 ? "answered" : "timed out",
+        aborted: signal.aborted,
+      })),
+    ).toEqual([
+      { path: "answered", aborted: true },
+      { path: "timed out", aborted: true },
+    ]);
+  });
+
   test("fails closed on invalid calendar date, invalid contactSource, invalid shape, and row cap overflow", async () => {
     const invalidDate = await readBirthdaysForRecord({
       recordId: "alice",
