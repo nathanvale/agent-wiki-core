@@ -14,7 +14,10 @@ import {
 import { assertRelationshipSettings } from "../src/relationship/settings/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { familyWikiFixture } from "./support/family-wiki.ts";
-import { hungLinkGuardProbePath } from "./support/link-guard-timeout-probe.ts";
+import {
+  linkGuardProbePath,
+  type LinkGuardProbeMode,
+} from "./support/link-guard-timeout-probe.ts";
 import {
   approvedChapterPlainWith,
   writeRecordedBlocks,
@@ -63,6 +66,44 @@ async function runFamilyCheckFindings(
       ? [{ check, kind }]
       : [];
   });
+}
+
+function generatedTimeoutBudgets(
+  seed: number,
+  count: number,
+  maxMs: number,
+): readonly number[] {
+  const budgets: number[] = [];
+  let state = seed >>> 0;
+  for (let index = 0; index < count; index += 1) {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    budgets.push(1 + (state % maxMs));
+  }
+  return budgets;
+}
+
+function runLinkGuardProbe(
+  mode: LinkGuardProbeMode,
+  timeoutBudgets: readonly number[],
+): {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly results: unknown;
+} {
+  const run = spawnCliPlain(linkGuardProbePath, [
+    mode,
+    ...timeoutBudgets.map(String),
+  ]);
+  if (run.exitCode !== 0) {
+    throw new Error(
+      `Link guard probe exited ${String(run.exitCode)}: ${run.stderr}. Repair: rerun bun ${linkGuardProbePath} ${mode} ${timeoutBudgets.join(" ")} and read its stderr.`,
+    );
+  }
+  return {
+    stdout: run.stdout,
+    stderr: run.stderr,
+    results: JSON.parse(run.stdout.trim()),
+  };
 }
 
 describe("Spec M ticket 3: LinkReference, LinkGuard seam, and family check rules", () => {
@@ -136,44 +177,71 @@ describe("Spec M ticket 3: LinkReference, LinkGuard seam, and family check rules
   });
 
   test(
-    "real child process with a hung guard returns unavailable within timeout and exits cleanly without leaked timers",
+    "real child process with a hung guard fires its own timer at the budget, aborts the guard, answers unavailable and leaves no timer pending",
     () => {
-      const started = Date.now();
-      const result = spawnCliPlain(hungLinkGuardProbePath, [], {
-        timeoutMilliseconds: 4_000,
-      });
-      const elapsedMs = Date.now() - started;
-      expect(result.exitCode).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(result.stdout).not.toContain(
-        "SENTINEL_ABORT_REASON_MUST_NOT_LEAK",
-      );
-      expect(JSON.parse(result.stdout.trim())).toEqual({
-        answer: "unavailable",
-        aborted: true,
-      });
-      expect(elapsedMs).toBeLessThan(3_500);
+      const runs = runLinkGuardProbe("hung", [50]);
+      expect(runs.stderr).toBe("");
+      expect(runs.stdout).not.toContain("SENTINEL_ABORT_REASON_MUST_NOT_LEAK");
+      expect(runs.results).toEqual([
+        {
+          timeoutMs: 50,
+          answer: "unavailable",
+          aborted: true,
+          timers: [{ delayMs: 50, end: "fired" }],
+        },
+      ]);
     },
     testTimeoutForCommands(1),
   );
 
   test(
-    "real child process with a fast-resolving guard clears its 60s timeout timer and exits well under 5 seconds",
+    "real child process with a fast-resolving guard clears its 60s timer before it fires and never aborts the guard",
     () => {
-      const started = Date.now();
-      const result = spawnCliPlain(hungLinkGuardProbePath, ["fast-resolve"], {
-        timeoutMilliseconds: 5_000,
-      });
-      const elapsedMs = Date.now() - started;
-      expect(result.exitCode).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(JSON.parse(result.stdout.trim())).toEqual({
-        answer: "link-only",
-        aborted: false,
-      });
-      expect(elapsedMs).toBeLessThan(5_000);
+      const runs = runLinkGuardProbe("fast-resolve", [60_000]);
+      expect(runs.stderr).toBe("");
+      expect(runs.results).toEqual([
+        {
+          timeoutMs: 60_000,
+          answer: "link-only",
+          aborted: false,
+          timers: [{ delayMs: 60_000, end: "cleared" }],
+        },
+      ]);
     },
     testTimeoutForCommands(1),
+  );
+
+  test(
+    "generated timeout budgets: every hung guard's timer fires at its budget and every fast guard's timer is cleared",
+    () => {
+      const hungBudgets = [1, ...generatedTimeoutBudgets(0x5eed, 5, 80)];
+      const fastBudgets = [
+        1,
+        2_147_483_647,
+        ...generatedTimeoutBudgets(0xfa57, 5, 2_147_483_647),
+      ];
+      const hung = runLinkGuardProbe("hung", hungBudgets);
+      const fast = runLinkGuardProbe("fast-resolve", fastBudgets);
+      expect(hung.stderr).toBe("");
+      expect(fast.stderr).toBe("");
+      expect(hung.results).toEqual(
+        hungBudgets.map((timeoutMs) => ({
+          timeoutMs,
+          answer: "unavailable",
+          aborted: true,
+          timers: [{ delayMs: timeoutMs, end: "fired" }],
+        })),
+      );
+      expect(fast.results).toEqual(
+        fastBudgets.map((timeoutMs) => ({
+          timeoutMs,
+          answer: "link-only",
+          aborted: false,
+          timers: [{ delayMs: timeoutMs, end: "cleared" }],
+        })),
+      );
+    },
+    testTimeoutForCommands(2),
   );
 
   test("family check accepts valid link reference beside held evidence in chapter claim and weekly log without calling linkGuard", async () => {
