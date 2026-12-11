@@ -16,7 +16,7 @@ describe("parseArchetypeVersions", () => {
     });
   });
 
-  test("parseArchetypeVersions names the one guard that refuses each value", () => {
+  test("parseArchetypeVersions names the one check that refuses each value", () => {
     const refusedValues = [
       { value: "", refusal: "empty" },
       { value: " alpha@1", refusal: "padded" },

@@ -2,4 +2,4 @@
 "agent-wiki-core": patch
 ---
 
-`parseArchetypeVersions` and `parseLogRowsProvenance` now return a result union that names the guard that refused a value (`refused` with `refusal`), and each guard has a test case that reaches it alone. Guards no value could reach are gone: the archetype version `< 1` and round-trip checks (the entry pattern admits only `[1-9]\d*`), the empty-list check, and the log rows count safe-integer check, which the `LogRowCount` brand parse already makes.
+Archetype version and log rows provenance parsing now records which check refused a value, and every check has a test that reaches it alone. Checks no value could reach are removed: the archetype version `< 1` and round-trip checks, the empty-list check, and the log rows count safe-integer and round-trip checks, which the log row count parse already makes. The through id pattern is left to the log row id parse. Every value the parsers accepted or refused before is accepted or refused the same way.

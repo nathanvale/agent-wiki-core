@@ -156,7 +156,7 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
     ).toBe("log rows 2 through L5");
   });
 
-  test("parseLogRowsProvenance names the one guard that refuses each value", () => {
+  test("parseLogRowsProvenance names the one check that refuses each value", () => {
     const refusedValues = [
       { value: "", refusal: "shape" },
       { value: "2", refusal: "shape" },
