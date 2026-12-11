@@ -458,28 +458,19 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
   test("handles unfinished blockquoted reference labels and long unmatched-backtick paragraphs in linear time", () => {
     const redosBody = (backslashes: number): string =>
       `> [${"\\".repeat(backslashes)}\n[peer](./peer.md)`;
-    expect(
-      relativeLinkGrowth({
-        body: redosBody,
-        smallSize: 12,
-        largeSize: 24,
-        batch: 20,
-      }),
-    ).toEqual({ smallSize: 12, largeSize: 24, growth: "linear" });
-
     const longBody = (lineCount: number): string =>
       `${Array.from(
         { length: lineCount },
         (_, idx) => `line ${String(idx)} \` unmatched [peer](./peer.md)`,
       ).join("\n")}\n\n[end](./peer.md)`;
-    expect(
-      relativeLinkGrowth({
-        body: longBody,
-        smallSize: 50,
-        largeSize: 800,
-        batch: 3,
-      }),
-    ).toEqual({ smallSize: 50, largeSize: 800, growth: "linear" });
+    for (const [body, smallSize, largeSize, batch] of [
+      [redosBody, 12, 24, 20],
+      [longBody, 50, 800, 3],
+    ] as const) {
+      expect(relativeLinkGrowth({ body, smallSize, largeSize, batch })).toEqual(
+        { smallSize, largeSize, growth: "linear" },
+      );
+    }
 
     const redosLine = `> [${"\\".repeat(200)}`;
     const redosOutcome = updateRelativeMarkdownLinks(
