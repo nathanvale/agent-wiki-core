@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { root, testTimeoutForCommands } from "./wiki.ts";
 
-type FixtureProcessRun =
+export type FixtureProcessRun =
   | {
       readonly kind: "exited";
       readonly exitCode: number;

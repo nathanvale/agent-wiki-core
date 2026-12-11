@@ -8,6 +8,7 @@ import {
   ingestionWiki,
   newStateHome,
   parseProcessEnvelope,
+  processEnding,
   pushArguments,
   readSqlReceipts,
   runCrashFixtureProcess,
@@ -53,22 +54,26 @@ async function runFirstPushRaceRound(
     [run1, batchAArgs],
     [run2, batchBArgs],
   ] as const) {
-    const result = parseProcessEnvelope(run)["result"];
     if (run.exitCode === 0) {
-      expect(result).toMatchObject({
+      expect(parseProcessEnvelope(run)["result"]).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
       });
     } else {
-      expect(run.exitCode).toBe(3);
-      expect(result).toMatchObject({
+      expect(processEnding(run)).toMatchObject({
+        exitCode: 3,
+        signalCode: null,
+      });
+      expect(parseProcessEnvelope(run)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_HELD",
         transactionState: "unchanged",
       });
       expect(
-        runFixtureProcess(freshHome, [...args, "--json"], {
-          extraEnv: { HOME: freshHome },
-        }).exitCode,
-      ).toBe(0);
+        processEnding(
+          runFixtureProcess(freshHome, [...args, "--json"], {
+            extraEnv: { HOME: freshHome },
+          }),
+        ),
+      ).toMatchObject({ exitCode: 0, signalCode: null });
     }
   }
   expect(
@@ -106,12 +111,11 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       });
       expect(raced.kind).toBe("envelope");
       if (raced.kind === "envelope") {
-        expect([0, 3]).toContain(raced.exitCode);
-        if (raced.exitCode === 3) {
-          expect(raced.envelope.result.causeCode).toBe("DOMAIN_INGESTION_HELD");
-          const retry = await runFixtureInProcess(stateHome, batchAArgs);
-          expect(retry.kind === "envelope" && retry.exitCode === 0).toBe(true);
-        }
+        expect({
+          exitCode: raced.exitCode,
+          causeCode: raced.envelope.result.causeCode,
+          message: raced.envelope.message,
+        }).toMatchObject({ exitCode: 0, causeCode: "SUCCESS_COMPLETED" });
       }
       const ids = storedIn(stateHome)
         .items.map((item) => item.id)
@@ -399,7 +403,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
   );
 
   test(
-    "two first pushes racing on a new item store never report DOMAIN_INGESTION_UNRESOLVED across repeated runs",
+    "two first pushes racing freely on a new item store lose no batch across repeated runs",
     async () => {
       const rounds = 20;
       const wiki = ingestionWiki();

@@ -13,6 +13,8 @@ const crashAt = process.env["FIXTURE_CRASH_AT"];
 const pauseAt = process.env["FIXTURE_PAUSE_AT"];
 const pauseBeforeRename = pauseAt === "before-rename";
 const pauseInTransaction = pauseAt === "in-transaction";
+const pauseBeforeTransaction = pauseAt === "before-transaction";
+const pauseAfterStoreWrite = pauseAt === "after-store-write";
 
 function dieIf(point: string): void {
   if (crashAt === point) process.kill(process.pid, "SIGKILL");
@@ -29,8 +31,8 @@ async function pauseUntilReleased(): Promise<void> {
   reader.releaseLock();
 }
 
-async function pauseInTransactionUntilReleased(): Promise<void> {
-  await Bun.write(Bun.stderr, "paused in transaction\n");
+async function pauseAtBarrierUntilReleased(barrier: string): Promise<void> {
+  await Bun.write(Bun.stderr, `${barrier}\n`);
   const reader = Bun.stdin.stream().getReader();
   const decoder = new TextDecoder();
   try {
@@ -146,12 +148,15 @@ await fixtureWiki({
     history: state.history,
     transaction: async (context, declaration, work) => {
       const storePath = storePathFromDeclaration(declaration);
+      if (pauseBeforeTransaction) {
+        await pauseAtBarrierUntilReleased("paused before transaction");
+      }
       const outcome = await state.transaction(
         context,
         declaration,
         async (transaction, published) => {
           if (pauseInTransaction) {
-            await pauseInTransactionUntilReleased();
+            await pauseAtBarrierUntilReleased("paused in transaction");
           }
           await work(
             {
@@ -168,6 +173,11 @@ await fixtureWiki({
                       spillPagesAndKill(storePath);
                     }
                     const written = await operation(recorded);
+                    if (pauseAfterStoreWrite) {
+                      await pauseAtBarrierUntilReleased(
+                        "paused after store write",
+                      );
+                    }
                     dieIf("saved-not-confirmed");
                     return written;
                   },

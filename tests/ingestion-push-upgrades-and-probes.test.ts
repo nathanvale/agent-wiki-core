@@ -22,6 +22,8 @@ import {
   ingestionWiki,
   newStateHome,
   parseProcessEnvelope,
+  parseProcessJson,
+  processEnding,
   pushArguments,
   runBoundedScriptAsync,
   runFixtureInProcess,
@@ -31,7 +33,7 @@ import {
   storePathIn,
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
-import { parseJsonRecord, readObject } from "./support/json.ts";
+import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -202,7 +204,7 @@ describe("spec B check 10 and first-ticket probes", () => {
   );
 
   test(
-    "probe 1a: kernel state-lock contention across 6 concurrent real-process pushes refuses as held and loses no batch",
+    "probe 1a: kernel state-lock contention across 6 concurrent real-process pushes loses no batch",
     async () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
@@ -229,7 +231,10 @@ describe("spec B check 10 and first-ticket probes", () => {
       const heldIndices: number[] = [];
       for (const outcome of outcomes) {
         if (outcome.exitCode === 0) continue;
-        expect(outcome.exitCode).toBe(3);
+        expect(processEnding(outcome)).toMatchObject({
+          exitCode: 3,
+          signalCode: null,
+        });
         const envelope = parseProcessEnvelope(outcome);
         expect(envelope["result"]).toMatchObject({
           causeCode: "DOMAIN_INGESTION_HELD",
@@ -241,7 +246,7 @@ describe("spec B check 10 and first-ticket probes", () => {
         const batchArgs = batches[index];
         if (batchArgs === undefined) continue;
         const retry = runFixtureProcess(stateHome, [...batchArgs, "--json"]);
-        expect(retry.exitCode).toBe(0);
+        expect(processEnding(retry)).toMatchObject({ exitCode: 0 });
       }
 
       const storedIds = storedIn(stateHome)
@@ -261,7 +266,7 @@ describe("spec B check 10 and first-ticket probes", () => {
   );
 
   test(
-    "probe 1b: BEGIN IMMEDIATE contention across 10 concurrent real-process item-store writers without kernel lock commits or returns busy with nothing half-written",
+    "probe 1b: BEGIN IMMEDIATE contention across 10 concurrent real-process item-store writers without kernel lock loses no batch and leaves nothing half-written",
     async () => {
       const stateHome = newStateHome();
       const wiki = ingestionWiki();
@@ -300,18 +305,21 @@ describe("spec B check 10 and first-ticket probes", () => {
             "tests/fixtures/item-store-writer-cli.ts",
             [entry.requestPath],
           );
-          const payload = parseJsonRecord(ran.stdout, "writer output");
-          return { ...entry, exitCode: ran.exitCode, payload };
+          const payload = parseProcessJson(ran, "writer output");
+          return { ...entry, ending: processEnding(ran), payload };
         }),
       );
 
       const busyWorkers: (typeof requests)[number][] = [];
       for (const result of firstWave) {
-        if (result.exitCode === 0) {
+        if (result.ending.exitCode === 0) {
           expect(result.payload["ok"]).toBe(true);
           expect(result.payload["added"]).toBe(itemsPerWorker);
         } else {
-          expect(result.exitCode).toBe(3);
+          expect({ ...result.ending, payload: result.payload }).toMatchObject({
+            exitCode: 3,
+            signalCode: null,
+          });
           expect(result.payload["ok"]).toBe(false);
           expect(result.payload["busy"]).toBe(true);
           busyWorkers.push(result);
@@ -333,8 +341,8 @@ describe("spec B check 10 and first-ticket probes", () => {
           "tests/fixtures/item-store-writer-cli.ts",
           [retryEntry.requestPath],
         );
-        expect(retryRun.exitCode).toBe(0);
-        const retryPayload = parseJsonRecord(retryRun.stdout, "retry output");
+        expect(processEnding(retryRun)).toMatchObject({ exitCode: 0 });
+        const retryPayload = parseProcessJson(retryRun, "retry output");
         expect(retryPayload["ok"]).toBe(true);
         expect(retryPayload["added"]).toBe(itemsPerWorker);
       }
