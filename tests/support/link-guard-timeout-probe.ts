@@ -1,39 +1,89 @@
-import {
-  checkLinkReferences,
-  parseLinkReference,
-} from "../../src/relationship/link-guard/rules.ts";
+import type * as linkGuardRules from "../../src/relationship/link-guard/rules.ts";
 
 export const hungLinkGuardProbePath = import.meta.filename;
 
-async function runLinkGuardProbe(mode: string): Promise<void> {
+export type LinkGuardProbeMode = "hung" | "fast-resolve";
+
+type LinkGuardTimerEnd = "fired" | "cleared" | "pending";
+
+type LinkGuardTimer = {
+  readonly delayMs: number;
+  readonly end: LinkGuardTimerEnd;
+};
+
+type LinkGuardProbeRun = {
+  readonly timeoutMs: number;
+  readonly answer: string | null;
+  readonly aborted: boolean;
+  readonly timers: readonly LinkGuardTimer[];
+};
+
+type WatchedTimer = {
+  delayMs: number;
+  end: LinkGuardTimerEnd;
+  handle?: ReturnType<typeof nativeSetTimeout>;
+};
+
+const nativeSetTimeout = globalThis.setTimeout;
+const nativeClearTimeout = globalThis.clearTimeout;
+const watchedTimers = new Map<unknown, WatchedTimer>();
+
+function watchTimers(): void {
+  const watchedSetTimeout = (
+    callback: (...callbackArgs: unknown[]) => void,
+    delay?: number,
+    ...callbackArgs: unknown[]
+  ): ReturnType<typeof nativeSetTimeout> => {
+    const timer: WatchedTimer = { delayMs: delay ?? 0, end: "pending" };
+    const handle = nativeSetTimeout(() => {
+      if (timer.end === "pending") timer.end = "fired";
+      callback(...callbackArgs);
+    }, delay);
+    timer.handle = handle;
+    watchedTimers.set(handle, timer);
+    return handle;
+  };
+  const watchedClearTimeout = (
+    handle: Parameters<typeof nativeClearTimeout>[0],
+  ): void => {
+    const timer = watchedTimers.get(handle);
+    if (timer?.end === "pending") timer.end = "cleared";
+    nativeClearTimeout(handle);
+  };
+  Reflect.set(globalThis, "setTimeout", watchedSetTimeout);
+  Reflect.set(globalThis, "clearTimeout", watchedClearTimeout);
+}
+
+function takeWatchedTimers(): readonly LinkGuardTimer[] {
+  const timers = [...watchedTimers.values()].map((timer) => ({
+    delayMs: timer.delayMs,
+    end: timer.end,
+  }));
+  for (const timer of watchedTimers.values()) {
+    if (timer.end === "pending") nativeClearTimeout(timer.handle);
+  }
+  watchedTimers.clear();
+  return timers;
+}
+
+async function runLinkGuardProbeOnce(
+  rules: typeof linkGuardRules,
+  mode: LinkGuardProbeMode,
+  timeoutMs: number,
+): Promise<LinkGuardProbeRun> {
+  const { checkLinkReferences, parseLinkReference } = rules;
   const reference = parseLinkReference("x0123456789abcdef01234567");
   if (reference === null) {
     throw new Error("Fixture link reference failed to parse.");
-  }
-  if (mode === "fast-resolve") {
-    const answers = await checkLinkReferences({
-      references: [reference],
-      citingRecord: "person_ada",
-      purpose: "audit",
-      timeoutMs: 60_000,
-      guard: () => Promise.resolve("link-only"),
-    });
-    process.stdout.write(
-      `${JSON.stringify({
-        answer: answers.get(reference) ?? null,
-        aborted: false,
-      })}\n`,
-    );
-    return;
   }
   let aborted = false;
   const answers = await checkLinkReferences({
     references: [reference],
     citingRecord: "person_ada",
     purpose: "audit",
-    timeoutMs: 50,
+    timeoutMs,
     guard: ({ signal }) =>
-      new Promise((_resolve, reject) => {
+      new Promise((resolve, reject) => {
         signal?.addEventListener(
           "abort",
           () => {
@@ -42,16 +92,50 @@ async function runLinkGuardProbe(mode: string): Promise<void> {
           },
           { once: true },
         );
+        if (mode === "fast-resolve") resolve("link-only");
       }),
   });
-  process.stdout.write(
-    `${JSON.stringify({
-      answer: answers.get(reference) ?? null,
-      aborted,
-    })}\n`,
+  const timers = takeWatchedTimers();
+  if (timers.length === 0) {
+    throw new Error(
+      "The link guard probe saw no timer. Cause: the link guard set no timer, or this Bun's node:timers/promises no longer calls globalThis.setTimeout. Repair: confirm checkLinkReferences still sets its timeout timer, then rerun bun run test tests/link-guard-rules-and-family-check.test.ts.",
+    );
+  }
+  return {
+    timeoutMs,
+    answer: answers.get(reference) ?? null,
+    aborted,
+    timers,
+  };
+}
+
+function parseProbeMode(value: string | undefined): LinkGuardProbeMode {
+  if (value === "hung" || value === "fast-resolve") return value;
+  throw new Error(
+    `Unknown link guard probe mode "${String(value)}". Repair: pass "hung" or "fast-resolve".`,
   );
 }
 
+function parseProbeTimeoutMs(value: string): number {
+  const timeoutMs = Number(value);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
+    throw new Error(
+      `Link guard probe timeout "${value}" is not a whole number of milliseconds of at least 1. Repair: pass each timeout budget as a positive integer.`,
+    );
+  }
+  return timeoutMs;
+}
+
 if (import.meta.main) {
-  await runLinkGuardProbe(process.argv[2] ?? "hung");
+  const mode = parseProbeMode(process.argv[2]);
+  const budgets = process.argv.slice(3).map(parseProbeTimeoutMs);
+  watchTimers();
+  const rules: typeof linkGuardRules = await import(
+    "../../src/relationship/link-guard/rules.ts"
+  );
+  const runs: LinkGuardProbeRun[] = [];
+  for (const timeoutMs of budgets) {
+    runs.push(await runLinkGuardProbeOnce(rules, mode, timeoutMs));
+  }
+  process.stdout.write(`${JSON.stringify(runs)}\n`);
 }
