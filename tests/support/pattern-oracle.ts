@@ -1,11 +1,48 @@
-import { contactValues } from "../../src/contact-values/rules.ts";
-import type { PrivacyLevel } from "../../src/note-surface/rules.ts";
-import type { ApprovedChapterWindow } from "../../src/relationship/chapter-plan/rules.ts";
-import {
-  addLocalDays,
-  isoWeekOfLocalDay,
-  parseLocalDay,
-} from "../../src/shared/local-day/rules.ts";
+type OraclePrivacyLevel = "normal" | "high" | "strictest";
+
+type OracleChapterWindow = {
+  readonly chapterKey: string;
+  readonly window: {
+    readonly firstLocalDate: string;
+    readonly lastLocalDate: string;
+  };
+};
+
+const oracleIsoWeekByLocalDay: ReadonlyMap<string, string> = new Map([
+  ["2025-12-30", "2026-W01"],
+  ["2025-12-31", "2026-W01"],
+  ["2026-01-01", "2026-W01"],
+  ["2026-01-15", "2026-W03"],
+  ["2026-01-20", "2026-W04"],
+  ["2026-01-31", "2026-W05"],
+  ["2026-02-01", "2026-W05"],
+  ["2026-02-10", "2026-W07"],
+  ["2026-02-15", "2026-W07"],
+  ["2026-02-28", "2026-W09"],
+  ["2026-03-01", "2026-W09"],
+  ["2026-03-31", "2026-W14"],
+  ["2026-04-01", "2026-W14"],
+  ["2026-04-20", "2026-W17"],
+  ["2026-04-21", "2026-W17"],
+]);
+
+const oracleEmailPattern = /\b[a-z]+\d+@example\.org\b/g;
+
+function oracleIsoWeek(localDay: string): string {
+  const week = oracleIsoWeekByLocalDay.get(localDay);
+  if (week === undefined) {
+    throw new Error(
+      `Oracle has no ISO week for ${localDay}. Repair: add it to oracleIsoWeekByLocalDay in tests/support/pattern-oracle.ts, read from a calendar.`,
+    );
+  }
+  return week;
+}
+
+function oracleDayBefore(localDay: string): string {
+  const shifted = new Date(`${localDay}T00:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() - 1);
+  return shifted.toISOString().slice(0, 10);
+}
 
 type OracleSpan =
   | {
@@ -29,7 +66,7 @@ export type OracleRow = {
   readonly what: string;
   readonly evidence: readonly string[];
   readonly refs: readonly string[];
-  readonly level: PrivacyLevel;
+  readonly level: OraclePrivacyLevel;
 };
 
 type OracleDecisionEntry = {
@@ -58,7 +95,7 @@ export const oracleExcludedKinds = new Set([
   "pattern-dismissed",
 ]);
 
-const privacyRank: Readonly<Record<PrivacyLevel, number>> = {
+const privacyRank: Readonly<Record<OraclePrivacyLevel, number>> = {
   normal: 0,
   high: 1,
   strictest: 2,
@@ -69,15 +106,11 @@ function codePointOrder(left: string, right: string): number {
 }
 
 function oracleRedact(text: string): string {
-  let out = text;
-  for (const match of contactValues(text, { mode: "note-body" })) {
-    out = out.replaceAll(match.value, `[redacted-${match.kind}]`);
-  }
-  return out;
+  return text.replace(oracleEmailPattern, "[redacted-email]");
 }
 
 export function oracleBuildSpans(
-  approvedChapters: readonly ApprovedChapterWindow[],
+  approvedChapters: readonly OracleChapterWindow[],
   openWindow: {
     readonly firstLocalDate: string;
     readonly lastLocalDate: string;
@@ -115,7 +148,7 @@ export function oracleBuildSpans(
     {
       kind: "before-first",
       spanId: "before-first",
-      lastLocalDate: addLocalDays(earliest.firstLocalDate, -1),
+      lastLocalDate: oracleDayBefore(earliest.firstLocalDate),
     },
     ...bounded,
   ];
@@ -230,7 +263,7 @@ function oracleCollectDecisions(input: {
 function oracleCollectBuckets(input: {
   readonly recordRows: readonly OracleRow[];
   readonly withdrawn: ReadonlySet<string>;
-  readonly noteLevel: PrivacyLevel;
+  readonly noteLevel: OraclePrivacyLevel;
   readonly decisions: ReadonlyMap<string, OracleDecisionEntry>;
   readonly spans: readonly OracleSpan[];
 }): ReadonlyMap<string, OracleBucket> {
@@ -250,13 +283,11 @@ function oracleCollectBuckets(input: {
       spans: new Map<string, OracleSpan>(),
       sightings: [],
     };
-    const day = parseLocalDay(row.date);
-    if (day === null) throw new Error(`Invalid local day: ${row.date}`);
     bucket.spans.set(span.spanId, span);
     bucket.sightings.push({
       id: row.id,
       date: row.date,
-      week: isoWeekOfLocalDay(day).week,
+      week: oracleIsoWeek(row.date),
       spanId: span.spanId,
       what: oracleRedact(row.what),
       evidence: row.evidence,
@@ -269,7 +300,7 @@ function oracleCollectBuckets(input: {
 export function oracleDetect(input: {
   readonly recordId: string;
   readonly rows: readonly OracleRow[];
-  readonly noteLevel: PrivacyLevel;
+  readonly noteLevel: OraclePrivacyLevel;
   readonly spans: readonly OracleSpan[];
 }) {
   const recordRows = input.rows.filter((row) => row.record === input.recordId);

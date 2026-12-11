@@ -2,6 +2,7 @@ import ts from "typescript";
 import { nextFence } from "../../src/block-marker/rules.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
+import { isSupportOracleFile } from "./pattern-scopes.ts";
 import type { PatternScanContext } from "./pattern-lists.ts";
 
 const processModules = new Set<string>(["node:child_process", "child_process"]);
@@ -161,11 +162,69 @@ function isExpectAssertionCall(node: ts.CallExpression): boolean {
   );
 }
 
+function isSrcSpecifier(node: ts.Node | undefined): boolean {
+  return (
+    node !== undefined &&
+    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+    srcImportSpecifierPattern.test(node.text)
+  );
+}
+
+function isSrcValueImport(statement: ts.Statement): boolean {
+  const direct = new Set<string>();
+  const namespaces = new Set<string>();
+  recordSrcImportStatement(statement, direct, namespaces);
+  return direct.size > 0 || namespaces.size > 0;
+}
+
+function exportClauseCarriesValue(
+  clause: ts.NamedExportBindings | undefined,
+): boolean {
+  if (clause === undefined || !ts.isNamedExports(clause)) return true;
+  return clause.elements.some((element) => !element.isTypeOnly);
+}
+
+function isSrcValueReexport(statement: ts.Statement): boolean {
+  if (
+    !ts.isExportDeclaration(statement) ||
+    statement.isTypeOnly ||
+    !isSrcSpecifier(statement.moduleSpecifier)
+  ) {
+    return false;
+  }
+  return exportClauseCarriesValue(statement.exportClause);
+}
+
+function isDynamicSrcImport(node: ts.Node): boolean {
+  return (
+    ts.isCallExpression(node) &&
+    node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+    isSrcSpecifier(node.arguments[0])
+  );
+}
+
+function srcValueImportLines(sourceFile: ts.SourceFile): readonly number[] {
+  const lines: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) && isSrcValueImport(node)) ||
+      (ts.isExportDeclaration(node) && isSrcValueReexport(node)) ||
+      isDynamicSrcImport(node)
+    ) {
+      lines.push(lineNumberOf(sourceFile, node));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return sortedUnique(lines);
+}
+
 export function findNonIndependentOracleLines(
   file: string,
   text: string,
 ): readonly number[] {
   const sourceFile = parseTsSource(file, text);
+  if (isSupportOracleFile(file)) return srcValueImportLines(sourceFile);
   const { direct, namespaces } = collectSrcValueImports(sourceFile);
   if (direct.size === 0 && namespaces.size === 0) return [];
   const lines: number[] = [];
@@ -219,9 +278,7 @@ function exportsProcessModule(statement: ts.ExportDeclaration): boolean {
   ) {
     return false;
   }
-  const clause = statement.exportClause;
-  if (clause === undefined || !ts.isNamedExports(clause)) return true;
-  return clause.elements.some((element) => !element.isTypeOnly);
+  return exportClauseCarriesValue(statement.exportClause);
 }
 
 function isDynamicProcessImport(node: ts.CallExpression): boolean {

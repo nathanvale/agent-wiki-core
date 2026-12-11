@@ -7,13 +7,13 @@ import {
   listGrowthProblems,
   patternRuleProblems,
   readBasePatternLists,
-  readScopeContents,
   trackedListNames,
 } from "./support/pattern-lists.ts";
-import type {
-  PatternScanContext,
-  PatternScope,
-} from "./support/pattern-lists.ts";
+import type { PatternScanContext } from "./support/pattern-lists.ts";
+import {
+  type PatternScope,
+  readScopeContents,
+} from "./support/pattern-scopes.ts";
 import {
   root as repositoryRoot,
   testTimeoutForCommands,
@@ -246,6 +246,7 @@ const scopeContents: Readonly<
 > = {
   src: readScopeContents(repositoryRoot, "src"),
   tests: readScopeContents(repositoryRoot, "tests"),
+  "tests-and-oracles": readScopeContents(repositoryRoot, "tests-and-oracles"),
   code: readScopeContents(repositoryRoot, "code"),
   scripts: readScopeContents(repositoryRoot, "scripts"),
   docs: readScopeContents(repositoryRoot, "docs"),
@@ -257,10 +258,20 @@ const repoScanContext: PatternScanContext = {
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
+  "tests-and-oracles": "tests/*.test.ts and tests/support/*oracle*.ts",
   code: "src/**/*.ts and tests/**/*.ts",
   scripts: "scripts/**/*.ts",
   docs: "skills/, docs/, examples/ and root guides",
 };
+
+test("tests-and-oracles scope holds every tests/*.test.ts file and the tests/support oracle files", () => {
+  const scanned = scopeContents["tests-and-oracles"];
+  expect(
+    [...scopeContents.tests.keys()].filter((file) => !scanned.has(file)),
+  ).toEqual([]);
+  expect(scanned.has("tests/support/pattern-oracle.ts")).toBe(true);
+  expect(scanned.has("tests/support/pattern-lists.ts")).toBe(false);
+});
 
 for (const rule of patternRules) {
   test(`${rule.id} pattern list holds only real hits in ${scopeLabels[rule.scope]}`, () => {
