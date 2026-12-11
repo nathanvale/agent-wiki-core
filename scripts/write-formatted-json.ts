@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commandTimeoutMilliseconds } from "./test-run.ts";
+import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 
 export function writeFormattedJson(
   repoRoot: string,
