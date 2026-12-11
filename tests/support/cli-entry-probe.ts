@@ -2,10 +2,7 @@ import { writeSync } from "node:fs";
 
 export const cliEntryProbePath = import.meta.filename;
 
-function probeLine(
-  path: string,
-  exitCode: number | string | null | undefined,
-): string {
+function probeLine(path: string, exitCode: typeof process.exitCode): string {
   return exitCode === undefined
     ? `loaded ${path}\n`
     : `loaded ${path} with exit code ${String(exitCode)}\n`;

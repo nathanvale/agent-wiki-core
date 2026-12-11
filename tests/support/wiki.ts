@@ -199,7 +199,7 @@ type RunBunEvalOptions = {
   readonly extraEnv?: Readonly<Record<string, string>>;
   readonly timeoutMilliseconds?: number;
   readonly cwd?: string;
-  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly environment?: Readonly<Record<string, string>>;
 };
 
 async function runBunProcessAsync(

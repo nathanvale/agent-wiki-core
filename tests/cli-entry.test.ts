@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 import { minimalEnvironment } from "./support/fixture-process.ts";
 import { cliEntryProbePath } from "./support/cli-entry-probe.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -94,20 +95,21 @@ const entryPointRuns: readonly EntryPointRun[] = [
   },
 ];
 
+const testRunnerSettings = z.object({
+  test: z.object({ preload: z.array(z.string()) }),
+});
+
 function testRunnerPreloads(): ReadonlySet<string> {
   const settings: unknown = Bun.TOML.parse(
     readFileSync(join(root, "bunfig.toml"), "utf8"),
   );
-  const preload: unknown = Reflect.get(
-    Object(Reflect.get(Object(settings), "test")),
-    "preload",
-  );
-  if (!Array.isArray(preload)) {
+  const parsed = testRunnerSettings.safeParse(settings);
+  if (!parsed.success) {
     throw new Error(
-      "bunfig.toml has no [test] preload list. Repair: restore the preload list, then rerun bun test tests/cli-entry.test.ts.",
+      `bunfig.toml has no [test] preload list of strings: ${parsed.error.message}. Repair: restore the preload list, then rerun bun test tests/cli-entry.test.ts.`,
     );
   }
-  return new Set(preload.map((entry) => resolve(root, String(entry))));
+  return new Set(parsed.data.test.preload.map((entry) => resolve(root, entry)));
 }
 
 function sourceFiles(): readonly string[] {
@@ -148,7 +150,10 @@ describe("entry points run only as the main module", () => {
     const missing = entryPointRuns
       .map(({ entryPoint }) => entryPoint)
       .filter((entryPoint) => !files.includes(join(root, entryPoint)));
-    expect(missing).toEqual([]);
+    expect(
+      missing,
+      "An entry point is outside the scanned folders, so the import test cannot see it. Repair: add its folder to sourceFolders, then rerun bun test tests/cli-entry.test.ts.",
+    ).toEqual([]);
   });
 
   test(
@@ -179,7 +184,10 @@ describe("entry points run only as the main module", () => {
       );
       const quiet = join(root, "src/cli.ts");
       const run = await probeInChild([quiet, planted], 1);
-      expect(run).toEqual({
+      expect(
+        run,
+        "The probe missed a module that writes and sets an exit code on import. Repair: fix tests/support/cli-entry-probe.ts, then rerun bun test tests/cli-entry.test.ts.",
+      ).toEqual({
         exitCode: 3,
         signalCode: null,
         stdout: `loaded ${quiet}\nran on import\nloaded ${planted} with exit code 3\n`,
@@ -202,7 +210,7 @@ describe("entry points run only as the main module", () => {
           signalCode: run.signalCode,
           says: `${run.stdout}${run.stderr}`.includes(says),
         },
-        `${entryPoint} did not run as the main module. Repair: check its if (import.meta.main) guard, then rerun bun test tests/cli-entry.test.ts.`,
+        `${entryPoint} did not run as the main module (stdout: ${JSON.stringify(run.stdout)}, stderr: ${JSON.stringify(run.stderr)}). Repair: check its if (import.meta.main) guard, then rerun bun test tests/cli-entry.test.ts.`,
       ).toEqual({ exitCode, signalCode: null, says: true });
     },
     testTimeoutForCommands(2),
