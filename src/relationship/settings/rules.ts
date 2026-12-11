@@ -44,6 +44,7 @@ export type RelationshipSettings = {
     recordId: RecordId,
     from: LocalDay,
     to: LocalDay,
+    options: { readonly signal: AbortSignal },
   ) => Promise<
     readonly {
       readonly date: string;

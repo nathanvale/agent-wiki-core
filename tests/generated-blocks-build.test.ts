@@ -121,6 +121,7 @@ describe("generated-blocks types and RelationshipSettings.birthdays", () => {
           recordId: string,
           from: LocalDay,
           to: LocalDay,
+          options: { readonly signal: AbortSignal },
         ) => Promise<
           readonly {
             readonly date: string;

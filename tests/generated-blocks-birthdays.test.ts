@@ -222,22 +222,128 @@ describe("readBirthdaysForRecord", () => {
     }
   });
 
-  test("an Infinity timeoutMs clamps to the longest timer, so a reader slower than the 5 second default still answers", async () => {
-    const slowReaderMs = 5_100;
+  test("timeoutMs sets the wait the reader gets: Infinity clamps to the longest timer, NaN or absent uses the 5 second default, and fractions truncate", async () => {
+    const cases = [
+      { timeoutMs: Number.POSITIVE_INFINITY, expected: 2_147_483_647 },
+      { timeoutMs: 2_147_483_648, expected: 2_147_483_647 },
+      { timeoutMs: 2_147_483_647, expected: 2_147_483_647 },
+      { timeoutMs: Number.NaN, expected: 5_000 },
+      { timeoutMs: undefined, expected: 5_000 },
+      { timeoutMs: 20.9, expected: 20 },
+      { timeoutMs: 1, expected: 1 },
+      { timeoutMs: 0, expected: 1 },
+      { timeoutMs: Number.NEGATIVE_INFINITY, expected: 1 },
+    ];
+    const waited: (number | undefined)[] = [];
+    for (const { timeoutMs } of cases) {
+      const outcome = await readBirthdaysForRecord({
+        recordId: "alice",
+        from,
+        to,
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        wait: (milliseconds) => {
+          waited.push(milliseconds);
+          return new Promise(() => undefined);
+        },
+        birthdays: () => Promise.resolve([]),
+      });
+      expect(outcome).toEqual({ kind: "ok", rows: [] });
+    }
+    expect(waited).toEqual(cases.map(({ expected }) => expected));
+  });
+
+  test("every generated timeoutMs gives the reader a whole wait between 1 ms and the longest timer", async () => {
+    const generated = Array.from({ length: 200 }, (_, index) => {
+      const scale = 10 ** ((index % 12) - 2);
+      return (index % 2 === 0 ? 1 : -1) * scale * (1 + ((index * 7919) % 97));
+    });
+    const waited: number[] = [];
+    for (const timeoutMs of generated) {
+      await readBirthdaysForRecord({
+        recordId: "alice",
+        from,
+        to,
+        timeoutMs,
+        wait: (milliseconds) => {
+          waited.push(milliseconds);
+          return new Promise(() => undefined);
+        },
+        birthdays: () => Promise.resolve([]),
+      });
+    }
+    expect(waited).toHaveLength(generated.length);
+    for (const milliseconds of waited) {
+      expect(Number.isInteger(milliseconds)).toBe(true);
+      expect(milliseconds).toBeGreaterThanOrEqual(1);
+      expect(milliseconds).toBeLessThanOrEqual(2_147_483_647);
+    }
+  });
+
+  test("when the timeout fires the reader's signal aborts with a TimeoutError, it stops before its write, and the result says it timed out", async () => {
+    const writes: string[] = [];
+    let fireTimeout: () => void = () => undefined;
+    let finishLookup: () => void = () => undefined;
+    let readerDone: Promise<void> = Promise.resolve();
+    let abortReason: unknown;
     const outcome = await readBirthdaysForRecord({
       recordId: "alice",
       from,
       to,
-      timeoutMs: Number.POSITIVE_INFINITY,
-      birthdays: () =>
-        new Promise((resolve) => {
-          setTimeout(() => {
-            resolve([]);
-          }, slowReaderMs);
+      timeoutMs: 40,
+      wait: () =>
+        new Promise<void>((resolve) => {
+          fireTimeout = resolve;
         }),
+      birthdays: (_recordId, _from, _to, { signal }) => {
+        const lookup = new Promise<void>((resolve) => {
+          finishLookup = resolve;
+        });
+        readerDone = lookup.then(() => {
+          if (signal.aborted) return;
+          writes.push("cache row");
+        });
+        signal.addEventListener("abort", () => {
+          abortReason = signal.reason;
+          finishLookup();
+        });
+        queueMicrotask(() => {
+          fireTimeout();
+        });
+        return readerDone.then(() => []);
+      },
+    });
+    finishLookup();
+    await readerDone;
+    expect(outcome).toEqual({
+      kind: "refused",
+      reason: "Birthdays reader timed out after 40ms.",
+    });
+    expect(writes).toEqual([]);
+    expect(abortReason).toBeInstanceOf(DOMException);
+    expect(abortReason).toMatchObject({
+      name: "TimeoutError",
+      message: "Birthdays reader timed out after 40ms.",
+    });
+  });
+
+  test("a reader that finishes before the timeout fires writes, answers and sees no abort", async () => {
+    const writes: string[] = [];
+    let seenSignal: AbortSignal | undefined;
+    const outcome = await readBirthdaysForRecord({
+      recordId: "alice",
+      from,
+      to,
+      wait: () => new Promise(() => undefined),
+      birthdays: (_recordId, _from, _to, { signal }) => {
+        seenSignal = signal;
+        writes.push("cache row");
+        return Promise.resolve([]);
+      },
     });
     expect(outcome).toEqual({ kind: "ok", rows: [] });
-  }, 10_000);
+    expect(writes).toEqual(["cache row"]);
+    expect(seenSignal?.aborted).toBe(false);
+  });
 
   test("fails closed on invalid calendar date, invalid contactSource, invalid shape, and row cap overflow", async () => {
     const invalidDate = await readBirthdaysForRecord({
