@@ -125,74 +125,76 @@ function storePathFromDeclaration(declaration: unknown): string | null {
   return entries.map(itemStorePath).find((path) => path !== null) ?? null;
 }
 
-const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
-const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
-const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
+if (import.meta.main) {
+  const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
+  const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
+  const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
 
-await fixtureWiki({
-  environment: process.env,
-  ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
-    ? { calendar: { timeZone: calendarTimeZone } }
-    : {}),
-  ...(familyClock === undefined ? {} : { familyClock }),
-  ingestion: true,
-  ...(ingestionClock === undefined ? {} : { ingestionClock }),
-  ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
-    ? { relationship: fixtureRelationshipSettings() }
-    : {}),
-  noteSurface: (mount) => createObsidianNoteSurface(mount, killingHooks),
-  ...(weeklyLogApplyFileSeam === undefined ? {} : { weeklyLogApplyFileSeam }),
-  stateHandle: (state) => ({
-    descriptor: state.descriptor,
-    report: state.report,
-    history: state.history,
-    transaction: async (context, declaration, work) => {
-      const storePath = storePathFromDeclaration(declaration);
-      if (pauseBeforeTransaction) {
-        await pauseAtBarrierUntilReleased("paused before transaction");
-      }
-      const outcome = await state.transaction(
-        context,
-        declaration,
-        async (transaction, published) => {
-          if (pauseInTransaction) {
-            await pauseAtBarrierUntilReleased("paused in transaction");
-          }
-          await work(
-            {
-              ...transaction,
-              record: async (effect, operation, readBack) => {
-                dieIf("case-open-nothing-saved");
-                const result = await transaction.record(
-                  effect,
-                  async (recorded) => {
-                    if (
-                      crashAt === "pages-written-before-commit" &&
-                      storePath !== null
-                    ) {
-                      spillPagesAndKill(storePath);
-                    }
-                    const written = await operation(recorded);
-                    if (pauseAfterStoreWrite) {
-                      await pauseAtBarrierUntilReleased(
-                        "paused after store write",
-                      );
-                    }
-                    dieIf("saved-not-confirmed");
-                    return written;
-                  },
-                  readBack,
-                );
-                dieIf("read-back-done-case-not-settled");
-                return result;
+  await fixtureWiki({
+    environment: process.env,
+    ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
+      ? { calendar: { timeZone: calendarTimeZone } }
+      : {}),
+    ...(familyClock === undefined ? {} : { familyClock }),
+    ingestion: true,
+    ...(ingestionClock === undefined ? {} : { ingestionClock }),
+    ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
+      ? { relationship: fixtureRelationshipSettings() }
+      : {}),
+    noteSurface: (mount) => createObsidianNoteSurface(mount, killingHooks),
+    ...(weeklyLogApplyFileSeam === undefined ? {} : { weeklyLogApplyFileSeam }),
+    stateHandle: (state) => ({
+      descriptor: state.descriptor,
+      report: state.report,
+      history: state.history,
+      transaction: async (context, declaration, work) => {
+        const storePath = storePathFromDeclaration(declaration);
+        if (pauseBeforeTransaction) {
+          await pauseAtBarrierUntilReleased("paused before transaction");
+        }
+        const outcome = await state.transaction(
+          context,
+          declaration,
+          async (transaction, published) => {
+            if (pauseInTransaction) {
+              await pauseAtBarrierUntilReleased("paused in transaction");
+            }
+            await work(
+              {
+                ...transaction,
+                record: async (effect, operation, readBack) => {
+                  dieIf("case-open-nothing-saved");
+                  const result = await transaction.record(
+                    effect,
+                    async (recorded) => {
+                      if (
+                        crashAt === "pages-written-before-commit" &&
+                        storePath !== null
+                      ) {
+                        spillPagesAndKill(storePath);
+                      }
+                      const written = await operation(recorded);
+                      if (pauseAfterStoreWrite) {
+                        await pauseAtBarrierUntilReleased(
+                          "paused after store write",
+                        );
+                      }
+                      dieIf("saved-not-confirmed");
+                      return written;
+                    },
+                    readBack,
+                  );
+                  dieIf("read-back-done-case-not-settled");
+                  return result;
+                },
               },
-            },
-            published,
-          );
-        },
-      );
-      dieIf("confirmed-reply-on-its-way");
-      return outcome;
-    },
-  }),
-}).process(process.argv.slice(2));
+              published,
+            );
+          },
+        );
+        dieIf("confirmed-reply-on-its-way");
+        return outcome;
+      },
+    }),
+  }).process(process.argv.slice(2));
+}

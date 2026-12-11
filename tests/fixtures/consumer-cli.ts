@@ -273,66 +273,72 @@ function persistedMemorySurfaceFactory(seedPath: string): NoteSurfaceFactory {
   return () => wrapped;
 }
 
-const memorySeedPath = process.env["FIXTURE_WIKI_MEMORY_SEED"];
-const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
-const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
-const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
-const unconfirmedReadBack =
-  process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
-const locatorSchemeEnabled = process.env["FIXTURE_WIKI_LOCATOR_SCHEME"] === "1";
-const rawFamilies = process.env["FIXTURE_WIKI_FAMILIES"];
-const ingestionFamilies =
-  rawFamilies !== undefined && rawFamilies.trim() !== ""
-    ? rawFamilies
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter((entry) => entry !== "")
-    : undefined;
-const schemedChatSources: IngestionDeclarations["sources"] = {
-  ...exampleDeclarationsOracle.sources,
-  chat: {
-    channels: ["direct", "group"],
-    countName: { one: "text", many: "texts" },
-    locator: { identity: "source-id", versions: [1] },
-  },
-};
+if (import.meta.main) {
+  const memorySeedPath = process.env["FIXTURE_WIKI_MEMORY_SEED"];
+  const calendarTimeZone = process.env["FIXTURE_WIKI_TIME_ZONE"];
+  const familyClock = clockFromEnv("FIXTURE_WIKI_FAMILY_CLOCK");
+  const ingestionClock = clockFromEnv("FIXTURE_WIKI_INGESTION_CLOCK");
+  const unconfirmedReadBack =
+    process.env["FIXTURE_WIKI_UNCONFIRMED_READBACK"] === "1";
+  const locatorSchemeEnabled =
+    process.env["FIXTURE_WIKI_LOCATOR_SCHEME"] === "1";
+  const rawFamilies = process.env["FIXTURE_WIKI_FAMILIES"];
+  const ingestionFamilies =
+    rawFamilies !== undefined && rawFamilies.trim() !== ""
+      ? rawFamilies
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter((entry) => entry !== "")
+      : undefined;
+  const schemedChatSources: IngestionDeclarations["sources"] = {
+    ...exampleDeclarationsOracle.sources,
+    chat: {
+      channels: ["direct", "group"],
+      countName: { one: "text", many: "texts" },
+      locator: { identity: "source-id", versions: [1] },
+    },
+  };
 
-await fixtureWiki({
-  environment: process.env,
-  ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
-    ? { calendar: { timeZone: calendarTimeZone } }
-    : {}),
-  ...(familyClock === undefined ? {} : { familyClock }),
-  ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
-  ...(ingestionFamilies === undefined ? {} : { ingestionFamilies }),
-  ...(locatorSchemeEnabled ? { ingestionSources: schemedChatSources } : {}),
-  ...(ingestionClock === undefined ? {} : { ingestionClock }),
-  ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
-    ? { relationship: fixtureRelationshipSettings() }
-    : {}),
-  ...(memorySeedPath !== undefined && memorySeedPath !== ""
-    ? { noteSurface: persistedMemorySurfaceFactory(memorySeedPath) }
-    : {}),
-  ...(unconfirmedReadBack
-    ? {
-        stateHandle: (state) => ({
-          descriptor: state.descriptor,
-          report: state.report,
-          history: state.history,
-          transaction: (context, declaration, work) =>
-            state.transaction(context, declaration, (transaction, published) =>
-              work(
-                {
-                  ...transaction,
-                  record: (effect, operation) =>
-                    transaction.record(effect, operation, () =>
-                      Promise.resolve(false),
-                    ),
-                },
-                published,
+  await fixtureWiki({
+    environment: process.env,
+    ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
+      ? { calendar: { timeZone: calendarTimeZone } }
+      : {}),
+    ...(familyClock === undefined ? {} : { familyClock }),
+    ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
+    ...(ingestionFamilies === undefined ? {} : { ingestionFamilies }),
+    ...(locatorSchemeEnabled ? { ingestionSources: schemedChatSources } : {}),
+    ...(ingestionClock === undefined ? {} : { ingestionClock }),
+    ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
+      ? { relationship: fixtureRelationshipSettings() }
+      : {}),
+    ...(memorySeedPath !== undefined && memorySeedPath !== ""
+      ? { noteSurface: persistedMemorySurfaceFactory(memorySeedPath) }
+      : {}),
+    ...(unconfirmedReadBack
+      ? {
+          stateHandle: (state) => ({
+            descriptor: state.descriptor,
+            report: state.report,
+            history: state.history,
+            transaction: (context, declaration, work) =>
+              state.transaction(
+                context,
+                declaration,
+                (transaction, published) =>
+                  work(
+                    {
+                      ...transaction,
+                      record: (effect, operation) =>
+                        transaction.record(effect, operation, () =>
+                          Promise.resolve(false),
+                        ),
+                    },
+                    published,
+                  ),
               ),
-            ),
-        }),
-      }
-    : {}),
-}).process(process.argv.slice(2));
+          }),
+        }
+      : {}),
+  }).process(process.argv.slice(2));
+}

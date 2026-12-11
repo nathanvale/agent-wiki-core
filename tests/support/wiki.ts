@@ -198,6 +198,8 @@ export function runBunScript(
 type RunBunEvalOptions = {
   readonly extraEnv?: Readonly<Record<string, string>>;
   readonly timeoutMilliseconds?: number;
+  readonly cwd?: string;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
 };
 
 async function runBunProcessAsync(
@@ -213,8 +215,8 @@ async function runBunProcessAsync(
   const timeoutMilliseconds =
     options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
   const child = Bun.spawn([...command], {
-    cwd: root,
-    env: { ...process.env, ...options.extraEnv },
+    cwd: options.cwd ?? root,
+    env: { ...(options.environment ?? process.env), ...options.extraEnv },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
