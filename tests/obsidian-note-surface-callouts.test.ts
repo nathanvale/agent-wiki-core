@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurfaceFactory } from "agent-wiki-core/notes";
+import { renderCalloutBlock } from "../src/note-surface/obsidian-callout.ts";
+import { normalizePlainBlock } from "../src/note-surface/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
@@ -396,3 +398,90 @@ describe("spec Z check 9 (block markers check 9): chapter, draft, volume, genera
     }
   });
 });
+
+describe("command callout written date (#406)", () => {
+  test("an instant written date with no declared time zone renders its UTC day whatever the machine zone, and the declared zone moves it to the next day", () => {
+    const machineZone = process.env.TZ;
+    process.env.TZ = "Pacific/Kiritimati";
+    try {
+      expectUtcDayUndeclaredAndZoneDayDeclared();
+    } finally {
+      if (machineZone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = machineZone;
+      }
+    }
+  });
+});
+
+describe("a direct mount with an invalid time zone (#406)", () => {
+  test("prepare refuses a command block, naming the invalid zone as the cause with a Repair line, instead of throwing", async () => {
+    const wiki = ingestionWiki({
+      notes: {
+        "wiki/people/ada-example.md": noteWithSection(
+          "person_ada_example",
+          "Fixture blocks",
+          "",
+        ),
+      },
+    });
+    const surface = obsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+      timeZone: "Bogus/Zone",
+    });
+    const base = await surface.read("person_ada_example", "Fixture blocks");
+    expect(base.kind).toBe("read");
+    if (base.kind !== "read") return;
+
+    const prepared = surface.prepare({
+      base: base.note,
+      edit: [
+        {
+          kind: "put",
+          block: {
+            key: "Standing facts",
+            plain: "### Standing facts\n- Prefers oat flat white.",
+            appearance: {
+              kind: "command",
+              writtenOn: "2026-11-30T15:15:00Z",
+            },
+          },
+        },
+      ],
+      headerFields: [],
+      privacy: "normal",
+      intentKey: "invalid-time-zone",
+      commandIdentity: "fixture-wiki.fixture-block.put",
+    });
+
+    expect(prepared.kind).toBe("refused");
+    if (prepared.kind !== "refused") return;
+    expect(prepared.fault.kind).toBe("invalid-edit");
+    expect(prepared.fault.repair).toContain('"Bogus/Zone"');
+    expect(prepared.fault.repair).toMatch(/Repair: /);
+  });
+});
+
+function expectUtcDayUndeclaredAndZoneDayDeclared(): void {
+  const plain = normalizePlainBlock(
+    "### Standing facts\n- Prefers oat flat white.",
+  );
+  const appearance = {
+    kind: "command",
+    writtenOn: "2026-11-30T15:15:00Z",
+  } as const;
+
+  expect(
+    renderCalloutBlock("Standing facts", plain, appearance).split("\n")[0],
+  ).toBe("> [!info] Standing facts · written 30 Nov 2026");
+  expect(
+    renderCalloutBlock(
+      "Standing facts",
+      plain,
+      appearance,
+      "Australia/Melbourne",
+    ).split("\n")[0],
+  ).toBe("> [!info] Standing facts · written 1 Dec 2026");
+}

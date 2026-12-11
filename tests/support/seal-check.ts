@@ -9,6 +9,7 @@ export type FamilyCheckFinding = {
   readonly path: string;
   readonly check: string;
   readonly kind: string;
+  readonly line?: number;
   readonly detail: string;
 };
 
@@ -36,6 +37,9 @@ export function readFamilyCheckOutcome(data: unknown): FamilyCheckOutcome {
       path: readString(fields["path"], "finding.path"),
       check: readString(fields["check"], "finding.check"),
       kind: readString(fields["kind"], "finding.kind"),
+      ...(fields["line"] === undefined
+        ? {}
+        : { line: readNumber(fields["line"], "finding.line") }),
       detail: readString(fields["detail"], "finding.detail"),
     })),
   );

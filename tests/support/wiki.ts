@@ -270,6 +270,22 @@ export async function runBunEvalAsync(
   );
 }
 
+export async function runBunTestAsync(
+  args: readonly string[],
+  options: RunBunEvalOptions = {},
+): Promise<{
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  return await runBunProcessAsync(
+    [process.execPath, "test", ...args],
+    "Bun test",
+    options,
+  );
+}
+
 export async function runBunScriptAsync(
   scriptPath: string,
   args: readonly string[] = [],

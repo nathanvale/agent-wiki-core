@@ -1,9 +1,11 @@
+import { parseTimeZoneName } from "../shared/local-day/rules.ts";
 import { normalizePlainBlock, thirdLevelHeadingPattern } from "./rules.ts";
 import type {
   BlockAppearance,
   BlockKey,
   ObservedAppearance,
   PlainBlock,
+  SurfaceFault,
 } from "./rules.ts";
 
 const shortMonths = [
@@ -122,9 +124,9 @@ function localTimeParts(raw: string, timeZone?: string): LocalTimeParts | null {
   };
 }
 
-function formatWrittenDate(raw: string): string {
+function formatWrittenDate(raw: string, timeZone?: string): string {
   const trimmed = raw.trim();
-  const local = localTimeParts(trimmed);
+  const local = localTimeParts(trimmed, timeZone);
   if (local !== null) {
     const month = shortMonthName(local.month);
     if (month !== null) {
@@ -183,7 +185,7 @@ function calloutTitleLine(
     case "draft":
       return `> [!example] ${headingText}`;
     case "command":
-      return `> [!info] ${headingText} · written ${formatWrittenDate(appearance.writtenOn)}`;
+      return `> [!info] ${headingText} · written ${formatWrittenDate(appearance.writtenOn, timeZone)}`;
     case "generated":
       return `> [!info] ${headingText} · rebuilt nightly, last ${formatRebuiltTime(appearance.rebuiltAt, timeZone)}`;
   }
@@ -303,5 +305,17 @@ export function readCallout(
       folded: title[2] === "-",
       hasClosingLine: false,
     },
+  };
+}
+
+export function mountTimeZoneFault(
+  timeZone: string | undefined,
+): SurfaceFault | null {
+  if (timeZone === undefined || parseTimeZoneName(timeZone) !== null) {
+    return null;
+  }
+  return {
+    kind: "invalid-edit",
+    repair: `Invalid mount time zone "${timeZone}". Repair: mount the Obsidian surface with timeZone "UTC" or an IANA time zone name containing "/" accepted by Intl (such as "Europe/Lisbon"), or omit it.`,
   };
 }

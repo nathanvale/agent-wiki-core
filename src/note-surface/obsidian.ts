@@ -19,6 +19,7 @@ import type {
   ObsidianWriteStage,
 } from "./obsidian-file.ts";
 import { headerParseRefusal, writeHeaderFieldText } from "./obsidian-header.ts";
+import { mountTimeZoneFault } from "./obsidian-callout.ts";
 import { applySectionEditsToNote } from "./obsidian-section-edit.ts";
 import {
   stoppedBeforeListRefusal,
@@ -94,6 +95,7 @@ export function createObsidianNoteSurface(
   const handleMap = new WeakMap<NativeBlockHandle, ObsidianHandleBinding>();
   const preparedMap = new WeakMap<PreparedPublication, PreparedPlan>();
   let activeListScope: ActiveListScope | null = null;
+  const timeZoneFault = mountTimeZoneFault(mount.timeZone);
 
   function loadFreshRecords(): FiledWikiRecords {
     const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);
@@ -309,6 +311,8 @@ export function createObsidianNoteSurface(
     },
 
     prepare(input: PrepareInput): PrepareOutcome {
+      if (timeZoneFault !== null)
+        return { kind: "refused", fault: timeZoneFault };
       if (
         privacyLevelExceeds(input.privacy, obsidianSurfaceProfile.highestLevel)
       ) {

@@ -454,14 +454,15 @@ describe("header contract class checks (PR 168 round 1)", () => {
         runCoreCli(["family", "check", "--wiki", archetypeProtoWiki]),
       );
       expect(archetypeRun.exitCode).toBe(0);
-      const archetypeAskAboutFinding = archetypeRun.findings.find(
-        (finding) =>
-          finding.path === personNoteFiles.ada &&
-          finding.kind === "header-field-invalid" &&
-          finding.detail.includes("ask_about") &&
-          finding.detail.includes("undeclared"),
-      );
-      expect(archetypeAskAboutFinding).toBeDefined();
+      expect(archetypeRun.findings).toEqual([
+        {
+          path: personNoteFiles.ada,
+          check: "archetype",
+          kind: "archetype-unknown",
+          detail:
+            'Archetype "constructor" is not declared in archetypes.json. Repair: declare "constructor" in archetypes.json or remove it from the note\'s archetypes header.',
+        },
+      ]);
 
       const declaredProtoWiki = copyFixtureWiki(
         "person-note-proto-declared-rel-",

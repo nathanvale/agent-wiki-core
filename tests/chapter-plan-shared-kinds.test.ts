@@ -68,9 +68,8 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
         sentinelWhatSecond,
         "2025-W04",
         "2025-W28",
-        "L3",
-        "L4",
       ];
+      const rowIdSentinels = ["L3", "L4"];
       const { wiki, stateHome } = await writeRecordedBlocks(
         twoApprovedChapters2025(),
       );
@@ -195,6 +194,7 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
 
       assertZeroLeakAcrossOutputsAndState({
         sentinels,
+        rowIdSentinels,
         jsonStdout: normalCliJson.stdout,
         jsonStderr: normalCliJson.stderr,
         plainStdout: normalCliPlain.stdout,

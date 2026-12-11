@@ -441,6 +441,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
         path: "weekly-log/2026.tsv",
         check: "weekly-log",
         kind: "log-row-record",
+        line: 2,
         detail:
           "weekly-log/2026.tsv:2: Invalid record ID; expected a valid record ID.",
       },
@@ -464,6 +465,7 @@ describe("weekly-log family check: no-folder invariance and shape rules", () => 
           path: "weekly-log/2026.tsv",
           check: "weekly-log",
           kind: "log-row-record",
+          line: 2,
           detail: "weekly-log/2026.tsv:2: Record ID contains a contact value.",
         },
       ]);
