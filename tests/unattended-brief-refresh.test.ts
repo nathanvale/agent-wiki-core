@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import {
   overwriteNoteFile,
 } from "./support/chapter-apply.ts";
 import { testTimeoutForCommands } from "./support/fixture-process.ts";
-import { resultOf, storedIn } from "./support/ingestion-wiki.ts";
+import { resultOf, storePathIn, storedIn } from "./support/ingestion-wiki.ts";
 import { bytesOfFolders } from "./support/rhythm-status.ts";
 import {
   dataOf,
@@ -54,14 +55,35 @@ function reflectionTexts(stateHome: string): readonly (string | null)[] {
     .map((item) => item.text);
 }
 
-function withoutRunValues(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutRunValues);
-  if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== "operationId" && key !== "arrivedAt")
-      .map(([key, entry]) => [key, withoutRunValues(entry)]),
-  );
+const runColumns: ReadonlySet<string> = new Set(["operation_id", "arrived_at"]);
+
+function storeRowsWithoutRunValues(
+  stateHome: string,
+): Readonly<Record<string, readonly unknown[]>> {
+  const database = new Database(storePathIn(stateHome), { readonly: true });
+  try {
+    const tables = database
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      )
+      .all()
+      .map((row) => row.name);
+    return Object.fromEntries(
+      tables.map((table) => [
+        table,
+        database
+          .query<Record<string, unknown>, []>(`SELECT * FROM "${table}"`)
+          .all()
+          .map((row) =>
+            Object.fromEntries(
+              Object.entries(row).filter(([column]) => !runColumns.has(column)),
+            ),
+          ),
+      ]),
+    );
+  } finally {
+    database.close();
+  }
 }
 
 async function twoRecordWiki() {
@@ -183,9 +205,9 @@ describe("brief refresh in unattended mode", () => {
         readFileSync(attended.secondNote, "utf8"),
       );
       expect(weeklyLogText(unattended.wiki)).toBe(weeklyLogText(attended.wiki));
-      expect(withoutRunValues(storedIn(unattended.stateHome))).toEqual(
-        withoutRunValues(storedIn(attended.stateHome)),
-      );
+      const storeRows = storeRowsWithoutRunValues(unattended.stateHome);
+      expect(Object.keys(storeRows)).toContain("receipts");
+      expect(storeRows).toEqual(storeRowsWithoutRunValues(attended.stateHome));
     },
     testTimeoutForCommands(6),
   );
