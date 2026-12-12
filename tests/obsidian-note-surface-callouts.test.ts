@@ -418,7 +418,8 @@ describe("command callout written date (#406)", () => {
     expect(run.signalCode).toBeNull();
     expect(run.exitCode, run.stderr).toBe(0);
     expect(run.stderr).toBe("");
-    expect(JSON.parse(run.stdout)).toEqual({
+    const rendered: unknown = JSON.parse(run.stdout);
+    expect(rendered).toEqual({
       machineZone,
       machineDay: 1,
       undeclared: "> [!info] Standing facts · written 30 Nov 2026",
