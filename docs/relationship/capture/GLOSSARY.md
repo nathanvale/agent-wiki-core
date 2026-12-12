@@ -66,6 +66,12 @@ as by its item kind's `holds`. See also Capture, Reflection, Open row and
 Suggestion.
 _Avoid_: weekly review, interview, check-in survey
 
+**Uncited item**:
+An eligible item filed to a record that no weekly log row cites yet.
+`weekly-log plan` lists them for one record; rhythm status counts them for
+every record.
+_Avoid_: unlogged item, missing row, backlog
+
 ### Capture log kinds
 
 These four core log kinds extend the log kind registry for capture and weekly

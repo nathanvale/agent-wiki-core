@@ -44,7 +44,13 @@ the item store and the clock, and replies `written`, `unchanged`, `rescued` or
 `refused` per record with the records that have a scheduled item today. A
 refused record never stops the others under `--all`. See also Generated block
 and Rescue.
-_Avoid_: brief update, nightly job, regenerate
+_Avoid_: brief update, regenerate; nightly job (the whole night is the nightly run)
+
+**Out-of-date brief**:
+A record whose generated blocks would differ if rebuilt at the present minute,
+birthdays aside. Not a stale fact and not a view check finding: the view check
+rebuilds from the recorded `read` cursor.
+_Avoid_: stale brief, rebuild due; staleness (a stale fact is a standing fact's)
 
 **Birthday**:
 An upcoming contact birthday occurrence within 30 local days of the build date,

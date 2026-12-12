@@ -371,7 +371,7 @@ _Avoid_: Relationship field, relation, role
 **Nightly writer**:
 The command that runs each night and writes every person family field that
 closing, contact sync or the owner does not.
-_Avoid_: nightly run, nightly job (for this writer)
+_Avoid_: nightly run, nightly job (the whole night; see Nightly run)
 
 **Next time**:
 The person family field `next_time`, formatted `"YYYY-MM-DD · <plan>"`: the
