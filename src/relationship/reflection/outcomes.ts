@@ -92,6 +92,14 @@ export function stripRepairSuffix(message: string): string {
   return repairIndex >= 0 ? clean.slice(0, repairIndex).trimEnd() : clean;
 }
 
+function storeRepairOf(message: string): string | null {
+  const clean = singleLine(message);
+  const repairIndex = clean.lastIndexOf("Repair:");
+  return repairIndex >= 0
+    ? clean.slice(repairIndex + "Repair:".length).trim()
+    : null;
+}
+
 export function captureRefusalLine(causeWords: string, repair: string): string {
   return `${singleLine(causeWords)} Repair: ${singleLine(repair)}`;
 }
@@ -233,8 +241,15 @@ function mapWriteRefusal(
             data: null,
             diagnosticReason: "below-floor",
           };
-        case "not-writable":
         case "interrupted-write":
+          return preconditionRefusal(
+            captureRefusalLine(
+              causePart,
+              `${storeRepairOf(refusal.message) ?? "finish the interrupted push named above."} Then run reflection add again.`,
+            ),
+            refusal.reason,
+          );
+        case "not-writable":
         case "newer-format":
         case "identity":
         case "corrupt":
