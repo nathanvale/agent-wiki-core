@@ -17,7 +17,13 @@ import {
   melbourneZone,
   realProcessRunner,
 } from "./support/block-marker-runs.ts";
-import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
+import { fixtureWiki } from "./fixtures/consumer.ts";
+import {
+  ingestionWiki,
+  newStateHome,
+  storeExists,
+  unfinishedCountIn,
+} from "./support/ingestion-wiki.ts";
 import { preparedPublication } from "../src/note-surface/rules.ts";
 import {
   noteWithRawBody,
@@ -182,7 +188,11 @@ describe("block markers check 1: the core seals the sealed text the surface repo
         landed: (savedName) => surface.landed(savedName),
         removeSavedFile: (savedName) => surface.removeSavedFile(savedName),
       };
-      const run = await inProcessRunner(() => unsealing)(stateHome, [
+      const run = await fixtureWiki({
+        environment: { XDG_STATE_HOME: stateHome },
+        ingestion: true,
+        noteSurface: () => unsealing,
+      }).inProcess([
         "fixture-block",
         "put",
         "--wiki",
@@ -194,11 +204,19 @@ describe("block markers check 1: the core seals the sealed text the surface repo
         "--plain",
         "### Standing facts\n- Likes coffee",
       ]);
-      expect(run.exitCode).not.toBe(0);
+      expect(run.kind).toBe("envelope");
+      if (run.kind !== "envelope") return;
+      expect(run.exitCode).toBe(3);
+      expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(run.envelope.message).toContain(
+        'The note surface gave no sealed text for block "Standing facts"',
+      );
       const read = await surface.read("person_ada_example", "Fixture blocks");
       expect(read.kind === "read" ? read.note.blocks : null).toEqual([]);
+      expect(storeExists(stateHome)).toBe(false);
+      expect(await unfinishedCountIn(stateHome)).toBe(0);
     },
-    testTimeoutForCommands(1),
+    testTimeoutForCommands(2),
   );
 });
 
