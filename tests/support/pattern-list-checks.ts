@@ -251,7 +251,9 @@ export function findNonIndependentOracleLines(
   return sortedUnique(lines);
 }
 
-function importsBunShell(statement: ts.ImportDeclaration): boolean {
+const bunProcessMembers = new Set<string>(["spawn", "spawnSync", "$"]);
+
+function importsBunProcess(statement: ts.ImportDeclaration): boolean {
   if (
     !ts.isStringLiteral(statement.moduleSpecifier) ||
     statement.moduleSpecifier.text !== "bun"
@@ -261,12 +263,52 @@ function importsBunShell(statement: ts.ImportDeclaration): boolean {
   const clause = statement.importClause;
   if (clause === undefined || clause.isTypeOnly) return false;
   const bindings = clause.namedBindings;
-  if (bindings === undefined || !ts.isNamedImports(bindings)) return false;
+  if (bindings === undefined) return false;
+  if (ts.isNamespaceImport(bindings)) return true;
   return bindings.elements.some(
     (element) =>
       !element.isTypeOnly &&
-      (element.propertyName?.text ?? element.name.text) === "$",
+      bunProcessMembers.has(element.propertyName?.text ?? element.name.text),
   );
+}
+
+function isBunReference(expression: ts.Expression): boolean {
+  if (ts.isIdentifier(expression)) return expression.text === "Bun";
+  return (
+    ts.isPropertyAccessExpression(expression) &&
+    ts.isIdentifier(expression.expression) &&
+    expression.expression.text === "globalThis" &&
+    expression.name.text === "Bun"
+  );
+}
+
+function readsBunProcessMember(node: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(node)) {
+    return (
+      isBunReference(node.expression) && bunProcessMembers.has(node.name.text)
+    );
+  }
+  if (ts.isElementAccessExpression(node)) {
+    const member = node.argumentExpression;
+    return (
+      isBunReference(node.expression) &&
+      (ts.isStringLiteral(member) ||
+        ts.isNoSubstitutionTemplateLiteral(member)) &&
+      bunProcessMembers.has(member.text)
+    );
+  }
+  if (
+    ts.isVariableDeclaration(node) &&
+    ts.isObjectBindingPattern(node.name) &&
+    node.initializer !== undefined &&
+    isBunReference(node.initializer)
+  ) {
+    return node.name.elements.some((element) => {
+      const name = element.propertyName ?? element.name;
+      return ts.isIdentifier(name) && bunProcessMembers.has(name.text);
+    });
+  }
+  return false;
 }
 
 function exportsProcessModule(statement: ts.ExportDeclaration): boolean {
@@ -304,7 +346,7 @@ export function findDirectProcessLines(
       ((ts.isStringLiteral(node.moduleSpecifier) &&
         processModules.has(node.moduleSpecifier.text) &&
         node.importClause?.isTypeOnly !== true) ||
-        importsBunShell(node))
+        importsBunProcess(node))
     ) {
       lines.push(lineNumberOf(sourceFile, node));
     }
@@ -314,14 +356,7 @@ export function findDirectProcessLines(
     if (ts.isCallExpression(node) && isDynamicProcessImport(node)) {
       lines.push(lineNumberOf(sourceFile, node));
     }
-    if (
-      ts.isPropertyAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "Bun" &&
-      (node.name.text === "spawn" ||
-        node.name.text === "spawnSync" ||
-        node.name.text === "$")
-    ) {
+    if (readsBunProcessMember(node)) {
       lines.push(lineNumberOf(sourceFile, node));
     }
     ts.forEachChild(node, visit);
