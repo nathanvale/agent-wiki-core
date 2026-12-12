@@ -1,4 +1,3 @@
-import { formatBlockMarkers } from "../../src/block-marker/rules.ts";
 type MarkerFaultKind = "missing-end" | "end-first" | "nested" | "twice";
 
 export type ExpectedMarkedBlock = {
@@ -41,12 +40,14 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+const markerName = "agent-wiki-core-block";
+
 export function startMarker(key: string): string {
-  return formatBlockMarkers(key).start;
+  return `<!-- BEGIN:${markerName} ${key} -->`;
 }
 
 export function endMarker(key: string): string {
-  return formatBlockMarkers(key).end;
+  return `<!-- END:${markerName} ${key} -->`;
 }
 
 const looseKey = "Loose key";

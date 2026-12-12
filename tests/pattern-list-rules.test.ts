@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
 import { readPatternRuleSamples } from "./support/pattern-list-read-samples.ts";
+import { testPatternRuleSamples } from "./support/pattern-list-test-samples.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import {
   buildPatternRules,
@@ -31,6 +32,7 @@ const allSamples = [
   ...calendarPatternRuleSamples,
   ...codePatternRuleSamples,
   ...readPatternRuleSamples,
+  ...testPatternRuleSamples,
 ];
 
 const sampleContext: PatternScanContext = {
@@ -41,11 +43,12 @@ const sampleContext: PatternScanContext = {
     "note check",
     "status",
   ]),
+  testsTree: new Map<string, string>(),
 };
 
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(26);
+    expect(allSamples).toHaveLength(33);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );
@@ -61,11 +64,13 @@ describe("pattern list gate rules", () => {
             forbidden,
             sampleContext,
           ).length,
+          `${sample.ruleId} must refuse: ${forbidden}`,
         ).toBeGreaterThan(0);
       }
       for (const allowed of sample.mustAllow) {
         expect(
           matchingLinesForRule(rule, sample.sampleFile, allowed, sampleContext),
+          `${sample.ruleId} must allow: ${allowed}`,
         ).toEqual([]);
       }
     }
@@ -131,7 +136,7 @@ describe("pattern list gate rules", () => {
     }
   });
 
-  test("independent-oracle allows type-only src/ imports and re-exports in a tests/support oracle file", () => {
+  test("independent-oracle allows type-only src/ imports, other oracles and node: modules in a tests/support oracle file", () => {
     const oracleRule = allRules.find(
       (item) => item.id === "independent-oracle",
     );
@@ -145,8 +150,9 @@ describe("pattern list gate rules", () => {
           'import type { PrivacyLevel } from "../../src/note-surface/rules.ts";',
           'import { type LocalDay } from "../../src/shared/local-day/rules.ts";',
           'export type { LocalDay } from "../../src/shared/local-day/rules.ts";',
-          'import { sortedUnique } from "./pattern-list-source-checks.ts";',
-          'const local = await import("./pattern-lists.ts");',
+          'import { weekTable } from "./week-oracle.ts";',
+          'import { createHash } from "node:crypto";',
+          'const local = await import("./example-oracles.ts");',
         ].join("\n"),
         sampleContext,
       ),

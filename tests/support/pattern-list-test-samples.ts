@@ -1,0 +1,141 @@
+function registration(receiver: string, modifier: string): string {
+  return [receiver, modifier].join(".");
+}
+
+export const testPatternRuleSamples = [
+  {
+    ruleId: "process-exit",
+    sampleFile: "tests/support/sample-exit.ts",
+    mustMatch: [
+      "process.exit(2);",
+      "process.reallyExit(1);",
+      'process["exit"](1);',
+      "globalThis.process.exit(1);",
+      "const { exit } = process;",
+      'import { exit } from "node:process";',
+      'import proc from "node:process";\nproc.exit(1);',
+      "const host = process;",
+      'spyOn(process, "exit");',
+    ],
+    mustAllow: [
+      "process.exitCode = 2;",
+      "process.stdout.write(text);",
+      'const doc = "never call process.exit";',
+      'const { env } = process;\nconst home = env["HOME"];',
+      'import { env } from "node:process";',
+    ],
+  },
+  {
+    ruleId: "bun-sleep",
+    sampleFile: "tests/sample-sleep.test.ts",
+    mustMatch: [
+      "await Bun.sleep(10);",
+      "Bun.sleepSync(10);",
+      'await Bun["sleep"](10);',
+      "const { sleep } = Bun;",
+      'import { sleep } from "bun";',
+      "await globalThis.Bun.sleep(10);",
+    ],
+    mustAllow: [
+      'import { setTimeout as delay } from "node:timers/promises";\nawait delay(10, undefined, { signal });',
+      "const version = Bun.version;",
+      'writeFileSync(script, "await Bun.sleep(10_000);");',
+    ],
+  },
+  {
+    ruleId: "mock-module",
+    sampleFile: "tests/sample-mock.test.ts",
+    mustMatch: [
+      'mock.module("node:fs", () => ({}));',
+      'import { mock as m } from "bun:test";\nm.module("node:fs", () => ({}));',
+      'import * as bunTest from "bun:test";\nbunTest.mock.module("node:fs", () => ({}));',
+      'vi.mock("node:fs", () => ({}));',
+      'mock["module"]("node:fs", () => ({}));',
+    ],
+    mustAllow: [
+      "const fn = mock(() => 1);",
+      "mock.restore();",
+      'const doc = "mock.module leaks";',
+    ],
+  },
+  {
+    ruleId: "promise-race",
+    sampleFile: "src/sample/race.ts",
+    mustMatch: [
+      "const first = await Promise.race([work, timer]);",
+      'const first = await Promise["race"]([work, timer]);',
+      "const { race } = Promise;",
+      "const P = Promise;",
+    ],
+    mustAllow: [
+      "const all = await Promise.all([work, timer]);",
+      "const settled = await Promise.allSettled([work]);",
+      "const made = new Promise<void>((resolve) => { resolve(); });",
+      "const isThen = value instanceof Promise;",
+    ],
+  },
+  {
+    ruleId: "committed-only",
+    sampleFile: "tests/sample-only.test.ts",
+    mustMatch: [
+      `${registration("test", "only")}("runs alone", () => {});`,
+      `${registration("describe", "only")}("group", () => {});`,
+      `${registration("it", "only")}("runs alone", () => {});`,
+      'test["only"]("runs alone", () => {});',
+      'import { test as t } from "bun:test";\nt.only("runs alone", () => {});',
+      "const { only } = test;",
+      "const run = test;",
+      `${registration("test", "only")}.each([1])("case %p", () => {});`,
+    ],
+    mustAllow: [
+      'test("runs", () => {});',
+      'test.each([1])("case %p", () => {});',
+      "const matched = pattern.test(line);",
+      `const doc = "${registration("test", "only")} is refused";`,
+    ],
+  },
+  {
+    ruleId: "skip-reason",
+    sampleFile: "tests/sample-skip.test.ts",
+    mustMatch: [
+      `${registration("test", "skip")}("waits", () => {});`,
+      `${registration("test", "todo")}("later");`,
+      `${registration("describe", "skip")}("group", () => {});`,
+      'test.skipIf(onLinux)("reads the firmlink", () => {});',
+      'test.if(onMac)("reads the firmlink", () => {});',
+      `${registration("test", "skip")}("waits [skip: ]", () => {});`,
+      `${registration("test", "skip")}("waits [skip: reason] then more", () => {});`,
+      `${registration("test", "skip")}(title, () => {});`,
+      `${["x", "test"].join("")}("waits", () => {});`,
+      `import { ${["x", "it"].join("")} } from "bun:test";`,
+      'test["skip"]("waits", () => {});',
+      `const later = ${registration("test", "todo")};`,
+    ],
+    mustAllow: [
+      `${registration("test", "skip")}("waits [skip: needs a network]", () => {});`,
+      'test.skipIf(onLinux)("reads the firmlink [skip: macOS only]", () => {});',
+      `${registration("test", "todo")}(\`case \${name} [skip: not built yet]\`);`,
+      `${registration("test", "skip")}.each([1])("case %p [skip: table pending]", () => {});`,
+      'test("runs", () => {});',
+    ],
+  },
+  {
+    ruleId: "built-module-loads",
+    sampleFile: "tests/support/sample-loads.ts",
+    mustMatch: [
+      "const loaded = await import(path);",
+      "const loaded = require(name);",
+      "import loaded = require(name);",
+      "const loaded = process.getBuiltinModule(name);",
+      'import { createRequire } from "node:module";',
+      "const bun = globalThis[name];",
+      "const host = globalThis;",
+    ],
+    mustAllow: [
+      'const loaded = await import("./local.ts");',
+      'const fs = process.getBuiltinModule("node:fs");',
+      "const fetcher = globalThis.fetch;",
+      'Reflect.set(globalThis, "setTimeout", watched);',
+    ],
+  },
+] as const;

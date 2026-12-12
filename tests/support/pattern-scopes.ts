@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { byCodeUnit } from "./pattern-lists.ts";
+import type { PatternRule } from "./pattern-lists.ts";
 
 export type PatternScope =
   | "src"
@@ -11,10 +12,85 @@ export type PatternScope =
   | "scripts"
   | "docs";
 
-const supportOracleFilePattern = /^tests\/support\/[^/]*oracle[^/]*\.ts$/;
+const patternScopes: readonly PatternScope[] = [
+  "src",
+  "tests",
+  "tests-tree",
+  "tests-and-oracles",
+  "code",
+  "scripts",
+  "docs",
+];
 
-export function isSupportOracleFile(file: string): boolean {
-  return supportOracleFilePattern.test(file);
+type ScopeFilter =
+  | { readonly kind: "every-file" }
+  | { readonly kind: "oracle-files" }
+  | { readonly kind: "outside-template" };
+
+type ScopeFolder = {
+  readonly folder: string;
+  readonly recursive: boolean;
+  readonly suffix: string;
+  readonly filter: ScopeFilter;
+};
+
+const everyFile: ScopeFilter = { kind: "every-file" };
+
+const srcFolder: ScopeFolder = {
+  folder: "src",
+  recursive: true,
+  suffix: ".ts",
+  filter: everyFile,
+};
+
+const testFilesFolder: ScopeFolder = {
+  folder: "tests",
+  recursive: false,
+  suffix: ".test.ts",
+  filter: everyFile,
+};
+
+const testsTreeFolder: ScopeFolder = {
+  folder: "tests",
+  recursive: true,
+  suffix: ".ts",
+  filter: everyFile,
+};
+
+const scopeFolders: Readonly<Record<PatternScope, readonly ScopeFolder[]>> = {
+  src: [srcFolder],
+  tests: [testFilesFolder],
+  "tests-tree": [testsTreeFolder],
+  "tests-and-oracles": [
+    testFilesFolder,
+    {
+      folder: "tests",
+      recursive: true,
+      suffix: ".ts",
+      filter: { kind: "oracle-files" },
+    },
+  ],
+  code: [srcFolder, testsTreeFolder],
+  scripts: [
+    {
+      folder: "scripts",
+      recursive: true,
+      suffix: ".ts",
+      filter: { kind: "outside-template" },
+    },
+  ],
+  docs: [
+    { folder: "", recursive: false, suffix: ".md", filter: everyFile },
+    { folder: "skills", recursive: true, suffix: ".md", filter: everyFile },
+    { folder: "docs", recursive: true, suffix: ".md", filter: everyFile },
+    { folder: "examples", recursive: true, suffix: ".md", filter: everyFile },
+  ],
+};
+
+const oracleFilePattern = /^tests\/(?:[^/]+\/)+[^/]*oracle[^/]*\.ts$/;
+
+export function isOracleFile(file: string): boolean {
+  return oracleFilePattern.test(file) && !file.endsWith(".test.ts");
 }
 
 function collectFiles(
@@ -64,41 +140,24 @@ export function readTemplatePaths(root: string): ReadonlySet<string> {
   return result;
 }
 
-function filesForScope(root: string, scope: PatternScope): string[] {
-  switch (scope) {
-    case "src":
-      return collectFiles(root, "src", true, ".ts");
-    case "tests":
-      return collectFiles(root, "tests", false, ".test.ts");
-    case "tests-tree":
-      return collectFiles(root, "tests", true, ".ts");
-    case "tests-and-oracles":
-      return [
-        ...collectFiles(root, "tests", false, ".test.ts"),
-        ...collectFiles(root, "tests/support", false, ".ts").filter(
-          isSupportOracleFile,
-        ),
-      ].toSorted(byCodeUnit);
-    case "code":
-      return [
-        ...collectFiles(root, "src", true, ".ts"),
-        ...collectFiles(root, "tests", true, ".ts"),
-      ].toSorted(byCodeUnit);
-    case "scripts": {
+function filesInFolder(root: string, source: ScopeFolder): string[] {
+  const files = collectFiles(
+    root,
+    source.folder,
+    source.recursive,
+    source.suffix,
+  );
+  switch (source.filter.kind) {
+    case "every-file":
+      return files;
+    case "oracle-files":
+      return files.filter(isOracleFile);
+    case "outside-template": {
       const templatePaths = readTemplatePaths(root);
-      return collectFiles(root, "scripts", true, ".ts").filter(
-        (file) => !templatePaths.has(file),
-      );
+      return files.filter((file) => !templatePaths.has(file));
     }
-    case "docs":
-      return [
-        ...collectFiles(root, "", false, ".md"),
-        ...collectFiles(root, "skills", true, ".md"),
-        ...collectFiles(root, "docs", true, ".md"),
-        ...collectFiles(root, "examples", true, ".md"),
-      ].toSorted(byCodeUnit);
     default: {
-      const unhandled: never = scope;
+      const unhandled: never = source.filter;
       return unhandled;
     }
   }
@@ -108,8 +167,50 @@ export function readScopeContents(
   root: string,
   scope: PatternScope,
 ): ReadonlyMap<string, string> {
-  const files = filesForScope(root, scope);
+  const files = [
+    ...new Set(
+      scopeFolders[scope].flatMap((source) => filesInFolder(root, source)),
+    ),
+  ].toSorted(byCodeUnit);
   return new Map(
     files.map((file) => [file, readFileSync(join(root, file), "utf8")]),
   );
+}
+
+function folderLabel(source: ScopeFolder): string {
+  const folder = source.folder === "" ? "the repository root" : source.folder;
+  const depth = source.recursive ? "any depth" : "top level only";
+  return `${folder} (*${source.suffix}, ${depth}, ${source.filter.kind})`;
+}
+
+export function scopeFolderProblems(root: string): string[] {
+  return patternScopes.flatMap((scope) =>
+    scopeFolders[scope].flatMap((source) =>
+      filesInFolder(root, source).length > 0
+        ? []
+        : [
+            `tests/support/pattern-scopes.ts:1 scope "${scope}" reads no file from ${folderLabel(source)}, so every rule over it passes on an empty scan. Rule: every pattern-list scope folder holds at least one file. Repair: point scopeFolders in tests/support/pattern-scopes.ts at the folder's new place, or delete the folder from the scope.`,
+          ],
+    ),
+  );
+}
+
+export function missingEntryProblems(
+  rules: readonly PatternRule[],
+  exists: (file: string) => boolean,
+): string[] {
+  return rules.flatMap((rule) => [
+    ...rule.permanentEntries
+      .filter((entry) => !exists(entry))
+      .map(
+        (entry) =>
+          `tests/pattern-lists.test.ts:1 names permanent entry "${entry}" for ${rule.id}, and no such file exists. Rule: every permanent entry names a file in the repository. Repair: update ${rule.permanentListName ?? rule.listName} in tests/pattern-lists.test.ts to the file's new path.`,
+      ),
+    ...(rule.coveredEntries ?? [])
+      .filter((entry) => !exists(entry))
+      .map(
+        (entry) =>
+          `${rule.coveredSource ?? "tests/pattern-lists.test.ts"}:1 names covered entry "${entry}" for ${rule.id}, and no such file exists. Rule: every covered entry names a file in the repository. Repair: update the entry to the file's new path.`,
+      ),
+  ]);
 }

@@ -1,0 +1,290 @@
+import ts from "typescript";
+import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
+import type { PatternRule } from "./pattern-lists.ts";
+import {
+  type PropertyReadRule,
+  propertyReadHits,
+  skipWrappers,
+} from "./pattern-list-property-reads.ts";
+import { sortedUnique } from "./pattern-list-source-checks.ts";
+
+const skipReasonPattern = /\[skip: \S[^\]]*\]$/;
+
+const testModule = "bun:test";
+const testFunctions = new Set<string>(["describe", "it", "test"]);
+const skippedTestFunctions = new Set<string>(["xdescribe", "xit", "xtest"]);
+
+const processExitReach: PropertyReadRule = {
+  objects: new Set(["process"]),
+  members: new Set(["exit", "reallyExit"]),
+  memberModules: new Set(["node:process", "process"]),
+  objectModules: new Set(),
+  refuseBuiltLoads: false,
+};
+
+const bunSleepReach: PropertyReadRule = {
+  objects: new Set(["Bun"]),
+  members: new Set(["sleep", "sleepSync"]),
+  memberModules: new Set(["bun"]),
+  objectModules: new Set(),
+  refuseBuiltLoads: false,
+};
+
+const mockModuleReaches: readonly PropertyReadRule[] = [
+  {
+    objects: new Set(["mock"]),
+    members: new Set(["module"]),
+    memberModules: new Set(),
+    objectModules: new Set([testModule]),
+    refuseBuiltLoads: false,
+  },
+  {
+    objects: new Set(["vi"]),
+    members: new Set(["mock"]),
+    memberModules: new Set(),
+    objectModules: new Set([testModule]),
+    refuseBuiltLoads: false,
+  },
+];
+
+const promiseRaceReach: PropertyReadRule = {
+  objects: new Set(["Promise"]),
+  members: new Set(["race"]),
+  memberModules: new Set(),
+  objectModules: new Set(),
+  refuseBuiltLoads: false,
+};
+
+const committedOnlyReach: PropertyReadRule = {
+  objects: testFunctions,
+  members: new Set(["only"]),
+  memberModules: new Set(),
+  objectModules: new Set([testModule]),
+  refuseBuiltLoads: false,
+};
+
+const skipReach: PropertyReadRule = {
+  objects: testFunctions,
+  members: new Set(["if", "skip", "skipIf", "todo", "todoIf"]),
+  memberModules: new Set(),
+  objectModules: new Set([testModule]),
+  refuseBuiltLoads: false,
+};
+
+const builtLoadReach: PropertyReadRule = {
+  objects: new Set(),
+  members: new Set(),
+  memberModules: new Set(),
+  objectModules: new Set(),
+  refuseBuiltLoads: true,
+};
+
+function reachLines(
+  file: string,
+  text: string,
+  reaches: readonly PropertyReadRule[],
+): readonly number[] {
+  const sourceFile = parseTsSource(file, text);
+  return sortedUnique(
+    reaches.flatMap((reach) =>
+      propertyReadHits(sourceFile, reach).map((use) => use.line),
+    ),
+  );
+}
+
+function findProcessExitLines(file: string, text: string): readonly number[] {
+  return reachLines(file, text, [processExitReach]);
+}
+
+function findBunSleepLines(file: string, text: string): readonly number[] {
+  return reachLines(file, text, [bunSleepReach]);
+}
+
+function findMockModuleLines(file: string, text: string): readonly number[] {
+  return reachLines(file, text, mockModuleReaches);
+}
+
+function findPromiseRaceLines(file: string, text: string): readonly number[] {
+  return reachLines(file, text, [promiseRaceReach]);
+}
+
+function findCommittedOnlyLines(file: string, text: string): readonly number[] {
+  return reachLines(file, text, [committedOnlyReach]);
+}
+
+function findBuiltLoadLines(file: string, text: string): readonly number[] {
+  return reachLines(file, text, [builtLoadReach]);
+}
+
+function registrationCall(access: ts.Expression): ts.CallExpression | null {
+  let node = access;
+  let call: ts.CallExpression | null = null;
+  for (;;) {
+    const outer = skipWrappers(node);
+    const parent = outer.parent;
+    if (
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent)) &&
+      parent.expression === outer
+    ) {
+      node = parent;
+      continue;
+    }
+    if (ts.isCallExpression(parent) && parent.expression === outer) {
+      call = parent;
+      node = parent;
+      continue;
+    }
+    return call;
+  }
+}
+
+function titleTail(title: ts.Expression | undefined): string | null {
+  if (title === undefined) return null;
+  if (ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title)) {
+    return title.text;
+  }
+  if (ts.isTemplateExpression(title)) {
+    return title.templateSpans.at(-1)?.literal.text ?? title.head.text;
+  }
+  return null;
+}
+
+function statesSkipReason(access: ts.Expression): boolean {
+  const call = registrationCall(access);
+  const tail = titleTail(call?.arguments[0]);
+  return tail !== null && skipReasonPattern.test(tail);
+}
+
+function skippedFunctionLines(sourceFile: ts.SourceFile): readonly number[] {
+  const lines: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isImportSpecifier(node) &&
+      skippedTestFunctions.has(node.propertyName?.text ?? node.name.text)
+    ) {
+      lines.push(lineNumberOf(sourceFile, node));
+    }
+    if (
+      ts.isIdentifier(node) &&
+      skippedTestFunctions.has(node.text) &&
+      (ts.isCallExpression(node.parent) ||
+        ts.isPropertyAccessExpression(node.parent)) &&
+      node.parent.expression === node
+    ) {
+      lines.push(lineNumberOf(sourceFile, node));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return lines;
+}
+
+function findUnstatedSkipLines(file: string, text: string): readonly number[] {
+  const sourceFile = parseTsSource(file, text);
+  const lines = propertyReadHits(sourceFile, skipReach).flatMap((use) =>
+    use.kind === "member" && statesSkipReason(use.access) ? [] : [use.line],
+  );
+  return sortedUnique([...lines, ...skippedFunctionLines(sourceFile)]);
+}
+
+export type TestPatternListSet = {
+  readonly processExitOwnerEntries: readonly string[];
+  readonly processExitPatternList: readonly string[];
+  readonly bunSleepPatternList: readonly string[];
+  readonly testApiOwnerEntries: readonly string[];
+  readonly mockModulePatternList: readonly string[];
+  readonly promiseRaceOwnerEntries: readonly string[];
+  readonly promiseRacePatternList: readonly string[];
+  readonly committedOnlyPatternList: readonly string[];
+  readonly skipReasonPatternList: readonly string[];
+  readonly builtModuleLoadsPatternList: readonly string[];
+};
+
+export function buildTestPatternRules(
+  lists: TestPatternListSet,
+): readonly PatternRule[] {
+  return [
+    {
+      id: "process-exit",
+      listName: "processExitPatternList",
+      permanentListName: "processExitOwnerEntries",
+      scope: "code",
+      match: { kind: "file", findLines: findProcessExitLines },
+      permanentEntries: lists.processExitOwnerEntries,
+      allowedEntries: lists.processExitPatternList,
+      rule: "No file in src/ or tests/ calls process.exit or process.reallyExit, reaches them through an alias, destructuring, a computed member or node:process, or lets process escape into a value; the kernel's runProcess, started from src/cli.ts, owns the exit.",
+      repair:
+        "set process.exitCode and return, so pending writes flush and the test runner keeps running; a child script entry ends by returning from its main function.",
+    },
+    {
+      id: "bun-sleep",
+      listName: "bunSleepPatternList",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findBunSleepLines },
+      permanentEntries: [],
+      allowedEntries: lists.bunSleepPatternList,
+      rule: "No file in tests/ reaches Bun.sleep or Bun.sleepSync, by member, alias, destructuring, computed member or the bun module.",
+      repair:
+        "wait on the event itself, or use setTimeout from node:timers/promises with an AbortSignal and a stated bound.",
+    },
+    {
+      id: "mock-module",
+      listName: "mockModulePatternList",
+      permanentListName: "testApiOwnerEntries",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findMockModuleLines },
+      permanentEntries: lists.testApiOwnerEntries,
+      allowedEntries: lists.mockModulePatternList,
+      rule: "No file in tests/ replaces a module with mock.module or vi.mock: the replacement outlives mock.restore() and leaks into every later test file in the same process. Only the template's test output wrapper, tests/support/quiet-test-output.ts, may.",
+      repair:
+        "pass the volatile dependency in through a seam from the test's wiring point instead of replacing its module.",
+    },
+    {
+      id: "promise-race",
+      listName: "promiseRacePatternList",
+      permanentListName: "promiseRaceOwnerEntries",
+      scope: "code",
+      match: { kind: "file", findLines: findPromiseRaceLines },
+      permanentEntries: lists.promiseRaceOwnerEntries,
+      allowedEntries: lists.promiseRacePatternList,
+      rule: "Promise.race abandons the losing work without stopping it, so it lives only in the bounded-wait owner tests/support/fixture-process.ts, which stops the process group it raced.",
+      repair:
+        "wait through the bounded-wait owner, or pass an AbortSignal into the work and await its settlement after the bound.",
+    },
+    {
+      id: "committed-only",
+      listName: "committedOnlyPatternList",
+      permanentListName: "testApiOwnerEntries",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findCommittedOnlyLines },
+      permanentEntries: lists.testApiOwnerEntries,
+      allowedEntries: lists.committedOnlyPatternList,
+      rule: "No file in tests/ outside the template's test API wrapper tests/support/quiet-test-output.ts commits test.only, it.only or describe.only, or reaches .only through an alias, destructuring or computed member: under --only the rest of the suite stops running.",
+      repair: "delete .only before committing.",
+    },
+    {
+      id: "skip-reason",
+      listName: "skipReasonPatternList",
+      permanentListName: "testApiOwnerEntries",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findUnstatedSkipLines },
+      permanentEntries: lists.testApiOwnerEntries,
+      allowedEntries: lists.skipReasonPatternList,
+      rule: 'Outside the template\'s test API wrapper tests/support/quiet-test-output.ts, every .skip, .todo, .skipIf, .todoIf or .if registration in tests/ ends its literal title with "[skip: <reason>]", so the run output names why it did not run; xtest, xit and xdescribe are refused.',
+      repair:
+        'end the title with "[skip: <reason>]", for example "reads the firmlink [skip: macOS only]".',
+    },
+    {
+      id: "built-module-loads",
+      listName: "builtModuleLoadsPatternList",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findBuiltLoadLines },
+      permanentEntries: [],
+      allowedEntries: lists.builtModuleLoadsPatternList,
+      rule: "No file in tests/ loads a module or a global by a built name (import() or require() of a non-literal, import x = require(non-literal), process.getBuiltinModule(non-literal), createRequire, globalThis[name]), since no gate can see what it reaches.",
+      repair:
+        "import the module by a literal specifier, or read the global by its literal name.",
+    },
+  ];
+}

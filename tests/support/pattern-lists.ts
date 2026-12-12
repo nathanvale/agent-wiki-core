@@ -8,10 +8,12 @@ export const patternListsFile = "tests/pattern-lists.test.ts";
 
 export type PatternScanContext = {
   readonly commandRoutes: ReadonlySet<string>;
+  readonly testsTree: ReadonlyMap<string, string>;
 };
 
 const emptyScanContext: PatternScanContext = {
   commandRoutes: new Set<string>(),
+  testsTree: new Map<string, string>(),
 };
 
 type PatternMatch =

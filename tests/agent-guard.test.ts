@@ -171,7 +171,7 @@ describe("editDecision", () => {
   });
 
   test.skipIf(process.platform !== "darwin")(
-    "judges NFC and NFD spellings of the wiki root by their real path",
+    "judges NFC and NFD spellings of the wiki root by their real path [skip: macOS only]",
     () => {
       withTempFolder("agent-guard-unicode-", (parent) => {
         const composedRoot = join(parent, "café");
@@ -219,7 +219,7 @@ describe("editDecision", () => {
   );
 
   test.skipIf(process.platform !== "darwin")(
-    "judges the macOS data volume firmlink spelling of a note by its real path",
+    "judges the macOS data volume firmlink spelling of a note by its real path [skip: macOS only]",
     () => {
       withTempFolder("agent-guard-firmlink-", (wikiRoot) => {
         createLocalWiki(wikiRoot);
