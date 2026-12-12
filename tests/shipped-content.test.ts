@@ -27,6 +27,8 @@ const shippedContentPaths: readonly string[] = [
   "GLOSSARY-MAP.md",
   "docs",
   "examples",
+  ".changeset",
+  ".github",
 ];
 
 const reservedEmailDomains: readonly string[] = [
@@ -89,6 +91,12 @@ const allowedShippedContentMatches: readonly AllowEntry[] = [
     file: "examples/agent-guard/claude-pre-tool-use.ts",
     match: "~/",
     reason: "the hook's own check for a bare leading ~/, not a home path",
+  },
+  {
+    file: ".changeset/config.json",
+    match: "config@4.0.1",
+    reason:
+      "the Changesets schema address names a package version, not an email",
   },
 ];
 
