@@ -32,7 +32,7 @@ const templateOwnedSpawnEntries: readonly string[] = [
 
 const processOwnerEntries: readonly string[] = [
   "tests/support/fixture-process.ts",
-  ...templateOwnedSpawnEntries,
+  "tests/support/git-fixture.ts",
 ];
 
 const processPatternList: readonly string[] = [];
@@ -289,6 +289,10 @@ test("tests-and-oracles scope holds every tests/*.test.ts file and the tests/sup
 
 test("each spawn owner entry besides tests/support/fixture-process.ts is a template-owned file, which a template upgrade overwrites, so it stays exempt only while the template owns it", () => {
   const templatePaths = readTemplatePaths(repositoryRoot);
+  expect(processOwnerEntries).toEqual([
+    "tests/support/fixture-process.ts",
+    ...templateOwnedSpawnEntries,
+  ]);
   expect(
     templateOwnedSpawnEntries.filter((entry) => !templatePaths.has(entry)),
     "Repair: route this file's spawns through tests/support/fixture-process.ts and drop its owner entry, since the template no longer owns it.",
