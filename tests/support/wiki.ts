@@ -86,7 +86,7 @@ export function spawnCliPlain(
   const stateHome = wikiFixture({});
   const timeoutMilliseconds =
     options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const command = ["bun", cliPath, ...args];
+  const command = [process.execPath, cliPath, ...args];
   const run = Bun.spawnSync(command, {
     cwd: options.workingDirectory ?? root,
     env: {

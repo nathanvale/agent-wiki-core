@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mountPointOf } from "./support/agent-guard.ts";
 import { seededRandom } from "./support/block-marker-notes.ts";
@@ -9,6 +9,7 @@ import { testFolder } from "./support/test-folder.ts";
 import {
   runBunEvalAsync,
   runBunScript,
+  spawnCliPlain,
   spawnCoreCliPlain,
   testTimeoutForCommands,
 } from "./support/wiki.ts";
@@ -168,6 +169,22 @@ describe("test support process helpers", () => {
     },
     testTimeoutForCommands(2),
   );
+
+  test("spawnCliPlain runs the Bun that runs the tests, not a bun found first on PATH", () => {
+    const folder = testFolder("spawn-cli-plain-runtime-");
+    const pathBun = join(folder, "bun");
+    writeFileSync(pathBun, "#!/bin/sh\necho bun-on-path\nexit 97\n");
+    chmodSync(pathBun, 0o755);
+    const script = join(folder, "runtime.ts");
+    writeFileSync(script, "process.stdout.write(process.execPath);\n");
+
+    const run = spawnCliPlain(script, [], {
+      extraEnv: { PATH: `${folder}:${process.env.PATH ?? ""}` },
+    });
+    expect(run.stderr).toBe("");
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toBe(process.execPath);
+  });
 
   test("runBunEvalAsync still returns SIGKILL when the child kills itself before the timeout", async () => {
     const killed = await runBunEvalAsync(
