@@ -87,12 +87,6 @@
     {
       "path": "src/shared/item-store/database.ts",
       "word": "upgrade",
-      "declaration": "StoreUpgradeStep",
-      "reason": "in the public surface before the template upgrade to 4f7d059"
-    },
-    {
-      "path": "src/shared/item-store/database.ts",
-      "word": "upgrade",
       "declaration": "storeUpgradeSteps",
       "reason": "in the public surface before the template upgrade to 4f7d059"
     },
