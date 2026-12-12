@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readCappedText, readCapturedText } from "./support/process-output.ts";
+import {
+  readCappedText,
+  readCapturedText,
+  readToBarrier,
+} from "./support/process-output.ts";
 import {
   fixtureProcessRunOf,
   readUntilBarrier,
@@ -152,6 +156,27 @@ describe("capturing child output on whole UTF-8 characters under a byte cap", ()
     expect(refusal).toBe(
       "Probe stdout passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.",
     );
+  });
+
+  test("a pause barrier whose last byte is exactly the 1,000,000th is reached, and one byte more is over the limit", async () => {
+    const barrier = "paused before rename";
+    const barrierBytes = new TextEncoder().encode(barrier);
+    const filler = (length: number) => new Uint8Array(length).fill(0x78);
+
+    const atLimit = await readToBarrier(
+      byteStreamOf([filler(1_000_000 - barrierBytes.byteLength), barrierBytes]),
+      { barrier, maxBytes: 1_000_000 },
+    );
+    expect(atLimit.kind).toBe("reached");
+    expect(atLimit.kind === "reached" ? atLimit.bytes.byteLength : 0).toBe(
+      1_000_000,
+    );
+
+    const overLimit = await readToBarrier(
+      byteStreamOf([filler(1_000_001 - barrierBytes.byteLength), barrierBytes]),
+      { barrier, maxBytes: 1_000_000 },
+    );
+    expect(overLimit).toEqual({ kind: "over-limit" });
   });
 
   test("a character split across the barrier chunk reads back whole once the rest of the stream is read", async () => {
