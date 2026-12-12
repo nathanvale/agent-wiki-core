@@ -15,7 +15,11 @@ import {
   overwriteNoteFile,
 } from "./support/chapter-apply.ts";
 import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
-import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
+import {
+  firstStoreId,
+  ingestionWiki,
+  newStateHome,
+} from "./support/ingestion-wiki.ts";
 import { parseJsonRecord } from "./support/json.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -56,14 +60,25 @@ function cutFault(title: string): string | null {
   return null;
 }
 
+const busyStoreCondition = {
+  storeId: firstStoreId,
+  store: `${firstStoreId}.sqlite`,
+  condition: "busy" as const,
+  message: "The item store is busy.",
+  repair: "wait for the running write to finish.",
+};
+
 function statusInput(overrides: {
   readonly readRecords?: () => Promise<RhythmRecordsAnswer>;
   readonly stateRefused?: boolean;
+  readonly selectedStore?: boolean;
 }) {
   if (runDay === null) throw new Error("Expected a local day.");
   return {
     cli: "fixture-wiki",
-    wikiRoot: ingestionWiki({ storeId: null }),
+    wikiRoot: ingestionWiki({
+      storeId: overrides.selectedStore === true ? firstStoreId : null,
+    }),
     environment: { XDG_STATE_HOME: newStateHome() },
     calendar: {
       read: () => ({ ok: true as const, instant: runInstant, day: runDay }),
@@ -79,7 +94,8 @@ function statusInput(overrides: {
               kind: "read" as const,
               unfinished: [],
               pendingErasures: [],
-              storeConditions: [],
+              storeConditions:
+                overrides.selectedStore === true ? [busyStoreCondition] : [],
             },
       ),
     readRecords: overrides.readRecords ?? (() => Promise.resolve(readLists)),
@@ -149,6 +165,44 @@ describe("rhythm status reader answers", () => {
             detail: "The item store is busy.",
           },
         ],
+      },
+    });
+  });
+
+  test("a store condition the state report names for the selected store is kept when the first inspection found the store clean", async () => {
+    const read = await readRhythmStatus(statusInput({ selectedStore: true }));
+    expect(read).toMatchObject({
+      kind: "read",
+      data: {
+        today: [],
+        problems: [
+          {
+            raisedBy: "store",
+            kind: "busy",
+            detail: "The item store is busy.",
+          },
+        ],
+      },
+    });
+  });
+
+  test("a store the records read already named is not named again from the state report", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        selectedStore: true,
+        readRecords: () =>
+          Promise.resolve({
+            kind: "store-refused",
+            reason: "corrupt",
+            message: "The store file is corrupt.",
+          }),
+      }),
+    );
+    expect(read).toMatchObject({
+      kind: "read",
+      data: {
+        today: null,
+        problems: [{ raisedBy: "store", kind: "corrupt" }],
       },
     });
   });

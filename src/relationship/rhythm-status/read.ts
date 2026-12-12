@@ -103,11 +103,13 @@ function readStoreCondition(input: {
 function recordListsOf(answer: RhythmRecordsAnswer): {
   readonly lists: StoreGated<RhythmRecordLists>;
   readonly problems: readonly RhythmProblem[];
+  readonly storeNamed: boolean;
 } {
   switch (answer.kind) {
     case "read":
       return {
         lists: { kind: "read", value: answer.value },
+        storeNamed: false,
         problems: answer.recordFaults.map((detail) => ({
           raisedBy: "family-check",
           check: "refused",
@@ -119,6 +121,7 @@ function recordListsOf(answer: RhythmRecordsAnswer): {
     case "store-refused":
       return {
         lists: { kind: "unreadable" },
+        storeNamed: true,
         problems: [
           storeProblemOf(storeRefusalKindOf(answer.reason), answer.message),
         ],
@@ -126,6 +129,7 @@ function recordListsOf(answer: RhythmRecordsAnswer): {
     case "refused":
       return {
         lists: { kind: "unreadable" },
+        storeNamed: false,
         problems: [
           {
             raisedBy: "family-check",
@@ -155,22 +159,28 @@ export async function readRhythmStatus(input: {
   if (!clock.ok) return { kind: "refused", message: clock.message };
   const run: RhythmRun = { now: clock.instant, today: clock.day };
   const condition = readStoreCondition(input);
-  const state = stateReportProblemsOf(
-    await input.readStateReport(),
-    condition.storeId,
-  );
+  const stateReport = await input.readStateReport();
   if (condition.gate === "closed") {
     return {
       kind: "read",
       data: rhythmStatusDataOf({ kind: "unreadable" }, [
         ...condition.problems,
-        ...state,
+        ...stateReportProblemsOf(
+          stateReport,
+          condition.problems.length > 0 ? condition.storeId : null,
+        ),
       ]),
     };
   }
   const records = recordListsOf(await input.readRecords(run));
   return {
     kind: "read",
-    data: rhythmStatusDataOf(records.lists, [...records.problems, ...state]),
+    data: rhythmStatusDataOf(records.lists, [
+      ...records.problems,
+      ...stateReportProblemsOf(
+        stateReport,
+        records.storeNamed ? condition.storeId : null,
+      ),
+    ]),
   };
 }
