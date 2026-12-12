@@ -44,7 +44,7 @@ function storeConditionsOf(stateHome: string): unknown {
 
 describe("a push killed mid-commit leaves an interrupted write", () => {
   test(
-    "interrupted-write is named only where the push can finish it: a read-only store folder answers not writable, a writable one interrupted-write",
+    "interrupted-write is named only where the push can finish it: a read-only store folder answers not writable (root can write it, so root gets interrupted-write), a writable one interrupted-write",
     () => {
       const { stateHome, wiki } = killedPush();
       const folder = storeFolderIn(stateHome);
@@ -61,11 +61,18 @@ describe("a push killed mid-commit leaves an interrupted write", () => {
         chmodSync(store, 0o644);
         chmodSync(`${store}-journal`, 0o644);
       }
+      const permissionsHold = process.getuid?.() !== 0;
       expect(readOnly).toMatchObject({
-        storeConditions: [{ condition: "unreadable" }],
+        storeConditions: [
+          {
+            condition: permissionsHold ? "unreadable" : "interrupted-write",
+          },
+        ],
       });
       expect(JSON.stringify(readOnly)).toContain(
-        "the store or its folder is not writable",
+        permissionsHold
+          ? "the store or its folder is not writable"
+          : "its last write never finished",
       );
       expect(bytesOfFolders([folder, wiki])).toEqual(before);
       expect(storeConditionsOf(stateHome)).toMatchObject({
