@@ -74,6 +74,22 @@ export const corePatternRuleSamples: readonly PatternSampleCase[] = [
       "const header = parseHeaderOutcome(text);",
     ],
   },
+  {
+    ruleId: "test-hooks",
+    sampleFile: "src/sample/surface.ts",
+    mustMatch: [
+      "  readonly shouldFailAt?: (stage: Stage) => boolean;",
+      'if (hooks?.shouldFailAt?.("after-rename") === true) {',
+      "const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);",
+      "export function upgradeItemStore(selection: ItemStoreSelection) {",
+    ],
+    mustAllow: [
+      "readonly beforeRename: () => Promise<StagedWriteDecision>;",
+      "const loaded = loadFiledRecords(mount, seam.readRecords);",
+      "runStoreFormatSteps(opened, selection, storeUpgradeSteps, floor);",
+      "const failsAtRename = shouldFail(stage);",
+    ],
+  },
 ];
 
 export const extraPatternRuleSamples: readonly PatternSampleCase[] = [
