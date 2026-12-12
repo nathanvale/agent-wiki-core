@@ -373,6 +373,8 @@ describe("the block marker module stands alone", () => {
       (specifier: string) => `export { a } from "${specifier}";`,
       (specifier: string) => `export * from "${specifier}";`,
       (specifier: string) => `const a = await import("${specifier}");`,
+      (specifier: string) => `const a = require("${specifier}");`,
+      (specifier: string) => `import a = require("${specifier}");`,
     ];
     const refused = [
       "zod",
