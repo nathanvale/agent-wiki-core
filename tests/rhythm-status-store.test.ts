@@ -111,10 +111,18 @@ describe("rhythm status reads the item store as the store answers", () => {
       today: null,
       briefs: null,
       uncited: null,
+      checkIn: null,
+      chapters: null,
+      needsOwner: null,
+      pendingSuggestions: null,
       problems: [
         expect.objectContaining({ raisedBy: "store", kind: "corrupt" }),
       ],
+      morningLine: outcome.envelope.message,
     });
+    expect(outcome.envelope.message).toEndWith(
+      "Today: unknown. Briefs rebuilt: unknown. Needs you: unknown.",
+    );
   });
 
   test(
@@ -144,5 +152,25 @@ describe("rhythm status reads the item store as the store answers", () => {
       expect(bytesOfFolders([folder])).toEqual(planted);
     },
     testTimeoutForCommands(4),
+  );
+
+  test(
+    "a rollback journal found before the run closes the store to family check: interrupted-write is the one problem and the journal stays",
+    async () => {
+      const { stateHome, wiki, plantHotJournal } = healedStoreWithHotJournal();
+      plantHotJournal();
+      const hooks: Hooks = { beforeList: null, beforeStateReport: null };
+      const cli = rhythmCli(stateHome, hooks);
+      const folders = [storeFolderIn(stateHome), wiki];
+      const before = bytesOfFolders(folders);
+      const outcome = await rhythmStatus(cli, wiki);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+      expect(outcome.envelope.result.data).toMatchObject({
+        today: null,
+        problems: [{ raisedBy: "store", kind: "interrupted-write" }],
+      });
+      expect(bytesOfFolders(folders)).toEqual(before);
+    },
+    testTimeoutForCommands(3),
   );
 });

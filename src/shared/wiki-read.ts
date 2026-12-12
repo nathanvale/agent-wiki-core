@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   closeSync,
   constants,
@@ -81,10 +82,51 @@ function decodeUtf8Strict(relativePath: string, bytes: Uint8Array): string {
   }
 }
 
+type RunFileRead =
+  | { readonly kind: "read"; readonly bytes: Uint8Array | null }
+  | { readonly kind: "refused"; readonly refusal: WikiReadRefusal };
+
+const filesReadThisRun = new AsyncLocalStorage<Map<string, RunFileRead>>();
+
+export function readWikiFilesOnce<T>(run: () => Promise<T>): Promise<T> {
+  return filesReadThisRun.run(new Map(), run);
+}
+
+function runFileReadOf(read: () => Uint8Array | null): RunFileRead {
+  try {
+    return { kind: "read", bytes: read() };
+  } catch (error) {
+    if (error instanceof WikiReadRefusal)
+      return { kind: "refused", refusal: error };
+    throw error;
+  }
+}
+
 function readRootedRawBytes(
   wikiRoot: string,
   relativePath: string,
   maxBytes = maxWikiReadBytes,
+): Uint8Array | null {
+  const reads = filesReadThisRun.getStore();
+  if (reads === undefined) {
+    return readRootedRawBytesNow(wikiRoot, relativePath, maxBytes);
+  }
+  const key = JSON.stringify([wikiRoot, relativePath, maxBytes]);
+  const known = reads.get(key);
+  const read =
+    known ??
+    runFileReadOf(() =>
+      readRootedRawBytesNow(wikiRoot, relativePath, maxBytes),
+    );
+  if (known === undefined) reads.set(key, read);
+  if (read.kind === "refused") throw read.refusal;
+  return read.bytes;
+}
+
+function readRootedRawBytesNow(
+  wikiRoot: string,
+  relativePath: string,
+  maxBytes: number,
 ): Uint8Array | null {
   const result = readRootedFile(
     wikiRoot,

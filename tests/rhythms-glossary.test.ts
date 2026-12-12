@@ -44,7 +44,7 @@ function entryOf(text: string, term: string): string {
 }
 
 describe("rhythms words", () => {
-  test("the rhythms glossary defines its seven terms and the other glossaries hold theirs", () => {
+  test("the rhythms glossary defines its eight terms and the other glossaries hold theirs", () => {
     expect(termsOf(textOf("docs/rhythms/GLOSSARY.md"))).toEqual([
       "Rhythm",
       "Nightly order",
@@ -52,6 +52,7 @@ describe("rhythms words", () => {
       "Unattended mode",
       "Rhythm status",
       "Rhythm problem",
+      "Missed night",
       "Morning line",
     ]);
     expect(

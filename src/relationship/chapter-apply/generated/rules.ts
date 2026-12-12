@@ -25,10 +25,7 @@ import {
   buildGeneratedBlocks,
 } from "../../generated-blocks/rules.ts";
 import type { ReadThroughState } from "../../section/provenance/read-through/rules.ts";
-import {
-  parseBriefProvenance,
-  parseComingUpProvenance,
-} from "../../section/provenance/rules.ts";
+import { generatedBlockReadStateOf } from "../../section/provenance/read-state/rules.ts";
 import { withoutUnmarkedBlocks } from "../../section/unmarked/rules.ts";
 import { comingUpHeading } from "../../shape/coming-up/rules.ts";
 import { type WeeklyLogRow, logRowNumberOf } from "../../weekly-log/rules.ts";
@@ -52,6 +49,7 @@ type BuiltGeneratedBlock = {
 export type GeneratedBlockApplyState =
   | {
       readonly kind: "rebuild";
+      readonly blockKind: "brief" | "coming-up";
       readonly block: BuiltGeneratedBlock;
       readonly existingBlock: ObservedBlock | null;
       readonly changed: boolean;
@@ -209,6 +207,7 @@ function classifyOneGeneratedBlock(input: {
   if (existingBlock === null) {
     return {
       kind: "rebuild",
+      blockKind: input.blockKind,
       block: input.built,
       existingBlock: null,
       changed: true,
@@ -248,15 +247,16 @@ function classifyOneGeneratedBlock(input: {
   if (input.keepExistingOnBirthdaysRefusal) {
     return {
       kind: "rebuild",
+      blockKind: input.blockKind,
       block: input.built,
       existingBlock,
       changed: false,
     };
   }
-  const readState =
-    input.blockKind === "brief"
-      ? parseBriefProvenance(existingEntry.fields).readState
-      : parseComingUpProvenance(existingEntry.fields).readState;
+  const readState = generatedBlockReadStateOf(
+    input.blockKind,
+    existingEntry.fields,
+  );
   const equal =
     readState !== null &&
     generatedBlockMatch({
@@ -266,6 +266,7 @@ function classifyOneGeneratedBlock(input: {
     }).equal;
   return {
     kind: "rebuild",
+    blockKind: input.blockKind,
     block: input.built,
     existingBlock,
     changed: !equal,

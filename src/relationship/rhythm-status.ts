@@ -1,11 +1,14 @@
 import { z } from "zod";
+import type {
+  FamilyFindingsRead,
+  FamilyStoreUse,
+} from "../family/check-read/rules.ts";
 import type { StateReportRead } from "../ingestion/state-report/rules.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
+import { readWikiFilesOnce } from "../shared/wiki-read.ts";
 import { readRhythmStatus } from "./rhythm-status/read.ts";
 import type { RhythmRecordsAnswer, RhythmRun } from "./rhythm-status/read.ts";
 import { rhythmPlainLines } from "./rhythm-status/rules.ts";
-
-const readMessage = "Read what each rhythm owes today.";
 
 const plainDataShape = z.object({
   today: z.array(z.object({ title: z.string() })).nullable(),
@@ -32,6 +35,10 @@ export function rhythmStatusFor<const Cli extends string>(
       wikiRoot: string,
       run: RhythmRun,
     ) => Promise<RhythmRecordsAnswer>;
+    readonly readFamilyFindings: (
+      wikiRoot: string,
+      storeUse: FamilyStoreUse,
+    ) => Promise<FamilyFindingsRead>;
   },
 ) {
   return wikiReadCommand(
@@ -39,22 +46,26 @@ export function rhythmStatusFor<const Cli extends string>(
       identity: `${cli}.rhythm.status`,
       route: ["rhythm", "status"],
       summary:
-        "Read what each rhythm owes today: today's records, briefs rebuilt today, uncited items and every rhythm problem, without changing anything.",
+        "Read what each rhythm owes today: today's records, briefs rebuilt and out of date, uncited items, the weekly check-in, chapters to close, what needs the owner and every rhythm problem, ending in the morning line, without changing anything.",
       plain: plainLinesOf,
     },
     wikiInput,
     async (wikiRoot) => {
-      const read = await readRhythmStatus({
-        cli,
-        wikiRoot,
-        environment: options.environment,
-        calendar: options.calendar,
-        readStateReport: options.readStateReport,
-        readRecords: (run) => options.readRecords(wikiRoot, run),
-      });
+      const read = await readWikiFilesOnce(() =>
+        readRhythmStatus({
+          cli,
+          wikiRoot,
+          environment: options.environment,
+          calendar: options.calendar,
+          readStateReport: options.readStateReport,
+          readRecords: (run) => options.readRecords(wikiRoot, run),
+          readFamilyFindings: (storeUse) =>
+            options.readFamilyFindings(wikiRoot, storeUse),
+        }),
+      );
       return read.kind === "refused"
         ? read
-        : { message: readMessage, data: read.data };
+        : { message: read.message, data: read.data };
     },
   );
 }

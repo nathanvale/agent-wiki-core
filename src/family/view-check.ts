@@ -14,10 +14,7 @@ import type {
 } from "../relationship/archetypes/table/rules.ts";
 import { generatedBlockMatch } from "../relationship/generated-blocks/match/rules.ts";
 import { buildGeneratedBlocks } from "../relationship/generated-blocks/rules.ts";
-import {
-  parseBriefProvenance,
-  parseComingUpProvenance,
-} from "../relationship/section/provenance/rules.ts";
+import { generatedBlockReadStateOf } from "../relationship/section/provenance/read-state/rules.ts";
 import type { ReadThroughState } from "../relationship/section/provenance/read-through/rules.ts";
 import { parseRelationshipSection } from "../relationship/section/rules.ts";
 import { comingUpHeading } from "../relationship/shape/coming-up/rules.ts";
@@ -115,17 +112,6 @@ function generatedBlockKindOf(
   if (blockKey === briefKey) return "brief";
   if (blockKey === comingUpKey) return "coming-up";
   return null;
-}
-
-function readStateOf(
-  blockKind: "brief" | "coming-up",
-  fields: string,
-): ReadThroughState | null {
-  const parsed =
-    blockKind === "brief"
-      ? parseBriefProvenance(fields)
-      : parseComingUpProvenance(fields);
-  return parsed.readState;
 }
 
 function extractChaptersFromSection(
@@ -355,7 +341,10 @@ function collectMissingGeneratedFindings(input: {
       input.briefKey,
       input.comingUpKey,
     );
-    if (blockKind === null || readStateOf(blockKind, entry.fields) === null) {
+    if (
+      blockKind === null ||
+      generatedBlockReadStateOf(blockKind, entry.fields) === null
+    ) {
       continue;
     }
     input.handled.add(entry.blockKey);
@@ -403,7 +392,7 @@ function collectMatchedGeneratedFindings(input: {
       input.comingUpKey,
     );
     if (blockKind === null) continue;
-    const state = readStateOf(blockKind, pair.entry.fields);
+    const state = generatedBlockReadStateOf(blockKind, pair.entry.fields);
     if (state === null) continue;
     input.handled.add(pair.entry.blockKey);
     const finding = evaluateMatchedGeneratedBlock({

@@ -21,7 +21,7 @@ import {
 import { root, spawnCoreCliPlain } from "./support/wiki.ts";
 
 const allowedFileCheckCommandModules = new Set([
-  "src/family/check.ts",
+  "src/family/check-read.ts",
   "src/family/templates.ts",
   "src/note/check-run.ts",
 ]);
@@ -181,7 +181,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
 
   test("source scan catches direct node:fs reads, readRootedText* and readBytesInWiki and allows only spec Z file-check modules", () => {
     const expectedAllowed = [
-      "src/family/check.ts",
+      "src/family/check-read.ts",
       "src/family/templates.ts",
       "src/note/check-run.ts",
     ];

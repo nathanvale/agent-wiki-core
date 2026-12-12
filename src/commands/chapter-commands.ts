@@ -1,3 +1,5 @@
+import { readFamilyFindings } from "../family/check-read.ts";
+import type { FamilyCheckCommandOptions } from "../family/check-read.ts";
 import { formatSectionFindingLine } from "../family/section-finding-line.ts";
 import { sealFindingsForSection } from "../family/surface-seal-check.ts";
 import type { IngestionOption } from "../ingestion/option.ts";
@@ -43,8 +45,10 @@ export function chapterCommandsFor<const Cli extends string>(input: {
   readonly ingestion: IngestionOption;
   readonly relationship: RelationshipSettings;
   readonly calendar: DeclaredCalendar;
+  readonly familyCheck: FamilyCheckCommandOptions;
 }) {
-  const { cli, options, ingestion, relationship, calendar } = input;
+  const { cli, options, ingestion, relationship, calendar, familyCheck } =
+    input;
   const accessFor = (wikiRoot: string) =>
     createSectionAccessFor(
       {
@@ -93,6 +97,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     cli,
     environment: options.environment,
     sources: ingestion.sources,
+    kinds: ingestion.kinds,
     families: ingestion.families,
     relationship,
     calendar,
@@ -107,6 +112,8 @@ export function chapterCommandsFor<const Cli extends string>(input: {
         readStateReport({ ingestion, environment: options.environment, cli }),
       readRecords: (wikiRoot, run) =>
         readRhythmRecords(recordsOptions, wikiRoot, run),
+      readFamilyFindings: (wikiRoot, storeUse) =>
+        readFamilyFindings({ cli, wikiRoot, options: familyCheck, storeUse }),
     }),
     chapterPlanFor(cli, {
       environment: options.environment,

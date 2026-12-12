@@ -18,16 +18,26 @@ import {
   readPlanInputs,
   readWeeklyLogForContext,
 } from "../plan-prepare/inputs.ts";
+import { eligibleItemsOf } from "../plan-store.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { todayEntriesOf } from "../today/rules.ts";
 import { uncitedItemCounts } from "../weekly-log/uncited/rules.ts";
 import type { RhythmRecordsAnswer, RhythmRun } from "./read.ts";
-import { type RhythmRecordLists, noteTitleOf } from "./rules.ts";
+import {
+  briefOutOfDateOf,
+  chapterToCloseOf,
+  checkInOf,
+  needsOwnerOf,
+  ownerCountsOf,
+  recordTitleOf,
+} from "./record-lists.ts";
+import type { RhythmRecordLists } from "./rules.ts";
 
 type RhythmRecordsOptions = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly sources: IngestionDeclarations["sources"];
+  readonly kinds: IngestionDeclarations["kinds"];
   readonly families: readonly string[];
   readonly relationship: RelationshipSettings;
   readonly calendar: DeclaredCalendar;
@@ -161,15 +171,18 @@ export async function readRhythmRecords(
   }
   const rows =
     weeklyLog.weeklyLog.kind === "valid" ? weeklyLog.weeklyLog.rows : [];
+  const owner = needsOwnerOf(
+    contexts.map((context) => ({
+      record: context.recordId,
+      ...ownerCountsOf({ context, scheduledSources: sources }),
+    })),
+  );
   const lists: RhythmRecordLists = {
     today: contexts
       .flatMap((context) =>
         todayEntriesOf(context, sources).map((entry) => ({
           record: entry.record,
-          title: noteTitleOf({
-            level: context.noteLevel,
-            title: context.section.note.context.title,
-          }),
+          title: recordTitleOf(context),
           at: entry.at,
         })),
       )
@@ -177,6 +190,10 @@ export async function readRhythmRecords(
     rebuiltToday: contexts.filter((context) =>
       rebuiltOnRunDay(context, options.calendar, run),
     ).length,
+    outOfDate: contexts.flatMap((context) => {
+      const entry = briefOutOfDateOf(context, run.now, options.sources);
+      return entry === null ? [] : [entry];
+    }),
     uncited: uncitedItemCounts(
       contexts.map((context) => ({
         recordId: context.recordId,
@@ -190,6 +207,40 @@ export async function readRhythmRecords(
         rows,
       })),
     ),
+    checkIn: checkInOf({
+      records: contexts.map((context) => ({
+        record: context.recordId,
+        title: recordTitleOf(context),
+        noteLevel: context.noteLevel,
+      })),
+      eligibleItems: eligibleItemsOf(
+        loaded.value.store.items,
+        loaded.value.peopleListRows,
+      ),
+      reflectionSource: loaded.value.reflectionSource,
+      rows,
+      scheduledSources: sources,
+      kinds: options.kinds,
+      now: run.now,
+      today: run.today,
+      timeZone: options.calendar.timeZone,
+    }),
+    chapters: contexts.flatMap((context) => {
+      const entry = chapterToCloseOf(context);
+      return entry === null ? [] : [entry];
+    }),
+    needsOwner: owner.needsOwner,
+    pendingSuggestions: owner.pendingSuggestions,
   };
-  return { kind: "read", value: lists, recordFaults };
+  return {
+    kind: "read",
+    value: lists,
+    recordFaults,
+    noteTitles: new Map(
+      contexts.map((context) => [
+        context.section.note.location.label,
+        recordTitleOf(context),
+      ]),
+    ),
+  };
 }

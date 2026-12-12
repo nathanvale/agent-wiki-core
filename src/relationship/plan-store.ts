@@ -102,14 +102,10 @@ export function readItemStoreForPlan(input: {
   };
 }
 
-export function resolveItemsAndHeldLocators(
+function resolvedItemsOf(
   items: ItemStoreContents["items"],
   peopleListRows: readonly PeopleListRow[],
-  recordId: RecordId,
-): {
-  readonly eligibleItems: readonly ResolvedStoredItem[];
-  readonly heldSourceLocators: ReadonlySet<string>;
-} {
+): readonly ResolvedStoredItem[] {
   const resolvedItems: ResolvedStoredItem[] = [];
   for (const { item, resolution } of resolveItemSubjects(
     items,
@@ -119,6 +115,31 @@ export function resolveItemsAndHeldLocators(
       resolvedItems.push({ ...item, record: resolution.record });
     }
   }
+  return resolvedItems;
+}
+
+function eligibleOf(
+  resolvedItems: readonly ResolvedStoredItem[],
+): readonly ResolvedStoredItem[] {
+  return resolvedItems.filter((item) => item.eligibility === "eligible");
+}
+
+export function eligibleItemsOf(
+  items: ItemStoreContents["items"],
+  peopleListRows: readonly PeopleListRow[],
+): readonly ResolvedStoredItem[] {
+  return eligibleOf(resolvedItemsOf(items, peopleListRows));
+}
+
+export function resolveItemsAndHeldLocators(
+  items: ItemStoreContents["items"],
+  peopleListRows: readonly PeopleListRow[],
+  recordId: RecordId,
+): {
+  readonly eligibleItems: readonly ResolvedStoredItem[];
+  readonly heldSourceLocators: ReadonlySet<string>;
+} {
+  const resolvedItems = resolvedItemsOf(items, peopleListRows);
   const locatorStates = recordLocatorStatesOf(resolvedItems, recordId);
   const heldSourceLocators = new Set<string>();
   for (const locator of locatorStates.keys()) {
@@ -127,9 +148,7 @@ export function resolveItemsAndHeldLocators(
     }
   }
   return {
-    eligibleItems: resolvedItems.filter(
-      (item) => item.eligibility === "eligible",
-    ),
+    eligibleItems: eligibleOf(resolvedItems),
     heldSourceLocators,
   };
 }

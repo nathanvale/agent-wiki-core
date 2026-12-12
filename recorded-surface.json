@@ -5438,7 +5438,7 @@
             "command": {
               "commandIdentity": "fixture-wiki.rhythm.status",
               "route": ["rhythm", "status"],
-              "summary": "Read what each rhythm owes today: today's records, briefs rebuilt today, uncited items and every rhythm problem, without changing anything.",
+              "summary": "Read what each rhythm owes today: today's records, briefs rebuilt and out of date, uncited items, the weekly check-in, chapters to close, what needs the owner and every rhythm problem, ending in the morning line, without changing anything.",
               "effectClass": "inspect"
             },
             "semantics": "possible-outcomes",

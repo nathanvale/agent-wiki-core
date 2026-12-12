@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { unfinishedNextSteps } from "../src/ingestion/state-report/rules.ts";
 import { readRhythmStatus } from "../src/relationship/rhythm-status/read.ts";
-import type { RhythmRecordsAnswer } from "../src/relationship/rhythm-status/read.ts";
 import {
   noteTitleOf,
   problemLineOf,
 } from "../src/relationship/rhythm-status/rules.ts";
-import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import { appliedBriefWiki } from "./support/brief-refresh.ts";
 import {
   deleteMarkedBlock,
@@ -15,21 +13,16 @@ import {
   overwriteNoteFile,
 } from "./support/chapter-apply.ts";
 import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
-import {
-  firstStoreId,
-  ingestionWiki,
-  newStateHome,
-} from "./support/ingestion-wiki.ts";
 import { parseJsonRecord } from "./support/json.ts";
+import { rhythmProcessEnvironment } from "./support/rhythm-status.ts";
+import {
+  emptyRecordLists,
+  emptyStatusLists,
+  readLists,
+  statusInput,
+} from "./support/rhythm-status-input.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
-const runDay = parseLocalDay("2026-05-15");
-const runInstant = new Date("2026-05-15T12:00:00Z");
-const readLists: RhythmRecordsAnswer = {
-  kind: "read",
-  value: { today: [], rebuiltToday: 0, uncited: [] },
-  recordFaults: [],
-};
 const fixedLine = (title: string | null) =>
   `A chapter apply for ${title ?? "a record"} never finished; run it again.`;
 const fixedLength = [...fixedLine("")].length;
@@ -58,48 +51,6 @@ function cutFault(title: string): string | null {
   if (!line.includes(`${kept}... never finished`))
     return `no cut mark: ${line}`;
   return null;
-}
-
-const busyStoreCondition = {
-  storeId: firstStoreId,
-  store: `${firstStoreId}.sqlite`,
-  condition: "busy" as const,
-  message: "The item store is busy.",
-  repair: "wait for the running write to finish.",
-};
-
-function statusInput(overrides: {
-  readonly readRecords?: () => Promise<RhythmRecordsAnswer>;
-  readonly stateRefused?: boolean;
-  readonly selectedStore?: boolean;
-}) {
-  if (runDay === null) throw new Error("Expected a local day.");
-  return {
-    cli: "fixture-wiki",
-    wikiRoot: ingestionWiki({
-      storeId: overrides.selectedStore === true ? firstStoreId : null,
-    }),
-    environment: { XDG_STATE_HOME: newStateHome() },
-    calendar: {
-      read: () => ({ ok: true as const, instant: runInstant, day: runDay }),
-    },
-    readStateReport: () =>
-      Promise.resolve(
-        overrides.stateRefused === true
-          ? {
-              kind: "refused" as const,
-              message: "The state folder cannot be read.",
-            }
-          : {
-              kind: "read" as const,
-              unfinished: [],
-              pendingErasures: [],
-              storeConditions:
-                overrides.selectedStore === true ? [busyStoreCondition] : [],
-            },
-      ),
-    readRecords: overrides.readRecords ?? (() => Promise.resolve(readLists)),
-  };
 }
 
 describe("rhythm problem lines", () => {
@@ -209,20 +160,23 @@ describe("rhythm status reader answers", () => {
 
   test("a refused state report read gives one state-unreadable problem and keeps the lists", async () => {
     const read = await readRhythmStatus(statusInput({ stateRefused: true }));
+    const line =
+      "The tool's state cannot be read; run state report for the repair.";
+    const morningLine = `Problems: ${line.slice(0, -1)}. Today: nobody booked. Briefs rebuilt: 0. Needs you: nothing.`;
     expect(read).toEqual({
       kind: "read",
+      message: morningLine,
       data: {
-        today: [],
-        briefs: { rebuiltToday: 0 },
-        uncited: [],
+        ...emptyStatusLists,
         problems: [
           {
             raisedBy: "state-report",
             kind: "state-unreadable",
             detail: "The state folder cannot be read.",
-            line: "The tool's state cannot be read; run state report for the repair.",
+            line,
           },
         ],
+        morningLine,
       },
     });
   });
@@ -255,17 +209,19 @@ describe("rhythm status reader answers", () => {
         readRecords: () =>
           Promise.resolve({
             ...readLists,
-            value: { today: [], rebuiltToday: 2, uncited: [] },
+            value: { ...emptyRecordLists, rebuiltToday: 2 },
             recordFaults: ["The note is being published. Repair: wait."],
           }),
       }),
     );
+    const morningLine =
+      "Problems: A record could not be read, so the lists leave it out; run family check for the finding. Today: nobody booked. Briefs rebuilt: 2. Needs you: nothing.";
     expect(read).toEqual({
       kind: "read",
+      message: morningLine,
       data: {
-        today: [],
-        briefs: { rebuiltToday: 2 },
-        uncited: [],
+        ...emptyStatusLists,
+        briefs: { rebuiltToday: 2, outOfDate: [] },
         problems: [
           {
             raisedBy: "family-check",
@@ -275,8 +231,43 @@ describe("rhythm status reader answers", () => {
             line: "A record could not be read, so the lists leave it out; run family check for the finding.",
           },
         ],
+        morningLine,
       },
     });
+  });
+
+  test("problems come in the order store, state report, family check", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        stateRefused: true,
+        readRecords: () =>
+          Promise.resolve({
+            kind: "store-refused",
+            reason: "corrupt",
+            message: "The store file is corrupt.",
+          }),
+        readFamilyFindings: () =>
+          Promise.resolve({
+            kind: "findings",
+            findings: [
+              {
+                path: "wiki/people/ada-example.md",
+                check: "wiki-rule",
+                kind: "fixture-note-rule",
+                detail: "Marker found.",
+              },
+            ],
+          }),
+      }),
+    );
+    if (read.kind !== "read") throw new Error("Expected a read.");
+    expect(
+      read.data.problems.map((problem) => [problem.raisedBy, problem.kind]),
+    ).toEqual([
+      ["store", "corrupt"],
+      ["state-report", "state-unreadable"],
+      ["family-check", "fixture-note-rule"],
+    ]);
   });
 
   test("a clock fault refuses the run with the clock's message", async () => {
@@ -290,13 +281,9 @@ describe("rhythm status reader answers", () => {
 
 function processEnv(stateHome: string, crashAt: string) {
   return {
-    XDG_STATE_HOME: stateHome,
+    ...rhythmProcessEnvironment(stateHome, draftAuditClock),
     HOME: stateHome,
     FIXTURE_CRASH_AT: crashAt,
-    FIXTURE_WIKI_INGESTION: "on",
-    FIXTURE_WIKI_RELATIONSHIP: "on",
-    FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
-    FIXTURE_WIKI_CLOCK: draftAuditClock,
   };
 }
 
@@ -337,6 +324,12 @@ describe("rhythm status in a real process", () => {
                 kind: "brief-refresh",
                 detail: unfinishedNextSteps["brief-refresh"],
               },
+              {
+                raisedBy: "family-check",
+                check: "view",
+                kind: "view-differs",
+                line: "A record: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
+              },
             ],
           },
         },
@@ -351,7 +344,9 @@ describe("rhythm status in a real process", () => {
         `${plain.stderr}${plain.stdout}`,
       ).toBe(0);
       const lines = plain.stdout.trimEnd().split("\n");
-      expect(lines[0]).toBe("Read what each rhythm owes today.");
+      expect(lines[0]).toBe(
+        "Problems: A brief refresh never finished; run the same brief refresh again +1 more. Today: nobody booked. Briefs rebuilt: 1. Needs you: check-in, 1 chapter to close.",
+      );
       expect(lines).toContain(
         "Problem: A brief refresh never finished; run the same brief refresh again.",
       );

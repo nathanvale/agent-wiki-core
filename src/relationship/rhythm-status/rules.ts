@@ -1,4 +1,5 @@
-import type { Check } from "../../family/rules.ts";
+import type { FamilyFindingsRead } from "../../family/check-read/rules.ts";
+import type { Check, Finding } from "../../family/rules.ts";
 import {
   type StateReportRead,
   type UnfinishedCommandKind,
@@ -6,14 +7,25 @@ import {
   unfinishedNextSteps,
 } from "../../ingestion/state-report/rules.ts";
 import type { PrivacyLevel, RecordId } from "../../note-surface/rules.ts";
+import type { LocalDay, LogWeek } from "../../shared/local-day/rules.ts";
 import type {
   ItemStoreProblemKind,
   StoreRefusalReason,
 } from "../../shared/item-store/rules.ts";
+import {
+  type MorningLineAnswer,
+  type NeedsOwner,
+  codePointsOf,
+  countOf,
+  cutMark,
+  cutTitle,
+  morningLineFallback,
+  oneLineOf,
+} from "./morning-line/rules.ts";
 
 const problemLineLimit = 120;
 
-const cutMark = "...";
+const noteTitleFallback = "a record";
 
 type StoreProblemKind =
   | ItemStoreProblemKind
@@ -39,6 +51,12 @@ export type RhythmProblem =
       readonly raisedBy: "family-check";
       readonly check: Check | "refused";
       readonly kind: string;
+      readonly detail: string;
+      readonly line: string;
+    }
+  | {
+      readonly raisedBy: "rhythm-status";
+      readonly kind: "morning-line-over-limit";
       readonly detail: string;
       readonly line: string;
     };
@@ -67,7 +85,7 @@ const storeProblemLines = {
   "pending-erasure": () =>
     "An erasure is not finished; run ingestion-batch push --resume-erase.",
   "no-recent-push": () =>
-    "No push has arrived in the last 36 hours; check the nightly run.",
+    "No evidence pushed for over a day. Check that the nightly run ran.",
 } as const satisfies Record<StoreProblemKind, ProblemLine>;
 
 const stateReportLines = {
@@ -87,25 +105,37 @@ const stateReportLines = {
     "The tool's state cannot be read; run state report for the repair.",
 } as const satisfies Record<StateReportProblemKind, ProblemLine>;
 
-const controlOrFormat = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
-
-function codePointsOf(text: string): number {
-  return [...text].length;
-}
-
-function cutTitle(title: string, budget: number): string {
-  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  let kept = "";
-  for (const { segment } of segmenter.segment(title)) {
-    if (codePointsOf(kept) + codePointsOf(segment) > budget) break;
-    kept += segment;
-  }
-  return `${kept.trimEnd()}${cutMark}`;
-}
+const familyCheckLines = {
+  archetype: () =>
+    "The archetype table has a problem; run family check for the finding.",
+  "base-fields": (title) =>
+    `The note for ${title ?? "a record"} has a base field problem; run family check for the finding.`,
+  "heading-rule": (title) =>
+    `The note for ${title ?? "a record"} breaks its heading rule; run family check for the finding.`,
+  "item-store": () =>
+    "The item store holds items no note claims; run family check for the finding.",
+  "note-name": (title) =>
+    `The note for ${title ?? "a record"} has a name problem; run family check for the finding.`,
+  relationship: (title) =>
+    `The relationship section for ${title ?? "a record"} has a problem; run family check for the finding.`,
+  seal: (title) =>
+    `A sealed block for ${title ?? "a record"} was changed; run family check for the finding.`,
+  surface: (title) =>
+    `The note surface could not check ${title ?? "a record"}; run family check for the finding.`,
+  variant: (title) =>
+    `The note for ${title ?? "a record"} has a variant problem; run family check for the finding.`,
+  view: (title) =>
+    `${title === null || title === noteTitleFallback ? "A record" : title}: a generated block was edited by hand. Run brief refresh --rescue with the owner present.`,
+  "weekly-log": () =>
+    "The weekly log has a problem; run family check for the finding.",
+  "wiki-rule": (title) =>
+    `The note for ${title ?? "a record"} breaks a wiki rule; run family check for the finding.`,
+  refused: () => "Family check could not run; run family check for the repair.",
+} as const satisfies Record<Check | "refused", ProblemLine>;
 
 export function problemLineOf(line: ProblemLine, title: string | null): string {
   if (title === null) return line(null);
-  const clean = title.replace(controlOrFormat, " ").trim();
+  const clean = oneLineOf(title);
   const whole = line(clean);
   if (codePointsOf(whole) <= problemLineLimit) return whole;
   const budget =
@@ -120,11 +150,11 @@ export function noteTitleOf(note: {
   switch (note.level) {
     case "normal":
       return note.title === null || note.title.trim() === ""
-        ? "a record"
+        ? noteTitleFallback
         : note.title;
     case "high":
     case "strictest":
-      return "a record";
+      return noteTitleFallback;
     default: {
       const unhandled: never = note.level;
       return unhandled;
@@ -207,6 +237,77 @@ export function stateReportProblemsOf(
   }
 }
 
+export function familyCheckProblemsOf(
+  read: FamilyFindingsRead,
+  titleAt: (path: string) => string | null,
+): readonly RhythmProblem[] {
+  switch (read.kind) {
+    case "findings":
+      return read.findings.map(
+        (finding: Finding): RhythmProblem => ({
+          raisedBy: "family-check",
+          check: finding.check,
+          kind: finding.kind,
+          detail: finding.detail,
+          line: problemLineOf(
+            familyCheckLines[finding.check],
+            titleAt(finding.path),
+          ),
+        }),
+      );
+    case "store-refused":
+      return [storeProblemOf(storeRefusalKindOf(read.reason), read.message)];
+    case "refused":
+      return [
+        {
+          raisedBy: "family-check",
+          check: "refused",
+          kind: "refused",
+          detail: read.message,
+          line: problemLineOf(familyCheckLines.refused, null),
+        },
+      ];
+    default: {
+      const unhandled: never = read;
+      return unhandled;
+    }
+  }
+}
+
+export function refusalCauseOf(detail: string): string {
+  const repairAt = detail.indexOf(" Repair:");
+  return repairAt === -1 ? detail : detail.slice(0, repairAt);
+}
+
+export const missedNightAgeMilliseconds = 36 * 60 * 60 * 1000;
+
+export type LatestPushRead =
+  | { readonly kind: "none" }
+  | { readonly kind: "pushed"; readonly arrivedAt: string | null };
+
+export function missedNightProblemsOf(
+  latest: LatestPushRead,
+  now: Date,
+): readonly RhythmProblem[] {
+  if (latest.kind === "none" || latest.arrivedAt === null) return [];
+  const arrivedMilliseconds = Date.parse(latest.arrivedAt);
+  if (Number.isNaN(arrivedMilliseconds)) return [];
+  if (now.getTime() - arrivedMilliseconds <= missedNightAgeMilliseconds) {
+    return [];
+  }
+  return [
+    storeProblemOf(
+      "no-recent-push",
+      `The newest push receipt arrived at ${latest.arrivedAt}. Repair: check that the nightly run ran, then push its batches.`,
+    ),
+  ];
+}
+
+export type RecordCount = {
+  readonly record: RecordId;
+  readonly count: number;
+};
+
 export type RhythmRecordLists = {
   readonly today: readonly {
     readonly record: RecordId;
@@ -214,33 +315,71 @@ export type RhythmRecordLists = {
     readonly at: string;
   }[];
   readonly rebuiltToday: number;
-  readonly uncited: readonly {
+  readonly outOfDate: readonly {
     readonly record: RecordId;
-    readonly count: number;
+    readonly outOfDate: boolean;
   }[];
+  readonly uncited: readonly RecordCount[];
+  readonly checkIn: { readonly week: LogWeek; readonly done: boolean };
+  readonly chapters: readonly {
+    readonly record: RecordId;
+    readonly title: string;
+    readonly dueOn: LocalDay;
+  }[];
+  readonly needsOwner: NeedsOwner;
+  readonly pendingSuggestions: readonly RecordCount[];
 };
 
-export type RhythmStatusData = {
+export type RhythmStatusLists = {
   readonly today: RhythmRecordLists["today"] | null;
-  readonly briefs: { readonly rebuiltToday: number } | null;
+  readonly briefs: {
+    readonly rebuiltToday: number;
+    readonly outOfDate: RhythmRecordLists["outOfDate"];
+  } | null;
   readonly uncited: RhythmRecordLists["uncited"] | null;
+  readonly checkIn: RhythmRecordLists["checkIn"] | null;
+  readonly chapters: RhythmRecordLists["chapters"] | null;
+  readonly needsOwner: NeedsOwner | null;
+  readonly pendingSuggestions: RhythmRecordLists["pendingSuggestions"] | null;
   readonly problems: readonly RhythmProblem[];
 };
 
-export function rhythmStatusDataOf(
+export type RhythmStatusData = RhythmStatusLists & {
+  readonly morningLine: string;
+};
+
+export function rhythmStatusListsOf(
   lists: StoreGated<RhythmRecordLists>,
   problems: readonly RhythmProblem[],
-): RhythmStatusData {
+): RhythmStatusLists {
   switch (lists.kind) {
-    case "read":
+    case "read": {
+      const { value } = lists;
       return {
-        today: lists.value.today,
-        briefs: { rebuiltToday: lists.value.rebuiltToday },
-        uncited: lists.value.uncited,
+        today: value.today,
+        briefs: {
+          rebuiltToday: value.rebuiltToday,
+          outOfDate: value.outOfDate,
+        },
+        uncited: value.uncited,
+        checkIn: value.checkIn,
+        chapters: value.chapters,
+        needsOwner: value.needsOwner,
+        pendingSuggestions: value.pendingSuggestions,
         problems,
       };
+    }
     case "unreadable":
-      return { today: null, briefs: null, uncited: null, problems };
+      return {
+        today: null,
+        briefs: null,
+        uncited: null,
+        checkIn: null,
+        chapters: null,
+        needsOwner: null,
+        pendingSuggestions: null,
+        problems,
+      };
     default: {
       const unhandled: never = lists;
       return unhandled;
@@ -248,8 +387,38 @@ export function rhythmStatusDataOf(
   }
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${String(count)} ${count === 1 ? one : many}`;
+export function rhythmStatusReplyOf(
+  lists: RhythmStatusLists,
+  answer: MorningLineAnswer,
+): { readonly message: string; readonly data: RhythmStatusData } {
+  switch (answer.kind) {
+    case "built":
+      return {
+        message: answer.line,
+        data: { ...lists, morningLine: answer.line },
+      };
+    case "over-limit":
+      return {
+        message: morningLineFallback,
+        data: {
+          ...lists,
+          problems: [
+            ...lists.problems,
+            {
+              raisedBy: "rhythm-status",
+              kind: "morning-line-over-limit",
+              detail: `The morning line came to ${String(answer.length)} code points, over its limit. Repair: run rhythm status --json and read the lists.`,
+              line: morningLineFallback,
+            },
+          ],
+          morningLine: morningLineFallback,
+        },
+      };
+    default: {
+      const unhandled: never = answer;
+      return unhandled;
+    }
+  }
 }
 
 export function rhythmPlainLines(data: {
@@ -264,13 +433,13 @@ export function rhythmPlainLines(data: {
   }
   if (data.briefs !== null && data.briefs.rebuiltToday > 0) {
     lines.push(
-      `Briefs rebuilt today: ${plural(data.briefs.rebuiltToday, "record", "records")}.`,
+      `Briefs rebuilt today: ${countOf(data.briefs.rebuiltToday, "record", "records")}.`,
     );
   }
   if (data.uncited !== null && data.uncited.length > 0) {
     const items = data.uncited.reduce((sum, entry) => sum + entry.count, 0);
     lines.push(
-      `Uncited: ${plural(items, "item", "items")} across ${plural(data.uncited.length, "record", "records")}.`,
+      `Uncited: ${countOf(items, "item", "items")} across ${countOf(data.uncited.length, "record", "records")}.`,
     );
   }
   for (const problem of data.problems) lines.push(`Problem: ${problem.line}`);
