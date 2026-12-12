@@ -119,32 +119,44 @@ function parsePairEntries(
   return entries;
 }
 
-export function createFixtureOriginalResolver(input: {
+type FixtureOriginalInput = {
   readonly fixturePath: string;
   readonly idField: string;
   readonly textField: string;
   readonly readIdentity: (locator: string) => ReadIdentityOutcome;
-}): OriginalResolver {
-  return async (locator: string): Promise<OriginalOutcome> => {
-    const read = input.readIdentity(locator);
-    if (read.status === "version-unknown") {
-      return { status: "version-unknown" };
-    }
-    if (read.status === "malformed") {
-      return { status: "not-found" };
-    }
-    const rawText = readBoundedFixtureText(input.fixturePath);
-    if (rawText === null) {
-      return { status: "unavailable" };
-    }
-    const entries = parsePairEntries(rawText, input.idField, input.textField);
-    if (entries === null) {
-      return { status: "unavailable" };
-    }
-    const match = entries.get(read.identity);
-    if (match === undefined) {
-      return { status: "not-found" };
-    }
-    return { status: "found", text: match };
-  };
+};
+
+export function createFixtureOriginalResolver(
+  input: FixtureOriginalInput,
+): OriginalResolver {
+  return (locator: string): Promise<OriginalOutcome> =>
+    new Promise((resolve) => {
+      resolve(fixtureOriginalOutcome(input, locator));
+    });
+}
+
+function fixtureOriginalOutcome(
+  input: FixtureOriginalInput,
+  locator: string,
+): OriginalOutcome {
+  const read = input.readIdentity(locator);
+  if (read.status === "version-unknown") {
+    return { status: "version-unknown" };
+  }
+  if (read.status === "malformed") {
+    return { status: "not-found" };
+  }
+  const rawText = readBoundedFixtureText(input.fixturePath);
+  if (rawText === null) {
+    return { status: "unavailable" };
+  }
+  const entries = parsePairEntries(rawText, input.idField, input.textField);
+  if (entries === null) {
+    return { status: "unavailable" };
+  }
+  const match = entries.get(read.identity);
+  if (match === undefined) {
+    return { status: "not-found" };
+  }
+  return { status: "found", text: match };
 }
