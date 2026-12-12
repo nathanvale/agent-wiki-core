@@ -183,7 +183,8 @@ export function nightlyOrderOf(context: NightlyContext): readonly {
           join(context.runFolder, "no-such-file"),
           "--json",
         ]);
-        return answer?.causeCode === ownerRequiredCause
+        return answer?.outcome === "refused" &&
+          answer.causeCode === ownerRequiredCause
           ? goOn
           : {
               kind: "ends",

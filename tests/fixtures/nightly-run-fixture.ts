@@ -49,6 +49,9 @@ const cliWrapperScript = [
   '      echo \'{"message":"Rhythm status.","result":{"outcome":"success","causeCode":"OK","data":{"uncited":[{"recordId":"person_ada","items":2}]}}}\'',
   "      exit 0",
   "    fi ;;",
+  '  "success-self-test reflection add")',
+  '    echo \'{"message":"Reflection added.","result":{"outcome":"success","causeCode":"DOMAIN_OWNER_REQUIRED","data":null}}\'',
+  "    exit 0 ;;",
   '  "escape-push ingestion-batch push")',
   "    set -m",
   "    sleep 30 &",
@@ -69,6 +72,7 @@ const cliModes = [
   "lingering-refresh",
   "escape-push",
   "malformed-uncited",
+  "success-self-test",
 ] as const;
 
 const logColumns = [

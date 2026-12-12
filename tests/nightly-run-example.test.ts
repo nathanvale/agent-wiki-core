@@ -287,6 +287,27 @@ describe("the nightly order example on the fixture consumer", () => {
   );
 
   test(
+    "a CLI that answers the self-test with success, even carrying DOMAIN_OWNER_REQUIRED, fails the self-test: the only line says unattended mode did not reach the CLI, exit 1, and no store, log or note byte changes",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const before = bytesOfFolders([fixture.wiki, fixture.stateHome]);
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: nightlyBatchFiles(fixture.folder),
+        argv: ["--cli", "success-self-test"],
+      });
+      expect(
+        result.run.kind === "exited" ? result.run.exitCode : result.run.kind,
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.run.stdout).toBe(
+        "No morning line: unattended mode did not reach the CLI.\n",
+      );
+      expect(bytesOfFolders([fixture.wiki, fixture.stateHome])).toEqual(before);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test(
     "a hand-edited brief is left as it is at night: exit 0, its note bytes unchanged, no reflection stored, no owner-note row, the other brief rebuilt, and the morning line opens with the hand edit naming brief refresh --rescue; attended rescue then takes it",
     async () => {
       const fixture = nightlyRunFixture();
