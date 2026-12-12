@@ -150,26 +150,22 @@ export async function captureInProcessRun(
   cli: ReturnType<typeof fixtureWiki>,
   argv: readonly string[],
 ): Promise<CapturedInProcessRun> {
-  const stdoutChunks: string[] = [];
-  const stderrChunks: string[] = [];
+  const stdoutChunks: Buffer[] = [];
+  const stderrChunks: Buffer[] = [];
   const stdoutWrite = process.stdout.write.bind(process.stdout);
   const stderrWrite = process.stderr.write.bind(process.stderr);
   process.stdout.write = (chunk: string | Uint8Array) => {
-    stdoutChunks.push(
-      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
-    );
+    stdoutChunks.push(Buffer.from(chunk));
     return true;
   };
   process.stderr.write = (chunk: string | Uint8Array) => {
-    stderrChunks.push(
-      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
-    );
+    stderrChunks.push(Buffer.from(chunk));
     return true;
   };
   try {
     const outcome = await cli.inProcess(argv);
-    const stdout = stdoutChunks.join("");
-    const stderr = stderrChunks.join("");
+    const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+    const stderr = Buffer.concat(stderrChunks).toString("utf8");
     const envelopeJson =
       outcome.kind === "envelope" ? JSON.stringify(outcome.envelope) : "";
     return { outcome, stdout, stderr, envelopeJson };

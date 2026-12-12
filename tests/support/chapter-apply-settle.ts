@@ -7,6 +7,8 @@ import { Database } from "bun:sqlite";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
+import { readCappedText, readToBarrier } from "./process-output.ts";
+import type { CappedText } from "./process-output.ts";
 import {
   buildDraftWithFrontMatter,
   createChapterApplyCli,
@@ -292,46 +294,6 @@ export function readRawPendingAndEntries(storePath: string): {
   }
 }
 
-type CapturedStream = {
-  readonly text: string;
-  readonly truncated: boolean;
-};
-
-export async function readStreamCapped(
-  stream: ReadableStream<Uint8Array>,
-  maxBytes: number,
-  initial = "",
-): Promise<CapturedStream> {
-  const decoder = new TextDecoder();
-  const reader = stream.getReader();
-  let bytes = Buffer.byteLength(initial, "utf8");
-  let text = initial;
-  let truncated = false;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      if (truncated) continue;
-      if (bytes + chunk.value.byteLength > maxBytes) {
-        const remaining = Math.max(0, maxBytes - bytes);
-        if (remaining > 0) {
-          text += decoder.decode(chunk.value.subarray(0, remaining), {
-            stream: false,
-          });
-        }
-        truncated = true;
-        continue;
-      }
-      bytes += chunk.value.byteLength;
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    if (!truncated) text += decoder.decode();
-    return { text, truncated };
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 type PausedChapterApplyOutcome = {
   readonly exitCode: number;
   readonly causeCode: string;
@@ -342,8 +304,8 @@ type PausedChapterApplyOutcome = {
 export function parsePausedChildOutput(input: {
   readonly exitCode: number;
   readonly signalCode: NodeJS.Signals | number | null;
-  readonly stdout: CapturedStream;
-  readonly stderr: CapturedStream;
+  readonly stdout: CappedText;
+  readonly stderr: CappedText;
 }): PausedChapterApplyOutcome {
   if (input.signalCode !== null) {
     throw new Error(
@@ -417,39 +379,33 @@ export async function startPausedChapterApply(
   );
 
   let settled = false;
-  const stderrReader = child.stderr.getReader();
-  const decoder = new TextDecoder();
-  let stderrPrefix = "";
 
   const stop = async (): Promise<void> => {
     if (settled) return;
     settled = true;
-    try {
-      stderrReader.releaseLock();
-    } catch {
-      return;
-    } finally {
-      child.kill("SIGKILL");
-      await child.exited;
-    }
+    child.kill("SIGKILL");
+    await child.exited;
   };
 
+  let stderrBefore: Uint8Array;
   try {
-    while (!stderrPrefix.includes("paused before rename")) {
-      const chunk = await stderrReader.read();
-      if (chunk.done) {
-        const stdout = await readStreamCapped(child.stdout, maxCapturedBytes);
-        await child.exited;
-        throw new Error(
-          `Paused chapter apply ended before barrier (signal=${String(child.signalCode)}, exit=${String(child.exitCode)}): stderr=${stderrPrefix} stdout=${stdout.text}`,
-        );
-      }
-      stderrPrefix += decoder.decode(chunk.value, { stream: true });
-      if (Buffer.byteLength(stderrPrefix, "utf8") > maxCapturedBytes) {
-        throw new Error("Paused chapter apply exceeded stderr cap.");
-      }
+    const read = await readToBarrier(child.stderr, {
+      barrier: "paused before rename",
+      maxBytes: maxCapturedBytes,
+    });
+    if (read.kind === "ended") {
+      const stdout = await readCappedText(child.stdout, {
+        maxBytes: maxCapturedBytes,
+      });
+      await child.exited;
+      throw new Error(
+        `Paused chapter apply ended before barrier (signal=${String(child.signalCode)}, exit=${String(child.exitCode)}): stderr=${read.text} stdout=${stdout.text}`,
+      );
     }
-    stderrReader.releaseLock();
+    if (read.kind === "over-limit") {
+      throw new Error("Paused chapter apply exceeded stderr cap.");
+    }
+    stderrBefore = read.bytes;
   } catch (error) {
     await stop();
     throw error;
@@ -469,8 +425,11 @@ export async function startPausedChapterApply(
         await child.stdin.end();
         const [exitCode, stdoutCap, stderrCap] = await Promise.all([
           child.exited,
-          readStreamCapped(child.stdout, maxCapturedBytes),
-          readStreamCapped(child.stderr, maxCapturedBytes, stderrPrefix),
+          readCappedText(child.stdout, { maxBytes: maxCapturedBytes }),
+          readCappedText(child.stderr, {
+            maxBytes: maxCapturedBytes,
+            before: stderrBefore,
+          }),
         ]);
         return parsePausedChildOutput({
           exitCode,

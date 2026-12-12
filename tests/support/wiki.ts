@@ -11,6 +11,7 @@ import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
 } from "../../scripts/test-timeout.ts";
+import { readCapturedText } from "./process-output.ts";
 import {
   readNullableRecord,
   readNullableString,
@@ -201,6 +202,46 @@ export function runBunScript(
   };
 }
 
+export type ProcessRun = {
+  readonly exitCode: number;
+  readonly signalCode?: string | null;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+export async function runBoundedScriptAsync(
+  scriptRelativePath: string,
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<ProcessRun> {
+  const child = Bun.spawn(
+    [process.execPath, "run", join(root, scriptRelativePath), ...argv],
+    {
+      cwd: root,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
+  );
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    readCapturedText(child.stdout, { label: `${scriptRelativePath} stdout` }),
+    readCapturedText(child.stderr, { label: `${scriptRelativePath} stderr` }),
+  ]);
+  if (child.signalCode === "SIGKILL")
+    throw new Error(
+      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}; stderr: ${stderr}`,
+    );
+  return {
+    exitCode,
+    signalCode: child.signalCode === null ? null : String(child.signalCode),
+    stdout,
+    stderr,
+  };
+}
+
 type RunBunEvalOptions = {
   readonly extraEnv?: Readonly<Record<string, string>>;
   readonly timeoutMilliseconds?: number;
@@ -238,8 +279,8 @@ async function runBunProcessAsync(
   );
   try {
     const [stdout, stderr] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
+      readCapturedText(child.stdout, { label: `${label} stdout` }),
+      readCapturedText(child.stderr, { label: `${label} stderr` }),
       child.exited,
     ]);
     if (exitedDueToTimeout) {

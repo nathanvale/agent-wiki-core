@@ -3,7 +3,9 @@ import { join } from "node:path";
 import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
+import { readCapturedText } from "./process-output.ts";
 import { pushBatchInProcess, recordedChapter } from "./chapter-plan.ts";
+import { readUntilBarrier } from "./fixture-process.ts";
 import { parseProcessEnvelope } from "./ingestion-wiki.ts";
 import { readObject, readString } from "./json.ts";
 import { writeRecordedBlocks } from "./relationship-recorded.ts";
@@ -210,8 +212,8 @@ export async function spawnCrashProcess(input: {
   );
   const [exitCode, stdout, stderr] = await Promise.all([
     proc.exited,
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
+    readCapturedText(proc.stdout, { label: "Crash process stdout" }),
+    readCapturedText(proc.stderr, { label: "Crash process stderr" }),
   ]);
   return {
     exitCode,
@@ -235,47 +237,28 @@ export async function spawnPausedInTransaction(input: {
       stderr: "pipe",
     },
   );
-  const stderrReader = proc.stderr.getReader();
-  const decoder = new TextDecoder();
-  let bufferedStderr = "";
-  let stderrClosed = false;
+  let stderrBefore: Uint8Array;
   try {
-    for (;;) {
-      const chunk = await stderrReader.read();
-      if (chunk.done) {
-        stderrClosed = true;
-        throw new Error(
-          `Paused child exited before signalling pause. stderr=${bufferedStderr}`,
-        );
-      }
-      bufferedStderr += decoder.decode(chunk.value, { stream: true });
-      if (bufferedStderr.includes("paused in transaction\n")) break;
-    }
+    stderrBefore = await readUntilBarrier(
+      proc.stderr,
+      "paused in transaction\n",
+    );
   } catch (error) {
-    stderrReader.releaseLock();
+    proc.kill("SIGKILL");
+    await proc.exited;
     throw error;
   }
-  const drainStderr = async (): Promise<string> => {
-    try {
-      while (!stderrClosed) {
-        const chunk = await stderrReader.read();
-        if (chunk.done) break;
-        bufferedStderr += decoder.decode(chunk.value, { stream: true });
-      }
-      bufferedStderr += decoder.decode();
-    } finally {
-      stderrReader.releaseLock();
-    }
-    return bufferedStderr;
-  };
   const release = async () => {
     await proc.stdin.write("\n");
     await proc.stdin.flush();
     await proc.stdin.end();
     const [exitCode, stdout, stderr] = await Promise.all([
       proc.exited,
-      new Response(proc.stdout).text(),
-      drainStderr(),
+      readCapturedText(proc.stdout, { label: "Paused process stdout" }),
+      readCapturedText(proc.stderr, {
+        label: "Paused process stderr",
+        before: stderrBefore,
+      }),
     ]);
     return {
       exitCode,
@@ -288,12 +271,6 @@ export async function spawnPausedInTransaction(input: {
     if (proc.exitCode === null) {
       proc.kill("SIGKILL");
       await proc.exited;
-    }
-    await stderrReader.cancel().catch(() => undefined);
-    try {
-      stderrReader.releaseLock();
-    } catch {
-      void 0;
     }
   };
   return { release, cleanup };

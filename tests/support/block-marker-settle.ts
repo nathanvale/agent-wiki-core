@@ -8,6 +8,8 @@ import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
 import { endMarker, startMarker } from "./block-marker-notes.ts";
+import { readCapturedText } from "./process-output.ts";
+import { readUntilBarrier } from "./fixture-process.ts";
 import {
   ingestionWiki,
   newStateHome,
@@ -229,29 +231,21 @@ export async function putPausedBeforeRename(
       killSignal: "SIGKILL",
     },
   );
-  const reader = child.stderr.getReader();
-  let seen = "";
-  while (!seen.includes("paused before rename")) {
-    const chunk = await reader.read();
-    if (chunk.done) throw new Error(`Paused run ended early: ${seen}`);
-    seen += new TextDecoder().decode(chunk.value);
-  }
-  const restOfStderr = async (): Promise<string> => {
-    let rest = seen;
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) return rest;
-      rest += new TextDecoder().decode(chunk.value);
-    }
-  };
+  const stderrBefore = await readUntilBarrier(
+    child.stderr,
+    "paused before rename",
+  );
   return {
     released: async () => {
       void child.stdin.write("go\n");
       void child.stdin.end();
       const [exitCode, stdout, stderr] = await Promise.all([
         child.exited,
-        new Response(child.stdout).text(),
-        restOfStderr(),
+        readCapturedText(child.stdout, { label: "Paused put stdout" }),
+        readCapturedText(child.stderr, {
+          label: "Paused put stderr",
+          before: stderrBefore,
+        }),
       ]);
       return putReplyFrom(stdout, exitCode, stderr);
     },
@@ -309,12 +303,10 @@ export function inProcessDriver(
     wiki: SettleWiki,
     argv: readonly string[],
   ): Promise<PutReply> => {
-    const written: string[] = [];
+    const written: Buffer[] = [];
     const stderrWrite = process.stderr.write.bind(process.stderr);
     process.stderr.write = (chunk: string | Uint8Array) => {
-      written.push(
-        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
-      );
+      written.push(Buffer.from(chunk));
       return true;
     };
     try {
@@ -325,7 +317,7 @@ export function inProcessDriver(
         causeCode: outcome.envelope.result.causeCode,
         outcome: outcomeOf(data),
         message: outcome.envelope.message,
-        stderr: written.join(""),
+        stderr: Buffer.concat(written).toString("utf8"),
       };
     } finally {
       process.stderr.write = stderrWrite;
