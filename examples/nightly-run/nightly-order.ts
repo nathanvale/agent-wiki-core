@@ -50,6 +50,8 @@ export type NightlyContext = {
 
 const defaultDraftDeadlineMilliseconds = 30 * 60 * 1000;
 const goOn: StepEnd = { kind: "go-on" };
+const draftRepair =
+  "Repair: check the drafting agent's own log, make it write the draft file before its deadline, then run the nightly order again.";
 
 function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
@@ -80,7 +82,7 @@ async function draftOutcomeOf(input: {
         return {
           kind: "refused",
           causeCode: null,
-          repair: `drafting rows for ${input.request.record} failed: ${errorText(settled.reason)}`,
+          repair: `drafting rows for ${input.request.record} failed: ${errorText(settled.reason).replace(/[.]$/u, "")}. ${draftRepair}`,
         };
       case "aborted":
         return input.stop.aborted ? { kind: "stopped" } : { kind: "timed-out" };

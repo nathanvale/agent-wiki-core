@@ -163,7 +163,7 @@ describe("stopping the nightly order example", () => {
       expect(result.lines.slice(1)).toEqual([
         mode === "hang"
           ? "append did not end before its deadline (person_grace)."
-          : "append: drafting rows for person_grace failed: the drafting agent ended without a draft",
+          : "append: drafting rows for person_grace failed: the drafting agent ended without a draft. Repair: check the drafting agent's own log, make it write the draft file before its deadline, then run the nightly order again.",
       ]);
       expect(logTextOf(fixture.wiki)).toContain("chat:ada-1");
       if (mode === "hang") {
