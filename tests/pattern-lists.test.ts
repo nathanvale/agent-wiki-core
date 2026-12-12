@@ -247,6 +247,10 @@ const builtModuleLoadsPatternList: readonly string[] = [
 
 const awaitedAsyncExpectsPatternList: readonly string[] = [];
 
+const exitCodeMessagesPatternList: readonly string[] = [];
+
+const collapsedBooleansPatternList: readonly string[] = [];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -296,6 +300,8 @@ const patternRules = buildPatternRules({
   skipReasonPatternList,
   builtModuleLoadsPatternList,
   awaitedAsyncExpectsPatternList,
+  exitCodeMessagesPatternList,
+  collapsedBooleansPatternList,
 });
 
 const listNames = trackedListNames(patternRules);

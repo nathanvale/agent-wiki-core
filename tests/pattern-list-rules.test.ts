@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { calendarPatternRuleSamples } from "./support/pattern-list-calendar-checks.ts";
+import { failurePatternRuleSamples } from "./support/pattern-list-failure-samples.ts";
 import { readPatternRuleSamples } from "./support/pattern-list-read-samples.ts";
 import { testPatternRuleSamples } from "./support/pattern-list-test-samples.ts";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
@@ -33,6 +34,7 @@ const allSamples = [
   ...codePatternRuleSamples,
   ...readPatternRuleSamples,
   ...testPatternRuleSamples,
+  ...failurePatternRuleSamples,
 ];
 
 const sampleContext: PatternScanContext = {
@@ -49,7 +51,7 @@ const sampleContext: PatternScanContext = {
 const sampleSuffixPattern = /((?:\.test)?\.[^.]+)$/;
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(34);
+    expect(allSamples).toHaveLength(36);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );

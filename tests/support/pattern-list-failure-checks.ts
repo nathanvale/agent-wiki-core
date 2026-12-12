@@ -175,7 +175,7 @@ function findCollapsedBooleanLines(
   return collectMatchingLines(file, text, isCollapsedBooleanExpect);
 }
 
-type FailurePatternListSet = {
+export type FailurePatternListSet = {
   readonly exitCodeMessagesPatternList: readonly string[];
   readonly collapsedBooleansPatternList: readonly string[];
 };
