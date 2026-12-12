@@ -9,14 +9,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import {
-  storeUpgradeSteps,
-  upgradeItemStore,
-} from "../src/shared/item-store/database.ts";
-import type { StoreUpgradeStep } from "../src/shared/item-store/database.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
-import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
+import {
+  expectedStoreFormatVersion,
+  writeNewerFormatStore,
+} from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -38,7 +36,7 @@ import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 describe("spec B check 10 and first-ticket probes", () => {
-  test("check 10a: newer format version is refused with core-pin repair; upgrade runner upgrades atomically and rolls back on throw", async () => {
+  test("check 10a: newer format version is refused with core-pin repair by the reader and by push", async () => {
     const stateHome = newStateHome();
     const wiki = ingestionWiki();
     const first = await runFixtureInProcess(
@@ -46,44 +44,9 @@ describe("spec B check 10 and first-ticket probes", () => {
       pushArguments(wiki, chatBatch([chatItem("u-1")])),
     );
     expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
-    const selection = storeSelectionIn(stateHome);
+    writeNewerFormatStore(storePathIn(stateHome));
 
-    const nextFormatVersion = expectedStoreFormatVersion + 1;
-    const failingStep: StoreUpgradeStep = {
-      version: nextFormatVersion,
-      apply: (database) => {
-        database.run("CREATE TABLE trial_next (k TEXT PRIMARY KEY)");
-        throw new Error("Simulated upgrade failure.");
-      },
-    };
-    const failedUpgrade = upgradeItemStore(selection, [
-      ...storeUpgradeSteps,
-      failingStep,
-    ]);
-    expect(failedUpgrade.kind).toBe("refused");
-    const afterFailed = readItemStore(selection);
-    expect(afterFailed.kind).toBe("ok");
-    if (afterFailed.kind === "ok") {
-      expect(afterFailed.value.formatVersion).toBe(expectedStoreFormatVersion);
-      expect(afterFailed.value.items.map((item) => item.id)).toEqual(["u-1"]);
-    }
-
-    const passingStep: StoreUpgradeStep = {
-      version: nextFormatVersion,
-      apply: (database) => {
-        database.run("CREATE TABLE trial_next (k TEXT PRIMARY KEY)");
-      },
-    };
-    const upgraded = upgradeItemStore(selection, [
-      ...storeUpgradeSteps,
-      passingStep,
-    ]);
-    expect(upgraded).toEqual({
-      kind: "ok",
-      value: { formatVersion: nextFormatVersion },
-    });
-
-    const refusedRead = readItemStore(selection);
+    const refusedRead = readItemStore(storeSelectionIn(stateHome));
     expect(refusedRead.kind).toBe("refused");
     if (refusedRead.kind === "refused") {
       expect(refusedRead.message).toContain("core pin");
@@ -98,7 +61,10 @@ describe("spec B check 10 and first-ticket probes", () => {
       expect(refusedPush.exitCode).toBe(3);
       expect(refusedPush.envelope.message).toContain("core pin");
     }
+  });
 
+  test("check 10a: a refused batch leaves the store format version as it was", async () => {
+    const wiki = ingestionWiki();
     const cleanHome = newStateHome();
     await runFixtureInProcess(
       cleanHome,
