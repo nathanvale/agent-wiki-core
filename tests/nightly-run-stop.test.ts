@@ -6,6 +6,7 @@ import {
   type FixtureProcessRun,
   minimalEnvironment,
   root,
+  runProcess,
   startProcess,
   testTimeoutForCommands,
 } from "./support/fixture-process.ts";
@@ -70,6 +71,28 @@ function startStoppableRun(fixture: NightlyRunFixture) {
 
 function pidOf(fixture: NightlyRunFixture, name: string): number {
   return Number(readFileSync(join(fixture.folder, name), "utf8").trim());
+}
+
+async function processGroupOf(pid: number): Promise<string> {
+  const read = await runProcess({
+    command: ["ps", "-o", "pgid=", "-p", String(pid)],
+    label: `Process group of ${String(pid)}`,
+    env: minimalEnvironment({}),
+  });
+  return read.kind === "exited" && read.exitCode === 0
+    ? read.stdout.trim()
+    : `no process group for ${String(pid)} (${read.kind})`;
+}
+
+async function escapedFromTheStep(fixture: NightlyRunFixture): Promise<number> {
+  await fileAppears(join(fixture.folder, "escaped"), 30_000);
+  const escaped = pidOf(fixture, "escaped");
+  trackGroup(escaped);
+  trackGroup(pidOf(fixture, "escape-step"));
+  const stepGroup = await processGroupOf(pidOf(fixture, "escape-step"));
+  expect(stepGroup).toBe(String(pidOf(fixture, "escape-step")));
+  expect(await processGroupOf(escaped)).not.toBe(stepGroup);
+  return escaped;
 }
 
 async function unbrokenEndState() {
@@ -293,9 +316,7 @@ describe("stopping the nightly order example", () => {
         batchFiles: [chatBatchFile(fixture.folder)],
         argv: ["--step-deadline", String(stepDeadline)],
       });
-      await fileAppears(join(fixture.folder, "escaped"), 30_000);
-      const escaped = pidOf(fixture, "escaped");
-      trackGroup(escaped);
+      const escaped = await escapedFromTheStep(fixture);
       const ended = await running.ending();
       const elapsed = performance.now() - started;
       expect(exitCodeText(ended), `${ended.stderr}${ended.stdout}`).toBe(1);
@@ -321,9 +342,7 @@ describe("stopping the nightly order example", () => {
         cli: "escape-push",
         batchFiles: [chatBatchFile(fixture.folder)],
       });
-      await fileAppears(join(fixture.folder, "escaped"), 30_000);
-      const escaped = pidOf(fixture, "escaped");
-      trackGroup(escaped);
+      const escaped = await escapedFromTheStep(fixture);
       const sent = performance.now();
       running.signal("SIGTERM");
       const ended = await running.ending();

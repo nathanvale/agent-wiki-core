@@ -77,10 +77,9 @@ const cliWrapperScript = [
   '    echo "a warning well within the stderr budget" >&2',
   '    exit "$answered" ;;',
   '  "escape-push ingestion-batch push")',
-  "    set -m",
-  "    sleep 30 &",
-  '    echo "$!" > "$pids/escaped.tmp" && mv "$pids/escaped.tmp" "$pids/escaped"',
-  "    set +m ;;",
+  '    echo "$$" > "$pids/escape-step"',
+  '    perl -MPOSIX -e \'POSIX::setsid() or die "setsid: $!"; my $file = shift; open(my $out, ">", "$file.tmp") or die "open: $!"; print $out "$$\\n"; close $out; rename("$file.tmp", $file) or die "rename: $!"; exec @ARGV\' "$pids/escaped" sleep 30 &',
+  "    ;;",
   "esac",
   'exec "$bun" --no-env-file run "$cli" "$@"',
 ].join("\n");
