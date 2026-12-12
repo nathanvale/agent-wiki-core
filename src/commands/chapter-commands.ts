@@ -84,6 +84,11 @@ export function chapterCommandsFor<const Cli extends string>(input: {
             : [],
       ),
   };
+  const excludedSources: ReadonlySet<string> = new Set(
+    [relationship.reflectionSource, ingestion.ownWordsSource].flatMap(
+      (source) => (source === undefined ? [] : [source]),
+    ),
+  );
   const recordsOptions = {
     cli,
     environment: options.environment,
@@ -140,6 +145,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     weeklyLogPlanFor(cli, {
       environment: options.environment,
+      excludedSources,
       sources: ingestion.sources,
       kinds: ingestion.kinds,
       families: ingestion.families,
@@ -151,6 +157,7 @@ export function chapterCommandsFor<const Cli extends string>(input: {
     }),
     weeklyLogApplyFor(cli, {
       environment: options.environment,
+      excludedSources,
       sources: ingestion.sources,
       families: ingestion.families,
       state: ingestion.state,

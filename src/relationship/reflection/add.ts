@@ -26,6 +26,7 @@ import {
   wikiOption,
   withWikiRoot,
 } from "../../shared/wiki-command.ts";
+import { unattendedOption } from "../../shared/unattended/rules.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import {
   type CaptureCommandOutcome,
@@ -46,6 +47,7 @@ import {
   parseRefersToOption,
 } from "./rules.ts";
 import { reflectionAddStationsFor } from "./stations.ts";
+import { reflectionAddOwnerRequired } from "./unattended.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -373,7 +375,13 @@ export function reflectionAddFor<const Cli extends string>(
       "Capture one reflection for a filed record into the wiki's item store.",
     input: {
       ...noInput,
-      options: [wikiOption, recordOption, textFileOption, refersToOption],
+      options: [
+        wikiOption,
+        recordOption,
+        textFileOption,
+        refersToOption,
+        unattendedOption,
+      ],
     },
     capabilities: { diagnostics: true },
     effectClass: "external",
@@ -384,6 +392,8 @@ export function reflectionAddFor<const Cli extends string>(
     stations: reflectionAddStationsFor(cli, identity),
     plain: reflectionAddPlainLines,
     run: async (parsed, context) => {
+      const refusal = reflectionAddOwnerRequired(identity, parsed, options);
+      if (refusal !== null) return context.result(...refusal);
       const surface = options.noteSurface({
         wikiRoot: resolve(parsed["--wiki"]),
         families: options.declarations.families,

@@ -2,6 +2,10 @@ import { resolve } from "node:path";
 import { changing, commonCauses } from "agent-cli-kernel";
 import { surfaceProfileFor } from "../../shared/surface-profile.ts";
 import {
+  unattendedModeOf,
+  unattendedOption,
+} from "../../shared/unattended/rules.ts";
+import {
   noEffects,
   noInput,
   preconditionUnmet,
@@ -24,6 +28,7 @@ import {
   weeklyLogWriteEffect,
 } from "./apply/transaction.ts";
 import type { LogRowId, WeeklyLogRelativePath } from "./rules.ts";
+import { wikiWriteCauseOf } from "../wiki-write-stations.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -52,17 +57,6 @@ type RefusedPrepareOutcome = Exclude<
   PrepareWeeklyLogApplyOutcome,
   ReadyWeeklyLogApplyOutcome
 >;
-
-function nonRanCauseCode(
-  kind: string,
-):
-  | "DOMAIN_WIKI_WRITE_HELD"
-  | "DOMAIN_WIKI_WRITE_UNRESOLVED"
-  | "DOMAIN_WIKI_WRITE_UNAVAILABLE" {
-  if (kind === "held-lock" || kind === "busy") return "DOMAIN_WIKI_WRITE_HELD";
-  if (kind === "unresolved-case") return "DOMAIN_WIKI_WRITE_UNRESOLVED";
-  return "DOMAIN_WIKI_WRITE_UNAVAILABLE";
-}
 
 function mapPreparedRefusal(prepared: RefusedPrepareOutcome) {
   switch (prepared.kind) {
@@ -249,7 +243,7 @@ export function weeklyLogApplyFor<const Cli extends string>(
       "Audit, seal, and append drafted weekly log rows to the latest year file.",
     input: {
       ...noInput,
-      options: [wikiOption, recordOption, draftOption],
+      options: [wikiOption, recordOption, draftOption, unattendedOption],
     },
     capabilities: { diagnostics: true },
     effectClass: "repository-local",
@@ -273,6 +267,10 @@ export function weeklyLogApplyFor<const Cli extends string>(
             wikiRoot,
             rawRecordId: parsed["--record"],
             rawDraftPath: parsed["--draft"],
+            unattended: unattendedModeOf({
+              option: parsed["--unattended"],
+              environment: options.environment,
+            }),
             options,
           }),
         profile,
@@ -314,7 +312,7 @@ export function weeklyLogApplyFor<const Cli extends string>(
         options,
       );
       if (txOutcome.kind !== "ran") {
-        const causeCode = nonRanCauseCode(txOutcome.kind);
+        const causeCode = wikiWriteCauseOf(txOutcome.kind);
         diagnostics.refused({
           causeCode,
           reason: txOutcome.kind,

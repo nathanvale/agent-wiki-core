@@ -120,3 +120,14 @@ export function wikiWriteCommandStations<
     ...wikiStoreRefusalStations(identity),
   ] as const;
 }
+
+export function wikiWriteCauseOf(
+  kind: string,
+):
+  | "DOMAIN_WIKI_WRITE_HELD"
+  | "DOMAIN_WIKI_WRITE_UNRESOLVED"
+  | "DOMAIN_WIKI_WRITE_UNAVAILABLE" {
+  if (kind === "held-lock" || kind === "busy") return "DOMAIN_WIKI_WRITE_HELD";
+  if (kind === "unresolved-case") return "DOMAIN_WIKI_WRITE_UNRESOLVED";
+  return "DOMAIN_WIKI_WRITE_UNAVAILABLE";
+}

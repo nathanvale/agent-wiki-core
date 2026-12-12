@@ -42,6 +42,7 @@ import {
   parseLogRowId,
   parseWeeklyLogRelativePath,
 } from "../../rules.ts";
+import type { UnattendedRowFindingKind } from "./unattended/rules.ts";
 
 type WeeklyLogDraftAuditKind =
   | "row-id-gap"
@@ -51,6 +52,7 @@ type WeeklyLogDraftAuditKind =
   | "link-unavailable"
   | "row-archetype-wrong"
   | "row-level-wrong"
+  | UnattendedRowFindingKind
   | PatternDecisionFindingKind;
 
 type WeeklyLogDraftFinding = {
@@ -396,6 +398,9 @@ export async function auditWeeklyLogDraft(input: {
   readonly recordArchetypes: ReadonlySet<ArchetypeName>;
   readonly expectedLevel: PrivacyLevel;
   readonly detectorSpans: readonly DetectorSpan[];
+  readonly unattendedRowFindings: (
+    rows: readonly WeeklyLogRow[],
+  ) => readonly WeeklyLogDraftFinding[];
   readonly linkGuard?: LinkGuard;
   readonly linkGuardTimeoutMs?: number;
 }): Promise<WeeklyLogDraftAuditAnswer> {
@@ -482,6 +487,7 @@ export async function auditWeeklyLogDraft(input: {
         detail: finding.detail,
       }),
     ),
+    ...input.unattendedRowFindings(parsed.rows),
   );
   return draftAuditOutcomeFor(split.lines.length, targetFile, findings);
 }

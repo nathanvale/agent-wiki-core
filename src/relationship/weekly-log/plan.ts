@@ -2,6 +2,11 @@ import type { RecordId } from "../../note-surface/rules.ts";
 import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
 import type { StoreRefusalAnswer } from "../../shared/item-store/store-refusals.ts";
 import {
+  type UnattendedMode,
+  unattendedModeOf,
+  unattendedOption,
+} from "../../shared/unattended/rules.ts";
+import {
   noInput,
   stringOption,
   wikiOption,
@@ -54,7 +59,12 @@ const weeklyLogPlanConstraints = [
   { kind: "exclusive", members: ["--record", "--check-in"] },
   { kind: "requires", ifPresent: "--week", thenPresent: "--check-in" },
   { kind: "requires", ifPresent: "--draft", thenPresent: "--record" },
+  { kind: "requires", ifPresent: "--unattended", thenPresent: "--draft" },
 ] as const;
+
+type WeeklyLogPlanCommandOptions = WeeklyCheckInCommandOptions & {
+  readonly excludedSources: ReadonlySet<string>;
+};
 
 type WeeklyLogPlanMode =
   | {
@@ -118,7 +128,8 @@ function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
 
 async function buildWeeklyLogPlanAnswer(input: {
   readonly context: RelationshipPlanContext;
-  readonly options: WeeklyCheckInCommandOptions;
+  readonly unattended: UnattendedMode;
+  readonly options: WeeklyLogPlanCommandOptions;
 }): Promise<WeeklyLogPlanAnswer> {
   const { context, options } = input;
   const logRead = context.weeklyLog;
@@ -143,6 +154,7 @@ async function buildWeeklyLogPlanAnswer(input: {
       : await auditWeeklyLogDraftInContext({
           context,
           draftText: context.draftText,
+          unattended: input.unattended,
           options,
         });
   const data: WeeklyLogPlanData = {
@@ -161,7 +173,8 @@ async function runWeeklyLogPlanForRecord(input: {
   readonly wikiRoot: string;
   readonly rawRecordId: string;
   readonly rawDraftPath: string | undefined;
-  readonly options: WeeklyCheckInCommandOptions;
+  readonly unattended: UnattendedMode;
+  readonly options: WeeklyLogPlanCommandOptions;
 }): Promise<WeeklyLogPlanAnswer> {
   const { cli, wikiRoot, rawRecordId, rawDraftPath, options } = input;
   const prepared = await preparePlanCommandContext({
@@ -183,13 +196,14 @@ async function runWeeklyLogPlanForRecord(input: {
   if (prepared.kind !== "ok") return prepared;
   return buildWeeklyLogPlanAnswer({
     context: prepared.context,
+    unattended: input.unattended,
     options,
   });
 }
 
 export function weeklyLogPlanFor<const Cli extends string>(
   cli: Cli,
-  options: WeeklyCheckInCommandOptions,
+  options: WeeklyLogPlanCommandOptions,
 ) {
   const identity: `${Cli}.weekly-log.plan` = `${cli}.weekly-log.plan`;
   return wikiStoreReadCommand(
@@ -209,6 +223,7 @@ export function weeklyLogPlanFor<const Cli extends string>(
         draftOption,
         checkInOption,
         weekOption,
+        unattendedOption,
       ],
       constraints: weeklyLogPlanConstraints,
     } as const,
@@ -228,6 +243,10 @@ export function weeklyLogPlanFor<const Cli extends string>(
             wikiRoot,
             rawRecordId: mode.rawRecordId,
             rawDraftPath: mode.rawDraftPath,
+            unattended: unattendedModeOf({
+              option: parsed["--unattended"],
+              environment: options.environment,
+            }),
             options,
           });
         case "check-in":
