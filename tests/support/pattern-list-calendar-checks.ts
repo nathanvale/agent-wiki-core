@@ -32,7 +32,7 @@ function isOldCalendarSettingRead(node: ts.PropertyAccessExpression): boolean {
   return false;
 }
 
-function collectMatchingLines(
+export function collectMatchingLines(
   file: string,
   text: string,
   matches: (node: ts.Node) => boolean,
