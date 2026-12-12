@@ -52,6 +52,12 @@ const cliWrapperScript = [
   '  "success-self-test reflection add")',
   '    echo \'{"message":"Reflection added.","result":{"outcome":"success","causeCode":"DOMAIN_OWNER_REQUIRED","data":null}}\'',
   "    exit 0 ;;",
+  '  "graceful-worker-refresh brief refresh")',
+  '    /bin/sh -c \'echo "$$" >> "$1/children"; trap "sleep 1; echo finished > \\"\\$1/worker-finished\\"; exit 0" TERM; while :; do sleep 0.1; done\' worker "$pids" &',
+  "    worker=$!",
+  "    trap 'exit 0' TERM",
+  '    while kill -0 "$worker" 2>/dev/null; do wait "$worker"; done',
+  "    exit 0 ;;",
   '  "escape-push ingestion-batch push")',
   "    set -m",
   "    sleep 30 &",
@@ -73,6 +79,7 @@ const cliModes = [
   "escape-push",
   "malformed-uncited",
   "success-self-test",
+  "graceful-worker-refresh",
 ] as const;
 
 const logColumns = [

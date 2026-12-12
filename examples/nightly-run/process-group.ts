@@ -21,6 +21,7 @@ const stdoutBudgetBytes = 4 * 1024 * 1024;
 const stderrBudgetBytes = 64 * 1024;
 const stopGraceMilliseconds = 10_000;
 const pipeCloseMilliseconds = 1_000;
+const groupCheckMilliseconds = 50;
 
 export async function settledUnlessAborted<T>(
   work: () => Promise<T>,
@@ -77,12 +78,50 @@ const stopLadder = [
   { signal: "SIGKILL", graceMilliseconds: null },
 ] as const;
 
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    const code: unknown =
+      typeof error === "object" && error !== null
+        ? Reflect.get(error, "code")
+        : undefined;
+    return code !== "ESRCH";
+  }
+}
+
+async function groupGone(
+  pid: number,
+  exited: Promise<number>,
+  graceOver: AbortSignal,
+): Promise<void> {
+  await exited;
+  while (!graceOver.aborted && groupAlive(pid)) {
+    await Bun.sleep(groupCheckMilliseconds);
+  }
+}
+
 async function stopGroup(pid: number, exited: Promise<number>): Promise<void> {
   for (const rung of stopLadder) {
     signalGroup(pid, rung.signal);
-    await (rung.graceMilliseconds === null
-      ? exited
-      : endsWithin(exited, rung.graceMilliseconds));
+    if (rung.graceMilliseconds === null) {
+      await exited;
+      continue;
+    }
+    const graceOver = new AbortController();
+    const timer = setTimeout(() => {
+      graceOver.abort();
+    }, rung.graceMilliseconds);
+    try {
+      await settledUnlessAborted(
+        () => groupGone(pid, exited, graceOver.signal),
+        graceOver.signal,
+      );
+    } finally {
+      clearTimeout(timer);
+      graceOver.abort();
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fullOutputBytes } from "./fixtures/full-output-cli.ts";
 import {
@@ -354,6 +354,34 @@ describe("stopping the nightly order example", () => {
       expect(result.lines.slice(1)).toEqual([
         "read-uncited gave no readable answer (rhythm status).",
       ]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+  test(
+    "a step whose leader ends at once on SIGTERM while its worker needs a moment to finish gives the worker its grace: the worker records that it finished, and the run still ends within the step deadline plus the grace",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const stepDeadline = 1_500;
+      const started = performance.now();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: [
+          "--cli",
+          "graceful-worker-refresh",
+          "--step-deadline",
+          String(stepDeadline),
+        ],
+      });
+      const elapsed = performance.now() - started;
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines.slice(1)).toEqual([
+        "refresh did not end before its deadline (brief refresh).",
+      ]);
+      expect(readdirSync(fixture.folder)).toContain("worker-finished");
+      expect(elapsed).toBeLessThan(stepDeadline + stopGraceMilliseconds);
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
   );
