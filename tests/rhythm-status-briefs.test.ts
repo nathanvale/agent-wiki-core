@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fixtureWiki } from "./fixtures/consumer.ts";
-import { runBriefRefreshInProcess } from "./support/brief-refresh.ts";
+import {
+  pushCalendarItems,
+  runBriefRefreshInProcess,
+} from "./support/brief-refresh.ts";
 import {
   seedGeneratedBlocksOnDisk,
   testRelationshipSettings,
@@ -12,7 +15,9 @@ import {
   rhythmPersonPath,
   rhythmStatusEnvelope,
   rhythmWiki,
+  sourcesWithCalendar,
 } from "./support/rhythm-status.ts";
+import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { writeOpenRowsLogFile } from "./support/weekly-log-open-rows.ts";
 
 const builtAt = "2026-05-15T06:00:00Z";
@@ -116,4 +121,73 @@ describe("rhythm status briefs.outOfDate", () => {
       outOfDate: [{ record: "person_ada_example", outOfDate: false }],
     });
   });
+
+  const seededAt = "2026-05-10T00:15:00Z";
+  const seededReadAt = "2026-05-15T00:00:00Z";
+
+  async function seededWikiAfterNewItem(legacyRead: string | undefined) {
+    const stateHome = newStateHome();
+    const wiki = ingestionWiki();
+    await seedGeneratedBlocksOnDisk({
+      wiki,
+      stateHome,
+      timeZone: "UTC",
+      writtenAt: new Date(seededAt),
+      rows: [],
+      storeArrival: 0,
+      ...(legacyRead === undefined ? {} : { legacyRead }),
+    });
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: sourcesWithCalendar,
+      ingestionClock: () => new Date(seededReadAt),
+      relationship: {
+        ...testRelationshipSettings("UTC"),
+        clock: () => new Date(seededReadAt),
+      },
+      calendar: { timeZone: "UTC", clock: () => new Date(seededReadAt) },
+    });
+    await pushCalendarItems(cli, wiki, [
+      {
+        id: "met-ada",
+        record: "person_ada_example",
+        occurred: "2026-05-20T10:00:00Z",
+      },
+    ]);
+    return { cli, wiki };
+  }
+
+  test("a sealed brief with a read-through record is out of date once a new scheduled item arrives (positive control)", async () => {
+    const { cli, wiki } = await seededWikiAfterNewItem(undefined);
+    const envelope = await rhythmStatusEnvelope(cli, wiki);
+    expect(briefsOf(envelope.result.data)).toEqual({
+      rebuiltToday: 0,
+      outOfDate: [{ record: "person_ada_example", outOfDate: true }],
+    });
+  });
+
+  test.each([
+    { form: "an empty read", legacyRead: "" },
+    { form: "a dated read", legacyRead: "2026-04-02" },
+  ])(
+    "a legacy brief with $form is not out of date after a new scheduled item, and family check gives it no view finding",
+    async ({ legacyRead }) => {
+      const { cli, wiki } = await seededWikiAfterNewItem(legacyRead);
+      const envelope = await rhythmStatusEnvelope(cli, wiki);
+      expect(briefsOf(envelope.result.data)).toEqual({
+        rebuiltToday: 0,
+        outOfDate: [{ record: "person_ada_example", outOfDate: false }],
+      });
+      const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
+      if (checkRun.kind !== "envelope") {
+        throw new Error("Expected an envelope from family check.");
+      }
+      expect(
+        readFamilyCheckFindings(checkRun.envelope.result.data).filter(
+          (finding) => finding.check === "view",
+        ),
+      ).toEqual([]);
+    },
+  );
 });

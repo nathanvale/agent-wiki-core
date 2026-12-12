@@ -168,7 +168,7 @@ export function rhythmWiki(people: readonly RhythmPerson[]): string {
   return wiki;
 }
 
-const sourcesWithCalendar = {
+export const sourcesWithCalendar = {
   ...exampleDeclarationsOracle.sources,
   calendar: { channels: ["meeting"], scheduled: true as const },
 };

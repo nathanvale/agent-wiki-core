@@ -17,6 +17,7 @@ import {
 import { staleFactsForSection } from "../fact-tables/plan/rules.ts";
 import { generatedBlockMatch } from "../generated-blocks/match/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
+import { generatedBlockReadStateOf } from "../section/provenance/read-state/rules.ts";
 import { standingFactsBlockOf } from "../section/rules.ts";
 import {
   buildWeeklyCheckIn,
@@ -52,26 +53,23 @@ export function briefOutOfDateOf(
       birthdays: { kind: "ok", rows: [] },
     }),
   );
-  const inForce = states.flatMap((state) => {
+  const blockOutOfDate = states.flatMap((state) => {
     if (state.kind !== "rebuild" || state.existingBlock === null) return [];
     const entry = context.section.entries.get(state.existingBlock.key);
     const plain = state.existingBlock.plain;
-    return entry === undefined || plain === null
-      ? []
-      : [{ built: state.block, existing: { plain, fields: entry.fields } }];
+    if (entry === undefined || plain === null) return [];
+    return [
+      generatedBlockReadStateOf(state.blockKind, entry.fields) === null
+        ? false
+        : !generatedBlockMatch({
+            existing: { plain, fields: entry.fields },
+            rebuilt: state.block,
+            ignoreBirthdays: true,
+          }).equal,
+    ];
   });
-  if (inForce.length === 0) return null;
-  return {
-    record: context.recordId,
-    outOfDate: inForce.some(
-      (block) =>
-        !generatedBlockMatch({
-          existing: block.existing,
-          rebuilt: block.built,
-          ignoreBirthdays: true,
-        }).equal,
-    ),
-  };
+  if (blockOutOfDate.length === 0) return null;
+  return { record: context.recordId, outOfDate: blockOutOfDate.includes(true) };
 }
 
 export function chapterToCloseOf(
