@@ -19,6 +19,11 @@ import {
 const shell = "/bin/sh";
 
 async function processGone(pid: number): Promise<boolean> {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    throw new Error(
+      `Expected the probe to print a process id, got ${String(pid)}. Repair: read the probe's stdout, then rerun bun run test tests/fixture-process-group.test.ts.`,
+    );
+  }
   const watch = await runProcess({
     command: [
       shell,
@@ -42,19 +47,22 @@ function shellCommand(script: string, timeoutMilliseconds: number) {
 }
 
 const grandchildHoldsPipe = "sleep 600 & echo $!";
+const grandchildTimeoutMilliseconds = 3_000;
 
 describe("the spawn owner bounds a wait on a grandchild that holds the output pipe", () => {
   test(
     "an async run ends at its timeout, names the grandchild, and stops the grandchild with its group",
     async () => {
-      const run = await runProcess(shellCommand(grandchildHoldsPipe, 300));
+      const run = await runProcess(
+        shellCommand(grandchildHoldsPipe, grandchildTimeoutMilliseconds),
+      );
       expect(run).toMatchObject({
         kind: "timed-out",
         holder: "grandchild",
-        timeoutMilliseconds: 300,
+        timeoutMilliseconds: grandchildTimeoutMilliseconds,
       });
       expect(() => exitCodeOf(run, "Probe shell")).toThrow(
-        "Probe shell timed out after 300 ms: it had exited, but a grandchild in its process group still held its output pipe open, so the whole group was stopped.",
+        "Probe shell timed out after 3000 ms: it had exited, but a grandchild in its process group still held its output pipe open, so the whole group was stopped.",
       );
       expect(await processGone(Number(run.stdout.trim()))).toBe(true);
     },
@@ -64,11 +72,13 @@ describe("the spawn owner bounds a wait on a grandchild that holds the output pi
   test(
     "a sync capture ends at its timeout, names the grandchild, and stops the grandchild with its group",
     async () => {
-      const run = captureProcess(shellCommand(grandchildHoldsPipe, 300));
+      const run = captureProcess(
+        shellCommand(grandchildHoldsPipe, grandchildTimeoutMilliseconds),
+      );
       expect(run).toMatchObject({
         kind: "timed-out",
         holder: "grandchild",
-        timeoutMilliseconds: 300,
+        timeoutMilliseconds: grandchildTimeoutMilliseconds,
       });
       expect(await processGone(Number(run.stdout.trim()))).toBe(true);
     },
@@ -80,14 +90,14 @@ describe("the spawn owner bounds a wait on a grandchild that holds the output pi
     async () => {
       const failure = await runBunEvalAsync(
         `${["Bun", "spawn"].join(".")}(["sleep", "600"], { stdout: "inherit", stderr: "inherit" }).unref();`,
-        { timeoutMilliseconds: 300 },
+        { timeoutMilliseconds: grandchildTimeoutMilliseconds },
       ).then(
         () => "returned",
         (error: unknown) =>
           error instanceof Error ? error.message : String(error),
       );
       expect(failure).toContain(
-        "Bun eval timed out after 300 ms: it had exited, but a grandchild in its process group still held its output pipe open",
+        "Bun eval timed out after 3000 ms: it had exited, but a grandchild in its process group still held its output pipe open",
       );
     },
     testTimeoutForCommands(1),
@@ -114,16 +124,35 @@ describe("the spawn owner runs each child as its own process group leader on the
 
 describe("the spawn owner stops a group in two stages and awaits the child", () => {
   test(
+    "a child that is still running at its timeout is named as the holder and its group is stopped",
+    async () => {
+      const run = await runProcess(shellCommand("sleep 600", 300));
+      expect(run).toMatchObject({
+        kind: "timed-out",
+        holder: "child",
+        timeoutMilliseconds: 300,
+      });
+      expect(() => exitCodeOf(run, "Probe shell")).toThrow(
+        "Probe shell timed out after 300 ms while still running, so its whole process group was stopped. Repair: find the wait it never left, or raise its timeoutMilliseconds.",
+      );
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
     "a child that handles SIGTERM hears it before the group is killed",
     async () => {
-      const run = await runProcess(
+      const running = startProcess(
         shellCommand(
-          'trap "echo heard-sigterm >&2; exit 0" TERM; sleep 600 & wait',
-          300,
+          'trap "echo heard-sigterm >&2; exit 0" TERM; echo trapped >&2; sleep 600 & wait',
+          60_000,
         ),
       );
-      expect(run).toMatchObject({ kind: "timed-out", holder: "child" });
-      expect(run.stderr).toContain("heard-sigterm");
+      await running.untilStderr("trapped\n");
+      await running.stop();
+      const run = await running.ending();
+      expect(run).toMatchObject({ kind: "exited", exitCode: 0 });
+      expect(run.stderr).toBe("trapped\nheard-sigterm\n");
     },
     testTimeoutForCommands(1),
   );
@@ -131,10 +160,16 @@ describe("the spawn owner stops a group in two stages and awaits the child", () 
   test(
     "a group that ignores SIGTERM is killed after the grace",
     async () => {
-      const run = await runProcess(
-        shellCommand('trap "" TERM; sleep 600 & wait', 300),
+      const running = startProcess(
+        shellCommand(
+          'trap "" TERM; echo trapped >&2; sleep 600 & wait',
+          60_000,
+        ),
       );
-      expect(run).toMatchObject({ kind: "timed-out", holder: "child" });
+      await running.untilStderr("trapped\n");
+      await running.stop();
+      const run = await running.ending();
+      expect(run).toMatchObject({ kind: "signalled", signalCode: "SIGKILL" });
     },
     testTimeoutForCommands(1),
   );
@@ -148,9 +183,16 @@ describe("the spawn owner stops a group in two stages and awaits the child", () 
       const before = await running.untilStderr("paused");
       await running.stop();
       const pid = Number(before.trim().split(" ")[0]);
-      expect(() => process.kill(pid, 0)).toThrow(
-        "kill() failed: ESRCH: No such process",
-      );
+      expect(pid).toBeGreaterThan(0);
+      const probe = (() => {
+        try {
+          process.kill(pid, 0);
+          return "still there";
+        } catch (error) {
+          return String(Reflect.get(Object(error), "code"));
+        }
+      })();
+      expect(probe).toBe("ESRCH");
     },
     testTimeoutForCommands(1),
   );
@@ -158,11 +200,14 @@ describe("the spawn owner stops a group in two stages and awaits the child", () 
 
 describe("the spawn owner stops a child at the capture limit, not at its timeout", () => {
   const pastCap = "head -c 1000001 /dev/zero; sleep 600";
+  const pastThisTestsTimeout = testTimeoutForCommands(2);
 
   test(
     "an async run is stopped and refused at the cap, naming the stream and the cap",
     async () => {
-      const failure = await runProcess(shellCommand(pastCap, 600_000)).then(
+      const failure = await runProcess(
+        shellCommand(pastCap, pastThisTestsTimeout),
+      ).then(
         () => "returned",
         (error: unknown) =>
           error instanceof Error ? error.message : String(error),
@@ -177,9 +222,9 @@ describe("the spawn owner stops a child at the capture limit, not at its timeout
   test(
     "a sync capture is stopped and refused at the cap, naming the cap",
     () => {
-      expect(() => captureProcess(shellCommand(pastCap, 600_000))).toThrow(
-        "Probe shell passed the 1000000-byte capture limit.",
-      );
+      expect(() =>
+        captureProcess(shellCommand(pastCap, pastThisTestsTimeout)),
+      ).toThrow("Probe shell passed the 1000000-byte capture limit.");
     },
     testTimeoutForCommands(1),
   );
@@ -229,7 +274,7 @@ const crashSignals = ["SIGKILL", "SIGTERM", "SIGHUP", "SIGABRT"] as const;
 
 describe("a crashed child never passes an exit-code assertion", () => {
   test(
-    `every exit-code reader (${String(exitCodeReaders.length)}) fails "not 0" naming each signal (${crashSignals.join(", ")}), and passes a real refusal`,
+    `every exit-code reader (${String(exitCodeReaders.length)}) fails naming each signal (${crashSignals.join(", ")}), and passes a real refusal`,
     async () => {
       const script = join(testFolder("crash-exit-code-"), "ends.ts");
       writeFileSync(
@@ -243,7 +288,7 @@ describe("a crashed child never passes an exit-code assertion", () => {
         "runProcess",
       ]);
       for (const reader of exitCodeReaders) {
-        expect(await reader.read(script, "3"), reader.name).not.toBe(0);
+        expect(await reader.read(script, "3"), reader.name).toBe(3);
         for (const signal of crashSignals) {
           const failure = await reader.read(script, signal).then(
             (exitCode) => `exit ${String(exitCode)}`,

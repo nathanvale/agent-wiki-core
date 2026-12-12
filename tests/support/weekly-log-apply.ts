@@ -5,12 +5,13 @@ import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { pushBatchInProcess, recordedChapter } from "./chapter-plan.ts";
 import {
+  exitCodeOf,
   runProcess,
   startProcess,
   testTimeoutForCommands,
 } from "./fixture-process.ts";
 import type { FixtureProcessRun } from "./fixture-process.ts";
-import { endedProcessOf, parseProcessEnvelope } from "./ingestion-wiki.ts";
+import { parseProcessEnvelope } from "./ingestion-wiki.ts";
 import { readObject, readString } from "./json.ts";
 import { writeRecordedBlocks } from "./relationship-recorded.ts";
 import { defaultCombinedRelationshipSettings } from "./relationship.ts";
@@ -18,7 +19,11 @@ import { testFolder } from "./test-folder.ts";
 import { root } from "./wiki.ts";
 
 export function readWeeklyLogProcessResult(run: FixtureProcessRun) {
-  const envelope = parseProcessEnvelope(endedProcessOf(run));
+  const envelope = parseProcessEnvelope({
+    exitCode: exitCodeOf(run, "Weekly-log process"),
+    stdout: run.stdout,
+    stderr: run.stderr,
+  });
   return readObject(envelope["result"], "result", (r, p) => ({
     causeCode: readString(r["causeCode"], `${p}.causeCode`),
     data: r["data"],

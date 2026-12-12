@@ -31,6 +31,21 @@ describe("settling a fixture process whose output passed the capture limit", () 
     ).toEqual({ kind: "exited", exitCode: 0, stdout: "ok", stderr: "" });
   });
 
+  test("an ending with neither an exit code nor a signal is refused, naming the process", () => {
+    expect(() =>
+      fixtureProcessRunOf({
+        label: "Probe",
+        timeout: null,
+        signalCode: null,
+        exitCode: null,
+        stdout: whole,
+        stderr: whole,
+      }),
+    ).toThrow(
+      "Probe ended with neither an exit code nor a signal. Repair: check the pinned Bun's Subprocess exitCode and signalCode, then rerun bun run test tests/fixture-process.test.ts.",
+    );
+  });
+
   test.each([
     { stdout: cut, stderr: whole, streams: "stdout" },
     { stdout: whole, stderr: cut, streams: "stderr" },
@@ -68,7 +83,10 @@ async function barrierRefusal(
   chunks: readonly string[],
   barrier: string,
 ): Promise<string | null> {
-  return readUntilBarrier(streamOf(chunks), barrier).then(
+  return readUntilBarrier(streamOf(chunks), {
+    barrier,
+    label: "Paused fixture",
+  }).then(
     () => null,
     (error: unknown) =>
       error instanceof Error ? error.message : String(error),
@@ -79,20 +97,20 @@ describe("reading a paused fixture process up to its barrier", () => {
   test("stderr that reaches the barrier returns everything read so far", async () => {
     const before = await readUntilBarrier(
       streamOf(["warming up\n", "paused\n"]),
-      "paused",
+      { barrier: "paused", label: "Paused fixture" },
     );
     expect(new TextDecoder().decode(before)).toBe("warming up\npaused\n");
   });
 
   test("a fixture that ends before the barrier is refused with a Repair and the stderr it wrote", async () => {
     expect(await barrierRefusal(["boom\n"], "paused in transaction")).toBe(
-      'Fixture process ended before "paused in transaction". Repair: check that FIXTURE_PAUSE_AT names a pause point that tests/fixtures/crash-consumer-cli.ts still writes "paused in transaction" for, or raise timeoutMilliseconds if it was still running; stderr so far: boom\n',
+      'Paused fixture ended before "paused in transaction". Repair: check that it still writes "paused in transaction" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: boom\n',
     );
   });
 
   test("a fixture that writes past the capture limit before the barrier is refused with a Repair", async () => {
     expect(await barrierRefusal(["x".repeat(1_000_001)], "paused")).toBe(
-      'Fixture process passed the 1000000-byte capture limit before "paused". Repair: reduce what the fixture writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.',
+      'Paused fixture passed the 1000000-byte capture limit before "paused". Repair: reduce what it writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.',
     );
   });
 });
@@ -189,7 +207,10 @@ describe("capturing child output on whole UTF-8 characters under a byte cap", ()
       bytes.subarray(accentStart + 1),
     ]);
 
-    const before = await readUntilBarrier(stream, "paused");
+    const before = await readUntilBarrier(stream, {
+      barrier: "paused",
+      label: "Paused fixture",
+    });
     const captured = await readCappedText(stream, {
       maxBytes: 1_000,
       before,
@@ -327,6 +348,8 @@ describe("a fixture process whose output cannot be read names how it ended", () 
         stdout: "",
         stderr: "still waiting",
       }),
-    ).toThrow("Fixture process timed out; stderr: still waiting.");
+    ).toThrow(
+      "Fixture process timed out after 150 ms while still running, so its whole process group was stopped. Repair: find the wait it never left, or raise its timeoutMilliseconds. stderr: still waiting",
+    );
   });
 });

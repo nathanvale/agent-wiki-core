@@ -8,7 +8,11 @@ import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
-import { captureProcess, exitCodeOf } from "./fixture-process.ts";
+import {
+  captureProcess,
+  exitCodeOf,
+  timedOutMessage,
+} from "./fixture-process.ts";
 import type { FixtureProcessRun } from "./fixture-process.ts";
 import { parseJsonRecord } from "./json.ts";
 import { testFolder } from "./test-folder.ts";
@@ -324,9 +328,7 @@ export function endedProcessOf(run: FixtureProcessRun): EndedProcess {
         stderr: run.stderr,
       };
     case "timed-out":
-      throw new Error(
-        `Fixture process timed out; stderr: ${run.stderr}. Repair: raise timeoutMilliseconds or find the pause it never left.`,
-      );
+      throw new Error(timedOutMessage(run, "Fixture process"));
     default: {
       const unhandled: never = run;
       return unhandled;

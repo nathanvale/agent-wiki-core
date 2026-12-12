@@ -169,7 +169,7 @@ export function fixtureProcessRunOf(input: {
   return { kind: "exited", exitCode: input.exitCode, stdout, stderr };
 }
 
-function timedOutMessage(
+export function timedOutMessage(
   run: Extract<FixtureProcessRun, { readonly kind: "timed-out" }>,
   label: string,
 ): string {
@@ -236,8 +236,9 @@ export function captureProcess(
 
 export async function readUntilBarrier(
   stream: ReadableStream<Uint8Array>,
-  barrier: string,
+  pause: { readonly barrier: string; readonly label: string },
 ): Promise<Uint8Array> {
+  const { barrier, label } = pause;
   const read = await readToBarrier(stream, {
     barrier,
     maxBytes: captureByteLimit,
@@ -247,11 +248,11 @@ export async function readUntilBarrier(
       return read.bytes;
     case "ended":
       throw new Error(
-        `Fixture process ended before "${barrier}". Repair: check that FIXTURE_PAUSE_AT names a pause point that tests/fixtures/crash-consumer-cli.ts still writes "${barrier}" for, or raise timeoutMilliseconds if it was still running; stderr so far: ${read.text}`,
+        `${label} ended before "${barrier}". Repair: check that it still writes "${barrier}" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: ${read.text}`,
       );
     case "over-limit":
       throw new Error(
-        `Fixture process passed the ${String(captureByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what the fixture writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.`,
+        `${label} passed the ${String(captureByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what it writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.`,
       );
     default: {
       const unhandled: never = read;
@@ -339,7 +340,10 @@ export function startProcess(input: ProcessCommand): RunningProcess {
   return {
     untilStderr: async (barrier) => {
       try {
-        stderrBefore = await readUntilBarrier(child.stderr, barrier);
+        stderrBefore = await readUntilBarrier(child.stderr, {
+          barrier,
+          label: input.label,
+        });
         return new TextDecoder().decode(stderrBefore);
       } catch (error) {
         clearTimeout(timer);
