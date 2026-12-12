@@ -88,7 +88,7 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         },
       });
 
-      expect(exitCode).toBe(1);
+      expect(exitCode, `${stderr}${stdout}`).toBe(1);
       expect(readHandleCalled).toBe(false);
       expect(stdout).toBe("");
       expect(stderr.toLowerCase()).toContain("calling code");
@@ -116,7 +116,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
 
       expect(run).toMatchObject({ kind: "exited" });
 
-      expect(exitCodeOf(run, "party key script")).toBe(1);
+      expect(
+        exitCodeOf(run, "party key script"),
+        `${run.stderr}${run.stdout}`,
+      ).toBe(1);
       expect(run.stdout).toBe("");
       expect(run.stderr.toLowerCase()).toContain("closed");
       expect(run.stderr).toContain("Repair:");
@@ -175,7 +178,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
 
         expect(run).toMatchObject({ kind: "exited" });
 
-        expect(exitCodeOf(run, "party key script")).toBe(2);
+        expect(
+          exitCodeOf(run, "party key script"),
+          `${run.stderr}${run.stdout}`,
+        ).toBe(2);
         expect(run.stdout).toBe("");
         expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
         expect(run.stderr).toContain("Repair:");
@@ -238,7 +244,7 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
         },
       });
 
-      expect(exitCode).toBe(1);
+      expect(exitCode, `${stderr}${stdout}`).toBe(1);
       expect(stdout).toBe("");
       expect(stderr).toContain("unreadable");
       expect(stderr).toContain("Repair:");
@@ -274,7 +280,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
 
           expect(run).toMatchObject({ kind: "exited" });
 
-          expect(exitCodeOf(run, "party key script")).toBe(2);
+          expect(
+            exitCodeOf(run, "party key script"),
+            `${run.stderr}${run.stdout}`,
+          ).toBe(2);
           expect(run.stdout).toBe("");
           expect(run.stderr.toLowerCase()).toContain("too many arguments");
           expect(run.stderr).toContain("Repair:");
@@ -327,7 +336,10 @@ describe("spec H check 9: example party key refusals fail closed with cause and 
 
         expect(run).toMatchObject({ kind: "exited" });
 
-        expect(exitCodeOf(run, "party key script")).toBe(2);
+        expect(
+          exitCodeOf(run, "party key script"),
+          `${run.stderr}${run.stdout}`,
+        ).toBe(2);
         expect(run.stdout).toBe("");
         expect(run.stderr.toLowerCase()).toContain(testCase.expectedCause);
         expect(run.stderr).toContain("Repair:");

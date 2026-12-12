@@ -68,7 +68,7 @@ describe("spec M ticket 4: evidence show store and wiki refusals", () => {
     ]);
     expect(pendingRun.kind).toBe("envelope");
     if (pendingRun.kind === "envelope") {
-      expect(pendingRun.exitCode).toBe(3);
+      expect(pendingRun.exitCode, pendingRun.envelope.message).toBe(3);
       expect(pendingRun.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_ERASURE_PENDING",
       );
@@ -91,7 +91,7 @@ describe("spec M ticket 4: evidence show store and wiki refusals", () => {
     ]);
     expect(floorRun.kind).toBe("envelope");
     if (floorRun.kind === "envelope") {
-      expect(floorRun.exitCode).toBe(3);
+      expect(floorRun.exitCode, floorRun.envelope.message).toBe(3);
       expect(floorRun.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
@@ -119,7 +119,7 @@ describe("spec M ticket 4: evidence show store and wiki refusals", () => {
     ]);
     expect(corruptRun.kind).toBe("envelope");
     if (corruptRun.kind === "envelope") {
-      expect(corruptRun.exitCode).not.toBe(0);
+      expect(corruptRun.exitCode, corruptRun.envelope.message).not.toBe(0);
       expect(corruptRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -139,7 +139,10 @@ describe("spec M ticket 4: evidence show store and wiki refusals", () => {
     ]);
     expect(missingIdentityRun.kind).toBe("envelope");
     if (missingIdentityRun.kind === "envelope") {
-      expect(missingIdentityRun.exitCode).not.toBe(0);
+      expect(
+        missingIdentityRun.exitCode,
+        missingIdentityRun.envelope.message,
+      ).not.toBe(0);
       expect(missingIdentityRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -161,7 +164,7 @@ describe("spec M ticket 4: evidence show store and wiki refusals", () => {
     ]);
     expect(notAWikiRun.kind).toBe("envelope");
     if (notAWikiRun.kind === "envelope") {
-      expect(notAWikiRun.exitCode).not.toBe(0);
+      expect(notAWikiRun.exitCode, notAWikiRun.envelope.message).not.toBe(0);
       expect(notAWikiRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

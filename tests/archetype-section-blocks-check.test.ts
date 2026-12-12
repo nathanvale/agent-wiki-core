@@ -120,7 +120,7 @@ describe("spec L ticket 4: contact redaction, invalid table scoping, and padded 
     expect(allDetails).not.toContain(privateEmail);
 
     const applyRefused = await runChapterApplyInProcess(cli, wiki, draftPath);
-    expect(applyRefused.exitCode).toBe(3);
+    expect(applyRefused.exitCode, applyRefused.envelope.message).toBe(3);
     expect(JSON.stringify(applyRefused.envelope)).not.toContain(privateEmail);
   });
 

@@ -28,7 +28,7 @@ describe("spec D check 1: chapter plan mounting and public surface", () => {
         FIXTURE_WIKI_RELATIONSHIP: "off",
       },
     });
-    expect(ingestionOnly.exitCode).toBe(0);
+    expect(ingestionOnly.exitCode, ingestionOnly.stderr).toBe(0);
     expect(ingestionOnly.stdout).not.toMatch(/\bchapter\b/);
 
     const relationshipOnly = spawnCliPlain(consumerCliPath, ["--help"], {
@@ -38,7 +38,7 @@ describe("spec D check 1: chapter plan mounting and public surface", () => {
         FIXTURE_WIKI_RELATIONSHIP: "on",
       },
     });
-    expect(relationshipOnly.exitCode).toBe(0);
+    expect(relationshipOnly.exitCode, relationshipOnly.stderr).toBe(0);
     expect(relationshipOnly.stdout).not.toMatch(/\bchapter\b/);
 
     const bothOptions = spawnCliPlain(consumerCliPath, ["--help"], {
@@ -48,7 +48,7 @@ describe("spec D check 1: chapter plan mounting and public surface", () => {
         FIXTURE_WIKI_RELATIONSHIP: "on",
       },
     });
-    expect(bothOptions.exitCode).toBe(0);
+    expect(bothOptions.exitCode, bothOptions.stderr).toBe(0);
     expect(bothOptions.stdout).toMatch(/\bchapter\b/);
 
     const relationshipOnlyInProcess = fixtureWiki({
@@ -68,7 +68,7 @@ describe("spec D check 1: chapter plan mounting and public surface", () => {
     if (unmountedRun.kind !== "envelope") {
       throw new Error("Expected envelope for unmounted chapter plan.");
     }
-    expect(unmountedRun.exitCode).toBe(2);
+    expect(unmountedRun.exitCode, unmountedRun.envelope.message).toBe(2);
     expect(unmountedRun.envelope.message).toMatch(/No declared command/i);
   });
 

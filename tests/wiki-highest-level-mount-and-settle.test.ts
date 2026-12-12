@@ -233,6 +233,6 @@ describe("spec M ticket 1: root-dependent noteSurface validation at mount and se
     ]);
     expect(planFailed.kind).toBe("envelope");
     if (planFailed.kind !== "envelope") return;
-    expect(planFailed.exitCode).not.toBe(0);
+    expect(planFailed.exitCode, planFailed.envelope.message).not.toBe(0);
   });
 });

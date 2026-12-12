@@ -54,7 +54,7 @@ describe("spec X check 3: header field writes through the surface", () => {
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const data = readObject(
       run.envelope.result.data,
       "fixture-block put header write data",
@@ -124,7 +124,7 @@ describe("spec X check 3: header field writes through the surface", () => {
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const checkData = readObject(
       checkRun.envelope.result.data,
       "family check data",
@@ -206,7 +206,7 @@ describe("spec X check 3: header field writes through the surface", () => {
       ]);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).not.toBe(0);
+      expect(run.exitCode, run.envelope.message).not.toBe(0);
       expect(run.envelope.message).toContain("invalid-edit");
       expect(run.envelope.message).toContain(testCase.expectedKey);
       expect(run.envelope.message).toContain(testCase.expectedRule);

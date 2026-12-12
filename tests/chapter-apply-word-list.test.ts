@@ -178,7 +178,7 @@ describe("spec O check 9: word-list stability", () => {
       wiki,
       nextDraftPath,
     );
-    expect(nextRefused.exitCode).toBe(3);
+    expect(nextRefused.exitCode, nextRefused.envelope.message).toBe(3);
     expect(nextRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );

@@ -109,7 +109,9 @@ describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery
         ["--discover-all", "--json"],
         { ingestion: false },
       );
-      expect(discovery.exitCode).toBe(0);
+      expect(discovery.exitCode, `${discovery.stderr}${discovery.stdout}`).toBe(
+        0,
+      );
       const envelope = parseProcessEnvelope(discovery);
       const paths = readStringArray(
         envelope["availablePaths"],
@@ -121,7 +123,7 @@ describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery
       const help = runFixtureProcess(stateHome, ["--help"], {
         ingestion: false,
       });
-      expect(help.exitCode).toBe(0);
+      expect(help.exitCode, help.stderr).toBe(0);
       expect(help.stdout).not.toContain("ingestion-batch push");
       expect(help.stdout).not.toContain("state report");
     },
@@ -206,7 +208,7 @@ describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery
     ]);
     expect(discovered.kind).toBe("envelope");
     if (discovered.kind !== "envelope") return;
-    expect(discovered.exitCode).toBe(0);
+    expect(discovered.exitCode, discovered.envelope.message).toBe(0);
     const data = readObject(
       discovered.envelope.result.data,
       "discover-command data",

@@ -169,7 +169,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       }
 
       const noteCheck = runNoteCheck(["--wiki", obsidianWiki]);
-      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
       expect(noteCheck.envelope.result.data).toMatchObject({
         findingCount: 0,
         findings: [],
@@ -182,7 +182,9 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
           env,
         ),
       );
-      expect(obsidianProcessCheck.exitCode).toBe(0);
+      expect(obsidianProcessCheck.exitCode, obsidianProcessCheck.message).toBe(
+        0,
+      );
       expect(obsidianProcessCheck.findings).toEqual([]);
 
       const memoryWiki = recordedRelationshipWiki({
@@ -207,7 +209,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
       ]);
       expect(memoryCheck.kind).toBe("envelope");
       if (memoryCheck.kind !== "envelope") return;
-      expect(memoryCheck.exitCode).toBe(0);
+      expect(memoryCheck.exitCode, memoryCheck.envelope.message).toBe(0);
       const memoryRelationshipFindings = readFamilyCheckFindings(
         memoryCheck.envelope.result.data,
       ).filter((finding) => finding.check === "relationship");
@@ -276,7 +278,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
     ]);
     expect(obsidianRun.kind).toBe("envelope");
     if (obsidianRun.kind !== "envelope") return;
-    expect(obsidianRun.exitCode).toBe(0);
+    expect(obsidianRun.exitCode, obsidianRun.envelope.message).toBe(0);
     const obsidianFindings = readFamilyCheckFindings(
       obsidianRun.envelope.result.data,
     ).filter((finding) => finding.check === "relationship");
@@ -301,7 +303,7 @@ describe("spec C check 1: full book layout passes note check and both surfaces",
     ]);
     expect(memoryRun.kind).toBe("envelope");
     if (memoryRun.kind !== "envelope") return;
-    expect(memoryRun.exitCode).toBe(0);
+    expect(memoryRun.exitCode, memoryRun.envelope.message).toBe(0);
     const memoryFindings = readFamilyCheckFindings(
       memoryRun.envelope.result.data,
     ).filter((finding) => finding.check === "relationship");

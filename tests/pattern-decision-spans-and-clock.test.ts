@@ -383,7 +383,7 @@ describe("pattern decision span rejection and shared clock parity", () => {
     ]);
     expect(applyOutcome.kind).toBe("envelope");
     if (applyOutcome.kind === "envelope") {
-      expect(applyOutcome.exitCode).toBe(0);
+      expect(applyOutcome.exitCode, applyOutcome.envelope.message).toBe(0);
     }
 
     clockReads = 0;

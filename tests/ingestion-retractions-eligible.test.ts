@@ -40,7 +40,7 @@ describe("spec G check 3: no resurrection", () => {
       stateHome,
       pushArguments(wiki, original),
     );
-    expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
+    expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const retract = await runFixtureInProcess(
       stateHome,
@@ -51,15 +51,13 @@ describe("spec G check 3: no resurrection", () => {
         }),
       ),
     );
-    expect(retract.kind === "envelope" && retract.exitCode === 0).toBe(true);
+    expect(retract).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const overlapping = await runFixtureInProcess(
       stateHome,
       pushArguments(wiki, original),
     );
-    expect(overlapping.kind === "envelope" && overlapping.exitCode === 0).toBe(
-      true,
-    );
+    expect(overlapping).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     const item = stored.items.find((entry) => entry.id === "m-1");
@@ -90,7 +88,7 @@ describe("spec G check 3: no resurrection", () => {
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("m-rev", { channel: "group" })])),
     );
-    expect(revised.kind === "envelope" && revised.exitCode === 0).toBe(true);
+    expect(revised).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     const item = stored.items.find((entry) => entry.id === "m-rev");
@@ -115,7 +113,7 @@ describe("spec G check 3: no resurrection", () => {
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("pre-1")])),
     );
-    expect(delayed.kind === "envelope" && delayed.exitCode === 0).toBe(true);
+    expect(delayed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     const item = stored.items.find((entry) => entry.id === "pre-1");
@@ -160,7 +158,7 @@ describe("spec G check 3: no resurrection", () => {
     );
     expect(wrongHeld.kind).toBe("envelope");
     if (wrongHeld.kind === "envelope") {
-      expect(wrongHeld.exitCode).toBe(3);
+      expect(wrongHeld.exitCode, wrongHeld.envelope.message).toBe(3);
       expect(wrongHeld.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );
@@ -189,7 +187,7 @@ describe("spec G check 3: no resurrection", () => {
     );
     expect(wrongNeverHeld.kind).toBe("envelope");
     if (wrongNeverHeld.kind === "envelope") {
-      expect(wrongNeverHeld.exitCode).toBe(3);
+      expect(wrongNeverHeld.exitCode, wrongNeverHeld.envelope.message).toBe(3);
       expect(wrongNeverHeld.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );

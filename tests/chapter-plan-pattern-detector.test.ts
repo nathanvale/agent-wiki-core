@@ -158,7 +158,7 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
           "person_ada",
         ];
         const cliJson = spawnCliJson(consumerCliPath, args, { extraEnv: env });
-        expect(cliJson.exitCode).toBe(0);
+        expect(cliJson.exitCode, `${cliJson.stderr}${cliJson.stdout}`).toBe(0);
         const cliData = readPlanDataFromCliJson(cliJson.stdout);
         expect(cliData["patternCandidates"]).toEqual(
           threeSourceExpectedCandidates,
@@ -170,7 +170,7 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
         const cliPlain = spawnCliPlain(consumerCliPath, args, {
           extraEnv: env,
         });
-        expect(cliPlain.exitCode).toBe(0);
+        expect(cliPlain.exitCode, cliPlain.stderr).toBe(0);
         expect(cliPlain.stdout).toContain("Pattern candidates:");
         expect(cliPlain.stdout).toContain("- conflict (2 sightings)");
         expect(cliPlain.stdout).toContain(
@@ -207,13 +207,13 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
         "person_ada",
       ];
       const cliJson = spawnCliJson(consumerCliPath, args, { extraEnv: env });
-      expect(cliJson.exitCode).toBe(0);
+      expect(cliJson.exitCode, `${cliJson.stderr}${cliJson.stdout}`).toBe(0);
       const data = readPlanDataFromCliJson(cliJson.stdout);
       expect(data["patternCandidates"]).toEqual([]);
       expect(data["confirmedPatterns"]).toEqual([]);
 
       const cliPlain = spawnCliPlain(consumerCliPath, args, { extraEnv: env });
-      expect(cliPlain.exitCode).toBe(0);
+      expect(cliPlain.exitCode, cliPlain.stderr).toBe(0);
       expect(cliPlain.stdout).not.toContain("Pattern candidates:");
       expect(cliPlain.stdout).not.toContain("Confirmed patterns:");
     },
@@ -358,7 +358,7 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
           }),
         },
       );
-      expect(cliJson.exitCode).toBe(0);
+      expect(cliJson.exitCode, `${cliJson.stderr}${cliJson.stdout}`).toBe(0);
       const cliData = readPlanDataFromCliJson(cliJson.stdout);
       expect(cliData["patternCandidates"]).toEqual(expectedCandidates);
       expect(cliData["confirmedPatterns"]).toEqual(expectedConfirmed);
@@ -437,15 +437,18 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
       ];
       updateAdaArchetypes(wiki, ["confidant"]);
       const highJson = spawnCliJson(consumerCliPath, args, { extraEnv: env });
-      expect(highJson.exitCode).toBe(0);
+      expect(highJson.exitCode, `${highJson.stderr}${highJson.stdout}`).toBe(0);
       expect(highJson.stdout).toContain(sentinel);
       const highPlain = spawnCliPlain(consumerCliPath, args, { extraEnv: env });
-      expect(highPlain.exitCode).toBe(0);
+      expect(highPlain.exitCode, highPlain.stderr).toBe(0);
       expect(highPlain.stdout).toContain(sentinel);
 
       updateAdaArchetypes(wiki, ["mentor"]);
       const normalJson = spawnCliJson(consumerCliPath, args, { extraEnv: env });
-      expect(normalJson.exitCode).toBe(0);
+      expect(
+        normalJson.exitCode,
+        `${normalJson.stderr}${normalJson.stdout}`,
+      ).toBe(0);
       const normalData = readPlanDataFromCliJson(normalJson.stdout);
       expect(normalData["patternCandidates"]).toEqual([]);
       expect(normalData["confirmedPatterns"]).toEqual([
@@ -455,7 +458,7 @@ describe("chapter plan pattern detector across all three chapter sources", () =>
       const normalPlain = spawnCliPlain(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(normalPlain.exitCode).toBe(0);
+      expect(normalPlain.exitCode, normalPlain.stderr).toBe(0);
       expect(normalPlain.stdout).toContain("- L3 (2026-03-05, conflict)");
 
       expectNoLeak(normalJson.stdout, [sentinel], { context: "normal JSON" });

@@ -349,6 +349,7 @@ describe("spec P ticket 2 AC 7: real-process crash recovery and stale temp sweep
         });
         expect(
           exitCodeOf(summaryFail, "item-store summary on an unreadable store"),
+          `${summaryFail.stderr}${summaryFail.stdout}`,
         ).not.toBe(0);
 
         const reportPlain = await spawnCrashProcess({

@@ -73,7 +73,10 @@ test(
     ]);
     expect(discovered.kind).toBe("envelope");
     if (discovered.kind !== "envelope") return;
-    expect(discovered.envelope.result.exitCode).toBe(0);
+    expect(
+      discovered.envelope.result.exitCode,
+      discovered.envelope.message,
+    ).toBe(0);
     expect(discovered.envelope.availablePaths).toContain(
       "example-wiki.note.check",
     );
@@ -88,7 +91,7 @@ test(
     const checked = await runExampleWiki(checkArgv);
     expect(checked.kind).toBe("envelope");
     if (checked.kind !== "envelope") return;
-    expect(checked.exitCode).toBe(0);
+    expect(checked.exitCode, checked.envelope.message).toBe(0);
     expect(checked.envelope.result.commandIdentity).toBe(
       "example-wiki.note.check",
     );
@@ -100,7 +103,7 @@ test(
     const invalidRun = await runWithInvalidEnv(checkArgv);
     expect(invalidRun.kind).toBe("envelope");
     if (invalidRun.kind !== "envelope") return;
-    expect(invalidRun.exitCode).toBe(3);
+    expect(invalidRun.exitCode, invalidRun.envelope.message).toBe(3);
     expect(invalidRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -131,7 +134,7 @@ exec bun -e 'setInterval(() => {}, 1000);'
     const checked = await runExampleWiki(["note", "check", "--wiki", folder]);
     expect(checked.kind).toBe("envelope");
     if (checked.kind !== "envelope") return;
-    expect(checked.exitCode).toBe(3);
+    expect(checked.exitCode, checked.envelope.message).toBe(3);
     expect(checked.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );

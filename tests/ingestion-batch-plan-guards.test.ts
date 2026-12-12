@@ -144,7 +144,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (planRun.kind !== "envelope") {
       throw new Error("Expected envelope from plan.");
     }
-    expect(planRun.exitCode).toBe(0);
+    expect(planRun.exitCode, planRun.envelope.message).toBe(0);
     const data = readObject(
       planRun.envelope.result.data,
       "plan.data",
@@ -162,7 +162,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (pushRun.kind !== "envelope") {
       throw new Error("Expected envelope from push.");
     }
-    expect(pushRun.exitCode).toBe(3);
+    expect(pushRun.exitCode, pushRun.envelope.message).toBe(3);
     expect(pushRun.envelope.message).toMatch(/clock/i);
   });
 
@@ -186,7 +186,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (emptyPlan.kind !== "envelope") {
       throw new Error("Expected envelope from empty-store plan.");
     }
-    expect(emptyPlan.exitCode).toBe(0);
+    expect(emptyPlan.exitCode, emptyPlan.envelope.message).toBe(0);
     expect(storeExists(emptyStateHome)).toBe(false);
 
     const formatFourStateHome = newStateHome();
@@ -204,7 +204,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (formatFourPlan.kind !== "envelope") {
       throw new Error("Expected envelope from format 4 plan.");
     }
-    expect(formatFourPlan.exitCode).toBe(0);
+    expect(formatFourPlan.exitCode, formatFourPlan.envelope.message).toBe(0);
     expect(readPragmaUserVersion(targetPath)).toBe(4);
     expect(readFileSync(targetPath)).toEqual(bytesBefore);
   });
@@ -234,7 +234,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (corruptRun.kind !== "envelope") {
       throw new Error("Expected envelope for corrupt store.");
     }
-    expect(corruptRun.exitCode).toBe(3);
+    expect(corruptRun.exitCode, corruptRun.envelope.message).toBe(3);
     expect(corruptRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -274,7 +274,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (overlapRun.kind !== "envelope") {
       throw new Error("Expected envelope for overlapping people list.");
     }
-    expect(overlapRun.exitCode).toBe(3);
+    expect(overlapRun.exitCode, overlapRun.envelope.message).toBe(3);
     expect(overlapRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -299,7 +299,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (identityRun.kind !== "envelope") {
       throw new Error("Expected envelope for invalid identity file.");
     }
-    expect(identityRun.exitCode).toBe(3);
+    expect(identityRun.exitCode, identityRun.envelope.message).toBe(3);
     expect(identityRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -337,7 +337,7 @@ describe("spec H check 8: ingestion-batch plan clock, store lifecycle, reader re
     if (run.kind !== "envelope") {
       throw new Error("Expected envelope from plan.");
     }
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const data = readObject(
       run.envelope.result.data,
       "plan.data",
@@ -384,7 +384,7 @@ describe("spec H check 9: ingestion-batch plan leaks no handle, secret or logged
         ...planArguments(wiki, batchPath),
         "--json",
       ]);
-      expect(jsonProc.exitCode).toBe(0);
+      expect(jsonProc.exitCode, `${jsonProc.stderr}${jsonProc.stdout}`).toBe(0);
       expectNoLeak(`${jsonProc.stdout}\n${jsonProc.stderr}`, leakValues, {
         context: "real-process plan JSON",
       });
@@ -393,7 +393,7 @@ describe("spec H check 9: ingestion-batch plan leaks no handle, secret or logged
         stateHome,
         planArguments(wiki, batchPath),
       );
-      expect(plainProc.exitCode).toBe(0);
+      expect(plainProc.exitCode, plainProc.stderr).toBe(0);
       expectNoLeak(`${plainProc.stdout}\n${plainProc.stderr}`, leakValues, {
         context: "real-process plan plain",
       });

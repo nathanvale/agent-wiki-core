@@ -148,7 +148,10 @@ describe("standing facts draft provenance validation and row change detection", 
       ).toBe(true);
 
       const applyResult = await runChapterApplyInProcess(cli, wiki, draftPath);
-      expect(applyResult.exitCode, testCase.label).toBe(3);
+      expect(
+        applyResult.exitCode,
+        `${testCase.label}: ${applyResult.envelope.message}`,
+      ).toBe(3);
       const applyData = readObject(
         applyResult.envelope.result.data,
         "apply.data",
@@ -242,7 +245,10 @@ describe("standing facts draft provenance validation and row change detection", 
         wiki,
         changedDraft,
       );
-      expect(applyChanged.exitCode, testCase.label).toBe(3);
+      expect(
+        applyChanged.exitCode,
+        `${testCase.label}: ${applyChanged.envelope.message}`,
+      ).toBe(3);
     }
 
     const markedCheckDraft = writeDraftFile(

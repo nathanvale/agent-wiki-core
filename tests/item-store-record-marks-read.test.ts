@@ -125,9 +125,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
         ),
       ),
     );
-    expect(firstPush.kind === "envelope" && firstPush.exitCode === 0).toBe(
-      true,
-    );
+    expect(firstPush).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const secondPush = await runFixtureInProcess(
       stateHome,
@@ -150,9 +148,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
         ),
       ),
     );
-    expect(secondPush.kind === "envelope" && secondPush.exitCode === 0).toBe(
-      true,
-    );
+    expect(secondPush).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storePath = storePathIn(stateHome, firstStoreId);
     const database = new Database(storePath, {
@@ -355,9 +351,7 @@ describe("spec F check 10: readRecordMarks outcomes, current item revision count
         stateHome,
         pushArguments(wiki, chatBatch([chatItem(`trial-${String(trial)}`)])),
       );
-      expect(seedPush.kind === "envelope" && seedPush.exitCode === 0).toBe(
-        true,
-      );
+      expect(seedPush).toMatchObject({ kind: "envelope", exitCode: 0 });
       const storePath = storePathIn(stateHome, firstStoreId);
 
       const recordCount = 3 + (nextInteger(rng) % 4);

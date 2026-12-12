@@ -70,7 +70,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
       "--fields",
       "counted=1",
     ]);
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const cliWithoutIngestion = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
@@ -90,7 +90,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
     ]);
     expect(missingRoute.kind).toBe("envelope");
     if (missingRoute.kind === "envelope") {
-      expect(missingRoute.exitCode).toBe(2);
+      expect(missingRoute.exitCode, missingRoute.envelope.message).toBe(2);
       expect(missingRoute.envelope.result.causeCode).toBe(
         "USAGE_UNKNOWN_COMMAND",
       );
@@ -125,7 +125,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
       const withoutStore = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", fixture.source]),
       );
-      expect(withoutStore.exitCode).toBe(0);
+      expect(withoutStore.exitCode, withoutStore.message).toBe(0);
       expect(withoutStore.notes).toBe(fixture.notes);
       expect(withoutStore.findings).toEqual([]);
 
@@ -159,7 +159,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
       ]);
       expect(fixtureCheck.kind).toBe("envelope");
       if (fixtureCheck.kind !== "envelope") return;
-      expect(fixtureCheck.exitCode).toBe(0);
+      expect(fixtureCheck.exitCode, fixtureCheck.envelope.message).toBe(0);
       const fixtureData = readObject(
         fixtureCheck.envelope.result.data,
         "fixture family check data",
@@ -251,7 +251,7 @@ describe("spec X check 10: format 1 upgrade on first write, read stays format 1,
     ]);
     expect(writeRun.kind).toBe("envelope");
     if (writeRun.kind !== "envelope") return;
-    expect(writeRun.exitCode).toBe(0);
+    expect(writeRun.exitCode, writeRun.envelope.message).toBe(0);
 
     const afterWrite = readItemStore(selection);
     expect(afterWrite.kind).toBe("ok");
@@ -383,8 +383,8 @@ describe("spec X check 10: format 1 upgrade on first write, read stays format 1,
     expect(runOne.kind).toBe("envelope");
     expect(runTwo.kind).toBe("envelope");
     if (runOne.kind !== "envelope" || runTwo.kind !== "envelope") return;
-    expect(runOne.exitCode).toBe(0);
-    expect(runTwo.exitCode).toBe(0);
+    expect(runOne.exitCode, runOne.envelope.message).toBe(0);
+    expect(runTwo.exitCode, runTwo.envelope.message).toBe(0);
     const keyOne = readString(
       readObject(runOne.envelope.result.data, "run1", (r) => r)["intentKey"],
       "intentKey",

@@ -36,7 +36,7 @@ export function expectDomainRefusal(
   },
   fragments: readonly string[],
 ) {
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, run.envelope.message).toBe(3);
   expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   for (const fragment of fragments) {
     expect(run.envelope.message).toContain(fragment);

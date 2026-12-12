@@ -144,7 +144,9 @@ describe("item consent contract addition 4 and fingerprint stability", () => {
       ]),
       exampleDeclarationsOracle,
     );
-    expect(withoutConsent.ok && withConsent.ok && withReference.ok).toBe(true);
+    expect(withoutConsent).toMatchObject({ ok: true });
+    expect(withConsent).toMatchObject({ ok: true });
+    expect(withReference).toMatchObject({ ok: true });
     if (!withoutConsent.ok || !withConsent.ok || !withReference.ok) return;
     const first = withoutConsent.value.items[0];
     const second = withConsent.value.items[0];

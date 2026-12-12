@@ -161,7 +161,7 @@ describe("spec H check 4: chapter apply resolves linked party keys through peopl
       fixture.draftPath,
       "person_ada",
     );
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(readFindingKinds(outcome.envelope.result.data)).toContain(
       "provenance-differs",
@@ -186,7 +186,7 @@ describe("spec H check 4: chapter apply resolves linked party keys through peopl
       fixture.draftPath,
       "person_ada",
     );
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("rows.0.party");
     expect(outcome.envelope.message).toContain("shape");

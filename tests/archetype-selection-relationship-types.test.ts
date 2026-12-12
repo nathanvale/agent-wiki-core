@@ -282,7 +282,7 @@ describe("malformed relationship_types selection guard", () => {
         }),
       );
       const findings = readFamilyCheckFindings(check.data);
-      expect(check.exitCode).toBe(0);
+      expect(check.exitCode, check.message).toBe(0);
       expect(findings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
       ]);
@@ -299,10 +299,10 @@ describe("malformed relationship_types selection guard", () => {
         seeded.wiki,
         seeded.stateHome,
       );
-      expect(chapterPlan.exitCode).toBe(3);
+      expect(chapterPlan.exitCode, chapterPlan.message).toBe(3);
       expect(chapterPlan.message).toContain("relationship_types");
       expect(chapterPlan.message).toContain("Repair:");
-      expect(weeklyPlan.exitCode).toBe(3);
+      expect(weeklyPlan.exitCode, weeklyPlan.message).toBe(3);
       expect(weeklyPlan.message).toContain("Repair:");
     },
     cliTimeout,
@@ -320,7 +320,7 @@ describe("malformed relationship_types selection guard", () => {
         }),
       );
       const badFindings = readFamilyCheckFindings(badCheck.data);
-      expect(badCheck.exitCode).toBe(0);
+      expect(badCheck.exitCode, badCheck.message).toBe(0);
       expect(badFindings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
       ]);
@@ -335,10 +335,10 @@ describe("malformed relationship_types selection guard", () => {
         badSeeded.wiki,
         badSeeded.stateHome,
       );
-      expect(badPlan.exitCode).toBe(3);
+      expect(badPlan.exitCode, badPlan.message).toBe(3);
       expect(badPlan.message).toContain("42");
       expect(badPlan.message).toContain("Repair:");
-      expect(badWeekly.exitCode).toBe(3);
+      expect(badWeekly.exitCode, badWeekly.message).toBe(3);
       expect(badWeekly.message).toContain("Repair:");
 
       const unmappedSeeded = await seedAdaWithRelationshipTypes(
@@ -349,7 +349,7 @@ describe("malformed relationship_types selection guard", () => {
         unmappedSeeded.wiki,
         unmappedSeeded.stateHome,
       );
-      expect(okPlan.exitCode).toBe(0);
+      expect(okPlan.exitCode, okPlan.message).toBe(0);
       const okData = readObject(okPlan.data, "plan data", (f) => f);
       expect(readStringArray(okData["archetypes"], "archetypes")).toEqual([]);
       expect(readString(okData["archetypesFrom"], "archetypesFrom")).toBe(
@@ -443,7 +443,7 @@ describe("malformed relationship_types selection guard", () => {
         seeded.wiki,
         seeded.stateHome,
       );
-      expect(chapterPlan.exitCode).toBe(3);
+      expect(chapterPlan.exitCode, chapterPlan.message).toBe(3);
       expect(chapterPlan.message).toContain("relationship_types");
       expect(chapterPlan.message).toContain("Repair:");
     },

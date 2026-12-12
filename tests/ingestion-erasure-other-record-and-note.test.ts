@@ -116,7 +116,7 @@ describe("spec G check 6: other record and note kept", () => {
         },
       ],
     });
-    expect(pushOne.kind === "envelope" && pushOne.exitCode === 0).toBe(true);
+    expect(pushOne).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const pushTwo = await runFixtureInProcess(
       stateHome,
@@ -140,7 +140,7 @@ describe("spec G check 6: other record and note kept", () => {
         ],
       }),
     );
-    expect(pushTwo.kind === "envelope" && pushTwo.exitCode === 0).toBe(true);
+    expect(pushTwo).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const secondStorePath = storePathIn(stateHome, secondStoreId);
     const secondStoreBytesBefore = readFileSync(secondStorePath);
@@ -155,9 +155,7 @@ describe("spec G check 6: other record and note kept", () => {
       "--record",
       keeperRecord,
     ]);
-    expect(
-      keeperPlanBefore.kind === "envelope" && keeperPlanBefore.exitCode === 0,
-    ).toBe(true);
+    expect(keeperPlanBefore).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (keeperPlanBefore.kind !== "envelope") return;
 
     const snapshotBefore = storedIn(stateHome, firstStoreId);
@@ -181,7 +179,7 @@ describe("spec G check 6: other record and note kept", () => {
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expectZeroRecordLeak(erased.envelope, targetRecord);
     expect(JSON.stringify(erased.envelope)).not.toContain("Ada Erased");
     expectNoLeak({
@@ -245,9 +243,7 @@ describe("spec G check 6: other record and note kept", () => {
       "--record",
       keeperRecord,
     ]);
-    expect(
-      keeperPlanAfter.kind === "envelope" && keeperPlanAfter.exitCode === 0,
-    ).toBe(true);
+    expect(keeperPlanAfter).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (keeperPlanAfter.kind !== "envelope") return;
     const planBeforeData = readObject(
       keeperPlanBefore.envelope.result.data,
@@ -296,7 +292,7 @@ describe("spec G check 6: other record and note kept", () => {
         },
       ],
     });
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     unlinkSync(join(wiki, noteRelative));
 
@@ -310,7 +306,7 @@ describe("spec G check 6: other record and note kept", () => {
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expectZeroRecordLeak(erased.envelope, deletedNoteRecord);
     expectNoLeak({
       texts: [JSON.stringify(erased.envelope)],

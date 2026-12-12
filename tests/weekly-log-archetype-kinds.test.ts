@@ -360,7 +360,7 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
       "--draft",
       draftPath,
     ]);
-    expect(applied.kind === "envelope" && applied.exitCode === 0).toBe(true);
+    expect(applied).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     writeFileSync(join(wiki, "archetypes.json"), "{ invalid json", "utf8");
     const findings = await familyCheckFindingsFor(cli, wiki);
@@ -407,7 +407,7 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
           realProcessTimeout,
           cliEnv,
         );
-        expect(run.exitCode).toBe(0);
+        expect(run.exitCode, run.envelope.message).toBe(0);
         const data = readObject(run.envelope.result.data, "data", (r) => r);
         return readObject(data["draft"], "draft", (r) => r);
       };
@@ -436,7 +436,7 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
         realProcessTimeout,
         cliEnv,
       );
-      expect(checkClean.exitCode).toBe(0);
+      expect(checkClean.exitCode, checkClean.envelope.message).toBe(0);
       expect(readFamilyCheckRun(checkClean).findings).toEqual([]);
 
       writeFileSync(
@@ -449,7 +449,7 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
         realProcessTimeout,
         cliEnv,
       );
-      expect(checkDeleted.exitCode).toBe(0);
+      expect(checkDeleted.exitCode, checkDeleted.envelope.message).toBe(0);
       expect(readFamilyCheckRun(checkDeleted).findings).toEqual([
         expect.objectContaining({
           check: "weekly-log",

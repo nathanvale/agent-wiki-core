@@ -244,7 +244,7 @@ describe("P1-1: family check skips withdrawn pattern decision rows", () => {
     ]);
     expect(applyInitial.kind).toBe("envelope");
     if (applyInitial.kind === "envelope") {
-      expect(applyInitial.exitCode).toBe(0);
+      expect(applyInitial.exitCode, applyInitial.envelope.message).toBe(0);
     }
 
     const withdrawSightingDraft = writeDraft([
@@ -270,7 +270,10 @@ describe("P1-1: family check skips withdrawn pattern decision rows", () => {
     ]);
     expect(applySightingCorrection.kind).toBe("envelope");
     if (applySightingCorrection.kind === "envelope") {
-      expect(applySightingCorrection.exitCode).toBe(0);
+      expect(
+        applySightingCorrection.exitCode,
+        applySightingCorrection.envelope.message,
+      ).toBe(0);
     }
 
     const staleOutcome = await cli.inProcess([
@@ -311,7 +314,10 @@ describe("P1-1: family check skips withdrawn pattern decision rows", () => {
     ]);
     expect(applyDecisionCorrection.kind).toBe("envelope");
     if (applyDecisionCorrection.kind === "envelope") {
-      expect(applyDecisionCorrection.exitCode).toBe(0);
+      expect(
+        applyDecisionCorrection.exitCode,
+        applyDecisionCorrection.envelope.message,
+      ).toBe(0);
     }
 
     const clearedOutcome = await cli.inProcess([
@@ -390,7 +396,7 @@ describe("P2-1: family check builds detector spans including folded approved cha
     ]);
     expect(applySightings.kind).toBe("envelope");
     if (applySightings.kind === "envelope") {
-      expect(applySightings.exitCode).toBe(0);
+      expect(applySightings.exitCode, applySightings.envelope.message).toBe(0);
     }
 
     const decisionDraft = writeDraft([
@@ -429,7 +435,7 @@ describe("P2-1: family check builds detector spans including folded approved cha
     ]);
     expect(applyDecision.kind).toBe("envelope");
     if (applyDecision.kind === "envelope") {
-      expect(applyDecision.exitCode).toBe(0);
+      expect(applyDecision.exitCode, applyDecision.envelope.message).toBe(0);
     }
 
     const checkOutcome = await foldCli.inProcess([

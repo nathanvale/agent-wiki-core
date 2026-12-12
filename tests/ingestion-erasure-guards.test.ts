@@ -204,7 +204,7 @@ describe("spec G ticket 3: erasure edge guards", () => {
     );
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain(
       'the store table "revisions" holds an invalid item subject',
@@ -256,7 +256,7 @@ describe("spec G ticket 3: erasure edge guards", () => {
 
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.message).toContain("busy");
     expect(outcome.envelope.message).toContain("--erase");
     expect(outcome.envelope.message).not.toContain("--resume-erase");
@@ -375,7 +375,7 @@ describe("spec G ticket 3: erasure edge guards", () => {
     );
     expect(resumed.kind).toBe("envelope");
     if (resumed.kind !== "envelope") return;
-    expect(resumed.exitCode).toBe(0);
+    expect(resumed.exitCode, resumed.envelope.message).toBe(0);
     const data = readObject(
       resumed.envelope.result.data,
       "resumed erasure data",

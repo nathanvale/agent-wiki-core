@@ -234,7 +234,7 @@ describe("brief refresh --rescue", () => {
       "person_ada",
       "--rescue",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toContain("My notes");
     expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
@@ -266,7 +266,7 @@ describe("brief refresh --rescue", () => {
       "person_ada",
       "--rescue",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toMatch(/retracted.*Repair:/s);
     expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
@@ -294,7 +294,7 @@ describe("brief refresh --rescue", () => {
       "person_ada",
       "--rescue",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toMatch(/highest_arrival.*Repair:/s);
     expect(readFileSync(fixture.notePath)).toEqual(noteBytes);
@@ -315,7 +315,7 @@ describe("brief refresh --rescue", () => {
       "person_ada",
       "--rescue",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
     );

@@ -65,7 +65,7 @@ describe("spec Z check 7: remote surface guards", () => {
     const cleanRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(cleanRun.kind).toBe("envelope");
     if (cleanRun.kind !== "envelope") return;
-    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(cleanRun.envelope.result.data)).toEqual([]);
 
     surface.editHeaderField(
@@ -82,7 +82,7 @@ describe("spec Z check 7: remote surface guards", () => {
     ]);
     expect(wrongWordRun.kind).toBe("envelope");
     if (wrongWordRun.kind !== "envelope") return;
-    expect(wrongWordRun.exitCode).toBe(0);
+    expect(wrongWordRun.exitCode, wrongWordRun.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(wrongWordRun.envelope.result.data);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.kind).toBe("header-field-invalid");
@@ -120,7 +120,7 @@ describe("spec Z check 7: remote surface guards", () => {
       ]);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain(unreadableRoot);
       expect(run.envelope.message).toContain("Repair:");
@@ -159,7 +159,7 @@ describe("spec Z check 7: remote surface guards", () => {
       ]);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain(nestedRoot);
       expect(run.envelope.message).toContain("Repair:");
@@ -211,7 +211,7 @@ describe("spec Z check 7: remote surface guards", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.check).toBe("base-fields");
@@ -274,7 +274,7 @@ describe("spec Z check 7: remote surface guards", () => {
       );
       expect(pushRun.kind).toBe("envelope");
       if (pushRun.kind !== "envelope") return;
-      expect(pushRun.exitCode).toBe(3);
+      expect(pushRun.exitCode, pushRun.envelope.message).toBe(3);
       expect(pushRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -301,7 +301,7 @@ describe("spec Z check 7: remote surface guards", () => {
       ]);
       expect(putRun.kind).toBe("envelope");
       if (putRun.kind !== "envelope") return;
-      expect(putRun.exitCode).toBe(3);
+      expect(putRun.exitCode, putRun.envelope.message).toBe(3);
       expect(putRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -383,7 +383,7 @@ describe("spec Z check 7: remote surface guards", () => {
       const run = await cli.inProcess(argv);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain("symbolic link");
       expect(run.envelope.message).toContain("Repair:");

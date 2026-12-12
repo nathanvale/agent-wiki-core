@@ -161,7 +161,7 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const surfaceFindings = findings.filter((item) => item.check === "surface");
@@ -285,7 +285,7 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     expect(findings.filter((item) => item.check === "surface")).toEqual([]);
     expect(findings.filter((item) => item.check === "seal")).toEqual([]);
@@ -335,7 +335,7 @@ describe("spec X check 5: surface check findings and section read scope", () => 
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const surfaceFindings = findings.filter((item) => item.check === "surface");

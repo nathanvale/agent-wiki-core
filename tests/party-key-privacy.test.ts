@@ -124,7 +124,7 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       [...pushArguments(wiki, batch), "--json"],
       { extraEnv: pushEnv },
     );
-    expect(pushJson.exitCode, pushJson.stderr).toBe(0);
+    expect(pushJson.exitCode, `${pushJson.stderr}${pushJson.stdout}`).toBe(0);
 
     const pushPlain = runFixtureProcess(stateHome, pushArguments(wiki, batch), {
       extraEnv: pushEnv,
@@ -144,7 +144,7 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       ],
       { extraEnv: pushEnv },
     );
-    expect(planJson.exitCode, planJson.stderr).toBe(0);
+    expect(planJson.exitCode, `${planJson.stderr}${planJson.stdout}`).toBe(0);
 
     const planPlain = runFixtureProcess(
       stateHome,
@@ -178,7 +178,10 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       [...pushArguments(wiki, refusedBatch), "--json"],
       { extraEnv: pushEnv },
     );
-    expect(refusedPush.exitCode).toBe(3);
+    expect(
+      refusedPush.exitCode,
+      `${refusedPush.stderr}${refusedPush.stdout}`,
+    ).toBe(3);
 
     const textLeaks = [...handleSpellings, secretHex, secretBase64];
     for (const [label, output] of [
@@ -250,7 +253,10 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       [...pushArguments(controlWiki, controlBatch), "--json"],
       { extraEnv: pushEnv },
     );
-    expect(controlPush.exitCode, controlPush.stderr).toBe(0);
+    expect(
+      controlPush.exitCode,
+      `${controlPush.stderr}${controlPush.stdout}`,
+    ).toBe(0);
     const controlStorePath = storePathIn(controlHome);
     const controlStoreBytes = readFileSync(controlStorePath);
     expect(findByteNeedle(controlStoreBytes, byteNeedles)).not.toBe(-1);

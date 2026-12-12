@@ -282,7 +282,7 @@ describe("spec L2 ticket 3: chapter plan cues, worded lenses, and archetypeField
         realProcessTimeout,
         cliEnv,
       );
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
       const data = readObject(
         jsonRun.envelope.result.data,
         "jsonPlan",

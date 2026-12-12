@@ -261,7 +261,7 @@ describe("spec O check 6: hand edits", () => {
         fixture.wiki,
         draftPath,
       );
-      expect(refused.exitCode).toBe(3);
+      expect(refused.exitCode, refused.envelope.message).toBe(3);
       expect(refused.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );

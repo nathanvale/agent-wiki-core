@@ -43,7 +43,7 @@ describe("second-wiki fixture", () => {
       runCoreCli(["family", "check", "--wiki", secondWikiRoot]),
     );
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.commandIdentity).toBe("agent-wiki-core.family.check");
     expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.notes).toBe(expectedNoteCount);
@@ -55,7 +55,7 @@ describe("second-wiki fixture", () => {
     const before = fingerprint(secondWikiRoot);
     const { exitCode, envelope } = runNoteCheck(["--wiki", secondWikiRoot]);
 
-    expect(exitCode).toBe(0);
+    expect(exitCode, envelope.message).toBe(0);
     expect(envelope.result.commandIdentity).toBe("agent-wiki-core.note.check");
     expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(envelope.result.data).toMatchObject({
@@ -69,7 +69,7 @@ describe("second-wiki fixture", () => {
   test("renders all four unfamiliar families with tags: [] when baseTag is absent", () => {
     const run = runCoreCli(["family", "render", "--wiki", secondWikiRoot]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.render",
     );
@@ -131,7 +131,7 @@ describe("second-wiki fixture", () => {
       runCoreCli(["family", "check", "--wiki", wiki]),
     );
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(expectedNoteCount);
     const kinds = new Set(run.findings.map((finding) => finding.kind));
     expect(kinds).toEqual(

@@ -464,7 +464,7 @@ describe("spec M ticket 2: draft audit row-withheld, fact-retention isolation, a
     ]);
     expect(applyRun.kind).toBe("envelope");
     if (applyRun.kind !== "envelope") return;
-    expect(applyRun.exitCode).not.toBe(0);
+    expect(applyRun.exitCode, applyRun.envelope.message).not.toBe(0);
     const serialized = JSON.stringify(applyRun.envelope);
     expect(serialized).toContain("row-withheld");
     expect(serialized).not.toContain(highRowSentinel);

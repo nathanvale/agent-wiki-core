@@ -83,7 +83,7 @@ Carries WIKI_RULE_MARKER inside the unfiled folder.
 
     const run = runConsumerFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.commandIdentity).toBe("fixture-wiki.family.check");
     expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.notes).toBe(3);
@@ -166,7 +166,7 @@ title: "Wiki Index"
 
     const run = runConsumerFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(4);
     expect(run.findings).toEqual([
       {
@@ -202,7 +202,7 @@ Deliver cleanly.
 
     const run = runConsumerFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(run.findings).toEqual([]);
   });

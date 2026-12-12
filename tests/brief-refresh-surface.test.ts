@@ -22,7 +22,7 @@ describe("brief refresh surface and mounting", () => {
         testTimeoutForCommands(2),
         { FIXTURE_WIKI_INGESTION: "on", FIXTURE_WIKI_RELATIONSHIP: "on" },
       );
-      expect(discovery.exitCode).toBe(0);
+      expect(discovery.exitCode, discovery.envelope.message).toBe(0);
       const data = readObject(
         discovery.envelope.result.data,
         "discover data",
@@ -87,7 +87,7 @@ describe("brief refresh surface and mounting", () => {
     const wiki = createChapterApplyWiki();
     const cli = createChapterApplyCli({ stateHome: newStateHome() });
     const neither = await runBriefRefreshInProcess(cli, wiki, []);
-    expect(neither.exitCode).toBe(3);
+    expect(neither.exitCode, neither.envelope.message).toBe(3);
     expect(neither.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(neither.envelope.result.transactionState).toBe("unchanged");
     expect(neither.envelope.message).toContain("--record");
@@ -102,7 +102,7 @@ describe("brief refresh surface and mounting", () => {
       "person_ada",
       "--all",
     ]);
-    expect(both.exitCode).toBe(2);
+    expect(both.exitCode, both.envelope.message).toBe(2);
     expect(both.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
   });
 
@@ -110,7 +110,7 @@ describe("brief refresh surface and mounting", () => {
     const wiki = createChapterApplyWiki();
     const cli = createChapterApplyCli({ stateHome: newStateHome() });
     const blank = await runBriefRefreshInProcess(cli, wiki, ["--record", "  "]);
-    expect(blank.exitCode).toBe(3);
+    expect(blank.exitCode, blank.envelope.message).toBe(3);
     expect(blank.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(blank.envelope.message).toContain("non-blank --record");
   });

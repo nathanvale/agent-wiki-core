@@ -75,7 +75,7 @@ describe("spec G check 10: surface and leak scan", () => {
         ["--discover-command", "fixture-wiki.ingestion-batch.push", "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(discover.exitCode).toBe(0);
+      expect(discover.exitCode, `${discover.stderr}${discover.stdout}`).toBe(0);
       const discoverEnvelope = parseJsonRecord(
         discover.stdout,
         "discover-command",
@@ -105,7 +105,7 @@ describe("spec G check 10: surface and leak scan", () => {
         ["ingestion-batch", "push", "--wiki", wiki, "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(noMode.exitCode).toBe(3);
+      expect(noMode.exitCode, `${noMode.stderr}${noMode.stdout}`).toBe(3);
       const envelope = parseProcessEnvelope(noMode);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -192,7 +192,7 @@ describe("spec G check 10: surface and leak scan", () => {
       const discover = runFixtureProcess(stateHome, ["--discover"], {
         ingestion: false,
       });
-      expect(discover.exitCode).toBe(0);
+      expect(discover.exitCode, discover.stderr).toBe(0);
       expect(discover.stdout).not.toContain("--erase");
       expect(discover.stdout).not.toContain("--resume-erase");
       expect(discover.stdout).not.toContain("DOMAIN_INGESTION_ERASURE_PENDING");
@@ -235,17 +235,20 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(pendingRun.exitCode).toBe(3);
+      expect(
+        pendingRun.exitCode,
+        `${pendingRun.stderr}${pendingRun.stdout}`,
+      ).toBe(3);
       const reportRun = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
-      expect(reportRun.exitCode).toBe(0);
+      expect(reportRun.exitCode, reportRun.stderr).toBe(0);
       const resumeRun = runFixtureProcess(
         stateHome,
         resumeEraseArguments(wiki, firstErasureRequestId),
         { extraEnv: combinedFixtureEnv },
       );
-      expect(resumeRun.exitCode).toBe(0);
+      expect(resumeRun.exitCode, resumeRun.stderr).toBe(0);
 
       const staleRun = runFixtureProcess(
         stateHome,
@@ -255,7 +258,7 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(staleRun.exitCode).toBe(3);
+      expect(staleRun.exitCode, `${staleRun.stderr}${staleRun.stdout}`).toBe(3);
       expect(parseProcessEnvelope(staleRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_EPOCH_STALE",
       });
@@ -295,7 +298,10 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(directEraseRun.exitCode).toBe(0);
+      expect(
+        directEraseRun.exitCode,
+        `${directEraseRun.stderr}${directEraseRun.stdout}`,
+      ).toBe(0);
       expectNoLeak({
         texts: [directEraseRun.stdout, directEraseRun.stderr],
         stateHome: directStateHome,

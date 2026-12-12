@@ -212,7 +212,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       ["family", "check", "--wiki", wiki, "--json"],
       "family check file",
     );
-    expect(fileRun.exitCode).toBe(0);
+    expect(fileRun.exitCode, fileRun.parsed.message).toBe(0);
     const findings = fileRun.parsed.data?.["findings"];
     expect(Array.isArray(findings)).toBe(true);
     expect(findings).toEqual(
@@ -246,7 +246,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       ["family", "check", "--wiki", remoteFixture.wiki, "--json"],
       "family check remote",
     );
-    expect(remoteRun.exitCode).toBe(0);
+    expect(remoteRun.exitCode, remoteRun.parsed.message).toBe(0);
     expect(remoteRun.parsed.data?.["findings"]).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -325,7 +325,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       ["family", "check", "--wiki", wiki, "--json"],
       "wrong brief heading check",
     );
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.parsed.message).toBe(0);
     expect(run.parsed.data?.["findings"]).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -410,7 +410,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       ],
       "trip draft plan",
     );
-    expect(planRun.exitCode).toBe(0);
+    expect(planRun.exitCode, planRun.parsed.message).toBe(0);
     const draft = readObject(planRun.parsed.data?.["draft"], "draft", (f) => f);
     expect(readString(draft["status"], "draft.status")).toBe(
       "awaiting-approval",
@@ -431,7 +431,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       ],
       "trip apply",
     );
-    expect(applyRun.exitCode).toBe(0);
+    expect(applyRun.exitCode, applyRun.parsed.message).toBe(0);
     expect(applyRun.parsed.data?.["headingsWritten"]).toContain(
       "Before you go",
     );
@@ -451,7 +451,7 @@ describe("briefHeadings family check, section parsing, and chapter apply/evidenc
       ],
       "trip evidence show",
     );
-    expect(showRun.exitCode).toBe(0);
+    expect(showRun.exitCode, showRun.parsed.message).toBe(0);
     expect(showRun.parsed.data?.["kind"]).toBe("claim");
     expect(showRun.parsed.data?.["heading"]).toBe("Before you go");
   });

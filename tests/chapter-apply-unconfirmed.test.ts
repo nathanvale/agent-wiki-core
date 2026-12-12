@@ -163,7 +163,7 @@ describe("spec O check 10: unconfirmed repair text is mode-aware", () => {
       setup.cli,
       setup.wiki,
     );
-    expect(repairOutcome.exitCode).toBe(3);
+    expect(repairOutcome.exitCode, repairOutcome.envelope.message).toBe(3);
     expect(repairOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );
@@ -203,7 +203,7 @@ describe("spec O check 10: unconfirmed repair text is mode-aware", () => {
       setup.cli,
       setup.wiki,
     );
-    expect(repairOutcome.exitCode).toBe(3);
+    expect(repairOutcome.exitCode, repairOutcome.envelope.message).toBe(3);
     expect(repairOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );
@@ -229,7 +229,7 @@ describe("spec O check 10: unconfirmed repair text is mode-aware", () => {
       setup.wiki,
       setup.draftPath,
     );
-    expect(draftOutcome.exitCode).toBe(3);
+    expect(draftOutcome.exitCode, draftOutcome.envelope.message).toBe(3);
     expect(draftOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );
@@ -250,7 +250,9 @@ describe("spec O check 10: unconfirmed repair text is mode-aware", () => {
       secondSetup.wiki,
       secondSetup.draftPath,
     );
-    expect(surfaceFaultDraft.exitCode).toBe(3);
+    expect(surfaceFaultDraft.exitCode, surfaceFaultDraft.envelope.message).toBe(
+      3,
+    );
     expect(surfaceFaultDraft.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );

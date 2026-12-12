@@ -158,7 +158,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(checkRun.envelope.result.data)).toEqual([]);
   });
 
@@ -230,7 +230,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.check).toBe("seal");
@@ -292,7 +292,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     const cleanCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(cleanCheck.kind).toBe("envelope");
     if (cleanCheck.kind !== "envelope") return;
-    expect(cleanCheck.exitCode).toBe(0);
+    expect(cleanCheck.exitCode, cleanCheck.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(cleanCheck.envelope.result.data)).toEqual(
       [],
     );
@@ -331,7 +331,7 @@ describe("spec X check 6: block versions, approved text and blocks that left the
     ]);
     expect(afterLeaveCheck.kind).toBe("envelope");
     if (afterLeaveCheck.kind !== "envelope") return;
-    expect(afterLeaveCheck.exitCode).toBe(0);
+    expect(afterLeaveCheck.exitCode, afterLeaveCheck.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(afterLeaveCheck.envelope.result.data),
     ).toEqual([]);

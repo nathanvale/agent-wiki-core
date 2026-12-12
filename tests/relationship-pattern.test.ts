@@ -407,7 +407,7 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
       undefined,
       env,
     );
-    expect(putEarlier.exitCode).toBe(0);
+    expect(putEarlier.exitCode, putEarlier.envelope.message).toBe(0);
 
     const putCurrent = runConsumerCli(
       [
@@ -452,12 +452,12 @@ describe("spec C check 5: pattern rule on recorded blocks", () => {
       undefined,
       env,
     );
-    expect(putCurrent.exitCode).toBe(0);
+    expect(putCurrent.exitCode, putCurrent.envelope.message).toBe(0);
 
     const check = readFamilyCheckRun(
       runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
     );
-    expect(check.exitCode).toBe(0);
+    expect(check.exitCode, check.message).toBe(0);
     expect(
       check.findings
         .filter((finding) => finding.check === "relationship")

@@ -31,7 +31,7 @@ describe("family render --wiki", () => {
     const wiki = familyWikiFixture({ table: multiFamilyTable });
     const run = runCoreCli(["family", "render", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.render",
     );
@@ -54,7 +54,7 @@ describe("family render --wiki", () => {
     const wiki = familyWikiFixture({ table: nullBaseTagTable });
     const run = runCoreCli(["family", "render", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       familyTemplates: {
@@ -67,7 +67,7 @@ describe("family render --wiki", () => {
     const wiki = familyWikiFixture({ table: nullBaseTagTable });
     const run = runCoreCli(["family", "render", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.data).not.toBeNull();
     if (run.envelope.result.data === null) return;
 
@@ -95,7 +95,7 @@ describe("family render --wiki", () => {
     const wiki = familyWikiFixture({ table: variantFamilyTable });
     const run = runCoreCli(["family", "render", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.render",
     );
@@ -138,7 +138,7 @@ describe("family render --wiki", () => {
     const wiki = familyWikiFixture({});
     const run = runCoreCli(["family", "render", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.render",
     );
@@ -158,7 +158,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.drift",
     );
@@ -175,7 +175,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -198,7 +198,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -222,7 +222,7 @@ describe("family drift --wiki", () => {
     mkdirSync(join(wiki, "templates/project.md"), { recursive: true });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -246,7 +246,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -269,7 +269,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.drift",
     );
@@ -288,7 +288,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -310,7 +310,7 @@ describe("family drift --wiki", () => {
     });
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -327,7 +327,7 @@ describe("family drift --wiki", () => {
     const wiki = familyWikiFixture({});
     const run = runCoreCli(["family", "drift", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.drift",
     );

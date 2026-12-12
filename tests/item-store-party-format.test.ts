@@ -207,7 +207,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
       pushArguments(wiki, partyBatch),
       { ingestionClock: fixedPushClock },
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const afterRows = readProjectedRows(storePath);
@@ -283,7 +283,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
     );
     expect(resendRecord.kind).toBe("envelope");
     if (resendRecord.kind === "envelope") {
-      expect(resendRecord.exitCode).toBe(0);
+      expect(resendRecord.exitCode, resendRecord.envelope.message).toBe(0);
       expect(resendRecord.envelope.message).toMatch(/^Nothing new:/);
     }
     expect(countCoverage()).toBe(2);
@@ -295,7 +295,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
     );
     expect(resendParty.kind).toBe("envelope");
     if (resendParty.kind === "envelope") {
-      expect(resendParty.exitCode).toBe(0);
+      expect(resendParty.exitCode, resendParty.envelope.message).toBe(0);
       expect(resendParty.envelope.message).toMatch(/^Nothing new:/);
     }
     expect(countCoverage()).toBe(2);
@@ -329,7 +329,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
     ]);
     expect(planOutcome.kind).toBe("envelope");
     if (planOutcome.kind === "envelope") {
-      expect(planOutcome.exitCode).toBe(3);
+      expect(planOutcome.exitCode, planOutcome.envelope.message).toBe(3);
       expect(planOutcome.envelope.message).toContain("core pin");
     }
   });

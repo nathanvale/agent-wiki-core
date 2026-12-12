@@ -226,7 +226,7 @@ describe("spec G erasure plan: strict domain validation of stored rows", () => {
     );
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("Repair:");
     expect(readErasureRunPhase(storePath, firstErasureRequestId)).toBe(
@@ -251,7 +251,7 @@ describe("spec G erasure plan: strict domain validation of stored rows", () => {
     );
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("Repair:");
     expect(readErasureRunPhase(storePath, firstErasureRequestId)).toBe(

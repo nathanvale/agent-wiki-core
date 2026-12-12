@@ -83,11 +83,9 @@ describe("spec L ticket 1: JSON Schema, surface, cap boundary, and generated cla
   test("committed JSON Schema matches generator, closes every object node, validates neighbour.json, and rejects unknown keys", () => {
     expect(committedSchema).toEqual(generatedArchetypeJsonSchema());
     const defs = committedSchema["$defs"];
-    expect(
-      typeof defs === "object" &&
-        defs !== null &&
-        Object.hasOwn(defs, "archetype"),
-    ).toBe(true);
+    expect(typeof defs).toBe("object");
+    expect(defs).not.toBeNull();
+    expect(Object.getOwnPropertyNames(defs)).toContain("archetype");
     const objects = objectNodes(committedSchema);
     expect(objects.length).toBeGreaterThan(0);
     for (const node of objects) {
@@ -237,7 +235,7 @@ describe("spec L ticket 1: JSON Schema, surface, cap boundary, and generated cla
     ]);
     expect(checkWithTable.kind).toBe("envelope");
     if (checkWithTable.kind === "envelope") {
-      expect(checkWithTable.exitCode).toBe(0);
+      expect(checkWithTable.exitCode, checkWithTable.envelope.message).toBe(0);
     }
   });
 

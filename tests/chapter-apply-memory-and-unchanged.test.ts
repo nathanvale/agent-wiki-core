@@ -237,7 +237,7 @@ describe("spec O check 7: second run with the same draft replies unchanged", () 
       first.wiki,
       draftWithoutProvenancePath,
     );
-    expect(applied.exitCode).toBe(3);
+    expect(applied.exitCode, applied.envelope.message).toBe(3);
     expect(applied.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(applied.envelope.result.transactionState).toBe("unchanged");
     expect(readFileSync(first.notePath)).toEqual(noteBytesBefore);

@@ -165,7 +165,7 @@ describe("shipped example families", () => {
         const familyCheck = readFamilyCheckRun(
           runCoreCli(["family", "check", "--wiki", wiki]),
         );
-        expect(familyCheck.exitCode).toBe(0);
+        expect(familyCheck.exitCode, familyCheck.message).toBe(0);
         expect(familyCheck.commandIdentity).toBe(
           "agent-wiki-core.family.check",
         );
@@ -174,7 +174,7 @@ describe("shipped example families", () => {
         expect(familyCheck.findings).toEqual([]);
 
         const familyDrift = runCoreCli(["family", "drift", "--wiki", wiki]);
-        expect(familyDrift.exitCode).toBe(0);
+        expect(familyDrift.exitCode, familyDrift.envelope.message).toBe(0);
         expect(familyDrift.envelope.result.commandIdentity).toBe(
           "agent-wiki-core.family.drift",
         );
@@ -182,7 +182,7 @@ describe("shipped example families", () => {
         expect(familyDrift.envelope.result.data).toEqual({ findings: [] });
 
         const noteCheck = runNoteCheck(["--wiki", wiki]);
-        expect(noteCheck.exitCode).toBe(0);
+        expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
         expect(noteCheck.envelope.result.commandIdentity).toBe(
           "agent-wiki-core.note.check",
         );

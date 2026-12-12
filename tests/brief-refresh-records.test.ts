@@ -141,7 +141,7 @@ describe("brief refresh one record at a time", () => {
       "--record",
       "person_cy",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("strictest");
     expect(readFileSync(cyPath)).toEqual(cyBytes);
@@ -157,7 +157,7 @@ describe("brief refresh one record at a time", () => {
       "person_ada",
       "--rescue",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toContain("My notes");
     expect(readFileSync(fixture.notePath)).toEqual(editedBytes);

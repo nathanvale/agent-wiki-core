@@ -39,7 +39,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
 
       try {
         const failed = runFixtureProcess(stateHome, [...args, "--json"]);
-        expect(failed.exitCode).toBe(3);
+        expect(failed.exitCode, `${failed.stderr}${failed.stdout}`).toBe(3);
         const envelope = parseProcessEnvelope(failed);
         expect(envelope["result"]).toMatchObject({
           causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -56,7 +56,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
           "report",
           "--json",
         ]);
-        expect(report.exitCode).toBe(0);
+        expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
         const reportResult = readObject(
           parseProcessEnvelope(report)["result"],
           "result",
@@ -68,7 +68,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       }
 
       const recovered = runFixtureProcess(stateHome, args);
-      expect(recovered.exitCode).toBe(0);
+      expect(recovered.exitCode, recovered.stderr).toBe(0);
       expect(storedIn(stateHome).items.map((item) => item.id)).toEqual([
         "readonly-folder-item",
       ]);
@@ -91,9 +91,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
             stateHome,
             pushArguments(wiki, chatBatch([chatItem("seed-item")])),
           );
-          expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(
-            true,
-          );
+          expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
         }
 
         const args = pushArguments(wiki, chatBatch([chatItem("fault-item")]));
@@ -122,7 +120,10 @@ describe("spec B check 7: push failures inside the store write name their own ca
 
         expect(outcome.kind, entry.label).toBe("envelope");
         if (outcome.kind !== "envelope") continue;
-        expect(outcome.exitCode, entry.label).toBe(3);
+        expect(
+          outcome.exitCode,
+          `${entry.label}: ${outcome.envelope.message}`,
+        ).toBe(3);
         expect(outcome.envelope.result.causeCode, entry.label).toBe(
           entry.expectedCauseCode,
         );
@@ -150,7 +151,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         lockStateHome,
         pushArguments(lockWiki, chatBatch([chatItem("seed-for-section")])),
       );
-      expect(seedRun.kind === "envelope" && seedRun.exitCode === 0).toBe(true);
+      expect(seedRun).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       let pushedWhileSectionHeld: ReturnType<typeof runFixtureProcess> | null =
         null;
@@ -193,14 +194,12 @@ describe("spec B check 7: push failures inside the store write name their own ca
           }),
         },
       );
-      expect(sectionRun.kind === "envelope" && sectionRun.exitCode === 0).toBe(
-        true,
-      );
+      expect(sectionRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       expect(pushedWhileSectionHeld).not.toBeNull();
       if (pushedWhileSectionHeld !== null) {
         const heldRun: ReturnType<typeof runFixtureProcess> =
           pushedWhileSectionHeld;
-        expect(heldRun.exitCode).toBe(3);
+        expect(heldRun.exitCode, `${heldRun.stderr}${heldRun.stdout}`).toBe(3);
         const heldEnvelope = parseProcessEnvelope(heldRun);
         expect(heldEnvelope["result"]).toMatchObject({
           causeCode: "DOMAIN_INGESTION_HELD",
@@ -219,9 +218,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         busyStateHome,
         pushArguments(busyWiki, chatBatch([chatItem("seed-for-busy")])),
       );
-      expect(busySeed.kind === "envelope" && busySeed.exitCode === 0).toBe(
-        true,
-      );
+      expect(busySeed).toMatchObject({ kind: "envelope", exitCode: 0 });
       const storePath = storePathIn(busyStateHome, firstStoreId);
       const holder = new Database(storePath, {
         create: false,
@@ -235,7 +232,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         );
         expect(busyOutcome.kind).toBe("envelope");
         if (busyOutcome.kind === "envelope") {
-          expect(busyOutcome.exitCode).toBe(3);
+          expect(busyOutcome.exitCode, busyOutcome.envelope.message).toBe(3);
           expect(busyOutcome.envelope.result.causeCode).toBe(
             "DOMAIN_INGESTION_HELD",
           );
@@ -284,7 +281,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       });
       expect(outcome.kind).toBe("envelope");
       if (outcome.kind === "envelope") {
-        expect(outcome.exitCode).toBe(3);
+        expect(outcome.exitCode, outcome.envelope.message).toBe(3);
         expect(outcome.envelope.result.causeCode).toBe(
           "DOMAIN_INGESTION_UNCONFIRMED",
         );
@@ -327,7 +324,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
           stateHome,
           pushArguments(wiki, chatBatch([chatItem("seed-schema-item")])),
         );
-        expect(seed.exitCode, entry.label).toBe(0);
+        expect(seed.exitCode, `${entry.label}: ${seed.stderr}`).toBe(0);
 
         entry.damage(storePathIn(stateHome, firstStoreId));
 
@@ -335,7 +332,10 @@ describe("spec B check 7: push failures inside the store write name their own ca
           ...pushArguments(wiki, chatBatch([chatItem("after-damage-item")])),
           "--json",
         ]);
-        expect(failed.exitCode, entry.label).toBe(3);
+        expect(
+          failed.exitCode,
+          `${entry.label}: ${failed.stderr}${failed.stdout}`,
+        ).toBe(3);
         const envelope = parseProcessEnvelope(failed);
         expect(envelope["result"], entry.label).toMatchObject({
           causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -352,7 +352,10 @@ describe("spec B check 7: push failures inside the store write name their own ca
           "report",
           "--json",
         ]);
-        expect(report.exitCode, entry.label).toBe(0);
+        expect(
+          report.exitCode,
+          `${entry.label}: ${report.stderr}${report.stdout}`,
+        ).toBe(0);
         const reportResult = readObject(
           parseProcessEnvelope(report)["result"],
           "result",
@@ -377,7 +380,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         stateHome,
         pushArguments(wiki, chatBatch([chatItem("seed-gap-item")])),
       );
-      expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+      expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       let rivalLocked = false;
       const outcome = await runFixtureInProcess(
@@ -430,7 +433,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       if (outcome.kind !== "envelope") return;
       expect(outcome.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
       expect(outcome.envelope.result.transactionState).toBe("completed");
-      expect(outcome.exitCode).toBe(0);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(0);
       expect(rivalLocked).toBe(false);
 
       const report = runFixtureProcess(stateHome, [
@@ -438,7 +441,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         "report",
         "--json",
       ]);
-      expect(report.exitCode).toBe(0);
+      expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
       const reportResult = readObject(
         parseProcessEnvelope(report)["result"],
         "result",

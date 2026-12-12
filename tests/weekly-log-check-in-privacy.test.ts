@@ -146,7 +146,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     ]);
     expect(jsonOutcome.kind).toBe("envelope");
     if (jsonOutcome.kind !== "envelope") return;
-    expect(jsonOutcome.exitCode).toBe(3);
+    expect(jsonOutcome.exitCode, jsonOutcome.envelope.message).toBe(3);
     expect(jsonOutcome.envelope.message).toContain("Log row L1 at line 2");
     expect(jsonOutcome.envelope.message).toContain("(privacy-refused)");
     expect(JSON.stringify(jsonOutcome.envelope)).not.toContain(logSentinel);
@@ -156,7 +156,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       ["weekly-log", "plan", "--wiki", wiki, "--check-in"],
       { extraEnv: checkInPlainEnv() },
     );
-    expect(plainOutcome.exitCode).toBe(3);
+    expect(plainOutcome.exitCode, plainOutcome.stderr).toBe(3);
     expect(plainOutcome.stdout + plainOutcome.stderr).toContain(
       "privacy-refused",
     );
@@ -236,7 +236,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     ]);
     expect(refusedOutcome.kind).toBe("envelope");
     if (refusedOutcome.kind !== "envelope") return;
-    expect(refusedOutcome.exitCode).toBe(3);
+    expect(refusedOutcome.exitCode, refusedOutcome.envelope.message).toBe(3);
     expect(refusedOutcome.envelope.message).toContain("privacy-refused");
     expect(JSON.stringify(refusedOutcome.envelope)).not.toContain(
       secretSentinel,
@@ -247,7 +247,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
       ["weekly-log", "plan", "--wiki", wiki, "--check-in"],
       { extraEnv: checkInPlainEnv() },
     );
-    expect(refusedPlain.exitCode).toBe(3);
+    expect(refusedPlain.exitCode, refusedPlain.stderr).toBe(3);
     expect(refusedPlain.stdout + refusedPlain.stderr).toContain(
       "privacy-refused",
     );
@@ -351,7 +351,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     ]);
     expect(sharedOutcome.kind).toBe("envelope");
     if (sharedOutcome.kind !== "envelope") return;
-    expect(sharedOutcome.exitCode).toBe(3);
+    expect(sharedOutcome.exitCode, sharedOutcome.envelope.message).toBe(3);
     expect(sharedOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -408,7 +408,7 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     });
     expect(privacyRefused.kind).toBe("envelope");
     if (privacyRefused.kind !== "envelope") return;
-    expect(privacyRefused.exitCode).toBe(3);
+    expect(privacyRefused.exitCode, privacyRefused.envelope.message).toBe(3);
     expect(privacyRefused.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -425,7 +425,10 @@ describe("spec T ticket 3: read-only isolation and Spec M privacy in --check-in"
     });
     expect(unavailableRefused.kind).toBe("envelope");
     if (unavailableRefused.kind !== "envelope") return;
-    expect(unavailableRefused.exitCode).toBe(3);
+    expect(
+      unavailableRefused.exitCode,
+      unavailableRefused.envelope.message,
+    ).toBe(3);
     expect(unavailableRefused.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );

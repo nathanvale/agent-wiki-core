@@ -28,7 +28,7 @@ exit 1
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: fakeRumdl,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_UNMAPPED_RULE");
   expect(envelope.message).toContain("[note] wiki/people/unmapped.md:12");
   expect(envelope.message).toContain("MD999");
@@ -44,7 +44,7 @@ test("refuses when rumdl is missing with DOMAIN_NOTES_LINTER_MISSING and a repai
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: missingPath,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_MISSING");
   expect(envelope.message).toContain("0.3.5");
   expect(envelope.result.repairAction).toContain("bun install");
@@ -64,7 +64,7 @@ exit 0
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: wrongRumdl,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe(
     "DOMAIN_NOTES_LINTER_VERSION_MISMATCH",
   );
@@ -88,7 +88,7 @@ exit 2
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: failingRumdl,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain("config parse error");
   expect(envelope.result.repairAction).toContain(".rumdl.toml");
@@ -109,7 +109,7 @@ exit 1
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: silentFailRumdl,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain("scanner failed");
@@ -134,7 +134,7 @@ exit 1
     const emptyArrayRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: emptyArrayExit1,
     });
-    expect(emptyArrayRun.exitCode).toBe(3);
+    expect(emptyArrayRun.exitCode, emptyArrayRun.envelope.message).toBe(3);
     expect(emptyArrayRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -152,7 +152,7 @@ exit 1
     const invalidJsonRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: invalidJsonExit1,
     });
-    expect(invalidJsonRun.exitCode).toBe(3);
+    expect(invalidJsonRun.exitCode, invalidJsonRun.envelope.message).toBe(3);
     expect(invalidJsonRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -180,7 +180,7 @@ exit 0
     const emptyRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: emptyExit0,
     });
-    expect(emptyRun.exitCode).toBe(3);
+    expect(emptyRun.exitCode, emptyRun.envelope.message).toBe(3);
     expect(emptyRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -199,7 +199,7 @@ exit 0
     const findingsRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: findingsExit0,
     });
-    expect(findingsRun.exitCode).toBe(3);
+    expect(findingsRun.exitCode, findingsRun.envelope.message).toBe(3);
     expect(findingsRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -212,7 +212,7 @@ exit 0
 test("refuses a path that is not a wiki root with DOMAIN_PRECONDITION_UNMET", () => {
   const notAWiki = wikiFixture({ "notes/readme.md": "# Not a wiki\n" });
   const { exitCode, envelope } = runNoteCheck(["--wiki", notAWiki]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(envelope.message).toBe(
     "That path is not a wiki root: it has no wiki/ folder inside it.",
@@ -223,7 +223,7 @@ test("refuses a regular file passed to --wiki with DOMAIN_PRECONDITION_UNMET and
   const folder = wikiFixture({ "regular-file.md": "# Not a folder\n" });
   const regularFile = join(folder, "regular-file.md");
   const { exitCode, envelope } = runNoteCheck(["--wiki", regularFile]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(envelope.message).toBe(
@@ -234,7 +234,7 @@ test("refuses a regular file passed to --wiki with DOMAIN_PRECONDITION_UNMET and
 
 test("effective rumdl configuration from .rumdl.toml inherits the pinned agent-gates notes profile", () => {
   const effective = runRumdl(["config", "--config", join(root, ".rumdl.toml")]);
-  expect(effective.exitCode).toBe(0);
+  expect(effective.exitCode, effective.stderr).toBe(0);
   const stdout = effective.stdout;
   expect(stdout).toContain('flavor = "obsidian"');
   expect(stdout).toContain("cache = false");
@@ -269,10 +269,10 @@ printf '%s\\n' "$@" > '${argsFile}'
 printf '[]\\n'
 exit 0
 `);
-  const { exitCode } = runNoteCheck(["--wiki", folder], {
+  const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: spyRumdl,
   });
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   const passedArgs = readFileSync(argsFile, "utf8")
     .trim()
     .split("\n")
@@ -311,7 +311,7 @@ exit 0
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: unknownRuleRumdl,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message).toContain("MD999");
@@ -339,7 +339,7 @@ exit 0
     WIKI_RUMDL_PATH: slowRumdl,
     WIKI_NOTES_CHECK_BUDGET_MS: "1",
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_CHECK_BUDGET_EXCEEDED");
   expect(envelope.result.data).toBeNull();
   expect(envelope.message).toContain("exceeding the 1 ms budget");
@@ -373,7 +373,7 @@ exit 1
     WIKI_RUMDL_PATH: slowFindingRumdl,
     WIKI_NOTES_CHECK_BUDGET_MS: "1",
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe(
     "DOMAIN_NOTES_WHITESPACE_AND_ENCODING",
   );
@@ -400,7 +400,7 @@ exec bun -e 'process.on("SIGTERM", () => { process.stdout.write("[]\\n"); proces
       WIKI_NOTES_CHECK_BUDGET_MS: "60000",
       WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
     });
-    expect(zeroRun.exitCode).toBe(3);
+    expect(zeroRun.exitCode, zeroRun.envelope.message).toBe(3);
     expect(zeroRun.envelope.result.outcome).toBe("refused");
     expect(zeroRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
@@ -428,7 +428,7 @@ exec bun -e 'process.on("SIGTERM", () => { process.stdout.write(JSON.stringify([
       WIKI_NOTES_CHECK_BUDGET_MS: "60000",
       WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
     });
-    expect(findingsRun.exitCode).toBe(3);
+    expect(findingsRun.exitCode, findingsRun.envelope.message).toBe(3);
     expect(findingsRun.envelope.result.outcome).toBe("refused");
     expect(findingsRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
@@ -454,7 +454,7 @@ exit 1
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: floodingRumdl,
   });
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LINTER_FAILED");
   expect(envelope.message.length).toBeLessThan(2_000);
   expect(envelope.message).toContain(

@@ -103,7 +103,7 @@ describe("family check view findings, missing blocks, and footer counts", () => 
     );
     expect(pushed.kind).toBe("envelope");
     if (pushed.kind === "envelope") {
-      expect(pushed.exitCode).toBe(0);
+      expect(pushed.exitCode, pushed.envelope.message).toBe(0);
     }
     const noteLabel = await seedGeneratedBlocksOnDisk({
       wiki,
@@ -468,7 +468,7 @@ describe("family check view findings, missing blocks, and footer counts", () => 
       "2027-03 March",
       "Fixture block text.",
     );
-    expect(fixturePlain.exitCode).toBe(0);
+    expect(fixturePlain.exitCode, fixturePlain.stderr).toBe(0);
     expect(fixturePlain.stdout).toContain("[seal] seal-broken");
     expect(fixturePlain.stdout.split(sectionSealRuleLine).length - 1).toBe(0);
 
@@ -477,7 +477,7 @@ describe("family check view findings, missing blocks, and footer counts", () => 
       "2027-04 April",
       "Relationship block text.",
     );
-    expect(relPlain.exitCode).toBe(0);
+    expect(relPlain.exitCode, relPlain.stderr).toBe(0);
     expect(relPlain.stdout).toContain("[seal] seal-broken");
     expect(relPlain.stdout.split(sectionSealRuleLine).length - 1).toBe(1);
   });

@@ -83,9 +83,7 @@ describe("spec G check 8: epoch fencing", () => {
         stateHome,
         pushArguments(wiki, chatBatch("seed-epoch-0")),
       );
-      expect(seedPush.kind === "envelope" && seedPush.exitCode === 0).toBe(
-        true,
-      );
+      expect(seedPush).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const storePath = storePathIn(stateHome, firstStoreId);
       setStoreEpochForTest(storePath, 1);
@@ -112,7 +110,7 @@ describe("spec G check 8: epoch fencing", () => {
         );
         expect(refused.kind).toBe("envelope");
         if (refused.kind !== "envelope") return;
-        expect(refused.exitCode).toBe(3);
+        expect(refused.exitCode, refused.envelope.message).toBe(3);
         expect(refused.envelope.result.causeCode).toBe(
           "DOMAIN_INGESTION_EPOCH_STALE",
         );
@@ -129,7 +127,7 @@ describe("spec G check 8: epoch fencing", () => {
         stateHome,
         pushArguments(wiki, stalePlainBatchPath),
       );
-      expect(stalePlainProc.exitCode).toBe(3);
+      expect(stalePlainProc.exitCode, stalePlainProc.stderr).toBe(3);
       expect(stalePlainProc.stderr).toMatch(/erasure/i);
       expect(stalePlainProc.stderr).toMatch(/re-export/i);
       expect(stalePlainProc.stderr).toContain("DOMAIN_INGESTION_EPOCH_STALE");
@@ -149,7 +147,7 @@ describe("spec G check 8: epoch fencing", () => {
         stateHome,
         planArguments(wiki, stalePlainBatchPath),
       );
-      expect(stalePlanPlain.exitCode).toBe(0);
+      expect(stalePlanPlain.exitCode, stalePlanPlain.stderr).toBe(0);
       expect(stalePlanPlain.stderr).toBe("");
       expectPlainCovers(stalePlanJson, stalePlanPlain.stdout, {
         omit: ["wouldRefuse"],
@@ -190,7 +188,7 @@ describe("spec G check 8: epoch fencing", () => {
       ]);
       expect(summaryOutcome.kind).toBe("envelope");
       if (summaryOutcome.kind !== "envelope") return;
-      expect(summaryOutcome.exitCode).toBe(0);
+      expect(summaryOutcome.exitCode, summaryOutcome.envelope.message).toBe(0);
       const summary = readObject(
         summaryOutcome.envelope.result.data,
         "summary.data",
@@ -217,7 +215,7 @@ describe("spec G check 8: epoch fencing", () => {
         stateHome,
         pushArguments(wiki, chatBatch("race-seed")),
       );
-      expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+      expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const storePath = storePathIn(stateHome, firstStoreId);
       let bumped = false;
@@ -247,7 +245,7 @@ describe("spec G check 8: epoch fencing", () => {
       expect(bumped).toBe(true);
       expect(raced.kind).toBe("envelope");
       if (raced.kind !== "envelope") return;
-      expect(raced.exitCode).toBe(3);
+      expect(raced.exitCode, raced.envelope.message).toBe(3);
       expect(raced.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_EPOCH_STALE",
       );

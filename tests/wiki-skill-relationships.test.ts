@@ -145,7 +145,7 @@ describe("spec E check 1: relationships page", () => {
     ]);
     expect(combinedRun.kind).toBe("envelope");
     if (combinedRun.kind === "envelope") {
-      expect(combinedRun.exitCode).toBe(0);
+      expect(combinedRun.exitCode, combinedRun.envelope.message).toBe(0);
       const combinedOutcome = readFamilyCheckOutcome(
         combinedRun.envelope.result.data,
       );
@@ -161,7 +161,7 @@ describe("spec E check 1: relationships page", () => {
     ]);
     expect(noteCheckRun.kind).toBe("envelope");
     if (noteCheckRun.kind === "envelope") {
-      expect(noteCheckRun.exitCode).toBe(0);
+      expect(noteCheckRun.exitCode, noteCheckRun.envelope.message).toBe(0);
       const data = readObject(
         noteCheckRun.envelope.result.data,
         "note check data",

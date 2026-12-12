@@ -41,7 +41,7 @@ describe("spec X check 4: seal check findings", () => {
     const cleanRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(cleanRun.kind).toBe("envelope");
     if (cleanRun.kind !== "envelope") return;
-    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(cleanRun.envelope.result.data)).toEqual([]);
 
     surface.editBlock("person_ada_example", "Fixture blocks", "Hand note", {
@@ -55,7 +55,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(handEditedRun.kind).toBe("envelope");
     if (handEditedRun.kind !== "envelope") return;
-    expect(handEditedRun.exitCode).toBe(0);
+    expect(handEditedRun.exitCode, handEditedRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(handEditedRun.envelope.result.data)).toEqual(
       [],
     );
@@ -71,7 +71,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(oneCharEditRun.kind).toBe("envelope");
     if (oneCharEditRun.kind !== "envelope") return;
-    expect(oneCharEditRun.exitCode).toBe(0);
+    expect(oneCharEditRun.exitCode, oneCharEditRun.envelope.message).toBe(0);
     const editFindings = readFamilyCheckFindings(
       oneCharEditRun.envelope.result.data,
     );
@@ -95,7 +95,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(retitledRun.kind).toBe("envelope");
     if (retitledRun.kind !== "envelope") return;
-    expect(retitledRun.exitCode).toBe(0);
+    expect(retitledRun.exitCode, retitledRun.envelope.message).toBe(0);
     const retitleFindings = readFamilyCheckFindings(
       retitledRun.envelope.result.data,
     );
@@ -112,7 +112,7 @@ describe("spec X check 4: seal check findings", () => {
     const deletedRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(deletedRun.kind).toBe("envelope");
     if (deletedRun.kind !== "envelope") return;
-    expect(deletedRun.exitCode).toBe(0);
+    expect(deletedRun.exitCode, deletedRun.envelope.message).toBe(0);
     const deletedFindings = readFamilyCheckFindings(
       deletedRun.envelope.result.data,
     );
@@ -152,7 +152,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(oneCharEditRun.kind).toBe("envelope");
     if (oneCharEditRun.kind !== "envelope") return;
-    expect(oneCharEditRun.exitCode).toBe(0);
+    expect(oneCharEditRun.exitCode, oneCharEditRun.envelope.message).toBe(0);
     const editFindings = readFamilyCheckFindings(
       oneCharEditRun.envelope.result.data,
     );
@@ -172,7 +172,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(retitledRun.kind).toBe("envelope");
     if (retitledRun.kind !== "envelope") return;
-    expect(retitledRun.exitCode).toBe(0);
+    expect(retitledRun.exitCode, retitledRun.envelope.message).toBe(0);
     const retitleFindings = readFamilyCheckFindings(
       retitledRun.envelope.result.data,
     );
@@ -189,7 +189,7 @@ describe("spec X check 4: seal check findings", () => {
     const deletedRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(deletedRun.kind).toBe("envelope");
     if (deletedRun.kind !== "envelope") return;
-    expect(deletedRun.exitCode).toBe(0);
+    expect(deletedRun.exitCode, deletedRun.envelope.message).toBe(0);
     const deletedFindings = readFamilyCheckFindings(
       deletedRun.envelope.result.data,
     );
@@ -279,7 +279,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(noStoreFileRun.kind).toBe("envelope");
     if (noStoreFileRun.kind !== "envelope") return;
-    expect(noStoreFileRun.exitCode).toBe(0);
+    expect(noStoreFileRun.exitCode, noStoreFileRun.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(noStoreFileRun.envelope.result.data),
     ).toEqual([]);
@@ -292,7 +292,7 @@ describe("spec X check 4: seal check findings", () => {
     ]);
     expect(noIdentityRun.kind).toBe("envelope");
     if (noIdentityRun.kind !== "envelope") return;
-    expect(noIdentityRun.exitCode).toBe(0);
+    expect(noIdentityRun.exitCode, noIdentityRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(noIdentityRun.envelope.result.data)).toEqual(
       [],
     );
@@ -346,7 +346,7 @@ describe("spec X check 4: seal check findings", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const sealFindings = findings.filter((item) => item.check === "seal");

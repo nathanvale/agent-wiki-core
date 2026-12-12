@@ -305,7 +305,7 @@ describe("spec F check 9: item-store summary refusals and span class properties"
           "--wiki",
           wiki,
         ]);
-        expect(plainRun.exitCode, spec.id).toBe(0);
+        expect(plainRun.exitCode, `${spec.id}: ${plainRun.stderr}`).toBe(0);
         assertEveryPlainInstantLabelledUtc(plainRun.stdout);
         expect(plainRun.stdout, spec.id).not.toContain(locatorSentinel);
         expect(readFileSync(storePath), spec.id).toEqual(bytesBefore);

@@ -172,7 +172,7 @@ describe("block markers check 3: hand edits win", () => {
       editNote(setup, (lines) => withoutBlock(lines, factsKey));
       expect(await findingKinds(setup)).toEqual([`seal-missing:${factsKey}`]);
       const reply = await put(setup, factsKey, `### ${factsKey}\n- Likes tea`);
-      expect(reply.exitCode).toBe(0);
+      expect(reply.exitCode, reply.message).toBe(0);
       expect(blockLines(noteText(setup).split("\n"), factsKey)).toContain(
         "> - Likes tea",
       );
@@ -212,7 +212,7 @@ describe("block markers check 3: hand edits win", () => {
       const reply = await put(setup, "Fresh facts", "### Fresh facts\n- New", {
         omit: [factsKey],
       });
-      expect(reply.exitCode).toBe(0);
+      expect(reply.exitCode, reply.message).toBe(0);
       const lines = noteText(setup).split("\n");
       expect(lines).not.toContain(startMarker(factsKey));
       expect(lines).not.toContain(endMarker(factsKey));
@@ -247,7 +247,7 @@ describe("block markers check 3: hand edits win", () => {
       });
       const before = noteText(setup).split("\n");
       const reply = await put(setup, factsKey, `### ${factsKey}\n- Likes tea`);
-      expect(reply.exitCode).toBe(0);
+      expect(reply.exitCode, reply.message).toBe(0);
       const after = noteText(setup).split("\n");
       const ownerAt = after.indexOf("Owner paragraph above the moved block.");
       expect(after.indexOf(startMarker(factsKey))).toBe(ownerAt + 2);
@@ -291,7 +291,7 @@ describe("block markers check 3: hand edits win", () => {
       writeFileSync(setup.notePath, noteText(setup).replace(/\n/g, "\r\n"));
       expect(await findingKinds(setup)).toEqual([]);
       const reply = await put(setup, factsKey, `### ${factsKey}\n- Likes tea`);
-      expect(reply.exitCode).toBe(0);
+      expect(reply.exitCode, reply.message).toBe(0);
     },
     testTimeoutForCommands(3),
   );

@@ -34,7 +34,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.result.data).toBeNull();
     expect(run.envelope.message).toContain("item-store-id.json");
@@ -60,7 +60,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.result.data).toBeNull();
     expect(run.envelope.message).toContain("corrupt");
@@ -87,7 +87,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
       const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.result.data).toBeNull();
       expect(run.envelope.message).toContain("busy");
@@ -118,7 +118,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.result.data).toBeNull();
     expect(run.envelope.message).toContain("newer");
@@ -143,7 +143,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.result.data).toBeNull();
     expect(run.envelope.message).toContain("another store ID");
@@ -163,7 +163,7 @@ describe("spec X check 4: store and identity refusals in family check", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.result.data).toBeNull();
     expect(run.envelope.message).toContain("state folder cannot be resolved");

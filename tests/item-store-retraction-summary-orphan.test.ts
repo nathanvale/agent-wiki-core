@@ -26,7 +26,7 @@ async function runSummaryObject(stateHome: string, wiki: string) {
   if (outcome.kind !== "envelope") {
     throw new Error("Expected envelope from item-store summary.");
   }
-  expect(outcome.exitCode).toBe(0);
+  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
   return readObject(
     outcome.envelope.result.data,
     "summary.data",
@@ -77,7 +77,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push1.kind === "envelope" && push1.exitCode === 0).toBe(true);
+      expect(push1).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const push2 = await runFixtureInProcess(
         stateHome,
@@ -96,7 +96,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push2.kind === "envelope" && push2.exitCode === 0).toBe(true);
+      expect(push2).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const summary = await runSummaryObject(stateHome, wiki);
       expect(summary["storeEpoch"]).toBe(0);
@@ -113,7 +113,7 @@ describe("spec G check 4: readers and dangling locators", () => {
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toContain("Store epoch: 0");
       expect(plainRun.stdout).toContain("2 retractions");
@@ -180,7 +180,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push1.kind === "envelope" && push1.exitCode === 0).toBe(true);
+      expect(push1).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const push2 = await runFixtureInProcess(
         stateHome,
@@ -198,7 +198,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push2.kind === "envelope" && push2.exitCode === 0).toBe(true);
+      expect(push2).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       rmSync(join(wiki, "wiki/people/ada-example.md"));
       rmSync(join(wiki, "wiki/people/grace-example.md"));
@@ -210,7 +210,7 @@ describe("spec G check 4: readers and dangling locators", () => {
       const check = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(check.kind).toBe("envelope");
       if (check.kind !== "envelope") return;
-      expect(check.exitCode).toBe(0);
+      expect(check.exitCode, check.envelope.message).toBe(0);
       const findings = readFamilyCheckFindings(check.envelope.result.data);
       const orphanFindings = findings.filter(
         (finding) => finding.kind === "orphaned-items",

@@ -366,7 +366,7 @@ describe("note file crash recovery, state report and generated class", () => {
     );
     expect(first.kind).toBe("envelope");
     if (first.kind !== "envelope") return;
-    expect(first.exitCode).toBe(3);
+    expect(first.exitCode, first.envelope.message).toBe(3);
     expect(first.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNCONFIRMED",
     );

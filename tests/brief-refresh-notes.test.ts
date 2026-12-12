@@ -90,7 +90,7 @@ describe("brief refresh notes pass note check", () => {
       "> [!info] The story so far · rebuilt nightly, last 15 May 1:00 pm\n";
     const briefCopy = brokenCopy(wiki, `${briefHeading}>\n`, briefHeading);
     const briefRun = runNoteCheck(["--wiki", briefCopy]);
-    expect(briefRun.exitCode).toBe(3);
+    expect(briefRun.exitCode, briefRun.envelope.message).toBe(3);
     expect(briefRun.envelope.message).toContain("[MD032]");
     expect(briefRun.envelope.message).not.toContain("[MD058]");
 
@@ -102,7 +102,7 @@ describe("brief refresh notes pass note check", () => {
       comingUpHeading,
     );
     const comingUpRun = runNoteCheck(["--wiki", comingUpCopy]);
-    expect(comingUpRun.exitCode).toBe(3);
+    expect(comingUpRun.exitCode, comingUpRun.envelope.message).toBe(3);
     expect(comingUpRun.envelope.message).toContain("[MD058]");
     expect(comingUpRun.envelope.message).not.toContain("[MD032]");
   });

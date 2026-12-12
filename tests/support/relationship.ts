@@ -131,7 +131,7 @@ export async function runInProcessFamilyCheckOutcome(
   if (run.kind !== "envelope") {
     throw new Error("Expected envelope from in-process family check.");
   }
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.envelope.message).toBe(0);
   return readFamilyCheckOutcome(run.envelope.result.data);
 }
 

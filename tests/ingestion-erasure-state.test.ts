@@ -72,7 +72,7 @@ describe("spec G check 7: crash replay and state report", () => {
       const scanOnlyPlain = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
-      expect(scanOnlyPlain.exitCode).toBe(0);
+      expect(scanOnlyPlain.exitCode, scanOnlyPlain.stderr).toBe(0);
       expect(scanOnlyPlain.stdout).toContain(firstStoreId);
       expect(scanOnlyPlain.stdout).toContain(
         `ingestion-batch push --resume-erase ${firstErasureRequestId}`,
@@ -90,7 +90,7 @@ describe("spec G check 7: crash replay and state report", () => {
       const withCasePlain = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
-      expect(withCasePlain.exitCode).toBe(0);
+      expect(withCasePlain.exitCode, withCasePlain.stderr).toBe(0);
       expect(withCasePlain.stdout).toContain(
         `ingestion-batch push --resume-erase ${firstErasureRequestId}`,
       );
@@ -100,7 +100,7 @@ describe("spec G check 7: crash replay and state report", () => {
         [...resumeEraseArguments(wiki, firstErasureRequestId), "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(resumed.exitCode).toBe(0);
+      expect(resumed.exitCode, `${resumed.stderr}${resumed.stdout}`).toBe(0);
 
       const cleanJson = readStateReportJson(stateHome);
       expect(cleanJson.unfinished).toEqual([]);
@@ -188,7 +188,7 @@ describe("spec G check 7: crash replay and state report", () => {
       const reportPlain = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
-      expect(reportPlain.exitCode).toBe(0);
+      expect(reportPlain.exitCode, reportPlain.stderr).toBe(0);
       expect(reportPlain.stdout).toContain("corrupt-store");
       expect(reportPlain.stdout).toContain(belowFloorId);
       expect(reportPlain.stdout).toContain(firstStoreId);
@@ -253,7 +253,7 @@ describe("spec G check 7: crash replay and state report", () => {
       const reportPlain = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
-      expect(reportPlain.exitCode).toBe(0);
+      expect(reportPlain.exitCode, reportPlain.stderr).toBe(0);
       expect(reportPlain.stdout).toContain("chapter apply");
       expect(reportPlain.stdout).toContain(
         `ingestion-batch push --resume-erase ${firstErasureRequestId}`,
@@ -317,7 +317,10 @@ describe("spec G check 7: crash replay and state report", () => {
             ["state", "report", "--json"],
             { extraEnv: combinedFixtureEnv },
           );
-          expect(run.exitCode, entry.label).toBe(3);
+          expect(
+            run.exitCode,
+            `${entry.label}: ${run.stderr}${run.stdout}`,
+          ).toBe(3);
           const envelope = parseProcessEnvelope(run);
           expect(envelope["result"], entry.label).toMatchObject({
             causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -439,7 +442,7 @@ describe("spec G check 7: crash replay and state report", () => {
       const reportPlain = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
-      expect(reportPlain.exitCode).toBe(0);
+      expect(reportPlain.exitCode, reportPlain.stderr).toBe(0);
       const prefix = `Next step: run ingestion-batch push --resume-erase ${firstErasureRequestId}`;
       const resumeLines = reportPlain.stdout
         .split(/\r?\n/u)

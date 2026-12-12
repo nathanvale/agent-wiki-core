@@ -116,7 +116,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const archetypeFindings = readFamilyCheckFindings(
       checkRun.envelope.result.data,
     ).filter((finding) => finding.check === "archetype");
@@ -135,7 +135,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     ]);
     expect(planRun.kind).toBe("envelope");
     if (planRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(planRun.exitCode).toBe(3);
+    expect(planRun.exitCode, planRun.envelope.message).toBe(3);
     expect(planRun.envelope.message).toContain("missing-role");
   });
 
@@ -148,7 +148,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const archetypeFindings = readFamilyCheckFindings(
       checkRun.envelope.result.data,
     ).filter((finding) => finding.check === "archetype");
@@ -167,7 +167,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     ]);
     expect(planRun.kind).toBe("envelope");
     if (planRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(planRun.exitCode).toBe(3);
+    expect(planRun.exitCode, planRun.envelope.message).toBe(3);
     expect(planRun.envelope.message).toContain("old-role");
   });
 
@@ -180,7 +180,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const archetypeFindings = readFamilyCheckFindings(
       checkRun.envelope.result.data,
     ).filter((finding) => finding.check === "archetype");
@@ -198,7 +198,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     ]);
     expect(planRun.kind).toBe("envelope");
     if (planRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(planRun.exitCode).toBe(3);
+    expect(planRun.exitCode, planRun.envelope.message).toBe(3);
     expect(planRun.envelope.message).toContain("inherit");
   });
 
@@ -338,7 +338,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(
       checkRun.envelope.result.data,
     ).filter((finding) => finding.check === "archetype");
@@ -373,7 +373,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
       ]);
       expect(run.kind, item.name).toBe("envelope");
       if (run.kind !== "envelope") throw new Error("Expected envelope");
-      expect(run.exitCode, item.name).toBe(3);
+      expect(run.exitCode, `${item.name}: ${run.envelope.message}`).toBe(3);
       expect(run.envelope.message, item.name).toContain(item.expectedText);
     }
   });
@@ -446,7 +446,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
     ]);
     expect(planRun.kind).toBe("envelope");
     if (planRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(planRun.exitCode).toBe(3);
+    expect(planRun.exitCode, planRun.envelope.message).toBe(3);
     expect(planRun.envelope.message).toContain("42");
     expect(planRun.envelope.message).toContain("Repair:");
   });

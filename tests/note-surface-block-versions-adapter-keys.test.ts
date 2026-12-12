@@ -468,7 +468,7 @@ describe("spec X check 6: handle-resolved commit invariants", () => {
     const finalCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(finalCheck.kind).toBe("envelope");
     if (finalCheck.kind !== "envelope") return;
-    expect(finalCheck.exitCode).toBe(0);
+    expect(finalCheck.exitCode, finalCheck.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(finalCheck.envelope.result.data).map(
         (finding) => finding.kind,

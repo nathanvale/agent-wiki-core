@@ -106,7 +106,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       );
       expect(res.kind).toBe("envelope");
       if (res.kind === "envelope") {
-        expect(res.exitCode).toBe(3);
+        expect(res.exitCode, res.envelope.message).toBe(3);
         expect(res.envelope.result.causeCode).toBe(
           "DOMAIN_INGESTION_BATCH_REFUSED",
         );
@@ -127,7 +127,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
     );
     expect(emptyRecordRes.kind).toBe("envelope");
     if (emptyRecordRes.kind === "envelope") {
-      expect(emptyRecordRes.exitCode).toBe(3);
+      expect(emptyRecordRes.exitCode, emptyRecordRes.envelope.message).toBe(3);
       expect(emptyRecordRes.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );
@@ -142,7 +142,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       stateHome,
       pushArguments(wiki, freeBatch),
     );
-    expect(freeRes.kind === "envelope" && freeRes.exitCode === 0).toBe(true);
+    expect(freeRes).toMatchObject({ kind: "envelope", exitCode: 0 });
   });
 
   test(
@@ -181,7 +181,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
             "--batch",
             badPath,
           ]);
-          expect(ran.exitCode).toBe(3);
+          expect(ran.exitCode, ran.stderr).toBe(3);
           expect(storeExists(stateHome)).toBe(false);
         }
       } finally {
@@ -195,7 +195,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
         stateHome,
         pushArguments(wiki, chatBatch(tooManyItems)),
       );
-      expect(tooManyRun.exitCode).toBe(3);
+      expect(tooManyRun.exitCode, tooManyRun.stderr).toBe(3);
       expect(tooManyRun.stderr).toContain("items (too-many-items)");
       expect(tooManyRun.stderr).toContain("Repair:");
       expect(storeExists(stateHome)).toBe(false);
@@ -216,7 +216,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
             stateHome,
             pushArguments(badWiki, chatBatch()),
           );
-          expect(ran.exitCode).toBe(3);
+          expect(ran.exitCode, ran.stderr).toBe(3);
         }
       } finally {
         chmodSync(join(unreadableIdWiki, "item-store-id.json"), 0o644);
@@ -241,7 +241,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       stateHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(wrongRes.kind === "envelope" && wrongRes.exitCode === 3).toBe(true);
+    expect(wrongRes).toMatchObject({ kind: "envelope", exitCode: 3 });
     expect(readFileSync(dbPath)).toEqual(wrongBytes);
 
     const noIdHome = newStateHome();
@@ -258,7 +258,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       noIdHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(noIdRes.kind === "envelope" && noIdRes.exitCode === 3).toBe(true);
+    expect(noIdRes).toMatchObject({ kind: "envelope", exitCode: 3 });
     expect(readFileSync(noIdPath)).toEqual(noIdBytes);
 
     const corruptHome = newStateHome();
@@ -270,9 +270,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       corruptHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(corruptRes.kind === "envelope" && corruptRes.exitCode === 3).toBe(
-      true,
-    );
+    expect(corruptRes).toMatchObject({ kind: "envelope", exitCode: 3 });
     expect(readFileSync(corruptPath)).toEqual(garbage);
 
     const zeroHome = newStateHome();
@@ -282,7 +280,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       zeroHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(zeroRes.kind === "envelope" && zeroRes.exitCode === 0).toBe(true);
+    expect(zeroRes).toMatchObject({ kind: "envelope", exitCode: 0 });
   });
 
   test(
@@ -305,7 +303,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
         fileHome,
         pushArguments(wiki, chatBatch([chatItem("file-store")])),
       );
-      expect(fileRun.exitCode).toBe(3);
+      expect(fileRun.exitCode, fileRun.stderr).toBe(3);
       expect(fileRun.stderr).toContain("[DOMAIN_PRECONDITION_UNMET]");
       expect(fileRun.stderr).toContain("Repair:");
       expect(readFileSync(fileStoreFolder)).toEqual(sentinel);
@@ -329,7 +327,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
           noPermHome,
           pushArguments(wiki, chatBatch([chatItem("noperm-store")])),
         );
-        expect(noPermRun.exitCode).toBe(3);
+        expect(noPermRun.exitCode, noPermRun.stderr).toBe(3);
         expect(noPermRun.stderr).toContain("[DOMAIN_PRECONDITION_UNMET]");
         expect(noPermRun.stderr).toContain("Repair:");
       } finally {
@@ -367,14 +365,14 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
           stateHome,
           pushArguments(wiki, batch),
         );
-        expect(plainRun.exitCode).toBe(3);
+        expect(plainRun.exitCode, plainRun.stderr).toBe(3);
         expect(plainRun.stderr).toContain("Repair:");
 
         const jsonRun = runFixtureProcess(stateHome, [
           ...pushArguments(wiki, batch),
           "--json",
         ]);
-        expect(jsonRun.exitCode).toBe(3);
+        expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(3);
         expect(jsonRun.stderr).toBe("");
         const envelope = parseProcessEnvelope(jsonRun);
         expect(envelope["message"]).toContain("Repair:");

@@ -40,7 +40,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Note "wiki/projects/garden-shed.md" is outside the unfiled folder "wiki/inbox/". Repair: move the note into wiki/inbox/ or pass --record a note inside wiki/inbox/, then run note file again.',
@@ -64,7 +64,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       "This wiki has no unfiled folder configured in family-table.json. Repair: set unfiledFolder in family-table.json and run note file again.",
@@ -83,7 +83,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Unfiled note "wiki/inbox/missing.md" does not exist. Repair: pass --record an existing note inside wiki/inbox/ and run note file again.',
@@ -108,7 +108,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       "Note already exists at wiki/projects/garden-shed.md. Repair: edit the existing note or change the note title and run note file again.",
@@ -146,7 +146,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Record ID "person_ada_lovelace" is already held by wiki/people/existing-ada.md. Repair: edit wiki/people/existing-ada.md or change the note title and run note file again.',
@@ -170,7 +170,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain(
       'Unfiled note "wiki/inbox/broken.md" has invalid header fields:',
@@ -211,7 +211,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Note name "foo.md" is already used by wiki/people/foo.md. Repair: rename wiki/people/foo.md or change the note title and run note file again.',
@@ -249,7 +249,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'note file writes local note files and cannot run on the "remote-memory" surface, whose notes are not files. Repair: Run note file on a wiki whose note surface stores notes as files, or file the record directly on "remote-memory".',
@@ -272,7 +272,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(backslashRun.kind).toBe("envelope");
     if (backslashRun.kind !== "envelope") return;
-    expect(backslashRun.exitCode).toBe(3);
+    expect(backslashRun.exitCode, backslashRun.envelope.message).toBe(3);
     expect(backslashRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -288,7 +288,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(escapeRun.kind).toBe("envelope");
     if (escapeRun.kind !== "envelope") return;
-    expect(escapeRun.exitCode).toBe(3);
+    expect(escapeRun.exitCode, escapeRun.envelope.message).toBe(3);
     expect(escapeRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -309,7 +309,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(hardLinkRun.kind).toBe("envelope");
     if (hardLinkRun.kind !== "envelope") return;
-    expect(hardLinkRun.exitCode).toBe(3);
+    expect(hardLinkRun.exitCode, hardLinkRun.envelope.message).toBe(3);
     expect(hardLinkRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -330,7 +330,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(nfdRun.kind).toBe("envelope");
     if (nfdRun.kind !== "envelope") return;
-    expect(nfdRun.exitCode).toBe(3);
+    expect(nfdRun.exitCode, nfdRun.envelope.message).toBe(3);
     expect(nfdRun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(nfdRun.envelope.message).toContain("outside the unfiled folder");
     expect(nfdRun.envelope.message).toContain("Repair:");
@@ -350,7 +350,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     expect(targetEscapeRun.kind).toBe("envelope");
     if (targetEscapeRun.kind !== "envelope") return;
     const realTargetWiki = realpathSync.native(symlinkTargetWiki);
-    expect(targetEscapeRun.exitCode).toBe(3);
+    expect(targetEscapeRun.exitCode, targetEscapeRun.envelope.message).toBe(3);
     expect(targetEscapeRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -379,7 +379,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(unknownFamily.kind).toBe("envelope");
     if (unknownFamily.kind !== "envelope") return;
-    expect(unknownFamily.exitCode).toBe(3);
+    expect(unknownFamily.exitCode, unknownFamily.envelope.message).toBe(3);
     expect(unknownFamily.envelope.message).toBe(
       'Unknown family "unknown". Valid families: project, person, study. Repair: pass --family with one of project, person, study and run the command again.',
     );
@@ -389,7 +389,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(missingVariant.kind).toBe("envelope");
     if (missingVariant.kind !== "envelope") return;
-    expect(missingVariant.exitCode).toBe(3);
+    expect(missingVariant.exitCode, missingVariant.envelope.message).toBe(3);
     expect(missingVariant.envelope.message).toBe(
       'Family "study" requires --variant (field, desk). Repair: pass --variant with one of field, desk and run the command again.',
     );
@@ -399,7 +399,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(unknownVariant.kind).toBe("envelope");
     if (unknownVariant.kind !== "envelope") return;
-    expect(unknownVariant.exitCode).toBe(3);
+    expect(unknownVariant.exitCode, unknownVariant.envelope.message).toBe(3);
     expect(unknownVariant.envelope.message).toBe(
       'Unknown variant "missing" for family "study". Valid variants: field, desk. Repair: pass --variant with one of field, desk and run the command again.',
     );
@@ -409,7 +409,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(badRecordId.kind).toBe("envelope");
     if (badRecordId.kind !== "envelope") return;
-    expect(badRecordId.exitCode).toBe(3);
+    expect(badRecordId.exitCode, badRecordId.envelope.message).toBe(3);
     expect(badRecordId.envelope.message).toBe(
       'Record ID "Bad ID!" is malformed: expected lower-case letters and digits in two or more runs joined by single underscores. Repair: fix or remove record_id in wiki/inbox/bad-id.md and run note file again.',
     );
@@ -419,7 +419,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(emptyTitle.kind).toBe("envelope");
     if (emptyTitle.kind !== "envelope") return;
-    expect(emptyTitle.exitCode).toBe(3);
+    expect(emptyTitle.exitCode, emptyTitle.envelope.message).toBe(3);
     expect(emptyTitle.envelope.message).toBe(
       'Title "!!! ---" forms an empty file name. Repair: give the note a title containing at least one letter or digit and run note file again.',
     );
@@ -429,7 +429,9 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(unexpectedVariant.kind).toBe("envelope");
     if (unexpectedVariant.kind !== "envelope") return;
-    expect(unexpectedVariant.exitCode).toBe(3);
+    expect(unexpectedVariant.exitCode, unexpectedVariant.envelope.message).toBe(
+      3,
+    );
     expect(unexpectedVariant.envelope.message).toBe(
       'Family "project" has no variants, so --variant "field" cannot be used. Repair: run note file --record wiki/inbox/draft.md --family project without --variant.',
     );
@@ -448,7 +450,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(badCreated.kind).toBe("envelope");
     if (badCreated.kind !== "envelope") return;
-    expect(badCreated.exitCode).toBe(3);
+    expect(badCreated.exitCode, badCreated.envelope.message).toBe(3);
     expect(badCreated.envelope.message).toBe(
       'Unfiled note "wiki/inbox/bad-created.md" has an invalid created header field. Repair: set created to a real ISO date (YYYY-MM-DD) or remove it in wiki/inbox/bad-created.md, then run note file again.',
     );
@@ -458,7 +460,7 @@ describe("note file refusals break one condition alone and write nothing", () =>
     );
     expect(badSummary.kind).toBe("envelope");
     if (badSummary.kind !== "envelope") return;
-    expect(badSummary.exitCode).toBe(3);
+    expect(badSummary.exitCode, badSummary.envelope.message).toBe(3);
     expect(badSummary.envelope.message).toBe(
       'Unfiled note "wiki/inbox/bad-summary.md" has an invalid summary header field. Repair: set summary to non-empty single-line text or remove it in wiki/inbox/bad-summary.md, then run note file again.',
     );

@@ -83,13 +83,13 @@ describe("obsidian fixture wiki", () => {
       const familyCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", folder]),
       );
-      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyCheck.notes).toBe(5);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", folder]);
-      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
       expect(noteCheck.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(noteCheck.envelope.result.data?.["findings"]).toEqual([]);
     },
@@ -108,19 +108,22 @@ describe("obsidian fixture wiki", () => {
 
       expect(run).toMatchObject({ kind: "exited" });
 
-      expect(exitCodeOf(run, "obsidian wiki script")).toBe(0);
+      expect(
+        exitCodeOf(run, "obsidian wiki script"),
+        `${run.stderr}${run.stdout}`,
+      ).toBe(0);
       expect(git(folder, "rev-list", "--count", "HEAD")).toBe("1");
       expect(git(folder, "status", "--porcelain")).toBe("");
 
       const familyCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", folder]),
       );
-      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.notes).toBe(5);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", folder]);
-      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
       expect(noteCheck.envelope.result.data?.["findings"]).toEqual([]);
     },
     scriptAndCheckWikiTimeout,

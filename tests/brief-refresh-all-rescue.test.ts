@@ -66,7 +66,7 @@ describe("brief refresh --all --rescue when the owner-note row cannot be written
       "--all",
       "--rescue",
     ]);
-    expect(stored.exitCode).not.toBe(0);
+    expect(stored.exitCode, stored.envelope.message).not.toBe(0);
     expect(stored.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );
@@ -124,7 +124,7 @@ describe("brief refresh --all --rescue when the owner-note row cannot be written
       "--all",
       "--rescue",
     ]);
-    expect(renamed.exitCode).not.toBe(0);
+    expect(renamed.exitCode, renamed.envelope.message).not.toBe(0);
     expect(renamed.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );

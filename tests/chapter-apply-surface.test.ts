@@ -101,7 +101,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
         FIXTURE_WIKI_RELATIONSHIP: "on",
       },
     );
-    expect(discovery.exitCode).toBe(0);
+    expect(discovery.exitCode, discovery.envelope.message).toBe(0);
     const data = readObject(
       discovery.envelope.result.data,
       "discover-command data",
@@ -176,7 +176,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
       wiki,
       draftPath,
     );
-    expect(withWait.exitCode).toBe(3);
+    expect(withWait.exitCode, withWait.envelope.message).toBe(3);
     expect(withWait.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNAVAILABLE",
     );
@@ -187,7 +187,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
       noteSurface: () => unavailableSurface(),
     });
     const noWait = await runChapterApplyInProcess(cliNoWait, wiki, draftPath);
-    expect(noWait.exitCode).toBe(3);
+    expect(noWait.exitCode, noWait.envelope.message).toBe(3);
     expect(noWait.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNAVAILABLE",
     );
@@ -213,7 +213,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
     ]);
     expect(neither.kind).toBe("envelope");
     if (neither.kind !== "envelope") return;
-    expect(neither.exitCode).toBe(3);
+    expect(neither.exitCode, neither.envelope.message).toBe(3);
     expect(neither.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(neither.envelope.result.transactionState).toBe("unchanged");
     expect(neither.envelope.message).toContain("--draft");
@@ -232,7 +232,7 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
     ]);
     expect(both.kind).toBe("envelope");
     if (both.kind !== "envelope") return;
-    expect(both.exitCode).toBe(2);
+    expect(both.exitCode, both.envelope.message).toBe(2);
     expect(both.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
   });
 });

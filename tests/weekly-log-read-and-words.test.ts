@@ -110,7 +110,7 @@ async function runFamilyCheck(options: {
   if (outcome.kind !== "envelope") {
     throw new Error("Expected envelope from family check.");
   }
-  expect(outcome.exitCode).toBe(0);
+  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
   return readFamilyCheckFindings(outcome.envelope.result.data);
 }
 

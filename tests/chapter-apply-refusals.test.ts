@@ -69,7 +69,7 @@ describe("spec O check 3: audit refusal leaves note, store and journal unchanged
       fixture.wiki,
       faultyDraftPath,
     );
-    expect(applyRun.exitCode).toBe(3);
+    expect(applyRun.exitCode, applyRun.envelope.message).toBe(3);
     expect(applyRun.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -122,7 +122,7 @@ describe("spec O check 3: audit refusal leaves note, store and journal unchanged
       fixture.wiki,
       malformedDraftPath,
     );
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(refused.envelope.result.transactionState).toBe("unchanged");
     expect(refused.envelope.result.effects).toEqual({
@@ -235,7 +235,10 @@ describe("spec O check 3: draft audit parity", () => {
         fixture.wiki,
         testCase.draftPath,
       );
-      expect(applyRun.exitCode, testCase.label).toBe(3);
+      expect(
+        applyRun.exitCode,
+        `${testCase.label}: ${applyRun.envelope.message}`,
+      ).toBe(3);
       expect(applyRun.envelope.result.causeCode, testCase.label).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
@@ -327,7 +330,7 @@ describe("spec O check 3: draft audit parity", () => {
       fixture.wiki,
       draftPath,
     );
-    expect(applyRun.exitCode).toBe(3);
+    expect(applyRun.exitCode, applyRun.envelope.message).toBe(3);
     expect(applyRun.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -385,7 +388,10 @@ describe("spec O check 3: draft audit parity", () => {
         fixture.wiki,
         draftPath,
       );
-      expect(applyRun.exitCode, testCase.label).toBe(3);
+      expect(
+        applyRun.exitCode,
+        `${testCase.label}: ${applyRun.envelope.message}`,
+      ).toBe(3);
       expect(applyRun.envelope.result.causeCode, testCase.label).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );

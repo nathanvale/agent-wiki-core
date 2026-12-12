@@ -165,7 +165,10 @@ describe("wiki calendar clock precedence", () => {
       );
       expect(created.kind, entry.label).toBe("envelope");
       if (created.kind !== "envelope") continue;
-      expect(created.exitCode, entry.label).toBe(0);
+      expect(
+        created.exitCode,
+        `${entry.label}: ${created.envelope.message}`,
+      ).toBe(0);
       expect(
         readCreatedField(
           join(
@@ -185,7 +188,10 @@ describe("wiki calendar clock precedence", () => {
       );
       expect(pushed.kind, entry.label).toBe("envelope");
       if (pushed.kind !== "envelope") continue;
-      expect(pushed.exitCode, entry.label).toBe(0);
+      expect(
+        pushed.exitCode,
+        `${entry.label}: ${pushed.envelope.message}`,
+      ).toBe(0);
       expect(
         readReceiptArrivedAt(ingestionFixture.storePath),
         entry.label,

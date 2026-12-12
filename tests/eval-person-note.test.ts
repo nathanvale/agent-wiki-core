@@ -50,7 +50,10 @@ describe("eval:person-note harness", () => {
 
     expect(run).toMatchObject({ kind: "exited" });
 
-    expect(exitCodeOf(run, "eval-person-note script")).toBe(1);
+    expect(
+      exitCodeOf(run, "eval-person-note script"),
+      `${run.stderr}${run.stdout}`,
+    ).toBe(1);
     expect(run.stdout).toBe("");
     const stderr = run.stderr;
     expect(stderr).toContain("WIKI_EVAL_MODEL_COMMAND");
@@ -84,7 +87,10 @@ describe("eval:person-note harness", () => {
 
     expect(run).toMatchObject({ kind: "exited" });
 
-    expect(exitCodeOf(run, "eval-person-note script")).toBe(0);
+    expect(
+      exitCodeOf(run, "eval-person-note script"),
+      `${run.stderr}${run.stdout}`,
+    ).toBe(0);
 
     const calls = readFileSync(logPath, "utf8").trim().split("\n");
     expect(calls).toEqual(["answerer", "answerer", "answerer", "grader"]);
@@ -114,7 +120,10 @@ describe("eval:person-note harness", () => {
 
     expect(run).toMatchObject({ kind: "exited" });
 
-    expect(exitCodeOf(run, "eval-person-note script")).toBe(1);
+    expect(
+      exitCodeOf(run, "eval-person-note script"),
+      `${run.stderr}${run.stdout}`,
+    ).toBe(1);
     expect(run.stdout).toContain("Mean: 5.67/14");
   });
 
@@ -135,7 +144,10 @@ describe("eval:person-note harness", () => {
 
     try {
       expect(run).toMatchObject({ kind: "exited" });
-      expect(exitCodeOf(run, "eval-person-note script")).toBe(1);
+      expect(
+        exitCodeOf(run, "eval-person-note script"),
+        `${run.stderr}${run.stdout}`,
+      ).toBe(1);
       expect(run.stderr).toContain("timed out");
       expect(isProcessAlive(grandchildPid)).toBe(false);
     } finally {

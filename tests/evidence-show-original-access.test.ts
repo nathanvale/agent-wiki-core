@@ -140,7 +140,7 @@ describe("spec R ticket 3: original access on evidence show", () => {
       normalSeed.cli,
       claimArgs(normalSeed.wiki),
     );
-    expect(normalPlain.exitCode).toBe(0);
+    expect(normalPlain.exitCode, normalPlain.stderr).toBe(0);
     expect(normalPlain.stdout).toContain(
       `${chatAdaOpen} (2026-04-10 · chat · direct · interaction · original: open)`,
     );
@@ -155,7 +155,7 @@ describe("spec R ticket 3: original access on evidence show", () => {
       strictestSeed.cli,
       claimArgs(strictestSeed.wiki),
     );
-    expect(strictestPlain.exitCode).toBe(0);
+    expect(strictestPlain.exitCode, strictestPlain.stderr).toBe(0);
     expect(strictestPlain.stdout).toContain(
       `${chatAdaOpen} (2026-04-10 · chat · direct · interaction · original: ask-owner)`,
     );

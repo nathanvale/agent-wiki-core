@@ -77,7 +77,7 @@ describe("brief refresh --record", () => {
       "--record",
       "person_ada",
     ]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(outcome.envelope.message).toContain(
       "brief refresh --record person_ada --rescue",

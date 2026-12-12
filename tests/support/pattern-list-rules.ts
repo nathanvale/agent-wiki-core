@@ -9,6 +9,10 @@ import {
 } from "./pattern-list-checks.ts";
 import { findNonIndependentOracleLines } from "./pattern-list-expected-checks.ts";
 import {
+  buildFailurePatternRules,
+  type FailurePatternListSet,
+} from "./pattern-list-failure-checks.ts";
+import {
   buildCodePatternRules,
   type CodePatternListSet,
 } from "./pattern-list-code-checks.ts";
@@ -80,6 +84,8 @@ export const emptyPatternLists = {
   skipReasonPatternList: [],
   builtModuleLoadsPatternList: [],
   awaitedAsyncExpectsPatternList: [],
+  exitCodeMessagesPatternList: [],
+  collapsedBooleansPatternList: [],
 } as const;
 
 type PatternListSet = {
@@ -112,7 +118,8 @@ type PatternListSet = {
   readonly calendarTimeZonePatternList: readonly string[];
 } & CodePatternListSet &
   ReadPatternListSet &
-  TestPatternListSet;
+  TestPatternListSet &
+  FailurePatternListSet;
 
 export function buildPatternRules(
   lists: PatternListSet,
@@ -333,5 +340,6 @@ export function buildPatternRules(
     ...buildCodePatternRules(lists),
     ...buildReadPatternRules(lists),
     ...buildTestPatternRules(lists),
+    ...buildFailurePatternRules(lists),
   ];
 }

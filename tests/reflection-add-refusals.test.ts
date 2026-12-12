@@ -304,7 +304,7 @@ describe("reflection add idempotency, refusals, byte-identical store, zero-leak,
     ]);
     expect(retry.kind).toBe("envelope");
     if (retry.kind !== "envelope") return;
-    expect(retry.exitCode).not.toBe(0);
+    expect(retry.exitCode, retry.envelope.message).not.toBe(0);
     expect(retry.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(retry.envelope.message).toMatch(
       /retract.*Repair:.*reflection add/is,
@@ -346,7 +346,7 @@ describe("reflection add idempotency, refusals, byte-identical store, zero-leak,
         },
       },
     );
-    expect(run.exitCode).not.toBe(0);
+    expect(run.exitCode, `${run.stderr}${run.stdout}`).not.toBe(0);
     expect(run.stdout).not.toContain(sentinel);
     expect(run.stderr).not.toContain(sentinel);
     for (const filePath of collectFilesRecursively(stateHome)) {
@@ -385,7 +385,7 @@ describe("reflection add idempotency, refusals, byte-identical store, zero-leak,
         },
       },
     );
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
     expect(run.stdout).not.toContain(sentinel);
     expect(run.stderr).not.toContain(sentinel);
 

@@ -128,7 +128,7 @@ describe("spec O plain output", () => {
         fixture.draftPath,
         fixture.stateHome,
       );
-      expect(unchangedReal.exitCode).toBe(0);
+      expect(unchangedReal.exitCode, unchangedReal.stderr).toBe(0);
       expect(unchangedReal.stderr).toBe("");
       expect(unchangedReal.stdout).toContain(
         "No changes written (wiki/people/ada-mercer.md).",
@@ -180,7 +180,7 @@ describe("spec O plain output", () => {
         fixture.stateHome,
         notDueClock,
       );
-      expect(standingOnlyReal.exitCode).toBe(0);
+      expect(standingOnlyReal.exitCode, standingOnlyReal.stderr).toBe(0);
       expect(standingOnlyReal.stderr).toBe("");
       expect(standingOnlyReal.stdout).toContain("  written: Standing facts");
       expect(standingOnlyReal.stdout).toContain("Chapter: none");
@@ -220,7 +220,7 @@ describe("spec O plain output", () => {
         fixture.stateHome,
         notDueClock,
       );
-      expect(auditRefusedReal.exitCode).toBe(3);
+      expect(auditRefusedReal.exitCode, auditRefusedReal.stderr).toBe(3);
       expect(auditRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(auditRefusedReal.stderr).toContain("Draft audit refused");
       expect(auditRefusedReal.stderr).toContain("(fact-dropped):");
@@ -280,7 +280,7 @@ describe("spec O plain output", () => {
         fixture.stateHome,
         notDueClock,
       );
-      expect(sealRefusedReal.exitCode).toBe(3);
+      expect(sealRefusedReal.exitCode, sealRefusedReal.stderr).toBe(3);
       expect(sealRefusedReal.stdout).toBe("Diagnostics: no log file\n");
       expect(sealRefusedReal.stderr).toContain("- (seal-broken):");
       expect(sealRefusedReal.stderr).toContain("Run: chapter apply --repair");
@@ -339,7 +339,7 @@ describe("spec O plain output", () => {
         ],
         { extraEnv: realProcessEnv(fixture.stateHome, notDueClock) },
       );
-      expect(repairedReal.exitCode).toBe(0);
+      expect(repairedReal.exitCode, repairedReal.stderr).toBe(0);
       expect(repairedReal.stderr).toBe("");
       expect(repairedReal.stdout).toContain(
         `  repaired: ${fixture.stems.chapterKey}`,
@@ -381,7 +381,7 @@ describe("spec O plain output", () => {
         notDueCli,
         fixture.wiki,
       );
-      expect(repairedAgain.exitCode).toBe(0);
+      expect(repairedAgain.exitCode, repairedAgain.envelope.message).toBe(0);
       expect(repairedAgain.envelope.result.data).toMatchObject({
         status: "unchanged",
       });

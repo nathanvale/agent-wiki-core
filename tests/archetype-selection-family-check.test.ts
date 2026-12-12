@@ -229,7 +229,7 @@ describe("unknown explicit family refusal", () => {
           },
         },
       );
-      expect(planRun.exitCode).toBe(3);
+      expect(planRun.exitCode, `${planRun.stderr}${planRun.stdout}`).toBe(3);
       const envelope = parseJsonRecord(planRun.stdout, "chapter plan envelope");
       const message = readString(envelope["message"], "envelope.message");
       expect(message).toContain("unknown_fam");
@@ -446,7 +446,7 @@ describe("family check selection findings retention", () => {
       const run = spawnCoreCliJson(["family", "check", "--wiki", wiki], {
         timeoutMilliseconds: cliTimeout,
       });
-      expect(run.exitCode).toBe(0);
+      expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
       const envelope = parseJsonRecord(run.stdout, "family check envelope");
       const result = envelope["result"];
       if (typeof result !== "object" || result === null) {

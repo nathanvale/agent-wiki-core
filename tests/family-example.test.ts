@@ -139,7 +139,7 @@ describe("family example", () => {
 
     const after = fingerprint(workingDirectory);
     expect(after).toBe(before);
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.example",
     );
@@ -161,7 +161,7 @@ describe("family example", () => {
         "--variant",
         "holiday",
       ]);
-      expect(printed.exitCode).toBe(0);
+      expect(printed.exitCode, printed.envelope.message).toBe(0);
       const data = printed.envelope.result.data ?? {};
       const entry = readObject(data["entry"], "data.entry", (record) => record);
       expect(entry).toEqual(expectedHolidayEntryOracle);
@@ -187,13 +187,13 @@ describe("family example", () => {
       const familyCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", wiki]),
       );
-      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyCheck.notes).toBe(1);
       expect(familyCheck.findings).toEqual([]);
 
       const familyDrift = runCoreCli(["family", "drift", "--wiki", wiki]);
-      expect(familyDrift.exitCode).toBe(0);
+      expect(familyDrift.exitCode, familyDrift.envelope.message).toBe(0);
       expect(familyDrift.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyDrift.envelope.result.data).toEqual({ findings: [] });
 
@@ -221,7 +221,7 @@ describe("family example", () => {
       const editedCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", editedWiki]),
       );
-      expect(editedCheck.exitCode).toBe(0);
+      expect(editedCheck.exitCode, editedCheck.message).toBe(0);
       expect(editedCheck.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(editedCheck.findings).toEqual([]);
     },
@@ -232,7 +232,7 @@ describe("family example", () => {
     "includes every variant by default, counts repeated --variant once, and keeps the example order",
     () => {
       const allVariants = runCoreCli(["family", "example", "research"]);
-      expect(allVariants.exitCode).toBe(0);
+      expect(allVariants.exitCode, allVariants.envelope.message).toBe(0);
       expect(allVariants.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       const allEntry = readObject(
         allVariants.envelope.result.data?.["entry"],
@@ -254,7 +254,7 @@ describe("family example", () => {
         "--variant",
         "holiday",
       ]);
-      expect(repeated.exitCode).toBe(0);
+      expect(repeated.exitCode, repeated.envelope.message).toBe(0);
       expect(repeated.envelope.result.data).toEqual({
         entry: expectedHolidayEntryOracle,
       });
@@ -268,7 +268,7 @@ describe("family example", () => {
         "--variant",
         "holiday",
       ]);
-      expect(reordered.exitCode).toBe(0);
+      expect(reordered.exitCode, reordered.envelope.message).toBe(0);
       const reorderedEntry = readObject(
         reordered.envelope.result.data?.["entry"],
         "data.entry",
@@ -288,7 +288,7 @@ describe("family example", () => {
     "omits example.variants for a family without variants and is mounted by wikiCoreFor",
     () => {
       const coreRun = runCoreCli(["family", "example", "project"]);
-      expect(coreRun.exitCode).toBe(0);
+      expect(coreRun.exitCode, coreRun.envelope.message).toBe(0);
       expect(coreRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       const entry = readObject(
         coreRun.envelope.result.data?.["entry"],
@@ -302,7 +302,7 @@ describe("family example", () => {
       expect(Object.hasOwn(entry, "variants")).toBe(false);
 
       const consumerRun = runConsumerCli(["family", "example", "project"]);
-      expect(consumerRun.exitCode).toBe(0);
+      expect(consumerRun.exitCode, consumerRun.envelope.message).toBe(0);
       expect(consumerRun.envelope.result.commandIdentity).toBe(
         "fixture-wiki.family.example",
       );
@@ -318,7 +318,7 @@ describe("family example", () => {
     "refuses an unknown example and an unknown --variant with exit 3 and DOMAIN_PRECONDITION_UNMET listing valid names",
     () => {
       const unknownExample = runCoreCli(["family", "example", "not-a-family"]);
-      expect(unknownExample.exitCode).toBe(3);
+      expect(unknownExample.exitCode, unknownExample.envelope.message).toBe(3);
       expect(unknownExample.envelope.result.commandIdentity).toBe(
         "agent-wiki-core.family.example",
       );
@@ -337,7 +337,7 @@ describe("family example", () => {
         "--variant",
         "work",
       ]);
-      expect(unknownVariant.exitCode).toBe(3);
+      expect(unknownVariant.exitCode, unknownVariant.envelope.message).toBe(3);
       expect(unknownVariant.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -353,7 +353,10 @@ describe("family example", () => {
         "--variant",
         "holiday",
       ]);
-      expect(variantOnVariantless.exitCode).toBe(3);
+      expect(
+        variantOnVariantless.exitCode,
+        variantOnVariantless.envelope.message,
+      ).toBe(3);
       expect(variantOnVariantless.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -420,7 +423,7 @@ describe("family example", () => {
           },
         });
         const run = runCoreCli(["family", "list", "--wiki", wiki]);
-        expect(run.exitCode).toBe(3);
+        expect(run.exitCode, run.envelope.message).toBe(3);
         expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
         expect(run.envelope.message).toContain(expectedKey);
       }

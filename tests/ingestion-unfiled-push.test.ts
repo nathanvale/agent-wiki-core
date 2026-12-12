@@ -60,7 +60,7 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
         ...pushArguments(wiki, batch),
         "--json",
       ]);
-      expect(real.exitCode).toBe(0);
+      expect(real.exitCode, `${real.stderr}${real.stdout}`).toBe(0);
       const envelope = parseProcessEnvelope(real);
       expect(envelope["result"]).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
@@ -122,7 +122,7 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
       stateHome,
       pushArguments(wiki, emptyUnfiled),
     );
-    expect(ran.kind === "envelope" && ran.exitCode === 0).toBe(true);
+    expect(ran).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     expect(stored.items).toEqual([]);
@@ -193,7 +193,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       );
       expect([label, ran.kind]).toEqual([label, "envelope"]);
       if (ran.kind !== "envelope") continue;
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, ran.envelope.message).toBe(3);
       expect(ran.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );
@@ -227,9 +227,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         stateHome,
         pushArguments(wiki, waitingBatch),
       );
-      expect(waitingRun.kind === "envelope" && waitingRun.exitCode === 0).toBe(
-        true,
-      );
+      expect(waitingRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       expect(storedIn(stateHome).recordMarks).toEqual({
         person_ben_example: "unfiled",
       });
@@ -256,7 +254,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         stateHome,
         pushArguments(wiki, nowFiledBatch),
       );
-      expect(nowFiledPlain.exitCode).toBe(0);
+      expect(nowFiledPlain.exitCode, nowFiledPlain.stderr).toBe(0);
       expect(nowFiledPlain.stdout).toContain(
         "Now filed: person_ada_example, person_ben_example.",
       );
@@ -265,7 +263,10 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         ...pushArguments(wiki, nowFiledBatch),
         "--json",
       ]);
-      expect(nowFiledJson.exitCode).toBe(0);
+      expect(
+        nowFiledJson.exitCode,
+        `${nowFiledJson.stderr}${nowFiledJson.stdout}`,
+      ).toBe(0);
       const envelope = parseProcessEnvelope(nowFiledJson);
       expect(envelope["result"]).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
@@ -296,9 +297,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         stateHome,
         pushArguments(wiki, afterDeleteBatch),
       );
-      expect(
-        afterDeleteRun.kind === "envelope" && afterDeleteRun.exitCode === 0,
-      ).toBe(true);
+      expect(afterDeleteRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       expect(storedIn(stateHome).recordMarks).toEqual({
         person_ada_example: "filed",
         person_ben_example: "filed",
@@ -329,7 +328,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
     );
     expect(sharedRes.kind).toBe("envelope");
     if (sharedRes.kind === "envelope") {
-      expect(sharedRes.exitCode).toBe(3);
+      expect(sharedRes.exitCode, sharedRes.envelope.message).toBe(3);
       expect(sharedRes.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );
@@ -351,7 +350,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
     );
     expect(unknownRes.kind).toBe("envelope");
     if (unknownRes.kind === "envelope") {
-      expect(unknownRes.exitCode).toBe(3);
+      expect(unknownRes.exitCode, unknownRes.envelope.message).toBe(3);
       expect(unknownRes.envelope.result.data).toEqual({
         findings: [{ position: "records.0", kind: "record-not-filed" }],
         accepts: { version: 1, addition: 4 },
@@ -390,7 +389,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       stateHome,
       pushArguments(wiki, batch),
     );
-    expect(ran.kind === "envelope" && ran.exitCode === 0).toBe(true);
+    expect(ran).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (ran.kind === "envelope") {
       expect(
         Reflect.get(Object(ran.envelope.result.data), "nowFiled"),
@@ -426,7 +425,7 @@ describe("spec F check 3: filing, deleting and refiling a note leaves store byte
       stateHome,
       pushArguments(wiki, batch),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storePath = storePathIn(stateHome);
     const bytesAfterPush = readFileSync(storePath);

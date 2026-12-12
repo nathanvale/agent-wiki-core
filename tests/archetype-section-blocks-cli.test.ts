@@ -248,7 +248,7 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
         realProcessTimeout,
         env,
       );
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       expect(readFamilyCheckFindings(checkRun.envelope.result.data)).toEqual(
         [],
       );
@@ -283,7 +283,7 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
         realProcessTimeout,
         env,
       );
-      expect(draftRun.exitCode).toBe(0);
+      expect(draftRun.exitCode, draftRun.envelope.message).toBe(0);
       const audit = readDraftAudit(draftRun.envelope.result.data);
       expect(audit.findings).toEqual([]);
       expect(audit.status).toBe("awaiting-approval");
@@ -337,7 +337,7 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
         realProcessTimeout,
         env,
       );
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
       const kinds = findings.map((item) => item.kind);
       expect(kinds).toContain("shape-block-order");
@@ -376,7 +376,7 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
         realProcessTimeout,
         env,
       );
-      expect(draftRun.exitCode).toBe(0);
+      expect(draftRun.exitCode, draftRun.envelope.message).toBe(0);
       const audit = readDraftAudit(draftRun.envelope.result.data);
       const draftKinds = audit.findings.map((item) => item.kind);
       expect(audit.status).toBe("findings");
@@ -444,7 +444,7 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(applyRun.exitCode).toBe(3);
+      expect(applyRun.exitCode, `${applyRun.stderr}${applyRun.stdout}`).toBe(3);
       expect(applyRun.stdout).toContain("DOMAIN_WIKI_WRITE_REFUSED");
       expect(applyRun.stdout).toContain('"outcome":"refused"');
       expect(applyRun.stdout).not.toContain(privatePhone);

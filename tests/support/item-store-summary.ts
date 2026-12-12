@@ -257,7 +257,7 @@ export function expectProcessSummaryRefusal(
   run: ReturnType<typeof runFixtureProcess>,
   expectedPattern: RegExp,
 ): void {
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
   const envelope = parseProcessEnvelope(run);
   const message = envelope["message"];
   expect(typeof message).toBe("string");
@@ -265,7 +265,8 @@ export function expectProcessSummaryRefusal(
   expect(message).toContain("Repair:");
   expect(message).toMatch(expectedPattern);
   const result = envelope["result"];
-  expect(typeof result === "object" && result !== null).toBe(true);
+  expect(typeof result).toBe("object");
+  expect(result).not.toBeNull();
   if (typeof result === "object" && result !== null) {
     expect(Reflect.get(result, "causeCode")).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(Reflect.get(result, "data")).toBeNull();

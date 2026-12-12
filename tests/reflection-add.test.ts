@@ -321,7 +321,7 @@ describe("reflection add happy path, locator schemes, and chapter plan integrati
         },
       },
     );
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout).toBe(
       "Captured for Ada Mercer, about 2026-05-01.\n",
     );
@@ -347,7 +347,7 @@ describe("reflection add happy path, locator schemes, and chapter plan integrati
         },
       },
     );
-    expect(jsonRun.exitCode).toBe(0);
+    expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
     const envelope = parseProcessEnvelope(jsonRun);
     const result = readRecord(envelope["result"], "result");
     const data = readRecord(result["data"], "data");

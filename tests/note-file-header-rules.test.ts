@@ -53,7 +53,7 @@ describe("note file target-equals-source refusal", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Planned target "wiki/inbox/field-guide.md" is the same file as unfiled note "wiki/inbox/field-guide.md". Repair: set family "project" folder in family-table.json to a folder outside the unfiled folder or change the note title, then run note file again.',
@@ -83,7 +83,7 @@ describe("note file target-equals-source refusal", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Planned target "wiki/inbox/field-guide.md" is the same file as unfiled note "wiki/inbox/field-guide.md". Repair: set family "project" folder in family-table.json to a folder outside the unfiled folder or change the note title, then run note file again.',
@@ -115,7 +115,7 @@ describe("note file unterminated header refusal", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Unfiled note "wiki/inbox/unterminated.md" has invalid header fields: front matter starts with --- without a closing --- line. Repair: fix the header fields between --- lines in wiki/inbox/unterminated.md and run note file again.',
@@ -255,7 +255,8 @@ describe("note file non-finite header numbers", () => {
       expect(Number.isNaN(parsed["bounds"][2])).toBe(true);
     }
     const metrics = parsed["metrics"];
-    expect(typeof metrics === "object" && metrics !== null).toBe(true);
+    expect(typeof metrics).toBe("object");
+    expect(metrics).not.toBeNull();
     if (typeof metrics === "object" && metrics !== null) {
       const entries = new Map<string, unknown>(Object.entries(metrics));
       expect(entries.get("upper")).toBe(Number.POSITIVE_INFINITY);
@@ -383,7 +384,7 @@ describe("note file quoted record_id key", () => {
     );
     expect(nonStringRun.kind).toBe("envelope");
     if (nonStringRun.kind !== "envelope") return;
-    expect(nonStringRun.exitCode).toBe(3);
+    expect(nonStringRun.exitCode, nonStringRun.envelope.message).toBe(3);
     expect(nonStringRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -396,7 +397,7 @@ describe("note file quoted record_id key", () => {
     );
     expect(malformedRun.kind).toBe("envelope");
     if (malformedRun.kind !== "envelope") return;
-    expect(malformedRun.exitCode).toBe(3);
+    expect(malformedRun.exitCode, malformedRun.envelope.message).toBe(3);
     expect(malformedRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -444,7 +445,7 @@ describe("note file person summary rule", () => {
     );
     expect(refused.kind).toBe("envelope");
     if (refused.kind !== "envelope") return;
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(refused.envelope.message).toBe(
       'Unfiled note "wiki/inbox/ada-bad-summary.md" has a summary that does not match the person family rule. Repair: change summary to start with the expected first word or remove it in wiki/inbox/ada-bad-summary.md, then run note file again.',

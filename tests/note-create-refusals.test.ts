@@ -43,7 +43,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       "Note already exists at wiki/projects/garden-shed.md. Repair: edit the existing note or pass a different --title and run note create again.",
@@ -85,7 +85,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Record ID "person_ada_lovelace" is already held by wiki/people/existing-ada.md. Repair: edit wiki/people/existing-ada.md or pass a different --title and run note create again.',
@@ -111,7 +111,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Unknown family "unknown". Valid families: project, person, study. Repair: pass --family with one of project, person, study and run the command again.',
@@ -139,7 +139,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Unknown variant "missing" for family "study". Valid variants: field, desk. Repair: pass --variant with one of field, desk and run the command again.',
@@ -165,7 +165,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Family "study" requires --variant (field, desk). Repair: pass --variant with one of field, desk and run the command again.',
@@ -191,7 +191,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Title "!!! ---" forms an empty file name. Repair: pass a --title containing at least one letter or digit and run note create again.',
@@ -218,7 +218,7 @@ describe("note create refusals break one condition alone and write nothing", () 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     const tablePath = join(realpathSync.native(wiki), "family-table.json");
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain(`${tablePath}: Invalid JSON:`);
     expect(run.envelope.message).toContain(
@@ -247,7 +247,7 @@ describe("note create refusals break one condition alone and write nothing", () 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
     const realWiki = realpathSync.native(wiki);
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       `wiki/projects/escape-attempt.md crosses linked folder ${join(realWiki, "wiki/projects")}. Repair: replace the symbolic link with a real folder inside ${realWiki}.`,
@@ -285,7 +285,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("remote-memory");
     expect(run.envelope.message).toContain("Repair:");
@@ -318,7 +318,7 @@ describe("note create refusals break one condition alone and write nothing", () 
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       'Note name "foo.md" is already used by wiki/people/foo.md. Repair: pass a different --title or rename wiki/people/foo.md and run note create again.',

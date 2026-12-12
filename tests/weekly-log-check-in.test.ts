@@ -298,7 +298,7 @@ describe("spec T ticket 3: weekly-log plan --check-in behavior and constraints",
     const neither = await cli.inProcess(["weekly-log", "plan", "--wiki", wiki]);
     expect(neither.kind).toBe("envelope");
     if (neither.kind !== "envelope") return;
-    expect(neither.exitCode).toBe(3);
+    expect(neither.exitCode, neither.envelope.message).toBe(3);
     expect(neither.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
 
     const surface: unknown = JSON.parse(

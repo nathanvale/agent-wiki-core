@@ -77,7 +77,7 @@ async function setupSealedChapterWiki(claimEvidence: string) {
   if (put.kind !== "envelope") {
     throw new Error("Expected envelope from fixture-block put.");
   }
-  expect(put.exitCode).toBe(0);
+  expect(put.exitCode, put.envelope.message).toBe(0);
   return { wiki, cli, stateHome };
 }
 
@@ -123,7 +123,7 @@ async function checkFindingsFor(
   const outcome = await cli.inProcess(["family", "check", "--wiki", wiki]);
   expect(outcome.kind).toBe("envelope");
   if (outcome.kind !== "envelope") throw new Error("Expected envelope.");
-  expect(outcome.exitCode).toBe(0);
+  expect(outcome.exitCode, outcome.envelope.message).toBe(0);
   return readFamilyCheckFindings(outcome.envelope.result.data);
 }
 
@@ -417,7 +417,10 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
         "--draft",
         passPath,
       ]);
-      expect(outcome.kind === "envelope" && outcome.exitCode !== 0).toBe(true);
+      expect(outcome).toMatchObject({ kind: "envelope" });
+      expect<unknown>(outcome).toEqual(
+        expect.not.objectContaining({ exitCode: 0 }),
+      );
       if (outcome.kind === "envelope") {
         expect(outcome.envelope.message).toContain(expectedLocation);
         expect(outcome.envelope.message).toContain("Repair:");

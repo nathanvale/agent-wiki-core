@@ -71,7 +71,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_NOTE_FILE_UNCONFIRMED");
     expect(existsSync(join(wiki, "wiki/projects/fault-seam.md"))).toBe(true);
     expect(existsSync(join(wiki, "wiki/inbox/fault-seam.md"))).toBe(true);
@@ -193,7 +193,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
 
     expect(stopped.kind).toBe("envelope");
     if (stopped.kind !== "envelope") return;
-    expect(stopped.exitCode).toBe(3);
+    expect(stopped.exitCode, stopped.envelope.message).toBe(3);
     expect(stopped.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNCONFIRMED",
     );
@@ -260,7 +260,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       "Note already exists at wiki/projects/day-body.md. Repair: edit the existing note or change the note title and run note file again.",
@@ -292,7 +292,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
 
     expect(stopped.kind).toBe("envelope");
     if (stopped.kind !== "envelope") return;
-    expect(stopped.exitCode).toBe(3);
+    expect(stopped.exitCode, stopped.envelope.message).toBe(3);
     expect(stopped.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNCONFIRMED",
     );
@@ -311,7 +311,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
     const repeat = await cli.inProcess(argv);
     expect(repeat.kind).toBe("envelope");
     if (repeat.kind !== "envelope") return;
-    expect(repeat.exitCode).toBe(3);
+    expect(repeat.exitCode, repeat.envelope.message).toBe(3);
     expect(repeat.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(repeat.envelope.message).toBe(
       'Unfiled note "wiki/inbox/post-unlink.md" does not exist. Repair: pass --record an existing note inside wiki/inbox/ and run note file again.',
@@ -347,7 +347,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       '"wiki/inbox" is the unfiled folder, not a note file. Repair: pass --record a note file inside wiki/inbox/ and run note file again.',
@@ -442,7 +442,7 @@ describe("note file linked wiki root and unlink fault seam", () => {
     );
     expect(refused.kind).toBe("envelope");
     if (refused.kind !== "envelope") return;
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(refused.envelope.message).toBe(
       "Note already exists at wiki/logs/mapping-date.md. Repair: edit the existing note or change the note title and run note file again.",

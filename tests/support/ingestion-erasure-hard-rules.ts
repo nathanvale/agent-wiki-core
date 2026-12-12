@@ -81,7 +81,8 @@ function readFloorValueIfPresent(floorPath: string): number | null {
   if (!existsSync(floorPath)) return null;
   const text = readFileSync(floorPath, "utf8").trim();
   const parsed = Number(text);
-  expect(Number.isInteger(parsed) && parsed >= 0).toBe(true);
+  expect(Number.isInteger(parsed), `floor value ${text}`).toBe(true);
+  expect(parsed).toBeGreaterThanOrEqual(0);
   return parsed;
 }
 

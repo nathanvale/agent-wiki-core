@@ -188,7 +188,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
     ]);
     expect(pendingOutcome.kind).toBe("envelope");
     if (pendingOutcome.kind !== "envelope") return;
-    expect(pendingOutcome.exitCode).toBe(3);
+    expect(pendingOutcome.exitCode, pendingOutcome.envelope.message).toBe(3);
     expect(pendingOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
     );
@@ -221,7 +221,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
     ]);
     expect(floorOutcome.kind).toBe("envelope");
     if (floorOutcome.kind !== "envelope") return;
-    expect(floorOutcome.exitCode).toBe(3);
+    expect(floorOutcome.exitCode, floorOutcome.envelope.message).toBe(3);
     expect(floorOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
     );
@@ -252,9 +252,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
       "--record",
       "person_ada",
     ]);
-    expect(planAbsent.kind === "envelope" && planAbsent.exitCode === 0).toBe(
-      true,
-    );
+    expect(planAbsent).toMatchObject({ kind: "envelope", exitCode: 0 });
     const draftAbsent = await emptyCli.inProcess([
       "weekly-log",
       "plan",
@@ -265,9 +263,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
       "--draft",
       draftPath,
     ]);
-    expect(draftAbsent.kind === "envelope" && draftAbsent.exitCode === 0).toBe(
-      true,
-    );
+    expect(draftAbsent).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(existsSync(storePathAbsent)).toBe(false);
 
     const populated = await writeRecordedBlocks([]);
@@ -318,7 +314,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
       "--record",
       "person_ada",
     ]);
-    expect(popPlan.kind === "envelope" && popPlan.exitCode === 0).toBe(true);
+    expect(popPlan).toMatchObject({ kind: "envelope", exitCode: 0 });
     const popDraft = await popCli.inProcess([
       "weekly-log",
       "plan",
@@ -329,7 +325,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
       "--draft",
       validDraftPath,
     ]);
-    expect(popDraft.kind === "envelope" && popDraft.exitCode === 0).toBe(true);
+    expect(popDraft).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readFileSync(storePath).equals(storeBytesBefore)).toBe(true);
     expect(readFileSync(logPath).equals(logBytesBefore)).toBe(true);
   });

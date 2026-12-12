@@ -45,7 +45,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, batch),
       );
-      expect(firstPlain.exitCode).toBe(0);
+      expect(firstPlain.exitCode, firstPlain.stderr).toBe(0);
       expect(firstPlain.stdout).toContain(
         "Stored the batch: 2 added, 0 revised, 0 unchanged.",
       );
@@ -94,7 +94,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, reordered),
       );
-      expect(resendPlain.exitCode).toBe(0);
+      expect(resendPlain.exitCode, resendPlain.stderr).toBe(0);
       expect(resendPlain.stdout).toContain(
         "Nothing new: all 2 items were already stored.",
       );
@@ -128,13 +128,13 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
       const args = pushArguments(wiki, emptyBatch);
 
       const first = runFixtureProcess(stateHome, args);
-      expect(first.exitCode).toBe(0);
+      expect(first.exitCode, first.stderr).toBe(0);
       expect(first.stdout).toContain(
         "Stored the batch: 0 added, 0 revised, 0 unchanged.",
       );
 
       const second = runFixtureProcess(stateHome, args);
-      expect(second.exitCode).toBe(0);
+      expect(second.exitCode, second.stderr).toBe(0);
       expect(second.stdout).toContain("Nothing new:");
       expect(second.stdout).not.toContain("Stored");
     },
@@ -169,7 +169,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, batch1),
       );
-      expect(r1.kind === "envelope" && r1.exitCode === 0).toBe(true);
+      expect(r1).toMatchObject({ kind: "envelope", exitCode: 0 });
       if (r1.kind === "envelope") {
         expect(r1.envelope.result.data).toMatchObject({
           added: 1,
@@ -184,7 +184,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, batch2),
       );
-      expect(r2.kind === "envelope" && r2.exitCode === 0).toBe(true);
+      expect(r2).toMatchObject({ kind: "envelope", exitCode: 0 });
       if (r2.kind === "envelope") {
         expect(r2.envelope.result.data).toMatchObject({
           added: 0,
@@ -198,7 +198,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, batch1),
       );
-      expect(r3.kind === "envelope" && r3.exitCode === 0).toBe(true);
+      expect(r3).toMatchObject({ kind: "envelope", exitCode: 0 });
       if (r3.kind === "envelope") {
         expect(r3.envelope.result.data).toMatchObject({
           added: 0,
@@ -212,7 +212,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, otherOffset),
       );
-      expect(r4.kind === "envelope" && r4.exitCode === 0).toBe(true);
+      expect(r4).toMatchObject({ kind: "envelope", exitCode: 0 });
       if (r4.kind === "envelope") {
         expect(r4.envelope.result.data).toMatchObject({
           added: 0,
@@ -226,7 +226,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, emptyBatch),
       );
-      expect(r5.kind === "envelope" && r5.exitCode === 0).toBe(true);
+      expect(r5).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const withRefersTo = ownWordsBatch("A spring reflection.", {
         refersTo: { from: "2026-07-01", through: "2026-07-10" },
@@ -235,7 +235,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, withRefersTo),
       );
-      expect(r6.kind === "envelope" && r6.exitCode === 0).toBe(true);
+      expect(r6).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const stored = storedIn(stateHome);
       const chatItemRow = stored.items.find((item) => item.id === "m1");
@@ -293,7 +293,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         ),
       ),
     );
-    expect(second.kind === "envelope" && second.exitCode === 0).toBe(true);
+    expect(second).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const third = await runFixtureInProcess(
       stateHome,
@@ -316,7 +316,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         ),
       ),
     );
-    expect(third.kind === "envelope" && third.exitCode === 0).toBe(true);
+    expect(third).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     await runFixtureInProcess(
       stateHome,
@@ -397,9 +397,9 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
       stateHome,
       pushArguments(wiki1, batchA),
     );
-    expect(p1.kind === "envelope" && p1.exitCode === 0).toBe(true);
-    expect(p2.kind === "envelope" && p2.exitCode === 0).toBe(true);
-    expect(p3.kind === "envelope" && p3.exitCode === 0).toBe(true);
+    expect(p1).toMatchObject({ kind: "envelope", exitCode: 0 });
+    expect(p2).toMatchObject({ kind: "envelope", exitCode: 0 });
+    expect(p3).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (p3.kind === "envelope") {
       expect(p3.envelope.result.data).toMatchObject({
         added: 0,
@@ -416,9 +416,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
       stateHome,
       pushArguments(movedFolder, batchA),
     );
-    expect(afterMove.kind === "envelope" && afterMove.exitCode === 0).toBe(
-      true,
-    );
+    expect(afterMove).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (afterMove.kind === "envelope") {
       expect(afterMove.envelope.result.data).toMatchObject({
         added: 0,
@@ -436,9 +434,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
       stateHome,
       pushArguments(movedFolder, batchA),
     );
-    expect(freshStore.kind === "envelope" && freshStore.exitCode === 0).toBe(
-      true,
-    );
+    expect(freshStore).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (freshStore.kind === "envelope") {
       expect(freshStore.envelope.result.data).toMatchObject({
         added: 1,

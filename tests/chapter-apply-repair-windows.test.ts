@@ -349,7 +349,10 @@ describe("spec O check 10: repair parity on in-memory surface and multi-chapter 
       );
 
       const rerun = await runChapterApplyRepairInProcess(cli, base.wiki);
-      expect(rerun.exitCode, tamperCase.name).toBe(0);
+      expect(
+        rerun.exitCode,
+        `${tamperCase.name}: ${rerun.envelope.message}`,
+      ).toBe(0);
       expect(rerun.envelope.result.data).toEqual({
         status: "unchanged",
         record: "person_ada",

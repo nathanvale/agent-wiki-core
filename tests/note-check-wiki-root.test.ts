@@ -26,7 +26,7 @@ See [missing](./no-such-note.md).
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", aliasOf(folder)]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.outcome).toBe("refused");
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.message).toContain("[note] wiki/people/broken-link.md:7");
@@ -47,7 +47,7 @@ test("passes a clean wiki given through a symlink to the wiki root with wiki-rel
     "wiki/people/ada-lovelace.md": cleanTargetNote,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", aliasOf(folder)]);
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(envelope.result.data?.["filesChecked"]).toBe(1);
   expect(envelope.result.data?.["externalLinksSkipped"]).toEqual([]);
@@ -67,7 +67,7 @@ title: "{{title}}"
 `,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", aliasOf(folder)]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_LIST_AND_TABLE_FORMAT");
   expect(envelope.message).toContain("[template] templates/person.md:8");
 });

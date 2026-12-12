@@ -118,10 +118,10 @@ export async function putFixtureBlock(
   expect(result.kind).toBe("envelope");
   if (result.kind !== "envelope") return;
   if (options.refusedKey === undefined) {
-    expect(result.exitCode).toBe(0);
+    expect(result.exitCode, result.envelope.message).toBe(0);
     return;
   }
-  expect(result.exitCode).not.toBe(0);
+  expect(result.exitCode, result.envelope.message).not.toBe(0);
   expect(result.envelope.message).toContain("invalid-edit");
   expect(result.envelope.message).toContain(`"${options.refusedKey}"`);
 }

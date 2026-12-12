@@ -477,7 +477,7 @@ describe("HTML comments in sectionsOf and sectionBodies", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "example-wiki.family.check",
     );

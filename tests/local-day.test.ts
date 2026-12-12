@@ -232,10 +232,11 @@ describe("spec D check 1: public surface and local-day helpers on ./notes", () =
 
         const dayDurationMinutes =
           (nextStart.getTime() - start.getTime()) / 60_000;
-        expect(
-          dayDurationMinutes >= 23 * 60 && dayDurationMinutes <= 25 * 60,
-          `${timeZone} ${day} duration=${String(dayDurationMinutes)}m`,
-        ).toBe(true);
+        const durationLabel = `${timeZone} ${day} duration=${String(dayDurationMinutes)}m`;
+        expect(dayDurationMinutes, durationLabel).toBeGreaterThanOrEqual(
+          23 * 60,
+        );
+        expect(dayDurationMinutes, durationLabel).toBeLessThanOrEqual(25 * 60);
       }
     }
   });

@@ -33,7 +33,7 @@ function expectFileSuccess(
   const run = spawnCoreCliJson(args, {
     extraEnv: { XDG_STATE_HOME: stateHome },
   });
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
   expect(readProcessEnvelope(run.stdout).causeCode).toBe("SUCCESS_COMPLETED");
   expect(Buffer.byteLength(basename(targetPath), "utf8")).toBe(
     noteNameByteLimit,
@@ -53,7 +53,7 @@ function expectFileRefusal(
   const run = spawnCoreCliJson(args, {
     extraEnv: { XDG_STATE_HOME: stateHome },
   });
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
   const parsed = readProcessEnvelope(run.stdout);
   expect(parsed.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(parsed.message).toContain(String(expectedBytes));

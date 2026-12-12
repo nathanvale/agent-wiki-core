@@ -66,7 +66,7 @@ test(
     expect(folders).toHaveLength(6);
     for (const caller of folders) {
       const { exitCode, envelope } = checkFrom(caller);
-      expect({ caller: caller.name, exitCode }).toEqual({
+      expect({ caller: caller.name, exitCode }, envelope.message).toEqual({
         caller: caller.name,
         exitCode: 3,
       });
@@ -86,7 +86,7 @@ test(
     });
     for (const caller of callerFolders(folder)) {
       const { exitCode, envelope } = checkFrom(caller);
-      expect({ caller: caller.name, exitCode }).toEqual({
+      expect({ caller: caller.name, exitCode }, envelope.message).toEqual({
         caller: caller.name,
         exitCode: 3,
       });
@@ -105,7 +105,7 @@ test(
     });
     for (const caller of callerFolders(folder)) {
       const { exitCode, envelope } = checkFrom(caller);
-      expect({ caller: caller.name, exitCode }).toEqual({
+      expect({ caller: caller.name, exitCode }, envelope.message).toEqual({
         caller: caller.name,
         exitCode: 0,
       });
@@ -127,7 +127,7 @@ test("skips a broken note in <wiki root>/wiki/inbox/ and leaves it out of filesC
     "wiki/inbox/draft.md": linkingNote("../missing.md"),
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.data).toMatchObject({
     filesChecked: 1,
     findingCount: 0,
@@ -140,7 +140,7 @@ test("refuses a broken note in a wiki/inbox/ folder nested deeper under wiki/", 
     "wiki/projects/wiki/inbox/real.md": linkingNote("../missing.md"),
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.message).toContain(
     "[note] wiki/projects/wiki/inbox/real.md:3",
@@ -154,7 +154,7 @@ test("refuses a broken template in a wiki/inbox/ folder under templates/", () =>
     "templates/wiki/inbox/real.md": linkingNote("../missing.md"),
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.message).toContain(
     "[template] templates/wiki/inbox/real.md:3",
@@ -172,7 +172,7 @@ test(
       "--wiki",
       join(brokenParent, "wiki/inbox/my-wiki"),
     ]);
-    expect(brokenRun.exitCode).toBe(3);
+    expect(brokenRun.exitCode, brokenRun.envelope.message).toBe(3);
     expect(brokenRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_BROKEN_LINKS",
     );
@@ -187,7 +187,7 @@ test(
       "--wiki",
       join(cleanParent, "wiki/inbox/my-wiki"),
     ]);
-    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
     expect(cleanRun.envelope.result.data).toMatchObject({ filesChecked: 1 });
   },
   twoNoteCheckRunsTimeout,
@@ -203,7 +203,7 @@ test("refuses a wiki root whose templates/ folder is a symlink, with DOMAIN_PREC
   );
   symlinkSync(join(linkedTemplates, "family"), join(folder, "templates"));
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(envelope.message).toContain("templates/");
   expect(envelope.message).toContain("Repair:");

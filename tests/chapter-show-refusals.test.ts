@@ -147,7 +147,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
       ]);
       expect(run.kind).toBe("envelope");
       if (run.kind === "envelope") {
-        expect(run.exitCode).not.toBe(0);
+        expect(run.exitCode, run.envelope.message).not.toBe(0);
         expect(run.envelope.message).toMatch(item.expected);
       }
     }
@@ -176,7 +176,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(blankRun.kind).toBe("envelope");
     if (blankRun.kind === "envelope") {
-      expect(blankRun.exitCode).not.toBe(0);
+      expect(blankRun.exitCode, blankRun.envelope.message).not.toBe(0);
       expect(blankRun.envelope.message).toMatch(/record id cannot be blank/i);
     }
 
@@ -192,7 +192,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(unknownRun.kind).toBe("envelope");
     if (unknownRun.kind === "envelope") {
-      expect(unknownRun.exitCode).not.toBe(0);
+      expect(unknownRun.exitCode, unknownRun.envelope.message).not.toBe(0);
       expect(unknownRun.envelope.message).toMatch(/person_unknown/i);
     }
   });
@@ -225,7 +225,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(pendingRun.kind).toBe("envelope");
     if (pendingRun.kind === "envelope") {
-      expect(pendingRun.exitCode).toBe(3);
+      expect(pendingRun.exitCode, pendingRun.envelope.message).toBe(3);
       expect(pendingRun.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_ERASURE_PENDING",
       );
@@ -258,7 +258,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(floorRun.kind).toBe("envelope");
     if (floorRun.kind === "envelope") {
-      expect(floorRun.exitCode).toBe(3);
+      expect(floorRun.exitCode, floorRun.envelope.message).toBe(3);
       expect(floorRun.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
@@ -312,7 +312,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind === "envelope") {
-      expect(run.exitCode).not.toBe(0);
+      expect(run.exitCode, run.envelope.message).not.toBe(0);
       expect(run.envelope.message).toContain("plain-text-missing");
       expect(run.envelope.message).not.toMatch(/draft chapter/i);
     }
@@ -376,7 +376,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind === "envelope") {
-      expect(run.exitCode).not.toBe(0);
+      expect(run.exitCode, run.envelope.message).not.toBe(0);
       expect(run.envelope.message).toContain("Simulated note read outage.");
       expect(run.envelope.message).toContain("Repair:");
       expect(run.envelope.message).not.toMatch(/no approved chapter/i);
@@ -410,7 +410,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind === "envelope") {
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.message).toContain("symbolic-link");
       expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
     }
@@ -482,7 +482,7 @@ describe("spec K ticket 3 AC 4: chapter show refusals", () => {
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind === "envelope") {
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.message).toBe(
         'Record "person_ada" could not be read. Repair: Restore the missing volume file and run chapter show again.',
       );

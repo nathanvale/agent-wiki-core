@@ -100,7 +100,9 @@ describe("fixture-block put ingestion.clock", () => {
       ]);
       expect(run.kind, expectedInstant).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode, expectedInstant).toBe(0);
+      expect(run.exitCode, `${expectedInstant}: ${run.envelope.message}`).toBe(
+        0,
+      );
       expect(run.envelope.result.causeCode, expectedInstant).toBe(
         "SUCCESS_COMPLETED",
       );

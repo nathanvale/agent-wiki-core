@@ -173,7 +173,7 @@ function assertListOrTableFault(
   writeFileSync(target, brokenText, "utf8");
 
   const run = runNoteCheck(["--wiki", faultWiki]);
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, run.envelope.message).toBe(3);
   expect(run.envelope.result.outcome).toBe("refused");
   expect(run.envelope.result.causeCode).toBe(
     "DOMAIN_NOTES_LIST_AND_TABLE_FORMAT",
@@ -192,7 +192,7 @@ describe("person-note fixture wiki", () => {
     const familyRun = readFamilyCheckRun(
       runCoreCli(["family", "check", "--wiki", personNoteWikiRoot]),
     );
-    expect(familyRun.exitCode).toBe(0);
+    expect(familyRun.exitCode, familyRun.message).toBe(0);
     expect(familyRun.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(familyRun.notes).toBe(expectedNoteCountOracle);
     expect(familyRun.findings).toEqual([]);
@@ -200,7 +200,7 @@ describe("person-note fixture wiki", () => {
 
     const beforeNote = fingerprint(personNoteWikiRoot);
     const noteRun = runNoteCheck(["--wiki", personNoteWikiRoot]);
-    expect(noteRun.exitCode).toBe(0);
+    expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
     expect(noteRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(noteRun.envelope.result.data).toMatchObject({
       filesChecked: expectedNoteCountOracle,

@@ -113,7 +113,7 @@ describe("spec G check 7: crash replay and state report", () => {
           [...resumeEraseArguments(wiki, firstErasureRequestId), "--json"],
           { extraEnv: combinedFixtureEnv },
         );
-        expect(resumed.exitCode).toBe(0);
+        expect(resumed.exitCode, `${resumed.stderr}${resumed.stdout}`).toBe(0);
         const resumedEnvelope = parseProcessEnvelope(resumed);
         expect(resumedEnvelope["result"]).toMatchObject({
           causeCode: "SUCCESS_COMPLETED",
@@ -217,7 +217,10 @@ describe("spec G check 7: crash replay and state report", () => {
           ],
           { extraEnv: combinedFixtureEnv },
         );
-        expect(resumed.exitCode, `attempt ${String(attempt)}`).toBe(0);
+        expect(
+          resumed.exitCode,
+          `attempt ${String(attempt)}: ${resumed.stderr}${resumed.stdout}`,
+        ).toBe(0);
         const envelope = parseProcessEnvelope(resumed);
         const result = readObject(
           envelope["result"],
@@ -328,7 +331,10 @@ describe("spec G check 7: crash replay and state report", () => {
         [...resumeEraseArguments(wiki, firstErasureRequestId), "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(finalResume.exitCode).toBe(0);
+      expect(
+        finalResume.exitCode,
+        `${finalResume.stderr}${finalResume.stdout}`,
+      ).toBe(0);
       const finalReport = readStateReportJson(stateHome);
       expect(finalReport.unfinished).toEqual([]);
       expect(finalReport.pendingErasures).toEqual([]);
@@ -375,7 +381,7 @@ describe("spec G check 7: crash replay and state report", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(erased.exitCode).toBe(0);
+      expect(erased.exitCode, `${erased.stderr}${erased.stdout}`).toBe(0);
 
       writeFileSync(storePath, readFileSync(backupPath));
       const beforeBytes = readFileSync(storePath);
@@ -423,14 +429,17 @@ describe("spec G check 7: crash replay and state report", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(erased.exitCode).toBe(0);
+      expect(erased.exitCode, `${erased.stderr}${erased.stdout}`).toBe(0);
 
       const unknownRun = runFixtureProcess(
         stateHome,
         [...resumeEraseArguments(wiki, unknownErasureRequestId), "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(unknownRun.exitCode).toBe(3);
+      expect(
+        unknownRun.exitCode,
+        `${unknownRun.stderr}${unknownRun.stdout}`,
+      ).toBe(3);
       expect(parseProcessEnvelope(unknownRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_ERASURE_REFUSED",
       });
@@ -447,7 +456,9 @@ describe("spec G check 7: crash replay and state report", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(reusedRun.exitCode).toBe(3);
+      expect(reusedRun.exitCode, `${reusedRun.stderr}${reusedRun.stdout}`).toBe(
+        3,
+      );
       expect(parseProcessEnvelope(reusedRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_ERASURE_REFUSED",
       });

@@ -74,7 +74,7 @@ describe("spec G check 9: v2 evidence basis", () => {
       const check = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(check.kind).toBe("envelope");
       if (check.kind !== "envelope") return;
-      expect(check.exitCode).toBe(0);
+      expect(check.exitCode, check.envelope.message).toBe(0);
       expect(readFamilyCheckFindings(check.envelope.result.data)).toEqual([]);
 
       const item = {

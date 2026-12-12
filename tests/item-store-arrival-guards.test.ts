@@ -82,7 +82,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("rev-1"), chatItem("rev-2")])),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readMetaValue(storePath, "highest_arrival")).toBe("2");
 
     setMetaValue(storePath, "highest_arrival", "1");
@@ -107,7 +107,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(pushed.kind).toBe("envelope");
     if (pushed.kind === "envelope") {
-      expect(pushed.exitCode).toBe(3);
+      expect(pushed.exitCode, pushed.envelope.message).toBe(3);
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -137,7 +137,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
         }),
       ),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readMetaValue(storePath, "highest_arrival")).toBe("2");
 
     setMetaValue(storePath, "highest_arrival", "1");
@@ -169,7 +169,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(pushed.kind).toBe("envelope");
     if (pushed.kind === "envelope") {
-      expect(pushed.exitCode).toBe(3);
+      expect(pushed.exitCode, pushed.envelope.message).toBe(3);
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -235,7 +235,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
         stateHome,
         pushArguments(wiki, chatBatch(items, { retractions })),
       );
-      expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+      expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       setMetaValue(
         storePath,
@@ -272,7 +272,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("seed-1")])),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     setMetaValue(storePath, "highest_arrival", maxSafe);
 
@@ -282,7 +282,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(itemPush.kind).toBe("envelope");
     if (itemPush.kind === "envelope") {
-      expect(itemPush.exitCode).toBe(3);
+      expect(itemPush.exitCode, itemPush.envelope.message).toBe(3);
       expect(itemPush.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -304,7 +304,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(retractionPush.kind).toBe("envelope");
     if (retractionPush.kind === "envelope") {
-      expect(retractionPush.exitCode).toBe(3);
+      expect(retractionPush.exitCode, retractionPush.envelope.message).toBe(3);
       expect(retractionPush.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -335,7 +335,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("near-max-seed")])),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     setMetaValue(
       storePath,
@@ -347,7 +347,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("hits-max-safe")])),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (pushed.kind === "envelope") {
       expect(pushed.envelope.result.data).toMatchObject({
         added: 1,
@@ -392,7 +392,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("after-upgrade-4")])),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (pushed.kind === "envelope") {
       expect(pushed.envelope.result.data).toMatchObject({
         added: 1,

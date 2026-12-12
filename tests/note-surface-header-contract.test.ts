@@ -96,7 +96,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).not.toBe(0);
+    expect(run.exitCode, run.envelope.message).not.toBe(0);
     expect(run.envelope.message).toContain("unavailable");
     expect(run.envelope.message).toContain("family-table.json");
     expect(run.envelope.message).toContain("Invalid JSON");
@@ -124,7 +124,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).not.toBe(0);
+    expect(run.exitCode, run.envelope.message).not.toBe(0);
     expect(run.envelope.message).toContain("unavailable");
     expect(run.envelope.message).toContain("archetypes.json");
     expect(run.envelope.message).toContain("Invalid JSON");
@@ -153,7 +153,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const afterRead = await surface.read("person_ada_mercer", "Fixture blocks");
     expect(afterRead.kind).toBe("read");
@@ -182,7 +182,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const afterRead = await surface.read("person_ada_mercer", "Fixture blocks");
     expect(afterRead.kind).toBe("read");
@@ -211,7 +211,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).not.toBe(0);
+    expect(run.exitCode, run.envelope.message).not.toBe(0);
     expect(run.envelope.message).toContain("privacy-refused");
     expect(run.envelope.message).not.toContain("invalid-edit");
 
@@ -234,7 +234,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const afterRead = await surface.read("person_ada_mercer", "Fixture blocks");
     expect(afterRead.kind).toBe("read");
@@ -272,7 +272,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const afterRead = await surface.read("note_standalone", "Fixture blocks");
     expect(afterRead.kind).toBe("read");
@@ -306,7 +306,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const afterRead = await surface.read("note_standalone", "Fixture blocks");
     expect(afterRead.kind).toBe("read");
@@ -370,7 +370,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
       });
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(0);
+      expect(run.exitCode, run.envelope.message).toBe(0);
 
       const afterRead = await surface.read("note_standalone", "Fixture blocks");
       expect(afterRead.kind).toBe("read");
@@ -403,7 +403,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(addRun.kind).toBe("envelope");
     if (addRun.kind !== "envelope") return;
-    expect(addRun.exitCode).toBe(0);
+    expect(addRun.exitCode, addRun.envelope.message).toBe(0);
     const afterAdd = await addSurface.read("note_standalone", "Fixture blocks");
     expect(afterAdd.kind).toBe("read");
     if (afterAdd.kind !== "read") return;
@@ -424,7 +424,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(badRun.kind).toBe("envelope");
     if (badRun.kind !== "envelope") return;
-    expect(badRun.exitCode).not.toBe(0);
+    expect(badRun.exitCode, badRun.envelope.message).not.toBe(0);
     expect(badRun.envelope.message).toContain("invalid-edit");
     expect(badRun.envelope.message).toContain("family");
     expect(badRun.envelope.message).toContain("person");
@@ -449,7 +449,7 @@ describe("spec X check 3: header contract ownership and error handling", () => {
     });
     expect(removeRun.kind).toBe("envelope");
     if (removeRun.kind !== "envelope") return;
-    expect(removeRun.exitCode).toBe(0);
+    expect(removeRun.exitCode, removeRun.envelope.message).toBe(0);
     const afterRemove = await removeSurface.read(
       "note_standalone",
       "Fixture blocks",

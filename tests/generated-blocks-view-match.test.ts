@@ -173,7 +173,7 @@ describe("view check rebuild, store-behind, unreadable/invalid log, Melbourne ti
     );
     expect(firstPush.kind).toBe("envelope");
     if (firstPush.kind === "envelope") {
-      expect(firstPush.exitCode).toBe(0);
+      expect(firstPush.exitCode, firstPush.envelope.message).toBe(0);
     }
     await seedGeneratedBlocksOnDisk({
       wiki,
@@ -215,7 +215,7 @@ describe("view check rebuild, store-behind, unreadable/invalid log, Melbourne ti
     );
     expect(secondPush.kind).toBe("envelope");
     if (secondPush.kind === "envelope") {
-      expect(secondPush.exitCode).toBe(0);
+      expect(secondPush.exitCode, secondPush.envelope.message).toBe(0);
     }
 
     const caughtUpRun = await cli.inProcess([
@@ -468,7 +468,7 @@ describe("view check rebuild, store-behind, unreadable/invalid log, Melbourne ti
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind === "envelope") {
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
       const adaView = findings.filter(
         (f) => f.check === "view" && f.path === "wiki/people/ada-example.md",

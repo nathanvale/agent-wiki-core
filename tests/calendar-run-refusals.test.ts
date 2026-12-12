@@ -140,7 +140,9 @@ describe("wiki calendar run refusals at every command seam", () => {
       const run = await entry.cli.inProcess(entry.argv);
       expect(run.kind, entry.name).toBe("envelope");
       if (run.kind !== "envelope") continue;
-      expect(run.exitCode, entry.name).not.toBe(0);
+      expect(run.exitCode, `${entry.name}: ${run.envelope.message}`).not.toBe(
+        0,
+      );
       expect(run.envelope.result.causeCode, entry.name).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -204,7 +206,9 @@ describe("wiki calendar run refusals at every command seam", () => {
       const run = await cli.inProcess(entry.argv);
       expect(run.kind, entry.name).toBe("envelope");
       if (run.kind !== "envelope") continue;
-      expect(run.exitCode, entry.name).not.toBe(0);
+      expect(run.exitCode, `${entry.name}: ${run.envelope.message}`).not.toBe(
+        0,
+      );
       expect(run.envelope.result.causeCode, entry.name).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -234,7 +238,7 @@ describe("wiki calendar run refusals at every command seam", () => {
     );
     expect(createRun.kind).toBe("envelope");
     if (createRun.kind !== "envelope") return;
-    expect(createRun.exitCode).not.toBe(0);
+    expect(createRun.exitCode, createRun.envelope.message).not.toBe(0);
     expect(createRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -247,7 +251,7 @@ describe("wiki calendar run refusals at every command seam", () => {
     );
     expect(pushRun.kind).toBe("envelope");
     if (pushRun.kind !== "envelope") return;
-    expect(pushRun.exitCode).not.toBe(0);
+    expect(pushRun.exitCode, pushRun.envelope.message).not.toBe(0);
     expect(pushRun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(pushRun.envelope.message).toBe(
       "The configured clock returned an invalid instant. Repair: return a valid Date from calendar.clock and run the command again.",

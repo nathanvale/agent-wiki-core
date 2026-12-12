@@ -128,7 +128,10 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       fixture.wiki,
       fixture.draftPath,
     );
-    expect(refusedAfterDelete.exitCode).toBe(3);
+    expect(
+      refusedAfterDelete.exitCode,
+      refusedAfterDelete.envelope.message,
+    ).toBe(3);
     expect(refusedAfterDelete.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -183,7 +186,7 @@ describe("spec O check 4: family check seal findings on approved chapter and sea
       fixture.wiki,
       fixture.draftPath,
     );
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(refused.envelope.result.transactionState).toBe("unchanged");
     expect(refused.envelope.message).toContain(

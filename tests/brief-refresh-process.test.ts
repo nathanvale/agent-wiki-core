@@ -88,7 +88,10 @@ async function expectUnfinishedBriefRefresh(fixture: {
     argv: ["state", "report", "--json"],
     env: briefProcessEnv(fixture.stateHome, "never"),
   });
-  expect(report, report.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
+  expect(report, `${report.stderr}${report.stdout}`).toMatchObject({
+    kind: "exited",
+    exitCode: 0,
+  });
 
   const envelope = parseJsonRecord(report.stdout, "state report stdout");
   const data = readObject(
@@ -179,9 +182,12 @@ describe("brief refresh in a real process", () => {
           argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
           env: briefProcessEnv(fixture.stateHome, "never"),
         });
-        expect(summary, summary.stderr).toMatchObject({ kind: "exited" });
+        expect(summary, `${summary.stderr}${summary.stdout}`).toMatchObject({
+          kind: "exited",
+        });
         expect(
           exitCodeOf(summary, "item-store summary on an unreadable store"),
+          `${summary.stderr}${summary.stdout}`,
         ).not.toBe(0);
         await expectUnfinishedBriefRefresh(fixture);
       } finally {
@@ -228,7 +234,7 @@ describe("brief refresh in a real process", () => {
           "person_ada",
           "--rescue",
         ]);
-        expect(held.exitCode).not.toBe(0);
+        expect(held.exitCode, held.envelope.message).not.toBe(0);
         expect(held.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
         expect(readFileSync(fixture.notePath)).toEqual(editedBytes);
         expect(storeFingerprint(storePath)).toBe(storeBefore);
@@ -303,7 +309,10 @@ describe("brief refresh in a real process", () => {
           }),
         },
       });
-      expect(run, run.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
+      expect(run, `${run.stderr}${run.stdout}`).toMatchObject({
+        kind: "exited",
+        exitCode: 0,
+      });
       const result = readObject(
         parseJsonRecord(run.stdout, "brief refresh stdout")["result"],
         "result",
@@ -353,9 +362,10 @@ describe("brief refresh in a real process", () => {
       const changed = `${readFileSync(fixture.notePath, "utf8")}\nA late line.\n`;
       overwriteNoteFile(fixture.notePath, changed);
       const released = await paused.release();
-      expect(exitCodeOf(released, "released brief refresh --rescue")).not.toBe(
-        0,
-      );
+      expect(
+        exitCodeOf(released, "released brief refresh --rescue"),
+        `${released.stderr}${released.stdout}`,
+      ).not.toBe(0);
       const result = readObject(
         parseJsonRecord(released.stdout, "brief refresh stdout")["result"],
         "result",

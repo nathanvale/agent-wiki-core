@@ -51,7 +51,7 @@ async function runFamilyCheck(
   if (check.kind !== "envelope") {
     throw new Error("Expected envelope from family check.");
   }
-  expect(check.exitCode).toBe(0);
+  expect(check.exitCode, check.envelope.message).toBe(0);
   return readFamilyCheckFindings(check.envelope.result.data);
 }
 
@@ -233,7 +233,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           },
         },
       );
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toContain("Dangling locators:");
       expect(plainRun.stdout).toContain("2026-02: 2 dangling locators");
@@ -417,7 +417,7 @@ describe("spec G check 4: readers and dangling locators", () => {
       ]);
       expect(draftPlan.kind).toBe("envelope");
       if (draftPlan.kind !== "envelope") return;
-      expect(draftPlan.exitCode).toBe(0);
+      expect(draftPlan.exitCode, draftPlan.envelope.message).toBe(0);
       const planData = readObject(
         draftPlan.envelope.result.data,
         "draftPlan.data",
@@ -447,7 +447,7 @@ describe("spec G check 4: readers and dangling locators", () => {
       ]);
       expect(applyOutcome.kind).toBe("envelope");
       if (applyOutcome.kind !== "envelope") return;
-      expect(applyOutcome.exitCode).toBe(3);
+      expect(applyOutcome.exitCode, applyOutcome.envelope.message).toBe(3);
       expect(applyOutcome.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );

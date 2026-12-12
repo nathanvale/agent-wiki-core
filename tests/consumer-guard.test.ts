@@ -447,10 +447,7 @@ test("consumer guard refuses symbolic links at every folder and file level under
           installFindings(wikiRoot);
         });
         expect(refusal.message).toContain("Repair:");
-        expect(
-          refusal.reason === "symbolic-link" ||
-            refusal.reason === "linked-folder",
-        ).toBe(true);
+        expect(["symbolic-link", "linked-folder"]).toContain(refusal.reason);
       } finally {
         rmSync(outsideRoot, { recursive: true, force: true });
       }

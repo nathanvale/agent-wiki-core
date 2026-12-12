@@ -241,7 +241,7 @@ describe("P1-1: every refusal prints one line on stderr with cause and repair un
 
       for (const entry of cases) {
         const result = await entry.run();
-        expect(result.exitCode, entry.name).toBe(3);
+        expect(result.exitCode, `${entry.name}: ${result.stderr}`).toBe(3);
         const trimmed = result.stderr.trimEnd();
         expect(trimmed.includes("\n"), `${entry.name}: single line`).toBe(
           false,

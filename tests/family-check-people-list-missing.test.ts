@@ -293,7 +293,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       const processEnvelope = parseProcessEnvelope(jsonRun);
       scanNoLeak("check 7 json", checkSevenLeaks, {
         ...jsonRun,
@@ -313,7 +313,7 @@ describe("spec H check 7: people-list-record-missing findings in family check", 
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       scanNoLeak("check 7 plain", checkSevenLeaks, plainRun);
       expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toContain("people-list-record-missing");
@@ -468,7 +468,7 @@ describe("spec H check 9: family check leaks no party key, handle or secret", ()
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       expectNoLeak(jsonRun.stdout, leakValues, {
         context: "family check json stdout",
       });
@@ -482,7 +482,7 @@ describe("spec H check 9: family check leaks no party key, handle or secret", ()
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expectNoLeak(plainRun.stdout, leakValues, {
         context: "family check plain stdout",
       });

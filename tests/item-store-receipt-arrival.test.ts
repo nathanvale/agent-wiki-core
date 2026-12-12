@@ -73,18 +73,14 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         pushArguments(wiki, batch),
         { ingestionClock: () => new Date(firstInstant) },
       );
-      expect(firstPush.kind === "envelope" && firstPush.exitCode === 0).toBe(
-        true,
-      );
+      expect(firstPush).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const secondPush = await runFixtureInProcess(
         stateHome,
         pushArguments(wiki, batch),
         { ingestionClock: () => new Date(secondInstant) },
       );
-      expect(secondPush.kind === "envelope" && secondPush.exitCode === 0).toBe(
-        true,
-      );
+      expect(secondPush).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const storePath = storePathIn(stateHome);
       expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
@@ -131,7 +127,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       const jsonResult = readObject(
         parseProcessEnvelope(jsonRun)["result"],
         "result",
@@ -151,7 +147,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stdout).toContain(
         "Latest push: 2026-12-06T10:45:12.250 UTC (0 added, 0 revised, 1 unchanged)",
       );
@@ -172,7 +168,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         pushArguments(wiki, batch),
         { ingestionClock: () => instant },
       );
-      expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+      expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const summary = await runFixtureInProcess(stateHome, [
         "item-store",
@@ -208,7 +204,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
       "--wiki",
       wiki,
     ]);
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout).toContain(
       `Latest push: ${formatExpectedUtcPlain(lastInstant)} (0 added, 0 revised, 1 unchanged)`,
     );
@@ -235,8 +231,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         expectedCause: string,
       ): void => {
         const outcome = readObject(rawOutcome, label, (record) => record);
-        expect(outcome["kind"], label).toBe("envelope");
-        expect(outcome["exitCode"], label).toBe(3);
+        expect(outcome, label).toMatchObject({ kind: "envelope", exitCode: 3 });
         const envelope = readObject(
           outcome["envelope"],
           `${label}.envelope`,
@@ -305,7 +300,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         pushArguments(wiki, chatBatch([chatItem("before-bad-clock")])),
         { ingestionClock: () => new Date("2026-12-06T08:00:00Z") },
       );
-      expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+      expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
       const storePath = storePathIn(seededHome);
       const bytesBefore = readFileSync(storePath);
 
@@ -343,7 +338,10 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         ],
         { extraEnv: { FIXTURE_WIKI_INGESTION_CLOCK: "not-a-date" } },
       );
-      expect(realProcessRefusal.exitCode).toBe(3);
+      expect(
+        realProcessRefusal.exitCode,
+        `${realProcessRefusal.stderr}${realProcessRefusal.stdout}`,
+      ).toBe(3);
       const envelope = parseProcessEnvelope(realProcessRefusal);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",

@@ -151,7 +151,7 @@ describe("fixture-block put --written-at", () => {
     ]);
     expect(putRun.kind).toBe("envelope");
     if (putRun.kind !== "envelope") return;
-    expect(putRun.exitCode).toBe(0);
+    expect(putRun.exitCode, putRun.envelope.message).toBe(0);
 
     const store = readItemStore(storeSelectionIn(stateHome));
     expect(store.kind).toBe("ok");
@@ -162,7 +162,7 @@ describe("fixture-block put --written-at", () => {
     const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(checkRun.envelope.result.data)).toEqual([]);
   });
 
@@ -202,7 +202,7 @@ describe("fixture-block put --written-at", () => {
       const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(checkRun.kind).toBe("envelope");
       if (checkRun.kind !== "envelope") return;
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       expect(readFamilyCheckFindings(checkRun.envelope.result.data)).toEqual(
         [],
       );
@@ -240,7 +240,7 @@ describe("fixture-block put --written-at", () => {
       ]);
       expect(putRun.kind).toBe("envelope");
       if (putRun.kind !== "envelope") return;
-      expect(putRun.exitCode).not.toBe(0);
+      expect(putRun.exitCode, putRun.envelope.message).not.toBe(0);
       expect(putRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -276,7 +276,7 @@ describe("fixture-block put --written-at", () => {
     const helpRun = await cli.inProcess(["fixture-block", "put", "--help"]);
     expect(helpRun.kind).toBe("envelope");
     if (helpRun.kind !== "envelope") return;
-    expect(helpRun.exitCode).toBe(0);
+    expect(helpRun.exitCode, helpRun.envelope.message).toBe(0);
     const helpData = readObject(
       helpRun.envelope.result.data,
       "help data",
@@ -329,7 +329,7 @@ describe("fixture-block put --written-at", () => {
     ]);
     expect(putRun.kind).toBe("envelope");
     if (putRun.kind !== "envelope") return;
-    expect(putRun.exitCode).toBe(0);
+    expect(putRun.exitCode, putRun.envelope.message).toBe(0);
 
     const database = new Database(storePathIn(stateHome), { readonly: true });
     try {

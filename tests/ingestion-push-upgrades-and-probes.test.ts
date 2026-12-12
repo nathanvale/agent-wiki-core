@@ -42,7 +42,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("u-1")])),
     );
-    expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
+    expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
     writeNewerFormatStore(storePathIn(stateHome));
 
     const refusedRead = readItemStore(storeSelectionIn(stateHome));
@@ -57,7 +57,7 @@ describe("spec B check 10 and first-ticket probes", () => {
     );
     expect(refusedPush.kind).toBe("envelope");
     if (refusedPush.kind === "envelope") {
-      expect(refusedPush.exitCode).toBe(3);
+      expect(refusedPush.exitCode, refusedPush.envelope.message).toBe(3);
       expect(refusedPush.envelope.message).toContain("core pin");
     }
   });
@@ -76,7 +76,10 @@ describe("spec B check 10 and first-ticket probes", () => {
         "not-a-directory",
       );
       const unavailableRun = runFixtureProcess(unavailableHome, args);
-      expect(unavailableRun.exitCode).toBe(3);
+      expect(
+        unavailableRun.exitCode,
+        `${unavailableRun.stderr}${unavailableRun.stdout}`,
+      ).toBe(3);
       expect(parseProcessEnvelope(unavailableRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
       });
@@ -92,7 +95,10 @@ describe("spec B check 10 and first-ticket probes", () => {
           transaction: (context, declaration, work) =>
             state.transaction(context, declaration, async (tx, published) => {
               const contended = runFixtureProcess(heldHome, heldArgs);
-              expect(contended.exitCode).toBe(3);
+              expect(
+                contended.exitCode,
+                `${contended.stderr}${contended.stdout}`,
+              ).toBe(3);
               const env = parseProcessEnvelope(contended);
               heldCause = readObject(env["result"], "result", (r) => r)[
                 "causeCode"
@@ -135,12 +141,13 @@ describe("spec B check 10 and first-ticket probes", () => {
           }),
         },
       );
-      expect(
-        unresolvableRun.kind === "envelope" && unresolvableRun.exitCode === 3,
-      ).toBe(true);
+      expect(unresolvableRun).toMatchObject({ kind: "envelope", exitCode: 3 });
 
       const unresolvedReal = runFixtureProcess(unresolvedHome, args);
-      expect(unresolvedReal.exitCode).toBe(3);
+      expect(
+        unresolvedReal.exitCode,
+        `${unresolvedReal.stderr}${unresolvedReal.stdout}`,
+      ).toBe(3);
       expect(parseProcessEnvelope(unresolvedReal)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_UNRESOLVED",
       });
@@ -157,7 +164,7 @@ describe("spec B check 10 and first-ticket probes", () => {
         ...pushArguments(wiki, chatBatch([chatItem("load-seed")])),
         "--json",
       ]);
-      expect(seed.exitCode).toBe(0);
+      expect(seed.exitCode, `${seed.stderr}${seed.stdout}`).toBe(0);
       const count = 6;
       const batches = Array.from({ length: count }, (_, index) =>
         pushArguments(wiki, chatBatch([chatItem(`load-${String(index)}`)])),
@@ -219,7 +226,7 @@ describe("spec B check 10 and first-ticket probes", () => {
         ...pushArguments(wiki, chatBatch([chatItem("sqlite-seed")])),
         "--json",
       ]);
-      expect(seed.exitCode).toBe(0);
+      expect(seed.exitCode, `${seed.stderr}${seed.stdout}`).toBe(0);
       const selection = storeSelectionIn(stateHome);
       const workerCount = 10;
       const itemsPerWorker = 25;
@@ -321,7 +328,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("before-hot-journal")])),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const sourcePath = storePathIn(stateHome, firstStoreId);
     const sourceJournal = `${sourcePath}-journal`;

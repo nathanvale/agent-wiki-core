@@ -94,7 +94,7 @@ describe("spec O plain output", () => {
         multi.wiki,
         multiDraftPath,
       );
-      expect(multiSealJson.exitCode).toBe(3);
+      expect(multiSealJson.exitCode, multiSealJson.envelope.message).toBe(3);
       expect(multiSealJson.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
@@ -103,7 +103,7 @@ describe("spec O plain output", () => {
         multiDraftPath,
         multi.stateHome,
       );
-      expect(multiSealReal.exitCode).toBe(3);
+      expect(multiSealReal.exitCode, multiSealReal.stderr).toBe(3);
       expect(multiSealReal.stdout).toBe("Diagnostics: no log file\n");
       for (const expectedText of [
         "- (seal-broken):",
@@ -150,7 +150,7 @@ describe("spec O plain output", () => {
         faultFixture.wiki,
         faultFixture.draftPath,
       );
-      expect(faultJson.exitCode).toBe(3);
+      expect(faultJson.exitCode, faultJson.envelope.message).toBe(3);
       expect(faultJson.envelope.result.causeCode).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
@@ -171,7 +171,7 @@ describe("spec O plain output", () => {
         faultFixture.draftPath,
         faultFixture.stateHome,
       );
-      expect(faultReal.exitCode).toBe(3);
+      expect(faultReal.exitCode, faultReal.stderr).toBe(3);
       expect(faultReal.stdout).toBe("Diagnostics: no log file\n");
       expect(faultReal.stderr).toContain("(invalid-edit)");
       expect(faultReal.stderr).toContain("Repair:");

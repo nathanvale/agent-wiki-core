@@ -105,10 +105,10 @@ describe("spec O check 7: wiki scope", () => {
             ),
             { stateHandle },
           );
-          expect(
-            pushWhileHolding.kind === "envelope" &&
-              pushWhileHolding.exitCode === 0,
-          ).toBe(true);
+          expect(pushWhileHolding).toMatchObject({
+            kind: "envelope",
+            exitCode: 0,
+          });
         },
         () =>
           runChapterApplyInProcess(
@@ -147,7 +147,7 @@ describe("spec O check 7: wiki scope", () => {
           busyFixture.wiki,
           busyFixture.draftPath,
         );
-        expect(busyRun.exitCode).toBe(3);
+        expect(busyRun.exitCode, busyRun.envelope.message).toBe(3);
         expect(busyRun.envelope.result.causeCode).toBe(
           "DOMAIN_WIKI_WRITE_UNCONFIRMED",
         );
@@ -202,7 +202,10 @@ describe("spec O check 7: interrupted settle", () => {
             fixture.wiki,
             "--json",
           ]);
-          expect(summaryPositiveControl.exitCode).not.toBe(0);
+          expect(
+            summaryPositiveControl.exitCode,
+            `${summaryPositiveControl.stderr}${summaryPositiveControl.stdout}`,
+          ).not.toBe(0);
 
           const entry = await readSingleUnfinishedEntry(fixture.cli);
           const crashedOpId = entry.operationId;
@@ -385,7 +388,7 @@ describe("spec O check 7: preflight conflict", () => {
       conflictFixture.wiki,
       conflictFixture.draftPath,
     );
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(refused.envelope.result.transactionState).toBe("unchanged");
     expect(readFileSync(conflictFixture.notePath, "utf8")).toBe(
@@ -429,7 +432,7 @@ describe("spec O check 7: concurrent apply", () => {
           wikiA.stateHome,
           chapterApplyArgs(wikiA.wiki, wikiA.draftPath),
         );
-        expect(heldA.exitCode).toBe(3);
+        expect(heldA.exitCode, `${heldA.stderr}${heldA.stdout}`).toBe(3);
         expect(heldA.result["causeCode"]).toBe("DOMAIN_WIKI_WRITE_HELD");
         expect(heldA.result["transactionState"]).toBe("unchanged");
 
@@ -454,7 +457,7 @@ describe("spec O check 7: concurrent apply", () => {
         wikiA.stateHome,
         chapterApplyArgs(wikiA.wiki, wikiA.draftPath),
       );
-      expect(retryA.exitCode, retryA.stderr).toBe(0);
+      expect(retryA.exitCode, `${retryA.stderr}${retryA.stdout}`).toBe(0);
       expect(retryA.result["causeCode"]).toBe("SUCCESS_COMPLETED");
       expect(retryA.result["causeCode"]).not.toBe(
         "DOMAIN_WIKI_WRITE_UNRESOLVED",

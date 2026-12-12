@@ -228,7 +228,7 @@ describe("pattern decision rows in weekly-log draft audit and apply", () => {
     ]);
     expect(applyOutcome.kind).toBe("envelope");
     if (applyOutcome.kind === "envelope") {
-      expect(applyOutcome.exitCode).toBe(0);
+      expect(applyOutcome.exitCode, applyOutcome.envelope.message).toBe(0);
     }
 
     const checkOutcome = await cli.inProcess([
@@ -392,7 +392,9 @@ describe("pattern decision rows in weekly-log draft audit and apply", () => {
       ]);
       expect(applyOutcome.kind).toBe("envelope");
       if (applyOutcome.kind === "envelope") {
-        expect(applyOutcome.exitCode).not.toBe(0);
+        expect(applyOutcome.exitCode, applyOutcome.envelope.message).not.toBe(
+          0,
+        );
       }
     }
   });

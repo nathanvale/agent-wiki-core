@@ -455,7 +455,7 @@ describe("section publish written_at clock", () => {
     );
     expect(okRun.kind).toBe("envelope");
     if (okRun.kind !== "envelope") return;
-    expect(okRun.exitCode).toBe(0);
+    expect(okRun.exitCode, okRun.envelope.message).toBe(0);
     expect(readBlockEntryTimes(fixture.storePath)).toEqual([
       { block_key: "CLI seeded", written_at: fixedInstant },
     ]);
@@ -487,7 +487,8 @@ describe("section publish written_at clock", () => {
       );
       expect(run.kind, entry.label).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode, entry.label).not.toBe(0);
+      const runText = `${entry.label}: ${run.envelope.message}`;
+      expect(run.exitCode, runText).not.toBe(0);
       expect(run.envelope.result.causeCode, entry.label).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

@@ -108,7 +108,7 @@ describe("spec M ticket 4: evidence show discovery and mounting", () => {
     ]);
     expect(discovery.kind).toBe("envelope");
     if (discovery.kind !== "envelope") return;
-    expect(discovery.exitCode).toBe(0);
+    expect(discovery.exitCode, discovery.envelope.message).toBe(0);
     const data = readObject(discovery.envelope.result.data, "data", (r) => r);
     const command = readObject(data["command"], "command", (r) => r);
     expect(command["commandIdentity"]).toBe("fixture-wiki.evidence.show");
@@ -207,7 +207,7 @@ describe("spec M ticket 4: evidence show refusals", () => {
       const outcome = await cli.inProcess(testCase.argv);
       expect(outcome.kind).toBe("envelope");
       if (outcome.kind === "envelope") {
-        expect(outcome.exitCode).not.toBe(0);
+        expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
         expect(outcome.envelope.result.causeCode).toBe(
           "DOMAIN_PRECONDITION_UNMET",
         );
@@ -243,7 +243,7 @@ describe("spec M ticket 4: evidence show refusals", () => {
     ]);
     expect(claimOutcome.kind).toBe("envelope");
     if (claimOutcome.kind === "envelope") {
-      expect(claimOutcome.exitCode).not.toBe(0);
+      expect(claimOutcome.exitCode, claimOutcome.envelope.message).not.toBe(0);
       expect(claimOutcome.envelope.message).toMatch(
         /ambiguous.*2026-04.*Repair:/,
       );
@@ -261,7 +261,9 @@ describe("spec M ticket 4: evidence show refusals", () => {
     ]);
     expect(chapterOutcome.kind).toBe("envelope");
     if (chapterOutcome.kind === "envelope") {
-      expect(chapterOutcome.exitCode).not.toBe(0);
+      expect(chapterOutcome.exitCode, chapterOutcome.envelope.message).not.toBe(
+        0,
+      );
       expect(chapterOutcome.envelope.message).toMatch(
         /2026-04.*ambiguous.*Repair:/,
       );
@@ -279,7 +281,10 @@ describe("spec M ticket 4: evidence show refusals", () => {
     ]);
     expect(chapterRefOutcome.kind).toBe("envelope");
     if (chapterRefOutcome.kind === "envelope") {
-      expect(chapterRefOutcome.exitCode).not.toBe(0);
+      expect(
+        chapterRefOutcome.exitCode,
+        chapterRefOutcome.envelope.message,
+      ).not.toBe(0);
       expect(chapterRefOutcome.envelope.message).toMatch(
         /ambiguous.*2026-04.*Repair:/,
       );
@@ -335,7 +340,7 @@ describe("spec M ticket 4: evidence show refusals", () => {
       "--reference",
       "brief 1",
     ]);
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout).toContain("chapter 2026-03 (ambiguous: chapter)");
   });
 
@@ -360,7 +365,7 @@ describe("spec M ticket 4: evidence show refusals", () => {
     ]);
     expect(privacyRun.kind).toBe("envelope");
     if (privacyRun.kind === "envelope") {
-      expect(privacyRun.exitCode).not.toBe(0);
+      expect(privacyRun.exitCode, privacyRun.envelope.message).not.toBe(0);
       expect(readString(privacyRun.envelope.message, "message")).toContain(
         "privacy-refused",
       );
@@ -379,7 +384,10 @@ describe("spec M ticket 4: evidence show refusals", () => {
     ]);
     expect(badArchetypeRun.kind).toBe("envelope");
     if (badArchetypeRun.kind === "envelope") {
-      expect(badArchetypeRun.exitCode).not.toBe(0);
+      expect(
+        badArchetypeRun.exitCode,
+        badArchetypeRun.envelope.message,
+      ).not.toBe(0);
       expect(badArchetypeRun.envelope.message).toMatch(
         /archetypes\.json.*Repair:/,
       );

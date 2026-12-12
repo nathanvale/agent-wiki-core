@@ -55,7 +55,7 @@ test(
       });
       writeFileSync(join(folder, hiding.path), `${hiding.entry}\n`);
       const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-      expect({ hiding: hiding.name, exitCode }).toEqual({
+      expect({ hiding: hiding.name, exitCode }, envelope.message).toEqual({
         hiding: hiding.name,
         exitCode: 3,
       });
@@ -78,7 +78,7 @@ test(
     git(folder, "add", "-f", ".gitignore", "wiki");
     git(folder, "commit", "-q", "-m", "plant a note under coverage");
     const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-    expect(exitCode).toBe(3);
+    expect(exitCode, envelope.message).toBe(3);
     expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
     expect(envelope.message).toContain(
       "[note] wiki/projects/coverage/plan.md:3",
@@ -104,7 +104,7 @@ test(
     const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: recordingRumdl(logPath),
     });
-    expect(exitCode).toBe(0);
+    expect(exitCode, envelope.message).toBe(0);
     const given = pathsGivenToRumdl(logPath, folder).toSorted();
     expect(given).toEqual([
       "templates/person.md",
@@ -127,7 +127,7 @@ test("passes with filesChecked 0 and never starts rumdl when the only Markdown f
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder], {
     WIKI_RUMDL_PATH: recordingRumdl(logPath),
   });
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.data).toMatchObject({
     filesChecked: 0,
     findingCount: 0,
@@ -141,7 +141,7 @@ test("refuses broken links in .MD and .markdown notes and counts both files", ()
     "wiki/people/long.markdown": brokenNote,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(3);
+  expect(exitCode, envelope.message).toBe(3);
   expect(envelope.result.causeCode).toBe("DOMAIN_NOTES_BROKEN_LINKS");
   expect(envelope.message).toContain("[note] wiki/people/UPPER.MD:3");
   expect(envelope.message).toContain("[note] wiki/people/long.markdown:3");
@@ -154,7 +154,7 @@ test("passes a clean wiki with a very large broken draft in wiki/inbox/, because
     "wiki/inbox/huge-draft.md": `# Huge draft\n\n${"See [the record](./missing.md).\n\n".repeat(40_000)}`,
   });
   const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-  expect(exitCode).toBe(0);
+  expect(exitCode, envelope.message).toBe(0);
   expect(envelope.result.data).toMatchObject({
     filesChecked: 1,
     findingCount: 0,
@@ -202,7 +202,10 @@ test(
       const folder = wikiFixture({ "wiki/people/ok.md": cleanNote });
       placement.plant(folder);
       const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-      expect({ linked: placement.linkedPath, exitCode }).toEqual({
+      expect(
+        { linked: placement.linkedPath, exitCode },
+        envelope.message,
+      ).toEqual({
         linked: placement.linkedPath,
         exitCode: 3,
       });

@@ -126,10 +126,10 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
         ),
         { ingestionClock: () => new Date(nextPushInstant) },
       );
-      expect(
-        pushed.kind === "envelope" && pushed.exitCode === 0,
-        fixture.label,
-      ).toBe(true);
+      expect(pushed, fixture.label).toMatchObject({
+        kind: "envelope",
+        exitCode: 0,
+      });
       expect(readPragmaUserVersion(storePath), fixture.label).toBe(
         expectedStoreFormatVersion,
       );
@@ -213,7 +213,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stdout).toContain(
         "Latest push: not recorded (0 added, 0 revised, 2 unchanged)",
       );
@@ -229,7 +229,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
       pushArguments(wiki, chatBatch([chatItem("fmt4-layout-seed")])),
       { ingestionClock: () => new Date("2026-12-06T09:00:00Z") },
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
     const storePath = storePathIn(stateHome);
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
@@ -251,7 +251,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
     );
     expect(refused.kind).toBe("envelope");
     if (refused.kind !== "envelope") return;
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(refused.envelope.message).toContain(
       'missing required column "arrived_at"',

@@ -214,7 +214,7 @@ describe("note-name check (spec AC-02)", () => {
     const run = readFamilyCheckRun(
       runCoreCli(["family", "check", "--wiki", wiki]),
     );
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.findings).toEqual([
       {

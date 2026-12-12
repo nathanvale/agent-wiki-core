@@ -70,7 +70,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
     ]);
     expect(wholeRun.kind).toBe("envelope");
     if (wholeRun.kind !== "envelope") return;
-    expect(wholeRun.exitCode).toBe(0);
+    expect(wholeRun.exitCode, wholeRun.envelope.message).toBe(0);
     const data = readObject(wholeRun.envelope.result.data, "data", (r) => r);
     expect(data["kind"]).toBe("whole-note");
     expect(data["draftLevel"]).toBe("normal");
@@ -241,7 +241,8 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
       }),
     );
     expect(put.kind).toBe("envelope");
-    if (put.kind === "envelope") expect(put.exitCode).toBe(0);
+    if (put.kind === "envelope")
+      expect(put.exitCode, put.envelope.message).toBe(0);
 
     const foldDraft = writeDraftFile(
       [
@@ -256,7 +257,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
       ].join("\n"),
     );
     const foldedApply = await runChapterApplyInProcess(cli, wiki, foldDraft);
-    expect(foldedApply.exitCode).toBe(0);
+    expect(foldedApply.exitCode, foldedApply.envelope.message).toBe(0);
 
     const wholeRun = await cli.inProcess([
       "evidence",
@@ -268,7 +269,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
     ]);
     expect(wholeRun.kind).toBe("envelope");
     if (wholeRun.kind !== "envelope") return;
-    expect(wholeRun.exitCode).toBe(0);
+    expect(wholeRun.exitCode, wholeRun.envelope.message).toBe(0);
     const data = readObject(wholeRun.envelope.result.data, "data", (r) => r);
     const blocks = readRecordsArray(data["blocks"], "blocks");
     expect(blocks.map((block) => block["heading"])).toEqual([
@@ -354,7 +355,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
         ["evidence", "show", "--wiki", wiki, "--record", "person_ada"],
         { extraEnv: env },
       );
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       const envelope = parseJsonRecord(jsonRun.stdout, "json stdout");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);
@@ -366,7 +367,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
         ["evidence", "show", "--wiki", wiki, "--record", "person_ada"],
         { extraEnv: env },
       );
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stdout).toContain("Draft level: normal");
       expect(plainRun.stdout).toContain(reflectionTextValue);
       expect(plainRun.stdout).not.toContain(withheldLogSentinel);
@@ -385,7 +386,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
         ],
         { extraEnv: env },
       );
-      expect(singlePlain.exitCode).toBe(0);
+      expect(singlePlain.exitCode, singlePlain.stderr).toBe(0);
       expect(sha256File(notePath)).toBe(noteBefore);
       expect(sha256File(storePath)).toBe(storeBefore);
     },

@@ -111,7 +111,7 @@ describe("Git pre-commit hook example", () => {
           const refused = runGitCommit(repoRoot, "agent note edit", {
             [marker]: "1",
           });
-          expect(refused.exitCode).not.toBe(0);
+          expect(refused.exitCode, refused.stderr).not.toBe(0);
           expectFixedRefusalMessage(refused.stderr.trim());
         }
 
@@ -119,7 +119,7 @@ describe("Git pre-commit hook example", () => {
           [agentHarnessMarkers[0]]: "1",
           [wikiCommandMarker]: "1",
         });
-        expect(withCommandMarker.exitCode).toBe(0);
+        expect(withCommandMarker.exitCode, withCommandMarker.stderr).toBe(0);
 
         writeFileSync(
           join(repoRoot, "weekly-log/2026.md"),
@@ -129,18 +129,18 @@ describe("Git pre-commit hook example", () => {
         const refusedLog = runGitCommit(repoRoot, "agent log edit", {
           [agentHarnessMarkers[0]]: "1",
         });
-        expect(refusedLog.exitCode).not.toBe(0);
+        expect(refusedLog.exitCode, refusedLog.stderr).not.toBe(0);
         expectFixedRefusalMessage(refusedLog.stderr.trim());
 
         const ownerCommit = runGitCommit(repoRoot, "owner log edit");
-        expect(ownerCommit.exitCode).toBe(0);
+        expect(ownerCommit.exitCode, ownerCommit.stderr).toBe(0);
 
         writeFileSync(join(repoRoot, "README.md"), "# Updated wiki readme\n");
         git(repoRoot, "add", "--", "README.md");
         const nonNoteCommit = runGitCommit(repoRoot, "agent readme edit", {
           [agentHarnessMarkers[0]]: "1",
         });
-        expect(nonNoteCommit.exitCode).toBe(0);
+        expect(nonNoteCommit.exitCode, nonNoteCommit.stderr).toBe(0);
       } finally {
         rmSync(repoRoot, { recursive: true, force: true });
       }
@@ -218,13 +218,14 @@ describe("Git pre-commit hook example", () => {
               "wiki/people/ada.md",
               "README.md",
             );
-            expect(runGitCommit(repoRoot, "initial").exitCode).toBe(0);
+            const initialCommit = runGitCommit(repoRoot, "initial");
+            expect(initialCommit.exitCode, initialCommit.stderr).toBe(0);
 
             testCase.prepare(repoRoot, outsideDir);
             const result = runGitCommit(repoRoot, testCase.name, {
               CLAUDECODE: "1",
             });
-            expect(result.exitCode).not.toBe(0);
+            expect(result.exitCode, result.stderr).not.toBe(0);
             expectFixedRefusalMessage(result.stderr.trim());
           } finally {
             rmSync(repoRoot, { recursive: true, force: true });
@@ -274,7 +275,8 @@ describe("Git pre-commit hook example", () => {
           installPreCommitHook(repoRoot);
           if (testCase.commitInitialLayout) {
             git(repoRoot, "add", "--", "family-table.json", "README.md");
-            expect(runGitCommit(repoRoot, "initial").exitCode).toBe(0);
+            const initialCommit = runGitCommit(repoRoot, "initial");
+            expect(initialCommit.exitCode, initialCommit.stderr).toBe(0);
           }
 
           const stagedNote = `${testCase.notesFolder}/people/note.md`;
@@ -288,7 +290,7 @@ describe("Git pre-commit hook example", () => {
           const result = runGitCommit(repoRoot, testCase.name, {
             CLAUDECODE: "1",
           });
-          expect(result.exitCode).not.toBe(0);
+          expect(result.exitCode, result.stderr).not.toBe(0);
           expectFixedRefusalMessage(result.stderr.trim());
         } finally {
           rmSync(repoRoot, { recursive: true, force: true });
@@ -317,7 +319,9 @@ describe("Git pre-commit hook example", () => {
         const refusedFromDotEnv = runGitCommit(repoRoot, "agent unfiled edit", {
           CLAUDECODE: "1",
         });
-        expect(refusedFromDotEnv.exitCode).not.toBe(0);
+        expect(refusedFromDotEnv.exitCode, refusedFromDotEnv.stderr).not.toBe(
+          0,
+        );
         expectFixedRefusalMessage(refusedFromDotEnv.stderr.trim());
 
         const allowedFromRealEnv = runGitCommit(
@@ -328,7 +332,7 @@ describe("Git pre-commit hook example", () => {
             [expectedWikiCommandMarkerOracle]: "1",
           },
         );
-        expect(allowedFromRealEnv.exitCode).toBe(0);
+        expect(allowedFromRealEnv.exitCode, allowedFromRealEnv.stderr).toBe(0);
       } finally {
         rmSync(repoRoot, { recursive: true, force: true });
       }
@@ -387,7 +391,7 @@ describe("Git pre-commit hook example", () => {
                 CLAUDECODE: "1",
               },
             });
-            expect(run.exitCode).toBe(1);
+            expect(run.exitCode, run.stderr).toBe(1);
             expect(run.stderr).toContain("Refused by agent guard:");
             expect(run.stderr).toContain(testCase.expectedCause);
             expect(run.stderr).toContain("Repair:");

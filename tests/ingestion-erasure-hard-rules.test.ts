@@ -36,7 +36,7 @@ describe("ingestion erasure hard-rules helper", () => {
         record,
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     await assertForgetHardRules({
       stateHome,

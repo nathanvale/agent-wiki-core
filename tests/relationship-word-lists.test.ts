@@ -135,7 +135,7 @@ async function runCheckWithSettings(
   if (check.kind !== "envelope") {
     throw new Error("Expected envelope from family check.");
   }
-  expect(check.exitCode).toBe(0);
+  expect(check.exitCode, check.envelope.message).toBe(0);
   return readFamilyCheckFindings(check.envelope.result.data);
 }
 
@@ -233,7 +233,7 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
     ]);
     expect(handKeptRun.kind).toBe("envelope");
     if (handKeptRun.kind !== "envelope") return;
-    expect(handKeptRun.exitCode).toBe(0);
+    expect(handKeptRun.exitCode, handKeptRun.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(handKeptRun.envelope.result.data).map(
         (finding) => `${finding.check}|${finding.kind}`,
@@ -364,12 +364,12 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
         undefined,
         env,
       );
-      expect(putApproved.exitCode).toBe(0);
+      expect(putApproved.exitCode, putApproved.envelope.message).toBe(0);
 
       const cleanCheck = readFamilyCheckRun(
         runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
       );
-      expect(cleanCheck.exitCode).toBe(0);
+      expect(cleanCheck.exitCode, cleanCheck.message).toBe(0);
       expect(cleanCheck.findings).toEqual([]);
 
       const notePath = join(wiki, "wiki/people/ada-mercer.md");
@@ -384,7 +384,7 @@ describe("spec C check 8: approved chapters keep the word lists of their day", (
       const editedCheck = readFamilyCheckRun(
         runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
       );
-      expect(editedCheck.exitCode).toBe(0);
+      expect(editedCheck.exitCode, editedCheck.message).toBe(0);
       expect(
         editedCheck.findings.map(
           (finding) => `${finding.check}|${finding.kind}`,
