@@ -63,13 +63,18 @@ type RunningProcess = {
   readonly send: (text: string) => Promise<void>;
   readonly ending: () => Promise<FixtureProcessRun>;
   readonly stop: () => Promise<void>;
+  readonly signal: (name: "SIGTERM" | "SIGINT") => void;
 };
 
 type FixtureProcessInput = {
-  readonly script: "consumer-cli.ts" | "crash-consumer-cli.ts";
+  readonly script:
+    | "consumer-cli.ts"
+    | "crash-consumer-cli.ts"
+    | "nightly-run-fixture.ts";
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMilliseconds?: number;
+  readonly cwd?: string;
 };
 
 type PausedFixtureProcess = {
@@ -401,6 +406,9 @@ export function startProcess(input: ProcessCommand): RunningProcess {
       clearTimeout(timer);
       await stop();
     },
+    signal: (name) => {
+      process.kill(child.pid, name);
+    },
   };
 }
 
@@ -423,6 +431,7 @@ function fixtureCommand(input: FixtureProcessInput): ProcessCommand {
     ],
     label: `Fixture process ${input.script} ${input.argv.join(" ")}`,
     env: minimalEnvironment(input.env),
+    ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
   };
 }
 

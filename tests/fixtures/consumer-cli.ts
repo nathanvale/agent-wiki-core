@@ -313,7 +313,10 @@ if (import.meta.main) {
         : undefined;
 
   await fixtureWiki({
-    environment: process.env,
+    environment:
+      process.env["FIXTURE_DROP_UNATTENDED"] === "1"
+        ? { ...process.env, WIKI_UNATTENDED: undefined }
+        : process.env,
     ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
       ? { calendar: { timeZone: calendarTimeZone } }
       : {}),

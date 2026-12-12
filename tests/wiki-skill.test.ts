@@ -172,6 +172,7 @@ test("the full wiki skill has three numbered steps, routes to notes-and-families
     "references/obsidian-and-views.md",
     "references/relationships.md",
     "references/ingestion-and-connectors.md",
+    "references/rhythms.md",
     "references/privacy-and-repair.md",
   ]);
 });
