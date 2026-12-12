@@ -83,6 +83,42 @@ function readsName(node: ts.Node, name: string): boolean {
   );
 }
 
+function constInitializerIn(
+  statements: readonly ts.Statement[],
+  name: string,
+  before: number,
+): ts.Expression | null {
+  for (const statement of statements) {
+    if (statement.getEnd() > before) break;
+    if (
+      !ts.isVariableStatement(statement) ||
+      (statement.declarationList.flags & ts.NodeFlags.Const) === 0
+    ) {
+      continue;
+    }
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.name.text === name) {
+        return declaration.initializer ?? null;
+      }
+    }
+  }
+  return null;
+}
+
+function constMessageText(message: ts.Expression): ts.Expression {
+  const inner = innerExpression(message);
+  if (!ts.isIdentifier(inner)) return message;
+  let scope: ts.Node = inner.parent;
+  while (!ts.isSourceFile(scope)) {
+    if (ts.isBlock(scope)) {
+      const found = constInitializerIn(scope.statements, inner.text, inner.pos);
+      if (found !== null) return found;
+    }
+    scope = scope.parent;
+  }
+  return constInitializerIn(scope.statements, inner.text, inner.pos) ?? message;
+}
+
 function isExitCodeExpectWithoutRunText(node: ts.Node): boolean {
   const [subject, message] = expectArguments(node) ?? [];
   if (subject === undefined) return false;
@@ -90,7 +126,7 @@ function isExitCodeExpectWithoutRunText(node: ts.Node): boolean {
   if (receiver === null) return false;
   if (message === undefined) return true;
   const run = runNameOf(receiver);
-  return run === null || !readsName(message, run);
+  return run === null || !readsName(constMessageText(message), run);
 }
 
 function isBooleanLiteral(node: ts.Expression | undefined): boolean {

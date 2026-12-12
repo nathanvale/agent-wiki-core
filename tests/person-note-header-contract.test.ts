@@ -426,7 +426,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
         const run = readFamilyCheckRun(
           runCoreCli(["family", "check", "--wiki", wiki]),
         );
-        expect(run.exitCode, key).toBe(0);
+        expect(run.exitCode, `${key}: ${run.message}`).toBe(0);
         const askAboutFinding = run.findings.find(
           (finding) =>
             finding.path === personNoteFiles.ada &&

@@ -67,7 +67,9 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
       for (const each of processRunCases) {
         const cli = evidenceShowCli({ stateHome: newStateHome() });
         const run = await captureProcessRun(cli, each.argv);
-        expect(run.exitCode, each.label).toBe(each.exitCode);
+        expect(run.exitCode, `${each.label}: ${run.stderr}`).toBe(
+          each.exitCode,
+        );
         if (each.stdout === "") expect(run.stdout, each.label).toBe("");
         else expect(run.stdout, each.label).toContain(each.stdout);
         if (each.stderr === "") expect(run.stderr, each.label).toBe("");

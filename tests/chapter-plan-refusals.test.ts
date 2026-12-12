@@ -64,7 +64,10 @@ async function expectRefusedBothWays(options: {
   if (inProcess.kind !== "envelope") {
     throw new Error(`Expected envelope for ${options.label}.`);
   }
-  expect(inProcess.exitCode, `${options.label} in-process exit`).not.toBe(0);
+  expect(
+    inProcess.exitCode,
+    `${options.label} in-process exit: ${inProcess.envelope.message}`,
+  ).not.toBe(0);
   if (options.expectedCauseCode !== undefined) {
     expect(inProcess.envelope.result.causeCode).toBe(options.expectedCauseCode);
   }
@@ -77,7 +80,10 @@ async function expectRefusedBothWays(options: {
     FIXTURE_WIKI_CLOCK: fixedClock,
     FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
   });
-  expect(realRun.exitCode, `${options.label} real-process exit`).not.toBe(0);
+  expect(
+    realRun.exitCode,
+    `${options.label} real-process exit: ${realRun.envelope.message}`,
+  ).not.toBe(0);
   if (options.expectedCauseCode !== undefined) {
     expect(realRun.envelope.result.causeCode).toBe(options.expectedCauseCode);
   }

@@ -185,7 +185,7 @@ function runRefusedRoute(input: {
   const run = runFixtureProcess(input.stateHome, input.argv, {
     extraEnv: combinedFixtureEnv,
   });
-  expect(run.exitCode, `${input.label} exitCode`).toBe(3);
+  expect(run.exitCode, `${input.label} exitCode: ${run.stderr}`).toBe(3);
   if (input.forbiddenRecordId !== undefined) {
     expect(run.stdout, `${input.label} stdout leak`).not.toContain(
       input.forbiddenRecordId,
@@ -451,7 +451,9 @@ export function assertAllFiveStoreReadersSucceed(input: {
     const run = runFixtureProcess(input.stateHome, route.argv, {
       extraEnv: combinedFixtureEnv,
     });
-    expect(run.exitCode, `${route.label} should succeed`).toBe(0);
+    expect(run.exitCode, `${route.label} should succeed: ${run.stderr}`).toBe(
+      0,
+    );
   }
 }
 

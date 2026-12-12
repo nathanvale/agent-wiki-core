@@ -28,7 +28,7 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         ["family", "check", "--wiki", wiki, "--json"],
         "in-process family check",
       );
-      expect(inProcess.exitCode).toBe(0);
+      expect(inProcess.exitCode, inProcess.parsed.message).toBe(0);
       expect(inProcess.parsed.data?.["notes"]).toBe(3);
       expect(inProcess.parsed.data?.["findings"]).toEqual([]);
 
@@ -66,7 +66,9 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         ],
         "monthly in-process plan",
       );
-      expect(monthlyInProcess.exitCode).toBe(0);
+      expect(monthlyInProcess.exitCode, monthlyInProcess.parsed.message).toBe(
+        0,
+      );
       const monthlyData = monthlyInProcess.parsed.data;
       expect(
         readStringArray(monthlyData?.["archetypes"], "archetypes"),
@@ -171,7 +173,7 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         ],
         "wrong level in-process",
       );
-      expect(inProcessWrong.exitCode).toBe(0);
+      expect(inProcessWrong.exitCode, inProcessWrong.parsed.message).toBe(0);
       const wrongDraft = readObject(
         inProcessWrong.parsed.data?.["draft"],
         "draft",
@@ -249,7 +251,7 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         ["family", "check", "--wiki", wiki, "--json"],
         "in-process section-title-conflict",
       );
-      expect(inProcessCheck.exitCode).toBe(0);
+      expect(inProcessCheck.exitCode, inProcessCheck.parsed.message).toBe(0);
       expect(inProcessCheck.parsed.data?.["findings"]).toEqual(
         expect.arrayContaining([
           expect.objectContaining({

@@ -11,7 +11,7 @@ import {
   runFixtureProcess,
   storeSelectionIn,
 } from "./ingestion-wiki.ts";
-import { parseJson, readObject } from "./json.ts";
+import { parseJson, readObject, readString } from "./json.ts";
 import { runNoteCheck } from "./note-check.ts";
 import { noteWithSection } from "./obsidian-note-surface.ts";
 import {
@@ -23,6 +23,7 @@ export const melbourneZone = "Australia/Melbourne";
 
 type FixtureRun = {
   readonly exitCode: number;
+  readonly message: string;
   readonly data: unknown;
 };
 
@@ -45,7 +46,11 @@ export const realProcessRunner: FixtureRunner = (stateHome, argv) => {
     "fixture envelope.result",
     (record) => record,
   );
-  return Promise.resolve({ exitCode: run.exitCode, data: result["data"] });
+  return Promise.resolve({
+    exitCode: run.exitCode,
+    message: `${readString(envelope["message"], "fixture envelope.message")}\n${run.stderr}`,
+    data: result["data"],
+  });
 };
 
 export function inProcessRunner(
@@ -57,9 +62,16 @@ export function inProcessRunner(
       ingestion: true,
       noteSurface,
     }).inProcess(argv);
-    if (outcome.kind !== "envelope") return { exitCode: -1, data: null };
+    if (outcome.kind !== "envelope") {
+      return {
+        exitCode: -1,
+        message: `no envelope: ${outcome.kind}`,
+        data: null,
+      };
+    }
     return {
       exitCode: outcome.exitCode,
+      message: outcome.envelope.message,
       data: outcome.envelope.result.data,
     };
   };

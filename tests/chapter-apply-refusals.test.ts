@@ -235,7 +235,10 @@ describe("spec O check 3: draft audit parity", () => {
         fixture.wiki,
         testCase.draftPath,
       );
-      expect(applyRun.exitCode, testCase.label).toBe(3);
+      expect(
+        applyRun.exitCode,
+        `${testCase.label}: ${applyRun.envelope.message}`,
+      ).toBe(3);
       expect(applyRun.envelope.result.causeCode, testCase.label).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );
@@ -385,7 +388,10 @@ describe("spec O check 3: draft audit parity", () => {
         fixture.wiki,
         draftPath,
       );
-      expect(applyRun.exitCode, testCase.label).toBe(3);
+      expect(
+        applyRun.exitCode,
+        `${testCase.label}: ${applyRun.envelope.message}`,
+      ).toBe(3);
       expect(applyRun.envelope.result.causeCode, testCase.label).toBe(
         "DOMAIN_WIKI_WRITE_REFUSED",
       );

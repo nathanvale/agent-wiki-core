@@ -98,7 +98,7 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
       );
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode, item.name).toBe(3);
+      expect(run.exitCode, `${item.name}: ${run.envelope.message}`).toBe(3);
       expect(run.envelope.message.match(/Repair:/g)).toHaveLength(1);
       expect(readFileSync(join(wiki, sourcePath), "utf8")).toBe(sourceText);
       expect(existsSync(join(wiki, targetPath))).toBe(false);

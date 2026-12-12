@@ -179,7 +179,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
       ]);
       expect(run.kind, item.label).toBe("envelope");
       if (run.kind !== "envelope") throw new Error("Expected envelope");
-      expect(run.exitCode, item.label).toBe(0);
+      expect(run.exitCode, `${item.label}: ${run.envelope.message}`).toBe(0);
       const data = readObject(run.envelope.result.data, "planData", (f) => f);
       const chapterQuestions = readStringArray(
         data["chapterQuestions"],

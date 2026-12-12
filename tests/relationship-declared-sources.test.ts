@@ -480,7 +480,7 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
     }
     expect(
       bothCheck.exitCode,
-      "positive control: both options refuse corrupt store",
+      `positive control: both options refuse corrupt store: ${bothCheck.envelope.message}`,
     ).toBe(3);
 
     const findings = await runFamilyCheckInProcess({

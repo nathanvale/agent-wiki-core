@@ -231,8 +231,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         expectedCause: string,
       ): void => {
         const outcome = readObject(rawOutcome, label, (record) => record);
-        expect(outcome["kind"], label).toBe("envelope");
-        expect(outcome["exitCode"], label).toBe(3);
+        expect(outcome, label).toMatchObject({ kind: "envelope", exitCode: 3 });
         const envelope = readObject(
           outcome["envelope"],
           `${label}.envelope`,

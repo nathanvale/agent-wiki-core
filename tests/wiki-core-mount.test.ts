@@ -73,7 +73,10 @@ test(
     ]);
     expect(discovered.kind).toBe("envelope");
     if (discovered.kind !== "envelope") return;
-    expect(discovered.envelope.result.exitCode).toBe(0);
+    expect(
+      discovered.envelope.result.exitCode,
+      discovered.envelope.message,
+    ).toBe(0);
     expect(discovered.envelope.availablePaths).toContain(
       "example-wiki.note.check",
     );

@@ -89,7 +89,7 @@ describe("exit-code-messages and collapsed-booleans rules", () => {
         expect(
           matchingLinesForRule(rule, sample.sampleFile, forbidden),
           `${sample.ruleId} must refuse: ${forbidden}`,
-        ).toEqual([1]);
+        ).toHaveLength(1);
       }
       for (const allowed of sample.mustAllow) {
         expect(

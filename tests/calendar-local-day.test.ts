@@ -386,7 +386,7 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
       );
       expect(created.kind, label).toBe("envelope");
       if (created.kind !== "envelope") continue;
-      expect(created.exitCode, label).toBe(0);
+      expect(created.exitCode, `${label}: ${created.envelope.message}`).toBe(0);
       assertDatedStudyOnDisk(
         fixture.wikiRoot,
         expectedDay,
@@ -404,13 +404,15 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
       );
       expect(filed.kind, label).toBe("envelope");
       if (filed.kind !== "envelope") continue;
-      expect(filed.exitCode, label).toBe(0);
+      expect(filed.exitCode, `${label}: ${filed.envelope.message}`).toBe(0);
       assertDatedStudyOnDisk(fixture.wikiRoot, expectedDay, noteName, label);
 
       const rendered = await cli.inProcess(studyRenderArgs(fixture.wikiRoot));
       expect(rendered.kind, label).toBe("envelope");
       if (rendered.kind !== "envelope") continue;
-      expect(rendered.exitCode, label).toBe(0);
+      expect(rendered.exitCode, `${label}: ${rendered.envelope.message}`).toBe(
+        0,
+      );
       expect(
         renderedTemplateOf(rendered.envelope.result.data),
         label,

@@ -487,7 +487,8 @@ describe("section publish written_at clock", () => {
       );
       expect(run.kind, entry.label).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode, entry.label).not.toBe(0);
+      const runText = `${entry.label}: ${run.envelope.message}`;
+      expect(run.exitCode, runText).not.toBe(0);
       expect(run.envelope.result.causeCode, entry.label).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

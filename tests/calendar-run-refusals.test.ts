@@ -140,7 +140,9 @@ describe("wiki calendar run refusals at every command seam", () => {
       const run = await entry.cli.inProcess(entry.argv);
       expect(run.kind, entry.name).toBe("envelope");
       if (run.kind !== "envelope") continue;
-      expect(run.exitCode, entry.name).not.toBe(0);
+      expect(run.exitCode, `${entry.name}: ${run.envelope.message}`).not.toBe(
+        0,
+      );
       expect(run.envelope.result.causeCode, entry.name).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -204,7 +206,9 @@ describe("wiki calendar run refusals at every command seam", () => {
       const run = await cli.inProcess(entry.argv);
       expect(run.kind, entry.name).toBe("envelope");
       if (run.kind !== "envelope") continue;
-      expect(run.exitCode, entry.name).not.toBe(0);
+      expect(run.exitCode, `${entry.name}: ${run.envelope.message}`).not.toBe(
+        0,
+      );
       expect(run.envelope.result.causeCode, entry.name).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

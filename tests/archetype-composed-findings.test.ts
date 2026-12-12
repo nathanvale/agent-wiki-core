@@ -373,7 +373,7 @@ describe("spec L ticket 2: note-level archetype findings and relationshipDefault
       ]);
       expect(run.kind, item.name).toBe("envelope");
       if (run.kind !== "envelope") throw new Error("Expected envelope");
-      expect(run.exitCode, item.name).toBe(3);
+      expect(run.exitCode, `${item.name}: ${run.envelope.message}`).toBe(3);
       expect(run.envelope.message, item.name).toContain(item.expectedText);
     }
   });

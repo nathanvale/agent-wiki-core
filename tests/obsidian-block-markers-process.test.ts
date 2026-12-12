@@ -130,7 +130,7 @@ describe("block markers check 1: a real fixture-block put writes a marked comman
         "--written-on",
         commandInstant,
       ]);
-      expect(put.exitCode).toBe(0);
+      expect(put.exitCode, put.message).toBe(0);
       const text = readFileSync(
         join(wiki, "wiki/people/ada-example.md"),
         "utf8",

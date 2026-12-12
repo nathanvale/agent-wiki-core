@@ -317,7 +317,7 @@ describe("spec G check 7: crash replay and state report", () => {
             ["state", "report", "--json"],
             { extraEnv: combinedFixtureEnv },
           );
-          expect(run.exitCode, entry.label).toBe(3);
+          expect(run.exitCode, `${entry.label}: ${run.stderr}`).toBe(3);
           const envelope = parseProcessEnvelope(run);
           expect(envelope["result"], entry.label).toMatchObject({
             causeCode: "DOMAIN_PRECONDITION_UNMET",

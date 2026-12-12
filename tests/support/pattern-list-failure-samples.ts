@@ -22,6 +22,9 @@ export const failurePatternRuleSamples = [
       "expect(run.exitCode, entry.run).toBe(0);",
       "expect((await start()).exitCode, stderr).toBe(0);",
       "expect(\n  run.exitCode,\n).toBe(0);",
+      "const runText = entry.label;\nexpect(run.exitCode, runText).toBe(0);",
+      "let runText = `${run.stderr}`;\nexpect(run.exitCode, runText).toBe(0);",
+      "expect(run.exitCode, runText).toBe(0);\nconst runText = `${run.stderr}`;",
     ],
     mustAllow: [
       "expect(run.exitCode, run.stderr).toBe(0);",
@@ -32,6 +35,8 @@ export const failurePatternRuleSamples = [
       "expect(run.exitCode, describe(run)).toBe(0);",
       "expect(result.process.exitCode, result.stderr).toBe(2);",
       "expect(this.run.exitCode, this.run.stderr).toBe(0);",
+      "const runText = `${label}: ${run.stderr}`;\nexpect(run.exitCode, runText).toBe(0);",
+      "{\n  const runText = run.envelope.message;\n  expect(run.exitCode, runText).toBe(0);\n}",
       "expect(run.stdout).toBe(text);",
       "expect(run).toEqual({ exitCode: 0 });",
       "expect(exitCode).toBe(0);",

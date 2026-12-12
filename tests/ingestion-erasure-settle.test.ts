@@ -217,7 +217,10 @@ describe("spec G check 7: crash replay and state report", () => {
           ],
           { extraEnv: combinedFixtureEnv },
         );
-        expect(resumed.exitCode, `attempt ${String(attempt)}`).toBe(0);
+        expect(
+          resumed.exitCode,
+          `attempt ${String(attempt)}: ${resumed.stderr}`,
+        ).toBe(0);
         const envelope = parseProcessEnvelope(resumed);
         const result = readObject(
           envelope["result"],
