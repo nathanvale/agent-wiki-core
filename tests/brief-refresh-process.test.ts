@@ -27,6 +27,7 @@ import {
 import { readRawPendingAndEntries } from "./support/chapter-apply-settle.ts";
 import { storeFingerprint } from "./support/reflection-add.ts";
 import {
+  exitCodeOf,
   runFixtureCliProcess,
   startPausedFixtureProcess,
 } from "./support/fixture-process.ts";
@@ -87,9 +88,7 @@ async function expectUnfinishedBriefRefresh(fixture: {
     argv: ["state", "report", "--json"],
     env: briefProcessEnv(fixture.stateHome, "never"),
   });
-  expect(report.kind === "exited" ? report.exitCode : null, report.stderr).toBe(
-    0,
-  );
+  expect(report, report.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
 
   const envelope = parseJsonRecord(report.stdout, "state report stdout");
   const data = readObject(
@@ -180,8 +179,10 @@ describe("brief refresh in a real process", () => {
           argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
           env: briefProcessEnv(fixture.stateHome, "never"),
         });
-        expect(summary.kind, summary.stderr).toBe("exited");
-        expect(summary.kind === "exited" ? summary.exitCode : 0).not.toBe(0);
+        expect(summary, summary.stderr).toMatchObject({ kind: "exited" });
+        expect(
+          exitCodeOf(summary, "item-store summary on an unreadable store"),
+        ).not.toBe(0);
         await expectUnfinishedBriefRefresh(fixture);
       } finally {
         chmodSync(storePath, 0o600);
@@ -191,10 +192,10 @@ describe("brief refresh in a real process", () => {
         argv: briefArgs(fixture.wiki),
         env: briefProcessEnv(fixture.stateHome, "never"),
       });
-      expect(
-        rerun.kind === "exited" ? rerun.exitCode : null,
-        rerun.stdout,
-      ).toBe(0);
+      expect(rerun, rerun.stdout).toMatchObject({
+        kind: "exited",
+        exitCode: 0,
+      });
       expect(
         markedBlockText(readFileSync(fixture.notePath, "utf8"), "Coming up"),
       ).toBe(markedBlockText(fixture.applied, "Coming up"));
@@ -234,7 +235,7 @@ describe("brief refresh in a real process", () => {
         expect(weeklyLogText(fixture.wiki)).toBe(logBefore);
       } finally {
         const released = await paused.release();
-        expect(released.kind === "exited" ? released.exitCode : null).toBe(0);
+        expect(released).toMatchObject({ kind: "exited", exitCode: 0 });
       }
       expect(ownerNoteRowCount(fixture.wiki)).toBe(1);
       expect(
@@ -262,7 +263,7 @@ describe("brief refresh in a real process", () => {
         ],
         env: briefProcessEnv(fixture.stateHome, "never"),
       });
-      expect(run.kind === "exited" ? run.exitCode : null, run.stderr).toBe(0);
+      expect(run, run.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
       expect(run.stdout).toBe(
         [
           "Brief refresh: written 1, rescued 0, unchanged 0, refused 0.",
@@ -302,7 +303,7 @@ describe("brief refresh in a real process", () => {
           }),
         },
       });
-      expect(run.kind === "exited" ? run.exitCode : null, run.stderr).toBe(0);
+      expect(run, run.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
       const result = readObject(
         parseJsonRecord(run.stdout, "brief refresh stdout")["result"],
         "result",
@@ -352,7 +353,9 @@ describe("brief refresh in a real process", () => {
       const changed = `${readFileSync(fixture.notePath, "utf8")}\nA late line.\n`;
       overwriteNoteFile(fixture.notePath, changed);
       const released = await paused.release();
-      expect(released.kind === "exited" ? released.exitCode : null).not.toBe(0);
+      expect(exitCodeOf(released, "released brief refresh --rescue")).not.toBe(
+        0,
+      );
       const result = readObject(
         parseJsonRecord(released.stdout, "brief refresh stdout")["result"],
         "result",
