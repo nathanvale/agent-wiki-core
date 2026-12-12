@@ -311,38 +311,50 @@ describe("the spawn owner stops a child at the capture limit, not at its timeout
   );
 });
 
+const crashSignals = ["SIGKILL", "SIGTERM", "SIGHUP", "SIGABRT"] as const;
+type CrashSignal = (typeof crashSignals)[number];
+
 type ExitCodeReader = {
   readonly name: string;
-  readonly read: (script: string, argument: string) => Promise<number>;
+  readonly signals: readonly CrashSignal[];
+  readonly read: (script: string, ending: string) => Promise<number>;
 };
+
+function shellEnding(ending: string): readonly string[] {
+  const how = ending.startsWith("SIG")
+    ? `kill -${ending.slice(3)} $$`
+    : `exit ${ending}`;
+  return [shell, "-c", how];
+}
 
 const exitCodeReaders: readonly ExitCodeReader[] = [
   {
     name: "spawnCliPlain",
-    read: async (script, argument) =>
-      await Promise.resolve(spawnCliPlain(script, [argument]).exitCode),
+    signals: ["SIGKILL", "SIGTERM", "SIGHUP"],
+    read: async (script, ending) =>
+      await Promise.resolve(spawnCliPlain(script, [ending]).exitCode),
   },
   {
     name: "runHookCommand",
-    read: async (script, argument) =>
-      await Promise.resolve(
-        runHookCommand([process.execPath, script, argument], "").exitCode,
-      ),
+    signals: crashSignals,
+    read: async (_script, ending) =>
+      await Promise.resolve(runHookCommand(shellEnding(ending), "").exitCode),
   },
   {
     name: "captureProcess",
-    read: async (script, argument) => {
-      const command = [process.execPath, script, argument];
+    signals: crashSignals,
+    read: async (_script, ending) => {
+      const command = shellEnding(ending);
       const run = captureProcess({ command, label: "Probe", env: process.env });
       return await Promise.resolve(exitCodeOf(run, "Probe"));
     },
   },
   {
     name: "runProcess",
-    read: async (script, argument) => {
-      const command = [process.execPath, script, argument];
+    signals: crashSignals,
+    read: async (_script, ending) => {
       const run: FixtureProcessRun = await runProcess({
-        command,
+        command: shellEnding(ending),
         label: "Probe",
         env: process.env,
       });
@@ -351,26 +363,26 @@ const exitCodeReaders: readonly ExitCodeReader[] = [
   },
 ];
 
-const crashSignals = ["SIGKILL", "SIGTERM", "SIGHUP", "SIGABRT"] as const;
-
 describe("a crashed child never passes an exit-code assertion", () => {
   test(
-    `every exit-code reader (${String(exitCodeReaders.length)}) fails naming each signal (${crashSignals.join(", ")}), and passes a real refusal`,
+    `every exit-code reader (${String(exitCodeReaders.length)}) fails naming each signal (${crashSignals.join(", ")}; spawnCliPlain, whose child is always Bun, skips SIGABRT, which enters Bun's crash handler), and passes a real refusal`,
     async () => {
       const script = join(testFolder("crash-exit-code-"), "ends.ts");
       writeFileSync(
         script,
         'const how = process.argv[2] ?? "0";\nif (how.startsWith("SIG")) process.kill(process.pid, how);\nelse process.exitCode = Number(how);\n',
       );
-      expect(exitCodeReaders.map((reader) => reader.name)).toEqual([
-        "spawnCliPlain",
-        "runHookCommand",
-        "captureProcess",
-        "runProcess",
+      expect(
+        exitCodeReaders.map((reader) => [reader.name, reader.signals.length]),
+      ).toEqual([
+        ["spawnCliPlain", 3],
+        ["runHookCommand", 4],
+        ["captureProcess", 4],
+        ["runProcess", 4],
       ]);
       for (const reader of exitCodeReaders) {
         expect(await reader.read(script, "3"), reader.name).toBe(3);
-        for (const signal of crashSignals) {
+        for (const signal of reader.signals) {
           const failure = await reader.read(script, signal).then(
             (exitCode) => `exit ${String(exitCode)}`,
             (error: unknown) =>
