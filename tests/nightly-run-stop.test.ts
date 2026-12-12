@@ -1,0 +1,184 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  type FixtureProcessRun,
+  minimalEnvironment,
+  root,
+  startProcess,
+  testTimeoutForCommands,
+} from "./support/fixture-process.ts";
+import {
+  type NightlyRunFixture,
+  chatBatchFile,
+  logTextOf,
+  nightlyBatchFiles,
+  nightlyChildrenPerRun,
+  nightlyEndState,
+  nightlyRunFixture,
+  runNightlyFixture,
+  fileAppears,
+} from "./support/nightly-run.ts";
+import { trackGroup } from "./support/process-groups.ts";
+import { processGone } from "./support/process-probe.ts";
+
+const stopGraceMilliseconds = 10_000;
+
+function exitCodeText(run: FixtureProcessRun): number | string {
+  return run.kind === "exited" ? run.exitCode : run.kind;
+}
+
+function startStoppableRun(fixture: NightlyRunFixture) {
+  return startProcess({
+    command: [
+      process.execPath,
+      "--no-env-file",
+      "run",
+      join(root, "tests/fixtures/nightly-run-fixture.ts"),
+      "--wiki",
+      fixture.wiki,
+      ...nightlyBatchFiles(fixture.folder).flatMap((file) => ["--batch", file]),
+      "--cli",
+      "stop-wrapper",
+      "--pid-folder",
+      fixture.folder,
+    ],
+    label: "Nightly run with a stop-ignoring brief refresh",
+    env: minimalEnvironment(fixture.environment),
+    timeoutMilliseconds: testTimeoutForCommands(nightlyChildrenPerRun),
+  });
+}
+
+function pidOf(fixture: NightlyRunFixture, name: string): number {
+  return Number(readFileSync(join(fixture.folder, name), "utf8").trim());
+}
+
+async function unbrokenEndState() {
+  const unbroken = nightlyRunFixture();
+  const whole = await runNightlyFixture(unbroken, {
+    batchFiles: nightlyBatchFiles(unbroken.folder),
+  });
+  expect(
+    exitCodeText(whole.run),
+    `${whole.run.stderr}${whole.run.stdout}`,
+  ).toBe(0);
+  return nightlyEndState(unbroken);
+}
+
+describe("stopping the nightly order example", () => {
+  test(
+    "one SIGTERM stops the current child's whole group within the grace and ends the run with exit 143, the grandchild gone; a following full run ends as an unbroken run would",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const running = startStoppableRun(fixture);
+      await fileAppears(join(fixture.folder, "grandchild"), 30_000);
+      trackGroup(pidOf(fixture, "wrapper"));
+      const sent = performance.now();
+      running.signal("SIGTERM");
+      const ended = await running.ending();
+      const elapsed = performance.now() - sent;
+      expect(ended, `${ended.stderr}${ended.stdout}`).toMatchObject({
+        kind: "exited",
+        exitCode: 143,
+      });
+      expect(ended.stdout).toBe("");
+      expect(elapsed).toBeLessThan(stopGraceMilliseconds + 1_000);
+      expect(await processGone(pidOf(fixture, "grandchild"))).toBe(true);
+      const resumed = await runNightlyFixture(fixture, {
+        batchFiles: nightlyBatchFiles(fixture.folder),
+      });
+      expect(
+        exitCodeText(resumed.run),
+        `${resumed.run.stderr}${resumed.run.stdout}`,
+      ).toBe(0);
+      expect(nightlyEndState(fixture)).toEqual(await unbrokenEndState());
+    },
+    testTimeoutForCommands(3 * nightlyChildrenPerRun) + stopGraceMilliseconds,
+  );
+
+  test(
+    "a second SIGTERM kills the current child's group at once and ends the run by SIGTERM itself, the grandchild gone",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const running = startStoppableRun(fixture);
+      await fileAppears(join(fixture.folder, "grandchild"), 30_000);
+      trackGroup(pidOf(fixture, "wrapper"));
+      running.signal("SIGTERM");
+      await fileAppears(join(fixture.folder, "stopping"), 5_000);
+      const sent = performance.now();
+      running.signal("SIGTERM");
+      const ended = await running.ending();
+      const elapsed = performance.now() - sent;
+      expect(ended, `${ended.stderr}${ended.stdout}`).toMatchObject({
+        kind: "signalled",
+        signalCode: "SIGTERM",
+      });
+      expect(elapsed).toBeLessThan(1_000);
+      expect(await processGone(pidOf(fixture, "grandchild"))).toBe(true);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test.each(["hang", "reject"] as const)(
+    "a drafting agent that does not deliver (%s) gives one problem line for its record, the other record is still appended, the morning line is printed, exit 1, and the agent's process is gone",
+    async (mode) => {
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: nightlyBatchFiles(fixture.folder),
+        argv: [
+          "--draft",
+          mode,
+          "--fault-record",
+          "person_grace",
+          "--draft-deadline",
+          "500",
+        ],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines[0]).toStartWith("Problems: ");
+      expect(result.lines.slice(1)).toEqual([
+        mode === "hang"
+          ? "append did not end before its deadline (person_grace)."
+          : "append: drafting rows for person_grace failed: the drafting agent ended without a draft",
+      ]);
+      expect(logTextOf(fixture.wiki)).toContain("chat:ada-1");
+      if (mode === "hang") {
+        expect(await processGone(pidOf(fixture, "draft-person_grace"))).toBe(
+          true,
+        );
+      }
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+
+  test.each(["full-stdout", "full-stderr"] as const)(
+    "a CLI that fills %s reads as no answer on every step, one problem line each, and the run ends well within one step deadline",
+    async (cli) => {
+      const fixture = nightlyRunFixture();
+      const stepDeadline = 8_000;
+      const started = performance.now();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: ["--cli", cli, "--step-deadline", String(stepDeadline)],
+      });
+      const elapsed = performance.now() - started;
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines).toEqual([
+        "No morning line: rhythm status gave no readable answer.",
+        `push gave no readable answer (${join(fixture.folder, "chat.json")}).`,
+        "read-uncited gave no readable answer (rhythm status).",
+        "refresh gave no readable answer (brief refresh).",
+        "check gave no readable answer (family check).",
+        "check gave no readable answer (note check).",
+      ]);
+      expect(elapsed).toBeLessThan(stepDeadline);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
+});
