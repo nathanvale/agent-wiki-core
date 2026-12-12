@@ -145,24 +145,34 @@ function isSettledByCaller(node: ts.Expression): boolean {
   );
 }
 
+function linesWhere(
+  sourceFile: ts.SourceFile,
+  matches: (node: ts.Node) => boolean,
+): number[] {
+  const lines: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (matches(node)) lines.push(lineNumberOf(sourceFile, node));
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return lines;
+}
+
+function isUnawaitedAsyncExpect(node: ts.Node): boolean {
+  return (
+    ts.isCallExpression(node) &&
+    isAsyncExpectAssertion(node) &&
+    !isSettledByCaller(node)
+  );
+}
+
 function findUnawaitedAsyncExpectLines(
   file: string,
   text: string,
 ): readonly number[] {
-  const sourceFile = parseTsSource(file, text);
-  const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      isAsyncExpectAssertion(node) &&
-      !isSettledByCaller(node)
-    ) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return sortedUnique(lines);
+  return sortedUnique(
+    linesWhere(parseTsSource(file, text), isUnawaitedAsyncExpect),
+  );
 }
 
 function registrationCall(access: ts.Expression): ts.CallExpression | null {
@@ -205,28 +215,17 @@ function statesSkipReason(access: ts.Expression): boolean {
   return tail !== null && skipReasonPattern.test(tail);
 }
 
-function skippedFunctionLines(sourceFile: ts.SourceFile): readonly number[] {
-  const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isImportSpecifier(node) &&
-      skippedTestFunctions.has(node.propertyName?.text ?? node.name.text)
-    ) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    if (
-      ts.isIdentifier(node) &&
-      skippedTestFunctions.has(node.text) &&
-      (ts.isCallExpression(node.parent) ||
-        ts.isPropertyAccessExpression(node.parent)) &&
-      node.parent.expression === node
-    ) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return lines;
+function isSkippedFunctionReach(node: ts.Node): boolean {
+  if (ts.isImportSpecifier(node)) {
+    return skippedTestFunctions.has(node.propertyName?.text ?? node.name.text);
+  }
+  return (
+    ts.isIdentifier(node) &&
+    skippedTestFunctions.has(node.text) &&
+    (ts.isCallExpression(node.parent) ||
+      ts.isPropertyAccessExpression(node.parent)) &&
+    node.parent.expression === node
+  );
 }
 
 function findUnstatedSkipLines(file: string, text: string): readonly number[] {
@@ -234,7 +233,10 @@ function findUnstatedSkipLines(file: string, text: string): readonly number[] {
   const lines = propertyReadHits(sourceFile, skipReach).flatMap((use) =>
     use.kind === "member" && statesSkipReason(use.access) ? [] : [use.line],
   );
-  return sortedUnique([...lines, ...skippedFunctionLines(sourceFile)]);
+  return sortedUnique([
+    ...lines,
+    ...linesWhere(sourceFile, isSkippedFunctionReach),
+  ]);
 }
 
 export type TestPatternListSet = {
