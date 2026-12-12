@@ -35,6 +35,7 @@ export const emptyPatternLists = {
   stationWordsOwnerEntries: [],
   stationWordsPatternList: [],
   textParserPatternList: [],
+  testHooksPatternList: [],
   markdownReadersOwnerEntries: [],
   markdownReadersPatternList: [],
   catchBindingPatternList: [],
@@ -73,6 +74,7 @@ type PatternListSet = {
   readonly stationWordsOwnerEntries: readonly string[];
   readonly stationWordsPatternList: readonly string[];
   readonly textParserPatternList: readonly string[];
+  readonly testHooksPatternList: readonly string[];
   readonly markdownReadersOwnerEntries: readonly string[];
   readonly markdownReadersPatternList: readonly string[];
   readonly catchBindingPatternList: readonly string[];
@@ -163,6 +165,20 @@ export function buildPatternRules(
       rule: "Every src/ file that parses text with JSON.parse or Bun.YAML.parse is proven against the hostile input table in tests/text-readers.test.ts.",
       repair:
         "add the reader through its public seam to tests/text-readers.test.ts and list its file in coveredTextReaderFiles in tests/support/text-reader-inputs.ts.",
+    },
+    {
+      id: "test-hooks",
+      listName: "testHooksPatternList",
+      scope: "src",
+      match: {
+        kind: "line",
+        pattern: /\b(?:shouldFailAt|onWikiWalk|upgradeItemStore)\b/,
+      },
+      permanentEntries: [],
+      allowedEntries: lists.testHooksPatternList,
+      rule: "Source carries no hook that only tests call: shouldFailAt, onWikiWalk and upgradeItemStore stay deleted.",
+      repair:
+        "drive the fault through a volatile seam the production path runs, such as WikiWriteSeam in src/shared/wiki-write-paths.ts or ObsidianSurfaceSeam in src/note-surface/obsidian.ts, from the test's wiring point.",
     },
     {
       id: "markdown-readers",

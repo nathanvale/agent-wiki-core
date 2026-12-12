@@ -3,7 +3,7 @@ import { markerNotePath } from "./block-marker-checks.ts";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
-import type { ObsidianSurfaceHooks } from "../../src/note-surface/obsidian.ts";
+import type { ObsidianSurfaceSeam } from "../../src/note-surface/obsidian.ts";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import type { ItemStoreContents } from "../../src/shared/item-store/read.ts";
@@ -20,6 +20,7 @@ import {
 } from "./ingestion-wiki.ts";
 import { readObject } from "./json.ts";
 import { noteWithSection } from "./obsidian-note-surface.ts";
+import { faultingFileSeam } from "./obsidian-write-faults.ts";
 import { readFamilyCheckFindings } from "./seal-check.ts";
 import { commandTimeoutMilliseconds, root } from "./wiki.ts";
 import type { FamilyCheckFinding } from "./seal-check.ts";
@@ -285,7 +286,7 @@ export const processDriver: SettleDriver = {
 };
 
 export function inProcessDriver(
-  surfaceFor: (mount: SurfaceMount, hooks: ObsidianSurfaceHooks) => NoteSurface,
+  surfaceFor: (mount: SurfaceMount, seam: ObsidianSurfaceSeam) => NoteSurface,
 ): SettleDriver {
   const run = async (
     wiki: SettleWiki,
@@ -297,7 +298,9 @@ export function inProcessDriver(
       ingestion: true,
       noteSurface: (mount) =>
         surfaceFor(mount, {
-          shouldFailAt: (stage) => failAfterRename && stage === "after-rename",
+          fileSeam: faultingFileSeam(
+            (faultPoint) => failAfterRename && faultPoint === "after-rename",
+          ),
         }),
     }).inProcess(argv);
     if (outcome.kind !== "envelope") throw new Error("No envelope.");

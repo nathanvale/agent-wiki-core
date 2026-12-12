@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { weeklyLogCheckFindings } from "../src/family/weekly-log-check.ts";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
+import { readRecords } from "../src/shared/markdown-files.ts";
 import { parseWeeklyLogFiles } from "../src/relationship/weekly-log/parse/rules.ts";
 import { parseWeeklyLogRelativePath } from "../src/relationship/weekly-log/rules.ts";
 import { readFamilyTable } from "../src/shared/family-table.ts";
@@ -397,8 +398,9 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
       },
       noteSurface: (mount) =>
         createObsidianNoteSurface(mount, {
-          onWikiWalk: () => {
+          readRecords: (wikiRoot) => {
             walkCount += 1;
+            return readRecords(wikiRoot);
           },
         }),
     });

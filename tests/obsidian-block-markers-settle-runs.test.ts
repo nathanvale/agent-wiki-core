@@ -4,7 +4,7 @@ import { copyFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
-import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
+import type { ObsidianSurfaceSeam } from "../src/note-surface/obsidian.ts";
 import { independentApprovedTextFailures } from "./support/approved-texts.ts";
 import {
   approvedKey,
@@ -23,9 +23,9 @@ import { testFolder } from "./support/test-folder.ts";
 
 function cleanupByPattern(
   mount: SurfaceMount,
-  hooks: ObsidianSurfaceHooks,
+  seam: ObsidianSurfaceSeam,
 ): NoteSurface {
-  const real = createObsidianNoteSurface(mount, hooks);
+  const real = createObsidianNoteSurface(mount, seam);
   const folder = dirname(join(mount.wikiRoot, settleNotePath));
   return {
     get profile() {

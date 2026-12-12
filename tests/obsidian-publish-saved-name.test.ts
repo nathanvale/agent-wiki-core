@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
-import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
+import type { ObsidianSurfaceSeam } from "../src/note-surface/obsidian.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { seededRandom } from "./support/block-marker-notes.ts";
@@ -14,6 +14,7 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import { faultAt } from "./support/obsidian-write-faults.ts";
 import { runBunEvalAsync, testTimeoutForCommands } from "./support/wiki.ts";
 
 const recordId = "person_ada_example";
@@ -56,11 +57,11 @@ async function prepareFixtureEdit(
   wikiRoot: string,
   plain: string,
   intentKey: string,
-  hooks?: ObsidianSurfaceHooks,
+  seam?: ObsidianSurfaceSeam,
 ) {
   const surface = createObsidianNoteSurface(
     { wikiRoot, families: ["person"] },
-    hooks,
+    seam,
   );
   const readBefore = await surface.read(recordId, primarySection);
   expect(readBefore.kind).toBe("read");
@@ -98,13 +99,13 @@ async function commitSectionBlock(
   key: string,
   plain: string,
   operationId: string,
-  hooks?: ObsidianSurfaceHooks,
+  seam?: ObsidianSurfaceSeam,
 ) {
   const cli = fixtureWiki({
     environment: { XDG_STATE_HOME: stateHome },
     ingestion: true,
     commandOwnedSections: [primarySection, secondarySection],
-    noteSurface: (mount) => createObsidianNoteSurface(mount, hooks),
+    noteSurface: (mount) => createObsidianNoteSurface(mount, seam),
   });
   const access = cli.sectionAccessFor(wikiRoot);
   const read = await readSection(access, recordId, section);
@@ -284,7 +285,7 @@ describe("obsidian publish checkpoint failure and pre-checkpoint kill cleanup", 
         "### Topics\n- Checkpointed on secondary section.",
         "op-sec-b",
         {
-          shouldFailAt: (stage) => stage === "after-temp-file",
+          fileSeam: faultAt("after-temp-file"),
         },
       );
       expect(secondaryUnconfirmed.kind).toBe("unconfirmed");
@@ -340,7 +341,7 @@ describe("obsidian publish checkpoint failure and pre-checkpoint kill cleanup", 
       "### Standing facts\n- Post checkpoint fault.",
       "post-checkpoint-control",
       {
-        shouldFailAt: (stage) => stage === "after-temp-file",
+        fileSeam: faultAt("after-temp-file"),
       },
     );
     const savedNames: string[] = [];

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
-import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
+import type { ObsidianSurfaceSeam } from "../src/note-surface/obsidian.ts";
 import { seededRandom, startMarker } from "./support/block-marker-notes.ts";
 import {
   approvedKey,
@@ -29,9 +29,9 @@ import { testTimeoutForCommands } from "./support/wiki.ts";
 
 function contentReadingSettle(
   mount: SurfaceMount,
-  hooks: ObsidianSurfaceHooks,
+  seam: ObsidianSurfaceSeam,
 ): NoteSurface {
-  const real = createObsidianNoteSurface(mount, hooks);
+  const real = createObsidianNoteSurface(mount, seam);
   return {
     get profile() {
       return real.profile;

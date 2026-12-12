@@ -18,6 +18,7 @@ import {
   noteWithRawBody,
   publishEdit,
 } from "./support/obsidian-note-surface.ts";
+import { afterTempFileWrite } from "./support/obsidian-write-faults.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
 
@@ -343,7 +344,7 @@ describe("P1: atomic write preserves target note permissions and uses 0600 for t
       const surface = createObsidianNoteSurface(
         { wikiRoot: wiki, families: ["person"] },
         {
-          beforeRename() {
+          fileSeam: afterTempFileWrite(() => {
             const tempName = readdirSync(peopleDir).find((name) =>
               name.endsWith(".tmp"),
             );
@@ -352,7 +353,7 @@ describe("P1: atomic write preserves target note permissions and uses 0600 for t
                 statSync(join(peopleDir, tempName)).mode & 0o777,
               );
             }
-          },
+          }),
         },
       );
 

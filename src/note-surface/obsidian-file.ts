@@ -15,21 +15,6 @@ import type {
   WikiWriteSeam,
 } from "../shared/wiki-write.ts";
 
-export const obsidianWriteFaultPoints = [
-  "before-temp-file",
-  "after-temp-file",
-  "after-rename",
-] as const;
-
-export type ObsidianWriteStage = (typeof obsidianWriteFaultPoints)[number];
-
-export type ObsidianSurfaceHooks = {
-  readonly shouldFailAt?: (stage: ObsidianWriteStage) => boolean;
-  readonly beforeRename?: () => void | Promise<void>;
-  readonly onWikiWalk?: () => void;
-  readonly fileSeam?: WikiWriteSeam;
-};
-
 export function savedFileLanded(wikiRoot: string, savedName: string): boolean {
   if (!isSavedName(savedName)) return false;
   const present = hasRootedEntry(wikiRoot, savedName);
@@ -136,7 +121,6 @@ async function confirmBeforeRename(
   savedName: string,
   baseBytes: Buffer,
   run: AtomicWriteRun,
-  hooks?: ObsidianSurfaceHooks,
 ): Promise<StagedWriteDecision> {
   try {
     await run.checkpoint(savedName);
@@ -145,15 +129,6 @@ async function confirmBeforeRename(
       kind: "abort-and-remove",
       repair: checkpointFailureRepair(error),
     };
-  }
-  if (hooks?.shouldFailAt?.("after-temp-file") === true) {
-    return {
-      kind: "abort",
-      repair: "Retry publish to complete the note write.",
-    };
-  }
-  if (hooks?.beforeRename !== undefined) {
-    await hooks.beforeRename();
   }
   const currentBeforeRename = readFileBytesOptional(wikiRoot, relativePath);
   if (
@@ -177,11 +152,8 @@ export async function writeNoteFileAtomic(
   baseBytes: Buffer,
   nextBytes: Buffer,
   run: AtomicWriteRun,
-  hooks?: ObsidianSurfaceHooks,
+  fileSeam?: WikiWriteSeam,
 ): Promise<AtomicWriteResult> {
-  if (hooks?.shouldFailAt?.("before-temp-file") === true) {
-    return { kind: "unconfirmed", repair: "Retry publish to write the note." };
-  }
   const currentBeforeTemp = readFileBytesOptional(wikiRoot, relativePath);
   if (
     currentBeforeTemp.kind === "ok" &&
@@ -196,25 +168,12 @@ export async function writeNoteFileAtomic(
       tempRelativePath: savedName,
       mode: 0o600,
       beforeRename: () =>
-        confirmBeforeRename(
-          wikiRoot,
-          relativePath,
-          savedName,
-          baseBytes,
-          run,
-          hooks,
-        ),
-      ...(hooks?.fileSeam === undefined ? {} : { fileSeam: hooks.fileSeam }),
+        confirmBeforeRename(wikiRoot, relativePath, savedName, baseBytes, run),
+      ...(fileSeam === undefined ? {} : { fileSeam }),
     });
   } catch (error) {
     return fileSystemUnconfirmed("Writing note file", error);
   }
   if (staged.kind === "unconfirmed") return staged;
-  if (hooks?.shouldFailAt?.("after-rename") === true) {
-    return {
-      kind: "unconfirmed",
-      repair: "Retry publish to confirm the note write.",
-    };
-  }
   return { kind: "written" };
 }

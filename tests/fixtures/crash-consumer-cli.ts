@@ -1,8 +1,17 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readSync,
+  renameSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { dirname } from "node:path";
+import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../../src/note-surface/obsidian.ts";
-import type { ObsidianWriteStage } from "../../src/note-surface/obsidian.ts";
+import type { WikiWriteSeam } from "../../src/shared/wiki-write.ts";
+import { forwardedSurface } from "../support/obsidian-note-surface.ts";
 import { fixtureWiki } from "./consumer.ts";
 import {
   clockFromEnv,
@@ -20,15 +29,13 @@ function dieIf(point: string): void {
   if (crashAt === point) process.kill(process.pid, "SIGKILL");
 }
 
-async function pauseUntilReleased(): Promise<void> {
-  process.stderr.write("paused before rename\n");
-  const reader = Bun.stdin.stream().getReader();
+function waitForReleaseLine(): void {
+  writeSync(2, "paused before rename\n");
+  const byte = Buffer.alloc(1);
   for (;;) {
-    const chunk = await reader.read();
-    if (chunk.done || new TextDecoder().decode(chunk.value).includes("\n"))
-      break;
+    const read = readSync(0, byte, 0, 1, null);
+    if (read === 0 || byte[0] === 0x0a) return;
   }
-  reader.releaseLock();
 }
 
 async function pauseAtBarrierUntilReleased(barrier: string): Promise<void> {
@@ -49,38 +56,64 @@ async function pauseAtBarrierUntilReleased(barrier: string): Promise<void> {
   }
 }
 
+const killedAtRename: WikiWriteSeam = {
+  rename: () => {
+    process.kill(process.pid, "SIGKILL");
+  },
+};
+
+const killedAfterRename: WikiWriteSeam = {
+  rename: (fromPath, toPath) => {
+    renameSync(fromPath, toPath);
+    process.kill(process.pid, "SIGKILL");
+  },
+};
+
 const weeklyLogApplyFileSeam =
   crashAt === "before-rename"
-    ? {
-        rename: () => {
-          process.kill(process.pid, "SIGKILL");
-        },
-      }
+    ? killedAtRename
     : crashAt === "after-rename"
-      ? {
-          rename: (fromPath: string, toPath: string) => {
-            renameSync(fromPath, toPath);
-            process.kill(process.pid, "SIGKILL");
-          },
-        }
+      ? killedAfterRename
       : undefined;
 
-const killingHooks = {
-  shouldFailAt: (stage: ObsidianWriteStage) => {
-    dieIf(stage);
-    return false;
-  },
-  ...(pauseBeforeRename ? { beforeRename: pauseUntilReleased } : {}),
-  ...(crashAt === "before-checkpoint"
-    ? {
-        fileSeam: {
-          fsyncFolder: () => {
-            process.kill(process.pid, "SIGKILL");
-          },
-        },
-      }
-    : {}),
-};
+const noteSurfaceFileSeam: WikiWriteSeam =
+  crashAt === "after-temp-file"
+    ? killedAtRename
+    : crashAt === "after-rename"
+      ? killedAfterRename
+      : crashAt === "before-checkpoint"
+        ? {
+            fsyncFolder: () => {
+              process.kill(process.pid, "SIGKILL");
+            },
+          }
+        : pauseBeforeRename
+          ? {
+              rename: (fromPath, toPath) => {
+                waitForReleaseLine();
+                renameSync(fromPath, toPath);
+              },
+            }
+          : {};
+
+function killedBeforeTempFile(real: NoteSurface): NoteSurface {
+  return {
+    ...forwardedSurface(real),
+    publish: (prepared, run) => {
+      if (prepared.changed) process.kill(process.pid, "SIGKILL");
+      return real.publish(prepared, run);
+    },
+    savedNameFor: (prepared, operationId) =>
+      real.savedNameFor?.(prepared, operationId) ?? null,
+  };
+}
+
+function crashingNoteSurface(mount: SurfaceMount): NoteSurface {
+  const real = createObsidianNoteSurface(mount, {
+    fileSeam: noteSurfaceFileSeam,
+  });
+  return crashAt === "before-temp-file" ? killedBeforeTempFile(real) : real;
+}
 
 function spillPagesAndKill(storePath: string): never {
   mkdirSync(dirname(storePath), { recursive: true });
@@ -141,7 +174,7 @@ if (import.meta.main) {
     ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
       ? { relationship: fixtureRelationshipSettings() }
       : {}),
-    noteSurface: (mount) => createObsidianNoteSurface(mount, killingHooks),
+    noteSurface: crashingNoteSurface,
     ...(weeklyLogApplyFileSeam === undefined ? {} : { weeklyLogApplyFileSeam }),
     stateHandle: (state) => ({
       descriptor: state.descriptor,

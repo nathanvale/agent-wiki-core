@@ -5,17 +5,17 @@ import { noteSurfaceConformance } from "agent-wiki-core/note-surface-kit";
 import type { NoteSurfaceConformanceSubject } from "agent-wiki-core/note-surface-kit";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface } from "agent-wiki-core/notes";
-import {
-  createObsidianNoteSurface,
-  obsidianWriteFaultPoints,
-} from "../src/note-surface/obsidian.ts";
-import type { ObsidianWriteStage } from "../src/note-surface/obsidian.ts";
+import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
 import { endMarker, startMarker } from "./support/block-marker-notes.ts";
 import { collectFilesRecursively } from "./support/files.ts";
 import { forwardedSurface } from "./support/obsidian-note-surface.ts";
 import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import {
+  armedFaultSeam,
+  obsidianWriteFaultPoints,
+} from "./support/obsidian-write-faults.ts";
 import { root } from "./support/wiki.ts";
 
 function profileLimitFailures(limits: readonly string[]): readonly string[] {
@@ -72,16 +72,10 @@ function conformanceSubjectForObsidian(
         },
       });
       const noteFullPath = join(wiki, noteRelativePath);
-      let armedFault: ObsidianWriteStage | null = null;
+      const faults = armedFaultSeam();
       const surface = createObsidianNoteSurface(
         { wikiRoot: wiki, families: ["person"] },
-        {
-          shouldFailAt(stage) {
-            if (armedFault !== stage) return false;
-            armedFault = null;
-            return true;
-          },
-        },
+        { fileSeam: faults.fileSeam },
       );
       return {
         surface: adapterCopy(surface, noteFullPath),
@@ -105,7 +99,7 @@ function conformanceSubjectForObsidian(
             (candidate) => candidate === faultPoint,
           );
           if (matched !== undefined) {
-            armedFault = matched;
+            faults.arm(matched);
           }
         },
         headerFieldCheck: {
@@ -317,16 +311,11 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
         ),
       },
     });
-    let armedFault: ObsidianWriteStage | null = "after-temp-file";
+    const faults = armedFaultSeam();
+    faults.arm("after-temp-file");
     const surface = createObsidianNoteSurface(
       { wikiRoot: wiki, families: ["person"] },
-      {
-        shouldFailAt(stage) {
-          if (armedFault !== stage) return false;
-          armedFault = null;
-          return true;
-        },
-      },
+      { fileSeam: faults.fileSeam },
     );
 
     const readBefore = await surface.read(
@@ -429,14 +418,10 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     const noteFullPath = join(wiki, noteRelativePath);
     const externalEditText = `${readFileSync(noteFullPath, "utf8")}\n## My notes\n\n- Written by a person between preflight and rename.\n`;
 
-    const surface = createObsidianNoteSurface(
-      { wikiRoot: wiki, families: ["person"] },
-      {
-        beforeRename() {
-          writeFileSync(noteFullPath, externalEditText, "utf8");
-        },
-      },
-    );
+    const surface = createObsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
 
     const base = await surface.read("person_ada_example", "Fixture blocks");
     expect(base.kind).toBe("read");
@@ -473,6 +458,7 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
       resume: null,
       checkpoint: (name) => {
         savedNames.push(name);
+        writeFileSync(noteFullPath, externalEditText, "utf8");
         return Promise.resolve();
       },
     });

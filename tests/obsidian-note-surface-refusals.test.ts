@@ -17,6 +17,7 @@ import {
   noteWithRawBody,
   publishEdit,
 } from "./support/obsidian-note-surface.ts";
+import { faultAt } from "./support/obsidian-write-faults.ts";
 
 const noteRelativePath = "wiki/people/ada-example.md";
 const otherNoteRelativePath = "wiki/people/other-example.md";
@@ -113,19 +114,10 @@ describe("P1-B: file-system errors during publish return unconfirmed instead of 
       notes: { [noteRelativePath]: initialNote },
     });
     const noteFullPath = join(wiki, noteRelativePath);
-    const peopleDir = join(wiki, "wiki/people");
 
     const surface = createObsidianNoteSurface(
       { wikiRoot: wiki, families: ["person"] },
-      {
-        beforeRename() {
-          for (const entry of readdirSync(peopleDir)) {
-            if (entry.endsWith(".tmp")) {
-              rmSync(join(peopleDir, entry), { force: true });
-            }
-          }
-        },
-      },
+      { fileSeam: faultAt("after-temp-file") },
     );
 
     const base = await surface.read("person_ada_example", "Fixture blocks");
