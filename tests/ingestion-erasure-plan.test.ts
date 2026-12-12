@@ -14,6 +14,7 @@ import {
   resumeEraseArguments,
   writePeopleListFile,
 } from "./support/ingestion-erasure.ts";
+import { stopErasureAtStep } from "./support/ingestion-erasure-settle.ts";
 import { expectedStoreFormatVersion } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
@@ -85,30 +86,13 @@ async function seedPreparedErasureStore(
       ],
     ),
   );
-  const requestId = parseErasureRequestId(firstErasureRequestId);
-  if (requestId === null) {
-    throw new Error("Expected valid fixture erasure request ID.");
-  }
-  const selection = storeSelectionIn(stateHome, firstStoreId);
-  try {
-    runItemStoreErasure({
-      selection,
-      operationId: "op-prepare-corrupt-test",
-      mode: {
-        kind: "erase",
-        requestId,
-        record: recordId,
-        peopleListRows: [],
-      },
-      onStep: (mark) => {
-        if (mark === "after-floor-write") {
-          throw new Error("stop-after-prepare");
-        }
-      },
-    });
-  } catch (error) {
-    void error;
-  }
+  stopErasureAtStep({
+    stateHome,
+    requestIdText: firstErasureRequestId,
+    record: recordId,
+    stopAt: "after-floor-write",
+    operationId: "op-prepare-corrupt-test",
+  });
   return {
     stateHome,
     wiki,

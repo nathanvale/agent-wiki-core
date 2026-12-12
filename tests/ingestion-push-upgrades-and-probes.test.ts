@@ -20,7 +20,6 @@ import {
   parseProcessJson,
   processEnding,
   pushArguments,
-  runBoundedScriptAsync,
   runFixtureInProcess,
   runFixtureProcess,
   runFixtureProcessAsync,
@@ -30,7 +29,10 @@ import {
 } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  runBoundedScriptAsync,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 describe("spec B check 10 and first-ticket probes", () => {
   test("check 10a: newer format version is refused with core-pin repair by the reader and by push", async () => {

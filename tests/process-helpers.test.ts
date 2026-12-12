@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mountPointOf } from "./support/agent-guard.ts";
+import { coverageFreeBunTestConfigText } from "./support/bun-test-config.ts";
 import { seededRandom } from "./support/block-marker-notes.ts";
 import { gitFixture, runGitCommand } from "./support/git-fixture.ts";
 import { runRumdl } from "./support/note-check.ts";
@@ -9,6 +10,7 @@ import { testFolder } from "./support/test-folder.ts";
 import {
   runBunEvalAsync,
   runBunScript,
+  spawnCliPlain,
   spawnCoreCliPlain,
   testTimeoutForCommands,
 } from "./support/wiki.ts";
@@ -168,6 +170,92 @@ describe("test support process helpers", () => {
     },
     testTimeoutForCommands(2),
   );
+
+  test("spawnCliPlain runs the Bun that runs the tests, not a bun found first on PATH", () => {
+    const folder = testFolder("spawn-cli-plain-runtime-");
+    const pathBun = join(folder, "bun");
+    writeFileSync(pathBun, "#!/bin/sh\necho bun-on-path\nexit 97\n");
+    chmodSync(pathBun, 0o755);
+    const script = join(folder, "runtime.ts");
+    writeFileSync(script, "process.stdout.write(process.execPath);\n");
+
+    const run = spawnCliPlain(script, [], {
+      extraEnv: { PATH: `${folder}:${process.env.PATH ?? ""}` },
+    });
+    expect(run.stderr).toBe("");
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toBe(process.execPath);
+  });
+
+  test("spawnCliPlain reads exactly 1,000,000 bytes of stdout, and refuses a command that writes one more, naming the capture limit and a Repair", () => {
+    const script = join(testFolder("spawn-cli-plain-capture-"), "writes.ts");
+    writeFileSync(
+      script,
+      'process.stdout.write("x".repeat(Number(process.argv[2])));\n',
+    );
+
+    const atLimit = spawnCliPlain(script, ["1000000"]);
+    expect(atLimit.exitCode).toBe(0);
+    expect(atLimit.stdout).toBe("x".repeat(1_000_000));
+
+    expect(() => spawnCliPlain(script, ["1000001"])).toThrow(
+      `Command ${process.execPath} ${script} 1000001 passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
+    );
+  });
+
+  test("the nested bun test config keeps every table and key except coverage, turns coverage off and makes each preload absolute", () => {
+    const bunfig = [
+      'logLevel = "warn"',
+      "",
+      "[install]",
+      'auto = "disable"',
+      'linker = "isolated"',
+      "",
+      "[test]",
+      'preload = ["./tests/support/test-run-folder.ts", "../shared/setup.ts"]',
+      "onlyFailures = true",
+      "coverage = true",
+      'coverageReporter = ["lcov"]',
+      'coverageDir = ".coverage"',
+      'coveragePathIgnorePatterns = ["tests/**"]',
+      "timeout = 5000",
+      "",
+    ].join("\n");
+
+    expect(coverageFreeBunTestConfigText(bunfig, "/repo/root")).toBe(
+      [
+        'logLevel = "warn"',
+        "",
+        "[install]",
+        'auto = "disable"',
+        'linker = "isolated"',
+        "",
+        "[test]",
+        "coverage = false",
+        'preload = ["/repo/root/tests/support/test-run-folder.ts","/repo/shared/setup.ts"]',
+        "onlyFailures = true",
+        "timeout = 5000",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("the nested bun test config adds [test] with coverage off when bunfig has none", () => {
+    expect(
+      coverageFreeBunTestConfigText('[install]\nauto = "disable"\n', "/repo"),
+    ).toBe('[install]\nauto = "disable"\n\n[test]\ncoverage = false\n');
+  });
+
+  test("the nested bun test config refuses a table it cannot copy, naming it and a Repair, rather than dropping it", () => {
+    expect(() =>
+      coverageFreeBunTestConfigText(
+        '[test]\nonlyFailures = true\n\n[test.reporter]\njunit = "out.xml"\n',
+        "/repo",
+      ),
+    ).toThrow(
+      "bunfig.toml [test].reporter is not a string, number, boolean or list of those, so the nested bun test config cannot copy it. Repair: teach coverageFreeBunTestConfigText in tests/support/bun-test-config.ts to write [test].reporter, then run tests/process-helpers.test.ts again.",
+    );
+  });
 
   test("runBunEvalAsync still returns SIGKILL when the child kills itself before the timeout", async () => {
     const killed = await runBunEvalAsync(

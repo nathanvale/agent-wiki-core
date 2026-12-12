@@ -5,6 +5,7 @@ import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type { NoteSurface } from "agent-wiki-core/notes";
 import { fixtureWiki } from "./fixtures/consumer.ts";
+import { readCappedText } from "./support/process-output.ts";
 import {
   overwriteNoteFile,
   runChapterApplyInProcess,
@@ -17,7 +18,6 @@ import {
   parsePausedChildOutput,
   readRawPendingAndEntries,
   readSingleUnfinishedEntry,
-  readStreamCapped,
   runChapterApplyCrash,
   runStateReportPlain,
 } from "./support/chapter-apply-settle.ts";
@@ -411,10 +411,9 @@ describe("paused child output truncation guard", () => {
         controller.close();
       },
     });
-    const capturedOverCap = await readStreamCapped(
-      overCapStream,
-      Buffer.byteLength(validEnvelopeJson, "utf8"),
-    );
+    const capturedOverCap = await readCappedText(overCapStream, {
+      maxBytes: Buffer.byteLength(validEnvelopeJson, "utf8"),
+    });
     expect(capturedOverCap.truncated).toBe(true);
     expect(() =>
       parsePausedChildOutput({

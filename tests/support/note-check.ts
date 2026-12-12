@@ -7,6 +7,7 @@ import {
   readObject,
   readString,
 } from "./json.ts";
+import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
 import {
   commandTimeoutMilliseconds,
   readResultFields,
@@ -116,12 +117,14 @@ export function runRumdl(args: readonly string[]): {
     stderr: "pipe",
     timeout: commandTimeoutMilliseconds,
     killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
   });
   if (run.exitedDueToTimeout) {
     throw new Error(
       `rumdl ${args.join(" ")} timed out after ${String(commandTimeoutMilliseconds)} ms.`,
     );
   }
+  refusePastCaptureLimit(run, `rumdl ${args.join(" ")}`);
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),

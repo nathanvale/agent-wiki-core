@@ -1,4 +1,10 @@
 import { join } from "node:path";
+import {
+  captureByteLimit,
+  readCappedText,
+  readToBarrier,
+} from "./process-output.ts";
+import type { CappedText } from "./process-output.ts";
 import { root, testTimeoutForCommands } from "./wiki.ts";
 
 export type FixtureProcessRun =
@@ -20,8 +26,6 @@ export type FixtureProcessRun =
       readonly stderr: string;
     };
 
-type CappedText = { readonly text: string; readonly truncated: boolean };
-
 type FixtureProcessInput = {
   readonly script: "consumer-cli.ts" | "crash-consumer-cli.ts";
   readonly argv: readonly string[];
@@ -34,52 +38,7 @@ type PausedFixtureProcess = {
   readonly stop: () => void;
 };
 
-const fixtureOutputByteLimit = 1_000_000;
-
 const forwardedTempNames = ["TMPDIR", "TMP", "TEMP", "STATE_TEST_DIR"] as const;
-
-function wholeCharacterEnd(bytes: Uint8Array, end: number): number {
-  let cut = end;
-  while (cut > 0 && cut > end - 4) {
-    if (cut === bytes.length || ((bytes[cut] ?? 0) & 0xc0) !== 0x80) return cut;
-    cut -= 1;
-  }
-  return cut;
-}
-
-function capUtf8Text(
-  chunks: readonly Uint8Array[],
-  maxBytes: number,
-): CappedText {
-  const joined = Buffer.concat(chunks);
-  if (joined.byteLength <= maxBytes) {
-    return { text: new TextDecoder().decode(joined), truncated: false };
-  }
-  const end = wholeCharacterEnd(joined, maxBytes);
-  return {
-    text: new TextDecoder().decode(joined.subarray(0, end)),
-    truncated: true,
-  };
-}
-
-async function drainCapped(
-  stream: ReadableStream<Uint8Array>,
-  maxBytes: number,
-): Promise<CappedText> {
-  const kept: Uint8Array[] = [];
-  let keptBytes = 0;
-  let overflow = false;
-  for await (const chunk of stream) {
-    if (keptBytes > maxBytes) {
-      overflow = true;
-      continue;
-    }
-    kept.push(chunk);
-    keptBytes += chunk.byteLength;
-  }
-  const capped = capUtf8Text(kept, maxBytes);
-  return { text: capped.text, truncated: capped.truncated || overflow };
-}
 
 export function minimalEnvironment(
   extraEnv: Readonly<Record<string, string>>,
@@ -143,7 +102,7 @@ export function fixtureProcessRunOf(input: {
   ];
   if (streams.length > 0) {
     throw new Error(
-      `Fixture process output passed the ${String(fixtureOutputByteLimit)}-byte capture limit on ${streams.join(" and ")}. Repair: reduce the command's output, or raise fixtureOutputByteLimit in tests/support/fixture-process.ts.`,
+      `Fixture process output passed the ${String(captureByteLimit)}-byte capture limit on ${streams.join(" and ")}. Repair: reduce the command's output, or raise captureByteLimit in tests/support/process-output.ts.`,
     );
   }
   const stdout = input.stdout.text;
@@ -157,13 +116,15 @@ export function fixtureProcessRunOf(input: {
 
 async function settleChild(
   child: ReturnType<typeof spawnFixture>,
-  stderrPrefix: string,
-  stderrStream: ReadableStream<Uint8Array>,
+  stderrBefore: Uint8Array,
   timedOut: () => boolean,
 ): Promise<FixtureProcessRun> {
-  const [stdout, stderrRest] = await Promise.all([
-    drainCapped(child.stdout, fixtureOutputByteLimit),
-    drainCapped(stderrStream, fixtureOutputByteLimit),
+  const [stdout, stderr] = await Promise.all([
+    readCappedText(child.stdout, { maxBytes: captureByteLimit }),
+    readCappedText(child.stderr, {
+      maxBytes: captureByteLimit,
+      before: stderrBefore,
+    }),
   ]);
   await child.exited;
   return fixtureProcessRunOf({
@@ -171,10 +132,7 @@ async function settleChild(
     signalCode: child.signalCode === null ? null : String(child.signalCode),
     exitCode: child.exitCode,
     stdout,
-    stderr: {
-      text: stderrPrefix + stderrRest.text,
-      truncated: stderrRest.truncated,
-    },
+    stderr,
   });
 }
 
@@ -189,7 +147,7 @@ export async function runFixtureCliProcess(
     killGroup(child.pid);
   }, input.timeoutMilliseconds ?? testTimeoutForCommands(1));
   try {
-    return await settleChild(child, "", child.stderr, () => timedOut);
+    return await settleChild(child, new Uint8Array(), () => timedOut);
   } finally {
     clearTimeout(timer);
     killGroup(child.pid);
@@ -199,28 +157,26 @@ export async function runFixtureCliProcess(
 export async function readUntilBarrier(
   stream: ReadableStream<Uint8Array>,
   barrier: string,
-): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let prefix = "";
-  try {
-    while (!prefix.includes(barrier)) {
-      const chunk = await reader.read();
-      if (chunk.done) {
-        throw new Error(
-          `Fixture process ended before "${barrier}". Repair: check that FIXTURE_PAUSE_AT names a pause point that tests/fixtures/crash-consumer-cli.ts still writes "${barrier}" for, or raise timeoutMilliseconds if it was still running; stderr so far: ${prefix}`,
-        );
-      }
-      prefix += decoder.decode(chunk.value, { stream: true });
-      if (Buffer.byteLength(prefix, "utf8") > fixtureOutputByteLimit) {
-        throw new Error(
-          `Fixture process passed the ${String(fixtureOutputByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what the fixture writes to stderr before its pause point, or raise fixtureOutputByteLimit in tests/support/fixture-process.ts.`,
-        );
-      }
+): Promise<Uint8Array> {
+  const read = await readToBarrier(stream, {
+    barrier,
+    maxBytes: captureByteLimit,
+  });
+  switch (read.kind) {
+    case "reached":
+      return read.bytes;
+    case "ended":
+      throw new Error(
+        `Fixture process ended before "${barrier}". Repair: check that FIXTURE_PAUSE_AT names a pause point that tests/fixtures/crash-consumer-cli.ts still writes "${barrier}" for, or raise timeoutMilliseconds if it was still running; stderr so far: ${read.text}`,
+      );
+    case "over-limit":
+      throw new Error(
+        `Fixture process passed the ${String(captureByteLimit)}-byte capture limit before "${barrier}". Repair: reduce what the fixture writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.`,
+      );
+    default: {
+      const unhandled: never = read;
+      return unhandled;
     }
-    return prefix + decoder.decode();
-  } finally {
-    reader.releaseLock();
   }
 }
 
@@ -246,7 +202,7 @@ export async function startPausedFixtureProcess(
           await child.stdin.write("go\n");
           await child.stdin.flush();
           await child.stdin.end();
-          return await settleChild(child, prefix, child.stderr, () => timedOut);
+          return await settleChild(child, prefix, () => timedOut);
         } finally {
           stop();
         }

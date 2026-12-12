@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+  readCappedText,
+  readCapturedText,
+  readToBarrier,
+} from "./support/process-output.ts";
+import {
   fixtureProcessRunOf,
   readUntilBarrier,
 } from "./support/fixture-process.ts";
@@ -41,7 +46,7 @@ describe("settling a fixture process whose output passed the capture limit", () 
           stderr,
         }),
       ).toThrow(
-        `Fixture process output passed the 1000000-byte capture limit on ${streams}. Repair: reduce the command's output, or raise fixtureOutputByteLimit in tests/support/fixture-process.ts.`,
+        `Fixture process output passed the 1000000-byte capture limit on ${streams}. Repair: reduce the command's output, or raise captureByteLimit in tests/support/process-output.ts.`,
       );
     },
   );
@@ -70,9 +75,11 @@ async function barrierRefusal(
 
 describe("reading a paused fixture process up to its barrier", () => {
   test("stderr that reaches the barrier returns everything read so far", async () => {
-    expect(
-      await readUntilBarrier(streamOf(["warming up\n", "paused\n"]), "paused"),
-    ).toBe("warming up\npaused\n");
+    const before = await readUntilBarrier(
+      streamOf(["warming up\n", "paused\n"]),
+      "paused",
+    );
+    expect(new TextDecoder().decode(before)).toBe("warming up\npaused\n");
   });
 
   test("a fixture that ends before the barrier is refused with a Repair and the stderr it wrote", async () => {
@@ -83,8 +90,109 @@ describe("reading a paused fixture process up to its barrier", () => {
 
   test("a fixture that writes past the capture limit before the barrier is refused with a Repair", async () => {
     expect(await barrierRefusal(["x".repeat(1_000_001)], "paused")).toBe(
-      'Fixture process passed the 1000000-byte capture limit before "paused". Repair: reduce what the fixture writes to stderr before its pause point, or raise fixtureOutputByteLimit in tests/support/fixture-process.ts.',
+      'Fixture process passed the 1000000-byte capture limit before "paused". Repair: reduce what the fixture writes to stderr before its pause point, or raise captureByteLimit in tests/support/process-output.ts.',
     );
+  });
+});
+
+function byteStreamOf(
+  chunks: readonly Uint8Array[],
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+}
+
+const mixedWidthText = "a£€😀b£";
+
+function wholeCharacterPrefix(text: string, maxBytes: number): string {
+  let kept = "";
+  for (const character of Array.from(text)) {
+    if (new TextEncoder().encode(kept + character).byteLength > maxBytes) {
+      break;
+    }
+    kept += character;
+  }
+  return kept;
+}
+
+describe("capturing child output on whole UTF-8 characters under a byte cap", () => {
+  test(`every cap and every chunk split of "${mixedWidthText}" keeps the longest whole-character prefix and says whether it cut`, async () => {
+    const bytes = new TextEncoder().encode(mixedWidthText);
+    for (let maxBytes = 0; maxBytes <= bytes.byteLength; maxBytes += 1) {
+      for (let split = 0; split <= bytes.byteLength; split += 1) {
+        const captured = await readCappedText(
+          byteStreamOf([bytes.subarray(0, split), bytes.subarray(split)]),
+          { maxBytes },
+        );
+        const label = `cap ${String(maxBytes)}, split ${String(split)}`;
+        expect(captured, label).toEqual({
+          text: wholeCharacterPrefix(mixedWidthText, maxBytes),
+          truncated: maxBytes < bytes.byteLength,
+        });
+      }
+    }
+  });
+
+  test("a capture of exactly 1,000,000 bytes reads whole, and one more byte is refused naming its label and a Repair", async () => {
+    const atLimit = new Uint8Array(1_000_000).fill(0x78);
+    expect(
+      await readCapturedText(byteStreamOf([atLimit]), {
+        label: "Probe stdout",
+      }),
+    ).toBe("x".repeat(1_000_000));
+
+    const refusal = await readCapturedText(
+      byteStreamOf([atLimit, new Uint8Array([0x78])]),
+      { label: "Probe stdout" },
+    ).then(
+      () => null,
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+    );
+    expect(refusal).toBe(
+      "Probe stdout passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.",
+    );
+  });
+
+  test("a pause barrier whose last byte is exactly the 1,000,000th is reached, and one byte more is over the limit", async () => {
+    const barrier = "paused before rename";
+    const barrierBytes = new TextEncoder().encode(barrier);
+    const filler = (length: number) => new Uint8Array(length).fill(0x78);
+
+    const atLimit = await readToBarrier(
+      byteStreamOf([filler(1_000_000 - barrierBytes.byteLength), barrierBytes]),
+      { barrier, maxBytes: 1_000_000 },
+    );
+    expect(atLimit.kind).toBe("reached");
+    expect(atLimit.kind === "reached" ? atLimit.bytes.byteLength : 0).toBe(
+      1_000_000,
+    );
+
+    const overLimit = await readToBarrier(
+      byteStreamOf([filler(1_000_001 - barrierBytes.byteLength), barrierBytes]),
+      { barrier, maxBytes: 1_000_000 },
+    );
+    expect(overLimit).toEqual({ kind: "over-limit" });
+  });
+
+  test("a character split across the barrier chunk reads back whole once the rest of the stream is read", async () => {
+    const bytes = new TextEncoder().encode("paused é then more");
+    const accentStart = new TextEncoder().encode("paused ").byteLength;
+    const stream = byteStreamOf([
+      bytes.subarray(0, accentStart + 1),
+      bytes.subarray(accentStart + 1),
+    ]);
+
+    const before = await readUntilBarrier(stream, "paused");
+    const captured = await readCappedText(stream, {
+      maxBytes: 1_000,
+      before,
+    });
+    expect(captured).toEqual({ text: "paused é then more", truncated: false });
   });
 });
 

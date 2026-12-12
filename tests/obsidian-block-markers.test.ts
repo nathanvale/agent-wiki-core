@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { join } from "node:path";
+import ts from "typescript";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface, NoteSurfaceFactory } from "agent-wiki-core/notes";
 import { readBlockMarkers } from "../src/block-marker/rules.ts";
@@ -344,22 +345,86 @@ describe("block markers check 2: fenced code blocks keep block markers as owner 
   });
 });
 
+function specifiersLeavingFolder(input: {
+  readonly folder: string;
+  readonly file: string;
+  readonly source: string;
+}): readonly string[] {
+  const imported = ts.preProcessFile(input.source, true, true).importedFiles;
+  return imported
+    .map((entry) => entry.fileName)
+    .filter((specifier) => {
+      if (specifier.startsWith("node:")) return false;
+      if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+        return true;
+      }
+      const target = join(input.folder, dirname(input.file), specifier);
+      return !target.startsWith(`${input.folder}/`);
+    });
+}
+
 describe("the block marker module stands alone", () => {
+  test("the import reader refuses every specifier outside the folder, in every import form, and keeps relative and node: imports", () => {
+    const folder = "/wiki-core/src/block-marker";
+    const importForms = [
+      (specifier: string) => `import { a } from "${specifier}";`,
+      (specifier: string) => `import type { A } from "${specifier}";`,
+      (specifier: string) => `import "${specifier}";`,
+      (specifier: string) => `export { a } from "${specifier}";`,
+      (specifier: string) => `export * from "${specifier}";`,
+      (specifier: string) => `const a = await import("${specifier}");`,
+      (specifier: string) => `const a = require("${specifier}");`,
+      (specifier: string) => `import a = require("${specifier}");`,
+    ];
+    const refused = [
+      "zod",
+      "@scope/package",
+      "agent-wiki-core/notes",
+      "fs",
+      "bun:test",
+      "/wiki-core/src/block-marker/rules.ts",
+      "../../shared/text.ts",
+      "../../../note/rules.ts",
+      "../../block-marker-copy/rules.ts",
+    ];
+    const kept = ["node:fs", "./rules.ts", "../rules.ts", "./deeper/x.ts"];
+    for (const form of importForms) {
+      for (const specifier of refused) {
+        expect(
+          specifiersLeavingFolder({
+            folder,
+            file: "write/rules.ts",
+            source: form(specifier),
+          }),
+          form(specifier),
+        ).toEqual([specifier]);
+      }
+      for (const specifier of kept) {
+        expect(
+          specifiersLeavingFolder({
+            folder,
+            file: "write/rules.ts",
+            source: form(specifier),
+          }),
+          form(specifier),
+        ).toEqual([]);
+      }
+    }
+  });
+
   test("src/block-marker/ imports nothing outside its own folder, so it lifts into a shared package unchanged", () => {
     const folder = join(root, "src/block-marker");
     const files = collectFilesRecursively(folder).filter((name) =>
       name.endsWith(".ts"),
     );
     expect(files.toSorted()).toEqual(["rules.ts", "write/rules.ts"]);
-    for (const file of files) {
-      const source = readFileSync(join(folder, file), "utf8");
-      const specifiers = [...source.matchAll(/from "([^"]+)"/g)].map(
-        (match) => match[1] ?? "",
-      );
-      for (const specifier of specifiers) {
-        const target = join(folder, dirname(file), specifier);
-        expect(target.startsWith(`${folder}/`)).toBe(true);
-      }
-    }
+    const leaving = files.flatMap((file) =>
+      specifiersLeavingFolder({
+        folder,
+        file,
+        source: readFileSync(join(folder, file), "utf8"),
+      }).map((specifier) => `${file}: ${specifier}`),
+    );
+    expect(leaving).toEqual([]);
   });
 });

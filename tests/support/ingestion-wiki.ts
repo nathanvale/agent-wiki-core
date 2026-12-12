@@ -10,8 +10,14 @@ import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import type { FixtureProcessRun } from "./fixture-process.ts";
 import { parseJsonRecord } from "./json.ts";
+import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
 import { testFolder } from "./test-folder.ts";
-import { commandTimeoutMilliseconds, root } from "./wiki.ts";
+import {
+  commandTimeoutMilliseconds,
+  root,
+  runBoundedScriptAsync,
+} from "./wiki.ts";
+import type { ProcessRun } from "./wiki.ts";
 
 export const firstStoreId = "11111111-1111-4111-8111-111111111111";
 export const secondStoreId = "22222222-2222-4222-8222-222222222222";
@@ -247,13 +253,6 @@ export function runFixtureInProcess(
   }).inProcess(argv);
 }
 
-type ProcessRun = {
-  readonly exitCode: number;
-  readonly signalCode?: string | null;
-  readonly stdout: string;
-  readonly stderr: string;
-};
-
 export type EndedProcess = {
   readonly exitCode: number | null;
   readonly signalCode?: string | null;
@@ -369,50 +368,19 @@ export function runFixtureProcess(
       stderr: "pipe",
       timeout: commandTimeoutMilliseconds,
       killSignal: "SIGKILL",
+      maxBuffer: captureByteLimit,
     },
   );
   if (run.exitedDueToTimeout)
     throw new Error(
       `Fixture CLI timed out: ${argv.join(" ")}; stderr: ${run.stderr.toString()}`,
     );
+  refusePastCaptureLimit(run, `Fixture CLI ${argv.join(" ")}`);
   return {
     exitCode: run.exitCode,
     signalCode: run.signalCode === undefined ? null : String(run.signalCode),
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),
-  };
-}
-
-export async function runBoundedScriptAsync(
-  scriptRelativePath: string,
-  argv: readonly string[],
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<ProcessRun> {
-  const child = Bun.spawn(
-    [process.execPath, "run", join(root, scriptRelativePath), ...argv],
-    {
-      cwd: root,
-      env,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: commandTimeoutMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if (child.signalCode === "SIGKILL")
-    throw new Error(
-      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}; stderr: ${stderr}`,
-    );
-  return {
-    exitCode,
-    signalCode: child.signalCode === null ? null : String(child.signalCode),
-    stdout,
-    stderr,
   };
 }
 
@@ -457,10 +425,12 @@ export function runCrashFixtureProcess(
       stderr: "pipe",
       timeout: commandTimeoutMilliseconds,
       killSignal: "SIGKILL",
+      maxBuffer: captureByteLimit,
     },
   );
   if (run.exitedDueToTimeout)
     throw new Error(`Crash fixture CLI timed out: ${argv.join(" ")}`);
+  refusePastCaptureLimit(run, `Crash fixture CLI ${argv.join(" ")}`);
   return {
     killed: run.signalCode === "SIGKILL",
     exitCode: run.exitCode,

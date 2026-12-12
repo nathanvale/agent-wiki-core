@@ -16,7 +16,6 @@ import {
   parseProcessJson,
   processEnding,
   pushArguments,
-  runBoundedScriptAsync,
   runFixtureProcess,
   storedIn,
   storeExists,
@@ -25,7 +24,10 @@ import {
 } from "./support/ingestion-wiki.ts";
 import type { EndedProcess } from "./support/ingestion-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  runBoundedScriptAsync,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 type PausedFirstPush = Awaited<ReturnType<typeof startPausedFixtureProcess>>;
 

@@ -123,7 +123,7 @@ export function readDraftAuditDetails(data: unknown): DraftAuditDetailsView {
   };
 }
 
-export async function runChapterPlanDraftEnvelopeInProcess(
+async function runChapterPlanDraftEnvelopeInProcess(
   cli: ReturnType<typeof fixtureWiki>,
   wiki: string,
   draftPath: string,

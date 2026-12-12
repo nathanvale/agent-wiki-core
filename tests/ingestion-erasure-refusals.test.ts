@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { wikiCoreCauses } from "agent-wiki-core/commands";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
-import { parseErasureRequestId } from "../src/ingestion/erasure/rules.ts";
-import { runItemStoreErasure } from "../src/shared/item-store/erasure.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   epochFloorPathIn,
@@ -26,9 +24,9 @@ import {
   runFixtureInProcess,
   storeFolderIn,
   storePathIn,
-  storeSelectionIn,
   unfinishedCountIn,
 } from "./support/ingestion-wiki.ts";
+import { stopErasureAtStep } from "./support/ingestion-erasure-settle.ts";
 import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 
 function seedOneRecordBatch(record: string, id: string) {
@@ -357,10 +355,6 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
       seedOneRecordBatch(targetRecord, "lock-recheck-1"),
     );
 
-    const pendingId = parseErasureRequestId(secondErasureRequestId);
-    expect(pendingId).not.toBeNull();
-    if (pendingId === null) return;
-    const selection = storeSelectionIn(stateHome, firstStoreId);
     const baseSurface = memoryNoteSurface({ wikiRoot: wiki, records: [] });
     let injected = false;
     const racingSurface = {
@@ -368,25 +362,13 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
       read: (recordId: string, section: string) => {
         if (!injected) {
           injected = true;
-          try {
-            runItemStoreErasure({
-              selection,
-              operationId: "op-concurrent-erase",
-              mode: {
-                kind: "erase",
-                requestId: pendingId,
-                record: targetRecord,
-                peopleListRows: [],
-              },
-              onStep: (mark) => {
-                if (mark === "after-prepare-commit") {
-                  throw new Error("stop-after-prepare");
-                }
-              },
-            });
-          } catch (error) {
-            void error;
-          }
+          stopErasureAtStep({
+            stateHome,
+            requestIdText: secondErasureRequestId,
+            record: targetRecord,
+            stopAt: "after-prepare-commit",
+            operationId: "op-concurrent-erase",
+          });
         }
         return baseSurface.read(recordId, section);
       },
@@ -410,7 +392,9 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     expect(outcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
     );
-    expect(outcome.envelope.result.data).toEqual({ requestId: pendingId });
+    expect(outcome.envelope.result.data).toEqual({
+      requestId: secondErasureRequestId,
+    });
     expect(await unfinishedCountIn(stateHome)).toBe(0);
   });
 

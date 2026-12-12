@@ -43,20 +43,18 @@ export async function captureProcessRun(
   readonly stdout: string;
   readonly stderr: string;
 }> {
-  const stdoutChunks: string[] = [];
-  const stderrChunks: string[] = [];
+  const stdoutChunks: Buffer[] = [];
+  const stderrChunks: Buffer[] = [];
   const stdoutWrite = process.stdout.write.bind(process.stdout);
   const stderrWrite = process.stderr.write.bind(process.stderr);
   const captureWrite =
-    (chunks: string[]) =>
+    (chunks: Buffer[]) =>
     (
       chunk: string | Uint8Array,
       encodingOrCb?: BufferEncoding | ((error?: Error | null) => void),
       cb?: (error?: Error | null) => void,
     ): boolean => {
-      chunks.push(
-        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
-      );
+      chunks.push(Buffer.from(chunk));
       if (typeof encodingOrCb === "function") {
         encodingOrCb(null);
       } else if (typeof cb === "function") {
@@ -75,8 +73,8 @@ export async function captureProcessRun(
     const exitCode = await processExitCode(cli.process(argv));
     return {
       exitCode,
-      stdout: stdoutChunks.join(""),
-      stderr: stderrChunks.join(""),
+      stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+      stderr: Buffer.concat(stderrChunks).toString("utf8"),
     };
   } finally {
     processExit.mockRestore();

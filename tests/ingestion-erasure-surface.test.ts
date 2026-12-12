@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import {
-  parseErasureRequestId,
-  remainingErasureSteps,
-} from "../src/ingestion/erasure/rules.ts";
-import { runItemStoreErasure } from "../src/shared/item-store/erasure.ts";
+import { remainingErasureSteps } from "../src/ingestion/erasure/rules.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import {
   erasureChatBatch,
@@ -17,6 +13,7 @@ import {
   secondErasureRequestId,
   writePeopleListFile,
 } from "./support/ingestion-erasure.ts";
+import { stopErasureAtStep } from "./support/ingestion-erasure-settle.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -43,34 +40,6 @@ function seedBatch(record: string, id: string) {
       },
     ],
   );
-}
-
-function stopErasureAfterPrepare(
-  stateHome: string,
-  requestIdText: string,
-  record: string,
-): void {
-  const requestId = parseErasureRequestId(requestIdText);
-  if (requestId === null) throw new Error("Invalid test requestId");
-  try {
-    runItemStoreErasure({
-      selection: storeSelectionIn(stateHome, firstStoreId),
-      operationId: "op-stop-after-prepare",
-      mode: {
-        kind: "erase",
-        requestId,
-        record,
-        peopleListRows: [],
-      },
-      onStep: (mark) => {
-        if (mark === "after-prepare-commit") {
-          throw new Error("stop-after-prepare");
-        }
-      },
-    });
-  } catch (error) {
-    void error;
-  }
 }
 
 describe("spec G ticket 3: erasure real-process CLI surface", () => {
@@ -132,7 +101,13 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
       wiki,
       seedBatch(targetRecord, "pending-seed-1"),
     );
-    stopErasureAfterPrepare(stateHome, firstErasureRequestId, targetRecord);
+    stopErasureAtStep({
+      stateHome,
+      requestIdText: firstErasureRequestId,
+      record: targetRecord,
+      stopAt: "after-prepare-commit",
+      operationId: "op-stop-after-prepare",
+    });
 
     const readOutcome = readItemStore(
       storeSelectionIn(stateHome, firstStoreId),
@@ -187,7 +162,13 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
       wiki,
       seedBatch(targetRecord, "resume-seed-1"),
     );
-    stopErasureAfterPrepare(stateHome, firstErasureRequestId, targetRecord);
+    stopErasureAtStep({
+      stateHome,
+      requestIdText: firstErasureRequestId,
+      record: targetRecord,
+      stopAt: "after-prepare-commit",
+      operationId: "op-stop-after-prepare",
+    });
 
     const resumed = runFixtureProcess(stateHome, [
       ...resumeEraseArguments(wiki, firstErasureRequestId),

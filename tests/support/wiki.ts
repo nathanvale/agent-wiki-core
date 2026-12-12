@@ -11,7 +11,13 @@ import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
 } from "../../scripts/test-timeout.ts";
+import {
+  captureByteLimit,
+  readCapturedText,
+  refusePastCaptureLimit,
+} from "./process-output.ts";
 import { readNullableRecord, readNullableString, readString } from "./json.ts";
+import { coverageFreeBunTestConfigText } from "./bun-test-config.ts";
 import { testFolder } from "./test-folder.ts";
 
 export { commandTimeoutMilliseconds };
@@ -80,7 +86,7 @@ export function spawnCliPlain(
   const stateHome = wikiFixture({});
   const timeoutMilliseconds =
     options.timeoutMilliseconds ?? commandTimeoutMilliseconds;
-  const command = ["bun", cliPath, ...args];
+  const command = [process.execPath, cliPath, ...args];
   const run = Bun.spawnSync(command, {
     cwd: options.workingDirectory ?? root,
     env: {
@@ -92,12 +98,14 @@ export function spawnCliPlain(
     stderr: "pipe",
     timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
   });
   if (run.exitedDueToTimeout) {
     throw new Error(
       `Command timed out after ${String(timeoutMilliseconds)} ms: ${command.join(" ")}`,
     );
   }
+  refusePastCaptureLimit(run, `Command ${command.join(" ")}`);
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
@@ -186,12 +194,54 @@ export function runBunScript(
     stderr: "pipe",
     timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
   });
+  refusePastCaptureLimit(run, `Script ${scriptPath}`);
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
     stderr: run.stderr.toString(),
     exitedDueToTimeout: run.exitedDueToTimeout === true,
+  };
+}
+
+export type ProcessRun = {
+  readonly exitCode: number;
+  readonly signalCode?: string | null;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+export async function runBoundedScriptAsync(
+  scriptRelativePath: string,
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<ProcessRun> {
+  const child = Bun.spawn(
+    [process.execPath, "run", join(root, scriptRelativePath), ...argv],
+    {
+      cwd: root,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: commandTimeoutMilliseconds,
+      killSignal: "SIGKILL",
+    },
+  );
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    readCapturedText(child.stdout, { label: `${scriptRelativePath} stdout` }),
+    readCapturedText(child.stderr, { label: `${scriptRelativePath} stderr` }),
+  ]);
+  if (child.signalCode === "SIGKILL")
+    throw new Error(
+      `Child process timed out or was killed: ${scriptRelativePath} ${argv.join(" ")}; stderr: ${stderr}`,
+    );
+  return {
+    exitCode,
+    signalCode: child.signalCode === null ? null : String(child.signalCode),
+    stdout,
+    stderr,
   };
 }
 
@@ -232,8 +282,8 @@ async function runBunProcessAsync(
   );
   try {
     const [stdout, stderr] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
+      readCapturedText(child.stdout, { label: `${label} stdout` }),
+      readCapturedText(child.stderr, { label: `${label} stderr` }),
       child.exited,
     ]);
     if (exitedDueToTimeout) {
@@ -272,6 +322,18 @@ export async function runBunEvalAsync(
   );
 }
 
+function coverageFreeBunTestConfig(): string {
+  const configPath = join(testFolder("nested-bun-test-config-"), "bunfig.toml");
+  writeFileSync(
+    configPath,
+    coverageFreeBunTestConfigText(
+      readFileSync(join(root, "bunfig.toml"), "utf8"),
+      root,
+    ),
+  );
+  return configPath;
+}
+
 export async function runBunTestAsync(
   args: readonly string[],
   options: RunBunEvalOptions = {},
@@ -282,7 +344,12 @@ export async function runBunTestAsync(
   readonly stderr: string;
 }> {
   return await runBunProcessAsync(
-    [process.execPath, "test", ...args],
+    [
+      process.execPath,
+      "test",
+      `--config=${coverageFreeBunTestConfig()}`,
+      ...args,
+    ],
     "Bun test",
     options,
   );

@@ -15,7 +15,7 @@ import {
   foldRefusalCli,
   seedRecordedChapter,
 } from "./support/fold-volume.ts";
-import { newStateHome } from "./support/ingestion-wiki.ts";
+import { newStateHome, storedIn } from "./support/ingestion-wiki.ts";
 import { readObject } from "./support/json.ts";
 import { chapterFields } from "./support/relationship-recorded.ts";
 
@@ -282,14 +282,18 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
     const kinds = await auditKindsFor({ cli, wiki, draftText });
     expect(kinds).toContain("provenance-missing");
 
+    const notePath = join(wiki, "wiki/people/ada-mercer.md");
+    const noteBytesBefore = readFileSync(notePath);
+    const blockEntriesBefore = storedIn(stateHome).blockEntries;
     const draftPath = writeDraftFile(draftText);
     const applied = await runChapterApplyInProcess(cli, wiki, draftPath);
-    expect(applied.exitCode).not.toBe(0);
-    const noteAfter = readFileSync(
-      join(wiki, "wiki/people/ada-mercer.md"),
-      "utf8",
-    );
-    expect(noteAfter).not.toContain("2025 · volume, 1 chapter");
+    expect(applied.exitCode).toBe(3);
+    expect(applied.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
+    expect(applied.envelope.result.transactionState).toBe("unchanged");
+    expect(applied.envelope.message).toContain("provenance-missing");
+    expect(applied.envelope.message).toContain("Repair:");
+    expect(readFileSync(notePath)).toEqual(noteBytesBefore);
+    expect(storedIn(stateHome).blockEntries).toEqual(blockEntriesBefore);
   });
 
   test("refuses Inferred volume health claim while permitting Owner's word claim", async () => {
