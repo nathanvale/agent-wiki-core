@@ -412,7 +412,9 @@ export async function startPausedChapterApply(
         );
       default: {
         const unhandled: never = read;
-        throw new Error(`Unhandled barrier read: ${String(unhandled)}`);
+        throw new Error(
+          `Paused chapter apply got a barrier read of an unknown kind (${JSON.stringify(unhandled)}). Repair: add a case for it to the switch in tests/support/chapter-apply-settle.ts, then rerun bun run test tests/chapter-apply-settle.test.ts.`,
+        );
       }
     }
   } catch (error) {
