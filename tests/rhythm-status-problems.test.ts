@@ -317,6 +317,40 @@ describe("rhythm status reader answers", () => {
     });
   });
 
+  test("problems come in the order store, state report, family check", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        stateRefused: true,
+        readRecords: () =>
+          Promise.resolve({
+            kind: "store-refused",
+            reason: "corrupt",
+            message: "The store file is corrupt.",
+          }),
+        readFamilyFindings: () =>
+          Promise.resolve({
+            kind: "findings",
+            findings: [
+              {
+                path: "wiki/people/ada-example.md",
+                check: "wiki-rule",
+                kind: "fixture-note-rule",
+                detail: "Marker found.",
+              },
+            ],
+          }),
+      }),
+    );
+    if (read.kind !== "read") throw new Error("Expected a read.");
+    expect(
+      read.data.problems.map((problem) => [problem.raisedBy, problem.kind]),
+    ).toEqual([
+      ["store", "corrupt"],
+      ["state-report", "state-unreadable"],
+      ["family-check", "fixture-note-rule"],
+    ]);
+  });
+
   test("a clock fault refuses the run with the clock's message", async () => {
     const read = await readRhythmStatus({
       ...statusInput({}),
