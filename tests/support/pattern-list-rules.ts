@@ -79,6 +79,7 @@ export const emptyPatternLists = {
   committedOnlyPatternList: [],
   skipReasonPatternList: [],
   builtModuleLoadsPatternList: [],
+  awaitedAsyncExpectsPatternList: [],
 } as const;
 
 type PatternListSet = {

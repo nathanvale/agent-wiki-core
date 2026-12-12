@@ -247,6 +247,8 @@ const builtModuleLoadsPatternList: readonly string[] = [
   "tests/support/cli-entry-probe.ts",
 ];
 
+const awaitedAsyncExpectsPatternList: readonly string[] = [];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -295,6 +297,7 @@ const patternRules = buildPatternRules({
   committedOnlyPatternList,
   skipReasonPatternList,
   builtModuleLoadsPatternList,
+  awaitedAsyncExpectsPatternList,
 });
 
 const listNames = trackedListNames(patternRules);

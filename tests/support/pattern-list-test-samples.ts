@@ -37,7 +37,7 @@ export const testPatternRuleSamples = [
       "await globalThis.Bun.sleep(10);",
     ],
     mustAllow: [
-      'import { setTimeout as delay } from "node:timers/promises";\nawait delay(10, undefined, { signal });',
+      "await child.exited;",
       "const version = Bun.version;",
       'writeFileSync(script, "await Bun.sleep(10_000);");',
     ],
@@ -136,6 +136,24 @@ export const testPatternRuleSamples = [
       'const fs = process.getBuiltinModule("node:fs");',
       "const fetcher = globalThis.fetch;",
       'Reflect.set(globalThis, "setTimeout", watched);',
+    ],
+  },
+  {
+    ruleId: "awaited-async-expects",
+    sampleFile: "tests/sample-async.test.ts",
+    mustMatch: [
+      "expect(read()).resolves.toBe(1);",
+      'expect(read()).rejects.toThrow("refused");',
+      "expect(read()).resolves.not.toBe(2);",
+      "void expect(read()).resolves.toBe(1);",
+      "const pending = expect(read()).rejects.toThrow();",
+    ],
+    mustAllow: [
+      "await expect(read()).resolves.toBe(1);",
+      'await expect(read()).rejects.toThrow("refused");',
+      "return expect(read()).resolves.toBe(1);",
+      "await Promise.all([expect(read()).resolves.toBe(1)]);",
+      "expect(value).toBe(1);",
     ],
   },
 ] as const;

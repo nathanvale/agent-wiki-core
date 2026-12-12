@@ -116,6 +116,55 @@ function findBuiltLoadLines(file: string, text: string): readonly number[] {
   return reachLines(file, text, [builtLoadReach]);
 }
 
+const asyncExpectModifiers = new Set<string>(["rejects", "resolves"]);
+
+function isAsyncExpectAssertion(node: ts.CallExpression): boolean {
+  if (!ts.isPropertyAccessExpression(node.expression)) return false;
+  let receiver: ts.Expression = node.expression.expression;
+  let settlesLater = false;
+  while (ts.isPropertyAccessExpression(receiver)) {
+    if (asyncExpectModifiers.has(receiver.name.text)) settlesLater = true;
+    receiver = receiver.expression;
+  }
+  return (
+    settlesLater &&
+    ts.isCallExpression(receiver) &&
+    ts.isIdentifier(receiver.expression) &&
+    receiver.expression.text === "expect"
+  );
+}
+
+function isSettledByCaller(node: ts.Expression): boolean {
+  const outer = skipWrappers(node);
+  const parent = outer.parent;
+  return (
+    ts.isAwaitExpression(parent) ||
+    ts.isReturnStatement(parent) ||
+    ts.isArrayLiteralExpression(parent) ||
+    (ts.isArrowFunction(parent) && parent.body === outer)
+  );
+}
+
+function findUnawaitedAsyncExpectLines(
+  file: string,
+  text: string,
+): readonly number[] {
+  const sourceFile = parseTsSource(file, text);
+  const lines: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      isAsyncExpectAssertion(node) &&
+      !isSettledByCaller(node)
+    ) {
+      lines.push(lineNumberOf(sourceFile, node));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return sortedUnique(lines);
+}
+
 function registrationCall(access: ts.Expression): ts.CallExpression | null {
   let node = access;
   let call: ts.CallExpression | null = null;
@@ -199,6 +248,7 @@ export type TestPatternListSet = {
   readonly committedOnlyPatternList: readonly string[];
   readonly skipReasonPatternList: readonly string[];
   readonly builtModuleLoadsPatternList: readonly string[];
+  readonly awaitedAsyncExpectsPatternList: readonly string[];
 };
 
 export function buildTestPatternRules(
@@ -226,7 +276,7 @@ export function buildTestPatternRules(
       allowedEntries: lists.bunSleepPatternList,
       rule: "No file in tests/ reaches Bun.sleep or Bun.sleepSync, by member, alias, destructuring, computed member or the bun module.",
       repair:
-        "wait on the event itself, or use setTimeout from node:timers/promises with an AbortSignal and a stated bound.",
+        "wait on the event the test is about (a ready file, a barrier or the process exit), bounded through the bounded-wait owner tests/support/fixture-process.ts.",
     },
     {
       id: "mock-module",
@@ -285,6 +335,16 @@ export function buildTestPatternRules(
       rule: "No file in tests/ loads a module or a global by a built name (import() or require() of a non-literal, import x = require(non-literal), process.getBuiltinModule(non-literal), createRequire, globalThis[name]), since no gate can see what it reaches.",
       repair:
         "import the module by a literal specifier, or read the global by its literal name.",
+    },
+    {
+      id: "awaited-async-expects",
+      listName: "awaitedAsyncExpectsPatternList",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findUnawaitedAsyncExpectLines },
+      permanentEntries: [],
+      allowedEntries: lists.awaitedAsyncExpectsPatternList,
+      rule: "Every expect(...).resolves or expect(...).rejects assertion in tests/ is awaited or returned: bun-types gives its matchers a void type, so no-floating-promises cannot see one left floating, and the test passes before it settles.",
+      repair: "await the assertion, or return it from the test body.",
     },
   ];
 }

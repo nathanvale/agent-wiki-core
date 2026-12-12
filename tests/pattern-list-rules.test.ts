@@ -48,7 +48,7 @@ const sampleContext: PatternScanContext = {
 
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
-    expect(allSamples).toHaveLength(33);
+    expect(allSamples).toHaveLength(34);
     expect(allSamples.map((sample) => sample.ruleId)).toEqual(
       allRules.map((rule) => rule.id),
     );
