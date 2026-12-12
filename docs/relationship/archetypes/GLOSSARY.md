@@ -151,19 +151,13 @@ known-by and evidence list kept in the block entry. Superseded fact rows are
 append-only and never edited or removed.
 _Avoid_: archived fact, historical fact, old fact
 
-**Coming-up entry**:
-One dated item about the record's person in the Coming up block: a plan,
-booking, open commitment, scheduled item or birthday, generated from the
-weekly log, scheduled sources and the person's contact. It stays in view until
-it happens or is closed; an open commitment stays after its date.
-_Avoid_: upcoming entry, upcoming item, reminder, to-do, event
-
 **Weekly log**:
 The owner's one append-only list of dated relationship events across every
 record outside locked storage, one log row per event, each carrying its log
 kind from the kind registry, its log week, an optional event date and evidence
 that chapter claims may cite through a log reference. A correction is a new
-row, never an edit.
+row, never an edit. Commands append its rows, with the owner present or, for
+events and facts resting on pushed evidence, in a nightly run.
 _Avoid_: journal (the kernel's), diary, activity log, timeline, ledger; log
 (unqualified)
 

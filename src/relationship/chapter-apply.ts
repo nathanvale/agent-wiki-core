@@ -6,6 +6,7 @@ import type {
   SurfaceFault,
 } from "../note-surface/rules.ts";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
+import { unattendedOption } from "../shared/unattended/rules.ts";
 import {
   noEffects,
   noInput,
@@ -27,6 +28,8 @@ import type { ChapterRepairSummary } from "./chapter-apply/repair/rules.ts";
 import { chapterApplyPlainLines } from "./chapter-apply/plain/rules.ts";
 import { unchangedFaultAnswer } from "./chapter-apply/settle.ts";
 import { chapterApplyStations } from "./chapter-apply/stations.ts";
+import { chapterApplyOwnerRequired } from "./chapter-apply/unattended.ts";
+import { wikiWriteCauseOf } from "./wiki-write-stations.ts";
 
 const recordOption = stringOption(
   "--record",
@@ -73,17 +76,6 @@ type TransactionHolder = {
   preflightFault: SurfaceFault | null;
   publishOutcome: SectionCommitOutcome | null;
 };
-
-function nonRanCauseCode(
-  kind: string,
-):
-  | "DOMAIN_WIKI_WRITE_HELD"
-  | "DOMAIN_WIKI_WRITE_UNRESOLVED"
-  | "DOMAIN_WIKI_WRITE_UNAVAILABLE" {
-  if (kind === "held-lock" || kind === "busy") return "DOMAIN_WIKI_WRITE_HELD";
-  if (kind === "unresolved-case") return "DOMAIN_WIKI_WRITE_UNRESOLVED";
-  return "DOMAIN_WIKI_WRITE_UNAVAILABLE";
-}
 
 type ChapterApplyMode = "draft" | "repair";
 
@@ -361,7 +353,13 @@ export function chapterApplyFor<const Cli extends string>(
       "Audit one drafted relationship section and write it through the note surface.",
     input: {
       ...noInput,
-      options: [wikiOption, recordOption, draftOption, repairOption],
+      options: [
+        wikiOption,
+        recordOption,
+        draftOption,
+        repairOption,
+        unattendedOption,
+      ],
       constraints: [{ kind: "exclusive", members: ["--draft", "--repair"] }],
     },
     capabilities: { diagnostics: true },
@@ -373,6 +371,8 @@ export function chapterApplyFor<const Cli extends string>(
     stations: chapterApplyStations(cli, identity),
     plain: chapterApplyPlainLines,
     run: async (parsed, context) => {
+      const refusal = chapterApplyOwnerRequired(identity, parsed, options);
+      if (refusal !== null) return context.result(...refusal);
       const draftPath = parsed["--draft"];
       const isRepair = parsed["--repair"] === true;
       if (!isRepair && draftPath === undefined) {
@@ -430,7 +430,7 @@ export function chapterApplyFor<const Cli extends string>(
         options,
       );
       if (txOutcome.kind !== "ran") {
-        const causeCode = nonRanCauseCode(txOutcome.kind);
+        const causeCode = wikiWriteCauseOf(txOutcome.kind);
         return context.result(
           { commandIdentity: identity, causeCode },
           {

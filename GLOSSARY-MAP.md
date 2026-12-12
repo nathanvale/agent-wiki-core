@@ -56,7 +56,7 @@ These pairs are easy to cross:
 - **Block key** names a block by its heading text before the first ` · `. A notes app's own block ID is an adapter's, kept beside it and never read by a rule.
 - **Consumer guard** checks a consumer wiki's install. The **Link guard** answers for cross-note links. The **Agent guard** refuses an agent's direct write or commit to a note or the weekly log.
 - **Wiki root** is what Obsidian calls a vault. **Locked storage** is outside every wiki that may not hold strictest notes; a second, encrypted wiki can be one.
-- **Item store** holds pushed evidence. The **Weekly log** holds the owner's own dated events. The kernel's **Journal** holds a command's cases.
+- **Item store** holds pushed evidence. The **Weekly log** holds dated events about the owner's relationships. The kernel's **Journal** holds a command's cases.
 - **Item kind** classifies ingested items. **Log kind** classifies log rows.
 - **Store format version** is the item store's layout. **Store epoch** counts erasures. **Contract version** is a batch's.
 - **Handle** is how a source names a party and never leaves the connector. **Party key** stands for it in batches and the item store.

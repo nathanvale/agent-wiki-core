@@ -1,4 +1,5 @@
 import { resolveFiledRecord } from "../../shared/record-resolution.ts";
+import type { UnattendedMode } from "../../shared/unattended/rules.ts";
 import { recordChapterKeysForSection } from "../chapter-keys/rules.ts";
 import { detectorSpansFor } from "../pattern/decisions/rules.ts";
 import type {
@@ -9,14 +10,16 @@ import {
   type WeeklyLogDraftAuditAnswer,
   auditWeeklyLogDraft,
 } from "./plan/draft-audit/rules.ts";
+import { unattendedRowFindings } from "./plan/draft-audit/unattended/rules.ts";
 
 export async function auditWeeklyLogDraftInContext(input: {
   readonly context: RelationshipPlanContext;
   readonly draftText: string;
+  readonly unattended: UnattendedMode;
   readonly options: Pick<
     RelationshipPlanCommandOptions,
     "sources" | "relationship"
-  >;
+  > & { readonly excludedSources: ReadonlySet<string> };
 }): Promise<WeeklyLogDraftAuditAnswer> {
   const { context, draftText, options } = input;
   const existingRows =
@@ -46,6 +49,15 @@ export async function auditWeeklyLogDraftInContext(input: {
       approvedChapters: context.approvedChapters,
       openWindow: context.plan.window,
     }),
+    unattendedRowFindings: (rows) =>
+      input.unattended.kind === "attended"
+        ? []
+        : unattendedRowFindings({
+            rows,
+            existingRows,
+            heldSourceLocators: context.heldSourceLocators,
+            excludedSources: options.excludedSources,
+          }),
     ...(options.relationship.linkGuard === undefined
       ? {}
       : { linkGuard: options.relationship.linkGuard }),

@@ -156,7 +156,7 @@ function auditPatternDecisionRow(input: {
   };
 }
 
-function indexRowsByRecord(rows: readonly WeeklyLogRow[]): {
+export function indexRowsByRecord(rows: readonly WeeklyLogRow[]): {
   readonly rowsByRecord: ReadonlyMap<RecordId, readonly WeeklyLogRow[]>;
   readonly rowsByIdByRecord: ReadonlyMap<
     RecordId,

@@ -17,6 +17,13 @@ deterministically, and deleting both blocks and rebuilding leaves approved
 chapters untouched. See also Rescue, View check, Sealed block and Block entry.
 _Avoid_: view, dynamic block, auto block, computed section
 
+**Coming-up entry**:
+One dated item about the record's person in the Coming up block: a plan,
+booking, open commitment, scheduled item or birthday, generated from the
+weekly log, scheduled sources and the person's contact. It stays in view until
+it happens or is closed; an open commitment stays after its date.
+_Avoid_: upcoming entry, upcoming item, reminder, to-do, event
+
 **Rescue**:
 Preserving the owner's hand-edited lines from a generated block whose seal no
 longer verifies during `brief refresh --rescue`. Rescue stores the kept lines as

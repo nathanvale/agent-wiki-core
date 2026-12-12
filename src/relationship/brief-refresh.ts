@@ -1,5 +1,6 @@
 import { changing, commonCauses } from "agent-cli-kernel";
 import { surfaceProfileFor } from "../shared/surface-profile.ts";
+import { unattendedOption } from "../shared/unattended/rules.ts";
 import {
   noEffects,
   noInput,
@@ -25,6 +26,8 @@ import {
   oneLineFinding,
 } from "./brief-refresh/rules.ts";
 import { briefRefreshStations } from "./brief-refresh/stations.ts";
+import { briefRefreshOwnerRequired } from "./brief-refresh/unattended.ts";
+import { wikiWriteCauseOf } from "./wiki-write-stations.ts";
 import {
   type RecordStepAnswer,
   generatedBlocksWriteEffect,
@@ -111,17 +114,6 @@ function outcomeOf(
   };
 }
 
-function nonRanCauseCode(
-  kind: string,
-):
-  | "DOMAIN_WIKI_WRITE_HELD"
-  | "DOMAIN_WIKI_WRITE_UNRESOLVED"
-  | "DOMAIN_WIKI_WRITE_UNAVAILABLE" {
-  if (kind === "held-lock" || kind === "busy") return "DOMAIN_WIKI_WRITE_HELD";
-  if (kind === "unresolved-case") return "DOMAIN_WIKI_WRITE_UNRESOLVED";
-  return "DOMAIN_WIKI_WRITE_UNAVAILABLE";
-}
-
 function refusalBeforeWrite(result: RecordStepAnswer | undefined) {
   if (result?.kind === "preflight-refused") {
     return unchangedFaultAnswer(result.fault);
@@ -176,7 +168,13 @@ export function briefRefreshFor<const Cli extends string>(
       "Rebuild The story so far and Coming up from the weekly log, the item store and the clock, for one record or all.",
     input: {
       ...noInput,
-      options: [wikiOption, recordOption, allOption, rescueOption],
+      options: [
+        wikiOption,
+        recordOption,
+        allOption,
+        rescueOption,
+        unattendedOption,
+      ],
       constraints: [{ kind: "exclusive", members: ["--record", "--all"] }],
     },
     capabilities: { diagnostics: true },
@@ -188,6 +186,8 @@ export function briefRefreshFor<const Cli extends string>(
     stations: briefRefreshStations(cli, identity),
     plain: briefRefreshPlainLines,
     run: async (parsed, context) => {
+      const refusal = briefRefreshOwnerRequired(identity, parsed, options);
+      if (refusal !== null) return context.result(...refusal);
       const mode = modeOf(parsed);
       if (mode === null) {
         return context.result(preconditionUnmet(identity), {
@@ -244,7 +244,7 @@ export function briefRefreshFor<const Cli extends string>(
         isolateRecords: mode.kind === "all",
       });
       if (txOutcome.kind !== "ran") {
-        const causeCode = nonRanCauseCode(txOutcome.kind);
+        const causeCode = wikiWriteCauseOf(txOutcome.kind);
         return context.result(
           { commandIdentity: identity, causeCode },
           {

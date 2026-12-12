@@ -1,6 +1,7 @@
 import { commonCauses, station } from "agent-cli-kernel";
 import { ingestionCauses } from "../../ingestion/causes/rules.ts";
 import { stateReportIdentity } from "../../shared/state-folders.ts";
+import { ownerRequiredStation } from "../../shared/unattended/stations.ts";
 import { stationWords } from "../../shared/wiki-command.ts";
 
 const causes = { ...commonCauses, ...ingestionCauses } as const;
@@ -163,5 +164,6 @@ export function reflectionAddStationsFor<const Cli extends string>(
       guidance: handoff("The capture started and is not confirmed."),
       independentObservable: `${identity}:unconfirmed`,
     }),
+    ownerRequiredStation(identity, cli),
   ];
 }

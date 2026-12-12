@@ -2247,6 +2247,14 @@
                   "required": false,
                   "repeatable": false,
                   "value": null
+                },
+                {
+                  "name": "--unattended",
+                  "aliases": [],
+                  "summary": "Mark this run as unattended: steps that need the owner are refused and change nothing.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
               "constraints": [
@@ -2386,6 +2394,21 @@
               {
                 "commandIdentity": "fixture-wiki.brief.refresh",
                 "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.brief.refresh",
+                "causeCode": "DOMAIN_OWNER_REQUIRED",
                 "retryDelayPolicy": {
                   "kind": "none"
                 },
@@ -2555,6 +2578,14 @@
                   "required": false,
                   "repeatable": false,
                   "value": null
+                },
+                {
+                  "name": "--unattended",
+                  "aliases": [],
+                  "summary": "Mark this run as unattended: steps that need the owner are refused and change nothing.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
               "constraints": [
@@ -2694,6 +2725,21 @@
               {
                 "commandIdentity": "fixture-wiki.chapter.apply",
                 "causeCode": "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.chapter.apply",
+                "causeCode": "DOMAIN_OWNER_REQUIRED",
                 "retryDelayPolicy": {
                   "kind": "none"
                 },
@@ -5112,6 +5158,14 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--unattended",
+                  "aliases": [],
+                  "summary": "Mark this run as unattended: steps that need the owner are refused and change nothing.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
               "constraints": [],
@@ -5268,6 +5322,21 @@
                 "unreachableRationale": null,
                 "outcome": "failed",
                 "transactionState": "unknown",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.reflection.add",
+                "causeCode": "DOMAIN_OWNER_REQUIRED",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
                 "failureClass": "domain",
                 "exitCode": 3,
                 "retryable": false,
@@ -5642,6 +5711,14 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--unattended",
+                  "aliases": [],
+                  "summary": "Mark this run as unattended: steps that need the owner are refused and change nothing.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
               "constraints": [],
@@ -5955,6 +6032,14 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--unattended",
+                  "aliases": [],
+                  "summary": "Mark this run as unattended: steps that need the owner are refused and change nothing.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
               "constraints": [
@@ -5971,6 +6056,11 @@
                   "kind": "requires",
                   "ifPresent": "--draft",
                   "thenPresent": "--record"
+                },
+                {
+                  "kind": "requires",
+                  "ifPresent": "--unattended",
+                  "thenPresent": "--draft"
                 }
               ],
               "deadlineSupported": false,

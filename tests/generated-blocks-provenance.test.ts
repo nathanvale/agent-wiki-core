@@ -452,6 +452,7 @@ describe("contact <source> evidence, Nothing booked yet exemption, and owner-not
       recordArchetypes: new Set(),
       expectedLevel: "normal",
       detectorSpans: [],
+      unattendedRowFindings: () => [],
     });
     expect(draftAudit.status).toBe("findings");
     if (draftAudit.status === "findings") {

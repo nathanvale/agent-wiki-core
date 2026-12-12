@@ -116,7 +116,13 @@ describe("spec O check 1: public surface, causes, mounting and unavailable surfa
       readObject(entry, "option", (r) => r),
     );
     const optionNames = optionEntries.map((entry) => entry["name"]);
-    expect(optionNames).toEqual(["--wiki", "--record", "--draft", "--repair"]);
+    expect(optionNames).toEqual([
+      "--wiki",
+      "--record",
+      "--draft",
+      "--repair",
+      "--unattended",
+    ]);
     const draftOption = optionEntries.find(
       (entry) => entry["name"] === "--draft",
     );

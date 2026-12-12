@@ -6,6 +6,7 @@ import {
   isoWeekOfLocalDay,
 } from "../../../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../../../shared/note-surface.ts";
+import type { UnattendedMode } from "../../../shared/unattended/rules.ts";
 import {
   type PlanWeeklyLog,
   weeklyLogTempRelativePath,
@@ -46,6 +47,7 @@ type StateHandle = Pick<
 
 export type WeeklyLogApplyCommandOptions = RelationshipPlanCommandOptions & {
   readonly state: StateHandle;
+  readonly excludedSources: ReadonlySet<string>;
   readonly fileSeam?: WikiWriteSeam;
 };
 
@@ -279,6 +281,7 @@ async function buildReadyApply(input: {
   readonly draftText: string;
   readonly targetFile: WeeklyLogRelativePath;
   readonly todayFileKey: WeeklyLogFileKey;
+  readonly unattended: UnattendedMode;
   readonly options: WeeklyLogApplyCommandOptions;
 }): Promise<PrepareWeeklyLogApplyOutcome> {
   const { wikiRoot, context, draftText, targetFile, todayFileKey, options } =
@@ -302,6 +305,7 @@ async function buildReadyApply(input: {
   const audit = await auditWeeklyLogDraftInContext({
     context,
     draftText,
+    unattended: input.unattended,
     options,
   });
   if (audit.status === "findings") {
@@ -337,6 +341,7 @@ export async function prepareWeeklyLogApply(input: {
   readonly wikiRoot: string;
   readonly rawRecordId: string;
   readonly rawDraftPath: string;
+  readonly unattended: UnattendedMode;
   readonly options: WeeklyLogApplyCommandOptions;
 }): Promise<PrepareWeeklyLogApplyOutcome> {
   const { cli, wikiRoot, rawRecordId, rawDraftPath, options } = input;
@@ -414,6 +419,7 @@ export async function prepareWeeklyLogApply(input: {
     draftText: draftRead.text,
     targetFile,
     todayFileKey: todayIso.fileKey,
+    unattended: input.unattended,
     options,
   });
 }
