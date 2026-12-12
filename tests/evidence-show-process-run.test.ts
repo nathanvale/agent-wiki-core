@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { captureProcessRun, evidenceShowCli } from "./support/evidence-show.ts";
 import { newStateHome } from "./support/ingestion-wiki.ts";
 import { testFolder } from "./support/test-folder.ts";
-import { runBunTestAsync, testTimeoutForCommands } from "./support/wiki.ts";
+import {
+  root,
+  runBunTestAsync,
+  testTimeoutForCommands,
+} from "./support/wiki.ts";
 
 const missingWiki = join(testFolder("evidence-show-process-run-"), "none");
 
@@ -39,6 +44,17 @@ const processRunCases = [
   },
 ] as const;
 
+function repositoryCoverageFiles(): readonly string[] {
+  const folder = join(root, ".coverage");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .toSorted()
+    .map((name) => {
+      const entry = statSync(join(folder, name));
+      return `${name} ${String(entry.size)} ${String(entry.mtimeMs)}`;
+    });
+}
+
 const everyExitTitle =
   "captureProcessRun returns the exit code of every process run and the test carries on";
 const laterTestTitle = "the test after the process runs still runs";
@@ -67,11 +83,10 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
   test(
     "a bun test run of the process runs and the later test prints its summary",
     async () => {
+      const coverageBefore = repositoryCoverageFiles();
       const run = await runBunTestAsync(
         [
           "tests/evidence-show-process-run.test.ts",
-          "--coverage-dir",
-          testFolder("evidence-show-process-run-coverage-"),
           "--test-name-pattern",
           `${everyExitTitle}|${laterTestTitle}`,
         ],
@@ -81,6 +96,7 @@ describe("captureProcessRun leaves the test process running (#406)", () => {
       expect(run.stderr).toMatch(/^ *0 fail$/m);
       expect(run.stderr).toContain("Ran 2 tests across 1 file.");
       expect(run.exitCode).toBe(0);
+      expect(repositoryCoverageFiles()).toEqual(coverageBefore);
     },
     testTimeoutForCommands(5),
   );

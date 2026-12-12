@@ -6,12 +6,18 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
 } from "../../scripts/test-timeout.ts";
-import { readNullableRecord, readNullableString, readString } from "./json.ts";
+import {
+  readNullableRecord,
+  readNullableString,
+  readRecord,
+  readString,
+  readStringArray,
+} from "./json.ts";
 import { testFolder } from "./test-folder.ts";
 
 export { commandTimeoutMilliseconds };
@@ -272,6 +278,28 @@ export async function runBunEvalAsync(
   );
 }
 
+function coverageFreeBunTestConfig(): string {
+  const repositoryConfig = readRecord(
+    Bun.TOML.parse(readFileSync(join(root, "bunfig.toml"), "utf8")),
+    "bunfig.toml",
+  );
+  const testTable = readRecord(repositoryConfig["test"], "bunfig.toml [test]");
+  const lines = ["[test]", "coverage = false"];
+  for (const [key, value] of Object.entries(testTable)) {
+    if (key.startsWith("coverage")) continue;
+    const kept =
+      key === "preload"
+        ? readStringArray(value, "bunfig.toml [test].preload").map((path) =>
+            resolve(root, path),
+          )
+        : value;
+    lines.push(`${key} = ${JSON.stringify(kept)}`);
+  }
+  const configPath = join(testFolder("nested-bun-test-config-"), "bunfig.toml");
+  writeFileSync(configPath, `${lines.join("\n")}\n`);
+  return configPath;
+}
+
 export async function runBunTestAsync(
   args: readonly string[],
   options: RunBunEvalOptions = {},
@@ -282,7 +310,12 @@ export async function runBunTestAsync(
   readonly stderr: string;
 }> {
   return await runBunProcessAsync(
-    [process.execPath, "test", ...args],
+    [
+      process.execPath,
+      "test",
+      `--config=${coverageFreeBunTestConfig()}`,
+      ...args,
+    ],
     "Bun test",
     options,
   );
