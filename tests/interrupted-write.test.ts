@@ -97,4 +97,37 @@ describe("a push killed mid-commit leaves an interrupted write", () => {
     },
     testTimeoutForCommands(4),
   );
+
+  test(
+    "rhythm status exits 0, lists interrupted-write with its repair and changes nothing; after the push runs again it lists no store problem",
+    () => {
+      const { stateHome, wiki, pushAgain } = killedPush();
+      const before = bytesOfFolders([storeFolderIn(stateHome), wiki]);
+      const argv = ["rhythm", "status", "--wiki", wiki, "--json"];
+      const options = { extraEnv: { FIXTURE_WIKI_RELATIONSHIP: "on" } };
+      const status = runFixtureProcess(stateHome, argv, options);
+      expect(status.exitCode, `${status.stderr}${status.stdout}`).toBe(0);
+      expect(resultOf(status)["data"]).toMatchObject({
+        today: null,
+        briefs: null,
+        uncited: null,
+        problems: [
+          {
+            raisedBy: "store",
+            kind: "interrupted-write",
+            detail: `The item store cannot be used: its last write never finished. Repair: ${repair}`,
+            line: "A push stopped part way; run the same ingestion-batch push again.",
+          },
+          { raisedBy: "state-report", kind: "push" },
+        ],
+      });
+      expect(bytesOfFolders([storeFolderIn(stateHome), wiki])).toEqual(before);
+      const healed = runFixtureProcess(stateHome, pushAgain);
+      expect(healed.exitCode, healed.stderr).toBe(0);
+      const after = runFixtureProcess(stateHome, argv, options);
+      expect(after.exitCode, `${after.stderr}${after.stdout}`).toBe(0);
+      expect(resultOf(after)["data"]).toMatchObject({ problems: [] });
+    },
+    testTimeoutForCommands(4),
+  );
 });

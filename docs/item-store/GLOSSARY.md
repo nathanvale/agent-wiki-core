@@ -223,3 +223,5 @@ _Avoid_: high-water mark, watermark, checkpoint, cursor
 | Current item revision | `src/shared/item-store/read.ts` | type `CurrentItemRevision`, `StoredItemRevision`, table `revisions` |
 | Arrival number, Read-through | `src/shared/item-store/retractions.ts` | `allocateArrival`, `readHighestArrival`, `readThrough` |
 | Late item | `src/shared/item-store/late-item.ts` | `arrivedLate`, `FirstArrivalSubject`, `scheduledSourcesOf`, fields `late`, `wouldBeLate` |
+| State report, Unfinished case | `src/ingestion/state-report.ts`, `src/ingestion/state-report/rules.ts`, `src/ingestion/state-report/read.ts` | route `state report`, `readStateReport`, `StateReportRead` (`read`, `refused`), `UnfinishedCommandKind`, `stateCommandKind`, `unfinishedNextSteps` |
+| Interrupted write | `src/shared/item-store/refusals.ts`, `src/shared/item-store/rules.ts` | refusal reason and store condition `interrupted-write`, matched by SQLite code `SQLITE_READONLY_ROLLBACK` |

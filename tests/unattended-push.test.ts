@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { testTimeoutForCommands } from "./support/fixture-process.ts";
 import { chatBatch, ingestionExamplesFolder } from "./support/ingestion.ts";
@@ -107,7 +108,7 @@ describe("ingestion-batch push in unattended mode", () => {
   );
 
   test(
-    "WIKI_UNATTENDED=0 still marks the run unattended, so --erase is refused",
+    "WIKI_UNATTENDED=0 still marks the run unattended, so --erase is refused; an empty variable does not",
     async () => {
       const { stateHome, wiki } = await storedWiki();
       const run = runFixtureProcess(
@@ -117,48 +118,62 @@ describe("ingestion-batch push in unattended mode", () => {
       );
       expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
       expect(resultOf(run)["causeCode"]).toBe("DOMAIN_OWNER_REQUIRED");
+      const empty = runFixtureProcess(
+        stateHome,
+        [...eraseArguments(wiki, eraseRequest), "--json"],
+        { extraEnv: { WIKI_UNATTENDED: "" } },
+      );
+      expect(empty.exitCode, `${empty.stderr}${empty.stdout}`).toBe(0);
     },
-    testTimeoutForCommands(2),
+    testTimeoutForCommands(3),
   );
 
   test(
-    "an own-words batch is refused unattended and stores nothing; a chat batch unattended and the own-words batch attended are both stored",
-    async () => {
-      const { stateHome, wiki } = await storedWiki();
-      const storePath = storePathIn(stateHome);
-      const receiptsBefore = readSqlReceipts(storePath);
+    "an own-words batch is refused with the option or the variable and creates no store; attended it is stored",
+    () => {
+      const stateHome = newStateHome();
+      const wiki = ingestionWiki();
       const before = bytesOfFolders([stateHome, wiki]);
       const argv = [...pushArguments(wiki, ownWordsBatchPath), "--json"];
-      const refused = runFixtureProcess(stateHome, [...argv, "--unattended"]);
-      expect(refused.exitCode, `${refused.stderr}${refused.stdout}`).toBe(3);
-      expect(resultOf(refused)).toMatchObject({
-        causeCode: "DOMAIN_OWNER_REQUIRED",
-        data: null,
-        repairAction: repair,
+      const byOption = runFixtureProcess(stateHome, [...argv, "--unattended"]);
+      const byVariable = runFixtureProcess(stateHome, argv, {
+        extraEnv: { WIKI_UNATTENDED: "1" },
       });
-      expect(parseProcessEnvelope(refused)["message"]).toBe(
+      for (const refused of [byOption, byVariable]) {
+        expect(refused.exitCode, `${refused.stderr}${refused.stdout}`).toBe(3);
+        expect(resultOf(refused)).toMatchObject({
+          causeCode: "DOMAIN_OWNER_REQUIRED",
+          data: null,
+          repairAction: repair,
+          handoff: { owner: "human" },
+        });
+      }
+      expect(parseProcessEnvelope(byOption)["message"]).toBe(
         `The batch comes from "reflection", the declared own-words source, so it stores the owner's own words. ingestion-batch push --batch needs the owner, and the --unattended option marks this run as unattended. Repair: ${repair}`,
       );
+      expect(existsSync(storePathIn(stateHome))).toBe(false);
       expect(bytesOfFolders([stateHome, wiki])).toEqual(before);
-      expect(readSqlReceipts(storePath)).toEqual(receiptsBefore);
-      const chat = runFixtureProcess(stateHome, [
-        ...pushArguments(
-          wiki,
-          chatBatch(undefined, {
-            window: {
-              from: "2026-11-08T00:00:00+11:00",
-              through: "2026-11-09T00:00:00+11:00",
-            },
-            items: [],
-          }),
-        ),
-        "--json",
-        "--unattended",
-      ]);
-      expect(chat.exitCode, `${chat.stderr}${chat.stdout}`).toBe(0);
       const attended = runFixtureProcess(stateHome, argv);
       expect(attended.exitCode, `${attended.stderr}${attended.stdout}`).toBe(0);
-      expect(readSqlReceipts(storePath).length).toBe(receiptsBefore.length + 2);
+      expect(readSqlReceipts(storePathIn(stateHome))).toHaveLength(1);
+    },
+    testTimeoutForCommands(3),
+  );
+
+  test(
+    "a batch from another source is stored unattended with the same reply as attended",
+    () => {
+      const replies = [["--unattended"], []].map((extra) => {
+        const stateHome = newStateHome();
+        const run = runFixtureProcess(stateHome, [
+          ...pushArguments(ingestionWiki(), chatBatch()),
+          "--json",
+          ...extra,
+        ]);
+        expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
+        return [parseProcessEnvelope(run)["message"], resultOf(run)["data"]];
+      });
+      expect(replies[0]).toEqual(replies[1]);
     },
     testTimeoutForCommands(4),
   );

@@ -234,6 +234,7 @@ const coreMountedFixtureIdentities = new Set([
   "fixture-wiki.item-store.summary",
   "fixture-wiki.note.check",
   "fixture-wiki.reflection.add",
+  "fixture-wiki.rhythm.status",
   "fixture-wiki.state.report",
   "fixture-wiki.weekly-log.apply",
   "fixture-wiki.weekly-log.plan",

@@ -3,6 +3,7 @@ import {
   type StoredChapterPlanItem,
   partitionWindowEntries,
 } from "../../chapter-plan/evidence-mix/rules.ts";
+import { textOrder } from "../../../shared/text/rules.ts";
 import { projectLogRowsByPrivacy } from "../../privacy/rules.ts";
 import type { ChapterWindowSpan } from "../../section/provenance/fields/rules.ts";
 import type { WeeklyLogRow } from "../rules.ts";
@@ -61,4 +62,15 @@ export function uncitedItemsOf(
           },
         ],
   );
+}
+export function uncitedItemCounts(
+  records: readonly UncitedRecordInput[],
+): readonly { readonly record: RecordId; readonly count: number }[] {
+  return records
+    .map((record) => ({
+      record: record.recordId,
+      count: uncitedItemsOf(record).length,
+    }))
+    .filter((entry) => entry.count > 0)
+    .toSorted((left, right) => textOrder(left.record, right.record));
 }

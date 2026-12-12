@@ -1,0 +1,60 @@
+import { z } from "zod";
+import type { StateReportRead } from "../ingestion/state-report/rules.ts";
+import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
+import { readRhythmStatus } from "./rhythm-status/read.ts";
+import type { RhythmRecordsAnswer, RhythmRun } from "./rhythm-status/read.ts";
+import { rhythmPlainLines } from "./rhythm-status/rules.ts";
+
+const readMessage = "Read what each rhythm owes today.";
+
+const plainDataShape = z.object({
+  today: z.array(z.object({ title: z.string() })).nullable(),
+  briefs: z.object({ rebuiltToday: z.number() }).nullable(),
+  uncited: z.array(z.object({ count: z.number() })).nullable(),
+  problems: z.array(z.object({ line: z.string() })),
+});
+
+function plainLinesOf(envelope: {
+  readonly result: { readonly data: unknown };
+}): readonly string[] {
+  const parsed = plainDataShape.safeParse(envelope.result.data);
+  if (!parsed.success) return [];
+  return rhythmPlainLines(parsed.data);
+}
+
+export function rhythmStatusFor<const Cli extends string>(
+  cli: Cli,
+  options: {
+    readonly environment: Readonly<Record<string, string | undefined>>;
+    readonly calendar: Parameters<typeof readRhythmStatus>[0]["calendar"];
+    readonly readStateReport: () => Promise<StateReportRead>;
+    readonly readRecords: (
+      wikiRoot: string,
+      run: RhythmRun,
+    ) => Promise<RhythmRecordsAnswer>;
+  },
+) {
+  return wikiReadCommand(
+    {
+      identity: `${cli}.rhythm.status`,
+      route: ["rhythm", "status"],
+      summary:
+        "Read what each rhythm owes today: today's records, briefs rebuilt today, uncited items and every rhythm problem, without changing anything.",
+      plain: plainLinesOf,
+    },
+    wikiInput,
+    async (wikiRoot) => {
+      const read = await readRhythmStatus({
+        cli,
+        wikiRoot,
+        environment: options.environment,
+        calendar: options.calendar,
+        readStateReport: options.readStateReport,
+        readRecords: (run) => options.readRecords(wikiRoot, run),
+      });
+      return read.kind === "refused"
+        ? read
+        : { message: readMessage, data: read.data };
+    },
+  );
+}
