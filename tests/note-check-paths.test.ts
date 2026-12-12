@@ -66,7 +66,7 @@ test(
     expect(folders).toHaveLength(6);
     for (const caller of folders) {
       const { exitCode, envelope } = checkFrom(caller);
-      expect({ caller: caller.name, exitCode }).toEqual({
+      expect({ caller: caller.name, exitCode }, envelope.message).toEqual({
         caller: caller.name,
         exitCode: 3,
       });
@@ -86,7 +86,7 @@ test(
     });
     for (const caller of callerFolders(folder)) {
       const { exitCode, envelope } = checkFrom(caller);
-      expect({ caller: caller.name, exitCode }).toEqual({
+      expect({ caller: caller.name, exitCode }, envelope.message).toEqual({
         caller: caller.name,
         exitCode: 3,
       });
@@ -105,7 +105,7 @@ test(
     });
     for (const caller of callerFolders(folder)) {
       const { exitCode, envelope } = checkFrom(caller);
-      expect({ caller: caller.name, exitCode }).toEqual({
+      expect({ caller: caller.name, exitCode }, envelope.message).toEqual({
         caller: caller.name,
         exitCode: 0,
       });

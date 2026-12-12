@@ -123,6 +123,14 @@ const boundExitCodes: readonly {
   },
 ];
 
+const runTextKeys: readonly string[] = [
+  "stderr",
+  "stdout",
+  "output",
+  "text",
+  "message",
+];
+
 const sameRootReceivers: readonly {
   readonly subject: string;
   readonly ownText: string;
@@ -205,6 +213,38 @@ describe("exit-code-messages and collapsed-booleans rules", () => {
         expect(hitsOf("exit-code-messages", cited), cited).toEqual([]);
       }
     }
+  });
+
+  test("an object holding an exit code is refused without a message or a run-text key beside it, written out or shorthand", () => {
+    for (const exitKey of ["exitCode", "code"]) {
+      for (const written of [`${exitKey}: run.${exitKey}`, exitKey]) {
+        const bare = `const kept = 1;\nexpect({ label, ${written} }).toEqual(expected);`;
+        expect(hitsOf("exit-code-messages", bare), bare).toEqual([2]);
+        const constant = `const kept = 1;\nexpect({ label, ${written} }, "failed").toEqual(expected);`;
+        expect(hitsOf("exit-code-messages", constant), constant).toEqual([2]);
+        const cited = `expect({ label, ${written} }, envelope.message).toEqual(expected);`;
+        expect(hitsOf("exit-code-messages", cited), cited).toEqual([]);
+        for (const textKey of runTextKeys) {
+          for (const sibling of [`${textKey}: run.${textKey}`, textKey]) {
+            const source = `expect({ ${written}, ${sibling} }).toEqual(expected);`;
+            expect(hitsOf("exit-code-messages", source), source).toEqual([]);
+          }
+        }
+      }
+    }
+  });
+
+  test("a call whose callee name holds exitCode is an exit-code subject on its first argument", () => {
+    for (const callee of ["exitCodeOf", "exitCodeFor", "helpers.exitCodeOf"]) {
+      const bare = `const kept = 1;\nexpect(${callee}(run, label)).toBe(0);`;
+      expect(hitsOf("exit-code-messages", bare), bare).toEqual([2]);
+      const other = `const kept = 1;\nexpect(${callee}(run, label), other.stderr).toBe(0);`;
+      expect(hitsOf("exit-code-messages", other), other).toEqual([2]);
+      const own = `expect(${callee}(run, label), \`\${run.stderr}\${run.stdout}\`).toBe(0);`;
+      expect(hitsOf("exit-code-messages", own), own).toEqual([]);
+    }
+    const unrelated = "expect(readCode(run)).toBe(0);";
+    expect(hitsOf("exit-code-messages", unrelated), unrelated).toEqual([]);
   });
 
   test("an exit-code message must read the same receiver path, not another run under the same root", () => {

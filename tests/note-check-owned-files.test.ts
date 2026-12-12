@@ -55,7 +55,7 @@ test(
       });
       writeFileSync(join(folder, hiding.path), `${hiding.entry}\n`);
       const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-      expect({ hiding: hiding.name, exitCode }).toEqual({
+      expect({ hiding: hiding.name, exitCode }, envelope.message).toEqual({
         hiding: hiding.name,
         exitCode: 3,
       });
@@ -202,7 +202,10 @@ test(
       const folder = wikiFixture({ "wiki/people/ok.md": cleanNote });
       placement.plant(folder);
       const { exitCode, envelope } = runNoteCheck(["--wiki", folder]);
-      expect({ linked: placement.linkedPath, exitCode }).toEqual({
+      expect(
+        { linked: placement.linkedPath, exitCode },
+        envelope.message,
+      ).toEqual({
         linked: placement.linkedPath,
         exitCode: 3,
       });

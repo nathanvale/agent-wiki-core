@@ -47,7 +47,7 @@ test(
         WIKI_RUMDL_PATH: fakeRumdl,
         [variable]: value,
       });
-      expect({ variable, value, exitCode }).toEqual({
+      expect({ variable, value, exitCode }, envelope.message).toEqual({
         variable,
         value,
         exitCode: 3,
