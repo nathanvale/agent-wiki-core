@@ -417,7 +417,9 @@ describe("command callout written date (#406)", () => {
       extraEnv: { TZ: machineZone },
     });
     expect(run).toMatchObject({ kind: "exited" });
-    expect(exitCodeOf(run, "callout eval"), run.stderr).toBe(0);
+    expect(exitCodeOf(run, "callout eval"), `${run.stderr}${run.stdout}`).toBe(
+      0,
+    );
     expect(run.stderr).toBe("");
     const rendered: unknown = JSON.parse(run.stdout);
     expect(rendered).toEqual({

@@ -68,9 +68,10 @@ describe("test support process helpers", () => {
             envOverrides: { PROBE_VALUE: item.value },
           });
           expect(scriptRun).toMatchObject({ kind: "exited" });
-          expect(exitCodeOf(scriptRun, "runBunScript probe")).toBe(
-            item.exitCode,
-          );
+          expect(
+            exitCodeOf(scriptRun, "runBunScript probe"),
+            `${scriptRun.stderr}${scriptRun.stdout}`,
+          ).toBe(item.exitCode);
           expect(scriptRun.stdout.trim()).toBe(item.value ?? "<unset>");
         }
 
@@ -79,7 +80,10 @@ describe("test support process helpers", () => {
           { extraEnv: { EVAL_MARKER: "ok-eval" } },
         );
         expect(evalRun).toMatchObject({ kind: "exited" });
-        expect(exitCodeOf(evalRun, "runBunEvalAsync probe")).toBe(7);
+        expect(
+          exitCodeOf(evalRun, "runBunEvalAsync probe"),
+          `${evalRun.stderr}${evalRun.stdout}`,
+        ).toBe(7);
         expect(evalRun.stdout).toBe("ok-eval");
 
         const gitRun = runGitCommand(repo, ["status", "--short"], {

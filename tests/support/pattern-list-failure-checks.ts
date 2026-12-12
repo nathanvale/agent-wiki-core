@@ -4,6 +4,7 @@ import { literalText } from "./pattern-lists.ts";
 import type { PatternRule } from "./pattern-lists.ts";
 
 const exitCodeNames = new Set<string>(["code", "exitCode"]);
+const exitCodeReaders = new Set<string>(["exitCodeOf"]);
 const booleanMatchers = new Set<string>(["toBe", "toEqual", "toStrictEqual"]);
 const truthMatchers = new Set<string>([
   "toBeTruthy",
@@ -48,6 +49,13 @@ function expectArguments(node: ts.Node): readonly ts.Expression[] | null {
 }
 
 function exitCodeReceiver(node: ts.Expression): ts.Expression | null {
+  if (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    exitCodeReaders.has(node.expression.text)
+  ) {
+    return node.arguments[0] ?? null;
+  }
   if (ts.isPropertyAccessExpression(node)) {
     return exitCodeNames.has(node.name.text) ? node.expression : null;
   }
@@ -338,7 +346,7 @@ export function buildFailurePatternRules(
       match: { kind: "file", findLines: findExitCodeExpectLines },
       permanentEntries: [],
       allowedEntries: lists.exitCodeMessagesPatternList,
-      rule: `Every expect(<run>.exitCode) or expect(<run>.code) in tests/, and every expect on a name bound to a run's exitCode or code (by destructuring, a rename or a const), passes the run's own error text as its message, so a failing exit code prints why the run failed, not only "expected 0, received 1"; the message must read the same run the exit code came from (the same receiver path, or a name destructured beside the exit code), and a message that does not (a constant string, undefined, only a case label or another run under the same root) carries no error text. ${supersededBy}`,
+      rule: `Every expect(<run>.exitCode), expect(<run>.code) or expect(exitCodeOf(<run>, label)) in tests/, and every expect on a name bound to a run's exitCode or code (by destructuring, a rename or a const), passes the run's own error text as its message, so a failing exit code prints why the run failed, not only "expected 0, received 1"; the message must read the same run the exit code came from (the same receiver path, or a name destructured beside the exit code), and a message that does not (a constant string, undefined, only a case label or another run under the same root) carries no error text. ${supersededBy}`,
       repair:
         "pass the run's stderr, or the nearest error text the run holds, as the second argument: expect(run.exitCode, run.stderr).toBe(0); for a process run whose refusal can go to stdout (a --json run), pass both streams: expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0); for an in-process run, pass run.envelope.message; for a destructured exit code, destructure the text beside it: const { exitCode, envelope } = run; expect(exitCode, envelope.message).toBe(0); if the helper keeps no text, make it capture the stderr.",
     },

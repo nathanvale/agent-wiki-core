@@ -35,6 +35,8 @@ const exitCodeSubjects: readonly {
   { run: "run", subject: "run.exitCode!" },
   { run: "result.process", subject: "result.process.exitCode" },
   { run: "this.run", subject: "this.run.exitCode" },
+  { run: "run", subject: 'exitCodeOf(run, "script")' },
+  { run: "runs.json", subject: "exitCodeOf(runs.json, label)" },
 ];
 
 const exitCodeMatchers: readonly string[] = [

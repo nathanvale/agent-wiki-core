@@ -290,7 +290,10 @@ describe("spec H check 9: example secret readers agree and refuse every other fo
 
       expect(run).toMatchObject({ kind: "exited" });
 
-      expect(exitCodeOf(run, "party key eval")).toBe(0);
+      expect(
+        exitCodeOf(run, "party key eval"),
+        `${run.stderr}${run.stdout}`,
+      ).toBe(0);
       expect(run.stderr).toBe("");
       const parsed: unknown = JSON.parse(run.stdout);
       expect(parsed).toEqual({ ok: false, reason: "unreadable" });

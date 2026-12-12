@@ -108,7 +108,10 @@ describe("obsidian fixture wiki", () => {
 
       expect(run).toMatchObject({ kind: "exited" });
 
-      expect(exitCodeOf(run, "obsidian wiki script")).toBe(0);
+      expect(
+        exitCodeOf(run, "obsidian wiki script"),
+        `${run.stderr}${run.stdout}`,
+      ).toBe(0);
       expect(git(folder, "rev-list", "--count", "HEAD")).toBe("1");
       expect(git(folder, "status", "--porcelain")).toBe("");
 
