@@ -370,7 +370,7 @@ describe("stopping the nightly order example", () => {
   );
 
   test(
-    "a step whose leader ends at once on SIGTERM while its worker needs a moment to finish gives the worker its grace: the worker records that it finished, and the run still ends within the step deadline plus the grace",
+    "a step whose leader ends at once on SIGTERM while another process in its group needs a moment to finish gives that process its grace: it records that it finished, and the run still ends within the step deadline plus the grace",
     async () => {
       const fixture = nightlyRunFixture();
       const stepDeadline = 1_500;
@@ -379,7 +379,7 @@ describe("stopping the nightly order example", () => {
         batchFiles: [chatBatchFile(fixture.folder)],
         argv: [
           "--cli",
-          "graceful-worker-refresh",
+          "graceful-group-refresh",
           "--step-deadline",
           String(stepDeadline),
         ],
@@ -392,7 +392,7 @@ describe("stopping the nightly order example", () => {
       expect(result.lines.slice(1)).toEqual([
         "refresh did not end before its deadline (brief refresh).",
       ]);
-      expect(readdirSync(fixture.folder)).toContain("worker-finished");
+      expect(readdirSync(fixture.folder)).toContain("member-finished");
       expect(elapsed).toBeLessThan(stepDeadline + stopGraceMilliseconds);
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
