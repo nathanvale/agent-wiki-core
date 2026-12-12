@@ -262,6 +262,7 @@ function importsBunProcess(statement: ts.ImportDeclaration): boolean {
   }
   const clause = statement.importClause;
   if (clause === undefined || clause.isTypeOnly) return false;
+  if (clause.name !== undefined) return true;
   const bindings = clause.namedBindings;
   if (bindings === undefined) return false;
   if (ts.isNamespaceImport(bindings)) return true;
@@ -324,7 +325,10 @@ function exportsProcessModule(statement: ts.ExportDeclaration): boolean {
 }
 
 function isDynamicProcessImport(node: ts.CallExpression): boolean {
-  if (node.expression.kind !== ts.SyntaxKind.ImportKeyword) return false;
+  const loadsModule =
+    node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(node.expression) && node.expression.text === "require");
+  if (!loadsModule) return false;
   const specifier = node.arguments[0];
   return (
     specifier !== undefined &&

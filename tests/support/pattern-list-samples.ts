@@ -51,6 +51,8 @@ export const corePatternRuleSamples: readonly PatternSampleCase[] = [
       'import * as bun from "bun";',
       'const child = Bun["spawn"](["git", "status"]);',
       "const { spawnSync } = Bun;",
+      'import BunDefault from "bun";',
+      `const { spawn } = require("${["node", "child_process"].join(":")}");`,
       `const child = globalThis.${["Bun", "spawn"].join(".")}(["git", "status"]);`,
     ],
     mustAllow: [
