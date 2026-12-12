@@ -364,7 +364,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(planJson.exitCode, planJson.stderr).toBe(0);
+      expect(planJson.exitCode, `${planJson.stderr}${planJson.stdout}`).toBe(0);
       expect(readEnvelopeFindings(planJson.stdout)).toEqual([]);
 
       writeWeeklyLogRows(fixture.wiki, [...baseConfirmedRows, dismissedRow]);
@@ -375,7 +375,10 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(applyJson.exitCode, applyJson.stderr).not.toBe(0);
+      expect(
+        applyJson.exitCode,
+        `${applyJson.stderr}${applyJson.stdout}`,
+      ).not.toBe(0);
       expect(
         readEnvelopeFindings(applyJson.stdout).map((finding) => finding.kind),
       ).toContain("pattern-not-in-force");
@@ -468,7 +471,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(planJson.exitCode, planJson.stderr).toBe(0);
+      expect(planJson.exitCode, `${planJson.stderr}${planJson.stdout}`).toBe(0);
       expect(readEnvelopeFindings(planJson.stdout)).toEqual([]);
 
       const applyJson = spawnChapterDraftJson({
@@ -477,7 +480,9 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(applyJson.exitCode, applyJson.stderr).toBe(0);
+      expect(applyJson.exitCode, `${applyJson.stderr}${applyJson.stdout}`).toBe(
+        0,
+      );
       expect(readEnvelopeStatus(applyJson.stdout)).toBe("written");
       expect(readFileSync(notePath, "utf8")).toContain(
         "- Pattern: We repair quickly after a short pause; Owner confirmed 2026-05-15",

@@ -109,7 +109,9 @@ describe("spec B check 1: kernel pin, public surface, opt-in mount and discovery
         ["--discover-all", "--json"],
         { ingestion: false },
       );
-      expect(discovery.exitCode, discovery.stderr).toBe(0);
+      expect(discovery.exitCode, `${discovery.stderr}${discovery.stdout}`).toBe(
+        0,
+      );
       const envelope = parseProcessEnvelope(discovery);
       const paths = readStringArray(
         envelope["availablePaths"],

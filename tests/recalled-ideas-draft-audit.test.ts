@@ -373,7 +373,10 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(planMissing.exitCode, planMissing.stderr).toBe(0);
+      expect(
+        planMissing.exitCode,
+        `${planMissing.stderr}${planMissing.stdout}`,
+      ).toBe(0);
       const missingEnvelope = readObject(
         JSON.parse(planMissing.stdout),
         "planMissing",
@@ -403,7 +406,10 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(applyMissing.exitCode, applyMissing.stderr).toBe(3);
+      expect(
+        applyMissing.exitCode,
+        `${applyMissing.stderr}${applyMissing.stdout}`,
+      ).toBe(3);
       expect(applyMissing.stdout).toContain("DOMAIN_WIKI_WRITE_REFUSED");
       expect(applyMissing.stdout).toContain("recalled-ideas-missing");
       expect(readFileSync(notePath, "utf8")).toBe(noteBefore);
@@ -443,7 +449,9 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(applyFull.exitCode, applyFull.stderr).toBe(0);
+      expect(applyFull.exitCode, `${applyFull.stderr}${applyFull.stdout}`).toBe(
+        0,
+      );
       expect(readFileSync(notePath, "utf8")).not.toBe(noteBefore);
     },
     realProcessTimeout,

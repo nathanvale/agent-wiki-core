@@ -93,7 +93,7 @@ describe("test support process helpers", () => {
         expect(rumdlRun.stdout).toContain("rumdl");
 
         const cliRun = spawnCoreCliPlain(["status", "--json"]);
-        expect(cliRun.exitCode, cliRun.stderr).toBe(0);
+        expect(cliRun.exitCode, `${cliRun.stderr}${cliRun.stdout}`).toBe(0);
         expect(cliRun.stderr).toBe("");
       } finally {
         rmSync(folder, { recursive: true, force: true });

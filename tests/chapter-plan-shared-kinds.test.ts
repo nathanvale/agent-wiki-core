@@ -163,7 +163,10 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
       const highCliJson = spawnCliJson(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(highCliJson.exitCode, highCliJson.stderr).toBe(0);
+      expect(
+        highCliJson.exitCode,
+        `${highCliJson.stderr}${highCliJson.stdout}`,
+      ).toBe(0);
       expect(highCliJson.stdout).toContain(peerRecordId);
       const highCliPlain = spawnCliPlain(consumerCliPath, args, {
         extraEnv: env,
@@ -182,7 +185,10 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
       const normalCliJson = spawnCliJson(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(normalCliJson.exitCode, normalCliJson.stderr).toBe(0);
+      expect(
+        normalCliJson.exitCode,
+        `${normalCliJson.stderr}${normalCliJson.stdout}`,
+      ).toBe(0);
       expect(
         readPlanDataFromCliJson(normalCliJson.stdout)["sharedKinds"],
       ).toEqual([]);
@@ -407,7 +413,7 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
         "person_ada",
       ];
       const cliJson = spawnCliJson(consumerCliPath, args, { extraEnv: env });
-      expect(cliJson.exitCode, cliJson.stderr).toBe(0);
+      expect(cliJson.exitCode, `${cliJson.stderr}${cliJson.stdout}`).toBe(0);
       const sharedKinds = readPlanDataFromCliJson(cliJson.stdout)[
         "sharedKinds"
       ];

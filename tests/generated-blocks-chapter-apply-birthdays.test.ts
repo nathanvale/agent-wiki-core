@@ -137,7 +137,7 @@ describe("Spec U ticket 2: chapter apply birthdays window and refusal wording", 
         ).toEqual([`- (birthdays-unavailable): ${detail}`]);
 
         const json = spawnCliJson(consumerCliPath, args, { extraEnv });
-        expect(json.exitCode, json.stderr).toBe(0);
+        expect(json.exitCode, `${json.stderr}${json.stdout}`).toBe(0);
         expect(`${json.stdout}${json.stderr}`).not.toContain(refusal.leaked);
         const envelope = readObject(
           parseJson(json.stdout, "chapter apply --json"),

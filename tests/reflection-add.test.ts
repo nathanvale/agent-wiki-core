@@ -347,7 +347,7 @@ describe("reflection add happy path, locator schemes, and chapter plan integrati
         },
       },
     );
-    expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+    expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
     const envelope = parseProcessEnvelope(jsonRun);
     const result = readRecord(envelope["result"], "result");
     const data = readRecord(result["data"], "data");

@@ -136,7 +136,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
 
     for (const argv of blockedCommands) {
       const run = runFixtureProcess(stateHome, argv);
-      expect(run.exitCode, run.stderr).toBe(3);
+      expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
       expect(run.stdout).not.toContain(targetRecord);
       expect(run.stderr).not.toContain(targetRecord);
       const envelope = parseProcessEnvelope(run);
@@ -174,7 +174,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
       ...resumeEraseArguments(wiki, firstErasureRequestId),
       "--json",
     ]);
-    expect(resumed.exitCode, resumed.stderr).toBe(0);
+    expect(resumed.exitCode, `${resumed.stderr}${resumed.stdout}`).toBe(0);
     expect(resumed.stderr).toBe("");
     expect(resumed.stdout).not.toContain(targetRecord);
     const envelope = parseProcessEnvelope(resumed);
@@ -222,7 +222,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
       erasePath,
       "--json",
     ]);
-    expect(jsonRun.exitCode, jsonRun.stderr).toBe(2);
+    expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(2);
     const envelope = parseProcessEnvelope(jsonRun);
     expect(envelope["result"]).toMatchObject({
       causeCode: "USAGE_INVALID_INVOCATION",
@@ -268,7 +268,7 @@ describe("spec G ticket 3: erasure real-process CLI surface", () => {
       ],
       { extraEnv: { FIXTURE_WIKI_UNCONFIRMED_READBACK: "1" } },
     );
-    expect(run.exitCode, run.stderr).toBe(3);
+    expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
     expect(run.stdout).not.toContain(targetRecord);
     expect(run.stderr).not.toContain(targetRecord);
     const envelope = parseProcessEnvelope(run);

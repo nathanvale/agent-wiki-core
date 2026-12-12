@@ -397,7 +397,7 @@ describe("spec J ticket 2: weekly-log plan mounting and planning", () => {
           },
         },
       );
-      expect(real.exitCode, real.stderr).toBe(0);
+      expect(real.exitCode, `${real.stderr}${real.stdout}`).toBe(0);
       const parsed: unknown = JSON.parse(real.stdout);
       const envelope = readObject(parsed, "envelope", (r) => r);
       const result = readObject(envelope["result"], "result", (r) => r);

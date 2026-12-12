@@ -212,7 +212,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       const processEnvelope = parseProcessEnvelope(jsonRun);
       const processResult = readObject(
         processEnvelope["result"],

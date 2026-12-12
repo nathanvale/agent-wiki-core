@@ -131,7 +131,7 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
         ],
         { extraEnv: env, timeoutMilliseconds: processTimeout },
       );
-      expect(logJson.exitCode, logJson.stderr).toBe(0);
+      expect(logJson.exitCode, `${logJson.stderr}${logJson.stdout}`).toBe(0);
       const logData = readEnvelopeData(logJson.stdout);
       expect(readString(logData["draftLevel"], "draftLevel")).toBe("high");
       expect(logData["withheldRows"]).toEqual([]);
@@ -161,7 +161,10 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
         ],
         { extraEnv: env, timeoutMilliseconds: processTimeout },
       );
-      expect(chapterJson.exitCode, chapterJson.stderr).toBe(0);
+      expect(
+        chapterJson.exitCode,
+        `${chapterJson.stderr}${chapterJson.stdout}`,
+      ).toBe(0);
       const chapterData = readEnvelopeData(chapterJson.stdout);
       expect(readString(chapterData["draftLevel"], "draftLevel")).toBe("high");
       expect(chapterData["withheldRows"]).toEqual([]);
@@ -211,7 +214,7 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
         ],
         { extraEnv: env, timeoutMilliseconds: processTimeout },
       );
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       expect(jsonRun.stdout + jsonRun.stderr).not.toContain(highRowSentinel);
       expect(jsonRun.stdout + jsonRun.stderr).not.toContain(highRowFactName);
       const data = readEnvelopeData(jsonRun.stdout);
@@ -293,7 +296,7 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
         ],
         { extraEnv: env, timeoutMilliseconds: processTimeout },
       );
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       expect(jsonRun.stdout + jsonRun.stderr).not.toContain(highRowSentinel);
       expect(jsonRun.stdout + jsonRun.stderr).not.toContain(highRowFactName);
       const data = readEnvelopeData(jsonRun.stdout);
@@ -355,7 +358,7 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
         ],
         { extraEnv: env, timeoutMilliseconds: processTimeout },
       );
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       expect(jsonRun.stdout + jsonRun.stderr).not.toContain(highRowSentinel);
       const data = readEnvelopeData(jsonRun.stdout);
       expect(data["uncitedFactRows"]).toEqual([]);
@@ -410,7 +413,7 @@ describe("spec M ticket 2: positive control at high and zero-leak withheld proje
         ],
         { extraEnv: env, timeoutMilliseconds: processTimeout },
       );
-      expect(draftRun.exitCode, draftRun.stderr).toBe(0);
+      expect(draftRun.exitCode, `${draftRun.stderr}${draftRun.stdout}`).toBe(0);
       expect(draftRun.stdout + draftRun.stderr).not.toContain(highRowSentinel);
       const draftData = readEnvelopeData(draftRun.stdout);
       const draftObj = readObject(

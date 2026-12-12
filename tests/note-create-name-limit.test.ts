@@ -29,7 +29,7 @@ function expectCreateRefusal(
   const run = spawnCoreCliJson(args, {
     extraEnv: { XDG_STATE_HOME: stateHome },
   });
-  expect(run.exitCode, run.stderr).toBe(3);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
   const parsed = readProcessEnvelope(run.stdout);
   expect(parsed.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(parsed.message).toContain(String(expectedBytes));
@@ -49,7 +49,7 @@ function expectDatedStudyCreated(
     [...noteCreateArgs(wiki, "study", title), "--variant", "field"],
     { extraEnv: { XDG_STATE_HOME: stateHome } },
   );
-  expect(run.exitCode, run.stderr).toBe(0);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
   const parsed = readProcessEnvelope(run.stdout);
   expect(parsed.causeCode).toBe("SUCCESS_COMPLETED");
   const createdPath = readString(parsed.data?.["path"], "created.path");
@@ -75,7 +75,7 @@ describe("note create enforces safe note file name byte limit in real CLI proces
         { extraEnv: { XDG_STATE_HOME: stateHome } },
       );
 
-      expect(exactRun.exitCode, exactRun.stderr).toBe(0);
+      expect(exactRun.exitCode, `${exactRun.stderr}${exactRun.stdout}`).toBe(0);
       expect(readProcessEnvelope(exactRun.stdout).causeCode).toBe(
         "SUCCESS_COMPLETED",
       );
@@ -93,7 +93,10 @@ describe("note create enforces safe note file name byte limit in real CLI proces
         noteCreateArgs(wiki, "project", exactMultibyteTitle),
         { extraEnv: { XDG_STATE_HOME: stateHome } },
       );
-      expect(exactMultibyteRun.exitCode, exactMultibyteRun.stderr).toBe(0);
+      expect(
+        exactMultibyteRun.exitCode,
+        `${exactMultibyteRun.stderr}${exactMultibyteRun.stdout}`,
+      ).toBe(0);
       expect(readProcessEnvelope(exactMultibyteRun.stdout).causeCode).toBe(
         "SUCCESS_COMPLETED",
       );

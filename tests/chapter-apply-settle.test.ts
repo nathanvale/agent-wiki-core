@@ -204,7 +204,7 @@ describe("spec O check 7: interrupted settle", () => {
           ]);
           expect(
             summaryPositiveControl.exitCode,
-            summaryPositiveControl.stderr,
+            `${summaryPositiveControl.stderr}${summaryPositiveControl.stdout}`,
           ).not.toBe(0);
 
           const entry = await readSingleUnfinishedEntry(fixture.cli);
@@ -432,7 +432,7 @@ describe("spec O check 7: concurrent apply", () => {
           wikiA.stateHome,
           chapterApplyArgs(wikiA.wiki, wikiA.draftPath),
         );
-        expect(heldA.exitCode, heldA.stderr).toBe(3);
+        expect(heldA.exitCode, `${heldA.stderr}${heldA.stdout}`).toBe(3);
         expect(heldA.result["causeCode"]).toBe("DOMAIN_WIKI_WRITE_HELD");
         expect(heldA.result["transactionState"]).toBe("unchanged");
 
@@ -457,7 +457,7 @@ describe("spec O check 7: concurrent apply", () => {
         wikiA.stateHome,
         chapterApplyArgs(wikiA.wiki, wikiA.draftPath),
       );
-      expect(retryA.exitCode, retryA.stderr).toBe(0);
+      expect(retryA.exitCode, `${retryA.stderr}${retryA.stdout}`).toBe(0);
       expect(retryA.result["causeCode"]).toBe("SUCCESS_COMPLETED");
       expect(retryA.result["causeCode"]).not.toBe(
         "DOMAIN_WIKI_WRITE_UNRESOLVED",

@@ -75,7 +75,7 @@ describe("spec G check 10: surface and leak scan", () => {
         ["--discover-command", "fixture-wiki.ingestion-batch.push", "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(discover.exitCode, discover.stderr).toBe(0);
+      expect(discover.exitCode, `${discover.stderr}${discover.stdout}`).toBe(0);
       const discoverEnvelope = parseJsonRecord(
         discover.stdout,
         "discover-command",
@@ -105,7 +105,7 @@ describe("spec G check 10: surface and leak scan", () => {
         ["ingestion-batch", "push", "--wiki", wiki, "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(noMode.exitCode, noMode.stderr).toBe(3);
+      expect(noMode.exitCode, `${noMode.stderr}${noMode.stdout}`).toBe(3);
       const envelope = parseProcessEnvelope(noMode);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -235,7 +235,10 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(pendingRun.exitCode, pendingRun.stderr).toBe(3);
+      expect(
+        pendingRun.exitCode,
+        `${pendingRun.stderr}${pendingRun.stdout}`,
+      ).toBe(3);
       const reportRun = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: combinedFixtureEnv,
       });
@@ -255,7 +258,7 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(staleRun.exitCode, staleRun.stderr).toBe(3);
+      expect(staleRun.exitCode, `${staleRun.stderr}${staleRun.stdout}`).toBe(3);
       expect(parseProcessEnvelope(staleRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_EPOCH_STALE",
       });
@@ -295,7 +298,10 @@ describe("spec G check 10: surface and leak scan", () => {
         ],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(directEraseRun.exitCode, directEraseRun.stderr).toBe(0);
+      expect(
+        directEraseRun.exitCode,
+        `${directEraseRun.stderr}${directEraseRun.stdout}`,
+      ).toBe(0);
       expectNoLeak({
         texts: [directEraseRun.stdout, directEraseRun.stderr],
         stateHome: directStateHome,

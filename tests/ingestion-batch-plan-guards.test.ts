@@ -384,7 +384,7 @@ describe("spec H check 9: ingestion-batch plan leaks no handle, secret or logged
         ...planArguments(wiki, batchPath),
         "--json",
       ]);
-      expect(jsonProc.exitCode, jsonProc.stderr).toBe(0);
+      expect(jsonProc.exitCode, `${jsonProc.stderr}${jsonProc.stdout}`).toBe(0);
       expectNoLeak(`${jsonProc.stdout}\n${jsonProc.stderr}`, leakValues, {
         context: "real-process plan JSON",
       });

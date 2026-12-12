@@ -379,7 +379,9 @@ test(
       "--output",
       "json",
     ]);
-    expect(configRun.exitCode, configRun.stderr).toBe(0);
+    expect(configRun.exitCode, `${configRun.stderr}${configRun.stdout}`).toBe(
+      0,
+    );
     expect(configRun.stderr.trim()).toBe("");
     const effectiveConfig = parseJsonRecord(configRun.stdout, "rumdl.config");
     const globalConfig = readOptionalRecord(
@@ -401,7 +403,7 @@ test(
     expect(enabledRules.length).toBeGreaterThan(0);
 
     const rulesRun = runRumdl(["rule", "--output-format", "json"]);
-    expect(rulesRun.exitCode, rulesRun.stderr).toBe(0);
+    expect(rulesRun.exitCode, `${rulesRun.stderr}${rulesRun.stdout}`).toBe(0);
     expect(rulesRun.stderr.trim()).toBe("");
     const knownRules = new Set(
       readRecordArray(

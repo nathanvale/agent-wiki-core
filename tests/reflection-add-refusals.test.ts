@@ -346,7 +346,7 @@ describe("reflection add idempotency, refusals, byte-identical store, zero-leak,
         },
       },
     );
-    expect(run.exitCode, run.stderr).not.toBe(0);
+    expect(run.exitCode, `${run.stderr}${run.stdout}`).not.toBe(0);
     expect(run.stdout).not.toContain(sentinel);
     expect(run.stderr).not.toContain(sentinel);
     for (const filePath of collectFilesRecursively(stateHome)) {
@@ -385,7 +385,7 @@ describe("reflection add idempotency, refusals, byte-identical store, zero-leak,
         },
       },
     );
-    expect(run.exitCode, run.stderr).toBe(0);
+    expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
     expect(run.stdout).not.toContain(sentinel);
     expect(run.stderr).not.toContain(sentinel);
 

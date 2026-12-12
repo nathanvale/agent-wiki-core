@@ -466,7 +466,7 @@ describe("spec H check 9: chapter plan coverage and draft audit outputs carry no
       ],
       { extraEnv: env },
     );
-    expect(planJson.exitCode, planJson.stderr).toBe(0);
+    expect(planJson.exitCode, `${planJson.stderr}${planJson.stdout}`).toBe(0);
     const planPlain = runFixtureProcess(
       fixture.stateHome,
       [

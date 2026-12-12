@@ -459,7 +459,7 @@ describe("note write diagnostics refusal branch coverage", () => {
       noteFileArgs(missingWiki, "wiki/inbox/draft.md", "project"),
       { extraEnv: { XDG_STATE_HOME: stateHome } },
     );
-    expect(run.exitCode, run.stderr).toBe(3);
+    expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(3);
     const envelope = parseDiagnosticsEnvelope(run.stdout);
     expect(envelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const { rawText, records } = assertCleanDiagnostics(envelope, stateHome);

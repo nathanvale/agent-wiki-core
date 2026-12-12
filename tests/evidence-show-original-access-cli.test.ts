@@ -163,7 +163,7 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         claimArgsFor(normalSeed.wiki),
         { extraEnv: env },
       );
-      expect(realJson.exitCode, realJson.stderr).toBe(0);
+      expect(realJson.exitCode, `${realJson.stderr}${realJson.stdout}`).toBe(0);
       const envelope = parseJsonRecord(realJson.stdout, "realJsonOpen");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);
@@ -206,7 +206,7 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         claimArgsFor(seeded.wiki),
         { extraEnv: env },
       );
-      expect(realJson.exitCode, realJson.stderr).toBe(0);
+      expect(realJson.exitCode, `${realJson.stderr}${realJson.stdout}`).toBe(0);
       const envelope = parseJsonRecord(realJson.stdout, "realJsonNone");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);

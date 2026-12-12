@@ -222,7 +222,10 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         ...pushArguments(wiki, chatBatch([chatItem("fmt4-blocked-real")])),
         "--json",
       ]);
-      expect(realProcess.exitCode, realProcess.stderr).toBe(3);
+      expect(
+        realProcess.exitCode,
+        `${realProcess.stderr}${realProcess.stdout}`,
+      ).toBe(3);
       const envelope = parseProcessEnvelope(realProcess);
       expect(envelope["result"]).toMatchObject({
         outcome: "refused",
@@ -263,7 +266,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         ...pushArguments(wiki, chatBatch([chatItem("fmt3-layout-after-drop")])),
         "--json",
       ]);
-      expect(refused.exitCode, refused.stderr).toBe(3);
+      expect(refused.exitCode, `${refused.stderr}${refused.stdout}`).toBe(3);
       const envelope = parseProcessEnvelope(refused);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -280,7 +283,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         "report",
         "--json",
       ]);
-      expect(report.exitCode, report.stderr).toBe(0);
+      expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
       const reportResult = readObject(
         parseProcessEnvelope(report)["result"],
         "result",

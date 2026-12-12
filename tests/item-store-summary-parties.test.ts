@@ -201,7 +201,7 @@ describe("spec H check 7: item-store summary counts party keys, unlinked party k
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       expect(jsonRun.stderr).toBe("");
       const processEnvelope = parseProcessEnvelope(jsonRun);
       const processResult = readObject(
@@ -282,7 +282,7 @@ describe("spec H check 9: item-store summary leaks no party key, handle or secre
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       expectNoLeak(`${jsonRun.stdout}\n${jsonRun.stderr}`, leakValues, {
         context: "real-process summary JSON",
       });

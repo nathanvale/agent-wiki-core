@@ -78,7 +78,7 @@ describe("spec O check 7: interrupted settle", () => {
           ]);
           expect(
             summaryPositiveControl.exitCode,
-            summaryPositiveControl.stderr,
+            `${summaryPositiveControl.stderr}${summaryPositiveControl.stdout}`,
           ).not.toBe(0);
 
           const entry = await readSingleUnfinishedEntry(fixture.cli);

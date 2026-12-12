@@ -37,7 +37,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cli.jsonRun.exitCode, cli.jsonRun.stderr).toBe(0);
+      expect(
+        cli.jsonRun.exitCode,
+        `${cli.jsonRun.stderr}${cli.jsonRun.stdout}`,
+      ).toBe(0);
       expect(cli.plainRun.exitCode, cli.plainRun.stderr).toBe(0);
       expect(cli.plainRun.stderr).toBe("");
       expect(cli.parsed.data?.["notes"]).toBe(3);
@@ -93,7 +96,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(monthlyCli.jsonRun.exitCode, monthlyCli.jsonRun.stderr).toBe(0);
+      expect(
+        monthlyCli.jsonRun.exitCode,
+        `${monthlyCli.jsonRun.stderr}${monthlyCli.jsonRun.stdout}`,
+      ).toBe(0);
       expect(monthlyCli.plainRun.exitCode, monthlyCli.plainRun.stderr).toBe(0);
       expect(monthlyCli.plainRun.stderr).toBe("");
       expect(
@@ -119,9 +125,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(quarterlyCli.jsonRun.exitCode, quarterlyCli.jsonRun.stderr).toBe(
-        0,
-      );
+      expect(
+        quarterlyCli.jsonRun.exitCode,
+        `${quarterlyCli.jsonRun.stderr}${quarterlyCli.jsonRun.stdout}`,
+      ).toBe(0);
       expect(quarterlyCli.plainRun.exitCode, quarterlyCli.plainRun.stderr).toBe(
         0,
       );
@@ -204,7 +211,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cliWrong.jsonRun.exitCode, cliWrong.jsonRun.stderr).toBe(0);
+      expect(
+        cliWrong.jsonRun.exitCode,
+        `${cliWrong.jsonRun.stderr}${cliWrong.jsonRun.stdout}`,
+      ).toBe(0);
       expect(cliWrong.plainRun.exitCode, cliWrong.plainRun.stderr).toBe(0);
       expect(cliWrong.plainRun.stdout).toContain("row-level-wrong");
 
@@ -228,7 +238,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cliOk.jsonRun.exitCode, cliOk.jsonRun.stderr).toBe(0);
+      expect(
+        cliOk.jsonRun.exitCode,
+        `${cliOk.jsonRun.stderr}${cliOk.jsonRun.stdout}`,
+      ).toBe(0);
       expect(cliOk.plainRun.exitCode, cliOk.plainRun.stderr).toBe(0);
       const okDraft = readObject(
         cliOk.parsed.data?.["draft"],
@@ -271,7 +284,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cliCheck.jsonRun.exitCode, cliCheck.jsonRun.stderr).toBe(0);
+      expect(
+        cliCheck.jsonRun.exitCode,
+        `${cliCheck.jsonRun.stderr}${cliCheck.jsonRun.stdout}`,
+      ).toBe(0);
       expect(cliCheck.plainRun.exitCode, cliCheck.plainRun.stderr).toBe(0);
       expect(cliCheck.plainRun.stdout).toContain("section-title-conflict");
       expect(cliCheck.plainRun.stdout).toContain("Before you go");
@@ -288,7 +304,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cliPlan.jsonRun.exitCode, cliPlan.jsonRun.stderr).not.toBe(0);
+      expect(
+        cliPlan.jsonRun.exitCode,
+        `${cliPlan.jsonRun.stderr}${cliPlan.jsonRun.stdout}`,
+      ).not.toBe(0);
       expect(cliPlan.parsed.outcome).toBe("refused");
       expect(cliPlan.parsed.message).toContain("Before you go");
     },
@@ -313,7 +332,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cli.jsonRun.exitCode, cli.jsonRun.stderr).toBe(0);
+      expect(
+        cli.jsonRun.exitCode,
+        `${cli.jsonRun.stderr}${cli.jsonRun.stdout}`,
+      ).toBe(0);
       expect(cli.plainRun.exitCode, cli.plainRun.stderr).toBe(0);
       expect(cli.plainRun.stderr).toBe("");
       expect(
@@ -348,7 +370,10 @@ describe("spec L2 ticket 5: trip fixture and briefHeadings end-to-end (in-proces
         stateHome,
         timeoutMilliseconds: cliTimeout,
       });
-      expect(cli.jsonRun.exitCode, cli.jsonRun.stderr).toBe(0);
+      expect(
+        cli.jsonRun.exitCode,
+        `${cli.jsonRun.stderr}${cli.jsonRun.stdout}`,
+      ).toBe(0);
       expect(cli.plainRun.exitCode, cli.plainRun.stderr).toBe(0);
       expect(cli.plainRun.stderr).toBe("");
       expect(cli.parsed.data?.["cues"]).toEqual([

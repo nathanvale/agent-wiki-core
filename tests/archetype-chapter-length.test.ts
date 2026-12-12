@@ -423,7 +423,7 @@ describe("chapter length precedence and chapter window movement", () => {
           timeoutMilliseconds: cliTimeout,
           extraEnv: env,
         });
-        expect(cliRun.exitCode, cliRun.stderr).toBe(3);
+        expect(cliRun.exitCode, `${cliRun.stderr}${cliRun.stdout}`).toBe(3);
         const envelope = parseJsonRecord(cliRun.stdout, "plan refusal");
         const message = readString(envelope["message"], "envelope.message");
         expect(message).toContain("chapter_length");

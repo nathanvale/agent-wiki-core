@@ -444,7 +444,7 @@ describe("spec L ticket 4: real CLI child-process proofs for composed archetype 
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(applyRun.exitCode, applyRun.stderr).toBe(3);
+      expect(applyRun.exitCode, `${applyRun.stderr}${applyRun.stdout}`).toBe(3);
       expect(applyRun.stdout).toContain("DOMAIN_WIKI_WRITE_REFUSED");
       expect(applyRun.stdout).toContain('"outcome":"refused"');
       expect(applyRun.stdout).not.toContain(privatePhone);

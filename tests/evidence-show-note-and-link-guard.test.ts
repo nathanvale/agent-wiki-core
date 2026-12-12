@@ -355,7 +355,7 @@ describe("spec M ticket 4: whole-note read, no-store, and zero-mutation", () => 
         ["evidence", "show", "--wiki", wiki, "--record", "person_ada"],
         { extraEnv: env },
       );
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       const envelope = parseJsonRecord(jsonRun.stdout, "json stdout");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);

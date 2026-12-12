@@ -49,7 +49,7 @@ function readFindingsFromInProcess(
 function readFindingsFromProcess(
   run: ReturnType<typeof runFixtureProcess>,
 ): readonly ObservedFinding[] {
-  expect(run.exitCode, run.stderr).toBe(0);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
   const envelope = parseProcessEnvelope(run);
   const result = envelope["result"];
   expect(typeof result).toBe("object");

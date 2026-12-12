@@ -100,7 +100,7 @@ describe("spec G check 7: crash replay and state report", () => {
         [...resumeEraseArguments(wiki, firstErasureRequestId), "--json"],
         { extraEnv: combinedFixtureEnv },
       );
-      expect(resumed.exitCode, resumed.stderr).toBe(0);
+      expect(resumed.exitCode, `${resumed.stderr}${resumed.stdout}`).toBe(0);
 
       const cleanJson = readStateReportJson(stateHome);
       expect(cleanJson.unfinished).toEqual([]);
@@ -317,7 +317,10 @@ describe("spec G check 7: crash replay and state report", () => {
             ["state", "report", "--json"],
             { extraEnv: combinedFixtureEnv },
           );
-          expect(run.exitCode, `${entry.label}: ${run.stderr}`).toBe(3);
+          expect(
+            run.exitCode,
+            `${entry.label}: ${run.stderr}${run.stdout}`,
+          ).toBe(3);
           const envelope = parseProcessEnvelope(run);
           expect(envelope["result"], entry.label).toMatchObject({
             causeCode: "DOMAIN_PRECONDITION_UNMET",

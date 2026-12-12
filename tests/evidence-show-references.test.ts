@@ -346,7 +346,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
         ],
         { extraEnv: env },
       );
-      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
+      expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(0);
       const envelope = parseJsonRecord(jsonRun.stdout, "json stdout");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);

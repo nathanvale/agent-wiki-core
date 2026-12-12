@@ -60,7 +60,7 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
         ...pushArguments(wiki, batch),
         "--json",
       ]);
-      expect(real.exitCode, real.stderr).toBe(0);
+      expect(real.exitCode, `${real.stderr}${real.stdout}`).toBe(0);
       const envelope = parseProcessEnvelope(real);
       expect(envelope["result"]).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
@@ -263,7 +263,10 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         ...pushArguments(wiki, nowFiledBatch),
         "--json",
       ]);
-      expect(nowFiledJson.exitCode, nowFiledJson.stderr).toBe(0);
+      expect(
+        nowFiledJson.exitCode,
+        `${nowFiledJson.stderr}${nowFiledJson.stdout}`,
+      ).toBe(0);
       const envelope = parseProcessEnvelope(nowFiledJson);
       expect(envelope["result"]).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",

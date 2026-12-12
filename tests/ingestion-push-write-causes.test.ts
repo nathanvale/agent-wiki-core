@@ -39,7 +39,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
 
       try {
         const failed = runFixtureProcess(stateHome, [...args, "--json"]);
-        expect(failed.exitCode, failed.stderr).toBe(3);
+        expect(failed.exitCode, `${failed.stderr}${failed.stdout}`).toBe(3);
         const envelope = parseProcessEnvelope(failed);
         expect(envelope["result"]).toMatchObject({
           causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -56,7 +56,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
           "report",
           "--json",
         ]);
-        expect(report.exitCode, report.stderr).toBe(0);
+        expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
         const reportResult = readObject(
           parseProcessEnvelope(report)["result"],
           "result",
@@ -199,7 +199,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       if (pushedWhileSectionHeld !== null) {
         const heldRun: ReturnType<typeof runFixtureProcess> =
           pushedWhileSectionHeld;
-        expect(heldRun.exitCode, heldRun.stderr).toBe(3);
+        expect(heldRun.exitCode, `${heldRun.stderr}${heldRun.stdout}`).toBe(3);
         const heldEnvelope = parseProcessEnvelope(heldRun);
         expect(heldEnvelope["result"]).toMatchObject({
           causeCode: "DOMAIN_INGESTION_HELD",
@@ -332,7 +332,10 @@ describe("spec B check 7: push failures inside the store write name their own ca
           ...pushArguments(wiki, chatBatch([chatItem("after-damage-item")])),
           "--json",
         ]);
-        expect(failed.exitCode, `${entry.label}: ${failed.stderr}`).toBe(3);
+        expect(
+          failed.exitCode,
+          `${entry.label}: ${failed.stderr}${failed.stdout}`,
+        ).toBe(3);
         const envelope = parseProcessEnvelope(failed);
         expect(envelope["result"], entry.label).toMatchObject({
           causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -349,7 +352,10 @@ describe("spec B check 7: push failures inside the store write name their own ca
           "report",
           "--json",
         ]);
-        expect(report.exitCode, `${entry.label}: ${report.stderr}`).toBe(0);
+        expect(
+          report.exitCode,
+          `${entry.label}: ${report.stderr}${report.stdout}`,
+        ).toBe(0);
         const reportResult = readObject(
           parseProcessEnvelope(report)["result"],
           "result",
@@ -435,7 +441,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         "report",
         "--json",
       ]);
-      expect(report.exitCode, report.stderr).toBe(0);
+      expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
       const reportResult = readObject(
         parseProcessEnvelope(report)["result"],
         "result",

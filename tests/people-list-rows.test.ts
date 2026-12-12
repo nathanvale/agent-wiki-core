@@ -190,7 +190,7 @@ describe("spec H check 5: dated people list rows move items and clip coverage at
         ],
         { extraEnv },
       );
-      expect(adaRun.exitCode, adaRun.stderr).toBe(0);
+      expect(adaRun.exitCode, `${adaRun.stderr}${adaRun.stdout}`).toBe(0);
       const adaEnvelope = parseProcessEnvelope(adaRun);
       const adaResult = readObject(
         adaEnvelope["result"],
@@ -214,7 +214,7 @@ describe("spec H check 5: dated people list rows move items and clip coverage at
         ],
         { extraEnv },
       );
-      expect(graceRun.exitCode, graceRun.stderr).toBe(0);
+      expect(graceRun.exitCode, `${graceRun.stderr}${graceRun.stdout}`).toBe(0);
       const graceEnvelope = parseProcessEnvelope(graceRun);
       const graceResult = readObject(
         graceEnvelope["result"],

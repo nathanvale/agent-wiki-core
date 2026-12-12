@@ -396,7 +396,10 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
         realProcessTimeout,
         cliEnv,
       );
-      expect(withTableJson.exitCode, withTableJson.stderr).toBe(0);
+      expect(
+        withTableJson.exitCode,
+        `${withTableJson.stderr}${withTableJson.stdout}`,
+      ).toBe(0);
       expect(withTablePlain.exitCode, withTablePlain.stderr).toBe(0);
       expect(withTablePlain.stderr).toBe("");
       const data = readObject(
@@ -421,7 +424,10 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
         timeoutMilliseconds: realProcessTimeout,
         extraEnv: cliEnv,
       });
-      expect(withoutTableJson.exitCode, withoutTableJson.stderr).toBe(0);
+      expect(
+        withoutTableJson.exitCode,
+        `${withoutTableJson.stderr}${withoutTableJson.stdout}`,
+      ).toBe(0);
       expect(withoutTablePlain.exitCode, withoutTablePlain.stderr).toBe(0);
       expect(withoutTablePlain.stderr).toBe("");
       const normalizeRunId = (raw: string): string =>

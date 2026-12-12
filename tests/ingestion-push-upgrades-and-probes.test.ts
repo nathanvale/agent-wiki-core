@@ -76,7 +76,10 @@ describe("spec B check 10 and first-ticket probes", () => {
         "not-a-directory",
       );
       const unavailableRun = runFixtureProcess(unavailableHome, args);
-      expect(unavailableRun.exitCode, unavailableRun.stderr).toBe(3);
+      expect(
+        unavailableRun.exitCode,
+        `${unavailableRun.stderr}${unavailableRun.stdout}`,
+      ).toBe(3);
       expect(parseProcessEnvelope(unavailableRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_UNAVAILABLE",
       });
@@ -92,7 +95,10 @@ describe("spec B check 10 and first-ticket probes", () => {
           transaction: (context, declaration, work) =>
             state.transaction(context, declaration, async (tx, published) => {
               const contended = runFixtureProcess(heldHome, heldArgs);
-              expect(contended.exitCode, contended.stderr).toBe(3);
+              expect(
+                contended.exitCode,
+                `${contended.stderr}${contended.stdout}`,
+              ).toBe(3);
               const env = parseProcessEnvelope(contended);
               heldCause = readObject(env["result"], "result", (r) => r)[
                 "causeCode"
@@ -138,7 +144,10 @@ describe("spec B check 10 and first-ticket probes", () => {
       expect(unresolvableRun).toMatchObject({ kind: "envelope", exitCode: 3 });
 
       const unresolvedReal = runFixtureProcess(unresolvedHome, args);
-      expect(unresolvedReal.exitCode, unresolvedReal.stderr).toBe(3);
+      expect(
+        unresolvedReal.exitCode,
+        `${unresolvedReal.stderr}${unresolvedReal.stdout}`,
+      ).toBe(3);
       expect(parseProcessEnvelope(unresolvedReal)["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_UNRESOLVED",
       });
@@ -155,7 +164,7 @@ describe("spec B check 10 and first-ticket probes", () => {
         ...pushArguments(wiki, chatBatch([chatItem("load-seed")])),
         "--json",
       ]);
-      expect(seed.exitCode, seed.stderr).toBe(0);
+      expect(seed.exitCode, `${seed.stderr}${seed.stdout}`).toBe(0);
       const count = 6;
       const batches = Array.from({ length: count }, (_, index) =>
         pushArguments(wiki, chatBatch([chatItem(`load-${String(index)}`)])),
@@ -217,7 +226,7 @@ describe("spec B check 10 and first-ticket probes", () => {
         ...pushArguments(wiki, chatBatch([chatItem("sqlite-seed")])),
         "--json",
       ]);
-      expect(seed.exitCode, seed.stderr).toBe(0);
+      expect(seed.exitCode, `${seed.stderr}${seed.stdout}`).toBe(0);
       const selection = storeSelectionIn(stateHome);
       const workerCount = 10;
       const itemsPerWorker = 25;

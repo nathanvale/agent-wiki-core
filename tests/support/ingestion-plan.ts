@@ -44,7 +44,7 @@ export function envelopeData(
 export function processEnvelopeData(
   run: ReturnType<typeof runFixtureProcess>,
 ): Record<string, unknown> {
-  expect(run.exitCode, run.stderr).toBe(0);
+  expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
   expect(run.stderr).toBe("");
   const parsed = parseProcessEnvelope(run);
   const result = readObject(parsed["result"], "result", (record) => record);

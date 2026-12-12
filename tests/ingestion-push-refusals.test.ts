@@ -372,7 +372,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
           ...pushArguments(wiki, batch),
           "--json",
         ]);
-        expect(jsonRun.exitCode, jsonRun.stderr).toBe(3);
+        expect(jsonRun.exitCode, `${jsonRun.stderr}${jsonRun.stdout}`).toBe(3);
         expect(jsonRun.stderr).toBe("");
         const envelope = parseProcessEnvelope(jsonRun);
         expect(envelope["message"]).toContain("Repair:");
