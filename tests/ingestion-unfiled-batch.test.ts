@@ -455,7 +455,8 @@ describe("spec F check 4: JSON Schema, compatibility and empty-unfiled fingerpri
       }),
       exampleDeclarationsOracle,
     );
-    expect(first.ok && reversed.ok).toBe(true);
+    expect(first).toMatchObject({ ok: true });
+    expect(reversed).toMatchObject({ ok: true });
     if (first.ok && reversed.ok) {
       expect(batchFingerprint(first.value)).toBe(
         batchFingerprint(reversed.value),

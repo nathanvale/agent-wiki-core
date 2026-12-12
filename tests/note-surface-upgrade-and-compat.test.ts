@@ -70,7 +70,7 @@ describe("spec X check 9: ingestion off and family check unchanged without noteS
       "--fields",
       "counted=1",
     ]);
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const cliWithoutIngestion = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },

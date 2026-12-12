@@ -204,14 +204,14 @@ describe("spec H check 2: batch contract addition 2, party keys, schema loosenin
       pushArguments(wiki, batchA),
       { ingestionClock: () => new Date("2026-06-15T10:00:00Z") },
     );
-    expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
+    expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const second = await runFixtureInProcess(
       stateHome,
       pushArguments(wiki, batchB),
       { ingestionClock: () => new Date("2026-06-15T10:05:00Z") },
     );
-    expect(second.kind === "envelope" && second.exitCode === 0).toBe(true);
+    expect(second).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (second.kind === "envelope") {
       expect(second.envelope.result.data).toMatchObject({
         added: 0,

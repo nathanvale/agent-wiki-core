@@ -105,10 +105,10 @@ describe("spec O check 7: wiki scope", () => {
             ),
             { stateHandle },
           );
-          expect(
-            pushWhileHolding.kind === "envelope" &&
-              pushWhileHolding.exitCode === 0,
-          ).toBe(true);
+          expect(pushWhileHolding).toMatchObject({
+            kind: "envelope",
+            exitCode: 0,
+          });
         },
         () =>
           runChapterApplyInProcess(

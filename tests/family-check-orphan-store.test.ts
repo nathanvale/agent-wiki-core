@@ -76,7 +76,8 @@ function readInProcessFindings(
   if (outcome.kind !== "envelope") return [];
   expect(outcome.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   const data = outcome.envelope.result.data;
-  expect(typeof data === "object" && data !== null).toBe(true);
+  expect(typeof data).toBe("object");
+  expect(data).not.toBeNull();
   if (typeof data !== "object" || data === null) return [];
   const findings: unknown = Reflect.get(data, "findings");
   expect(Array.isArray(findings)).toBe(true);
@@ -117,7 +118,8 @@ function expectProcessRefusal(
   expect(message).toContain("Repair:");
   expect(message).toMatch(expectedPattern);
   const result = envelope["result"];
-  expect(typeof result === "object" && result !== null).toBe(true);
+  expect(typeof result).toBe("object");
+  expect(result).not.toBeNull();
   if (typeof result === "object" && result !== null) {
     expect(Reflect.get(result, "causeCode")).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(Reflect.get(result, "data")).toBeNull();

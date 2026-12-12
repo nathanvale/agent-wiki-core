@@ -255,7 +255,8 @@ describe("note file non-finite header numbers", () => {
       expect(Number.isNaN(parsed["bounds"][2])).toBe(true);
     }
     const metrics = parsed["metrics"];
-    expect(typeof metrics === "object" && metrics !== null).toBe(true);
+    expect(typeof metrics).toBe("object");
+    expect(metrics).not.toBeNull();
     if (typeof metrics === "object" && metrics !== null) {
       const entries = new Map<string, unknown>(Object.entries(metrics));
       expect(entries.get("upper")).toBe(Number.POSITIVE_INFINITY);

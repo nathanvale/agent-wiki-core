@@ -298,7 +298,8 @@ describe("spec G check 1: batch contract", () => {
       }),
       exampleDeclarationsOracle,
     );
-    expect(orderedA.ok && orderedB.ok).toBe(true);
+    expect(orderedA).toMatchObject({ ok: true });
+    expect(orderedB).toMatchObject({ ok: true });
     if (!orderedA.ok || !orderedB.ok) return;
     const hashA = batchFingerprint(orderedA.value satisfies BatchV1);
     const hashB = batchFingerprint(orderedB.value satisfies BatchV1);

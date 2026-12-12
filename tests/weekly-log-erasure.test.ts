@@ -104,7 +104,7 @@ async function seedRecordForErasure(recordId: string) {
       },
     ],
   });
-  expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+  expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
   return { stateHome, wiki };
 }
 
@@ -159,9 +159,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
       "--record",
       targetRecord,
     ]);
-    expect(planAfter.kind === "envelope" && planAfter.exitCode === 0).toBe(
-      true,
-    );
+    expect(planAfter).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (planAfter.kind === "envelope") {
       const planData = readObject(
         planAfter.envelope.result.data,
@@ -243,9 +241,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
         record: missingRecord,
       }),
     );
-    expect(missingRun.kind === "envelope" && missingRun.exitCode === 0).toBe(
-      true,
-    );
+    expect(missingRun).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (missingRun.kind === "envelope") {
       const data = readObject(
         missingRun.envelope.result.data,
@@ -268,9 +264,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
         record: unreadableRecord,
       }),
     );
-    expect(
-      unreadableRun.kind === "envelope" && unreadableRun.exitCode === 0,
-    ).toBe(true);
+    expect(unreadableRun).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (unreadableRun.kind === "envelope") {
       const data = readObject(
         unreadableRun.envelope.result.data,
@@ -298,9 +292,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
         record: invalidRecord,
       }),
     );
-    expect(invalidRun.kind === "envelope" && invalidRun.exitCode === 0).toBe(
-      true,
-    );
+    expect(invalidRun).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (invalidRun.kind === "envelope") {
       expectZeroRecordLeak(invalidRun.envelope, invalidRecord);
       const data = readObject(

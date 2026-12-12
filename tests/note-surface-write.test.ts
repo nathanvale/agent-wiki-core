@@ -213,7 +213,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
       "--fields",
       "counted=3",
     ]);
-    expect(put.kind === "envelope" && put.exitCode === 0).toBe(true);
+    expect(put).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     surfaceWithKeys.editBlock(
       "person_ada_example",
@@ -310,7 +310,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
       "--fields",
       "counted=1",
     ]);
-    expect(put.kind === "envelope" && put.exitCode === 0).toBe(true);
+    expect(put).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     surface.editBlock("person_ada_example", "Fixture blocks", "2027-03 March", {
       key: "2027-03 March Renamed",

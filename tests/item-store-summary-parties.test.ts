@@ -127,14 +127,14 @@ async function seedSummaryPartiesWorld() {
     pushArguments(wiki, chatBatch),
     { ingestionClock: fixedPushClock },
   );
-  expect(pushChat.kind === "envelope" && pushChat.exitCode === 0).toBe(true);
+  expect(pushChat).toMatchObject({ kind: "envelope", exitCode: 0 });
 
   const pushMail = await runFixtureInProcess(
     stateHome,
     pushArguments(wiki, mailBatch),
     { ingestionClock: fixedPushClock },
   );
-  expect(pushMail.kind === "envelope" && pushMail.exitCode === 0).toBe(true);
+  expect(pushMail).toMatchObject({ kind: "envelope", exitCode: 0 });
 
   writeFileSync(
     join(wiki, "people-list.json"),

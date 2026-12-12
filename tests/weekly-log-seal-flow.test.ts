@@ -168,7 +168,7 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
         },
       ],
     });
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     const row1 = appendSealedRow(
       wiki,
       makeCells("L1", "Shared coffee before erasure.", "person_ada"),
@@ -185,7 +185,7 @@ describe("weekly-log seal integration (AC 6, AC 8, staging temp, draft guards)",
         record: "person_ada",
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readFileSync(logPath).equals(beforeBytes)).toBe(true);
 
     const cli = fixtureWiki({
@@ -374,9 +374,10 @@ describe("weekly-log and chapter draft plan seal guards", () => {
       "--draft",
       chapterDraftPath,
     ]);
-    expect(
-      brokenOutcome.kind === "envelope" && brokenOutcome.exitCode !== 0,
-    ).toBe(true);
+    expect(brokenOutcome).toMatchObject({ kind: "envelope" });
+    expect<unknown>(brokenOutcome).toEqual(
+      expect.not.objectContaining({ exitCode: 0 }),
+    );
     if (brokenOutcome.kind === "envelope") {
       expect(brokenOutcome.envelope.message).toContain(
         "weekly-log/2026.tsv:2:",
@@ -399,9 +400,10 @@ describe("weekly-log and chapter draft plan seal guards", () => {
       "--draft",
       chapterDraftPath,
     ]);
-    expect(
-      malformedOutcome.kind === "envelope" && malformedOutcome.exitCode !== 0,
-    ).toBe(true);
+    expect(malformedOutcome).toMatchObject({ kind: "envelope" });
+    expect<unknown>(malformedOutcome).toEqual(
+      expect.not.objectContaining({ exitCode: 0 }),
+    );
     if (malformedOutcome.kind === "envelope") {
       expect(malformedOutcome.envelope.message).toContain(
         "weekly-log/2026.tsv:2:",

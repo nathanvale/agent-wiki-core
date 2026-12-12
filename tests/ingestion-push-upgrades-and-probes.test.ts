@@ -42,7 +42,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("u-1")])),
     );
-    expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
+    expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
     writeNewerFormatStore(storePathIn(stateHome));
 
     const refusedRead = readItemStore(storeSelectionIn(stateHome));
@@ -135,9 +135,7 @@ describe("spec B check 10 and first-ticket probes", () => {
           }),
         },
       );
-      expect(
-        unresolvableRun.kind === "envelope" && unresolvableRun.exitCode === 3,
-      ).toBe(true);
+      expect(unresolvableRun).toMatchObject({ kind: "envelope", exitCode: 3 });
 
       const unresolvedReal = runFixtureProcess(unresolvedHome, args);
       expect(unresolvedReal.exitCode).toBe(3);
@@ -321,7 +319,7 @@ describe("spec B check 10 and first-ticket probes", () => {
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("before-hot-journal")])),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const sourcePath = storePathIn(stateHome, firstStoreId);
     const sourceJournal = `${sourcePath}-journal`;

@@ -75,10 +75,10 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     });
     const belowFloor = causes["DOMAIN_INGESTION_STORE_BELOW_FLOOR"];
     expect(
-      typeof belowFloor === "object" &&
-        belowFloor !== null &&
-        Object.hasOwn(belowFloor, "carriesData"),
-    ).toBe(false);
+      typeof belowFloor === "object" && belowFloor !== null
+        ? Object.getOwnPropertyNames(belowFloor)
+        : [],
+    ).not.toContain("carriesData");
   });
 
   test("running ingestion-batch push with none of --batch, --erase, or --resume-erase refuses with DOMAIN_PRECONDITION_UNMET naming all three", async () => {

@@ -269,7 +269,7 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
       "--wiki",
       validBase.wiki,
     ]);
-    expect(validRun.kind === "envelope" && validRun.exitCode === 0).toBe(true);
+    expect(validRun).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (validRun.kind === "envelope") {
       expect(readFamilyCheckFindings(validRun.envelope.result.data)).toEqual(
         [],
@@ -420,8 +420,9 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
       "--draft",
       draftPath,
     ]);
-    expect(staleApply.kind === "envelope" && staleApply.exitCode !== 0).toBe(
-      true,
+    expect(staleApply).toMatchObject({ kind: "envelope" });
+    expect<unknown>(staleApply).toEqual(
+      expect.not.objectContaining({ exitCode: 0 }),
     );
     if (staleApply.kind === "envelope") {
       expect(staleApply.envelope.message).toContain("provenance-differs");
@@ -457,7 +458,7 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
       "--draft",
       freshDraftPath,
     ]);
-    expect(applied.kind === "envelope" && applied.exitCode === 0).toBe(true);
+    expect(applied).toMatchObject({ kind: "envelope", exitCode: 0 });
     const store = readItemStore(storeSelectionIn(base.stateHome));
     expect(store.kind).toBe("ok");
     if (store.kind === "ok") {
@@ -473,7 +474,7 @@ describe("spec J AC 7: chapter log rows provenance, family check, and chapter ap
       "--wiki",
       base.wiki,
     ]);
-    expect(checked.kind === "envelope" && checked.exitCode === 0).toBe(true);
+    expect(checked).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (checked.kind === "envelope") {
       expect(readFamilyCheckFindings(checked.envelope.result.data)).toEqual([]);
     }

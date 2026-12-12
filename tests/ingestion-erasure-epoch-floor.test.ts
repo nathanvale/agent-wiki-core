@@ -70,7 +70,7 @@ describe("spec G check 8: epoch floor", () => {
       stateHome,
       pushArguments(wiki, sampleBatch("seed-1", record)),
     );
-    expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+    expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const erased = await runFixtureInProcess(
       stateHome,
@@ -80,7 +80,7 @@ describe("spec G check 8: epoch floor", () => {
         record,
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storePath = storePathIn(stateHome, firstStoreId);
     unlinkSync(storePath);
@@ -108,9 +108,7 @@ describe("spec G check 8: epoch floor", () => {
       stateHome,
       pushArguments(wiki, sampleBatch("fresh-at-floor", record, 1)),
     );
-    expect(freshPush.kind === "envelope" && freshPush.exitCode === 0).toBe(
-      true,
-    );
+    expect(freshPush).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(Number(storedIn(stateHome, firstStoreId).storeEpoch)).toBe(1);
   });
 
@@ -125,7 +123,7 @@ describe("spec G check 8: epoch floor", () => {
       stateHome,
       pushArguments(wiki, sampleBatch("backup-seed", record)),
     );
-    expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+    expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storePath = storePathIn(stateHome, firstStoreId);
     const backupPath = join(testFolder("pre-erasure-copy-"), "backup.sqlite");
@@ -139,7 +137,7 @@ describe("spec G check 8: epoch floor", () => {
         record,
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
     expectNoLeak({
       texts: [
         erased.kind === "envelope" ? JSON.stringify(erased.envelope) : "",
@@ -231,7 +229,7 @@ describe("spec G check 8: epoch floor", () => {
         stateHome,
         pushArguments(wiki, sampleBatch("fault-seed", record)),
       );
-      expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+      expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
       const erased = await runFixtureInProcess(
         stateHome,
         eraseArguments(wiki, {
@@ -240,7 +238,7 @@ describe("spec G check 8: epoch floor", () => {
           record,
         }),
       );
-      expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+      expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const floorPath = epochFloorPathIn(stateHome, firstStoreId);
       entry.corrupt(floorPath);
@@ -282,9 +280,7 @@ describe("spec G check 8: epoch floor", () => {
       validStateHome,
       pushArguments(validWiki, sampleBatch("equal-seed", validRecord)),
     );
-    expect(seedValid.kind === "envelope" && seedValid.exitCode === 0).toBe(
-      true,
-    );
+    expect(seedValid).toMatchObject({ kind: "envelope", exitCode: 0 });
     for (const epoch of [1, 2, 5]) {
       setStoreEpochForTest(storePathIn(validStateHome, firstStoreId), epoch);
       writeFileSync(
@@ -298,7 +294,7 @@ describe("spec G check 8: epoch floor", () => {
           sampleBatch(`equal-${String(epoch)}`, validRecord, epoch),
         ),
       );
-      expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+      expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     }
   });
 
@@ -312,7 +308,7 @@ describe("spec G check 8: epoch floor", () => {
       stateHome,
       pushArguments(wiki, sampleBatch("seed-check", record)),
     );
-    expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+    expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
     const erased = await runFixtureInProcess(
       stateHome,
       eraseArguments(wiki, {
@@ -321,7 +317,7 @@ describe("spec G check 8: epoch floor", () => {
         record,
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const selection = storeSelectionIn(stateHome, firstStoreId);
     const storePath = storePathIn(stateHome, firstStoreId);
@@ -398,7 +394,7 @@ describe("spec G check 8: epoch floor", () => {
       stateHome,
       pushArguments(wiki, sampleBatch("inspect-race-seed", record)),
     );
-    expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+    expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
     const erased = await runFixtureInProcess(
       stateHome,
       eraseArguments(wiki, {
@@ -407,7 +403,7 @@ describe("spec G check 8: epoch floor", () => {
         record,
       }),
     );
-    expect(erased.kind === "envelope" && erased.exitCode === 0).toBe(true);
+    expect(erased).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storePath = storePathIn(stateHome, firstStoreId);
     const floorPath = epochFloorPathIn(stateHome, firstStoreId);

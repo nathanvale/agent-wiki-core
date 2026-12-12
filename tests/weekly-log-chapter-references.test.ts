@@ -417,7 +417,10 @@ describe("weekly-log multi-year valid log and chapter log <id> references", () =
         "--draft",
         passPath,
       ]);
-      expect(outcome.kind === "envelope" && outcome.exitCode !== 0).toBe(true);
+      expect(outcome).toMatchObject({ kind: "envelope" });
+      expect<unknown>(outcome).toEqual(
+        expect.not.objectContaining({ exitCode: 0 }),
+      );
       if (outcome.kind === "envelope") {
         expect(outcome.envelope.message).toContain(expectedLocation);
         expect(outcome.envelope.message).toContain("Repair:");

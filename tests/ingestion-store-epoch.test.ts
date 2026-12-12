@@ -83,9 +83,7 @@ describe("spec G check 8: epoch fencing", () => {
         stateHome,
         pushArguments(wiki, chatBatch("seed-epoch-0")),
       );
-      expect(seedPush.kind === "envelope" && seedPush.exitCode === 0).toBe(
-        true,
-      );
+      expect(seedPush).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const storePath = storePathIn(stateHome, firstStoreId);
       setStoreEpochForTest(storePath, 1);
@@ -217,7 +215,7 @@ describe("spec G check 8: epoch fencing", () => {
         stateHome,
         pushArguments(wiki, chatBatch("race-seed")),
       );
-      expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+      expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const storePath = storePathIn(stateHome, firstStoreId);
       let bumped = false;

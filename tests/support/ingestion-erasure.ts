@@ -65,7 +65,7 @@ export async function pushBatchOk(
     stateHome,
     pushArguments(wiki, batch),
   );
-  expect(outcome.kind === "envelope" && outcome.exitCode === 0).toBe(true);
+  expect(outcome).toMatchObject({ kind: "envelope", exitCode: 0 });
 }
 
 export async function eraseRecordOk(
@@ -78,7 +78,7 @@ export async function eraseRecordOk(
     stateHome,
     eraseArguments(wiki, { version: 1, requestId, record }),
   );
-  expect(outcome.kind === "envelope" && outcome.exitCode === 0).toBe(true);
+  expect(outcome).toMatchObject({ kind: "envelope", exitCode: 0 });
 }
 
 export function resumeEraseArguments(
@@ -209,9 +209,7 @@ export async function expectClearedReceiptsAndSummary(input: {
     "--wiki",
     wiki,
   ]);
-  expect(
-    summaryCommand.kind === "envelope" && summaryCommand.exitCode === 0,
-  ).toBe(true);
+  expect(summaryCommand).toMatchObject({ kind: "envelope", exitCode: 0 });
 }
 
 export function writePeopleListFile(

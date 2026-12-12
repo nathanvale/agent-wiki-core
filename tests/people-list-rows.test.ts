@@ -98,7 +98,7 @@ describe("spec H check 5: dated people list rows move items and clip coverage at
         pushArguments(wiki, batch),
         { ingestionClock: fixedPushClock },
       );
-      expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+      expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       writeFileSync(
         join(wiki, "people-list.json"),

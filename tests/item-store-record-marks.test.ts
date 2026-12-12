@@ -116,7 +116,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("fmt3-after-fmt1")])),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const after = readItemStore(selection);
@@ -170,7 +170,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("fmt3-after-fmt2")])),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const after = readItemStore(selection);
@@ -298,7 +298,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
       stateHome,
       pushArguments(wiki, chatBatch([chatItem("fmt3-constraint-seed")])),
     );
-    expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(true);
+    expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
     const storePath = storePathIn(stateHome, firstStoreId);
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 

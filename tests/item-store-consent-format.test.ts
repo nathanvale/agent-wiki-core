@@ -84,7 +84,7 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
         ]),
       ),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     expect(stored.formatVersion).toBe(expectedStoreFormatVersion);
@@ -145,7 +145,7 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
         ]),
       ),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const after = storedIn(stateHome);
@@ -209,7 +209,7 @@ describe("item consent format 7 storage, upgrade, retraction, and erasure", () =
         ),
       ),
     );
-    expect(repushed.kind === "envelope" && repushed.exitCode === 0).toBe(true);
+    expect(repushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (repushed.kind !== "envelope") return;
     const repushData = readObject(
       repushed.envelope.result.data,

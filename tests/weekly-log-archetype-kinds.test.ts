@@ -360,7 +360,7 @@ describe("spec L ticket 3: weekly-log archetype kind registry, draft audit, and 
       "--draft",
       draftPath,
     ]);
-    expect(applied.kind === "envelope" && applied.exitCode === 0).toBe(true);
+    expect(applied).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     writeFileSync(join(wiki, "archetypes.json"), "{ invalid json", "utf8");
     const findings = await familyCheckFindingsFor(cli, wiki);

@@ -84,7 +84,7 @@ describe("spec H check 4: chapter plan coverage union for linked party keys stay
       pushArguments(wiki, partyBatch),
       { ingestionClock: fixedPushClock },
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const peopleListPath = join(wiki, "people-list.json");
     writeFileSync(
@@ -170,7 +170,7 @@ describe("spec H check 4: chapter plan coverage union for linked party keys stay
       pushArguments(wiki, partyOnlyLater),
       { ingestionClock: fixedPushClock },
     );
-    expect(r1.kind === "envelope" && r1.exitCode === 0).toBe(true);
+    expect(r1).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const recordEarlier = {
       version: 1,
@@ -278,13 +278,13 @@ describe("spec H check 6: fixing a wrong match moves items and coverage with no 
       pushArguments(fixture.wiki, batchOne),
       { ingestionClock: () => new Date(draftAuditClock) },
     );
-    expect(p1.kind === "envelope" && p1.exitCode === 0).toBe(true);
+    expect(p1).toMatchObject({ kind: "envelope", exitCode: 0 });
     const p2 = await runFixtureInProcess(
       fixture.stateHome,
       pushArguments(fixture.wiki, batchTwo),
       { ingestionClock: () => new Date(draftAuditClock) },
     );
-    expect(p2.kind === "envelope" && p2.exitCode === 0).toBe(true);
+    expect(p2).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stemsBeforeEdit = await readPlanStems(fixture.cli, fixture.wiki);
     const blockBeforeEdit = buildChapterBlock({
@@ -352,9 +352,7 @@ describe("spec H check 6: fixing a wrong match moves items and coverage with no 
       pushArguments(fixture.wiki, batchOne),
       { ingestionClock: () => new Date(draftAuditClock) },
     );
-    expect(resendOne.kind === "envelope" && resendOne.exitCode === 0).toBe(
-      true,
-    );
+    expect(resendOne).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (resendOne.kind === "envelope") {
       expect(resendOne.envelope.result.data).toMatchObject({
         added: 0,
@@ -367,9 +365,7 @@ describe("spec H check 6: fixing a wrong match moves items and coverage with no 
       pushArguments(fixture.wiki, batchTwo),
       { ingestionClock: () => new Date(draftAuditClock) },
     );
-    expect(resendTwo.kind === "envelope" && resendTwo.exitCode === 0).toBe(
-      true,
-    );
+    expect(resendTwo).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (resendTwo.kind === "envelope") {
       expect(resendTwo.envelope.result.data).toMatchObject({
         added: 0,
@@ -433,7 +429,7 @@ describe("spec H check 9: chapter plan coverage and draft audit outputs carry no
       pushArguments(fixture.wiki, batch),
       { ingestionClock: () => new Date(draftAuditClock) },
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stemsBeforeEdit = await readPlanStems(fixture.cli, fixture.wiki);
     const blockBeforeEdit = buildChapterBlock({

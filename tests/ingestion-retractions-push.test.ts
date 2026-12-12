@@ -111,7 +111,7 @@ describe("spec G check 2: retraction storage", () => {
         stateHome,
         pushArguments(wiki, chatBatch([chatItem("held-1")])),
       );
-      expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
+      expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
       if (first.kind === "envelope") {
         expect(first.envelope.result.data).toMatchObject({
           added: 1,
@@ -227,7 +227,7 @@ describe("spec G check 2: retraction storage", () => {
       stateHome,
       pushArguments(wiki, batch),
     );
-    expect(first.kind === "envelope" && first.exitCode === 0).toBe(true);
+    expect(first).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (first.kind === "envelope") {
       expect(first.envelope.result.data).toMatchObject({
         added: 1,
@@ -244,7 +244,7 @@ describe("spec G check 2: retraction storage", () => {
       stateHome,
       pushArguments(wiki, batch),
     );
-    expect(resend.kind === "envelope" && resend.exitCode === 0).toBe(true);
+    expect(resend).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (resend.kind === "envelope") {
       expect(resend.envelope.result.data).toMatchObject({
         added: 0,
@@ -297,7 +297,7 @@ describe("spec G check 2: retraction storage", () => {
         }),
       ),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (pushed.kind === "envelope") {
       expect(pushed.envelope.result.data).toMatchObject({
         retracted: 1,

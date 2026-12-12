@@ -122,7 +122,7 @@ describe("spec F check 1: push evidence for unfiled records and empty items", ()
       stateHome,
       pushArguments(wiki, emptyUnfiled),
     );
-    expect(ran.kind === "envelope" && ran.exitCode === 0).toBe(true);
+    expect(ran).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     expect(stored.items).toEqual([]);
@@ -227,9 +227,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         stateHome,
         pushArguments(wiki, waitingBatch),
       );
-      expect(waitingRun.kind === "envelope" && waitingRun.exitCode === 0).toBe(
-        true,
-      );
+      expect(waitingRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       expect(storedIn(stateHome).recordMarks).toEqual({
         person_ben_example: "unfiled",
       });
@@ -296,9 +294,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
         stateHome,
         pushArguments(wiki, afterDeleteBatch),
       );
-      expect(
-        afterDeleteRun.kind === "envelope" && afterDeleteRun.exitCode === 0,
-      ).toBe(true);
+      expect(afterDeleteRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       expect(storedIn(stateHome).recordMarks).toEqual({
         person_ada_example: "filed",
         person_ben_example: "filed",
@@ -390,7 +386,7 @@ describe("spec F check 2: push refusals, nowFiled and mark monotonicity", () => 
       stateHome,
       pushArguments(wiki, batch),
     );
-    expect(ran.kind === "envelope" && ran.exitCode === 0).toBe(true);
+    expect(ran).toMatchObject({ kind: "envelope", exitCode: 0 });
     if (ran.kind === "envelope") {
       expect(
         Reflect.get(Object(ran.envelope.result.data), "nowFiled"),
@@ -426,7 +422,7 @@ describe("spec F check 3: filing, deleting and refiling a note leaves store byte
       stateHome,
       pushArguments(wiki, batch),
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storePath = storePathIn(stateHome);
     const bytesAfterPush = readFileSync(storePath);

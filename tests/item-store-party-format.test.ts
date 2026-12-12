@@ -207,7 +207,7 @@ describe("spec H check 3: store format 5, format 4 upgrade, party-keyed push and
       pushArguments(wiki, partyBatch),
       { ingestionClock: fixedPushClock },
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
     expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
     const afterRows = readProjectedRows(storePath);

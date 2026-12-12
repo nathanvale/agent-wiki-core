@@ -59,7 +59,7 @@ describe("spec H check 4: chapter plan record resolution, lateness per party key
       pushArguments(wiki, batch),
       { ingestionClock: fixedPushClock },
     );
-    expect(pushed.kind === "envelope" && pushed.exitCode === 0).toBe(true);
+    expect(pushed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const storeBytesBefore = readFileSync(storePathIn(stateHome));
     const peopleListPath = join(wiki, "people-list.json");
@@ -131,7 +131,7 @@ describe("spec H check 4: chapter plan record resolution, lateness per party key
       pushArguments(wiki, firstPushKeyB),
       { ingestionClock: () => new Date(`${fixedTestDay}T10:00:00Z`) },
     );
-    expect(r1.kind === "envelope" && r1.exitCode === 0).toBe(true);
+    expect(r1).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const secondPushKeyA = {
       version: 1,
@@ -158,7 +158,7 @@ describe("spec H check 4: chapter plan record resolution, lateness per party key
       pushArguments(wiki, secondPushKeyA),
       { ingestionClock: () => new Date(`${fixedTestDay}T10:05:00Z`) },
     );
-    expect(r2.kind === "envelope" && r2.exitCode === 0).toBe(true);
+    expect(r2).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const thirdPushKeyALate = {
       version: 1,
@@ -185,7 +185,7 @@ describe("spec H check 4: chapter plan record resolution, lateness per party key
       pushArguments(wiki, thirdPushKeyALate),
       { ingestionClock: () => new Date(`${fixedTestDay}T10:10:00Z`) },
     );
-    expect(r3.kind === "envelope" && r3.exitCode === 0).toBe(true);
+    expect(r3).toMatchObject({ kind: "envelope", exitCode: 0 });
 
     const stored = storedIn(stateHome);
     const lateCount = stored.items.filter((item) => item.late).length;

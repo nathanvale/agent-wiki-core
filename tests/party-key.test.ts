@@ -69,8 +69,9 @@ describe("spec H check 1: partyKey canonical forms, HMAC-SHA-256 oracle, bounds 
       ok: true,
       key: expectedOtherPhoneKey,
     });
-    expect(otherNumber.ok && String(otherNumber.key) !== expectedPhoneKey).toBe(
-      true,
+    expect(otherNumber).toMatchObject({ ok: true });
+    expect<unknown>(otherNumber).toEqual(
+      expect.not.objectContaining({ key: expectedPhoneKey }),
     );
 
     const withOtherSecret = partyKey({

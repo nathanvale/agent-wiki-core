@@ -318,7 +318,8 @@ export function findingsFromInProcessCheck(
   if (outcome.kind !== "envelope") return [];
   expect(outcome.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   const data = outcome.envelope.result.data;
-  expect(typeof data === "object" && data !== null).toBe(true);
+  expect(typeof data).toBe("object");
+  expect(data).not.toBeNull();
   if (typeof data !== "object" || data === null) return [];
   return parseObservedFindings(Reflect.get(data, "findings"));
 }
@@ -329,11 +330,13 @@ export function findingsFromProcessCheck(
   expect(run.exitCode).toBe(0);
   const envelope = parseProcessEnvelope(run);
   const result = envelope["result"];
-  expect(typeof result === "object" && result !== null).toBe(true);
+  expect(typeof result).toBe("object");
+  expect(result).not.toBeNull();
   if (typeof result !== "object" || result === null) return [];
   expect(Reflect.get(result, "causeCode")).toBe("SUCCESS_UNCHANGED");
   const data: unknown = Reflect.get(result, "data");
-  expect(typeof data === "object" && data !== null).toBe(true);
+  expect(typeof data).toBe("object");
+  expect(data).not.toBeNull();
   if (typeof data !== "object" || data === null) return [];
   return parseObservedFindings(Reflect.get(data, "findings"));
 }

@@ -142,7 +142,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       stateHome,
       pushArguments(wiki, freeBatch),
     );
-    expect(freeRes.kind === "envelope" && freeRes.exitCode === 0).toBe(true);
+    expect(freeRes).toMatchObject({ kind: "envelope", exitCode: 0 });
   });
 
   test(
@@ -241,7 +241,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       stateHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(wrongRes.kind === "envelope" && wrongRes.exitCode === 3).toBe(true);
+    expect(wrongRes).toMatchObject({ kind: "envelope", exitCode: 3 });
     expect(readFileSync(dbPath)).toEqual(wrongBytes);
 
     const noIdHome = newStateHome();
@@ -258,7 +258,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       noIdHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(noIdRes.kind === "envelope" && noIdRes.exitCode === 3).toBe(true);
+    expect(noIdRes).toMatchObject({ kind: "envelope", exitCode: 3 });
     expect(readFileSync(noIdPath)).toEqual(noIdBytes);
 
     const corruptHome = newStateHome();
@@ -270,9 +270,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       corruptHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(corruptRes.kind === "envelope" && corruptRes.exitCode === 3).toBe(
-      true,
-    );
+    expect(corruptRes).toMatchObject({ kind: "envelope", exitCode: 3 });
     expect(readFileSync(corruptPath)).toEqual(garbage);
 
     const zeroHome = newStateHome();
@@ -282,7 +280,7 @@ describe("spec B checks 5 and 6: refusals, diagnostics and privacy", () => {
       zeroHome,
       pushArguments(wiki, chatBatch()),
     );
-    expect(zeroRes.kind === "envelope" && zeroRes.exitCode === 0).toBe(true);
+    expect(zeroRes).toMatchObject({ kind: "envelope", exitCode: 0 });
   });
 
   test(

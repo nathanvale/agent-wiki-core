@@ -466,9 +466,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
           ),
           { stateHandle },
         );
-        expect(pushRun.kind === "envelope" && pushRun.exitCode === 0).toBe(
-          true,
-        );
+        expect(pushRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       },
       () => runChapterApplyRepairInProcess(fixture.cli, fixture.wiki),
     );

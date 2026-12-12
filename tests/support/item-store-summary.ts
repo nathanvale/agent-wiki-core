@@ -265,7 +265,8 @@ export function expectProcessSummaryRefusal(
   expect(message).toContain("Repair:");
   expect(message).toMatch(expectedPattern);
   const result = envelope["result"];
-  expect(typeof result === "object" && result !== null).toBe(true);
+  expect(typeof result).toBe("object");
+  expect(result).not.toBeNull();
   if (typeof result === "object" && result !== null) {
     expect(Reflect.get(result, "causeCode")).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(Reflect.get(result, "data")).toBeNull();

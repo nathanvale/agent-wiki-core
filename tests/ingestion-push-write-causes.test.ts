@@ -91,9 +91,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
             stateHome,
             pushArguments(wiki, chatBatch([chatItem("seed-item")])),
           );
-          expect(seeded.kind === "envelope" && seeded.exitCode === 0).toBe(
-            true,
-          );
+          expect(seeded).toMatchObject({ kind: "envelope", exitCode: 0 });
         }
 
         const args = pushArguments(wiki, chatBatch([chatItem("fault-item")]));
@@ -150,7 +148,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         lockStateHome,
         pushArguments(lockWiki, chatBatch([chatItem("seed-for-section")])),
       );
-      expect(seedRun.kind === "envelope" && seedRun.exitCode === 0).toBe(true);
+      expect(seedRun).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       let pushedWhileSectionHeld: ReturnType<typeof runFixtureProcess> | null =
         null;
@@ -193,9 +191,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
           }),
         },
       );
-      expect(sectionRun.kind === "envelope" && sectionRun.exitCode === 0).toBe(
-        true,
-      );
+      expect(sectionRun).toMatchObject({ kind: "envelope", exitCode: 0 });
       expect(pushedWhileSectionHeld).not.toBeNull();
       if (pushedWhileSectionHeld !== null) {
         const heldRun: ReturnType<typeof runFixtureProcess> =
@@ -219,9 +215,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         busyStateHome,
         pushArguments(busyWiki, chatBatch([chatItem("seed-for-busy")])),
       );
-      expect(busySeed.kind === "envelope" && busySeed.exitCode === 0).toBe(
-        true,
-      );
+      expect(busySeed).toMatchObject({ kind: "envelope", exitCode: 0 });
       const storePath = storePathIn(busyStateHome, firstStoreId);
       const holder = new Database(storePath, {
         create: false,
@@ -377,7 +371,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         stateHome,
         pushArguments(wiki, chatBatch([chatItem("seed-gap-item")])),
       );
-      expect(seed.kind === "envelope" && seed.exitCode === 0).toBe(true);
+      expect(seed).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       let rivalLocked = false;
       const outcome = await runFixtureInProcess(

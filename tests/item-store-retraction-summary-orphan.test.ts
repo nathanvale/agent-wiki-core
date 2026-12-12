@@ -77,7 +77,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push1.kind === "envelope" && push1.exitCode === 0).toBe(true);
+      expect(push1).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const push2 = await runFixtureInProcess(
         stateHome,
@@ -96,7 +96,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push2.kind === "envelope" && push2.exitCode === 0).toBe(true);
+      expect(push2).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const summary = await runSummaryObject(stateHome, wiki);
       expect(summary["storeEpoch"]).toBe(0);
@@ -180,7 +180,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push1.kind === "envelope" && push1.exitCode === 0).toBe(true);
+      expect(push1).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       const push2 = await runFixtureInProcess(
         stateHome,
@@ -198,7 +198,7 @@ describe("spec G check 4: readers and dangling locators", () => {
           ],
         }),
       );
-      expect(push2.kind === "envelope" && push2.exitCode === 0).toBe(true);
+      expect(push2).toMatchObject({ kind: "envelope", exitCode: 0 });
 
       rmSync(join(wiki, "wiki/people/ada-example.md"));
       rmSync(join(wiki, "wiki/people/grace-example.md"));
