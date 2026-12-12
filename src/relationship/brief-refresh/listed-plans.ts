@@ -1,7 +1,6 @@
 import type { RecordId } from "../../note-surface/rules.ts";
+import type { TodayEntry } from "../today/rules.ts";
 import type { RecordRefreshPlan } from "./prepare.ts";
-
-export type TodayEntry = { readonly record: RecordId; readonly at: string };
 
 type ListedStanding = "planned" | "refused" | "shared";
 

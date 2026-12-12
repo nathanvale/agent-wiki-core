@@ -40,7 +40,7 @@ export type StoredErasureRun = {
   readonly phase: ErasureStep;
 };
 
-export type PendingErasureStep = Exclude<ErasureStep, "completed">;
+type PendingErasureStep = Exclude<ErasureStep, "completed">;
 
 export type ItemStoreErasureRead =
   | { readonly kind: "missing" }
