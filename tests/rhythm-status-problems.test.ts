@@ -1,0 +1,329 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { unfinishedNextSteps } from "../src/ingestion/state-report/rules.ts";
+import { readRhythmStatus } from "../src/relationship/rhythm-status/read.ts";
+import type { RhythmRecordsAnswer } from "../src/relationship/rhythm-status/read.ts";
+import {
+  noteTitleOf,
+  problemLineOf,
+} from "../src/relationship/rhythm-status/rules.ts";
+import { parseLocalDay } from "../src/shared/local-day/rules.ts";
+import { appliedBriefWiki } from "./support/brief-refresh.ts";
+import {
+  deleteMarkedBlock,
+  draftAuditClock,
+  overwriteNoteFile,
+} from "./support/chapter-apply.ts";
+import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
+import { ingestionWiki, newStateHome } from "./support/ingestion-wiki.ts";
+import { parseJsonRecord } from "./support/json.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
+
+const runDay = parseLocalDay("2026-05-15");
+const runInstant = new Date("2026-05-15T12:00:00Z");
+const readLists: RhythmRecordsAnswer = {
+  kind: "read",
+  value: { today: [], rebuiltToday: 0, uncited: [] },
+  recordFaults: [],
+};
+const fixedLine = (title: string | null) =>
+  `A chapter apply for ${title ?? "a record"} never finished; run it again.`;
+const fixedLength = [...fixedLine("")].length;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function cleanedTitle(title: string): string {
+  return title.replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
+}
+
+function keptTitleOf(line: string): string {
+  const start = "A chapter apply for ".length;
+  const end = line.indexOf(" never finished; run it again.");
+  return line.slice(start, end).replace(/\.\.\.$/u, "");
+}
+
+function cutFault(title: string): string | null {
+  const line = problemLineOf(fixedLine, title);
+  const cleaned = cleanedTitle(title);
+  const kept = keptTitleOf(line);
+  const boundaries = new Set(
+    [...graphemes.segment(cleaned)].map((part) => part.index),
+  );
+  if ([...line].length > 120) return `over 120: ${line}`;
+  if (!cleaned.startsWith(kept)) return `not a prefix: ${line}`;
+  if (!boundaries.has(kept.length)) return `split grapheme: ${line}`;
+  if (!line.includes(`${kept}... never finished`))
+    return `no cut mark: ${line}`;
+  return null;
+}
+
+function statusInput(overrides: {
+  readonly readRecords?: () => Promise<RhythmRecordsAnswer>;
+  readonly stateRefused?: boolean;
+}) {
+  if (runDay === null) throw new Error("Expected a local day.");
+  return {
+    cli: "fixture-wiki",
+    wikiRoot: ingestionWiki({ storeId: null }),
+    environment: { XDG_STATE_HOME: newStateHome() },
+    calendar: {
+      read: () => ({ ok: true as const, instant: runInstant, day: runDay }),
+    },
+    readStateReport: () =>
+      Promise.resolve(
+        overrides.stateRefused === true
+          ? {
+              kind: "refused" as const,
+              message: "The state folder cannot be read.",
+            }
+          : {
+              kind: "read" as const,
+              unfinished: [],
+              pendingErasures: [],
+              storeConditions: [],
+            },
+      ),
+    readRecords: overrides.readRecords ?? (() => Promise.resolve(readLists)),
+  };
+}
+
+describe("rhythm problem lines", () => {
+  test("a long title is cut on a grapheme boundary at every alignment, ends in ..., keeps the fixed text and drops format characters", () => {
+    const emoji = "\u{1F1F5}\u{1F1F9}\u{1F44B}\u{1F3FD}1\u{FE0F}\u{20E3}";
+    const unit = `Ame\u{0301}lie\u{00AD} ${emoji} `;
+    const faults = Array.from({ length: 24 }, (_, shift) =>
+      cutFault(`${"x".repeat(shift)}${unit.repeat(12)}`),
+    ).filter((fault) => fault !== null);
+    expect(faults).toEqual([]);
+    const line = problemLineOf(fixedLine, unit.repeat(12));
+    expect(line).toStartWith("A chapter apply for ");
+    expect(line).toEndWith("... never finished; run it again.");
+    expect(line).not.toContain("\u{00AD}");
+  });
+
+  test("a line of exactly 120 code points is kept whole, and one more cuts the title", () => {
+    const fits = "a".repeat(120 - fixedLength);
+    expect(problemLineOf(fixedLine, fits)).toBe(fixedLine(fits));
+    const cut = problemLineOf(fixedLine, `${fits}b`);
+    expect([...cut].length).toBeLessThanOrEqual(120);
+    expect(cut).toContain("... never finished");
+  });
+
+  test("no title gives the fixed text", () => {
+    expect(problemLineOf(fixedLine, null)).toBe(
+      "A chapter apply for a record never finished; run it again.",
+    );
+  });
+
+  test("only a normal note shows its title", () => {
+    expect([
+      noteTitleOf({ level: "normal", title: "Ada" }),
+      noteTitleOf({ level: "normal", title: null }),
+      noteTitleOf({ level: "high", title: "Ada" }),
+      noteTitleOf({ level: "strictest", title: "Ada" }),
+    ]).toEqual(["Ada", "a record", "a record", "a record"]);
+  });
+});
+
+describe("rhythm status reader answers", () => {
+  test("a busy store answer from the records reader gives null lists and one store problem", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        readRecords: () =>
+          Promise.resolve({
+            kind: "store-refused",
+            reason: "busy",
+            message: "The item store is busy.",
+          }),
+      }),
+    );
+    expect(read).toMatchObject({
+      kind: "read",
+      data: {
+        today: null,
+        briefs: null,
+        uncited: null,
+        problems: [
+          {
+            raisedBy: "store",
+            kind: "busy",
+            detail: "The item store is busy.",
+          },
+        ],
+      },
+    });
+  });
+
+  test("a refused state report read gives one state-unreadable problem and keeps the lists", async () => {
+    const read = await readRhythmStatus(statusInput({ stateRefused: true }));
+    expect(read).toEqual({
+      kind: "read",
+      data: {
+        today: [],
+        briefs: { rebuiltToday: 0 },
+        uncited: [],
+        problems: [
+          {
+            raisedBy: "state-report",
+            kind: "state-unreadable",
+            detail: "The state folder cannot be read.",
+            line: "The tool's state cannot be read; run state report for the repair.",
+          },
+        ],
+      },
+    });
+  });
+
+  test("a non-store records refusal gives one family-check problem", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        readRecords: () =>
+          Promise.resolve({ kind: "refused", message: "Bad weekly log." }),
+      }),
+    );
+    expect(read).toMatchObject({
+      kind: "read",
+      data: {
+        today: null,
+        problems: [
+          {
+            raisedBy: "family-check",
+            check: "refused",
+            detail: "Bad weekly log.",
+          },
+        ],
+      },
+    });
+  });
+
+  test("a record the surface refuses becomes one family-check problem and the other records stay listed", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        readRecords: () =>
+          Promise.resolve({
+            ...readLists,
+            value: { today: [], rebuiltToday: 2, uncited: [] },
+            recordFaults: ["The note is being published. Repair: wait."],
+          }),
+      }),
+    );
+    expect(read).toEqual({
+      kind: "read",
+      data: {
+        today: [],
+        briefs: { rebuiltToday: 2 },
+        uncited: [],
+        problems: [
+          {
+            raisedBy: "family-check",
+            check: "refused",
+            kind: "record-refused",
+            detail: "The note is being published. Repair: wait.",
+            line: "A record could not be read, so the lists leave it out; run family check for the finding.",
+          },
+        ],
+      },
+    });
+  });
+
+  test("a clock fault refuses the run with the clock's message", async () => {
+    const read = await readRhythmStatus({
+      ...statusInput({}),
+      calendar: { read: () => ({ ok: false, message: "The clock failed." }) },
+    });
+    expect(read).toEqual({ kind: "refused", message: "The clock failed." });
+  });
+});
+
+function processEnv(stateHome: string, crashAt: string) {
+  return {
+    XDG_STATE_HOME: stateHome,
+    HOME: stateHome,
+    FIXTURE_CRASH_AT: crashAt,
+    FIXTURE_WIKI_INGESTION: "on",
+    FIXTURE_WIKI_RELATIONSHIP: "on",
+    FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
+    FIXTURE_WIKI_CLOCK: draftAuditClock,
+  };
+}
+
+describe("rhythm status in a real process", () => {
+  test(
+    "an unfinished brief refresh is a state-report problem with its next step, and running it again clears it",
+    async () => {
+      const fixture = await appliedBriefWiki();
+      const applied = readFileSync(fixture.notePath, "utf8");
+      overwriteNoteFile(
+        fixture.notePath,
+        deleteMarkedBlock(applied, "Coming up"),
+      );
+      const brief = ["brief", "refresh", "--wiki", fixture.wiki, "--all"];
+      const crashed = await runFixtureCliProcess({
+        script: "crash-consumer-cli.ts",
+        argv: brief,
+        env: processEnv(fixture.stateHome, "before-temp-file"),
+      });
+      expect(crashed.kind, crashed.stderr).toBe("signalled");
+      const status = ["rhythm", "status", "--wiki", fixture.wiki];
+      const env = processEnv(fixture.stateHome, "never");
+      const json = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [...status, "--json"],
+        env,
+      });
+      expect(
+        exitCodeOf(json, "rhythm status --json"),
+        `${json.stderr}${json.stdout}`,
+      ).toBe(0);
+      expect(parseJsonRecord(json.stdout, "rhythm status")).toMatchObject({
+        result: {
+          data: {
+            problems: [
+              {
+                raisedBy: "state-report",
+                kind: "brief-refresh",
+                detail: unfinishedNextSteps["brief-refresh"],
+              },
+            ],
+          },
+        },
+      });
+      const plain = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: status,
+        env,
+      });
+      expect(
+        exitCodeOf(plain, "rhythm status"),
+        `${plain.stderr}${plain.stdout}`,
+      ).toBe(0);
+      const lines = plain.stdout.trimEnd().split("\n");
+      expect(lines[0]).toBe("Read what each rhythm owes today.");
+      expect(lines).toContain(
+        "Problem: A brief refresh never finished; run the same brief refresh again.",
+      );
+      expect(lines.filter((line) => line.startsWith("Uncited:"))).toEqual([]);
+      const rerun = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: brief,
+        env,
+      });
+      expect(
+        exitCodeOf(rerun, "brief refresh again"),
+        `${rerun.stderr}${rerun.stdout}`,
+      ).toBe(0);
+      const after = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [...status, "--json"],
+        env,
+      });
+      expect(
+        exitCodeOf(after, "rhythm status after"),
+        `${after.stderr}${after.stdout}`,
+      ).toBe(0);
+      expect(parseJsonRecord(after.stdout, "rhythm status")).toMatchObject({
+        result: { data: { problems: [] } },
+      });
+    },
+    testTimeoutForCommands(6),
+  );
+});

@@ -15,7 +15,7 @@ import {
   storeFormatVersionOf,
   optionalStoreReadOutcome,
 } from "./database.ts";
-import type { StoreOutcome, StoreRefusalReason } from "./database.ts";
+import type { StoreOutcome } from "./database.ts";
 import { instantMilliseconds } from "./fingerprints.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import { storedItemConsentOf } from "./item-consent.ts";
@@ -34,6 +34,7 @@ import {
   retractionsIn,
 } from "./retractions.ts";
 import type { ItemEligibleState, StoredRetraction } from "./retractions.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 
 type StoredItemRevision = {
   readonly arrival: number;
@@ -311,16 +312,19 @@ function currentItemRevisions(input: {
 export function readRecordMarks(
   selection: ItemStoreSelection,
 ): RecordMarksOutcome {
-  const outcome = readingStore<RecordMarksOutcome>(selection, (itemStore) =>
-    itemStore.transaction((): RecordMarksOutcome => {
-      const marksOutcome = readStoredRecordMarks(itemStore);
-      if (marksOutcome.kind === "refused") return marksOutcome;
-      return {
-        kind: "marks",
-        marks: marksOutcome.marks,
-        partyKeyItems: partyKeyItemsIn(itemStore),
-      };
-    })(),
+  const outcome = readingStore<RecordMarksOutcome>(
+    selection,
+    (itemStore) =>
+      itemStore.transaction((): RecordMarksOutcome => {
+        const marksOutcome = readStoredRecordMarks(itemStore);
+        if (marksOutcome.kind === "refused") return marksOutcome;
+        return {
+          kind: "marks",
+          marks: marksOutcome.marks,
+          partyKeyItems: partyKeyItemsIn(itemStore),
+        };
+      })(),
+    { readOnly: true },
   );
   return optionalStoreReadOutcome(outcome);
 }

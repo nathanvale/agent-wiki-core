@@ -66,6 +66,12 @@ as by its item kind's `holds`. See also Capture, Reflection, Open row and
 Suggestion.
 _Avoid_: weekly review, interview, check-in survey
 
+**Uncited item**:
+An eligible item filed to a record that no weekly log row cites yet.
+`weekly-log plan` lists them for one record; rhythm status counts them for
+every record.
+_Avoid_: unlogged item, missing row, backlog
+
 ### Capture log kinds
 
 These four core log kinds extend the log kind registry for capture and weekly
@@ -90,3 +96,4 @@ check-in.
 | Capture | `src/relationship/reflection/rules.ts`, `src/relationship/reflection/add.ts`, `src/relationship/reflection/outcomes.ts`, `src/relationship/reflection/stations.ts`, `src/relationship/reflection/plain/rules.ts`, `src/ingestion/state-plain.ts` | route `reflection add`, setting `reflectionKind`, type `CaptureId`, `reflectionAddFor`, `buildCaptureLocator`, `captureIdFor`, `parseRefersToOption`, `runPreparedBatchPush` |
 | Open row, Next-time note, Suggestion | `src/relationship/weekly-log/open-rows/rules.ts` | folder `open-rows`, `openRowsFor`, `nextTimeDueDate`, `dueNextTimeNotes`, `suggestionStatesFor`, `pendingSuggestionsFor`, `isOpenableLogKind`, `nextTimeDueDatePlaceholder`, types `NextTimeDueDate`, `ScheduledItem`, `DueNextTimeNote`, `PendingSuggestion`, `SuggestionState`; outputs `dueNotes`, `pendingSuggestions` |
 | Weekly check-in | `src/relationship/weekly-log/check-in/rules.ts`, `src/relationship/weekly-log/check-in/prepare.ts`, `src/relationship/weekly-log/check-in/plain/rules.ts` | folder `check-in`, options `--check-in` and `--week` on `weekly-log plan`, `checkInQuestions`, `isoWeekLocalDaySpan`, `seenRecordsForWeek`, `buildWeeklyCheckIn`, `withheldOwnerNoteLocators`, `runWeeklyLogCheckIn`, `weeklyCheckInPlainLines`, types `WeeklyCheckIn`, `CheckInRecordEntry`, `CheckInReflection`, `CheckInWeekRow`, `CheckInSeenRecord`, `PreparedCheckInRecord`, `WeeklyCheckInCommandOptions`, `WeeklyCheckInAnswer`; output `checkInDone` |
+| Uncited item | `src/relationship/weekly-log/uncited/rules.ts` | folder `uncited`, `WeeklyLogUncitedItem`, `uncitedItemsOf`, `uncitedItemCounts` |

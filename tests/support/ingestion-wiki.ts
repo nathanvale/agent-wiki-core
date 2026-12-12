@@ -344,6 +344,7 @@ function fixtureEnvironment(
   },
 ): Record<string, string | undefined> {
   const baseEnv: Record<string, string | undefined> = { ...process.env };
+  delete baseEnv["WIKI_UNATTENDED"];
   if (stateHome === null) {
     delete baseEnv["XDG_STATE_HOME"];
     delete baseEnv["HOME"];
@@ -405,6 +406,8 @@ export function runCrashFixtureProcess(
   extraEnv: Readonly<Record<string, string>> = {},
 ): CrashFixtureRun {
   const label = `Crash fixture CLI ${argv.join(" ")}`;
+  const inherited: Record<string, string | undefined> = { ...process.env };
+  delete inherited["WIKI_UNATTENDED"];
   const run = captureProcess({
     command: [
       process.execPath,
@@ -414,7 +417,7 @@ export function runCrashFixtureProcess(
     ],
     label,
     env: {
-      ...process.env,
+      ...inherited,
       XDG_STATE_HOME: stateHome,
       HOME: stateHome,
       FIXTURE_CRASH_AT: crashAt ?? "never",
@@ -436,6 +439,13 @@ export function parseProcessEnvelope(
   run: EndedProcess,
 ): Record<string, unknown> {
   return parseProcessJson(run, "fixture CLI stdout");
+}
+
+export function resultOf(run: EndedProcess): Readonly<Record<string, unknown>> {
+  const result: unknown = parseProcessEnvelope(run)["result"];
+  return typeof result === "object" && result !== null
+    ? Object.fromEntries(Object.entries(result))
+    : {};
 }
 
 export function recordOfSubject(subject: {

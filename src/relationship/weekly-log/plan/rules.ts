@@ -7,10 +7,7 @@ import {
   parseLocalDay,
 } from "../../../shared/local-day/rules.ts";
 import { textOrder } from "../../../shared/text/rules.ts";
-import {
-  type StoredChapterPlanItem,
-  partitionWindowEntries,
-} from "../../chapter-plan/evidence-mix/rules.ts";
+import type { StoredChapterPlanItem } from "../../chapter-plan/evidence-mix/rules.ts";
 import {
   type WithheldRowSummary,
   projectLogRowsByPrivacy,
@@ -37,6 +34,7 @@ import {
   logRowNumberOf,
   parseCountedRowTotal,
 } from "../rules.ts";
+import { type WeeklyLogUncitedItem, uncitedItemsOf } from "../uncited/rules.ts";
 
 type WeeklyLogLatest =
   | { readonly kind: "none" }
@@ -46,15 +44,6 @@ type WeeklyLogLatest =
       readonly date: LocalDay;
       readonly week: LogWeek;
     };
-
-type WeeklyLogUncitedItem = {
-  readonly localDay: string;
-  readonly source: string;
-  readonly channel: string | null;
-  readonly kind: string;
-  readonly locator: string;
-  readonly text?: string;
-};
 
 type WeeklyLogCountRow = {
   readonly kind: LogKind["name"];
@@ -321,30 +310,17 @@ export function buildWeeklyLogPlan(input: {
     rows: recordRows,
     noteLevel: input.noteLevel,
   });
-  const { selected } = partitionWindowEntries({
-    items: input.eligibleItems,
+  const uncited = uncitedItemsOf({
     recordId: input.recordId,
-    window: input.window,
-    timeZone: input.timeZone,
+    noteLevel: input.noteLevel,
     cutoffMilliseconds: input.cutoffMilliseconds,
+    timeZone: input.timeZone,
     reflectionSource: input.reflectionSource,
-    approvedChapters: [],
+    window: input.window,
     chapterLength: input.chapterLength,
+    eligibleItems: input.eligibleItems,
+    rows: input.rows,
   });
-  const uncited: WeeklyLogUncitedItem[] = [];
-  for (const { item, localDay } of selected) {
-    if (projection.citedLocators.has(item.locator)) continue;
-    uncited.push({
-      localDay,
-      source: item.source,
-      channel: item.channel,
-      kind: item.kind,
-      locator: item.locator,
-      ...(item.source === input.reflectionSource && item.text !== null
-        ? { text: item.text }
-        : {}),
-    });
-  }
   const startOfYear = parseLocalDay(`${input.today.slice(0, 4)}-01-01`);
   const yearStart = startOfYear ?? input.today;
   const openRows = openRowsFor({

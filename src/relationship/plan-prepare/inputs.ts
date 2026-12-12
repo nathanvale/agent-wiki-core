@@ -37,6 +37,7 @@ type PlanInputsRequest = {
   readonly relationship: RelationshipSettings;
   readonly calendar: Pick<DeclaredCalendar, "timeZone" | "read">;
   readonly weeklyLogMode?: "require-valid" | "return-problem";
+  readonly readOnly?: boolean;
 };
 
 export type PlanInputs = {
@@ -63,6 +64,7 @@ export type PlanInputsRefusal =
 type PlanInputFailure = {
   readonly ok: false;
   readonly outcome: PlanInputsRefusal;
+  readonly storeRefusal?: StoreRefusalInfo;
 };
 
 function preconditionFailure(message: string): PlanInputFailure {
@@ -101,11 +103,15 @@ export function readPlanInputs(
     environment: request.environment,
     wikiRoot: request.wikiRoot,
     scheduledSources: scheduledSourcesOf(request.sources),
+    ...(request.readOnly === undefined ? {} : { readOnly: request.readOnly }),
   });
   if (!storeOutcome.ok) {
     return {
       ok: false,
       outcome: mapStoreRefusal(storeOutcome.storeRefusal, storeOutcome.message),
+      ...(storeOutcome.storeRefusal === undefined
+        ? {}
+        : { storeRefusal: storeOutcome.storeRefusal }),
     };
   }
   const peopleListOutcome = readPeopleList(request.wikiRoot);

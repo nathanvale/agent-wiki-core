@@ -1,30 +1,6 @@
 import { fieldOf, stringField } from "./plain.ts";
-
-type UnfinishedCommandKind =
-  | "push"
-  | "reflection-add"
-  | "chapter-apply"
-  | "weekly-log-apply"
-  | "brief-refresh"
-  | "note"
-  | "other";
-
-export function stateCommandKind(
-  commandIdentity: string,
-): UnfinishedCommandKind {
-  if (commandIdentity.endsWith(".ingestion-batch.push")) return "push";
-  if (commandIdentity.endsWith(".reflection.add")) return "reflection-add";
-  if (commandIdentity.endsWith(".chapter.apply")) return "chapter-apply";
-  if (commandIdentity.endsWith(".weekly-log.apply")) return "weekly-log-apply";
-  if (commandIdentity.endsWith(".brief.refresh")) return "brief-refresh";
-  if (
-    commandIdentity.endsWith(".note.create") ||
-    commandIdentity.endsWith(".note.file")
-  ) {
-    return "note";
-  }
-  return "other";
-}
+import { stateCommandKind, unfinishedNextSteps } from "./state-report/rules.ts";
+import type { UnfinishedCommandKind } from "./state-report/rules.ts";
 
 type UnfinishedErasure = {
   readonly requestId: string;
@@ -173,21 +149,12 @@ function appendStoreScanLines(
   appendStoreConditionLines(fieldOf(data, "storeConditions"), lines);
 }
 
-const laterNextSteps: readonly (readonly [UnfinishedCommandKind, string])[] = [
-  [
-    "chapter-apply",
-    "Next step: run the same chapter apply command again with the same draft, or rerun chapter apply --repair.",
-  ],
-  [
-    "weekly-log-apply",
-    "Next step: run the same weekly-log apply command again with the same draft.",
-  ],
-  ["brief-refresh", "Next step: run the same brief refresh command again."],
-  [
-    "note",
-    "Next step: check each listed note on disk by hand; rerunning the same note create supersedes it when the bytes match, and rerunning the same note file supersedes it when the bytes match and the unfiled copy is still present; otherwise it stays blocked until a qualified close exists.",
-  ],
-  ["other", "Next step: inspect each listed resource by hand before retrying."],
+const laterKinds: readonly UnfinishedCommandKind[] = [
+  "chapter-apply",
+  "weekly-log-apply",
+  "brief-refresh",
+  "note",
+  "other",
 ];
 
 export function statePlainLines(envelope: {
@@ -220,20 +187,18 @@ export function statePlainLines(envelope: {
   }
   appendStoreScanLines(data, lines, resumeStepsById);
   if (nonErasureCategories.has("push")) {
-    lines.push(
-      "Next step: push the same batch again to heal each unfinished push.",
-    );
+    lines.push(unfinishedNextSteps.push);
   }
   if (nonErasureCategories.has("reflection-add")) {
-    lines.push(
-      "Next step: nothing is blocked, and the next capture closes this; to finish it, run the same capture again today, or on a later day read captured in the check-in for that week and capture the words again only if they are absent.",
-    );
+    lines.push(unfinishedNextSteps["reflection-add"]);
   }
   for (const step of resumeStepsById.values()) {
     lines.push(step);
   }
-  for (const [category, step] of laterNextSteps) {
-    if (nonErasureCategories.has(category)) lines.push(step);
+  for (const category of laterKinds) {
+    if (nonErasureCategories.has(category)) {
+      lines.push(unfinishedNextSteps[category]);
+    }
   }
   return lines;
 }

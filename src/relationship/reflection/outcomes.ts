@@ -9,11 +9,9 @@ import type {
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import { readBoundedUtf8File } from "../../shared/bounded-file.ts";
-import type {
-  OpenItemStore,
-  StoreRefusalReason,
-} from "../../shared/item-store/database.ts";
+import type { OpenItemStore } from "../../shared/item-store/database.ts";
 import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
+import type { StoreRefusalReason } from "../../shared/item-store/rules.ts";
 import { readOpenStoreCaptureContext } from "../../shared/item-store/push.ts";
 import type { PushWriteOutcome } from "../../shared/item-store/push.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
@@ -236,6 +234,7 @@ function mapWriteRefusal(
             diagnosticReason: "below-floor",
           };
         case "not-writable":
+        case "interrupted-write":
         case "newer-format":
         case "identity":
         case "corrupt":

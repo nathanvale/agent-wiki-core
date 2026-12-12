@@ -1,6 +1,6 @@
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type { SurfaceFault } from "../../note-surface/rules.ts";
-import type { StoreRefusalReason } from "./refusals.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 
 export type StoreRefusalInfo = {
   readonly reason: StoreRefusalReason;

@@ -4,6 +4,7 @@ import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
 import { stateFolderEnvironmentVariables } from "../src/shared/state-folders.ts";
+import { unattendedEnvironmentVariable } from "../src/shared/unattended/rules.ts";
 import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
@@ -233,6 +234,7 @@ const coreMountedFixtureIdentities = new Set([
   "fixture-wiki.item-store.summary",
   "fixture-wiki.note.check",
   "fixture-wiki.reflection.add",
+  "fixture-wiki.rhythm.status",
   "fixture-wiki.state.report",
   "fixture-wiki.weekly-log.apply",
   "fixture-wiki.weekly-log.plan",
@@ -273,6 +275,7 @@ function readEnvironmentVariables(): readonly string[] {
   return [
     ...Object.values(noteCheckEnvironmentVariables),
     ...stateFolderEnvironmentVariables,
+    unattendedEnvironmentVariable,
   ].toSorted(compareCodepoints);
 }
 
