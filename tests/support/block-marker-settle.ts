@@ -202,6 +202,7 @@ export function savedFileExists(wiki: SettleWiki, savedName: string): boolean {
 
 type HeldRun = {
   readonly released: () => Promise<PutReply>;
+  readonly stop: () => Promise<void>;
 };
 
 export async function putPausedBeforeRename(
@@ -233,6 +234,7 @@ export async function putPausedBeforeRename(
       const run = await running.ending();
       return putReplyFrom(run.stdout, exitCodeOf(run, label), run.stderr);
     },
+    stop: running.stop,
   };
 }
 
