@@ -1,0 +1,100 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { testTimeoutForCommands } from "./support/fixture-process.ts";
+import { chatBatch, chatItem } from "./support/ingestion.ts";
+import {
+  ingestionWiki,
+  newStateHome,
+  parseProcessEnvelope,
+  pushArguments,
+  runCrashFixtureProcess,
+  runFixtureProcess,
+  storeFolderIn,
+  storePathIn,
+} from "./support/ingestion-wiki.ts";
+import { bytesOfFolders } from "./support/rhythm-status.ts";
+
+const repair =
+  "A push stopped part way. Run the same ingestion-batch push again; it rolls the interrupted write back and finishes.";
+
+function killedPush(): {
+  readonly stateHome: string;
+  readonly wiki: string;
+  readonly pushAgain: readonly string[];
+} {
+  const stateHome = newStateHome();
+  const wiki = ingestionWiki();
+  const pushAgain = pushArguments(wiki, chatBatch([chatItem("killed-push")]));
+  const crashed = runCrashFixtureProcess(
+    stateHome,
+    pushAgain,
+    "pages-written-before-commit",
+  );
+  expect(crashed.killed).toBe(true);
+  expect(existsSync(`${storePathIn(stateHome)}-journal`)).toBe(true);
+  return { stateHome, wiki, pushAgain };
+}
+
+function resultOf(run: {
+  readonly exitCode: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}): Readonly<Record<string, unknown>> {
+  const result: unknown = parseProcessEnvelope(run)["result"];
+  return typeof result === "object" && result !== null
+    ? Object.fromEntries(Object.entries(result))
+    : {};
+}
+
+describe("a push killed mid-commit leaves an interrupted write", () => {
+  test(
+    "state report names interrupted-write with its repair, reads without rolling back, and the next push clears it",
+    () => {
+      const { stateHome, wiki, pushAgain } = killedPush();
+      const before = bytesOfFolders([storeFolderIn(stateHome), wiki]);
+      const report = runFixtureProcess(stateHome, [
+        "state",
+        "report",
+        "--json",
+      ]);
+      expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
+      expect(resultOf(report)["data"]).toMatchObject({
+        storeConditions: [
+          {
+            condition: "interrupted-write",
+            repair,
+            message: `The item store cannot be used: its last write never finished. Repair: ${repair}`,
+          },
+        ],
+      });
+      expect(bytesOfFolders([storeFolderIn(stateHome), wiki])).toEqual(before);
+      const healed = runFixtureProcess(stateHome, pushAgain);
+      expect(healed.exitCode, healed.stderr).toBe(0);
+      const after = runFixtureProcess(stateHome, ["state", "report", "--json"]);
+      expect(after.exitCode, `${after.stderr}${after.stdout}`).toBe(0);
+      expect(resultOf(after)["data"]).toMatchObject({ storeConditions: [] });
+    },
+    testTimeoutForCommands(4),
+  );
+
+  test(
+    "family check refuses the killed-push store with the not-writable cause and the interrupted-write repair, changing nothing",
+    () => {
+      const { stateHome, wiki, pushAgain } = killedPush();
+      const before = bytesOfFolders([storeFolderIn(stateHome), wiki]);
+      const argv = ["family", "check", "--wiki", wiki, "--json"];
+      const refused = runFixtureProcess(stateHome, argv);
+      expect(refused.exitCode, `${refused.stderr}${refused.stdout}`).toBe(3);
+      expect(resultOf(refused)["causeCode"]).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(String(parseProcessEnvelope(refused)["message"])).toContain(
+        repair,
+      );
+      expect(bytesOfFolders([storeFolderIn(stateHome), wiki])).toEqual(before);
+      const healed = runFixtureProcess(stateHome, pushAgain);
+      expect(healed.exitCode, healed.stderr).toBe(0);
+      const checked = runFixtureProcess(stateHome, argv);
+      expect(checked.exitCode, `${checked.stderr}${checked.stdout}`).toBe(0);
+    },
+    testTimeoutForCommands(4),
+  );
+});

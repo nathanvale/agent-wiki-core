@@ -15,7 +15,8 @@ import {
   assertOpenStoreEpochAndErasure,
   requireEpochFloor,
 } from "./epoch-floor.ts";
-import { type StoreRefusalReason, storeRefusalFrom } from "./refusals.ts";
+import { storeRefusalFrom } from "./refusals.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 
 export type StoredBlockVersionsOutcome =
   | {

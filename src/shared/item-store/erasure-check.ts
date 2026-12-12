@@ -10,7 +10,7 @@ import {
   storeFormatVersionOf,
   verifyStoreFormatAndIdentity,
 } from "./database.ts";
-import type { StoreRefusalReason } from "./database.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 import {
   assertOpenStoreEpochAndErasure,
   readEpochFloor,

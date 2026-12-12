@@ -153,6 +153,25 @@ store ID, its store format version, its counts and its coverage.
 _Avoid_: status (a record's status and tool status are other words), store
 status, stats; report (the state report lists journal cases)
 
+**State report**:
+The `state report` route's answer: every unfinished case the kernel's journal
+holds, each item store's pending erasure and each store condition, read without
+changing anything, each with the step that finishes or repairs it.
+_Avoid_: health report, status report, recovery list
+
+**Unfinished case**:
+A journal case of a changing command (a push, an erasure, a capture, a chapter
+apply, a weekly-log apply, a brief refresh, a note create or a note file) that
+never finished. The state report lists it with its next step; running the same
+command again closes most of them.
+_Avoid_: stuck job, open transaction, pending operation
+
+**Interrupted write**:
+An item store left with a rollback journal by a push stopped part way through
+its commit. A read-only open reports the store condition `interrupted-write`
+and changes nothing; the same push run again rolls the write back and finishes.
+_Avoid_: torn write, half write; crash (the process's, not the store's)
+
 **Push receipt**:
 The item store's one record that a push took effect. It is written in the same
 transaction as the push's items, so no receipt exists for a push whose items

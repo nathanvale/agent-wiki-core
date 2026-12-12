@@ -17,9 +17,8 @@ import {
   refuseStoreLayout,
   storeRefusalFrom,
 } from "./refusals.ts";
-import type { StoreRefusalReason } from "./refusals.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 export { ItemStoreBatchFindings, refuseStoreLayout };
-export type { StoreRefusalReason };
 import {
   applyStoreFormatVersion,
   runStoreFormatSteps,

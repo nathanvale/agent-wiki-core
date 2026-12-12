@@ -1,5 +1,5 @@
 import type { commonCauses } from "agent-cli-kernel";
-import type { StoreRefusalReason } from "../shared/item-store/database.ts";
+import type { StoreRefusalReason } from "../shared/item-store/rules.ts";
 import { batchContract } from "./batch/rules.ts";
 import type { BatchFinding, StoreEpoch } from "./batch/rules.ts";
 import type { ingestionCauses } from "./causes/rules.ts";
@@ -43,6 +43,7 @@ export function storeRefusalCauseCode(
     case "below-floor":
       return "DOMAIN_INGESTION_STORE_BELOW_FLOOR" satisfies keyof typeof ingestionCauses;
     case "not-writable":
+    case "interrupted-write":
     case "newer-format":
     case "identity":
     case "corrupt":

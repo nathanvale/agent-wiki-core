@@ -3,11 +3,8 @@ import {
   type StoreArrival,
   parseStoreArrival,
 } from "../generated-blocks/rules.ts";
-import {
-  type StoreRefusalReason,
-  readingStore,
-  storeFormatVersionOf,
-} from "./database.ts";
+import { readingStore, storeFormatVersionOf } from "./database.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import {
   type ItemSubject,

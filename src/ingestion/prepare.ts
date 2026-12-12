@@ -6,7 +6,7 @@ import {
   readingStore,
   storeFormatVersionOf,
 } from "../shared/item-store/database.ts";
-import type { StoreRefusalReason } from "../shared/item-store/database.ts";
+import type { StoreRefusalReason } from "../shared/item-store/rules.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { readStoreEpoch } from "../shared/item-store/retractions.ts";

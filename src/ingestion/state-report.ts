@@ -6,9 +6,9 @@ import { inspectItemStoreErasure } from "../shared/item-store/erasure-inspect.ts
 import { textOrder } from "../shared/text/rules.ts";
 import type {
   ItemStoreErasureRead,
-  ItemStoreProblemKind,
   PendingErasureStep,
 } from "../shared/item-store/erasure-inspect.ts";
+import type { ItemStoreProblemKind } from "../shared/item-store/rules.ts";
 import { storeFolderRepair } from "../shared/item-store/refusals.ts";
 import {
   stateReportIdentity,
