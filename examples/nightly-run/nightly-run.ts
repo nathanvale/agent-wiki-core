@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import {
   type DraftRows,
   type NightlyContext,
@@ -196,28 +195,35 @@ type EntryArguments =
     }
   | { readonly kind: "usage" };
 
+const usage: EntryArguments = { kind: "usage" };
+
 function entryArgumentsOf(argv: readonly string[]): EntryArguments {
-  try {
-    const { values, positionals } = parseArgs({
-      args: [...argv],
-      options: {
-        wiki: { type: "string" },
-        batch: { type: "string", multiple: true },
-      },
-      allowPositionals: true,
-      strict: true,
-    });
-    return values.wiki === undefined || positionals.length === 0
-      ? { kind: "usage" }
-      : {
-          kind: "run",
-          wikiRoot: values.wiki,
-          batchFiles: values.batch ?? [],
-          cliCommand: positionals,
-        };
-  } catch {
-    return { kind: "usage" };
+  const commandStart = argv.indexOf("--");
+  if (commandStart === -1) return usage;
+  const cliCommand = argv.slice(commandStart + 1);
+  const options = argv.slice(0, commandStart);
+  const batchFiles: string[] = [];
+  const wikiRoots: string[] = [];
+  for (let index = 0; index < options.length; index += 2) {
+    const value = options[index + 1];
+    if (value === undefined || value.startsWith("--")) return usage;
+    switch (options[index]) {
+      case "--wiki":
+        wikiRoots.push(value);
+        break;
+      case "--batch":
+        batchFiles.push(value);
+        break;
+      default:
+        return usage;
+    }
   }
+  const [wikiRoot] = wikiRoots;
+  return wikiRoot === undefined ||
+    wikiRoots.length > 1 ||
+    cliCommand.length === 0
+    ? usage
+    : { kind: "run", wikiRoot, batchFiles, cliCommand };
 }
 
 if (import.meta.main) {
