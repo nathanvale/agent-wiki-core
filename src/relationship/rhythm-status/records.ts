@@ -1,6 +1,10 @@
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { RecordId, SectionAccess } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import {
+  type StoreRefusalInfo,
+  storeRefusalFromFault,
+} from "../../shared/item-store/store-refusals.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
 import { generatedBlockKeysOf } from "../chapter-apply/generated/rules.ts";
@@ -94,7 +98,11 @@ export async function readRhythmRecords(
   if (!loaded.ok) {
     return loaded.storeRefusal === undefined
       ? refusalOf(loaded.outcome)
-      : { kind: "store-refused", ...loaded.storeRefusal };
+      : {
+          kind: "store-refused",
+          reason: loaded.storeRefusal.reason,
+          message: loaded.storeRefusal.message,
+        };
   }
   const weeklyLog = readWeeklyLogForContext(
     { wikiRoot },
@@ -106,6 +114,13 @@ export async function readRhythmRecords(
   const seen = new Set<RecordId>();
   const contexts: RelationshipPlanContext[] = [];
   const recordFaults: string[] = [];
+  const sectionStore: { refusal: StoreRefusalInfo | null } = { refusal: null };
+  const readSection: RhythmRecordsOptions["readSection"] = async (...args) => {
+    const section = await options.readSection(...args);
+    sectionStore.refusal =
+      section.kind === "refused" ? storeRefusalFromFault(section.fault) : null;
+    return section;
+  };
   const controller = new AbortController();
   try {
     for await (const entry of access.surface.list({
@@ -118,7 +133,7 @@ export async function readRhythmRecords(
       if (seen.has(entry.recordId)) continue;
       seen.add(entry.recordId);
       const outcome = await relationshipPlanContextFor({
-        request: options,
+        request: { ...options, readSection },
         inputs: { ...loaded.value, recordId: entry.recordId },
         weeklyLog: () => weeklyLog,
         access,
@@ -133,6 +148,12 @@ export async function readRhythmRecords(
       if (outcome.kind === "ok") contexts.push(outcome.context);
       else if (outcome.kind === "surface-fault") {
         recordFaults.push(surfaceRefusalMessage(outcome.fault));
+      } else if (sectionStore.refusal !== null) {
+        return {
+          kind: "store-refused",
+          reason: sectionStore.refusal.reason,
+          message: sectionStore.refusal.message,
+        };
       } else return refusalOf(outcome);
     }
   } finally {
