@@ -4,6 +4,7 @@ import ts from "typescript";
 import { noteCheckEnvironmentVariables } from "../src/note/check-environment.ts";
 import { baseFields } from "../src/shared/rules.ts";
 import { stateFolderEnvironmentVariables } from "../src/shared/state-folders.ts";
+import { unattendedEnvironmentVariable } from "../src/shared/unattended/rules.ts";
 import { commandTimeoutMilliseconds } from "./test-timeout.ts";
 import { writeFormattedJson } from "./write-formatted-json.ts";
 
@@ -273,6 +274,7 @@ function readEnvironmentVariables(): readonly string[] {
   return [
     ...Object.values(noteCheckEnvironmentVariables),
     ...stateFolderEnvironmentVariables,
+    unattendedEnvironmentVariable,
   ].toSorted(compareCodepoints);
 }
 

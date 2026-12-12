@@ -68,6 +68,7 @@ async function runIngestionBatchPlan(
     environment: options.environment,
     surface,
     verifyStore: false,
+    refusedSource: null,
   });
   switch (prepared.kind) {
     case "refused":
@@ -83,6 +84,8 @@ async function runIngestionBatchPlan(
         kind: "refused",
         message: epochStaleRefusalText(prepared.storeEpoch),
       };
+    case "owner-required":
+      return { kind: "refused", message: prepared.message };
     case "batch-refused": {
       const data = refusedPushPlan(prepared.findings);
       return { kind: "ok", message: pushPlanLine(data), data };

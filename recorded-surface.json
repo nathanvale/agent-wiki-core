@@ -4312,6 +4312,14 @@
                     "choices": null,
                     "pattern": null
                   }
+                },
+                {
+                  "name": "--unattended",
+                  "aliases": [],
+                  "summary": "Mark this run as unattended: steps that need the owner are refused and change nothing.",
+                  "required": false,
+                  "repeatable": false,
+                  "value": null
                 }
               ],
               "constraints": [
@@ -4467,6 +4475,21 @@
               {
                 "commandIdentity": "fixture-wiki.ingestion-batch.push",
                 "causeCode": "DOMAIN_INGESTION_UNAVAILABLE",
+                "retryDelayPolicy": {
+                  "kind": "none"
+                },
+                "reachability": "required",
+                "unreachableRationale": null,
+                "outcome": "refused",
+                "transactionState": "unchanged",
+                "failureClass": "domain",
+                "exitCode": 3,
+                "retryable": false,
+                "effectClass": "external"
+              },
+              {
+                "commandIdentity": "fixture-wiki.ingestion-batch.push",
+                "causeCode": "DOMAIN_OWNER_REQUIRED",
                 "retryDelayPolicy": {
                   "kind": "none"
                 },
@@ -6230,6 +6253,7 @@
     "WIKI_NOTES_CHECK_TIMEOUT_MS",
     "WIKI_RUMDL_CONFIG_PATH",
     "WIKI_RUMDL_PATH",
+    "WIKI_UNATTENDED",
     "XDG_STATE_HOME"
   ],
   "skills": [

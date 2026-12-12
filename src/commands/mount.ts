@@ -43,6 +43,7 @@ import { assertCalendars } from "../shared/calendar/rules.ts";
 import type { CalendarSettings, Calendars } from "../shared/calendar/rules.ts";
 import { sealOfBlock } from "../shared/section-seals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
+import { unattendedCauses } from "../shared/unattended/causes.ts";
 import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import { chapterCommandsFor } from "./chapter-commands.ts";
 
@@ -445,6 +446,7 @@ export const wikiCoreCauses = {
   ...notesCauses,
   ...ingestionCauses,
   ...relationshipCauses,
+  ...unattendedCauses,
 } as const;
 export { programPath, usePathParser } from "../shared/program-path.ts";
 export {

@@ -67,5 +67,5 @@ line at most 200 (`morningLineLimit`). The opposite of `unattended` is the tag
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |
-| Unattended mode | `src/shared/unattended/rules.ts`, `src/shared/unattended/causes.ts`, `src/shared/unattended/stations.ts` | folder `unattended`, option `--unattended`, environment variable `WIKI_UNATTENDED`, cause `DOMAIN_OWNER_REQUIRED`, `UnattendedMode` with tags `attended` and `unattended`, `unattendedEnvironmentVariable`, `unattendedModeOf`, `unattendedOption`, `unattendedCauses`, `ownerRequiredRepair`, `ownerRequiredMessage`, `ownerRequiredStation` |
+| Unattended mode | `src/shared/unattended/rules.ts`, `src/shared/unattended/causes.ts`, `src/shared/unattended/stations.ts` | folder `unattended`, option `--unattended`, environment variable `WIKI_UNATTENDED`, cause `DOMAIN_OWNER_REQUIRED`, `UnattendedMode` with tags `attended` and `unattended`, `unattendedEnvironmentVariable`, `unattendedModeOf`, `unattendedOption`, `unattendedCauses`, `ownerRequiredRepair`, `ownerRequiredRefusal`, `ownerRequiredStation` |
 | Unattended mode | `src/ingestion/push-mode/rules.ts` | folder `push-mode`, `PushMode` with tags `batch`, `erase` and `resume-erase`, `pushModeOf`, `ownerRequiredFor`, `ownWordsBatchNeedsOwner`, `refusedSource`, prepared batch kind `owner-required` |

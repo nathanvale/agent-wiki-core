@@ -6,6 +6,11 @@ import type {
 } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
 import {
+  ownerRequiredRefusal,
+  unattendedModeOf,
+  unattendedOption,
+} from "../shared/unattended/rules.ts";
+import {
   noEffects,
   noInput,
   preconditionUnmet,
@@ -23,6 +28,7 @@ import type { IngestionOption } from "./option.ts";
 import { ensureRefusalLine, pushPlainLines } from "./plain.ts";
 import { runBatchPushCommand } from "./push-batch.ts";
 import type { BatchPushCommandOutcome } from "./push-batch.ts";
+import { ownerRequiredFor, pushModeOf } from "./push-mode/rules.ts";
 import { pushStationsFor } from "./push-stations.ts";
 
 const writeEffect = "item-store.write";
@@ -68,6 +74,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
         optionalBatchOption,
         erasureOption,
         erasurePendingOption,
+        unattendedOption,
       ],
       constraints: [
         {
@@ -88,11 +95,12 @@ export function ingestionBatchPushFor<const Cli extends string>(
       const batchPath = parsed["--batch"];
       const erasePath = parsed["--erase"];
       const resumeRequestId = parsed["--resume-erase"];
-      if (
-        batchPath === undefined &&
-        erasePath === undefined &&
-        resumeRequestId === undefined
-      ) {
+      const mode = pushModeOf({
+        batch: batchPath,
+        erase: erasePath,
+        resumeErase: resumeRequestId,
+      });
+      if (mode === undefined) {
         context.diagnostics.record(
           "ingestion.batch.refused",
           { reason: "missing-mode" },
@@ -106,6 +114,28 @@ export function ingestionBatchPushFor<const Cli extends string>(
           data: null,
           effects: noEffects,
         });
+      }
+      const unattended = unattendedModeOf({
+        option: parsed["--unattended"],
+        environment: options.environment,
+      });
+      if (unattended.kind === "unattended" && ownerRequiredFor(mode)) {
+        context.diagnostics.record(
+          "ingestion.batch.refused",
+          { reason: "owner-required" },
+          "info",
+        );
+        return context.result(
+          { commandIdentity: identity, causeCode: "DOMAIN_OWNER_REQUIRED" },
+          {
+            message: ownerRequiredRefusal(
+              `ingestion-batch push --${mode.kind}`,
+              unattended,
+            ),
+            data: null,
+            effects: noEffects,
+          },
+        );
       }
       const surface = options.noteSurface({
         wikiRoot: resolve(parsed["--wiki"]),
@@ -145,6 +175,7 @@ export function ingestionBatchPushFor<const Cli extends string>(
             environment: options.environment,
             stateContext: context.state,
             surface,
+            unattended,
           });
         },
         surface.profile,

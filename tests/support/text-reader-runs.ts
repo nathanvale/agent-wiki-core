@@ -194,6 +194,7 @@ export async function prepareHostilePush(
     calendar: calendars.ingestion,
     environment: { XDG_STATE_HOME: stateHome },
     surface,
+    refusedSource: null,
   });
 }
 
