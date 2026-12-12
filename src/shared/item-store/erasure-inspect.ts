@@ -329,7 +329,7 @@ export function inspectItemStoreErasure(
     database = openItemStoreReadOnly(storePath);
     return inspectOpenedStore(database, selection, floorOutcome, readFloor);
   } catch (error) {
-    const refusal = storeRefusalFrom(error);
+    const refusal = storeRefusalFrom(error, storePath);
     return {
       kind: "problem",
       storeId,

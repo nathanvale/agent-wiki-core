@@ -213,6 +213,7 @@ function runOpenStoreRead<T>(
   store: Database | null,
   formatVersion: number,
   floorEpoch: StoreEpoch,
+  storePath: string,
 ): BatchWriteOutcome<T> {
   try {
     return { kind: "ok", value: inspect(store, formatVersion, floorEpoch) };
@@ -223,7 +224,7 @@ function runOpenStoreRead<T>(
     if (error instanceof ItemStoreEpochStale) {
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, storePath) };
   }
 }
 
@@ -248,9 +249,23 @@ export function openItemStoreForPush(
         kind: "ok",
         store: {
           read: (inspect) =>
-            runOpenStoreRead(inspect, null, 0, floorState.floor),
+            runOpenStoreRead(
+              inspect,
+              null,
+              0,
+              floorState.floor,
+              selection.path,
+            ),
           check: (inspect) =>
-            checkFromRead(runOpenStoreRead(inspect, null, 0, floorState.floor)),
+            checkFromRead(
+              runOpenStoreRead(
+                inspect,
+                null,
+                0,
+                floorState.floor,
+                selection.path,
+              ),
+            ),
           commit: (write) => writingBatchStore(selection, write),
           close: () => {},
         },
@@ -278,12 +293,13 @@ export function openItemStoreForPush(
     };
     const read = <T>(inspect: OpenStoreInspector<T>): BatchWriteOutcome<T> =>
       state === "empty"
-        ? runOpenStoreRead(inspect, null, 0, floorState.floor)
+        ? runOpenStoreRead(inspect, null, 0, floorState.floor, selection.path)
         : runOpenStoreRead(
             inspect,
             opened,
             storeFormatVersionOf(opened),
             floorState.floor,
+            selection.path,
           );
     return {
       kind: "ok",
@@ -308,7 +324,10 @@ export function openItemStoreForPush(
             if (error instanceof ItemStoreEpochStale) {
               return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
             }
-            return { kind: "refused", ...storeRefusalFrom(error) };
+            return {
+              kind: "refused",
+              ...storeRefusalFrom(error, selection.path),
+            };
           } finally {
             close();
           }
@@ -317,7 +336,7 @@ export function openItemStoreForPush(
       },
     };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database !== null) rollbackAndClose(database);
   }
@@ -376,7 +395,7 @@ export function readingStore<T>(
     );
     return { kind: "ok", value: read(database) };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database !== null) rollbackAndClose(database);
   }
@@ -434,7 +453,7 @@ export function writingStore<T>(
   try {
     return { kind: "ok", value: runWriteTransaction(selection, write) };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   }
 }
 
@@ -450,6 +469,6 @@ export function writingBatchStore<T>(
     if (error instanceof ItemStoreEpochStale) {
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   }
 }

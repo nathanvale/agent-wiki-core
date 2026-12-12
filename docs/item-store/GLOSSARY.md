@@ -170,6 +170,8 @@ _Avoid_: stuck job, open transaction, pending operation
 An item store left with a rollback journal by a push stopped part way through
 its commit. A read-only open reports the store condition `interrupted-write`
 and changes nothing; the same push run again rolls the write back and finishes.
+Where the store or its folder is not writable, the push cannot finish it, so
+the open reports `not-writable` instead.
 _Avoid_: torn write, half write; crash (the process's, not the store's)
 
 **Push receipt**:

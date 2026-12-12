@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { testTimeoutForCommands } from "./support/fixture-process.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
@@ -36,7 +36,46 @@ function killedPush(): {
   return { stateHome, wiki, pushAgain };
 }
 
+function storeConditionsOf(stateHome: string): unknown {
+  const report = runFixtureProcess(stateHome, ["state", "report", "--json"]);
+  expect(report.exitCode, `${report.stderr}${report.stdout}`).toBe(0);
+  return resultOf(report)["data"];
+}
+
 describe("a push killed mid-commit leaves an interrupted write", () => {
+  test(
+    "interrupted-write is named only where the push can finish it: a read-only store folder answers not writable, a writable one interrupted-write",
+    () => {
+      const { stateHome, wiki } = killedPush();
+      const folder = storeFolderIn(stateHome);
+      const store = storePathIn(stateHome);
+      const before = bytesOfFolders([folder, wiki]);
+      chmodSync(store, 0o444);
+      chmodSync(`${store}-journal`, 0o444);
+      chmodSync(folder, 0o555);
+      let readOnly: unknown;
+      try {
+        readOnly = storeConditionsOf(stateHome);
+      } finally {
+        chmodSync(folder, 0o755);
+        chmodSync(store, 0o644);
+        chmodSync(`${store}-journal`, 0o644);
+      }
+      expect(readOnly).toMatchObject({
+        storeConditions: [{ condition: "unreadable" }],
+      });
+      expect(JSON.stringify(readOnly)).toContain(
+        "the store or its folder is not writable",
+      );
+      expect(bytesOfFolders([folder, wiki])).toEqual(before);
+      expect(storeConditionsOf(stateHome)).toMatchObject({
+        storeConditions: [{ condition: "interrupted-write", repair }],
+      });
+      expect(bytesOfFolders([folder, wiki])).toEqual(before);
+    },
+    testTimeoutForCommands(3),
+  );
+
   test(
     "state report names interrupted-write with its repair, reads without rolling back, and the next push clears it",
     () => {

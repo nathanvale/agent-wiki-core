@@ -470,7 +470,11 @@ export function runItemStoreErasure(input: {
     };
   } catch (error) {
     if (observer.didThrow()) throw error;
-    return { kind: "refused", ...storeRefusalFrom(error), requestPersisted };
+    return {
+      kind: "refused",
+      ...storeRefusalFrom(error, input.selection.path),
+      requestPersisted,
+    };
   } finally {
     if (database !== null) {
       closeOpenStoreWrite(database);

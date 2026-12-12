@@ -76,7 +76,7 @@ export function readStoredBlockVersions(input: {
       }),
     };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database?.inTransaction) database.run("ROLLBACK");
     database?.close();

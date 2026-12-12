@@ -1,3 +1,5 @@
+import { accessSync, constants } from "node:fs";
+import { dirname } from "node:path";
 import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type { StoreRefusalReason } from "./rules.ts";
@@ -85,7 +87,20 @@ function isReadonlySqliteCode(code: unknown): boolean {
   );
 }
 
-export function storeRefusalFrom(error: unknown): {
+function storeIsWritable(storePath: string): boolean {
+  try {
+    accessSync(dirname(storePath), constants.W_OK);
+    accessSync(storePath, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function storeRefusalFrom(
+  error: unknown,
+  storePath: string,
+): {
   readonly reason: StoreRefusalReason;
   readonly message: string;
   readonly pendingRequestId?: ErasureRequestId;
@@ -119,7 +134,7 @@ export function storeRefusalFrom(error: unknown): {
       message: `The item store cannot be used: the store file is corrupt. Repair: ${defaultStoreRepair}`,
     };
   }
-  if (code === "SQLITE_READONLY_ROLLBACK") {
+  if (code === "SQLITE_READONLY_ROLLBACK" && storeIsWritable(storePath)) {
     return {
       reason: "interrupted-write",
       message: `The item store cannot be used: its last write never finished. Repair: ${interruptedWriteRepair}`,
