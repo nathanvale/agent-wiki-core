@@ -81,13 +81,16 @@ export function stopErasureAtStep(input: {
 }): void {
   const requestId = parseErasureRequestId(input.requestIdText);
   if (requestId === null) throw new Error("Invalid test requestId");
+  const plannedStop = new Error(`stop-${input.stopAt}`);
+  const operationId = input.operationId ?? `op-stop-${input.stopAt}`;
+  let outcome: ReturnType<typeof runItemStoreErasure>;
   try {
-    runItemStoreErasure({
+    outcome = runItemStoreErasure({
       selection: storeSelectionIn(
         input.stateHome,
         input.storeId ?? firstStoreId,
       ),
-      operationId: input.operationId ?? `op-stop-${input.stopAt}`,
+      operationId,
       mode: {
         kind: "erase",
         requestId,
@@ -95,16 +98,16 @@ export function stopErasureAtStep(input: {
         peopleListRows: [],
       },
       onStep: (mark) => {
-        if (mark === input.stopAt) {
-          throw new Error(`stop-${input.stopAt}`);
-        }
+        if (mark === input.stopAt) throw plannedStop;
       },
     });
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== `stop-${input.stopAt}`) {
-      throw error;
-    }
+    if (error === plannedStop) return;
+    throw error;
   }
+  throw new Error(
+    `Erasure setup ${operationId} ended as ${outcome.kind} before its planned stop at ${input.stopAt}: ${JSON.stringify(outcome)}. Repair: seed the store so the erasure reaches ${input.stopAt}, or stop at a step the erasure reaches.`,
+  );
 }
 
 function storeReadingCommands(input: {

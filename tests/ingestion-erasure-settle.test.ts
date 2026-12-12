@@ -36,6 +36,25 @@ import { readObject } from "./support/json.ts";
 import { testFolder } from "./support/test-folder.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
+describe("erasure setup stops only where it planned to", () => {
+  test("stopErasureAtStep throws, naming the outcome and a Repair, when the erasure ends before its planned stop", () => {
+    const stateHome = newStateHome();
+
+    expect(() =>
+      stopErasureAtStep({
+        stateHome,
+        requestIdText: firstErasureRequestId,
+        record: "person_no_store",
+        stopAt: "after-prepare-commit",
+        operationId: "op-no-store",
+      }),
+    ).toThrow(
+      /^Erasure setup op-no-store ended as erasure-refused before its planned stop at after-prepare-commit: .*"missing-store".*\. Repair: seed the store so the erasure reaches after-prepare-commit, or stop at a step the erasure reaches\.$/,
+    );
+    expect(existsSync(storePathIn(stateHome, firstStoreId))).toBe(false);
+  });
+});
+
 describe("spec G check 7: crash replay and state report", () => {
   test(
     "pending stops across prepare, floor, remove, and clean refuse all 5 store-reading routes and blocked push modes, then resume cleanly",
