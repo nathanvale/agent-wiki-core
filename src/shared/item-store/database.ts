@@ -210,11 +210,14 @@ function rollbackAndClose(database: Database): void {
 
 function runOpenStoreRead<T>(
   inspect: OpenStoreInspector<T>,
-  store: Database | null,
-  formatVersion: number,
-  floorEpoch: StoreEpoch,
-  storePath: string,
+  open: {
+    readonly store: Database | null;
+    readonly formatVersion: number;
+    readonly floorEpoch: StoreEpoch;
+    readonly storePath: string;
+  },
 ): BatchWriteOutcome<T> {
+  const { store, formatVersion, floorEpoch, storePath } = open;
   try {
     return { kind: "ok", value: inspect(store, formatVersion, floorEpoch) };
   } catch (error) {
@@ -249,22 +252,20 @@ export function openItemStoreForPush(
         kind: "ok",
         store: {
           read: (inspect) =>
-            runOpenStoreRead(
-              inspect,
-              null,
-              0,
-              floorState.floor,
-              selection.path,
-            ),
+            runOpenStoreRead(inspect, {
+              store: null,
+              formatVersion: 0,
+              floorEpoch: floorState.floor,
+              storePath: selection.path,
+            }),
           check: (inspect) =>
             checkFromRead(
-              runOpenStoreRead(
-                inspect,
-                null,
-                0,
-                floorState.floor,
-                selection.path,
-              ),
+              runOpenStoreRead(inspect, {
+                store: null,
+                formatVersion: 0,
+                floorEpoch: floorState.floor,
+                storePath: selection.path,
+              }),
             ),
           commit: (write) => writingBatchStore(selection, write),
           close: () => {},
@@ -293,14 +294,18 @@ export function openItemStoreForPush(
     };
     const read = <T>(inspect: OpenStoreInspector<T>): BatchWriteOutcome<T> =>
       state === "empty"
-        ? runOpenStoreRead(inspect, null, 0, floorState.floor, selection.path)
-        : runOpenStoreRead(
-            inspect,
-            opened,
-            storeFormatVersionOf(opened),
-            floorState.floor,
-            selection.path,
-          );
+        ? runOpenStoreRead(inspect, {
+            store: null,
+            formatVersion: 0,
+            floorEpoch: floorState.floor,
+            storePath: selection.path,
+          })
+        : runOpenStoreRead(inspect, {
+            store: opened,
+            formatVersion: storeFormatVersionOf(opened),
+            floorEpoch: floorState.floor,
+            storePath: selection.path,
+          });
     return {
       kind: "ok",
       store: {

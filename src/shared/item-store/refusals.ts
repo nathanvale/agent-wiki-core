@@ -1,5 +1,6 @@
 import { accessSync, constants } from "node:fs";
 import { dirname } from "node:path";
+import { errorCode } from "../rumdl-config.ts";
 import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type { StoreRefusalReason } from "./rules.ts";
@@ -92,8 +93,17 @@ function storeIsWritable(storePath: string): boolean {
     accessSync(dirname(storePath), constants.W_OK);
     accessSync(storePath, constants.W_OK);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const code = errorCode(error);
+    if (
+      code === "EACCES" ||
+      code === "EPERM" ||
+      code === "EROFS" ||
+      code === "ENOENT"
+    ) {
+      return false;
+    }
+    throw error;
   }
 }
 
