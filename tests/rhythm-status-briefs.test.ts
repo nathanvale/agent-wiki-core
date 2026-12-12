@@ -190,4 +190,21 @@ describe("rhythm status briefs.outOfDate", () => {
       ).toEqual([]);
     },
   );
+
+  test("a brief with a malformed read field is listed as a family check problem, not passed over as legacy", async () => {
+    const { cli, wiki } = await seededWikiAfterNewItem("log L1, store 01");
+    const envelope = await rhythmStatusEnvelope(cli, wiki);
+    const problems: unknown = Reflect.get(
+      Object(envelope.result.data),
+      "problems",
+    );
+    expect(problems).toContainEqual(
+      expect.objectContaining({
+        raisedBy: "family-check",
+        check: "relationship",
+        kind: "shape-provenance-malformed",
+        detail: 'Provenance field "read" has a malformed value.',
+      }),
+    );
+  });
 });
