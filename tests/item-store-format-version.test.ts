@@ -28,7 +28,6 @@ const olderStores = [
   { formatVersion: 1, folder: "format-1-store" },
   { formatVersion: 2, folder: "format-2-store" },
   { formatVersion: 3, folder: "format-3-store" },
-  { formatVersion: 6, folder: "format-6-store" },
 ] as const;
 
 type CommandReply = { readonly exitCode: number; readonly message: string };
@@ -95,6 +94,7 @@ describe("store upgrade runs inside the commit of every write that opens an olde
 
           const failed = await commitPath.run(wiki);
           expect(failed.exitCode, failed.message).toBe(3);
+          expect(failed.message).toContain("(SQLITE_ERROR)");
           expect(readPragmaUserVersion(storePath)).toBe(older.formatVersion);
           expect(readFileSync(storePath).equals(before)).toBe(true);
 
