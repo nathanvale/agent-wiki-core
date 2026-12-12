@@ -11,6 +11,7 @@ import {
   refusePastCaptureLimit,
 } from "./process-output.ts";
 import type { CappedText } from "./process-output.ts";
+import { forgetGroup, signalGroup, trackGroup } from "./process-groups.ts";
 
 export const root = join(import.meta.dir, "../..");
 
@@ -79,9 +80,6 @@ type PausedFixtureProcess = {
 const stopGraceMilliseconds = 1_000;
 const pipeCloseMilliseconds = 1_000;
 const longestTimerMilliseconds = 2_147_483_647;
-// Platform: The group has no live process to signal. ESRCH: every member is
-// reaped. EPERM: macOS answers it when every member left is a zombie.
-const groupGoneCodes = new Set<unknown>(["ESRCH", "EPERM"]);
 const forwardedTempNames = ["TMPDIR", "TMP", "TEMP", "STATE_TEST_DIR"] as const;
 
 export function minimalEnvironment(
@@ -95,14 +93,6 @@ export function minimalEnvironment(
   const path = process.env["PATH"];
   if (path !== undefined) env["PATH"] = path;
   return { ...env, ...extraEnv };
-}
-
-function signalGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
-  try {
-    process.kill(-pid, signal);
-  } catch (error) {
-    if (!groupGoneCodes.has(Reflect.get(Object(error), "code"))) throw error;
-  }
 }
 
 async function endsWithin(
@@ -236,19 +226,25 @@ export function captureProcess(
 
 export async function readUntilBarrier(
   stream: ReadableStream<Uint8Array>,
-  pause: { readonly barrier: string; readonly label: string },
+  pause: {
+    readonly barrier: string;
+    readonly label: string;
+    readonly giveUp: AbortSignal;
+    readonly howEnded: () => Promise<string>;
+  },
 ): Promise<Uint8Array> {
   const { barrier, label } = pause;
   const read = await readToBarrier(stream, {
     barrier,
     maxBytes: captureByteLimit,
+    giveUp: pause.giveUp,
   });
   switch (read.kind) {
     case "reached":
       return read.bytes;
     case "ended":
       throw new Error(
-        `${label} ended before "${barrier}". Repair: check that it still writes "${barrier}" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: ${read.text}`,
+        `${label} ended (${await pause.howEnded()}) before "${barrier}". Repair: read its stderr below for what ended it, check that it still writes "${barrier}" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: ${read.text}`,
       );
     case "over-limit":
       throw new Error(
@@ -272,14 +268,23 @@ export function startProcess(input: ProcessCommand): RunningProcess {
     stderr: "pipe",
     detached: true,
   });
+  trackGroup(child.pid);
   const stopRequested = Promise.withResolvers<void>();
   let stopping: Promise<void> | null = null;
   const stop = (): Promise<void> => {
     if (stopping === null) {
       stopRequested.resolve();
-      stopping = stopGroup(child);
+      stopping = stopGroup(child).finally(() => {
+        forgetGroup(child.pid);
+      });
     }
     return stopping;
+  };
+  const howEnded = async (): Promise<string> => {
+    await stop();
+    return child.signalCode === null
+      ? `exit code ${String(child.exitCode)}`
+      : `signal ${String(child.signalCode)}`;
   };
   let timeout: TimedOut | null = null;
   const timer = setTimeout(
@@ -314,6 +319,7 @@ export function startProcess(input: ProcessCommand): RunningProcess {
       ]);
       if (stopping === null) {
         signalGroup(child.pid, "SIGKILL");
+        forgetGroup(child.pid);
         stopping = Promise.resolve();
       } else {
         await stopping;
@@ -339,11 +345,27 @@ export function startProcess(input: ProcessCommand): RunningProcess {
   let settled: Promise<FixtureProcessRun> | null = null;
   return {
     untilStderr: async (barrier) => {
+      const giveUp = new AbortController();
+      const read = readUntilBarrier(child.stderr, {
+        barrier,
+        label: input.label,
+        giveUp: giveUp.signal,
+        howEnded,
+      });
+      const readSettled = read.then(
+        () => undefined,
+        () => undefined,
+      );
+      void Promise.race([stopRequested.promise, readSettled])
+        .then(async () => {
+          await stopping;
+          if (!(await endsWithin(readSettled, pipeCloseMilliseconds))) {
+            giveUp.abort();
+          }
+        })
+        .catch(() => undefined);
       try {
-        stderrBefore = await readUntilBarrier(child.stderr, {
-          barrier,
-          label: input.label,
-        });
+        stderrBefore = await read;
         return new TextDecoder().decode(stderrBefore);
       } catch (error) {
         clearTimeout(timer);

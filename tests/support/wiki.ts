@@ -230,7 +230,7 @@ export async function runBunEvalAsync(
   );
 }
 
-function coverageFreeBunTestConfig(): string {
+export function coverageFreeBunTestConfig(): string {
   const configPath = join(testFolder("nested-bun-test-config-"), "bunfig.toml");
   writeFileSync(
     configPath,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runHookCommand } from "./support/agent-guard.ts";
 import {
@@ -9,6 +9,7 @@ import {
   startProcess,
 } from "./support/fixture-process.ts";
 import type { FixtureProcessRun } from "./support/fixture-process.ts";
+import { processGone } from "./support/process-probe.ts";
 import { testFolder } from "./support/test-folder.ts";
 import {
   runBunEvalAsync,
@@ -18,23 +19,18 @@ import {
 
 const shell = "/bin/sh";
 
-async function processGone(pid: number): Promise<boolean> {
+function reapedState(pid: number): string {
   if (!Number.isInteger(pid) || pid <= 0) {
     throw new Error(
-      `Expected the probe to print a process id, got ${String(pid)}. Repair: read the probe's stdout, then rerun bun run test tests/fixture-process-group.test.ts.`,
+      `Expected the probe to print a process id, got ${String(pid)}. Repair: read the probe's stderr, then rerun bun run test tests/fixture-process-group.test.ts.`,
     );
   }
-  const watch = await runProcess({
-    command: [
-      shell,
-      "-c",
-      `while kill -0 ${String(pid)} 2>/dev/null; do sleep 0.02; done`,
-    ],
-    label: `Watch for process ${String(pid)} to end`,
-    env: process.env,
-    timeoutMilliseconds: 2_000,
-  });
-  return watch.kind === "exited" && watch.exitCode === 0;
+  try {
+    process.kill(pid, 0);
+    return "still there";
+  } catch (error) {
+    return String(Reflect.get(Object(error), "code"));
+  }
 }
 
 function shellCommand(script: string, timeoutMilliseconds: number) {
@@ -183,16 +179,101 @@ describe("the spawn owner stops a group in two stages and awaits the child", () 
       const before = await running.untilStderr("paused");
       await running.stop();
       const pid = Number(before.trim().split(" ")[0]);
-      expect(pid).toBeGreaterThan(0);
-      const probe = (() => {
-        try {
-          process.kill(pid, 0);
-          return "still there";
-        } catch (error) {
-          return String(Reflect.get(Object(error), "code"));
-        }
-      })();
-      expect(probe).toBe("ESRCH");
+      expect(reapedState(pid)).toBe("ESRCH");
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
+    "stop on a paused child that ignores SIGTERM returns only after the SIGKILL stage has reaped it",
+    async () => {
+      const running = startProcess(
+        shellCommand(
+          'trap "" TERM; echo $$ paused >&2; while :; do :; done',
+          60_000,
+        ),
+      );
+      const before = await running.untilStderr("paused");
+      await running.stop();
+      expect(reapedState(Number(before.trim().split(" ")[0]))).toBe("ESRCH");
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
+    "a child that exits normally has the background process it left in its group stopped",
+    async () => {
+      const run = await runProcess(
+        shellCommand("sleep 600 >/dev/null 2>&1 </dev/null & echo $!", 5_000),
+      );
+      expect(run).toMatchObject({ kind: "exited", exitCode: 0 });
+      expect(await processGone(Number(run.stdout.trim()))).toBe(true);
+    },
+    testTimeoutForCommands(1),
+  );
+});
+
+describe("a paused child that ends before its barrier is refused with how it ended", () => {
+  test.each([
+    { script: "kill -KILL $$", ending: "signal SIGKILL" },
+    { script: "echo boom >&2; exit 3", ending: "exit code 3" },
+  ])("$ending is named", async ({ script, ending }) => {
+    const running = startProcess(shellCommand(script, 60_000));
+    const failure = await running.untilStderr("paused").then(
+      () => "reached",
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+    );
+    expect(failure).toContain(`Probe shell ended (${ending}) before "paused".`);
+  });
+});
+
+const escapedHolder = (pidFile: string) =>
+  `perl -MPOSIX -e 'POSIX::setsid(); open(my $f, ">", $ARGV[0]); print $f $$; close($f); exec "sleep", "600"' ${pidFile} & `;
+
+async function withEscapedHolder(
+  check: (pidFile: string) => Promise<void>,
+): Promise<void> {
+  const pidFile = join(testFolder("escaped-holder-"), "pid");
+  writeFileSync(pidFile, "");
+  try {
+    await check(pidFile);
+  } finally {
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    if (pid > 0) process.kill(pid, "SIGKILL");
+  }
+}
+
+describe("a pipe holder that left the group cannot hold the owner past its timeout", () => {
+  test(
+    "a run ends at its timeout once the pipes stay open past the stop",
+    async () => {
+      await withEscapedHolder(async (pidFile) => {
+        const run = await runProcess(
+          shellCommand(`${escapedHolder(pidFile)}sleep 600`, 300),
+        );
+        expect(run).toMatchObject({ kind: "timed-out", holder: "child" });
+      });
+    },
+    testTimeoutForCommands(1),
+  );
+
+  test(
+    "a wait for a barrier ends at the timeout and names it",
+    async () => {
+      await withEscapedHolder(async (pidFile) => {
+        const running = startProcess(
+          shellCommand(`${escapedHolder(pidFile)}sleep 600`, 300),
+        );
+        const failure = await running.untilStderr("paused").then(
+          () => "reached",
+          (error: unknown) =>
+            error instanceof Error ? error.message : String(error),
+        );
+        expect(failure).toBe(
+          'Probe shell timed out after 300 ms before "paused", so its whole process group was stopped. Repair: find the wait it never left before its pause point, or raise its timeoutMilliseconds.',
+        );
+      });
     },
     testTimeoutForCommands(1),
   );

@@ -79,14 +79,20 @@ function streamOf(chunks: readonly string[]): ReadableStream<Uint8Array> {
   });
 }
 
+function pauseAt(barrier: string) {
+  return {
+    barrier,
+    label: "Paused fixture",
+    giveUp: new AbortController().signal,
+    howEnded: async () => await Promise.resolve("exit code 1"),
+  } as const;
+}
+
 async function barrierRefusal(
   chunks: readonly string[],
   barrier: string,
 ): Promise<string | null> {
-  return readUntilBarrier(streamOf(chunks), {
-    barrier,
-    label: "Paused fixture",
-  }).then(
+  return readUntilBarrier(streamOf(chunks), pauseAt(barrier)).then(
     () => null,
     (error: unknown) =>
       error instanceof Error ? error.message : String(error),
@@ -97,15 +103,31 @@ describe("reading a paused fixture process up to its barrier", () => {
   test("stderr that reaches the barrier returns everything read so far", async () => {
     const before = await readUntilBarrier(
       streamOf(["warming up\n", "paused\n"]),
-      { barrier: "paused", label: "Paused fixture" },
+      pauseAt("paused"),
     );
     expect(new TextDecoder().decode(before)).toBe("warming up\npaused\n");
   });
 
   test("a fixture that ends before the barrier is refused with a Repair and the stderr it wrote", async () => {
     expect(await barrierRefusal(["boom\n"], "paused in transaction")).toBe(
-      'Paused fixture ended before "paused in transaction". Repair: check that it still writes "paused in transaction" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: boom\n',
+      'Paused fixture ended (exit code 1) before "paused in transaction". Repair: read its stderr below for what ended it, check that it still writes "paused in transaction" at its pause point (for tests/fixtures/crash-consumer-cli.ts, that FIXTURE_PAUSE_AT names one), or raise timeoutMilliseconds if it was still running; stderr so far: boom\n',
     );
+  });
+
+  test("a read whose stream never closes ends when the caller gives up", async () => {
+    const giveUp = new AbortController();
+    const open = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("still starting\n"));
+      },
+    });
+    const read = readToBarrier(open, {
+      barrier: "paused",
+      maxBytes: 1_000,
+      giveUp: giveUp.signal,
+    });
+    giveUp.abort();
+    expect(await read).toEqual({ kind: "ended", text: "still starting\n" });
   });
 
   test("a fixture that writes past the capture limit before the barrier is refused with a Repair", async () => {
@@ -185,7 +207,7 @@ describe("capturing child output on whole UTF-8 characters under a byte cap", ()
 
     const atLimit = await readToBarrier(
       byteStreamOf([filler(1_000_000 - barrierBytes.byteLength), barrierBytes]),
-      { barrier, maxBytes: 1_000_000 },
+      { barrier, maxBytes: 1_000_000, giveUp: new AbortController().signal },
     );
     expect(atLimit.kind).toBe("reached");
     expect(atLimit.kind === "reached" ? atLimit.bytes.byteLength : 0).toBe(
@@ -194,7 +216,7 @@ describe("capturing child output on whole UTF-8 characters under a byte cap", ()
 
     const overLimit = await readToBarrier(
       byteStreamOf([filler(1_000_001 - barrierBytes.byteLength), barrierBytes]),
-      { barrier, maxBytes: 1_000_000 },
+      { barrier, maxBytes: 1_000_000, giveUp: new AbortController().signal },
     );
     expect(overLimit).toEqual({ kind: "over-limit" });
   });
@@ -207,10 +229,7 @@ describe("capturing child output on whole UTF-8 characters under a byte cap", ()
       bytes.subarray(accentStart + 1),
     ]);
 
-    const before = await readUntilBarrier(stream, {
-      barrier: "paused",
-      label: "Paused fixture",
-    });
+    const before = await readUntilBarrier(stream, pauseAt("paused"));
     const captured = await readCappedText(stream, {
       maxBytes: 1_000,
       before,

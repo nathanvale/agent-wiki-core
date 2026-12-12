@@ -126,9 +126,18 @@ export async function readCapturedText(
 
 export async function readToBarrier(
   stream: ReadableStream<Uint8Array>,
-  options: { readonly barrier: string; readonly maxBytes: number },
+  options: {
+    readonly barrier: string;
+    readonly maxBytes: number;
+    readonly giveUp: AbortSignal;
+  },
 ): Promise<BarrierRead> {
   const reader = stream.getReader();
+  const cancel = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  if (options.giveUp.aborted) cancel();
+  options.giveUp.addEventListener("abort", cancel, { once: true });
   const decoder = new TextDecoder();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
@@ -144,6 +153,7 @@ export async function readToBarrier(
     }
     return { kind: "reached", bytes: Buffer.concat(chunks) };
   } finally {
+    options.giveUp.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
 }
