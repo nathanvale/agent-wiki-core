@@ -56,7 +56,12 @@ const uncitedAnswerSchema = z.object({
   result: z.object({
     data: z.object({
       uncited: z
-        .array(z.object({ record: z.string(), count: z.number() }))
+        .array(
+          z.object({
+            record: z.string(),
+            count: z.number().int().nonnegative(),
+          }),
+        )
         .nullable(),
     }),
   }),

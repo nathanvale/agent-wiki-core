@@ -20,6 +20,7 @@ import {
   nightlyRunFixture,
   runFoldersLeft,
   runNightlyFixture,
+  stepsOf,
   fileAppears,
 } from "./support/nightly-run.ts";
 import { signalGroup, trackGroup } from "./support/process-groups.ts";
@@ -338,25 +339,36 @@ describe("stopping the nightly order example", () => {
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
   );
-  test(
-    "a rhythm status answer whose uncited list has the wrong shape reads as no answer, one problem line, and the run exits 1 instead of appending nothing in silence",
-    async () => {
+  test.each([
+    ["malformed-uncited", 1],
+    ["negative-count-uncited", 1],
+    ["fraction-count-uncited", 1],
+    ["empty-uncited", 0],
+    ["null-uncited", 0],
+  ] as const)(
+    "a rhythm status answer from %s: a wrong shape or a count that is not a whole number of zero or more reads as no answer before any drafting, one problem line, exit 1; an empty or null list drafts nothing and exits 0",
+    async (cli, exitCode) => {
       const fixture = nightlyRunFixture();
       const result = await runNightlyFixture(fixture, {
         batchFiles: [chatBatchFile(fixture.folder)],
-        argv: ["--cli", "malformed-uncited"],
+        argv: ["--cli", cli],
       });
       expect(
         exitCodeText(result.run),
         `${result.run.stderr}${result.run.stdout}`,
-      ).toBe(1);
-      expect(result.lines[0]).toStartWith("Problems: ");
-      expect(result.lines.slice(1)).toEqual([
-        "read-uncited gave no readable answer (rhythm status).",
-      ]);
+      ).toBe(exitCode);
+      expect(result.lines.slice(1)).toEqual(
+        exitCode === 0
+          ? []
+          : ["read-uncited gave no readable answer (rhythm status)."],
+      );
+      expect(stepsOf(result).filter((step) => step.step === "append")).toEqual(
+        [],
+      );
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
   );
+
   test(
     "a step whose leader ends at once on SIGTERM while its worker needs a moment to finish gives the worker its grace: the worker records that it finished, and the run still ends within the step deadline plus the grace",
     async () => {
