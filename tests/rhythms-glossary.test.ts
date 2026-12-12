@@ -14,6 +14,7 @@ const editedGlossaries = [
   "docs/relationship/generated-blocks/GLOSSARY.md",
   "docs/relationship/capture/GLOSSARY.md",
   "docs/item-store/GLOSSARY.md",
+  "docs/relationship/archetypes/GLOSSARY.md",
 ] as const;
 
 function textOf(path: string): string {
@@ -91,6 +92,36 @@ describe("rhythms words", () => {
     ]) {
       expect(map).toContain(expected);
     }
+  });
+});
+
+describe("Weekly log words for the nightly run", () => {
+  test("the Weekly log definition names the nightly run, its map pair speaks of the owner's relationships, and Coming-up entry moved word for word beside Generated block", () => {
+    const archetypes = textOf("docs/relationship/archetypes/GLOSSARY.md");
+    const generatedBlocks = textOf(
+      "docs/relationship/generated-blocks/GLOSSARY.md",
+    );
+    expect(entryOf(archetypes, "Weekly log").replaceAll("\n", " ")).toContain(
+      "Commands append its rows, with the owner present or, for events and facts resting on pushed evidence, in a nightly run.",
+    );
+    expect(textOf("GLOSSARY-MAP.md")).toContain(
+      "The **Weekly log** holds dated events about the owner's relationships.",
+    );
+    expect(termsOf(archetypes)).not.toContain("Coming-up entry");
+    expect(termsOf(generatedBlocks).slice(0, 2)).toEqual([
+      "Generated block",
+      "Coming-up entry",
+    ]);
+    expect(entryOf(generatedBlocks, "Coming-up entry")).toBe(
+      [
+        "**Coming-up entry**:",
+        "One dated item about the record's person in the Coming up block: a plan,",
+        "booking, open commitment, scheduled item or birthday, generated from the",
+        "weekly log, scheduled sources and the person's contact. It stays in view until",
+        "it happens or is closed; an open commitment stays after its date.",
+        "_Avoid_: upcoming entry, upcoming item, reminder, to-do, event",
+      ].join("\n"),
+    );
   });
 });
 
