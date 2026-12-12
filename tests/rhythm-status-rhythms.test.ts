@@ -451,7 +451,7 @@ describe("rhythm status titles", () => {
         "Ada Mercer: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
       );
       expect(lines).toContain(
-        "a record: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
+        "A record: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
       );
       expect(String(data["morningLine"])).toContain(
         "Today: a record, Ada Mercer.",

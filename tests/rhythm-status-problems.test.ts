@@ -22,6 +22,7 @@ import {
   newStateHome,
 } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord } from "./support/json.ts";
+import { rhythmProcessEnvironment } from "./support/rhythm-status.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const runDay = parseLocalDay("2026-05-15");
@@ -327,13 +328,9 @@ describe("rhythm status reader answers", () => {
 
 function processEnv(stateHome: string, crashAt: string) {
   return {
-    XDG_STATE_HOME: stateHome,
+    ...rhythmProcessEnvironment(stateHome, draftAuditClock),
     HOME: stateHome,
     FIXTURE_CRASH_AT: crashAt,
-    FIXTURE_WIKI_INGESTION: "on",
-    FIXTURE_WIKI_RELATIONSHIP: "on",
-    FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
-    FIXTURE_WIKI_CLOCK: draftAuditClock,
   };
 }
 
@@ -378,7 +375,7 @@ describe("rhythm status in a real process", () => {
                 raisedBy: "family-check",
                 check: "view",
                 kind: "view-differs",
-                line: "a record: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
+                line: "A record: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
               },
             ],
           },

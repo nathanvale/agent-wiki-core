@@ -229,6 +229,10 @@ function isStoreProblem(problem: RhythmProblem): boolean {
   return problem.raisedBy === "store";
 }
 
+function isStoreNamingProblem(problem: RhythmProblem): boolean {
+  return isStoreProblem(problem) && problem.kind !== "no-recent-push";
+}
+
 export async function readRhythmStatus(input: {
   readonly cli: string;
   readonly wikiRoot: string;
@@ -261,7 +265,10 @@ export async function readRhythmStatus(input: {
   const familyProblems = familyCheckProblemsOf(
     familyRead,
     (path) => records.noteTitles.get(path) ?? null,
-  ).filter((problem) => !(isStoreProblem(problem) && storeProblems.length > 0));
+  ).filter(
+    (problem) =>
+      !(isStoreProblem(problem) && storeProblems.some(isStoreNamingProblem)),
+  );
   const recordProblems =
     familyRead.kind === "refused"
       ? []

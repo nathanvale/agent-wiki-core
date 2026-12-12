@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const morningLineLimit = 200;
 
-const cutMark = "...";
+export const cutMark = "...";
 
 export const morningLineFallback =
   "Problems: the morning line could not be built. Run rhythm status --json.";
@@ -25,7 +25,7 @@ export type NeedsOwner = {
   readonly staleFacts: number;
 };
 
-function countOf(count: number, one: string, many: string): string {
+export function countOf(count: number, one: string, many: string): string {
   return `${String(count)} ${count === 1 ? one : many}`;
 }
 
@@ -56,7 +56,7 @@ export type MorningLineLists = {
   readonly problems: readonly { readonly line: string }[];
 };
 
-function codePointsOf(text: string): number {
+export function codePointsOf(text: string): number {
   return [...text].length;
 }
 
@@ -84,7 +84,7 @@ export function morningLineAnswerOf(line: string): MorningLineAnswer {
 
 const controlOrFormat = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
-function oneLineOf(text: string): string {
+export function oneLineOf(text: string): string {
   return text.replace(controlOrFormat, " ").trim();
 }
 
@@ -153,34 +153,29 @@ function spelledLine(
     readonly needsKept: number;
   },
 ): string {
-  const spelling = morningLineWords;
+  const words = morningLineWords;
   const problems =
     cut.problem === null
-      ? spelling.noProblems
+      ? words.noProblems
       : parts.moreProblems === 0
         ? cut.problem
         : `${cut.problem} +${String(parts.moreProblems)} more`;
   const today =
     parts.todayTitles === null
-      ? spelling.unknown
-      : keptWithMore(parts.todayTitles, cut.todayKept, spelling.nobodyToday);
+      ? words.unknown
+      : keptWithMore(parts.todayTitles, cut.todayKept, words.nobodyToday);
   const needsYou =
     parts.needsYou === null
-      ? spelling.unknown
-      : keptWithMore(parts.needsYou, cut.needsKept, spelling.nothingNeeded);
-  return `${spelling.problems}: ${problems}. ${spelling.today}: ${today}. ${spelling.briefsRebuilt}: ${parts.rebuilt}. ${spelling.needsYou}: ${needsYou}.`;
+      ? words.unknown
+      : keptWithMore(parts.needsYou, cut.needsKept, words.nothingNeeded);
+  return `${words.problems}: ${problems}. ${words.today}: ${today}. ${words.briefsRebuilt}: ${parts.rebuilt}. ${words.needsYou}: ${needsYou}.`;
 }
 
-function cutProblemLine(problem: string, room: number): string {
+export function cutTitle(title: string, budget: number): string {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   let kept = "";
-  for (const { segment } of segmenter.segment(problem)) {
-    if (
-      codePointsOf(kept) + codePointsOf(segment) + codePointsOf(cutMark) >
-      room
-    ) {
-      break;
-    }
+  for (const { segment } of segmenter.segment(title)) {
+    if (codePointsOf(kept) + codePointsOf(segment) > budget) break;
     kept += segment;
   }
   return `${kept.trimEnd()}${cutMark}`;
@@ -218,7 +213,9 @@ function fittedLine(parts: MorningLineParts): string {
   }
   const room =
     morningLineLimit - (codePointsOf(whole) - codePointsOf(parts.firstProblem));
-  return lineOf(cutProblemLine(parts.firstProblem, room));
+  return lineOf(
+    cutTitle(parts.firstProblem, Math.max(room - codePointsOf(cutMark), 0)),
+  );
 }
 
 export function morningLineOf(lists: MorningLineLists): MorningLineAnswer {

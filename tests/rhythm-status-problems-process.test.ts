@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readRhythmStatus } from "../src/relationship/rhythm-status/read.ts";
 import { missedNightAgeMilliseconds } from "../src/relationship/rhythm-status/rules.ts";
+import { parseLocalDay, parseLogWeek } from "../src/shared/local-day/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   appliedBriefWiki,
@@ -232,7 +234,7 @@ describe("rhythm status problems against the real family check and state report"
 const readClock = "2026-05-15T12:00:00Z";
 
 function hoursBefore(hours: number): string {
-  return new Date(Date.parse(readClock) - hours * 60 * 60 * 1000)
+  return new Date(Date.parse(readClock) - Math.round(hours * 60 * 60) * 1000)
     .toISOString()
     .replace(".000Z", "Z");
 }
@@ -285,7 +287,7 @@ async function missedNightProblems(pushedHoursBefore: readonly number[]) {
 
 describe("rhythm status missed night", () => {
   test(
-    "a push 37 hours before raises one no-recent-push problem that opens the morning line; 35 hours, an empty store and a quiet push 1 hour before raise none",
+    "a push 37 hours, or 36 hours and one second, before raises one no-recent-push problem that opens the morning line; 36 hours, 35 hours, an empty store and a quiet push 1 hour before raise none",
     async () => {
       expect(missedNightAgeMilliseconds).toBe(36 * 60 * 60 * 1000);
       const late = await missedNightProblems([37]);
@@ -300,11 +302,104 @@ describe("rhythm status missed night", () => {
       expect(late.morningLine).toStartWith(
         "Problems: No evidence pushed for over a day. Check that the nightly run ran. Today:",
       );
-      expect((await missedNightProblems([35])).problems).toEqual([]);
-      expect((await missedNightProblems([])).problems).toEqual([]);
-      expect((await missedNightProblems([37, 1])).problems).toEqual([]);
+      const oneSecondPast = 36 + 1 / 3600;
+      expect(
+        (await missedNightProblems([oneSecondPast])).problems.map(
+          (problem) => problem["kind"],
+        ),
+        "a push 36 hours and one second before",
+      ).toEqual(["no-recent-push"]);
+      expect(
+        (await missedNightProblems([36])).problems,
+        "a push exactly 36 hours before",
+      ).toEqual([]);
+      expect(
+        (await missedNightProblems([35])).problems,
+        "a push 35 hours before",
+      ).toEqual([]);
+      expect(
+        (await missedNightProblems([])).problems,
+        "an empty store",
+      ).toEqual([]);
+      expect(
+        (await missedNightProblems([37, 1])).problems,
+        "a quiet push 1 hour before after one 37 hours before",
+      ).toEqual([]);
     },
-    testTimeoutForCommands(9),
+    testTimeoutForCommands(13),
+  );
+});
+
+describe("rhythm status store problems beside a missed night", () => {
+  test(
+    "a family check store refusal stays listed after a missed night, since the missed night does not name the store",
+    async () => {
+      const stateHome = newStateHome();
+      const wiki = rhythmWiki([{ recordId: "person_ada", name: "Ada Mercer" }]);
+      const pushed = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: pushArguments(wiki, adaBatch),
+        env: processEnvironmentAt(stateHome, readClock, hoursBefore(37)),
+      });
+      expect(
+        exitCodeOf(pushed, "ingestion-batch push"),
+        `${pushed.stderr}${pushed.stdout}`,
+      ).toBe(0);
+      const today = parseLocalDay("2026-05-15");
+      const week = parseLogWeek("2026-W19");
+      if (today === null || week === null) {
+        throw new Error("Expected a local day and a log week.");
+      }
+      const read = await readRhythmStatus({
+        cli: "fixture-wiki",
+        wikiRoot: wiki,
+        environment: { XDG_STATE_HOME: stateHome },
+        calendar: {
+          read: () => ({ ok: true, instant: new Date(readClock), day: today }),
+        },
+        readStateReport: () =>
+          Promise.resolve({
+            kind: "read",
+            unfinished: [],
+            pendingErasures: [],
+            storeConditions: [],
+          }),
+        readRecords: () =>
+          Promise.resolve({
+            kind: "read",
+            value: {
+              today: [],
+              rebuiltToday: 0,
+              outOfDate: [],
+              uncited: [],
+              checkIn: { week, done: true },
+              chapters: [],
+              needsOwner: {
+                suggestions: 0,
+                dueNextTimeNotes: 0,
+                staleFacts: 0,
+              },
+              pendingSuggestions: [],
+            },
+            recordFaults: [],
+            noteTitles: new Map(),
+          }),
+        readFamilyFindings: () =>
+          Promise.resolve({
+            kind: "store-refused",
+            reason: "busy",
+            message: "The item store is busy.",
+          }),
+      });
+      expect(read.kind).toBe("read");
+      if (read.kind !== "read") return;
+      expect(
+        read.data.problems.map((problem) =>
+          problem.raisedBy === "store" ? problem.kind : problem.raisedBy,
+        ),
+      ).toEqual(["no-recent-push", "busy"]);
+    },
+    testTimeoutForCommands(2),
   );
 });
 

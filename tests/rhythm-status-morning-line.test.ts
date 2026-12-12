@@ -120,29 +120,49 @@ describe("morning line, pure", () => {
     expect(line).toContain(" +3 more. Today:");
   });
 
-  test("cut step 3 cuts the first problem line at a grapheme with ... when the rest leaves too little room", () => {
+  function flagCutOf(rebuiltToday: number) {
     const line = builtLine(
       worstLists({
-        briefs: { rebuiltToday: 123_456_789_012_345 },
+        briefs: { rebuiltToday },
         problems: Array.from({ length: 12_346 }, (_, index) => ({
-          line: index === 0 ? `${flag.repeat(45)}${"q".repeat(30)}` : "Next.",
+          line: index === 0 ? flag.repeat(100) : "Next.",
         })),
       }),
     );
-    expect(codePoints(line)).toBeLessThanOrEqual(200);
     const problemPart = line.slice(
       "Problems: ".length,
       line.indexOf(" +12345 more."),
     );
-    expect(problemPart).toEndWith("...");
-    const kept = problemPart.slice(0, -3);
-    expect(kept.length).toBeGreaterThan(0);
-    const keptGraphemes = [...graphemes.segment(kept)].map(
-      (part) => part.segment,
-    );
-    expect(keptGraphemes.filter((part) => part !== flag)).toEqual(
-      keptGraphemes.filter((part) => part === "q"),
-    );
+    const room =
+      morningLineLimit - (codePoints(line) - codePoints(problemPart));
+    return { line, problemPart, room };
+  }
+
+  test.each([
+    { rebuiltToday: 123_456_789_012_345 },
+    { rebuiltToday: 1_234_567_890_123_456 },
+  ])(
+    "cut step 3 cuts a first problem line of flags at a grapheme with ... and uses all but at most one code point of its room (rebuilt $rebuiltToday)",
+    ({ rebuiltToday }) => {
+      const { line, problemPart, room } = flagCutOf(rebuiltToday);
+      expect(codePoints(line)).toBeLessThanOrEqual(200);
+      expect(problemPart).toEndWith("...");
+      const keptGraphemes = [
+        ...graphemes.segment(problemPart.slice(0, -3)),
+      ].map((part) => part.segment);
+      expect(keptGraphemes.length).toBeGreaterThan(0);
+      expect(keptGraphemes.filter((part) => part !== flag)).toEqual([]);
+      expect(room - codePoints(problemPart)).toBeLessThan(2);
+    },
+  );
+
+  test("the two flag cases leave rooms of both parities, so a cut by code points would split a flag in one of them", () => {
+    expect(
+      new Set([
+        flagCutOf(123_456_789_012_345).room % 2,
+        flagCutOf(1_234_567_890_123_456).room % 2,
+      ]),
+    ).toEqual(new Set([0, 1]));
   });
 
   test("a twelve-title today drops titles from the end into +N more before touching Needs you", () => {
@@ -163,10 +183,38 @@ describe("morning line, pure", () => {
     expect(line).toEndWith("Needs you: 1 suggestion.");
   });
 
-  test("a null Needs you input gives Needs you: unknown", () => {
+  test.each([
+    { name: "needsOwner", overrides: { needsOwner: null } },
+    { name: "checkIn", overrides: { checkIn: null } },
+    { name: "chapters", overrides: { chapters: null } },
+  ] satisfies readonly {
+    readonly name: string;
+    readonly overrides: Partial<MorningLineLists>;
+  }[])("a null $name input alone gives Needs you: unknown", ({ overrides }) => {
     expect(
-      builtLine(worstLists({ problems: [], today: [], needsOwner: null })),
+      builtLine(worstLists({ problems: [], today: [], ...overrides })),
     ).toEndWith("Needs you: unknown.");
+  });
+
+  test("worst-case titles that keep their place are shown whole, cleaned to one line, with no soft hyphen", () => {
+    const titles = [worstTitle(0), worstTitle(1)];
+    const line = builtLine(
+      worstLists({
+        problems: [],
+        checkIn: { done: true },
+        chapters: [],
+        needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+        today: titles.map((title, index) => ({
+          record: `person_${String(index)}`,
+          title,
+        })),
+      }),
+    );
+    expect(line).toContain(
+      `Today: ${titles.map(oneLineOracle).join(", ")}. Briefs rebuilt:`,
+    );
+    expect(line).not.toContain(softHyphen);
+    expect(splitGraphemeFault(line, titles)).toBe("");
   });
 
   test("morningLineAnswerOf gives over-limit for 201 code points without throwing, and the reply takes the fallback", () => {
@@ -184,19 +232,21 @@ describe("morning line, pure", () => {
       pendingSuggestions: [],
       problems: [],
     };
+    const fallback =
+      "Problems: the morning line could not be built. Run rhythm status --json.";
+    expect(morningLineFallback).toBe(fallback);
     const reply = rhythmStatusReplyOf(lists, answer);
-    expect(reply.message).toBe(morningLineFallback);
-    expect(reply.data.morningLine).toBe(morningLineFallback);
-    const [problem, ...rest] = reply.data.problems;
-    expect(rest).toEqual([]);
-    expect(problem).toEqual({
-      raisedBy: "rhythm-status",
-      kind: "morning-line-over-limit",
-      detail: problem?.detail ?? "",
-      line: morningLineFallback,
-    });
-    expect(problem?.detail).toContain("201");
-    expect(codePoints(morningLineFallback)).toBeLessThanOrEqual(200);
+    expect(reply.message).toBe(fallback);
+    expect(reply.data.morningLine).toBe(fallback);
+    expect(reply.data.problems).toEqual([
+      {
+        raisedBy: "rhythm-status",
+        kind: "morning-line-over-limit",
+        detail:
+          "The morning line came to 201 code points, over its limit. Repair: run rhythm status --json and read the lists.",
+        line: fallback,
+      },
+    ]);
   });
 });
 

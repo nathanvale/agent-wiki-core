@@ -15,12 +15,17 @@ import type {
 import {
   type MorningLineAnswer,
   type NeedsOwner,
+  codePointsOf,
+  countOf,
+  cutMark,
+  cutTitle,
   morningLineFallback,
+  oneLineOf,
 } from "./morning-line/rules.ts";
 
 const problemLineLimit = 120;
 
-const cutMark = "...";
+const noteTitleFallback = "a record";
 
 type StoreProblemKind =
   | ItemStoreProblemKind
@@ -120,7 +125,7 @@ const familyCheckLines = {
   variant: (title) =>
     `The note for ${title ?? "a record"} has a variant problem; run family check for the finding.`,
   view: (title) =>
-    `${title ?? "A record"}: a generated block was edited by hand. Run brief refresh --rescue with the owner present.`,
+    `${title === null || title === noteTitleFallback ? "A record" : title}: a generated block was edited by hand. Run brief refresh --rescue with the owner present.`,
   "weekly-log": () =>
     "The weekly log has a problem; run family check for the finding.",
   "wiki-rule": (title) =>
@@ -128,25 +133,9 @@ const familyCheckLines = {
   refused: () => "Family check could not run; run family check for the repair.",
 } as const satisfies Record<Check | "refused", ProblemLine>;
 
-const controlOrFormat = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
-
-function codePointsOf(text: string): number {
-  return [...text].length;
-}
-
-function cutTitle(title: string, budget: number): string {
-  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  let kept = "";
-  for (const { segment } of segmenter.segment(title)) {
-    if (codePointsOf(kept) + codePointsOf(segment) > budget) break;
-    kept += segment;
-  }
-  return `${kept.trimEnd()}${cutMark}`;
-}
-
 export function problemLineOf(line: ProblemLine, title: string | null): string {
   if (title === null) return line(null);
-  const clean = title.replace(controlOrFormat, " ").trim();
+  const clean = oneLineOf(title);
   const whole = line(clean);
   if (codePointsOf(whole) <= problemLineLimit) return whole;
   const budget =
@@ -161,11 +150,11 @@ export function noteTitleOf(note: {
   switch (note.level) {
     case "normal":
       return note.title === null || note.title.trim() === ""
-        ? "a record"
+        ? noteTitleFallback
         : note.title;
     case "high":
     case "strictest":
-      return "a record";
+      return noteTitleFallback;
     default: {
       const unhandled: never = note.level;
       return unhandled;
@@ -427,10 +416,6 @@ export function rhythmStatusReplyOf(
   }
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${String(count)} ${count === 1 ? one : many}`;
-}
-
 export function rhythmPlainLines(data: {
   readonly today: readonly { readonly title: string }[] | null;
   readonly briefs: { readonly rebuiltToday: number } | null;
@@ -443,13 +428,13 @@ export function rhythmPlainLines(data: {
   }
   if (data.briefs !== null && data.briefs.rebuiltToday > 0) {
     lines.push(
-      `Briefs rebuilt today: ${plural(data.briefs.rebuiltToday, "record", "records")}.`,
+      `Briefs rebuilt today: ${countOf(data.briefs.rebuiltToday, "record", "records")}.`,
     );
   }
   if (data.uncited !== null && data.uncited.length > 0) {
     const items = data.uncited.reduce((sum, entry) => sum + entry.count, 0);
     lines.push(
-      `Uncited: ${plural(items, "item", "items")} across ${plural(data.uncited.length, "record", "records")}.`,
+      `Uncited: ${countOf(items, "item", "items")} across ${countOf(data.uncited.length, "record", "records")}.`,
     );
   }
   for (const problem of data.problems) lines.push(`Problem: ${problem.line}`);
