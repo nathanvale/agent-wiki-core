@@ -163,7 +163,7 @@ function isAsyncExpectAssertion(node: ts.CallExpression): boolean {
   );
 }
 
-const settlingCombinators = new Set<string>(["all", "allSettled"]);
+const settlingCombinator = "all";
 const testCallbackHosts = new Set<string>([
   "afterAll",
   "afterEach",
@@ -207,7 +207,7 @@ function isPromiseCombinator(call: ts.CallExpression): boolean {
     ts.isPropertyAccessExpression(callee) &&
     ts.isIdentifier(callee.expression) &&
     callee.expression.text === "Promise" &&
-    settlingCombinators.has(callee.name.text)
+    callee.name.text === settlingCombinator
   );
 }
 
@@ -482,8 +482,9 @@ export function buildTestPatternRules(
       match: { kind: "file", findLines: findUnawaitedAsyncExpectLines },
       permanentEntries: [],
       allowedEntries: lists.awaitedAsyncExpectsPatternList,
-      rule: "Every expect(...).resolves or expect(...).rejects assertion in tests/ is awaited or returned: bun-types gives its matchers a void type, so no-floating-promises cannot see one left floating, and the test passes before it settles.",
-      repair: "await the assertion, or return it from the test body.",
+      rule: "Every expect(...).resolves or expect(...).rejects assertion in tests/ is awaited, returned from a test callback, or passed through an awaited or returned Promise.all: bun-types gives its matchers a void type, so no-floating-promises cannot see one left floating, and the test passes before it settles. Promise.allSettled never rejects, so it swallows a failing assertion.",
+      repair:
+        "await the assertion, return it from the test body, or collect several with await Promise.all(...), never Promise.allSettled.",
     },
   ];
 }
