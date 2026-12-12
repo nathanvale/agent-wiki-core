@@ -1,3 +1,5 @@
+import { afterAll } from "bun:test";
+
 // Platform: The group has no live process to signal. ESRCH: every member is
 // reaped. EPERM: macOS answers it when every member left is a zombie.
 const groupGoneCodes = new Set<unknown>(["ESRCH", "EPERM"]);
@@ -14,7 +16,7 @@ export function signalGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   }
 }
 
-export function stopLiveGroups(): void {
+function stopLiveGroups(): void {
   for (const pid of liveGroups) signalGroup(pid, "SIGKILL");
   liveGroups.clear();
 }
@@ -33,9 +35,18 @@ function installSweep(): void {
   for (const signal of endingSignals) process.on(signal, stopLiveGroupsThenEnd);
 }
 
+function stopGroupLeftAfterScope(pid: number): void {
+  if (!liveGroups.has(pid)) return;
+  signalGroup(pid, "SIGKILL");
+  liveGroups.delete(pid);
+}
+
 export function trackGroup(pid: number): void {
   installSweep();
   liveGroups.add(pid);
+  afterAll(() => {
+    stopGroupLeftAfterScope(pid);
+  });
 }
 
 export function forgetGroup(pid: number): void {
