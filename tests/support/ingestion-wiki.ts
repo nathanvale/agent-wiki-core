@@ -370,6 +370,7 @@ export function runFixtureProcess(
   const run = captureProcess({
     command: [
       process.execPath,
+      "--no-env-file",
       "run",
       join(root, "tests/fixtures/consumer-cli.ts"),
       ...argv,
