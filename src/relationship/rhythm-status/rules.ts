@@ -274,6 +274,11 @@ export function familyCheckProblemsOf(
   }
 }
 
+export function refusalCauseOf(detail: string): string {
+  const repairAt = detail.indexOf(" Repair:");
+  return repairAt === -1 ? detail : detail.slice(0, repairAt);
+}
+
 export const missedNightAgeMilliseconds = 36 * 60 * 60 * 1000;
 
 export type LatestPushRead =

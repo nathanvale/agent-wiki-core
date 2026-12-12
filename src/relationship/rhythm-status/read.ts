@@ -19,6 +19,7 @@ import {
   type StoreGated,
   familyCheckProblemsOf,
   missedNightProblemsOf,
+  refusalCauseOf,
   problemLineOf,
   rhythmStatusListsOf,
   rhythmStatusReplyOf,
@@ -229,6 +230,10 @@ function isStoreProblem(problem: RhythmProblem): boolean {
   return problem.raisedBy === "store";
 }
 
+function isFamilyRefusal(problem: RhythmProblem): boolean {
+  return problem.raisedBy === "family-check" && problem.check === "refused";
+}
+
 function isStoreNamingProblem(problem: RhythmProblem): boolean {
   return isStoreProblem(problem) && problem.kind !== "no-recent-push";
 }
@@ -269,10 +274,14 @@ export async function readRhythmStatus(input: {
     (problem) =>
       !(isStoreProblem(problem) && storeProblems.some(isStoreNamingProblem)),
   );
-  const recordProblems =
-    familyRead.kind === "refused"
-      ? []
-      : records.problems.filter((problem) => !isStoreProblem(problem));
+  const familyRefusalCauses = familyProblems
+    .filter(isFamilyRefusal)
+    .map((problem) => refusalCauseOf(problem.detail));
+  const recordProblems = records.problems.filter(
+    (problem) =>
+      !isStoreProblem(problem) &&
+      !familyRefusalCauses.includes(refusalCauseOf(problem.detail)),
+  );
   const storeNamed = records.storeNamed || condition.problems.length > 0;
   const lists = rhythmStatusListsOf(records.lists, [
     ...storeProblems,

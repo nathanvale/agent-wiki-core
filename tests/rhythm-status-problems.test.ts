@@ -2,13 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { unfinishedNextSteps } from "../src/ingestion/state-report/rules.ts";
 import { readRhythmStatus } from "../src/relationship/rhythm-status/read.ts";
-import type { RhythmRecordsAnswer } from "../src/relationship/rhythm-status/read.ts";
 import {
   noteTitleOf,
   problemLineOf,
 } from "../src/relationship/rhythm-status/rules.ts";
-import { parseLocalDay, parseLogWeek } from "../src/shared/local-day/rules.ts";
-import type { FamilyFindingsRead } from "../src/family/check-read/rules.ts";
 import { appliedBriefWiki } from "./support/brief-refresh.ts";
 import {
   deleteMarkedBlock,
@@ -16,48 +13,16 @@ import {
   overwriteNoteFile,
 } from "./support/chapter-apply.ts";
 import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
-import {
-  firstStoreId,
-  ingestionWiki,
-  newStateHome,
-} from "./support/ingestion-wiki.ts";
 import { parseJsonRecord } from "./support/json.ts";
 import { rhythmProcessEnvironment } from "./support/rhythm-status.ts";
+import {
+  emptyRecordLists,
+  emptyStatusLists,
+  readLists,
+  statusInput,
+} from "./support/rhythm-status-input.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
-const runDay = parseLocalDay("2026-05-15");
-const runInstant = new Date("2026-05-15T12:00:00Z");
-const emptyRecordLists = {
-  today: [],
-  rebuiltToday: 0,
-  outOfDate: [],
-  uncited: [],
-  checkIn: { week: logWeekOf("2026-W19"), done: true },
-  chapters: [],
-  needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
-  pendingSuggestions: [],
-};
-const readLists: RhythmRecordsAnswer = {
-  kind: "read",
-  value: emptyRecordLists,
-  recordFaults: [],
-  noteTitles: new Map(),
-};
-const emptyStatusLists = {
-  today: [],
-  briefs: { rebuiltToday: 0, outOfDate: [] },
-  uncited: [],
-  checkIn: { week: logWeekOf("2026-W19"), done: true },
-  chapters: [],
-  needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
-  pendingSuggestions: [],
-};
-
-function logWeekOf(text: string) {
-  const week = parseLogWeek(text);
-  if (week === null) throw new Error(`Expected a log week: ${text}`);
-  return week;
-}
 const fixedLine = (title: string | null) =>
   `A chapter apply for ${title ?? "a record"} never finished; run it again.`;
 const fixedLength = [...fixedLine("")].length;
@@ -86,52 +51,6 @@ function cutFault(title: string): string | null {
   if (!line.includes(`${kept}... never finished`))
     return `no cut mark: ${line}`;
   return null;
-}
-
-const busyStoreCondition = {
-  storeId: firstStoreId,
-  store: `${firstStoreId}.sqlite`,
-  condition: "busy" as const,
-  message: "The item store is busy.",
-  repair: "wait for the running write to finish.",
-};
-
-function statusInput(overrides: {
-  readonly readRecords?: () => Promise<RhythmRecordsAnswer>;
-  readonly readFamilyFindings?: () => Promise<FamilyFindingsRead>;
-  readonly stateRefused?: boolean;
-  readonly selectedStore?: boolean;
-}) {
-  if (runDay === null) throw new Error("Expected a local day.");
-  return {
-    cli: "fixture-wiki",
-    wikiRoot: ingestionWiki({
-      storeId: overrides.selectedStore === true ? firstStoreId : null,
-    }),
-    environment: { XDG_STATE_HOME: newStateHome() },
-    calendar: {
-      read: () => ({ ok: true as const, instant: runInstant, day: runDay }),
-    },
-    readStateReport: () =>
-      Promise.resolve(
-        overrides.stateRefused === true
-          ? {
-              kind: "refused" as const,
-              message: "The state folder cannot be read.",
-            }
-          : {
-              kind: "read" as const,
-              unfinished: [],
-              pendingErasures: [],
-              storeConditions:
-                overrides.selectedStore === true ? [busyStoreCondition] : [],
-            },
-      ),
-    readRecords: overrides.readRecords ?? (() => Promise.resolve(readLists)),
-    readFamilyFindings:
-      overrides.readFamilyFindings ??
-      (() => Promise.resolve({ kind: "findings" as const, findings: [] })),
-  };
 }
 
 describe("rhythm problem lines", () => {
