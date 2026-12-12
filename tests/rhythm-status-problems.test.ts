@@ -7,7 +7,8 @@ import {
   noteTitleOf,
   problemLineOf,
 } from "../src/relationship/rhythm-status/rules.ts";
-import { parseLocalDay } from "../src/shared/local-day/rules.ts";
+import { parseLocalDay, parseLogWeek } from "../src/shared/local-day/rules.ts";
+import type { FamilyFindingsRead } from "../src/family/check-read/rules.ts";
 import { appliedBriefWiki } from "./support/brief-refresh.ts";
 import {
   deleteMarkedBlock,
@@ -25,11 +26,37 @@ import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const runDay = parseLocalDay("2026-05-15");
 const runInstant = new Date("2026-05-15T12:00:00Z");
+const emptyRecordLists = {
+  today: [],
+  rebuiltToday: 0,
+  outOfDate: [],
+  uncited: [],
+  checkIn: { week: logWeekOf("2026-W19"), done: true },
+  chapters: [],
+  needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+  pendingSuggestions: [],
+};
 const readLists: RhythmRecordsAnswer = {
   kind: "read",
-  value: { today: [], rebuiltToday: 0, uncited: [] },
+  value: emptyRecordLists,
   recordFaults: [],
+  noteTitles: new Map(),
 };
+const emptyStatusLists = {
+  today: [],
+  briefs: { rebuiltToday: 0, outOfDate: [] },
+  uncited: [],
+  checkIn: { week: logWeekOf("2026-W19"), done: true },
+  chapters: [],
+  needsOwner: { suggestions: 0, dueNextTimeNotes: 0, staleFacts: 0 },
+  pendingSuggestions: [],
+};
+
+function logWeekOf(text: string) {
+  const week = parseLogWeek(text);
+  if (week === null) throw new Error(`Expected a log week: ${text}`);
+  return week;
+}
 const fixedLine = (title: string | null) =>
   `A chapter apply for ${title ?? "a record"} never finished; run it again.`;
 const fixedLength = [...fixedLine("")].length;
@@ -70,6 +97,7 @@ const busyStoreCondition = {
 
 function statusInput(overrides: {
   readonly readRecords?: () => Promise<RhythmRecordsAnswer>;
+  readonly readFamilyFindings?: () => Promise<FamilyFindingsRead>;
   readonly stateRefused?: boolean;
   readonly selectedStore?: boolean;
 }) {
@@ -99,6 +127,9 @@ function statusInput(overrides: {
             },
       ),
     readRecords: overrides.readRecords ?? (() => Promise.resolve(readLists)),
+    readFamilyFindings:
+      overrides.readFamilyFindings ??
+      (() => Promise.resolve({ kind: "findings" as const, findings: [] })),
   };
 }
 
@@ -209,20 +240,23 @@ describe("rhythm status reader answers", () => {
 
   test("a refused state report read gives one state-unreadable problem and keeps the lists", async () => {
     const read = await readRhythmStatus(statusInput({ stateRefused: true }));
+    const line =
+      "The tool's state cannot be read; run state report for the repair.";
+    const morningLine = `Problems: ${line.slice(0, -1)}. Today: nobody booked. Briefs rebuilt: 0. Needs you: nothing.`;
     expect(read).toEqual({
       kind: "read",
+      message: morningLine,
       data: {
-        today: [],
-        briefs: { rebuiltToday: 0 },
-        uncited: [],
+        ...emptyStatusLists,
         problems: [
           {
             raisedBy: "state-report",
             kind: "state-unreadable",
             detail: "The state folder cannot be read.",
-            line: "The tool's state cannot be read; run state report for the repair.",
+            line,
           },
         ],
+        morningLine,
       },
     });
   });
@@ -255,17 +289,19 @@ describe("rhythm status reader answers", () => {
         readRecords: () =>
           Promise.resolve({
             ...readLists,
-            value: { today: [], rebuiltToday: 2, uncited: [] },
+            value: { ...emptyRecordLists, rebuiltToday: 2 },
             recordFaults: ["The note is being published. Repair: wait."],
           }),
       }),
     );
+    const morningLine =
+      "Problems: A record could not be read, so the lists leave it out; run family check for the finding. Today: nobody booked. Briefs rebuilt: 2. Needs you: nothing.";
     expect(read).toEqual({
       kind: "read",
+      message: morningLine,
       data: {
-        today: [],
-        briefs: { rebuiltToday: 2 },
-        uncited: [],
+        ...emptyStatusLists,
+        briefs: { rebuiltToday: 2, outOfDate: [] },
         problems: [
           {
             raisedBy: "family-check",
@@ -275,6 +311,7 @@ describe("rhythm status reader answers", () => {
             line: "A record could not be read, so the lists leave it out; run family check for the finding.",
           },
         ],
+        morningLine,
       },
     });
   });
@@ -337,6 +374,12 @@ describe("rhythm status in a real process", () => {
                 kind: "brief-refresh",
                 detail: unfinishedNextSteps["brief-refresh"],
               },
+              {
+                raisedBy: "family-check",
+                check: "view",
+                kind: "view-differs",
+                line: "a record: a generated block was edited by hand. Run brief refresh --rescue with the owner present.",
+              },
             ],
           },
         },
@@ -351,7 +394,9 @@ describe("rhythm status in a real process", () => {
         `${plain.stderr}${plain.stdout}`,
       ).toBe(0);
       const lines = plain.stdout.trimEnd().split("\n");
-      expect(lines[0]).toBe("Read what each rhythm owes today.");
+      expect(lines[0]).toBe(
+        "Problems: A brief refresh never finished; run the same brief refresh again +1 more. Today: nobody booked. Briefs rebuilt: 1. Needs you: check-in, 1 chapter to close.",
+      );
       expect(lines).toContain(
         "Problem: A brief refresh never finished; run the same brief refresh again.",
       );

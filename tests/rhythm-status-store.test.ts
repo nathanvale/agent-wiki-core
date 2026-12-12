@@ -111,10 +111,18 @@ describe("rhythm status reads the item store as the store answers", () => {
       today: null,
       briefs: null,
       uncited: null,
+      checkIn: null,
+      chapters: null,
+      needsOwner: null,
+      pendingSuggestions: null,
       problems: [
         expect.objectContaining({ raisedBy: "store", kind: "corrupt" }),
       ],
+      morningLine: outcome.envelope.message,
     });
+    expect(outcome.envelope.message).toEndWith(
+      "Today: unknown. Briefs rebuilt: unknown. Needs you: unknown.",
+    );
   });
 
   test(

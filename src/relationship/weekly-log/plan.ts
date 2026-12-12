@@ -126,15 +126,12 @@ function planMessageFor(recordId: RecordId, data: WeeklyLogPlanData): string {
   return `Weekly log plan for ${recordId}: ${uncitedText}; draft has ${String(count)} finding${count === 1 ? "" : "s"}.`;
 }
 
-async function buildWeeklyLogPlanAnswer(input: {
-  readonly context: RelationshipPlanContext;
-  readonly unattended: UnattendedMode;
-  readonly options: WeeklyLogPlanCommandOptions;
-}): Promise<WeeklyLogPlanAnswer> {
-  const { context, options } = input;
+export function weeklyLogPlanOf(
+  context: RelationshipPlanContext,
+  scheduledSources: ReadonlySet<string>,
+): WeeklyLogPlan {
   const logRead = context.weeklyLog;
-  const existingRows = logRead.kind === "valid" ? logRead.rows : [];
-  const plan = buildWeeklyLogPlan({
+  return buildWeeklyLogPlan({
     recordId: context.recordId,
     noteLevel: context.noteLevel,
     today: context.today,
@@ -144,10 +141,19 @@ async function buildWeeklyLogPlanAnswer(input: {
     window: context.plan.window,
     chapterLength: context.plan.chapterLength,
     eligibleItems: context.eligibleItems,
-    scheduledSources: scheduledSourcesOf(options.sources),
+    scheduledSources,
     heldSourceLocators: context.heldSourceLocators,
-    rows: existingRows,
+    rows: logRead.kind === "valid" ? logRead.rows : [],
   });
+}
+
+async function buildWeeklyLogPlanAnswer(input: {
+  readonly context: RelationshipPlanContext;
+  readonly unattended: UnattendedMode;
+  readonly options: WeeklyLogPlanCommandOptions;
+}): Promise<WeeklyLogPlanAnswer> {
+  const { context, options } = input;
+  const plan = weeklyLogPlanOf(context, scheduledSourcesOf(options.sources));
   const draft =
     context.draftText === undefined
       ? undefined

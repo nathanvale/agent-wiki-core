@@ -1,16 +1,27 @@
+import type {
+  FamilyFindingsRead,
+  FamilyStoreUse,
+} from "../../family/check-read/rules.ts";
 import type { StateReportRead } from "../../ingestion/state-report/rules.ts";
 import type { CalendarRead } from "../../shared/calendar/rules.ts";
 import { resolveOptionalItemStore } from "../../shared/item-store/blocks.ts";
 import { inspectItemStoreErasure } from "../../shared/item-store/erasure-inspect.ts";
+import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
 import type { StoreRefusalReason } from "../../shared/item-store/rules.ts";
+import { readItemStoreSummary } from "../../shared/item-store/summary.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
+import { morningLineOf } from "./morning-line/rules.ts";
 import {
+  type LatestPushRead,
   type RhythmProblem,
   type RhythmRecordLists,
   type RhythmStatusData,
   type StoreGated,
+  familyCheckProblemsOf,
+  missedNightProblemsOf,
   problemLineOf,
-  rhythmStatusDataOf,
+  rhythmStatusListsOf,
+  rhythmStatusReplyOf,
   stateReportProblemsOf,
   storeProblemOf,
   storeRefusalKindOf,
@@ -21,6 +32,7 @@ export type RhythmRecordsAnswer =
       readonly kind: "read";
       readonly value: RhythmRecordLists;
       readonly recordFaults: readonly string[];
+      readonly noteTitles: ReadonlyMap<string, string>;
     }
   | {
       readonly kind: "store-refused";
@@ -32,12 +44,17 @@ export type RhythmRecordsAnswer =
 export type RhythmRun = { readonly now: Date; readonly today: LocalDay };
 
 type RhythmStatusRead =
-  | { readonly kind: "read"; readonly data: RhythmStatusData }
+  | {
+      readonly kind: "read";
+      readonly message: string;
+      readonly data: RhythmStatusData;
+    }
   | { readonly kind: "refused"; readonly message: string };
 
 type StoreConditionRead = {
-  readonly gate: "open" | "closed";
+  readonly storeUse: FamilyStoreUse;
   readonly storeId: string | null;
+  readonly selection: ItemStoreSelection | null;
   readonly problems: readonly RhythmProblem[];
 };
 
@@ -55,11 +72,12 @@ function readStoreCondition(input: {
   const resolved = resolveOptionalItemStore(input);
   switch (resolved.kind) {
     case "none":
-      return { gate: "open", storeId: null, problems: [] };
+      return { storeUse: "open", storeId: null, selection: null, problems: [] };
     case "refused":
       return {
-        gate: "closed",
+        storeUse: "closed",
         storeId: null,
+        selection: null,
         problems: [storeProblemOf("unreadable", resolved.message)],
       };
     case "store":
@@ -74,12 +92,19 @@ function readStoreCondition(input: {
   switch (inspection.kind) {
     case "missing":
     case "empty":
+      return { storeUse: "open", storeId, selection: null, problems: [] };
     case "clean":
-      return { gate: "open", storeId, problems: [] };
+      return {
+        storeUse: "open",
+        storeId,
+        selection: resolved.selection,
+        problems: [],
+      };
     case "pending-erasure":
       return {
-        gate: "closed",
+        storeUse: "closed",
         storeId,
+        selection: null,
         problems: [
           storeProblemOf(
             "pending-erasure",
@@ -89,8 +114,9 @@ function readStoreCondition(input: {
       };
     case "problem":
       return {
-        gate: "closed",
+        storeUse: "closed",
         storeId,
+        selection: null,
         problems: [storeProblemOf(inspection.condition, inspection.message)],
       };
     default: {
@@ -100,16 +126,22 @@ function readStoreCondition(input: {
   }
 }
 
-function recordListsOf(answer: RhythmRecordsAnswer): {
+type RecordListsRead = {
   readonly lists: StoreGated<RhythmRecordLists>;
   readonly problems: readonly RhythmProblem[];
   readonly storeNamed: boolean;
-} {
+  readonly noteTitles: ReadonlyMap<string, string>;
+};
+
+const noNoteTitles: ReadonlyMap<string, string> = new Map();
+
+function recordListsOf(answer: RhythmRecordsAnswer): RecordListsRead {
   switch (answer.kind) {
     case "read":
       return {
         lists: { kind: "read", value: answer.value },
         storeNamed: false,
+        noteTitles: answer.noteTitles,
         problems: answer.recordFaults.map((detail) => ({
           raisedBy: "family-check",
           check: "refused",
@@ -122,6 +154,7 @@ function recordListsOf(answer: RhythmRecordsAnswer): {
       return {
         lists: { kind: "unreadable" },
         storeNamed: true,
+        noteTitles: noNoteTitles,
         problems: [
           storeProblemOf(storeRefusalKindOf(answer.reason), answer.message),
         ],
@@ -130,6 +163,7 @@ function recordListsOf(answer: RhythmRecordsAnswer): {
       return {
         lists: { kind: "unreadable" },
         storeNamed: false,
+        noteTitles: noNoteTitles,
         problems: [
           {
             raisedBy: "family-check",
@@ -147,6 +181,54 @@ function recordListsOf(answer: RhythmRecordsAnswer): {
   }
 }
 
+function latestPushOf(
+  selection: ItemStoreSelection | null,
+):
+  | { readonly kind: "read"; readonly latest: LatestPushRead }
+  | { readonly kind: "refused"; readonly problem: RhythmProblem } {
+  if (selection === null) return { kind: "read", latest: { kind: "none" } };
+  const outcome = readItemStoreSummary(selection, { readOnly: true });
+  switch (outcome.kind) {
+    case "no-store":
+      return { kind: "read", latest: { kind: "none" } };
+    case "refused":
+      return {
+        kind: "refused",
+        problem: storeProblemOf(
+          storeRefusalKindOf(outcome.reason),
+          outcome.message,
+        ),
+      };
+    case "summary": {
+      const latest = outcome.summary.latestPush;
+      return {
+        kind: "read",
+        latest:
+          latest === null
+            ? { kind: "none" }
+            : { kind: "pushed", arrivedAt: latest.arrivedAt },
+      };
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
+function closedRecords(): RecordListsRead {
+  return {
+    lists: { kind: "unreadable" },
+    problems: [],
+    storeNamed: false,
+    noteTitles: noNoteTitles,
+  };
+}
+
+function isStoreProblem(problem: RhythmProblem): boolean {
+  return problem.raisedBy === "store";
+}
+
 export async function readRhythmStatus(input: {
   readonly cli: string;
   readonly wikiRoot: string;
@@ -154,33 +236,46 @@ export async function readRhythmStatus(input: {
   readonly calendar: { read(): CalendarRead };
   readonly readStateReport: () => Promise<StateReportRead>;
   readonly readRecords: (run: RhythmRun) => Promise<RhythmRecordsAnswer>;
+  readonly readFamilyFindings: (
+    storeUse: FamilyStoreUse,
+  ) => Promise<FamilyFindingsRead>;
 }): Promise<RhythmStatusRead> {
   const clock = input.calendar.read();
   if (!clock.ok) return { kind: "refused", message: clock.message };
   const run: RhythmRun = { now: clock.instant, today: clock.day };
   const condition = readStoreCondition(input);
   const stateReport = await input.readStateReport();
-  if (condition.gate === "closed") {
-    return {
-      kind: "read",
-      data: rhythmStatusDataOf({ kind: "unreadable" }, [
-        ...condition.problems,
-        ...stateReportProblemsOf(
-          stateReport,
-          condition.problems.length > 0 ? condition.storeId : null,
-        ),
-      ]),
-    };
-  }
-  const records = recordListsOf(await input.readRecords(run));
-  return {
-    kind: "read",
-    data: rhythmStatusDataOf(records.lists, [
-      ...records.problems,
-      ...stateReportProblemsOf(
-        stateReport,
-        records.storeNamed ? condition.storeId : null,
-      ),
-    ]),
-  };
+  const records =
+    condition.storeUse === "open"
+      ? recordListsOf(await input.readRecords(run))
+      : closedRecords();
+  const latest = latestPushOf(records.storeNamed ? null : condition.selection);
+  const storeProblems = [
+    ...condition.problems,
+    ...records.problems.filter(isStoreProblem),
+    ...(latest.kind === "refused"
+      ? [latest.problem]
+      : missedNightProblemsOf(latest.latest, run.now)),
+  ];
+  const familyRead = await input.readFamilyFindings(condition.storeUse);
+  const familyProblems = familyCheckProblemsOf(
+    familyRead,
+    (path) => records.noteTitles.get(path) ?? null,
+  ).filter((problem) => !(isStoreProblem(problem) && storeProblems.length > 0));
+  const recordProblems =
+    familyRead.kind === "refused"
+      ? []
+      : records.problems.filter((problem) => !isStoreProblem(problem));
+  const storeNamed = records.storeNamed || condition.problems.length > 0;
+  const lists = rhythmStatusListsOf(records.lists, [
+    ...storeProblems,
+    ...stateReportProblemsOf(
+      stateReport,
+      storeNamed ? condition.storeId : null,
+    ),
+    ...familyProblems,
+    ...recordProblems,
+  ]);
+  const reply = rhythmStatusReplyOf(lists, morningLineOf(lists));
+  return { kind: "read", message: reply.message, data: reply.data };
 }

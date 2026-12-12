@@ -181,6 +181,7 @@ function readCoverageSummary(
 type ReadItemStoreSummaryOptions = {
   readonly afterReadThrough?: () => void;
   readonly ownWordsSource?: string;
+  readonly readOnly?: boolean;
 };
 
 export function readItemStoreSummary(
@@ -243,6 +244,7 @@ export function readItemStoreSummary(
       });
       return readSummary.deferred();
     },
+    options.readOnly === undefined ? {} : { readOnly: options.readOnly },
   );
   return optionalStoreReadOutcome(outcome);
 }

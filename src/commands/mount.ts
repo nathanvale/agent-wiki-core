@@ -1,4 +1,5 @@
 import { familyCheckFor } from "../family/check.ts";
+import type { FamilyCheckCommandOptions } from "../family/check-read.ts";
 import { familyDriftFor } from "../family/drift.ts";
 import { familyExampleFor } from "../family/example.ts";
 import { familyListFor } from "../family/list.ts";
@@ -201,42 +202,47 @@ export function sectionAccessFor(
   );
 }
 
-function baseCommandsFor<const Cli extends string>(
-  cli: Cli,
+function familyCheckOptionsFor(
   options: ResolvedWikiCoreOptions,
-) {
+): FamilyCheckCommandOptions {
   const { relationship, ...restOptions } = options;
   const declaredSources =
     options.ingestion === undefined
       ? undefined
       : new Set(Object.keys(options.ingestion.sources));
-  const relationshipSlot =
-    relationship === undefined
-      ? undefined
+  return {
+    ...restOptions,
+    ...(relationship === undefined
+      ? {}
       : {
-          sectionHeading: relationship.sectionHeading,
-          labelWords: relationship.labelWords,
-          highestLevel: wikiHighestLevelOf(relationship),
-          ...(relationship.chapterLength === undefined
-            ? {}
-            : { chapterLength: relationship.chapterLength }),
-          ...(relationship.briefHeadings === undefined
-            ? {}
-            : { briefHeadings: relationship.briefHeadings }),
-          calendar: options.calendars.relationship,
-          rules: relationshipRulesFor(relationship, {
-            sealOf: sealOfBlock,
-            ...(declaredSources === undefined ? {} : { declaredSources }),
-          }),
-        };
+          relationship: {
+            sectionHeading: relationship.sectionHeading,
+            labelWords: relationship.labelWords,
+            highestLevel: wikiHighestLevelOf(relationship),
+            ...(relationship.chapterLength === undefined
+              ? {}
+              : { chapterLength: relationship.chapterLength }),
+            ...(relationship.briefHeadings === undefined
+              ? {}
+              : { briefHeadings: relationship.briefHeadings }),
+            calendar: options.calendars.relationship,
+            rules: relationshipRulesFor(relationship, {
+              sealOf: sealOfBlock,
+              ...(declaredSources === undefined ? {} : { declaredSources }),
+            }),
+          },
+        }),
+  };
+}
+
+function baseCommandsFor<const Cli extends string>(
+  cli: Cli,
+  options: ResolvedWikiCoreOptions,
+  familyCheck: FamilyCheckCommandOptions,
+) {
   return [
-    noteCheckFor(cli, restOptions),
-    familyCheckFor(cli, {
-      ...restOptions,
-      ...(relationshipSlot === undefined
-        ? {}
-        : { relationship: relationshipSlot }),
-    }),
+    noteCheckFor(cli, options),
+    familyCheckFor(cli, familyCheck),
     familyDriftFor(cli, { noteSurface: options.noteSurface }),
     familyExampleFor(cli),
     familyListFor(cli, { noteSurface: options.noteSurface }),
@@ -390,7 +396,8 @@ export function wikiCoreFor<const Cli extends string>(
   options: WikiCoreOptions,
 ) {
   const resolved = withDefaultNoteSurface(options);
-  const base = baseCommandsFor(cli, resolved);
+  const familyCheck = familyCheckOptionsFor(resolved);
+  const base = baseCommandsFor(cli, resolved, familyCheck);
   if (options.ingestion === undefined) {
     if (options.state === undefined) return base;
     return [
@@ -413,6 +420,7 @@ export function wikiCoreFor<const Cli extends string>(
           ingestion: options.ingestion,
           relationship: options.relationship,
           calendar: resolved.calendars.relationship,
+          familyCheck,
         }),
       ] as const;
     case "default-utc":
