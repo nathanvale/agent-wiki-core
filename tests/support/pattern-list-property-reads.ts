@@ -292,14 +292,17 @@ function specifierHit(
 
 function importsBuiltLoader(statement: ts.ImportDeclaration): boolean {
   const specifier = literalText(statement.moduleSpecifier);
-  const named = statement.importClause?.namedBindings;
+  const clause = statement.importClause;
+  const named = clause?.namedBindings;
   return (
     specifier !== null &&
     builtLoaderModules.has(specifier) &&
+    clause?.isTypeOnly === false &&
     named !== undefined &&
     ts.isNamedImports(named) &&
-    named.elements.some((element) =>
-      builtLoaderImports.has(importedName(element)),
+    named.elements.some(
+      (element) =>
+        !element.isTypeOnly && builtLoaderImports.has(importedName(element)),
     )
   );
 }

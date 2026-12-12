@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { byCodeUnit } from "./pattern-lists.ts";
 import type { PatternRule } from "./pattern-lists.ts";
@@ -183,34 +183,50 @@ function folderLabel(source: ScopeFolder): string {
   return `${folder} (*${source.suffix}, ${depth}, ${source.filter.kind})`;
 }
 
+function emptyFolderProblem(
+  root: string,
+  scope: PatternScope,
+  source: ScopeFolder,
+): string {
+  const state = existsSync(join(root, source.folder))
+    ? "holds no file the scope reads"
+    : "is missing";
+  return `tests/support/pattern-scopes.ts:1 folder ${folderLabel(source)} ${state}, so every rule over scope "${scope}" passes on an empty scan. Rule: every pattern-list scope folder holds at least one file. Repair: point scopeFolders in tests/support/pattern-scopes.ts at the folder's new place, or delete the folder from the scope.`;
+}
+
 export function scopeFolderProblems(root: string): string[] {
   return patternScopes.flatMap((scope) =>
     scopeFolders[scope].flatMap((source) =>
       filesInFolder(root, source).length > 0
         ? []
-        : [
-            `tests/support/pattern-scopes.ts:1 scope "${scope}" reads no file from ${folderLabel(source)}, so every rule over it passes on an empty scan. Rule: every pattern-list scope folder holds at least one file. Repair: point scopeFolders in tests/support/pattern-scopes.ts at the folder's new place, or delete the folder from the scope.`,
-          ],
+        : [emptyFolderProblem(root, scope, source)],
     ),
+  );
+}
+
+function isRepositoryFile(root: string, entry: string): boolean {
+  return (
+    statSync(join(root, entry), { throwIfNoEntry: false })?.isFile() === true
   );
 }
 
 export function missingEntryProblems(
   rules: readonly PatternRule[],
-  exists: (file: string) => boolean,
+  root: string,
 ): string[] {
+  const exists = (entry: string): boolean => isRepositoryFile(root, entry);
   return rules.flatMap((rule) => [
     ...rule.permanentEntries
       .filter((entry) => !exists(entry))
       .map(
         (entry) =>
-          `tests/pattern-lists.test.ts:1 names permanent entry "${entry}" for ${rule.id}, and no such file exists. Rule: every permanent entry names a file in the repository. Repair: update ${rule.permanentListName ?? rule.listName} in tests/pattern-lists.test.ts to the file's new path.`,
+          `tests/pattern-lists.test.ts:1 names permanent entry "${entry}" for ${rule.id}, and no such file exists (a folder does not count). Rule: every permanent entry names a file in the repository. Repair: update ${rule.permanentListName ?? rule.listName} in tests/pattern-lists.test.ts to the file's new path.`,
       ),
     ...(rule.coveredEntries ?? [])
       .filter((entry) => !exists(entry))
       .map(
         (entry) =>
-          `${rule.coveredSource ?? "tests/pattern-lists.test.ts"}:1 names covered entry "${entry}" for ${rule.id}, and no such file exists. Rule: every covered entry names a file in the repository. Repair: update the entry to the file's new path.`,
+          `${rule.coveredSource ?? "tests/pattern-lists.test.ts"}:1 names covered entry "${entry}" for ${rule.id}, and no such file exists (a folder does not count). Rule: every covered entry names a file in the repository. Repair: update the entry to the file's new path.`,
       ),
   ]);
 }

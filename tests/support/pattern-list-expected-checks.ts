@@ -373,21 +373,6 @@ function makeHelperTrace(
     if (depth > helperTraceDepth) return true;
     const sourceFile = parsedModule(target.module);
     if (sourceFile === null) return false;
-    for (const statement of sourceFile.statements) {
-      if (
-        ts.isExportDeclaration(statement) &&
-        statement.moduleSpecifier !== undefined &&
-        reexportReaches(
-          statement,
-          target.module,
-          target.name,
-          helperReachesSrc,
-          depth,
-        )
-      ) {
-        return true;
-      }
-    }
     const local = localExportName(sourceFile, target.name);
     const srcImports = collectSrcValueImports(sourceFile);
     if (srcImports.direct.has(local) || srcImports.namespaces.has(local)) {
@@ -399,12 +384,25 @@ function makeHelperTrace(
       return helperReachesSrc(forwarded, depth + 1);
     }
     const body = declaredBody(sourceFile, local);
-    return (
-      body !== null &&
-      (callsSrcImport(body, srcImports.direct, srcImports.namespaces) ||
+    if (body !== null) {
+      return (
+        callsSrcImport(body, srcImports.direct, srcImports.namespaces) ||
         callsTracedHelper(body, helperImports, (next) =>
           helperReachesSrc(next, depth + 1),
-        ))
+        )
+      );
+    }
+    return sourceFile.statements.some(
+      (statement) =>
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier !== undefined &&
+        reexportReaches(
+          statement,
+          target.module,
+          target.name,
+          helperReachesSrc,
+          depth,
+        ),
     );
   };
   return helperReachesSrc;

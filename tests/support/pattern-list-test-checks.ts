@@ -1,5 +1,10 @@
 import ts from "typescript";
-import { lineNumberOf, parseTsSource, skipWrappers } from "./pattern-lists.ts";
+import {
+  lineNumberOf,
+  literalText,
+  parseTsSource,
+  skipWrappers,
+} from "./pattern-lists.ts";
 import type { PatternRule } from "./pattern-lists.ts";
 import {
   type PropertyReadRule,
@@ -7,7 +12,9 @@ import {
 } from "./pattern-list-property-reads.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 
-const skipReasonPattern = /\[skip: \S[^\]]*\]$/;
+const skipReasonPattern = /\[skip: (\S[^\]]*)\]$/;
+const reasonPlaceholderPattern = /%[#%dfijopsO]|\$[\w.]+/g;
+const reasonWordPattern = /[\p{L}\p{N}]/u;
 
 const testModule = "bun:test";
 const testFunctions = new Set<string>(["describe", "it", "test"]);
@@ -175,39 +182,87 @@ function calleeRoot(call: ts.CallExpression): string | null {
   return ts.isIdentifier(callee) ? callee.text : null;
 }
 
-function isTestCallback(arrow: ts.ArrowFunction): boolean {
-  const host = arrow.parent;
-  if (!ts.isCallExpression(host)) return false;
-  const root = calleeRoot(host);
-  return root !== null && testCallbackHosts.has(root);
+function testHostsOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
+  const hosts = new Set<string>(testCallbackHosts);
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      literalText(statement.moduleSpecifier) !== testModule
+    ) {
+      continue;
+    }
+    const named = statement.importClause?.namedBindings;
+    if (named === undefined || !ts.isNamedImports(named)) continue;
+    for (const element of named.elements) {
+      const imported = element.propertyName?.text ?? element.name.text;
+      if (testCallbackHosts.has(imported)) hosts.add(element.name.text);
+    }
+  }
+  return hosts;
 }
 
-function isSettlingCombinatorArgument(array: ts.Expression): boolean {
-  const call = skipWrappers(array).parent;
+function isPromiseCombinator(call: ts.CallExpression): boolean {
+  const callee = call.expression;
   return (
-    ts.isCallExpression(call) &&
-    ts.isPropertyAccessExpression(call.expression) &&
-    ts.isIdentifier(call.expression.expression) &&
-    call.expression.expression.text === "Promise" &&
-    settlingCombinators.has(call.expression.name.text) &&
-    isSettledByCaller(call)
+    ts.isPropertyAccessExpression(callee) &&
+    ts.isIdentifier(callee.expression) &&
+    callee.expression.text === "Promise" &&
+    settlingCombinators.has(callee.name.text)
   );
 }
 
-function isSettledByCaller(node: ts.Expression): boolean {
+function combinatorHolding(
+  outer: ts.Expression,
+  parent: ts.Node,
+): ts.CallExpression | null {
+  const inArray = ts.isArrayLiteralExpression(parent);
+  const argument = inArray ? skipWrappers(parent) : outer;
+  const call = argument.parent;
+  return ts.isCallExpression(call) &&
+    isPromiseCombinator(call) &&
+    call.arguments.some((item) => item === argument)
+    ? call
+    : null;
+}
+
+function enclosingFunction(node: ts.Node): ts.SignatureDeclaration | null {
+  let current = node.parent;
+  while (!ts.isSourceFile(current)) {
+    if (ts.isFunctionLike(current)) return current;
+    current = current.parent;
+  }
+  return null;
+}
+
+function isResultUsed(
+  fn: ts.SignatureDeclaration | null,
+  hosts: ReadonlySet<string>,
+): boolean {
+  if (fn === null) return true;
+  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return true;
+  const outer = skipWrappers(fn);
+  const call = outer.parent;
+  if (!ts.isCallExpression(call)) return true;
+  if (call.expression === outer) return isSettledByCaller(call, hosts);
+  const root = calleeRoot(call);
+  return (root !== null && hosts.has(root)) || isSettledByCaller(call, hosts);
+}
+
+function isSettledByCaller(
+  node: ts.Expression,
+  hosts: ReadonlySet<string>,
+): boolean {
   const outer = skipWrappers(node);
   const parent = outer.parent;
-  if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) {
-    return true;
+  if (ts.isAwaitExpression(parent)) return true;
+  if (ts.isReturnStatement(parent)) {
+    return isResultUsed(enclosingFunction(parent), hosts);
   }
-  if (ts.isArrayLiteralExpression(parent)) {
-    return isSettlingCombinatorArgument(parent);
+  if (ts.isArrowFunction(parent) && parent.body === outer) {
+    return isResultUsed(parent, hosts);
   }
-  return (
-    ts.isArrowFunction(parent) &&
-    parent.body === outer &&
-    isTestCallback(parent)
-  );
+  const holder = combinatorHolding(outer, parent);
+  return holder !== null && isSettledByCaller(holder, hosts);
 }
 
 function linesWhere(
@@ -223,20 +278,20 @@ function linesWhere(
   return lines;
 }
 
-function isUnawaitedAsyncExpect(node: ts.Node): boolean {
-  return (
-    ts.isCallExpression(node) &&
-    isAsyncExpectAssertion(node) &&
-    !isSettledByCaller(node)
-  );
-}
-
 function findUnawaitedAsyncExpectLines(
   file: string,
   text: string,
 ): readonly number[] {
+  const sourceFile = parseTsSource(file, text);
+  const hosts = testHostsOf(sourceFile);
   return sortedUnique(
-    linesWhere(parseTsSource(file, text), isUnawaitedAsyncExpect),
+    linesWhere(
+      sourceFile,
+      (node) =>
+        ts.isCallExpression(node) &&
+        isAsyncExpectAssertion(node) &&
+        !isSettledByCaller(node, hosts),
+    ),
   );
 }
 
@@ -259,6 +314,10 @@ function registrationCall(access: ts.Expression): ts.CallExpression | null {
       node = parent;
       continue;
     }
+    if (ts.isTaggedTemplateExpression(parent) && parent.tag === outer) {
+      node = parent;
+      continue;
+    }
     return call;
   }
 }
@@ -276,13 +335,18 @@ function titleTail(title: ts.Expression | undefined): string | null {
 
 function statesSkipReason(access: ts.Expression): boolean {
   const call = registrationCall(access);
-  const tail = titleTail(call?.arguments[0]);
-  return tail !== null && skipReasonPattern.test(tail);
+  const reason = skipReasonPattern.exec(titleTail(call?.arguments[0]) ?? "");
+  const words = reason?.[1]?.replaceAll(reasonPlaceholderPattern, "") ?? "";
+  return reasonWordPattern.test(words);
 }
 
 function isSkippedFunctionReach(node: ts.Node): boolean {
   if (ts.isImportSpecifier(node)) {
-    return skippedTestFunctions.has(node.propertyName?.text ?? node.name.text);
+    return (
+      !node.isTypeOnly &&
+      !node.parent.parent.isTypeOnly &&
+      skippedTestFunctions.has(node.propertyName?.text ?? node.name.text)
+    );
   }
   return (
     ts.isIdentifier(node) &&

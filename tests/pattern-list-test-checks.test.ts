@@ -213,7 +213,7 @@ describe("independent-oracle closes the dodges parked from #422", () => {
     ).toEqual([1]);
   });
 
-  test("an expected value computed by src/ through a require, an import-equals, a dynamic import, or a helper that re-exports, calls or forwards to src/ is refused, a chain past the trace depth is refused, and a self-contained helper is allowed", () => {
+  test("an expected value computed by src/ through a require, an import-equals, a dynamic import, or a helper that re-exports, calls or forwards to src/ is refused, a chain past the trace depth is refused, and a self-contained helper or a module's own export behind a deep export * chain is allowed", () => {
     const testsTree = new Map<string, string>([
       [
         "tests/support/reexports.ts",
@@ -239,6 +239,14 @@ describe("independent-oracle closes the dodges parked from #422", () => {
       ...[1, 2, 3, 4, 5].map((step): [string, string] => [
         `tests/support/chain-${step}.ts`,
         `export { nextDay } from "./chain-${step + 1}.ts";`,
+      ]),
+      [
+        "tests/support/star-1.ts",
+        'export * from "./star-2.ts";\nexport function nextDay(day: string): string { return `${day}+1`; }',
+      ],
+      ...[2, 3, 4, 5, 6].map((step): [string, string] => [
+        `tests/support/star-${step}.ts`,
+        `export * from "./star-${step + 1}.ts";`,
       ]),
       [
         "tests/support/chain-6.ts",
@@ -278,6 +286,12 @@ describe("independent-oracle closes the dodges parked from #422", () => {
       'import { nextDay } from "./support/own-arithmetic.ts";\nconst expected = nextDay(day);\nimport { nextDay as actualNext } from "./support/wraps.ts";\nexpect(actualNext(day)).toBe(expected);';
     expect(
       hitsOf("independent-oracle", "tests/sample.test.ts", allowed, context),
+    ).toEqual([]);
+    const ownExport =
+      'import { nextDay } from "./support/star-1.ts";\nconst expected = nextDay(day);';
+    expect(
+      hitsOf("independent-oracle", "tests/sample.test.ts", ownExport, context),
+      "a module's own export wins over its export * chain",
     ).toEqual([]);
   });
 });
@@ -323,30 +337,47 @@ describe("pattern-list scope coverage", () => {
       const problems = scopeFolderProblems(root);
       expect(problems).toHaveLength(2);
       expect(problems[0]).toContain(
-        'scope "scripts" reads no file from scripts',
+        'folder scripts (*.ts, any depth, outside-template) holds no file the scope reads, so every rule over scope "scripts"',
       );
-      expect(problems[1]).toContain('scope "docs" reads no file from examples');
+      expect(problems[1]).toContain(
+        'folder examples (*.md, any depth, every-file) is missing, so every rule over scope "docs"',
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  test("a permanent or covered entry that names no file is refused with its rule and list", () => {
-    const rule: PatternRule = {
-      ...ruleOf("promise-race"),
-      permanentEntries: ["tests/support/moved-away.ts"],
-      coveredEntries: ["src/moved-reader.ts"],
-      coveredSource: "tests/support/text-reader-inputs.ts",
-    };
-    const problems = missingEntryProblems([rule], () => false);
-    expect(problems).toHaveLength(2);
-    expect(problems[0]).toContain(
-      'permanent entry "tests/support/moved-away.ts" for promise-race',
-    );
-    expect(problems[0]).toContain("promiseRaceOwnerEntries");
-    expect(problems[1]).toContain(
-      'tests/support/text-reader-inputs.ts:1 names covered entry "src/moved-reader.ts"',
-    );
-    expect(missingEntryProblems([rule], () => true)).toEqual([]);
+  test("a permanent or covered entry that names no file, or names a folder, is refused with its rule and list", () => {
+    const root = testFolder("pattern-entry-files-");
+    try {
+      mkdirSync(join(root, "src/shared"), { recursive: true });
+      writeFileSync(join(root, "src/shared/reader.ts"), "export {};\n");
+      const rule: PatternRule = {
+        ...ruleOf("promise-race"),
+        permanentEntries: ["tests/support/moved-away.ts", "src/shared"],
+        coveredEntries: ["src/moved-reader.ts", "src/shared/reader.ts"],
+        coveredSource: "tests/support/text-reader-inputs.ts",
+      };
+      const problems = missingEntryProblems([rule], root);
+      expect(problems).toHaveLength(3);
+      expect(problems[0]).toContain(
+        'permanent entry "tests/support/moved-away.ts" for promise-race',
+      );
+      expect(problems[0]).toContain("promiseRaceOwnerEntries");
+      expect(problems[1]).toContain(
+        'permanent entry "src/shared" for promise-race, and no such file exists (a folder does not count)',
+      );
+      expect(problems[2]).toContain(
+        'tests/support/text-reader-inputs.ts:1 names covered entry "src/moved-reader.ts"',
+      );
+      const filed: PatternRule = {
+        ...rule,
+        permanentEntries: ["src/shared/reader.ts"],
+        coveredEntries: ["src/shared/reader.ts"],
+      };
+      expect(missingEntryProblems([filed], root)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

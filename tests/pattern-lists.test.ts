@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { collectCommandRoutes } from "./support/pattern-list-checks.ts";
 import { buildPatternRules } from "./support/pattern-list-rules.ts";
 import { gitTimeoutMilliseconds } from "./support/git-fixture.ts";
@@ -342,11 +340,7 @@ test("every pattern-list scope folder holds at least one file, so no rule passes
 });
 
 test("every permanent and covered pattern-list entry names a file that exists", () => {
-  expect(
-    missingEntryProblems(patternRules, (file) =>
-      existsSync(join(repositoryRoot, file)),
-    ),
-  ).toEqual([]);
+  expect(missingEntryProblems(patternRules, repositoryRoot)).toEqual([]);
 });
 
 test("each test API owner entry is a template-owned file, so it stays exempt only while the template owns it", () => {
