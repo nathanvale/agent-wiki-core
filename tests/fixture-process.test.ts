@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readCappedText } from "./support/process-output.ts";
+import { readCappedText, readCapturedText } from "./support/process-output.ts";
 import {
   fixtureProcessRunOf,
   readUntilBarrier,
@@ -131,6 +131,27 @@ describe("capturing child output on whole UTF-8 characters under a byte cap", ()
         });
       }
     }
+  });
+
+  test("a capture of exactly 1,000,000 bytes reads whole, and one more byte is refused naming its label and a Repair", async () => {
+    const atLimit = new Uint8Array(1_000_000).fill(0x78);
+    expect(
+      await readCapturedText(byteStreamOf([atLimit]), {
+        label: "Probe stdout",
+      }),
+    ).toBe("x".repeat(1_000_000));
+
+    const refusal = await readCapturedText(
+      byteStreamOf([atLimit, new Uint8Array([0x78])]),
+      { label: "Probe stdout" },
+    ).then(
+      () => null,
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+    );
+    expect(refusal).toBe(
+      "Probe stdout passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.",
+    );
   });
 
   test("a character split across the barrier chunk reads back whole once the rest of the stream is read", async () => {
