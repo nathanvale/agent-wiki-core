@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { lineNumberOf } from "./pattern-lists.ts";
+import { lineNumberOf, literalText, skipWrappers } from "./pattern-lists.ts";
 
 export type PropertyReadRule = {
   readonly objects: ReadonlySet<string>;
@@ -40,14 +40,6 @@ const builtLoaderImports = new Set<string>(["createRequire"]);
 const builtLoaderModules = new Set<string>(["module", "node:module"]);
 const keyAccessHolder = "Reflect";
 const keyAccessFunction = "spyOn";
-
-function literalText(node: ts.Node | undefined): string | null {
-  if (node === undefined) return null;
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return node.text;
-  }
-  return null;
-}
 
 function propertyKeyText(name: ts.PropertyName): string | null {
   if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
@@ -127,29 +119,6 @@ function bindingsOf(
   return bindings;
 }
 
-function wrapperOf(node: ts.Node): ts.Expression | null {
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isTypeAssertionExpression(node)
-  ) {
-    return node;
-  }
-  return null;
-}
-
-export function skipWrappers(node: ts.Expression): ts.Expression {
-  let current = node;
-  let wrapper = wrapperOf(current.parent);
-  while (wrapper !== null) {
-    current = wrapper;
-    wrapper = wrapperOf(current.parent);
-  }
-  return current;
-}
-
 function isNameSlot(node: ts.Identifier): boolean {
   const parent = node.parent;
   if (ts.isShorthandPropertyAssignment(parent)) return false;
@@ -157,7 +126,6 @@ function isNameSlot(node: ts.Identifier): boolean {
     Reflect.get(parent, "name") === node ||
     Reflect.get(parent, "propertyName") === node ||
     ts.isTypeNode(parent) ||
-    ts.isQualifiedName(parent) ||
     ts.isImportClause(parent) ||
     ts.isNamespaceImport(parent) ||
     ts.isImportSpecifier(parent) ||
@@ -428,6 +396,38 @@ function identifierHit(
   return null;
 }
 
+function entityPath(name: ts.EntityName): readonly string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return [...entityPath(name.left), name.right.text];
+}
+
+function aliasedObjectKey(
+  path: readonly string[],
+  bindings: Bindings,
+): { readonly key: string | undefined } | null {
+  const [first, second, third] = path;
+  if (first !== undefined && bindings.objects.has(first)) {
+    return { key: second };
+  }
+  if (first === undefined || !bindings.holders.has(first)) return null;
+  if (second === undefined) return { key: undefined };
+  return bindings.objects.has(second) ? { key: third } : null;
+}
+
+function importAliasHit(
+  sourceFile: ts.SourceFile,
+  node: ts.ImportEqualsDeclaration,
+  bindings: Bindings,
+  reach: PropertyReadRule,
+): PropertyReadHit | null {
+  if (ts.isExternalModuleReference(node.moduleReference)) return null;
+  const aliased = aliasedObjectKey(entityPath(node.moduleReference), bindings);
+  if (aliased === null) return null;
+  const unreadable = aliased.key === undefined || aliased.key === "";
+  if (!unreadable && !reach.members.has(aliased.key)) return null;
+  return { kind: "escape", line: lineNumberOf(sourceFile, node) };
+}
+
 function nodeHit(
   sourceFile: ts.SourceFile,
   node: ts.Node,
@@ -435,6 +435,10 @@ function nodeHit(
   reach: PropertyReadRule,
 ): PropertyReadHit | null {
   if (ts.isImportDeclaration(node)) return importHit(sourceFile, node, reach);
+  if (ts.isImportEqualsDeclaration(node)) {
+    const aliased = importAliasHit(sourceFile, node, bindings, reach);
+    if (aliased !== null) return aliased;
+  }
   if (ts.isExportDeclaration(node)) return exportHit(sourceFile, node, reach);
   if (ts.isIdentifier(node)) {
     return identifierHit(sourceFile, node, bindings, reach);
@@ -453,6 +457,12 @@ export function propertyReadHits(
     const found = nodeHit(sourceFile, node, bindings, reach);
     if (found !== null) hits.push(found);
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+    if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isEntityName(node.moduleReference)
+    ) {
+      return;
+    }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);

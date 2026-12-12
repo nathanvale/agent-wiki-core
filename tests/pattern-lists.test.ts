@@ -328,7 +328,7 @@ const scopeLabels: Readonly<Record<PatternScope, string>> = {
   docs: "skills/, docs/, examples/ and root guides",
 };
 
-test("tests-and-oracles scope holds every tests/*.test.ts file and every tests/ oracle file at any depth", () => {
+test("tests-and-oracles scope holds every tests/*.test.ts file and the tests/support oracle file", () => {
   const scanned = scopeContents["tests-and-oracles"];
   expect(
     [...scopeContents.tests.keys()].filter((file) => !scanned.has(file)),

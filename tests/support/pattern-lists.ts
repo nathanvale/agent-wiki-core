@@ -206,6 +206,37 @@ export function lineNumberOf(sourceFile: ts.SourceFile, node: ts.Node): number {
   );
 }
 
+export function literalText(node: ts.Node | undefined): string | null {
+  if (node === undefined) return null;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  return null;
+}
+
+function wrapperOf(node: ts.Node): ts.Expression | null {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  ) {
+    return node;
+  }
+  return null;
+}
+
+export function skipWrappers(node: ts.Expression): ts.Expression {
+  let current = node;
+  let wrapper = wrapperOf(current.parent);
+  while (wrapper !== null) {
+    current = wrapper;
+    wrapper = wrapperOf(current.parent);
+  }
+  return current;
+}
+
 export function parseTsSource(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(
     file,

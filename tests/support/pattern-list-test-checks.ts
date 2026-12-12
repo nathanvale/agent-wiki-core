@@ -1,10 +1,9 @@
 import ts from "typescript";
-import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
+import { lineNumberOf, parseTsSource, skipWrappers } from "./pattern-lists.ts";
 import type { PatternRule } from "./pattern-lists.ts";
 import {
   type PropertyReadRule,
   propertyReadHits,
-  skipWrappers,
 } from "./pattern-list-property-reads.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 
@@ -134,14 +133,57 @@ function isAsyncExpectAssertion(node: ts.CallExpression): boolean {
   );
 }
 
+const settlingCombinators = new Set<string>(["all", "allSettled"]);
+const testCallbackHosts = new Set<string>([
+  "afterAll",
+  "afterEach",
+  "beforeAll",
+  "beforeEach",
+  "describe",
+  "it",
+  "test",
+]);
+
+function calleeRoot(call: ts.CallExpression): string | null {
+  let callee: ts.Expression = call.expression;
+  while (ts.isPropertyAccessExpression(callee) || ts.isCallExpression(callee)) {
+    callee = callee.expression;
+  }
+  return ts.isIdentifier(callee) ? callee.text : null;
+}
+
+function isTestCallback(arrow: ts.ArrowFunction): boolean {
+  const host = arrow.parent;
+  if (!ts.isCallExpression(host)) return false;
+  const root = calleeRoot(host);
+  return root !== null && testCallbackHosts.has(root);
+}
+
+function isSettlingCombinatorArgument(array: ts.Expression): boolean {
+  const call = skipWrappers(array).parent;
+  return (
+    ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    ts.isIdentifier(call.expression.expression) &&
+    call.expression.expression.text === "Promise" &&
+    settlingCombinators.has(call.expression.name.text) &&
+    isSettledByCaller(call)
+  );
+}
+
 function isSettledByCaller(node: ts.Expression): boolean {
   const outer = skipWrappers(node);
   const parent = outer.parent;
+  if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) {
+    return true;
+  }
+  if (ts.isArrayLiteralExpression(parent)) {
+    return isSettlingCombinatorArgument(parent);
+  }
   return (
-    ts.isAwaitExpression(parent) ||
-    ts.isReturnStatement(parent) ||
-    ts.isArrayLiteralExpression(parent) ||
-    (ts.isArrowFunction(parent) && parent.body === outer)
+    ts.isArrowFunction(parent) &&
+    parent.body === outer &&
+    isTestCallback(parent)
   );
 }
 

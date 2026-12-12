@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
-import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
+import { lineNumberOf, literalText, parseTsSource } from "./pattern-lists.ts";
 import type { PatternScanContext } from "./pattern-lists.ts";
 import { isOracleFile } from "./pattern-scopes.ts";
 
@@ -35,6 +35,53 @@ function recordSrcImportStatement(
   }
 }
 
+function loadedSrcModule(node: ts.Node): boolean {
+  let loaded = node;
+  while (ts.isAwaitExpression(loaded) || ts.isParenthesizedExpression(loaded)) {
+    loaded = loaded.expression;
+  }
+  const load = oracleLoadSpecifier(loaded);
+  return (
+    load.loads &&
+    load.specifier !== null &&
+    srcImportSpecifierPattern.test(load.specifier)
+  );
+}
+
+function recordSrcLoadBinding(
+  name: ts.BindingName,
+  direct: Set<string>,
+  namespaces: Set<string>,
+): void {
+  if (ts.isIdentifier(name)) {
+    direct.add(name.text);
+    namespaces.add(name.text);
+    return;
+  }
+  for (const element of name.elements) {
+    if (!ts.isOmittedExpression(element)) {
+      recordSrcLoadBinding(element.name, direct, namespaces);
+    }
+  }
+}
+
+function recordSrcLoad(
+  node: ts.Node,
+  direct: Set<string>,
+  namespaces: Set<string>,
+): void {
+  if (
+    ts.isVariableDeclaration(node) &&
+    node.initializer !== undefined &&
+    loadedSrcModule(node.initializer)
+  ) {
+    recordSrcLoadBinding(node.name, direct, namespaces);
+  }
+  if (ts.isImportEqualsDeclaration(node) && loadedSrcModule(node)) {
+    recordSrcLoadBinding(node.name, direct, namespaces);
+  }
+}
+
 function collectSrcValueImports(sourceFile: ts.SourceFile): {
   readonly direct: ReadonlySet<string>;
   readonly namespaces: ReadonlySet<string>;
@@ -44,6 +91,11 @@ function collectSrcValueImports(sourceFile: ts.SourceFile): {
   for (const statement of sourceFile.statements) {
     recordSrcImportStatement(statement, direct, namespaces);
   }
+  const visit = (node: ts.Node): void => {
+    recordSrcLoad(node, direct, namespaces);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
   return { direct, namespaces };
 }
 
@@ -92,13 +144,6 @@ function isExpectAssertionCall(node: ts.CallExpression): boolean {
   );
 }
 
-function literalSpecifier(node: ts.Node | undefined): string | null {
-  return node !== undefined &&
-    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
-    ? node.text
-    : null;
-}
-
 export function exportClauseCarriesValue(
   clause: ts.NamedExportBindings | undefined,
 ): boolean {
@@ -138,13 +183,13 @@ function oracleLoadSpecifier(node: ts.Node): {
   if (ts.isImportDeclaration(node)) {
     return {
       loads: importCarriesValue(node),
-      specifier: literalSpecifier(node.moduleSpecifier),
+      specifier: literalText(node.moduleSpecifier),
     };
   }
   if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined) {
     return {
       loads: !node.isTypeOnly && exportClauseCarriesValue(node.exportClause),
-      specifier: literalSpecifier(node.moduleSpecifier),
+      specifier: literalText(node.moduleSpecifier),
     };
   }
   if (
@@ -153,7 +198,7 @@ function oracleLoadSpecifier(node: ts.Node): {
   ) {
     return {
       loads: !node.isTypeOnly,
-      specifier: literalSpecifier(node.moduleReference.expression),
+      specifier: literalText(node.moduleReference.expression),
     };
   }
   if (
@@ -164,7 +209,7 @@ function oracleLoadSpecifier(node: ts.Node): {
       (ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "getBuiltinModule"))
   ) {
-    return { loads: true, specifier: literalSpecifier(node.arguments[0]) };
+    return { loads: true, specifier: literalText(node.arguments[0]) };
   }
   return { loads: false, specifier: null };
 }
@@ -201,7 +246,7 @@ function helperImportModule(
   file: string,
   statement: ts.ImportDeclaration,
 ): string | null {
-  const specifier = literalSpecifier(statement.moduleSpecifier);
+  const specifier = literalText(statement.moduleSpecifier);
   return specifier === null ? null : resolvedTestModule(file, specifier);
 }
 
@@ -267,7 +312,7 @@ function reexportReaches(
   helperReachesSrc: (target: HelperImport, depth: number) => boolean,
   depth: number,
 ): boolean {
-  const specifier = literalSpecifier(statement.moduleSpecifier);
+  const specifier = literalText(statement.moduleSpecifier);
   if (specifier === null || statement.isTypeOnly) return false;
   const clause = statement.exportClause;
   const imported =
@@ -324,7 +369,8 @@ function makeHelperTrace(
     return sourceFile;
   };
   const helperReachesSrc = (target: HelperImport, depth: number): boolean => {
-    if (depth > helperTraceDepth || isOracleFile(target.module)) return false;
+    if (isOracleFile(target.module)) return false;
+    if (depth > helperTraceDepth) return true;
     const sourceFile = parsedModule(target.module);
     if (sourceFile === null) return false;
     for (const statement of sourceFile.statements) {
@@ -355,7 +401,10 @@ function makeHelperTrace(
     const body = declaredBody(sourceFile, local);
     return (
       body !== null &&
-      callsSrcImport(body, srcImports.direct, srcImports.namespaces)
+      (callsSrcImport(body, srcImports.direct, srcImports.namespaces) ||
+        callsTracedHelper(body, helperImports, (next) =>
+          helperReachesSrc(next, depth + 1),
+        ))
     );
   };
   return helperReachesSrc;

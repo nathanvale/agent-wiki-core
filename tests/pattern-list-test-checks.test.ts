@@ -69,6 +69,8 @@ const memberShapes: readonly ((object: string, member: string) => string)[] = [
   (object, member) => `const { "${member}": picked } = ${object};`,
   (object, member) => `Reflect.get(${object}, "${member}");`,
   (object, member) => `spyOn(${object}, "${member}");`,
+  (object, member) => `import picked = ${object}.${member};`,
+  (object, member) => `import picked = globalThis.${object}.${member};`,
 ];
 
 const escapeShapes: readonly ((object: string) => string)[] = [
@@ -79,6 +81,8 @@ const escapeShapes: readonly ((object: string) => string)[] = [
   (_object) => `const picked = globalThis[name];`,
   (object) => `register(${object});`,
   (object) => `const holder = { ${object} };`,
+  (object) => `import alias = ${object};`,
+  (_object) => `import alias = globalThis;`,
 ];
 
 describe("member reach rules match the syntax tree, not the spelling", () => {
@@ -127,6 +131,8 @@ describe("member reach rules match the syntax tree, not the spelling", () => {
           `const doc = "${object}.${member}(input)";`,
           `type Reached = typeof ${object}.${member};`,
           `const note = \`${object}["${member}"]\`;`,
+          `// ${object}.${member}(input);`,
+          `/* ${object}["${member}"](input); */`,
         ].join("\n");
         expect(
           hitsOf(ruleId, "tests/sample.test.ts", source),
@@ -207,7 +213,7 @@ describe("independent-oracle closes the dodges parked from #422", () => {
     ).toEqual([1]);
   });
 
-  test("an expected value computed by a test helper that re-exports or calls src/ is refused, and a self-contained helper is allowed", () => {
+  test("an expected value computed by src/ through a require, an import-equals, a dynamic import, or a helper that re-exports, calls or forwards to src/ is refused, a chain past the trace depth is refused, and a self-contained helper is allowed", () => {
     const testsTree = new Map<string, string>([
       [
         "tests/support/reexports.ts",
@@ -223,6 +229,22 @@ describe("independent-oracle closes the dodges parked from #422", () => {
       ],
       ["tests/support/forwards.ts", 'export { nextDay } from "./wraps.ts";'],
       [
+        "tests/support/calls-helper.ts",
+        'import { nextDay } from "./wraps.ts";\nexport function twoDays(day: string): string { return nextDay(nextDay(day)); }',
+      ],
+      [
+        "tests/support/requires.ts",
+        'const rules = require("../../src/shared/local-day/rules.ts");\nexport function nextDay(day: string): string { return rules.addLocalDays(day, 1); }',
+      ],
+      ...[1, 2, 3, 4, 5].map((step): [string, string] => [
+        `tests/support/chain-${step}.ts`,
+        `export { nextDay } from "./chain-${step + 1}.ts";`,
+      ]),
+      [
+        "tests/support/chain-6.ts",
+        "export function nextDay(day: string): string { return day; }",
+      ],
+      [
         "tests/support/own-arithmetic.ts",
         "export function nextDay(day: string): string { return `${day}+1`; }",
       ],
@@ -237,12 +259,20 @@ describe("independent-oracle closes the dodges parked from #422", () => {
       'import { nextDay } from "./support/wraps.ts";\nconst expected = nextDay(day);',
       'import * as helpers from "./support/wraps.ts";\nexpect(actual).toBe(helpers.nextDay(day));',
       'import { nextDay } from "./support/forwards.ts";\nconst expected = nextDay(day);',
+      'import { twoDays } from "./support/calls-helper.ts";\nconst expected = twoDays(day);',
+      'import { nextDay } from "./support/requires.ts";\nconst expected = nextDay(day);',
+      'import { nextDay } from "./support/chain-1.ts";\nconst expected = nextDay(day);',
+      'const kept = 1;\nconst { addLocalDays } = require("../src/shared/local-day/rules.ts");\nconst expected = addLocalDays(day, 1);',
+      'const kept = 1;\nimport rules = require("../src/shared/local-day/rules.ts");\nconst expected = rules.addLocalDays(day, 1);',
+      'test("reads", async () => {\n  const rules = await import("../src/shared/local-day/rules.ts");\n  expect(actual).toBe(rules.addLocalDays(day, 1));\n});',
     ];
     for (const source of refused) {
       expect(
         hitsOf("independent-oracle", "tests/sample.test.ts", source, context),
         source,
-      ).toEqual([2]);
+      ).toEqual([
+        source.split("\n").findLastIndex((line) => line.includes("expect")) + 1,
+      ]);
     }
     const allowed =
       'import { nextDay } from "./support/own-arithmetic.ts";\nconst expected = nextDay(day);\nimport { nextDay as actualNext } from "./support/wraps.ts";\nexpect(actualNext(day)).toBe(expected);';
