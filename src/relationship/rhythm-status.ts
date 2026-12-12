@@ -5,6 +5,7 @@ import type {
 } from "../family/check-read/rules.ts";
 import type { StateReportRead } from "../ingestion/state-report/rules.ts";
 import { wikiInput, wikiReadCommand } from "../shared/wiki-command.ts";
+import { readWikiFilesOnce } from "../shared/wiki-read.ts";
 import { readRhythmStatus } from "./rhythm-status/read.ts";
 import type { RhythmRecordsAnswer, RhythmRun } from "./rhythm-status/read.ts";
 import { rhythmPlainLines } from "./rhythm-status/rules.ts";
@@ -50,16 +51,18 @@ export function rhythmStatusFor<const Cli extends string>(
     },
     wikiInput,
     async (wikiRoot) => {
-      const read = await readRhythmStatus({
-        cli,
-        wikiRoot,
-        environment: options.environment,
-        calendar: options.calendar,
-        readStateReport: options.readStateReport,
-        readRecords: (run) => options.readRecords(wikiRoot, run),
-        readFamilyFindings: (storeUse) =>
-          options.readFamilyFindings(wikiRoot, storeUse),
-      });
+      const read = await readWikiFilesOnce(() =>
+        readRhythmStatus({
+          cli,
+          wikiRoot,
+          environment: options.environment,
+          calendar: options.calendar,
+          readStateReport: options.readStateReport,
+          readRecords: (run) => options.readRecords(wikiRoot, run),
+          readFamilyFindings: (storeUse) =>
+            options.readFamilyFindings(wikiRoot, storeUse),
+        }),
+      );
       return read.kind === "refused"
         ? read
         : { message: read.message, data: read.data };
