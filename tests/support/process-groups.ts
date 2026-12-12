@@ -30,7 +30,6 @@ function stopLiveGroupsThenEnd(signal: (typeof endingSignals)[number]): void {
 function installSweep(): void {
   if (sweepInstalled) return;
   sweepInstalled = true;
-  process.on("exit", stopLiveGroups);
   for (const signal of endingSignals) process.on(signal, stopLiveGroupsThenEnd);
 }
 

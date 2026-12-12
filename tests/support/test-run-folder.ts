@@ -54,6 +54,7 @@ function guard(runFolder: string, testRunProcess: number): void {
 }
 
 holdTestOutput();
+afterAll(stopLiveGroups);
 
 const runFolder = real(process.env[testRunFolderVariable]);
 const temp = real(process.env.TMPDIR);
