@@ -168,7 +168,6 @@ const positionalParamClumpsPatternList: readonly string[] = [
 const noProxyPlainTestsPatternList: readonly string[] = [
   "tests/chapter-apply-plain-refusals.test.ts",
   "tests/chapter-apply-plain.test.ts",
-  "tests/chapter-plan-draft-audit-plain.test.ts",
   "tests/chapter-plan-plain-output.test.ts",
 ];
 
@@ -177,7 +176,6 @@ const testBodyClaimsPatternList: readonly string[] = [
   "tests/chapter-apply-repair.test.ts",
   "tests/chapter-apply-seal-check.test.ts",
   "tests/chapter-apply-write.test.ts",
-  "tests/chapter-plan-draft-audit-plain.test.ts",
   "tests/ingestion-store-epoch.test.ts",
   "tests/item-store-record-marks-read.test.ts",
   "tests/item-store-summary.test.ts",

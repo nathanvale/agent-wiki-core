@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { chapterPlanPlainLines } from "../src/relationship/chapter-plan/plain/rules.ts";
 import { pushBatchInProcess, recordedChapter } from "./support/chapter-plan.ts";
 import {
   buildChapterBlock,
@@ -9,7 +8,6 @@ import {
   draftAuditClock,
   draftAuditClosingDay,
   readPlanStems,
-  runChapterPlanDraftEnvelopeInProcess,
   writeDraftFile,
 } from "./support/draft-audit.ts";
 import {
@@ -95,191 +93,199 @@ async function setupPlainOutputWiki() {
   return {
     wiki: base.wiki,
     stateHome: base.stateHome,
-    dueCli,
     stems,
     marchPlain,
     standingPlain,
   };
 }
 
+type PlainOutputWiki = Awaited<ReturnType<typeof setupPlainOutputWiki>>;
+
+function runRealChapterPlan(input: {
+  readonly fixture: PlainOutputWiki;
+  readonly draftPath: string | null;
+  readonly clock?: string;
+}) {
+  return spawnCliPlain(
+    consumerCliPath,
+    [
+      "chapter",
+      "plan",
+      "--wiki",
+      input.fixture.wiki,
+      "--record",
+      "person_ada",
+      ...(input.draftPath === null ? [] : ["--draft", input.draftPath]),
+    ],
+    {
+      timeoutMilliseconds: realProcessTimeout,
+      extraEnv: realProcessEnv(input.fixture.stateHome, input.clock),
+    },
+  );
+}
+
+const updatedStanding = [
+  "### Standing facts",
+  "",
+  "| Fact | Value | Since | As of |",
+  "| --- | --- | --- | --- |",
+  "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
+  "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
+  "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
+].join("\n");
+
+function aprilChapter(fixture: PlainOutputWiki, claim: string): string {
+  return buildChapterBlock({
+    heading: "2026-04 April · Seedlings planted",
+    summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
+    claims: [claim],
+    provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
+  });
+}
+
+const notDueClock = "2026-04-30T12:00:00Z";
+
+function aprilPlanLines(input: { readonly due: boolean }): readonly string[] {
+  const gapThrough = input.due ? "2026-04-30" : "2026-04-29";
+  const evidenceBasis = input.due
+    ? "v2:sha256:cbf0f4b599454929b7692c977198feaa82f4c4ba7f262cc8be9ebe003f15c8a9"
+    : "v2:sha256:528a5d7f9bac8ee8325f6cc792af8ee33e08bfbe449da58e31152b09bdd88ea5";
+  return [
+    input.due
+      ? "Chapter plan for person_ada: 2026-04 (2026-04-01 to 2026-04-30, due)."
+      : "Chapter plan for person_ada: 2026-04 (2026-04-01 to 2026-04-30, not due; due on 2026-05-01).",
+    "Window: 2026-04-01 to 2026-04-30 (Europe/Lisbon) [2026-04, monthly]",
+    input.due
+      ? "Cutoff: 2026-05-15T13:00:00+01:00"
+      : "Cutoff: 2026-04-30T13:00:00+01:00",
+    input.due ? "Status: due" : "Status: not due (due on 2026-05-01)",
+    "Window label: 2026-04 April",
+    "Archetypes: none",
+    "Archetypes from: none",
+    "Draft level: normal",
+    input.due
+      ? "Summary stem: 1 Apr to 30 Apr 2026 · 2 texts · 1 gap"
+      : "Summary stem: 1 Apr to 30 Apr 2026 so far · 2 texts · 1 gap",
+    `Provenance stem: window 2026-04-01 to 2026-04-30 Europe/Lisbon; counted 2 texts; written episodes 2; other episodes 0; reflections 0; coverage gaps mail 2026-04-01 to ${gapThrough}; read-through 2; evidence basis ${evidenceBasis}`,
+    "Coverage gaps:",
+    `- mail: 2026-04-01 to ${gapThrough}`,
+    "Dangling locators:",
+    "- 2026-03: 1 dangling locator",
+    "Questions:",
+    "- Was there time together that was not logged?",
+    "- What was one warm moment from this chapter window?",
+    "- Is anything unresolved between you?",
+    "Cues:",
+    "- Next",
+    "- Open loop",
+  ];
+}
+
+function stdoutOf(lines: readonly string[]): string {
+  return `${lines.join("\n")}\n`;
+}
+
+const toolShareAdded =
+  "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |";
+
 describe("spec I check 8: plain output", () => {
   test(
-    "draft with findings, clean draft and not-due draft render findings, changed lines, summary comparison and closing sentence in process and as a real process",
+    "a draft with findings prints its findings, changed lines, both summaries and the remaining count as a real process",
     async () => {
       const fixture = await setupPlainOutputWiki();
-      const updatedStanding = [
-        "### Standing facts",
-        "",
-        "| Fact | Value | Since | As of |",
-        "| --- | --- | --- | --- |",
-        "| Meeting spot | Saturday coffee at the allotment gate | 2026-04-10 | 2026-04-12 |",
-        "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
-        "provenance: row 1: group=preferences; known-by=said; evidence=chat:1 | row 2: group=preferences; known-by=said; evidence=chat:2",
-      ].join("\n");
-
-      const findingsChapter = buildChapterBlock({
-        heading: "2026-04 April · Seedlings planted",
-        summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
-        claims: [
-          "- Observed: We met twice at the allotment and it felt flaky.",
-        ],
-        provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
-      });
-      const findingsDraftPath = writeDraftFile(
+      const draftPath = writeDraftFile(
         buildDraftSection(
-          [updatedStanding, findingsChapter, fixture.marchPlain],
+          [
+            updatedStanding,
+            aprilChapter(
+              fixture,
+              "- Observed: We met twice at the allotment and it felt flaky.",
+            ),
+            fixture.marchPlain,
+          ],
           {
             summary:
               "Ada coordinates community garden plots and shared seedlings.",
           },
         ),
       );
-      const findingsEnvelope = await runChapterPlanDraftEnvelopeInProcess(
-        fixture.dueCli,
-        fixture.wiki,
-        findingsDraftPath,
+
+      const run = runRealChapterPlan({ fixture, draftPath });
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).toBe(
+        stdoutOf([
+          ...aprilPlanLines({ due: true }),
+          "Draft findings:",
+          "- line 19 [relationship/label-word]: A label word describes the person rather than what happens between you.",
+          "Changed lines:",
+          `- added (line 12): ${toolShareAdded}`,
+          "Summary (current): Ada coordinates community garden plots.",
+          "Summary (proposed): Ada coordinates community garden plots and shared seedlings.",
+          "Draft has 1 finding remaining.",
+        ]),
       );
-      const findingsLines = chapterPlanPlainLines(findingsEnvelope);
-      expect(findingsLines).toContain("Draft findings:");
-      expect(
-        findingsLines.some(
-          (line) =>
-            line.includes("relationship") && line.includes("label-word"),
+    },
+    realProcessTimeout,
+  );
+
+  test(
+    "a clean draft prints its changed lines, an unchanged summary and the approval sentence as a real process",
+    async () => {
+      const fixture = await setupPlainOutputWiki();
+      const draftPath = writeDraftFile(
+        buildDraftSection(
+          [
+            updatedStanding,
+            aprilChapter(fixture, "- Observed: We met twice at the allotment."),
+            fixture.marchPlain,
+          ],
+          { summary: "Ada coordinates community garden plots." },
         ),
-      ).toBe(true);
-      expect(findingsLines).toContain("Changed lines:");
-      expect(
-        findingsLines.some((line) =>
-          line.includes(
-            "| Tool share | Return the pruning shears and seed packets | 2026-04-12 | 2026-04-12 |",
-          ),
-        ),
-      ).toBe(true);
-      expect(findingsLines).toContain(
-        "Summary (current): Ada coordinates community garden plots.",
-      );
-      expect(findingsLines).toContain(
-        "Summary (proposed): Ada coordinates community garden plots and shared seedlings.",
-      );
-      expect(findingsLines.at(-1)).toBe("Draft has 1 finding remaining.");
-
-      const findingsReal = spawnCliPlain(
-        consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          findingsDraftPath,
-        ],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(fixture.stateHome),
-        },
-      );
-      expect(findingsReal.exitCode, findingsReal.stderr).toBe(0);
-      expect(findingsReal.stderr).toBe("");
-      expect(findingsReal.stdout).toBe(
-        `${[findingsEnvelope.message, ...findingsLines].join("\n")}\n`,
       );
 
-      const cleanChapter = buildChapterBlock({
-        heading: "2026-04 April · Seedlings planted",
-        summaryLine: `${fixture.stems.summaryStem} · approved by Ada`,
-        claims: ["- Observed: We met twice at the allotment."],
-        provenanceLine: `${fixture.stems.provenanceStem}; claim evidence 1: chat:1; approved ${draftAuditClosingDay} by Ada`,
-      });
-      const cleanDraftPath = writeDraftFile(
-        buildDraftSection([updatedStanding, cleanChapter, fixture.marchPlain], {
-          summary: "Ada coordinates community garden plots.",
-        }),
+      const run = runRealChapterPlan({ fixture, draftPath });
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).toBe(
+        stdoutOf([
+          ...aprilPlanLines({ due: true }),
+          "Changed lines:",
+          `- added (line 12): ${toolShareAdded}`,
+          "Summary: summary unchanged",
+          "Draft awaits the owner's approval.",
+        ]),
       );
-      const cleanEnvelope = await runChapterPlanDraftEnvelopeInProcess(
-        fixture.dueCli,
-        fixture.wiki,
-        cleanDraftPath,
-      );
-      const cleanLines = chapterPlanPlainLines(cleanEnvelope);
-      expect(cleanLines.some((line) => line === "Draft findings:")).toBe(false);
-      expect(cleanLines).toContain("Changed lines:");
-      expect(cleanLines).toContain("Summary: summary unchanged");
-      expect(cleanLines.at(-1)).toBe("Draft awaits the owner's approval.");
+    },
+    realProcessTimeout,
+  );
 
-      const cleanReal = spawnCliPlain(
-        consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          cleanDraftPath,
-        ],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(fixture.stateHome),
-        },
-      );
-      expect(cleanReal.exitCode, cleanReal.stderr).toBe(0);
-      expect(cleanReal.stderr).toBe("");
-      expect(cleanReal.stdout).toBe(
-        `${[cleanEnvelope.message, ...cleanLines].join("\n")}\n`,
-      );
-
-      const notDueClock = "2026-04-30T12:00:00Z";
-      const notDueCli = createDraftAuditCli(fixture.stateHome, notDueClock);
-      const notDueDraftPath = writeDraftFile(
+  test(
+    "a not-due draft prints the due date, that only other blocks change, and no closes line as a real process",
+    async () => {
+      const fixture = await setupPlainOutputWiki();
+      const draftPath = writeDraftFile(
         buildDraftSection([updatedStanding, fixture.marchPlain], {
           summary: null,
         }),
       );
-      const notDueEnvelope = await runChapterPlanDraftEnvelopeInProcess(
-        notDueCli,
-        fixture.wiki,
-        notDueDraftPath,
-      );
-      const notDueLines = chapterPlanPlainLines(notDueEnvelope);
-      expect(notDueEnvelope.message).toContain("not due; due on 2026-05-01");
-      expect(notDueEnvelope.message).not.toContain("closes");
-      expect(notDueLines).toContain("Status: not due (due on 2026-05-01)");
-      expect(
-        notDueLines.some(
-          (line) =>
-            line.includes("not due") &&
-            line.includes("2026-05-01") &&
-            line.toLowerCase().includes("only other blocks"),
-        ),
-      ).toBe(true);
-      expect(notDueLines).toContain("Summary: summary unchanged");
-      expect(notDueLines.at(-1)).toBe("Draft awaits the owner's approval.");
-      expect(notDueLines.join("\n")).not.toContain("closes");
 
-      const notDueReal = spawnCliPlain(
-        consumerCliPath,
-        [
-          "chapter",
-          "plan",
-          "--wiki",
-          fixture.wiki,
-          "--record",
-          "person_ada",
-          "--draft",
-          notDueDraftPath,
-        ],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(fixture.stateHome, notDueClock),
-        },
-      );
-      expect(notDueReal.exitCode, notDueReal.stderr).toBe(0);
-      expect(notDueReal.stderr).toBe("");
-      expect(notDueReal.stdout).toBe(
-        `${[notDueEnvelope.message, ...notDueLines].join("\n")}\n`,
+      const run = runRealChapterPlan({
+        fixture,
+        draftPath,
+        clock: notDueClock,
+      });
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).toBe(
+        stdoutOf([
+          ...aprilPlanLines({ due: false }),
+          "Chapter is not due; first due day is 2026-05-01. Only other blocks may change.",
+          "Changed lines:",
+          `- added (line 8): ${toolShareAdded}`,
+          "Summary: summary unchanged",
+          "Draft awaits the owner's approval.",
+        ]),
       );
     },
     realProcessTimeout,
@@ -289,50 +295,15 @@ describe("spec I check 8: plain output", () => {
     "negative control: chapter plan without --draft prints only plan lines with Status: not due (due on <dueOn>) and no closes or draft lines",
     async () => {
       const fixture = await setupPlainOutputWiki();
-      const notDueClock = "2026-04-30T12:00:00Z";
-      const notDueCli = createDraftAuditCli(fixture.stateHome, notDueClock);
 
-      const planOutcome = await notDueCli.inProcess([
-        "chapter",
-        "plan",
-        "--wiki",
-        fixture.wiki,
-        "--record",
-        "person_ada",
-      ]);
-      expect(planOutcome.kind).toBe("envelope");
-      if (planOutcome.kind !== "envelope") {
-        throw new Error("Expected envelope from chapter plan.");
-      }
-      expect(planOutcome.exitCode, planOutcome.envelope.message).toBe(0);
-      expect(planOutcome.envelope.message).toContain(
-        "not due; due on 2026-05-01",
-      );
-      expect(planOutcome.envelope.message).not.toContain("closes");
-
-      const planLines = chapterPlanPlainLines(planOutcome.envelope);
-      expect(planLines).toContain("Status: not due (due on 2026-05-01)");
-      expect(planLines.join("\n")).not.toContain("closes");
-      expect(planLines.join("\n")).not.toContain("Draft findings:");
-      expect(planLines.join("\n")).not.toContain("Changed lines:");
-      expect(planLines.join("\n")).not.toContain("Summary:");
-      expect(planLines.join("\n")).not.toContain("Draft awaits");
-      expect(planLines.join("\n")).not.toContain("only other blocks");
-
-      const planReal = spawnCliPlain(
-        consumerCliPath,
-        ["chapter", "plan", "--wiki", fixture.wiki, "--record", "person_ada"],
-        {
-          timeoutMilliseconds: realProcessTimeout,
-          extraEnv: realProcessEnv(fixture.stateHome, notDueClock),
-        },
-      );
-      expect(planReal.exitCode, planReal.stderr).toBe(0);
-      expect(planReal.stderr).toBe("");
-      expect(planReal.stdout).toBe(
-        `${[planOutcome.envelope.message, ...planLines].join("\n")}\n`,
-      );
-      expect(planReal.stdout).not.toContain("closes");
+      const run = runRealChapterPlan({
+        fixture,
+        draftPath: null,
+        clock: notDueClock,
+      });
+      expect(run.exitCode, run.stderr).toBe(0);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).toBe(stdoutOf(aprilPlanLines({ due: false })));
     },
     realProcessTimeout,
   );
