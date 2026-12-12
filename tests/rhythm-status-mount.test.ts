@@ -10,7 +10,7 @@ import { testTimeoutForCommands } from "./support/wiki.ts";
 const rhythmIdentity = "fixture-wiki.rhythm.status";
 
 describe("rhythm status mounting", () => {
-  test("is offered only when ingestion and relationship are both on", async () => {
+  test("is offered only when ingestion and relationship are both on, which needs a declared time zone", async () => {
     const ingestionOnly = fixtureWiki({
       environment: { XDG_STATE_HOME: newStateHome() },
       ingestion: true,
@@ -20,6 +20,16 @@ describe("rhythm status mounting", () => {
       ingestion: false,
       relationship: defaultCombinedRelationshipSettings,
     });
+    const { timeZone, ...relationshipWithoutZone } =
+      defaultCombinedRelationshipSettings;
+    expect(timeZone).toBe("Europe/Lisbon");
+    expect(() =>
+      fixtureWiki({
+        environment: { XDG_STATE_HOME: newStateHome() },
+        ingestion: true,
+        relationship: relationshipWithoutZone,
+      }),
+    ).toThrow(/timeZone is required when both ingestion and relationship/);
     const both = createChapterApplyCli({ stateHome: newStateHome() });
     const helps = await Promise.all(
       [ingestionOnly, relationshipOnly, both].map((cli) =>
@@ -58,7 +68,12 @@ describe("rhythm status mounting", () => {
         ),
       ).toEqual(["--wiki"]);
       expect(JSON.stringify(data)).not.toContain("DOMAIN_INGESTION_");
-      expect(JSON.stringify(data)).toContain('"inspect"');
+      const command = readObject(
+        data["command"],
+        "command",
+        (record) => record,
+      );
+      expect(command["effectClass"]).toBe("inspect");
     },
     testTimeoutForCommands(2),
   );

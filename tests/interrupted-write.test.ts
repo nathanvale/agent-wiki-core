@@ -7,6 +7,7 @@ import {
   newStateHome,
   parseProcessEnvelope,
   pushArguments,
+  resultOf,
   runCrashFixtureProcess,
   runFixtureProcess,
   storeFolderIn,
@@ -33,17 +34,6 @@ function killedPush(): {
   expect(crashed.killed).toBe(true);
   expect(existsSync(`${storePathIn(stateHome)}-journal`)).toBe(true);
   return { stateHome, wiki, pushAgain };
-}
-
-function resultOf(run: {
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}): Readonly<Record<string, unknown>> {
-  const result: unknown = parseProcessEnvelope(run)["result"];
-  return typeof result === "object" && result !== null
-    ? Object.fromEntries(Object.entries(result))
-    : {};
 }
 
 describe("a push killed mid-commit leaves an interrupted write", () => {

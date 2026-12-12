@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { fixtureWiki } from "./fixtures/consumer.ts";
 import { testTimeoutForCommands } from "./support/fixture-process.ts";
 import { chatBatch, ingestionExamplesFolder } from "./support/ingestion.ts";
 import {
@@ -15,6 +16,7 @@ import {
   parseProcessEnvelope,
   pushArguments,
   readSqlReceipts,
+  resultOf,
   runFixtureInProcess,
   runFixtureProcess,
   storePathIn,
@@ -40,17 +42,6 @@ async function storedWiki(): Promise<{
   const wiki = ingestionWiki();
   await pushBatchOk(stateHome, wiki, chatBatch());
   return { stateHome, wiki };
-}
-
-function resultOf(run: {
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}): Readonly<Record<string, unknown>> {
-  const result: unknown = parseProcessEnvelope(run)["result"];
-  return typeof result === "object" && result !== null
-    ? Object.fromEntries(Object.entries(result))
-    : {};
 }
 
 describe("ingestion-batch push in unattended mode", () => {
@@ -171,14 +162,22 @@ describe("ingestion-batch push in unattended mode", () => {
           ...extra,
         ]);
         expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0);
-        return [parseProcessEnvelope(run)["message"], resultOf(run)["data"]];
+        const stored = readSqlReceipts(storePathIn(stateHome)).map(
+          (receipt) => [receipt.added, receipt.revised, receipt.unchanged],
+        );
+        return [
+          parseProcessEnvelope(run)["message"],
+          resultOf(run)["data"],
+          stored,
+        ];
       });
+      expect(replies[0]?.[2]).toEqual([[1, 0, 0]]);
       expect(replies[0]).toEqual(replies[1]);
     },
     testTimeoutForCommands(4),
   );
 
-  test("the push reads the mode from its injected environment, not from process.env", async () => {
+  test("the push reads the mode from the environment it is mounted with, not from process.env", async () => {
     const { stateHome, wiki } = await storedWiki();
     const previous = process.env["WIKI_UNATTENDED"];
     process.env["WIKI_UNATTENDED"] = "1";
@@ -194,12 +193,16 @@ describe("ingestion-batch push in unattended mode", () => {
       if (previous === undefined) delete process.env["WIKI_UNATTENDED"];
       else process.env["WIKI_UNATTENDED"] = previous;
     }
-    const refused = await runFixtureInProcess(stateHome, [
-      ...resumeEraseArguments(wiki, firstErasureRequestId),
-      "--unattended",
-    ]);
-    expect(refused).toMatchObject({ kind: "envelope", exitCode: 3 });
+    const mounted = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome, WIKI_UNATTENDED: "1" },
+      ingestion: true,
+    });
+    const refused = await mounted.inProcess(
+      resumeEraseArguments(wiki, firstErasureRequestId),
+    );
+    expect(refused).toMatchObject({ kind: "envelope" });
     if (refused.kind !== "envelope") return;
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_OWNER_REQUIRED");
   });
 });

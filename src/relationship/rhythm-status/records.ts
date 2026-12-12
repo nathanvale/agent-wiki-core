@@ -1,6 +1,7 @@
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import type { RecordId, SectionAccess } from "../../note-surface/rules.ts";
 import type { DeclaredCalendar } from "../../shared/calendar/rules.ts";
+import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
 import { generatedBlockKeysOf } from "../chapter-apply/generated/rules.ts";
 import {
@@ -104,12 +105,17 @@ export async function readRhythmRecords(
   const sources = scheduledSourcesOf(options.sources);
   const seen = new Set<RecordId>();
   const contexts: RelationshipPlanContext[] = [];
+  const recordFaults: string[] = [];
   const controller = new AbortController();
   try {
     for await (const entry of access.surface.list({
       signal: controller.signal,
     })) {
-      if (entry.kind !== "record" || seen.has(entry.recordId)) continue;
+      if (entry.kind === "refused") {
+        recordFaults.push(surfaceRefusalMessage(entry.fault));
+        continue;
+      }
+      if (seen.has(entry.recordId)) continue;
       seen.add(entry.recordId);
       const outcome = await relationshipPlanContextFor({
         request: options,
@@ -125,7 +131,9 @@ export async function readRhythmRecords(
         readOptions: { signal: controller.signal },
       });
       if (outcome.kind === "ok") contexts.push(outcome.context);
-      else if (outcome.kind !== "surface-fault") return refusalOf(outcome);
+      else if (outcome.kind === "surface-fault") {
+        recordFaults.push(surfaceRefusalMessage(outcome.fault));
+      } else return refusalOf(outcome);
     }
   } finally {
     controller.abort();
@@ -162,5 +170,5 @@ export async function readRhythmRecords(
       })),
     ),
   };
-  return { kind: "read", value: lists };
+  return { kind: "read", value: lists, recordFaults };
 }

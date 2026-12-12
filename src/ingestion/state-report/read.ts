@@ -282,21 +282,18 @@ export async function readStateReport(input: {
   if (!folders.resolved)
     return {
       kind: "refused",
-      reason: "state-folders",
       message: folders.message,
     };
   const report = ingestion.state.report();
   if (!report.ok && report.reason !== "missing")
     return {
       kind: "refused",
-      reason: "state-report",
       message: stateReportRefusalMessage(report.reason),
     };
   const folderScan = listSqliteStoreFiles(folders.itemStore);
   if (folderScan.kind === "unreadable")
     return {
       kind: "refused",
-      reason: "store-folder",
       message: folderScan.message,
     };
   const inspected = new Map<

@@ -1,12 +1,12 @@
 import type { RecordId } from "../../note-surface/rules.ts";
-import { localDayOf } from "../../shared/local-day/rules.ts";
+import { type LocalDay, localDayOf } from "../../shared/local-day/rules.ts";
 
 export type TodayEntry = { readonly record: RecordId; readonly at: string };
 
 export function todayEntriesOf(
   context: {
     readonly recordId: RecordId;
-    readonly today: string;
+    readonly today: LocalDay;
     readonly timeZone: string;
     readonly eligibleItems: readonly {
       readonly record: string;

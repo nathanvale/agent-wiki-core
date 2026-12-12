@@ -5,9 +5,8 @@ import { readRhythmStatus } from "../src/relationship/rhythm-status/read.ts";
 import type { RhythmRecordsAnswer } from "../src/relationship/rhythm-status/read.ts";
 import {
   noteTitleOf,
-  problemLineLimit,
   problemLineOf,
-  stateReportLines,
+  rhythmPlainLines,
 } from "../src/relationship/rhythm-status/rules.ts";
 import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import { appliedBriefWiki } from "./support/brief-refresh.ts";
@@ -26,7 +25,37 @@ const runInstant = new Date("2026-05-15T12:00:00Z");
 const readLists: RhythmRecordsAnswer = {
   kind: "read",
   value: { today: [], rebuiltToday: 0, uncited: [] },
+  recordFaults: [],
 };
+const fixedLine = (title: string | null) =>
+  `A chapter apply for ${title ?? "a record"} never finished; run it again.`;
+const fixedLength = [...fixedLine("")].length;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function cleanedTitle(title: string): string {
+  return title.replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
+}
+
+function keptTitleOf(line: string): string {
+  const start = "A chapter apply for ".length;
+  const end = line.indexOf(" never finished; run it again.");
+  return line.slice(start, end).replace(/\.\.\.$/u, "");
+}
+
+function cutFault(title: string): string | null {
+  const line = problemLineOf(fixedLine, title);
+  const cleaned = cleanedTitle(title);
+  const kept = keptTitleOf(line);
+  const boundaries = new Set(
+    [...graphemes.segment(cleaned)].map((part) => part.index),
+  );
+  if ([...line].length > 120) return `over 120: ${line}`;
+  if (!cleaned.startsWith(kept)) return `not a prefix: ${line}`;
+  if (!boundaries.has(kept.length)) return `split grapheme: ${line}`;
+  if (!line.includes(`${kept}... never finished`))
+    return `no cut mark: ${line}`;
+  return null;
+}
 
 function statusInput(overrides: {
   readonly readRecords?: () => Promise<RhythmRecordsAnswer>;
@@ -45,7 +74,6 @@ function statusInput(overrides: {
         overrides.stateRefused === true
           ? {
               kind: "refused" as const,
-              reason: "state-report" as const,
               message: "The state folder cannot be read.",
             }
           : {
@@ -60,35 +88,55 @@ function statusInput(overrides: {
 }
 
 describe("rhythm problem lines", () => {
-  test("a long title is cut on a grapheme boundary, ends in ..., keeps the fixed text and drops format characters", () => {
-    const family = "\u{1F469}‍\u{1F469}‍\u{1F467}";
-    const title = `Amélie­ ${family}`.repeat(20).slice(0, 400);
-    const line = problemLineOf(stateReportLines["chapter-apply"], title);
-    expect([...line].length).toBeLessThanOrEqual(problemLineLimit);
-    expect(line.startsWith("A chapter apply for ")).toBe(true);
-    expect(line.endsWith("... never finished; run it again.")).toBe(true);
-    expect(line.includes("­")).toBe(false);
-    const kept = line.slice(
-      "A chapter apply for ".length,
-      line.indexOf("... never finished"),
-    );
-    const segments = [
-      ...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
-        kept,
-      ),
-    ].map((part) => part.segment);
-    expect(segments.join("")).toBe(kept);
-    expect(kept.at(-1)).not.toBe("‍");
-    expect(kept.endsWith("\uD83D")).toBe(false);
+  test("a long title is cut on a grapheme boundary at every alignment, ends in ..., keeps the fixed text and drops format characters", () => {
+    const emoji = "\u{1F1F5}\u{1F1F9}\u{1F44B}\u{1F3FD}1\u{FE0F}\u{20E3}";
+    const unit = `Ame\u{0301}lie\u{00AD} ${emoji} `;
+    const faults = Array.from({ length: 24 }, (_, shift) =>
+      cutFault(`${"x".repeat(shift)}${unit.repeat(12)}`),
+    ).filter((fault) => fault !== null);
+    expect(faults).toEqual([]);
+    const line = problemLineOf(fixedLine, unit.repeat(12));
+    expect(line).toStartWith("A chapter apply for ");
+    expect(line).toEndWith("... never finished; run it again.");
+    expect(line).not.toContain("\u{00AD}");
   });
 
-  test("a short title is kept whole and no title gives the fixed text", () => {
-    expect(problemLineOf(stateReportLines.note, "Bea")).toBe(
-      "A note write for Bea never finished; check the note by hand.",
+  test("a line of exactly 120 code points is kept whole, and one more cuts the title", () => {
+    const fits = "a".repeat(120 - fixedLength);
+    expect(problemLineOf(fixedLine, fits)).toBe(fixedLine(fits));
+    const cut = problemLineOf(fixedLine, `${fits}b`);
+    expect([...cut].length).toBeLessThanOrEqual(120);
+    expect(cut).toContain("... never finished");
+  });
+
+  test("no title gives the fixed text", () => {
+    expect(problemLineOf(fixedLine, null)).toBe(
+      "A chapter apply for a record never finished; run it again.",
     );
-    expect(problemLineOf(stateReportLines.push, null)).toBe(
-      "A push never finished; push the same batch again.",
-    );
+  });
+
+  test("plain output has one line per non-empty list, counts in words, then one line per problem", () => {
+    expect(
+      rhythmPlainLines({
+        today: [{ title: "Ada" }],
+        briefs: { rebuiltToday: 1 },
+        uncited: [{ count: 2 }],
+        problems: [{ line: "A push never finished." }],
+      }),
+    ).toEqual([
+      "Today: Ada.",
+      "Briefs rebuilt today: 1 record.",
+      "Uncited: 2 items across 1 record.",
+      "Problem: A push never finished.",
+    ]);
+    expect(
+      rhythmPlainLines({
+        today: [],
+        briefs: { rebuiltToday: 0 },
+        uncited: null,
+        problems: [],
+      }),
+    ).toEqual([]);
   });
 
   test("only a normal note shows its title", () => {
@@ -102,7 +150,7 @@ describe("rhythm problem lines", () => {
 });
 
 describe("rhythm status reader answers", () => {
-  test("a busy store read after a clean condition read gives null lists and one store problem", async () => {
+  test("a busy store answer from the records reader gives null lists and one store problem", async () => {
     const read = await readRhythmStatus(
       statusInput({
         readRecords: () =>
@@ -166,6 +214,36 @@ describe("rhythm status reader answers", () => {
             raisedBy: "family-check",
             check: "refused",
             detail: "Bad weekly log.",
+          },
+        ],
+      },
+    });
+  });
+
+  test("a record the surface refuses becomes one family-check problem and the other records stay listed", async () => {
+    const read = await readRhythmStatus(
+      statusInput({
+        readRecords: () =>
+          Promise.resolve({
+            ...readLists,
+            value: { today: [], rebuiltToday: 2, uncited: [] },
+            recordFaults: ["The note is being published. Repair: wait."],
+          }),
+      }),
+    );
+    expect(read).toEqual({
+      kind: "read",
+      data: {
+        today: [],
+        briefs: { rebuiltToday: 2 },
+        uncited: [],
+        problems: [
+          {
+            raisedBy: "family-check",
+            check: "refused",
+            kind: "record-refused",
+            detail: "The note is being published. Repair: wait.",
+            line: "A record could not be read, so the lists leave it out; run family check for the finding.",
           },
         ],
       },

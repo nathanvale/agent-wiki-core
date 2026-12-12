@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { obsidianNoteSurface } from "agent-wiki-core/notes";
+import type { NoteSurface } from "../src/note-surface/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import {
   calendarBriefCli,
@@ -10,7 +12,8 @@ import {
 } from "./support/brief-refresh.ts";
 import { createChapterApplyWiki } from "./support/chapter-apply.ts";
 import { pushBatchInProcess } from "./support/chapter-plan.ts";
-import { chatItem } from "./support/ingestion.ts";
+import { exitCodeOf, runFixtureCliProcess } from "./support/fixture-process.ts";
+import { chatItem, exampleDeclarationsOracle } from "./support/ingestion.ts";
 import { stopErasureAtStep } from "./support/ingestion-erasure-settle.ts";
 import { firstErasureRequestId } from "./support/ingestion-erasure.ts";
 import {
@@ -18,7 +21,10 @@ import {
   storeFolderIn,
   storePathIn,
 } from "./support/ingestion-wiki.ts";
+import { parseJsonRecord } from "./support/json.ts";
+import { defaultCombinedRelationshipSettings } from "./support/relationship.ts";
 import { bytesOfFolders } from "./support/rhythm-status.ts";
+import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const runClock = "2026-05-15T12:00:00Z";
 
@@ -36,8 +42,8 @@ async function calendarWiki(stateHome: string) {
   writeSecondPerson(wiki, "person_cy");
   const cli = calendarBriefCli(stateHome, runClock);
   await pushCalendarItems(cli, wiki, [
-    { id: "cal-1", record: "person_cy", occurred: "2026-05-15T18:00:00Z" },
-    { id: "cal-2", record: "person_ada", occurred: "2026-05-15T15:00:00Z" },
+    { id: "cal-1", record: "person_cy", occurred: "2026-05-15T15:00:00Z" },
+    { id: "cal-2", record: "person_ada", occurred: "2026-05-15T18:00:00Z" },
     { id: "cal-3", record: "person_ada", occurred: "2026-06-20T09:00:00Z" },
   ]);
   return { cli, wiki };
@@ -52,7 +58,15 @@ function titleNote(wiki: string, notePath: string, title: string): void {
   );
 }
 
+function problemDetails(data: unknown): readonly string[] {
+  return problemField(data, "detail");
+}
+
 function problemLines(data: unknown): readonly string[] {
+  return problemField(data, "line");
+}
+
+function problemField(data: unknown, field: string): readonly string[] {
   const problems: unknown =
     typeof data === "object" && data !== null
       ? Reflect.get(data, "problems")
@@ -61,56 +75,151 @@ function problemLines(data: unknown): readonly string[] {
     ? problems.map((problem: unknown) =>
         String(
           typeof problem === "object" && problem !== null
-            ? Reflect.get(problem, "line")
+            ? Reflect.get(problem, field)
             : "",
         ),
       )
     : [];
 }
 
+async function listedWiki(stateHome: string) {
+  const { cli, wiki } = await calendarWiki(stateHome);
+  await pushBatchInProcess(cli, wiki, {
+    version: 1,
+    source: "chat",
+    window: {
+      from: "2025-11-01T00:00:00Z",
+      through: "2025-12-01T00:00:00Z",
+    },
+    records: ["person_bea"],
+    items: [
+      chatItem("uncited-1", {
+        record: "person_bea",
+        occurred: "2025-11-10T09:00:00Z",
+      }),
+    ],
+  });
+  titleNote(wiki, "wiki/people/ada-mercer.md", "Ada Mercer");
+  titleNote(wiki, "wiki/people/person_cy.md", "Cy Example");
+  return { cli, wiki };
+}
+
+const listedData = {
+  today: [
+    { record: "person_cy", title: "Cy Example", at: "2026-05-15T15:00:00Z" },
+    { record: "person_ada", title: "Ada Mercer", at: "2026-05-15T18:00:00Z" },
+  ],
+  briefs: { rebuiltToday: 0 },
+  uncited: [{ record: "person_bea", count: 1 }],
+  problems: [],
+};
+
+const processEnvironment = (stateHome: string) => ({
+  XDG_STATE_HOME: stateHome,
+  FIXTURE_WIKI_INGESTION: "on",
+  FIXTURE_WIKI_RELATIONSHIP: "on",
+  FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
+  FIXTURE_WIKI_SCHEDULED_CALENDAR: "1",
+  FIXTURE_WIKI_CLOCK: runClock,
+  FIXTURE_WIKI_INGESTION_CLOCK: runClock,
+  FIXTURE_WIKI_FAMILY_CLOCK: runClock,
+  FIXTURE_WIKI_TIME_ZONE: "Europe/Lisbon",
+});
+
 describe("rhythm status lists", () => {
   test("today lists two records earliest first, briefs and uncited are read, and nothing changes", async () => {
     const stateHome = newStateHome();
-    const { cli, wiki } = await calendarWiki(stateHome);
-    await pushBatchInProcess(cli, wiki, {
-      version: 1,
-      source: "chat",
-      window: {
-        from: "2025-11-01T00:00:00Z",
-        through: "2025-12-01T00:00:00Z",
-      },
-      records: ["person_bea"],
-      items: [
-        chatItem("uncited-1", {
-          record: "person_bea",
-          occurred: "2025-11-10T09:00:00Z",
-        }),
-      ],
-    });
-    titleNote(wiki, "wiki/people/ada-mercer.md", "Ada Mercer");
-    titleNote(wiki, "wiki/people/person_cy.md", "Cy Example");
+    const { cli, wiki } = await listedWiki(stateHome);
     const before = bytesOfFolders([stateHome, wiki]);
     const outcome = await rhythmStatus(cli, wiki);
     expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     expect(outcome.envelope.message).toBe("Read what each rhythm owes today.");
-    expect(outcome.envelope.result.data).toEqual({
-      today: [
+    expect(outcome.envelope.result.data).toEqual(listedData);
+    expect(bytesOfFolders([stateHome, wiki])).toEqual(before);
+  });
+
+  test(
+    "a real process with every fixture clock and the time zone set gives the same lists, prints them plain and changes nothing",
+    async () => {
+      const stateHome = newStateHome();
+      const { wiki } = await listedWiki(stateHome);
+      const before = bytesOfFolders([stateHome, wiki]);
+      const argv = ["rhythm", "status", "--wiki", wiki];
+      const env = processEnvironment(stateHome);
+      const json = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv: [...argv, "--json"],
+        env,
+      });
+      expect(exitCodeOf(json, "rhythm status --json"), json.stdout).toBe(0);
+      expect(parseJsonRecord(json.stdout, "rhythm status")).toMatchObject({
+        result: { data: listedData },
+      });
+      const plain = await runFixtureCliProcess({
+        script: "consumer-cli.ts",
+        argv,
+        env,
+      });
+      expect(exitCodeOf(plain, "rhythm status"), plain.stderr).toBe(0);
+      expect(plain.stdout.trimEnd().split("\n")).toEqual([
+        "Read what each rhythm owes today.",
+        "Today: Cy Example, Ada Mercer.",
+        "Uncited: 1 item across 1 record.",
+      ]);
+      expect(bytesOfFolders([stateHome, wiki])).toEqual(before);
+    },
+    testTimeoutForCommands(2),
+  );
+
+  test("a record whose note the surface refuses is left out of the lists and named as one problem", async () => {
+    const stateHome = newStateHome();
+    const { wiki } = await listedWiki(stateHome);
+    const cli = fixtureWiki({
+      environment: { XDG_STATE_HOME: stateHome },
+      ingestion: true,
+      ingestionSources: {
+        ...exampleDeclarationsOracle.sources,
+        calendar: { channels: ["meeting"], scheduled: true as const },
+      },
+      relationship: {
+        ...defaultCombinedRelationshipSettings,
+        chapterLength: "monthly",
+        clock: () => new Date(runClock),
+      },
+      noteSurface: (args): NoteSurface => {
+        const inner = obsidianNoteSurface(args);
+        return {
+          ...inner,
+          read: (recordId, section, options) =>
+            recordId === "person_cy"
+              ? Promise.resolve({
+                  kind: "refused",
+                  fault: {
+                    kind: "unavailable",
+                    repair: "Read the note again.",
+                  },
+                })
+              : inner.read(recordId, section, options),
+        };
+      },
+    });
+    const outcome = await rhythmStatus(cli, wiki);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+    expect(outcome.envelope.result.data).toMatchObject({
+      today: [listedData.today[1]],
+      uncited: listedData.uncited,
+      problems: [
         {
-          record: "person_ada",
-          title: "Ada Mercer",
-          at: "2026-05-15T15:00:00Z",
-        },
-        {
-          record: "person_cy",
-          title: "Cy Example",
-          at: "2026-05-15T18:00:00Z",
+          raisedBy: "family-check",
+          check: "refused",
+          kind: "record-refused",
+          line: "A record could not be read, so the lists leave it out; run family check for the finding.",
         },
       ],
-      briefs: { rebuiltToday: 0 },
-      uncited: [{ record: "person_bea", count: 1 }],
-      problems: [],
     });
-    expect(bytesOfFolders([stateHome, wiki])).toEqual(before);
+    expect(problemDetails(outcome.envelope.result.data)).toEqual([
+      expect.stringContaining("Read the note again."),
+    ]);
   });
 
   const runDays = [
@@ -187,7 +296,10 @@ describe("rhythm status on a store that cannot be used", () => {
         problems: [{ raisedBy: "store", kind: entry.kind }],
       });
       const lines = problemLines(outcome.envelope.result.data);
-      expect(lines.map((line) => [...line].length <= 120)).toEqual([true]);
+      expect(lines).toHaveLength(1);
+      for (const line of lines) {
+        expect([...line].length, line).toBeLessThanOrEqual(120);
+      }
       expect(lines.filter((line) => line.includes("/"))).toEqual([]);
       expect(bytesOfFolders(folders)).toEqual(before);
     }

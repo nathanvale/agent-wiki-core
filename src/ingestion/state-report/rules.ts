@@ -83,8 +83,4 @@ export type StateReportRead =
       readonly pendingErasures: readonly PendingErasureEntry[];
       readonly storeConditions: readonly StoreConditionEntry[];
     }
-  | {
-      readonly kind: "refused";
-      readonly reason: "state-folders" | "state-report" | "store-folder";
-      readonly message: string;
-    };
+  | { readonly kind: "refused"; readonly message: string };

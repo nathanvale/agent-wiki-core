@@ -144,39 +144,47 @@ export function ingestionBatchPushFor<const Cli extends string>(
       const rootOutcome = await withWikiRoot<PushOrErasureOutcome>(
         parsed["--wiki"],
         (wikiRoot) => {
-          if (erasePath !== undefined || resumeRequestId !== undefined) {
-            return runErasureCommand({
-              cli,
-              identity,
-              wikiRoot,
-              environment: options.environment,
-              state,
-              stateContext: context.state,
-              surface,
-              ...(options.relationshipSectionHeading === undefined
-                ? {}
-                : {
-                    relationshipSectionHeading:
-                      options.relationshipSectionHeading,
-                  }),
-              ...(erasePath === undefined ? {} : { erasurePath: erasePath }),
-              ...(resumeRequestId === undefined
-                ? {}
-                : { continueRequestId: resumeRequestId }),
-            });
-          }
-          return runBatchPushCommand({
+          const erasure = {
             cli,
             identity,
             wikiRoot,
-            batchPath: batchPath ?? "",
-            ingestion: options.ingestion,
-            calendar: options.calendar,
             environment: options.environment,
+            state,
             stateContext: context.state,
             surface,
-            unattended,
-          });
+            ...(options.relationshipSectionHeading === undefined
+              ? {}
+              : {
+                  relationshipSectionHeading:
+                    options.relationshipSectionHeading,
+                }),
+          };
+          switch (mode.kind) {
+            case "erase":
+              return runErasureCommand({ ...erasure, erasurePath: mode.path });
+            case "resume-erase":
+              return runErasureCommand({
+                ...erasure,
+                continueRequestId: mode.requestId,
+              });
+            case "batch":
+              return runBatchPushCommand({
+                cli,
+                identity,
+                wikiRoot,
+                batchPath: mode.path,
+                ingestion: options.ingestion,
+                calendar: options.calendar,
+                environment: options.environment,
+                stateContext: context.state,
+                surface,
+                unattended,
+              });
+            default: {
+              const unhandled: never = mode;
+              return unhandled;
+            }
+          }
         },
         surface.profile,
       );

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { get_encoding } from "tiktoken";
+import { readGlossary } from "../scripts/glossary.ts";
 import { root } from "./support/wiki.ts";
 
 const glossaryLimit = 5000;
@@ -31,9 +32,7 @@ function tokenCounts(text: string): readonly number[] {
 }
 
 function termsOf(text: string): readonly string[] {
-  return [...text.matchAll(/^\*\*(.+)\*\*:$/gmu)].map(
-    (match) => match[1] ?? "",
-  );
+  return readGlossary(text).terms.map((term) => term.name);
 }
 
 function entryOf(text: string, term: string): string {

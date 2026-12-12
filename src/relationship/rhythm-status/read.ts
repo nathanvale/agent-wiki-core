@@ -17,7 +17,11 @@ import {
 } from "./rules.ts";
 
 export type RhythmRecordsAnswer =
-  | { readonly kind: "read"; readonly value: RhythmRecordLists }
+  | {
+      readonly kind: "read";
+      readonly value: RhythmRecordLists;
+      readonly recordFaults: readonly string[];
+    }
   | {
       readonly kind: "store-refused";
       readonly reason: StoreRefusalReason;
@@ -39,6 +43,9 @@ type StoreConditionRead = {
 
 const familyCheckLine = () =>
   "The wiki's records could not be read; run family check for the finding.";
+
+const recordFaultLine = () =>
+  "A record could not be read, so the lists leave it out; run family check for the finding.";
 
 function readStoreCondition(input: {
   readonly cli: string;
@@ -99,7 +106,16 @@ function recordListsOf(answer: RhythmRecordsAnswer): {
 } {
   switch (answer.kind) {
     case "read":
-      return { lists: { kind: "read", value: answer.value }, problems: [] };
+      return {
+        lists: { kind: "read", value: answer.value },
+        problems: answer.recordFaults.map((detail) => ({
+          raisedBy: "family-check",
+          check: "refused",
+          kind: "record-refused",
+          detail,
+          line: problemLineOf(recordFaultLine, null),
+        })),
+      };
     case "store-refused":
       return {
         lists: { kind: "unreadable" },

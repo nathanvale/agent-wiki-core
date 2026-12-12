@@ -11,7 +11,7 @@ import type {
   StoreRefusalReason,
 } from "../../shared/item-store/rules.ts";
 
-export const problemLineLimit = 120;
+const problemLineLimit = 120;
 
 const cutMark = "...";
 
@@ -70,7 +70,7 @@ const storeProblemLines = {
     "No push has arrived in the last 36 hours; check the nightly run.",
 } as const satisfies Record<StoreProblemKind, ProblemLine>;
 
-export const stateReportLines = {
+const stateReportLines = {
   push: () => "A push never finished; push the same batch again.",
   "reflection-add": () =>
     "A reflection capture never finished; the next capture closes it.",
