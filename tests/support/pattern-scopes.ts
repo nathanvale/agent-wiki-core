@@ -39,7 +39,7 @@ function collectFiles(
   return found.toSorted(byCodeUnit);
 }
 
-function readTemplateScriptPaths(root: string): ReadonlySet<string> {
+export function readTemplatePaths(root: string): ReadonlySet<string> {
   const raw: unknown = JSON.parse(
     readFileSync(join(root, "public-surface.json"), "utf8"),
   );
@@ -85,7 +85,7 @@ function filesForScope(root: string, scope: PatternScope): string[] {
         ...collectFiles(root, "tests", true, ".ts"),
       ].toSorted(byCodeUnit);
     case "scripts": {
-      const templatePaths = readTemplateScriptPaths(root);
+      const templatePaths = readTemplatePaths(root);
       return collectFiles(root, "scripts", true, ".ts").filter(
         (file) => !templatePaths.has(file),
       );
