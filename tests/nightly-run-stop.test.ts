@@ -6,7 +6,6 @@ import {
   type FixtureProcessRun,
   minimalEnvironment,
   root,
-  runProcess,
   startProcess,
   testTimeoutForCommands,
 } from "./support/fixture-process.ts";
@@ -73,25 +72,21 @@ function pidOf(fixture: NightlyRunFixture, name: string): number {
   return Number(readFileSync(join(fixture.folder, name), "utf8").trim());
 }
 
-async function processGroupOf(pid: number): Promise<string> {
-  const read = await runProcess({
-    command: ["ps", "-o", "pgid=", "-p", String(pid)],
-    label: `Process group of ${String(pid)}`,
-    env: minimalEnvironment({}),
-  });
-  return read.kind === "exited" && read.exitCode === 0
-    ? read.stdout.trim()
-    : `no process group for ${String(pid)} (${read.kind})`;
-}
-
 async function escapedFromTheStep(fixture: NightlyRunFixture): Promise<number> {
   await fileAppears(join(fixture.folder, "escaped"), 30_000);
   const escaped = pidOf(fixture, "escaped");
   trackGroup(escaped);
-  trackGroup(pidOf(fixture, "escape-step"));
-  const stepGroup = await processGroupOf(pidOf(fixture, "escape-step"));
-  expect(stepGroup).toBe(String(pidOf(fixture, "escape-step")));
-  expect(await processGroupOf(escaped)).not.toBe(stepGroup);
+  const [step, groupBefore, groupAfter] = readFileSync(
+    join(fixture.folder, "escaped-groups"),
+    "utf8",
+  )
+    .trim()
+    .split(" ")
+    .map(Number);
+  if (step !== undefined) trackGroup(step);
+  expect(groupBefore, "the holder started in the step's group").toBe(step);
+  expect(groupAfter, "the holder leads a group of its own").toBe(escaped);
+  expect(groupAfter).not.toBe(groupBefore);
   return escaped;
 }
 
@@ -352,6 +347,7 @@ describe("stopping the nightly order example", () => {
         exitCode: 143,
       });
       expect(elapsed).toBeLessThan(stopGraceMilliseconds + 1_000);
+      expect(await processGone(escaped)).toBe(false);
       signalGroup(escaped, "SIGKILL");
       expect(await processGone(escaped)).toBe(true);
       expect(await childrenLeft(fixture.folder)).toEqual([]);
