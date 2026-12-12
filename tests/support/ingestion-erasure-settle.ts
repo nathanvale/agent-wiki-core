@@ -454,9 +454,10 @@ export function assertAllFiveStoreReadersSucceed(input: {
     const run = runFixtureProcess(input.stateHome, route.argv, {
       extraEnv: combinedFixtureEnv,
     });
-    expect(run.exitCode, `${route.label} should succeed: ${run.stderr}`).toBe(
-      0,
-    );
+    expect(
+      run.exitCode,
+      `${route.label} should succeed: ${run.stderr}${run.stdout}`,
+    ).toBe(0);
   }
 }
 

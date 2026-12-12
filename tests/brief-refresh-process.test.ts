@@ -88,7 +88,10 @@ async function expectUnfinishedBriefRefresh(fixture: {
     argv: ["state", "report", "--json"],
     env: briefProcessEnv(fixture.stateHome, "never"),
   });
-  expect(report, report.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
+  expect(report, `${report.stderr}${report.stdout}`).toMatchObject({
+    kind: "exited",
+    exitCode: 0,
+  });
 
   const envelope = parseJsonRecord(report.stdout, "state report stdout");
   const data = readObject(
@@ -179,7 +182,9 @@ describe("brief refresh in a real process", () => {
           argv: ["item-store", "summary", "--wiki", fixture.wiki, "--json"],
           env: briefProcessEnv(fixture.stateHome, "never"),
         });
-        expect(summary, summary.stderr).toMatchObject({ kind: "exited" });
+        expect(summary, `${summary.stderr}${summary.stdout}`).toMatchObject({
+          kind: "exited",
+        });
         expect(
           exitCodeOf(summary, "item-store summary on an unreadable store"),
           `${summary.stderr}${summary.stdout}`,
@@ -304,7 +309,10 @@ describe("brief refresh in a real process", () => {
           }),
         },
       });
-      expect(run, run.stderr).toMatchObject({ kind: "exited", exitCode: 0 });
+      expect(run, `${run.stderr}${run.stdout}`).toMatchObject({
+        kind: "exited",
+        exitCode: 0,
+      });
       const result = readObject(
         parseJsonRecord(run.stdout, "brief refresh stdout")["result"],
         "result",
