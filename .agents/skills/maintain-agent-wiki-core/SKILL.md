@@ -1,19 +1,27 @@
 ---
 name: maintain-agent-wiki-core
-description: Maintain the public wiki core. Use before pushing a branch or opening a pull request here (public boundary), when moving the kernel Pin, or when the File size gate refuses GLOSSARY.md.
+description: Maintain the public wiki core. Use before pushing a branch or opening a pull request here (public boundary), when exposing a module to consumer wikis, moving the kernel Pin, changing the shipped pointer or anything under skills/, or when the File size gate refuses GLOSSARY.md.
 ---
 
 # Maintaining the wiki core
 
-Project-only skill: it lives in `.agents/skills/`, outside `skills/`, so consumer wikis never install it.
+Project-only skill: it lives in `.agents/skills/` and is linked from `.claude/skills/`, outside `skills/`, so consumer wikis never install it.
 
 ## Public boundary before every push
 
-`tests/shipped-content.test.ts` refuses personal emails, home paths and commit author names in shipped files, changesets and `.github/`. A public repository cannot hold a list of private names, so that search is yours.
+`tests/shipped-content.test.ts` refuses personal emails, home paths and commit author names only in shipped files, changesets and `.github/`. A public repository cannot hold a list of private names, so that search is yours.
 
-Search the branch diff (`git diff origin/main...HEAD`), its commit messages and the pull request text for private repository names, consumer wiki names, employer names and credentials.
+Search the branch diff (`git diff origin/main...HEAD`), its commit messages and the pull request text for private repository names, consumer wiki names, personal names, home-directory paths, employer names and credentials.
 
 Done when zero private matches remain outside dependency URLs.
+
+## Subpath exports
+
+Fallow and `tests/public-surface.test.ts` hold them: expose a module only through a `package.json` `exports` entry, and the gates refuse the rest.
+
+## Shipped pointer and `skills/`
+
+`scripts/check-gated-paths.ts` demands a changeset for a change under `skills/`. Consumer wikis install that folder, so its changeset names a release, never `--empty`.
 
 ## Kernel Pin
 
@@ -21,4 +29,4 @@ Move `package.json`'s `agent-cli-kernel` Pin only to the Pin consumer wikis use.
 
 ## Glossary over the File size gate
 
-When the File size gate refuses `GLOSSARY.md`, move entries word for word into a context glossary that `GLOSSARY-MAP.md` links. Keep every definition whole.
+The File size gate holds the glossary token count. When it refuses `GLOSSARY.md`, move entries word for word into a context glossary that `GLOSSARY-MAP.md` links. Keep every definition whole.

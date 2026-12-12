@@ -275,6 +275,8 @@ test("shipped content in this repository contains no personal email, home path o
   );
   expect(result.files).toContain("examples/relationship/label-words.json");
   expect(result.files).toContain("examples/relationship/tone-words.json");
+  expect(result.files).toContain(".changeset/config.json");
+  expect(result.files).toContain(".github/workflows/ci.yml");
   expect(result.files.some((file) => file.startsWith("skills/"))).toBe(true);
   expect(result.files.some((file) => file.startsWith("docs/"))).toBe(true);
   expect(result.findings.map(formatFinding)).toEqual([]);
@@ -433,6 +435,33 @@ test("scans examples/ when present and respects allow-list entries", () => {
           line: 2,
           kind: "email",
           match: "person@personal-domain.org",
+        },
+      ]);
+    },
+  );
+});
+
+test("the leak check refuses a planted email in .changeset/ and a planted home path in .github/", () => {
+  const homePath = ["", "Users", "someone", "notes"].join("/");
+  withShippedFixture(
+    {
+      ".changeset/planted.md": "---\n---\n\nAsk person@personal-domain.org.\n",
+      ".github/workflows/planted.yml": `steps:\n  - run: cat ${homePath}\n`,
+    },
+    (root) => {
+      const result = scanShippedContent(root, []);
+      expect(result.findings).toEqual([
+        {
+          file: ".changeset/planted.md",
+          line: 4,
+          kind: "email",
+          match: "person@personal-domain.org",
+        },
+        {
+          file: ".github/workflows/planted.yml",
+          line: 2,
+          kind: "home-path",
+          match: ["", "Users", "someone"].join("/"),
         },
       ]);
     },
