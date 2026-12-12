@@ -35,20 +35,26 @@ function installSweep(): void {
   for (const signal of endingSignals) process.on(signal, stopLiveGroupsThenEnd);
 }
 
-function stopGroupLeftAfterScope(pid: number): void {
-  if (!liveGroups.has(pid)) return;
-  signalGroup(pid, "SIGKILL");
-  liveGroups.delete(pid);
-}
-
 export function trackGroup(pid: number): void {
   installSweep();
   liveGroups.add(pid);
-  afterAll(() => {
-    stopGroupLeftAfterScope(pid);
-  });
 }
 
 export function forgetGroup(pid: number): void {
   liveGroups.delete(pid);
 }
+
+const outsideTestRunner = "Cannot use afterAll() outside of the test runner";
+
+function stopLiveGroupsWhenTheFileEnds(): void {
+  try {
+    afterAll(stopLiveGroups);
+  } catch (error) {
+    if (
+      !(error instanceof Error && error.message.startsWith(outsideTestRunner))
+    )
+      throw error;
+  }
+}
+
+stopLiveGroupsWhenTheFileEnds();
