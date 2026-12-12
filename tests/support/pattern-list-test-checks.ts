@@ -245,7 +245,15 @@ function isResultUsed(
   if (!ts.isCallExpression(call)) return true;
   if (call.expression === outer) return isSettledByCaller(call, hosts);
   const root = calleeRoot(call);
-  return (root !== null && hosts.has(root)) || isSettledByCaller(call, hosts);
+  if (root !== null && hosts.has(root)) return true;
+  const carried = skipWrappers(call);
+  const combinator = carried.parent;
+  return (
+    ts.isCallExpression(combinator) &&
+    isPromiseCombinator(combinator) &&
+    combinator.arguments.some((item) => item === carried) &&
+    isSettledByCaller(combinator, hosts)
+  );
 }
 
 function isSettledByCaller(

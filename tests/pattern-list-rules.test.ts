@@ -46,6 +46,7 @@ const sampleContext: PatternScanContext = {
   testsTree: new Map<string, string>(),
 };
 
+const sampleSuffixPattern = /((?:\.test)?\.[^.]+)$/;
 describe("pattern list gate rules", () => {
   test("each rule matches every forbidden form and allows safe forms", () => {
     expect(allSamples).toHaveLength(34);
@@ -262,8 +263,8 @@ describe("pattern list gate rules", () => {
 
       const forbidden = sample.mustMatch[0] ?? "";
       const allowed = sample.mustAllow[0] ?? "";
-      const firstFile = sample.sampleFile.replace(/(\.[^.]+)$/, "-a$1");
-      const secondFile = sample.sampleFile.replace(/(\.[^.]+)$/, "-b$1");
+      const firstFile = sample.sampleFile.replace(sampleSuffixPattern, "-a$1");
+      const secondFile = sample.sampleFile.replace(sampleSuffixPattern, "-b$1");
 
       const emptyRule: PatternRule = {
         ...baseRule,

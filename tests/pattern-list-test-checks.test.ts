@@ -201,15 +201,20 @@ describe("independent-oracle closes the dodges parked from #422", () => {
     }
   });
 
-  test("an oracle in a nested folder is held to the oracle import rule", () => {
-    const source =
+  test("an oracle in a nested folder or at the top of tests/ is held to the oracle import rule", () => {
+    const nested =
       'import { addLocalDays } from "../../../src/shared/local-day/rules.ts";';
     expect(
       hitsOf(
         "independent-oracle",
         "tests/support/oracles/week-oracle.ts",
-        source,
+        nested,
       ),
+    ).toEqual([1]);
+    const topLevel =
+      'import { addLocalDays } from "../src/shared/local-day/rules.ts";';
+    expect(
+      hitsOf("independent-oracle", "tests/week-oracle.ts", topLevel),
     ).toEqual([1]);
   });
 

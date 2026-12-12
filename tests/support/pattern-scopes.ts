@@ -87,7 +87,7 @@ const scopeFolders: Readonly<Record<PatternScope, readonly ScopeFolder[]>> = {
   ],
 };
 
-const oracleFilePattern = /^tests\/(?:[^/]+\/)+[^/]*oracle[^/]*\.ts$/;
+const oracleFilePattern = /^tests\/(?:[^/]+\/)*[^/]*oracle[^/]*\.ts$/;
 
 export function isOracleFile(file: string): boolean {
   return oracleFilePattern.test(file) && !file.endsWith(".test.ts");
