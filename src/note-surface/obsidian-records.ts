@@ -118,7 +118,7 @@ function filedNotesForMount(
 
 export function loadFiledRecords(
   mount: SurfaceMount,
-  onWikiWalk?: () => void,
+  readWikiRecords: typeof readRecords = readRecords,
 ): FiledWikiRecords {
   let loadedTable: ReturnType<typeof readFamilyTable>;
   try {
@@ -140,8 +140,7 @@ export function loadFiledRecords(
   }
   let records: readonly Note[];
   try {
-    onWikiWalk?.();
-    records = readRecords(mount.wikiRoot);
+    records = readWikiRecords(mount.wikiRoot);
   } catch (error) {
     return {
       ok: false,

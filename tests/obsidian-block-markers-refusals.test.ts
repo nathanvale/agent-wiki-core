@@ -22,6 +22,7 @@ import {
   runFixtureInProcess,
 } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import { afterTempFileWrite } from "./support/obsidian-write-faults.ts";
 import { readFamilyCheckFindings } from "./support/seal-check.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
@@ -252,9 +253,9 @@ describe("block markers check 7: every refusal comes before any effect", () => {
         putArguments(seeded.wiki, "More facts"),
         (mount) =>
           createObsidianNoteSurface(mount, {
-            beforeRename: () => {
+            fileSeam: afterTempFileWrite(() => {
               writeFileSync(path, ownerText);
-            },
+            }),
           }),
       );
       expect(

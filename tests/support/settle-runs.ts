@@ -5,10 +5,7 @@ import { join } from "node:path";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import type { NoteSurface, SurfaceMount } from "agent-wiki-core/notes";
 import { parseBlockMarker } from "../../src/block-marker/rules.ts";
-import type {
-  ObsidianSurfaceHooks,
-  ObsidianWriteStage,
-} from "../../src/note-surface/obsidian.ts";
+import type { ObsidianSurfaceSeam } from "../../src/note-surface/obsidian.ts";
 import { readItemStore } from "../../src/shared/item-store/read.ts";
 import { fixtureWiki } from "../fixtures/consumer.ts";
 import { independentApprovedTextFailures } from "./approved-texts.ts";
@@ -20,13 +17,15 @@ import {
   storePathIn,
   storeSelectionIn,
 } from "./ingestion-wiki.ts";
+import { faultingFileSeam } from "./obsidian-write-faults.ts";
+import type { ObsidianWriteFaultPoint } from "./obsidian-write-faults.ts";
 
-type SurfaceWithHooks = (
+type SurfaceWithSeam = (
   mount: SurfaceMount,
-  hooks: ObsidianSurfaceHooks,
+  seam: ObsidianSurfaceSeam,
 ) => NoteSurface;
 
-type KillPoint = ObsidianWriteStage | "none";
+type KillPoint = ObsidianWriteFaultPoint | "none";
 
 type SettleStep =
   | {
@@ -71,7 +70,7 @@ type Run = {
   readonly wiki: string;
   readonly stateHome: string;
   readonly path: string;
-  readonly surfaceFor: SurfaceWithHooks;
+  readonly surfaceFor: SurfaceWithSeam;
   readonly landed: Map<string, Set<string>>;
   readonly lastWrite: Map<string, { key: string; version: number }>;
   ownerProjection: readonly string[];
@@ -133,7 +132,9 @@ function cliFor(run: Run, killAt: KillPoint) {
     ingestion: true,
     commandOwnedSections: [sectionA, sectionB],
     noteSurface: (mount) =>
-      run.surfaceFor(mount, { shouldFailAt: (stage) => stage === killAt }),
+      run.surfaceFor(mount, {
+        fileSeam: faultingFileSeam((faultPoint) => faultPoint === killAt),
+      }),
   });
 }
 
@@ -339,7 +340,7 @@ async function runStep(
 }
 
 export async function settleSequenceFailures(
-  surfaceFor: SurfaceWithHooks,
+  surfaceFor: SurfaceWithSeam,
   steps: readonly SettleStep[],
   label: string,
 ): Promise<SettleSequence> {

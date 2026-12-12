@@ -9,7 +9,6 @@ import {
 import { join } from "node:path";
 import { publishSection, readSection } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
-import type { ObsidianSurfaceHooks } from "../src/note-surface/obsidian.ts";
 import { maxSingleLineBytes } from "../src/note-section/section-commit.ts";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -25,6 +24,7 @@ import {
   storeSelectionIn,
 } from "./support/ingestion-wiki.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
+import { faultAt } from "./support/obsidian-write-faults.ts";
 import { testTimeoutForCommands } from "./support/wiki.ts";
 
 const recordId = "person_ada_example";
@@ -116,7 +116,7 @@ describe("obsidian saved name settle cleanup and checkpoint validation", () => {
       commandOwnedSections: [sectionHeading],
       noteSurface: (mount) =>
         createObsidianNoteSurface(mount, {
-          shouldFailAt: (stage) => stage === "after-temp-file",
+          fileSeam: faultAt("after-temp-file"),
         }),
     });
     const firstAccess = firstCli.sectionAccessFor(wiki);
@@ -234,14 +234,13 @@ describe("obsidian saved name settle cleanup and checkpoint validation", () => {
     });
     const noteFolder = join(wiki, "wiki/people");
     const oversizedStepState = "x".repeat(maxSingleLineBytes + 1);
-    const hooks: ObsidianSurfaceHooks = {};
 
     const cli = fixtureWiki({
       environment: { XDG_STATE_HOME: stateHome },
       ingestion: true,
       commandOwnedSections: [sectionHeading],
       noteSurface: (mount) => {
-        const real = createObsidianNoteSurface(mount, hooks);
+        const real = createObsidianNoteSurface(mount);
         return {
           get profile() {
             return real.profile;

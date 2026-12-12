@@ -7,16 +7,13 @@ import {
   savedNameFor,
 } from "../shared/note-surface.ts";
 import type { SurfaceHeaderPlan } from "../shared/note-surface.ts";
+import type { readRecords } from "../shared/markdown-files.ts";
+import type { WikiWriteSeam } from "../shared/wiki-write.ts";
 import {
   removeSavedFile,
-  obsidianWriteFaultPoints,
   readFileBytesOptional,
   savedFileLanded,
   writeNoteFileAtomic,
-} from "./obsidian-file.ts";
-import type {
-  ObsidianSurfaceHooks,
-  ObsidianWriteStage,
 } from "./obsidian-file.ts";
 import { headerParseRefusal, writeHeaderFieldText } from "./obsidian-header.ts";
 import { mountTimeZoneFault } from "./obsidian-callout.ts";
@@ -57,8 +54,10 @@ import type {
   SurfaceRevision,
 } from "./rules.ts";
 
-export { obsidianWriteFaultPoints };
-export type { ObsidianSurfaceHooks, ObsidianWriteStage };
+export type ObsidianSurfaceSeam = {
+  readonly fileSeam?: WikiWriteSeam;
+  readonly readRecords?: typeof readRecords;
+};
 
 export const obsidianSurfaceProfile: SurfaceProfile = Object.freeze({
   surface: "obsidian",
@@ -89,7 +88,7 @@ type ActiveListScope = {
 
 export function createObsidianNoteSurface(
   mount: SurfaceMount,
-  hooks?: ObsidianSurfaceHooks,
+  seam: ObsidianSurfaceSeam = {},
 ): NoteSurface {
   const revisionMap = new WeakMap<SurfaceRevision, ObsidianRevisionInfo>();
   const handleMap = new WeakMap<NativeBlockHandle, ObsidianHandleBinding>();
@@ -98,7 +97,7 @@ export function createObsidianNoteSurface(
   const timeZoneFault = mountTimeZoneFault(mount.timeZone);
 
   function loadFreshRecords(): FiledWikiRecords {
-    const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);
+    const loaded = loadFiledRecords(mount, seam.readRecords);
     if (activeListScope !== null) {
       activeListScope.records = loaded;
     }
@@ -266,7 +265,7 @@ export function createObsidianNoteSurface(
           return {
             next(): Promise<IteratorResult<RecordListEntry>> {
               if (entries === null) {
-                const loaded = loadFiledRecords(mount, hooks?.onWikiWalk);
+                const loaded = loadFiledRecords(mount, seam.readRecords);
                 scope = { records: loaded };
                 activeListScope = scope;
                 entries = listFiledRecordEntries(loaded);
@@ -463,7 +462,7 @@ export function createObsidianNoteSurface(
         plan.baseBytes,
         plan.nextBytes,
         { operationId: run.operationId, checkpoint: run.checkpoint },
-        hooks,
+        seam.fileSeam,
       );
       if (writeOutcome.kind === "unconfirmed") return writeOutcome;
 

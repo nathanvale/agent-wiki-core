@@ -13,6 +13,7 @@ import type { WikiCoreOptions } from "agent-wiki-core/commands";
 import { memoryNoteSurface } from "agent-wiki-core/note-surface-kit";
 import { readSection } from "agent-wiki-core/notes";
 import { createObsidianNoteSurface } from "../src/note-surface/obsidian.ts";
+import { readRecords } from "../src/shared/markdown-files.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
@@ -210,8 +211,9 @@ describe("Obsidian surface caches filed records across reads without weakening w
       commandOwnedSections: ["Fixture blocks", "Summary"],
       noteSurface: (mount) =>
         createObsidianNoteSurface(mount, {
-          onWikiWalk: () => {
+          readRecords: (wikiRoot) => {
             walkCount += 1;
+            return readRecords(wikiRoot);
           },
         }),
     });
