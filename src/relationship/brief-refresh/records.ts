@@ -11,7 +11,6 @@ import {
   selectItemStore,
 } from "../../shared/item-store/identity.ts";
 import { scheduledSourcesOf } from "../../shared/item-store/late-item.ts";
-import { localDayOf } from "../../shared/local-day/rules.ts";
 import { surfaceRefusalMessage } from "../../shared/note-surface.ts";
 import { wikiStateFolders } from "../../shared/state-folders.ts";
 import type { PlanWeeklyLog } from "../../shared/weekly-log.ts";
@@ -35,7 +34,8 @@ import {
   type RefusalCause,
   planRecordRefresh,
 } from "./prepare.ts";
-import { ListedPlans, type TodayEntry } from "./listed-plans.ts";
+import { type TodayEntry, todayEntriesOf } from "../today/rules.ts";
+import { ListedPlans } from "./listed-plans.ts";
 import type { BriefRefreshMode } from "./rules.ts";
 
 export type BriefRefreshRun = {
@@ -129,20 +129,6 @@ function captureSettingsOf(
       ingestionLimits.textCharacters,
     ),
   };
-}
-
-function todayEntriesOf(
-  context: RelationshipPlanContext,
-  sources: ReadonlySet<string>,
-): readonly TodayEntry[] {
-  return context.eligibleItems.flatMap((item) =>
-    item.record === context.recordId &&
-    sources.has(item.source) &&
-    localDayOf(new Date(item.occurredMilliseconds), context.timeZone) ===
-      context.today
-      ? [{ record: context.recordId, at: item.occurred }]
-      : [],
-  );
 }
 
 function coveredToOf(

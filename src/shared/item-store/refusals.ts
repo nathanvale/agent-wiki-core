@@ -1,15 +1,9 @@
+import { accessSync, constants } from "node:fs";
+import { dirname } from "node:path";
+import { errorCode } from "../rumdl-config.ts";
 import type { BatchFinding, StoreEpoch } from "../../ingestion/batch/rules.ts";
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
-
-export type StoreRefusalReason =
-  | "busy"
-  | "not-writable"
-  | "newer-format"
-  | "identity"
-  | "corrupt"
-  | "below-floor"
-  | "erasure-pending"
-  | "store-error";
+import type { StoreRefusalReason } from "./rules.ts";
 
 export const epochFloorRepair =
   "discard the restored item store copy and re-export from the sources at the current store epoch; if <storeId>.epoch-floor is missing, corrupt, or linked, replace it with a trusted epoch value instead of deleting it.";
@@ -23,6 +17,9 @@ function erasurePendingRepair(requestId: ErasureRequestId): string {
 
 const defaultStoreRepair =
   "wait for a running push to end and run the command again; if the store names another store ID or is corrupt, restore the matching store file or item-store-id.json. A broken store is never read as an empty one.";
+
+const interruptedWriteRepair =
+  "A push stopped part way. Run the same ingestion-batch push again; it rolls the interrupted write back and finishes.";
 
 const busyStoreRepair =
   "wait for the running write to finish, or run state report to inspect it.";
@@ -91,7 +88,59 @@ function isReadonlySqliteCode(code: unknown): boolean {
   );
 }
 
-export function storeRefusalFrom(error: unknown): {
+type StoreWritability =
+  | { readonly kind: "writable" }
+  | { readonly kind: "denied" }
+  | { readonly kind: "unknown"; readonly code: string };
+
+function storeWritabilityOf(storePath: string): StoreWritability {
+  try {
+    accessSync(dirname(storePath), constants.W_OK);
+    accessSync(storePath, constants.W_OK);
+    return { kind: "writable" };
+  } catch (error) {
+    const code = errorCode(error);
+    if (
+      code === "EACCES" ||
+      code === "EPERM" ||
+      code === "EROFS" ||
+      code === "ENOENT"
+    ) {
+      return { kind: "denied" };
+    }
+    return { kind: "unknown", code: code ?? "unknown error" };
+  }
+}
+
+function rollbackRefusalOf(storePath: string): {
+  readonly reason: "interrupted-write" | "store-error";
+  readonly message: string;
+} | null {
+  const writability = storeWritabilityOf(storePath);
+  switch (writability.kind) {
+    case "writable":
+      return {
+        reason: "interrupted-write",
+        message: `The item store cannot be used: its last write never finished. Repair: ${interruptedWriteRepair}`,
+      };
+    case "unknown":
+      return {
+        reason: "store-error",
+        message: `The item store cannot be used: its last write never finished, and checking whether the store can be written failed (${writability.code}). Repair: ${defaultStoreRepair}`,
+      };
+    case "denied":
+      return null;
+    default: {
+      const unhandled: never = writability;
+      return unhandled;
+    }
+  }
+}
+
+export function storeRefusalFrom(
+  error: unknown,
+  storePath: string,
+): {
   readonly reason: StoreRefusalReason;
   readonly message: string;
   readonly pendingRequestId?: ErasureRequestId;
@@ -125,6 +174,9 @@ export function storeRefusalFrom(error: unknown): {
       message: `The item store cannot be used: the store file is corrupt. Repair: ${defaultStoreRepair}`,
     };
   }
+  const rollback =
+    code === "SQLITE_READONLY_ROLLBACK" ? rollbackRefusalOf(storePath) : null;
+  if (rollback !== null) return rollback;
   if (isReadonlySqliteCode(code) || code === "EACCES" || code === "EPERM") {
     return {
       reason: "not-writable",

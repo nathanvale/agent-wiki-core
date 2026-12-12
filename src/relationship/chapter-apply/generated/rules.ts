@@ -169,7 +169,9 @@ export function sectionWithoutGeneratedBlocks(
   ).section;
 }
 
-function generatedBlockKeysOf(briefHeading: string): ReadonlySet<BlockKey> {
+export function generatedBlockKeysOf(
+  briefHeading: string,
+): ReadonlySet<BlockKey> {
   return new Set([
     blockKeyFromHeading(briefHeading),
     blockKeyFromHeading(comingUpHeading),

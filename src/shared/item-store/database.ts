@@ -17,9 +17,8 @@ import {
   refuseStoreLayout,
   storeRefusalFrom,
 } from "./refusals.ts";
-import type { StoreRefusalReason } from "./refusals.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 export { ItemStoreBatchFindings, refuseStoreLayout };
-export type { StoreRefusalReason };
 import {
   applyStoreFormatVersion,
   runStoreFormatSteps,
@@ -211,10 +210,14 @@ function rollbackAndClose(database: Database): void {
 
 function runOpenStoreRead<T>(
   inspect: OpenStoreInspector<T>,
-  store: Database | null,
-  formatVersion: number,
-  floorEpoch: StoreEpoch,
+  open: {
+    readonly store: Database | null;
+    readonly formatVersion: number;
+    readonly floorEpoch: StoreEpoch;
+    readonly storePath: string;
+  },
 ): BatchWriteOutcome<T> {
+  const { store, formatVersion, floorEpoch, storePath } = open;
   try {
     return { kind: "ok", value: inspect(store, formatVersion, floorEpoch) };
   } catch (error) {
@@ -224,7 +227,7 @@ function runOpenStoreRead<T>(
     if (error instanceof ItemStoreEpochStale) {
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, storePath) };
   }
 }
 
@@ -249,9 +252,21 @@ export function openItemStoreForPush(
         kind: "ok",
         store: {
           read: (inspect) =>
-            runOpenStoreRead(inspect, null, 0, floorState.floor),
+            runOpenStoreRead(inspect, {
+              store: null,
+              formatVersion: 0,
+              floorEpoch: floorState.floor,
+              storePath: selection.path,
+            }),
           check: (inspect) =>
-            checkFromRead(runOpenStoreRead(inspect, null, 0, floorState.floor)),
+            checkFromRead(
+              runOpenStoreRead(inspect, {
+                store: null,
+                formatVersion: 0,
+                floorEpoch: floorState.floor,
+                storePath: selection.path,
+              }),
+            ),
           commit: (write) => writingBatchStore(selection, write),
           close: () => {},
         },
@@ -279,13 +294,18 @@ export function openItemStoreForPush(
     };
     const read = <T>(inspect: OpenStoreInspector<T>): BatchWriteOutcome<T> =>
       state === "empty"
-        ? runOpenStoreRead(inspect, null, 0, floorState.floor)
-        : runOpenStoreRead(
-            inspect,
-            opened,
-            storeFormatVersionOf(opened),
-            floorState.floor,
-          );
+        ? runOpenStoreRead(inspect, {
+            store: null,
+            formatVersion: 0,
+            floorEpoch: floorState.floor,
+            storePath: selection.path,
+          })
+        : runOpenStoreRead(inspect, {
+            store: opened,
+            formatVersion: storeFormatVersionOf(opened),
+            floorEpoch: floorState.floor,
+            storePath: selection.path,
+          });
     return {
       kind: "ok",
       store: {
@@ -309,7 +329,10 @@ export function openItemStoreForPush(
             if (error instanceof ItemStoreEpochStale) {
               return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
             }
-            return { kind: "refused", ...storeRefusalFrom(error) };
+            return {
+              kind: "refused",
+              ...storeRefusalFrom(error, selection.path),
+            };
           } finally {
             close();
           }
@@ -318,7 +341,7 @@ export function openItemStoreForPush(
       },
     };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database !== null) rollbackAndClose(database);
   }
@@ -377,7 +400,7 @@ export function readingStore<T>(
     );
     return { kind: "ok", value: read(database) };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database !== null) rollbackAndClose(database);
   }
@@ -435,7 +458,7 @@ export function writingStore<T>(
   try {
     return { kind: "ok", value: runWriteTransaction(selection, write) };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   }
 }
 
@@ -451,6 +474,6 @@ export function writingBatchStore<T>(
     if (error instanceof ItemStoreEpochStale) {
       return { kind: "epoch-stale", storeEpoch: error.storeEpoch };
     }
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   }
 }

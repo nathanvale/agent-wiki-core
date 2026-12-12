@@ -19,7 +19,10 @@ import { chapterPlanFor } from "../relationship/chapter-plan.ts";
 import { chapterShowFor } from "../relationship/chapter-show.ts";
 import { evidenceShowFor } from "../relationship/evidence-show.ts";
 import { wikiHighestLevelOf } from "../relationship/privacy/rules.ts";
+import { readStateReport } from "../ingestion/state-report/read.ts";
 import { reflectionAddFor } from "../relationship/reflection/add.ts";
+import { rhythmStatusFor } from "../relationship/rhythm-status.ts";
+import { readRhythmRecords } from "../relationship/rhythm-status/records.ts";
 import type { RelationshipSettings } from "../relationship/settings/rules.ts";
 import { weeklyLogApplyFor } from "../relationship/weekly-log/apply.ts";
 import { weeklyLogPlanFor } from "../relationship/weekly-log/plan.ts";
@@ -81,7 +84,25 @@ export function chapterCommandsFor<const Cli extends string>(input: {
             : [],
       ),
   };
+  const recordsOptions = {
+    cli,
+    environment: options.environment,
+    sources: ingestion.sources,
+    families: ingestion.families,
+    relationship,
+    calendar,
+    sectionAccessFor: accessFor,
+    readSection,
+  };
   return [
+    rhythmStatusFor(cli, {
+      environment: options.environment,
+      calendar,
+      readStateReport: () =>
+        readStateReport({ ingestion, environment: options.environment, cli }),
+      readRecords: (wikiRoot, run) =>
+        readRhythmRecords(recordsOptions, wikiRoot, run),
+    }),
     chapterPlanFor(cli, {
       environment: options.environment,
       sources: ingestion.sources,

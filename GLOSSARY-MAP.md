@@ -11,16 +11,17 @@ them, [GLOSSARY.md](GLOSSARY.md) is right.
 | --- | --- | --- |
 | This repository | Every word that [GLOSSARY.md](GLOSSARY.md) defines: the wiki core and its consumer wikis, a wiki and what it holds, families, the note contract, and what a check reports | [GLOSSARY.md](GLOSSARY.md) |
 | Contacts | The contacts capability's words: contact base, contact sources, the contact rule, contact values, contact adapters, adapter prefixes, resolution and the contact check | [docs/contacts/GLOSSARY.md](docs/contacts/GLOSSARY.md) |
-| Ingestion | The ingestion capability's words: connectors, sources, the batch contract, batches and items, item consent, locator schemes, opaque codes, native and content identity, original resolvers, item subjects, pushes, the store epoch, pending publications and block markers, handles, party keys and the people list, and conformance kits | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
+| Ingestion | The ingestion capability's words, such as connectors, batches and items, locator schemes, pushes, the store epoch and party keys | [docs/ingestion/GLOSSARY.md](docs/ingestion/GLOSSARY.md) |
 | Item store | The item store's time, coverage, record resolution, unfiled and orphaned item, record mark, retraction, erasure, store layout, push receipt, item revision, and arrival words | [docs/item-store/GLOSSARY.md](docs/item-store/GLOSSARY.md) |
 | Relationship | The relationship capability's words: the relationship section, chapters and their lines, the brief and the through-line, claims and evidence, the drafting flow, the chapter plan, the draft audit and approval | [docs/relationship/GLOSSARY.md](docs/relationship/GLOSSARY.md) |
 | Relationship archetypes | Archetypes and their composition, standing facts and the weekly log | [docs/relationship/archetypes/GLOSSARY.md](docs/relationship/archetypes/GLOSSARY.md) |
 | Relationship links | Wiki highest level, cross-note links, link references, released forms, the link guard, locked storage, withheld rows, unavailable placeholders and claim addresses | [docs/relationship/links/GLOSSARY.md](docs/relationship/links/GLOSSARY.md) |
 | Relationship capture | Capture, next-time notes, open rows, suggestions, owner kinds and weekly check-in | [docs/relationship/capture/GLOSSARY.md](docs/relationship/capture/GLOSSARY.md) |
 | Relationship generated blocks | Generated blocks, rescue, view check, birthdays and `owner-note` | [docs/relationship/generated-blocks/GLOSSARY.md](docs/relationship/generated-blocks/GLOSSARY.md) |
-| Kernel | The kernel's own words: Kernel repository, Pin, Pinned commit, Installed kernel, Kernel package, Add-on, Add-on selection, State add-on, Programs add-on, Approval add-on, Diagnostics add-on, Menu add-on, Repair action, Kernel station and verify-cli | [GLOSSARY.md in agent-cli-kernel](https://github.com/nathanvale/agent-cli-kernel/blob/main/GLOSSARY.md) (installed locally under node_modules/agent-cli-kernel) |
-| Template | The template's own words that this repository uses: Template, Bootstrap, Source packet, Generated repository, Pointer skill, Template upgrade, Pin move, and the shared tool words (Check command, Hosted check, Gate, Recorded hit, Refusal, Repair, Doctor, Lint rule, Changeset) | [GLOSSARY.md in bun-typescript-template](https://github.com/nathanvale/bun-typescript-template/blob/main/GLOSSARY.md) |
-| Command Contract 3 | The frozen CLI contract words: Application CLI, Command, Command identity, Command route, Station, Cause code, Envelope, Effect class, Inspect, Changing command, Outcome, Transaction state, Guidance, Next step and Handoff | [CLI kernel authority](https://github.com/nathanvale/agent-cli-kernel/blob/main/docs/agents/cli-kernel.md) |
+| Rhythms | The nightly run, unattended mode, rhythm status and the morning line | [docs/rhythms/GLOSSARY.md](docs/rhythms/GLOSSARY.md) |
+| Kernel | The kernel's own words, such as Pin, Add-on, Repair action and Kernel station | [GLOSSARY.md in agent-cli-kernel](https://github.com/nathanvale/agent-cli-kernel/blob/main/GLOSSARY.md) (installed locally under node_modules/agent-cli-kernel) |
+| Template | The template's own words this repository uses, such as Template, Pin move, Gate and Recorded hit | [GLOSSARY.md in bun-typescript-template](https://github.com/nathanvale/bun-typescript-template/blob/main/GLOSSARY.md) |
+| Command Contract 3 | The frozen CLI contract words, such as Command, Station, Cause code and Envelope | [CLI kernel authority](https://github.com/nathanvale/agent-cli-kernel/blob/main/docs/agents/cli-kernel.md) |
 | Design words | Module, Interface, Seam and Adapter, with Implementation, Depth, Leverage and Locality | The `codebase-design` skill, under "Glossary" in its `SKILL.md` |
 | A consumer wiki | Its own families, its wiki rules, and the tools only it uses. This repository names no consumer wiki and defines none of its words | That wiki's own glossary |
 
@@ -28,6 +29,7 @@ How the contexts relate:
 
 - **Ingestion → Relationship**: the chapter plan reads eligible items through record resolution; a reflection is an ingested item, and its refers-to span uses the relationship context's local days.
 - **Relationship → Ingestion**: none. The relationship capability needs no ingestion, though it keeps its block entries in the item store, which [GLOSSARY.md](GLOSSARY.md) owns; only the chapter plan needs both capabilities.
+- **Rhythms → Ingestion, Relationship**: the nightly run uses their changing routes in unattended mode, and rhythm status reads both. Neither reads Rhythms.
 
 These pairs are easy to cross:
 
@@ -40,7 +42,7 @@ These pairs are easy to cross:
   pointer** are the two places the wiki skill's pointer skill lives.
 - **Resolution** is a contact adapter's answer about one contact source. **Record resolution** finds the filed record for an item subject.
 - **Unfiled folder** holds notes. **Unfiled record ID** is a record ID with evidence and no filed record.
-- **Tool status** says the command-line tool runs. **Store summary** says what an item store holds. A record's **Status** is neither.
+- **Tool status** says the command-line tool runs. **Store summary** says what an item store holds. **Rhythm status** says what each rhythm owes today. A record's **Status** is none of them.
 - **Chapter** is a period of one relationship, read in one dated entry. A **Contact episode** is one counted day of contact on one channel. A **Volume** is one calendar year of chapters, and the **Story** is all of them.
 - **Fingerprint** is the hash of whole content: a note, an item, a batch. A **Seal** is the hash of one sealed block's text as its note surface holds it.
 - **Item revision** is a stored version of an ingested item. A **Chapter revision** is a new approved version of a chapter.
@@ -75,7 +77,7 @@ A consumer wiki pointing here stops defining these words itself.
 
 ## Names in code
 
-Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code), item store terms live in [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code), relationship terms live in [docs/relationship/GLOSSARY.md#names-in-code](docs/relationship/GLOSSARY.md#names-in-code), relationship archetype terms live in [docs/relationship/archetypes/GLOSSARY.md#names-in-code](docs/relationship/archetypes/GLOSSARY.md#names-in-code), relationship link and privacy ceiling terms live in [docs/relationship/links/GLOSSARY.md#names-in-code](docs/relationship/links/GLOSSARY.md#names-in-code), relationship capture and weekly check-in terms live in [docs/relationship/capture/GLOSSARY.md#names-in-code](docs/relationship/capture/GLOSSARY.md#names-in-code), and relationship generated block terms live in [docs/relationship/generated-blocks/GLOSSARY.md#names-in-code](docs/relationship/generated-blocks/GLOSSARY.md#names-in-code).
+Files, folders, exported symbols, routes, causes and test titles use the owning glossary term's words in order. Words on `_Avoid_` are never used for that term; the same word stays free for another term that owns it (such as `template` in `FamilyTemplate`). Ingestion terms live in [docs/ingestion/GLOSSARY.md#names-in-code](docs/ingestion/GLOSSARY.md#names-in-code), item store terms live in [docs/item-store/GLOSSARY.md#names-in-code](docs/item-store/GLOSSARY.md#names-in-code), relationship terms live in [docs/relationship/GLOSSARY.md#names-in-code](docs/relationship/GLOSSARY.md#names-in-code), relationship archetype terms live in [docs/relationship/archetypes/GLOSSARY.md#names-in-code](docs/relationship/archetypes/GLOSSARY.md#names-in-code), relationship link and privacy ceiling terms live in [docs/relationship/links/GLOSSARY.md#names-in-code](docs/relationship/links/GLOSSARY.md#names-in-code), relationship capture and weekly check-in terms live in [docs/relationship/capture/GLOSSARY.md#names-in-code](docs/relationship/capture/GLOSSARY.md#names-in-code), relationship generated block terms live in [docs/relationship/generated-blocks/GLOSSARY.md#names-in-code](docs/relationship/generated-blocks/GLOSSARY.md#names-in-code), and rhythm terms live in [docs/rhythms/GLOSSARY.md#names-in-code](docs/rhythms/GLOSSARY.md#names-in-code).
 
 | Term | Folder or file | Symbols, routes and causes |
 | --- | --- | --- |

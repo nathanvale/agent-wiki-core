@@ -20,7 +20,7 @@ import {
   storeFormatVersionOf,
   verifyStoreFormatAndIdentity,
 } from "./database.ts";
-import type { StoreRefusalReason } from "./database.ts";
+import type { ItemStoreProblemKind, StoreRefusalReason } from "./rules.ts";
 import { readEpochFloor } from "./epoch-floor.ts";
 import type { ItemStoreSelection } from "./identity.ts";
 import {
@@ -40,16 +40,7 @@ export type StoredErasureRun = {
   readonly phase: ErasureStep;
 };
 
-export type ItemStoreProblemKind =
-  | "below-floor"
-  | "newer-format"
-  | "wrong-identity"
-  | "corrupt"
-  | "unreadable"
-  | "busy"
-  | "store-error";
-
-export type PendingErasureStep = Exclude<ErasureStep, "completed">;
+type PendingErasureStep = Exclude<ErasureStep, "completed">;
 
 export type ItemStoreErasureRead =
   | { readonly kind: "missing" }
@@ -91,6 +82,8 @@ function mapReasonToProblemKind(
       return "corrupt";
     case "not-writable":
       return "unreadable";
+    case "interrupted-write":
+      return "interrupted-write";
     case "busy":
       return "busy";
     case "erasure-pending":
@@ -336,7 +329,7 @@ export function inspectItemStoreErasure(
     database = openItemStoreReadOnly(storePath);
     return inspectOpenedStore(database, selection, floorOutcome, readFloor);
   } catch (error) {
-    const refusal = storeRefusalFrom(error);
+    const refusal = storeRefusalFrom(error, storePath);
     return {
       kind: "problem",
       storeId,

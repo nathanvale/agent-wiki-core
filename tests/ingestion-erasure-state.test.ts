@@ -168,7 +168,7 @@ describe("spec G check 7: crash replay and state report", () => {
       const expectedConditions = [
         { storeId: belowFloorId, condition: "below-floor" },
         { storeId: "corrupt-store", condition: "corrupt" },
-        { storeId: "hot-journal-store", condition: "unreadable" },
+        { storeId: "hot-journal-store", condition: "interrupted-write" },
         { storeId: "newer-format-store", condition: "newer-format" },
         { storeId: "wrong-id-store", condition: "wrong-identity" },
       ];

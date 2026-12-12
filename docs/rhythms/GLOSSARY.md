@@ -1,0 +1,74 @@
+# Rhythms
+
+The owner's working rhythms with the wiki: the nightly run, unattended mode,
+rhythm status and the morning line.
+
+## Language
+
+**Rhythm**:
+One of the three recurring times the wiki's work is done: nightly (the nightly
+run, which needs no owner), weekly (the weekly check-in) and by chapter (the
+closing, on each record's own day set by its chapter length). The owner's
+working rhythm with the wiki, never a relationship's own rhythm. Capture has no
+time and is not a rhythm.
+_Avoid_: routine, ritual; cadence (a chapter's length is Chapter length); schedule (the consumer's)
+
+**Nightly order**:
+The core's stated sequence of mounted routes that a nightly run follows, each
+safe to run again and none supplying the owner's approval. Its steps include
+the nightly writer, when mounted.
+_Avoid_: nightly pipeline, playbook; schedule (the consumer's)
+
+**Nightly run**:
+One run of the nightly order by the consumer, in unattended mode, safe to run
+again whole after a stop. A row it appends is an ordinary log row
+([ADR 0020](../adr/0020-rows-a-nightly-run-adds-carry-no-mark.md)).
+_Avoid_: night run, unattended run, nightly job, cron; batch run (a batch is pushed evidence); proposed row, night row (its rows are ordinary log rows)
+
+**Unattended mode**:
+A run in which no owner will answer. The `--unattended` option or the
+`WIKI_UNATTENDED` environment variable sets it; a child process inherits the
+variable unless its environment is replaced, so the nightly order passes it to
+every child explicitly. A changing route then refuses each step that needs the
+owner, and the draft audit reports rows that would need one; it never lets a
+route do more, and on a route with nothing owner-only it changes nothing. It
+guards an honest script, not against a process that clears its own
+environment (ADR 0020).
+_Avoid_: headless, auto mode, assume yes, yes flag, no-input; non-interactive (the kernel's Interactive run is about terminals); batch mode (a batch is pushed evidence)
+
+**Rhythm status**:
+What each rhythm owes today, read without the wiki lock and never failing on a
+store: today's records, briefs rebuilt today and out-of-date briefs, uncited
+items, the weekly check-in, chapters to close, what needs the owner, and every
+rhythm problem, ending in the morning line. A brief here means a record's
+generated blocks, both `The story so far` and `Coming up`. Not Tool status and
+not a record's Status.
+_Avoid_: daily status, health report; dashboard (the People dashboard shows people); status (unqualified: a record's, or the tool's)
+
+**Rhythm problem**:
+One thing rhythm status lists that would refuse a commit or a later command: a
+store condition, an unfinished case from the state report, or a finding of
+`family check`. Each keeps its own detail and adds a problem line that names
+people only by note title. A finding is one source of a rhythm problem, not a
+synonym.
+_Avoid_: system health, issue, warning; alert (the consumer's notice that no morning line arrived); summary (a base field); problem (unqualified: a finding's code word)
+
+**Morning line**:
+The one line rhythm status builds for the owner from its lists, problems first,
+naming people only by note title and never by an identifier. It is printed on
+every run; morning is when the owner reads it, not when it is made.
+_Avoid_: morning summary, briefs updated; notification (the consumer's delivery); digest (a hash is a fingerprint); summary (a base field)
+
+## Names in code
+
+A problem line is at most 120 characters (`problemLineLimit`) and the morning
+line at most 200 (`morningLineLimit`). The opposite of `unattended` is the tag
+`attended`; the words "owner present" appear only in the repair text. Data says
+`needsOwner` where the morning line says "Needs you".
+
+| Term | Folder or file | Symbols, routes and causes |
+| --- | --- | --- |
+| Unattended mode | `src/shared/unattended/rules.ts`, `src/shared/unattended/causes.ts`, `src/shared/unattended/stations.ts` | folder `unattended`, option `--unattended`, environment variable `WIKI_UNATTENDED`, cause `DOMAIN_OWNER_REQUIRED`, `UnattendedMode` with tags `attended` and `unattended`, `unattendedEnvironmentVariable`, `unattendedModeOf`, `unattendedOption`, `unattendedCauses`, `ownerRequiredRepair`, `ownerRequiredRefusal`, `ownerRequiredStation` |
+| Unattended mode | `src/ingestion/push-mode/rules.ts` | folder `push-mode`, `PushMode` with tags `batch`, `erase` and `resume-erase`, `pushModeOf`, `ownerRequiredFor`, `ownWordsBatchNeedsOwner`, `refusedSource`, prepared batch kind `owner-required` |
+| Rhythm status | `src/relationship/rhythm-status.ts`, `src/relationship/rhythm-status/rules.ts`, `src/relationship/rhythm-status/read.ts`, `src/relationship/rhythm-status/records.ts` | route `rhythm status`, `rhythmStatusFor`, `readRhythmStatus`, `readRhythmRecords`, `RhythmRecordsOptions`, `RhythmRecordsAnswer` (`read`, `store-refused`, `refused`), `RhythmRun`, `RhythmRecordLists`, `RhythmStatusData`, `rhythmStatusDataOf`, `rhythmPlainLines`, `StoreGated` (`read`, `unreadable`), `noteTitleOf` |
+| Rhythm problem | `src/relationship/rhythm-status/rules.ts` | `RhythmProblem` on `raisedBy` (`store`, `state-report`, `family-check`; a read `rhythm status` makes that is refused gives check `refused`, kind `refused` or `record-refused`), `problemLineLimit`, `problemLineOf`, `storeProblemLines`, `stateReportLines`, `storeProblemOf`, `storeRefusalKindOf`, `stateReportProblemsOf` |

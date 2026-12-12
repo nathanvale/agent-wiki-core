@@ -59,12 +59,13 @@ describe("section-finding-line formatting and SQLite busy refusal", () => {
   });
 
   test("storeRefusalFrom maps extended SQLITE_BUSY_SNAPSHOT and SQLITE_LOCKED_SHAREDCACHE to busy", () => {
-    expect(storeRefusalFrom({ code: "SQLITE_BUSY_SNAPSHOT" }).reason).toBe(
-      "busy",
-    );
-    expect(storeRefusalFrom({ code: "SQLITE_LOCKED_SHAREDCACHE" }).reason).toBe(
-      "busy",
-    );
+    expect(
+      storeRefusalFrom({ code: "SQLITE_BUSY_SNAPSHOT" }, "store.sqlite").reason,
+    ).toBe("busy");
+    expect(
+      storeRefusalFrom({ code: "SQLITE_LOCKED_SHAREDCACHE" }, "store.sqlite")
+        .reason,
+    ).toBe("busy");
   });
 });
 

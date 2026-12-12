@@ -299,6 +299,19 @@ if (import.meta.main) {
     },
   };
 
+  const listedSources = locatorSchemeEnabled
+    ? schemedChatSources
+    : exampleDeclarationsOracle.sources;
+  const ingestionSources =
+    process.env["FIXTURE_WIKI_SCHEDULED_CALENDAR"] === "1"
+      ? {
+          ...listedSources,
+          calendar: { channels: ["meeting"], scheduled: true as const },
+        }
+      : locatorSchemeEnabled
+        ? schemedChatSources
+        : undefined;
+
   await fixtureWiki({
     environment: process.env,
     ...(calendarTimeZone !== undefined && calendarTimeZone !== ""
@@ -307,7 +320,7 @@ if (import.meta.main) {
     ...(familyClock === undefined ? {} : { familyClock }),
     ingestion: process.env["FIXTURE_WIKI_INGESTION"] === "on",
     ...(ingestionFamilies === undefined ? {} : { ingestionFamilies }),
-    ...(locatorSchemeEnabled ? { ingestionSources: schemedChatSources } : {}),
+    ...(ingestionSources === undefined ? {} : { ingestionSources }),
     ...(ingestionClock === undefined ? {} : { ingestionClock }),
     ...(process.env["FIXTURE_WIKI_RELATIONSHIP"] === "on"
       ? { relationship: fixtureRelationshipSettings() }

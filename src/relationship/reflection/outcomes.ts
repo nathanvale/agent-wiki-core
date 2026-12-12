@@ -9,11 +9,9 @@ import type {
 import type { ErasureRequestId } from "../../ingestion/erasure/rules.ts";
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
 import { readBoundedUtf8File } from "../../shared/bounded-file.ts";
-import type {
-  OpenItemStore,
-  StoreRefusalReason,
-} from "../../shared/item-store/database.ts";
+import type { OpenItemStore } from "../../shared/item-store/database.ts";
 import type { ItemStoreSelection } from "../../shared/item-store/identity.ts";
+import type { StoreRefusalReason } from "../../shared/item-store/rules.ts";
 import { readOpenStoreCaptureContext } from "../../shared/item-store/push.ts";
 import type { PushWriteOutcome } from "../../shared/item-store/push.ts";
 import type { LocalDay } from "../../shared/local-day/rules.ts";
@@ -92,6 +90,14 @@ export function stripRepairSuffix(message: string): string {
   const clean = singleLine(message);
   const repairIndex = clean.lastIndexOf("Repair:");
   return repairIndex >= 0 ? clean.slice(0, repairIndex).trimEnd() : clean;
+}
+
+function storeRepairOf(message: string): string | null {
+  const clean = singleLine(message);
+  const repairIndex = clean.lastIndexOf("Repair:");
+  return repairIndex >= 0
+    ? clean.slice(repairIndex + "Repair:".length).trim()
+    : null;
 }
 
 export function captureRefusalLine(causeWords: string, repair: string): string {
@@ -235,6 +241,14 @@ function mapWriteRefusal(
             data: null,
             diagnosticReason: "below-floor",
           };
+        case "interrupted-write":
+          return preconditionRefusal(
+            captureRefusalLine(
+              causePart,
+              `${storeRepairOf(refusal.message) ?? "finish the interrupted push named above."} Then run reflection add again.`,
+            ),
+            refusal.reason,
+          );
         case "not-writable":
         case "newer-format":
         case "identity":

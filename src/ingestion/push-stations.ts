@@ -1,6 +1,7 @@
 import { commonCauses, station } from "agent-cli-kernel";
 import { storeRefusalStationEntries } from "../shared/item-store/store-refusals.ts";
 import { stateReportIdentity } from "../shared/state-folders.ts";
+import { ownerRequiredStation } from "../shared/unattended/stations.ts";
 import { stationWords } from "../shared/wiki-command.ts";
 import { ingestionCauses } from "./causes/rules.ts";
 
@@ -134,6 +135,7 @@ export function pushStationsFor<const Cli extends string>(
       guidance: handoff("The state folder cannot take a change."),
       independentObservable: `${identity}:unavailable`,
     }),
+    ownerRequiredStation(identity, cli),
     station(causes, {
       ...stationWords,
       commandIdentity: identity,

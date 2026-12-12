@@ -13,7 +13,7 @@ import {
   storeUpgradeSteps,
   verifyStoreFormatAndIdentity,
 } from "./database.ts";
-import type { StoreRefusalReason } from "./database.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 import {
   assertOpenStoreEpochAndErasure,
   raiseEpochFloor,
@@ -470,7 +470,11 @@ export function runItemStoreErasure(input: {
     };
   } catch (error) {
     if (observer.didThrow()) throw error;
-    return { kind: "refused", ...storeRefusalFrom(error), requestPersisted };
+    return {
+      kind: "refused",
+      ...storeRefusalFrom(error, input.selection.path),
+      requestPersisted,
+    };
   } finally {
     if (database !== null) {
       closeOpenStoreWrite(database);

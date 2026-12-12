@@ -6,7 +6,7 @@ import {
   readingStore,
   storeFormatVersionOf,
 } from "../shared/item-store/database.ts";
-import type { StoreRefusalReason } from "../shared/item-store/database.ts";
+import type { StoreRefusalReason } from "../shared/item-store/rules.ts";
 import { selectItemStore } from "../shared/item-store/identity.ts";
 import type { ItemStoreSelection } from "../shared/item-store/identity.ts";
 import { readStoreEpoch } from "../shared/item-store/retractions.ts";
@@ -25,6 +25,7 @@ import { checkBatch } from "./batch/rules.ts";
 import type { BatchV1, StoreEpoch } from "./batch/rules.ts";
 import type { ErasureRequestId } from "./erasure/rules.ts";
 import type { IngestionOption } from "./option.ts";
+import { ownWordsBatchNeedsOwner } from "./push-mode/rules.ts";
 
 const batchLimitBytes = 4 * 1024 * 1024;
 
@@ -68,7 +69,8 @@ type PreparedBatchRefusal =
   | {
       readonly kind: "batch-refused";
       readonly findings: readonly PushFinding[];
-    };
+    }
+  | { readonly kind: "owner-required"; readonly message: string };
 
 type PreparedBatch = PreparedBatchReady | PreparedBatchRefusal;
 
@@ -242,6 +244,7 @@ type PrepareBatchRequest = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly surface: NoteSurface;
   readonly verifyStore?: boolean;
+  readonly refusedSource: string | null;
 };
 
 type PrepareRequest = PrepareBatchRequest & {
@@ -266,6 +269,18 @@ export async function prepareBatch(
   if (!raw.ok) return raw.refusal;
   const checked = checkBatch(raw.value, request.ingestion);
   if (!checked.ok) return { kind: "batch-refused", findings: checked.findings };
+  if (
+    request.refusedSource !== null &&
+    ownWordsBatchNeedsOwner({
+      batchSource: checked.value.source,
+      ownWordsSource: request.refusedSource,
+    })
+  ) {
+    return {
+      kind: "owner-required",
+      message: `The batch comes from "${checked.value.source}", the declared own-words source, so it stores the owner's own words.`,
+    };
+  }
   const resolved = await resolveRecords(checked.value, request.surface);
   if (!resolved.ok) return resolved.refusal;
   const store = selectStore(

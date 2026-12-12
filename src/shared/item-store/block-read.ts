@@ -15,7 +15,8 @@ import {
   assertOpenStoreEpochAndErasure,
   requireEpochFloor,
 } from "./epoch-floor.ts";
-import { type StoreRefusalReason, storeRefusalFrom } from "./refusals.ts";
+import { storeRefusalFrom } from "./refusals.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 
 export type StoredBlockVersionsOutcome =
   | {
@@ -75,7 +76,7 @@ export function readStoredBlockVersions(input: {
       }),
     };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database?.inTransaction) database.run("ROLLBACK");
     database?.close();

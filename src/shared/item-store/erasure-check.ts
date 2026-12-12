@@ -10,7 +10,7 @@ import {
   storeFormatVersionOf,
   verifyStoreFormatAndIdentity,
 } from "./database.ts";
-import type { StoreRefusalReason } from "./database.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 import {
   assertOpenStoreEpochAndErasure,
   readEpochFloor,
@@ -91,7 +91,7 @@ export function checkStoreFloorAndPending(
     );
     return { kind: "ok" };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database !== null) {
       closeOpenStoreWrite(database);
@@ -182,7 +182,7 @@ export function checkStoreForErasure(
         : null;
     return { kind: "ready-resume", run: existing, plannedRecord };
   } catch (error) {
-    return { kind: "refused", ...storeRefusalFrom(error) };
+    return { kind: "refused", ...storeRefusalFrom(error, selection.path) };
   } finally {
     if (database !== null) {
       closeOpenStoreWrite(database);

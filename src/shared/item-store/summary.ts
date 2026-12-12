@@ -7,7 +7,7 @@ import {
   storeFormatVersionOf,
   optionalStoreReadOutcome,
 } from "./database.ts";
-import type { StoreRefusalReason } from "./database.ts";
+import type { StoreRefusalReason } from "./rules.ts";
 import { formatInstantInOffset, instantMilliseconds } from "./fingerprints.ts";
 import { textOrder } from "../text/rules.ts";
 import type { ItemStoreSelection } from "./identity.ts";

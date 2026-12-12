@@ -5,6 +5,11 @@ import type {
 } from "agent-cli-kernel";
 import type { NoteSurface } from "../note-surface/rules.ts";
 import type { WikiCalendar } from "../shared/calendar/rules.ts";
+import {
+  ownerRequiredRefusal,
+  ownerRequiredRepair,
+} from "../shared/unattended/rules.ts";
+import type { UnattendedMode } from "../shared/unattended/rules.ts";
 import { openItemStoreForPush } from "../shared/item-store/database.ts";
 import type {
   BatchWriteOutcome,
@@ -42,6 +47,7 @@ const writeEffect = "item-store.write";
 
 type BatchPushRefusalCause =
   | "DOMAIN_PRECONDITION_UNMET"
+  | "DOMAIN_OWNER_REQUIRED"
   | "DOMAIN_INGESTION_BATCH_REFUSED"
   | "DOMAIN_INGESTION_EPOCH_STALE"
   | "DOMAIN_INGESTION_ERASURE_PENDING"
@@ -273,8 +279,37 @@ export async function runPreparedBatchPush<PrepareRefusal = never>(input: {
   return { outcome, written };
 }
 
+function ownWordsRefusalMessage(detail: string, mode: UnattendedMode): string {
+  switch (mode.kind) {
+    case "unattended":
+      return `${detail} ${ownerRequiredRefusal("ingestion-batch push --batch", mode)}`;
+    case "attended":
+      return `${detail} Repair: ${ownerRequiredRepair}`;
+    default: {
+      const unhandled: never = mode;
+      return unhandled;
+    }
+  }
+}
+
+function ownWordsRefusalOutcome(
+  detail: string,
+  mode: UnattendedMode,
+): BatchPushCommandOutcome {
+  return {
+    kind: "refused",
+    causeCode: "DOMAIN_OWNER_REQUIRED",
+    message: ownWordsRefusalMessage(detail, mode),
+    data: null,
+    diagnostic: { reason: "owner-required" },
+  };
+}
+
 function preparedBatchRefusalOutcome(
-  push: Exclude<Awaited<ReturnType<typeof preparePush>>, PreparedBatchPush>,
+  push: Exclude<
+    Awaited<ReturnType<typeof preparePush>>,
+    PreparedBatchPush | { readonly kind: "owner-required" }
+  >,
 ): BatchPushCommandOutcome {
   switch (push.kind) {
     case "refused": {
@@ -339,6 +374,7 @@ export async function runBatchPushCommand(input: {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly stateContext: StateCapability<typeof writeEffect>;
   readonly surface: NoteSurface;
+  readonly unattended: UnattendedMode;
 }): Promise<BatchPushCommandOutcome> {
   const push = await preparePush({
     cli: input.cli,
@@ -348,7 +384,14 @@ export async function runBatchPushCommand(input: {
     calendar: input.calendar,
     environment: input.environment,
     surface: input.surface,
+    refusedSource:
+      input.unattended.kind === "unattended"
+        ? (input.ingestion.ownWordsSource ?? null)
+        : null,
   });
+  if (push.kind === "owner-required") {
+    return ownWordsRefusalOutcome(push.message, input.unattended);
+  }
   if (push.kind !== "ready") {
     return preparedBatchRefusalOutcome(push);
   }
