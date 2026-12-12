@@ -13,7 +13,6 @@ import { ingestionWiki } from "./support/ingestion-wiki.ts";
 import { parseJsonRecord, readObject } from "./support/json.ts";
 import { noteWithSection } from "./support/obsidian-note-surface.ts";
 import {
-  afterTempFileWrite,
   armedFaultSeam,
   obsidianWriteFaultPoints,
 } from "./support/obsidian-write-faults.ts";
@@ -419,14 +418,10 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
     const noteFullPath = join(wiki, noteRelativePath);
     const externalEditText = `${readFileSync(noteFullPath, "utf8")}\n## My notes\n\n- Written by a person between preflight and rename.\n`;
 
-    const surface = createObsidianNoteSurface(
-      { wikiRoot: wiki, families: ["person"] },
-      {
-        fileSeam: afterTempFileWrite(() => {
-          writeFileSync(noteFullPath, externalEditText, "utf8");
-        }),
-      },
-    );
+    const surface = createObsidianNoteSurface({
+      wikiRoot: wiki,
+      families: ["person"],
+    });
 
     const base = await surface.read("person_ada_example", "Fixture blocks");
     expect(base.kind).toBe("read");
@@ -463,6 +458,7 @@ describe("spec Z check 1 (block markers check 9): obsidianNoteSurface public sur
       resume: null,
       checkpoint: (name) => {
         savedNames.push(name);
+        writeFileSync(noteFullPath, externalEditText, "utf8");
         return Promise.resolve();
       },
     });
