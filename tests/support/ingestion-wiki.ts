@@ -10,6 +10,7 @@ import type { FixtureStateHandle } from "../fixtures/consumer.ts";
 import { familyWikiFixture } from "./family-wiki.ts";
 import type { FixtureProcessRun } from "./fixture-process.ts";
 import { parseJsonRecord } from "./json.ts";
+import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
 import { testFolder } from "./test-folder.ts";
 import {
   commandTimeoutMilliseconds,
@@ -367,12 +368,14 @@ export function runFixtureProcess(
       stderr: "pipe",
       timeout: commandTimeoutMilliseconds,
       killSignal: "SIGKILL",
+      maxBuffer: captureByteLimit,
     },
   );
   if (run.exitedDueToTimeout)
     throw new Error(
       `Fixture CLI timed out: ${argv.join(" ")}; stderr: ${run.stderr.toString()}`,
     );
+  refusePastCaptureLimit(run, `Fixture CLI ${argv.join(" ")}`);
   return {
     exitCode: run.exitCode,
     signalCode: run.signalCode === undefined ? null : String(run.signalCode),
@@ -422,10 +425,12 @@ export function runCrashFixtureProcess(
       stderr: "pipe",
       timeout: commandTimeoutMilliseconds,
       killSignal: "SIGKILL",
+      maxBuffer: captureByteLimit,
     },
   );
   if (run.exitedDueToTimeout)
     throw new Error(`Crash fixture CLI timed out: ${argv.join(" ")}`);
+  refusePastCaptureLimit(run, `Crash fixture CLI ${argv.join(" ")}`);
   return {
     killed: run.signalCode === "SIGKILL",
     exitCode: run.exitCode,

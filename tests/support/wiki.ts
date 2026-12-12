@@ -11,7 +11,11 @@ import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
 } from "../../scripts/test-timeout.ts";
-import { readCapturedText } from "./process-output.ts";
+import {
+  captureByteLimit,
+  readCapturedText,
+  refusePastCaptureLimit,
+} from "./process-output.ts";
 import {
   readNullableRecord,
   readNullableString,
@@ -99,12 +103,14 @@ export function spawnCliPlain(
     stderr: "pipe",
     timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
   });
   if (run.exitedDueToTimeout) {
     throw new Error(
       `Command timed out after ${String(timeoutMilliseconds)} ms: ${command.join(" ")}`,
     );
   }
+  refusePastCaptureLimit(run, `Command ${command.join(" ")}`);
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),
@@ -193,7 +199,9 @@ export function runBunScript(
     stderr: "pipe",
     timeout: timeoutMilliseconds,
     killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
   });
+  refusePastCaptureLimit(run, `Script ${scriptPath}`);
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),

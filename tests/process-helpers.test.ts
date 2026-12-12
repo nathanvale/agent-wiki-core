@@ -186,6 +186,22 @@ describe("test support process helpers", () => {
     expect(run.stdout).toBe(process.execPath);
   });
 
+  test("spawnCliPlain reads exactly 1,000,000 bytes of stdout, and refuses a command that writes one more, naming the capture limit and a Repair", () => {
+    const script = join(testFolder("spawn-cli-plain-capture-"), "writes.ts");
+    writeFileSync(
+      script,
+      'process.stdout.write("x".repeat(Number(process.argv[2])));\n',
+    );
+
+    const atLimit = spawnCliPlain(script, ["1000000"]);
+    expect(atLimit.exitCode).toBe(0);
+    expect(atLimit.stdout).toBe("x".repeat(1_000_000));
+
+    expect(() => spawnCliPlain(script, ["1000001"])).toThrow(
+      `Command ${process.execPath} ${script} 1000001 passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
+    );
+  });
+
   test("runBunEvalAsync still returns SIGKILL when the child kills itself before the timeout", async () => {
     const killed = await runBunEvalAsync(
       'process.kill(process.pid, "SIGKILL");',

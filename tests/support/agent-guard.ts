@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { captureByteLimit, refusePastCaptureLimit } from "./process-output.ts";
 import { testFolder } from "./test-folder.ts";
 import { commandTimeoutMilliseconds, root, writeWikiFiles } from "./wiki.ts";
 
@@ -63,12 +64,14 @@ export function runHookCommand(
     stderr: "pipe",
     timeout: commandTimeoutMilliseconds,
     killSignal: "SIGKILL",
+    maxBuffer: captureByteLimit,
   });
   if (run.exitedDueToTimeout) {
     throw new Error(
       `Claude PreToolUse hook timed out after ${String(commandTimeoutMilliseconds)} ms.`,
     );
   }
+  refusePastCaptureLimit(run, "Claude PreToolUse hook");
   return {
     exitCode: run.exitCode,
     stdout: run.stdout.toString(),

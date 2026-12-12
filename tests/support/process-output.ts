@@ -51,6 +51,19 @@ export async function readCappedText(
   return { text: capped.text, truncated: capped.truncated || overflow };
 }
 
+function captureLimitMessage(label: string): string {
+  return `${label} passed the ${String(captureByteLimit)}-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`;
+}
+
+export function refusePastCaptureLimit(
+  run: { readonly exitedDueToMaxBuffer?: boolean | undefined },
+  label: string,
+): void {
+  if (run.exitedDueToMaxBuffer === true) {
+    throw new Error(captureLimitMessage(label));
+  }
+}
+
 export async function readCapturedText(
   stream: ReadableStream<Uint8Array>,
   options: { readonly label: string; readonly before?: Uint8Array },
@@ -60,9 +73,7 @@ export async function readCapturedText(
     ...(options.before === undefined ? {} : { before: options.before }),
   });
   if (captured.truncated) {
-    throw new Error(
-      `${options.label} passed the ${String(captureByteLimit)}-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
-    );
+    throw new Error(captureLimitMessage(options.label));
   }
   return captured.text;
 }
