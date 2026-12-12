@@ -118,13 +118,33 @@ describe("hostile entries", () => {
       "wiki/people/ada-lovelace.md": cleanTargetNote,
     });
     mkdirSync(join(folder, "templates"), { recursive: true });
-    writeFileSync(join(folder, "wiki/.DS_Store"), "finder");
-    writeFileSync(join(folder, "templates/.DS_Store"), "finder");
+    writeFileSync(join(folder, "wiki/.DS_Store"), noisyNoteContent(1));
+    writeFileSync(join(folder, "templates/.DS_Store"), noisyNoteContent(1));
 
     const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
     expect(exitCode).toBe(0);
     expect(envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   });
+
+  test(
+    "positive control for the .DS_Store claim: the same bytes under a Markdown name in wiki/ or templates/ fail the check",
+    () => {
+      for (const notePath of ["wiki/finder.md", "templates/finder.md"]) {
+        const folder = wikiFixture({
+          "wiki/people/ada-lovelace.md": cleanTargetNote,
+          [notePath]: noisyNoteContent(1),
+        });
+
+        const { exitCode, envelope } = runHostileNoteCheck(["--wiki", folder]);
+        expect(exitCode, notePath).toBe(3);
+        expect(envelope.result.causeCode, notePath).toBe(
+          "DOMAIN_NOTES_WHITESPACE_AND_ENCODING",
+        );
+        expect(envelope.message, notePath).toContain(notePath);
+      }
+    },
+    testTimeoutForCommands(2),
+  );
 
   test(
     "ignores a named pipe without a Markdown name and exits 0",
