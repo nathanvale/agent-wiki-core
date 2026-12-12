@@ -115,7 +115,7 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
         ["state", "report", "--json"],
         { extraEnv: sharedEnv },
       );
-      expect(reportJson.exitCode).toBe(0);
+      expect(reportJson.exitCode, reportJson.stderr).toBe(0);
       const reportEnvelope = parseProcessEnvelope(reportJson);
       const reportData = readRecord(
         readRecord(reportEnvelope["result"], "result")["data"],
@@ -137,7 +137,7 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
       const reportPlain = runFixtureProcess(stateHome, ["state", "report"], {
         extraEnv: sharedEnv,
       });
-      expect(reportPlain.exitCode).toBe(0);
+      expect(reportPlain.exitCode, reportPlain.stderr).toBe(0);
       expect(reportPlain.stdout).toContain(specTRecoveryLine);
     } finally {
       chmodSync(storePath, 0o600);
@@ -157,7 +157,7 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
       ],
       { extraEnv: sharedEnv },
     );
-    expect(pushRun.exitCode).toBe(0);
+    expect(pushRun.exitCode, pushRun.stderr).toBe(0);
 
     const replay = runFixtureProcess(
       stateHome,
@@ -174,14 +174,14 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
       ],
       { extraEnv: sharedEnv },
     );
-    expect(replay.exitCode).toBe(0);
+    expect(replay.exitCode, replay.stderr).toBe(0);
 
     const afterReport = runFixtureProcess(
       stateHome,
       ["state", "report", "--json"],
       { extraEnv: sharedEnv },
     );
-    expect(afterReport.exitCode).toBe(0);
+    expect(afterReport.exitCode, afterReport.stderr).toBe(0);
     const afterData = readRecord(
       readRecord(parseProcessEnvelope(afterReport)["result"], "result")["data"],
       "data",
@@ -228,7 +228,7 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
       ["state", "report", "--json"],
       { extraEnv: sharedEnv },
     );
-    expect(reportJson.exitCode).toBe(0);
+    expect(reportJson.exitCode, reportJson.stderr).toBe(0);
     const data = readRecord(
       readRecord(parseProcessEnvelope(reportJson)["result"], "result")["data"],
       "data",
@@ -306,14 +306,14 @@ describe("reflection add crash-before-confirm and state report recovery", () => 
       ],
       { extraEnv: dayTwoEnv },
     );
-    expect(laterDayRun.exitCode).toBe(0);
+    expect(laterDayRun.exitCode, laterDayRun.stderr).toBe(0);
 
     const afterReport = runFixtureProcess(
       stateHome,
       ["state", "report", "--json"],
       { extraEnv: dayTwoEnv },
     );
-    expect(afterReport.exitCode).toBe(0);
+    expect(afterReport.exitCode, afterReport.stderr).toBe(0);
     const afterData = readRecord(
       readRecord(parseProcessEnvelope(afterReport)["result"], "result")["data"],
       "data",

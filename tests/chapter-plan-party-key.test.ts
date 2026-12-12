@@ -260,7 +260,7 @@ describe("spec H check 4: chapter plan record resolution, lateness per party key
     ]);
     expect(planRefused.kind).toBe("envelope");
     if (planRefused.kind === "envelope") {
-      expect(planRefused.exitCode).toBe(3);
+      expect(planRefused.exitCode, planRefused.envelope.message).toBe(3);
       expect(planRefused.envelope.message).toContain("rows.0.party");
       expect(planRefused.envelope.message).toContain("shape");
       expect(planRefused.envelope.message).not.toContain(badKey);

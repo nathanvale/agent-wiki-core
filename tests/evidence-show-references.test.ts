@@ -39,7 +39,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
     ]);
     expect(claimRun.kind).toBe("envelope");
     if (claimRun.kind !== "envelope") return;
-    expect(claimRun.exitCode).toBe(0);
+    expect(claimRun.exitCode, claimRun.envelope.message).toBe(0);
     const claimData = readObject(
       claimRun.envelope.result.data,
       "data",
@@ -66,7 +66,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
     ]);
     expect(briefRun.kind).toBe("envelope");
     if (briefRun.kind !== "envelope") return;
-    expect(briefRun.exitCode).toBe(0);
+    expect(briefRun.exitCode, briefRun.envelope.message).toBe(0);
     const briefData = readObject(
       briefRun.envelope.result.data,
       "data",
@@ -92,7 +92,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
     ]);
     expect(chapterRun.kind).toBe("envelope");
     if (chapterRun.kind !== "envelope") return;
-    expect(chapterRun.exitCode).toBe(0);
+    expect(chapterRun.exitCode, chapterRun.envelope.message).toBe(0);
     const chapterData = readObject(
       chapterRun.envelope.result.data,
       "data",
@@ -243,7 +243,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
     ]);
     expect(wholeRun.kind).toBe("envelope");
     if (wholeRun.kind !== "envelope") return;
-    expect(wholeRun.exitCode).toBe(0);
+    expect(wholeRun.exitCode, wholeRun.envelope.message).toBe(0);
     expect(seenPurposes).toEqual(["show"]);
     expect(seenRefs).toEqual([linkRefA]);
     expect(seenCitingRecords).toEqual(["person_ada"]);
@@ -320,7 +320,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
         );
       }
       const plainRun = await captureProcessRun(modeCli, modeArgs);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       renderedPlains.add(plainRun.stdout);
     }
     expect(renderedEnvelopes.size).toBe(1);
@@ -346,7 +346,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
         ],
         { extraEnv: env },
       );
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
       const envelope = parseJsonRecord(jsonRun.stdout, "json stdout");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);
@@ -367,7 +367,7 @@ describe("spec M ticket 4: single-reference resolution", () => {
         ],
         { extraEnv: env },
       );
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stdout).toContain("Draft level: normal");
       expect(plainRun.stdout).toContain(reflectionTextValue);
     },

@@ -163,12 +163,12 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
       const highCliJson = spawnCliJson(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(highCliJson.exitCode).toBe(0);
+      expect(highCliJson.exitCode, highCliJson.stderr).toBe(0);
       expect(highCliJson.stdout).toContain(peerRecordId);
       const highCliPlain = spawnCliPlain(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(highCliPlain.exitCode).toBe(0);
+      expect(highCliPlain.exitCode, highCliPlain.stderr).toBe(0);
       expect(highCliPlain.stdout).toContain("Shared kinds:");
       expect(highCliPlain.stdout).toContain(peerRecordId);
 
@@ -182,14 +182,14 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
       const normalCliJson = spawnCliJson(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(normalCliJson.exitCode).toBe(0);
+      expect(normalCliJson.exitCode, normalCliJson.stderr).toBe(0);
       expect(
         readPlanDataFromCliJson(normalCliJson.stdout)["sharedKinds"],
       ).toEqual([]);
       const normalCliPlain = spawnCliPlain(consumerCliPath, args, {
         extraEnv: env,
       });
-      expect(normalCliPlain.exitCode).toBe(0);
+      expect(normalCliPlain.exitCode, normalCliPlain.stderr).toBe(0);
       expect(normalCliPlain.stdout).not.toContain("Shared kinds:");
 
       assertZeroLeakAcrossOutputsAndState({
@@ -407,7 +407,7 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
         "person_ada",
       ];
       const cliJson = spawnCliJson(consumerCliPath, args, { extraEnv: env });
-      expect(cliJson.exitCode).toBe(0);
+      expect(cliJson.exitCode, cliJson.stderr).toBe(0);
       const sharedKinds = readPlanDataFromCliJson(cliJson.stdout)[
         "sharedKinds"
       ];
@@ -433,7 +433,7 @@ describe("chapter plan sharedKinds privacy, bounds, and deduplication", () => {
       );
 
       const cliPlain = spawnCliPlain(consumerCliPath, args, { extraEnv: env });
-      expect(cliPlain.exitCode).toBe(0);
+      expect(cliPlain.exitCode, cliPlain.stderr).toBe(0);
       expect(cliPlain.stdout).toContain("Shared kinds:");
       expect(cliPlain.stdout).toContain("- conflict (2 omitted)");
       expect(cliPlain.stdout).not.toContain("person_peer_11");

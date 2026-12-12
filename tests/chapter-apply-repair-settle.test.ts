@@ -76,7 +76,10 @@ describe("spec O check 7: interrupted settle", () => {
             fixture.wiki,
             "--json",
           ]);
-          expect(summaryPositiveControl.exitCode).not.toBe(0);
+          expect(
+            summaryPositiveControl.exitCode,
+            summaryPositiveControl.stderr,
+          ).not.toBe(0);
 
           const entry = await readSingleUnfinishedEntry(fixture.cli);
           const crashedOpId = entry.operationId;

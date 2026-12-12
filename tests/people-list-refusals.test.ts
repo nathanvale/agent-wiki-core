@@ -362,7 +362,7 @@ describe("spec H check 9: people list refusal messages leak no file values or pa
         ["family", "check", "--wiki", wiki, "--json"],
       ]) {
         const run = runFixtureProcess(stateHome, args, { extraEnv });
-        expect(run.exitCode).toBe(3);
+        expect(run.exitCode, run.stderr).toBe(3);
         expectNoLeak(`${run.stdout}\n${run.stderr}`, baseLeaks, {
           context: `real process ${args.slice(0, 2).join(" ")} refusal`,
         });

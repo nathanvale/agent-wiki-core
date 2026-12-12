@@ -61,7 +61,7 @@ async function runArchetypeFamilyCheck(
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") throw new Error("Expected envelope");
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     return readFamilyCheckFindings(run.envelope.result.data).filter(
       (finding) => finding.check === "archetype",
     );

@@ -133,7 +133,7 @@ describe("AC 3: legacy non-own-words text count in item-store summary", () => {
       "--wiki",
       wiki,
     ]);
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout).toContain("Non-own-words text rows: 1");
     expect(plainRun.stdout).not.toContain(secretLegacyText);
 

@@ -212,7 +212,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
       const processEnvelope = parseProcessEnvelope(jsonRun);
       const processResult = readObject(
         processEnvelope["result"],
@@ -227,7 +227,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stderr).toBe("");
       expect(jsonRun.stderr).toBe("");
       expect(plainRun.stdout).toContain(`Store ID: ${firstStoreId}`);
@@ -330,7 +330,7 @@ describe("spec F check 9: item-store summary in process and as a real process", 
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stderr).toBe("");
       expect(plainRun.stdout).toMatch(/no .*store exists yet/i);
       expect(plainRun.stdout).toContain(`Store ID: ${firstStoreId}`);

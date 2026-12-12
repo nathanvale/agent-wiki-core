@@ -94,7 +94,7 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
     if (outcome.kind !== "envelope") {
       throw new Error("Expected envelope from family check.");
     }
-    expect(outcome.exitCode).toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(outcome.envelope.result.data);
     expect(findings.map((finding) => finding.kind)).toEqual([
       "log-evidence-undeclared-source",
@@ -124,7 +124,7 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
     if (outcome.kind !== "envelope") {
       throw new Error("Expected envelope from family check.");
     }
-    expect(outcome.exitCode).toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(outcome.envelope.result.data);
     expect(findings.map((finding) => finding.kind)).toEqual([
       "log-evidence-undeclared-source",
@@ -275,7 +275,7 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
     ]);
     expect(planRun.kind).toBe("envelope");
     if (planRun.kind === "envelope") {
-      expect(planRun.exitCode).not.toBe(0);
+      expect(planRun.exitCode, planRun.envelope.message).not.toBe(0);
       expect(planRun.envelope.message).toContain("weekly-log/2026.tsv:3:");
       expect(planRun.envelope.message).toContain("Repair:");
       expect(planRun.envelope.message).not.toContain("ada@example.com");
@@ -319,7 +319,7 @@ describe("weekly-log audit redaction, year-0000 ISO week, and single-walk chapte
     if (outcome.kind !== "envelope") {
       throw new Error("Expected envelope from family check.");
     }
-    expect(outcome.exitCode).toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(outcome.envelope.result.data);
     expect(findings.map((finding) => finding.kind)).toEqual([
       "log-row-date",

@@ -196,7 +196,7 @@ function buildExistingPersonNote(person: {
 
 function printedPersonExample(): Record<string, unknown> {
   const run = runCoreCli(["family", "example", "person"]);
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.envelope.message).toBe(0);
   expect(run.envelope.result.commandIdentity).toBe(
     "agent-wiki-core.family.example",
   );
@@ -273,18 +273,18 @@ describe("spec C check 1: person example Relationship and My notes headings", ()
       const familyCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", wiki]),
       );
-      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyCheck.notes).toBe(10);
       expect(familyCheck.findings).toEqual([]);
 
       const familyDrift = runCoreCli(["family", "drift", "--wiki", wiki]);
-      expect(familyDrift.exitCode).toBe(0);
+      expect(familyDrift.exitCode, familyDrift.envelope.message).toBe(0);
       expect(familyDrift.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyDrift.envelope.result.data).toEqual({ findings: [] });
 
       const noteCheck = runNoteCheck(["--wiki", wiki]);
-      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
       expect(noteCheck.envelope.result.data).toMatchObject({
         filesChecked: 11,
         findingCount: 0,
@@ -302,7 +302,7 @@ describe("spec C check 1: person example Relationship and My notes headings", ()
       const wiki = familyWikiFixture({ table, templates });
 
       const familyDrift = runCoreCli(["family", "drift", "--wiki", wiki]);
-      expect(familyDrift.exitCode).toBe(0);
+      expect(familyDrift.exitCode, familyDrift.envelope.message).toBe(0);
       expect(familyDrift.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyDrift.envelope.message).toContain("person");
       expect(familyDrift.envelope.result.data).toEqual({
@@ -355,13 +355,13 @@ describe("spec C check 1: person example Relationship and My notes headings", ()
       const familyCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", wiki]),
       );
-      expect(familyCheck.exitCode).toBe(0);
+      expect(familyCheck.exitCode, familyCheck.message).toBe(0);
       expect(familyCheck.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(familyCheck.notes).toBe(1);
       expect(familyCheck.findings).toEqual([]);
 
       const noteCheck = runNoteCheck(["--wiki", wiki]);
-      expect(noteCheck.exitCode).toBe(0);
+      expect(noteCheck.exitCode, noteCheck.envelope.message).toBe(0);
       expect(noteCheck.envelope.result.data).toMatchObject({
         filesChecked: 2,
         findingCount: 0,

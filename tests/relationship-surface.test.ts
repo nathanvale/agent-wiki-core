@@ -112,7 +112,7 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
       ]);
       expect(faultyRun.kind).toBe("envelope");
       if (faultyRun.kind !== "envelope") return;
-      expect(faultyRun.exitCode).toBe(0);
+      expect(faultyRun.exitCode, faultyRun.envelope.message).toBe(0);
       const faultyKinds = readFamilyCheckFindings(
         faultyRun.envelope.result.data,
       )
@@ -145,7 +145,7 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
       ]);
       expect(cleanRun.kind).toBe("envelope");
       if (cleanRun.kind !== "envelope") return;
-      expect(cleanRun.exitCode).toBe(0);
+      expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
       const cleanKinds = readFamilyCheckFindings(cleanRun.envelope.result.data)
         .filter((finding) => finding.check === "relationship")
         .map((finding) => finding.kind);
@@ -262,7 +262,7 @@ describe("spec C check 2: hand-kept relationship section through the note surfac
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const relationshipFindings = readFamilyCheckFindings(
       run.envelope.result.data,
     ).filter((finding) => finding.check === "relationship");

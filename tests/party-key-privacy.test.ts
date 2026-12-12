@@ -178,7 +178,7 @@ describe("spec H check 9: no handle or secret in store, state home, journal or o
       [...pushArguments(wiki, refusedBatch), "--json"],
       { extraEnv: pushEnv },
     );
-    expect(refusedPush.exitCode).toBe(3);
+    expect(refusedPush.exitCode, refusedPush.stderr).toBe(3);
 
     const textLeaks = [...handleSpellings, secretHex, secretBase64];
     for (const [label, output] of [

@@ -354,7 +354,7 @@ describe("weekly-log and chapter draft plan seal guards", () => {
     expect(logPlanOutcome.kind).toBe("envelope");
     if (logPlanOutcome.kind !== "envelope")
       throw new Error("Expected envelope.");
-    expect(logPlanOutcome.exitCode).toBe(0);
+    expect(logPlanOutcome.exitCode, logPlanOutcome.envelope.message).toBe(0);
     expect(JSON.stringify(logPlanOutcome.envelope.result.data)).toContain(
       "log-row-seal",
     );

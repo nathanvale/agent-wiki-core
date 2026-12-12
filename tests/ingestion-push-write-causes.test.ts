@@ -39,7 +39,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
 
       try {
         const failed = runFixtureProcess(stateHome, [...args, "--json"]);
-        expect(failed.exitCode).toBe(3);
+        expect(failed.exitCode, failed.stderr).toBe(3);
         const envelope = parseProcessEnvelope(failed);
         expect(envelope["result"]).toMatchObject({
           causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -56,7 +56,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
           "report",
           "--json",
         ]);
-        expect(report.exitCode).toBe(0);
+        expect(report.exitCode, report.stderr).toBe(0);
         const reportResult = readObject(
           parseProcessEnvelope(report)["result"],
           "result",
@@ -68,7 +68,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       }
 
       const recovered = runFixtureProcess(stateHome, args);
-      expect(recovered.exitCode).toBe(0);
+      expect(recovered.exitCode, recovered.stderr).toBe(0);
       expect(storedIn(stateHome).items.map((item) => item.id)).toEqual([
         "readonly-folder-item",
       ]);
@@ -199,7 +199,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       if (pushedWhileSectionHeld !== null) {
         const heldRun: ReturnType<typeof runFixtureProcess> =
           pushedWhileSectionHeld;
-        expect(heldRun.exitCode).toBe(3);
+        expect(heldRun.exitCode, heldRun.stderr).toBe(3);
         const heldEnvelope = parseProcessEnvelope(heldRun);
         expect(heldEnvelope["result"]).toMatchObject({
           causeCode: "DOMAIN_INGESTION_HELD",
@@ -232,7 +232,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         );
         expect(busyOutcome.kind).toBe("envelope");
         if (busyOutcome.kind === "envelope") {
-          expect(busyOutcome.exitCode).toBe(3);
+          expect(busyOutcome.exitCode, busyOutcome.envelope.message).toBe(3);
           expect(busyOutcome.envelope.result.causeCode).toBe(
             "DOMAIN_INGESTION_HELD",
           );
@@ -281,7 +281,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       });
       expect(outcome.kind).toBe("envelope");
       if (outcome.kind === "envelope") {
-        expect(outcome.exitCode).toBe(3);
+        expect(outcome.exitCode, outcome.envelope.message).toBe(3);
         expect(outcome.envelope.result.causeCode).toBe(
           "DOMAIN_INGESTION_UNCONFIRMED",
         );
@@ -427,7 +427,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
       if (outcome.kind !== "envelope") return;
       expect(outcome.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
       expect(outcome.envelope.result.transactionState).toBe("completed");
-      expect(outcome.exitCode).toBe(0);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(0);
       expect(rivalLocked).toBe(false);
 
       const report = runFixtureProcess(stateHome, [
@@ -435,7 +435,7 @@ describe("spec B check 7: push failures inside the store write name their own ca
         "report",
         "--json",
       ]);
-      expect(report.exitCode).toBe(0);
+      expect(report.exitCode, report.stderr).toBe(0);
       const reportResult = readObject(
         parseProcessEnvelope(report)["result"],
         "result",

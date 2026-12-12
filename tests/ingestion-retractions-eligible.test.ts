@@ -158,7 +158,7 @@ describe("spec G check 3: no resurrection", () => {
     );
     expect(wrongHeld.kind).toBe("envelope");
     if (wrongHeld.kind === "envelope") {
-      expect(wrongHeld.exitCode).toBe(3);
+      expect(wrongHeld.exitCode, wrongHeld.envelope.message).toBe(3);
       expect(wrongHeld.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );
@@ -187,7 +187,7 @@ describe("spec G check 3: no resurrection", () => {
     );
     expect(wrongNeverHeld.kind).toBe("envelope");
     if (wrongNeverHeld.kind === "envelope") {
-      expect(wrongNeverHeld.exitCode).toBe(3);
+      expect(wrongNeverHeld.exitCode, wrongNeverHeld.envelope.message).toBe(3);
       expect(wrongNeverHeld.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_BATCH_REFUSED",
       );

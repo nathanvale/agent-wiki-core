@@ -124,7 +124,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
         const run = readFamilyCheckRun(
           runCoreCli(["family", "check", "--wiki", wiki]),
         );
-        expect(run.exitCode).toBe(0);
+        expect(run.exitCode, run.message).toBe(0);
         expect(run.findings).toEqual([]);
       }
     },
@@ -312,7 +312,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const cleanRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", personNoteWikiRoot]),
       );
-      expect(cleanRun.exitCode).toBe(0);
+      expect(cleanRun.exitCode, cleanRun.message).toBe(0);
       expect(cleanRun.findings).toEqual([]);
 
       const samExtraWiki = copyFixtureWiki("person-note-sam-extra-");
@@ -329,7 +329,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const samRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", samExtraWiki]),
       );
-      expect(samRun.exitCode).toBe(0);
+      expect(samRun.exitCode, samRun.message).toBe(0);
       expect(samRun.findings).toHaveLength(1);
       expect(samRun.findings[0]?.path).toBe(personNoteFiles.partner);
       expect(samRun.findings[0]?.kind).toBe("header-field-invalid");
@@ -350,7 +350,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const overrideRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", overrideWiki]),
       );
-      expect(overrideRun.exitCode).toBe(0);
+      expect(overrideRun.exitCode, overrideRun.message).toBe(0);
       expect(overrideRun.findings).toHaveLength(1);
       expect(overrideRun.findings[0]?.path).toBe(personNoteFiles.ada);
       expect(overrideRun.findings[0]?.kind).toBe("header-field-invalid");
@@ -366,7 +366,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const badJsonRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", badJsonWiki]),
       );
-      expect(badJsonRun.exitCode).toBe(0);
+      expect(badJsonRun.exitCode, badJsonRun.message).toBe(0);
       expect(
         badJsonRun.findings.some(
           (f) =>
@@ -387,7 +387,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const badFieldRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", badFieldWiki]),
       );
-      expect(badFieldRun.exitCode).toBe(0);
+      expect(badFieldRun.exitCode, badFieldRun.message).toBe(0);
       expect(
         badFieldRun.findings.some(
           (f) =>
@@ -453,7 +453,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const archetypeRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", archetypeProtoWiki]),
       );
-      expect(archetypeRun.exitCode).toBe(0);
+      expect(archetypeRun.exitCode, archetypeRun.message).toBe(0);
       expect(archetypeRun.findings).toEqual([
         {
           path: personNoteFiles.ada,
@@ -490,7 +490,7 @@ describe("header contract class checks (PR 168 round 1)", () => {
       const declaredRun = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", declaredProtoWiki]),
       );
-      expect(declaredRun.exitCode).toBe(0);
+      expect(declaredRun.exitCode, declaredRun.message).toBe(0);
       expect(declaredRun.findings).toEqual([]);
     },
     testTimeoutForCommands(6),

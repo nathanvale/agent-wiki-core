@@ -278,7 +278,7 @@ describe("person-note front matter contract (Ticket 1b)", () => {
     const run = readFamilyCheckRun(
       runCoreCli(["family", "check", "--wiki", titlelessWiki]),
     );
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.findings).toEqual([]);
     expect(run.noteNameNotApplicable).toBe(1);
     expect(run.message).toContain("note-name not applicable: 1");
@@ -428,7 +428,7 @@ describe("person-note front matter contract (Ticket 1b)", () => {
       const run = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", wiki]),
       );
-      expect(run.exitCode).toBe(0);
+      expect(run.exitCode, run.message).toBe(0);
       if (expectedKey === null || expectedRule === null) {
         expect(run.findings).toEqual([]);
       } else {

@@ -228,7 +228,7 @@ describe("brief refresh in a real process", () => {
           "person_ada",
           "--rescue",
         ]);
-        expect(held.exitCode).not.toBe(0);
+        expect(held.exitCode, held.envelope.message).not.toBe(0);
         expect(held.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
         expect(readFileSync(fixture.notePath)).toEqual(editedBytes);
         expect(storeFingerprint(storePath)).toBe(storeBefore);

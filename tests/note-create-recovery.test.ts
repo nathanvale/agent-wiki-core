@@ -23,7 +23,7 @@ describe("state report for unfinished note create", () => {
     );
     expect(unconfirmed.kind).toBe("envelope");
     if (unconfirmed.kind !== "envelope") return;
-    expect(unconfirmed.exitCode).toBe(3);
+    expect(unconfirmed.exitCode, unconfirmed.envelope.message).toBe(3);
     expect(unconfirmed.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_UNCONFIRMED",
     );

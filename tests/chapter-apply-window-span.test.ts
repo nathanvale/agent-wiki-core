@@ -195,7 +195,7 @@ describe("spec I check 2 and spec O check 2: irregular windows through draft aud
     ]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(checkRun.envelope.result.data).filter(
         (finding) => finding.check === "relationship",

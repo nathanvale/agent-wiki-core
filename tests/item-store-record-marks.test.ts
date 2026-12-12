@@ -212,7 +212,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
       );
       expect(inProcess.kind).toBe("envelope");
       if (inProcess.kind === "envelope") {
-        expect(inProcess.exitCode).toBe(3);
+        expect(inProcess.exitCode, inProcess.envelope.message).toBe(3);
         expect(inProcess.envelope.result.transactionState).toBe("unchanged");
         expect(inProcess.envelope.message).toContain("core pin");
         expect(inProcess.envelope.message).toContain("Repair:");
@@ -222,7 +222,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         ...pushArguments(wiki, chatBatch([chatItem("fmt4-blocked-real")])),
         "--json",
       ]);
-      expect(realProcess.exitCode).toBe(3);
+      expect(realProcess.exitCode, realProcess.stderr).toBe(3);
       const envelope = parseProcessEnvelope(realProcess);
       expect(envelope["result"]).toMatchObject({
         outcome: "refused",
@@ -244,7 +244,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         stateHome,
         pushArguments(wiki, chatBatch([chatItem("fmt3-layout-seed")])),
       );
-      expect(seed.exitCode).toBe(0);
+      expect(seed.exitCode, seed.stderr).toBe(0);
       const storePath = storePathIn(stateHome, firstStoreId);
       expect(readPragmaUserVersion(storePath)).toBe(expectedStoreFormatVersion);
 
@@ -263,7 +263,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         ...pushArguments(wiki, chatBatch([chatItem("fmt3-layout-after-drop")])),
         "--json",
       ]);
-      expect(refused.exitCode).toBe(3);
+      expect(refused.exitCode, refused.stderr).toBe(3);
       const envelope = parseProcessEnvelope(refused);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",
@@ -280,7 +280,7 @@ describe(`spec F check 10: format 1 and format 2 fixtures upgrade to format ${St
         "report",
         "--json",
       ]);
-      expect(report.exitCode).toBe(0);
+      expect(report.exitCode, report.stderr).toBe(0);
       const reportResult = readObject(
         parseProcessEnvelope(report)["result"],
         "result",

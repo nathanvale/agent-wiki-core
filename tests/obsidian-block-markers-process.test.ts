@@ -206,7 +206,7 @@ describe("block markers check 1: the core seals the sealed text the surface repo
       ]);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain(
         'The note surface gave no sealed text for block "Standing facts"',

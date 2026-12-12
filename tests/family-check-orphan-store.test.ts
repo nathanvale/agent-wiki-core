@@ -110,7 +110,7 @@ function expectProcessRefusal(
   run: ReturnType<typeof runFixtureProcess>,
   expectedPattern: RegExp,
 ): string {
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, run.stderr).toBe(3);
   const envelope = parseProcessEnvelope(run);
   const message = envelope["message"];
   expect(typeof message).toBe("string");
@@ -374,7 +374,7 @@ describe("spec F check 7: family check store cases and ingestion off", () => {
         ["family", "check", "--wiki", corruptWiki, "--json"],
         { ingestion: false },
       );
-      expect(corruptProcess.exitCode).toBe(0);
+      expect(corruptProcess.exitCode, corruptProcess.stderr).toBe(0);
 
       expect(validFindings).toEqual(absentFindings);
       expect(corruptFindings).toEqual(absentFindings);

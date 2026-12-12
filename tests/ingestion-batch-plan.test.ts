@@ -225,7 +225,7 @@ describe("spec H check 8: ingestion-batch plan parity, wouldRefuse and plain out
         stateHome,
         planArguments(wiki, validPath),
       );
-      expect(validPlain.exitCode).toBe(0);
+      expect(validPlain.exitCode, validPlain.stderr).toBe(0);
       expect(validPlain.stderr).toBe("");
       expectPlainCovers(validJson, validPlain.stdout, {
         omit: ["wouldRefuse"],
@@ -261,7 +261,7 @@ describe("spec H check 8: ingestion-batch plan parity, wouldRefuse and plain out
       if (pushRefusal.kind !== "envelope") {
         throw new Error("Expected envelope from refused push.");
       }
-      expect(pushRefusal.exitCode).toBe(3);
+      expect(pushRefusal.exitCode, pushRefusal.envelope.message).toBe(3);
       const pushRefusalData = readObject(
         pushRefusal.envelope.result.data,
         "pushRefusal.data",
@@ -279,7 +279,7 @@ describe("spec H check 8: ingestion-batch plan parity, wouldRefuse and plain out
         stateHome,
         planArguments(wiki, badPath),
       );
-      expect(badPlain.exitCode).toBe(0);
+      expect(badPlain.exitCode, badPlain.stderr).toBe(0);
       expect(badPlain.stderr).toBe("");
       expect(badPlain.stdout).toContain("records.0");
       expect(badPlain.stdout).toContain("record-not-filed");
@@ -299,7 +299,7 @@ describe("spec H check 8: ingestion-batch plan parity, wouldRefuse and plain out
       if (nonJsonPlan.kind !== "envelope") {
         throw new Error("Expected envelope for non-JSON batch.");
       }
-      expect(nonJsonPlan.exitCode).toBe(3);
+      expect(nonJsonPlan.exitCode, nonJsonPlan.envelope.message).toBe(3);
       expect(nonJsonPlan.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

@@ -241,7 +241,7 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
       wiki,
       unchangedDraft,
     );
-    expect(applyUnchanged.exitCode).toBe(3);
+    expect(applyUnchanged.exitCode, applyUnchanged.envelope.message).toBe(3);
     const applyUnchangedData = readObject(
       applyUnchanged.envelope.result.data,
       "apply.data",
@@ -373,7 +373,7 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
       planNewFindings.some((f) => f["kind"] === "provenance-missing"),
     ).toBe(true);
     const applyNew = await runChapterApplyInProcess(cli, wiki, newTableNoProv);
-    expect(applyNew.exitCode).toBe(3);
+    expect(applyNew.exitCode, applyNew.envelope.message).toBe(3);
 
     await putStandingFacts(
       cli,
@@ -403,7 +403,7 @@ describe("spec K ticket 1 AC 3: stale age-limit boundaries, draft audit, and cha
       ),
     ).toBe(true);
     const applyDel = await runChapterApplyInProcess(cli, wiki, deletedRowOne);
-    expect(applyDel.exitCode).toBe(3);
+    expect(applyDel.exitCode, applyDel.envelope.message).toBe(3);
   });
 });
 

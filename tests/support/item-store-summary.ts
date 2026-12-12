@@ -257,7 +257,7 @@ export function expectProcessSummaryRefusal(
   run: ReturnType<typeof runFixtureProcess>,
   expectedPattern: RegExp,
 ): void {
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, run.stderr).toBe(3);
   const envelope = parseProcessEnvelope(run);
   const message = envelope["message"];
   expect(typeof message).toBe("string");

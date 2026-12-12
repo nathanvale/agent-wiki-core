@@ -122,7 +122,7 @@ describe("spec K ticket 1 AC 1: Ada Mercer fixture with relationship enabled", (
     ]);
     expect(cleanRun.kind).toBe("envelope");
     if (cleanRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
     const cleanFindings = readFamilyCheckFindings(
       cleanRun.envelope.result.data,
     );
@@ -151,7 +151,7 @@ describe("spec K ticket 1 AC 1: Ada Mercer fixture with relationship enabled", (
     ]);
     expect(brokenRun.kind).toBe("envelope");
     if (brokenRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(brokenRun.exitCode).toBe(0);
+    expect(brokenRun.exitCode, brokenRun.envelope.message).toBe(0);
     const brokenFindings = readFamilyCheckFindings(
       brokenRun.envelope.result.data,
     );

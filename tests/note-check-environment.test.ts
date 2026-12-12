@@ -63,7 +63,7 @@ test(
       const blankRumdl = runNoteCheck(["--wiki", folder], {
         WIKI_RUMDL_PATH: blank,
       });
-      expect(blankRumdl.exitCode).toBe(3);
+      expect(blankRumdl.exitCode, blankRumdl.envelope.message).toBe(3);
       expect(blankRumdl.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

@@ -85,15 +85,15 @@ describe("test support process helpers", () => {
         const gitRun = runGitCommand(repo, ["status", "--short"], {
           omitGitPrefix: true,
         });
-        expect(gitRun.exitCode).toBe(0);
+        expect(gitRun.exitCode, gitRun.stderr).toBe(0);
         expect(gitRun.stdout).toBe("");
 
         const rumdlRun = runRumdl(["--version"]);
-        expect(rumdlRun.exitCode).toBe(0);
+        expect(rumdlRun.exitCode, rumdlRun.stderr).toBe(0);
         expect(rumdlRun.stdout).toContain("rumdl");
 
         const cliRun = spawnCoreCliPlain(["status", "--json"]);
-        expect(cliRun.exitCode).toBe(0);
+        expect(cliRun.exitCode, cliRun.stderr).toBe(0);
         expect(cliRun.stderr).toBe("");
       } finally {
         rmSync(folder, { recursive: true, force: true });
@@ -126,7 +126,7 @@ describe("test support process helpers", () => {
       const statusRun = runGitCommand(repo, ["status", "--short"], {
         env: callerEnv,
       });
-      expect(statusRun.exitCode).toBe(0);
+      expect(statusRun.exitCode, statusRun.stderr).toBe(0);
       expect(statusRun.stdout).toBe("");
 
       const probeRun = runGitCommand(
@@ -138,7 +138,7 @@ describe("test support process helpers", () => {
         ],
         { env: callerEnv },
       );
-      expect(probeRun.exitCode).toBe(0);
+      expect(probeRun.exitCode, probeRun.stderr).toBe(0);
       expect(probeRun.stdout.trim()).toBe("||0|1|0|1|kept");
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -190,7 +190,7 @@ describe("test support process helpers", () => {
       extraEnv: { PATH: `${folder}:${process.env.PATH ?? ""}` },
     });
     expect(run.stderr).toBe("");
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.stderr).toBe(0);
     expect(run.stdout).toBe(process.execPath);
   });
 
@@ -202,7 +202,7 @@ describe("test support process helpers", () => {
     );
 
     const atLimit = spawnCliPlain(script, ["1000000"]);
-    expect(atLimit.exitCode).toBe(0);
+    expect(atLimit.exitCode, atLimit.stderr).toBe(0);
     expect(atLimit.stdout).toBe("x".repeat(1_000_000));
 
     expect(() => spawnCliPlain(script, ["1000001"])).toThrow(

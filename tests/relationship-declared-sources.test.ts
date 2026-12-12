@@ -92,7 +92,7 @@ async function runFamilyCheckInProcess(options: {
   if (check.kind !== "envelope") {
     throw new Error("Expected envelope from family check.");
   }
-  expect(check.exitCode).toBe(0);
+  expect(check.exitCode, check.envelope.message).toBe(0);
   return readFamilyCheckFindings(check.envelope.result.data);
 }
 
@@ -428,7 +428,7 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
       const cleanCheck = readFamilyCheckRun(
         runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
       );
-      expect(cleanCheck.exitCode).toBe(0);
+      expect(cleanCheck.exitCode, cleanCheck.message).toBe(0);
       expect(cleanCheck.findings).toEqual([]);
 
       const notePath = join(wiki, "wiki/people/ada-mercer.md");
@@ -440,7 +440,7 @@ describe("spec D check 9: wikiCoreFor settings validation and declared-source na
       const editedCheck = readFamilyCheckRun(
         runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
       );
-      expect(editedCheck.exitCode).toBe(0);
+      expect(editedCheck.exitCode, editedCheck.message).toBe(0);
       expect(
         editedCheck.findings.map(
           (finding) => `${finding.check}|${finding.kind}`,

@@ -348,7 +348,7 @@ describe("note file escaping-link refusals and rebaser edge cases", () => {
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.message).toContain(
       'relative link "../../../../outside.md" that resolves outside the wiki root',
     );

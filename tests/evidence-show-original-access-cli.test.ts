@@ -163,7 +163,7 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         claimArgsFor(normalSeed.wiki),
         { extraEnv: env },
       );
-      expect(realJson.exitCode).toBe(0);
+      expect(realJson.exitCode, realJson.stderr).toBe(0);
       const envelope = parseJsonRecord(realJson.stdout, "realJsonOpen");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);
@@ -181,7 +181,7 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         claimArgsFor(normalSeed.wiki),
         { extraEnv: env },
       );
-      expect(realPlain.exitCode).toBe(0);
+      expect(realPlain.exitCode, realPlain.stderr).toBe(0);
       expect(realPlain.stdout).toContain(
         `${chatAdaOpen} (2026-04-10 · chat · direct · interaction · original: open)`,
       );
@@ -206,7 +206,7 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         claimArgsFor(seeded.wiki),
         { extraEnv: env },
       );
-      expect(realJson.exitCode).toBe(0);
+      expect(realJson.exitCode, realJson.stderr).toBe(0);
       const envelope = parseJsonRecord(realJson.stdout, "realJsonNone");
       const result = readObject(envelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);
@@ -222,7 +222,7 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         claimArgsFor(seeded.wiki),
         { extraEnv: env },
       );
-      expect(realPlain.exitCode).toBe(0);
+      expect(realPlain.exitCode, realPlain.stderr).toBe(0);
       expect(realPlain.stdout).toContain(
         "chat:ada-april (2026-04-12 · chat · direct · interaction · original: none)",
       );
@@ -278,9 +278,9 @@ describe("spec R ticket 3: spawned CLI and zero-leak proofs", () => {
         const singlePlain = await captureProcessRun(seeded.cli, singleRefArgs);
 
         expect(wholeJson.outcome.kind).toBe("envelope");
-        expect(wholePlain.exitCode).toBe(0);
+        expect(wholePlain.exitCode, wholePlain.stderr).toBe(0);
         expect(singleJson.outcome.kind).toBe("envelope");
-        expect(singlePlain.exitCode).toBe(0);
+        expect(singlePlain.exitCode, singlePlain.stderr).toBe(0);
 
         const stateFiles = collectFilesRecursive(isolatedState);
         expect(stateFiles.length).toBeGreaterThan(0);

@@ -91,7 +91,7 @@ describe("spec G check 8: epoch floor", () => {
     );
     expect(stalePush.kind).toBe("envelope");
     if (stalePush.kind !== "envelope") return;
-    expect(stalePush.exitCode).toBe(3);
+    expect(stalePush.exitCode, stalePush.envelope.message).toBe(3);
     expect(stalePush.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_EPOCH_STALE",
     );
@@ -171,7 +171,7 @@ describe("spec G check 8: epoch floor", () => {
       const outcome = await runFixtureInProcess(stateHome, argv);
       expect(outcome.kind).toBe("envelope");
       if (outcome.kind !== "envelope") return;
-      expect(outcome.exitCode).toBe(3);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(3);
       expect(outcome.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
@@ -257,7 +257,7 @@ describe("spec G check 8: epoch floor", () => {
       );
       expect(pushed.kind).toBe("envelope");
       if (pushed.kind !== "envelope") return;
-      expect(pushed.exitCode).toBe(3);
+      expect(pushed.exitCode, pushed.envelope.message).toBe(3);
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
       );
@@ -369,7 +369,7 @@ describe("spec G check 8: epoch floor", () => {
     );
     expect(cliStale.kind).toBe("envelope");
     if (cliStale.kind !== "envelope") return;
-    expect(cliStale.exitCode).toBe(3);
+    expect(cliStale.exitCode, cliStale.envelope.message).toBe(3);
     expect(cliStale.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_EPOCH_STALE",
     );

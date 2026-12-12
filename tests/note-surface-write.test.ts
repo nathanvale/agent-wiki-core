@@ -61,7 +61,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
     ]);
     expect(firstRun.kind).toBe("envelope");
     if (firstRun.kind !== "envelope") return;
-    expect(firstRun.exitCode).toBe(0);
+    expect(firstRun.exitCode, firstRun.envelope.message).toBe(0);
     const firstData = readObject(
       firstRun.envelope.result.data,
       "fixture-block put data",
@@ -129,7 +129,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
     ]);
     expect(unchangedRun.kind).toBe("envelope");
     if (unchangedRun.kind !== "envelope") return;
-    expect(unchangedRun.exitCode).toBe(0);
+    expect(unchangedRun.exitCode, unchangedRun.envelope.message).toBe(0);
     const unchangedData = readObject(
       unchangedRun.envelope.result.data,
       "unchanged fixture-block put data",
@@ -157,7 +157,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
     ]);
     expect(approvedRun.kind).toBe("envelope");
     if (approvedRun.kind !== "envelope") return;
-    expect(approvedRun.exitCode).toBe(0);
+    expect(approvedRun.exitCode, approvedRun.envelope.message).toBe(0);
 
     const afterApprovedStore = readItemStore(storeSelectionIn(stateHome));
     expect(afterApprovedStore.kind).toBe("ok");
@@ -382,7 +382,7 @@ describe("spec X check 3: block entries in the store and one uninterrupted secti
       ]);
       expect(result.kind).toBe("envelope");
       if (result.kind !== "envelope") return;
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.envelope.message).toBe(0);
       const data = readObject(
         result.envelope.result.data,
         `fixture-block put data for ${key}`,

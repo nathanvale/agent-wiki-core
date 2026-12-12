@@ -370,7 +370,7 @@ export function readStateReportJson(stateHome: string): {
   const run = runFixtureProcess(stateHome, ["state", "report", "--json"], {
     extraEnv: combinedFixtureEnv,
   });
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.stderr).toBe(0);
   const envelope = parseProcessEnvelope(run);
   const result = readObject(
     envelope["result"],

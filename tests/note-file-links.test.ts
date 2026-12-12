@@ -472,7 +472,7 @@ describe("note file relative markdown link rebasing", () => {
 
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") return;
-    expect(checkRun.exitCode).not.toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).not.toBe(0);
     expect(checkRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_BROKEN_LINKS",
     );

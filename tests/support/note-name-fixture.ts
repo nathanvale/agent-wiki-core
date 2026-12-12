@@ -89,7 +89,7 @@ export function checkSummary(
   const run = readFamilyCheckRun(
     runCoreCli(["family", "check", "--wiki", wiki]),
   );
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.message).toBe(0);
   expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
   return run.findings.map(
     (finding: ObservedFinding) =>

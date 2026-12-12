@@ -37,7 +37,7 @@ function expectHostileRefusal(
   expectedReason?: string,
 ): void {
   const run = runConsumerCli(args);
-  expect(run.exitCode).toBe(3);
+  expect(run.exitCode, run.envelope.message).toBe(3);
   expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
   expect(run.envelope.message).toContain(expectedPath);
   expect(run.envelope.message).toContain(repairText);
@@ -401,7 +401,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
       "--path",
       "wiki/small.bin",
     ]);
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).not.toBeNull();
     expect(run.envelope.result.data?.["byteLength"]).toBe(5);
@@ -424,7 +424,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "--reader",
         "rename-inputs",
       ]);
-      expect(missingRun.exitCode).toBe(3);
+      expect(missingRun.exitCode, missingRun.envelope.message).toBe(3);
       expect(missingRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -442,7 +442,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "rename-inputs",
         "--async",
       ]);
-      expect(linkedRun.exitCode).toBe(3);
+      expect(linkedRun.exitCode, linkedRun.envelope.message).toBe(3);
       expect(linkedRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -462,7 +462,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "--path",
         "wiki/does-not-exist.bin",
       ]);
-      expect(rethrownSync.exitCode).toBe(1);
+      expect(rethrownSync.exitCode, rethrownSync.envelope.message).toBe(1);
       expect(rethrownSync.envelope.result.causeCode).toBe(
         "INTERNAL_RESULT_UNCHANGED",
       );
@@ -478,7 +478,7 @@ describe("consumer CLI readers refuse hostile entries", () => {
         "wiki/does-not-exist.bin",
         "--async",
       ]);
-      expect(rethrownAsync.exitCode).toBe(1);
+      expect(rethrownAsync.exitCode, rethrownAsync.envelope.message).toBe(1);
       expect(rethrownAsync.envelope.result.causeCode).toBe(
         "INTERNAL_RESULT_UNCHANGED",
       );

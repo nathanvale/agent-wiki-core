@@ -193,7 +193,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
           notes: {},
         }),
       );
-      expect(badLengthCheck.exitCode).toBe(3);
+      expect(badLengthCheck.exitCode, badLengthCheck.message).toBe(3);
       expect(badLengthCheck.message).toContain("chapter_length");
       expect(badLengthCheck.message).toContain("Repair:");
 
@@ -210,14 +210,14 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
           notes: {},
         }),
       );
-      expect(badArchetypesCheck.exitCode).toBe(3);
+      expect(badArchetypesCheck.exitCode, badArchetypesCheck.message).toBe(3);
       expect(badArchetypesCheck.message).toContain("archetypes");
       expect(badArchetypesCheck.message).toContain("Repair:");
 
       const validCheck = runCoreFamilyCheck(
         familyWikiFixture({ table: relationshipPersonTable, notes: {} }),
       );
-      expect(validCheck.exitCode).toBe(0);
+      expect(validCheck.exitCode, validCheck.message).toBe(0);
       expect(readFamilyCheckFindings(validCheck.data)).toEqual([]);
     },
     cliTimeout,
@@ -231,7 +231,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
       );
       const stringCheck = runCoreFamilyCheck(stringCase.wiki);
       const stringFindings = readFamilyCheckFindings(stringCheck.data);
-      expect(stringCheck.exitCode).toBe(0);
+      expect(stringCheck.exitCode, stringCheck.message).toBe(0);
       expect(stringFindings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
       ]);
@@ -247,9 +247,9 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         stringCase.wiki,
         stringCase.stateHome,
       );
-      expect(stringPlan.exitCode).toBe(3);
+      expect(stringPlan.exitCode, stringPlan.message).toBe(3);
       expect(stringPlan.message).toContain("Repair:");
-      expect(stringLogPlan.exitCode).toBe(3);
+      expect(stringLogPlan.exitCode, stringLogPlan.message).toBe(3);
       expect(stringLogPlan.message).toContain("Repair:");
 
       const emptyCase = await seedAdaWiki(
@@ -257,7 +257,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
       );
       const emptyCheck = runCoreFamilyCheck(emptyCase.wiki);
       const emptyFindings = readFamilyCheckFindings(emptyCheck.data);
-      expect(emptyCheck.exitCode).toBe(0);
+      expect(emptyCheck.exitCode, emptyCheck.message).toBe(0);
       expect(emptyFindings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
       ]);
@@ -272,9 +272,9 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         emptyCase.wiki,
         emptyCase.stateHome,
       );
-      expect(emptyPlan.exitCode).toBe(3);
+      expect(emptyPlan.exitCode, emptyPlan.message).toBe(3);
       expect(emptyPlan.message).toContain("Repair:");
-      expect(emptyLogPlan.exitCode).toBe(3);
+      expect(emptyLogPlan.exitCode, emptyLogPlan.message).toBe(3);
       expect(emptyLogPlan.message).toContain("Repair:");
     },
     cliTimeout,
@@ -335,7 +335,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
       });
       const archCheck = runCoreFamilyCheck(archetypesWiki);
       const archFindings = readFamilyCheckFindings(archCheck.data);
-      expect(archCheck.exitCode).toBe(0);
+      expect(archCheck.exitCode, archCheck.message).toBe(0);
       expect(archFindings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
       ]);
@@ -352,10 +352,10 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         archetypesWiki,
         archState,
       );
-      expect(archPlan.exitCode).toBe(3);
+      expect(archPlan.exitCode, archPlan.message).toBe(3);
       expect(archPlan.message).toContain("undeclared");
       expect(archPlan.message).toContain("Repair:");
-      expect(archLog.exitCode).toBe(3);
+      expect(archLog.exitCode, archLog.message).toBe(3);
 
       const lengthWiki = familyWikiFixture({
         table: untypedTable,
@@ -371,7 +371,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
       });
       const lengthCheck = runCoreFamilyCheck(lengthWiki);
       const lengthFindings = readFamilyCheckFindings(lengthCheck.data);
-      expect(lengthCheck.exitCode).toBe(0);
+      expect(lengthCheck.exitCode, lengthCheck.message).toBe(0);
       expect(lengthFindings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
       ]);
@@ -387,9 +387,9 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         lengthWiki,
         lengthState,
       );
-      expect(lengthPlan.exitCode).toBe(3);
+      expect(lengthPlan.exitCode, lengthPlan.message).toBe(3);
       expect(lengthPlan.message).toContain("Repair:");
-      expect(lengthLog.exitCode).toBe(3);
+      expect(lengthLog.exitCode, lengthLog.message).toBe(3);
       expect(lengthLog.message).toContain("Repair:");
     },
     cliTimeout,
@@ -419,9 +419,9 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         "archetype:archetype-unknown",
       ]);
       expect(observed.findings[0]?.detail).toContain("ghost-role");
-      expect(observed.plan.exitCode).toBe(3);
+      expect(observed.plan.exitCode, observed.plan.message).toBe(3);
       expect(observed.plan.message).toContain("Repair:");
-      expect(observed.logPlan.exitCode).toBe(3);
+      expect(observed.logPlan.exitCode, observed.logPlan.message).toBe(3);
       expect(observed.logPlan.message).toContain("Repair:");
     },
     cliTimeout,
@@ -436,9 +436,9 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         "archetype:archetype-retired",
       ]);
       expect(observed.findings[0]?.detail).toContain("old-role");
-      expect(observed.plan.exitCode).toBe(3);
+      expect(observed.plan.exitCode, observed.plan.message).toBe(3);
       expect(observed.plan.message).toContain("Repair:");
-      expect(observed.logPlan.exitCode).toBe(3);
+      expect(observed.logPlan.exitCode, observed.logPlan.message).toBe(3);
       expect(observed.logPlan.message).toContain("Repair:");
     },
     cliTimeout,
@@ -453,9 +453,9 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         "base-fields:header-field-invalid",
       ]);
       expect(observed.findings[0]?.detail).toContain("values");
-      expect(observed.plan.exitCode).toBe(3);
+      expect(observed.plan.exitCode, observed.plan.message).toBe(3);
       expect(observed.plan.message).toContain("Repair:");
-      expect(observed.logPlan.exitCode).toBe(3);
+      expect(observed.logPlan.exitCode, observed.logPlan.message).toBe(3);
       expect(observed.logPlan.message).toContain("Repair:");
     },
     cliTimeout,
@@ -473,7 +473,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
       const findings = readFamilyCheckFindings(check.data);
       const bytesAfter = readFileSync(seeded.notePath, "utf8");
 
-      expect(check.exitCode).toBe(0);
+      expect(check.exitCode, check.message).toBe(0);
       expect(bytesAfter).toBe(bytesBefore);
       expect(findings.map((f) => `${f.check}:${f.kind}`)).toEqual([
         "base-fields:header-field-invalid",
@@ -489,7 +489,7 @@ describe("spec L2 ticket 1: fixed descriptors and single-fault selection guards"
         "utf8",
       );
       const positiveCheck = runCoreFamilyCheck(seeded.wiki);
-      expect(positiveCheck.exitCode).toBe(0);
+      expect(positiveCheck.exitCode, positiveCheck.message).toBe(0);
       expect(readFamilyCheckFindings(positiveCheck.data)).toEqual([]);
     },
     cliTimeout,

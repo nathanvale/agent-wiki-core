@@ -39,7 +39,7 @@ describe("note create diagnostics and privacy", () => {
       { extraEnv: { XDG_STATE_HOME: stateHome } },
     );
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.stderr).toBe(0);
     const envelope = parseDiagnosticsEnvelope(run.stdout);
     expect(envelope.causeCode).toBe("SUCCESS_COMPLETED");
     const { records } = assertCleanDiagnostics(envelope, stateHome);
@@ -69,7 +69,7 @@ describe("note create diagnostics and privacy", () => {
       noteCreateArgs(wiki, "project", "a".repeat(260)),
       { extraEnv: { XDG_STATE_HOME: oversizedStateHome } },
     );
-    expect(oversizedRun.exitCode).toBe(3);
+    expect(oversizedRun.exitCode, oversizedRun.stderr).toBe(3);
     const oversizedEnvelope = parseDiagnosticsEnvelope(oversizedRun.stdout);
     expect(oversizedEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const oversizedRecords = assertCleanDiagnostics(
@@ -92,7 +92,7 @@ describe("note create diagnostics and privacy", () => {
       noteCreateArgs(wiki, "project", "Existing Note"),
       { extraEnv: { XDG_STATE_HOME: existingStateHome } },
     );
-    expect(existingRun.exitCode).toBe(3);
+    expect(existingRun.exitCode, existingRun.stderr).toBe(3);
     const existingEnvelope = parseDiagnosticsEnvelope(existingRun.stdout);
     expect(existingEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const existingRecords = assertCleanDiagnostics(
@@ -120,7 +120,7 @@ describe("note create diagnostics and privacy", () => {
       noteCreateArgs(missingWikiPath, "project", "X"),
       { extraEnv: { XDG_STATE_HOME: missingWikiStateHome } },
     );
-    expect(missingWikiRun.exitCode).toBe(3);
+    expect(missingWikiRun.exitCode, missingWikiRun.stderr).toBe(3);
     const missingWikiEnvelope = parseDiagnosticsEnvelope(missingWikiRun.stdout);
     expect(missingWikiEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const missingWikiDiag = assertCleanDiagnostics(
@@ -155,7 +155,7 @@ describe("note create diagnostics and privacy", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_UNCONFIRMED",
     );
@@ -201,7 +201,7 @@ describe("note file diagnostics and privacy", () => {
       { extraEnv: { XDG_STATE_HOME: stateHome } },
     );
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.stderr).toBe(0);
     const envelope = parseDiagnosticsEnvelope(run.stdout);
     expect(envelope.causeCode).toBe("SUCCESS_COMPLETED");
     const { records } = assertCleanDiagnostics(envelope, stateHome);
@@ -234,7 +234,7 @@ describe("note file diagnostics and privacy", () => {
       noteFileArgs(wiki, "wiki/inbox/oversized.md", "project"),
       { extraEnv: { XDG_STATE_HOME: oversizedStateHome } },
     );
-    expect(oversizedRun.exitCode).toBe(3);
+    expect(oversizedRun.exitCode, oversizedRun.stderr).toBe(3);
     const oversizedEnvelope = parseDiagnosticsEnvelope(oversizedRun.stdout);
     expect(oversizedEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const oversizedRecords = assertCleanDiagnostics(
@@ -257,7 +257,7 @@ describe("note file diagnostics and privacy", () => {
       noteFileArgs(wiki, "wiki/inbox/conflict.md", "project"),
       { extraEnv: { XDG_STATE_HOME: conflictStateHome } },
     );
-    expect(conflictRun.exitCode).toBe(3);
+    expect(conflictRun.exitCode, conflictRun.stderr).toBe(3);
     const conflictEnvelope = parseDiagnosticsEnvelope(conflictRun.stdout);
     expect(conflictEnvelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const conflictRecords = assertCleanDiagnostics(
@@ -298,7 +298,7 @@ describe("note file diagnostics and privacy", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_NOTE_FILE_UNCONFIRMED");
     const { rawText, records } = readInProcessDiagnostics(
       run.envelope.diagnostics,
@@ -360,7 +360,7 @@ describe("note write diagnostics canary privacy check", () => {
       noteCreateArgs(wiki, "person", createTitleCanary),
       { extraEnv: { XDG_STATE_HOME: createCompletedState } },
     );
-    expect(createCompleted.exitCode).toBe(0);
+    expect(createCompleted.exitCode, createCompleted.stderr).toBe(0);
     const createCompletedLog = assertCleanDiagnostics(
       parseDiagnosticsEnvelope(createCompleted.stdout),
       createCompletedState,
@@ -374,7 +374,7 @@ describe("note write diagnostics canary privacy check", () => {
       noteCreateArgs(wiki, "person", createTitleCanary),
       { extraEnv: { XDG_STATE_HOME: createRefusedState } },
     );
-    expect(createRefused.exitCode).toBe(3);
+    expect(createRefused.exitCode, createRefused.stderr).toBe(3);
     const createRefusedLog = assertCleanDiagnostics(
       parseDiagnosticsEnvelope(createRefused.stdout),
       createRefusedState,
@@ -388,7 +388,7 @@ describe("note write diagnostics canary privacy check", () => {
       noteFileArgs(wiki, "wiki/inbox/canary-source.md", "person"),
       { extraEnv: { XDG_STATE_HOME: fileCompletedState } },
     );
-    expect(fileCompleted.exitCode).toBe(0);
+    expect(fileCompleted.exitCode, fileCompleted.stderr).toBe(0);
     const fileCompletedLog = assertCleanDiagnostics(
       parseDiagnosticsEnvelope(fileCompleted.stdout),
       fileCompletedState,
@@ -402,7 +402,7 @@ describe("note write diagnostics canary privacy check", () => {
       noteFileArgs(wiki, "wiki/inbox/canary-conflict.md", "person"),
       { extraEnv: { XDG_STATE_HOME: fileRefusedState } },
     );
-    expect(fileRefused.exitCode).toBe(3);
+    expect(fileRefused.exitCode, fileRefused.stderr).toBe(3);
     const fileRefusedLog = assertCleanDiagnostics(
       parseDiagnosticsEnvelope(fileRefused.stdout),
       fileRefusedState,

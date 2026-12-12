@@ -164,7 +164,7 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
     ]);
     expect(applyRun.kind).toBe("envelope");
     if (applyRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(applyRun.exitCode).toBe(3);
+    expect(applyRun.exitCode, applyRun.envelope.message).toBe(3);
     expect(applyRun.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -373,7 +373,7 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(planMissing.exitCode).toBe(0);
+      expect(planMissing.exitCode, planMissing.stderr).toBe(0);
       const missingEnvelope = readObject(
         JSON.parse(planMissing.stdout),
         "planMissing",
@@ -403,7 +403,7 @@ describe("spec L2 ticket 4: recalled-ideas draft audit and chapter apply enforce
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(applyMissing.exitCode).toBe(3);
+      expect(applyMissing.exitCode, applyMissing.stderr).toBe(3);
       expect(applyMissing.stdout).toContain("DOMAIN_WIKI_WRITE_REFUSED");
       expect(applyMissing.stdout).toContain("recalled-ideas-missing");
       expect(readFileSync(notePath, "utf8")).toBe(noteBefore);

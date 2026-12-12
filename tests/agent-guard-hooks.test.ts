@@ -144,14 +144,14 @@ describe("Claude Code PreToolUse hook example", () => {
               join(outsideDir, `${"hop/".repeat(41)}outside.md`),
             ),
           );
-          expect(hopLimitResult.exitCode).toBe(2);
+          expect(hopLimitResult.exitCode, hopLimitResult.stderr).toBe(2);
           expect(hopLimitResult.stdout).toBe("");
           expectFixedRefusalMessage(hopLimitResult.stderr.trim());
         });
 
         for (const payload of refusedPayloads) {
           const result = runClaudeHook(wikiRoot, payload);
-          expect(result.exitCode).toBe(2);
+          expect(result.exitCode, result.stderr).toBe(2);
           expect(result.stdout).toBe("");
           expectFixedRefusalMessage(result.stderr.trim());
           outputs.push(result.stdout, result.stderr);
@@ -172,7 +172,7 @@ describe("Claude Code PreToolUse hook example", () => {
 
         for (const payload of allowedPayloads) {
           const result = runClaudeHook(wikiRoot, payload);
-          expect(result.exitCode).toBe(0);
+          expect(result.exitCode, result.stderr).toBe(0);
           expect(result.stdout).toBe("");
           expect(result.stderr).toBe("");
           outputs.push(result.stdout, result.stderr);
@@ -209,7 +209,7 @@ describe("Claude Code PreToolUse hook example", () => {
 
         for (const payload of invalidPayloads) {
           const result = runClaudeHook(wikiRoot, payload);
-          expect(result.exitCode).toBe(2);
+          expect(result.exitCode, result.stderr).toBe(2);
           expect(result.stdout).toBe("");
           expect(result.stderr.trim()).toBe(
             expectedAgentGuardUnreadableRequestMessageOracle,
@@ -239,7 +239,7 @@ describe("Claude Code PreToolUse hook example", () => {
             minimalPreToolUseRequest("Write", tildePath),
             env,
           );
-          expect(refused.exitCode).toBe(2);
+          expect(refused.exitCode, refused.stderr).toBe(2);
           expectFixedRefusalMessage(refused.stderr.trim());
         }
 
@@ -248,7 +248,7 @@ describe("Claude Code PreToolUse hook example", () => {
           minimalPreToolUseRequest("Write", "~someone/wiki/people/ada.md"),
           env,
         );
-        expect(otherUser.exitCode).toBe(2);
+        expect(otherUser.exitCode, otherUser.stderr).toBe(2);
         expect(otherUser.stderr.trim()).toBe(
           expectedAgentGuardUnreadableRequestMessageOracle,
         );
@@ -258,7 +258,7 @@ describe("Claude Code PreToolUse hook example", () => {
           minimalPreToolUseRequest("Write", "~/family-wiki/drafts/chapter.md"),
           env,
         );
-        expect(draft.exitCode).toBe(0);
+        expect(draft.exitCode, draft.stderr).toBe(0);
         expect(draft.stderr).toBe("");
       });
     },
@@ -279,7 +279,7 @@ describe("Claude Code PreToolUse hook example", () => {
             ),
             { cwd: wikiRoot },
           );
-          expect(result.exitCode).toBe(2);
+          expect(result.exitCode, result.stderr).toBe(2);
           expect(result.stderr.trim()).toBe(
             expectedAgentGuardMissingWikiRootMessageOracle,
           );
@@ -315,7 +315,7 @@ describe("Claude Code PreToolUse hook example", () => {
               join(wikiRoot, "wiki/people/ada.md"),
             ),
           );
-          expect(refused.exitCode).toBe(2);
+          expect(refused.exitCode, refused.stderr).toBe(2);
           expectFixedRefusalMessage(refused.stderr.trim());
 
           const allowed = runShippedSettingsCommand(
@@ -326,7 +326,7 @@ describe("Claude Code PreToolUse hook example", () => {
               join(wikiRoot, "drafts/chapter.md"),
             ),
           );
-          expect(allowed.exitCode).toBe(0);
+          expect(allowed.exitCode, allowed.stderr).toBe(0);
           expect(allowed.stderr).toBe("");
         }
       });
@@ -342,7 +342,7 @@ describe("Claude Code PreToolUse hook example", () => {
             join(wikiRoot, "drafts/chapter.md"),
           ),
         );
-        expect(result.exitCode).toBe(2);
+        expect(result.exitCode, result.stderr).toBe(2);
         expect(result.stderr).not.toBe("");
       });
     },

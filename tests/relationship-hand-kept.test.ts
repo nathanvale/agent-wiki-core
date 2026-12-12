@@ -413,7 +413,7 @@ describe("spec C check 2: hand-kept relationship section rules with ingestion ab
     ]);
     expect(memoryRun.kind).toBe("envelope");
     if (memoryRun.kind !== "envelope") return;
-    expect(memoryRun.exitCode).toBe(0);
+    expect(memoryRun.exitCode, memoryRun.envelope.message).toBe(0);
     const memoryRelationshipFindings = readFamilyCheckFindings(
       memoryRun.envelope.result.data,
     ).filter((finding) => finding.check === "relationship");
@@ -472,7 +472,7 @@ describe("spec C check 2: hand-kept relationship section rules with ingestion ab
       }),
     );
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(
       run.findings.map((finding) => `${finding.check}|${finding.kind}`),

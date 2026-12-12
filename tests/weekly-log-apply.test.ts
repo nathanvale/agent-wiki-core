@@ -172,7 +172,7 @@ describe("spec P ticket 2 AC 2: clean append, golden vector, and family check", 
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
     expect(run.envelope.result.effects.completed).toEqual([
       "weekly-log.append",

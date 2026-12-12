@@ -162,7 +162,7 @@ describe("note file source path and header field refusals", () => {
       const run = await cli.inProcess(noteFileArgs(wiki, record, "project"));
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toBe(
         `Unfiled note "${record}" is not a Markdown (.md) file. Repair: pass --record a .md note inside wiki/inbox/ and run note file again.`,
@@ -257,7 +257,7 @@ describe("note file source path and header field refusals", () => {
       );
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toBe(entry.expectedMessage);
     }
@@ -315,7 +315,7 @@ describe("note file source path and header field refusals", () => {
       );
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toBe(entry.expectedMessage);
     }

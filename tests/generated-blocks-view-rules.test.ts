@@ -111,7 +111,7 @@ describe("archetype box contact rejection, evidence show brief/Coming up, and no
       ["evidence", "show", "--wiki", wiki, "--record", "person_ada_example"],
       { ingestion: true, extraEnv: env },
     );
-    expect(wholeNote.exitCode).toBe(0);
+    expect(wholeNote.exitCode, wholeNote.stderr).toBe(0);
     expect(wholeNote.stdout).toContain("### Coming up");
     expect(wholeNote.stdout).toContain(
       "- contact google (contact source: google)",
@@ -131,7 +131,7 @@ describe("archetype box contact rejection, evidence show brief/Coming up, and no
       ],
       { ingestion: true, extraEnv: env },
     );
-    expect(briefClaim.exitCode).toBe(0);
+    expect(briefClaim.exitCode, briefClaim.stderr).toBe(0);
     expect(briefClaim.stdout).toContain("Claim: brief 2 (The story so far)");
     expect(briefClaim.stdout).toContain("L1");
 
@@ -149,7 +149,7 @@ describe("archetype box contact rejection, evidence show brief/Coming up, and no
       ],
       { ingestion: true, extraEnv: env },
     );
-    expect(contactEntry.exitCode).toBe(0);
+    expect(contactEntry.exitCode, contactEntry.stderr).toBe(0);
     expect(contactEntry.stdout).toContain(
       "- contact google (contact source: google)",
     );

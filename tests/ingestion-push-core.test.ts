@@ -45,7 +45,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, batch),
       );
-      expect(firstPlain.exitCode).toBe(0);
+      expect(firstPlain.exitCode, firstPlain.stderr).toBe(0);
       expect(firstPlain.stdout).toContain(
         "Stored the batch: 2 added, 0 revised, 0 unchanged.",
       );
@@ -94,7 +94,7 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
         stateHome,
         pushArguments(wiki, reordered),
       );
-      expect(resendPlain.exitCode).toBe(0);
+      expect(resendPlain.exitCode, resendPlain.stderr).toBe(0);
       expect(resendPlain.stdout).toContain(
         "Nothing new: all 2 items were already stored.",
       );
@@ -128,13 +128,13 @@ describe("spec B checks 2, 3, 8 and 9: push, re-send, revisions, lateness, cover
       const args = pushArguments(wiki, emptyBatch);
 
       const first = runFixtureProcess(stateHome, args);
-      expect(first.exitCode).toBe(0);
+      expect(first.exitCode, first.stderr).toBe(0);
       expect(first.stdout).toContain(
         "Stored the batch: 0 added, 0 revised, 0 unchanged.",
       );
 
       const second = runFixtureProcess(stateHome, args);
-      expect(second.exitCode).toBe(0);
+      expect(second.exitCode, second.stderr).toBe(0);
       expect(second.stdout).toContain("Nothing new:");
       expect(second.stdout).not.toContain("Stored");
     },

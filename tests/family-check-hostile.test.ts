@@ -53,7 +53,7 @@ describe("family check hostile entries", () => {
     );
 
     const run = runCoreCli(["family", "check", "--wiki", folder]);
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("wiki/people/linked.md");
   });
@@ -67,7 +67,7 @@ describe("family check hostile entries", () => {
     symlinkSync(join(outside, "external"), join(folder, "wiki/linked"));
 
     const run = runCoreCli(["family", "check", "--wiki", folder]);
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("wiki/linked");
   });
@@ -82,7 +82,7 @@ describe("family check hostile entries", () => {
       makeNamedPipe(join(folder, "wiki/pipe.md"));
 
       const run = runCoreCli(["family", "check", "--wiki", folder]);
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain("wiki/pipe.md");
     },
@@ -100,7 +100,7 @@ describe("family check hostile entries", () => {
     );
 
     const run = runCoreCli(["family", "check", "--wiki", folder]);
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("wiki/people/bad-bytes.md");
   });
@@ -115,7 +115,7 @@ describe("family check hostile entries", () => {
     symlinkSync(join(outside, "real-wiki"), join(folder, "wiki"));
 
     const run = runCoreCli(["family", "check", "--wiki", folder]);
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("wiki/");
     expect(run.envelope.message).toContain("symbolic link");
@@ -134,7 +134,7 @@ describe("family check hostile entries", () => {
       const run = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", folder]),
       );
-      expect(run.exitCode).toBe(0);
+      expect(run.exitCode, run.message).toBe(0);
       expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(run.notes).toBe(1);
       expect(run.findings).toEqual([]);
@@ -149,7 +149,7 @@ describe("family drift hostile entries", () => {
     mkdirSync(join(folder, "templates/person.md"), { recursive: true });
 
     const run = runCoreCli(["family", "drift", "--wiki", folder]);
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       findings: [
@@ -170,7 +170,7 @@ describe("family drift hostile entries", () => {
       makeNamedPipe(join(folder, "templates/person.md"));
 
       const run = runCoreCli(["family", "drift", "--wiki", folder]);
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain("templates/person.md");
     },
@@ -185,7 +185,7 @@ describe("family drift hostile entries", () => {
     symlinkSync(join(outside, "real-templates"), join(folder, "templates"));
 
     const run = runCoreCli(["family", "drift", "--wiki", folder]);
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("templates/");
     expect(run.envelope.message).toContain("symbolic link");

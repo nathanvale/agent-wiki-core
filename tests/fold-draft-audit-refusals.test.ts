@@ -287,7 +287,7 @@ describe("spec K ticket 3 AC 3: fold audit refusals", () => {
     const blockEntriesBefore = storedIn(stateHome).blockEntries;
     const draftPath = writeDraftFile(draftText);
     const applied = await runChapterApplyInProcess(cli, wiki, draftPath);
-    expect(applied.exitCode).toBe(3);
+    expect(applied.exitCode, applied.envelope.message).toBe(3);
     expect(applied.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_REFUSED");
     expect(applied.envelope.result.transactionState).toBe("unchanged");
     expect(applied.envelope.message).toContain("provenance-missing");

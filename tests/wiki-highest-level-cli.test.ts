@@ -118,7 +118,7 @@ describe("spec M ticket 1: real CLI zero-leak privacy-refused on raw stdout, std
 
       for (const argv of commands) {
         const result = runConsumerProcess([...argv, "--json"], cliEnv);
-        expect(result.exitCode).toBe(3);
+        expect(result.exitCode, result.stderr).toBe(3);
         const envelope = readEnvelopeMessageAndData(result.stdout);
         expect(envelope.message).toContain("privacy-refused");
         assertNoSentinels(result.stdout);
@@ -153,7 +153,7 @@ describe("spec M ticket 1: real CLI zero-leak privacy-refused on raw stdout, std
 
       for (const argv of commands) {
         const result = runConsumerProcess(argv, cliEnv);
-        expect(result.exitCode).toBe(3);
+        expect(result.exitCode, result.stderr).toBe(3);
         expect(`${result.stdout}\n${result.stderr}`).toContain(
           "privacy-refused",
         );

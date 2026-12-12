@@ -254,7 +254,7 @@ describe("brief refresh --all over four records", () => {
     watch.abortedAtClose.length = 0;
     watch.refuseAfterFirst = true;
     const outcome = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
-    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.exitCode, outcome.envelope.message).not.toBe(0);
     expect(outcome.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNAVAILABLE",
     );
@@ -273,7 +273,7 @@ describe("brief refresh --all over four records", () => {
     const beaBytes = readFileSync(paths.bea);
     watch.throwingPublish = true;
     const thrown = await runBriefRefreshInProcess(cli, wiki, ["--all"]);
-    expect(thrown.exitCode).not.toBe(0);
+    expect(thrown.exitCode, thrown.envelope.message).not.toBe(0);
     expect(thrown.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_UNCONFIRMED",
     );

@@ -117,7 +117,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
     const okRun = await cli.inProcess(pushArguments(wiki, okBatch));
     expect(okRun.kind).toBe("envelope");
     if (okRun.kind !== "envelope") return;
-    expect(okRun.exitCode).toBe(0);
+    expect(okRun.exitCode, okRun.envelope.message).toBe(0);
     expect(mounts).toHaveLength(1);
     expect(mounts[0]?.families).toEqual(["person", "research"]);
 
@@ -131,7 +131,7 @@ describe("spec Z check 6: records resolved through the surface and no direct wik
     const refusedRun = await cli.inProcess(pushArguments(wiki, refusedBatch));
     expect(refusedRun.kind).toBe("envelope");
     if (refusedRun.kind !== "envelope") return;
-    expect(refusedRun.exitCode).toBe(3);
+    expect(refusedRun.exitCode, refusedRun.envelope.message).toBe(3);
     expect(refusedRun.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_BATCH_REFUSED",
     );
@@ -241,7 +241,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     const cleanRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(cleanRun.kind).toBe("envelope");
     if (cleanRun.kind !== "envelope") return;
-    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(cleanRun.envelope.result.data).filter(
         (finding) => finding.check === "seal" || finding.check === "surface",
@@ -258,7 +258,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     const brokenRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(brokenRun.kind).toBe("envelope");
     if (brokenRun.kind !== "envelope") return;
-    expect(brokenRun.exitCode).toBe(0);
+    expect(brokenRun.exitCode, brokenRun.envelope.message).toBe(0);
     const sealFindings = readFamilyCheckFindings(
       brokenRun.envelope.result.data,
     ).filter((finding) => finding.check === "seal");
@@ -292,7 +292,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(
       readFamilyCheckFindings(run.envelope.result.data).some(
         (finding) => finding.kind === "duplicate-record-id",
@@ -335,7 +335,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(listCount).toBe(0);
     expect(surface.readCount()).toBe(0);
   });
@@ -372,7 +372,7 @@ describe("spec Z check 8: Obsidian default surface, --help unchanged, and no sec
     const child = spawnCoreCliPlain(["--help"], {
       extraEnv: { COLUMNS: "100" },
     });
-    expect(child.exitCode).toBe(0);
+    expect(child.exitCode, child.stderr).toBe(0);
     expect(child.stderr).toBe("");
     expect(child.stdout.trimEnd()).toBe(expectedCoreHelpLines);
   });

@@ -248,7 +248,7 @@ describe("spec P ticket 2: diagnostics and plain human output", () => {
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(draftRefusalPlain.exitCode).not.toBe(0);
+      expect(draftRefusalPlain.exitCode, draftRefusalPlain.stderr).not.toBe(0);
       expect(draftRefusalPlain.stdout + draftRefusalPlain.stderr).toContain(
         "line 1 (draft-audit/row-id-gap)",
       );
@@ -276,7 +276,7 @@ describe("spec P ticket 2: diagnostics and plain human output", () => {
         ],
         { timeoutMilliseconds: realProcessTimeout, extraEnv: env },
       );
-      expect(sealRefusalPlain.exitCode).not.toBe(0);
+      expect(sealRefusalPlain.exitCode, sealRefusalPlain.stderr).not.toBe(0);
       expect(sealRefusalPlain.stdout + sealRefusalPlain.stderr).toContain(
         "weekly-log/2026.tsv:3 (seal/seal-broken)",
       );

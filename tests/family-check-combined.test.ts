@@ -114,7 +114,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.commandIdentity).toBe("agent-wiki-core.family.check");
     expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.notes).toBe(1);
@@ -130,7 +130,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/decisions/no-created.md|base-fields|created-missing",
@@ -151,7 +151,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(2);
     expect(summary(run.findings)).toEqual([
       "wiki/decisions/hint-only.md|heading-rule|required-section-empty",
@@ -174,7 +174,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/decisions/no-evidence.md|heading-rule|required-section-empty",
@@ -193,7 +193,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/decisions/both.md|base-fields|created-missing",
@@ -212,7 +212,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(summary(run.findings)).toEqual([
       "wiki/decisions/three-tags.md|base-fields|too-many-tags",
     ]);
@@ -237,7 +237,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(run.findings).toEqual([]);
   });
@@ -264,7 +264,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.findings).toEqual([]);
   });
 
@@ -283,7 +283,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(summary(run.findings)).toEqual([
       "wiki/projects/bad-tags-and-summary.md|base-fields|base-tag-missing",
       "wiki/projects/bad-tags-and-summary.md|base-fields|unapproved-tag",
@@ -297,7 +297,7 @@ describe("family check --wiki (AC-01 combined checks)", () => {
   test("refuses with exit 3 and DOMAIN_PRECONDITION_UNMET when family-table.json is missing", () => {
     const run = runFamilyCheck(familyWikiFixture({}));
 
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.message).toBe(3);
     expect(run.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.message).toContain("family-table.json");
   });
@@ -311,7 +311,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(run.findings).toEqual([]);
   });
@@ -333,7 +333,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(2);
     expect(summary(run.findings)).toEqual([
       "wiki/archive/named-family.md|heading-rule|required-section-empty",
@@ -352,7 +352,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(2);
     expect(summary(run.findings)).toEqual([
       "wiki/stray-no-summary.md|base-fields|outside-family-folder",
@@ -368,7 +368,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/stray.md|base-fields|outside-family-folder",
@@ -390,7 +390,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(2);
     expect(summary(run.findings)).toEqual([
       "wiki/misc/broken.md|base-fields|unknown-folder",
@@ -413,7 +413,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/projects/wrong-folder.md|base-fields|family-mismatch",
@@ -435,7 +435,7 @@ describe("family check --wiki (AC-02 five placement rows)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(2);
     expect(summary(run.findings)).toEqual([
       "wiki/projects/nested/deep.md|note-name|note-in-subfolder",

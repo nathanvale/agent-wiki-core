@@ -121,7 +121,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     );
     expect(putRun.kind).toBe("envelope");
     if (putRun.kind !== "envelope") return;
-    expect(putRun.exitCode).toBe(0);
+    expect(putRun.exitCode, putRun.envelope.message).toBe(0);
 
     const pushRun = await cli.inProcess(
       pushArguments(
@@ -133,7 +133,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     );
     expect(pushRun.kind).toBe("envelope");
     if (pushRun.kind !== "envelope") return;
-    expect(pushRun.exitCode).toBe(0);
+    expect(pushRun.exitCode, pushRun.envelope.message).toBe(0);
 
     const missingRecordPush = await cli.inProcess(
       pushArguments(
@@ -146,7 +146,9 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     );
     expect(missingRecordPush.kind).toBe("envelope");
     if (missingRecordPush.kind !== "envelope") return;
-    expect(missingRecordPush.exitCode).toBe(3);
+    expect(missingRecordPush.exitCode, missingRecordPush.envelope.message).toBe(
+      3,
+    );
     expect(missingRecordPush.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_BATCH_REFUSED",
     );
@@ -154,7 +156,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     const cleanCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(cleanCheck.kind).toBe("envelope");
     if (cleanCheck.kind !== "envelope") return;
-    expect(cleanCheck.exitCode).toBe(0);
+    expect(cleanCheck.exitCode, cleanCheck.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(cleanCheck.envelope.result.data)).toEqual(
       [],
     );
@@ -176,7 +178,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     const dirtyCheck = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(dirtyCheck.kind).toBe("envelope");
     if (dirtyCheck.kind !== "envelope") return;
-    expect(dirtyCheck.exitCode).toBe(0);
+    expect(dirtyCheck.exitCode, dirtyCheck.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(dirtyCheck.envelope.result.data);
     expect(findings.map((finding) => finding.kind).toSorted()).toEqual([
       "header-field-invalid",
@@ -190,7 +192,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     const noteCheckRun = await cli.inProcess(["note", "check", "--wiki", wiki]);
     expect(noteCheckRun.kind).toBe("envelope");
     if (noteCheckRun.kind !== "envelope") return;
-    expect(noteCheckRun.exitCode).toBe(3);
+    expect(noteCheckRun.exitCode, noteCheckRun.envelope.message).toBe(3);
     expect(noteCheckRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -200,7 +202,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     const driftRun = await cli.inProcess(["family", "drift", "--wiki", wiki]);
     expect(driftRun.kind).toBe("envelope");
     if (driftRun.kind !== "envelope") return;
-    expect(driftRun.exitCode).toBe(3);
+    expect(driftRun.exitCode, driftRun.envelope.message).toBe(3);
     expect(driftRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -250,7 +252,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
       const run = await obsidianCli.inProcess(argv);
       expect(run.kind).toBe("envelope");
       if (run.kind !== "envelope") return;
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.envelope.message).toBe(3);
       expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
       expect(run.envelope.message).toContain("not a wiki root");
     }
@@ -276,7 +278,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     ]);
     expect(hasWikiRun.kind).toBe("envelope");
     if (hasWikiRun.kind !== "envelope") return;
-    expect(hasWikiRun.exitCode).toBe(3);
+    expect(hasWikiRun.exitCode, hasWikiRun.envelope.message).toBe(3);
     expect(hasWikiRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -292,7 +294,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     ]);
     expect(missingTableRun.kind).toBe("envelope");
     if (missingTableRun.kind !== "envelope") return;
-    expect(missingTableRun.exitCode).toBe(3);
+    expect(missingTableRun.exitCode, missingTableRun.envelope.message).toBe(3);
     expect(missingTableRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -308,7 +310,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     ]);
     expect(badTableRun.kind).toBe("envelope");
     if (badTableRun.kind !== "envelope") return;
-    expect(badTableRun.exitCode).toBe(3);
+    expect(badTableRun.exitCode, badTableRun.envelope.message).toBe(3);
     expect(badTableRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -326,7 +328,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     ]);
     expect(linkedRun.kind).toBe("envelope");
     if (linkedRun.kind !== "envelope") return;
-    expect(linkedRun.exitCode).toBe(3);
+    expect(linkedRun.exitCode, linkedRun.envelope.message).toBe(3);
     expect(linkedRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -341,7 +343,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
     ]);
     expect(absentRun.kind).toBe("envelope");
     if (absentRun.kind !== "envelope") return;
-    expect(absentRun.exitCode).toBe(3);
+    expect(absentRun.exitCode, absentRun.envelope.message).toBe(3);
     expect(absentRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -442,7 +444,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
       );
       expect(putRun.kind).toBe("envelope");
       if (putRun.kind !== "envelope") return;
-      expect(putRun.exitCode).toBe(0);
+      expect(putRun.exitCode, putRun.envelope.message).toBe(0);
 
       surface.editBlock(
         "person_ada_mercer",
@@ -454,7 +456,7 @@ describe("spec Z check 7: surface whose notes are not files", () => {
       const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(checkRun.kind).toBe("envelope");
       if (checkRun.kind !== "envelope") return;
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
 
       const hasWikiRule = findings.some((f) => f.check === "wiki-rule");
@@ -477,7 +479,9 @@ describe("spec Z check 7: surface whose notes are not files", () => {
       const driftRun = await cli.inProcess(["family", "drift", "--wiki", wiki]);
       expect(driftRun.kind).toBe("envelope");
       if (driftRun.kind !== "envelope") return;
-      expect(driftRun.exitCode).toBe(oracle.familyDriftExitCode);
+      expect(driftRun.exitCode, driftRun.envelope.message).toBe(
+        oracle.familyDriftExitCode,
+      );
     }
   });
 });

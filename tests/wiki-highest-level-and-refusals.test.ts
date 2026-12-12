@@ -276,7 +276,7 @@ describe("spec M ticket 1: family check level-above-wiki boundary matrix", () =>
     ]);
     expect(planRun.kind).toBe("envelope");
     if (planRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(planRun.exitCode).toBe(0);
+    expect(planRun.exitCode, planRun.envelope.message).toBe(0);
     const data = readObject(planRun.envelope.result.data, "data", (r) => r);
     expect(data["noteLevel"]).toBe("strictest");
   });
@@ -383,7 +383,7 @@ describe("spec M ticket 1: in-process zero-leak privacy-refused across reading a
         const run = await cli.inProcess([...argv]);
         expect(run.kind).toBe("envelope");
         if (run.kind !== "envelope") throw new Error("Expected envelope");
-        expect(run.exitCode).toBe(3);
+        expect(run.exitCode, run.envelope.message).toBe(3);
         expect(run.envelope.message).toContain("privacy-refused");
         assertNoSentinels(JSON.stringify(run.envelope));
       }

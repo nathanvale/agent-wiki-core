@@ -329,7 +329,7 @@ title: "Copied Draft"
       "wiki/inbox/copied-draft.md": brokenNote,
     });
     const inboxRun = runNoteCheck(["--wiki", inboxFolder]);
-    expect(inboxRun.exitCode).toBe(0);
+    expect(inboxRun.exitCode, inboxRun.envelope.message).toBe(0);
     expect(inboxRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(inboxRun.envelope.result.data).toMatchObject({
       filesChecked: 1,
@@ -342,7 +342,7 @@ title: "Copied Draft"
       "wiki/people/copied-draft.md": brokenNote,
     });
     const filedRun = runNoteCheck(["--wiki", filedFolder]);
-    expect(filedRun.exitCode).toBe(3);
+    expect(filedRun.exitCode, filedRun.envelope.message).toBe(3);
     expect(filedRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LIST_AND_TABLE_FORMAT",
     );
@@ -379,7 +379,7 @@ test(
       "--output",
       "json",
     ]);
-    expect(configRun.exitCode).toBe(0);
+    expect(configRun.exitCode, configRun.stderr).toBe(0);
     expect(configRun.stderr.trim()).toBe("");
     const effectiveConfig = parseJsonRecord(configRun.stdout, "rumdl.config");
     const globalConfig = readOptionalRecord(
@@ -401,7 +401,7 @@ test(
     expect(enabledRules.length).toBeGreaterThan(0);
 
     const rulesRun = runRumdl(["rule", "--output-format", "json"]);
-    expect(rulesRun.exitCode).toBe(0);
+    expect(rulesRun.exitCode, rulesRun.stderr).toBe(0);
     expect(rulesRun.stderr.trim()).toBe("");
     const knownRules = new Set(
       readRecordArray(

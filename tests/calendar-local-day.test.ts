@@ -254,7 +254,7 @@ describe("date-only headers, later-day repeat and zone defaults", () => {
     });
     expect(stopped.kind).toBe("envelope");
     if (stopped.kind !== "envelope") return;
-    expect(stopped.exitCode).toBe(3);
+    expect(stopped.exitCode, stopped.envelope.message).toBe(3);
     expect(stopped.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNCONFIRMED",
     );

@@ -356,7 +356,9 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
       fixture.cli,
       fixture.wiki,
     );
-    expect(refusedTampered.exitCode).not.toBe(0);
+    expect(refusedTampered.exitCode, refusedTampered.envelope.message).not.toBe(
+      0,
+    );
     expect(refusedTampered.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -382,7 +384,10 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
       fixture.cli,
       fixture.wiki,
     );
-    expect(refusedUnchanged.exitCode).not.toBe(0);
+    expect(
+      refusedUnchanged.exitCode,
+      refusedUnchanged.envelope.message,
+    ).not.toBe(0);
     expect(refusedUnchanged.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -446,7 +451,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
       );
 
     const heldUnchanged = await runRepairWhileWikiHeld("draft");
-    expect(heldUnchanged.exitCode).toBe(3);
+    expect(heldUnchanged.exitCode, heldUnchanged.envelope.message).toBe(3);
     expect(heldUnchanged.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_HELD",
     );
@@ -483,7 +488,7 @@ describe("spec O check 10: chapter apply --repair restores approved chapters", (
     const heldRepair = await runRepairWhileWikiHeld("repair", () => {
       bytesBox.bytes = readFileSync(fixture.notePath);
     });
-    expect(heldRepair.exitCode).toBe(3);
+    expect(heldRepair.exitCode, heldRepair.envelope.message).toBe(3);
     expect(heldRepair.envelope.result.causeCode).toBe("DOMAIN_WIKI_WRITE_HELD");
     expect(heldRepair.envelope.result.transactionState).toBe("unchanged");
     expect(bytesBox.bytes).toEqual(tamperedBytes);

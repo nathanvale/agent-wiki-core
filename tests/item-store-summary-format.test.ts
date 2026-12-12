@@ -119,7 +119,7 @@ describe("spec F check 10: item-store summary reads format 1/2 stores and refuse
         wiki,
         "--json",
       ]);
-      expect(run.exitCode).toBe(3);
+      expect(run.exitCode, run.stderr).toBe(3);
       const envelope = parseProcessEnvelope(run);
       expect(envelope["message"]).toMatch(/Repair:.*core pin/i);
     },

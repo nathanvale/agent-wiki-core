@@ -257,7 +257,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
     ]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") throw new Error("Expected envelope");
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const data = readObject(run.envelope.result.data, "planData", (f) => f);
     expect(
       readStringArray(data["chapterQuestions"], "chapterQuestions"),
@@ -307,7 +307,7 @@ describe("spec L ticket 2: chapter plan questions cap, interview prompts, and fi
         realProcessTimeout,
         cliEnv,
       );
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
       const data = readObject(
         jsonRun.envelope.result.data,
         "jsonPlan",

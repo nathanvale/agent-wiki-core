@@ -107,7 +107,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(pushed.kind).toBe("envelope");
     if (pushed.kind === "envelope") {
-      expect(pushed.exitCode).toBe(3);
+      expect(pushed.exitCode, pushed.envelope.message).toBe(3);
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -169,7 +169,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(pushed.kind).toBe("envelope");
     if (pushed.kind === "envelope") {
-      expect(pushed.exitCode).toBe(3);
+      expect(pushed.exitCode, pushed.envelope.message).toBe(3);
       expect(pushed.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -282,7 +282,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(itemPush.kind).toBe("envelope");
     if (itemPush.kind === "envelope") {
-      expect(itemPush.exitCode).toBe(3);
+      expect(itemPush.exitCode, itemPush.envelope.message).toBe(3);
       expect(itemPush.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -304,7 +304,7 @@ describe("item-store highest_arrival floor, overflow, and format 6 meta replacem
     );
     expect(retractionPush.kind).toBe("envelope");
     if (retractionPush.kind === "envelope") {
-      expect(retractionPush.exitCode).toBe(3);
+      expect(retractionPush.exitCode, retractionPush.envelope.message).toBe(3);
       expect(retractionPush.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );

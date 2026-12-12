@@ -172,7 +172,7 @@ test(
       "--wiki",
       join(brokenParent, "wiki/inbox/my-wiki"),
     ]);
-    expect(brokenRun.exitCode).toBe(3);
+    expect(brokenRun.exitCode, brokenRun.envelope.message).toBe(3);
     expect(brokenRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_BROKEN_LINKS",
     );
@@ -187,7 +187,7 @@ test(
       "--wiki",
       join(cleanParent, "wiki/inbox/my-wiki"),
     ]);
-    expect(cleanRun.exitCode).toBe(0);
+    expect(cleanRun.exitCode, cleanRun.envelope.message).toBe(0);
     expect(cleanRun.envelope.result.data).toMatchObject({ filesChecked: 1 });
   },
   twoNoteCheckRunsTimeout,

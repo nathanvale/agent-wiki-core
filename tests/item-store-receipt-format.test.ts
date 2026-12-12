@@ -213,7 +213,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stdout).toContain(
         "Latest push: not recorded (0 added, 0 revised, 2 unchanged)",
       );
@@ -251,7 +251,7 @@ describe("spec F check 10: format 1, 2 and 3 fixtures upgrade to format 4 with S
     );
     expect(refused.kind).toBe("envelope");
     if (refused.kind !== "envelope") return;
-    expect(refused.exitCode).toBe(3);
+    expect(refused.exitCode, refused.envelope.message).toBe(3);
     expect(refused.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(refused.envelope.message).toContain(
       'missing required column "arrived_at"',

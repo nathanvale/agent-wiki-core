@@ -104,7 +104,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
               ...batchBArgs,
               "--json",
             ]);
-            expect(other.exitCode).toBe(0);
+            expect(other.exitCode, other.stderr).toBe(0);
             return state.transaction(context, declaration, work);
           },
         }),
@@ -138,7 +138,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       const failed = runFixtureProcess(stateHome, [...args, "--json"], {
         extraEnv: { FIXTURE_WIKI_UNCONFIRMED_READBACK: "1" },
       });
-      expect(failed.exitCode).toBe(3);
+      expect(failed.exitCode, failed.stderr).toBe(3);
       const envelope = parseProcessEnvelope(failed);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_INGESTION_UNCONFIRMED",
@@ -151,7 +151,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         "report",
         "--json",
       ]);
-      expect(reportJson.exitCode).toBe(0);
+      expect(reportJson.exitCode, reportJson.stderr).toBe(0);
       const reportEnvelope = parseProcessEnvelope(reportJson);
       const result = readObject(reportEnvelope["result"], "result", (r) => r);
       const data = readObject(result["data"], "data", (r) => r);
@@ -167,7 +167,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       expect(entry?.["store"]).toBe(storePathIn(stateHome, firstStoreId));
 
       const reportPlain = runFixtureProcess(stateHome, ["state", "report"]);
-      expect(reportPlain.exitCode).toBe(0);
+      expect(reportPlain.exitCode, reportPlain.stderr).toBe(0);
       expect(reportPlain.stdout).toContain(failedOperationId);
       expect(reportPlain.stdout).toContain(
         storePathIn(stateHome, firstStoreId),
@@ -175,7 +175,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       expect(reportPlain.stdout).toContain("push the same batch again");
 
       const healedPlain = runFixtureProcess(stateHome, args);
-      expect(healedPlain.exitCode).toBe(0);
+      expect(healedPlain.exitCode, healedPlain.stderr).toBe(0);
       expect(healedPlain.stdout).toContain(
         "Nothing new: all 1 item was already stored.",
       );
@@ -187,7 +187,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         "report",
         "--json",
       ]);
-      expect(reportAfter.exitCode).toBe(0);
+      expect(reportAfter.exitCode, reportAfter.stderr).toBe(0);
       const afterEnv = parseProcessEnvelope(reportAfter);
       expect(afterEnv["result"]).toMatchObject({
         data: { unfinished: [] },
@@ -205,13 +205,13 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         ...pushArguments(wiki, chatBatch()),
         "--json",
       ]);
-      expect(pushRun.exitCode).toBe(3);
+      expect(pushRun.exitCode, pushRun.stderr).toBe(3);
       expect(parseProcessEnvelope(pushRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",
       });
 
       const reportRun = runFixtureProcess(null, ["state", "report", "--json"]);
-      expect(reportRun.exitCode).toBe(3);
+      expect(reportRun.exitCode, reportRun.stderr).toBe(3);
       expect(parseProcessEnvelope(reportRun)["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",
       });
@@ -238,7 +238,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
       expect(existsSync(`${storePath}-journal`)).toBe(true);
 
       const healed = runFixtureProcess(stateHome, args);
-      expect(healed.exitCode).toBe(0);
+      expect(healed.exitCode, healed.stderr).toBe(0);
       expect(healed.stdout).toContain(
         "Stored the batch: 1 added, 0 revised, 0 unchanged.",
       );
@@ -274,7 +274,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         linkedWikiRootStateHome,
       ]) {
         const pushRun = runFixtureProcess(stateHome, batchArgs);
-        expect(pushRun.exitCode).toBe(3);
+        expect(pushRun.exitCode, pushRun.stderr).toBe(3);
         const pushLines = pushRun.stderr
           .trim()
           .split("\n")
@@ -285,7 +285,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         expect(pushLines[0]).toContain("Repair:");
 
         const reportRun = runFixtureProcess(stateHome, ["state", "report"]);
-        expect(reportRun.exitCode).toBe(3);
+        expect(reportRun.exitCode, reportRun.stderr).toBe(3);
         const reportLines = reportRun.stderr
           .trim()
           .split("\n")
@@ -348,14 +348,14 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
 
         expect(firstPush.kind).toBe("envelope");
         if (firstPush.kind === "envelope") {
-          expect(firstPush.exitCode).toBe(0);
+          expect(firstPush.exitCode, firstPush.envelope.message).toBe(0);
           expect(firstPush.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
         }
 
         const retry = runFixtureProcess(stateHome, [...batchBArgs, "--json"], {
           extraEnv: { HOME: stateHome },
         });
-        expect(retry.exitCode).toBe(0);
+        expect(retry.exitCode, retry.stderr).toBe(0);
         expect(
           storedIn(stateHome, storeId)
             .items.map((item) => item.id)
@@ -391,7 +391,7 @@ describe("spec B checks 4 and 7: concurrent races, read-only store recovery, sta
         if (secondPush !== null) {
           const observedSecond: ReturnType<typeof runFixtureProcess> =
             secondPush;
-          expect(observedSecond.exitCode).toBe(3);
+          expect(observedSecond.exitCode, observedSecond.stderr).toBe(3);
           expect(parseProcessEnvelope(observedSecond)["result"]).toMatchObject({
             causeCode: "DOMAIN_INGESTION_HELD",
             transactionState: "unchanged",

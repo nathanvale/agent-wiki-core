@@ -62,7 +62,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
       fixture.wiki,
       draftPath,
     );
-    expect(applied.exitCode).toBe(0);
+    expect(applied.exitCode, applied.envelope.message).toBe(0);
     const applyData = readObject(
       applied.envelope.result.data,
       "apply data",
@@ -364,7 +364,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(planJson.exitCode).toBe(0);
+      expect(planJson.exitCode, planJson.stderr).toBe(0);
       expect(readEnvelopeFindings(planJson.stdout)).toEqual([]);
 
       writeWeeklyLogRows(fixture.wiki, [...baseConfirmedRows, dismissedRow]);
@@ -375,7 +375,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(applyJson.exitCode).not.toBe(0);
+      expect(applyJson.exitCode, applyJson.stderr).not.toBe(0);
       expect(
         readEnvelopeFindings(applyJson.stdout).map((finding) => finding.kind),
       ).toContain("pattern-not-in-force");
@@ -386,7 +386,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(applyPlain.exitCode).not.toBe(0);
+      expect(applyPlain.exitCode, applyPlain.stderr).not.toBe(0);
       expect(applyPlain.stderr).toContain("pattern-not-in-force");
       expect(readFileSync(notePath, "utf8")).toBe(beforeNote);
     },
@@ -468,7 +468,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(planJson.exitCode).toBe(0);
+      expect(planJson.exitCode, planJson.stderr).toBe(0);
       expect(readEnvelopeFindings(planJson.stdout)).toEqual([]);
 
       const applyJson = spawnChapterDraftJson({
@@ -477,7 +477,7 @@ describe("spec N ticket 3: pattern-not-in-force claim check", () => {
         draftPath,
         stateHome: fixture.stateHome,
       });
-      expect(applyJson.exitCode).toBe(0);
+      expect(applyJson.exitCode, applyJson.stderr).toBe(0);
       expect(readEnvelopeStatus(applyJson.stdout)).toBe("written");
       expect(readFileSync(notePath, "utf8")).toContain(
         "- Pattern: We repair quickly after a short pause; Owner confirmed 2026-05-15",

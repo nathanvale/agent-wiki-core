@@ -138,7 +138,7 @@ describe("family check --wiki (AC-01 prototype rows for variants)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.commandIdentity).toBe("agent-wiki-core.family.check");
     expect(run.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.notes).toBe(1);
@@ -154,7 +154,7 @@ describe("family check --wiki (AC-01 prototype rows for variants)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/studies/typo-variant.md|variant|variant-not-installed",
@@ -170,7 +170,7 @@ describe("family check --wiki (AC-01 prototype rows for variants)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/studies/no-variant.md|variant|variant-missing",
@@ -190,7 +190,7 @@ describe("family check --wiki (AC-01 prototype rows for variants)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/studies/all-three.md|base-fields|created-missing",
@@ -214,7 +214,7 @@ describe("family check --wiki (AC-01 prototype rows for variants)", () => {
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/studies/no-evidence.md|heading-rule|required-section-empty",
@@ -232,7 +232,7 @@ describe("family check --wiki (AC-02 families without variants and archived note
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(run.findings).toEqual([]);
   });
@@ -246,7 +246,7 @@ describe("family check --wiki (AC-02 families without variants and archived note
     });
     const run = runFamilyCheck(wiki);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.message).toBe(0);
     expect(run.notes).toBe(1);
     expect(summary(run.findings)).toEqual([
       "wiki/archive/old-study.md|variant|variant-missing",

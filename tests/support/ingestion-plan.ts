@@ -33,7 +33,7 @@ export function envelopeData(
   if (run.kind !== "envelope") {
     throw new Error("Expected envelope from fixture CLI.");
   }
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.envelope.message).toBe(0);
   return readObject(
     run.envelope.result.data,
     "envelope.result.data",
@@ -44,7 +44,7 @@ export function envelopeData(
 export function processEnvelopeData(
   run: ReturnType<typeof runFixtureProcess>,
 ): Record<string, unknown> {
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.stderr).toBe(0);
   expect(run.stderr).toBe("");
   const parsed = parseProcessEnvelope(run);
   const result = readObject(parsed["result"], "result", (record) => record);

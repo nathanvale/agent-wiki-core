@@ -58,7 +58,7 @@ describe("spec O check 3: locator parity", () => {
       fixture.wiki,
       notHeldDraftPath,
     );
-    expect(applyRefused.exitCode).toBe(3);
+    expect(applyRefused.exitCode, applyRefused.envelope.message).toBe(3);
     expect(applyRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );

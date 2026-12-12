@@ -295,7 +295,7 @@ describe("family check view: real end-to-end checks, footer, legacy/hand-kept, r
         },
       },
     );
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout.split(sectionSealRuleLine).length - 1).toBe(1);
 
     const storePath = storeSelectionIn(stateHome).path;
@@ -309,7 +309,7 @@ describe("family check view: real end-to-end checks, footer, legacy/hand-kept, r
       ]);
       expect(readOnlyCheck.kind).toBe("envelope");
       if (readOnlyCheck.kind === "envelope") {
-        expect(readOnlyCheck.exitCode).toBe(0);
+        expect(readOnlyCheck.exitCode, readOnlyCheck.envelope.message).toBe(0);
         const roFindings = readFamilyCheckFindings(
           readOnlyCheck.envelope.result.data,
         );

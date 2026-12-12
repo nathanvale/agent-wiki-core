@@ -127,7 +127,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         wiki,
         "--json",
       ]);
-      expect(jsonRun.exitCode).toBe(0);
+      expect(jsonRun.exitCode, jsonRun.stderr).toBe(0);
       const jsonResult = readObject(
         parseProcessEnvelope(jsonRun)["result"],
         "result",
@@ -147,7 +147,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         "--wiki",
         wiki,
       ]);
-      expect(plainRun.exitCode).toBe(0);
+      expect(plainRun.exitCode, plainRun.stderr).toBe(0);
       expect(plainRun.stdout).toContain(
         "Latest push: 2026-12-06T10:45:12.250 UTC (0 added, 0 revised, 1 unchanged)",
       );
@@ -204,7 +204,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
       "--wiki",
       wiki,
     ]);
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stdout).toContain(
       `Latest push: ${formatExpectedUtcPlain(lastInstant)} (0 added, 0 revised, 1 unchanged)`,
     );
@@ -338,7 +338,7 @@ describe("spec F check 9: push receipt arrival time from ingestion.clock", () =>
         ],
         { extraEnv: { FIXTURE_WIKI_INGESTION_CLOCK: "not-a-date" } },
       );
-      expect(realProcessRefusal.exitCode).toBe(3);
+      expect(realProcessRefusal.exitCode, realProcessRefusal.stderr).toBe(3);
       const envelope = parseProcessEnvelope(realProcessRefusal);
       expect(envelope["result"]).toMatchObject({
         causeCode: "DOMAIN_PRECONDITION_UNMET",

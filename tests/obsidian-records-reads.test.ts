@@ -231,7 +231,7 @@ describe("family check does not resolve the state folder when the wiki has no it
     ]);
     expect(noHomeRun.kind).toBe("envelope");
     if (noHomeRun.kind !== "envelope") return;
-    expect(noHomeRun.exitCode).toBe(0);
+    expect(noHomeRun.exitCode, noHomeRun.envelope.message).toBe(0);
 
     const insideStateCli = fixtureWiki({
       environment: { XDG_STATE_HOME: join(wiki, "state-inside") },
@@ -246,6 +246,6 @@ describe("family check does not resolve the state folder when the wiki has no it
     ]);
     expect(insideStateRun.kind).toBe("envelope");
     if (insideStateRun.kind !== "envelope") return;
-    expect(insideStateRun.exitCode).toBe(0);
+    expect(insideStateRun.exitCode, insideStateRun.envelope.message).toBe(0);
   });
 });

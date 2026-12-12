@@ -388,7 +388,7 @@ describe("P1-A: section and block parsing preserves untouched bytes outside chan
 
       if (item.expectNoteCheckClean) {
         const noteRun = runNoteCheck(["--wiki", wiki]);
-        expect(noteRun.exitCode).toBe(0);
+        expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
         expect(noteRun.envelope.result.data).toMatchObject({
           findingCount: 0,
           findings: [],

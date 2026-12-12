@@ -175,7 +175,7 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
       "--record",
       "person_ada",
     ]);
-    expect(plainRun.exitCode).toBe(0);
+    expect(plainRun.exitCode, plainRun.stderr).toBe(0);
     expect(plainRun.stderr).toBe("");
     const plain = plainRun.stdout;
     expect(plain).toMatch(
@@ -231,7 +231,7 @@ describe("spec M ticket 4: plain output provenance and log refs parity", () => {
         "--record",
         "person_ada",
       ]);
-      expect(emptyRun.exitCode).toBe(0);
+      expect(emptyRun.exitCode, emptyRun.stderr).toBe(0);
       const [briefOutput = "", chapterOutput = ""] = emptyRun.stdout
         .split("### 2026-03 March")
         .map((part) => part.split("### The story so far").at(-1) ?? "");

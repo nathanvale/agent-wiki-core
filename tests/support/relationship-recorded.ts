@@ -213,7 +213,7 @@ export async function checkRecordedBlocksWithWiki(
   if (check.kind !== "envelope") {
     throw new Error("Expected envelope from family check.");
   }
-  expect(check.exitCode).toBe(0);
+  expect(check.exitCode, check.envelope.message).toBe(0);
   const findings = readFamilyCheckFindings(check.envelope.result.data).filter(
     (finding) => finding.check === "relationship",
   );

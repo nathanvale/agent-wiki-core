@@ -72,7 +72,7 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     ]);
     expect(matchingRun.kind).toBe("envelope");
     if (matchingRun.kind !== "envelope") return;
-    expect(matchingRun.exitCode).toBe(0);
+    expect(matchingRun.exitCode, matchingRun.envelope.message).toBe(0);
     expect(readFamilyCheckFindings(matchingRun.envelope.result.data)).toEqual(
       [],
     );
@@ -96,7 +96,7 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     ]);
     expect(mismatchedRun.kind).toBe("envelope");
     if (mismatchedRun.kind !== "envelope") return;
-    expect(mismatchedRun.exitCode).toBe(0);
+    expect(mismatchedRun.exitCode, mismatchedRun.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(
       mismatchedRun.envelope.result.data,
     );
@@ -168,7 +168,7 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const mismatchFindings = findings.filter(
       (finding) => finding.kind === "family-mismatch",
@@ -211,7 +211,7 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     const driftRun = await cli.inProcess(["family", "drift", "--wiki", wiki]);
     expect(driftRun.kind).toBe("envelope");
     if (driftRun.kind !== "envelope") return;
-    expect(driftRun.exitCode).toBe(3);
+    expect(driftRun.exitCode, driftRun.envelope.message).toBe(3);
     expect(driftRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -235,7 +235,7 @@ describe("spec Z check 7: remote surface checks and refusals", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const tableFinding = findings.find(
       (finding) =>
@@ -260,7 +260,7 @@ describe("spec Z check 8: files surface family check refusals", () => {
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("family-table.json");
     expect(run.envelope.message).toContain("Invalid JSON");

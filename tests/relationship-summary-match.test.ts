@@ -428,12 +428,12 @@ describe("spec C check 4: summary line matches provenance fields", () => {
       undefined,
       env,
     );
-    expect(put.exitCode).toBe(0);
+    expect(put.exitCode, put.envelope.message).toBe(0);
 
     const check = readFamilyCheckRun(
       runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
     );
-    expect(check.exitCode).toBe(0);
+    expect(check.exitCode, check.message).toBe(0);
     const relationshipFindings = check.findings.filter(
       (finding) => finding.check === "relationship",
     );

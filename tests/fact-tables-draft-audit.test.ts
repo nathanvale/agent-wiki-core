@@ -138,7 +138,7 @@ async function expectApplyRefusedWithKind(
   kind: string,
 ): Promise<void> {
   const outcome = await runChapterApplyInProcess(cli, wiki, draftPath);
-  expect(outcome.exitCode).toBe(3);
+  expect(outcome.exitCode, outcome.envelope.message).toBe(3);
   const findings = readRecordsArray(
     readObject(outcome.envelope.result.data, "apply data", (r) => r)[
       "findings"

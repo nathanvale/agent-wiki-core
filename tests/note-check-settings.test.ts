@@ -32,7 +32,7 @@ exit 0
       WIKI_RUMDL_PATH: passingRumdl,
       WIKI_RUMDL_CONFIG_PATH: join(folder, "broken.toml"),
     });
-    expect(malformedRun.exitCode).toBe(3);
+    expect(malformedRun.exitCode, malformedRun.envelope.message).toBe(3);
     expect(malformedRun.envelope.result.outcome).toBe("refused");
     expect(malformedRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
@@ -51,7 +51,7 @@ exit 0
         WIKI_RUMDL_PATH: passingRumdl,
         WIKI_RUMDL_CONFIG_PATH: unreadablePath,
       });
-      expect(unreadableRun.exitCode).toBe(3);
+      expect(unreadableRun.exitCode, unreadableRun.envelope.message).toBe(3);
       expect(unreadableRun.envelope.result.outcome).toBe("refused");
       expect(unreadableRun.envelope.result.causeCode).toBe(
         "DOMAIN_NOTES_LINTER_FAILED",
@@ -91,7 +91,7 @@ exit 0
     WIKI_RUMDL_PATH: passingRumdl,
     WIKI_RUMDL_CONFIG_PATH: join(folder, "oversized.toml"),
   });
-  expect(oversizedRun.exitCode).toBe(3);
+  expect(oversizedRun.exitCode, oversizedRun.envelope.message).toBe(3);
   expect(oversizedRun.envelope.result.outcome).toBe("refused");
   expect(oversizedRun.envelope.result.causeCode).toBe(
     "DOMAIN_NOTES_LINTER_FAILED",
@@ -152,6 +152,6 @@ exit 0
     WIKI_RUMDL_PATH: passingRumdl,
     WIKI_RUMDL_CONFIG_PATH: hardLinkedPath,
   });
-  expect(run.exitCode).toBe(0);
+  expect(run.exitCode, run.envelope.message).toBe(0);
   expect(run.envelope.result.outcome).toBe("success");
 });

@@ -62,7 +62,7 @@ function expectTableRefusal(wiki: string, detailFragment: string) {
     "create or correct",
     "run the command again",
   ]);
-  expect(allRun.exitCode).toBe(3);
+  expect(allRun.exitCode, allRun.envelope.message).toBe(3);
   expect(allRun.envelope.message).toBe(singleRun.envelope.message);
 }
 
@@ -98,7 +98,7 @@ describe("family render without new options (byte-equal to main f470c77)", () =>
     expect(plainRun.stdout).toBe(baselinePlainFromMainF470c77);
 
     const jsonRun = runCoreCli(["family", "render", "--wiki", wiki]);
-    expect(jsonRun.exitCode).toBe(0);
+    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
     expect(jsonRun.envelope.message).toBe(
       "Rendered 2 family templates from family-table.json.",
     );
@@ -122,7 +122,7 @@ describe("family render without new options (byte-equal to main f470c77)", () =>
     expect(plainRun.stdout).toBe(baselineLongPlainFromMainF470c77);
 
     const jsonRun = runCoreCli(["family", "render", "--wiki", wiki]);
-    expect(jsonRun.exitCode).toBe(0);
+    expect(jsonRun.exitCode, jsonRun.envelope.message).toBe(0);
     const data = readObject(
       jsonRun.envelope.result.data,
       "long render data",
@@ -445,13 +445,13 @@ describe("family render refusals (one broken condition per case)", () => {
     const wiki = familyWikiFixture({ table: variantFamilyTable });
 
     const variantAlone = renderSingle(wiki, ["--variant", "field"]);
-    expect(variantAlone.exitCode).toBe(2);
+    expect(variantAlone.exitCode, variantAlone.envelope.message).toBe(2);
     expect(variantAlone.envelope.result.causeCode).toBe(
       "USAGE_INVALID_INVOCATION",
     );
 
     const titleAlone = renderSingle(wiki, ["--title", "Orphan"]);
-    expect(titleAlone.exitCode).toBe(2);
+    expect(titleAlone.exitCode, titleAlone.envelope.message).toBe(2);
     expect(titleAlone.envelope.result.causeCode).toBe(
       "USAGE_INVALID_INVOCATION",
     );

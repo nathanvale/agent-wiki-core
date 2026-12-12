@@ -195,14 +195,14 @@ describe("spec Z check 2 (block markers check 9): callout rendering, fixture rou
     const familyRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(familyRun.kind).toBe("envelope");
     if (familyRun.kind === "envelope") {
-      expect(familyRun.exitCode).toBe(0);
+      expect(familyRun.exitCode, familyRun.envelope.message).toBe(0);
       expect(readFamilyCheckFindings(familyRun.envelope.result.data)).toEqual(
         [],
       );
     }
 
     const noteRun = runNoteCheck(["--wiki", wiki]);
-    expect(noteRun.exitCode).toBe(0);
+    expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
     expect(noteRun.envelope.result.data).toMatchObject({
       findingCount: 0,
       findings: [],
@@ -238,7 +238,7 @@ describe("spec Z check 2 (block markers check 9): callout rendering, fixture rou
     });
 
     const noteRun = runNoteCheck(["--wiki", wiki]);
-    expect(noteRun.exitCode).toBe(0);
+    expect(noteRun.exitCode, noteRun.envelope.message).toBe(0);
     expect(noteRun.envelope.result.data).toMatchObject({
       findingCount: 0,
       findings: [],

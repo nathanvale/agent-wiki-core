@@ -188,7 +188,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
     ]);
     expect(pendingOutcome.kind).toBe("envelope");
     if (pendingOutcome.kind !== "envelope") return;
-    expect(pendingOutcome.exitCode).toBe(3);
+    expect(pendingOutcome.exitCode, pendingOutcome.envelope.message).toBe(3);
     expect(pendingOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
     );
@@ -221,7 +221,7 @@ describe("spec J ticket 2: retraction danglingRows, Spec G refusals, and read-on
     ]);
     expect(floorOutcome.kind).toBe("envelope");
     if (floorOutcome.kind !== "envelope") return;
-    expect(floorOutcome.exitCode).toBe(3);
+    expect(floorOutcome.exitCode, floorOutcome.envelope.message).toBe(3);
     expect(floorOutcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_STORE_BELOW_FLOOR",
     );

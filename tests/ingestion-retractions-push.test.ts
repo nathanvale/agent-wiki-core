@@ -136,7 +136,7 @@ describe("spec G check 2: retraction storage", () => {
         stateHome,
         pushArguments(wiki, mixedBatch),
       );
-      expect(mixedPlain.exitCode).toBe(0);
+      expect(mixedPlain.exitCode, mixedPlain.stderr).toBe(0);
       expect(mixedPlain.stdout).toContain("2 retracted");
       expect(mixedPlain.stdout).toContain(
         "Stored the batch: 1 added, 0 revised, 0 unchanged, 2 retracted.",
@@ -193,7 +193,7 @@ describe("spec G check 2: retraction storage", () => {
         stateHome,
         pushArguments(wiki, chatBatch([])),
       );
-      expect(seedCoverage.exitCode).toBe(0);
+      expect(seedCoverage.exitCode, seedCoverage.stderr).toBe(0);
 
       const onlyRetractions = chatBatch([], {
         retractions: [{ id: "never-held-only", record: "person_ada_example" }],
@@ -202,7 +202,7 @@ describe("spec G check 2: retraction storage", () => {
         stateHome,
         pushArguments(wiki, onlyRetractions),
       );
-      expect(plain.exitCode).toBe(0);
+      expect(plain.exitCode, plain.stderr).toBe(0);
       expect(plain.stdout).toContain("1 retracted");
       expect(plain.stdout).toContain(
         "Stored the batch: 0 added, 0 revised, 0 unchanged, 1 retracted.",

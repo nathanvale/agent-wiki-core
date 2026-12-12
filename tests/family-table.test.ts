@@ -68,7 +68,7 @@ describe("family list --wiki", () => {
     const wiki = familyWikiFixture({});
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.list",
     );
@@ -80,7 +80,7 @@ describe("family list --wiki", () => {
     const wiki = familyWikiFixture({ rawTable: "{ not valid json" });
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("family-table.json");
   });
@@ -92,7 +92,7 @@ describe("family list --wiki", () => {
     const wiki = familyWikiFixture({ table });
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("family-table.json");
     for (const fragment of expectedFragments) {
@@ -158,7 +158,7 @@ describe("family list --wiki", () => {
     const wiki = familyWikiFixture({ table: minimalTable });
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.commandIdentity).toBe(
       "agent-wiki-core.family.list",
     );
@@ -218,7 +218,7 @@ describe("family list --wiki", () => {
     });
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual(fullTable);
   });
@@ -234,7 +234,7 @@ describe("family list --wiki", () => {
     });
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.data).toEqual({
       familyHeader: "required",
       undeclaredFolders: "finding",
@@ -349,7 +349,7 @@ describe("family list --wiki", () => {
     const wiki = familyWikiFixture({ table: tableWithVariants });
     const run = runCoreCli(["family", "list", "--wiki", wiki]);
 
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(run.envelope.result.data).toEqual({
       familyHeader: "required",

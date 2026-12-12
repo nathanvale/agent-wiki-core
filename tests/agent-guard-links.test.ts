@@ -280,7 +280,7 @@ describe("agent guard link traversal and hard links", () => {
 
           for (const payload of refusedPayloads) {
             const result = runClaudeHook(wikiRoot, payload);
-            expect(result.exitCode).toBe(2);
+            expect(result.exitCode, result.stderr).toBe(2);
             expect(result.stdout).toBe("");
             expectFixedRefusalMessage(result.stderr.trim());
             outputs.push(result.stdout, result.stderr);
@@ -297,7 +297,7 @@ describe("agent guard link traversal and hard links", () => {
 
           for (const payload of allowedPayloads) {
             const result = runClaudeHook(wikiRoot, payload);
-            expect(result.exitCode).toBe(0);
+            expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stdout).toBe("");
             expect(result.stderr).toBe("");
             outputs.push(result.stdout, result.stderr);
@@ -354,7 +354,7 @@ describe("agent guard link traversal and hard links", () => {
               wikiRoot,
               recordedPreToolUseRequest("Write", unrelatedHardLink, wikiRoot),
             );
-            expect(hookResult.exitCode).toBe(2);
+            expect(hookResult.exitCode, hookResult.stderr).toBe(2);
             expect(hookResult.stdout).toBe("");
             expect(hookResult.stderr.trim()).toBe(expectedLockedMessage);
             expect(hookResult.stderr).toContain("could not inspect");

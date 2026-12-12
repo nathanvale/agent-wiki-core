@@ -165,7 +165,7 @@ describe("spec J ticket 2: weekly-log plan --draft row audit", () => {
     ]);
     const bomDraft = writeDraft(bomBytes, "bom.tsv");
     const bomOutcome = await runDraftAudit(cli, wiki, bomDraft);
-    expect(bomOutcome.exitCode).not.toBe(0);
+    expect(bomOutcome.exitCode, bomOutcome.envelope.message).not.toBe(0);
     expect(bomOutcome.envelope.message).toContain("UTF-8 BOM");
     expect(bomOutcome.envelope.message).toContain("Repair:");
   });
@@ -264,7 +264,7 @@ describe("spec J ticket 2: weekly-log plan --draft row audit", () => {
     ]);
     expect(refused.kind).toBe("envelope");
     if (refused.kind !== "envelope") return;
-    expect(refused.exitCode).not.toBe(0);
+    expect(refused.exitCode, refused.envelope.message).not.toBe(0);
     expect(refused.envelope.message).toContain("Repair:");
 
     writeFileSync(join(dir, "2026.tsv"), `${weeklyLogHeader}\n`, "utf8");

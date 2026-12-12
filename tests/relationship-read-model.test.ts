@@ -414,7 +414,7 @@ describe("spec C check 6: read-model rule and clean fixture note byte scan", () 
       undefined,
       env,
     );
-    expect(putBrief.exitCode).toBe(0);
+    expect(putBrief.exitCode, putBrief.envelope.message).toBe(0);
 
     const putChapter = runConsumerCli(
       [
@@ -443,12 +443,12 @@ describe("spec C check 6: read-model rule and clean fixture note byte scan", () 
       undefined,
       env,
     );
-    expect(putChapter.exitCode).toBe(0);
+    expect(putChapter.exitCode, putChapter.envelope.message).toBe(0);
 
     const check = readFamilyCheckRun(
       runConsumerCli(["family", "check", "--wiki", wiki], undefined, env),
     );
-    expect(check.exitCode).toBe(0);
+    expect(check.exitCode, check.message).toBe(0);
     expect(
       check.findings
         .filter((finding) => finding.check === "relationship")

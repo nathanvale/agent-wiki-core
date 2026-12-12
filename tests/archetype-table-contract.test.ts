@@ -235,7 +235,7 @@ describe("spec L ticket 1: JSON Schema, surface, cap boundary, and generated cla
     ]);
     expect(checkWithTable.kind).toBe("envelope");
     if (checkWithTable.kind === "envelope") {
-      expect(checkWithTable.exitCode).toBe(0);
+      expect(checkWithTable.exitCode, checkWithTable.envelope.message).toBe(0);
     }
   });
 

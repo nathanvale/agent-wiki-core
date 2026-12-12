@@ -92,7 +92,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     ]);
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("--batch");
     expect(outcome.envelope.message).toContain("--erase");
@@ -181,7 +181,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
       );
       expect(outcome.kind).toBe("envelope");
       if (outcome.kind !== "envelope") return;
-      expect(outcome.exitCode).toBe(3);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(3);
       expect(outcome.envelope.result.causeCode).toBe(
         "DOMAIN_INGESTION_ERASURE_REFUSED",
       );
@@ -200,7 +200,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(unreadable.kind).toBe("envelope");
     if (unreadable.kind !== "envelope") return;
-    expect(unreadable.exitCode).toBe(3);
+    expect(unreadable.exitCode, unreadable.envelope.message).toBe(3);
     expect(unreadable.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_REFUSED",
     );
@@ -227,7 +227,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_REFUSED",
     );
@@ -266,7 +266,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(noHistory.kind).toBe("envelope");
     if (noHistory.kind !== "envelope") return;
-    expect(noHistory.exitCode).toBe(3);
+    expect(noHistory.exitCode, noHistory.envelope.message).toBe(3);
     expect(noHistory.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_REFUSED",
     );
@@ -304,7 +304,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(reused.kind).toBe("envelope");
     if (reused.kind !== "envelope") return;
-    expect(reused.exitCode).toBe(3);
+    expect(reused.exitCode, reused.envelope.message).toBe(3);
     expect(reused.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_REFUSED",
     );
@@ -333,7 +333,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(unknownResume.kind).toBe("envelope");
     if (unknownResume.kind !== "envelope") return;
-    expect(unknownResume.exitCode).toBe(3);
+    expect(unknownResume.exitCode, unknownResume.envelope.message).toBe(3);
     expect(unknownResume.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_REFUSED",
     );
@@ -388,7 +388,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe(
       "DOMAIN_INGESTION_ERASURE_PENDING",
     );
@@ -417,7 +417,7 @@ describe("spec G ticket 3: erasure refusals and missing mode", () => {
     );
     expect(outcome.kind).toBe("envelope");
     if (outcome.kind !== "envelope") return;
-    expect(outcome.exitCode).toBe(3);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(3);
     expect(outcome.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(outcome.envelope.message).toContain("Repair:");
   });

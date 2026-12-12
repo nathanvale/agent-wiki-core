@@ -80,7 +80,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       ]);
       expect(chapterRun.kind).toBe("envelope");
       if (chapterRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(chapterRun.exitCode).toBe(3);
+      expect(chapterRun.exitCode, chapterRun.envelope.message).toBe(3);
       expect(chapterRun.envelope.message).toContain("archetypes.json");
 
       const logRun = await cli.inProcess([
@@ -93,7 +93,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       ]);
       expect(logRun.kind).toBe("envelope");
       if (logRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(logRun.exitCode).toBe(3);
+      expect(logRun.exitCode, logRun.envelope.message).toBe(3);
       expect(logRun.envelope.message).toContain("archetypes.json");
 
       const cliEnv = {
@@ -108,7 +108,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
         realProcessTimeout,
         cliEnv,
       );
-      expect(chapterReal.exitCode).toBe(3);
+      expect(chapterReal.exitCode, chapterReal.envelope.message).toBe(3);
       expect(chapterReal.envelope.message).toContain("archetypes.json");
 
       const logReal = runConsumerCli(
@@ -116,7 +116,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
         realProcessTimeout,
         cliEnv,
       );
-      expect(logReal.exitCode).toBe(3);
+      expect(logReal.exitCode, logReal.envelope.message).toBe(3);
       expect(logReal.envelope.message).toContain("archetypes.json");
     },
     realProcessTimeout,
@@ -144,7 +144,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       ]);
       expect(chapterRun.kind).toBe("envelope");
       if (chapterRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(chapterRun.exitCode).toBe(3);
+      expect(chapterRun.exitCode, chapterRun.envelope.message).toBe(3);
       expect(chapterRun.envelope.message).toContain("strictest");
 
       const logRun = await cli.inProcess([
@@ -157,7 +157,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       ]);
       expect(logRun.kind).toBe("envelope");
       if (logRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(logRun.exitCode).toBe(3);
+      expect(logRun.exitCode, logRun.envelope.message).toBe(3);
       expect(logRun.envelope.message).toContain("strictest");
 
       const cliEnv = {
@@ -172,7 +172,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
         realProcessTimeout,
         cliEnv,
       );
-      expect(chapterReal.exitCode).toBe(3);
+      expect(chapterReal.exitCode, chapterReal.envelope.message).toBe(3);
       expect(chapterReal.envelope.message).toContain("strictest");
 
       const logReal = runConsumerCli(
@@ -180,7 +180,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
         realProcessTimeout,
         cliEnv,
       );
-      expect(logReal.exitCode).toBe(3);
+      expect(logReal.exitCode, logReal.envelope.message).toBe(3);
       expect(logReal.envelope.message).toContain("strictest");
     },
     realProcessTimeout,
@@ -197,7 +197,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(checkRun.kind).toBe("envelope");
       if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
       const archetypeFindings = findings.filter(
         (finding) => finding.check === "archetype",
@@ -219,7 +219,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       const cliCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", wiki], realProcessTimeout),
       );
-      expect(cliCheck.exitCode).toBe(0);
+      expect(cliCheck.exitCode, cliCheck.message).toBe(0);
       expect(
         cliCheck.findings.some(
           (finding) =>
@@ -255,7 +255,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       const checkRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
       expect(checkRun.kind).toBe("envelope");
       if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
       expect(
         findings.some(
@@ -269,7 +269,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
       const cliCheck = readFamilyCheckRun(
         runCoreCli(["family", "check", "--wiki", wiki], realProcessTimeout),
       );
-      expect(cliCheck.exitCode).toBe(0);
+      expect(cliCheck.exitCode, cliCheck.message).toBe(0);
       expect(
         cliCheck.findings.some(
           (finding) =>
@@ -328,7 +328,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
     const invalidRun = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(invalidRun.kind).toBe("envelope");
     if (invalidRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(invalidRun.exitCode).toBe(0);
+    expect(invalidRun.exitCode, invalidRun.envelope.message).toBe(0);
     expect(invalidRun.envelope.message).toContain('surface "remote-memory"');
     const invalidFindings = readFamilyCheckFindings(
       invalidRun.envelope.result.data,
@@ -359,7 +359,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
     ]);
     expect(strictestRun.kind).toBe("envelope");
     if (strictestRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(strictestRun.exitCode).toBe(0);
+    expect(strictestRun.exitCode, strictestRun.envelope.message).toBe(0);
     const strictestFindings = readFamilyCheckFindings(
       strictestRun.envelope.result.data,
     );
@@ -428,7 +428,7 @@ describe("spec L ticket 1: plan refusals and family check for invalid and strict
     ]);
     expect(checkRun.kind).toBe("envelope");
     if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-    expect(checkRun.exitCode).toBe(0);
+    expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
     const findings = readFamilyCheckFindings(checkRun.envelope.result.data);
     expect(
       findings.some(

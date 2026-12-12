@@ -116,7 +116,7 @@ describe("note file dated-title later-day recovery", () => {
 
     expect(stopped.kind).toBe("envelope");
     if (stopped.kind !== "envelope") return;
-    expect(stopped.exitCode).toBe(3);
+    expect(stopped.exitCode, stopped.envelope.message).toBe(3);
     expect(stopped.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNCONFIRMED",
     );
@@ -175,7 +175,7 @@ describe("note file dated-title later-day recovery", () => {
     });
     expect(stopped.kind).toBe("envelope");
     if (stopped.kind !== "envelope") return;
-    expect(stopped.exitCode).toBe(3);
+    expect(stopped.exitCode, stopped.envelope.message).toBe(3);
 
     const dayOnePath = join(wiki, "wiki/studies/2026-06-15-river-survey.md");
     const editedDayOne = readFileSync(dayOnePath, "utf8").replace(
@@ -192,7 +192,7 @@ describe("note file dated-title later-day recovery", () => {
     const repeat = await laterCli.inProcess(argv);
     expect(repeat.kind).toBe("envelope");
     if (repeat.kind !== "envelope") return;
-    expect(repeat.exitCode).toBe(3);
+    expect(repeat.exitCode, repeat.envelope.message).toBe(3);
     expect(repeat.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNRESOLVED",
     );
@@ -276,7 +276,7 @@ describe("note file dated-title later-day recovery", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("symbolic link");
     expect(run.envelope.message).toContain("Repair:");
@@ -307,7 +307,7 @@ describe("note file dated-title later-day recovery", () => {
 
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toContain("linked folder");
     expect(run.envelope.message).toContain("Repair:");
@@ -412,7 +412,7 @@ describe("note file embedded date template later-day recovery", () => {
     });
     expect(stopped.kind).toBe("envelope");
     if (stopped.kind !== "envelope") return;
-    expect(stopped.exitCode).toBe(3);
+    expect(stopped.exitCode, stopped.envelope.message).toBe(3);
     expect(stopped.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_FILE_UNCONFIRMED",
     );
@@ -463,7 +463,7 @@ describe("note file embedded date template later-day recovery", () => {
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(run.envelope.message).toBe(
       "Note already exists at wiki/projects/embedded-date.md. Repair: edit the existing note or change the note title and run note file again.",

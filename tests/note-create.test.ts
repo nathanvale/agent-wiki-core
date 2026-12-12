@@ -259,7 +259,7 @@ describe("note create repeat after write and generated title class", () => {
     const second = await cli.inProcess(args);
     expect(second.kind).toBe("envelope");
     if (second.kind !== "envelope") return;
-    expect(second.exitCode).toBe(3);
+    expect(second.exitCode, second.envelope.message).toBe(3);
     expect(second.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(second.envelope.message).toContain("wiki/projects/garden-shed.md");
     expect(second.envelope.message).toContain("Repair:");
@@ -277,7 +277,7 @@ describe("note create repeat after write and generated title class", () => {
     );
     expect(first.kind).toBe("envelope");
     if (first.kind !== "envelope") return;
-    expect(first.exitCode).toBe(3);
+    expect(first.exitCode, first.envelope.message).toBe(3);
     expect(first.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_UNCONFIRMED",
     );
@@ -319,7 +319,7 @@ describe("note create repeat after write and generated title class", () => {
     const rerunA = await cli.inProcess(argsA);
     expect(rerunA.kind).toBe("envelope");
     if (rerunA.kind !== "envelope") return;
-    expect(rerunA.exitCode).toBe(3);
+    expect(rerunA.exitCode, rerunA.envelope.message).toBe(3);
     expect(rerunA.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(rerunA.envelope.message).toBe(
       "Note already exists at wiki/projects/crash-recovery.md. Repair: edit the existing note or pass a different --title and run note create again.",
@@ -343,7 +343,7 @@ describe("note create repeat after write and generated title class", () => {
     const rerunPerson = await personCli.inProcess(personArgs);
     expect(rerunPerson.kind).toBe("envelope");
     if (rerunPerson.kind !== "envelope") return;
-    expect(rerunPerson.exitCode).toBe(3);
+    expect(rerunPerson.exitCode, rerunPerson.envelope.message).toBe(3);
     expect(rerunPerson.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -367,7 +367,7 @@ describe("note create repeat after write and generated title class", () => {
     const rerun = await cli.inProcess(args);
     expect(rerun.kind).toBe("envelope");
     if (rerun.kind !== "envelope") return;
-    expect(rerun.exitCode).toBe(3);
+    expect(rerun.exitCode, rerun.envelope.message).toBe(3);
     expect(rerun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     expect(rerun.envelope.message).toBe(
       "Note already exists at wiki/projects/edited-note.md. Repair: edit the existing note or pass a different --title and run note create again.",
@@ -394,7 +394,7 @@ describe("note create repeat after write and generated title class", () => {
     );
     expect(blocked.kind).toBe("envelope");
     if (blocked.kind !== "envelope") return;
-    expect(blocked.exitCode).toBe(3);
+    expect(blocked.exitCode, blocked.envelope.message).toBe(3);
     expect(blocked.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_UNRESOLVED",
     );

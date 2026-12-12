@@ -185,7 +185,7 @@ describe("spec L ticket 4: composed archetype box draft-audit, label-word, remot
     ]);
 
     const applyRefused = await runChapterApplyInProcess(cli, wiki, unheldDraft);
-    expect(applyRefused.exitCode).toBe(3);
+    expect(applyRefused.exitCode, applyRefused.envelope.message).toBe(3);
     expect(applyRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );
@@ -240,7 +240,7 @@ describe("spec L ticket 4: composed archetype box draft-audit, label-word, remot
     ]);
 
     const applyRefused = await runChapterApplyInProcess(cli, wiki, highDraft);
-    expect(applyRefused.exitCode).toBe(3);
+    expect(applyRefused.exitCode, applyRefused.envelope.message).toBe(3);
     expect(applyRefused.envelope.result.causeCode).toBe(
       "DOMAIN_WIKI_WRITE_REFUSED",
     );

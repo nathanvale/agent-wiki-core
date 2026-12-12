@@ -220,7 +220,7 @@ describe("spec G check 5: erasure byte scan", () => {
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expect(erased.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
     expectZeroRecordLeak(erased.envelope, targetRecord);
 

@@ -455,7 +455,7 @@ describe("section publish written_at clock", () => {
     );
     expect(okRun.kind).toBe("envelope");
     if (okRun.kind !== "envelope") return;
-    expect(okRun.exitCode).toBe(0);
+    expect(okRun.exitCode, okRun.envelope.message).toBe(0);
     expect(readBlockEntryTimes(fixture.storePath)).toEqual([
       { block_key: "CLI seeded", written_at: fixedInstant },
     ]);

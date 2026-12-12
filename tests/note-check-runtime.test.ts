@@ -134,7 +134,7 @@ exit 1
     const emptyArrayRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: emptyArrayExit1,
     });
-    expect(emptyArrayRun.exitCode).toBe(3);
+    expect(emptyArrayRun.exitCode, emptyArrayRun.envelope.message).toBe(3);
     expect(emptyArrayRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -152,7 +152,7 @@ exit 1
     const invalidJsonRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: invalidJsonExit1,
     });
-    expect(invalidJsonRun.exitCode).toBe(3);
+    expect(invalidJsonRun.exitCode, invalidJsonRun.envelope.message).toBe(3);
     expect(invalidJsonRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -180,7 +180,7 @@ exit 0
     const emptyRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: emptyExit0,
     });
-    expect(emptyRun.exitCode).toBe(3);
+    expect(emptyRun.exitCode, emptyRun.envelope.message).toBe(3);
     expect(emptyRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -199,7 +199,7 @@ exit 0
     const findingsRun = runNoteCheck(["--wiki", folder], {
       WIKI_RUMDL_PATH: findingsExit0,
     });
-    expect(findingsRun.exitCode).toBe(3);
+    expect(findingsRun.exitCode, findingsRun.envelope.message).toBe(3);
     expect(findingsRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
     );
@@ -234,7 +234,7 @@ test("refuses a regular file passed to --wiki with DOMAIN_PRECONDITION_UNMET and
 
 test("effective rumdl configuration from .rumdl.toml inherits the pinned agent-gates notes profile", () => {
   const effective = runRumdl(["config", "--config", join(root, ".rumdl.toml")]);
-  expect(effective.exitCode).toBe(0);
+  expect(effective.exitCode, effective.stderr).toBe(0);
   const stdout = effective.stdout;
   expect(stdout).toContain('flavor = "obsidian"');
   expect(stdout).toContain("cache = false");
@@ -400,7 +400,7 @@ exec bun -e 'process.on("SIGTERM", () => { process.stdout.write("[]\\n"); proces
       WIKI_NOTES_CHECK_BUDGET_MS: "60000",
       WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
     });
-    expect(zeroRun.exitCode).toBe(3);
+    expect(zeroRun.exitCode, zeroRun.envelope.message).toBe(3);
     expect(zeroRun.envelope.result.outcome).toBe("refused");
     expect(zeroRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",
@@ -428,7 +428,7 @@ exec bun -e 'process.on("SIGTERM", () => { process.stdout.write(JSON.stringify([
       WIKI_NOTES_CHECK_BUDGET_MS: "60000",
       WIKI_NOTES_CHECK_TIMEOUT_MS: "100",
     });
-    expect(findingsRun.exitCode).toBe(3);
+    expect(findingsRun.exitCode, findingsRun.envelope.message).toBe(3);
     expect(findingsRun.envelope.result.outcome).toBe("refused");
     expect(findingsRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTES_LINTER_FAILED",

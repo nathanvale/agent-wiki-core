@@ -259,7 +259,7 @@ describe("spec C check 2: generated chapter title and summary line grammar", () 
       ]);
       expect(memoryRun.kind).toBe("envelope");
       if (memoryRun.kind !== "envelope") return;
-      expect(memoryRun.exitCode).toBe(0);
+      expect(memoryRun.exitCode, memoryRun.envelope.message).toBe(0);
       const memoryKinds = readFamilyCheckFindings(
         memoryRun.envelope.result.data,
       )
@@ -308,8 +308,8 @@ describe("spec C check 7: relationship option on/off equality, --help, public su
       ingestion: false,
       extraEnv: { FIXTURE_WIKI_RELATIONSHIP: "on" },
     });
-    expect(helpOff.exitCode).toBe(0);
-    expect(helpOn.exitCode).toBe(0);
+    expect(helpOff.exitCode, helpOff.stderr).toBe(0);
+    expect(helpOn.exitCode, helpOn.stderr).toBe(0);
     expect(helpOn.stdout).toBe(helpOff.stdout);
   });
 

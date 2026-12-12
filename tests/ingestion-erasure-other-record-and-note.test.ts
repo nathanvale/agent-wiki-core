@@ -179,7 +179,7 @@ describe("spec G check 6: other record and note kept", () => {
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expectZeroRecordLeak(erased.envelope, targetRecord);
     expect(JSON.stringify(erased.envelope)).not.toContain("Ada Erased");
     expectNoLeak({
@@ -306,7 +306,7 @@ describe("spec G check 6: other record and note kept", () => {
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expectZeroRecordLeak(erased.envelope, deletedNoteRecord);
     expectNoLeak({
       texts: [JSON.stringify(erased.envelope)],

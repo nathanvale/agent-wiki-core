@@ -133,7 +133,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expectZeroRecordLeak(erased.envelope, targetRecord);
     expectNoLeak({
       texts: [JSON.stringify(erased.envelope)],
@@ -220,7 +220,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
     );
     expect(resumed.kind).toBe("envelope");
     if (resumed.kind !== "envelope") return;
-    expect(resumed.exitCode).toBe(0);
+    expect(resumed.exitCode, resumed.envelope.message).toBe(0);
     expectZeroRecordLeak(resumed.envelope, targetRecord);
     const data = readObject(
       resumed.envelope.result.data,
@@ -358,7 +358,7 @@ describe("spec J AC 8: erasure logRows count, zero record-ID leak, and log resil
     );
     expect(erased.kind).toBe("envelope");
     if (erased.kind !== "envelope") return;
-    expect(erased.exitCode).toBe(0);
+    expect(erased.exitCode, erased.envelope.message).toBe(0);
     expectZeroRecordLeak(erased.envelope, targetRecord);
     const data = readObject(
       erased.envelope.result.data,

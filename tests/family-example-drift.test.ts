@@ -31,7 +31,7 @@ function writeFixtureExamplesFile(families: readonly Family[]): string {
 
 function printedExampleEntry(args: readonly string[]): Record<string, unknown> {
   const printed = runCoreCli(["family", "example", ...args]);
-  expect(printed.exitCode).toBe(0);
+  expect(printed.exitCode, printed.envelope.message).toBe(0);
   return readObject(
     printed.envelope.result.data?.["entry"],
     "data.entry",
@@ -97,7 +97,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: unchangedPath },
       );
-      expect(unchangedRun.exitCode).toBe(0);
+      expect(unchangedRun.exitCode, unchangedRun.envelope.message).toBe(0);
       expect(unchangedRun.envelope.result.commandIdentity).toBe(
         "fixture-wiki.family.drift",
       );
@@ -116,7 +116,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: engineeringChangedPath },
       );
-      expect(uncopiedRun.exitCode).toBe(0);
+      expect(uncopiedRun.exitCode, uncopiedRun.envelope.message).toBe(0);
       expect(uncopiedRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(uncopiedRun.envelope.message).toBe("No template drift found.");
       expect(uncopiedRun.envelope.result.data).toEqual({ findings: [] });
@@ -132,7 +132,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: holidayChangedPath },
       );
-      expect(copiedRun.exitCode).toBe(0);
+      expect(copiedRun.exitCode, copiedRun.envelope.message).toBe(0);
       expect(copiedRun.envelope.result.commandIdentity).toBe(
         "fixture-wiki.family.drift",
       );
@@ -191,7 +191,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: mutatedPath },
       );
-      expect(run.exitCode).toBe(0);
+      expect(run.exitCode, run.envelope.message).toBe(0);
       expect(run.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(run.envelope.message).toContain("1 template drift finding");
       expect(run.envelope.message).toContain("research");
@@ -238,7 +238,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: unchangedPath },
       );
-      expect(editedCopyRun.exitCode).toBe(0);
+      expect(editedCopyRun.exitCode, editedCopyRun.envelope.message).toBe(0);
       expect(editedCopyRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(editedCopyRun.envelope.message).toBe("No template drift found.");
       expect(editedCopyRun.envelope.result.data).toEqual({ findings: [] });
@@ -251,7 +251,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: removedPath },
       );
-      expect(removedRun.exitCode).toBe(0);
+      expect(removedRun.exitCode, removedRun.envelope.message).toBe(0);
       expect(removedRun.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
       expect(removedRun.envelope.message).toContain("project");
       expect(removedRun.envelope.result.data).toEqual({
@@ -265,7 +265,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: missingPath },
       );
-      expect(unreadableRun.exitCode).toBe(3);
+      expect(unreadableRun.exitCode, unreadableRun.envelope.message).toBe(3);
       expect(unreadableRun.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -301,7 +301,7 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: unchangedPath },
       );
-      expect(allUnchanged.exitCode).toBe(0);
+      expect(allUnchanged.exitCode, allUnchanged.envelope.message).toBe(0);
       expect(allUnchanged.envelope.result.data).toEqual({ findings: [] });
 
       const productChangedPath = writeFixtureExamplesFile(
@@ -315,7 +315,10 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: productChangedPath },
       );
-      expect(allAfterProductChange.exitCode).toBe(0);
+      expect(
+        allAfterProductChange.exitCode,
+        allAfterProductChange.envelope.message,
+      ).toBe(0);
       expect(allAfterProductChange.envelope.result.data).toEqual({
         findings: [],
         examplesChanged: ["research"],
@@ -349,7 +352,9 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: unchangedPath },
       );
-      expect(subsetUnchanged.exitCode).toBe(0);
+      expect(subsetUnchanged.exitCode, subsetUnchanged.envelope.message).toBe(
+        0,
+      );
       expect(subsetUnchanged.envelope.result.data).toEqual({ findings: [] });
 
       const engineeringChangedPath = writeFixtureExamplesFile(
@@ -363,7 +368,10 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: engineeringChangedPath },
       );
-      expect(subsetAfterUncopiedChange.exitCode).toBe(0);
+      expect(
+        subsetAfterUncopiedChange.exitCode,
+        subsetAfterUncopiedChange.envelope.message,
+      ).toBe(0);
       expect(subsetAfterUncopiedChange.envelope.result.data).toEqual({
         findings: [],
       });
@@ -379,7 +387,10 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: personalChangedPath },
       );
-      expect(subsetAfterCopiedChange.exitCode).toBe(0);
+      expect(
+        subsetAfterCopiedChange.exitCode,
+        subsetAfterCopiedChange.envelope.message,
+      ).toBe(0);
       expect(subsetAfterCopiedChange.envelope.result.data).toEqual({
         findings: [],
         examplesChanged: ["research"],
@@ -392,7 +403,10 @@ describe("family drift reports changed core examples", () => {
         "--variant",
         "retired",
       ]);
-      expect(removedVariantExample.exitCode).toBe(3);
+      expect(
+        removedVariantExample.exitCode,
+        removedVariantExample.envelope.message,
+      ).toBe(3);
       expect(removedVariantExample.envelope.result.causeCode).toBe(
         "DOMAIN_PRECONDITION_UNMET",
       );
@@ -411,7 +425,10 @@ describe("family drift reports changed core examples", () => {
         commandTimeoutMilliseconds,
         { [fixtureExamplesEnvKey]: unchangedPath },
       );
-      expect(removedVariantDrift.exitCode).toBe(0);
+      expect(
+        removedVariantDrift.exitCode,
+        removedVariantDrift.envelope.message,
+      ).toBe(0);
       expect(removedVariantDrift.envelope.result.causeCode).toBe(
         "SUCCESS_UNCHANGED",
       );

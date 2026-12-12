@@ -334,7 +334,7 @@ export function readProcessUnfinishedCases(
   const report = spawnCoreCliJson(["state", "report"], {
     extraEnv: { XDG_STATE_HOME: stateHome },
   });
-  expect(report.exitCode).toBe(0);
+  expect(report.exitCode, report.stderr).toBe(0);
   const parsed = readProcessEnvelope(report.stdout);
   expect(parsed.data).not.toBeNull();
   return parsed.data === null

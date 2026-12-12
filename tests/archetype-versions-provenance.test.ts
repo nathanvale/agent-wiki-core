@@ -321,7 +321,7 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
       ]);
       expect(checkRun.kind).toBe("envelope");
       if (checkRun.kind !== "envelope") throw new Error("Expected envelope");
-      expect(checkRun.exitCode).toBe(0);
+      expect(checkRun.exitCode, checkRun.envelope.message).toBe(0);
       const relevantFindings = readFamilyCheckFindings(
         checkRun.envelope.result.data,
       ).filter(
@@ -348,7 +348,7 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
           FIXTURE_WIKI_CHAPTER_LENGTH: "monthly",
         },
       );
-      expect(realRun.exitCode).toBe(0);
+      expect(realRun.exitCode, realRun.envelope.message).toBe(0);
       const data = readObject(
         realRun.envelope.result.data,
         "cliData",
@@ -396,7 +396,7 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
         realProcessTimeout,
         cliEnv,
       );
-      expect(withTableJson.exitCode).toBe(0);
+      expect(withTableJson.exitCode, withTableJson.stderr).toBe(0);
       expect(withTablePlain.exitCode, withTablePlain.stderr).toBe(0);
       expect(withTablePlain.stderr).toBe("");
       const data = readObject(
@@ -421,7 +421,7 @@ describe("spec L ticket 2: archetype versions provenance field and provenance-di
         timeoutMilliseconds: realProcessTimeout,
         extraEnv: cliEnv,
       });
-      expect(withoutTableJson.exitCode).toBe(0);
+      expect(withoutTableJson.exitCode, withoutTableJson.stderr).toBe(0);
       expect(withoutTablePlain.exitCode, withoutTablePlain.stderr).toBe(0);
       expect(withoutTablePlain.stderr).toBe("");
       const normalizeRunId = (raw: string): string =>

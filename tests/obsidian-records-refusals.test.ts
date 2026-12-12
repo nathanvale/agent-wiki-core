@@ -81,7 +81,7 @@ describe("family check handles per-record surface refusals without aborting", ()
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
 
     const findings = readFamilyCheckFindings(run.envelope.result.data);
     const sharedFindings = findings.filter(
@@ -138,7 +138,7 @@ describe("family check handles per-record surface refusals without aborting", ()
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.message).toContain(
       "Note surface refused (unavailable).",
     );
@@ -180,7 +180,7 @@ describe("family check handles per-record surface refusals without aborting", ()
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.envelope.message).toBe(3);
     expect(run.envelope.message).toContain(
       "Note surface refused (unavailable).",
     );
@@ -221,7 +221,7 @@ describe("Obsidian surface caches filed records across reads without weakening w
     const run = await cli.inProcess(["family", "check", "--wiki", wiki]);
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(0);
+    expect(run.exitCode, run.envelope.message).toBe(0);
     expect(walkCount).toBe(1);
   });
 
@@ -451,7 +451,7 @@ describe("ingestion-batch push keeps base repair wording for unreadable notes", 
         const run = await cli.inProcess(pushArguments(testCase.wiki, batch));
         expect(run.kind).toBe("envelope");
         if (run.kind !== "envelope") continue;
-        expect(run.exitCode).toBe(3);
+        expect(run.exitCode, run.envelope.message).toBe(3);
         expect(run.envelope.message).not.toContain("Note surface refused");
         expect(run.envelope.message).toContain(testCase.expectedPath);
         expect(run.envelope.message).toMatch(

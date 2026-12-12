@@ -42,7 +42,7 @@ describe("spec I check 1: valid first chapter, append replacing draft chapter, d
         FIXTURE_WIKI_RELATIONSHIP: "on",
       },
     );
-    expect(discovery.exitCode).toBe(0);
+    expect(discovery.exitCode, discovery.envelope.message).toBe(0);
     const data = readObject(
       discovery.envelope.result.data,
       "discover-command data",

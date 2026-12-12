@@ -62,7 +62,7 @@ describe("note write diagnostics thrown error coverage", () => {
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(1);
+    expect(run.exitCode, run.envelope.message).toBe(1);
     expect(run.envelope.result.causeCode).toBe("INTERNAL_RESULT_UNKNOWN");
 
     const { rawText, records } = readInProcessDiagnostics(
@@ -118,7 +118,7 @@ describe("note write diagnostics thrown error coverage", () => {
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(1);
+    expect(run.exitCode, run.envelope.message).toBe(1);
     expect(run.envelope.result.causeCode).toBe("INTERNAL_RESULT_UNKNOWN");
 
     const { rawText, records } = readInProcessDiagnostics(
@@ -169,7 +169,7 @@ describe("note write diagnostics thrown error coverage", () => {
     );
     expect(run.kind).toBe("envelope");
     if (run.kind !== "envelope") return;
-    expect(run.exitCode).toBe(1);
+    expect(run.exitCode, run.envelope.message).toBe(1);
     expect(run.envelope.result.causeCode).toBe("INTERNAL_RESULT_UNKNOWN");
 
     const { rawText, records } = readInProcessDiagnostics(
@@ -213,7 +213,7 @@ describe("note write diagnostics refusal branch coverage", () => {
     );
     expect(createRun.kind).toBe("envelope");
     if (createRun.kind !== "envelope") return;
-    expect(createRun.exitCode).toBe(3);
+    expect(createRun.exitCode, createRun.envelope.message).toBe(3);
     expect(createRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -244,7 +244,7 @@ describe("note write diagnostics refusal branch coverage", () => {
     );
     expect(fileRun.kind).toBe("envelope");
     if (fileRun.kind !== "envelope") return;
-    expect(fileRun.exitCode).toBe(3);
+    expect(fileRun.exitCode, fileRun.envelope.message).toBe(3);
     expect(fileRun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const fileDiag = readInProcessDiagnostics(
       fileRun.envelope.diagnostics,
@@ -296,7 +296,7 @@ describe("note write diagnostics refusal branch coverage", () => {
     await createHolder.inProcess(createArgs);
     expect(heldCreateRun?.kind).toBe("envelope");
     if (heldCreateRun?.kind !== "envelope") return;
-    expect(heldCreateRun.exitCode).toBe(3);
+    expect(heldCreateRun.exitCode, heldCreateRun.envelope.message).toBe(3);
     expect(heldCreateRun.envelope.result.causeCode).toBe(
       "DOMAIN_NOTE_CREATE_HELD",
     );
@@ -341,7 +341,7 @@ describe("note write diagnostics refusal branch coverage", () => {
     await fileHolder.inProcess(fileArgs);
     expect(heldFileRun?.kind).toBe("envelope");
     if (heldFileRun?.kind !== "envelope") return;
-    expect(heldFileRun.exitCode).toBe(3);
+    expect(heldFileRun.exitCode, heldFileRun.envelope.message).toBe(3);
     expect(heldFileRun.envelope.result.causeCode).toBe("DOMAIN_NOTE_FILE_HELD");
     const fileDiag = readInProcessDiagnostics(
       heldFileRun.envelope.diagnostics,
@@ -390,7 +390,7 @@ describe("note write diagnostics refusal branch coverage", () => {
     );
     expect(createRun.kind).toBe("envelope");
     if (createRun.kind !== "envelope") return;
-    expect(createRun.exitCode).toBe(3);
+    expect(createRun.exitCode, createRun.envelope.message).toBe(3);
     expect(createRun.envelope.result.causeCode).toBe(
       "DOMAIN_PRECONDITION_UNMET",
     );
@@ -432,7 +432,7 @@ describe("note write diagnostics refusal branch coverage", () => {
     );
     expect(fileRun.kind).toBe("envelope");
     if (fileRun.kind !== "envelope") return;
-    expect(fileRun.exitCode).toBe(3);
+    expect(fileRun.exitCode, fileRun.envelope.message).toBe(3);
     expect(fileRun.envelope.result.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const fileDiag = readInProcessDiagnostics(
       fileRun.envelope.diagnostics,
@@ -459,7 +459,7 @@ describe("note write diagnostics refusal branch coverage", () => {
       noteFileArgs(missingWiki, "wiki/inbox/draft.md", "project"),
       { extraEnv: { XDG_STATE_HOME: stateHome } },
     );
-    expect(run.exitCode).toBe(3);
+    expect(run.exitCode, run.stderr).toBe(3);
     const envelope = parseDiagnosticsEnvelope(run.stdout);
     expect(envelope.causeCode).toBe("DOMAIN_PRECONDITION_UNMET");
     const { rawText, records } = assertCleanDiagnostics(envelope, stateHome);
