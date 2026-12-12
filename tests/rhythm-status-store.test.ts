@@ -153,4 +153,24 @@ describe("rhythm status reads the item store as the store answers", () => {
     },
     testTimeoutForCommands(4),
   );
+
+  test(
+    "a rollback journal found before the run closes the store to family check: interrupted-write is the one problem and the journal stays",
+    async () => {
+      const { stateHome, wiki, plantHotJournal } = healedStoreWithHotJournal();
+      plantHotJournal();
+      const hooks: Hooks = { beforeList: null, beforeStateReport: null };
+      const cli = rhythmCli(stateHome, hooks);
+      const folders = [storeFolderIn(stateHome), wiki];
+      const before = bytesOfFolders(folders);
+      const outcome = await rhythmStatus(cli, wiki);
+      expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+      expect(outcome.envelope.result.data).toMatchObject({
+        today: null,
+        problems: [{ raisedBy: "store", kind: "interrupted-write" }],
+      });
+      expect(bytesOfFolders(folders)).toEqual(before);
+    },
+    testTimeoutForCommands(3),
+  );
 });

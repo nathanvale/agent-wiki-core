@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { obsidianNoteSurface } from "agent-wiki-core/notes";
 import type { NoteSurface } from "../src/note-surface/rules.ts";
 import { fixtureWiki } from "./fixtures/consumer.ts";
@@ -21,6 +21,7 @@ import { parseJsonRecord } from "./support/json.ts";
 import {
   bytesOfFolders,
   rhythmCli,
+  rhythmPersonPath,
   rhythmProcessEnvironment,
   rhythmWiki,
 } from "./support/rhythm-status.ts";
@@ -319,5 +320,37 @@ describe("rhythm status on a store that cannot be used", () => {
       expect(lines.filter((line) => line.includes("/"))).toEqual([]);
       expect(bytesOfFolders(folders)).toEqual(before);
     }
+  });
+
+  test("a closed store still lists the family check findings that need no store", async () => {
+    const stateHome = newStateHome();
+    const { cli, wiki } = await calendarWiki(stateHome);
+    stopErasureAtStep({
+      stateHome,
+      requestIdText: firstErasureRequestId,
+      record: "person_ada",
+      stopAt: "after-remove",
+    });
+    const notePath = rhythmPersonPath(wiki, "Bea Quill");
+    writeFileSync(
+      notePath,
+      readFileSync(notePath, "utf8").replace(
+        "## My notes\n",
+        "## My notes\n\nWIKI_RULE_MARKER\n",
+      ),
+    );
+    const outcome = await rhythmStatus(cli, wiki);
+    expect(outcome.exitCode, outcome.envelope.message).toBe(0);
+    expect(outcome.envelope.result.data).toMatchObject({
+      today: null,
+      problems: [
+        { raisedBy: "store", kind: "pending-erasure" },
+        {
+          raisedBy: "family-check",
+          check: "wiki-rule",
+          line: "The note for a record breaks a wiki rule; run family check for the finding.",
+        },
+      ],
+    });
   });
 });
