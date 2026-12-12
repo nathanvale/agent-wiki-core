@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mountPointOf } from "./support/agent-guard.ts";
+import { coverageFreeBunTestConfigText } from "./support/bun-test-config.ts";
 import { seededRandom } from "./support/block-marker-notes.ts";
 import { gitFixture, runGitCommand } from "./support/git-fixture.ts";
 import { runRumdl } from "./support/note-check.ts";
@@ -199,6 +200,60 @@ describe("test support process helpers", () => {
 
     expect(() => spawnCliPlain(script, ["1000001"])).toThrow(
       `Command ${process.execPath} ${script} 1000001 passed the 1000000-byte capture limit. Repair: reduce what the command writes, or raise captureByteLimit in tests/support/process-output.ts.`,
+    );
+  });
+
+  test("the nested bun test config keeps every table and key except coverage, turns coverage off and makes each preload absolute", () => {
+    const bunfig = [
+      'logLevel = "warn"',
+      "",
+      "[install]",
+      'auto = "disable"',
+      'linker = "isolated"',
+      "",
+      "[test]",
+      'preload = ["./tests/support/test-run-folder.ts", "../shared/setup.ts"]',
+      "onlyFailures = true",
+      "coverage = true",
+      'coverageReporter = ["lcov"]',
+      'coverageDir = ".coverage"',
+      'coveragePathIgnorePatterns = ["tests/**"]',
+      "timeout = 5000",
+      "",
+    ].join("\n");
+
+    expect(coverageFreeBunTestConfigText(bunfig, "/repo/root")).toBe(
+      [
+        'logLevel = "warn"',
+        "",
+        "[install]",
+        'auto = "disable"',
+        'linker = "isolated"',
+        "",
+        "[test]",
+        "coverage = false",
+        'preload = ["/repo/root/tests/support/test-run-folder.ts","/repo/shared/setup.ts"]',
+        "onlyFailures = true",
+        "timeout = 5000",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("the nested bun test config adds [test] with coverage off when bunfig has none", () => {
+    expect(
+      coverageFreeBunTestConfigText('[install]\nauto = "disable"\n', "/repo"),
+    ).toBe('[install]\nauto = "disable"\n\n[test]\ncoverage = false\n');
+  });
+
+  test("the nested bun test config refuses a table it cannot copy, naming it and a Repair, rather than dropping it", () => {
+    expect(() =>
+      coverageFreeBunTestConfigText(
+        '[test]\nonlyFailures = true\n\n[test.reporter]\njunit = "out.xml"\n',
+        "/repo",
+      ),
+    ).toThrow(
+      "bunfig.toml [test].reporter is not a string, number, boolean or list of those, so the nested bun test config cannot copy it. Repair: teach coverageFreeBunTestConfigText in tests/support/bun-test-config.ts to write [test].reporter, then run tests/process-helpers.test.ts again.",
     );
   });
 

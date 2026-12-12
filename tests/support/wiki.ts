@@ -6,7 +6,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import {
   commandTimeoutMilliseconds,
   testTimeoutBufferMilliseconds,
@@ -16,13 +16,8 @@ import {
   readCapturedText,
   refusePastCaptureLimit,
 } from "./process-output.ts";
-import {
-  readNullableRecord,
-  readNullableString,
-  readRecord,
-  readString,
-  readStringArray,
-} from "./json.ts";
+import { readNullableRecord, readNullableString, readString } from "./json.ts";
+import { coverageFreeBunTestConfigText } from "./bun-test-config.ts";
 import { testFolder } from "./test-folder.ts";
 
 export { commandTimeoutMilliseconds };
@@ -328,30 +323,14 @@ export async function runBunEvalAsync(
 }
 
 function coverageFreeBunTestConfig(): string {
-  const repositoryConfig = readRecord(
-    Bun.TOML.parse(readFileSync(join(root, "bunfig.toml"), "utf8")),
-    "bunfig.toml",
-  );
-  const testTable = readRecord(repositoryConfig["test"], "bunfig.toml [test]");
-  const lines = ["[test]", "coverage = false"];
-  for (const [key, value] of Object.entries(testTable)) {
-    if (key.startsWith("coverage")) continue;
-    if (key === "preload") {
-      const preload = readStringArray(value, "bunfig.toml [test].preload");
-      lines.push(
-        `preload = ${JSON.stringify(preload.map((path) => resolve(root, path)))}`,
-      );
-      continue;
-    }
-    if (!["string", "number", "boolean"].includes(typeof value)) {
-      throw new Error(
-        `bunfig.toml [test].${key} is not a string, number or boolean, so the nested bun test config cannot copy it. Repair: teach coverageFreeBunTestConfig in tests/support/wiki.ts to write ${key}, then run tests/evidence-show-process-run.test.ts again.`,
-      );
-    }
-    lines.push(`${key} = ${JSON.stringify(value)}`);
-  }
   const configPath = join(testFolder("nested-bun-test-config-"), "bunfig.toml");
-  writeFileSync(configPath, `${lines.join("\n")}\n`);
+  writeFileSync(
+    configPath,
+    coverageFreeBunTestConfigText(
+      readFileSync(join(root, "bunfig.toml"), "utf8"),
+      root,
+    ),
+  );
   return configPath;
 }
 
