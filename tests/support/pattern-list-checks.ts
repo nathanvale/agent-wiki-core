@@ -292,7 +292,7 @@ function isDynamicProcessImport(node: ts.CallExpression): boolean {
   );
 }
 
-export function findDirectScriptProcessLines(
+export function findDirectProcessLines(
   file: string,
   text: string,
 ): readonly number[] {

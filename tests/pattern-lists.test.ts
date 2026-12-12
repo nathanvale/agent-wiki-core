@@ -25,6 +25,10 @@ const clockPatternList: readonly string[] = [];
 
 const storeSetupPatternList: readonly string[] = [];
 
+const processOwnerEntries: readonly string[] = [
+  "tests/support/fixture-process.ts",
+];
+
 const processPatternList: readonly string[] = [];
 
 const stationWordsOwnerEntries: readonly string[] = [
@@ -205,6 +209,7 @@ const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
   storeSetupPatternList,
+  processOwnerEntries,
   processPatternList,
   stationWordsOwnerEntries,
   stationWordsPatternList,
@@ -247,6 +252,7 @@ const scopeContents: Readonly<
 > = {
   src: readScopeContents(repositoryRoot, "src"),
   tests: readScopeContents(repositoryRoot, "tests"),
+  "tests-tree": readScopeContents(repositoryRoot, "tests-tree"),
   "tests-and-oracles": readScopeContents(repositoryRoot, "tests-and-oracles"),
   code: readScopeContents(repositoryRoot, "code"),
   scripts: readScopeContents(repositoryRoot, "scripts"),
@@ -259,6 +265,7 @@ const repoScanContext: PatternScanContext = {
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
+  "tests-tree": "tests/**/*.ts",
   "tests-and-oracles": "tests/*.test.ts and tests/support/*oracle*.ts",
   code: "src/**/*.ts and tests/**/*.ts",
   scripts: "scripts/**/*.ts",

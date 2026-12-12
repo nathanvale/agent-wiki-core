@@ -4,7 +4,7 @@ import {
   findCalendarTimeZoneCheckLines,
 } from "./pattern-list-calendar-checks.ts";
 import {
-  findDirectScriptProcessLines,
+  findDirectProcessLines,
   findNonIndependentOracleLines,
   findUnknownDocCommandLines,
 } from "./pattern-list-checks.ts";
@@ -31,6 +31,7 @@ export const emptyPatternLists = {
   realClockOwnerEntries: [],
   clockPatternList: [],
   storeSetupPatternList: [],
+  processOwnerEntries: [],
   processPatternList: [],
   stationWordsOwnerEntries: [],
   stationWordsPatternList: [],
@@ -70,6 +71,7 @@ type PatternListSet = {
   readonly realClockOwnerEntries: readonly string[];
   readonly clockPatternList: readonly string[];
   readonly storeSetupPatternList: readonly string[];
+  readonly processOwnerEntries: readonly string[];
   readonly processPatternList: readonly string[];
   readonly stationWordsOwnerEntries: readonly string[];
   readonly stationWordsPatternList: readonly string[];
@@ -130,16 +132,14 @@ export function buildPatternRules(
     {
       id: "processes",
       listName: "processPatternList",
-      scope: "tests",
-      match: {
-        kind: "line",
-        pattern: /\bBun\.spawn(?:Sync)?\b|node[:]child_process/,
-      },
-      permanentEntries: [],
+      permanentListName: "processOwnerEntries",
+      scope: "tests-tree",
+      match: { kind: "file", findLines: findDirectProcessLines },
+      permanentEntries: lists.processOwnerEntries,
       allowedEntries: lists.processPatternList,
-      rule: "Test files start a child process only through a helper in tests/support/, never by spawning directly or importing child_process.",
+      rule: "Files in tests/ start a child process only through tests/support/fixture-process.ts, never by Bun.spawn, Bun.spawnSync, Bun Shell or node:child_process.",
       repair:
-        "use spawnCliPlain, spawnCliJson, runBunScriptAsync or runBunEvalAsync in tests/support/wiki.ts, runFixtureProcess in tests/support/ingestion-wiki.ts, or git in tests/support/git-fixture.ts.",
+        "call captureProcess, runProcess or startProcess in tests/support/fixture-process.ts (or a helper built on them, such as spawnCliPlain in tests/support/wiki.ts), which spawn the child as its own process group, bound every wait and stop the whole group.",
     },
     {
       id: "station-words",
@@ -262,7 +262,7 @@ export function buildPatternRules(
       listName: "scriptProcessesPatternList",
       permanentListName: "scriptProcessesOwnerEntries",
       scope: "scripts",
-      match: { kind: "file", findLines: findDirectScriptProcessLines },
+      match: { kind: "file", findLines: findDirectProcessLines },
       permanentEntries: lists.scriptProcessesOwnerEntries,
       allowedEntries: lists.scriptProcessesPatternList,
       rule: "Files in scripts/ start processes only through scripts/process-runner.ts.",

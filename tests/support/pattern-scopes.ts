@@ -5,6 +5,7 @@ import { byCodeUnit } from "./pattern-lists.ts";
 export type PatternScope =
   | "src"
   | "tests"
+  | "tests-tree"
   | "tests-and-oracles"
   | "code"
   | "scripts"
@@ -69,6 +70,8 @@ function filesForScope(root: string, scope: PatternScope): string[] {
       return collectFiles(root, "src", true, ".ts");
     case "tests":
       return collectFiles(root, "tests", false, ".test.ts");
+    case "tests-tree":
+      return collectFiles(root, "tests", true, ".ts");
     case "tests-and-oracles":
       return [
         ...collectFiles(root, "tests", false, ".test.ts"),

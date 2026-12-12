@@ -38,15 +38,19 @@ export const corePatternRuleSamples: readonly PatternSampleCase[] = [
   },
   {
     ruleId: "processes",
-    sampleFile: "tests/sample-process.test.ts",
+    sampleFile: "tests/support/sample-process.ts",
     mustMatch: [
       `const child = ${["Bun", "spawn"].join(".")}(["git", "status"]);`,
       `const run = ${["Bun", "spawnSync"].join(".")}(["git", "status"]);`,
       `import { execSync } from "${["node", "child_process"].join(":")}";`,
+      `import { spawnSync } from "${["node", "child_process"].join(":")}";`,
+      `const { spawn } = await import("${["node", "child_process"].join(":")}");`,
+      `await ${["Bun", "$"].join(".")}\`git status\`;`,
     ],
     mustAllow: [
       'runFixtureProcess(["status"]);',
-      'git(root, "status");',
+      'captureProcess({ command: ["git", "status"], label: "git", env });',
+      'const doc = "never call Bun.spawn directly";',
       "spawnWorker();",
     ],
   },
