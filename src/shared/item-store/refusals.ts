@@ -88,11 +88,16 @@ function isReadonlySqliteCode(code: unknown): boolean {
   );
 }
 
-function storeIsWritable(storePath: string): boolean {
+type StoreWritability =
+  | { readonly kind: "writable" }
+  | { readonly kind: "denied" }
+  | { readonly kind: "unknown"; readonly code: string };
+
+function storeWritabilityOf(storePath: string): StoreWritability {
   try {
     accessSync(dirname(storePath), constants.W_OK);
     accessSync(storePath, constants.W_OK);
-    return true;
+    return { kind: "writable" };
   } catch (error) {
     const code = errorCode(error);
     if (
@@ -101,9 +106,34 @@ function storeIsWritable(storePath: string): boolean {
       code === "EROFS" ||
       code === "ENOENT"
     ) {
-      return false;
+      return { kind: "denied" };
     }
-    throw error;
+    return { kind: "unknown", code: code ?? "unknown error" };
+  }
+}
+
+function rollbackRefusalOf(storePath: string): {
+  readonly reason: "interrupted-write" | "store-error";
+  readonly message: string;
+} | null {
+  const writability = storeWritabilityOf(storePath);
+  switch (writability.kind) {
+    case "writable":
+      return {
+        reason: "interrupted-write",
+        message: `The item store cannot be used: its last write never finished. Repair: ${interruptedWriteRepair}`,
+      };
+    case "unknown":
+      return {
+        reason: "store-error",
+        message: `The item store cannot be used: its last write never finished, and checking whether the store can be written failed (${writability.code}). Repair: ${defaultStoreRepair}`,
+      };
+    case "denied":
+      return null;
+    default: {
+      const unhandled: never = writability;
+      return unhandled;
+    }
   }
 }
 
@@ -144,12 +174,9 @@ export function storeRefusalFrom(
       message: `The item store cannot be used: the store file is corrupt. Repair: ${defaultStoreRepair}`,
     };
   }
-  if (code === "SQLITE_READONLY_ROLLBACK" && storeIsWritable(storePath)) {
-    return {
-      reason: "interrupted-write",
-      message: `The item store cannot be used: its last write never finished. Repair: ${interruptedWriteRepair}`,
-    };
-  }
+  const rollback =
+    code === "SQLITE_READONLY_ROLLBACK" ? rollbackRefusalOf(storePath) : null;
+  if (rollback !== null) return rollback;
   if (isReadonlySqliteCode(code) || code === "EACCES" || code === "EPERM") {
     return {
       reason: "not-writable",

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { storeRefusalFrom } from "../src/shared/item-store/refusals.ts";
 import { testTimeoutForCommands } from "./support/fixture-process.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
 import {
@@ -14,6 +16,7 @@ import {
   storePathIn,
 } from "./support/ingestion-wiki.ts";
 import { bytesOfFolders } from "./support/rhythm-status.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 const repair =
   "A push stopped part way. Run the same ingestion-batch push again; it rolls the interrupted write back and finishes.";
@@ -166,4 +169,16 @@ describe("a push killed mid-commit leaves an interrupted write", () => {
     },
     testTimeoutForCommands(4),
   );
+
+  test("a writability check that fails for a reason other than access answers store-error with the reason and a repair, instead of throwing", () => {
+    const notAFolder = join(testFolder("interrupted-write-"), "store-folder");
+    writeFileSync(notAFolder, "a file where the store folder should be");
+    const refusal = storeRefusalFrom(
+      { code: "SQLITE_READONLY_ROLLBACK" },
+      join(notAFolder, "store.sqlite"),
+    );
+    expect(refusal.reason).toBe("store-error");
+    expect(refusal.message).toContain("(ENOTDIR)");
+    expect(refusal.message).toContain("Repair: ");
+  });
 });
