@@ -139,10 +139,15 @@ describe("rhythm status lists", () => {
   });
 
   test(
-    "a real process with every fixture clock and the time zone set gives the same lists, prints them plain and changes nothing",
+    "a real process with every fixture clock and the time zone set reads the lists, prints one plain line per list and changes nothing",
     async () => {
       const stateHome = newStateHome();
-      const { wiki } = await listedWiki(stateHome);
+      const { cli, wiki } = await listedWiki(stateHome);
+      const refreshed = await runBriefRefreshInProcess(cli, wiki, [
+        "--record",
+        "person_ada",
+      ]);
+      expect(refreshed.exitCode, refreshed.envelope.message).toBe(0);
       const before = bytesOfFolders([stateHome, wiki]);
       const argv = ["rhythm", "status", "--wiki", wiki];
       const env = processEnvironment(stateHome);
@@ -153,7 +158,7 @@ describe("rhythm status lists", () => {
       });
       expect(exitCodeOf(json, "rhythm status --json"), json.stdout).toBe(0);
       expect(parseJsonRecord(json.stdout, "rhythm status")).toMatchObject({
-        result: { data: listedData },
+        result: { data: { ...listedData, briefs: { rebuiltToday: 1 } } },
       });
       const plain = await runFixtureCliProcess({
         script: "consumer-cli.ts",
@@ -164,6 +169,7 @@ describe("rhythm status lists", () => {
       expect(plain.stdout.trimEnd().split("\n")).toEqual([
         "Read what each rhythm owes today.",
         "Today: Cy Example, Ada Mercer.",
+        "Briefs rebuilt today: 1 record.",
         "Uncited: 1 item across 1 record.",
       ]);
       expect(bytesOfFolders([stateHome, wiki])).toEqual(before);

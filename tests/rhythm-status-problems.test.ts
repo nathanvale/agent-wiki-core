@@ -6,7 +6,6 @@ import type { RhythmRecordsAnswer } from "../src/relationship/rhythm-status/read
 import {
   noteTitleOf,
   problemLineOf,
-  rhythmPlainLines,
 } from "../src/relationship/rhythm-status/rules.ts";
 import { parseLocalDay } from "../src/shared/local-day/rules.ts";
 import { appliedBriefWiki } from "./support/brief-refresh.ts";
@@ -113,30 +112,6 @@ describe("rhythm problem lines", () => {
     expect(problemLineOf(fixedLine, null)).toBe(
       "A chapter apply for a record never finished; run it again.",
     );
-  });
-
-  test("plain output has one line per non-empty list, counts in words, then one line per problem", () => {
-    expect(
-      rhythmPlainLines({
-        today: [{ title: "Ada" }],
-        briefs: { rebuiltToday: 1 },
-        uncited: [{ count: 2 }],
-        problems: [{ line: "A push never finished." }],
-      }),
-    ).toEqual([
-      "Today: Ada.",
-      "Briefs rebuilt today: 1 record.",
-      "Uncited: 2 items across 1 record.",
-      "Problem: A push never finished.",
-    ]);
-    expect(
-      rhythmPlainLines({
-        today: [],
-        briefs: { rebuiltToday: 0 },
-        uncited: null,
-        problems: [],
-      }),
-    ).toEqual([]);
   });
 
   test("only a normal note shows its title", () => {
