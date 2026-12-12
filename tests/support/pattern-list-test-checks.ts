@@ -54,21 +54,44 @@ const promiseRaceReach: PropertyReadRule = {
   refuseBuiltLoads: false,
 };
 
-const committedOnlyReach: PropertyReadRule = {
-  objects: testFunctions,
-  members: new Set(["only"]),
-  memberModules: new Set(),
-  objectModules: new Set([testModule]),
-  refuseBuiltLoads: false,
-};
+const testModifierProperties = [
+  "concurrent",
+  "failing",
+  "only",
+  "serial",
+  "skip",
+  "todo",
+] as const;
+const testModifierCalls = [
+  "concurrentIf",
+  "each",
+  "failingIf",
+  "if",
+  "serialIf",
+  "skipIf",
+  "todoIf",
+] as const;
 
-const skipReach: PropertyReadRule = {
-  objects: testFunctions,
-  members: new Set(["if", "skip", "skipIf", "todo", "todoIf"]),
-  memberModules: new Set(),
-  objectModules: new Set([testModule]),
-  refuseBuiltLoads: false,
-};
+function testReach(members: ReadonlySet<string>): PropertyReadRule {
+  const passing = (name: string): boolean => !members.has(name);
+  return {
+    objects: testFunctions,
+    members,
+    memberModules: new Set(),
+    objectModules: new Set([testModule]),
+    refuseBuiltLoads: false,
+    chain: {
+      properties: new Set(testModifierProperties.filter(passing)),
+      calls: new Set(testModifierCalls.filter(passing)),
+    },
+  };
+}
+
+const committedOnlyReach = testReach(new Set(["only"]));
+
+const skipReach = testReach(
+  new Set(["if", "skip", "skipIf", "todo", "todoIf"]),
+);
 
 const builtLoadReach: PropertyReadRule = {
   objects: new Set(),

@@ -1,5 +1,10 @@
 import ts from "typescript";
-import { lineNumberOf, literalText, skipWrappers } from "./pattern-lists.ts";
+import {
+  bindingPatternUses,
+  lineNumberOf,
+  literalText,
+  skipWrappers,
+} from "./pattern-lists.ts";
 
 export type PropertyReadRule = {
   readonly objects: ReadonlySet<string>;
@@ -7,6 +12,12 @@ export type PropertyReadRule = {
   readonly memberModules: ReadonlySet<string>;
   readonly objectModules: ReadonlySet<string>;
   readonly refuseBuiltLoads: boolean;
+  readonly chain?: ModifierChain;
+};
+
+type ModifierChain = {
+  readonly properties: ReadonlySet<string>;
+  readonly calls: ReadonlySet<string>;
 };
 
 type PropertyReadHit =
@@ -40,13 +51,6 @@ const builtLoaderImports = new Set<string>(["createRequire"]);
 const builtLoaderModules = new Set<string>(["module", "node:module"]);
 const keyAccessHolder = "Reflect";
 const keyAccessFunction = "spyOn";
-
-function propertyKeyText(name: ts.PropertyName): string | null {
-  if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
-  if (ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
-  if (ts.isComputedPropertyName(name)) return literalText(name.expression);
-  return null;
-}
 
 function importedName(
   element: ts.ImportSpecifier | ts.ExportSpecifier,
@@ -135,27 +139,6 @@ function isNameSlot(node: ts.Identifier): boolean {
   );
 }
 
-function bindingElementUses(
-  element: ts.BindingElement,
-  keys: ReadonlySet<string>,
-): boolean {
-  if (element.dotDotDotToken !== undefined) return true;
-  const key = element.propertyName ?? element.name;
-  if (ts.isIdentifier(key)) return keys.has(key.text);
-  if (ts.isObjectBindingPattern(key) || ts.isArrayBindingPattern(key)) {
-    return true;
-  }
-  const text = propertyKeyText(key);
-  return text === null || keys.has(text);
-}
-
-function bindingPatternUses(
-  pattern: ts.ObjectBindingPattern,
-  keys: ReadonlySet<string>,
-): boolean {
-  return pattern.elements.some((element) => bindingElementUses(element, keys));
-}
-
 function keyedSlot(outer: ts.Expression, parent: ts.Node): ParentSlot | null {
   if (ts.isPropertyAccessExpression(parent) && parent.expression === outer) {
     return { kind: "keyed", key: parent.name.text, access: parent };
@@ -204,6 +187,28 @@ function parentSlot(outer: ts.Expression): ParentSlot {
   return { kind: "escaped" };
 }
 
+function chainedReference(
+  access: ts.Expression,
+  key: string,
+  chain: ModifierChain | undefined,
+): ts.Expression | null {
+  if (chain === undefined) return null;
+  if (chain.properties.has(key)) return access;
+  if (!chain.calls.has(key)) return null;
+  const outer = skipWrappers(access);
+  const call = outer.parent;
+  return ts.isCallExpression(call) && call.expression === outer ? call : access;
+}
+
+function readKeys(reach: PropertyReadRule): ReadonlySet<string> {
+  if (reach.chain === undefined) return reach.members;
+  return new Set<string>([
+    ...reach.members,
+    ...reach.chain.properties,
+    ...reach.chain.calls,
+  ]);
+}
+
 function objectHit(
   sourceFile: ts.SourceFile,
   reference: ts.Expression,
@@ -213,13 +218,16 @@ function objectHit(
   const line = lineNumberOf(sourceFile, outer);
   const slot = parentSlot(outer);
   switch (slot.kind) {
-    case "keyed":
+    case "keyed": {
       if (slot.key === null) return { kind: "escape", line };
-      return reach.members.has(slot.key)
-        ? { kind: "member", line, access: slot.access }
-        : null;
+      if (reach.members.has(slot.key)) {
+        return { kind: "member", line, access: slot.access };
+      }
+      const next = chainedReference(slot.access, slot.key, reach.chain);
+      return next === null ? null : objectHit(sourceFile, next, reach);
+    }
     case "destructured":
-      return bindingPatternUses(slot.pattern, reach.members)
+      return bindingPatternUses(slot.pattern, readKeys(reach))
         ? { kind: "escape", line }
         : null;
     case "harmless":

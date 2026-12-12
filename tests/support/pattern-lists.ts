@@ -237,6 +237,34 @@ export function skipWrappers(node: ts.Expression): ts.Expression {
   return current;
 }
 
+function propertyKeyText(name: ts.PropertyName): string | null {
+  if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
+  if (ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
+  if (ts.isComputedPropertyName(name)) return literalText(name.expression);
+  return null;
+}
+
+function bindingElementUses(
+  element: ts.BindingElement,
+  keys: ReadonlySet<string>,
+): boolean {
+  if (element.dotDotDotToken !== undefined) return true;
+  const key = element.propertyName ?? element.name;
+  if (ts.isIdentifier(key)) return keys.has(key.text);
+  if (ts.isObjectBindingPattern(key) || ts.isArrayBindingPattern(key)) {
+    return true;
+  }
+  const text = propertyKeyText(key);
+  return text === null || keys.has(text);
+}
+
+export function bindingPatternUses(
+  pattern: ts.ObjectBindingPattern,
+  keys: ReadonlySet<string>,
+): boolean {
+  return pattern.elements.some((element) => bindingElementUses(element, keys));
+}
+
 export function parseTsSource(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(
     file,
