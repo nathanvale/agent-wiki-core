@@ -1,5 +1,5 @@
 import type { IngestionDeclarations } from "../../ingestion/rules.ts";
-import type { RecordId } from "../../note-surface/rules.ts";
+import type { PrivacyLevel, RecordId } from "../../note-surface/rules.ts";
 import {
   type LocalDay,
   type LogWeek,
@@ -14,6 +14,7 @@ import {
   buildMinuteOf,
   generatedBlockStatesFor,
 } from "../chapter-apply/generated/rules.ts";
+import type { StoredChapterPlanItem } from "../chapter-plan/evidence-mix/rules.ts";
 import { staleFactsForSection } from "../fact-tables/plan/rules.ts";
 import { generatedBlockMatch } from "../generated-blocks/match/rules.ts";
 import type { RelationshipPlanContext } from "../plan-prepare.ts";
@@ -131,43 +132,43 @@ function weekBefore(week: LogWeek): LogWeek | null {
   return day === null ? null : isoWeekOfLocalDay(day).week;
 }
 
-function earliestDayOf(input: {
-  readonly contexts: readonly RelationshipPlanContext[];
+type CheckInRecord = {
+  readonly record: RecordId;
+  readonly title: string;
+  readonly noteLevel: PrivacyLevel;
+};
+
+type CheckInInput = {
+  readonly records: readonly CheckInRecord[];
+  readonly eligibleItems: readonly StoredChapterPlanItem[];
+  readonly reflectionSource: string;
   readonly rows: readonly WeeklyLogRow[];
+  readonly scheduledSources: ReadonlySet<string>;
+  readonly kinds: IngestionDeclarations["kinds"];
+  readonly now: Date;
+  readonly today: LocalDay;
   readonly timeZone: string;
-}): LocalDay | null {
+};
+
+function earliestDayOf(input: CheckInInput): LocalDay | null {
   const days = [
     ...input.rows.map((row) => row.date),
-    ...input.contexts.flatMap((context) =>
-      context.eligibleItems.map((item) =>
-        localDayOf(item.occurredMilliseconds, input.timeZone),
-      ),
+    ...input.eligibleItems.map((item) =>
+      localDayOf(item.occurredMilliseconds, input.timeZone),
     ),
   ].toSorted(textOrder);
   return days[0] ?? null;
 }
 
-function checkInDoneFor(input: {
-  readonly week: LogWeek;
-  readonly contexts: readonly RelationshipPlanContext[];
-  readonly rows: readonly WeeklyLogRow[];
-  readonly scheduledSources: ReadonlySet<string>;
-  readonly kinds: IngestionDeclarations["kinds"];
-  readonly now: Date;
-  readonly timeZone: string;
-  readonly reflectionSource: string;
-}): boolean {
+function checkInDoneFor(
+  input: CheckInInput & { readonly week: LogWeek },
+): boolean {
   const span = isoWeekLocalDaySpan(input.week);
   if (span === null) return true;
-  const byRecord = new Map(
-    input.contexts.map((context) => [context.recordId, context]),
-  );
-  const eligibleItems = input.contexts.flatMap(
-    (context) => context.eligibleItems,
-  );
+  const byRecord = new Map(input.records.map((entry) => [entry.record, entry]));
   const seen = seenRecordsForWeek({
     filedRecordIds: new Set(byRecord.keys()),
-    eligibleItems,
+    eligibleItems: input.eligibleItems,
     rows: input.rows,
     reflectionSource: input.reflectionSource,
     timeZone: input.timeZone,
@@ -177,19 +178,19 @@ function checkInDoneFor(input: {
     week: input.week,
     ...span,
     preparedRecords: seen.flatMap((activity) => {
-      const context = byRecord.get(activity.record);
-      return context === undefined
+      const entry = byRecord.get(activity.record);
+      return entry === undefined
         ? []
         : [
             {
               record: activity.record,
-              title: recordTitleOf(context),
-              noteLevel: context.noteLevel,
+              title: entry.title,
+              noteLevel: entry.noteLevel,
               contactCount: activity.contactCount,
             },
           ];
     }),
-    eligibleItems,
+    eligibleItems: input.eligibleItems,
     rows: input.rows,
     kinds: input.kinds,
     scheduledSources: input.scheduledSources,
@@ -199,18 +200,9 @@ function checkInDoneFor(input: {
   }).checkInDone;
 }
 
-export function checkInOf(input: {
-  readonly contexts: readonly RelationshipPlanContext[];
-  readonly rows: readonly WeeklyLogRow[];
-  readonly scheduledSources: ReadonlySet<string>;
-  readonly kinds: IngestionDeclarations["kinds"];
-  readonly now: Date;
-  readonly today: LocalDay;
-  readonly timeZone: string;
-}): RhythmRecordLists["checkIn"] {
+export function checkInOf(input: CheckInInput): RhythmRecordLists["checkIn"] {
   const lastEnded = weekBefore(isoWeekOfLocalDay(input.today).week);
-  const [first] = input.contexts;
-  if (lastEnded === null || first === undefined) {
+  if (lastEnded === null || input.records.length === 0) {
     return {
       week: lastEnded ?? isoWeekOfLocalDay(input.today).week,
       done: true,
@@ -222,12 +214,7 @@ export function checkInOf(input: {
   const notDone: LogWeek[] = [];
   let week: LogWeek | null = lastEnded;
   while (week !== null && textOrder(week, stopAt) >= 0) {
-    const done = checkInDoneFor({
-      ...input,
-      week,
-      reflectionSource: first.reflectionSource,
-    });
-    if (!done) notDone.push(week);
+    if (!checkInDoneFor({ ...input, week })) notDone.push(week);
     week = weekBefore(week);
   }
   const oldest = notDone.at(-1);

@@ -18,6 +18,7 @@ import {
   readPlanInputs,
   readWeeklyLogForContext,
 } from "../plan-prepare/inputs.ts";
+import { eligibleItemsOf } from "../plan-store.ts";
 import type { RelationshipSettings } from "../settings/rules.ts";
 import { todayEntriesOf } from "../today/rules.ts";
 import { uncitedItemCounts } from "../weekly-log/uncited/rules.ts";
@@ -207,7 +208,16 @@ export async function readRhythmRecords(
       })),
     ),
     checkIn: checkInOf({
-      contexts,
+      records: contexts.map((context) => ({
+        record: context.recordId,
+        title: recordTitleOf(context),
+        noteLevel: context.noteLevel,
+      })),
+      eligibleItems: eligibleItemsOf(
+        loaded.value.store.items,
+        loaded.value.peopleListRows,
+      ),
+      reflectionSource: loaded.value.reflectionSource,
       rows,
       scheduledSources: sources,
       kinds: options.kinds,
