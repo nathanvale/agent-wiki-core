@@ -393,19 +393,28 @@ export async function startPausedChapterApply(
       barrier: "paused before rename",
       maxBytes: maxCapturedBytes,
     });
-    if (read.kind === "ended") {
-      const stdout = await readCappedText(child.stdout, {
-        maxBytes: maxCapturedBytes,
-      });
-      await child.exited;
-      throw new Error(
-        `Paused chapter apply ended before barrier (signal=${String(child.signalCode)}, exit=${String(child.exitCode)}): stderr=${read.text} stdout=${stdout.text}`,
-      );
+    switch (read.kind) {
+      case "reached":
+        stderrBefore = read.bytes;
+        break;
+      case "ended": {
+        const stdout = await readCappedText(child.stdout, {
+          maxBytes: maxCapturedBytes,
+        });
+        await child.exited;
+        throw new Error(
+          `Paused chapter apply ended before barrier (signal=${String(child.signalCode)}, exit=${String(child.exitCode)}): stderr=${read.text} stdout=${stdout.text}. Repair: check that tests/fixtures/crash-consumer-cli.ts still writes "paused before rename" for FIXTURE_PAUSE_AT=before-rename, and read the stderr above for the command's own refusal.`,
+        );
+      }
+      case "over-limit":
+        throw new Error(
+          `Paused chapter apply passed the ${String(maxCapturedBytes)}-byte stderr cap before "paused before rename". Repair: reduce what chapter apply writes to stderr before its pause point, or raise maxCapturedBytes in tests/support/chapter-apply-settle.ts.`,
+        );
+      default: {
+        const unhandled: never = read;
+        throw new Error(`Unhandled barrier read: ${String(unhandled)}`);
+      }
     }
-    if (read.kind === "over-limit") {
-      throw new Error("Paused chapter apply exceeded stderr cap.");
-    }
-    stderrBefore = read.bytes;
   } catch (error) {
     await stop();
     throw error;

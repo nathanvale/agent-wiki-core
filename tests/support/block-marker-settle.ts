@@ -231,10 +231,14 @@ export async function putPausedBeforeRename(
       killSignal: "SIGKILL",
     },
   );
-  const stderrBefore = await readUntilBarrier(
-    child.stderr,
-    "paused before rename",
-  );
+  let stderrBefore: Uint8Array;
+  try {
+    stderrBefore = await readUntilBarrier(child.stderr, "paused before rename");
+  } catch (error) {
+    child.kill("SIGKILL");
+    await child.exited;
+    throw error;
+  }
   return {
     released: async () => {
       void child.stdin.write("go\n");
