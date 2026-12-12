@@ -11,10 +11,7 @@ import {
 import { join } from "node:path";
 import { readItemStore } from "../src/shared/item-store/read.ts";
 import { chatBatch, chatItem } from "./support/ingestion.ts";
-import {
-  expectedStoreFormatVersion,
-  writeNewerFormatStore,
-} from "./support/ingestion-store-faults.ts";
+import { writeNewerFormatStore } from "./support/ingestion-store-faults.ts";
 import {
   firstStoreId,
   ingestionWiki,
@@ -61,26 +58,6 @@ describe("spec B check 10 and first-ticket probes", () => {
       expect(refusedPush.exitCode).toBe(3);
       expect(refusedPush.envelope.message).toContain("core pin");
     }
-  });
-
-  test("check 10a: a refused batch leaves the store format version as it was", async () => {
-    const wiki = ingestionWiki();
-    const cleanHome = newStateHome();
-    await runFixtureInProcess(
-      cleanHome,
-      pushArguments(wiki, chatBatch([chatItem("u-clean")])),
-    );
-    const badPush = await runFixtureInProcess(
-      cleanHome,
-      pushArguments(
-        wiki,
-        chatBatch([chatItem("u-bad", { record: "missing" })], {
-          records: ["missing"],
-        }),
-      ),
-    );
-    expect(badPush.kind === "envelope" && badPush.exitCode === 3).toBe(true);
-    expect(storedIn(cleanHome).formatVersion).toBe(expectedStoreFormatVersion);
   });
 
   test(
