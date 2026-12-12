@@ -121,8 +121,9 @@ if (import.meta.main) {
     process.stderr.write(
       "Usage: bun tests/support/obsidian-wiki.ts <folder>\n",
     );
-    process.exit(2);
+    process.exitCode = 2;
+  } else {
+    const built = buildObsidianWikiRepository(resolve(target));
+    process.stdout.write(`${built}\n`);
   }
-  const built = buildObsidianWikiRepository(resolve(target));
-  process.stdout.write(`${built}\n`);
 }

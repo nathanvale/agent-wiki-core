@@ -8,10 +8,12 @@ export const patternListsFile = "tests/pattern-lists.test.ts";
 
 export type PatternScanContext = {
   readonly commandRoutes: ReadonlySet<string>;
+  readonly testsTree: ReadonlyMap<string, string>;
 };
 
 const emptyScanContext: PatternScanContext = {
   commandRoutes: new Set<string>(),
+  testsTree: new Map<string, string>(),
 };
 
 type PatternMatch =
@@ -202,6 +204,65 @@ export function lineNumberOf(sourceFile: ts.SourceFile, node: ts.Node): number {
   return (
     sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
   );
+}
+
+export function literalText(node: ts.Node | undefined): string | null {
+  if (node === undefined) return null;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  return null;
+}
+
+function wrapperOf(node: ts.Node): ts.Expression | null {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  ) {
+    return node;
+  }
+  return null;
+}
+
+export function skipWrappers(node: ts.Expression): ts.Expression {
+  let current = node;
+  let wrapper = wrapperOf(current.parent);
+  while (wrapper !== null) {
+    current = wrapper;
+    wrapper = wrapperOf(current.parent);
+  }
+  return current;
+}
+
+function propertyKeyText(name: ts.PropertyName): string | null {
+  if (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) return name.text;
+  if (ts.isStringLiteral(name) || ts.isNumericLiteral(name)) return name.text;
+  if (ts.isComputedPropertyName(name)) return literalText(name.expression);
+  return null;
+}
+
+function bindingElementUses(
+  element: ts.BindingElement,
+  keys: ReadonlySet<string>,
+): boolean {
+  if (element.dotDotDotToken !== undefined) return true;
+  const key = element.propertyName ?? element.name;
+  if (ts.isIdentifier(key)) return keys.has(key.text);
+  if (ts.isObjectBindingPattern(key) || ts.isArrayBindingPattern(key)) {
+    return true;
+  }
+  const text = propertyKeyText(key);
+  return text === null || keys.has(text);
+}
+
+export function bindingPatternUses(
+  pattern: ts.ObjectBindingPattern,
+  keys: ReadonlySet<string>,
+): boolean {
+  return pattern.elements.some((element) => bindingElementUses(element, keys));
 }
 
 export function parseTsSource(file: string, text: string): ts.SourceFile {

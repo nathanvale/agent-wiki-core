@@ -5,9 +5,9 @@ import {
 } from "./pattern-list-calendar-checks.ts";
 import {
   findDirectProcessLines,
-  findNonIndependentOracleLines,
   findUnknownDocCommandLines,
 } from "./pattern-list-checks.ts";
+import { findNonIndependentOracleLines } from "./pattern-list-expected-checks.ts";
 import {
   buildCodePatternRules,
   type CodePatternListSet,
@@ -25,6 +25,10 @@ import {
   findZoneFreeDateLines,
 } from "./pattern-list-source-checks.ts";
 import type { PatternRule } from "./pattern-lists.ts";
+import {
+  buildTestPatternRules,
+  type TestPatternListSet,
+} from "./pattern-list-test-checks.ts";
 import { coveredTextReaderFiles } from "./text-reader-inputs.ts";
 
 export const emptyPatternLists = {
@@ -65,6 +69,17 @@ export const emptyPatternLists = {
   codeUnitCompareOwnerEntries: [],
   codeUnitComparePatternList: [],
   programsInspectTruncationPatternList: [],
+  processExitOwnerEntries: [],
+  processExitPatternList: [],
+  bunSleepPatternList: [],
+  testApiOwnerEntries: [],
+  mockModulePatternList: [],
+  promiseRaceOwnerEntries: [],
+  promiseRacePatternList: [],
+  committedOnlyPatternList: [],
+  skipReasonPatternList: [],
+  builtModuleLoadsPatternList: [],
+  awaitedAsyncExpectsPatternList: [],
 } as const;
 
 type PatternListSet = {
@@ -96,7 +111,8 @@ type PatternListSet = {
   readonly calendarTimeZoneOwnerEntries: readonly string[];
   readonly calendarTimeZonePatternList: readonly string[];
 } & CodePatternListSet &
-  ReadPatternListSet;
+  ReadPatternListSet &
+  TestPatternListSet;
 
 export function buildPatternRules(
   lists: PatternListSet,
@@ -316,5 +332,6 @@ export function buildPatternRules(
     },
     ...buildCodePatternRules(lists),
     ...buildReadPatternRules(lists),
+    ...buildTestPatternRules(lists),
   ];
 }

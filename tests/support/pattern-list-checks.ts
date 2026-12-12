@@ -2,10 +2,30 @@ import ts from "typescript";
 import { nextFence } from "../../src/block-marker/rules.ts";
 import { sortedUnique } from "./pattern-list-source-checks.ts";
 import { lineNumberOf, parseTsSource } from "./pattern-lists.ts";
-import { isSupportOracleFile } from "./pattern-scopes.ts";
+import { exportClauseCarriesValue } from "./pattern-list-expected-checks.ts";
+import {
+  type PropertyReadRule,
+  propertyReadHits,
+} from "./pattern-list-property-reads.ts";
 import type { PatternScanContext } from "./pattern-lists.ts";
 
 const processModules = new Set<string>(["node:child_process", "child_process"]);
+
+const spawnReach: PropertyReadRule = {
+  objects: new Set(["Bun"]),
+  members: new Set(["spawn", "spawnSync", "$"]),
+  memberModules: new Set(["bun"]),
+  objectModules: new Set(),
+  refuseBuiltLoads: false,
+};
+
+const processModuleLoadReach: PropertyReadRule = {
+  objects: new Set(),
+  members: new Set(),
+  memberModules: new Set(),
+  objectModules: processModules,
+  refuseBuiltLoads: false,
+};
 
 const extraRouteSubjects = new Set<string>(["note-name", "wiki"]);
 
@@ -42,9 +62,6 @@ const externalCommandTools = new Set<string>([
 ]);
 
 const lowercaseWordPattern = /^[a-z][a-z0-9-]*$/;
-const expectedVariablePattern = /^expected(?:$|[A-Z0-9_])/;
-const srcImportSpecifierPattern =
-  /^(?:(?:\.\.\/)+src\/|agent-wiki-core(?:\/|$))/;
 
 export function collectCommandRoutes(
   srcContents: ReadonlyMap<string, string>,
@@ -77,178 +94,6 @@ export function collectCommandRoutes(
     visit(sourceFile);
   }
   return routes;
-}
-
-function recordSrcImportStatement(
-  statement: ts.Statement,
-  direct: Set<string>,
-  namespaces: Set<string>,
-): void {
-  if (
-    !ts.isImportDeclaration(statement) ||
-    !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !srcImportSpecifierPattern.test(statement.moduleSpecifier.text)
-  ) {
-    return;
-  }
-  const clause = statement.importClause;
-  if (clause === undefined || clause.isTypeOnly) return;
-  if (clause.name !== undefined) direct.add(clause.name.text);
-  const bindings = clause.namedBindings;
-  if (bindings === undefined) return;
-  if (ts.isNamespaceImport(bindings)) {
-    namespaces.add(bindings.name.text);
-    return;
-  }
-  for (const element of bindings.elements) {
-    if (!element.isTypeOnly) direct.add(element.name.text);
-  }
-}
-
-function collectSrcValueImports(sourceFile: ts.SourceFile): {
-  readonly direct: ReadonlySet<string>;
-  readonly namespaces: ReadonlySet<string>;
-} {
-  const direct = new Set<string>();
-  const namespaces = new Set<string>();
-  for (const statement of sourceFile.statements) {
-    recordSrcImportStatement(statement, direct, namespaces);
-  }
-  return { direct, namespaces };
-}
-
-function callsSrcImport(
-  node: ts.Node,
-  direct: ReadonlySet<string>,
-  namespaces: ReadonlySet<string>,
-): boolean {
-  if (ts.isCallExpression(node)) {
-    if (ts.isIdentifier(node.expression) && direct.has(node.expression.text)) {
-      return true;
-    }
-    if (
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
-      namespaces.has(node.expression.expression.text)
-    ) {
-      return true;
-    }
-  }
-  let found = false;
-  ts.forEachChild(node, (child) => {
-    if (!found && callsSrcImport(child, direct, namespaces)) {
-      found = true;
-    }
-  });
-  return found;
-}
-
-function isExpectAssertionCall(node: ts.CallExpression): boolean {
-  if (!ts.isPropertyAccessExpression(node.expression)) return false;
-  if (!node.expression.name.text.startsWith("to")) return false;
-  let receiver: ts.Expression = node.expression.expression;
-  while (
-    ts.isPropertyAccessExpression(receiver) &&
-    (receiver.name.text === "not" ||
-      receiver.name.text === "resolves" ||
-      receiver.name.text === "rejects")
-  ) {
-    receiver = receiver.expression;
-  }
-  return (
-    ts.isCallExpression(receiver) &&
-    ts.isIdentifier(receiver.expression) &&
-    receiver.expression.text === "expect"
-  );
-}
-
-function isSrcSpecifier(node: ts.Node | undefined): boolean {
-  return (
-    node !== undefined &&
-    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-    srcImportSpecifierPattern.test(node.text)
-  );
-}
-
-function isSrcValueImport(statement: ts.Statement): boolean {
-  const direct = new Set<string>();
-  const namespaces = new Set<string>();
-  recordSrcImportStatement(statement, direct, namespaces);
-  return direct.size > 0 || namespaces.size > 0;
-}
-
-function exportClauseCarriesValue(
-  clause: ts.NamedExportBindings | undefined,
-): boolean {
-  if (clause === undefined || !ts.isNamedExports(clause)) return true;
-  return clause.elements.some((element) => !element.isTypeOnly);
-}
-
-function isSrcValueReexport(statement: ts.Statement): boolean {
-  if (
-    !ts.isExportDeclaration(statement) ||
-    statement.isTypeOnly ||
-    !isSrcSpecifier(statement.moduleSpecifier)
-  ) {
-    return false;
-  }
-  return exportClauseCarriesValue(statement.exportClause);
-}
-
-function isDynamicSrcImport(node: ts.Node): boolean {
-  return (
-    ts.isCallExpression(node) &&
-    node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-    isSrcSpecifier(node.arguments[0])
-  );
-}
-
-function srcValueImportLines(sourceFile: ts.SourceFile): readonly number[] {
-  const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      (ts.isImportDeclaration(node) && isSrcValueImport(node)) ||
-      (ts.isExportDeclaration(node) && isSrcValueReexport(node)) ||
-      isDynamicSrcImport(node)
-    ) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return sortedUnique(lines);
-}
-
-export function findNonIndependentOracleLines(
-  file: string,
-  text: string,
-): readonly number[] {
-  const sourceFile = parseTsSource(file, text);
-  if (isSupportOracleFile(file)) return srcValueImportLines(sourceFile);
-  const { direct, namespaces } = collectSrcValueImports(sourceFile);
-  if (direct.size === 0 && namespaces.size === 0) return [];
-  const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      expectedVariablePattern.test(node.name.text) &&
-      node.initializer !== undefined &&
-      callsSrcImport(node.initializer, direct, namespaces)
-    ) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    if (
-      ts.isCallExpression(node) &&
-      isExpectAssertionCall(node) &&
-      node.arguments.some((arg) => callsSrcImport(arg, direct, namespaces))
-    ) {
-      lines.push(lineNumberOf(sourceFile, node));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-  return sortedUnique(lines);
 }
 
 const bunProcessMembers = new Set<string>(["spawn", "spawnSync", "$"]);
@@ -366,6 +211,9 @@ export function findDirectProcessLines(
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  for (const reach of [spawnReach, processModuleLoadReach]) {
+    lines.push(...propertyReadHits(sourceFile, reach).map((use) => use.line));
+  }
   return sortedUnique(lines);
 }
 

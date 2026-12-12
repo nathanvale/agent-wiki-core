@@ -29,11 +29,10 @@ function parseRequest(filePath: string): WriterRequest {
   return { selection, batch: checked.value, operationId };
 }
 
-if (import.meta.main) {
-  const requestPath = process.argv[2];
+function runWriter(requestPath: string | undefined): number {
   if (requestPath === undefined) {
     process.stderr.write("Missing writer request path.\n");
-    process.exit(2);
+    return 2;
   }
 
   const request = parseRequest(requestPath);
@@ -55,7 +54,7 @@ if (import.meta.main) {
         durationMilliseconds,
       })}\n`,
     );
-    process.exit(0);
+    return 0;
   }
   const busy = written.kind === "refused" && written.reason === "busy";
   const code = written.kind === "refused" ? written.reason : written.kind;
@@ -68,5 +67,9 @@ if (import.meta.main) {
       durationMilliseconds,
     })}\n`,
   );
-  process.exit(busy ? 3 : 1);
+  return busy ? 3 : 1;
+}
+
+if (import.meta.main) {
+  process.exitCode = runWriter(process.argv[2]);
 }

@@ -98,7 +98,7 @@ type BlockMarkerLines = {
   readonly end: string;
 };
 
-export function formatBlockMarkers(key: string): BlockMarkerLines {
+function formatBlockMarkers(key: string): BlockMarkerLines {
   return {
     start: `<!-- BEGIN:${blockMarkerName} ${key} -->`,
     end: `<!-- END:${blockMarkerName} ${key} -->`,

@@ -11,9 +11,11 @@ import {
 } from "./support/pattern-lists.ts";
 import type { PatternScanContext } from "./support/pattern-lists.ts";
 import {
+  missingEntryProblems,
   type PatternScope,
   readScopeContents,
   readTemplatePaths,
+  scopeFolderProblems,
 } from "./support/pattern-scopes.ts";
 import {
   root as repositoryRoot,
@@ -211,6 +213,40 @@ const codeUnitComparePatternList: readonly string[] = [];
 
 const programsInspectTruncationPatternList: readonly string[] = [];
 
+const processExitOwnerEntries: readonly string[] = [];
+
+const processExitPatternList: readonly string[] = [
+  "tests/support/evidence-show.ts",
+];
+
+const bunSleepPatternList: readonly string[] = [];
+
+const testApiOwnerEntries: readonly string[] = [
+  "tests/support/quiet-test-output.ts",
+];
+
+const mockModulePatternList: readonly string[] = [];
+
+const promiseRaceOwnerEntries: readonly string[] = [
+  "tests/support/fixture-process.ts",
+];
+
+const promiseRacePatternList: readonly string[] = [
+  "src/relationship/generated-blocks/birthdays.ts",
+  "src/relationship/link-guard/rules.ts",
+];
+
+const committedOnlyPatternList: readonly string[] = [];
+
+const skipReasonPatternList: readonly string[] = [];
+
+const builtModuleLoadsPatternList: readonly string[] = [
+  "tests/public-surface.test.ts",
+  "tests/support/cli-entry-probe.ts",
+];
+
+const awaitedAsyncExpectsPatternList: readonly string[] = [];
+
 const patternRules = buildPatternRules({
   realClockOwnerEntries,
   clockPatternList,
@@ -249,6 +285,17 @@ const patternRules = buildPatternRules({
   codeUnitCompareOwnerEntries,
   codeUnitComparePatternList,
   programsInspectTruncationPatternList,
+  processExitOwnerEntries,
+  processExitPatternList,
+  bunSleepPatternList,
+  testApiOwnerEntries,
+  mockModulePatternList,
+  promiseRaceOwnerEntries,
+  promiseRacePatternList,
+  committedOnlyPatternList,
+  skipReasonPatternList,
+  builtModuleLoadsPatternList,
+  awaitedAsyncExpectsPatternList,
 });
 
 const listNames = trackedListNames(patternRules);
@@ -266,25 +313,42 @@ const scopeContents: Readonly<
 };
 const repoScanContext: PatternScanContext = {
   commandRoutes: collectCommandRoutes(scopeContents.src),
+  testsTree: scopeContents["tests-tree"],
 };
 
 const scopeLabels: Readonly<Record<PatternScope, string>> = {
   src: "src/**/*.ts",
   tests: "tests/*.test.ts",
   "tests-tree": "tests/**/*.ts",
-  "tests-and-oracles": "tests/*.test.ts and tests/support/*oracle*.ts",
+  "tests-and-oracles": "tests/*.test.ts and tests/**/*oracle*.ts",
   code: "src/**/*.ts and tests/**/*.ts",
   scripts: "scripts/**/*.ts",
   docs: "skills/, docs/, examples/ and root guides",
 };
 
-test("tests-and-oracles scope holds every tests/*.test.ts file and the tests/support oracle files", () => {
+test("tests-and-oracles scope holds every tests/*.test.ts file and the tests/support oracle file", () => {
   const scanned = scopeContents["tests-and-oracles"];
   expect(
     [...scopeContents.tests.keys()].filter((file) => !scanned.has(file)),
   ).toEqual([]);
   expect(scanned.has("tests/support/pattern-oracle.ts")).toBe(true);
   expect(scanned.has("tests/support/pattern-lists.ts")).toBe(false);
+});
+
+test("every pattern-list scope folder holds at least one file, so no rule passes on an empty scan", () => {
+  expect(scopeFolderProblems(repositoryRoot)).toEqual([]);
+});
+
+test("every permanent and covered pattern-list entry names a file that exists", () => {
+  expect(missingEntryProblems(patternRules, repositoryRoot)).toEqual([]);
+});
+
+test("each test API owner entry is a template-owned file, so it stays exempt only while the template owns it", () => {
+  const templatePaths = readTemplatePaths(repositoryRoot);
+  expect(
+    testApiOwnerEntries.filter((entry) => !templatePaths.has(entry)),
+    "Repair: move this file's test API rebuild into the template, or drop its owner entry and fix its mock.module, .only or .skip reach.",
+  ).toEqual([]);
 });
 
 test("each spawn owner entry besides tests/support/fixture-process.ts is a template-owned file, which a template upgrade overwrites, so it stays exempt only while the template owns it", () => {
