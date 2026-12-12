@@ -6,6 +6,7 @@ export type ChildEnd =
       readonly exitCode: number | null;
       readonly signalCode: string | null;
       readonly stdout: CappedText;
+      readonly stderrTruncated: boolean;
     }
   | { readonly kind: "timed-out" }
   | { readonly kind: "stopped" };
@@ -202,7 +203,7 @@ export async function runChild(input: {
   };
   input.stop.addEventListener("abort", onStop, { once: true });
   try {
-    const [[stdout]] = await Promise.all([drained, child.exited]);
+    const [[stdout, stderr]] = await Promise.all([drained, child.exited]);
     await stopping.groupStopped;
     signalGroup(child.pid, "SIGKILL");
     const { ending } = stopping;
@@ -218,6 +219,7 @@ export async function runChild(input: {
           signalCode:
             child.signalCode === null ? null : String(child.signalCode),
           stdout,
+          stderrTruncated: stderr.truncated,
         };
       default: {
         const unhandled: never = ending;

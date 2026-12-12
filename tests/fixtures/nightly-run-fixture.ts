@@ -58,6 +58,16 @@ const cliWrapperScript = [
   "    trap 'exit 0' TERM",
   '    while kill -0 "$worker" 2>/dev/null; do wait "$worker"; done',
   "    exit 0 ;;",
+  '  "full-stderr-answer brief refresh")',
+  '    "$bun" --no-env-file run "$cli" "$@"',
+  "    answered=$?",
+  '    "$bun" --no-env-file run "$full" stderr',
+  '    exit "$answered" ;;',
+  '  "short-stderr-answer brief refresh")',
+  '    "$bun" --no-env-file run "$cli" "$@"',
+  "    answered=$?",
+  '    echo "a warning well within the stderr budget" >&2',
+  '    exit "$answered" ;;',
   '  "escape-push ingestion-batch push")',
   "    set -m",
   "    sleep 30 &",
@@ -80,6 +90,8 @@ const cliModes = [
   "malformed-uncited",
   "success-self-test",
   "graceful-worker-refresh",
+  "full-stderr-answer",
+  "short-stderr-answer",
 ] as const;
 
 const logColumns = [

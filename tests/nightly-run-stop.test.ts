@@ -385,4 +385,27 @@ describe("stopping the nightly order example", () => {
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
   );
+  test.each([
+    [
+      "full-stderr-answer",
+      ["refresh gave no readable answer (brief refresh)."],
+    ],
+    ["short-stderr-answer", []],
+  ] as const)(
+    "a step with a valid JSON answer and %s reads as no answer only when its stderr ran past the budget",
+    async (cli, problems) => {
+      expect(fullOutputBytes.stderr).toBeGreaterThan(64 * 1024);
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: [chatBatchFile(fixture.folder)],
+        argv: ["--cli", cli],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(problems.length === 0 ? 0 : 1);
+      expect(result.lines.slice(1)).toEqual([...problems]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
 });

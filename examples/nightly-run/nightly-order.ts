@@ -97,7 +97,12 @@ async function draftOutcomeOf(input: {
 }
 
 function morningLineOf(end: ChildEnd): string | null {
-  if (end.kind !== "ended" || end.exitCode !== 0 || end.stdout.truncated) {
+  if (
+    end.kind !== "ended" ||
+    end.exitCode !== 0 ||
+    end.stdout.truncated ||
+    end.stderrTruncated
+  ) {
     return null;
   }
   const [firstLine] = end.stdout.text.split("\n");

@@ -93,7 +93,10 @@ hands the agent the plan it needs.
 Replace the default `draftRows`, which drafts nothing, with your drafting
 agent. Every child step has a deadline (10 minutes), and each drafting call
 its own (30 minutes). A step past its deadline has its whole process group
-stopped and becomes one problem line; the run goes on. A process that left the
+stopped and becomes one problem line; the run goes on. Stopping a group sends
+`SIGTERM`, waits until every process in the group has ended or 10 seconds have
+passed, then sends `SIGKILL`. A step that writes more than 4 MiB on stdout or
+64 KiB on stderr gives no readable answer. A process that left the
 group and still holds the step's output open does not hold the run: one second
 after the group is stopped the script stops reading that output. Such a
 process outlives the run, so stop it yourself.

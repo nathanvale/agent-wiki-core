@@ -125,9 +125,10 @@ export function outcomeOfEnd(end: ChildEnd): {
       ) {
         return { outcome: { kind: "stopped" }, answer: null };
       }
-      const answer = end.stdout.truncated
-        ? null
-        : childAnswerOf(end.stdout.text);
+      const answer =
+        end.stdout.truncated || end.stderrTruncated
+          ? null
+          : childAnswerOf(end.stdout.text);
       return answer === null
         ? { outcome: { kind: "no-answer" }, answer: null }
         : { outcome: outcomeOfAnswer(answer), answer };
