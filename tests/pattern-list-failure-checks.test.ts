@@ -33,8 +33,8 @@ const exitCodeSubjects: readonly {
   { run: "run", subject: "(run.exitCode)" },
   { run: "run", subject: "run.exitCode as number" },
   { run: "run", subject: "run.exitCode!" },
-  { run: "result", subject: "result.process.exitCode" },
-  { run: "this", subject: "this.run.exitCode" },
+  { run: "result.process", subject: "result.process.exitCode" },
+  { run: "this.run", subject: "this.run.exitCode" },
 ];
 
 const exitCodeMatchers: readonly string[] = [
@@ -76,6 +76,72 @@ const collapsingOperators: readonly string[] = [
 ];
 
 const booleanMatchers: readonly string[] = ["toBe", "toEqual", "toStrictEqual"];
+
+const truthMatchers: readonly string[] = [
+  "toBeTruthy",
+  "toBeFalsy",
+  "toBeTrue",
+  "toBeFalse",
+];
+
+const boundExitCodes: readonly {
+  readonly binding: string;
+  readonly subject: string;
+  readonly runText: string;
+}[] = [
+  {
+    binding: "const { exitCode, envelope } = run;",
+    subject: "exitCode",
+    runText: "envelope.message",
+  },
+  {
+    binding: "const { exitCode, stderr } = run;",
+    subject: "exitCode",
+    runText: "stderr",
+  },
+  {
+    binding: "const { exitCode: status } = run;",
+    subject: "status",
+    runText: "run.stderr",
+  },
+  {
+    binding: "const { code } = runs.json;",
+    subject: "code",
+    runText: "runs.json.stderr",
+  },
+  {
+    binding: "const status = run.exitCode;",
+    subject: "status",
+    runText: "`${run.stderr}${run.stdout}`",
+  },
+  {
+    binding: "const { exitCode, envelope } = runNoteCheck(args);",
+    subject: "exitCode",
+    runText: "envelope.message",
+  },
+];
+
+const sameRootReceivers: readonly {
+  readonly subject: string;
+  readonly ownText: string;
+  readonly otherText: string;
+}[] = [
+  {
+    subject: "cli.jsonRun.exitCode",
+    ownText: "cli.jsonRun.stderr",
+    otherText: "cli.plainRun.stderr",
+  },
+  {
+    subject: "result.process.exitCode",
+    ownText: "result.process.stderr",
+    otherText: "result.stderr",
+  },
+  {
+    subject: "runs[0].exitCode",
+    ownText: "`${runs[0].stderr}${runs[0].stdout}`",
+    otherText: "runs[1].stderr",
+  },
+];
 
 describe("exit-code-messages and collapsed-booleans rules", () => {
   test("each rule refuses every planted form and allows every safe form", () => {
@@ -124,6 +190,30 @@ describe("exit-code-messages and collapsed-booleans rules", () => {
     }
   });
 
+  test("an expect on a name bound to a run's exit code is refused without the run's text and allowed with it", () => {
+    for (const { binding, subject, runText } of boundExitCodes) {
+      for (const matcher of exitCodeMatchers) {
+        const bare = `${binding}\nexpect(${subject})${matcher};`;
+        expect(hitsOf("exit-code-messages", bare), bare).toEqual([2]);
+        for (const message of labelMessages) {
+          const labelled = `${binding}\nexpect(${subject}, ${message})${matcher};`;
+          expect(hitsOf("exit-code-messages", labelled), labelled).toEqual([2]);
+        }
+        const cited = `${binding}\nexpect(${subject}, ${runText})${matcher};`;
+        expect(hitsOf("exit-code-messages", cited), cited).toEqual([]);
+      }
+    }
+  });
+
+  test("an exit-code message must read the same receiver path, not another run under the same root", () => {
+    for (const { subject, ownText, otherText } of sameRootReceivers) {
+      const own = `expect(${subject}, ${ownText}).toBe(0);`;
+      expect(hitsOf("exit-code-messages", own), own).toEqual([]);
+      const other = `const kept = 1;\nexpect(${subject}, ${otherText}).toBe(0);`;
+      expect(hitsOf("exit-code-messages", other), other).toEqual([2]);
+    }
+  });
+
   test("a logical or comparison subject matched against true or false is refused, for every operator, matcher, boolean and negation", () => {
     for (const operator of collapsingOperators) {
       for (const matcher of booleanMatchers) {
@@ -132,6 +222,12 @@ describe("exit-code-messages and collapsed-booleans rules", () => {
             const source = `const kept = 1;\nexpect(left ${operator} right)${negation}.${matcher}(${value});`;
             expect(hitsOf("collapsed-booleans", source), source).toEqual([2]);
           }
+        }
+      }
+      for (const matcher of truthMatchers) {
+        for (const negation of ["", ".not"]) {
+          const source = `const kept = 1;\nexpect(left ${operator} right)${negation}.${matcher}();`;
+          expect(hitsOf("collapsed-booleans", source), source).toEqual([2]);
         }
       }
     }
@@ -143,6 +239,10 @@ describe("exit-code-messages and collapsed-booleans rules", () => {
         const source = `expect(left ${operator} right).${matcher}(expected);`;
         expect(hitsOf("collapsed-booleans", source), source).toEqual([]);
       }
+    }
+    for (const matcher of truthMatchers) {
+      const source = `expect(left).${matcher}();\nexpect(isDone(right)).${matcher}();`;
+      expect(hitsOf("collapsed-booleans", source), source).toEqual([]);
     }
     expect(
       hitsOf(

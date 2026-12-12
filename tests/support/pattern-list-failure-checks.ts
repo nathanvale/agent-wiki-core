@@ -5,6 +5,12 @@ import type { PatternRule } from "./pattern-lists.ts";
 
 const exitCodeNames = new Set<string>(["code", "exitCode"]);
 const booleanMatchers = new Set<string>(["toBe", "toEqual", "toStrictEqual"]);
+const truthMatchers = new Set<string>([
+  "toBeTruthy",
+  "toBeFalsy",
+  "toBeTrue",
+  "toBeFalse",
+]);
 const collapsingOperators = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.AmpersandAmpersandToken,
   ts.SyntaxKind.BarBarToken,
@@ -55,17 +61,32 @@ function exitCodeReceiver(node: ts.Expression): ts.Expression | null {
     : null;
 }
 
-function runNameOf(node: ts.Expression): string | null {
-  let current = innerExpression(node);
-  while (
-    ts.isPropertyAccessExpression(current) ||
-    ts.isElementAccessExpression(current) ||
-    ts.isCallExpression(current)
-  ) {
-    current = innerExpression(current.expression);
+function pathSegmentsOf(node: ts.Expression): readonly string[] | null {
+  const inner = innerExpression(node);
+  if (ts.isIdentifier(inner)) return [inner.text];
+  if (inner.kind === ts.SyntaxKind.ThisKeyword) return ["this"];
+  if (ts.isPropertyAccessExpression(inner)) {
+    const base = pathSegmentsOf(inner.expression);
+    return base === null ? null : [...base, inner.name.text];
   }
-  if (ts.isIdentifier(current)) return current.text;
-  return current.kind === ts.SyntaxKind.ThisKeyword ? "this" : null;
+  if (!ts.isElementAccessExpression(inner)) return null;
+  const base = pathSegmentsOf(inner.expression);
+  if (base === null) return null;
+  const key = literalText(inner.argumentExpression);
+  return [...base, key ?? `[${inner.argumentExpression.getText()}]`];
+}
+
+function pathKeyOf(node: ts.Expression): string | null {
+  return pathSegmentsOf(node)?.join(".") ?? null;
+}
+
+function runPathsAlong(receiver: ts.Expression): readonly string[] {
+  const segments = pathSegmentsOf(receiver);
+  if (segments === null) return [];
+  if (segments.length === 1) return [segments.join(".")];
+  return segments
+    .slice(1)
+    .map((_, index) => segments.slice(0, index + 2).join("."));
 }
 
 function isMemberNameNode(node: ts.Node): boolean {
@@ -74,13 +95,134 @@ function isMemberNameNode(node: ts.Node): boolean {
   );
 }
 
-function readsName(node: ts.Node, name: string): boolean {
-  const named =
-    (ts.isIdentifier(node) && node.text === name && !isMemberNameNode(node)) ||
-    (node.kind === ts.SyntaxKind.ThisKeyword && name === "this");
-  return (
-    named || ts.forEachChild(node, (child) => readsName(child, name)) === true
+function pathNodeKey(node: ts.Node): string | null {
+  if (ts.isIdentifier(node)) return isMemberNameNode(node) ? null : node.text;
+  if (node.kind === ts.SyntaxKind.ThisKeyword) return "this";
+  return ts.isPropertyAccessExpression(node) ||
+    ts.isElementAccessExpression(node)
+    ? pathKeyOf(node)
+    : null;
+}
+
+function readsAnyPath(node: ts.Node, paths: ReadonlySet<string>): boolean {
+  const key = pathNodeKey(node);
+  if (key !== null && paths.has(key)) return true;
+  return ts.forEachChild(node, (child) => readsAnyPath(child, paths)) === true;
+}
+
+function boundNames(name: ts.BindingName): readonly ts.Identifier[] {
+  if (ts.isIdentifier(name)) return [name];
+  return name.elements.flatMap((element) =>
+    ts.isOmittedExpression(element) ? [] : boundNames(element.name),
   );
+}
+
+type Declaration = ts.VariableDeclaration | ts.ParameterDeclaration;
+
+function declarationsIn(scope: ts.Node): readonly Declaration[] {
+  if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isCaseClause(scope)) {
+    return scope.statements.flatMap((statement) =>
+      ts.isVariableStatement(statement)
+        ? [...statement.declarationList.declarations]
+        : [],
+    );
+  }
+  if (ts.isFunctionLike(scope)) return [...scope.parameters];
+  if (
+    (ts.isForStatement(scope) ||
+      ts.isForOfStatement(scope) ||
+      ts.isForInStatement(scope)) &&
+    scope.initializer !== undefined &&
+    ts.isVariableDeclarationList(scope.initializer)
+  ) {
+    return [...scope.initializer.declarations];
+  }
+  return [];
+}
+
+type Binding = {
+  readonly declaration: Declaration;
+  readonly name: ts.Identifier;
+};
+
+function bindingOf(use: ts.Identifier): Binding | null {
+  let scope: ts.Node = use.parent;
+  for (;;) {
+    let found: Binding | null = null;
+    for (const declaration of declarationsIn(scope)) {
+      if (declaration.getEnd() > use.getStart()) break;
+      const name = boundNames(declaration.name).find(
+        (bound) => bound.text === use.text,
+      );
+      if (name !== undefined) found = { declaration, name };
+    }
+    if (found !== null || ts.isSourceFile(scope)) return found;
+    scope = scope.parent;
+  }
+}
+
+function propertyNameOf(element: ts.BindingElement): string | null {
+  const property = element.propertyName ?? element.name;
+  return ts.isIdentifier(property) ? property.text : literalText(property);
+}
+
+function destructuredRunPaths(binding: Binding): readonly string[] | null {
+  const element = binding.name.parent;
+  if (
+    !ts.isBindingElement(element) ||
+    !ts.isObjectBindingPattern(element.parent)
+  ) {
+    return null;
+  }
+  const property = propertyNameOf(element);
+  if (property === null || !exitCodeNames.has(property)) return null;
+  const siblings = boundNames(binding.declaration.name)
+    .filter((bound) => bound !== binding.name)
+    .map((bound) => bound.text);
+  const initializer = binding.declaration.initializer;
+  return initializer === undefined
+    ? siblings
+    : [...siblings, ...runPathsAlong(initializer)];
+}
+
+type RunText =
+  | { readonly kind: "run"; readonly paths: readonly string[] }
+  | { readonly kind: "untraced" };
+
+function untracedOrNone(subject: ts.Identifier): RunText | null {
+  return exitCodeNames.has(subject.text) ? { kind: "untraced" } : null;
+}
+
+function boundRunText(subject: ts.Identifier): RunText | null {
+  const binding = bindingOf(subject);
+  if (binding === null) return untracedOrNone(subject);
+  const destructured = destructuredRunPaths(binding);
+  if (destructured !== null) return { kind: "run", paths: destructured };
+  const initializer = binding.declaration.initializer;
+  const receiver =
+    binding.name === binding.declaration.name && initializer !== undefined
+      ? exitCodeReceiver(innerExpression(initializer))
+      : null;
+  return receiver === null
+    ? untracedOrNone(subject)
+    : { kind: "run", paths: runPathsAlong(receiver) };
+}
+
+function runTextOf(subject: ts.Expression): RunText | null {
+  if (ts.isIdentifier(subject)) return boundRunText(subject);
+  const receiver = exitCodeReceiver(subject);
+  return receiver === null
+    ? null
+    : { kind: "run", paths: runPathsAlong(receiver) };
+}
+
+function readsAnyName(node: ts.Node): boolean {
+  const named =
+    (ts.isIdentifier(node) &&
+      !isMemberNameNode(node) &&
+      node.text !== "undefined") ||
+    node.kind === ts.SyntaxKind.ThisKeyword;
+  return named || ts.forEachChild(node, readsAnyName) === true;
 }
 
 function constInitializerIn(
@@ -122,11 +264,13 @@ function constMessageText(message: ts.Expression): ts.Expression {
 function isExitCodeExpectWithoutRunText(node: ts.Node): boolean {
   const [subject, message] = expectArguments(node) ?? [];
   if (subject === undefined) return false;
-  const receiver = exitCodeReceiver(innerExpression(subject));
-  if (receiver === null) return false;
+  const runText = runTextOf(innerExpression(subject));
+  if (runText === null) return false;
   if (message === undefined) return true;
-  const run = runNameOf(receiver);
-  return run === null || !readsName(constMessageText(message), run);
+  const text = constMessageText(message);
+  return runText.kind === "untraced"
+    ? !readsAnyName(text)
+    : !readsAnyPath(text, new Set(runText.paths));
 }
 
 function isBooleanLiteral(node: ts.Expression | undefined): boolean {
@@ -140,14 +284,14 @@ function isBooleanLiteral(node: ts.Expression | undefined): boolean {
 function isCollapsedBooleanExpect(node: ts.Node): boolean {
   if (!ts.isCallExpression(node)) return false;
   const matcher = node.expression;
-  if (
-    !ts.isPropertyAccessExpression(matcher) ||
-    !booleanMatchers.has(matcher.name.text) ||
-    node.arguments.length !== 1 ||
-    !isBooleanLiteral(node.arguments[0])
-  ) {
-    return false;
-  }
+  if (!ts.isPropertyAccessExpression(matcher)) return false;
+  const comparesToBoolean =
+    booleanMatchers.has(matcher.name.text) &&
+    node.arguments.length === 1 &&
+    isBooleanLiteral(node.arguments[0]);
+  const assertsTruth =
+    truthMatchers.has(matcher.name.text) && node.arguments.length === 0;
+  if (!comparesToBoolean && !assertsTruth) return false;
   let receiver = matcher.expression;
   if (ts.isPropertyAccessExpression(receiver) && receiver.name.text === "not") {
     receiver = receiver.expression;
@@ -194,9 +338,9 @@ export function buildFailurePatternRules(
       match: { kind: "file", findLines: findExitCodeExpectLines },
       permanentEntries: [],
       allowedEntries: lists.exitCodeMessagesPatternList,
-      rule: `Every expect(<run>.exitCode) or expect(<run>.code) in tests/ passes the run's own error text as its message, so a failing exit code prints why the run failed, not only "expected 0, received 1"; a message that does not read the run (a constant string, undefined or only a case label) carries no error text. ${supersededBy}`,
+      rule: `Every expect(<run>.exitCode) or expect(<run>.code) in tests/, and every expect on a name bound to a run's exitCode or code (by destructuring, a rename or a const), passes the run's own error text as its message, so a failing exit code prints why the run failed, not only "expected 0, received 1"; the message must read the same run the exit code came from (the same receiver path, or a name destructured beside the exit code), and a message that does not (a constant string, undefined, only a case label or another run under the same root) carries no error text. ${supersededBy}`,
       repair:
-        "pass the run's stderr, or the nearest error text the run holds (for an in-process run, run.envelope.message), as the second argument: expect(run.exitCode, run.stderr).toBe(0); if the helper keeps no text, make it capture the stderr.",
+        "pass the run's stderr, or the nearest error text the run holds, as the second argument: expect(run.exitCode, run.stderr).toBe(0); for a process run whose refusal can go to stdout (a --json run), pass both streams: expect(run.exitCode, `${run.stderr}${run.stdout}`).toBe(0); for an in-process run, pass run.envelope.message; for a destructured exit code, destructure the text beside it: const { exitCode, envelope } = run; expect(exitCode, envelope.message).toBe(0); if the helper keeps no text, make it capture the stderr.",
     },
     {
       id: "collapsed-booleans",
@@ -205,7 +349,7 @@ export function buildFailurePatternRules(
       match: { kind: "file", findLines: findCollapsedBooleanLines },
       permanentEntries: [],
       allowedEntries: lists.collapsedBooleansPatternList,
-      rule: `No expect(<logical or comparison expression>) in tests/ is matched with toBe, toEqual or toStrictEqual against true or false: a failure prints "expected true, received false" and neither side. ${supersededBy}`,
+      rule: `No expect(<logical or comparison expression>) in tests/ is matched with toBe, toEqual or toStrictEqual against true or false, or with toBeTruthy, toBeFalsy, toBeTrue or toBeFalse: a failure prints "expected true, received false" and neither side. ${supersededBy}`,
       repair:
         "assert each side of an && on its own, assert the whole value of an || or ?? with a matcher that keeps the claim, and turn a comparison into toBe, toEqual, toBeGreaterThan or the matching matcher on the value itself.",
     },
