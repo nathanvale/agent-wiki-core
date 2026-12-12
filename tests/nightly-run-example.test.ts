@@ -40,15 +40,30 @@ import {
   writeDraftFile,
 } from "./support/draft-audit.ts";
 
-function linesDropped(before: string, after: string): readonly string[] {
-  const kept = after.split("\n");
-  let at = 0;
-  return before.split("\n").filter((line) => {
-    const found = kept.indexOf(line, at);
-    if (found === -1) return true;
-    at = found + 1;
-    return false;
-  });
+const generatedBlockPattern =
+  /^<!-- BEGIN:agent-wiki-core-block (.*) -->$[\s\S]*?^<!-- END:agent-wiki-core-block \1 -->$/gmu;
+
+function insertedOutsideGeneratedBlocks(before: string, after: string): string {
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (
+    end < before.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) {
+    end += 1;
+  }
+  if (start + end < before.length) {
+    return `an existing byte changed at ${String(start)}:\n${after}`;
+  }
+  while (start > 0 && after[start - 1] === after[after.length - end - 1]) {
+    start -= 1;
+    end += 1;
+  }
+  return after
+    .slice(start, after.length - end)
+    .replaceAll(generatedBlockPattern, "")
+    .trim();
 }
 
 async function consumerData(
@@ -195,10 +210,10 @@ describe("the nightly order example on the fixture consumer", () => {
         );
       }
       expect(
-        notesBefore.flatMap((before, index) =>
-          linesDropped(before, notesAfter[index] ?? ""),
+        notesBefore.map((before, index) =>
+          insertedOutsideGeneratedBlocks(before, notesAfter[index] ?? ""),
         ),
-      ).toEqual([]);
+      ).toEqual(["## Relationship", "## Relationship"]);
       const familyCheck = await consumerData(fixture, [
         "family",
         "check",
