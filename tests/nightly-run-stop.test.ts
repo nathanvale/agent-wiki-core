@@ -420,4 +420,33 @@ describe("stopping the nightly order example", () => {
     },
     testTimeoutForCommands(nightlyChildrenPerRun),
   );
+  test(
+    "a drafting agent whose draft deadline passes while it is still starting is stopped all the same: one problem line for its record, exit 1, and its process is gone",
+    async () => {
+      const fixture = nightlyRunFixture();
+      const result = await runNightlyFixture(fixture, {
+        batchFiles: nightlyBatchFiles(fixture.folder),
+        argv: [
+          "--draft",
+          "hang-slow-start",
+          "--fault-record",
+          "person_grace",
+          "--draft-deadline",
+          "300",
+        ],
+      });
+      expect(
+        exitCodeText(result.run),
+        `${result.run.stderr}${result.run.stdout}`,
+      ).toBe(1);
+      expect(result.lines.slice(1)).toEqual([
+        "append did not end before its deadline (person_grace).",
+      ]);
+      expect(readdirSync(fixture.folder)).toContain(
+        "draft-stopped-person_grace",
+      );
+      expect(await childrenLeft(fixture.folder)).toEqual([]);
+    },
+    testTimeoutForCommands(nightlyChildrenPerRun),
+  );
 });

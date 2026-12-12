@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type {
@@ -219,22 +220,29 @@ function cliCommandOf(mode: string, pidFolder: string): readonly string[] {
 async function hangingDraft(
   input: Parameters<DraftRows>[0],
   pidFolder: string,
+  startupSeconds: number,
 ): Promise<never> {
   const { record, signal } = input;
   const running = startProcess({
-    command: ["/bin/sh", "-c", 'echo "$$" >&2; exec sleep 600'],
+    command: [
+      "/bin/sh",
+      "-c",
+      'echo "$$" >> "$1/children"; sleep "$2"; echo "$$" >&2; exec sleep 600',
+      "drafting-agent",
+      pidFolder,
+      String(startupSeconds),
+    ],
     label: `Drafting agent for ${record}`,
     env: input.environment,
   });
+  const stopAgent = (): void => {
+    writeFileSync(join(pidFolder, `draft-stopped-${record}`), "deadline\n");
+    running.stop().catch(() => undefined);
+  };
+  if (signal.aborted) stopAgent();
+  else signal.addEventListener("abort", stopAgent, { once: true });
   const pid = (await running.untilStderr("\n")).trim();
   await Bun.write(join(pidFolder, `draft-${record}`), pid);
-  signal.addEventListener(
-    "abort",
-    () => {
-      running.stop().catch(() => undefined);
-    },
-    { once: true },
-  );
   return await new Promise<never>(() => undefined);
 }
 
@@ -248,7 +256,13 @@ function draftRowsFor(options: {
 }): DraftRows {
   return async (input) => {
     if (options.mode === "hang" && input.record === options.faultRecord) {
-      return await hangingDraft(input, options.pidFolder);
+      return await hangingDraft(input, options.pidFolder, 0);
+    }
+    if (
+      options.mode === "hang-slow-start" &&
+      input.record === options.faultRecord
+    ) {
+      return await hangingDraft(input, options.pidFolder, 1);
     }
     if (options.mode === "reject" && input.record === options.faultRecord) {
       throw new Error("the drafting agent ended without a draft");
