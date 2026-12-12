@@ -2,8 +2,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-function isKernelDiagnostics(path: string): boolean {
-  return path.split("/").includes("diagnostics");
+const kernelDiagnosticsFolder = join(
+  "my-agent-dojo",
+  "fixture-wiki",
+  "diagnostics",
+);
+
+function isKernelDiagnostics(folder: string, path: string): boolean {
+  return relative(folder, path) === kernelDiagnosticsFolder;
 }
 
 function entriesUnder(
@@ -16,7 +22,7 @@ function entriesUnder(
   return entries.flatMap((entry) => {
     const child = join(path, entry.name);
     const key = `${folder}:${relative(folder, child)}`;
-    if (isKernelDiagnostics(key)) return [];
+    if (isKernelDiagnostics(folder, child)) return [];
     if (!entry.isDirectory()) {
       return [
         [
